@@ -342,6 +342,10 @@ local function seedSkills(actor, value)
             end
             if not set then return false, "vanilla_perk_set_failed:" .. name end
         end
+        -- Same XP floor as a generated companion's skills.
+        if SC.Background and type(SC.Background.alignSkillXp) == "function" then
+            SC.Background.alignSkillXp(actor, perk, target)
+        end
     end
     local trait = CharacterTrait and select(2, pcall(function()
         return CharacterTrait.STRONG

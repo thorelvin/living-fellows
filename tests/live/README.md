@@ -43,6 +43,18 @@ the results alongside maximum episode duration/displacement.
 Zombie receipts are unique text values that survive serialization; missing or
 wrong receipts still invalidate a trial rather than crediting another zombie.
 
+`-SkillTrainingProbe` gives one fresh companion real vanilla work through the
+production native actions: sowing a camp plot (recorded as the player's, which
+the observer then harvests for its own Farming XP), chopping a loaded tree,
+harvesting a crop it planted and one the player planted, collecting an egg,
+shearing and milking a ewe. It also makes the mod's own fishing and
+stitch-removal award calls and applies a skill-book multiplier. Each step must
+raise the expected perk while the observer's XP stays unchanged outside its
+own harvest. The stage then saves.
+Run `-SkillTrainingResume -SeedSave <the stage clone's save>` to require the
+same XP and the book multiplier after a real reload. Solo melee and firearms
+results include each fight's XP gains.
+
 Grid control uses `-GridControlProbe -EngineSound -LivingFellowsOnly -NoSteam
 -IsolatedSourceBridge`. `-EngineSound` enables the real AmbientStreamManager
 while muting only the copied options. It surveys all seven sites, mounts actual

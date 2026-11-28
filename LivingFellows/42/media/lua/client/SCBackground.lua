@@ -728,6 +728,24 @@ function Background.characterTraits(background, seed)
     return ordered, spent
 end
 
+-- setPerkLevelDebug changes only the level. Vanilla character creation also
+-- puts the skill's XP at that level's floor; without it a seeded level 8 has
+-- 0 XP and must earn the whole climb again before its next level, and the
+-- first save and reload then resets it to the floor. Best effort: a native
+-- XP that cannot be read never fails a spawn.
+function Background.alignSkillXp(actor, perk, level)
+    local xp = select(1, invoke(actor, "getXp"))
+    local current, read = invoke(xp, "getXP", perk)
+    local floor, floorOk = invoke(perk, "getTotalXpForLevel", level)
+    local ceiling, ceilingOk = nil, true
+    if level < 10 then ceiling, ceilingOk = invoke(perk, "getTotalXpForLevel", level + 1) end
+    current, floor, ceiling = tonumber(current), tonumber(floor), tonumber(ceiling)
+    if not read or not floorOk or not ceilingOk or current == nil or floor == nil then return false end
+    if current >= floor and (ceiling == nil or current < ceiling) then return true end
+    local _, set = invoke(xp, "setXPToLevel", perk, level)
+    return set == true
+end
+
 local function applySkills(actor, skillMaps, abilities)
     local perkTable = type(_G) == "table" and rawget(_G, "Perks") or nil
     if perkTable == nil then return false end
@@ -755,6 +773,7 @@ local function applySkills(actor, skillMaps, abilities)
             local result, setOk = invoke(actor, "setPerkLevelDebug", perk, target)
             if not setOk or result == false then return false end
         end
+        Background.alignSkillXp(actor, perk, target)
     end
     return true
 end

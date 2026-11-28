@@ -338,6 +338,10 @@ local function fakeBridge(mode, state, candidate)
         return bridge.combatDegraded == true
             and "injected combat collision failure" or ""
     end
+    function bridge.isSkillTrainingReady() return bridge.skillsDegraded ~= true end
+    function bridge.getSkillTrainingFailure()
+        return bridge.skillsDegraded == true and "XP API changed: injected" or ""
+    end
     return bridge
 end
 
@@ -490,6 +494,37 @@ do
             and degradedStatus.floorAttack == false
             and degradedStatus.combatCapability == "degraded",
         "a missing combat collision reflection surfaces as a degraded capability")
+    SCBridge = nil
+end
+
+do
+    -- Without the companion XP subclass, companions still spawn but the game's
+    -- short XP awards drop their XP. Status names the reason and reports once.
+    resetActorService()
+    SC.Actor._skillTrainingWarned = nil
+    SCBridge = fakeBridge("false", "ready", newActor())
+    check(SC.Actor.checkBridge(true) == true, "skill fixture bridge was not selected")
+    local readyStatus = SC.Actor.bridgeStatus(true)
+    check(readyStatus.ready == true and readyStatus.skillTraining == true
+            and readyStatus.skillTrainingFailure == nil,
+        "a wired bridge reports companion skill training ready")
+    local reports = {}
+    local originalReport = SC.Diagnostics.report
+    SC.Diagnostics.report = function(subsystem, key, message, detail)
+        reports[#reports + 1] = { subsystem, key, message, detail }
+        return #reports
+    end
+    SCBridge.skillsDegraded = true
+    local degradedStatus = SC.Actor.bridgeStatus(true)
+    SC.Actor.bridgeStatus(true)
+    SC.Diagnostics.report = originalReport
+    check(degradedStatus.ready == true and degradedStatus.skillTraining == false
+            and degradedStatus.skillTrainingFailure == "XP API changed: injected"
+            and #reports == 1 and reports[1][1] == "actor-provider" and reports[1][2] == "skills"
+            and reports[1][3] == "companion skill training unavailable"
+            and reports[1][4] == "XP API changed: injected",
+        "an unavailable XP contract keeps the bridge ready and reports its reason once")
+    SC.Actor._skillTrainingWarned = nil
     SCBridge = nil
 end
 

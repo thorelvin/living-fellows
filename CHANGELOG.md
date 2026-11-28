@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.27.108 - Companions learn from their work
+
+- Companions gain skill XP from fighting and working, at the game's normal rates. The game credited most of this XP only to the local player and silently dropped a companion's. An axe fight gave no Axe, Strength, Fitness or Maintenance XP. Shooting, reloading, farming, animal care, fishing and removing stitches gave none either, and sheep shearing never kept its XP, despite the 0.27.9 note. Crafting, building, barricading, surgery and TV already counted and are unchanged.
+- Sandbox XP multipliers, traits, professions and skill books apply to companions as they do to the player. A companion's level-ups show no text and play no sound.
+- Companions keep their skill-book progress through a save and reload. Before, every reload cleared it.
+- New companions start each skill with the XP its level needs, as a new player does. Their starting levels had no XP behind them, so a companion had to earn a skill's whole total again before its next level, and the first reload reset what it had earned.
+- Camp crops are shared for Farming XP. Whoever harvests one earns the game's normal harvest XP once, whoever planted it. The game pays only the planter, so companions earned nothing for the player's crops, and the player nothing for crops companions sowed.
+- The Support report says whether companion skill training is available. If a game update changes the XP system, companions still spawn and train as they did before this release, and Support gives the reason.
+- Native bridge protocol `42.22-isocompanion-39`.
+
 ## 0.27.107 - Follow after log-stacking duty
 
 - Companions can leave log-stacking duty when their original rope shelf is full or unloaded. They keep the exact borrowed rope as camp stock for later return.

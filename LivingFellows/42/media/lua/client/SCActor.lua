@@ -666,6 +666,23 @@ function actorService.bridgeStatus(force)
                     end
                 end
             end
+            -- Companions still spawn without it, but the game's short XP awards
+            -- (combat, weapon wear and most work) then drop their XP.
+            local skillOk, skillReady = staticInvoke(bridge, "isSkillTrainingReady")
+            if skillOk then
+                status.skillTraining = skillReady == true
+                if skillReady ~= true then
+                    local failOk, failure = staticInvoke(bridge, "getSkillTrainingFailure")
+                    status.skillTrainingFailure = failOk and tostring(failure) or "unknown"
+                    if not actorService._skillTrainingWarned then
+                        actorService._skillTrainingWarned = true
+                        if SC.Diagnostics and type(SC.Diagnostics.report) == "function" then
+                            pcall(SC.Diagnostics.report, "actor-provider", "skills",
+                                "companion skill training unavailable", status.skillTrainingFailure)
+                        end
+                    end
+                end
+            end
         end
         return status
     end

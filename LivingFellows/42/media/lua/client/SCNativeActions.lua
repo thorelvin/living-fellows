@@ -3331,6 +3331,69 @@ function actions.limitWorkWaterFill(actor, action, maximum, validate)
     return true
 end
 
+-- Camp crops are shared. Vanilla gives harvest XP only to the character whose
+-- player number planted the crop: 0 for the player, 3 for every companion. A
+-- companion harvesting the player's crop, or the player harvesting one a
+-- companion sowed, earned nothing. These two wrappers make whoever harvests a
+-- camp crop earn vanilla's own harvest XP, exactly once.
+local function serverPlant(plant)
+    local system = type(SFarmingSystem) == "table" and SFarmingSystem.instance or nil
+    if system == nil or type(plant) ~= "table" then return nil, nil end
+    local found, server = pcall(system.getLuaObjectAt, system, plant.x, plant.y, plant.z)
+    return found and type(server) == "table" and server or nil, system
+end
+
+local function campOwner()
+    local player = type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil
+    local number = player and select(2, invoke(player, "getPlayerNum"))
+    return tonumber(number) or 0
+end
+
+-- Grants vanilla's SFarmingSystem:gainXp after a successful harvest that the
+-- stock complete() skipped because someone else in this game planted the crop.
+function actions.shareHarvestXp(actor, timedAction)
+    local native = timedAction.complete
+    if type(native) ~= "function" then return false end
+    timedAction.complete = function(self, ...)
+        local server, system = serverPlant(self.plant)
+        local _, number = invoke(self.character, "getPlayerNum")
+        local mine = tonumber(number)
+        local owner = server and tonumber(server.owner) or nil
+        local share
+        if server and owner ~= nil and mine ~= nil and owner ~= mine and server.hasVegetable == true then
+            share = { health = tonumber(server.health) or 0, badCare = server.badCare == true }
+        end
+        local result = native(self, ...)
+        if share and server.hasVegetable ~= true and type(system.gainXp) == "function" then
+            pcall(system.gainXp, system, self.character, share)
+        end
+        return result
+    end
+    return true
+end
+
+-- Records a crop a companion sows as the player's, so the player's own harvest
+-- of it earns vanilla XP as well. The owner field has no other use.
+function actions.recordCampSowing(actor, timedAction)
+    local native = timedAction.complete
+    if type(native) ~= "function" then return false end
+    timedAction.complete = function(self, ...)
+        local result = native(self, ...)
+        local server = serverPlant(self.plant)
+        local _, number = invoke(self.character, "getPlayerNum")
+        local mine = tonumber(number)
+        if server and mine ~= nil and tonumber(server.owner) == mine then
+            local owner = campOwner()
+            if owner ~= mine then
+                server.owner = owner
+                pcall(server.saveData, server)
+            end
+        end
+        return result
+    end
+    return true
+end
+
 function actions.startFarm(actor, intent)
     if actor == nil or type(intent) ~= "table" then
         return false, "farm intent is required"
@@ -3392,6 +3455,8 @@ function actions.startFarm(actor, intent)
         restoreWorkInventory(actor, record)
         return false, "farm_water_carry_capacity_low"
     end
+    if operation == "harvest" then actions.shareHarvestXp(actor, timedAction)
+    elseif operation == "sow" then actions.recordCampSowing(actor, timedAction) end
     if intent.farmerRole == true and tonumber(timedAction.maxTime) ~= nil
         and tonumber(timedAction.maxTime) > 1 then
         local multiplier = tonumber(SC.Config.get("farmFarmerDurationMultiplier")) or 0.60

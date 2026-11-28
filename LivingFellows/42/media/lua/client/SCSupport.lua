@@ -149,6 +149,10 @@ local function companionActionEvidence()
                 context = safeCall(function()
                     return actor:getCurrentActionContextStateName()
                 end, "unavailable"),
+                skillTraining = safeCall(function()
+                    local failure = actor:getCompanionSkillTrainingFailure()
+                    return failure == "" and "yes" or failure
+                end, "unavailable"),
             },
             summary = SC.ActionSupervisor.summary(actor),
             downtime = safeCall(function()
@@ -318,6 +322,10 @@ function support.summary(force)
         "Bridge protocol: " .. tostring(bridge.observedProtocol or "unavailable")
             .. " (expected " .. tostring(bridge.expectedProtocol or "unknown") .. ")",
         "Bridge detail: " .. tostring(bridge.reason or "none"),
+        "Companion skill training: " .. (bridge.skillTraining == true and "yes"
+            or bridge.skillTraining == false
+                and "unavailable (" .. tostring(bridge.skillTrainingFailure or "unknown") .. ")"
+            or "unknown"),
         "Editions: mod " .. tostring(editions.luaSource or "unknown") .. " "
             .. tostring(editions.luaRelease or "unknown") .. " | bridge "
             .. tostring(editions.bridgeOrigin or "unknown") .. " "
@@ -446,6 +454,7 @@ function support.summary(force)
             .. "/" .. tostring(control.intent or "none")
             .. ", seating " .. tostring(control.seating or "unavailable")
             .. ", native context " .. tostring(control.context or "unavailable")
+            .. ", skill training " .. tostring(control.skillTraining or "unavailable")
         lines[#lines + 1] = "Companion rest " .. tostring(actor.id)
             .. ": " .. tostring(rest.kind or "unavailable") .. "/" .. tostring(rest.phase or "idle")
             .. ", elapsed " .. tostring(math.floor((tonumber(rest.elapsedMs) or 0)/1000)) .. "s"

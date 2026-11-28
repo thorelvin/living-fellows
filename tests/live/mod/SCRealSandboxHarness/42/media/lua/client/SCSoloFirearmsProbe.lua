@@ -30,6 +30,21 @@ local function num(v,d) return tonumber(tostring(v)) or d or 0 end
 local function alive(a) return a and call(a,"isDead")==false
     and LivingFellows.GameplayUtil.nativeHealth(a)>0 end
 local function format(v) return string.format("%.2f",num(v)) end
+-- Native XP each fight should train; the observer's XP must not move.
+local XP_PERKS = {"Aiming","Reloading","Strength","Fitness","Maintenance"}
+local function xpSnapshot(a)
+    local xp,values=call(a,"getXp"),{}
+    for _,key in ipairs(XP_PERKS) do values[key]=num(Perks[key] and call(xp,"getXP",Perks[key])) end
+    return values
+end
+local function xpGains(before,after)
+    local parts,total={},0
+    for _,key in ipairs(XP_PERKS) do
+        local gain=num(after[key])-num(before and before[key])
+        if math.abs(gain)>0.0001 then parts[#parts+1]=key .. "=" .. format(gain);total=total+math.abs(gain) end
+    end
+    return #parts>0 and table.concat(parts,";") or "none",total
+end
 local function point(a)
     local x,y,z=LivingFellows.GameplayUtil.position(a)
     return {x=x,y=y,z=z}
@@ -427,6 +442,7 @@ function Probe.step(H,current,check,result,setPhase)
         s.walkedActions={};s.previousAction=nil;s.previousPosition=point(s.actor)
         s.previousChamber=call(s.gun,"isRoundChambered");s.previousJam=call(s.gun,"isJammed")
         s.soundStart=num(call(s.actor,"getCompanionGunshotSounds"));s.shotTraces=0
+        s.xpStart=xpSnapshot(s.actor);s.playerXpStart=xpSnapshot(H.player)
         s.initialAmmo=totalAmmo(s);s.previousLoaded=loadedAmmo(s.gun);s.previousAmmo=s.initialAmmo
         s.startingLoad,s.carryCapacity=U.carryLoad(s.actor)
         if s.startingLoad>s.carryCapacity then return fail("carrying_weight",format(s.startingLoad) .. "/" .. format(s.carryCapacity)) end
@@ -676,7 +692,9 @@ function Probe.step(H,current,check,result,setPhase)
             survivors_wounded=wounded,zombie_results=table.concat(distribution,"|")}
         s.rows[#s.rows+1]=row
         result("PASS","solo_trial_recorded","trial=" .. s.index .. " case=" .. s.case .. " scale=" .. s.scale .. " weapon=" .. s.weapon[2] .. " zombies=" .. s.count
-            .. " outcome=" .. outcome .. " kills=" .. s.kills .. " health=" .. row.health .. " seconds=" .. row.seconds .. " rounds=" .. row.rounds_used)
+            .. " outcome=" .. outcome .. " kills=" .. s.kills .. " health=" .. row.health .. " seconds=" .. row.seconds .. " rounds=" .. row.rounds_used
+            .. " xp_gains=" .. xpGains(s.xpStart,xpSnapshot(s.actor))
+            .. " player_xp_change=" .. format(select(2,xpGains(s.playerXpStart,xpSnapshot(H.player)))))
         if not writeRows(H) then return fail("results_write",FILE) end
         if outcome~="WIN" or s.count==10 then photo(H,string.format("%03d-%s-%dz-%s",s.index,s.weapon[2],s.count,outcome)) end
         setPhase("solo_firearms_cleanup",current);return

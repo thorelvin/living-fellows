@@ -514,8 +514,8 @@ function P.start(helper,state,wound)
             and (not data.infect or flag(part,"isInfectedWound")==true)
     end
     if data.xp and Perks and Perks.Doctor then
-        -- The stock global wrapper discards NPC requests. This public native
-        -- overload keeps vanilla's multipliers and one published request.
+        -- The full native overload: vanilla's multipliers and one published
+        -- request, recorded in xpRequested.
         data.xpRequested=data.xp
         local experience=select(1,call(helper,"getXp"))
         call(experience,"AddXP",Perks.Doctor,data.xp,true,true,false,false)

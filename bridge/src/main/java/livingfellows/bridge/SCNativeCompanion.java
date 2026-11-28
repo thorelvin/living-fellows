@@ -239,6 +239,11 @@ public final class SCNativeCompanion extends IsoPlayer {
     private static final int MAX_SPEECH_DISPLAY_MILLIS = 30_000;
 
     private volatile boolean bridgeDisabled;
+    // "" once this companion's XP is an SCCompanionXP, else why it trains as
+    // stock (that is, not at all from the short native awards).
+    private volatile String bridgeSkillTrainingFailure = "";
+    private static volatile String SKILL_TRAINING_FAILURE;
+    private static volatile String SKILL_TRAINING_FAILURE_FOR_TESTS = "";
     // The game's ordinary setter refuses ZOMBIES_DONT_ATTACK without a player
     // cheat role. A story passenger needs a private, temporary exemption while
     // sealed inside her vehicle; never change the player's cheat permissions.
@@ -394,6 +399,8 @@ public final class SCNativeCompanion extends IsoPlayer {
         // behavior, changing only this companion's final screen-space anchor.
         chatElement = new CompanionChatElement(this,
                 chatElement.getMaxChatLines(), chatElement.getTalkerType());
+        // Before Lua first sees the actor, so nothing holds the stock XP.
+        bridgeSkillTrainingFailure = installCompanionXp();
         bridgeCell = cell;
         bridgeComfort.applyDefaults(getBodyDamage());
         playerIndex = RESERVED_NON_LOCAL_PLAYER_INDEX;
@@ -550,6 +557,59 @@ public final class SCNativeCompanion extends IsoPlayer {
     @Override
     public boolean isLocalPlayer() {
         return bridgeWallClimbOutcomeContext || bridgeRadioTextContext;
+    }
+
+    /**
+     * "" when this game's XP can be extended by {@link SCCompanionXP}, else
+     * why companions train only from the full native XP awards.
+     */
+    static String skillTrainingFailure() {
+        String injected = SKILL_TRAINING_FAILURE_FOR_TESTS;
+        if (!injected.isEmpty()) return injected;
+        String failure = SKILL_TRAINING_FAILURE;
+        if (failure == null) {
+            try {
+                failure = SCCompanionXP.contractFailure();
+            } catch (LinkageError unavailable) {
+                failure = "XP class cannot be extended: " + unavailable.getClass().getSimpleName()
+                        + cleanMessage(unavailable.getMessage());
+            }
+            SKILL_TRAINING_FAILURE = failure;
+        }
+        return failure;
+    }
+
+    /** Package-private negative seam; never exposed through Kahlua. */
+    static void failSkillTrainingForTests(String failure) {
+        SKILL_TRAINING_FAILURE_FOR_TESTS = failure == null ? "" : failure.trim();
+    }
+
+    private String installCompanionXp() {
+        String contract = skillTrainingFailure();
+        if (!contract.isEmpty()) return "XP API changed: " + contract;
+        IsoGameCharacter.XP stock = getXp();
+        if (stock == null) return "native XP is unavailable";
+        try {
+            IsoGameCharacter.XP trained = SCCompanionXP.create(this, stock);
+            setXp(trained);
+            if (getXp() == trained) return "";
+            setXp(stock);
+            return "native XP could not be replaced";
+        } catch (RuntimeException | LinkageError failure) {
+            if (getXp() != stock) setXp(stock);
+            return "native XP replacement failed: " + failure.getClass().getSimpleName()
+                    + cleanMessage(failure.getMessage());
+        }
+    }
+
+    /** False while the bridge has disabled or retired this companion. */
+    boolean skillTrainingActive() {
+        return !bridgeDisabled && !bridgeRemoteArrivalRetired;
+    }
+
+    /** "" when this companion trains from native work, else why not. */
+    public String getCompanionSkillTrainingFailure() {
+        return bridgeSkillTrainingFailure;
     }
 
     @Override

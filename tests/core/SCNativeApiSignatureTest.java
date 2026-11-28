@@ -520,6 +520,33 @@ public final class SCNativeApiSignatureTest {
                         && method(bridge, "getCombatCapabilityFailure").getReturnType()
                                 == String.class,
                 "combat capability bridge signatures changed (review 4.3)");
+        Method skillTrainingFailure = companion.getDeclaredMethod("skillTrainingFailure");
+        skillTrainingFailure.setAccessible(true);
+        require("".equals(skillTrainingFailure.invoke(null)),
+                "companion skill training contract failed: " + skillTrainingFailure.invoke(null));
+        require(method(bridge, "isSkillTrainingReady").getReturnType() == boolean.class
+                        && method(bridge, "getSkillTrainingFailure").getReturnType() == String.class
+                        && method(bridge, "readSkillMultipliers", character,
+                                Class.forName("se.krka.kahlua.vm.KahluaTable")).getReturnType() == int.class
+                        && method(companion, "getCompanionSkillTrainingFailure").getReturnType() == String.class,
+                "skill training bridge signatures changed");
+        // Every SCCompanionXP instance method must override a declared,
+        // overridable XP method with the same descriptor, or it is dead code.
+        Class<?> companionXp = Class.forName("livingfellows.bridge.SCCompanionXP");
+        Class<?> stockXp = Class.forName("zombie.characters.IsoGameCharacter$XP");
+        require(companionXp.getSuperclass() == stockXp, "SCCompanionXP no longer extends IsoGameCharacter.XP");
+        int xpOverrides = 0;
+        for (Method declared : companionXp.getDeclaredMethods()) {
+            if (Modifier.isStatic(declared.getModifiers()) || declared.isSynthetic()) continue;
+            Method stock = stockXp.getDeclaredMethod(declared.getName(), declared.getParameterTypes());
+            require(Modifier.isPublic(stock.getModifiers()) && !Modifier.isFinal(stock.getModifiers())
+                            && !Modifier.isStatic(stock.getModifiers())
+                            && stock.getReturnType() == declared.getReturnType(),
+                    "SCCompanionXP." + declared.getName() + " no longer overrides the stock XP method");
+            xpOverrides++;
+        }
+        require(xpOverrides == 4, "SCCompanionXP must override exactly the four gated XP awards, found "
+                + xpOverrides);
         for (String reflected : new String[] {
                 "updateInternal", "updateWhileInVehicle", "checkActionGroup" }) {
             Class<?> owner = reflected.equals("updateInternal") ? character : player;

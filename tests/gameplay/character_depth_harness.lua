@@ -96,6 +96,29 @@ check((nativeBackgroundActor.levels.Strength or 0) == lumberjackAbilities.Streng
     "the four ability scores reach the actor exactly as the background rolled them")
 
 do
+    -- A seeded level also gets vanilla's XP floor, so training continues from
+    -- the level instead of from zero and a reload keeps what was earned.
+    local perk = { getTotalXpForLevel = function(_, level) return level * 100 end }
+    local points, xp = { value = 0 }, { writes = 0 }
+    function xp:getXP() return points.value end
+    function xp:setXPToLevel(_, level) self.writes = self.writes + 1; points.value = level * 100 end
+    local actor = { getXp = function() return xp end }
+    check(Background.alignSkillXp(actor, perk, 3) and points.value == 300 and xp.writes == 1,
+        "a seeded level with no XP is raised to that level's XP floor")
+    points.value = 350
+    check(Background.alignSkillXp(actor, perk, 3) and points.value == 350 and xp.writes == 1,
+        "XP already inside the seeded level is kept")
+    points.value = 900
+    check(Background.alignSkillXp(actor, perk, 3) and points.value == 300 and xp.writes == 2,
+        "XP beyond the seeded level is set back to its floor")
+    points.value = 1000
+    check(Background.alignSkillXp(actor, perk, 10) and points.value == 1000 and xp.writes == 2,
+        "level 10 has no upper bound")
+    check(Background.alignSkillXp({}, perk, 3) == false and xp.writes == 2,
+        "an actor without native XP is left alone")
+end
+
+do
     local carried = { weight = 9 }
     function carried:getCapacityWeight() return self.weight end
     function carried:getEffectiveCapacity() return 50 end

@@ -1229,6 +1229,65 @@ local function capturePossessions(actor, source, ownerId, context)
     return possessions
 end
 
+-- A skill book's XP multiplier and the level range it applies to. Optional
+-- on each saved skill entry; saves written before 0.27.108 have none.
+local function normalizeSkillMultiplier(value)
+    if type(value) ~= "table" or type(value.value) ~= "number"
+        or type(value.minLevel) ~= "number" or type(value.maxLevel) ~= "number" then
+        return nil
+    end
+    local multiplier = finite(value.value, nil)
+    local minimum, maximum = finite(value.minLevel, nil), finite(value.maxLevel, nil)
+    if multiplier == nil or multiplier <= 0 or multiplier > 1000
+        or minimum == nil or maximum == nil
+        or minimum ~= math.floor(minimum) or maximum ~= math.floor(maximum)
+        or minimum < 0 or maximum > 10 or minimum > maximum then
+        return nil
+    end
+    return { value = multiplier, minLevel = minimum, maxLevel = maximum }
+end
+
+-- The game keeps skill-book progress only in the native XP, which companions
+-- don't save, and Lua cannot read its level range, so the bridge reports it.
+local function captureSkillMultipliers(actor, result)
+    local bridge = type(_G) == "table" and rawget(_G, "SCBridge") or nil
+    if bridge == nil then return end
+    local facts = {}
+    local called, count = staticInvoke(bridge, "readSkillMultipliers", actor, facts)
+    count = called and tonumber(count) or nil
+    if count == nil or count < 1 or count ~= math.floor(count) then return end
+    local byId = {}
+    for _, entry in ipairs(result) do byId[entry.id] = entry end
+    local perks = type(_G) == "table" and rawget(_G, "Perks") or nil
+    for group = 0, math.min(count, 128) - 1 do
+        local id = facts[group * 4 + 1]
+        local multiplier = normalizeSkillMultiplier({
+            value = facts[group * 4 + 2],
+            minLevel = facts[group * 4 + 3],
+            maxLevel = facts[group * 4 + 4],
+        })
+        id = type(id) == "string" and text(id, "", 96) or ""
+        local entry = byId[id]
+        if entry == nil and id ~= "" and multiplier ~= nil and #result < 128 and perks ~= nil then
+            -- A book read before its first XP: the skill has no entry yet.
+            local perkOk, perk = staticInvoke(perks, "FromString", id)
+            local idOk, resolvedId = invoke(perk, "getId")
+            local _, sentinelMax = fieldValue(perks, "MAX")
+            local _, sentinelNone = fieldValue(perks, "None")
+            local levelOk, level = false, nil
+            if perkOk and perk ~= nil and perk ~= sentinelMax and perk ~= sentinelNone then
+                levelOk, level = invoke(actor, "getPerkLevel", perk)
+            end
+            level = levelOk and finite(level, nil) or nil
+            if idOk and resolvedId == id and level ~= nil then
+                entry = { id = id, level = math.max(0, math.floor(level)) }
+                result[#result + 1], byId[id] = entry, entry
+            end
+        end
+        if entry ~= nil and multiplier ~= nil then entry.multiplier = multiplier end
+    end
+end
+
 local function captureSkills(actor)
     local result, seen = {}, {}
     local listOk, list = invoke(actor, "getPerkList")
@@ -1266,6 +1325,7 @@ local function captureSkills(actor)
             append(listGet(registry, index), true)
         end
     end
+    captureSkillMultipliers(actor, result)
     return result
 end
 
@@ -3875,15 +3935,32 @@ local function applySkills(actor, skills)
                 if current == nil then return false, "native skill XP is unavailable: " .. entry.id end
                 local delta = finite(entry.xp, 0) - current
                 if delta > 0 then
-                    -- The short native XP helpers ignore nonlocal companions.
-                    -- This public overload restores the saved remainder with
-                    -- every multiplier disabled, preserving ordinary levels.
+                    -- The full overload with every boost and multiplier off
+                    -- restores the saved remainder exactly, so ordinary levels
+                    -- come back as saved.
                     local added = invoke(xp, "AddXP", perk, delta, true, false, false, false)
                     local verified, actual = invoke(xp, "getXP", perk)
                     actual = verified and finite(actual, nil) or nil
                     if not added or actual == nil or math.abs(actual - finite(entry.xp, 0)) > 0.001 then
                         return false, "native skill XP could not be restored: " .. entry.id
                     end
+                end
+            end
+            -- After the XP, so restoring it cannot cross the book's range and
+            -- end it. A lost book bonus is not worth failing the restore.
+            if entry.multiplier ~= nil then
+                local multiplier = normalizeSkillMultiplier(entry.multiplier)
+                local restored = false
+                if multiplier ~= nil then
+                    restored = invoke(xp, "addXpMultiplier", perk, multiplier.value,
+                        multiplier.minLevel, multiplier.maxLevel)
+                    local readOk, actual = invoke(xp, "getMultiplier", perk)
+                    actual = readOk and finite(actual, nil) or nil
+                    restored = restored and actual ~= nil and math.abs(actual - multiplier.value) < 0.001
+                end
+                if not restored and SC.Diagnostics and type(SC.Diagnostics.report) == "function" then
+                    SC.Diagnostics.report("persistence", "skill-book",
+                        "saved skill-book progress was not restored", entry.id)
                 end
             end
         end

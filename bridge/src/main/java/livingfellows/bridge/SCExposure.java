@@ -85,6 +85,14 @@ final class SCExposure {
             setExposed.invoke(exposer, type);
             expose.invoke(exposer, type, environment);
         }
+        // Companion XP methods resolve through this subclass's own metatable.
+        // Loaded by name: if the game's XP could not be extended, skip it and
+        // leave companions on the stock XP rather than fail the bridge.
+        Class<?> companionXp = companionXpClass(loader);
+        if (companionXp != null) {
+            setExposed.invoke(exposer, companionXp);
+            expose.invoke(exposer, companionXp, environment);
+        }
         // The convoy live run attaches a test-only helper beside the game; a
         // release ships none, so the lookup simply finds nothing there.
         Class<?> convoyHarness = liveHarness("livingfellows.harness.SCConvoyHarness");
@@ -95,6 +103,15 @@ final class SCExposure {
         return rawget.invoke(environment, "SCBridge") != null
                 && hasRequiredAttackTypes(tableClass, rawget,
                         rawget.invoke(environment, "AttackType"));
+    }
+
+    private static Class<?> companionXpClass(ClassLoader loader) {
+        if (!SCNativeCompanion.skillTrainingFailure().isEmpty()) return null;
+        try {
+            return Class.forName("livingfellows.bridge.SCCompanionXP", false, loader);
+        } catch (ClassNotFoundException | LinkageError unavailable) {
+            return null;
+        }
     }
 
     private static Class<?> liveHarness(String name) {

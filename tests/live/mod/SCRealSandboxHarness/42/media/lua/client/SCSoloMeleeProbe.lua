@@ -40,7 +40,11 @@ local COLUMNS = {"case","weapon","zombies","outcome","kills","health","lowest_he
     "max_displacement","max_still_seconds","minimum_player_distance","swing_sounds","unexpected_weapon_samples",
     "minimum_hit_distance","maximum_hit_distance","actions","retreat_causes",
     "lowest_endurance","model_skill","model_perk","weapon_broken","final_held_type",
-    "initial_model_skill","initial_model_perk","max_retreat_episode_seconds","max_retreat_episode_distance"}
+    "initial_model_skill","initial_model_perk","max_retreat_episode_seconds","max_retreat_episode_distance",
+    "xp_gains","player_xp_change"}
+-- Native XP each fight should train. A gain proves the game's own award reached
+-- the companion; the observer's XP must not move.
+local XP_PERKS = {"Axe","Blunt","SmallBlunt","LongBlade","SmallBlade","Spear","Strength","Fitness","Maintenance"}
 local function call(o,m,...)
     if o==nil then return nil end
     local okay,value=pcall(function(...) return o[m](o,...) end,...)
@@ -51,6 +55,19 @@ local function num(v,d) return tonumber(tostring(v)) or d or 0 end
 local function alive(a) return a and call(a,"isDead")==false
     and LivingFellows.GameplayUtil.nativeHealth(a)>0 end
 local function format(v) return string.format("%.2f",num(v)) end
+local function xpSnapshot(a)
+    local xp,values=call(a,"getXp"),{}
+    for _,key in ipairs(XP_PERKS) do values[key]=num(Perks[key] and call(xp,"getXP",Perks[key])) end
+    return values
+end
+local function xpGains(before,after)
+    local parts,total={},0
+    for _,key in ipairs(XP_PERKS) do
+        local gain=num(after[key])-num(before and before[key])
+        if math.abs(gain)>0.0001 then parts[#parts+1]=key .. "=" .. format(gain);total=total+math.abs(gain) end
+    end
+    return #parts>0 and table.concat(parts,";") or "none",total
+end
 local function point(a)
     local x,y,z=LivingFellows.GameplayUtil.position(a)
     return {x=x,y=y,z=z}
@@ -455,6 +472,7 @@ function Probe.step(H,current,check,result,setPhase)
         s.initialEndurance=num(call(s.actor:getStats(),"get",CharacterStat.ENDURANCE),-1)
         s.initialCondition=num(call(s.item,"getCondition"),-1)
         s.soundStart=num(call(s.actor,"getCompanionSwingSounds"))
+        s.xpStart=xpSnapshot(s.actor);s.playerXpStart=xpSnapshot(H.player)
         s.lastCollision=num(call(s.actor,"getCompanionAttackCollisionSerial"))
         s.nativeMin=num(call(s.item,"getMinRange"))
         s.nativeMax=num(call(s.item,"getMaxRange",s.actor))*num(call(s.item,"getRangeMod",s.actor),1)
@@ -647,6 +665,9 @@ function Probe.step(H,current,check,result,setPhase)
             model_perk=tostring(readiness.combatSkillName),weapon_broken=tostring(num(call(s.item,"getCondition"))<=0),
             final_held_type=U.itemType(call(s.actor,"getPrimaryHandItem")) or "none",
             initial_model_skill=tostring(s.initialModel.combatSkill),initial_model_perk=tostring(s.initialModel.combatSkillName)}
+        row.xp_gains=xpGains(s.xpStart,xpSnapshot(s.actor))
+        local _,playerChange=xpGains(s.playerXpStart,xpSnapshot(H.player))
+        row.player_xp_change=format(playerChange)
         s.rows[#s.rows+1]=row
         if not writeRows(H) or not writeTrace(s,"samples",
             "seconds,x,y,nearest,health,endurance,action,retreating,overrun_cause,backward,attack_animation,kills,condition,kite_context,support,immediate,close,reserve,model_skill,model_perk,weapon_cost,internal_risk,kite_curve",s.samples)
@@ -655,7 +676,8 @@ function Probe.step(H,current,check,result,setPhase)
             then return fail("results_write",s.case) end
         result("PASS","melee_trial_recorded","case=" .. s.case .. " weapon=" .. s.weapon[2] .. " zombies=" .. s.count
             .. " outcome=" .. outcome .. " kills=" .. s.kills .. " health=" .. row.health
-            .. " retreat_seconds=" .. row.retreat_seconds .. " backward_damage=" .. row.damage_backward)
+            .. " retreat_seconds=" .. row.retreat_seconds .. " backward_damage=" .. row.damage_backward
+            .. " xp_gains=" .. row.xp_gains .. " player_xp_change=" .. row.player_xp_change)
         photo(H,s.case .. "-" .. s.weapon[2] .. "-" .. s.count .. "z-" .. outcome)
         setPhase("solo_melee_cleanup",current);return
     end

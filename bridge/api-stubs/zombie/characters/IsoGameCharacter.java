@@ -31,9 +31,59 @@ public class IsoGameCharacter extends IsoMovingObject implements zombie.chat.Cha
     private boolean performingStompAnimation;
     private BaseVehicle vehicleForTests;
 
+    // The real XP is an inner class whose (this$0, chr) constructor has the
+    // same descriptor as this static stub's two-character constructor. Every
+    // member below matches a real public member's descriptor.
     public static class XP {
+        public int level;
+        public int lastlevel;
+        public float totalXp;
+        public java.util.HashMap<zombie.characters.skills.PerkFactory.Perk, Float> xpMap = new java.util.HashMap<>();
+        public java.util.HashMap<zombie.characters.skills.PerkFactory.Perk, XPMultiplier> xpMapMultiplier =
+                new java.util.HashMap<>();
+        // Test record of each call that reached the stub, newest last.
+        public final java.util.List<String> callsForTests = new java.util.ArrayList<>();
+
         public XP(IsoGameCharacter owner, IsoGameCharacter remoteOwner) {}
+
+        public void AddXP(zombie.characters.skills.PerkFactory.Perk type, float amount) {
+            callsForTests.add("gated(" + type.getId() + "," + amount + ")");
+        }
+        public void AddXPHaloText(zombie.characters.skills.PerkFactory.Perk type, float amount) {
+            callsForTests.add("gatedHalo(" + type.getId() + "," + amount + ")");
+        }
+        public void AddXP(zombie.characters.skills.PerkFactory.Perk type, float amount, boolean noMultiplier) {
+            callsForTests.add("gated(" + type.getId() + "," + amount + "," + noMultiplier + ")");
+        }
+        public void AddXP(zombie.characters.skills.PerkFactory.Perk type, float amount, boolean noMultiplier,
+                boolean haloText) {
+            callsForTests.add("gated(" + type.getId() + "," + amount + "," + noMultiplier + "," + haloText + ")");
+        }
+        public void AddXP(zombie.characters.skills.PerkFactory.Perk type, float amount, boolean callLua,
+                boolean doXPBoost, boolean remote) {
+            callsForTests.add("full5(" + type.getId() + "," + amount + "," + callLua + "," + doXPBoost
+                    + "," + remote + ")");
+        }
+        public void AddXP(zombie.characters.skills.PerkFactory.Perk type, float amount, boolean callLua,
+                boolean doXPBoost, boolean remote, boolean haloText) {
+            callsForTests.add("full6(" + type.getId() + "," + amount + "," + callLua + "," + doXPBoost
+                    + "," + remote + "," + haloText + ")");
+        }
+        public float getXP(zombie.characters.skills.PerkFactory.Perk type) {
+            Float value = xpMap.get(type);
+            return value == null ? 0.0f : value;
+        }
+        public java.util.HashMap<zombie.characters.skills.PerkFactory.Perk, XPMultiplier> getMultiplierMap() {
+            return xpMapMultiplier;
+        }
     }
+
+    public static class XPMultiplier {
+        public float multiplier;
+        public int minLevel;
+        public int maxLevel;
+    }
+    private XP stubXp = new XP(this, this);
 
     public void MoveForward(float dist, float x, float y, float soundDelta) {}
     public void addLineChatElement(String line) { addLineChatElement(line, 1f, 1f, 1f); }
@@ -114,7 +164,7 @@ public class IsoGameCharacter extends IsoMovingObject implements zombie.chat.Cha
     public BaseVehicle getVehicle() { return vehicleForTests; }
     public void setVehicleForTests(BaseVehicle vehicle) { vehicleForTests = vehicle; }
     public int getWorldObjectIndex() { return -1; }
-    public XP getXp() { return null; }
+    public XP getXp() { return stubXp; }
     public float getX() { return 0; }
     public float getY() { return 0; }
     public float getZ() { return 0; }
@@ -211,7 +261,7 @@ public class IsoGameCharacter extends IsoMovingObject implements zombie.chat.Cha
     public void setSneaking(boolean sneaking) {}
     public void setSprinting(boolean sprinting) {}
     public boolean isSprinting() { return false; }
-    public void setXp(XP xp) {}
+    public void setXp(XP xp) { stubXp = xp; }
     public float setX(float x) { return x; }
     public float setY(float y) { return y; }
     public float setZ(float z) { return z; }

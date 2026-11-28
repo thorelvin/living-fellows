@@ -35,6 +35,7 @@ for _, message in ipairs({
     "A-Life adapter unavailable", "Bandits adapter unavailable", "PZOptimizer adapter unavailable",
     "OnInitGlobalModData failed", "OnSave failed", "action cancellation callback failed",
     "action rollback verification failed", "actor quarantined inactive after unverified removal",
+    "companion skill training unavailable",
     "bootstrap installation failed", "companion actors disabled", "companion container refresh failed",
     "companion placement recovery retained for retry", "computer menu failed", "container marker failed",
     "diary reader failed", "initial restore pulse failed; imported records retained",

@@ -271,6 +271,9 @@ param(
     [ValidateRange(1,84)][int]$SoloMeleeEndCase = 60,
     [ValidatePattern('^(\d{1,2})(,\d{1,2})*$|^$')][string]$SoloMeleeCases = '',
     [ValidateRange(30,300)][int]$SoloMeleeTrialSeconds = 90,
+    # Companion XP from real native work, then a skill book across a save and reload.
+    [switch]$SkillTrainingProbe,
+    [switch]$SkillTrainingResume,
     [switch]$SoloFirearmsProbe,
     [switch]$SoloFirearmsCalibrate,
     [switch]$SoloFirearmsEmptyStart,
@@ -2258,6 +2261,8 @@ $config = @(
     ('solo_melee_end_case=' + $SoloMeleeEndCase),
     ('solo_melee_cases=' + $SoloMeleeCases),
     ('solo_melee_trial_seconds=' + $SoloMeleeTrialSeconds),
+    ('skill_training_probe=' + ($SkillTrainingProbe.IsPresent -or $SkillTrainingResume.IsPresent).ToString().ToLowerInvariant()),
+    ('skill_training_resume=' + $SkillTrainingResume.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_probe=' + $SoloFirearmsProbe.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_calibrate=' + $SoloFirearmsCalibrate.IsPresent.ToString().ToLowerInvariant()),
     ('solo_firearms_empty_start=' + $SoloFirearmsEmptyStart.IsPresent.ToString().ToLowerInvariant()),
@@ -2454,6 +2459,8 @@ $manifest = [ordered]@{
     soloMeleeEndCase = $SoloMeleeEndCase
     soloMeleeCases = $SoloMeleeCases
     soloMeleeTrialSeconds = $SoloMeleeTrialSeconds
+    skillTrainingProbe = $SkillTrainingProbe.IsPresent
+    skillTrainingResume = $SkillTrainingResume.IsPresent
     soloFirearmsProbe = $SoloFirearmsProbe.IsPresent
     soloFirearmsCalibrate = $SoloFirearmsCalibrate.IsPresent
     soloFirearmsEmptyStart = $SoloFirearmsEmptyStart.IsPresent
@@ -3036,7 +3043,7 @@ if ($CleaningMixturesProbe -and $status -eq 'PASS') {
     }
 }
 $postSummaryForcedStop = $false
-$postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDriveRestartStage -or
+$postSummaryExitSeconds = if ($PickupSavePhase -or $DrivingSaveStage -or $TeamDriveRestartStage -or $SkillTrainingProbe -or
     $TaxiPassengerProbe -or $TaxiCallStage) { 90 } else { 15 }
 $exitDeadline = [DateTime]::UtcNow.AddSeconds($postSummaryExitSeconds)
 while ([DateTime]::UtcNow -lt $exitDeadline) {

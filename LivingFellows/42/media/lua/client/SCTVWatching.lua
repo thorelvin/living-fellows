@@ -357,8 +357,8 @@ local function applyCodes(actor, codes)
                 local awarded = false
                 local xp = select(1, U().call(actor, "getXp"))
                 if xp then
-                    -- The global addXp wrapper silently rejects NPCs. Use the
-                    -- public overload already used by native medical care.
+                    -- The full overload, as native medical care uses. It
+                    -- reports success, which the addXp global does not.
                     local _,okay=U().call(xp,"AddXP",perk,amount*50,true,true,false,false)
                     awarded=okay==true
                 end

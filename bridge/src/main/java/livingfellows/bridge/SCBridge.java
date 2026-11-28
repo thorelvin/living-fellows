@@ -39,6 +39,7 @@ import zombie.characters.action.ActionGroup;
 import zombie.characters.action.ActionState;
 import zombie.characters.CharacterTimedActions.BaseAction;
 import zombie.characters.SurvivorFactory;
+import zombie.characters.skills.PerkFactory;
 import zombie.core.Core;
 import zombie.iso.SpriteDetails.IsoFlagType;
 import zombie.core.skinnedmodel.ModelManager;
@@ -72,7 +73,7 @@ import zombie.worldMap.WorldMap;
 
 /** Narrow Lua-facing authority for creating and owning native companions. */
 public final class SCBridge {
-    public static final String PROTOCOL = "42.22-isocompanion-38";
+    public static final String PROTOCOL = "42.22-isocompanion-39";
 
     public static boolean configurePZOptimizerAdapter(boolean enabled) { return SCPZOptimizerCompatibility.configure(enabled); }
     public static String getPZOptimizerAdapterState() { return SCPZOptimizerCompatibility.state(); }
@@ -1313,6 +1314,52 @@ public final class SCBridge {
     /** "" when the swing collision path is fully wired, else the missing handle. */
     public static String getCombatCapabilityFailure() {
         return SCNativeCompanion.combatCollisionFailure();
+    }
+
+    /**
+     * Skill training capability. When false, companions still spawn but the
+     * game's short XP awards (combat, weapon wear, farming, animal care and
+     * most other work) drop their XP, as they did before protocol 39.
+     */
+    public static boolean isSkillTrainingReady() {
+        return SCNativeCompanion.skillTrainingFailure().isEmpty();
+    }
+
+    /** "" when companions train from native work, else why not. */
+    public static String getSkillTrainingFailure() {
+        String failure = SCNativeCompanion.skillTrainingFailure();
+        return failure.isEmpty() ? "" : "XP API changed: " + failure;
+    }
+
+    /**
+     * Copies a character's skill-book multipliers into {@code out} as flat
+     * groups of four values (perk ID, multiplier, minimum level, maximum
+     * level), starting at index 1, and returns the number of groups. The game
+     * keeps them only in the native XP, which companions don't save, and Lua
+     * cannot read the level range. Returns -1 when unavailable.
+     */
+    public static int readSkillMultipliers(IsoGameCharacter character, KahluaTable out) {
+        if (character == null || out == null) return -1;
+        try {
+            IsoGameCharacter.XP xp = character.getXp();
+            if (xp == null || xp.getMultiplierMap() == null) return -1;
+            int count = 0;
+            for (var entry : xp.getMultiplierMap().entrySet()) {
+                PerkFactory.Perk perk = entry.getKey();
+                IsoGameCharacter.XPMultiplier multiplier = entry.getValue();
+                String id = perk == null ? null : perk.getId();
+                if (id == null || multiplier == null) continue;
+                int base = count * 4;
+                put(out, base + 1, id);
+                put(out, base + 2, multiplier.multiplier);
+                put(out, base + 3, multiplier.minLevel);
+                put(out, base + 4, multiplier.maxLevel);
+                if (++count >= 128) break;
+            }
+            return count;
+        } catch (RuntimeException | LinkageError failure) {
+            return -1;
+        }
     }
 
     /** Return loaded map metadata without an unexposed UIWorldMap Lua method. */

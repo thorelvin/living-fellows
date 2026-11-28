@@ -354,6 +354,20 @@ public final class SCNativeBridgeExposureTest {
         Object environment = managerClass.getField("env").get(null);
         Object thread = managerClass.getField("thread").get(null);
         Class<?> tableClass = Class.forName("se.krka.kahlua.vm.KahluaTable");
+        // Companion XP is a bridge subclass of the stock XP. Lua must still
+        // reach the inherited XP methods through its own metatable.
+        {
+            Class<?> unsafeType = Class.forName("sun.misc.Unsafe");
+            Field theUnsafe = unsafeType.getDeclaredField("theUnsafe");
+            theUnsafe.setAccessible(true);
+            SCNativeCompanion owner = (SCNativeCompanion) unsafeType.getMethod("allocateInstance", Class.class)
+                    .invoke(theUnsafe.get(null), SCNativeCompanion.class);
+            Object companionXp = SCCompanionXP.create(owner, null);
+            tableClass.getMethod("rawset", Object.class, Object.class)
+                    .invoke(environment, "SC_TEST_COMPANION_XP", companionXp);
+            tableClass.getMethod("rawset", Object.class, Object.class).invoke(environment, "SC_TEST_AXE",
+                    Class.forName("zombie.characters.skills.PerkFactory$Perks").getField("Axe").get(null));
+        }
         String source = "assert(SCBridge ~= nil, 'SCBridge is not exposed')\n"
                 + "assert(SCBridge.openBugReportDraft('') == false, 'report browser guard is unavailable')\n"
                 + "assert(AttackType ~= nil, 'AttackType is not exposed')\n"
@@ -421,6 +435,17 @@ public final class SCNativeBridgeExposureTest {
                 + "    and not SCBridge.driveApproach(nil, '1,1,5;9,1,5', 5)\n"
                 + "    and not SCBridge.driveAlign(nil, 9, 1)\n"
                 + "    and not SCBridge.driveTurnAround(nil, true)\n"
+                + "local companionXp = SC_TEST_COMPANION_XP\n"
+                + "SC_TEST_COMPANION_XP_API = SCBridge.isSkillTrainingReady() == true\n"
+                + "    and SCBridge.getSkillTrainingFailure() == ''\n"
+                + "    and SCBridge.readSkillMultipliers(nil, {}) == -1\n"
+                + "    and companionXp:getXP(SC_TEST_AXE) == 0\n"
+                + "    and companionXp:getMultiplier(SC_TEST_AXE) == 0\n"
+                + "companionXp:addXpMultiplier(SC_TEST_AXE, 2.5, 1, 10)\n"
+                + "SC_TEST_COMPANION_XP_API = SC_TEST_COMPANION_XP_API\n"
+                + "    and companionXp:getMultiplier(SC_TEST_AXE) == 2.5\n"
+                + "    and companionXp:getMultiplierMap():size() == 1\n"
+                + "    and companionXp.AddXP ~= nil and companionXp.setXPToLevel ~= nil\n"
                 + "SC_TEST_ATTACK_TYPES = true\n";
         Object closure = Class.forName("se.krka.kahlua.luaj.compiler.LuaCompiler")
                 .getMethod("loadstring", String.class, String.class, tableClass)
@@ -428,7 +453,7 @@ public final class SCNativeBridgeExposureTest {
         thread.getClass().getMethod("call", Object.class, Object[].class)
                 .invoke(thread, closure, (Object) new Object[0]);
         Method rawget = tableClass.getMethod("rawget", Object.class);
-        require("42.22-isocompanion-38".equals(rawget.invoke(environment, "SC_TEST_PROTOCOL")),
+        require("42.22-isocompanion-39".equals(rawget.invoke(environment, "SC_TEST_PROTOCOL")),
                 "Lua received the wrong native bridge protocol");
         require(Boolean.TRUE.equals(rawget.invoke(environment, "SC_TEST_VIEW_API")),
                 "production bridge did not expose the camera offset contract");
@@ -511,6 +536,8 @@ public final class SCNativeBridgeExposureTest {
                 "Lua could not call the bounded multi-circle planner or invalid text was accepted");
         require(Boolean.TRUE.equals(rawget.invoke(environment, "SC_TEST_DRIVE_REJECTS_NIL")),
                 "Lua could not call the companion driving API or it accepted nil");
+        require(Boolean.TRUE.equals(rawget.invoke(environment, "SC_TEST_COMPANION_XP_API")),
+                "Lua could not reach the stock XP methods on a companion's SCCompanionXP");
         require(Boolean.TRUE.equals(rawget.invoke(environment, "SC_TEST_ATTACK_TYPES")),
                 "production bridge did not expose the native attack enum contract");
         String readiness = String.valueOf(rawget.invoke(environment, "SC_TEST_READY"));

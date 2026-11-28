@@ -15978,6 +15978,9 @@ end
 Harness.probeSoloMelee = function(...)
     return externalProbe("SCSoloMeleeProbe", ...)
 end
+Harness.probeSkillTraining = function(...)
+    return externalProbe("SCSkillTrainingProbe", ...)
+end
 
 Harness.probeStairCombat = function(...)
     return externalProbe("SCStairCombatProbe", ...)
@@ -16483,6 +16486,8 @@ local function tick()
         Harness.probeSoloFirearms(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 11) == "solo_melee_" then
         Harness.probeSoloMelee(Harness, current, check, result, setPhase)
+    elseif string.sub(tostring(Harness.phase), 1, 15) == "skill_training_" then
+        Harness.probeSkillTraining(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 13) == "squad_combat_" then
         Harness.probeSquadCombat(Harness, current, check, result, setPhase)
     elseif string.sub(tostring(Harness.phase), 1, 13) == "stair_combat_" then
@@ -17527,6 +17532,9 @@ local function onGameStart()
         setPhase("solo_firearms_load", Harness.startedAt)
     elseif Harness.config.solo_melee_probe == "true" then
         setPhase("solo_melee_load", Harness.startedAt)
+    elseif Harness.config.skill_training_probe == "true" then
+        setPhase(Harness.config.skill_training_resume == "true" and "skill_training_resume"
+            or "skill_training_load", Harness.startedAt)
     elseif Harness.config.squad_combat_probe == "true" then
         setPhase("squad_combat_setup", Harness.startedAt)
     elseif Harness.config.stair_combat_probe == "true" then

@@ -2,6 +2,7 @@
 package livingfellows.bridge;
 
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -10,6 +11,7 @@ import java.util.List;
 
 import zombie.Lua.Event;
 import zombie.Lua.LuaEventManager;
+import zombie.characters.IsoGameCharacter;
 import zombie.characters.SurvivorDesc;
 import zombie.characters.IsoPlayer;
 import zombie.inventory.types.HandWeapon;
@@ -1946,6 +1948,154 @@ public final class SCIsoCompanionControlTest {
         return descriptor;
     }
 
+    private static float skillXp(Object character, Object perk) throws Exception {
+        Object xp = character.getClass().getMethod("getXp").invoke(character);
+        Class<?> perkClass = Class.forName("zombie.characters.skills.PerkFactory$Perk");
+        return ((Number) xp.getClass().getMethod("getXP", perkClass).invoke(xp, perk)).floatValue();
+    }
+
+    private static float awardDelta(Object character, Object perk, String form, float amount) throws Exception {
+        Object xp = character.getClass().getMethod("getXp").invoke(character);
+        Class<?> perkClass = Class.forName("zombie.characters.skills.PerkFactory$Perk");
+        float before = skillXp(character, perk);
+        switch (form) {
+            case "short" -> xp.getClass().getMethod("AddXP", perkClass, float.class).invoke(xp, perk, amount);
+            case "halo" -> xp.getClass().getMethod("AddXPHaloText", perkClass, float.class).invoke(xp, perk, amount);
+            case "raw" -> xp.getClass().getMethod("AddXP", perkClass, float.class, boolean.class)
+                    .invoke(xp, perk, amount, true);
+            case "boosted" -> xp.getClass().getMethod("AddXP", perkClass, float.class, boolean.class)
+                    .invoke(xp, perk, amount, false);
+            case "rawHalo" -> xp.getClass().getMethod("AddXP", perkClass, float.class, boolean.class, boolean.class)
+                    .invoke(xp, perk, amount, true, true);
+            case "boostedHalo" -> xp.getClass().getMethod("AddXP", perkClass, float.class, boolean.class,
+                    boolean.class).invoke(xp, perk, amount, false, true);
+            case "noMultiplier" -> xp.getClass().getMethod("AddXPNoMultiplier", perkClass, float.class)
+                    .invoke(xp, perk, amount);
+            case "full" -> xp.getClass().getMethod("AddXP", perkClass, float.class, boolean.class, boolean.class,
+                    boolean.class).invoke(xp, perk, amount, true, true, false);
+            case "fullRaw" -> xp.getClass().getMethod("AddXP", perkClass, float.class, boolean.class, boolean.class,
+                    boolean.class, boolean.class).invoke(xp, perk, amount, true, false, false, false);
+            default -> throw new IllegalArgumentException(form);
+        }
+        return skillXp(character, perk) - before;
+    }
+
+    /**
+     * The game's four short XP awards credit only a local player. A companion's
+     * SCCompanionXP must send each to the full award with the stock local-player
+     * arguments, so weapon hits, weapon wear and work train it at vanilla rates.
+     */
+    private static void testCompanionSkillTraining(SCNativeCompanion control, IsoPlayer primary,
+            IsoCell cell) throws Exception {
+        Class<?> factory = Class.forName("zombie.characters.skills.PerkFactory");
+        if (((List<?>) factory.getField("PerkList").get(null)).isEmpty()) factory.getMethod("init").invoke(null);
+        Class<?> perks = Class.forName("zombie.characters.skills.PerkFactory$Perks");
+        Class<?> perkClass = Class.forName("zombie.characters.skills.PerkFactory$Perk");
+        Object axe = perks.getField("Axe").get(null);
+        Object blunt = perks.getField("Blunt").get(null);
+        Object strength = perks.getField("Strength").get(null);
+        Class<?> companionXp = Class.forName("livingfellows.bridge.SCCompanionXP");
+        require(SCBridge.isSkillTrainingReady() && SCBridge.getSkillTrainingFailure().isEmpty(),
+                "skill training is unavailable on the supported game: " + SCBridge.getSkillTrainingFailure());
+        require(control.getXp().getClass() == companionXp && control.getCompanionSkillTrainingFailure().isEmpty(),
+                "constructed companion kept the stock XP: " + control.getCompanionSkillTrainingFailure());
+        require(primary.getXp().getClass() == Class.forName("zombie.characters.IsoGameCharacter$XP"),
+                "the local player's XP was replaced");
+        float controlAxe = skillXp(control, axe), primaryAxe = skillXp(primary, axe);
+
+        SCNativeCompanion trainee = SCBridge.constructCompanion(
+                (SurvivorDesc) companionDescriptor(false, "Trainee"), cell, 0, 0, 0);
+        require(trainee.getXp().getClass() == companionXp, "trainee kept the stock XP");
+        float amount = 3.0f;
+        float boosted = awardDelta(trainee, axe, "full", amount);
+        require(boosted > 0.0f, "the full native award did not train the companion");
+        for (String form : new String[] { "short", "halo", "boosted", "boostedHalo", "noMultiplier" }) {
+            float delta = awardDelta(trainee, axe, form, amount);
+            require(Math.abs(delta - boosted) < 0.0001f,
+                    "XP form " + form + " gave " + delta + " instead of the local-player rate " + boosted);
+        }
+        float raw = awardDelta(trainee, axe, "fullRaw", amount);
+        require(Math.abs(raw - amount) < 0.0001f, "full award without boosts changed the amount: " + raw);
+        for (String form : new String[] { "raw", "rawHalo" }) {
+            float delta = awardDelta(trainee, axe, form, amount);
+            require(Math.abs(delta - raw) < 0.0001f, "XP form " + form + " gave " + delta + " instead of " + raw);
+        }
+        require(awardDelta(trainee, blunt, "short", amount) > 0.0f
+                        && awardDelta(trainee, strength, "short", 2.0f) > 0.0f,
+                "short native awards did not train Blunt and Strength");
+        Field queued = Class.forName("zombie.characters.HaloTextHelper").getDeclaredField("queuedLines");
+        queued.setAccessible(true);
+        for (Object line : (Object[]) queued.get(null)) {
+            require(line == null || String.valueOf(line).isEmpty(), "companion XP queued halo text: " + line);
+        }
+
+        // Skill books: the multiplier now has XP to multiply, and the bridge
+        // reports it with its level range for the save.
+        Object traineeXp = trainee.getXp();
+        traineeXp.getClass().getMethod("addXpMultiplier", perkClass, float.class, int.class, int.class)
+                .invoke(traineeXp, axe, 2.5f, 1, 10);
+        float booked = awardDelta(trainee, axe, "short", amount);
+        require(Math.abs(booked - boosted * 2.5f) < 0.001f,
+                "skill-book multiplier did not apply: " + booked + " for base " + boosted);
+        Object platform = Class.forName("zombie.Lua.LuaManager").getField("platform").get(null);
+        se.krka.kahlua.vm.KahluaTable facts = (se.krka.kahlua.vm.KahluaTable)
+                platform.getClass().getMethod("newTable").invoke(platform);
+        require(SCBridge.readSkillMultipliers(trainee, facts) == 1
+                        && "Axe".equals(facts.rawget(1.0))
+                        && Math.abs(((Number) facts.rawget(2.0)).doubleValue() - 2.5) < 0.0001
+                        && ((Number) facts.rawget(3.0)).intValue() == 1
+                        && ((Number) facts.rawget(4.0)).intValue() == 10,
+                "skill-book multiplier was not readable for the save");
+        require(SCBridge.readSkillMultipliers(null, facts) == -1, "missing character was not refused");
+
+        // State copy: the replacement keeps every value and owns its maps.
+        IsoGameCharacter.XP stock = new IsoGameCharacter.XP(trainee, trainee);
+        stock.xpMap.put((zombie.characters.skills.PerkFactory.Perk) blunt, 75.0f);
+        stock.getClass().getMethod("addXpMultiplier", perkClass, float.class, int.class, int.class)
+                .invoke(stock, blunt, 3.0f, 1, 4);
+        stock.level = 2;
+        stock.lastlevel = 1;
+        stock.totalXp = 12.5f;
+        IsoGameCharacter.XP copy = SCCompanionXP.create(trainee, stock);
+        require(copy.getClass() == companionXp && copy.xpMap.equals(stock.xpMap) && copy.xpMap != stock.xpMap
+                        && copy.xpMapMultiplier.equals(stock.xpMapMultiplier)
+                        && copy.xpMapMultiplier != stock.xpMapMultiplier
+                        && copy.level == 2 && copy.lastlevel == 1 && copy.totalXp == 12.5f,
+                "SCCompanionXP did not copy the stock XP state");
+
+        // A disabled companion keeps the stock gate.
+        SCNativeCompanion disabled = SCBridge.constructCompanion(
+                (SurvivorDesc) companionDescriptor(true, "Disabled"), cell, 0, 0, 0);
+        disabled.disableBridge("skill training control");
+        require(awardDelta(disabled, axe, "short", amount) == 0.0f,
+                "a disabled companion still trained from a short award");
+
+        // A game whose XP cannot be extended still spawns companions on the stock XP.
+        SCNativeCompanion.failSkillTrainingForTests("forced contract failure");
+        try {
+            SCNativeCompanion stockActor = SCBridge.constructCompanion(
+                    (SurvivorDesc) companionDescriptor(false, "Stock"), cell, 0, 0, 0);
+            require(stockActor.getXp().getClass() == Class.forName("zombie.characters.IsoGameCharacter$XP")
+                            && "XP API changed: forced contract failure".equals(
+                                    stockActor.getCompanionSkillTrainingFailure())
+                            && !SCBridge.isSkillTrainingReady()
+                            && "XP API changed: forced contract failure".equals(SCBridge.getSkillTrainingFailure()),
+                    "a failed skill-training contract did not fail soft with its reason");
+            require(awardDelta(stockActor, axe, "short", amount) == 0.0f,
+                    "the stock XP unexpectedly credited a companion");
+            require(awardDelta(stockActor, axe, "full", amount) > 0.0f,
+                    "the stock XP full award no longer trains a companion");
+        } finally {
+            SCNativeCompanion.failSkillTrainingForTests("");
+        }
+        require(SCBridge.isSkillTrainingReady(), "the skill-training test seam did not reset");
+
+        require(skillXp(control, axe) == controlAxe && skillXp(primary, axe) == primaryAxe,
+                "another companion's training moved a different character's XP");
+        System.out.println("COMPANION_SKILL_TRAINING_PASS forms=4 rate=local-player raw=true books=true"
+                + " halo=false copy=true disabled=stock contract=fail-soft isolated=true");
+    }
+
     private static void testCompanionBallisticInput(SCNativeCompanion actor, IsoPlayer primary) throws Exception {
         Class<?> access = Class.forName(SCNativeCompanion.class.getName() + "$BallisticAccess");
         for (String name : new String[] { "GET_CONTROLLER", "GET_RETICLE", "GET_ID", "SET_VECTOR",
@@ -2283,6 +2433,7 @@ public final class SCIsoCompanionControlTest {
                 .invoke(membershipActor, new Object[] { null });
         membershipActor.getClass().getMethod("setSquare", squareClass)
                 .invoke(membershipActor, new Object[] { null });
+        testCompanionSkillTraining((SCNativeCompanion) actor, (IsoPlayer) localPlayer, (IsoCell) cell);
 
         require(playerClass.isInstance(actor), "companion is not an IsoPlayer subtype");
         require((Boolean) invoke(actor, "isNpc"), "companion is not in NPC mode");

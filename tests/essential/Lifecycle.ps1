@@ -123,6 +123,11 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Gameplay 'medical_medicines_fixture.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Core 'persistence_medical_xp_harness.lua')) }
+@{ Name = 'skill-book-persistence'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Gameplay 'medical_procedures_fixture.lua'),
+    (Join-Path $Gameplay 'medical_medicines_fixture.lua'),
+    (Join-Path $Client 'SCPersistence.lua'),
+    (Join-Path $Core 'persistence_skill_book_harness.lua')) }
 @{ Name = 'resident-wake-restoration'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCOddballs.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballCaleb.lua'),
@@ -376,6 +381,24 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCBackground.lua'),
     (Join-Path $Client 'SCActor.lua'),
     (Join-Path $Core 'actor_ownership_harness.lua')) }
+@{ Name = 'farm-xp-sharing'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCTransaction.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCDiagnostics.lua'),
+    (Join-Path $Shared 'SCRegistry.lua'),
+    (Join-Path $Client 'SCNativeTraversalActions.lua'),
+    (Join-Path $Client 'SCNativeVisualActions.lua'),
+    (Join-Path $Client 'SCNativeCombatActions.lua'),
+    (Join-Path $Client 'SCNativeWorkActions.lua'),
+    (Join-Path $Client 'SCNativeMovementActions.lua'),
+    (Join-Path $Client 'SCNativeActions.lua'),
+    (Join-Path $Core 'farm_xp_sharing_harness.lua')) }
 @{ Name = 'supervisor-recovery'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
