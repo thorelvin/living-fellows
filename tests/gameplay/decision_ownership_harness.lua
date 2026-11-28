@@ -182,4 +182,76 @@ end
 LivingFellows.__testDelegateReleasesCorpseDrag()
 LivingFellows.__testDelegateReleasesCorpseDrag = nil
 
+function LivingFellows.__testDecisionQuietHold()
+    local SC = LivingFellows
+    local oldSenses, oldNative, oldPeek = SC.Senses, SC.NativeActions, SC.Navigation.peek
+    local snapshot = {
+        valid = true, threats = {}, threatCount = 0, immediateCount = 0, pressure = 0,
+        escapeSquares = {}, allies = {}, player = { danger = 0 },
+    }
+    SC.Senses = {
+        snapshot = function() return snapshot end,
+        refreshImmediate = function() return snapshot end,
+    }
+    local passes = 0
+    SC.NativeActions = { activityStatus = function()
+        passes = passes + 1
+        return "active", "native", "read"
+    end }
+    local reader = actor("sc-decision-quiet-hold", 30, 30, { recruited = true })
+    registry[reader.id] = reader
+    reader.modData.SC_Order = "base_duty"
+    local runtime = { snapshot = snapshot }
+    local function beats(count)
+        local handled, reason
+        for _ = 1, count do
+            f.clock = f.clock + 100
+            handled, reason = SC.Decision.update(reader, player, runtime)
+        end
+        return handled, reason
+    end
+    local handled, reason = beats(4)
+    check(handled and reason == "native:read" and passes == 1,
+        "a reading resident keeps its hold between full passes: " .. tostring(reason) .. " " .. passes)
+    beats(1)
+    check(passes == 2, "the quiet window ends after 400 ms")
+    snapshot.threatCount = 1
+    beats(1)
+    snapshot.threatCount = 0
+    check(passes == 3, "a threat ends the quiet window at once")
+    beats(2)
+    local commands = SC.Commands.peekExisting(reader)
+    commands.commandSerial = (tonumber(commands.commandSerial) or 0) + 1
+    beats(1)
+    check(passes == 5, "a new order ends the quiet window at once")
+    SC.Navigation.peek = function() return { goalSquare = {} } end
+    beats(2)
+    SC.Navigation.peek = oldPeek
+    check(passes == 7, "a companion with a route keeps the full beat")
+    beats(4)
+    commands.order, commands.commandSerial = "follow", commands.commandSerial + 1
+    local before = passes
+    beats(3)
+    check(passes - before == 3, "a follower keeps the full beat")
+    registry[reader.id] = nil
+    SC.Senses, SC.NativeActions = oldSenses, oldNative
+end
+LivingFellows.__testDecisionQuietHold()
+LivingFellows.__testDecisionQuietHold = nil
+
+function LivingFellows.__testLogisticsAuditReuse()
+    local SC = LivingFellows
+    local carrier = actor("sc-logistics-audit-reuse", 32, 30, { recruited = true })
+    local first = SC.Logistics.status(carrier)
+    f.clock = f.clock + 4000
+    check(SC.Logistics.status(carrier) == first, "an unchanged inventory reuses its logistics audit")
+    SC.InventoryIndex.touch(carrier)
+    local touched = SC.Logistics.status(carrier)
+    check(touched ~= first, "a reported inventory change rebuilds the audit at once")
+    f.clock = f.clock + 5000
+    check(SC.Logistics.status(carrier) ~= touched, "an unreported change is seen within five seconds")
+end
+LivingFellows.__testLogisticsAuditReuse()
+LivingFellows.__testLogisticsAuditReuse = nil
+
 print("SUBJECT_PASS checks=" .. tostring(f.checks()))

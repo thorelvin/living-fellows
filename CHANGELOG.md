@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.110 - Quieter camp decisions
+
+- A companion reading, resting or working in place at camp or at its post makes a full decision every 400 ms instead of every 100 ms. Its senses still check for danger every 100 ms. A threat, a sound, the player in danger, a new order or a route brings back the full decision at once.
+- A companion's inventory check during decisions is reused for up to 5 seconds while the inventory is unchanged, instead of being rebuilt every half second. Item transfers and known inventory changes still refresh it at once.
+- Native bridge protocol `42.22-isocompanion-39`.
+
 ## 0.27.109 - Expeditions finish at camp
 
 - A crew returning to a marked camp finishes there even while you are away. When camp loads, the same crew returns to its saved positions. An old Follow order can no longer pull a returned companion across town.

@@ -3149,7 +3149,7 @@ local function queueUrgentReassessment(actor, state, source)
             -- The concrete survival action is deliberately selected on the
             -- next decision pass from fresh senses.  This callback is the
             -- observable hand-off from the former non-cancellable owner.
-            state.current = "urgent"
+            state.current, state.quietHold = "urgent", nil
             state.intent = "survival_reassess_released"
             state.urgentReleasedAt = U().nowMs()
             state.lastHandledAt = 0
@@ -3572,6 +3572,32 @@ local function chooseHumanThreat(actor, player, external, faction)
 end
 Decision._chooseHumanThreatForTests = chooseHumanThreat
 
+-- A resident holding a stationary activity in a calm camp or at its post keeps
+-- that owner between full passes. Senses still refresh on every beat, and any
+-- danger, new order or route ends the window at once.
+local QUIET_HOLD_MS = 400
+local quietHoldOrders = { base_duty = true, stay = true, guard = true }
+
+local function commandSerialOf(actor)
+    local commands = SC.Commands and SC.Commands.peekExisting
+        and SC.Commands.peekExisting(actor)
+    return commands and commands.commandSerial
+end
+
+local function quietSurroundings(actor, snapshot)
+    local player = type(snapshot.player) == "table" and snapshot.player or {}
+    local route = SC.Navigation and SC.Navigation.peek and SC.Navigation.peek(actor)
+    return snapshot.valid == true and snapshot.humanThreat == nil
+        and snapshot.lastKnownDanger == nil and snapshot.threatOverflow ~= true
+        and (tonumber(snapshot.threatCount) or 0) == 0
+        and (tonumber(snapshot.immediateCount) or 0) == 0
+        and (tonumber(snapshot.heardThreatCount) or 0) == 0
+        and #(snapshot.stairIncoming or {}) == 0
+        and (tonumber(player.danger) or 0) == 0
+        and (tonumber(player.immediateThreats) or 0) == 0
+        and not (route and route.goalSquare)
+end
+
 function Decision.update(actor, player, runtime, roundTimestamp)
     local utility = U()
     if not utility or not utility.isValidActor(actor) then return false, "invalid_actor" end
@@ -3605,6 +3631,14 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         if safe and type(value) == "table" then snapshot = value end
     end
     rootRuntime.snapshot = snapshot
+    local quietHold = state.quietHold
+    if quietHold then
+        if current < quietHold.untilAt and quietHold.serial == commandSerialOf(actor)
+            and quietSurroundings(actor, snapshot) then
+            return true, state.intent
+        end
+        state.quietHold = nil
+    end
     if SC.Positioning and type(SC.Positioning.cancelConversation) == "function"
         and ((tonumber(snapshot.threatCount) or 0) > 0
             or (tonumber(snapshot.immediateCount) or 0) > 0
@@ -3989,6 +4023,12 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         warnAboutThreat(actor, snapshot, commands, state, current, true)
         warnAboutHeardThreat(actor, snapshot, state, current)
         Decision.remarkOnNoise(actor, snapshot, state, current)
+        if commands.recruited and commands.expeditionMember ~= true
+            and quietHoldOrders[commands.order]
+            and (tonumber(assessment.bleedingCount) or 0) == 0 and not assessment.critical
+            and quietSurroundings(actor, snapshot) then
+            state.quietHold = { untilAt = current + QUIET_HOLD_MS, serial = commandSerialOf(actor) }
+        end
         return true, heldReason
     end
 

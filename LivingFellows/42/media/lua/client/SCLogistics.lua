@@ -1614,8 +1614,10 @@ function Logistics.status(actor)
     local state = states[actor]
     local current = U().nowMs()
     local revision = inventoryRevision(actor)
+    -- Transfers clear the audit and known inventory changes bump the revision.
+    -- The age limit only bounds changes no hook reports.
     if state and state.audit and state.auditRevision == revision
-        and current - (state.auditAt or 0) < 500 then
+        and current - (state.auditAt or 0) < (revision and 5000 or 500) then
         return state.audit
     end
     local audit = Logistics.audit(actor)
