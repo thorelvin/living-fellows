@@ -2,7 +2,7 @@
 
 The GitHub Pages site for [Living Fellows](https://github.com/thorelvin/living-fellows): a player's guide to the mod, and a printable quick reference card.
 
-**Release 0.27.22 · Project Zomboid 42.22.2.** A player's guide to expeditions, Base Watch, Markus's taxi, EMMA and life at camp. This printing explains how companions share out a fight, hold stairs and doorways and call out the group's plan; camp scenes, arguments and shared memories; follow-up questions to EMMA and forgiving lock screens; and supplies counted inside bags. The quick reference covers the same features on two printed pages. Installation instructions lead with the standalone edition, which needs no ZombieBuddy.
+**Release 0.27.106 · Project Zomboid 42.22.2.** A player's guide to expeditions, Base Watch, Markus's taxi, EMMA and life at camp. This printing covers the new Living Fellows mod ID and what to do with older saves, two new Strange Folk stories, Talk from a companion's chair, separate marks for each compartment of a fridge or cabinet, and the expedition packing, fishing and logging changes up to 0.27.106. The quick reference covers the same features on two printed pages. Installation instructions lead with the standalone edition, which needs no ZombieBuddy.
 
 - Field Manual: https://thorelvin.github.io/living-fellows/
 - Quick Reference Card: https://thorelvin.github.io/living-fellows/quick-reference.html
