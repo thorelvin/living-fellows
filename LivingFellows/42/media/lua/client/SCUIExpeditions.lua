@@ -120,13 +120,24 @@ local function returnHandoffText(reason)
         return_camp_unsafe = "UI_SC_Expedition_CampUnsafe",
         return_camp_safety_check = "UI_SC_Expedition_CampSafetyCheck",
         return_camp_primary_map_wait = "UI_SC_Expedition_CampPrimaryMapWait",
+        return_camp_remote_save_wait = "UI_SC_Expedition_CampRemoteSaveWait",
+        return_camp_remote_unavailable = "UI_SC_Expedition_CampRemoteUnavailable",
         return_delivery_queue_full = "UI_SC_Expedition_CampQueueFull",
         return_delivery_save_wait = "UI_SC_Expedition_CampSaveWait",
         return_car_stop_unverified = "UI_SC_Expedition_CampCarWait",
+        return_car_save_unverified = "UI_SC_Expedition_CampCarSaveWait",
     }
     if keys[reason] then return tr(keys[reason]) end
     if reason == "return_member_not_assembled" then return tr("UI_SC_Expedition_MeetReturningCrew") end
     return tr("UI_SC_Expedition_ReturnHandoffWaiting")
+end
+
+local function returnCampName(camp)
+    local base = SC.BaseLife and SC.BaseLife.active and SC.BaseLife.active()
+    if base and base.id == camp.id and type(base.name) == "string" and base.name ~= "" then
+        return base.name
+    end
+    return tr("UI_SC_Expedition_ReturnCampName")
 end
 
 local function carRecoveryText(seconds)
@@ -197,6 +208,9 @@ local function deliverySignature(expedition)
     local debrief = expedition and expedition.lastDebrief
         and expedition.lastDebrief() or nil
     local latest = debrief and debrief.integration
+    if debrief and debrief.returnCamp then
+        parts[#parts + 1] = tostring(debrief.returnCamp.id)
+    end
     local function append(record)
         if not record or seen[record.tripId] then return end
         seen[record.tripId] = true
@@ -1184,6 +1198,10 @@ local function addReturnReports(detail, panel, y, expedition)
         and expedition.lastDebrief() or nil
     if debrief and debrief.kind ~= "home" then
         y = detail:addSection(panel, y + 4, "UI_SC_Expedition_Debrief")
+        if debrief.returnCamp then
+            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+                tr("UI_SC_Expedition_CrewAtCamp", returnCampName(debrief.returnCamp)))
+        end
     end
     if debrief and debrief.kind == "search" and debrief.request.category == "fish" then
         local bycatch = debrief.fishingBycatch or {}
@@ -1204,7 +1222,7 @@ local function addReturnReports(detail, panel, y, expedition)
             tr("UI_SC_Expedition_CarFailure", SC.UI.baseFailureReason(debrief.carFailure.reason)))
     end
     local latest = debrief and debrief.kind ~= "home" and debrief.integration
-    if latest and SC.ExpeditionIntegration then
+    if latest and SC.ExpeditionIntegration and (latest.kind ~= "scout" or latest.restock == true) then
         local summary = SC.ExpeditionIntegration.summary(latest)
         if summary then
             y = addDeliveryItems(detail, panel, y, summary)
@@ -1557,6 +1575,10 @@ function Planner.build(detail, panel)
         end
         y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
             tr("UI_SC_Expedition_RadioHint"))
+        local camp = expedition and expedition.plannedReturnCamp and expedition.plannedReturnCamp()
+        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+            camp and tr("UI_SC_Expedition_PlannedReturnCamp", returnCampName(camp))
+                or tr("UI_SC_Expedition_PlannedRendezvous"))
         y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
             tr("UI_SC_Expedition_RestockChoice",
                 draft.restockBaseDuty and tr("UI_SC_Expedition_Yes")

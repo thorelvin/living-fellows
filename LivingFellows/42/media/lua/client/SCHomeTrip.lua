@@ -776,9 +776,13 @@ function Home.canRecall(player)
     end
     return false,"home_out_of_earshot"
 end
+function Home.activeHandover()
+    local expedition=E()
+    local active=expedition and type(expedition.current)=="function" and expedition.current()
+    return active and (active.homeRelease or active.campRelease),active
+end
 function Home.inventoryFrozen(actor)
-    local active=Home.current()
-    local transaction=active and active.homeRelease
+    local transaction=Home.activeHandover()
     for _,member in ipairs(transaction and transaction.actors or {}) do
         if member==actor then return true,"home_finish_busy" end
     end
@@ -786,8 +790,7 @@ function Home.inventoryFrozen(actor)
 end
 function Home.handoverOwns(actor) return Home.inventoryFrozen(actor) end
 function Home.inventoryContainerFrozen(container)
-    local active=Home.current()
-    local transaction=active and active.homeRelease
+    local transaction,active=Home.activeHandover()
     local carSave=active and active.homeCarSave
     if not container or not transaction and not carSave then return false end
     local roots={}
@@ -802,6 +805,8 @@ function Home.inventoryContainerFrozen(container)
         addCarRoot(transaction and transaction.car)
         addCarRoot(carSave and carSave.car)
         if carSave and SC.Vehicle.loadedBySqlId then addCarRoot(SC.Vehicle.loadedBySqlId(active.scout.home.vehicleSqlId)) end
+        local campCar=active.campRelease and active.scout and active.scout.vehicle
+        if campCar and SC.Vehicle.loadedBySqlId then addCarRoot(SC.Vehicle.loadedBySqlId(campCar.sqlId)) end
     end
     local outer=call(container,"getOutermostContainer")
     if roots[container] or outer and roots[outer] then return true,"home_finish_busy" end
@@ -1065,12 +1070,22 @@ function Home.savedLegacy(saved)
 end
 -- Persistence owns the snapshot/flush/detach transaction; native teardown is
 -- allowed only after that exact full-roster transaction has committed.
-function Home.releaseRemote(active,actors)
+local function cancelRemote(active,key)
+    local transaction=active[key]
+    if not transaction then return true end
+    local aborted,reason=SC.Persistence.abortRemoteArrival(transaction.token)
+    if aborted then
+        active[key]=nil
+        if key=="homeRelease" then active.integration=nil end
+    end
+    return aborted,reason
+end
+
+local function releaseRemote(active,actors,camp,key,readVehicleSave,owner)
     if not Home.remoteAvailable() then return false,"home_safe_handover_unavailable" end
     if type(destroyPlayerData)~="function" then return false,"home_ui_teardown_unavailable" end
-    local camp=active.scout.home.camp
     local area=camp.arrival
-    local transaction=active.homeRelease
+    local transaction=active[key]
     if not transaction then
         if active.testWaypoint then E().clearTestWaypoint(active.leader.actor) end
         for _,actor in ipairs(actors) do
@@ -1093,26 +1108,28 @@ function Home.releaseRemote(active,actors)
         end)
         if not prepared or token==nil then return false,"home_remote_prepare_failed" end
         transaction={token=token,actors=actors}
-        active.homeRelease=transaction
+        active[key]=transaction
     end
     if type(transaction.slotId)~="number" or transaction.slotId<2 then
         local slotOkay,slotId=pcall(function() return SCSplitScreenProbe.remoteArrivalSlotSqlId(transaction.token) end)
         if not slotOkay or type(slotId)~="number" or slotId<2 then
-            if SC.Persistence.abortRemoteArrival(transaction.token) then active.homeRelease,active.integration=nil,nil end
+            cancelRemote(active,key)
             return false,"home_slot_identity_unavailable"
         end
         transaction.slotId=slotId
     end
-    if active.scout.home.vehicleSqlId and not transaction.carAttached then
-        local save=active.homeCarSave
-        transaction.car=save and save.car
-        if not save or not save.ticket or not save.receipt then
-            if SC.Persistence.abortRemoteArrival(transaction.token) then active.homeRelease,active.integration=nil,nil end
+    if readVehicleSave and not transaction.carAttached then
+        local vehicleSave=readVehicleSave()
+        transaction.car=vehicleSave and vehicleSave.car
+        if not vehicleSave or not vehicleSave.ticket then
+            cancelRemote(active,key)
             return false,"home_car_save_pending"
         end
-        local attached,ready=pcall(function() return SCSplitScreenProbe.attachRemoteArrivalVehicleSave(transaction.token,save.ticket) end)
+        local attached,ready=pcall(function()
+            return SCSplitScreenProbe.attachRemoteArrivalVehicleSave(transaction.token,vehicleSave.ticket)
+        end)
         if not attached or ready~=true then
-            if SC.Persistence.abortRemoteArrival(transaction.token) then active.homeRelease,active.integration=nil,nil end
+            cancelRemote(active,key)
             return false,"home_car_save_failed"
         end
         transaction.carAttached=true
@@ -1120,10 +1137,9 @@ function Home.releaseRemote(active,actors)
     -- commitRemoteArrival must durably save integration as well as actor state
     -- before removing any native actors. No inventory outcome is inferred here.
     if not transaction.committed then
-        local committed,issue=SC.Persistence.commitRemoteArrival(transaction.actors,camp,transaction.token,active.integration)
+        local committed,issue=SC.Persistence.commitRemoteArrival(transaction.actors,camp,transaction.token,active.integration,owner)
         if committed~=true then
-            local aborted=SC.Persistence.abortRemoteArrival(transaction.token)
-            if aborted then active.homeRelease,active.integration=nil,nil end
+            cancelRemote(active,key)
             return false,issue or "home_remote_save_failed"
         end
         transaction.committed=true
@@ -1147,6 +1163,40 @@ function Home.releaseRemote(active,actors)
     if complete~=true then return false,reason or "home_remote_completion_pending" end
     return true,transaction.slotId
 end
+
+function Home.releaseRemote(active,actors)
+    local home=active.scout.home
+    local function vehicleSave()
+        local save=active.homeCarSave
+        if save then return {car=save.car,ticket=save.receipt and save.ticket} end
+    end
+    return releaseRemote(active,actors,home.camp,"homeRelease",home.vehicleSqlId and vehicleSave)
+end
+
+function Home.releaseCampRemote(active,actors,camp,vehicleTicket)
+    local function vehicleSave() return {ticket=vehicleTicket} end
+    return releaseRemote(active,actors,camp,"campRelease",vehicleTicket and vehicleSave,"camp")
+end
+
+function Home.cancelCampRemote(active)
+    local transaction=active.campRelease
+    if not transaction then return true end
+    if transaction.committed or SC.Persistence.remoteArrivalDurable(transaction.token) then
+        return false,"remote_arrival_already_durable"
+    end
+    local corpses={}
+    for _,actor in ipairs(transaction.actors) do
+        if U().isDead(actor) then corpses[#corpses+1]=actor end
+    end
+    if #corpses==#transaction.actors then return false,"remote_arrival_all_dead" end
+    for _,actor in ipairs(corpses) do
+        if call(actor,"isCorpseReady")~=true then return false,"remote_arrival_corpse_pending" end
+        local called,retained=pcall(SCSplitScreenProbe.stageDeadCorpseChunk,actor)
+        if not called or retained~=true then return false,"remote_arrival_corpse_retention_failed" end
+    end
+    return cancelRemote(active,"campRelease")
+end
+
 function Home.describe(player)
     local active=Home.current()
     if not active then

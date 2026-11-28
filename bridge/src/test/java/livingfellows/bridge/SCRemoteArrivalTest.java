@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -163,6 +164,22 @@ public final class SCRemoteArrivalTest {
         float leaderHealth = leader.getHealth(), followerHealth = follower.getHealth();
         boolean leaderReady = leader.isCorpseReady(), followerReady = follower.isCorpseReady();
         try {
+            SCRemoteArrival.Lease mixed = SCRemoteArrival.prepare(10, leader, roster, 498, 498, 504, 504, 0);
+            leaseField.set(null, mixed);
+            set(follower, "health", 0.0f); set(follower, "corpseReady", false);
+            retained.clear(); retained.add(follower);
+            refuses(() -> SCSplitScreenProbe.cancelRemoteArrival(10),
+                    "a mixed arrival discarded its lease before the casualty was ready");
+            set(follower, "corpseReady", true);
+            retained.clear(); retained.add(empty(SCNativeCompanion.class));
+            refuses(() -> SCSplitScreenProbe.cancelRemoteArrival(10),
+                    "a different corpse substituted for the mixed arrival casualty");
+            retained.clear(); retained.add(follower);
+            require(SCSplitScreenProbe.cancelRemoteArrival(10) && leaseField.get(null) == null
+                            && !companionMap.ignore && IsoPlayer.players[1] == leader
+                            && retained.contains(follower),
+                    "an exact retained casualty trapped the survivor's unacknowledged arrival lease");
+            set(follower, "health", followerHealth); set(follower, "corpseReady", followerReady);
             SCRemoteArrival.Lease lease = SCRemoteArrival.prepare(9, leader, roster, 498, 498, 504, 504, 0);
             leaseField.set(null, lease);
             SCVehicleSaveBarrier.Context context = new SCVehicleSaveBarrier.Context(
@@ -310,7 +327,7 @@ public final class SCRemoteArrivalTest {
             refuses(movingLease::requireLiveMembers,
                     "an old preparation accepted a moved actor for snapshot acknowledgement");
             owned().remove(follower);
-            refuses(movingLease::requireCancelable,
+            refuses(() -> movingLease.requireCancelable(List.of()),
                     "an unacknowledged but partially detached crew was allowed to cancel");
             owned().add(follower);
             require(SCSplitScreenProbe.cancelRemoteArrival(6)

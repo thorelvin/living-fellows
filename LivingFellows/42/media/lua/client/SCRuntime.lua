@@ -170,14 +170,14 @@ local function notifyDisabled(reason)
     return shown
 end
 
--- A durably captured home crew cannot begin another inventory/needs/speech
+-- A captured crew cannot begin another inventory/needs/speech
 -- action while its exact native retirement is being retried. Keep the normal
 -- roster fast path and continue servicing everyone outside that transaction.
 local function serviceRoster()
     local records = SC.Registry.snapshot()
     local home = SC.HomeTrip
-    local trip = home and type(home.current) == "function" and home.current()
-    if not trip or not trip.homeRelease or type(home.handoverOwns) ~= "function" then
+    local handover = home and type(home.activeHandover) == "function" and home.activeHandover()
+    if not handover or type(home.handoverOwns) ~= "function" then
         return records
     end
     local available = {}

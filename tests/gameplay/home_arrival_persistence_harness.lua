@@ -356,6 +356,80 @@ do
         SCSplitScreenProbe.flushGlobalModDataForWorldExit=export,cancel,flush
     assert(P.reset())
 end
+do
+    local marked={id="base:upper-camp",core={x=200,y=200,z=1},
+        arrival={x1=200,y1=200,x2=201,y2=200,z=1}}
+    local retained=makeActor("sc-marked-arrival",200)
+    retained.square=square(200,200,1)
+    actors,records={retained},{[retained.id]={id=retained.id,actor=retained,recruited=true,runtime={}}}
+    leaseToken,slot,owner,flushOkay=97,retained,"expedition",true
+    local markedUnchanged=false
+    SC.ExpeditionPrototype._remoteCampUnchanged=function(value) return value==marked and markedUnchanged end
+    store=SC_TEST_SET_WORLD_STORE({document={schema=SC.Identity.saveSchema,companions={},factionActors={}}})
+    assert(not P.commitRemoteArrival(actors,marked,leaseToken,{},"camp") and not retained.detached,
+        "changed marked camp refuses remote capture before staging the crew")
+    markedUnchanged=true
+    assert(P.commitRemoteArrival(actors,marked,leaseToken,{},"camp") and retained.detached,
+        "the marked camp branch saves the settled upper-floor crew")
+    local saved=store.document.companions[retained.id]
+    assert(saved.restorePrimaryOnly and saved.restoreCamp and saved.restoreCamp.x1==200 and saved.restoreCamp.x2==201
+        and saved.restoreCamp.z==1 and saved.position.z==1 and saved.inventory.roots[1].nativeId==retained.itemId,
+        "the durable camp snapshot retains floor, bounds and the exact native item identity")
+    slot,owner=nil,nil
+    assert(P.completeRemoteArrival(leaseToken) and P.reset())
+    local committed=store.document
+    SC_TEST_SET_WORLD_STORE({document=committed})
+    assert(P.restore({}) and not P.pendingBootstrap(retained.id),"a cold marked camp stay cannot bootstrap a view")
+    local cell,tiles={},{}
+    local function restoreTile(x,free)
+        local tile=square(x,200,1)
+        tile.getCell=function() return cell end
+        tile.getChunk=function() return true end
+        tile.isSolid=function() return false end
+        tile.isSolidTrans=tile.isSolid
+        tile.TreatAsSolidFloor=function() return true end
+        tile.isFree=function() return free end
+        tile.isSafeToSpawn=tile.isFree
+        tile.getRoom=function() return nil end
+        tiles[x]=tile
+    end
+    restoreTile(199,true)
+    restoreTile(200,false)
+    restoreTile(201,true)
+    function cell:getGridSquare(x,y,z) if y==200 and z==1 then return tiles[x] end end
+    local oldCell,oldCoverage,oldRestore=getCell,SCSplitScreenProbe.primaryAreaContains,P.restoreAt
+    getCell=function() return cell end
+    local originOwned,insideOwned=false,false
+    SCSplitScreenProbe.primaryAreaContains=function(x,y,z)
+        return z==1 and y==200 and (x==199 or x==200 and originOwned or x==201 and insideOwned)
+    end
+    local restores=0
+    P.restoreAt=function(record,at)
+        assert(record.id==retained.id and at==tiles[201] and record.restoreCamp.z==1,
+            "blocked arrival restores at the nearest safe primary-owned camp square on the saved floor")
+        restores=restores+1
+        return {}
+    end
+    local function pulseCamp()
+        SC_TEST_CLOCK=SC_TEST_CLOCK+100000
+        P.restorePulse({})
+    end
+    pulseCamp()
+    assert(restores==0 and P.isPending(retained.id),"secondary-only camp stays dormant")
+    originOwned=true
+    pulseCamp()
+    assert(restores==0 and P.isPending(retained.id),"blocked camp waits despite the nearer safe square outside its bounds")
+    insideOwned=true
+    pulseCamp()
+    assert(restores==1 and not P.isPending(retained.id),"later primary coverage restores the marked camp member once")
+    assert(P.reset())
+    saved.restoreCamp.z=2
+    SC_TEST_SET_WORLD_STORE({document=committed})
+    assert(P.restore({}) and P.quarantineSnapshot().companions[retained.id],
+        "invalid saved camp bounds cannot load the wrong floor")
+    getCell,SCSplitScreenProbe.primaryAreaContains,P.restoreAt=oldCell,oldCoverage,oldRestore
+    assert(P.reset())
+end
 local function legacyHomeMember(id,order,serial)
     return {id=id,recruited=true,identity={forename="Old",surname="Trip",gender="female"},
         position={x=200,y=200,z=0},skills={},vitals={},order={current=order,commandSerial=serial},

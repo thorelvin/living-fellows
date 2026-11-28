@@ -254,6 +254,25 @@ local function copiedPosition(value)
     return { x = x, y = y, z = z }
 end
 
+local function copyRestoreCamp(area)
+    if type(area) ~= "table" then return nil end
+    for _, axis in ipairs({"x1", "y1", "x2", "y2", "z"}) do
+        local value = area[axis]
+        local low, high = 0, 30000
+        if axis == "z" then low, high = -32, 31 end
+        if type(value) ~= "number" or value < low or value > high
+            or value ~= math.floor(value) then return nil end
+    end
+    if area.x1 > area.x2 or area.y1 > area.y2 then return nil end
+    return {x1 = area.x1, y1 = area.y1, x2 = area.x2, y2 = area.y2, z = area.z}
+end
+
+local function atRestoreCamp(position, area)
+    return position ~= nil and position.z == area.z
+        and type(position.x) == "number" and position.x >= area.x1 and position.x <= area.x2
+        and type(position.y) == "number" and position.y >= area.y1 and position.y <= area.y2
+end
+
 -- Only a native actor that is still attached to its current square is allowed to
 -- advance the durable position. OnSave may run after the world has begun removing
 -- moving objects; getCurrentSquare()/coordinates can still return a plausible but
@@ -2964,6 +2983,14 @@ local function validateRecord(id, source)
         or source.inventory.preserveNativeIds ~= true) then
         return nil, "primary-area snapshot lacks exact native item identities"
     end
+    local restoreCamp
+    if source.restoreCamp ~= nil then
+        restoreCamp = copyRestoreCamp(source.restoreCamp)
+        if not restoreCamp or source.recruited ~= true or source.restorePrimaryOnly ~= true
+            or type(source.position) ~= "table" or not atRestoreCamp(source.position, restoreCamp) then
+            return nil, "invalid marked camp restoration area"
+        end
+    end
     if type(source.order) == "table" and source.order.commandSerial ~= nil then
         local serial = source.order.commandSerial
         if type(serial) ~= "number" or serial ~= math.floor(serial) or serial < 0 or serial > 10000000 then
@@ -2982,7 +3009,7 @@ local function validateRecord(id, source)
     end
     local sourceWithoutInventory = {}
     for key, value in pairs(source) do
-        if key ~= "inventory" and key ~= "nickname" and key ~= "nicknameMeta"
+        if key ~= "inventory" and key ~= "nickname" and key ~= "nicknameMeta" and key ~= "restoreCamp"
             and key ~= "speechColorKey" then
             sourceWithoutInventory[key] = value
         end
@@ -3018,6 +3045,7 @@ local function validateRecord(id, source)
     clean.factionId = type(source.factionId) == "string" and text(source.factionId, "", 96) or nil
     clean.factionRole = type(source.factionRole) == "string" and text(source.factionRole, "", 32) or nil
     clean.factionLeader = source.factionLeader == true
+    clean.restoreCamp = restoreCamp
     clean.inventory = inventory
     if source.productionAction ~= nil then
         local action = source.productionAction
@@ -4234,14 +4262,18 @@ end
 -- a vehicle or newly placed furniture. The native bridge correctly rejects
 -- construction there; restore should use the nearest valid tile on the saved
 -- floor instead of retrying that one obstruction until permanent quarantine.
-local function nearbyRestoreSquare(origin)
+local function nearbyRestoreSquare(origin, accepts)
     local usable = restoreSquareUsable(origin)
-    if usable == true or usable == nil then return origin end
+    if not accepts and (usable == true or usable == nil)
+        or accepts and usable == true and accepts(origin) then return origin end
     local cellOk, cell = invoke(origin, "getCell")
     local xOk, x = invoke(origin, "getX")
     local yOk, y = invoke(origin, "getY")
     local zOk, z = invoke(origin, "getZ")
-    if not cellOk or cell == nil or not xOk or not yOk or not zOk then return origin end
+    if not cellOk or cell == nil or not xOk or not yOk or not zOk then
+        if accepts then return nil end
+        return origin
+    end
     local sameContext, fallback
     local radius = 6
     for distance = 1, radius do
@@ -4250,7 +4282,8 @@ local function nearbyRestoreSquare(origin)
                 if math.max(math.abs(dx), math.abs(dy)) == distance then
                     local squareOk, square = invoke(cell, "getGridSquare",
                         math.floor(x) + dx, math.floor(y) + dy, math.floor(z))
-                    if squareOk and restoreSquareUsable(square) == true then
+                    if squareOk and restoreSquareUsable(square) == true
+                        and (not accepts or accepts(square)) then
                         fallback = fallback or square
                         if restoreSquareContext(origin, square) == true then
                             sameContext = square
@@ -4261,6 +4294,7 @@ local function nearbyRestoreSquare(origin)
             end
         end
     end
+    if accepts then return sameContext or fallback end
     return sameContext or fallback or origin
 end
 persistence._nearbyRestoreSquareForTests = nearbyRestoreSquare
@@ -4332,6 +4366,16 @@ local function squareFor(record)
     end
     local squareOk, square = invoke(cell, "getGridSquare",
         math.floor(position.x), math.floor(position.y), math.floor(position.z))
+    if squareOk and record.restoreCamp then
+        return nearbyRestoreSquare(square, function(candidate)
+            local at = positionOf(candidate)
+            if not atRestoreCamp(at, record.restoreCamp) then return false end
+            local called, contains = pcall(function()
+                return SCSplitScreenProbe.primaryAreaContains(at.x, at.y, at.z)
+            end)
+            return called and contains == true
+        end)
+    end
     local candidate = squareOk and nearbyRestoreSquare(square) or nil
     if candidate and record.restorePrimaryOnly == true then
         local at = positionOf(candidate)
@@ -5029,10 +5073,18 @@ do
         end
         return true
     end
-    local function captureCrew(actors, camp)
+    local function captureCrew(actors, camp, owner)
+        local campUnchanged = SC.HomeTrip and SC.HomeTrip.campUnchanged
+        if owner == "camp" then
+            campUnchanged = SC.ExpeditionPrototype and SC.ExpeditionPrototype._remoteCampUnchanged
+        end
         if type(actors) ~= "table" or #actors < 1 or #actors > 4
-            or not SC.HomeTrip or not SC.HomeTrip.campUnchanged(camp)
+            or type(campUnchanged) ~= "function" or not campUnchanged(camp)
             or not SC.Actor or type(SC.Actor.remove) ~= "function" then
+            return nil, "remote_arrival_invalid_roster_or_camp"
+        end
+        local area = camp.arrival
+        if owner == "camp" and not copyRestoreCamp(area) then
             return nil, "remote_arrival_invalid_roster_or_camp"
         end
         if SC.Actor.checkBridge then
@@ -5070,8 +5122,7 @@ do
             -- lastStableSnapshot or the fallback in capturePosition().
             local at,positionReason = persistence.noteStablePosition(record)
             if not at then return nil,positionReason or "remote_arrival_position_unverified" end
-            local area = camp.arrival
-            if at.z ~= 0 or at.x < area.x1 or at.x > area.x2 or at.y < area.y1 or at.y > area.y2 then
+            if not atRestoreCamp(at, area) then
                 return nil,"remote_arrival_member_outside_camp"
             end
             local called,raw,reason = pcall(persistence.captureRecord,record,nil,{preserveNativeIds=true})
@@ -5084,6 +5135,7 @@ do
                 return nil,"remote_arrival_fresh_position_required"
             end
             raw.restorePrimaryOnly = true
+            if owner == "camp" then raw.restoreCamp = copyRestoreCamp(area) end
             local clean,issue = validateRecord(id,raw)
             if not clean then return nil,issue end
             if pending[id] and pending[id].spawnTicket then return nil,"remote_arrival_spawn_already_pending" end
@@ -5092,7 +5144,7 @@ do
         return members
     end
     local function stageDocument(transaction, camp, integration)
-        local members,reason = captureCrew(transaction.actors,camp)
+        local members,reason = captureCrew(transaction.actors,camp,transaction.owner)
         if not members then return false,reason end
         local controller = transaction.field == "pickup" and SC.PickupService or SC.ExpeditionPrototype
         local finalized,issue = controller.exportRemoteArrival(integration)
@@ -5167,10 +5219,10 @@ do
         return true,"remote_arrival_aborted"
     end
     function persistence.commitRemoteArrival(actors,camp,token,integration,owner)
-        if owner ~= nil and owner ~= "pickup" then return false,"remote_arrival_owner_invalid" end
-        local field = owner or "expedition"
+        if owner ~= nil and owner ~= "pickup" and owner ~= "camp" then return false,"remote_arrival_owner_invalid" end
+        local field = owner == "pickup" and "pickup" or "expedition"
         if token == nil or type(actors) ~= "table" then return false,"remote_arrival_ticket_required" end
-        if remoteArrival and (remoteArrival.token ~= token or (remoteArrival.field or "expedition") ~= field
+        if remoteArrival and (remoteArrival.token ~= token or remoteArrival.owner ~= owner
             or not sameRoster(remoteArrival,actors)) then
             return false,"remote_arrival_transaction_mismatch"
         end
@@ -5179,7 +5231,7 @@ do
             local controller = field == "pickup" and SC.PickupService or SC.ExpeditionPrototype
             if not SCSplitScreenProbe or not controller
                 or not controller.exportRemoteArrival then return false,"remote_arrival_bridge_unavailable" end
-            remoteArrival = {token=token,actors=actors,members={},field=field}
+            remoteArrival = {token=token,actors=actors,members={},field=field,owner=owner}
         end
         local transaction = remoteArrival
         if not transaction.durable then
@@ -5236,10 +5288,10 @@ do
     -- remain queued for reconstruction after that successful death teardown.
     function persistence.completeDeadRemoteArrival(token, actors, finalized, owner)
         local transaction = remoteArrival
-        if owner~=nil and owner~="pickup" then return false,"remote_arrival_owner_invalid" end
-        local field=owner or "expedition"
+        if owner~=nil and owner~="pickup" and owner~="camp" then return false,"remote_arrival_owner_invalid" end
+        local field=owner=="pickup" and "pickup" or "expedition"
         if token == nil or type(actors) ~= "table" or #actors < 1 or #actors > 4 then return false,"remote_arrival_ticket_required" end
-        if transaction and (transaction.token ~= token or (transaction.field or "expedition")~=field
+        if transaction and (transaction.token ~= token or transaction.owner ~= owner
             or not sameRoster(transaction,actors)) then return false,"remote_arrival_transaction_mismatch" end
         if transaction and transaction.durable and field~="pickup" then return false,"remote_arrival_already_durable" end
         if type(getSpecificPlayer) ~= "function" or getSpecificPlayer(1) ~= nil

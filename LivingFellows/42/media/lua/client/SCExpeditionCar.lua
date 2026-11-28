@@ -1116,6 +1116,76 @@ local function fieldStopBarrier(mission,trip,car)
     return true
 end
 
+do
+    local function copyReceipt(receipt, trip)
+        return SC.HomeTrip and type(SC.HomeTrip.copyCarReceipt) == "function"
+            and SC.HomeTrip.copyCarReceipt(receipt, trip.sqlId) or nil
+    end
+
+    function Car._campSaveAtStop(mission, trip, car)
+        if not mission.returnCamp or trip.field or not car then return true end
+        local ready, result = Car._campSaveBarrier(mission, trip, car)
+        -- Primary coverage can change during assembly. Save the vehicle even
+        -- when both maps own the stop now. A bridge without vehicle saving can
+        -- still use joined handoff, which keeps the live primary area loaded.
+        if result == "return_car_save_unavailable" then return true end
+        return ready, result
+    end
+
+    function Car.releaseCampSave(mission)
+        local trip = mission and mission.scout and mission.scout.vehicle
+        local ticket = trip and trip.campSaveTicket
+        if not ticket then return true end
+        if not SCSplitScreenProbe then return false end
+        local called, cancelled = pcall(SCSplitScreenProbe.cancelHomeVehicleSave, ticket)
+        if not called or cancelled ~= true then return false end
+        trip.campSaveTicket = nil
+        return true
+    end
+
+    function Car._campSaveBarrier(mission, trip, car)
+        local bridge = SCSplitScreenProbe
+        if not bridge then return false, "return_car_save_unavailable" end
+        local checked, capable = pcall(bridge.homeVehicleSaveCapability)
+        if not checked or capable ~= true then return false, "return_car_save_unavailable" end
+        local receipt = copyReceipt(trip.campSaveReceipt, trip)
+        if not car and not receipt then return false, "return_car_save_missing" end
+        if not trip.campSaveTicket then
+            local now = SC.GameplayUtil.nowMs()
+            if now < (trip.campSaveRetryAt or 0) then return false, "return_car_save_pending" end
+            -- A loaded car needs a new snapshot of its current trunk and key.
+            -- An abandoned car can use its committed roadside snapshot after unload.
+            local called, ticket
+            if car then
+                called, ticket = pcall(bridge.requestHomeVehicleSave, car)
+            else
+                called, ticket = pcall(bridge.restoreHomeVehicleSave, receipt)
+            end
+            if not called or type(ticket) ~= "number" or ticket <= 0 then
+                trip.campSaveRetryAt = now + 2000
+                return false, "return_car_save_failed"
+            end
+            trip.campSaveTicket, trip.campSaveRetryAt = ticket, nil
+        end
+        local called, status = pcall(bridge.pollHomeVehicleSave, trip.campSaveTicket)
+        if not called or status == "failed" then
+            Car.releaseCampSave(mission)
+            trip.campSaveRetryAt = SC.GameplayUtil.nowMs() + 2000
+            return false, "return_car_save_failed"
+        end
+        if status ~= "ready" then return false, "return_car_save_pending" end
+        local read, value = pcall(bridge.homeVehicleSaveReceipt, trip.campSaveTicket)
+        receipt = read and copyReceipt(value, trip)
+        if not receipt then
+            Car.releaseCampSave(mission)
+            trip.campSaveRetryAt = SC.GameplayUtil.nowMs() + 2000
+            return false, "return_car_save_failed"
+        end
+        trip.campSaveReceipt = receipt
+        return true, trip.campSaveTicket
+    end
+end
+
 local function abandonToWalking(mission, trip, car)
     local saved,saveReason=fieldStopBarrier(mission,trip,car)
     if not saved then return false,saveReason end
@@ -1124,6 +1194,8 @@ local function abandonToWalking(mission, trip, car)
     local x, y, z
     if leader then x, y, z = SC.GameplayUtil.position(leader) end
     if not x or not y or not z then return false, "leader_position_unavailable" end
+    local ready, reason = Car._campSaveAtStop(mission, trip, car)
+    if not ready then return false, reason end
     local parkedReturn = trip.state == "returning_to_car"
         or trip.resumeState == "returning_to_car"
         or trip.recovery and trip.recovery.kind == "stream"
@@ -1147,7 +1219,7 @@ local function abandonToWalking(mission, trip, car)
     return true
 end
 
-local function unloadOwnership(mission, trip, car)
+local function unloadOwnership(mission, trip, car, requireEmpty)
     local identityOk, sqlId = call(car, "getSqlId")
     if not identityOk or tonumber(sqlId) ~= trip.sqlId then
         return false, "car_identity_changed"
@@ -1162,6 +1234,7 @@ local function unloadOwnership(mission, trip, car)
         local occupiedOk, occupant = call(car, "getCharacter", seat)
         if not occupiedOk then return false, "seat_unreadable" end
         if occupant ~= nil then
+            if requireEmpty then return false, "car_return_still_occupied" end
             local owned = false
             for _, member in ipairs(mission.roster or {}) do
                 if member.actor == occupant and mission.members[occupant]
@@ -1266,7 +1339,11 @@ function Car.campReturnReady(trip)
         return false, "car_return_unsettled"
     end
     local car = carLoaded(trip)
-    if not car then return trip.engineStopped == true, "return_car_stop_unverified" end
+    if not car then
+        local committed = trip.campSaveReceipt and SC.HomeTrip and SC.HomeTrip.validCarReceipt
+            and SC.HomeTrip.validCarReceipt(trip.campSaveReceipt, trip.sqlId)
+        return trip.engineStopped == true or committed == true, "return_car_stop_unverified"
+    end
     local stationary, why = SC.Vehicle.isStationary(car)
     if not stationary then return false, why or "car_not_stopped" end
     local runningOk, running = call(car, "isEngineRunning")
@@ -1275,6 +1352,32 @@ function Car.campReturnReady(trip)
         return false, "return_car_stop_unverified"
     end
     return true
+end
+
+function Car.campSaveReady(mission)
+    local trip = mission and mission.scout and mission.scout.vehicle
+    if not trip then return true end
+    if trip.state ~= "home_wait" and trip.state ~= "abandoned" then
+        return false, "car_return_unsettled"
+    end
+    local delivery = mission.integration
+    if delivery and delivery.carId ~= nil and delivery.carId ~= trip.sqlId then
+        return false, "return_car_save_identity_changed"
+    end
+    local car = carLoaded(trip)
+    if car then
+        local empty, seatReason = unloadOwnership(mission, trip, car, true)
+        if not empty then return false, seatReason end
+        local ready, reason = Car.campReturnReady(trip)
+        if not ready then return false, reason end
+    end
+    local saved, ticket = Car._campSaveBarrier(mission, trip, car)
+    if not saved then return false, ticket end
+    if delivery then
+        delivery.carId = trip.sqlId
+        delivery.carSaveReceipt = SC.HomeTrip.copyCarReceipt(trip.campSaveReceipt, trip.sqlId)
+    end
+    return true, ticket
 end
 
 -- A failed local manoeuvre is not proof the car must be left behind. Retain
@@ -1461,6 +1564,26 @@ function Car.recoverDeadDriver(mission)
         trip.engineStopped=true
         local saved,saveReason=fieldStopBarrier(mission,trip,car)
         if not saved then return false,saveReason end
+    end
+    if mission.returnCamp and not trip.field and car then
+        for _, member in ipairs(mission.roster or {}) do
+            local checked, dead = call(member.actor, "isDead")
+            if checked and dead == false then
+                local owned, reason = unloadOwnership(mission, trip, car)
+                if owned then
+                    local stationary, stationaryReason = SC.Vehicle.isStationary(car)
+                    if not stationary then return false, stationaryReason or "car_not_stopped" end
+                    local stopped, engineReason = stopOwnedEngine(mission, trip, car)
+                    if not stopped then return false, engineReason end
+                    trip.engineStopped = true
+                    local ready, saveReason = Car._campSaveAtStop(mission, trip, car)
+                    if not ready then return false, saveReason end
+                elseif reason ~= "player_aboard" and reason ~= "car_has_other_occupants" then
+                    return false, reason
+                end
+                break
+            end
+        end
     end
     trip.abandonedAt = car and point(car) or trip.position
     trip.state = "abandoned"
@@ -2387,6 +2510,11 @@ function Car.pulse(mission, now, worldHour)
         elseif trip.state == "unloading_home" then
             local saved,saveReason=fieldStopBarrier(mission,trip,car)
             if not saved then trip.blocker=saveReason return true end
+            if mission.returnCamp and not trip.field then
+                local ready, reason = Car._campSaveAtStop(mission, trip, car)
+                if not ready then trip.blocker = reason return true end
+                trip.blocker = nil
+            end
             trip.state, scout.phase = "home_wait", trip.field and "inbound" or "awaiting_player"
             if trip.field and (trip.blocker == "home_car_save_pending"
                 or trip.blocker == "home_car_save_failed"
@@ -2525,6 +2653,14 @@ function Car.copyDescriptor(value, roster, leaderId)
         return nil, "vehicle_heading_invalid"
     end
     local state = value.state
+    local campSaveReceipt
+    if value.campSaveReceipt ~= nil then
+        if value.field or (state ~= "home_wait" and state ~= "abandoned") then
+            return nil, "vehicle_camp_save_invalid"
+        end
+        campSaveReceipt = SC.HomeTrip and SC.HomeTrip.copyCarReceipt(value.campSaveReceipt, value.sqlId)
+        if not campSaveReceipt then return nil, "vehicle_camp_save_invalid" end
+    end
     local failure = value.lastFailure
     local failureAt = failure and type(failure) == "table" and pointCopy(failure.at) or nil
     if failure ~= nil and (type(failure) ~= "table" or type(failure.reason) ~= "string"
@@ -2570,6 +2706,7 @@ function Car.copyDescriptor(value, roster, leaderId)
         parkingRefusal = value.parkingRefusal,
         recovery = recovery,
         engineStopped = value.engineStopped == true or nil,
+        campSaveReceipt = campSaveReceipt,
     }
     if value.field then
         if value.engineStopped~=nil and type(value.engineStopped)~="boolean" then return nil,"vehicle_field_invalid" end

@@ -4088,9 +4088,19 @@ end
     SC.GameplayUtil.sameSquare = function(a, b) return a.x == b.x and a.y == b.y and a.z == b.z end
     SC.Vehicle = { isNativeSeated = function() return false end }
     SC.Registry.isValidId = function(id) return id == "delta" end
+    SC.Registry.idOf = function(actor) if actor == reserve then return "delta" end end
+    local command = { order = "follow", commandSerial = 22 }
+    SC.Commands = {
+        peek = function() return command end,
+        stayAtExpeditionCamp = function(actor, serial)
+            check(actor == reserve and serial == 22, "camp handoff uses the accepted order revision")
+            if serial == command.commandSerial then command.order = "stay" end
+            return true
+        end,
+    }
     SC.ExpeditionIntegration.create = function(active)
         return { version = 1, kind = "scout", tripId = active.radioSession, baseId = camp.id,
-            restock = true, requested = 0, items = {}, members = {}, campHandoff = true }
+            restock = active.restockBaseDuty, requested = 0, items = {}, members = {}, campHandoff = true }
     end
     SC.ExpeditionIntegration.refresh = function() end
     local primaryOwns, danger, expireDuringSave = false, false, false
@@ -4121,6 +4131,7 @@ end
         isScheduledSavePending = function(job) return job ~= nil and pending == job end,
         requestScheduledSave = function(viewer, completed)
             check(viewer == player and slot1 == reserve, "save is queued before crew release")
+            check(command.order == "stay", "old Follow is retired before the camp save")
             pending = { complete = completed }
             saves = saves + 1
             return true, "requested", pending
@@ -4215,6 +4226,70 @@ end
         "Scout transfers its restock-only delivery once without evicting work")
     check(expedition.restore(idle) and expedition.lastDebrief().repeatPlan.leaderId == "delta",
         "idle restore preserves the accepted Repeat and the debrief")
+    check(expedition.lastDebrief().returnCamp.id == camp.id, "covered arrival preserves the actual camp")
+    check(expedition._restoreReturnCamp({ homeBaseId = camp.id }, { returnPoint = camp.core }),
+        "a legacy return with the same camp identity and endpoint is recovered")
+    check(not expedition._restoreReturnCamp({ homeBaseId = camp.id },
+            { returnPoint = { x = 60, y = 60, z = 0 } }),
+        "a legacy rendezvous beyond the camp keeps its own destination")
+
+    settled[active.radioSession] = true
+    scoutClock = scoutClock + 100
+    primaryOwns = false
+    SCSplitScreenProbe.primaryAreaContains = function() return false end
+    command.order = "follow"
+    started, active = expedition.start({ { id = "delta", actor = reserve } }, {
+        kind = "scout", destination = { x = 65, y = 25, z = 0 }, travelMode = "straight", turnHomeAfterHours = 4, doctrine = "stealth",
+        repeatSelection = { group = "alpha", placeId = "65:25:68:28", label = "Police station" },
+    })
+    check(started and active.returnCamp and not active.restockBaseDuty,
+        "restock off still captures the same marked camp")
+    active.scout.phase = "awaiting_player"
+    check(not expedition.finishAtPlayer(player) and slot1 == reserve,
+        "the ordinary reunion cannot bypass a marked camp return")
+    local remoteAttempts = 0
+    SC.HomeTrip = { remoteAvailable = function() return true end }
+    SC.HomeTrip.releaseCampRemote = function(trip, crew, target)
+        remoteAttempts = remoteAttempts + 1
+        check(trip == active and crew[1] == reserve and target.id == camp.id
+                and target.arrival.x1 == area.x1 and target.arrival.z == 0 and command.order == "stay",
+            "secondary-only camp passes the exact roster, floor and saved Stay")
+        if remoteAttempts == 1 then
+            trip.campRelease = { token = 9, slotId = 2, actors = crew }
+            local saved = expedition.exportRemoteArrival(trip.integration)
+            check(saved.state == "idle" and saved.slotSqlId == 2 and saved.debrief.returnCamp.id == camp.id
+                    and saved.debrief.repeatPlan.leaderId == "delta"
+                    and saved.deliveries[#saved.deliveries].tripId == trip.radioSession,
+                "remote checkpoint holds one final debrief and exact pending delivery")
+            return false, "remote_arrival_remove_pending"
+        end
+        slot1 = nil
+        SC.ViewSession.released("expedition", 2)
+        return true, 2
+    end
+    SC.Persistence.remoteArrivalDurable = function(token) return token == 9 end
+    local handed, reason = expedition.finishAtPlayer(player, active.returnCamp)
+    check(not handed and reason == "remote_arrival_remove_pending" and slot1 == reserve,
+        "temporary post-save failure retains the exact remote transfer")
+    check(expedition.pulse() and remoteAttempts == 2 and slot1 == nil,
+        "durable teardown completes once before normal expedition movement")
+    check(expedition.lastDebrief().returnCamp.id == camp.id
+            and not expedition.lastDebrief().integration.restock,
+        "remote debrief distinguishes camp arrival from optional restocking")
+
+    scoutClock = scoutClock + 100
+    started, active = expedition.start({ { id = "delta", actor = reserve } }, {
+        kind = "scout", destination = { x = 65, y = 25, z = 0 }, travelMode = "straight",
+    })
+    check(started, "distant parking fixture starts an expedition")
+    active.scout.phase = "awaiting_player"
+    active.scout.vehicle = { state = "home_wait", engineStopped = true }
+    reserve.x, active.scout.returnPoint.x = 70, 70
+    SC.Driving = { release = function() return true end }
+    expedition.pulse()
+    check(active.scout.phase == "inbound" and active.scout.returnPoint.x == 25
+        and active.scout.vehicle.state == "home_wait",
+        "distant marked parking starts a walking return leg toward the camp core")
 end)()
 
 print("EXPEDITION_RESTART_KAHLUA_PASS checks=" .. tostring(checks))

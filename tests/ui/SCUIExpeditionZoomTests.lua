@@ -67,6 +67,17 @@ Planner.build(handoffDetail, newPanel(132))
 assert(Planner.viewStructureSignature() ~= beforeHandoff
     and handoffDetail.lines[#handoffDetail.lines - 1] == "UI_SC_Expedition_MeetReturningCrew",
     "a local returned crew tells the player how to complete the handoff")
+for reason, label in pairs({
+    return_camp_remote_save_wait = "UI_SC_Expedition_CampRemoteSaveWait",
+    return_camp_remote_unavailable = "UI_SC_Expedition_CampRemoteUnavailable",
+    return_car_save_unverified = "UI_SC_Expedition_CampCarSaveWait",
+}) do
+    fixture.view.returnHandoff = reason
+    local waiting = newDetail()
+    Planner.build(waiting, newPanel(132))
+    assert(waiting.lines[#waiting.lines - 1] == label,
+        "a crew at camp explains the actual pending handoff step")
+end
 fixture.view.returnHandoff = nil
 fixture.view.leaderVisible = nil
 fixture.view.visibleMembers = nil
@@ -172,6 +183,32 @@ end
 assert(reportSignature ~= "expedition:idle" and counts == 2
     and earlier == 1,
     "the latest debrief and earlier unfinished delivery remain visible once")
+do
+    local returned = { kind = "search", request = { category = "food" },
+        integration = { tripId = older.tripId, summary = older.summary },
+        returnCamp = { id = "firehouse", core = { x = 8142, y = 11743, z = 0 } },
+        abandonedCarAt = { x = 8165, y = 11773, z = 0 } }
+    fixture.setDebrief(returned)
+    fixture.setPendingReports({ older })
+    local campReport = newDetail()
+    Planner.build(campReport, newPanel(300))
+    local text = table.concat(campReport.lines, "\n")
+    assert(string.find(text, "UI_SC_Expedition_CrewAtCamp", 1, true)
+        and string.find(text, "UI_SC_Expedition_DeliveryCounts", 1, true)
+        and string.find(text, "UI_SC_Expedition_CarAbandoned", 1, true),
+        "the crew's camp arrival is visible alongside pending cargo and the abandoned car")
+    fixture.setDebrief({ kind = "scout", returnCamp = returned.returnCamp,
+        integration = { tripId = "scout-without-restock", kind = "scout", restock = false,
+            summary = { kind = "scout", items = {}, members = {} } } })
+    campReport.lines = {}
+    Planner.build(campReport, newPanel(300))
+    text = table.concat(campReport.lines, "\n")
+    assert(string.find(text, "UI_SC_Expedition_CrewAtCamp", 1, true)
+        and not string.find(text, "UI_SC_Expedition_ScoutRestock", 1, true),
+        "the Scout debrief records arrival without claiming that unrequested restocking ran")
+    fixture.setDebrief({ integration = latest })
+    fixture.setPendingReports({ { tripId = "recent", summary = latest.summary }, older })
+end
 do
     local ui = LivingFellows.UI
     local previousText, bycatchArgs = ui.text, nil
@@ -300,6 +337,19 @@ Planner.build(gearDetail, newPanel(300))
 assert(string.find(table.concat(gearDetail.lines, "\n"),
     "UI_SC_Expedition_FishingPreparationPlan", 1, true),
     "fishing review explains automatic collection from shared camp storage")
+assert(string.find(table.concat(gearDetail.lines, "\n"),
+    "UI_SC_Expedition_PlannedRendezvous", 1, true),
+    "the review explains the in-person return when no camp is marked")
+LivingFellows.BaseLife = { active = function() return { id = "firehouse", name = "Firehouse" } end }
+expedition.plannedReturnCamp = function() return { id = "firehouse" } end
+gearDetail.lines = {}
+Planner.build(gearDetail, newPanel(300))
+local campReview = table.concat(gearDetail.lines, "\n")
+assert(string.find(campReview, "UI_SC_Expedition_PlannedReturnCamp:Firehouse", 1, true)
+    and string.find(campReview, "UI_SC_Expedition_RestockChoice:UI_SC_Expedition_No", 1, true),
+    "the review names the camp return independently of optional restocking")
+LivingFellows.BaseLife = nil
+expedition.plannedReturnCamp = nil
 local preparationVisible = true
 expedition.startAtFishingBank = function()
     fixture.startTrip()

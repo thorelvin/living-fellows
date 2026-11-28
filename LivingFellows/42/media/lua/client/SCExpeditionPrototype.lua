@@ -103,6 +103,11 @@ function Expedition._captureReturnCamp(base)
         x1 = area.x1, y1 = area.y1, x2 = area.x2, y2 = area.y2 }, base.id)
 end
 
+function Expedition.plannedReturnCamp()
+    local base = SC.BaseLife and SC.BaseLife.active and SC.BaseLife.active()
+    return Expedition._captureReturnCamp(base)
+end
+
 local function copyRoadAvoidance(value)
     if value == nil then return nil end
     return { x = value.x, y = value.y, radius = value.radius }
@@ -524,11 +529,19 @@ end
 
 local function copyDebrief(value)
     local copy = Expedition._copyDebriefFields(value)
-    if copy and copy.kind ~= "home" then copy.repeatPlan = Expedition.copyRepeatPlan(value.repeatPlan) end
+    if copy and copy.kind ~= "home" then
+        copy.repeatPlan = Expedition.copyRepeatPlan(value.repeatPlan)
+        local camp = value.returnCamp
+        copy.returnCamp = type(camp) == "table" and Expedition._copyReturnCamp(camp, camp.id) or nil
+    end
     return copy
 end
 
 local function validDebrief(value)
+    if type(value) == "table" and value.returnCamp ~= nil then
+        local camp = value.returnCamp
+        if type(camp) ~= "table" or not Expedition._copyReturnCamp(camp, camp.id) then return false end
+    end
     if type(value)=="table" and value.kind=="fuel" then return SC.ExpeditionFuel and SC.ExpeditionFuel.copyDebrief(value)~=nil end
     if type(value) == "table" and value.kind == "home" then
         return SC.HomeTrip and SC.HomeTrip.validDebrief(value) or false
@@ -1394,12 +1407,13 @@ function Expedition.start(records, plan)
             x = math.floor(player:getX()), y = math.floor(player:getY()),
             z = math.floor(player:getZ()),
         } or nil
-        local homeBase = (searchPlan or woodPlan or fuelPlan or plan.kind == "home" or plan.restockBaseDuty == true) and SC.BaseLife
-            and SC.BaseLife.active() or nil
-        local returnCamp = plan.kind ~= "home" and plan.restockBaseDuty == true
-            and Expedition._captureReturnCamp(homeBase) or nil
+        local homeBase = SC.BaseLife and SC.BaseLife.active and SC.BaseLife.active()
+        local returnCamp = plan.kind ~= "home" and Expedition._captureReturnCamp(homeBase) or nil
         if returnCamp then
             returnPoint = copyPoint(returnCamp.core)
+            if validPoint(plan.destination) then returnPoint.z = plan.destination.z end
+        elseif not (searchPlan or woodPlan or fuelPlan or plan.kind == "home" or plan.restockBaseDuty == true) then
+            homeBase = nil
         elseif homeBase and validPoint(homeBase.core)
             and homeBase.core.z == plan.destination.z then
             returnPoint = copyPoint(homeBase.core)
@@ -2621,6 +2635,7 @@ function Expedition.restore(saved)
         local restored, issue = Expedition.restore(legacy)
         if restored then
             mission.scout.kind, mission.scout.home = "home", SC.HomeTrip.copyState(saved.scout.home)
+            mission.returnCamp = nil
             if mission.scout.vehicle and mission.scout.vehicle.state=="abandoned" then mission.scout.travelMode="straight" end
         end
         return restored, issue
@@ -3024,8 +3039,7 @@ function Expedition.restore(saved)
         scout = scout,
         homeBaseId = saved.homeBaseId,
         restockBaseDuty = saved.restockBaseDuty == true,
-        returnCamp = saved.restockBaseDuty == true
-            and Expedition._copyReturnCamp(saved.returnCamp, saved.homeBaseId) or nil,
+        returnCamp = Expedition._restoreReturnCamp(saved, scout),
         repeatPlan = Expedition.copyRepeatPlan(saved.repeatPlan, saved.radioSession),
         commandSerials = saved.commandSerials or {},
         integration = saved.integration and SC.ExpeditionIntegration.copy(
@@ -3049,11 +3063,25 @@ function Expedition.restore(saved)
     return true
 end
 
+function Expedition._restoreReturnCamp(saved, scout)
+    if not scout then return nil end
+    if saved.returnCamp ~= nil then
+        return Expedition._copyReturnCamp(saved.returnCamp, saved.homeBaseId)
+    end
+    local camp = Expedition.plannedReturnCamp()
+    if not camp or camp.id ~= saved.homeBaseId then return nil end
+    local point = scout.returnPoint
+    if SC.GameplayUtil.sameSquare(point, camp.core)
+        or SC.BaseLife.isInside(point) or SC.BaseLife.isInside(point, "parking") then
+        return camp
+    end
+end
+
 function Expedition.current() return mission end
 function Expedition.lastOutcome() return lastOutcome end
 function Expedition.lastDebrief()
     local copy = copyDebrief(lastDebrief)
-    if copy and (copy.kind == "search" or copy.kind == "wood" or copy.kind == "home" or copy.kind == "fuel") and copy.integration then
+    if copy and copy.integration then
         for _, record in ipairs(pendingDeliveries) do
             if record.tripId == copy.integration.tripId then
                 copy.integration = SC.ExpeditionIntegration.copy(record)
@@ -3193,6 +3221,11 @@ end
 -- Runtime calls this before disposing native actors. Keep the mission's stable
 -- descriptor available to the save owner until world teardown commits.
 function Expedition.prepareReset()
+    if mission and mission.campRelease then
+        local ready, reason = Expedition._settleCampRelease()
+        if reason == "remote_arrival_all_dead" then return Expedition.pulse() end
+        if not ready then return false, reason end
+    end
     if mission and mission.scout and mission.scout.fuel then
         local okay,why=SC.ExpeditionFuel.stop(mission,"expedition_world_exit")
         if not okay then return false,why end
@@ -3254,6 +3287,9 @@ function Expedition.prepareReset()
     if mission.radioTextHooked then
         Events.OnDeviceText.Remove(radioTextReceived)
         mission.radioTextHooked = false
+    end
+    if SC.ExpeditionCar and SC.ExpeditionCar.releaseCampSave then
+        SC.ExpeditionCar.releaseCampSave(mission)
     end
     mission.suspended = true
     return true
@@ -6167,11 +6203,32 @@ function Expedition._atMarkedArrival(value, camp)
         and math.abs(x - camp.core.x) <= 12 and math.abs(y - camp.core.y) <= 12
 end
 
+function Expedition._sameReturnCamp(current, camp)
+    return current and current.id == camp.id and SC.GameplayUtil.sameSquare(current.core, camp.core)
+        and current.x1 == camp.x1 and current.y1 == camp.y1
+        and current.x2 == camp.x2 and current.y2 == camp.y2
+end
+
+function Expedition._remoteCamp(camp)
+    local core = camp.core
+    return { id = camp.id, core = core, arrival = {
+        x1 = math.max(camp.x1, core.x - 12), y1 = math.max(camp.y1, core.y - 12),
+        x2 = math.min(camp.x2, core.x + 12), y2 = math.min(camp.y2, core.y + 12), z = core.z,
+    } }
+end
+
+function Expedition._remoteCampUnchanged(camp)
+    local current = Expedition.plannedReturnCamp()
+    if not mission or not mission.returnCamp
+        or not Expedition._sameReturnCamp(current, mission.returnCamp) then return false end
+    local expected = Expedition._remoteCamp(current)
+    local a, b = expected.arrival, camp.arrival
+    return expected.id == camp.id and SC.GameplayUtil.sameSquare(expected.core, camp.core)
+        and a.x1 == b.x1 and a.y1 == b.y1 and a.x2 == b.x2 and a.y2 == b.y2 and a.z == b.z
+end
+
 function Expedition._campRoster(camp, now)
-    local current = Expedition._captureReturnCamp(Expedition._returnCamp())
-    if not current or not SC.GameplayUtil.sameSquare(current.core, camp.core)
-        or current.x1 ~= camp.x1 or current.y1 ~= camp.y1
-        or current.x2 ~= camp.x2 or current.y2 ~= camp.y2 then
+    if not Expedition._sameReturnCamp(Expedition.plannedReturnCamp(), camp) then
         return nil, "return_marked_camp_changed"
     end
     local actors, outside, waiting = {}, false, false
@@ -6197,6 +6254,9 @@ function Expedition._campRoster(camp, now)
                 end
                 if not Expedition._atMarkedArrival(actor, camp) then outside = true end
                 actors[#actors + 1] = actor
+            else
+                local ready, corpse = pcall(actor.isCorpseReady, actor)
+                if not ready or corpse ~= true then return nil, "member_corpse_pending" end
             end
         end
     end
@@ -6268,8 +6328,21 @@ local function pulseHomecoming(scout, now)
         if not finished then
             mission.returnHandoff = reason == "return_member_not_assembled" and "return_camp_assembling" or reason
             if reason == "return_member_not_assembled" then
-                if mission.testWaypoint then Expedition.clearTestWaypoint(mission.leader.actor) end
-                Expedition._stageCampRally(camp, now)
+                local leader, core = mission.leader.actor, camp.core
+                if mission.testWaypoint then Expedition.clearTestWaypoint(leader) end
+                -- A valid parking area can belong to another part of camp.
+                -- Walk streamed legs to the core before surveying local stands.
+                if scout.vehicle and scout.vehicle.state == "home_wait"
+                    and distanceToPoint(leader, { x = core.x, y = core.y, z = scout.returnPoint.z }) > 24 then
+                    scout.phase, scout.travelMode = "inbound", "straight"
+                    scout.returnPoint = { x = core.x, y = core.y, z = scout.returnPoint.z }
+                    scout.roadRoute, scout.road, scout.returnIndex, scout.trailReturn = nil, nil, nil, nil
+                    scout.travelBudget, scout.legs, scout.replans = nil, 0, 0
+                    mission.campRally = nil
+                    ensureTravelBudget(scout, leader)
+                else
+                    Expedition._stageCampRally(camp, now)
+                end
             else
                 mission.campRally = nil
             end
@@ -7436,7 +7509,8 @@ local function pulseScout()
     if finalReturn
         and distanceToPoint(mission.leader.actor, routeTarget) <= 4
         and settledOnFloor(mission.leader.actor, routeTarget.z)
-        and (not camp or Expedition._atReturnCamp(mission.leader.actor)) then
+        and (not camp or Expedition._atReturnCamp(mission.leader.actor)
+            or mission.returnCamp and routeTarget.z ~= mission.returnCamp.core.z) then
         scout.phase = "awaiting_player"
         if scout.wood or mission.returnCamp then
             pulseHomecoming(scout, now)
@@ -7750,8 +7824,113 @@ local function searchDebrief(itinerary)
     }
 end
 
--- The player has physically met the team. Release only slot 1's chunk map;
--- the primary player's map must already cover the leader and all survivors.
+function Expedition._returnDebrief(camp)
+    local pendingDebrief = mission.scout and (mission.scout.fuel and SC.ExpeditionFuel.debrief(mission)
+        or (mission.scout.search or mission.scout.wood) and searchDebrief(mission.scout)) or nil
+    if mission.scout and mission.scout.kind == "scout" then
+        local scout = mission.scout
+        pendingDebrief = {
+            kind = "scout", destination = copyPoint(scout.destination),
+            returnPoint = copyPoint(scout.returnPoint), observation = copyObservation(scout.observation),
+            endReason = scout.endReason, site = copySite(scout.site),
+            abandonedCarAt = scout.vehicle and scout.vehicle.abandonedAt and copyPoint(scout.vehicle.abandonedAt),
+            carFailure = copyCarFailure(scout.vehicle and scout.vehicle.lastFailure),
+        }
+    end
+    if pendingDebrief and mission.integration and (pendingDebrief.kind ~= "scout" or mission.integration.kind == "scout") then
+        SC.ExpeditionIntegration.refresh(mission.integration)
+        pendingDebrief.integration = SC.ExpeditionIntegration.copy(
+            mission.integration)
+        pendingDebrief.returnedIds = {}
+        for _, row in ipairs(mission.integration.items) do
+            if row.returned then
+                pendingDebrief.returnedIds[#pendingDebrief.returnedIds + 1] = row.id
+            end
+        end
+    end
+    if pendingDebrief then
+        pendingDebrief.repeatPlan = mission.repeatPlan
+        pendingDebrief.returnCamp = camp
+        local car = mission.scout and mission.scout.vehicle
+        if car and car.abandonedAt then pendingDebrief.abandonedCarAt = copyPoint(car.abandonedAt) end
+    end
+    return pendingDebrief
+end
+
+function Expedition._publishReturn(debrief, slotSqlId)
+    if mission.radioTextHooked then Events.OnDeviceText.Remove(radioTextReceived) end
+    mission.terminal = "returned"
+    if mission.scout then lastDebrief = debrief end
+    if mission.integration then queueDelivery(mission.integration, mission.returnCamp ~= nil) end
+    if mission.scout and mission.scout.kind == "home" then SC.HomeTrip.releaseCarSave(mission) end
+    if SC.ExpeditionCar and SC.ExpeditionCar.releaseCampSave then
+        SC.ExpeditionCar.releaseCampSave(mission)
+    end
+    mission, reusableSlotSqlId, lastOutcome = nil, slotSqlId, "returned"
+    return true, lastOutcome
+end
+
+function Expedition._finishCampRemote(actors, camp, ticket)
+    local release = mission.campRelease
+    if release then
+        actors, camp = release.actors, mission.returnCamp
+    else
+        mission.campDebrief = Expedition._returnDebrief(camp)
+        if not mission.campDebrief then return false, "return_delivery_unavailable" end
+    end
+    local released, result = SC.HomeTrip.releaseCampRemote(mission, actors, Expedition._remoteCamp(camp), ticket)
+    if not released then
+        if not mission.campRelease then mission.campDebrief = nil end
+        mission.returnHandoff = result or "return_camp_remote_save_wait"
+        return false, mission.returnHandoff
+    end
+    return Expedition._publishReturn(mission.campDebrief, result)
+end
+
+function Expedition._settleCampRelease()
+    local release = mission.campRelease
+    if release.committed or SC.Persistence.remoteArrivalDurable(release.token) then
+        return Expedition._finishCampRemote()
+    end
+    local cancelled, reason = SC.HomeTrip.cancelCampRemote(mission)
+    if cancelled then mission.campDebrief = nil end
+    return cancelled, reason
+end
+
+function Expedition._primaryCampCoverage(actors, camp)
+    local contains = SCSplitScreenProbe and SCSplitScreenProbe.primaryAreaContains
+    if type(contains) ~= "function" then return nil end
+    local core = camp.core
+    local called, loaded = pcall(contains, core.x, core.y, core.z)
+    if not called then return nil end
+    if loaded ~= true then return false end
+    for _, actor in ipairs(actors) do
+        local x, y, z = SC.GameplayUtil.position(actor)
+        if not x or not y or not z then return nil end
+        called, loaded = pcall(contains, math.floor(x), math.floor(y), math.floor(z + 0.5))
+        if not called then return nil end
+        if loaded ~= true then return false end
+    end
+    return true
+end
+
+function Expedition._stageCampOrders(actors)
+    for _, actor in ipairs(actors) do
+        local id = SC.Registry.idOf(actor)
+        local serial = mission.commandSerials[id]
+        -- Old saves may omit serials. Use the same live serial as a new receipt.
+        if serial == nil then
+            local command = SC.Commands.peek(actor)
+            serial = command and command.commandSerial
+        end
+        local settled, reason = SC.Commands.stayAtExpeditionCamp(actor, serial)
+        if not settled then return false, reason or "return_camp_order_pending" end
+    end
+    return true
+end
+
+-- Joined release keeps actors native. A marked camp outside the primary map
+-- needs the durable detach-and-restore transaction instead.
 function Expedition.finishAtPlayer(player, camp, checkpoint)
     if mission and mission.scout and mission.scout.kind=="home" and mission.scout.home.radioHold then
         return false,"home_radio_holding"
@@ -7767,8 +7946,9 @@ function Expedition.finishAtPlayer(player, camp, checkpoint)
     if mission.pendingRadio ~= nil or mission.homeRadioRequest ~= nil or mission.technicalIssue ~= nil then
         return false, "return_busy_or_paused"
     end
+    if not camp and mission.returnCamp then return false, "return_to_camp_for_delivery" end
     if camp and (camp ~= mission.returnCamp or mission.scout.phase ~= "awaiting_player"
-        or mission.scout.pause or not mission.restockBaseDuty) then
+        or mission.scout.pause) then
         return false, "return_route_not_finished"
     end
     local viewOwner = SC.ViewSession.owner()
@@ -7816,7 +7996,7 @@ function Expedition.finishAtPlayer(player, camp, checkpoint)
             end
         end
     end
-    local campActors, campCheck, campPersist, campRelease
+    local campActors, campCheck, campPersist, campRelease, primaryOwnsCamp
     if camp then
         local reason
         campActors, reason = Expedition._campRoster(camp, SC.GameplayUtil.nowMs())
@@ -7825,7 +8005,8 @@ function Expedition.finishAtPlayer(player, camp, checkpoint)
         campPersist = SCSplitScreenProbe and SCSplitScreenProbe.persistCampLeaderSlotForReuse
         campRelease = SCSplitScreenProbe and SCSplitScreenProbe.releaseJoinedLeaderAtCamp
         if not campCheck or not campPersist or not campRelease then return false, "return_camp_bridge_unavailable" end
-        if campCheck(campActors, camp.core.x, camp.core.y, camp.core.z) ~= true then
+        primaryOwnsCamp = campCheck(campActors, camp.core.x, camp.core.y, camp.core.z) == true
+        if not primaryOwnsCamp and Expedition._primaryCampCoverage(campActors, camp) ~= false then
             return false, "return_camp_primary_map_wait"
         end
         homecomingRecord()
@@ -7833,11 +8014,29 @@ function Expedition.finishAtPlayer(player, camp, checkpoint)
             or not SC.ExpeditionIntegration.valid(mission.integration) then
             return false, "return_delivery_unavailable"
         end
+        mission.integration.campHandoff = true
     end
     if mission.integration and not deliveryCanQueue(mission.integration, mission.returnCamp ~= nil) then
         return false, "return_delivery_queue_full"
     end
+    if camp and not primaryOwnsCamp then
+        if not SC.HomeTrip or type(SC.HomeTrip.releaseCampRemote) ~= "function"
+            or not SC.HomeTrip.remoteAvailable() then
+            return false, "return_camp_remote_unavailable"
+        end
+        local ticket
+        if mission.scout.vehicle then
+            local saved, value = SC.ExpeditionCar.campSaveReady(mission)
+            if not saved then return false, value or "return_car_save_unverified" end
+            ticket = value
+        end
+        local staged, reason = Expedition._stageCampOrders(campActors)
+        if not staged then return false, reason end
+        return Expedition._finishCampRemote(campActors, camp, ticket)
+    end
     if camp and checkpoint == nil then
+        local staged, reason = Expedition._stageCampOrders(campActors)
+        if not staged then return false, reason end
         local persist = SC.Persistence
         if not persist.isScheduledSavePending(mission.campSaveJob) then
             local returning = mission
@@ -7913,29 +8112,7 @@ function Expedition.finishAtPlayer(player, camp, checkpoint)
         or type(destroyPlayerData) ~= "function" then
         return false, "return_primary_area_unavailable"
     end
-    local pendingDebrief = mission.scout and (mission.scout.fuel and SC.ExpeditionFuel.debrief(mission)
-        or (mission.scout.search or mission.scout.wood) and searchDebrief(mission.scout)) or nil
-    if mission.scout and mission.scout.kind == "scout" then
-        local scout = mission.scout
-        pendingDebrief = {
-            kind = "scout", destination = copyPoint(scout.destination),
-            returnPoint = copyPoint(scout.returnPoint), observation = copyObservation(scout.observation),
-            endReason = scout.endReason, site = copySite(scout.site),
-            abandonedCarAt = scout.vehicle and scout.vehicle.abandonedAt and copyPoint(scout.vehicle.abandonedAt),
-            carFailure = copyCarFailure(scout.vehicle and scout.vehicle.lastFailure),
-        }
-    end
-    if pendingDebrief and mission.integration and (pendingDebrief.kind ~= "scout" or mission.integration.kind == "scout") then
-        if not camp then SC.ExpeditionIntegration.refresh(mission.integration) end
-        pendingDebrief.integration = SC.ExpeditionIntegration.copy(
-            mission.integration)
-        pendingDebrief.returnedIds = {}
-        for _, row in ipairs(mission.integration.items) do
-            if row.returned then
-                pendingDebrief.returnedIds[#pendingDebrief.returnedIds + 1] = row.id
-            end
-        end
-    end
+    local pendingDebrief = Expedition._returnDebrief(camp)
     local identityOk, slotSqlId
     if camp then
         identityOk, slotSqlId = pcall(campPersist, campActors, camp.core.x, camp.core.y, camp.core.z)
@@ -7995,10 +8172,6 @@ function Expedition.finishAtPlayer(player, camp, checkpoint)
                 "expedition native release committed without Lua view follow-up", restoreReason)
         end
     end
-    if mission.radioTextHooked then
-        Events.OnDeviceText.Remove(radioTextReceived)
-    end
-    mission.terminal = "returned"
     if homecomingSpeaker and SC.LifeEvents and SC.LifeEvents.observed then
         local ids,names={},{}
         for _,member in ipairs(mission.roster) do
@@ -8020,17 +8193,11 @@ function Expedition.finishAtPlayer(player, camp, checkpoint)
         and SC.Dialogue and type(SC.Dialogue.say) == "function" then
         pcall(SC.Dialogue.say, homecomingSpeaker, "expedition.homecoming")
     end
-    if mission.scout ~= nil then
-        lastDebrief = mission.scout.kind == "home" and SC.HomeTrip.debrief(mission,
-            mission.scout.home.recallByRadio and "recalled_radio" or "recalled_nearby") or pendingDebrief
-        if lastDebrief then lastDebrief.repeatPlan = mission.repeatPlan end
+    if mission.scout and mission.scout.kind == "home" then
+        pendingDebrief = SC.HomeTrip.debrief(mission,
+            mission.scout.home.recallByRadio and "recalled_radio" or "recalled_nearby")
     end
-    if mission.integration then queueDelivery(mission.integration, mission.returnCamp ~= nil) end
-    if mission.scout and mission.scout.kind=="home" then SC.HomeTrip.releaseCarSave(mission) end
-    mission = nil
-    reusableSlotSqlId = slotSqlId
-    lastOutcome = "returned"
-    return true, "returned"
+    return Expedition._publishReturn(pendingDebrief, slotSqlId)
 end
 
 function Expedition.cancelHome(reason, player)
@@ -8074,9 +8241,15 @@ end
 -- its first native actor. Build that document without ending the live mission;
 -- the retained ticket still owns teardown/retry until native release commits.
 function Expedition.exportRemoteArrival(integration)
-    if not mission or not mission.scout or mission.scout.kind ~= "home"
-        or mission.scout.home.recalling or not SC.ExpeditionIntegration.valid(integration)
-        or integration.kind ~= "home" or integration.tripId ~= mission.radioSession then
+    if not mission or not mission.scout or not SC.ExpeditionIntegration.valid(integration)
+        or integration.tripId ~= mission.radioSession then
+        return nil, "home_remote_descriptor_unavailable"
+    end
+    local camp = mission.campRelease
+    if camp then
+        if not mission.campDebrief or not mission.returnCamp or not integration.campHandoff
+            or not deliveryCanQueue(integration, true) then return nil, "return_delivery_unavailable" end
+    elseif mission.scout.kind ~= "home" or mission.scout.home.recalling or integration.kind ~= "home" then
         return nil, "home_remote_descriptor_unavailable"
     end
     local deliveries = copyDeliveryList(pendingDeliveries)
@@ -8093,10 +8266,10 @@ function Expedition.exportRemoteArrival(integration)
         table.remove(deliveries, removable)
     end
     deliveries[#deliveries + 1] = SC.ExpeditionIntegration.copy(integration)
-    local slotId = mission.homeRelease and mission.homeRelease.slotId
-        or SC.ViewSession.slotSqlId() or mission.slotSqlId
+    local release = camp or mission.homeRelease
+    local slotId = release and release.slotId or SC.ViewSession.slotSqlId() or mission.slotSqlId
     if not validSlotSqlId(slotId) then return nil, "home_slot_identity_unavailable" end
-    local debrief = SC.HomeTrip.debrief(mission, "home")
+    local debrief = camp and copyDebrief(mission.campDebrief) or SC.HomeTrip.debrief(mission, "home")
     debrief.integration = SC.ExpeditionIntegration.copy(integration)
     return {schema = 2, state = "idle", slotSqlId = slotId,
         debrief = debrief, deliveries = deliveries}
@@ -8159,12 +8332,19 @@ end
 function Expedition.pulse()
     if SC.HandoverRescue and SC.HandoverRescue.suspends('expedition') then return false,'handover_suspended' end
     if mission == nil then return false, "no_mission" end
-    if mission.homeRelease and mission.homeRelease.deadViewReleased then
+    local arrival = mission.campRelease or mission.homeRelease
+    if arrival and arrival.deadViewReleased then
         local complete,reason = SC.Persistence.completeDeadRemoteArrival(
-            mission.homeRelease.token,mission.homeRelease.actors,Expedition.export())
+            arrival.token, arrival.actors, Expedition.export(), mission.campRelease and "camp" or nil)
         if not complete then return false,reason end
         mission,lastOutcome = nil,"all_dead"
         return true,lastOutcome
+    end
+    if mission.campRelease then
+        local settled, reason = Expedition._settleCampRelease()
+        if mission == nil or not settled and reason ~= "remote_arrival_all_dead" then
+            return settled, reason
+        end
     end
     if mission.terminal then return false, mission.terminal end
     -- A durable remote handover can have detached live actors already. Retry
@@ -8458,7 +8638,10 @@ function Expedition.pulse()
     end
     SC.ViewSession.released("expedition", releasedSlotSqlId)
     if mission.scout and mission.scout.kind == "home" then SC.HomeTrip.releaseCarSave(mission) end
-    if mission.homeRelease then mission.homeRelease.deadViewReleased = true end
+    if SC.ExpeditionCar and SC.ExpeditionCar.releaseCampSave then
+        SC.ExpeditionCar.releaseCampSave(mission)
+    end
+    if arrival then arrival.deadViewReleased = true end
     mission.terminal = "all_dead"
     if validSlotSqlId(releasedSlotSqlId) then
         reusableSlotSqlId = releasedSlotSqlId
@@ -8474,9 +8657,9 @@ function Expedition.pulse()
         lastDebrief.integration = SC.ExpeditionIntegration.copy(woodRecovery)
         queueDelivery(woodRecovery)
     end
-    if mission.homeRelease then
+    if arrival then
         local complete,reason = SC.Persistence.completeDeadRemoteArrival(
-            mission.homeRelease.token,mission.homeRelease.actors,Expedition.export())
+            arrival.token, arrival.actors, Expedition.export(), mission.campRelease and "camp" or nil)
         if not complete then return false,reason end
     end
     mission = nil

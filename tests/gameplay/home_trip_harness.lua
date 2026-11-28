@@ -87,6 +87,14 @@ for _=1,12 do
     deepest={getContainingItem=function() return {getContainer=function() return parent end} end}
 end
 assert(H.inventoryContainerFrozen(deepest),"depth-limit bag fallback checks the held root after twelve ancestry links")
+do
+    local homeRelease=active.homeRelease
+    active.homeRelease,active.campRelease=nil,homeRelease
+    assert(H.handoverOwns(F.records[1].actor) and H.inventoryContainerFrozen(nested)
+        and not H.handoverOwns(F.records[3].actor) and not H.inventoryContainerFrozen(F.records[3].actor.inventory),
+        "a camp release freezes the exact crew and nested holdings while leaving unrelated companions available")
+    active.homeRelease,active.campRelease=homeRelease,nil
+end
 local prepareBefore,commitBefore=F.prepares,F.commits
 F.removed=true
 assert(E.pulse() and F.remoteReleases==1 and E.current()==nil,"detached crew safely retry native release without casualty handling")

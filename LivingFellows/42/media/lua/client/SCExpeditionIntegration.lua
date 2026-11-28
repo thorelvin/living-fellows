@@ -155,7 +155,7 @@ function Integration.valid(value)
         or type(value.members) ~= "table" or #value.members > 4 then return false end
     if value.campHandoff ~= nil and type(value.campHandoff) ~= "boolean" then return false end
     if value.kind == "scout" then
-        if value.restock ~= true or value.requested ~= 0
+        if (value.restock ~= true and not value.campHandoff) or value.requested ~= 0
             or value.baseId == nil or #value.members < 1 then return false end
         for _ in pairs(value.items) do return false end
     end
@@ -163,8 +163,9 @@ function Integration.valid(value)
         or value.requested ~= 1 or #value.members < 1
         or not SC.HomeTrip or not SC.HomeTrip.validCamp(value.homeCamp)
         or value.baseId ~= value.homeCamp.id) then return false end
-    if value.kind=="home" and value.carId~=nil and (not SC.HomeTrip.validCarReceipt
-        or not SC.HomeTrip.validCarReceipt(value.carSaveReceipt,value.carId)) then return false end
+    if (value.carSaveReceipt ~= nil or value.kind == "home" and value.carId ~= nil)
+        and (value.carId == nil or not SC.HomeTrip or not SC.HomeTrip.validCarReceipt
+            or not SC.HomeTrip.validCarReceipt(value.carSaveReceipt, value.carId)) then return false end
     local ids,nativeIds = {},{}
     for _, row in ipairs(value.items) do
         if type(row) ~= "table" or not validId(row.id)
@@ -255,7 +256,7 @@ function Integration.copy(value)
         toolReason = value.toolReason,
         woodWork = woodRecord(value) and value.woodWork and SC.ExpeditionWood.copy(value.woodWork) or nil,
         baseId = value.baseId, carId = value.carId,
-        carSaveReceipt = value.kind=="home" and value.carSaveReceipt and SC.HomeTrip.copyCarReceipt(value.carSaveReceipt,value.carId) or nil,
+        carSaveReceipt = value.carSaveReceipt and SC.HomeTrip.copyCarReceipt(value.carSaveReceipt, value.carId) or nil,
         homeCamp = value.kind == "home" and SC.HomeTrip.copyCamp(value.homeCamp) or nil,
         restock = value.restock, requested = value.requested,
         items = {}, members = {} }
@@ -280,23 +281,25 @@ function Integration.create(mission)
     if mission and mission.scout and mission.scout.fuel then return SC.ExpeditionFuel.delivery(mission) end
     local scout = mission and mission.scout
     local wood = scout and scout.kind == "wood"
-    local scoutRestock = scout and scout.kind == "scout" and mission.returnCamp and mission.restockBaseDuty
+    local scoutCampReturn = scout and scout.kind == "scout" and mission.returnCamp
     local search = scout and (wood and scout.wood or scout.search
-        or scoutRestock and { request = { quantity = 0 }, acquisitions = {} }
+        or scoutCampReturn and { request = { quantity = 0 }, acquisitions = {} }
         or scout.kind == "home" and {request = {quantity = 1}, acquisitions = scout.home.cargo or {}})
     if not search then return nil end
     local base = SC.BaseLife and SC.BaseLife.active()
     local request = search.request or {}
+    local car = scout.vehicle
+    local carSaveReceipt = scout.kind == "home" and scout.home.carSaveReceipt
+        or mission.returnCamp and car and car.campSaveReceipt or nil
     local record = { version = wood and 2 or 1,
-        kind = wood and "wood" or scoutRestock and "scout" or scout.kind == "home" and "home" or nil,
+        kind = wood and "wood" or scoutCampReturn and "scout" or scout.kind == "home" and "home" or nil,
         campHandoff = mission.returnCamp ~= nil or nil,
         requestedMode = wood and request.mode or nil, tripId = mission.radioSession,
         retryRemainingMs = wood and 0 or nil,
         woodWork = wood and SC.ExpeditionWood and SC.ExpeditionWood.copy(search) or nil,
         baseId = mission.homeBaseId or base and base.id or nil,
-        carId = not scoutRestock and scout.vehicle and scout.vehicle.sqlId or nil,
-        carSaveReceipt = scout.kind=="home" and scout.home.carSaveReceipt
-            and SC.HomeTrip.copyCarReceipt(scout.home.carSaveReceipt,scout.home.vehicleSqlId) or nil,
+        carId = car and car.sqlId or nil,
+        carSaveReceipt = car and carSaveReceipt and SC.HomeTrip.copyCarReceipt(carSaveReceipt, car.sqlId) or nil,
         requested = wood and request.mode == "full" and WOOD_LIMIT or request.quantity,
         restock = mission.restockBaseDuty == true,
         homeCamp = scout.kind == "home" and SC.HomeTrip.copyCamp(scout.home.camp) or nil,

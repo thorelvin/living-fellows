@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.109 - Expeditions finish at camp
+
+- A crew returning to a marked camp finishes there even while you are away. When camp loads, the same crew returns to its saved positions. An old Follow order can no longer pull a returned companion across town.
+- Camp deliveries and borrowed-tool returns still take place when it is safe. With restocking off, the crew waits at camp for new orders. With restocking on, it restocks and resumes base duty after delivery.
+- Expedition review shows where the crew will return. The debrief distinguishes arriving at camp from putting supplies away and keeps track of cars left behind.
+- Native bridge protocol `42.22-isocompanion-39`.
+
 ## 0.27.108 - Companions learn from their work
 
 - Companions gain skill XP from fighting and working, at the game's normal rates. The game credited most of this XP only to the local player and silently dropped a companion's. An axe fight gave no Axe, Strength, Fitness or Maintenance XP. Shooting, reloading, farming, animal care, fishing and removing stitches gave none either, and sheep shearing never kept its XP, despite the 0.27.9 note. Crafting, building, barricading, surgery and TV already counted and are unchanged.

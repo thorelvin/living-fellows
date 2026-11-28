@@ -750,7 +750,7 @@ local function clearWorkState(state)
     state.returnWorkMode = nil
 end
 
-local function setOrder(actor, entry, state, order, anchor, updates)
+local function setOrder(actor, entry, state, order, anchor, updates, retainSerial)
     local id = U().idOf(actor)
     local retainedCargo = false
     if not groupStaging and state.order == "base_duty" and order ~= "base_duty" then
@@ -821,7 +821,12 @@ local function setOrder(actor, entry, state, order, anchor, updates)
     -- Follow variants share the same release transaction. Apply their options
     -- only after it succeeds, in time for the one command snapshot below.
     for key, value in pairs(updates or {}) do state[key] = value end
-    markCommand(actor, entry, state)
+    if retainSerial then
+        temporaryStaySuperseded(actor, state)
+        writeStable(actor, entry, state)
+    else
+        markCommand(actor, entry, state)
+    end
     return true, retainedCargo and "base_order_cargo_retained" or order
 end
 
@@ -3152,6 +3157,23 @@ function Commands.restoreCommandSerial(actor, serial)
     data.SC_CommandSerial = serial
     if state then state.commandSerial = serial end
     return true
+end
+
+-- Expedition arrival replaces the suspended order without consuming a player
+-- command serial. The delivery receipt still owns any authorized restocking.
+function Commands.stayAtExpeditionCamp(actor, expectedSerial)
+    local state = Commands.peek(actor)
+    if not state then return false, "companion_unavailable" end
+    if tonumber(state.commandSerial) ~= tonumber(expectedSerial) then
+        return true, "new_player_order"
+    end
+    local anchor = positionTable(actor)
+    if not anchor then return false, "camp_arrival_position_unavailable" end
+    if state.order == "stay" and sameAnchor(state.anchor, anchor) then
+        return true, "stay"
+    end
+    local _, entry = U().resolveActor(U().idOf(actor))
+    return setOrder(actor, entry, state, "stay", anchor, nil, true)
 end
 
 -- Homecoming may restore an existing base role after essential restocking.

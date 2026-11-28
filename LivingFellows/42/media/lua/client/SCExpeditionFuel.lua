@@ -1004,13 +1004,17 @@ function F.generatorReserved(object)
 end
 function F.delivery(active)
     local fuel=F.copy(active.scout.fuel)
+    local car=active.scout.vehicle
     local members={}
     for _,member in ipairs(active.roster) do
         members[#members+1]={id=member.id,name=member.name or member.id,commandSerial=active.commandSerials[member.id] or 0,
             dutyDone=not active.restockBaseDuty,shortages={},restockIndex=1}
     end
     return {version=3,kind="fuel",tripId=active.radioSession,baseId=active.homeBaseId,
-        carId=active.scout.vehicle.sqlId,restock=active.restockBaseDuty==true,
+        carId=car.sqlId,restock=active.restockBaseDuty==true,
+        campHandoff=active.returnCamp~=nil or nil,
+        carSaveReceipt=active.returnCamp and car.campSaveReceipt
+            and SC.HomeTrip.copyCarReceipt(car.campSaveReceipt,car.sqlId) or nil,
         requested=fuel.request.quantity or #fuel.acquisitions,requestedMode=fuel.request.mode,
         fuelWork=fuel,items=fuel.acquisitions,members=members,retryRemainingMs=0}
 end
@@ -1022,6 +1026,9 @@ function F.validDelivery(record)
         or #record.members<1 or #record.members>4 or type(record.restock)~="boolean"
         or not number(record.requested) or record.requested<0 or record.requested>LIMIT
         or not number(record.retryRemainingMs) or record.retryRemainingMs<0 or record.retryRemainingMs>180000 then return false end
+    if record.campHandoff~=nil and type(record.campHandoff)~="boolean" then return false end
+    if record.carSaveReceipt~=nil and (not SC.HomeTrip or not SC.HomeTrip.validCarReceipt
+        or not SC.HomeTrip.validCarReceipt(record.carSaveReceipt,record.carId)) then return false end
     local members={}
     for _,member in ipairs(record.members) do
         if type(member)~="table" or not text(member.id) or members[member.id] or not text(member.name) or not number(member.commandSerial)

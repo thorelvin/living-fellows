@@ -1029,11 +1029,11 @@ public final class SCSplitScreenProbe {
         return true;
     }
 
-    /** Abort only while the exact native crew is still fully present. */
+    /** Abort with fully attached survivors and exact retained casualties. */
     public static boolean cancelRemoteArrival(long token) {
         SCRemoteArrival.Lease lease = requireRemoteArrival(token);
         lease.requireContext(leader);
-        lease.requireCancelable();
+        lease.requireCancelable(retainedCorpseActors);
         remoteArrival = null;
         remoteArrivalFailure = "";
         return true;

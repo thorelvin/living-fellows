@@ -119,15 +119,19 @@ final class SCRemoteArrival {
             requireContext(currentLeader, deadTeardownStarted);
             for (Member member : members) {
                 SCNativeCompanion actor = member.actor;
-                boolean retained = false;
-                for (SCNativeCompanion corpse : retainedCorpses) {
-                    if (corpse == actor) { retained = true; break; }
-                }
-                if (!actor.isDead() || !actor.isCorpseReady() || !retained
-                        || actor.isRemoteArrivalRetired()) {
+                if (!hasRetainedCorpse(actor, retainedCorpses)) {
                     throw new IllegalStateException("remote arrival all-dead corpse is not retained: " + member.id);
                 }
             }
+        }
+
+        private boolean hasRetainedCorpse(SCNativeCompanion actor,
+                Iterable<SCNativeCompanion> retainedCorpses) {
+            if (!actor.isDead() || !actor.isCorpseReady() || actor.isRemoteArrivalRetired()) return false;
+            for (SCNativeCompanion corpse : retainedCorpses) {
+                if (corpse == actor) return true;
+            }
+            return false;
         }
 
         boolean deadTeardownStarted() { return deadTeardownStarted; }
@@ -282,22 +286,27 @@ final class SCRemoteArrival {
             }
         }
 
-        void requireCancelable() {
+        void requireCancelable(Iterable<SCNativeCompanion> retainedCorpses) {
             if (acknowledgedDocument != null) {
                 throw new IllegalStateException("durably acknowledged remote arrival must finish cleanup");
             }
             // A failed capture/write may take several ticks. Living actors can
             // move meanwhile; their old coordinates must not trap a pre-save
-            // lease forever. Cancellation changes no actor or placement and is
-            // safe only while every exact crew object is still fully owned and
-            // attached. A partially retired crew must finish its transaction.
+            // lease forever. Preserve exact retained casualties and fully
+            // attached survivors so the active mission can handle a loss.
+            boolean hasSurvivors = false;
             for (Member member : members) {
                 SCNativeCompanion actor = member.actor;
+                if (hasRetainedCorpse(actor, retainedCorpses)) continue;
                 if (!SCBridge.isCompanion(actor) || !actor.isBridgeHealthy() || actor.isDead()
                         || actor.getCurrentSquare() == null || actor.getVehicle() != null
                         || !actor.isExistInTheWorld() || !actor.isScheduled()) {
                     throw new IllegalStateException("remote arrival cannot cancel a detached member: " + member.id);
                 }
+                hasSurvivors = true;
+            }
+            if (!hasSurvivors) {
+                throw new IllegalStateException("all-dead remote arrival requires corpse teardown");
             }
             SCVehicleSaveBarrier.detach(vehicleSave, token);
         }

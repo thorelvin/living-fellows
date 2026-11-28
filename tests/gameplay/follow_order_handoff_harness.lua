@@ -27,6 +27,7 @@ SC.GameplayUtil = {
     modData = function(value) return value:getModData() end,
     position = function(value) return value.x, value.y, value.z or 0 end,
     gridSquare = square,
+    squareOf = function(value) return square(value.x, value.y, value.z) end,
     loadedSquare = function(value) return value end,
     characterStatValue = function() return 0 end,
     distance = function(a, b) return math.sqrt((a.x - b.x)^2 + (a.y - b.y)^2) end,
@@ -361,4 +362,21 @@ do
         and saved.order.followCarSqlId == nil and convoyReleased == beforeRelease + 1,
         "trial return preserves its one new serial while clearing the previous convoy")
 end
+do
+    local actor = onDuty("generalist")
+    check(C.issue(actor.id, "follow", nil, nil), "camp arrival fixture has an old Follow")
+    local acceptedAtLaunch = C.peek(actor).commandSerial
+    check(C.stayAtExpeditionCamp(actor, acceptedAtLaunch), "camp arrival stages a real Stay")
+    local order = C.peek(actor)
+    check(order.order == "stay" and order.anchor.x == actor.x and actor.data.SC_Order == "stay"
+        and actor.data.SC_AnchorX == actor.x and order.commandSerial == acceptedAtLaunch
+        and actor.data.SC_CommandSerial == acceptedAtLaunch,
+        "camp Stay persists its actual anchor without changing delivery authorization")
+    check(C.issue(actor.id, "follow", nil, nil), "a real Follow works after camp handoff")
+    local handled, reason = C.stayAtExpeditionCamp(actor, acceptedAtLaunch)
+    check(handled and reason == "new_player_order" and order.order == "follow"
+        and order.commandSerial == acceptedAtLaunch + 1,
+        "the same camp receipt cannot overwrite a newer Follow")
+end
+
 SC_TEST_REPORT = "FOLLOW_ORDER_HANDOFF_PASS checks=" .. checks
