@@ -144,6 +144,8 @@ local valueData = {
     followIntervalMs = 167,
     perceptionIntervalMs = 500,
     perceptionReflexIntervalMs = 100,
+    -- Used after a complete scan finds no zombie in perception range.
+    perceptionReflexQuietIntervalMs = 400,
     perceptionReflexRadius = 2.25,
     slowIntervalMs = 1000,
     persistenceIntervalMs = 30000,

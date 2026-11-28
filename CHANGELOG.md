@@ -2,6 +2,11 @@
 
 # Changelog
 
+## 0.27.111 - Quieter danger checks
+
+- A companion's quick danger check runs every 400 ms instead of every 100 ms while a complete scan finds no zombie within 24 tiles on its floor and nothing has been seen, heard or reported on the stairs. Even a sprinting zombie needs several seconds to cover that distance. Any zombie in range brings back the 100 ms check.
+- Native bridge protocol `42.22-isocompanion-39`.
+
 ## 0.27.110 - Quieter camp decisions
 
 - A companion reading, resting or working in place at camp or at its post makes a full decision every 400 ms instead of every 100 ms. Its senses still check for danger every 100 ms. A threat, a sound, the player in danger, a new order or a route brings back the full decision at once.

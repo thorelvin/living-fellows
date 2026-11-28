@@ -1313,6 +1313,27 @@ do
     SCBridge, U.movingBlocker, U.isSquareFree = previousBridge, previousMoving, previousFree
 end
 U.call = nativeCall
+
+do
+    local interval = S._reflexIntervalForTests
+    local certified = { freshComplete = true }
+    local calm = { threatCount = 0, stairIncoming = {} }
+    check(interval(U, {}, calm, true, {}, certified) == 400,
+        "a certified empty roster with nothing seen or heard waits the quiet reflex interval")
+    check(interval(U, {}, calm, true, { {} }, certified) == 100,
+        "a zombie in perception range keeps the ordinary reflex interval")
+    check(interval(U, {}, calm, false, {}, certified) == 100,
+        "a capped or unfinished nearby-square scan keeps the ordinary reflex interval")
+    check(interval(U, {}, calm, true, {}, { freshComplete = false, complete = true }) == 100
+            and interval(U, {}, calm, true, {}, nil) == 100,
+        "an uncertified or missing roster never proves absence")
+    check(interval(U, { lastKnownDanger = {} }, calm, true, {}, certified) == 100
+            and interval(U, { lastHeardDanger = {} }, calm, true, {}, certified) == 100,
+        "a recently seen or heard zombie keeps the ordinary reflex interval")
+    check(interval(U, {}, { threatCount = 1, stairIncoming = {} }, true, {}, certified) == 100
+            and interval(U, {}, { threatCount = 0, stairIncoming = { {} } }, true, {}, certified) == 100,
+        "a visible threat or a stair approach keeps the ordinary reflex interval")
+end
 SC_TEST_REPORT = "PERCEPTION_TOPOLOGY_REGRESSION_PASS checks=" .. checks
     .. " native_boundary_calls=" .. plainCalls .. "->" .. batchCalls
     .. " detection_20m_ms=" .. tostring(seenAt) .. " escape_pulses=" .. pulses

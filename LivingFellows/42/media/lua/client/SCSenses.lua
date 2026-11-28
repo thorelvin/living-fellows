@@ -1184,6 +1184,22 @@ function Senses.isCompleteObservation(snapshot, maximumAgeMs)
     return true
 end
 
+-- A complete native roster with no zombie in perception range on this floor,
+-- a nearby-square scan that finished uncapped, nothing seen or heard recently
+-- and nothing on the stairs leaves seconds before anything can reach melee
+-- range: even a sprinter needs more than three to cover 24 tiles. The next
+-- reflex then waits the quiet interval.
+local function reflexInterval(U, state, snapshot, nearbyComplete, candidates, discovery)
+    local quiet = nearbyComplete == true
+        and type(discovery) == "table" and discovery.freshComplete == true
+        and #(candidates or {}) == 0 and (tonumber(snapshot.threatCount) or 0) == 0
+        and #(snapshot.stairIncoming or {}) == 0
+        and state.lastKnownDanger == nil and state.lastHeardDanger == nil
+    if quiet then return math.max(100, tonumber(U.config("perceptionReflexQuietIntervalMs")) or 400) end
+    return math.max(25, tonumber(U.config("perceptionReflexIntervalMs")) or 100)
+end
+Senses._reflexIntervalForTests = reflexInterval
+
 function Senses.snapshot(actor, player, runtime)
     local U = util()
     if not U or not U.isValidActor(actor) then
@@ -1572,7 +1588,7 @@ function Senses.refreshImmediate(actor, player, snapshot, runtime)
     local squareCursor = math.max(1,
         math.floor(tonumber(state.reflexSquareCursor) or 1))
     if squareCursor > #squareOffsets then squareCursor = 1 end
-    local visitedOffsets = 0
+    local visitedOffsets, nearbyCapped = 0, false
     while visitedOffsets < #squareOffsets and nearbyCandidates < nearbyCandidateCap
         and inspectedObjects < objectHardCap do
         local index = ((squareCursor + visitedOffsets - 1) % #squareOffsets) + 1
@@ -1609,6 +1625,7 @@ function Senses.refreshImmediate(actor, player, snapshot, runtime)
                 end
             end)
             inspectedObjects = inspectedObjects + inspected
+            if inspected >= allowance then nearbyCapped = true end
         end
     end
     if #squareOffsets > 0 then
@@ -1712,6 +1729,8 @@ function Senses.refreshImmediate(actor, player, snapshot, runtime)
         escapeSquares = snapshot.escapeSquares,
     })
     recordReflexPhase("derive", phaseStarted)
+    state.nextReflexAt = now + reflexInterval(U, state, snapshot,
+        not nearbyCapped and visitedOffsets == #squareOffsets, visualCandidates, discoveryMeta)
     state.current = snapshot
     state.reflexCount = (state.reflexCount or 0) + 1
     state.reflexAddedThreats = (state.reflexAddedThreats or 0) + added
