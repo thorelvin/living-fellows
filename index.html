@@ -321,7 +321,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
   <p class="subtitle">A Complete Guide to Living with the Fellows of Knox County</p>
   <p class="divider">· · · ✚ · · ·</p>
   <p class="edition">Living Fellows — Project Zomboid Build 42.22.2 Edition</p>
-  <p class="version">Release 0.27.106 — First Edition, Thirty-Fourth Printing — You won't die... alone.</p>
+  <p class="version">Release 0.27.108 — First Edition, Thirty-Fourth Printing — You won't die... alone.</p>
 </div>
 
 <div class="callout callout-tip" style="margin-bottom:2rem;"><span class="callout-label">Note — </span>
@@ -338,7 +338,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
   <li><a href="#ch8_handover"><strong>Carry on after you die.</strong></a> The Handover starts a new survivor at camp or hands you a living recruit, and the camp keeps going.</li>
   <li><a href="#ch15_animals"><strong>Keep a working farm.</strong></a> Farmers tend chickens and cattle, collect eggs and deliver milk, leaving a reserve for calves.</li>
 </ul>
-<p style="margin:0.7rem 0 0;">Updated for <strong>0.27.106</strong>: <a href="#ch1">the new Living Fellows mod ID</a>, <a href="#ch18c">Joy and Brock's evacuation and Wade Hensley's fishing line</a>, <a href="#ch3">answers from a companion's chair</a>, <a href="#ch11_storage">separate marks for a fridge and its freezer</a>, <a href="#ch17_prep">lighter expedition packing</a>, <a href="#ch17">fishing bycatch</a>, <a href="#ch17_home">car keys left in the ignition</a> and <a href="#ch9">four times as much camp banter</a>. New here? Start with the <a href="#ch2_first">First steps card</a>, or keep the <a href="#appF">quick reference</a> beside you.</p>
+<p style="margin:0.7rem 0 0;">Updated for <strong>0.27.108</strong>: <a href="#ch9c_learning">companions learn their skills from fighting and work</a>, <a href="#ch15">Farming XP for whoever harvests a camp crop</a>, <a href="#ch1">the new Living Fellows mod ID</a>, <a href="#ch18c">Joy and Brock's evacuation and Wade Hensley's fishing line</a>, <a href="#ch3">answers from a companion's chair</a>, <a href="#ch11_storage">separate marks for a fridge and its freezer</a>, <a href="#ch17_prep">lighter expedition packing</a>, <a href="#ch17">fishing bycatch</a>, <a href="#ch17_home">car keys left in the ignition</a> and <a href="#ch9">four times as much camp banter</a>. New here? Start with the <a href="#ch2_first">First steps card</a>, or keep the <a href="#appF">quick reference</a> beside you.</p>
 </div>
 
 <div class="callout callout-tip" style="margin-bottom:2rem;"><span class="callout-label">Note — </span>
@@ -450,7 +450,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <p>The mod targets <strong>Project Zomboid Build 42.22.2</strong> and is <strong>single-player only</strong>. Multiplayer and user-added split-screen players are refused. The exceptions are the mod's own: an expedition, Send Home, a camp pickup or Base Watch may put one companion in a second local view, to keep the area around it loaded.</p>
 
 <h3>Install on 42.22.2</h3>
-<p>This guide covers <strong>Living Fellows 0.27.106</strong>. If a menu choice is missing, check your installed version in <span class="menu">More &rarr; Support</span>.</p>
+<p>This guide covers <strong>Living Fellows 0.27.108</strong>. If a menu choice is missing, check your installed version in <span class="menu">More &rarr; Support</span>.</p>
 <p><strong>The Windows standalone edition is recommended.</strong> It includes Living Fellows' native bridge and needs neither ZombieBuddy nor a Workshop subscription. Download the <a href="https://github.com/thorelvin/living-fellows/releases/latest">standalone Windows ZIP from GitHub Releases</a> that matches your game build.</p>
 <ol class="steps">
   <li><span class="step-n">1</span>Extract the whole ZIP to a normal folder.</li>
@@ -1209,6 +1209,10 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
   <tr><td><strong>Learned Skills</strong></td><td>Every other skill they have above zero</td></tr>
 </table>
 
+<h3 id="ch9c_learning">How They Learn</h3>
+<p>Companions get better at what they do, the same way you do. Hits with an axe train Axe, Strength and Fitness, and the wear on a weapon trains Maintenance. Shooting and reloading train Aiming and Reloading. Farming, animal care, fishing, first aid, carpentry and crafting train their own skills. The game's own rates apply, with your sandbox XP multipliers, their traits, their profession and any skill book they have read. A companion levels up without halo text or a sound.</p>
+<p>A companion keeps its skill-book progress through a save and reload, like everything else it has learned. If a game update changes how skills are trained, <span class="menu">More → Support</span> reports that companion skill training is unavailable. Companions still join and play, but learn little from their work until Living Fellows is updated.</p>
+
 <h3>Four Measures of a Person</h3>
 <p>Personality is four scores from 0 to 100: <strong>Courage</strong>, <strong>Caution</strong>, <strong>Compassion</strong> and <strong>Practicality</strong>. One of them is always strong. Profession and background trait nudge the rest. The highest of the four becomes their <strong>voice</strong>, Brave, Cautious, Caring or Practical (<a href="#ch9">Chapter 9</a>), and the scores lean their decisions:</p>
 <table>
@@ -1650,7 +1654,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
   <tr><td><strong>Rally area</strong></td><td>Where the camp gathers</td><td>Inside the camp</td></tr>
   <tr><td><strong>Quarantine area</strong></td><td>Somewhere to keep a bitten companion apart</td><td>Inside the camp</td></tr>
   <tr><td><img class="ico-sm" src="https://pzwiki.net/w/images/4/45/WoodAxe.png" alt=""><strong>Lumber area</strong></td><td>Standing trees for the woodcutter</td><td>Up to 30 tiles beyond the boundary</td></tr>
-  <tr><td><img class="ico-sm" src="https://pzwiki.net/w/images/2/2d/Logs.png" alt=""><strong>Outdoor log yard</strong></td><td>Open ground for neat four-log stacks, filled in rows. Workers finish a partial stack before starting another. Rope can tie a stack into a bundle, which workers open when construction or carpentry needs logs.</td><td>Entirely outdoors, up to 30 tiles beyond the boundary</td></tr>
+  <tr><td><img class="ico-sm" src="https://pzwiki.net/w/images/2/2d/Logs.png" alt=""><strong>Outdoor log yard</strong></td><td>Open ground for neat four-log stacks, filled in rows. Workers finish a partial stack before starting another. Rope can tie a stack into a bundle, which workers open when construction or carpentry needs logs. A stacker you call to Follow comes straight away. If its rope can't go back on a full or unloaded shelf, it keeps the rope for later.</td><td>Entirely outdoors, up to 30 tiles beyond the boundary</td></tr>
   <tr><td><img class="ico-sm" src="https://pzwiki.net/w/images/8/87/Hoe.png" alt=""><strong>Farm area</strong></td><td>Existing plots for the farmer</td><td>Up to 30 tiles beyond the boundary</td></tr>
   <tr><td><img class="ico-sm" src="https://pzwiki.net/w/images/2/2f/FishingRod.png" alt=""><strong>Fishing bank</strong></td><td>Dry ground beside at least two tiles of open water, for the angler (<a href="#ch15b">Chapter 15b</a>)</td><td>Up to 30 tiles beyond the boundary, at ground level</td></tr>
   <tr><td><img class="ico-sm" src="https://pzwiki.net/w/images/4/43/Map.png" alt=""><strong>Parking area</strong></td><td>A place for a car expedition to start and finish (<a href="#ch17">Chapter 17</a>)</td><td>Ground level, inside camp or up to 20 tiles beyond its ground-floor boundary</td></tr>
@@ -2009,7 +2013,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 
 <table>
   <tr><th></th><th>Rule</th><th>Detail</th></tr>
-  <tr><td class="icon-cell"><img class="ico-sm" src="https://pzwiki.net/w/images/8/87/Hoe.png" alt=""></td><td><strong>Who tends</strong></td><td>Any resident on duty; the <strong>Farmer</strong> role is preferred and completes farm actions <strong>40% faster</strong>. Real Farming skill still sets the yield, and disease treatment needs Farming 3.</td></tr>
+  <tr><td class="icon-cell"><img class="ico-sm" src="https://pzwiki.net/w/images/8/87/Hoe.png" alt=""></td><td><strong>Who tends</strong></td><td>Any resident on duty; the <strong>Farmer</strong> role is preferred and completes farm actions <strong>40% faster</strong>. Real Farming skill still sets the yield, and disease treatment needs Farming 3. Whoever harvests a camp crop earns the game's Farming XP for it, whoever planted it.</td></tr>
   <tr><td class="icon-cell"><img class="ico-sm" src="https://pzwiki.net/w/images/a/a3/Carrots.png" alt=""></td><td><strong>Seed</strong></td><td>Enough seed is kept for every plot that doesn't regrow, plus two spares. If the reserve is short, they wait for a seed stage.</td></tr>
   <tr><td class="icon-cell"><img class="ico-sm" src="https://pzwiki.net/w/images/5/52/Bucket.png" alt=""></td><td><strong>Fertiliser</strong></td><td>Compost, not chemical fertiliser.</td></tr>
   <tr><td class="icon-cell"><img class="ico-sm" src="https://pzwiki.net/w/images/9/96/WateringCan.png" alt=""></td><td><strong>Water</strong></td><td>From the camp or the active farm area. Rain or tainted water first; clean water only in an emergency.</td></tr>
@@ -2841,7 +2845,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <!-- CH 18c -->
 <h2 class="chapter" id="ch18c"><img class="ico" src="https://pzwiki.net/w/images/4/43/Map.png" alt="">Chapter 18c: Strange Folk<span class="stage stage-end">Strangers</span> <a href="#toc" class="ch-top">&uarr; Contents</a></h2>
 
-<div class="callout callout-tip"><span class="callout-label">Note — </span>Release 0.27.106 uses native bridge protocol <code>42.22-isocompanion-38</code>; <span class="menu">More → Support</span> reports an older or mismatched bridge.</div>
+<div class="callout callout-tip"><span class="callout-label">Note — </span>Release 0.27.108 uses native bridge protocol <code>42.22-isocompanion-39</code>; <span class="menu">More → Support</span> reports an older or mismatched bridge.</div>
 
 <p>Not every stranger is a household looking for supplies. More than seventy hand-made characters live in Knox County: a butcher with a back room, a deputy still running her checkpoint, a grandmother guarding a child's bedroom with a broken bottle, a man who smeared himself in the dead so they'd leave him alone. Each one is a one-off with their own rules, voice and ending. They use the same standing, trade, combat, navigation and recruitment rules as other survivors, and their animals are real Build 42 animals with names that survive saves.</p>
 
@@ -3128,7 +3132,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <p><span class="menu">More → Support</span> is the first place to look when something is wrong, and the report it copies is the most useful thing to attach to a bug report.</p>
 <table>
   <tr><th>Line</th><th>What a healthy game shows</th></tr>
-  <tr><td>Living Fellows release</td><td>The version you installed, such as 0.27.106</td></tr>
+  <tr><td>Living Fellows release</td><td>The version you installed, such as 0.27.108</td></tr>
   <tr><td>Game build / supported build</td><td>42.22.2 on both sides</td></tr>
   <tr><td>Runtime active</td><td>Yes. If not, <strong>Runtime disabled reason</strong> says why.</td></tr>
   <tr><td>Native bridge status, actor provider, bridge protocol</td><td>The bridge is ready, and its protocol matches the expected one. A mismatch means an old or mixed install.</td></tr>
@@ -3376,7 +3380,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <!-- CARD END -->
 
 <div class="page-footer">
-  Field Manual — Living Fellows &nbsp;·&nbsp; Project Zomboid Build 42.22.2 Edition &nbsp;·&nbsp; Release 0.27.106 &nbsp;·&nbsp; First Edition, Thirty-Fourth Printing &nbsp;·&nbsp; ✚ You won't die... alone. ✚
+  Field Manual — Living Fellows &nbsp;·&nbsp; Project Zomboid Build 42.22.2 Edition &nbsp;·&nbsp; Release 0.27.108 &nbsp;·&nbsp; First Edition, Thirty-Fourth Printing &nbsp;·&nbsp; ✚ You won't die... alone. ✚
 </div>
 <script>
 (function () {
