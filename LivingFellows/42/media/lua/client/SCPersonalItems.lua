@@ -363,6 +363,8 @@ function PersonalItems.reset(actor)
 end
 
 function PersonalItems.isProtected(item, actorOrId, operation, exceptWashJobId)
+    if SC.TrapLineWork and type(SC.TrapLineWork.reserved) == "function"
+        and SC.TrapLineWork.reserved(item) then return true end
     if SC.ExpeditionWood and type(SC.ExpeditionWood.reserved) == "function"
         and SC.ExpeditionWood.reserved(item, actorOrId, operation) then
         return true

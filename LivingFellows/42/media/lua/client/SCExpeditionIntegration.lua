@@ -154,6 +154,14 @@ function Integration.valid(value)
         or type(value.items) ~= "table" or #value.items > ((wood or value.kind=="home") and WOOD_LIMIT or 16)
         or type(value.members) ~= "table" or #value.members > 4 then return false end
     if value.campHandoff ~= nil and type(value.campHandoff) ~= "boolean" then return false end
+    if value.kind == "trap_line" then
+        if value.version ~= 1 or value.baseId == nil or value.carId ~= nil or value.requested ~= 4
+            or not validId(value.trapLineLeaderId, 128) or not SC.ExpeditionPrototype
+            or not SC.ExpeditionPrototype._copyTrapLine(value.trapLine)
+            or (value.trapLine.phase ~= "returning" and value.trapLine.phase ~= "delivered")
+            or (value.trapLineReason ~= nil and not validId(value.trapLineReason, 96)) then return false end
+        for _ in pairs(value.items) do return false end
+    end
     if value.kind == "scout" then
         if (value.restock ~= true and not value.campHandoff) or value.requested ~= 0
             or value.baseId == nil or #value.members < 1 then return false end
@@ -242,7 +250,7 @@ function Integration.valid(value)
             end
         end
     end
-    return true
+    return value.kind ~= "trap_line" or members[value.trapLineLeaderId] == true
 end
 
 function Integration.copy(value)
@@ -260,6 +268,10 @@ function Integration.copy(value)
         homeCamp = value.kind == "home" and SC.HomeTrip.copyCamp(value.homeCamp) or nil,
         restock = value.restock, requested = value.requested,
         items = {}, members = {} }
+    if value.kind == "trap_line" then
+        copy.trapLine = SC.ExpeditionPrototype._copyTrapLine(value.trapLine)
+        copy.trapLineLeaderId, copy.trapLineReason = value.trapLineLeaderId, value.trapLineReason
+    end
     for index, row in ipairs(value.items) do copy.items[index] = copyRow(row) end
     for index, row in ipairs(value.members) do
         local shortages = {}
@@ -292,7 +304,8 @@ function Integration.create(mission)
     local carSaveReceipt = scout.kind == "home" and scout.home.carSaveReceipt
         or mission.returnCamp and car and car.campSaveReceipt or nil
     local record = { version = wood and 2 or 1,
-        kind = wood and "wood" or scoutCampReturn and "scout" or scout.kind == "home" and "home" or nil,
+        kind = wood and "wood" or scout.trapLine and "trap_line"
+            or scoutCampReturn and "scout" or scout.kind == "home" and "home" or nil,
         campHandoff = mission.returnCamp ~= nil or nil,
         requestedMode = wood and request.mode or nil, tripId = mission.radioSession,
         retryRemainingMs = wood and 0 or nil,
@@ -304,6 +317,10 @@ function Integration.create(mission)
         restock = mission.restockBaseDuty == true,
         homeCamp = scout.kind == "home" and SC.HomeTrip.copyCamp(scout.home.camp) or nil,
         items = {}, members = {} }
+    if scout.trapLine then
+        record.trapLine = SC.ExpeditionPrototype._copyTrapLine(scout.trapLine)
+        record.trapLineLeaderId = mission.leader.id
+    end
     if wood then record.returnedToBase = false end
     local names = {}
     for _, member in ipairs(mission.roster) do
@@ -797,7 +814,9 @@ function Integration.summary(record)
     result.returned = result.broughtBack
     result.toolsPending = woodToolsPending and woodToolsPending(record) or false
     result.toolReason = record.toolReason
-    result.deliveryPending = result.pending > 0 or result.toolsPending
+    result.trapLinePending = record.kind == "trap_line" and record.trapLine.phase ~= "delivered"
+    result.trapLineReason = record.trapLineReason
+    result.deliveryPending = result.pending > 0 or result.toolsPending or result.trapLinePending
     result.complete = not result.deliveryPending
     for _, member in ipairs(record.members) do
         local shortages = {}
@@ -910,6 +929,15 @@ function Integration.settle(record)
     for _, member in ipairs(record.members) do
         local presence, actor = memberPresence(member)
         if presence == "unknown" then conclusive = false end
+        if record.kind == "trap_line" and record.trapLine.phase ~= "delivered"
+            and member.id == record.trapLineLeaderId then
+            if lostBase or presence == "gone" then
+                record.trapLine.phase = "delivered"
+                record.trapLineReason = lostBase or "member_unavailable"
+            else
+                settled = false
+            end
+        end
         if record.restock and not member.dutyDone then
             local command = actor and SC.Commands and SC.Commands.peek(actor)
             if lostBase then
@@ -1624,9 +1652,11 @@ function Integration.wants(record, actor, includeRecovery)
     if base and record.baseId == nil then record.baseId = base.id end
     if not base or record.baseId ~= base.id then return false end
     if record.kind == "home" and not SC.HomeTrip.campUnchanged(record.homeCamp) then return false end
+    local trapDelivery = record.kind == "trap_line" and record.trapLine.phase ~= "delivered"
+        and member.id == record.trapLineLeaderId and SC.TrapLineWork
     if not atBase(actor) and not returnedCarrierNearBase(record, actor)
         and not woodDeliveryReach(record, actor) and not homeDeliveryReach(record, actor) then
-        return false
+        if not trapDelivery or not SC.BaseLife.withinWorkReach(actor) then return false end
     end
     local command = SC.Commands and SC.Commands.peek(actor)
     if command and tonumber(command.commandSerial) ~= member.commandSerial
@@ -1638,6 +1668,9 @@ function Integration.wants(record, actor, includeRecovery)
         return false
     end
     local state = stateFor(record, actor, false)
+    if trapDelivery then
+        return not state or not state.trapRetryAt or U().nowMs() >= state.trapRetryAt
+    end
     if woodRecord(record) and ((remainingRetry(record) or 0) > 0
         or not includeRecovery and woodRestPending(actor, state)) then return false end
     if itemForWorker(record, actor, state) then return true end
@@ -1668,6 +1701,23 @@ function Integration.update(record, actor)
     end
     if not Integration.wants(record, actor, true) then return false, "delivery_not_ready" end
     local state = stateFor(record, actor, true)
+    if record.kind == "trap_line" and record.trapLine.phase ~= "delivered"
+        and U().idOf(actor) == record.trapLineLeaderId then
+        local context = state.trapDeliveryMission
+        if not context then
+            context = { homeBaseId = record.baseId, radioSession = record.tripId,
+                leader = { id = record.trapLineLeaderId, actor = actor },
+                scout = { trapLine = record.trapLine } }
+            state.trapDeliveryMission = context
+        end
+        local handled, reason, completed = SC.TrapLineWork.deliver(actor, record.trapLine, context)
+        record.trapLineReason = safeReason(reason)
+        if completed then
+            record.trapLine.phase, record.trapLineReason = "delivered", nil
+        end
+        if not handled then state.trapRetryAt = U().nowMs() + 3000 end
+        return handled, reason
+    end
     if record.kind == "home" then
         local member = memberFor(record, actor)
         if not member.cleanupDone then

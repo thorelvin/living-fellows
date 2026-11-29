@@ -99,7 +99,7 @@ local required = {
     "Navigation", "Positioning", "Combat", "Medical", "Logistics", "Lighting", "Needs", "Downtime",
     "Personality", "PersonalItems", "Relationship", "Objectives", "Journal", "BaseObjectRef", "BaseLife",
     "BaseVisuals", "HygieneEffects", "WorkTransport", "GatherWork",
-    "FarmWork", "Fishing", "TrapperWork", "BaseWork", "Production", "InfectionCrisis", "RadioWork", "LifeEvents", "Community", "NicknameLife",
+    "FarmWork", "Fishing", "TrapperWork", "TrapLineWork", "BaseWork", "Production", "InfectionCrisis", "RadioWork", "LifeEvents", "Community", "NicknameLife",
     "DiaryText", "DiaryCatalog", "DiaryItem", "Diary", "Quirks", "Autonomy", "Commands",
     "FactionRecruitment", "Decision", "Support", "ViewControl", "Steering", "UIContext",
     "Net", "Banter", "CombatTrace", "Gestures", "Tales", "WorkRoutes", "ZombieAttack",

@@ -9,6 +9,7 @@ local scans = setmetatable({}, { __mode = "k" })
 local checks = setmetatable({}, { __mode = "k" })
 local CELL, ZONE_BUDGET, MAX_ZONES = 200, 48, 4096
 local PATCH_RADIUS, MIN_TREES, MAX_CANDIDATES, MAX_REJECTED = 8, 1, 256, 4096
+local TRAP_LINE_GAP = 160
 
 local function call(object, method, ...)
     if object == nil then return nil end
@@ -36,6 +37,22 @@ local function outsideCamp(x, y)
     return not (base and type(base.isInside) == "function"
         and (base.isInside({ x = x, y = y, z = 0 }) == true
             or base.isInside({ x = x, y = y, z = 0 }, "parking") == true))
+end
+
+function Forests.trapLineOutsideCamp(base, x, y)
+    if not base or type(base.zones) ~= "table" then return false end
+    local found = false
+    for _, zone in ipairs(base.zones) do
+        if zone.kind == "area" and zone.z == 0 then
+            found = true
+            local dx = math.max(zone.x1 - x, x - zone.x2, 0)
+            local dy = math.max(zone.y1 - y, y - zone.y2, 0)
+            -- The loaded footprint is square. A diagonal buffer must still
+            -- leave at least one complete axis outside it.
+            if math.max(dx, dy) < TRAP_LINE_GAP + PATCH_RADIUS then return false end
+        end
+    end
+    return found
 end
 
 local function label(x, y, ox, oy)
@@ -115,7 +132,7 @@ local function candidate(scan, zone)
     local centerX = math.max(x, math.min(x2, scan.x))
     local centerY = math.max(y, math.min(y2, scan.y))
     local choices = { { centerX, centerY } }
-    for _, distance in ipairs({ 16, 32, 64 }) do
+    for _, distance in ipairs(scan.trapCamp and { 64, 128, 192, 256, 384, 512 } or { 16, 32, 64 }) do
         for _, direction in ipairs({ { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 },
                 { 1, 1 }, { -1, 1 }, { -1, -1 }, { 1, -1 } }) do
             choices[#choices + 1] = { math.max(x, math.min(x2, centerX + direction[1] * distance)),
@@ -129,6 +146,7 @@ local function candidate(scan, zone)
         local seed = scan.seed
         local apartFromSeed = not seed or (px - seed.x)^2 + (py - seed.y)^2 >= 24^2
         if originGap >= 8^2 and originGap <= 1000^2 and gap <= scan.radius^2 and apartFromSeed and outsideCamp(px, py)
+            and (not scan.trapCamp or Forests.trapLineOutsideCamp(scan.trapCamp, px, py))
             and call(zone, "contains", px, py, 0) == true then
             local id = table.concat({ "forest", px, py, kind }, ":")
             if not scan.rejected[id] and not scan.seen[id] then
@@ -241,17 +259,18 @@ function Forests.preview(actor, travelMode, options)
         end
         x, y = center.x, center.y
     end
-    local slot = center and "drive_near_car" or travelMode
+    local slot = options.trapCamp and "trap_line" or center and "drive_near_car" or travelMode
     local bucket = scans[actor]
     if not bucket then bucket = {}; scans[actor] = bucket end
     local scan = bucket[slot]
     if options.refresh == true or not scan or scan.radius ~= radius
-        or scan.cacheKey ~= options.cacheKey
+        or scan.cacheKey ~= options.cacheKey or scan.trapCamp ~= options.trapCamp
         or scan.limit ~= limit or (center ~= nil and (scan.x ~= x or scan.y ~= y))
         or (scan.originX - originX)^2 + (scan.originY - originY)^2 > 16^2 then
         scan = { x = x, y = y, radius = radius, cells = cells(x, y, radius), cell = 1,
             candidates = {}, seen = {}, examined = 0, rejected = {}, rejectedCount = 0,
             cacheKey = options.cacheKey, limit = limit, originX = originX, originY = originY,
+            trapCamp = options.trapCamp,
             seed = center and options.seed and { x = options.seed.anchor.x, y = options.seed.anchor.y } or nil }
         bucket[slot] = scan
     end
@@ -289,12 +308,14 @@ function Forests.preview(actor, travelMode, options)
     local treeBudget = 48
     for index = 1, math.min(limit, #scan.candidates) do
         local site = scan.candidates[index]
-        local timber
-        timber, treeBudget = loadedTimber(scan, site, treeBudget)
-        if timber == "pending" then return nil, "forest_scan_pending" end
-        if timber == "empty" then
-            if not rejectSite(scan, site.id) then return nil, "no_reachable_forest" end
-            return nil, "forest_scan_pending"
+        if not scan.trapCamp then
+            local timber
+            timber, treeBudget = loadedTimber(scan, site, treeBudget)
+            if timber == "pending" then return nil, "forest_scan_pending" end
+            if timber == "empty" then
+                if not rejectSite(scan, site.id) then return nil, "no_reachable_forest" end
+                return nil, "forest_scan_pending"
+            end
         end
         site.label = site.label or label(site.anchor.x, site.anchor.y, scan.originX, scan.originY)
         result.candidates[index] = copySite(site)

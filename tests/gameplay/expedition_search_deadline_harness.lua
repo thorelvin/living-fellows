@@ -76,7 +76,7 @@ SC.GameplayUtil = {
     transferItemVerified = function() error("discovery must not transfer cargo") end,
 }
 SC.Registry = { isActive = function(a, id) return a == actor and id == actor.id end,
-    byId = function(id) return id == actor.id and { actor = actor, runtime = runtime } end }
+    byId = function(id) return id == actor.id and { id = id, actor = actor, runtime = runtime } end }
 SC.Commands = { peek = function() return commands end }
 SC.Performance = { claimUnits = function(_, requested) return math.min(28, requested) end }
 SC.Logistics = { status = function() return { shouldUnload = false } end,
@@ -222,5 +222,134 @@ do
         "a stale survival decision cannot indefinitely suppress ordinary route recovery")
     SC.Decision,SC.Navigation.status,SC.StairTransition,SC.ExpeditionRoute=priorDecision,priorStatus,priorStairs,priorRoute
     assert(E.prepareReset() and E.reset(),"return-route test releases exact mission ownership")
+end
+
+do
+    local camp = { id = "base:trapper-fixture", core = { x = 90, y = 100, z = 0 } }
+    local area = { kind = "area", x1 = 75, y1 = 75, x2 = 110, y2 = 110, z = 0 }
+    local destination = { x = 360, y = 100, z = 0 }
+    local savedLine, calls, anchorLoaded, siteLoaded, storageFull = nil, {}, false, false, true
+    actor.square, player.square = square(90, 100, 0), square(80, 80, 0)
+    commands.commandSerial = 0
+    SC.Logistics.prepareLoadout = function(who, requirements)
+        assert(who == actor)
+        calls.cargoReserve = requirements.cargo.weight
+        return true, "loadout_ready", true, { cargoReady = true }
+    end
+    SC.BaseLife = { active = function() return camp end,
+        isInside = function(value)
+            local x, y = position(value)
+            local inside = x >= area.x1 and x <= area.x2 and y >= area.y1 and y <= area.y2
+            return inside, inside and area or nil
+        end,
+        withinWorkReach = function() return true end,
+        trapLine = function() return savedLine end,
+    }
+    local ordinaryGrid = SC.GameplayUtil.gridSquare
+    SC.GameplayUtil.gridSquare = function(x, y, z)
+        if y >= destination.y - 8 and y <= destination.y + 8 and x >= destination.x - 8
+            and x <= destination.x + 8 then
+            if anchorLoaded and x == destination.x and y == destination.y then return square(x, y, z) end
+            if siteLoaded and x == 361 and y == 102 then return square(x, y, z) end
+        else
+            return ordinaryGrid(x, y, z)
+        end
+    end
+    SC.ExpeditionForests = {
+        preview = function() return { candidates = { { id = "forest-fixture", anchor = destination } } } end,
+        trapLineOutsideCamp = function(_, x, y) return x == destination.x and y == destination.y end,
+        reset = function() end,
+    }
+    SC.ForceEntry = { copyTrip = function() return nil end }
+    SC.TrapLineWork = {
+        prepare = function(who, line, mission)
+            assert(who == actor and mission.scout.trapLine == line and line.phase == "preparing")
+            calls.prepare = true
+            return true, "trap_line_supplies_ready", true
+        end,
+        update = function(who, line)
+            assert(who == actor and line.phase == "working")
+            line.sites[1] = { x = 361, y = 102, z = 0, trapType = "Base.TrapSnare" }
+            savedLine = E._copyTrapLine(line)
+            calls.field = true
+            return true, "trap_line_set", true
+        end,
+        deliver = function(who, line, context)
+            assert(who == actor and line.phase == "returning" and line.processing.x == 91
+                and context.homeBaseId == camp.id and context.scout.trapLine == line)
+            calls.delivery = true
+            if storageFull then return false, "trapper_storage_full_or_unavailable" end
+            return true, "trap_line_delivery_complete", true
+        end,
+        reserved = function(item) return E.trapLineMarkerLive(item.lineId) end,
+        cancel = function(who)
+            assert(who == actor)
+            calls.cancel = true
+            return true
+        end,
+    }
+    local crew = { { id = actor.id, actor = actor } }
+    local ready, mission = E.startTrapLine(crew, "set", "forest-fixture", {})
+    assert(ready, tostring(mission))
+    assert(E.trapLineRequestFor(actor) and E.updateTrapLine(actor, player) and calls.prepare)
+    assert(mission.scout.trapLine.phase == "outbound" and not E.trapLineRequestFor(actor))
+    assert(E.updateDeparturePreparation(actor, runtime) and calls.cargoReserve == 0,
+        "an already packed setup still uses ordinary load limits without extra catch space")
+    assert(E.trapLineMarkerLive(mission.scout.trapLine.id)
+        and E.receiptPending({ lineId = mission.scout.trapLine.id }), "supply stock is protected before departure")
+    actor.square, anchorLoaded, siteLoaded = square(destination.x, destination.y, 0), true, true
+    E.pulse()
+    assert(mission.scout.phase == "searching" and mission.scout.trapLine.phase == "working"
+        and not E.testSearchFor(actor), "trap lines travel as expeditions without scouring forest containers")
+    assert(E.updateTrapLine(actor, player) and calls.field and calls.cancel)
+    assert(mission.scout.phase == "inbound" and mission.scout.trapLine.phase == "returning")
+    mission.scout.trapLine.processing = { x = 91, y = 101, z = 0 }
+    local saved = assert(E.export())
+    assert(saved.scout.trapLine.sites[1].trapType == "Base.TrapSnare", "exact native line persists in the itinerary")
+    assert(E.prepareReset() and E.reset())
+    actor.square, player.square = square(90, 100, 0), square(85, 100, 0)
+    local restored, restoreReason = E.restore(saved)
+    assert(restored, tostring(restoreReason))
+    assert(E.current().scout.trapLine.processing.x == 91 and E.current().scout.trapLine.phase == "returning",
+        "cold return retains the exact native line and a marked home processing point")
+    SC.ViewSession.adopt = function() return true end
+    E.pulse()
+    E.current().scout.phase = "awaiting_player"
+    SC.Vehicle = { isNativeSeated = function() return false end }
+    SC.Senses = { cached = function() return { valid = true, time = clock, threatCount = 0 } end }
+    SC.Persistence = { refreshCampReturnCheckpoint = function() return true end }
+    SCSplitScreenProbe.canReleaseJoinedLeaderAtCamp = function() return true end
+    SCSplitScreenProbe.persistCampLeaderSlotForReuse = function() return 2 end
+    SCSplitScreenProbe.releaseJoinedLeaderAtCamp = function() return true end
+    SCSplitScreenProbe.flushGlobalModDataForWorldExit = function() return true end
+    local finished, finishReason = E.finishAtPlayer(player, E.current().returnCamp,
+        { companions = { [actor.id] = { position = actor.square } } })
+    assert(finished and not E.current() and slot == nil, tostring(finishReason))
+    assert(E.trapLineMarkerLive(savedLine.id) and not E.trapLineRequestFor(actor),
+        "ordinary unloading can continue after the expedition releases its view")
+    local handled, deliveryReason = E.updateIntegration(actor, player, runtime)
+    assert(not handled and calls.delivery and deliveryReason == "trapper_storage_full_or_unavailable", tostring(deliveryReason))
+    local report = assert(E.pendingDeliveryReports()[1]).summary
+    assert(report.trapLinePending and report.trapLineReason == deliveryReason)
+    local blocked, blockedReason = E.startTrapLine(crew, "check", nil, {})
+    assert(not blocked and blockedReason == "trap_line_delivery_pending")
+    local pending = assert(E.export())
+    assert(pending.state == "idle" and pending.deliveries[1].trapLine.processing.y == 101)
+    assert(E.prepareReset() and E.reset())
+    restored, restoreReason = E.restore(pending)
+    assert(restored, tostring(restoreReason))
+    assert(E.trapLineMarkerLive(savedLine.id) and E.integrationFor(actor),
+        "cold restore keeps the exact deferred obligation and its marked cargo")
+    storageFull = false
+    assert(E.updateIntegration(actor, player, runtime) and not E.trapLineMarkerLive(savedLine.id))
+    local accepted, reason = E.startTrapLine(crew, "check", nil, {})
+    assert(not accepted and reason == "trap_line_area_loaded", "a still-loaded native line cannot start the next visit")
+    siteLoaded = false
+    accepted, mission = E.startTrapLine(crew, "check", nil, {})
+    assert(accepted and anchorLoaded and mission.scout.trapLine.mode == "check"
+        and #mission.scout.trapLine.sites == 1, "an unrelated loaded anchor cannot block an unloaded saved trap site")
+    assert(E.updateTrapLine(actor, player) and E.updateDeparturePreparation(actor, runtime)
+        and calls.cargoReserve == 1, "checking a line preserves the ordinary additional catch space")
+    assert(E.prepareReset() and E.reset())
 end
 print("EXPEDITION_SEARCH_DEADLINE_PASS")

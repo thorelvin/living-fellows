@@ -4,6 +4,12 @@
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCTrapperWork.lua'),
     (Join-Path $Core 'trapper_work_harness.lua')) }
+@{ Name = 'trap-line-work'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCTrapperWork.lua'),
+    (Join-Path $Client 'SCTrapLineWork.lua'),
+    (Join-Path $Client 'SCPersonalItems.lua'),
+    (Join-Path $Core 'trap_line_work_harness.lua')) }
 @{ Name = 'trapping-xp'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCall.lua'),

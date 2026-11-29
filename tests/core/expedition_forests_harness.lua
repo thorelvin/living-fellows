@@ -140,4 +140,23 @@ for _ = 1, 150 do
 end
 check(provisional and provisional.candidates[1].anchor.x == 205,
     "unloaded woodland stays provisional instead of being rejected as empty")
+
+F.reset()
+zones = { zone("Forest", 204, 205, 90, 90), zone("DeepForest", 470, 205, 55, 55) }
+local camp = { zones = { { kind = "area", x1 = 180, y1 = 180, x2 = 198, y2 = 198, z = 0 } } }
+local distant
+for _ = 1, 150 do
+    distant, reason = F.preview(actor, "straight", { radius = 1000, trapCamp = camp })
+    if distant or reason ~= "forest_scan_pending" then break end
+end
+check(distant and distant.candidates[1].type == "DeepForest"
+    and F.trapLineOutsideCamp(camp, distant.destination.x, distant.destination.y),
+    "trap lines skip nearer timber and leave a buffer around the whole camp")
+check(not F.trapLineOutsideCamp(camp, 340, 198), "a line that fits too close to the camp edge is rejected")
+local ordinary
+for _ = 1, 150 do
+    ordinary, reason = F.preview(actor, "straight", { radius = 1000 })
+    if ordinary or reason ~= "forest_scan_pending" then break end
+end
+check(ordinary and ordinary.candidates[1].type == "Forest", "trapper scan does not affect timber planning")
 print("EXPEDITION_FORESTS_KAHLUA_PASS checks=" .. checks)

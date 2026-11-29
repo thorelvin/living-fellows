@@ -174,6 +174,7 @@ require "SCAnimalShearing"
 require "SCFishing"
 require "SCTrapperWork"
 require "SCTrapCraftWork"
+require "SCTrapLineWork"
 require "SCTrappingXP"
 require "SCChefWork"
 require "SCBandageWashing"
@@ -344,7 +345,7 @@ local requiredModules = {
     "Locomotion", "Senses", "Navigation", "Positioning", "Combat", "Medical", "Encounter",
     "Logistics", "Lighting", "Needs", "Downtime", "Personality", "PersonalItems", "Relationship",
     "Objectives", "Journal", "BaseLife", "BaseVisuals", "HygieneEffects", "WorkTransport", "GatherWork",
-    "FarmWork", "Fishing", "TrapperWork", "BaseWork", "Production", "InfectionCrisis", "RadioWork",
+    "FarmWork", "Fishing", "TrapperWork", "TrapLineWork", "BaseWork", "Production", "InfectionCrisis", "RadioWork",
     "LifeEvents", "Community", "NicknameLife", "DiaryText", "DiaryCatalog", "DiaryItem", "Diary",
     "Quirks", "Autonomy",
     "Commands", "FactionRecruitment", "Decision", "Support", "UI", "ViewControl", "Steering", "UIContext",
@@ -552,6 +553,10 @@ local function startRuntime()
         SC.State.disabledReason = runtimeReason
         SC.Diagnostics.report("bootstrap", nil, "runtime start failed", runtimeReason)
         return false, runtimeReason
+    end
+    if SC.TrapLineWork and SC.TrapLineWork.restoreSavedBait then
+        local restored, detail = pcall(SC.TrapLineWork.restoreSavedBait)
+        if not restored then SC.Diagnostics.report("trapping", nil, "could not restore remote trap bait", detail) end
     end
     if SC.OddballEvacuationShelter then SC.OddballEvacuationShelter.reconcileLoaded() end
     return true

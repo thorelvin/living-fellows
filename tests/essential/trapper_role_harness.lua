@@ -88,8 +88,17 @@ assert(offDuty and cancellations == 2 and not baseLife.trapJobFor(ranger.id),
 assert(baseLife.resident(ranger.id).role == "trapper", "going off duty keeps the saved role preference")
 
 assert(queue(hunter, outside))
+local line = { id = "base:1:trapline:500:600", anchor = { x = 500, y = 600, z = 0 },
+    sites = { { x = 501, y = 600, z = 0, trapType = "Base.TrapSnare" } } }
+assert(baseLife.setTrapLine(line))
+line.sites[1].x = 999
+assert(not baseLife.setTrapLine(line) and baseLife.trapLine().sites[1].x == 501,
+    "remote trap sites are bounded and no caller shares the stored tables")
 local saved = baseLife.export()
 assert(baseLife.restore(saved), "trap site and queued work round trip")
+local restoredLine = baseLife.trapLine()
+assert(restoredLine.id == line.id and restoredLine.sites[1].trapType == "Base.TrapSnare"
+    and not baseLife.isTrapSite(restoredLine.sites[1]), "remote line survives a cold camp restore outside camp work sites")
 assert(baseLife.resident(hunter.id).role == "trapper" and baseLife.trapJobFor(hunter.id)
     and baseLife.trapJobAt(outside.x, outside.y, outside.z).assignedId == hunter.id)
 local resumed = assert(baseLife.claimJob(hunter.id))
@@ -105,6 +114,7 @@ assert(resumed.state == "blocked" and resumed.blocker == "trapper_storage_full_o
     and resumed.attempts == 0 and not baseLife.claimJob(hunter.id),
     "a full kitchen releases native work and leaves the visit ready for a delayed retry")
 local current = saved.bases[saved.activeBaseId]
-current.trapSites = nil
-assert(baseLife.restore(saved) and #baseLife.trapSites() == 0, "old camps default to no trap sites")
+current.trapSites, current.trapLine = nil, nil
+assert(baseLife.restore(saved) and #baseLife.trapSites() == 0 and baseLife.trapLine() == nil,
+    "old camps default to no camp or remote trap sites")
 SC_TEST_REPORT = "TRAPPER_ROLE_PASS rankings, orders, reach, restriction, ownership, cold restore"

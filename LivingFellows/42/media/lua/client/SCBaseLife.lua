@@ -519,6 +519,29 @@ function operations.trapSiteIn(sites, point)
     return false
 end
 
+function operations.trapLine(source)
+    if type(source) ~= "table" or not validId(source.id) then return nil end
+    local anchor = operations.trapSite(source.anchor)
+    if not anchor then return nil end
+    local valid, count = SC.StableValue.denseArray(source.sites, "sites", function() return false end, 4)
+    if not valid then return nil end
+    local sites = {}
+    for index = 1, count do
+        local row = source.sites[index]
+        local site = operations.trapSite(row)
+        if not site or math.abs(site.x - anchor.x) > 12 or math.abs(site.y - anchor.y) > 12
+            or operations.trapSiteIn(sites, site) then return nil end
+        for _, key in ipairs({ "kind", "trapType", "id" }) do
+            if row[key] ~= nil then
+                if type(row[key]) ~= "string" or #row[key] == 0 or #row[key] > 96 then return nil end
+                site[key] = row[key]
+            end
+        end
+        sites[index] = site
+    end
+    return { id = source.id, anchor = anchor, sites = sites }
+end
+
 local function normalizeZone(source)
     if type(source) ~= "table" or not validId(source.id, "zone:")
         or not BaseLife.ZONE_TYPES[source.kind] then return nil end
@@ -1186,6 +1209,7 @@ local function normalizeBase(source)
             if #result.trapSites == 4 then break end
         end
     end
+    result.trapLine = operations.trapLine(source.trapLine)
     local maximumJobs = U() and U().config("baseMaxJobs") or 64
     for _, row in ipairs(type(source.jobs) == "table" and source.jobs or {}) do
         local job = normalizeJob(row)
@@ -1603,6 +1627,21 @@ function BaseLife.setTrapSites(rows)
         operations.structureChanged()
     end
     return true, "trap_sites_saved"
+end
+
+function BaseLife.trapLine()
+    local base = activeBase()
+    return base and operations.trapLine(base.trapLine) or nil
+end
+
+function BaseLife.setTrapLine(descriptor)
+    local base = activeBase()
+    if not base then return false, "base_missing" end
+    local line = operations.trapLine(descriptor)
+    if descriptor ~= nil and not line then return false, "invalid_trap_line" end
+    base.trapLine = line
+    operations.structureChanged()
+    return true, "trap_line_saved"
 end
 
 -- A marked container can sit on the camp edge with its usable standing tile
@@ -7001,6 +7040,9 @@ local function validBaseSource(source, id, path)
             end
             sites[index] = site
         end
+    end
+    if source.trapLine ~= nil and not operations.trapLine(source.trapLine) then
+        return restoreFailure(path .. ".trapLine", "invalid trap line")
     end
 
     local arrays = {

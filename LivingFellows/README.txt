@@ -1,4 +1,4 @@
-Living Fellows 0.27.119 - release
+Living Fellows 0.27.120 - release
 
 FIELD GUIDE
 https://thorelvin.github.io/living-fellows/
@@ -13,8 +13,9 @@ TAKE THE OTHERS WITH YOU
   play a living recruit where they are, keeping their skills, gear and wounds.
   Camp duties and bonds carry on. Separated followers seek shelter and radio for
   help when real working equipment connects them to you.
-- Expeditions: send one to four companions to scout, search, fish or collect
-  wood. Walk or drive, watch the leader's view and bring supplies home.
+- Expeditions: send one to four companions to scout, search, fish, collect
+  wood, or set and check a forest trap line. Watch the leader's view and bring
+  supplies home.
 - Base Watch: leave an indoor resident on watch so the camp keeps working
   while you travel. Base Watch and expeditions share one companion view.
 - Markus's taxi: call from a working walkie-talkie, get picked up on the road

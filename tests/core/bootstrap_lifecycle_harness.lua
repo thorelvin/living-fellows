@@ -73,9 +73,16 @@ check(SC.GridRadio.installs == 1,
 
 local nativeTrapRemoval = function() return true end
 STrapGlobalObject = { removeAnimal = nativeTrapRemoval }
+local previousTrapLine, baitRestoreOrder = SC.TrapLineWork, {}
+SC.TrapLineWork = { restoreSavedBait = function()
+    baitRestoreOrder[#baitRestoreOrder + 1] = SC.Runtime.starts
+end }
 Events.OnGameStart.fire()
 local trapRemovalHook = STrapGlobalObject.removeAnimal
 Events.OnGameStart.fire()
+SC.TrapLineWork = previousTrapLine
+check(#baitRestoreOrder == 2 and baitRestoreOrder[1] == 1 and baitRestoreOrder[2] == 2,
+    "managed bait is restored after each world runtime has loaded its camp")
 check(SC.TrappingXP.isInstalled() and trapRemovalHook ~= nativeTrapRemoval
         and STrapGlobalObject.removeAnimal == trapRemovalHook,
     "bootstrap loads a late native trap hook once on world start")

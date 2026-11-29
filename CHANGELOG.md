@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.120 - Remote trap lines
+
+- In Expeditions, choose Set trap line and send a team to an unloaded forest with camp traps and bait. The team returns to camp after placing the line.
+- Check trap line sends a later team back to those same traps to collect catches and re-bait. The camp remembers exact sites across saves.
+- Catches use stock trapping rules while the forest is unloaded, including after a save and reload. Teams bring catches to camp food storage and return unused supplies.
+- Trappers process raccoon catches through the same stock animal actions used for rabbits.
+- Native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.119 - Camp recipe learning and trap crafting
 
 - Companions occasionally read recipe magazines from their own inventory or camp reading shelves. Trappers look for unknown trap recipes first.

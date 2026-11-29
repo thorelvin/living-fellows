@@ -979,6 +979,9 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             if force then add("expedition_force_entry", 88, false, force) end
             local fuel=type(SC.ExpeditionPrototype.fuelRequestFor)=="function" and SC.ExpeditionPrototype.fuelRequestFor(actor)
             if fuel then add("expedition_fuel",87,false,fuel) end
+            local trapLine = SC.ExpeditionPrototype.trapLineRequestFor
+                and SC.ExpeditionPrototype.trapLineRequestFor(actor)
+            if trapLine then add("expedition_trap_line", 86, false, trapLine) end
             local departure = type(SC.ExpeditionPrototype.departurePreparationFor) == "function"
                 and SC.ExpeditionPrototype.departurePreparationFor(actor) or nil
             local woodPreparation = type(SC.ExpeditionPrototype.woodPreparationFor) == "function"
@@ -995,7 +998,7 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
                 local request = SC.ExpeditionPrototype.fishingRequestFor(actor)
                 if request then add("fishing", 86, false, request) end
             end
-            if departure and not woodPreparation and not preparation and not fuel then
+            if departure and not woodPreparation and not preparation and not fuel and not trapLine then
                 add("departure_preparation", 86, false, departure)
             end
         end
@@ -2499,6 +2502,10 @@ local function delegate(candidate, actor, player, rootRuntime, commands, snapsho
         return callSubsystem("departure-preparation", actor, function()
             return SC.ExpeditionPrototype.updateDeparturePreparation(actor, rootRuntime)
         end)
+    elseif candidate.kind == "expedition_trap_line" then
+        return callSubsystem("expedition-trap-line", actor, function()
+            return SC.ExpeditionPrototype.updateTrapLine(actor, player, rootRuntime)
+        end)
     elseif candidate.kind == "wood" or candidate.kind == "wood_preparation" then
         if not SC.ExpeditionPrototype or type(SC.ExpeditionPrototype.updateWood) ~= "function" then
             return false, "wood_expedition_unavailable"
@@ -2818,6 +2825,7 @@ local retainedApproachKinds = {
     logistics = true, infection_crisis = true, encounter = true,
     scavenge = true, downtime = true, needs = true, water_refill = true,
     base_work = true, expedition_delivery = true, fishing = true,
+    expedition_trap_line = true,
     fishing_preparation = true, wood = true, wood_preparation = true,
     departure_preparation = true,
     faction = true, purposeful_idle = true,
@@ -4171,6 +4179,16 @@ function Decision.update(actor, player, runtime, roundTimestamp)
     if previous == "fishing" and selected.kind ~= "fishing" and not recheck
         and SC.Fishing and type(SC.Fishing.cancel) == "function" then
         SC.Fishing.cancel(actor, "fishing_preempted")
+    end
+    if previous == "expedition_trap_line" and selected.kind ~= "expedition_trap_line"
+        and not recheck and SC.TrapLineWork then
+        local stopped, why = SC.TrapLineWork.cancel(actor, "trap_line_preempted")
+        if stopped ~= true then return false, why end
+    end
+    if previous == "expedition_delivery" and selected.kind ~= "expedition_delivery" and not recheck
+        and SC.ExpeditionPrototype and SC.ExpeditionPrototype.cancelTrapLineDelivery then
+        local stopped, why = SC.ExpeditionPrototype.cancelTrapLineDelivery(actor, "trap_line_delivery_preempted")
+        if stopped ~= true then return false, why end
     end
     if selected.kind ~= "fishing_preparation" and not recheck and SC.Fishing
         and type(SC.Fishing.cancelPreparation) == "function"

@@ -9,7 +9,12 @@ local CARRY = "LF_TrapperCarry"
 local BODY = "LF_TrapperBody"
 local MAX_SITES = 4
 local MAX_SCAN = 36
-local supported = { rabbit = true, squirrel = true, bird = true }
+local butchered = { rabbit = true, raccoon = true }
+local supported = { rabbit = true, raccoon = true, squirrel = true, bird = true }
+local nativeMeat = {
+    rabdoe = "Base.Rabbitmeat", rabbuck = "Base.Rabbitmeat", rabkitten = "Base.Rabbitmeat",
+    raccoonboar = "Base.Smallanimalmeat", raccoonsow = "Base.Smallanimalmeat", raccoonkit = "Base.Smallanimalmeat",
+}
 local offsets = { { -1, 0 }, { 0, -1 }, { 1, 0 }, { 0, 1 } }
 local ring = { { -1, -1 }, { 0, -1 }, { 1, -1 }, { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 } }
 local visits = setmetatable({}, { __mode = "k" })
@@ -93,15 +98,19 @@ end
 
 -- A blocking cage must leave a complete walkable ring around its tile.
 -- Doors, stairs, storage approaches and marked working zones stay free.
-local function clearSite(base, at, tile)
-    if not bareOutdoor(tile) or not Life().withinWorkReach(at) or protectedTile(base, at) then return false end
+local function campTileAllowed(base, at)
+    return Life().withinWorkReach(at) and not protectedTile(base, at)
+end
+
+local function clearSite(base, at, tile, allows)
+    allows = allows or campTileAllowed
+    if not bareOutdoor(tile) or not allows(base, at) then return false end
     if IsoObjectType and read(tile, "has", IsoObjectType.tree) == true then return false end
     local around = {}
     for index, offset in ipairs(ring) do
         local step = { x = at.x + offset[1], y = at.y + offset[2], z = at.z }
         local neighbor = square(step)
-        if not bareOutdoor(neighbor) or protectedTile(base, step)
-            or not Life().withinWorkReach(step) or systemRow(STrapSystem, step)
+        if not bareOutdoor(neighbor) or not allows(base, step) or systemRow(STrapSystem, step)
             or U().edgeBlocked(tile, neighbor) == true then return false end
         around[index] = neighbor
     end
@@ -251,10 +260,10 @@ local function enoughBait(fullType)
     return false
 end
 
-local function baitStock(kind, tile)
+local function baitStock(kind, tile, knownZones)
     local best, bestAge = nil, -math.huge
     local enough = {}
-    local zones = TrapSystem.getTrapZones(tile)
+    local zones = knownZones or TrapSystem.getTrapZones(tile)
     for _, category in ipairs({ "food", "fresh_food" }) do
         for _, row in ipairs(Life().storageRows(category, true)) do
             local container, available = Life().resolveContainer(row), {}
@@ -415,10 +424,11 @@ local function enqueue(actor, base, at, operation, fields)
     return SC.NativeActions.startTrapping(actor, fields)
 end
 
-local function processRabbit(actor, base, at, job, state, animal, corpse, body)
+local function processAnimal(actor, base, at, job, state, animal, corpse, body, enqueueAction)
+    enqueueAction = enqueueAction or enqueue
     if animal then
         local before
-        return enqueue(actor, base, at, "kill", { job = job, item = animal,
+        return enqueueAction(actor, base, at, "kill", { job = job, item = animal,
             validate = function()
                 before = inventorySet(actor)
                 return U().inventoryContains(inventory(actor), animal)
@@ -430,18 +440,20 @@ local function processRabbit(actor, base, at, job, state, animal, corpse, body)
         })
     end
     local tool = carried(actor, base, "knife", at)
+    if tool and not knife(tool) then tool = nil end
     if not tool then
         for _, item in ipairs(U().inventoryItems(inventory(actor), 160)) do
             if knife(item) then tool = item; break end
         end
     end
+    if not tool and state.fieldVisit then return false, "trap_line_knife_missing" end
     if not tool then
         state.knife = state.knife or stock("tools", knife)
         return take(actor, state, base, at, "knife", state.knife, knife)
     end
     if corpse then
         local dropAt, previous
-        return enqueue(actor, base, at, "drop", { job = job, item = corpse,
+        return enqueueAction(actor, base, at, "drop", { job = job, item = corpse,
             validate = function()
                 if not U().inventoryContains(inventory(actor), corpse) or groundBody(base, at) then return false end
                 dropAt, previous = U().squareOf(actor), {}
@@ -462,14 +474,16 @@ local function processRabbit(actor, base, at, job, state, animal, corpse, body)
             end,
         })
     end
+    local meat = nativeMeat[read(body, "getAnimalType")]
+    if not meat then return false, "trapper_animal_type_unavailable", true end
     local before
-    return enqueue(actor, base, at, "butcher", { job = job, body = body, knife = tool, stand = U().squareOf(body),
+    return enqueueAction(actor, base, at, "butcher", { job = job, body = body, knife = tool, stand = U().squareOf(body),
         validate = function()
             before = inventorySet(actor)
             return groundBody(base, at) == body and U().distance(actor, body) <= 1.5 and knife(tool)
         end,
         observe = function()
-            local found = markNewInventory(actor, base, at, before, { ["Base.Rabbitmeat"] = "meat" })
+            local found = markNewInventory(actor, base, at, before, { [meat] = "meat" })
             local data = found and U().modData(body)
             if data then data[BODY] = nil end
             return found
@@ -480,7 +494,7 @@ end
 local function updateSite(actor, state, base, at, job)
     local animal, corpse = carried(actor, base, "animal", at), carried(actor, base, "corpse", at)
     local body = groundBody(base, at)
-    if animal or corpse or body then return processRabbit(actor, base, at, job, state, animal, corpse, body) end
+    if animal or corpse or body then return processAnimal(actor, base, at, job, state, animal, corpse, body) end
     local trap, object, owned = trapAt(base, at)
     local item, carry = carried(actor, base, nil, at)
     local tile = square(at)
@@ -657,5 +671,18 @@ function Trapper.summary()
     end
     return counts
 end
+
+-- Forest expeditions provide their own movement, scheduling and site bounds.
+-- These helpers share stock definitions and exact cargo receipts with camp.
+Trapper.field = {
+    siteMarker = SITE, carryMarker = CARRY, systemRow = systemRow, trapAt = trapAt,
+    ownerName = ownerName, setOwnerName = setOwnerName, catchKind = animalKind,
+    supportedCatch = supported, butcheredCatch = butchered, trapKind = trapKind, clearSite = clearSite,
+    bareOutdoor = bareOutdoor, separated = separated, stock = stock,
+    usableBait = usableBait, enoughBait = enoughBait, baitStock = baitStock, knife = knife,
+    itemCarry = itemCarry, carried = carried, take = take, store = store,
+    groundBody = groundBody, standingBeside = standingBeside, processAnimal = processAnimal,
+    inventorySet = inventorySet, markNewInventory = markNewInventory,
+}
 
 return Trapper
