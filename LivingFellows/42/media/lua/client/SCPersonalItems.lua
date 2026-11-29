@@ -34,8 +34,7 @@ local function itemData(item)
     return nil
 end
 
-function PersonalItems.personalRecord(item)
-    local data = itemData(item)
+local function personalRecordFromData(data)
     if not data then return nil end
     local owner = cleanText(data.SC_PersonalOwnerId, 80)
     local key = cleanText(data.SC_PersonalKey, 128)
@@ -46,6 +45,10 @@ function PersonalItems.personalRecord(item)
         key = key,
         kind = cleanText(data.SC_PersonalKind, 48),
     }
+end
+
+function PersonalItems.personalRecord(item)
+    return personalRecordFromData(itemData(item))
 end
 
 local function mark(item, personal, favorite)
@@ -362,9 +365,31 @@ function PersonalItems.reset(actor)
     else observations = setmetatable({}, { __mode = "k" }) end
 end
 
+local function heldByCampTrapper(item)
+    local source, readable = U().call(item, "getContainer")
+    if not readable then return true end
+    if not source then return false end
+    local root = U().call(source, "getOutermostContainer") or source
+    local holder, readHolder = U().call(root, "getParent")
+    if not readHolder then return true end
+    local id = holder and U().idOf(holder)
+    local resident = id and SC.BaseLife and SC.BaseLife.resident(id)
+    -- A temporary off-duty order can resume the exact loan. A new role no
+    -- longer owns this chore, so ordinary inventory use can handle the item.
+    return type(resident) == "table" and resident.role == "trapper"
+end
+
 function PersonalItems.isProtected(item, actorOrId, operation, exceptWashJobId)
-    if SC.TrapLineWork and type(SC.TrapLineWork.reserved) == "function"
-        and SC.TrapLineWork.reserved(item) then return true end
+    local data = U().modData and U().modData(item) or itemData(item)
+    if data and data.LF_TrapperCarry then
+        if SC.TrapLineWork and type(SC.TrapLineWork.reserved) == "function"
+            and SC.TrapLineWork.reserved(item, data) then return true end
+        if SC.TrapperWork and type(SC.TrapperWork.reserved) == "function"
+            and SC.TrapperWork.reserved(item, data) and heldByCampTrapper(item) then return true end
+    end
+    if data and data.LF_TrapSupply and operation ~= "trap_craft"
+        and SC.TrapCraftWork and type(SC.TrapCraftWork.reserved) == "function"
+        and SC.TrapCraftWork.reserved(data.LF_TrapSupply) and heldByCampTrapper(item) then return true end
     if SC.ExpeditionWood and type(SC.ExpeditionWood.reserved) == "function"
         and SC.ExpeditionWood.reserved(item, actorOrId, operation) then
         return true
@@ -373,7 +398,7 @@ function PersonalItems.isProtected(item, actorOrId, operation, exceptWashJobId)
         and SC.WorkTransport.isCargoProtected(item, actorOrId, operation, exceptWashJobId) then
         return true
     end
-    local personal = PersonalItems.personalRecord(item)
+    local personal = personalRecordFromData(data)
     if not personal then return false end
     if allowedOperations[operation] then return false end
     local requester = type(actorOrId) == "string" and actorOrId or U().idOf(actorOrId)

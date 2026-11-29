@@ -87,6 +87,16 @@ assert(offDuty and cancellations == 2 and not baseLife.trapJobFor(ranger.id),
     "exact cancel retires the job before leaving duty: " .. tostring(cancelReason) .. ", " .. cancellations)
 assert(baseLife.resident(ranger.id).role == "trapper", "going off duty keeps the saved role preference")
 
+SC.TrapCraftWork = { isRecipe = function(name) return name == "MakeSnareTrap" end,
+    cancel = function(actor) return actor == ranger.actor end }
+assert(baseLife.setDuty(ranger.id, true))
+local scheduled, restock = baseLife.enqueueJob({ type = "trap_supply", assignedId = ranger.id,
+    recipeId = "MakeSnareTrap", target = inside, priority = 2 })
+assert(scheduled and baseLife.claimJob(ranger.id) == restock)
+assert(baseLife.blockJob(restock.id, ranger.id, "trap_craft_storage_unavailable", 60000))
+assert(baseLife.trapSupplyJob() == restock and queue(ranger, inside),
+    "retained material delivery stays queued without blocking a visit to a live trap")
+
 assert(queue(hunter, outside))
 local line = { id = "base:1:trapline:500:600", anchor = { x = 500, y = 600, z = 0 },
     sites = { { x = 501, y = 600, z = 0, trapType = "Base.TrapSnare" } } }

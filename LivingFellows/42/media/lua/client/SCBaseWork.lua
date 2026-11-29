@@ -340,7 +340,6 @@ local function storageItemSlice(container, maximum, offset)
     storageItemCursors[container] = (start + count) % size
     return result, start, size
 end
-BaseWork.storageItemSlice = storageItemSlice
 
 local function sourceItemAvailable(storage, itemType)
     if SC.BaseLife.storageReserve(storage, itemType) == 0 then return true end
@@ -558,7 +557,16 @@ local function transferToStorage(actor, state, storage, container, item, require
     if not object or not currentContainer then return false, "base_storage_unloaded" end
     if currentContainer ~= container then return false, "base_storage_changed" end
     local inventory = U().inventory(actor)
-    if not inventory or not U().inventoryContains(inventory, item) then
+    local exactSource = type(options) == "table" and options.source or nil
+    local source = exactSource or inventory
+    local function sourceStillCarried()
+        if not inventory or not U().inventoryContains(source, item) then return false end
+        if not exactSource then return true end
+        local owner, read = U().call(item, "getContainer")
+        return read and owner == source and (source == inventory or SC.PersonalItems
+            and SC.PersonalItems.ownedBy and SC.PersonalItems.ownedBy(item, actor) == true)
+    end
+    if not sourceStillCarried() then
         return false, "borrowed_supply_missing"
     end
     if requireDeposits == true then
@@ -637,11 +645,12 @@ local function transferToStorage(actor, state, storage, container, item, require
         local accepts, depositReason = depositStillAllowed(storage, container, options)
         if accepts ~= true then return false, depositReason end
     end
+    if exactSource and not sourceStillCarried() then return false, "borrowed_supply_missing" end
     local moved, reason
     if SC.WorkTransport and type(SC.WorkTransport.transferVerified) == "function" then
-        moved, reason = SC.WorkTransport.transferVerified(inventory, container, item, actor)
+        moved, reason = SC.WorkTransport.transferVerified(source, container, item, actor)
     else
-        moved, reason = U().transferItemVerified(inventory, container, item)
+        moved, reason = U().transferItemVerified(source, container, item)
     end
     return moved == true, moved and "base_supply_returned"
         or reason or "base_supply_return_failed"

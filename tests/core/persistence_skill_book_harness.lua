@@ -166,6 +166,11 @@ do
         and applied[1] == "MakeSnareTrap" and applied[2] == "FishingWithBait", "native recipe names replay after restore")
     check(SC.Persistence.applyKnownRecipes(restored, saved.knownRecipes) and #applied == 2,
         "exact native knowledge restores idempotently")
+    function restored:getKnownRecipes()
+        return { contains = function() return false end, add = function() return true end }
+    end
+    check(not SC.Persistence.applyKnownRecipes(restored, saved.knownRecipes),
+        "an acknowledged write without exact native knowledge readback fails restore")
     check(SC.Persistence.applyKnownRecipes({}, nil), "old saves need no native recipe list")
 end
 PerkFactory,SCBridge=previousFactory,previousBridge

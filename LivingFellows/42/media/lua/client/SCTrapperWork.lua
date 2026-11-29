@@ -9,6 +9,7 @@ local CARRY = "LF_TrapperCarry"
 local BODY = "LF_TrapperBody"
 local MAX_SITES = 4
 local MAX_SCAN = 36
+local CARRY_SCAN_LIMIT, BAG_SCAN_LIMIT, BODY_SCAN_LIMIT = 256, 16, 32
 local butchered = { rabbit = true, raccoon = true }
 local supported = { rabbit = true, raccoon = true, squirrel = true, bird = true }
 local nativeMeat = {
@@ -28,6 +29,58 @@ local function square(at) return U().gridSquare(at.x, at.y, at.z) end
 local function key(at) return U().squareKey(at) end
 local function inventory(actor) return U().inventory(actor) end
 
+local function listEntries(object, method, limit)
+    local list, readable = U().call(object, method)
+    if not readable or list == nil then return {}, false end
+    local size, sizeKnown = U().call(list, "size")
+    if not sizeKnown and type(list) == "table" then size = #list end
+    if type(size) ~= "number" or size < 0 or size ~= math.floor(size) then return {}, false end
+    local result = {}
+    for index = 0, math.min(size, limit) - 1 do
+        local value, known = U().call(list, "get", index)
+        if not known and type(list) == "table" then value = list[index + 1] end
+        if value == nil then return result, false end
+        result[#result + 1] = value
+    end
+    return result, size <= limit
+end
+
+-- A missing item is only conclusive after all bounded native container
+-- reads succeed. A partial result can still recover an item we found.
+local function carriedItems(actor, verifyAll)
+    local root = inventory(actor)
+    if not root then return {}, false end
+    local itemLimit = verifyAll and (SC.Config and SC.Config.get("persistence", "maxSavedInventoryItems") or 2048)
+        or CARRY_SCAN_LIMIT
+    local bagLimit = verifyAll and itemLimit + 1 or BAG_SCAN_LIMIT
+    local items, queue, seen = {}, { root }, { [root] = true }
+    local complete = true
+    for _, container in ipairs(queue) do
+        local entries, readable = listEntries(container, "getItems", itemLimit - #items)
+        complete = complete and readable
+        for _, item in ipairs(entries) do
+            items[#items + 1] = item
+            local nested, known = U().containedInventory(item)
+            if known and nested and not seen[nested] then
+                seen[nested] = true
+                if #queue < bagLimit then queue[#queue + 1] = nested
+                else complete = false end
+            elseif not known and U().instanceOf(item, "InventoryContainer") then
+                complete = false
+            end
+        end
+    end
+    return items, complete
+end
+
+local function hasItem(actor, item)
+    if U().inventoryContains(inventory(actor), item) then return true end
+    local personal = SC.PersonalItems
+    local owner = read(item, "getContainer")
+    return owner ~= nil and U().inventoryContains(owner, item)
+        and personal and personal.ownedBy and personal.ownedBy(item, actor) == true
+end
+
 local function systemRow(system, at)
     local instance = system and system.instance
     if instance then return instance:getLuaObjectAt(at.x, at.y, at.z) end
@@ -39,6 +92,12 @@ local function trapAt(base, at)
     local object = trap:getIsoObject()
     local data = object and U().modData(object)
     return trap, object, data and data[SITE] == base.id
+end
+
+local function sameOwnedTrap(base, at, trap, object, client)
+    local current, nativeObject, owned = trapAt(base, at)
+    return current == trap and nativeObject == object and owned == true
+        and systemRow(CTrapSystem, at) == client and client:getIsoObject() == object
 end
 
 local function ownerName(actor)
@@ -197,10 +256,16 @@ local function scanSite(base, kind, sites)
     return nil, true
 end
 
-local function itemCarry(base, item)
-    local data = U().modData(item)
+local function itemCarry(base, item, data)
+    data = data or U().modData(item)
     local carry = data and data[CARRY]
-    return type(carry) == "table" and carry.base == base.id and carry or nil
+    return type(carry) == "table" and carry.base == base.id and carry or nil, data ~= nil
+end
+
+function Trapper.reserved(item, data)
+    local base = Life() and Life().active()
+    local carry = base and itemCarry(base, item, data)
+    return carry ~= nil and Life().isTrapSite(carry) == true
 end
 
 local function recordCarry(base, item, at, kind, sourceId)
@@ -211,7 +276,7 @@ local function recordCarry(base, item, at, kind, sourceId)
 end
 
 local function carried(actor, base, kind, at)
-    for _, item in ipairs(U().inventoryItems(inventory(actor), 160)) do
+    for _, item in ipairs(carriedItems(actor)) do
         local carry = itemCarry(base, item)
         if carry and (not kind or carry.kind == kind) and (not at or key(carry) == key(at)) then
             return item, carry
@@ -219,12 +284,18 @@ local function carried(actor, base, kind, at)
     end
 end
 
+local function stockItemAvailable(item, actor)
+    local personal = SC.PersonalItems
+    return read(item, "isFavorite") ~= true
+        and not (personal and personal.isProtected and personal.isProtected(item, actor, "camp_supply"))
+end
+
 local function stock(category, test)
     for _, row in ipairs(Life().storageRows(category, true)) do
         local container = Life().resolveContainer(row)
         if container then
             for _, item in ipairs(U().inventoryItems(container, 160)) do
-                if test(item, row) then return { item = item, row = row, container = container } end
+                if stockItemAvailable(item) and test(item, row) then return { item = item, row = row, container = container } end
             end
         end
     end
@@ -269,7 +340,7 @@ local function baitStock(kind, tile, knownZones)
             local container, available = Life().resolveContainer(row), {}
             if container then
                 for _, item in ipairs(U().inventoryItems(container, 160)) do
-                    if usableBait(item, kind, tile, zones) then
+                    if stockItemAvailable(item) and usableBait(item, kind, tile, zones) then
                         local fullType = U().itemType(item)
                         if enough[fullType] == nil then enough[fullType] = enoughBait(fullType) end
                         if available[fullType] == nil then
@@ -296,17 +367,21 @@ local function knife(item)
 end
 
 local function groundBody(base, at)
+    local complete = true
+    local marker = base.id .. ":" .. key(at)
     for _, offset in ipairs(offsets) do
         local nearby = square({ x = at.x + offset[1], y = at.y + offset[2], z = at.z })
-        local found
-        U().squareStaticMovingObjects(nearby, function(body)
+        local bodies, readable = listEntries(nearby, "getStaticMovingObjects", BODY_SCAN_LIMIT)
+        complete = complete and readable
+        for _, body in ipairs(bodies) do
             if U().instanceOf(body, "IsoDeadBody") and read(body, "isAnimal") == true then
                 local data = U().modData(body)
-                if data and data[BODY] == base.id .. ":" .. key(at) then found = body; return false end
+                if data and data[BODY] == marker then return body, true end
+                if not data then complete = false end
             end
-        end, 32)
-        if found then return found end
+        end
     end
+    return nil, complete
 end
 
 local function standingBeside(actor, at)
@@ -335,7 +410,7 @@ local function take(actor, state, base, at, kind, selected, allowed)
     if not selected then return false, "trapper_" .. kind .. "_missing", true end
     local item = selected.item
     local moved, why = SC.BaseWork.withdrawFromStorage(actor, state, selected.row, selected.container, item, {
-        validate = function() return allowed(item) end,
+        validate = function() return U().modData(item) ~= nil and stockItemAvailable(item, actor) and allowed(item) end,
     })
     state.storageVisual = state.visualAt and SC.NativeActions.visualToken
         and SC.NativeActions.visualToken(actor, "loot_container") or nil
@@ -349,6 +424,7 @@ local function take(actor, state, base, at, kind, selected, allowed)
 end
 
 local function store(actor, state, item, carry)
+    local owner = read(item, "getContainer")
     local source = carry.source and Life().storage(carry.source) or nil
     if source and ((carry.kind == "bait" and source.category ~= "food" and source.category ~= "fresh_food")
         or (carry.kind == "trap" or carry.kind == "knife") and source.category ~= "tools") then source = nil end
@@ -366,10 +442,20 @@ local function store(actor, state, item, carry)
         local container = Life().resolveContainer(row)
         if container and Life().storageAcceptsDeposit(row, container) == true
             and U().containerHasRoom(container, actor, item) == true then
+            local previous = state.deposit
+            if state.visualAt and previous and (previous.item ~= item or previous.owner ~= owner
+                or previous.row ~= row or previous.container ~= container) then
+                if not state.storageVisual then return false, "trapper_storage_visual_unverified" end
+                local cancelled, reason = SC.NativeActions.cancelVisualOwned(actor, state.storageVisual, "trapper_cargo_changed")
+                if not cancelled then return false, reason end
+                state.visualAt, state.storageVisual, state.deposit = nil, nil, nil
+                return false, "trapper_cargo_changed"
+            end
             local moved, why = SC.BaseWork.depositToStorage(actor, state, row, container, item,
-                { storageCategory = row.category })
+                { storageCategory = row.category, source = owner })
             state.storageVisual = state.visualAt and SC.NativeActions.visualToken
                 and SC.NativeActions.visualToken(actor, "loot_container") or nil
+            state.deposit = state.visualAt and { item = item, owner = owner, row = row, container = container } or nil
             if moved and U().inventoryContains(container, item) then
                 local data = U().modData(item)
                 if data then data[CARRY] = nil end
@@ -394,7 +480,7 @@ end
 
 local function inventorySet(actor)
     local before = {}
-    for _, item in ipairs(U().inventoryItems(inventory(actor), 160)) do before[item] = true end
+    for _, item in ipairs(carriedItems(actor)) do before[item] = true end
     return before
 end
 
@@ -431,10 +517,10 @@ local function processAnimal(actor, base, at, job, state, animal, corpse, body, 
         return enqueueAction(actor, base, at, "kill", { job = job, item = animal,
             validate = function()
                 before = inventorySet(actor)
-                return U().inventoryContains(inventory(actor), animal)
+                return hasItem(actor, animal)
             end,
             observe = function()
-                return not U().inventoryContains(inventory(actor), animal)
+                return not hasItem(actor, animal)
                     and markNewInventory(actor, base, at, before, { ["Base.CorpseAnimal"] = "corpse" })
             end,
         })
@@ -442,7 +528,7 @@ local function processAnimal(actor, base, at, job, state, animal, corpse, body, 
     local tool = carried(actor, base, "knife", at)
     if tool and not knife(tool) then tool = nil end
     if not tool then
-        for _, item in ipairs(U().inventoryItems(inventory(actor), 160)) do
+        for _, item in ipairs(carriedItems(actor)) do
             if knife(item) then tool = item; break end
         end
     end
@@ -455,20 +541,25 @@ local function processAnimal(actor, base, at, job, state, animal, corpse, body, 
         local dropAt, previous
         return enqueueAction(actor, base, at, "drop", { job = job, item = corpse,
             validate = function()
-                if not U().inventoryContains(inventory(actor), corpse) or groundBody(base, at) then return false end
+                local existingBody, groundKnown = groundBody(base, at)
+                if not hasItem(actor, corpse) or existingBody or not groundKnown then return false end
                 dropAt, previous = U().squareOf(actor), {}
                 if not bareOutdoor(dropAt) then return false end
-                U().squareStaticMovingObjects(dropAt, function(object) previous[object] = true end, 32)
+                local objects, complete = listEntries(dropAt, "getStaticMovingObjects", BODY_SCAN_LIMIT)
+                if not complete or #objects >= BODY_SCAN_LIMIT then return false end
+                for _, object in ipairs(objects) do previous[object] = true end
                 return true
             end,
             observe = function()
                 local newBody, count = nil, 0
-                U().squareStaticMovingObjects(dropAt, function(candidate)
+                local objects, complete = listEntries(dropAt, "getStaticMovingObjects", BODY_SCAN_LIMIT)
+                if not complete then return false end
+                for _, candidate in ipairs(objects) do
                     if not previous[candidate] and U().instanceOf(candidate, "IsoDeadBody")
                         and read(candidate, "isAnimal") == true then newBody, count = candidate, count + 1 end
-                end, 32)
+                end
                 local data = count == 1 and U().modData(newBody)
-                if not data or U().inventoryContains(inventory(actor), corpse) then return false end
+                if not data or hasItem(actor, corpse) then return false end
                 data[BODY] = base.id .. ":" .. key(at)
                 return true
             end,
@@ -517,13 +608,13 @@ local function updateSite(actor, state, base, at, job)
         return enqueue(actor, base, at, "place", { job = job, item = carriedTrap, square = tile,
             validate = function()
                 return not trapAt(base, at) and clearSite(base, at, tile)
-                    and U().inventoryContains(inventory(actor), carriedTrap)
+                    and hasItem(actor, carriedTrap)
             end,
             observe = function()
                 local placed, native = trapAt(base, at)
                 local data = native and U().modData(native)
                 if not data or placed.player ~= ownerName(actor) or placed.trapType ~= U().itemType(carriedTrap)
-                    or U().inventoryContains(inventory(actor), carriedTrap) then return false end
+                    or hasItem(actor, carriedTrap) then return false end
                 data[SITE] = base.id
                 return true
             end,
@@ -546,8 +637,8 @@ local function updateSite(actor, state, base, at, job)
         end
         return enqueue(actor, base, at, "bait", { job = job, item = bait, trap = client,
             validate = function()
-                return trapAt(base, at) == trap and not trap.bait and not animalKind(trap)
-                    and U().inventoryContains(inventory(actor), bait) and usableBait(bait, trap.trapType, tile)
+                return sameOwnedTrap(base, at, trap, object, client) and not trap.bait and not animalKind(trap)
+                    and hasItem(actor, bait) and usableBait(bait, trap.trapType, tile)
             end,
             observe = function() return trap.bait == U().itemType(bait) and trap.player == ownerName(actor) end,
         })
@@ -556,8 +647,7 @@ local function updateSite(actor, state, base, at, job)
     return enqueue(actor, base, at, "collect", { job = job, trap = client,
         validate = function()
             before = inventorySet(actor)
-            local current, _, stillOwned = trapAt(base, at)
-            return current == trap and stillOwned and supported[animalKind(trap)] == true
+            return sameOwnedTrap(base, at, trap, object, client) and supported[animalKind(trap)] == true
         end,
         observe = function()
             return not animalKind(trap) and markNewInventory(actor, base, at, before, {
@@ -642,13 +732,17 @@ function Trapper.update(actor, _, job)
     return handled, why, terminal, completed
 end
 
-function Trapper.cancel(actor, reason)
-    local kind = SC.NativeActions.workKind(actor)
-    if type(kind) == "string" and kind:sub(1, 9) == "trapping_" then
+function Trapper.cancel(actor, reason, job)
+    local state = visits[actor]
+    local jobId = job and job.id or state and state.job.id
+    if not jobId then return true end
+    local status = SC.NativeActions.workActionStatus(actor, jobId)
+    if status == "active" or status == "completed" or status == "failed" then
         local cancelled, detail = SC.NativeActions.cancelWork(actor, reason)
         if not cancelled then return false, detail end
     end
-    local token = visits[actor] and visits[actor].storageVisual
+    if not state or state.job.id ~= jobId then return true end
+    local token = state.storageVisual
     if token then
         local cancelled, detail = SC.NativeActions.cancelVisualOwned(actor, token, reason)
         if not cancelled then return false, detail end
@@ -682,6 +776,7 @@ Trapper.field = {
     usableBait = usableBait, enoughBait = enoughBait, baitStock = baitStock, knife = knife,
     itemCarry = itemCarry, carried = carried, take = take, store = store,
     groundBody = groundBody, standingBeside = standingBeside, processAnimal = processAnimal,
+    hasItem = hasItem, carriedItems = carriedItems, sameOwnedTrap = sameOwnedTrap,
     inventorySet = inventorySet, markNewInventory = markNewInventory,
 }
 

@@ -247,11 +247,16 @@ do
     books[9] = magazine
     local source, storage = SC_READING_INVENTORY(books), { id = "camp:recipes" }
     local actor = SC_READING_ACTOR("reader:trapper", { fishing })
-    local hours, inspections = 12, 0
+    local hours, inspections, dark = 12, 0, false
     function getGameTime() return { getWorldAgeHours = function() return hours end } end
+    function actor:tooDarkToRead() return dark end
     utility.stableHash = function() return 30 end
     utility.sameFloor = function() return true end
     utility.distance = function() return 1 end
+    utility.listSize = function(values) return #values end
+    utility.each = function(values, limit, callback, offset)
+        for i = offset + 1, math.min(offset + limit, #values) do callback(values[i], i - 1) end
+    end
     SC.BaseLife = {
         isInside = function() return true end,
         resident = function(id) return id == actor.id and { role = "trapper" } or nil end,
@@ -269,13 +274,16 @@ do
     native.isTrapRecipe = function(name) return name == "MakeSnareTrap" end
     check(available(actor, actor.inventory.items, true) == nil and inspections == 0,
         "recipe reading honors the initial per-companion stagger")
-    hours = 13
+    hours, dark = 13, true
+    check(available(actor, actor.inventory.items, true) == nil and inspections == 0,
+        "a due pass in darkness spends no title inspections")
+    hours, dark = 13.5, false
     local first = available(actor, actor.inventory.items, true)
     check(first and first.item == fishing and inspections == 8,
         "the first day checks at most eight exact candidate titles across carried and camp inventories")
     check(available(actor, actor.inventory.items, true) == nil and inspections == 8,
         "an ordinary idle poll cannot rescan recipes that in-game day")
-    hours = 37
+    hours = 37.5
     local nextDay = available(actor, actor.inventory.items, true)
     check(nextDay and nextDay.item == magazine and nextDay.trapRecipeReading
         and nextDay.borrowedFrom == source, "the next bounded shelf slice favors an unknown trap recipe")
@@ -299,6 +307,46 @@ do
     check(not active and D.peek(actor).active == nil and magazine.container == source
         and not magazine.data.SC_BookLoan and actor.commands.lastDowntime.learnedRecipes[1] == actor.learned,
         "native proof reports knowledge and returns that same copy to the shelf")
+
+    local lateMagazine, otherMagazine = SC_READING_BOOK("LateRecipe", -1), SC_READING_BOOK("OtherRecipe", -1)
+    titles[lateMagazine], titles[otherMagazine] = "MakeSnareTrap", "MakeFishingRod"
+    local largeShelfItems = {}
+    for index = 1, 36 do largeShelfItems[index] = SC_READING_BOOK("Earlier" .. tostring(index), -1) end
+    largeShelfItems[28] = lateMagazine
+    local largeShelf = SC_READING_INVENTORY(largeShelfItems)
+    local portable = SC_READING_BOOK("Ordinary")
+    local reader = SC_READING_ACTOR("reader:shelf_cursor", { portable })
+    SC.BaseLife.resolveContainer = function() return largeShelf, shelf end
+    hours, inspections = 50, 0
+    available(reader, reader.inventory.items, true)
+    for day = 1, 3 do
+        hours = 51 + (day - 1) * 24
+        local fallback = available(reader, reader.inventory.items, true)
+        check(fallback and fallback.item == portable and inspections == day * 8,
+            "a large shelf advances through a bounded native title budget")
+    end
+    hours = hours + 24
+    local afterPrefix = available(reader, reader.inventory.items, true)
+    check(afterPrefix and afterPrefix.item == lateMagazine and inspections == 4 * 8,
+        "a recipe beyond the 24-item collection prefix is eventually inspected")
+
+    local empty = SC_READING_INVENTORY({})
+    local thirdShelf = SC_READING_INVENTORY({ otherMagazine })
+    local rows = { { id = "empty:1" }, { id = "empty:2" }, { id = "library:3" } }
+    SC.BaseLife.storageRows = function() return rows end
+    SC.BaseLife.resolveContainer = function(row) return row == rows[3] and thirdShelf or empty, shelf end
+    portable = SC_READING_BOOK("OtherOrdinary")
+    reader = SC_READING_ACTOR("reader:storage_cursor", { portable })
+    hours = hours + 50
+    available(reader, reader.inventory.items, true)
+    hours = hours + 1
+    local firstStorages = available(reader, reader.inventory.items, true)
+    check(firstStorages and firstStorages.item == portable,
+        "only two shelves are searched when there is already an ordinary carried book")
+    hours = hours + 24
+    local laterStorage = available(reader, reader.inventory.items, true)
+    check(laterStorage and laterStorage.item == otherMagazine,
+        "the next daily pass rotates through the remaining marked shelf")
     SC.BaseLife, getGameTime = oldBase, nil
 end
 SC_TEST_REPORT = "READING_SESSION_PASS checks=" .. tostring(checks)

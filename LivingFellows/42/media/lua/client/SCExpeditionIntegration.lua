@@ -928,26 +928,33 @@ function Integration.settle(record)
     local settled, conclusive = true, true
     for _, member in ipairs(record.members) do
         local presence, actor = memberPresence(member)
+        local trapWorker = record.kind == "trap_line" and record.trapLine.phase ~= "delivered"
+            and member.id == record.trapLineLeaderId
+        local restocking = record.restock and not member.dutyDone
+        local command = (trapWorker or restocking) and actor and SC.Commands and SC.Commands.peek(actor)
+        local newerOrder = command and tonumber(command.commandSerial) ~= member.commandSerial
+            and command.order ~= "base_duty"
         if presence == "unknown" then conclusive = false end
-        if record.kind == "trap_line" and record.trapLine.phase ~= "delivered"
-            and member.id == record.trapLineLeaderId then
+        if trapWorker then
             if lostBase or presence == "gone" then
                 record.trapLine.phase = "delivered"
                 record.trapLineReason = lostBase or "member_unavailable"
+            elseif newerOrder and SC.TrapLineWork and SC.TrapLineWork.deliveryDisposition
+                and SC.TrapLineWork.deliveryDisposition(actor, record.trapLine) == "empty" then
+                record.trapLine.phase, record.trapLineReason = "delivered", "trap_line_cargo_recovered"
             else
+                if newerOrder then record.trapLineReason = "trap_line_new_player_order" end
                 settled = false
             end
         end
-        if record.restock and not member.dutyDone then
-            local command = actor and SC.Commands and SC.Commands.peek(actor)
+        if restocking then
             if lostBase then
                 member.dutyDone, member.dutyReason = true, lostBase
                 if record.kind == "home" then member.cleanupDone, member.cleanupReason = true, lostBase end
             elseif presence == "gone" then
                 member.dutyDone, member.dutyReason = true, "member_unavailable"
                 if record.kind == "home" then member.cleanupDone, member.cleanupReason = true, "member_unavailable" end
-            elseif command and tonumber(command.commandSerial) ~= member.commandSerial
-                and command.order ~= "base_duty" then
+            elseif newerOrder then
                 member.dutyDone, member.dutyReason = true, "new_player_order"
                 if record.kind == "home" then member.cleanupDone, member.cleanupReason = true, "new_player_order" end
             else
@@ -1349,6 +1356,18 @@ function Integration.retry(record, receiptId)
         end
     end
     if not found then return false, "delivery_receipt_missing" end
+    if record.kind == "trap_line" and record.trapLine.phase ~= "delivered" then
+        local presence, actor = memberPresence({ id = record.trapLineLeaderId })
+        if presence ~= "present" then return false, "member_unavailable" end
+        local command = SC.Commands and SC.Commands.peek(actor)
+        for _, member in ipairs(record.members) do
+            if member.id == record.trapLineLeaderId then
+                member.commandSerial = tonumber(command and command.commandSerial) or member.commandSerial
+                break
+            end
+        end
+        record.trapLineReason = nil
+    end
     if woodRecord(record) then
         record.retryRemainingMs = 0
         retryClocks[record] = nil
@@ -1366,6 +1385,7 @@ function Integration.retry(record, receiptId)
             if receiptId then state.retryByReceipt[receiptId] = nil
             else state.retryByReceipt = {} end
             state.blockedStorage, state.woodStorage = nil, nil
+            if record.kind == "trap_line" then state.trapRetryAt = nil end
             if record.kind == "home" and (receiptId == nil or state.homeStorage
                 and state.homeStorage.receipt.id == receiptId) then
                 state.homeStorage, state.navigationChoice = nil, nil

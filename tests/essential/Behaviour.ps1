@@ -17,6 +17,7 @@
     (Join-Path $Core 'trapping_xp_harness.lua')) }
 @{ Name = 'trap-craft-work'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCPersonalItems.lua'),
     (Join-Path $Client 'SCTrapCraftWork.lua'),
     (Join-Path $Core 'trap_craft_work_harness.lua')) }
 @{ Name = 'behaviour.power-night'; Files = @(

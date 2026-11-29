@@ -54,6 +54,7 @@ SC.GameplayUtil = {
     squareStaticMovingObjects = function() end,
     modData = function(object) return object.data end,
     inventory = function(who) return who.items end,
+    containedInventory = function() return nil, false end,
     inventoryItems = function(items) return items or {} end,
     inventoryContains = function(items, object) return contains(items, object) ~= nil end,
     containerHasRoom = function() return true end,
@@ -61,6 +62,9 @@ SC.GameplayUtil = {
     instanceOf = function(object, class) return object.class == class end,
     call = function(object, method, value)
         if not object then return nil end
+        if method == "getItems" then return object, true end
+        if method == "getStaticMovingObjects" then return {}, true end
+        if method == "isFavorite" then return object.favorite == true end
         if method == "isOutside" then return true end
         if method == "getFloor" then return object.floor end
         if method == "getSprite" then return object.sprite end
@@ -123,7 +127,10 @@ SC.BaseWork = {
 }
 local action
 SC.NativeActions = {
-    workActionStatus = function() return "none" end,
+    workActionStatus = function(_, jobId)
+        if action and action.queued then return action.jobId == jobId and "active" or "different" end
+        return "none"
+    end,
     workKind = function() return action and "trapping_" .. action.operation end,
     cancelWork = function() action = nil; return true end,
     startTrapping = function(_, intent)
@@ -167,14 +174,26 @@ foodShelf.items[#foodShelf.items + 1] = food(4)
 local chef = food(4.5)
 chef.data.chef = true
 foodShelf.items[#foodShelf.items + 1] = chef
+local favorite = food(4.75)
+favorite.favorite = true
+foodShelf.items[#foodShelf.items + 1] = favorite
 clock = clock + 3000
 check(T.ensureAutomaticJob(actor, { role = "trapper" }), "spare compatible bait schedules work")
-check(T.update(actor, {}, jobs[1]) and actor.items[1].age == 4 and #foodShelf.items == 2,
-    "takes the oldest usable bait and leaves the Chef's item")
+check(T.update(actor, {}, jobs[1]) and actor.items[1].age == 4 and #foodShelf.items == 3
+    and T.reserved(actor.items[1]), "protects exact camp bait and skips Chef-reserved and favorite food")
 check(T.update(actor, {}, jobs[1]) and action.operation == "bait", "queues the exact bait action")
+trap.object.data.LF_TrapperSite = "other"
+check(not action.validate(), "the queued stock bait rejects a trap that lost its camp ownership")
+trap.object.data.LF_TrapperSite = base.id
 trap.bait = "Base.Carrots"
 check(action.observe() and T.summary().baited == 1, "observes the stock bait receipt")
-check(T.update(actor, {}, jobs[1]) and #actor.items == 0 and #foodShelf.items == 3,
+check(T.update(actor, {}, jobs[1]) and #actor.items == 0 and #foodShelf.items == 4 and not T.reserved(foodShelf.items[4]),
     "returns the partially consumed bait to food storage")
-check(T.cancel(actor, "danger") and action == nil, "cancels only the tracked trapping action")
+local campAction = action
+action = { operation = "drop", jobId = "trap-line:foreign", queued = true }
+check(T.cancel(actor, "danger", jobs[1]) and action and action.jobId == "trap-line:foreign",
+    "camp cancellation leaves an expedition's native trapping action alone")
+action = campAction
+action.queued = true
+check(T.cancel(actor, "danger", jobs[1]) and action == nil, "cancels the exact camp job's native action")
 SC_TEST_REPORT = "TRAPPER_WORK_PASS checks=" .. tostring(checks)

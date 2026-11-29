@@ -4608,6 +4608,7 @@ function BaseLife.trapJobFor(actorId)
     if type(actorId) ~= "string" then return nil end
     for _, job in ipairs(base and base.jobs or {}) do
         if (job.type == "trap" or job.type == "trap_supply") and job.assignedId == actorId
+            and not (job.type == "trap_supply" and job.state == "blocked" and not job.reservedBy)
             and job.state ~= "completed" and job.state ~= "cancelled" then return job end
     end
     return nil
@@ -5251,7 +5252,7 @@ local function jobScore(actorId, job, settlementId)
         return -math.huge
     end
     if job.type == "trap_supply" and ((ensure().residents[actorId] or {}).role ~= "trapper"
-        or job.assignedId ~= actorId or not BaseLife.isInside(job.target)) then return -math.huge end
+        or job.assignedId ~= actorId) then return -math.huge end
     if BaseLife.outdoorNightRestricted() and BaseLife.outdoorJob(job)
         and not (SC.AnimalWork and SC.AnimalWork.nightClosingJob(job)) then
         return -math.huge

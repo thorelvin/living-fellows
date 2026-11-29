@@ -209,6 +209,18 @@ end)()
         "cancelled action cannot apply a delayed effect")
 
     queue.queue, observed = {}, true
+    local emptyAnimal = item("Base.Animal")
+    function emptyAnimal:getAnimal() error("native animal state unavailable") end
+    local accepted, rejected = start("kill", emptyAnimal)
+    check(not accepted and rejected == "trapping_native_target_invalid",
+        "a failed native animal lookup cannot authorize an inventory kill")
+    check(start("kill", rabbit), "queue stock inventory rabbit action")
+    function rabbit:getAnimal() error("animal removed from its wrapper") end
+    check(queue.current:complete() == false and effects == 3,
+        "a lost embedded animal blocks the final effect")
+    finishAction()
+    check(actions.finishWork(actor), "empty native animal action can settle")
+    function rabbit:getAnimal() return self end
     check(start("kill", rabbit), "queue stock inventory rabbit action")
     queue.current.animalItem = corpse
     check(queue.current:complete() == false and effects == 3, "a substituted item cannot be killed")

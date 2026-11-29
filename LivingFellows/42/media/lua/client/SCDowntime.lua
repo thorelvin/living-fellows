@@ -844,8 +844,7 @@ end
 function RecipeReading.useful(actor, item, budget)
     if not budget or budget.remaining <= 0 or not isLiterature(item) then return false end
     budget.remaining = budget.remaining - 1
-    local dark = select(1, U().call(actor, "tooDarkToRead"))
-    if dark == true or not readingEligible(actor, item) then return false end
+    if not readingEligible(actor, item) then return false end
     local native = SC.NativeActions
     local names = native.recipeLiterature(actor, item)
     if names and budget.preferTraps then
@@ -907,6 +906,24 @@ function Downtime.hasBookToDiscuss(actor)
     return false
 end
 
+function RecipeReading.shelfItems(container, storage, limit, budget)
+    local utility = U()
+    if not budget or budget.remaining <= 0 then return utility.inventoryItems(container, limit) end
+    local list, readable = utility.call(container, "getItems")
+    local count = readable and utility.listSize(list) or 0
+    if count == 0 then return utility.inventoryItems(container, limit) end
+    local cursor = (budget.shelfCursors[storage] or 0) % count
+    local result, positions = {}, {}
+    local function add(item, index)
+        result[#result + 1], positions[#positions + 1] = item, (index + 1) % count
+    end
+    limit = math.min(count, limit)
+    local span = math.min(limit, count - cursor)
+    utility.each(list, span, add, cursor)
+    if span < limit then utility.each(list, limit - span, add, 0) end
+    return result, positions
+end
+
 -- A resident should use the books the camp actually owns, not stand beside a
 -- marked bookshelf because its personal inventory happens to be empty. The
 -- scan is base-only, close-range and globally bounded per decision. Reserves
@@ -931,7 +948,10 @@ local function campReadingActivity(actor, recipeBudget, recipesOnly)
     -- containers cannot exhaust this bounded scan before reaching its shelf.
     local storages, seen = {}, {}
     local function append(rows)
-        for _, storage in ipairs(rows or {}) do
+        local count = #(rows or {})
+        local offset = recipeBudget and recipeBudget.storageOffset or 0
+        for index = 1, count do
+            local storage = rows[(index - 1 + offset) % count + 1]
             local key = storage.id or storage
             if not seen[key] then
                 seen[key] = true
@@ -952,16 +972,17 @@ local function campReadingActivity(actor, recipeBudget, recipesOnly)
             and (not crossFloor or campFloorRoute(actor, object))
             and utility.distance(actor, object)
                 <= (crossFloor and math.max(radius, 16) or radius) then
-            local items = utility.inventoryItems(container, remaining)
+            local items, positions = RecipeReading.shelfItems(container, storage, remaining, recipeBudget)
             remaining = remaining - #items
             local counts = {}
             for _, item in ipairs(items) do
                 local itemType = utility.itemType(item)
                 counts[itemType] = (counts[itemType] or 0) + 1
             end
-            local offset = recipeBudget and recipeBudget.offset or 0
-            for index = 1, #items do
-                local item = items[(index - 1 + offset) % #items + 1]
+            for index, item in ipairs(items) do
+                if positions and recipeBudget.remaining > 0 then
+                    recipeBudget.shelfCursors[storage] = positions[index]
+                end
                 local itemType = utility.itemType(item)
                 local perType = type(storage.reserves) == "table"
                     and tonumber(storage.reserves[itemType]) or nil
@@ -1016,10 +1037,17 @@ function RecipeReading.budget(actor)
             + math.abs(tonumber(U().stableHash(seed)) or 0) % 360 / 60
     end
     if hours < state.nextRecipeReadingHour then return nil end
+    if select(1, U().call(actor, "tooDarkToRead")) == true then
+        -- Retry after the light changes without spending today's bounded scan.
+        state.nextRecipeReadingHour = hours + 0.25
+        return nil
+    end
     state.nextRecipeReadingHour = hours + 24
     state.recipeReadingPass = (state.recipeReadingPass or 0) + 1
+    state.recipeShelfCursors = state.recipeShelfCursors or setmetatable({}, { __mode = "k" })
     local resident = type(base.resident) == "function" and base.resident(U().idOf(actor)) or nil
     return { remaining = 3, offset = (state.recipeReadingPass - 1) * 5,
+        storageOffset = state.recipeReadingPass - 1, shelfCursors = state.recipeShelfCursors,
         preferTraps = resident and resident.role == "trapper"
             and type(native.isTrapRecipe) == "function" }
 end

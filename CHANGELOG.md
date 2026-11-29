@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.121 - Trapper review fixes
+
+- Daily recipe searches wait for reading light and rotate through marked shelves and deeper item slices. Craft planning combines exact inputs across bounded passes.
+- Camp Trappers can keep checking traps while a craft delivery waits for storage. Loans can return from a carried bag or to a compatible shelf when the original marking is removed.
+- Tightened ownership, action cancellation, and save checks for trap catches and learned recipes.
+- Fixed expedition recall, marked-camp handoff, and trap-line status when a trip is blocked or carrying its full setup load.
+- Native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.120 - Remote trap lines
 
 - In Expeditions, choose Set trap line and send a team to an unloaded forest with camp traps and bait. The team returns to camp after placing the line.

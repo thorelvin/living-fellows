@@ -116,5 +116,35 @@ moved, why = SC.BaseWork.depositToStorage(plain.actor, {}, plain.second.row,
 check(moved == false and why == 'base_storage_changed' and plain.actor.inventory:contains(refused),
     'a deposit whose expected category no longer matches is refused before any move: ' .. tostring(why))
 
+local nested = f.item('Base.Rabbitmeat', 'Food', { weight = 0.2 })
+local bag = f.item('Base.TestBag', 'Container')
+bag.nestedInventory = f.inventory({ nested })
+function bag.nestedInventory:getContainingItem() return bag end
+plain.actor.inventory:AddItem(bag)
+local capturedSource = { storageCategory = 'fresh_food', source = bag.nestedInventory }
+local nestedState = {}
+local pose = 'active'
+SC.NativeActions.visualStatus = function() return pose end
+moved, why = SC.BaseWork.depositToStorage(plain.actor, nestedState,
+    plain.second.row, plain.second.container, nested, capturedSource)
+check(moved and why == 'base_storage_looting' and nested:getContainer() == bag.nestedInventory,
+    'the ordinary visible deposit starts with the exact carried nested source')
+
+local outsider = f.actor('storage-commit-unrelated', 21, 20)
+plain.actor.inventory:Remove(bag)
+outsider.inventory:AddItem(bag)
+pose = 'completed'
+moved, why = SC.BaseWork.depositToStorage(plain.actor, nestedState,
+    plain.second.row, plain.second.container, nested, capturedSource)
+check(not moved and why == 'borrowed_supply_missing' and nested:getContainer() == bag.nestedInventory,
+    'a completed pose cannot take the same item from a bag whose carrier changed')
+
+outsider.inventory:Remove(bag)
+plain.actor.inventory:AddItem(bag)
+moved, why = SC.BaseWork.depositToStorage(plain.actor, {},
+    plain.second.row, plain.second.container, nested, capturedSource)
+check(moved and why == 'base_supply_returned' and nested:getContainer() == plain.second.container
+    and not bag.nestedInventory:contains(nested), 'the same bag can settle its exact item when carried again')
+
 SC_TEST_REPORT = 'FISHING_STORAGE_COMMIT_PASS checks=' .. checks
 print(SC_TEST_REPORT)

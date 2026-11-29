@@ -59,6 +59,14 @@ Planner.build(preparingDetail, newPanel(132))
 assert(not string.find(table.concat(preparingDetail.lines,"\n"),"searching for supplies",1,true),
     "visible equipment preparation must not also claim the crew is searching at its destination")
 fixture.view.departurePreparation = nil
+fixture.view.trapLineStatus = { phase = "working", sites = 2 }
+local trapStatus = newDetail()
+Planner.build(trapStatus, newPanel(132))
+local trapStatusText = table.concat(trapStatus.lines, "\n")
+assert(string.find(trapStatusText, "UI_SC_Expedition_TrapLineProgress", 1, true)
+    and not string.find(trapStatusText, "searching for supplies", 1, true),
+    "a visible trap line reports its own work phase")
+fixture.view.trapLineStatus = nil
 fixture.view.observedPhase = "awaiting_player"
 local beforeHandoff = Planner.viewStructureSignature()
 fixture.view.returnHandoff = "return_member_not_assembled"
@@ -419,6 +427,22 @@ assert(string.find(deliveryText, "Tess Nolan", 1, true)
         and not string.find(deliveryText, id, 1, true),
     "legacy finder, carrier and restock reports never expose companion ids")
 fixture.setPendingReports({})
+local trapDraft = { kind = "trap_set", leaderId = id }
+local trapPreview = { expeditionDraft = trapDraft }
+local arrivedAtCamp = false
+local originalClock = LivingFellows.GameplayUtil.nowMs
+LivingFellows.GameplayUtil.nowMs = function() return 1000 end
+expedition.trapLineCandidates = function()
+    if not arrivedAtCamp then return nil, "trap_line_camp_unavailable" end
+    return { { id = "woodland-beyond-camp" } }
+end
+assert(Planner.refreshTrapLinePreview(trapPreview) and not trapDraft.trapPreviewDone)
+arrivedAtCamp, trapDraft.trapPreviewAt = true, nil
+assert(Planner.refreshTrapLinePreview(trapPreview)
+    and trapDraft.trapChoices[1].id == "woodland-beyond-camp",
+    "the same open draft resumes forest discovery after the leader reaches camp")
+expedition.trapLineCandidates = nil
+LivingFellows.GameplayUtil.nowMs = originalClock
 local woodDetail = newDetail()
 woodDetail.root = gearDetail.root
 woodDetail.rebuild = function() end
@@ -522,6 +546,18 @@ Planner.build(delivery, newPanel(400))
 assert(Planner.viewStructureSignature() ~= atWorkSignature
         and string.find(table.concat(delivery.lines, "\n"), "UI_SC_Expedition_WoodStaminaWaiting", 1, true),
     "the expedition tab refreshes to show the stamina hold while cargo counts stay the same")
+local pendingTrap = { tripId = "trap-delivery", summary = {
+    kind = "trap_line", tripId = "trap-delivery", trapLinePending = true, items = {}, members = {},
+} }
+fixture.setPendingReports({ pendingTrap })
+local trapWaiting = Planner.viewStructureSignature()
+pendingTrap.summary.trapLineReason = "trapper_storage_full_or_unavailable"
+local trapBlocked = Planner.viewStructureSignature()
+assert(trapBlocked ~= trapWaiting, "trap deliveries refresh on a newly detected storage blocker")
+pendingTrap.summary.trapLinePending, pendingTrap.summary.trapLineReason = false, nil
+assert(Planner.viewStructureSignature() ~= trapBlocked
+        and Planner.viewStructureSignature() ~= trapWaiting,
+    "trap completion updates the report despite unchanged generic item counts")
 fixture.setDebrief({ kind = "wood", endReason = "forest_no_mature_trees",
     carFailure = { reason = "route_blocked" } })
 fixture.setPendingReports({ { tripId = "wood-cargo", summary = {

@@ -1473,7 +1473,13 @@ function persistence.applyKnownRecipes(actor, knownRecipes)
         -- Stock reading writes this native list. Replay exact entries even
         -- if a trait or mod already makes the recipe usable indirectly.
         local checked, known = invoke(list, "contains", name)
-        if not checked or known ~= true and not invoke(list, "add", name) then
+        if checked and known ~= true then
+            local called, accepted = invoke(list, "add", name)
+            if called and accepted ~= false then
+                checked, known = invoke(list, "contains", name)
+            end
+        end
+        if not checked or known ~= true then
             return false, "native recipe knowledge could not be restored"
         end
     end
@@ -2873,13 +2879,15 @@ local function copyInventoryNode(source, context, depth)
     elseif source.nativeAnimalId ~= nil then
         return nil, "native animal identity has no payload"
     end
-    if context.preserveNativeIds then
-        local nativeId = finite(source.nativeId,nil)
+    if context.preserveNativeIds or clean.nativeAnimalId ~= nil then
+        local nativeId = clean.nativeAnimalId
+        if context.preserveNativeIds then nativeId = finite(source.nativeId, nil) end
         if not nativeAnimals.validId(nativeId) or context.nativeIds[nativeId]
             or clean.nativeAnimalId ~= nil and clean.nativeAnimalId ~= nativeId then
             return nil, "missing, conflicting or duplicate saved native item identity"
         end
-        context.nativeIds[nativeId], clean.nativeId = true, nativeId
+        context.nativeIds[nativeId] = true
+        if context.preserveNativeIds then clean.nativeId = nativeId end
     end
     if source.favorite ~= nil then clean.favorite = source.favorite == true end
     local copyReason

@@ -28,8 +28,7 @@ local function Stock() return SC.TrapperWork.field end
 local function read(object, method, ...) return (U().call(object, method, ...)) end
 local function tile(at) return U().gridSquare(at.x, at.y, at.z) end
 local function siteKey(at) return U().squareKey(at) end
-local function items(actor) return U().inventoryItems(U().inventory(actor), 160) end
-local function hasItem(actor, item) return U().inventoryContains(U().inventory(actor), item) end
+local function items(actor) return Stock().carriedItems(actor) end
 
 local function owns(actor, line, mission, worker)
     return mission.leader and mission.leader.actor == actor and mission.leader.id == worker
@@ -60,8 +59,8 @@ local function cargo(actor, line, kind)
     return result
 end
 
-function Work.reserved(item)
-    local data = U().modData(item)
+function Work.reserved(item, data)
+    data = data or U().modData(item)
     local receipt = data and data[Stock().carryMarker]
     local id = type(receipt) == "table" and receipt.base
     if type(id) ~= "string" or not id:find(":trapline:", 1, true) then return false end
@@ -253,7 +252,7 @@ end
 local function validStand(nearby, at, returning)
     local inCamp = Life().withinWorkReach(at)
     return nearby and inCamp == returning and Stock().bareOutdoor(nearby)
-        and not read(nearby, "getTree")
+        and not read(nearby, "getTree") and (not returning or not Life().atStorageAccess(at))
 end
 
 local function nearTrap(actor, at, exact, returning)
@@ -328,26 +327,25 @@ local function place(actor, line, at, loaded)
     local kind = U().itemType(trapItem)
     return enqueue(actor, line, at, "place", { item = trapItem, square = loaded,
         validate = function()
-            return hasItem(actor, trapItem) and tile(at) == loaded and canSet(line, at, loaded)
+            return Stock().hasItem(actor, trapItem) and tile(at) == loaded and canSet(line, at, loaded)
         end,
         observe = function()
             local native, object = Stock().trapAt(line, at)
             local data = object and U().modData(object)
             if not data or native.player ~= Stock().ownerName(actor) or native.trapType ~= kind
-                or hasItem(actor, trapItem) then return false end
+                or Stock().hasItem(actor, trapItem) then return false end
             data[Stock().siteMarker] = line.id
             return remember(line, at, kind), "trap_line_receipt_unavailable"
         end,
     })
 end
 
-local function collect(actor, line, at, native, client, kind)
+local function collect(actor, line, at, native, object, client, kind)
     local before
     return enqueue(actor, line, at, "collect", { trap = client,
         validate = function()
-            local current, _, owned = Stock().trapAt(line, at)
             before = Stock().inventorySet(actor)
-            return current == native and owned and Stock().catchKind(native) == kind
+            return Stock().sameOwnedTrap(line, at, native, object, client) and Stock().catchKind(native) == kind
                 and (not Stock().butcheredCatch[kind] or knifeCarried(actor) ~= nil)
         end,
         observe = function()
@@ -381,14 +379,14 @@ local function visit(actor, line, at, state)
     end
     local client = Stock().systemRow(CTrapSystem, at)
     if not client or client:getIsoObject() ~= object then return true, "trap_line_trap_synchronizing" end
-    if harvest then return collect(actor, line, at, native, client, caught) end
+    if harvest then return collect(actor, line, at, native, object, client, caught) end
     local bait = compatibleBait(cargo(actor, line, "bait"), native.trapType, TrapSystem.getTrapZones(loaded))
     if not bait then return true, "trap_line_bait_missing", true end
     return enqueue(actor, line, at, "bait", { item = bait, trap = client,
         validate = function()
-            local current, _, stillOwned = Stock().trapAt(line, at)
-            return current == native and stillOwned and not native.bait and not Stock().catchKind(native)
-                and hasItem(actor, bait) and Stock().usableBait(bait, native.trapType, loaded)
+            return Stock().sameOwnedTrap(line, at, native, object, client) and not native.bait
+                and not Stock().catchKind(native) and Stock().hasItem(actor, bait)
+                and Stock().usableBait(bait, native.trapType, loaded)
         end,
         observe = function()
             return native.bait == U().itemType(bait) and native.player == Stock().ownerName(actor)
@@ -478,10 +476,40 @@ local function homeProcessingSite()
         if Life().withinWorkReach(at) and not Life().atStorageAccess(at) then
             for _, shift in ipairs(offsets) do
                 local point = { x = at.x + shift[1], y = at.y + shift[2], z = 0 }
-                if validStand(tile(point), point, true) and not Life().atStorageAccess(point) then return at end
+                if validStand(tile(point), point, true) then return at end
             end
         end
     end
+end
+
+local function deliveryCargo(actor, line)
+    local carried, complete = Stock().carriedItems(actor, true)
+    local result = { complete = complete }
+    for _, item in ipairs(carried) do
+        local receipt, readable = Stock().itemCarry(line, item)
+        if not readable then result.complete = false end
+        if receipt then
+            if receipt.kind == "animal" then result.animal = result.animal or item
+            elseif receipt.kind == "corpse" then result.corpse = result.corpse or item
+            elseif not result.item then result.item, result.receipt = item, receipt end
+        end
+    end
+    return result
+end
+
+local function processingBody(line)
+    if not line.processing then return nil, true end
+    if not tile(line.processing) then return nil, false end
+    return Stock().groundBody(line, line.processing)
+end
+
+function Work.deliveryDisposition(actor, line)
+    if not actor or type(line) ~= "table" then return "unknown" end
+    local cargo = deliveryCargo(actor, line)
+    if cargo.animal or cargo.corpse or cargo.item then return "pending" end
+    local body, complete = processingBody(line)
+    if body then return "pending" end
+    return cargo.complete and complete and "empty" or "unknown"
 end
 
 function Work.deliver(actor, line, mission)
@@ -492,24 +520,19 @@ function Work.deliver(actor, line, mission)
     state.returning = true
     local ready, reason, handled = pollAction(actor, state)
     if not ready then return handled == true, reason end
-    local animal = Stock().carried(actor, line, "animal")
-    local corpse = Stock().carried(actor, line, "corpse")
+    local cargo = deliveryCargo(actor, line)
+    local animal, corpse = cargo.animal, cargo.corpse
     if not line.processing and (animal or corpse) then line.processing = homeProcessingSite() end
-    if line.processing and not tile(line.processing) then return true, "trap_line_waiting_for_square" end
-    local body = line.processing and Stock().groundBody(line, line.processing)
+    local body, groundKnown = processingBody(line)
+    if not groundKnown then return false, "trap_line_waiting_for_square" end
     if animal or corpse or body then
         if not line.processing then return false, "trap_line_animal_processing_site_missing" end
         if not knifeCarried(actor) then return takeKnife(actor, state, line, mission) end
         return Stock().processAnimal(actor, line, line.processing, nil, state, animal, corpse, body, enqueue)
     end
     line.processing = nil
-    for _, item in ipairs(items(actor)) do
-        local receipt = Stock().itemCarry(line, item)
-        if receipt then
-            local moved, reason = Stock().store(actor, state, item, receipt)
-            return moved, reason
-        end
-    end
+    if cargo.item then return Stock().store(actor, state, cargo.item, cargo.receipt) end
+    if not cargo.complete then return false, "trap_line_inventory_unverified" end
     stateByActor[actor] = nil
     return true, "trap_line_delivery_complete", true
 end
@@ -526,6 +549,11 @@ function Work.cancel(actor, reason)
     if state.storageVisual then
         local cancelled, detail = native.cancelVisualOwned(actor, state.storageVisual, reason)
         if not cancelled then return false, detail end
+    end
+    local navigation = SC.Navigation
+    local motion = navigation and navigation.peek and navigation.peek(actor)
+    if motion and motion.goalAction == "expedition_trap_line" then
+        navigation.cancel(actor, reason or "trap_line_cancelled")
     end
     stateByActor[actor] = nil
     return true

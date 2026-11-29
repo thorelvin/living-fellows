@@ -18,6 +18,7 @@ local function item(kind, age)
 end
 local clock, tiles, native, records = 0, {}, {}, {}
 local camp, surveyLoaded, hiddenClient, shipment = true, true, nil, true
+local unloadedTile
 local carryingLimit = 12
 local function weight(actor)
     local result = 0
@@ -28,6 +29,7 @@ local function tile(x, y, z)
     if x >= 90 and not surveyLoaded then return nil end
     local at = { x = x, y = y, z = z }
     local id = key(at)
+    if id == unloadedTile then return nil end
     local existing = tiles[id]
     if not existing then
         at.floor = { sprite = { name = "floors_exterior_natural_01_0" } }
@@ -79,6 +81,7 @@ SC.GameplayUtil = {
     end,
     distance = function() return 1 end,
     inventory = function(who) return who.items end,
+    containedInventory = function(value) return value.nested, value.nested ~= nil end,
     inventoryItems = function(items) return items or {} end,
     inventoryContains = function(items, wanted) return contains(items, wanted) ~= nil end,
     containerHasRoom = function() return true end,
@@ -92,6 +95,10 @@ SC.GameplayUtil = {
     end,
     call = function(object, method, value)
         if not object then return nil end
+        if method == "getItems" then if not object.unreadable then return object, true end return nil, false end
+        if method == "getStaticMovingObjects" then return object.bodies, true end
+        if method == "getContainer" then return object.container, true end
+        if method == "getParent" then return object.parent, true end
         if method == "getUsername" or method == "getName" then return object.name end
         if method == "setUsername" then object.name = value end
         if method == "isOutside" then return object.inside ~= true end
@@ -112,6 +119,7 @@ SC.BaseLife = {
     active = function() return camp and base or nil end,
     withinWorkReach = function(at) return at.x <= 16 end,
     atStorageAccess = function(at) return at.x == 7 and at.y == 5 end,
+    isTrapSite = function() return false end,
     trapLine = function() return records[#records] end,
     setTrapLine = function(line)
         local copy = { id = line.id, anchor = line.anchor, sites = {} }
@@ -142,27 +150,38 @@ SC.BaseLife = {
     depositStorageRows = function() return { tools } end,
     chefSupplyReserved = function(data) return data.chef == true end,
 }
+local timedDeposit, storagePose, cancelledPoses = false, nil, 0
 SC.BaseWork = {
     withdrawFromStorage = function(who, _, _, source, current, options)
         if not options.validate() then return false, "withdrawal_invalid" end
         remove(source, current)
         who.items[#who.items + 1] = current
+        current.container = who.items
         return true, "base_supply_taken"
     end,
-    depositToStorage = function(who, _, _, destination, current)
-        remove(who.items, current)
+    depositToStorage = function(who, state, _, destination, current, options)
+        if timedDeposit and not state.visualAt then
+            state.visualAt, storagePose = clock, {}
+            return true, "base_storage_looting"
+        end
+        state.visualAt, storagePose = nil, nil
+        remove(options.source or who.items, current)
+        current.container = destination
         destination[#destination + 1] = current
         return true, "base_supply_returned"
     end,
 }
+local motion
 SC.Navigation = { requestAny = function(who, candidates, _, intent)
     assert(intent.action == "expedition_trap_line")
     who.tile = candidates[1]
+    motion = { goalAction = intent.action }
     return true, "walking"
-end }
+end, peek = function() return motion end, cancel = function() motion = nil; return true end }
 
 local queued, actionState
 local operations, products = {}, {}
+local lastBody
 local function trap(at, owner)
     local row = { x = at.x, y = at.y, z = at.z, player = owner,
         trapType = "Base.TrapCage", object = { data = {} }, animal = {} }
@@ -184,6 +203,12 @@ SC.NativeActions = {
     end,
     finishWork = function() queued = nil; return true end,
     cancelWork = function() queued = nil; return true end,
+    visualToken = function() return storagePose end,
+    cancelVisualOwned = function(_, token)
+        assert(token == storagePose)
+        storagePose, cancelledPoses = nil, cancelledPoses + 1
+        return true
+    end,
 }
 
 local function stockEffect()
@@ -210,8 +235,8 @@ local function stockEffect()
         actor.items[#actor.items + 1] = corpse
     elseif k == "drop" then
         remove(actor.items, action.item)
-        action.square.bodies[#action.square.bodies + 1] = { body = true, data = {}, tile = action.square,
-            animalType = action.item.animalType }
+        lastBody = { body = true, data = {}, tile = action.square, animalType = action.item.animalType }
+        action.square.bodies[#action.square.bodies + 1] = lastBody
     elseif k == "butcher" then
         assert(action.knife == knife)
         remove(action.body.tile.bodies, action.body)
@@ -328,6 +353,20 @@ inTransit.data.LF_TrapperCarry = { base = line.id, kind = "animal", x = line.sit
 actor.items[#actor.items + 1] = inTransit
 pulse("deliver")
 check(line.processing and line.processing.x < 16, "an interrupted rabbit goes to an exact real camp yard")
+lastBody = nil
+for _ = 1, 20 do
+    pulse("deliver")
+    if lastBody then break end
+end
+check(lastBody and Work.cancel(actor, "chunk_boundary_reload"), "interruption preserves the stock world carcass")
+unloadedTile = key(lastBody.tile)
+local noCargo = { items = {} }
+check(Work.deliveryDisposition(noCargo, line) == "unknown", "an unloaded neighboring body square cannot prove empty custody")
+local handling, waiting = Work.deliver(actor, line, mission)
+check(not handling and waiting == "trap_line_waiting_for_square" and line.processing ~= nil,
+    "delivery retains the saved processing position across partial chunk restore")
+unloadedTile = nil
+check(Work.deliveryDisposition(noCargo, line) == "pending", "streaming the neighboring chunk recovers the exact carcass")
 run("deliver", "trap_line_delivery_complete")
 check(not line.processing and #products == 2 and contains(pantry.items, products[2])
     and contains(tools.items, knife), "a carried rabbit after interruption finishes via native actions on a real camp yard")
@@ -344,11 +383,43 @@ run("deliver", "trap_line_delivery_complete")
 check(contains(pantry.items, products[#products]) and contains(tools.items, knife),
     "the exact native raccoon output reaches the pantry and the same knife is repaid")
 
+local packed = item("Base.Rabbitmeat", 0)
+packed.data.LF_TrapperCarry = { base = line.id, kind = "meat", x = line.sites[1].x, y = line.sites[1].y, z = 0 }
+local bag = item("Base.Bag_Schoolbag")
+bag.nested = { packed, parent = actor }
+packed.container = bag.nested
+actor.items[#actor.items + 1] = bag
+check(Work.deliveryDisposition(actor, line) == "pending", "packed exact food still counts as outstanding cargo")
+local otherBag = item("Base.Bag_Schoolbag")
+otherBag.nested = { parent = actor }
+actor.items[#actor.items + 1] = otherBag
+timedDeposit = true
+local _, startedPose = Work.deliver(actor, line, mission)
+check(startedPose == "base_storage_looting", "the exact carried source owns the storage pose")
+remove(bag.nested, packed)
+otherBag.nested[1], packed.container = packed, otherBag.nested
+local movedEarly, cancelled = Work.deliver(actor, line, mission)
+check(not movedEarly and cancelled == "trapper_cargo_changed" and cancelledPoses == 1
+    and contains(otherBag.nested, packed) and not contains(pantry.items, packed),
+    "moving cargo between bags cancels the old pose without transferring the newly owned item")
+run("deliver", "trap_line_delivery_complete")
+check(#otherBag.nested == 0 and contains(pantry.items, packed) and Work.deliveryDisposition(actor, line) == "empty",
+    "settlement uses the exact bag owner and proves the obligation empty afterward")
+timedDeposit = false
+bag.nested.unreadable = true
+check(Work.deliveryDisposition(actor, line) == "unknown", "unreadable bag inventory cannot prove delivery complete")
+bag.nested.unreadable = nil
+
 local otherWork = { jobId = "another-controller" }
 queued, actionState = otherWork, "active"
 local busy, reason = Work.update(actor, line, mission)
+motion = { goalAction = "manual_order" }
 check(not busy and reason == "trap_line_worker_busy" and Work.cancel(actor, "recall") and queued == otherWork,
     "recall leaves another controller's native action alone")
+check(motion and motion.goalAction == "manual_order", "recall leaves unrelated movement alone")
+Work.update(actor, line, mission)
+motion = { goalAction = "expedition_trap_line" }
+check(Work.cancel(actor, "recall") and motion == nil, "recall stops the exact trap approach")
 queued = nil
 camp = false
 check(not Work.deliver(actor, line, mission), "a changed camp cannot settle another camp's receipts")

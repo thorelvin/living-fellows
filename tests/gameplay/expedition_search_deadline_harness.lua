@@ -229,6 +229,8 @@ do
     local area = { kind = "area", x1 = 75, y1 = 75, x2 = 110, y2 = 110, z = 0 }
     local destination = { x = 360, y = 100, z = 0 }
     local savedLine, calls, anchorLoaded, siteLoaded, storageFull = nil, {}, false, false, true
+    local trapCancelSettles = true
+    local activeCamp = camp
     actor.square, player.square = square(90, 100, 0), square(80, 80, 0)
     commands.commandSerial = 0
     SC.Logistics.prepareLoadout = function(who, requirements)
@@ -236,7 +238,7 @@ do
         calls.cargoReserve = requirements.cargo.weight
         return true, "loadout_ready", true, { cargoReady = true }
     end
-    SC.BaseLife = { active = function() return camp end,
+    SC.BaseLife = { active = function() return activeCamp end,
         isInside = function(value)
             local x, y = position(value)
             local inside = x >= area.x1 and x <= area.x2 and y >= area.y1 and y <= area.y2
@@ -282,9 +284,14 @@ do
             return true, "trap_line_delivery_complete", true
         end,
         reserved = function(item) return E.trapLineMarkerLive(item.lineId) end,
+        deliveryDisposition = function(who)
+            assert(who == actor)
+            return calls.disposition or "pending"
+        end,
         cancel = function(who)
             assert(who == actor)
             calls.cancel = true
+            if not trapCancelSettles then return false, "trap_line_native_settling" end
             return true
         end,
     }
@@ -301,17 +308,28 @@ do
     E.pulse()
     assert(mission.scout.phase == "searching" and mission.scout.trapLine.phase == "working"
         and not E.testSearchFor(actor), "trap lines travel as expeditions without scouring forest containers")
+    SC.Logistics.expeditionLoadFull = function() return true end
+    E.pulse()
+    assert(mission.scout.phase == "searching", "the loaded Setup team can spend its traps instead of returning full")
+    SC.Logistics.expeditionLoadFull = nil
     assert(E.updateTrapLine(actor, player) and calls.field and calls.cancel)
     assert(mission.scout.phase == "inbound" and mission.scout.trapLine.phase == "returning")
+    local status = E.describeForPlayer(player)
+    assert(status.trapLineStatus.sites == 1 and not status.supplyProgress,
+        "an observed trap line reports placed sites without generic scavenging counts")
     mission.scout.trapLine.processing = { x = 91, y = 101, z = 0 }
     local saved = assert(E.export())
     assert(saved.scout.trapLine.sites[1].trapType == "Base.TrapSnare", "exact native line persists in the itinerary")
+    saved.progressReport = { kind = "trap_line", at = 100, phase = "working", mode = "set", sites = 1 }
     assert(E.prepareReset() and E.reset())
     actor.square, player.square = square(90, 100, 0), square(85, 100, 0)
     local restored, restoreReason = E.restore(saved)
     assert(restored, tostring(restoreReason))
     assert(E.current().scout.trapLine.processing.x == 91 and E.current().scout.trapLine.phase == "returning",
         "cold return retains the exact native line and a marked home processing point")
+    status = E.describeForPlayer(player)
+    assert(status.trapLineStatus.source == "radio" and status.trapLineStatus.sites == 1
+        and not status.supplyProgress, "a hidden restored leader shows only the last acknowledged trap-site count")
     SC.ViewSession.adopt = function() return true end
     E.pulse()
     E.current().scout.phase = "awaiting_player"
@@ -340,8 +358,20 @@ do
     assert(restored, tostring(restoreReason))
     assert(E.trapLineMarkerLive(savedLine.id) and E.integrationFor(actor),
         "cold restore keeps the exact deferred obligation and its marked cargo")
+    commands.commandSerial, commands.order = 1, "stay"
+    calls.disposition = "unknown"
+    assert(#E.export().deliveries == 1 and not E.integrationFor(actor)
+        and E.trapLineMarkerLive(savedLine.id),
+        "a newer player order pauses delivery without releasing unresolved physical cargo")
+    local paused = E.export().deliveries[1]
+    assert(paused.trapLineReason == "trap_line_new_player_order" and E.retryDelivery(paused.tripId)
+        and E.integrationFor(actor), "manual retry explicitly resumes unloading after a newer order")
     storageFull = false
     assert(E.updateIntegration(actor, player, runtime) and not E.trapLineMarkerLive(savedLine.id))
+    assert(E.restore(pending))
+    calls.disposition = "empty"
+    assert(#E.export().deliveries == 0 and not E.trapLineMarkerLive(savedLine.id),
+        "conclusive manual recovery frees the next line visit")
     local accepted, reason = E.startTrapLine(crew, "check", nil, {})
     assert(not accepted and reason == "trap_line_area_loaded", "a still-loaded native line cannot start the next visit")
     siteLoaded = false
@@ -350,6 +380,63 @@ do
         and #mission.scout.trapLine.sites == 1, "an unrelated loaded anchor cannot block an unloaded saved trap site")
     assert(E.updateTrapLine(actor, player) and E.updateDeparturePreparation(actor, runtime)
         and calls.cargoReserve == 1, "checking a line preserves the ordinary additional catch space")
+    player.square = square(89, 100, 0)
+    SC.GameplayUtil.canSee = function() return true end
+    SC.GameplayUtil.directInteractionAccess = function() return true end
+    trapCancelSettles = false
+    assert(E.cancelNearby(player, actor, mission.radioSession))
+    assert(mission.scout.trapLine.pendingReturn == "called_off_nearby"
+        and not E.nearbyCancellation(player, actor), "a settling native action accepts recall once")
+    assert(E.export().scout.trapLine.pendingReturn == "called_off_nearby")
+    trapCancelSettles = true
+    E.pulse()
+    assert(mission.scout.phase == "inbound" and mission.scout.search.endReason == "called_off_nearby")
+    assert(E.prepareReset() and E.reset())
+    local oldDeliveries = {}
+    for index = 1, 32 do
+        oldDeliveries[index] = { version = 1, tripId = "ordinary-trip-" .. index,
+            baseId = camp.id, requested = 1, restock = true, items = {}, members = {
+                { id = actor.id, name = "Store worker", commandSerial = commands.commandSerial,
+                    restockIndex = 1, dutyDone = false, shortages = {} },
+            } }
+    end
+    assert(E.restore({ schema = 2, state = "idle", slotSqlId = 2, deliveries = oldDeliveries }))
+    assert(E.homeDeliveryAvailable(), "ordinary queue slots could still be reused by an unmarked return")
+    accepted, reason = E.startTrapLine(crew, "check", nil, {})
+    assert(not accepted and reason == "return_delivery_queue_full",
+        "a marked camp trap trip must have an actual free return slot before dispatch")
+    assert(E.prepareReset() and E.reset())
+
+    accepted, mission = E.startTrapLine(crew, "check", nil, {})
+    assert(accepted, tostring(mission))
+    camp.core = { x = 91, y = 100, z = 0 }
+    E.pulse()
+    assert(mission.returnCamp.core.x == 91 and mission.scout.phase == "outbound",
+        "a valid adjustment to the same camp updates the safe marked return")
+    activeCamp = nil
+    clock = clock + 1100
+    E.pulse()
+    assert(not mission.returnCamp and mission.scout.phase == "inbound"
+        and mission.scout.returnPoint.x == player.square.x and mission.homeBaseId == camp.id
+        and mission.scout.search.endReason == "trap_line_camp_changed",
+        "abandoning camp routes the prepping team back to the physical player")
+    local lostCamp = assert(E.export())
+    assert(E.prepareReset() and E.reset())
+    activeCamp = { id = "replacement-camp", core = camp.core }
+    SCSplitScreenProbe.canReleaseJoinedLeader = function() return true end
+    SCSplitScreenProbe.persistJoinedLeaderSlotForReuse = function() return 2 end
+    SCSplitScreenProbe.releaseJoinedLeader = function() return true end
+    restored, restoreReason = E.restore(lostCamp)
+    assert(restored, tostring(restoreReason))
+    assert(not E.current().returnCamp, "cold restore does not assign the old trip to a replacement camp")
+    SC.StairTransition = { target = function(_, _, target) return target end }
+    SC.ExpeditionRoute = { allowInteriorAccess = function() return true end }
+    E.pulse()
+    E.pulse()
+    assert(not E.current() and E.lastDebrief().integration.baseId == camp.id
+        and not E.integrationFor(actor), "physical reunion completes without transferring ownership to the replacement camp")
+    local returned = E.export()
+    assert(#returned.deliveries == 0 and E.lastDebrief().integration.trapLineReason == "camp_changed")
     assert(E.prepareReset() and E.reset())
 end
 print("EXPEDITION_SEARCH_DEADLINE_PASS")

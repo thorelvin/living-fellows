@@ -1882,6 +1882,18 @@ exact.roots[1].nativeId = 119
 check(not SC.Persistence._applyInventoryForTests(exactOwner, exact) and #exactOwner.inventory.items == 1
     and exactOwner.inventory.items[1]:getID() == 112,
     "exact-ID restoration refuses a conflicting embedded ID before clearing the inventory")
+exact.roots[1].nativeId = nil
+check(not SC.Persistence._applyInventoryForTests(exactOwner, exact)
+    and #exactOwner.inventory.items == 1 and exactOwner.inventory.items[1]:getID() == 112,
+    "embedded identity cannot stand in for a missing exact snapshot ID")
+
+local duplicate = assert(SC.Persistence.validateDetachedItem(liveSaved))
+duplicate.count = 2
+duplicate.roots[2] = assert(SC.Persistence.validateDetachedItem(liveSaved)).roots[1]
+duplicate.roots[2].id = "other-saved-root"
+check(not SC.Persistence._applyInventoryForTests(exactOwner, duplicate)
+    and #exactOwner.inventory.items == 1 and exactOwner.inventory.items[1]:getID() == 112,
+    "ordinary snapshot validation rejects two distinct inventory nodes with the same native animal ID")
 
 local bad = assert(SC.Persistence.validateDetachedItem(liveSaved))
 bad.roots[1].nativeAnimal = corpseSaved.roots[1].nativeAnimal

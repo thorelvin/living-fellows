@@ -2665,11 +2665,15 @@ function actions.startTrapping(actor, intent)
         return ok and (tonumber(condition) or 0) > 0
             and utility.itemHasTag(knife, "BUTCHER_ANIMAL") == true
     end
+    local function hasLiveAnimal()
+        local readable, animal = invoke(item, "getAnimal")
+        return readable and animal ~= nil
+    end
     if (operation == "place" and (not item or not square or not TrapBO))
         or (operation == "bait" and (not item or not trap))
         or (operation == "collect" and not trap)
         or (operation == "kill" and (utility.itemType(item) ~= "Base.Animal"
-            or not select(2, invoke(item, "getAnimal"))))
+            or not hasLiveAnimal()))
         or (operation == "drop" and (utility.itemType(item) ~= "Base.CorpseAnimal" or not square))
         or (operation == "butcher" and (not body or not knifeUsable())) then
         return false, "trapping_native_target_invalid"
@@ -2725,7 +2729,7 @@ function actions.startTrapping(actor, intent)
         elseif operation == "collect" then
             return self.trap == trap
         elseif operation == "kill" then
-            return self.animalItem == item and select(2, invoke(item, "getAnimal")) ~= nil
+            return self.animalItem == item and hasLiveAnimal()
         elseif operation == "drop" then
             return self.item == item and select(2, invoke(actor, "getCurrentSquare")) == square
         end

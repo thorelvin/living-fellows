@@ -325,7 +325,7 @@ local function unstartedSearchReturn(itinerary)
         or reason == "horde_no_safe_detour" or reason == "site_unreachable"
         or reason == "road_path_unreachable"
         or reason == "straight_path_unreachable"
-        or itinerary.trapLine ~= nil and reason == "trap_line_preparation_failed"
+        or itinerary.trapLine ~= nil and (reason == "trap_line_preparation_failed" or reason == "trap_line_camp_changed")
         or reason == "scout_leg_limit"
 end
 
@@ -728,6 +728,13 @@ end
 
 local function validProgressReport(value)
     if type(value)=="table" and value.kind=="fuel" then return SC.ExpeditionFuel and SC.ExpeditionFuel.validReport(value) end
+    if type(value) == "table" and value.kind == "trap_line" then
+        return validWorldHour(value.at) and (value.mode == "set" or value.mode == "check")
+            and (value.phase == "preparing" or value.phase == "outbound" or value.phase == "working"
+                or value.phase == "returning" or value.phase == "delivered")
+            and type(value.sites) == "number" and value.sites >= 0 and value.sites <= 4
+            and value.sites == math.floor(value.sites)
+    end
     return value == nil or type(value) == "table"
         and validWorldHour(value.at)
         and type(value.collected) == "number"
@@ -752,6 +759,10 @@ local function copyProgressReport(value)
         return {kind="fuel",at=value.at,phase=value.phase,requested=value.requested,collected=value.collected,
             carFuelAdded=value.carFuelAdded,generatorFuelUsed=value.generatorFuelUsed,carriedLitres=value.carriedLitres,
             storedLitres=value.storedLitres,filled=value.filled,cans=value.cans,reason=value.reason,source="radio"}
+    end
+    if value.kind == "trap_line" then
+        return { kind = "trap_line", at = value.at, mode = value.mode,
+            phase = value.phase, sites = value.sites, source = "radio" }
     end
     return { at = value.at, collected = value.collected,
         requested = value.requested, phase = value.phase,
@@ -1380,6 +1391,9 @@ function Expedition.start(records, plan)
         and SC.ViewSession.blockedFor("expedition") then return false,"pickup_uses_companion_view" end
     if plan ~= nil and type(plan) ~= "table" then return false, "invalid_scout_plan" end
     pruneCompletedDeliveries()
+    if plan and plan.trapLine and #pendingDeliveries >= DELIVERY_LIMIT then
+        return false, "return_delivery_queue_full"
+    end
     if plan and plan.kind == "home" then
         local ready, reason
         if SC.HomeTrip then ready, reason = SC.HomeTrip.validateStart(records, plan) end
@@ -1534,6 +1548,7 @@ function Expedition.start(records, plan)
             or (woodPlan and not validWood(plan.wood))
             or (fuelPlan and (travelMode~="drive" or not SC.ExpeditionFuel.valid(plan.fuel)))
             or (plan.trapLine ~= nil and (not Expedition._copyTrapLine(plan.trapLine)
+                or plan.trapLine.phase ~= "preparing" or type(plan.request) ~= "table" or plan.request.quantity ~= 4
                 or travelMode ~= "straight" or not returnCamp or plan.site or plan.mapTarget
                 or not SC.TrapLineWork or not SC.ExpeditionForests
                 or not SC.ExpeditionForests.trapLineOutsideCamp(homeBase, plan.trapLine.anchor.x, plan.trapLine.anchor.y)
@@ -1886,7 +1901,6 @@ function Expedition.startTrapLine(records, mode, targetId, options)
         if delivery.kind == "trap_line" and delivery.baseId == base.id
             and delivery.trapLine.phase ~= "delivered" then return false, "trap_line_delivery_pending" end
     end
-    if not Expedition.homeDeliveryAvailable() then return false, "return_delivery_queue_full" end
     local line = SC.BaseLife.trapLine()
     if mode == "set" then
         if line and #line.sites > 0 then return false, "trap_line_already_set" end
@@ -3598,6 +3612,7 @@ function Expedition.nearbyCancellation(player, actor)
     local wood, fuel, packing = scout.wood, scout.fuel, scout.departurePreparation
     if travelBudgetPhase(scout) == "inbound" or scout.returnRequested
         or packing and packing.returnReason
+        or scout.trapLine and scout.trapLine.pendingReturn
         or wood and (wood.pendingReturnReason or wood.pendingCarReturnReason)
         or fuel and fuel.cleanupRequested then
         return nil, "expedition_already_returning"
@@ -3633,6 +3648,7 @@ function Expedition.cancelNearby(player, actor, tripId)
     local scout = mission.scout
     local packing, wood = scout.departurePreparation, scout.wood
     if accepted or packing and packing.returnReason == "called_off_nearby"
+        or scout.trapLine and scout.trapLine.pendingReturn == "called_off_nearby"
         or wood and (wood.pendingReturnReason == "called_off_nearby"
             or wood.pendingCarReturnReason == "called_off_nearby") then
         return true, "expedition_cancel_requested"
@@ -3661,7 +3677,7 @@ function Expedition.describeForPlayer(viewer)
     local delivery = visibleMembers > 0 and mission.integration and SC.ExpeditionIntegration
         and SC.ExpeditionIntegration.summary(mission.integration) or nil
     local progress, woodProgress
-    local resource = itinerary and (itinerary.search or itinerary.wood)
+    local resource = itinerary and not itinerary.trapLine and (itinerary.search or itinerary.wood)
     if resource then
         local observed = 0
         for _, receipt in ipairs(resource.acquisitions) do
@@ -3713,7 +3729,8 @@ function Expedition.describeForPlayer(viewer)
         or getSpecificPlayer(1) ~= mission.leader.actor or SC.ViewSession.owner() ~= "expedition") then
         handoff = nil
     end
-    local trapVisible = itinerary and itinerary.trapLine and (leaderVisible
+    local line = itinerary and itinerary.trapLine
+    local trapVisible = line and (leaderVisible
         or leader and leader.actor and viewer ~= nil and type(getSpecificPlayer) == "function"
             and getSpecificPlayer(0) == viewer and getSpecificPlayer(1) == leader.actor
             and SC.ViewSession.owner() == "expedition")
@@ -3739,10 +3756,10 @@ function Expedition.describeForPlayer(viewer)
         departurePreparation = leaderVisible and Expedition._departurePreparationSummary(mission) or nil,
         kind = itinerary and itinerary.kind or nil,
         trapLineStatus = trapVisible and {
-            mode = itinerary.trapLine.mode, phase = itinerary.trapLine.phase,
-            sites = #itinerary.trapLine.sites,
+            mode = line.mode, phase = line.phase, sites = #line.sites,
             reason = mission.trapLineStatus,
-        } or nil,
+        } or line and mission.lastProgressReport and mission.lastProgressReport.kind == "trap_line"
+            and copyProgressReport(mission.lastProgressReport) or nil,
         fuelProgress = leaderVisible and itinerary and itinerary.fuel and SC.ExpeditionFuel.progress(mission)
             or mission.lastProgressReport and mission.lastProgressReport.kind=="fuel" and copyProgressReport(mission.lastProgressReport) or nil,
         plannedSite = itinerary and (itinerary.trapLine and ("Trap line " .. itinerary.destination.x .. ", " .. itinerary.destination.y)
@@ -4031,8 +4048,9 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint)
         or mission.scout.pause.reported ~= true) then
         return false, "no_blocked_route_request"
     end
-    if returnNow and (mission.scout == nil
-        or mission.scout.phase == "inbound") then
+    if returnNow and (mission.scout == nil or mission.scout.phase == "inbound"
+        or mission.scout.trapLine and (mission.scout.phase == "awaiting_player"
+            or mission.scout.trapLine.pendingReturn)) then
         return false, "expedition_already_returning"
     end
     if not mission.radioTextHooked then return false, "radio_receive_hook_unavailable" end
@@ -4081,6 +4099,18 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint)
         return false, "radio_no_ack"
     end
     if progressRequest then
+        local line = mission.scout and mission.scout.trapLine
+        if line then
+            local report = { kind = "trap_line", at = scoutWorldHour() or 0,
+                mode = line.mode, phase = line.phase, sites = #line.sites }
+            local message = string.format("%s: %d trap sites recorded. %s.",
+                mission.leader.name or "Squad leader", report.sites, report.phase)
+            if not stationAcknowledgement(player, endpoint, message, "REPORT-" .. sequence) then
+                return false, "radio_no_return_ack"
+            end
+            mission.lastProgressReport = report
+            return true, "progress_acknowledged"
+        end
         if mission.scout and mission.scout.fuel then
             local report=SC.ExpeditionFuel.progress(mission)
             report.at,report.phase,report.source=scoutWorldHour() or 0,mission.scout.phase,"radio"
@@ -6737,11 +6767,54 @@ function Expedition._pulseSiteApproach(scout, actor, now)
     return false
 end
 
+function Expedition._reconcileTrapLineCamp(scout, now)
+    local camp, line = mission.returnCamp, scout.trapLine
+    if not camp or not line then return false end
+    local persistence = SC.Persistence
+    if persistence and persistence.restoreStatus and persistence.restoreStatus() ~= true then return false end
+    if now < (scout.nextTrapCampCheckAt or 0) then return scout.trapCampChanging == true end
+    scout.nextTrapCampCheckAt = now + 1000
+    local current = Expedition.plannedReturnCamp()
+    scout.trapCampChanging = nil
+    if Expedition._sameReturnCamp(current, camp) then return false end
+
+    local base = SC.BaseLife.active()
+    if not current and base and base.id == mission.homeBaseId then return false end
+    scout.trapCampChanging = true
+    local point
+    if current and current.id == mission.homeBaseId then
+        point = { x = current.core.x, y = current.core.y, z = scout.returnPoint.z }
+        if travelBudgetPhase(scout) == "outbound" and not line.pendingReturn
+            and SC.ExpeditionForests.trapLineOutsideCamp(base, line.anchor.x, line.anchor.y) then
+            mission.returnCamp, scout.returnCamp, scout.returnPoint = current, current, point
+            scout.trapCampChanging = nil
+            return false
+        end
+    else
+        -- The original camp was abandoned. Reunite with the actual primary
+        -- player while keeping the old base ID on any exact return receipts.
+        current = nil
+        local player = getSpecificPlayer(0)
+        point = player and { x = math.floor(player:getX()), y = math.floor(player:getY()),
+            z = scout.returnPoint.z } or nil
+        if not validPoint(point) then return true end
+    end
+    local ready = startReturnFromSite(scout, line.pendingReturn or scout.search.endReason or "trap_line_camp_changed")
+    if not ready then return true end
+    mission.returnCamp, scout.returnCamp, scout.returnPoint = current, current, point
+    mission.returnHandoff, mission.campRally = nil, nil
+    scout.returnRetryAt, scout.travelBudget, scout.trapCampChanging = nil, nil, nil
+    scout.legs = 0
+    if not current then mission.trapLineStatus = "trap_line_camp_changed" end
+    return true
+end
+
 local function pulseScout()
     local scout = mission and mission.scout
     if scout == nil or mission.restoring or not alive(mission.leader) then return end
     if scout.kind == "home" and SC.HomeTrip.pulse(mission) then return end
     local now = SC.GameplayUtil.nowMs()
+    if Expedition._reconcileTrapLineCamp(scout, now) then return end
     if scout.trapLine and scout.trapLine.pendingReturn then
         startReturnFromSite(scout, scout.trapLine.pendingReturn)
         return
@@ -7474,7 +7547,8 @@ local function pulseScout()
         end
         if mission.support and now < mission.support.untilAt then return end
         if not scoutFollowersNearLeader() then return end
-        if SC.Logistics and SC.Logistics.expeditionLoadFull
+        if (not scout.trapLine or scout.trapLine.mode == "check")
+            and SC.Logistics and SC.Logistics.expeditionLoadFull
             and SC.Logistics.expeditionLoadFull(mission.leader.actor) then
             startReturnFromSite(scout, "capacity_full")
         end

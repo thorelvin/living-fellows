@@ -219,6 +219,12 @@ local function deliverySignature(expedition)
         parts[#parts + 1] = tostring(record.toolsPending or false)
         parts[#parts + 1] = tostring(record.toolReason or "")
         parts[#parts + 1] = tostring(record.woodStaminaWaiting == true)
+        if record.kind == "trap_line" then
+            local pending = record.trapLinePending == true
+                or record.trapLine and record.trapLine.phase ~= "delivered" or false
+            parts[#parts + 1] = tostring(pending)
+            parts[#parts + 1] = record.trapLineReason or ""
+        end
         for _, row in ipairs(record.items or {}) do
             parts[#parts + 1] = row.stored and "stored"
                 or row.reason or "pending"
@@ -257,6 +263,7 @@ function Planner.viewStructureSignature()
         tostring(view and view.trapLineStatus and view.trapLineStatus.phase or ""),
         tostring(view and view.trapLineStatus and view.trapLineStatus.sites or ""),
         tostring(view and view.trapLineStatus and view.trapLineStatus.reason or ""),
+        tostring(view and view.trapLineStatus and view.trapLineStatus.at or ""),
         Planner.departurePreparationSignature(view and view.departurePreparation),
         tostring(view and view.observedPhase or ""),
         tostring(view and view.returnHandoff or ""),
@@ -470,6 +477,7 @@ local function woodReason(reason)
         radio_return = "UI_SC_Expedition_ReturnRecalled",
         called_off_nearby = "UI_SC_Expedition_ReturnCalledOff",
         trap_line_camp_unavailable = "UI_SC_Expedition_TrapLineCampRequired",
+        trap_line_camp_changed = "UI_SC_Expedition_TrapLineCampChanged",
         trap_line_area_loaded = "UI_SC_Expedition_TrapLineAreaLoaded",
         trap_line_too_close = "UI_SC_Expedition_TrapLineTooClose",
         trap_line_forest_required = "UI_SC_Expedition_TrapLineChooseForest",
@@ -480,6 +488,8 @@ local function woodReason(reason)
         trap_line_bait_missing = "UI_SC_Expedition_TrapLineBaitMissing",
         trap_line_supplies_missing = "UI_SC_Expedition_TrapLineSuppliesMissing",
         trap_line_field_complete = "UI_SC_Expedition_TrapLineFieldComplete",
+        trap_line_new_player_order = "UI_SC_Expedition_TrapLineOrderPaused",
+        trap_line_cargo_recovered = "UI_SC_Expedition_TrapLineCargoRecovered",
     }
     if keys[reason] then return tr(keys[reason]) end
     if SC.UI and type(SC.UI.baseFailureReason) == "function" then
@@ -517,6 +527,7 @@ function Planner.refreshTrapLinePreview(detail)
     local changed = reason ~= draft.trapPreviewReason or choices ~= nil
     draft.trapChoices, draft.trapPreviewReason = choices, reason
     draft.trapPreviewDone = choices ~= nil or reason ~= "forest_scan_pending"
+        and reason ~= "trap_line_camp_unavailable" and reason ~= "leader_unavailable"
     return changed
 end
 
@@ -1162,11 +1173,15 @@ end
 local function addDeliveryItems(detail, panel, y, report)
     if report.kind == "trap_line" then
         local status = report.trapLinePending and "UI_SC_Expedition_TrapLineDeliveryPending"
+            or report.trapLineReason == "trap_line_cargo_recovered" and "UI_SC_Expedition_TrapLineCargoRecovered"
             or report.trapLineReason and "UI_SC_Expedition_TrapLineDeliveryStopped"
             or "UI_SC_Expedition_TrapLinePhase_delivered"
         y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", tr(status))
-        if report.trapLineReason then
+        if report.trapLineReason and report.trapLineReason ~= "trap_line_cargo_recovered" then
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", woodReason(report.trapLineReason))
+        end
+        if report.trapLinePending then
+            y = addButton(detail, panel, y, "UI_SC_Expedition_WoodRetryDelivery", "retry_delivery", report.tripId)
         end
     elseif report.kind == "scout" then
         y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
@@ -1383,7 +1398,10 @@ function Planner.build(detail, panel)
         if view and view.trapLineStatus then
             local line = view.trapLineStatus
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-                tr("UI_SC_Expedition_TrapLineProgress", tr("UI_SC_Expedition_TrapLinePhase_" .. line.phase), line.sites))
+                tr(line.source == "radio" and "UI_SC_Expedition_TrapLineRadioProgress"
+                    or "UI_SC_Expedition_TrapLineProgress",
+                    tr("UI_SC_Expedition_TrapLinePhase_" .. line.phase), line.sites,
+                    line.at and string.format("%.1f", line.at) or ""))
             if line.reason then
                 y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", woodReason(line.reason))
             end
@@ -1454,7 +1472,9 @@ function Planner.build(detail, panel)
                     progress.collected, progress.requested,
                     progress.at and string.format("%.1f", progress.at) or ""))
         end
-        if view and view.delivery then
+        if view and view.delivery and view.delivery.kind == "trap_line" then
+            y = addDeliveryItems(detail, panel, y, view.delivery)
+        elseif view and view.delivery then
             local report = view.delivery
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                 (report.kind == "wood" or report.version == 2)
@@ -1477,6 +1497,7 @@ function Planner.build(detail, panel)
         end
         y = Planner.buildDeparturePreparation(detail, panel, y, view and view.departurePreparation)
         local preparation = fishingPreparationMessage(view, mission)
+        local trapObserved = view and view.trapLineStatus and view.trapLineStatus.source ~= "radio"
         if not preparation and view and view.kind == "wood" and view.preparation then
             preparation = woodReason(view.preparation)
         end
@@ -1497,18 +1518,18 @@ function Planner.build(detail, panel)
         elseif view and view.returnHandoff then
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                 returnHandoffText(view.returnHandoff))
-        elseif view and not view.departurePreparation and view.observedPhase
+        elseif not trapObserved and view and not view.departurePreparation and view.observedPhase
             and observedPhaseText(view.observedPhase) then
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                 tr("UI_SC_Expedition_NearbyStatus",
                     observedPhaseText(view.observedPhase)))
-        elseif view and view.leaderVisible then
+        elseif not trapObserved and view and view.leaderVisible then
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                 tr("UI_SC_Expedition_LeaderNearby"))
-        elseif view and (tonumber(view.visibleMembers) or 0) > 0 then
+        elseif not trapObserved and view and (tonumber(view.visibleMembers) or 0) > 0 then
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                 tr("UI_SC_Expedition_MemberNearby"))
-        else
+        elseif not trapObserved then
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                 tr("UI_SC_Expedition_AwayStatus"))
         end
