@@ -771,6 +771,20 @@
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballFurryPack.lua'),
     (Join-Path $Core 'oddball_furry_pack_harness.lua')) }
+@{ Name = 'oddball-fenced-rescue'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCOddballKit.lua'),
+    (Join-Path $Client 'SCOddballFenced.lua'),
+    (Join-Path $Gameplay 'oddball_fenced_rescue_harness.lua')) }
+@{ Name = 'oddball-fence-site'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Client 'SCOddballFenceSite.lua'),
+    (Join-Path $Gameplay 'oddball_fence_site_harness.lua')) }
+@{ Name = 'oddball-fence-threats'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCOddballFenceThreats.lua'),
+    (Join-Path $Gameplay 'oddball_fence_threats_harness.lua')) }
 @{ Name = 'oddball-garage-rescue'; Extended = $true; Files = @(
     (Join-Path $Core 'oddball_garage_rescue_fixture.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballGarageRescue.lua'),

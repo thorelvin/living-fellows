@@ -2,6 +2,11 @@
 
 # Changelog
 
+## 0.27.114 - The survivor behind the fence
+
+- Otto Bryant is trapped inside a small metal enclosure with three of the dead at the gate. The fence holds against them. Dismantle the gate or a fence panel to give him a way out, and clear his exit so he can make it through.
+- Native bridge protocol `42.22-isocompanion-39`.
+
 ## 0.27.113 - Camp work, carried supplies and succession recovery
 
 - Follow releases a companion's unfinished log-stacking assignment even when the order comes immediately after loading a save. Another companion can then take over, and any log bundle already made stays accounted for.

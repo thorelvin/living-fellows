@@ -280,7 +280,7 @@ local strangeFolkPairs = {
     "Merle:Lusby", "Hollis:Burkett", "Jedediah:Cole",
     "June:Whitlock", "Tommy:Beaumont", "Gordon:Pettibone",
     "Morton:Feeney", "Mien:Ward", "Grinder:Berg",
-    "Walt:Reed", "Eli:Rourke", "Nate:Duvall",
+    "Walt:Reed", "Eli:Rourke", "Nate:Duvall", "Otto:Bryant",
 }
 local reservedSurnames = {
     Cole = true, Mercer = true, Ward = true, Crane = true,
@@ -293,7 +293,7 @@ local reservedSurnames = {
     Bowles = true, Lusby = true, Burkett = true, Crabtree = true,
     Whitlock = true, Tolliver = true, Beaumont = true, Pettibone = true,
     Feeney = true, Berg = true, Reed = true,
-    Rourke = true, Duvall = true,
+    Rourke = true, Duvall = true, Bryant = true,
     Hemingway = true, Hass = true, Watts = true, Kormick = true,
     Jaye = true,
     Wilson = true, Sutton = true, Vickers = true,
