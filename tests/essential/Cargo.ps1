@@ -15,6 +15,16 @@
     (Join-Path $Client 'SCOddballEvacuationVehicle.lua'),
     (Join-Path $Core 'oddball_evacuation_vehicle_harness.lua')) }
 
+@{ Name = 'roadside-aftermath'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCOddballRoadsideAftermath.lua'),
+    (Join-Path $Core 'oddball_roadside_aftermath_harness.lua')) }
+
+@{ Name = 'roadside-controller'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCOddballRoadside.lua'),
+    (Join-Path $Core 'oddball_roadside_harness.lua')) }
+
 @{ Name = 'sorting-receipts-and-expedition-departure'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

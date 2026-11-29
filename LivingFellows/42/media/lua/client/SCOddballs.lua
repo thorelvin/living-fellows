@@ -13,6 +13,8 @@ local MAX_DISTANCE = 90
 local MAX_UNRESOLVED = 2
 local MAX_SETUP_ATTEMPTS = 5
 local GOLDEN_ANGLE = 2.399963229728653
+local ROADSIDE_OFFSETS = { 0, -2, 2, -4, 4 }
+local ROAD_DIRECTIONS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
 local SEARCH_OFFSETS = {
     { 0, 0 }, { 6, 0 }, { -6, 0 }, { 0, 6 }, { 0, -6 },
     { 6, 6 }, { 6, -6 }, { -6, 6 }, { -6, -6 },
@@ -552,6 +554,47 @@ local definitions = {
         kit = { weapon = "Base.Machete",
             items = { "Base.WaterBottle", "Base.Bandage", "Base.Torch", "Base.Battery" } },
         module = "OddballFenced" },
+    { id = "roadside_dean_holler", name = "The Drive-By",
+        archetype = "oddball_resident", kind = "roadside", roadsideOutcome = "pass",
+        recruitment = false, trade = false, outdoorSite = true, roomGuard = false,
+        firstEligibleOffsetDays = 3,
+        identity = { forename = "Dean", surname = "Holler", gender = "male",
+            outfit = "Generic01", dirt = 0.2, visualSeed = 3100248 },
+        kit = { items = { "Base.TireIron", "Base.WaterBottle", "Base.Notepad", "Base.Pen" } },
+        roadsideLines = {
+            braking = "Easy. I see you.",
+            held = { "I ain't opening the damn door.", clean = "I ain't opening the door." },
+            passing = "Road's open behind me. Can't speak for what's ahead.",
+        },
+        module = "OddballRoadside" },
+    { id = "roadside_len_brackett", name = "The Last Turn",
+        archetype = "oddball_resident", kind = "roadside", roadsideOutcome = "pole",
+        recruitment = false, trade = false, outdoorSite = true, roomGuard = false,
+        firstEligibleOffsetDays = 3,
+        identity = { forename = "Len", surname = "Brackett", gender = "male",
+            outfit = "Generic02", dirt = 0.26, visualSeed = 3100249 },
+        kit = { items = { "Base.Machete", "Base.Bandage", "Base.CannedSardines", "Base.TinOpener" } },
+        roadsideLines = {
+            braking = "Stay there. I'll go round.",
+            impact = { "Damn. I thought I had room.", clean = "I thought I had room." },
+            standing = "Give me a second. I can stand.",
+        },
+        module = "OddballRoadside" },
+    { id = "roadside_della_baines", name = "Under the Hood",
+        archetype = "oddball_resident", kind = "roadside", roadsideOutcome = "fire",
+        recruitment = false, trade = false, outdoorSite = true, roomGuard = false,
+        firstEligibleOffsetDays = 3,
+        identity = { forename = "Della", surname = "Baines", gender = "female",
+            outfit = "Mechanic", dirt = 0.32, visualSeed = 3100250 },
+        kit = { items = { "Base.Wrench", "Base.Screwdriver", "Base.DuctTape", "Base.Torch",
+            "Base.Battery" } },
+        roadsideLines = {
+            braking = "I'm slowing down. Leave me the shoulder.",
+            impact = "I smell gas. Get back.",
+            ignition = { "The damn door won't give.", clean = "The door won't give." },
+            last = "I can hear you. Stay back.",
+        },
+        module = "OddballRoadside" },
     { id = "garage_rescue_eli_rourke", name = "Eli Rourke",
         archetype = "oddball_resident", kind = "resident",
         recruitment = true, firstEligibleOffsetDays = 4,
@@ -4145,7 +4188,7 @@ end
 local function outdoorSiteFor(definition, square, player, allowSeen)
     local behavior = SC[definition.module]
     if type(behavior) ~= "table" or type(behavior.siteFor) ~= "function" then return nil end
-    return behavior.siteFor(square, player, allowSeen)
+    return behavior.siteFor(square, player, allowSeen, definition)
 end
 
 local function ambientSiteFor(square, player, definition, name, building, visitedBuildings)
@@ -4345,6 +4388,48 @@ function Oddballs.pulse(player, current, remainingBudget)
                 rememberAmbientCandidate(pulse, carDefinition, site.spawn, tonumber(site.carSqlId))
             end
         end
+        pulse.phase = "roadside"
+        pulse.roadsideIndex, pulse.roadsideDefinitionIndex = 0, 1
+        pulse.roadsideDefinitions = {}
+        local roadside = SC.OddballRoadside
+        if roadside and type(roadside.siteFor) == "function" then
+            for _, definition in ipairs(definitions) do
+                if definition.roadsideOutcome
+                    and ambientEligible(definition, currentDay, firstDay, freeSlots) then
+                    pulse.roadsideDefinitions[#pulse.roadsideDefinitions + 1] = definition
+                end
+            end
+        end
+    end
+    if pulse.phase == "roadside" then
+        -- Roadside approaches need to line up with the player on a street.
+        -- Inspect a narrow band along each cardinal road axis, one candidate
+        -- per time-budget check, and keep the same random pool as other sites.
+        local lanes = #ROAD_DIRECTIONS * #ROADSIDE_OFFSETS
+        local rings = math.floor(math.min(20, maximum - minimum) / 4) + 1
+        while math.floor(pz or 0) == 0 and #pulse.roadsideDefinitions > 0
+            and pulse.roadsideIndex < lanes * rings do
+            if not backgroundAvailable(remainingBudget) then return backgroundPending() end
+            local index = pulse.roadsideIndex
+            local radius = minimum + math.floor(index / lanes) * 4
+            local side = ROADSIDE_OFFSETS[math.floor(index / #ROAD_DIRECTIONS) % #ROADSIDE_OFFSETS + 1]
+            local direction = ROAD_DIRECTIONS[index % #ROAD_DIRECTIONS + 1]
+            local x = math.floor(px + direction[1] * radius - direction[2] * side)
+            local y = math.floor(py + direction[2] * radius + direction[1] * side)
+            local square = U().gridSquare(x, y, 0)
+            local definition = pulse.roadsideDefinitions[pulse.roadsideDefinitionIndex]
+            if square and outdoorSiteFor(definition, square, player, false) then
+                rememberAmbientCandidate(pulse, definition, { x = x, y = y, z = 0 })
+                table.remove(pulse.roadsideDefinitions, pulse.roadsideDefinitionIndex)
+            else
+                pulse.roadsideDefinitionIndex = pulse.roadsideDefinitionIndex + 1
+            end
+            if not square or pulse.roadsideDefinitionIndex > #pulse.roadsideDefinitions then
+                pulse.roadsideIndex = pulse.roadsideIndex + 1
+                pulse.roadsideDefinitionIndex = 1
+            end
+            backgroundCount("oddball_background_roadside")
+        end
         pulse.phase = "samples"
     end
     while pulse.index <= pulse.samples do
@@ -4385,7 +4470,7 @@ function Oddballs.pulse(player, current, remainingBudget)
                 while pulse.definitionIndex <= #definitions do
                     if not backgroundAvailable(remainingBudget) then return backgroundPending() end
                     local definition = definitions[pulse.definitionIndex]
-                    if not pulse.found[definition.id]
+                    if not definition.roadsideOutcome and not pulse.found[definition.id]
                         and ambientEligible(definition, currentDay, firstDay, freeSlots) then
                         local site = ambientSiteFor(square, player, definition,
                             name, building, visitedBuildings)
@@ -4417,7 +4502,7 @@ function Oddballs.pulse(player, current, remainingBudget)
                 if fresh and tonumber(fresh.carSqlId) == choice.carSqlId then site = fresh end
             elseif choice.square then
                 local square = U().gridSquare(choice.square.x, choice.square.y, choice.square.z)
-                if square and not U().canSee(player, square) then
+                if square and (definition.roadsideOutcome or not U().canSee(player, square)) then
                     local name = roomName(square)
                     local building = name and select(1, U().call(square, "getBuilding"))
                     site = ambientSiteFor(square, player, definition, name, building)

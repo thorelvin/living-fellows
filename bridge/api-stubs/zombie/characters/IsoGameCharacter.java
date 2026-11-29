@@ -204,6 +204,11 @@ public class IsoGameCharacter extends IsoMovingObject implements zombie.chat.Cha
     public boolean isAddedToModelManager() { return false; }
     public boolean hasActiveModel() { return false; }
     public boolean isOnDeathDone() { return false; }
+    public void die() {}
+    public boolean isBumpDone() { return false; }
+    public void setVehicle(zombie.vehicles.BaseVehicle vehicle) {}
+    public zombie.inventory.InventoryItem becomeCorpseItem(
+            zombie.inventory.ItemContainer container, IsoGameCharacter actor) { return null; }
     public void addOnDiedListener(CharacterDiedListener listener, boolean autoRemove) {}
     public void OnDeath() {}
     private boolean asleepForTests;

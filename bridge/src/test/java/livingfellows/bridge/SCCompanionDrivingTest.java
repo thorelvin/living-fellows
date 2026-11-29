@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: MIT
 package livingfellows.bridge;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import se.krka.kahlua.vm.KahluaTable;
 import zombie.characters.IsoGameCharacter;
 import zombie.characters.IsoPlayer;
+import zombie.characters.IsoZombie;
 import zombie.characters.SurvivorDesc;
 import zombie.core.physics.CarController;
 import zombie.iso.IsoCell;
 import zombie.iso.IsoGridSquare;
+import zombie.iso.IsoMovingObject;
+import zombie.iso.IsoObject;
+import zombie.iso.Vector2;
 import zombie.network.GameClient;
 import zombie.network.GameServer;
 import zombie.vehicles.BaseVehicle;
@@ -345,7 +351,7 @@ public final class SCCompanionDrivingTest {
         @Override public void wipe() { values.clear(); }
     }
 
-    private static final class ConvoyVehicle extends BaseVehicle {
+    private static class ConvoyVehicle extends BaseVehicle {
         float x=100, y=100, hx=1, hy=0, speed, fore=2.4f, aft=2.4f;
         boolean loaded=true, running=true;
         IsoGameCharacter driver;
@@ -619,6 +625,129 @@ public final class SCCompanionDrivingTest {
         }
     }
 
+    private static final class RoadsideCell extends IsoCell {
+        final FloorSquare clear = new FloorSquare(true);
+        final ArrayList<IsoMovingObject> movers = new ArrayList<>();
+        final ArrayList<IsoObject> fixtures = new ArrayList<>();
+        final FloorSquare poleSquare = new FloorSquare(true) {
+            @Override public int getX() { return 110; }
+            @Override public int getY() { return 100; }
+            @Override public IsoCell getCell() { return RoadsideCell.this; }
+            @Override public List<IsoObject> getObjects() { return fixtures; }
+            @Override public ArrayList<IsoMovingObject> getMovingObjects() { return movers; }
+        };
+        final IsoObject pole = new IsoObject() {
+            @Override public int getObjectIndex() { return fixtures.indexOf(this); }
+            @Override public IsoGridSquare getSquare() { return poleSquare; }
+            @Override public String getSpriteName() { return "lighting_outdoor_01_0"; }
+            @Override public zombie.core.properties.PropertyContainer getProperties() {
+                return new zombie.core.properties.PropertyContainer() {
+                    @Override public boolean has(String name) {
+                        return "StopCar".equals(name) || "HitByCar".equals(name);
+                    }
+                    @Override public String get(String name) {
+                        return "PhysicsShape".equals(name) ? "Tree" : null;
+                    }
+                };
+            }
+        };
+        RoadsideCell() {
+            super(200, 200);
+            poleSquare.stopCar = true;
+            fixtures.add(pole);
+        }
+        @Override public IsoGridSquare getGridSquare(int x, int y, int z) {
+            return x == 110 && y == 100 && z == 0 ? poleSquare : clear;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void roadsideImpact() throws Exception {
+        var ownedField = SCBridge.class.getDeclaredField("OWNED");
+        ownedField.setAccessible(true);
+        Set<SCNativeCompanion> owned = (Set<SCNativeCompanion>) ownedField.get(null);
+        var actor = new SCNativeCompanion(new SurvivorDesc(), null, 100, 100, 0);
+        var world = new RoadsideCell();
+        var data = new Table();
+        var car = new ConvoyVehicle() {
+            @Override public KahluaTable getModData() { return data; }
+            @Override public Vector2 testCollisionWithObject(IsoObject object, float radius, Vector2 out) {
+                return object == world.pole && x > 107.5f ? out : null;
+            }
+        };
+        car.y = 100.5f;
+        car.currentFrontEndDurability = 100;
+        car.driver = actor;
+        car.cell = world;
+        actor.setVehicleForTests(car);
+        owned.add(actor);
+        try {
+            var driver = actor.companionDriver();
+            require(SCBridge.driveStart(actor, true) && !SCBridge.driveRoadside(actor),
+                    "ordinary cars cannot obtain the roadside exception");
+            data.rawset("SC_OddballRoadside", "one-exact-encounter");
+            require(SCBridge.driveRoadside(actor) && SCBridge.roadsidePole(world.pole)
+                            && !SCBridge.roadsidePole(new IsoObject()),
+                    "scoped driving requires a marked car and qualifies only a loaded stock pole");
+            require(SCBridge.driveSet(actor, 0, 7, false) && driver.autoBrake(),
+                    "roadside cruise cannot disable obstacle braking");
+            require(SCBridge.driveRoadsideImpact(actor, world.pole),
+                    "the pole is within a short forward leg");
+            var blocker = new IsoObject() {
+                @Override public zombie.core.properties.PropertyContainer getProperties() {
+                    return world.poleSquare.properties;
+                }
+            };
+            world.fixtures.add(blocker);
+            car.speed = 4.0f;
+            driver.beforeVehicleUpdate(actor, car);
+            require("blocked".equals(driver.roadsideImpact()) && driver.lastInput().brake(),
+                    "another solid object on the pole square still brakes");
+            world.fixtures.remove(blocker);
+            world.movers.add(new IsoZombie());
+            driver.beforeVehicleUpdate(actor, car);
+            require("blocked".equals(driver.roadsideImpact()) && driver.lastInput().brake()
+                            && driver.lastScan().kind == SCLaneScan.CHARACTER
+                            && driver.zombiesKilled() == 0,
+                    "an isolated zombie on the target square still brakes without ramming");
+            world.movers.clear();
+            driver.beforeVehicleUpdate(actor, car);
+            require("armed".equals(driver.roadsideImpact()) && driver.lastInput().forward(),
+                    "the selected pole alone permits cautious forward motion");
+            world.fixtures.remove(world.pole);
+            driver.beforeVehicleUpdate(actor, car);
+            require("aborted".equals(driver.roadsideImpact()) && driver.lastInput().brake()
+                            && data.rawget("SC_RoadsideNativeImpact") == null,
+                    "removing the selected pole prevents a crash receipt");
+            world.fixtures.add(world.pole);
+            require(SCBridge.driveRoadsideImpact(actor, world.pole), "the exact restored pole can re-arm");
+            car.currentFrontEndDurability--;
+            car.speed = 0;
+            driver.beforeVehicleUpdate(actor, car);
+            require("aborted".equals(driver.roadsideImpact()) && data.rawget("SC_RoadsideNativeImpact") == null,
+                    "damage away from the pole cannot commit the encounter");
+            require(SCBridge.driveRoadsideImpact(actor, world.pole)
+                            && SCBridge.driveSet(actor, 0, 0, true)
+                            && driver.roadside() && driver.roadsideImpact().isEmpty()
+                            && SCBridge.driveRoadsideImpact(actor, world.pole),
+                    "hold disarms the impact while retaining roadside guards");
+            car.x = 108.0f;
+            car.speed = 12.0f;
+            driver.beforeVehicleUpdate(actor, car);
+            car.speed = 0.2f;
+            car.currentFrontEndDurability -= 4;
+            car.running = false;
+            driver.beforeVehicleUpdate(actor, car);
+            require("hit".equals(driver.roadsideImpact())
+                            && "one-exact-encounter".equals(data.rawget("SC_RoadsideNativeImpact"))
+                            && !driver.lastInput().forward() && !SCBridge.driveRoadsideImpact(actor, world.pole),
+                    "contact, speed loss and native durability loss commit once even with engine stopped");
+        } finally {
+            actor.companionDriver().stop(actor, "test_cleanup");
+            owned.remove(actor);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         cruiseRules();
         laneScan();
@@ -627,6 +756,7 @@ public final class SCCompanionDrivingTest {
         parkingGround();
         convoyFollowing();
         playerBoardingAndStatus();
+        roadsideImpact();
         System.out.println("COMPANION_DRIVING_PASS checks=" + checks);
     }
 }

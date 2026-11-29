@@ -12,6 +12,7 @@ public class IsoObject {
     public IsoGridSquare getSquare() { return null; }
     public int getObjectIndex() { return -1; }
     public IsoSprite getSprite() { return null; }
+    public String getSpriteName() { return null; }
     public IsoSpriteGrid getSpriteGrid() { return null; }
     public PropertyContainer getProperties() { return null; }
     public void setAlphaAndTarget(float alpha) {}

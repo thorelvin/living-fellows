@@ -73,7 +73,7 @@ import zombie.worldMap.WorldMap;
 
 /** Narrow Lua-facing authority for creating and owning native companions. */
 public final class SCBridge {
-    public static final String PROTOCOL = "42.22-isocompanion-39";
+    public static final String PROTOCOL = "42.22-isocompanion-40";
 
     public static boolean configurePZOptimizerAdapter(boolean enabled) { return SCPZOptimizerCompatibility.configure(enabled); }
     public static String getPZOptimizerAdapterState() { return SCPZOptimizerCompatibility.state(); }
@@ -1614,6 +1614,31 @@ public final class SCBridge {
         return true;
     }
 
+    /** Enable the roadside-only lane guards for the current wheel owner. */
+    public static boolean driveRoadside(SCNativeCompanion actor) {
+        lastFailure = "";
+        String refused = driveRefusal(actor);
+        if (!refused.isEmpty()) return failBoolean(refused);
+        return actor.companionDriver().enableRoadside()
+                || failBoolean("roadside mode requires the active unoccupied encounter car");
+    }
+
+    public static boolean roadsidePole(IsoObject pole) {
+        return onGameThread() && SCCompanionDriver.stockPole(pole);
+    }
+
+    public static boolean driveRoadsideImpact(SCNativeCompanion actor, IsoObject pole) {
+        lastFailure = "";
+        String refused = driveRefusal(actor);
+        if (!refused.isEmpty()) return failBoolean(refused);
+        try {
+            String failure = actor.companionDriver().beginRoadsideImpact(pole);
+            return failure.isEmpty() || failBoolean(failure);
+        } catch (RuntimeException | LinkageError failure) {
+            return failBoolean("roadside impact failed: " + failure.getClass().getSimpleName());
+        }
+    }
+
     /**
      * Follows a road route, "x,y,width;..." as the expedition planner gives it:
      * keeps to the right-hand lane, slides round wrecks the lane scan finds,
@@ -1767,6 +1792,8 @@ public final class SCBridge {
         SCCompanionDriver driver = actor.companionDriver();
         out.wipe();
         put(out, "active", driver.isActive());
+        put(out, "roadside", driver.roadside());
+        if (!driver.roadsideImpact().isEmpty()) put(out, "roadsideImpact", driver.roadsideImpact());
         put(out, "state", driver.state());
         put(out, "reason", driver.reason());
         put(out, "speedKmh", driver.speedKmh());
@@ -2760,6 +2787,45 @@ public final class SCBridge {
         } catch (RuntimeException | LinkageError failure) {
             return failBoolean("native fatal injury failed: "
                     + failure.getClass().getSimpleName());
+        }
+    }
+
+    public static boolean roadsideFireAllowed() {
+        return SCRoadsideAftermath.fireAllowed();
+    }
+
+    public static boolean igniteRoadsideWreck(BaseVehicle car, String token) {
+        lastFailure = "";
+        try {
+            return SCRoadsideAftermath.ignite(car, token);
+        } catch (RuntimeException | LinkageError failure) {
+            return failBoolean("roadside ignition failed: " + failure.getClass().getSimpleName());
+        }
+    }
+
+    public static boolean roadsideDeathDone(BaseVehicle car, String token) {
+        return SCRoadsideAftermath.deathDone(car, token);
+    }
+
+    public static boolean finishRoadsideSeatedDeath(
+            SCNativeCompanion actor, BaseVehicle car, String token) {
+        lastFailure = "";
+        if (actor == null || !isOwned(actor)) return failBoolean("roadside driver is unavailable");
+        try {
+            return SCRoadsideAftermath.finishSeatedDeath(actor, car, token);
+        } catch (RuntimeException | LinkageError failure) {
+            return failBoolean("seated death failed: " + failure.getClass().getSimpleName());
+        }
+    }
+
+    public static boolean finishRoadsideFallDeath(
+            SCNativeCompanion actor, BaseVehicle car, String token) {
+        lastFailure = "";
+        if (actor == null || !isOwned(actor)) return failBoolean("roadside driver is unavailable");
+        try {
+            return SCRoadsideAftermath.finishFallDeath(actor, car, token);
+        } catch (RuntimeException | LinkageError failure) {
+            return failBoolean("roadside fall death failed: " + failure.getClass().getSimpleName());
         }
     }
 

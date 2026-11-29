@@ -1283,6 +1283,9 @@ local function registerTasks()
             end
             return true
         end, "normal" },
+        { "roadside-encounters", 100, 59, function(current)
+            return not SC.OddballRoadside or SC.OddballRoadside.tick(current, player())
+        end, "normal" },
         { "camp-pickup", 250, 59, function(current)
             return not SC.PickupService or SC.PickupService.tick(current)
         end, "normal" },
@@ -2176,6 +2179,7 @@ function runtime.reset(detach)
     end
     resetModule("factions", SC.Factions, "reset")
     resetModule("oddballs", SC.Oddballs, "reset")
+    resetModule("roadside encounters", SC.OddballRoadside, "reset")
     resetModule("trade", SC.Trade, "reset")
     resetModule("faction behavior", SC.FactionBehavior, "reset")
     resetModule("faction contracts", SC.FactionContracts, "reset")

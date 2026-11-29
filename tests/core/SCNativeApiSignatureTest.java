@@ -31,6 +31,81 @@ public final class SCNativeApiSignatureTest {
         throw new NoSuchMethodException(type.getName() + "." + name);
     }
 
+    private static void roadsideApi(Class<?> bridge, Class<?> companion, Class<?> character,
+                                    Class<?> square, Class<?> cell, Class<?> isoObject)
+            throws ReflectiveOperationException {
+        Class<?> vehicle = Class.forName("zombie.vehicles.BaseVehicle");
+        Class<?> vector2 = Class.forName("zombie.iso.Vector2");
+        require(method(isoObject, "getSpriteName").getReturnType() == String.class
+                        && method(vehicle, "testCollisionWithObject", isoObject, float.class, vector2)
+                                .getReturnType() == vector2
+                        && vehicle.getField("currentFrontEndDurability").getType() == int.class
+                        && vehicle.getField("currentRearEndDurability").getType() == int.class,
+                "roadside native pole contact or crash damage changed");
+        require(method(bridge, "driveRoadside", companion).getReturnType() == boolean.class
+                        && method(bridge, "roadsidePole", isoObject).getReturnType() == boolean.class
+                        && method(bridge, "driveRoadsideImpact", companion, isoObject)
+                                .getReturnType() == boolean.class,
+                "roadside driving bridge signatures changed");
+
+        Class<?> vector3f = Class.forName("org.joml.Vector3f");
+        Class<?> vehicleScript = Class.forName("zombie.scripting.objects.VehicleScript");
+        Class<?> fire = Class.forName("zombie.iso.objects.IsoFire");
+        Class<?> fireManager = Class.forName("zombie.iso.objects.IsoFireManager", false,
+                SCNativeApiSignatureTest.class.getClassLoader());
+        Class<?> serverOptions = Class.forName("zombie.network.ServerOptions", false,
+                SCNativeApiSignatureTest.class.getClassLoader());
+        Class<?> fireOption = serverOptions.getField("noFire").getType();
+        require(method(vehicleScript, "getCenterOfMassOffset").getReturnType() == vector3f
+                        && method(vehicle, "getWorldPos", float.class, float.class, float.class, vector3f)
+                                .getReturnType() == vector3f
+                        && method(square, "isOutside").getReturnType() == boolean.class
+                        && method(square, "haveFire").getReturnType() == boolean.class,
+                "roadside hood and fire square contracts changed");
+        require(serverOptions.getField("instance").getType() == serverOptions
+                        && method(fireOption, "getValue").getReturnType() == boolean.class
+                        && method(fireManager, "StartFire", cell, square, boolean.class, int.class, int.class)
+                                .getReturnType() == void.class
+                        && method(fire, "CanAddFire", square, boolean.class).getReturnType() == boolean.class
+                        && fire.getField("age").getType() == int.class
+                        && fire.getField("smoke").getType() == boolean.class
+                        && fire.getField("spreadDelay").getType() == int.class
+                        && fire.getField("spreadTimer").getType() == int.class,
+                "roadside sandbox fire switch, start, or spread limits changed");
+
+        Class<?> part = Class.forName("zombie.vehicles.VehiclePart");
+        Class<?> inventory = Class.forName("zombie.inventory.ItemContainer");
+        Class<?> item = Class.forName("zombie.inventory.InventoryItem");
+        Class<?> vehiclesDb = Class.forName("zombie.vehicles.VehiclesDB2", false,
+                SCNativeApiSignatureTest.class.getClassLoader());
+        require(method(vehicle, "getPartForSeatContainer", int.class).getReturnType() == part
+                        && method(vehicle, "clearPassenger", int.class).getReturnType() == boolean.class
+                        && method(character, "setVehicle", vehicle).getReturnType() == void.class
+                        && method(part, "getItemContainer").getReturnType() == inventory,
+                "roadside native driver's seat and passenger release changed");
+        require(method(character, "isBumpDone").getReturnType() == boolean.class
+                        && method(character, "die").getReturnType() == void.class
+                        && method(character, "isOnDeathDone").getReturnType() == boolean.class
+                        && method(character, "becomeCorpseItem", inventory, character).getReturnType() == item
+                        && method(item, "isHumanCorpse").getReturnType() == boolean.class
+                        && method(inventory, "canHumanCorpseFit", character).getReturnType() == boolean.class
+                        && method(inventory, "contains", item).getReturnType() == boolean.class
+                        && method(inventory, "getItems").getReturnType() == java.util.ArrayList.class
+                        && vehiclesDb.getField("instance").getType() == vehiclesDb
+                        && method(vehiclesDb, "updateVehicle", vehicle).getReturnType() == void.class,
+                "roadside native death, corpse transfer, or vehicle save changed");
+        require(method(bridge, "roadsideFireAllowed").getReturnType() == boolean.class
+                        && method(bridge, "igniteRoadsideWreck", vehicle, String.class)
+                                .getReturnType() == boolean.class
+                        && method(bridge, "roadsideDeathDone", vehicle, String.class)
+                                .getReturnType() == boolean.class
+                        && method(bridge, "finishRoadsideSeatedDeath", companion, vehicle, String.class)
+                                .getReturnType() == boolean.class
+                        && method(bridge, "finishRoadsideFallDeath", companion, vehicle, String.class)
+                                .getReturnType() == boolean.class,
+                "roadside fire or death bridge signatures changed");
+    }
+
     public static void main(String[] args) throws Exception {
         Class<?> player = Class.forName("zombie.characters.IsoPlayer");
         Class<?> character = Class.forName("zombie.characters.IsoGameCharacter");
@@ -90,6 +165,7 @@ public final class SCNativeApiSignatureTest {
         Class<?> companion = Class.forName("livingfellows.bridge.SCNativeCompanion");
         Class<?> bridge = Class.forName("livingfellows.bridge.SCBridge");
         Class<?> square = Class.forName("zombie.iso.IsoGridSquare");
+        roadsideApi(bridge, companion, character, square, cell, isoObject);
         require(method(square, "getObjects").getReturnType() == java.util.List.class
                         && method(character, "getHitInfoList").getReturnType() == java.util.ArrayList.class,
                 "42.22 world/combat List and ArrayList return types changed");

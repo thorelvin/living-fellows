@@ -5,6 +5,7 @@ package zombie.scripting.objects;
 public final class VehicleScript {
     public float maxSpeed;
     public org.joml.Vector3f getExtents() { return null; }
+    public org.joml.Vector3f getCenterOfMassOffset() { return null; }
     public int getWheelCount() { return 0; }
     public Wheel getWheel(int index) { return null; }
     public float getSteeringClamp(float speed) { return 0; }

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.116 - Three roadside encounters
+
+- Three drivers brake for you in locked cars. Dean drives on, Len hits a streetlight and collapses after getting out, and Della's wreck catches fire while she's still inside.
+- Each driver has distinct dialogue and a different set of supplies.
+- Native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.115 - Otto Bryant's story
 
 - Talk to Otto through the fence about how he got trapped, his county work and the machete he brought. He reacts as the opening clears and has more to say after he gets out.

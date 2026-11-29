@@ -24,6 +24,7 @@ public class IsoGridSquare {
     public ArrayList<IsoMovingObject> getMovingObjects() { return null; }
     public java.util.List<IsoObject> getObjects() { return null; }
     public IsoRoom getRoom() { return null; }
+    public boolean isOutside() { return false; }
     public ArrayList<IsoMovingObject> getStaticMovingObjects() { return null; }
     public java.util.List<IsoObject> getSpecialObjects() { return null; }
     public boolean isBlockedTo(IsoGridSquare other) { return false; }

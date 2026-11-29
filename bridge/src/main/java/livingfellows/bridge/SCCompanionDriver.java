@@ -2,14 +2,19 @@
 package livingfellows.bridge;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import org.joml.Vector3f;
+import se.krka.kahlua.vm.KahluaTable;
 import zombie.characters.IsoGameCharacter;
 import zombie.characters.IsoPlayer;
 import zombie.characters.IsoZombie;
 import zombie.core.physics.CarController;
+import zombie.core.properties.PropertyContainer;
 import zombie.iso.IsoCell;
 import zombie.iso.IsoGridSquare;
 import zombie.iso.IsoMovingObject;
+import zombie.iso.IsoObject;
+import zombie.iso.Vector2;
 import zombie.pathfind.VehiclePoly;
 import zombie.scripting.objects.VehicleScript;
 import zombie.vehicles.BaseVehicle;
@@ -36,7 +41,24 @@ final class SCCompanionDriver {
     private static final float DEFAULT_HALF_LENGTH = 2.4f;
     private static final float MIN_LOOK_AHEAD = 8.0f;
 
+    private static final String ROADSIDE_MARKER = "SC_OddballRoadside";
+    private static final String ROADSIDE_IMPACT_MARKER = "SC_RoadsideNativeImpact";
+    private static final float ROADSIDE_IMPACT_SPEED_KMH = 16.0f;
+    private static final float ROADSIDE_IMPACT_REACH = 12.0f;
+    private static final long ROADSIDE_IMPACT_TIMEOUT_NANOS = 15_000_000_000L;
+    private static final long ROADSIDE_CONTACT_WINDOW_NANOS = 250_000_000L;
+
     private boolean active;
+    private boolean roadside;
+    private String roadsideToken;
+    private IsoObject impactPole;
+    private String roadsideImpact = "";
+    private long impactDeadline;
+    private long impactContactAt;
+    private float impactSpeed;
+    private int impactFrontDurability;
+    private int impactRearDurability;
+    private final Vector2 impactContact = new Vector2();
     private BaseVehicle vehicle;
     private BaseVehicle convoyLead;
     private boolean convoyParking;
@@ -88,6 +110,9 @@ final class SCCompanionDriver {
     static final float RAM_MARGIN = 0.5f;
     private int zombiesKilled;
     private long hordeAvoidUntil;
+
+    boolean roadside() { return roadside; }
+    String roadsideImpact() { return roadsideImpact; }
 
     boolean isActive() {
         return active;
@@ -175,6 +200,9 @@ final class SCCompanionDriver {
         if (current.getDriver() != actor) return "companion is not in the driver's seat";
         if (current.getController() == null) return "vehicle has no controller";
         active = true;
+        roadside = false;
+        roadsideToken = null;
+        clearRoadsideImpact();
         vehicle = current;
         authorizedPassenger = null;
         haveKey = actorHasKey;
@@ -210,8 +238,175 @@ final class SCCompanionDriver {
         return failure;
     }
 
+    /** Roadside scenes stop for lone zombies and skip the optional ram helper. */
+    boolean enableRoadside() {
+        if (!active || authorizedPassenger != null || convoyLead != null) return false;
+        Object marker = vehicle.getModData().rawget(ROADSIDE_MARKER);
+        if (!(marker instanceof String token) || token.isEmpty()) return false;
+        roadside = true;
+        roadsideToken = token;
+        autoBrake = true;
+        nextScanAt = 0L;
+        return true;
+    }
+
+    static boolean stockPole(IsoObject object) {
+        if (object == null || object.getObjectIndex() < 0) return false;
+        IsoGridSquare square = object.getSquare();
+        if (square == null || square.getZ() != 0 || square.getCell() == null
+                || square.getCell().getGridSquare(square.getX(), square.getY(), 0) != square) {
+            return false;
+        }
+        String sprite = object.getSpriteName();
+        if (sprite == null) return false;
+        return switch (sprite) {
+            case "lighting_outdoor_01_0", "lighting_outdoor_01_4", "lighting_outdoor_01_16",
+                    "lighting_outdoor_01_17", "lighting_outdoor_01_52", "lighting_outdoor_01_55" -> {
+                PropertyContainer properties = object.getProperties();
+                yield properties != null && properties.has("HitByCar") && properties.has("StopCar")
+                        && "Tree".equals(properties.get("PhysicsShape"));
+            }
+            default -> false;
+        };
+    }
+
+    String beginRoadsideImpact(IsoObject pole) {
+        BaseVehicle current = vehicle;
+        if (!active || !roadside || current == null || current.getZ() != 0.0f
+                || !stockPole(pole) || pole.getSquare().getCell() != current.getCell()) {
+            return "roadside impact requires an active roadside driver and loaded stock pole";
+        }
+        if (impactPole != null) return "roadside impact is already armed";
+        KahluaTable data = current.getModData();
+        if (!roadsideToken.equals(data.rawget(ROADSIDE_MARKER))
+                || roadsideToken.equals(data.rawget(ROADSIDE_IMPACT_MARKER))) {
+            return "roadside impact requires a current uncrashed encounter car";
+        }
+        float dx = pole.getSquare().getX() + 0.5f - current.getX();
+        float dy = pole.getSquare().getY() + 0.5f - current.getY();
+        float distance = (float) Math.hypot(dx, dy);
+        current.getForwardVector(forward);
+        float headingLength = (float) Math.hypot(forward.x, forward.z);
+        if (!(distance >= 3.0f && distance <= ROADSIDE_IMPACT_REACH) || !(headingLength > 0.9f)
+                || (dx * forward.x + dy * forward.z) / (distance * headingLength) < 0.7f
+                || !(Math.abs(current.getCurrentSpeedKmHour()) <= ROADSIDE_IMPACT_SPEED_KMH)) {
+            return "roadside impact requires a short forward approach";
+        }
+        set(0, ROADSIDE_IMPACT_SPEED_KMH, true);
+        impactPole = pole;
+        impactFrontDurability = current.currentFrontEndDurability;
+        impactRearDurability = current.currentRearEndDurability;
+        impactDeadline = System.nanoTime() + ROADSIDE_IMPACT_TIMEOUT_NANOS;
+        roadsideImpact = "armed";
+        return "";
+    }
+
+    private void clearRoadsideImpact() {
+        impactPole = null;
+        roadsideImpact = "";
+        impactContactAt = 0L;
+        impactSpeed = 0.0f;
+    }
+
+    private void endRoadsideImpact(CarController.ClientControls controls, boolean confirmed) {
+        if (confirmed) {
+            KahluaTable data = vehicle.getModData();
+            confirmed = roadsideToken.equals(data.rawget(ROADSIDE_MARKER));
+            if (confirmed) data.rawset(ROADSIDE_IMPACT_MARKER, roadsideToken);
+        }
+        clearRoadsideImpact();
+        cruiseKmh = 0;
+        steering = 0;
+        roadsideImpact = confirmed ? "hit" : "aborted";
+        state = confirmed ? "roadside_hit" : "roadside_aborted";
+        write(controls, SCDriveControl.cruise(speedKmh, 0, 0, -1));
+    }
+
+    private boolean impactDamaged(BaseVehicle current) {
+        return current.currentFrontEndDurability < impactFrontDurability
+                || current.currentRearEndDurability < impactRearDurability;
+    }
+
+    /**
+     * One short forward leg. Only the exact physical pole is excluded from
+     * clearance. Damage must come from the native collision while our nose
+     * is at that pole and speed drops, even if vanilla consumed its flag
+     * earlier in the frame.
+     */
+    private void driveRoadsideImpact(BaseVehicle current, CarController.ClientControls controls,
+                                      long now) {
+        IsoObject pole = impactPole;
+        IsoGridSquare square = pole.getSquare();
+        boolean livePole = stockPole(pole) && square.getCell() == current.getCell();
+        boolean nearPole = livePole
+                && current.testCollisionWithObject(pole, 0.5f, impactContact) != null;
+        if (nearPole) impactContactAt = now;
+        if (impactDamaged(current)) {
+            boolean atPole = nearPole || impactContactAt != 0L
+                    && now - impactContactAt <= ROADSIDE_CONTACT_WINDOW_NANOS;
+            endRoadsideImpact(controls, atPole && impactSpeed - speedKmh >= 1.5f);
+            return;
+        }
+        if (!livePole || now - impactDeadline >= 0L) {
+            endRoadsideImpact(controls, false);
+            return;
+        }
+        float x = current.getX(), y = current.getY();
+        float dx = square.getX() + 0.5f - x, dy = square.getY() + 0.5f - y;
+        float distance = (float) Math.hypot(dx, dy);
+        current.getForwardVector(forward);
+        float headingLength = (float) Math.hypot(forward.x, forward.z);
+        if (!(distance > 0.5f && distance <= ROADSIDE_IMPACT_REACH + 1.0f)
+                || !(headingLength > 0.9f)) {
+            endRoadsideImpact(controls, false);
+            return;
+        }
+        float hx = forward.x / headingLength, hy = forward.z / headingLength;
+        float tx = dx / distance, ty = dy / distance;
+        float aim = (float) Math.atan2(hx * ty - hy * tx, hx * tx + hy * ty);
+        if (Math.abs(aim) > 0.95f) {
+            endRoadsideImpact(controls, false);
+            return;
+        }
+
+        WorldView world = new WorldView(current, true);
+        world.avoidZombies = true;
+        world.allowedPole = pole;
+        float[] body = bodySize(current);
+        float halfWidth = body[0] + 0.25f;
+        float reach = Math.max(body[1] + SCDriveControl.stoppingDistance(speedKmh), distance + 0.75f);
+        HashMap<Long, Integer> kinds = new HashMap<>();
+        SCLaneScan.Result ahead = SCLaneScan.scanFilled(world, x, y, 0, hx, hy,
+                halfWidth, 0.0f, reach, kinds);
+        SCLaneScan.Result turning = SCLaneScan.scanFilled(world, x, y, 0, tx, ty,
+                halfWidth, 0.0f, reach, kinds);
+        SCLaneScan.Result behind = SCLaneScan.scanFilled(world, x, y, 0, -hx, -hy,
+                halfWidth, 0.0f, body[1] + 0.5f, kinds);
+        boolean blocked = ahead.blocked || turning.blocked || behind.blocked;
+        if (blocked) {
+            impactSpeed = 0;
+            lastScan.copyFrom(ahead.blocked ? ahead : turning.blocked ? turning : behind);
+            roadsideImpact = "blocked";
+            state = "roadside_blocked";
+            write(controls, SCDriveControl.cruise(speedKmh, 0, 0, -1));
+            return;
+        }
+
+        // A recent speed peak is needed because the crash update can take the
+        // vehicle from moving to stationary before this actor's next update.
+        if (nearPole) impactSpeed = Math.max(speedKmh, impactSpeed);
+        else impactSpeed = speedKmh;
+        lastScan.copyFrom(ahead);
+        steering = SCDriveControl.clampSteering(1.65f * aim);
+        roadsideImpact = "armed";
+        state = "roadside_impact";
+        write(controls, SCDriveControl.corner(speedKmh, ROADSIDE_IMPACT_SPEED_KMH,
+                steering, -1, SCDriveControl.HOLD_GAP_TILES));
+    }
+
     /** Hand driving: a set wheel and speed. Ends any route being followed. */
     void set(double steeringValue, double cruise, boolean brakeForObstacles) {
+        clearRoadsideImpact();
         follower = null;
         // A braking hold pauses the current owner; it does not authorize a
         // different lead or forget the one needed for a driverless retry.
@@ -223,7 +418,7 @@ final class SCCompanionDriver {
         turnRequested = false;
         steering = SCDriveControl.clampSteering(steeringValue);
         cruiseKmh = SCDriveControl.clampCruise(cruise);
-        autoBrake = brakeForObstacles;
+        autoBrake = roadside || brakeForObstacles;
     }
 
     /**
@@ -235,6 +430,7 @@ final class SCCompanionDriver {
     }
 
     void follow(SCDrivePath path, double cruise, double cornerSpeedScale) {
+        clearRoadsideImpact();
         convoyLead = null;
         SCDrivePath.CornerProfile profile = cornerProfile(vehicle, (float) cornerSpeedScale);
         follower = new SCRoadFollower(path.withCorners(profile), (float) cruise, true,
@@ -246,6 +442,7 @@ final class SCCompanionDriver {
     }
 
     String followVehicle(BaseVehicle lead, SCDrivePath path, double cruise) {
+        if (roadside) return "roadside drivers cannot join a convoy";
         boolean parking = lead.getDriver() == null;
         if (follower == null || convoyLead != lead || convoyParking != parking) nextScanAt = 0L;
         if (parking) {
@@ -307,6 +504,7 @@ final class SCCompanionDriver {
     /** Short, centreline-only final approach. Precise stop is still verified
      * against the complete vehicle footprint by the Lua mission owner. */
     void approach(SCDrivePath path, double cruise) {
+        clearRoadsideImpact();
         convoyLead = null;
         follower = new SCRoadFollower(path, (float) Math.min(5.0, cruise),
                 false, true);
@@ -344,6 +542,7 @@ final class SCCompanionDriver {
         String refused = next.beginParkingAlignment(world, x, y, 0, forward.x, forward.z,
                 currentSpeed, body[0], body[1], System.nanoTime() / 1_000_000L);
         if (!refused.isEmpty()) return refused;
+        clearRoadsideImpact();
         follower = next;
         convoyLead = null;
         cruiseKmh = SCTurnAround.FORWARD_KMH;
@@ -371,6 +570,9 @@ final class SCCompanionDriver {
         BaseVehicle current = vehicle;
         boolean wasActive = active;
         active = false;
+        clearRoadsideImpact();
+        roadside = false;
+        roadsideToken = null;
         vehicle = null;
         convoyLead = null;
         authorizedPassenger = null;
@@ -423,7 +625,18 @@ final class SCCompanionDriver {
         BaseVehicle.engineStateTypes engine = current.getEngineState();
         engineState = engine == null ? "" : engine.name();
         CarController.ClientControls controls = controller.getClientControls();
-        ramZombies(actor, current);
+        if (!roadside) ramZombies(actor, current);
+        // A native crash can shut down the engine on the same update that
+        // damages the car. Observe damage before any engine-start retries.
+        if (impactPole != null && (engineRunning || impactDamaged(current)
+                || now - impactDeadline >= 0L)) {
+            driveRoadsideImpact(current, controls, now);
+            return;
+        }
+        if (impactPole == null && !roadsideImpact.isEmpty()) {
+            write(controls, SCDriveControl.cruise(speedKmh, 0, 0, -1));
+            return;
+        }
         if (!engineRunning) {
             // No pedal while the engine is off: the controller would try its own
             // key start once and never retry. Start it here, a bounded few times.
@@ -450,7 +663,7 @@ final class SCCompanionDriver {
             driveRoute(current, controls, now);
             return;
         }
-        if (autoBrake && now - nextScanAt >= 0L) {
+        if (autoBrake && (roadside || now - nextScanAt >= 0L)) {
             nextScanAt = now + SCAN_INTERVAL_NANOS;
             lastScan.copyFrom(scan(current, lookAheadFor(cruiseKmh)));
         } else if (!autoBrake) {
@@ -483,14 +696,14 @@ final class SCCompanionDriver {
         float y = current.getY();
         int z = follower.parkingAlignment() && !Float.isFinite(current.getZ())
                 ? -1 : (int) Math.floor(current.getZ());
-        WorldView world = new WorldView(current, follower.parkingAlignment() || convoyParking);
-        if (now - nextScanAt >= 0L) {
+        WorldView world = new WorldView(current, roadside || follower.parkingAlignment() || convoyParking);
+        if (roadside || now - nextScanAt >= 0L) {
             nextScanAt = now + SCAN_INTERVAL_NANOS;
             if (SCHordeAvoidance.ahead(world, x, y, z, headingX, headingY,
                     body[0], body[1])) {
                 hordeAvoidUntil = now + HORDE_AVOID_HOLD_NANOS;
             }
-            world.avoidZombies = convoyParking || follower.parkingAlignment() || now - hordeAvoidUntil < 0L;
+            world.avoidZombies = roadside || convoyParking || follower.parkingAlignment() || now - hordeAvoidUntil < 0L;
             lastScan.copyFrom(SCLaneScan.scan(world, x, y, z, headingX, headingY, body[0],
                     body[1] + 0.1f, lookAheadFor(follower.cruiseKmh())));
             IsoGridSquare hit = world.cell == null ? null
@@ -500,7 +713,7 @@ final class SCCompanionDriver {
             lastRearScan.copyFrom(SCLaneScan.scan(world, x, y, z, -headingX, -headingY, body[0],
                     body[1] + 0.1f, REAR_LOOK));
         }
-        world.avoidZombies = convoyParking || follower.parkingAlignment() || now - hordeAvoidUntil < 0L;
+        world.avoidZombies = roadside || convoyParking || follower.parkingAlignment() || now - hordeAvoidUntil < 0L;
         if (turnRequested) {
             turnRequested = false;
             follower.beginTurn((float) Math.atan2(headingY, headingX),
@@ -763,7 +976,30 @@ final class SCCompanionDriver {
         current.getForwardVector(forward);
         float[] body = bodySize(current);
         // Physics forward is (x, z); world y grows south like physics z.
-        return SCLaneScan.scan(new WorldView(current), current.getX(), current.getY(),
+        WorldView world = new WorldView(current, roadside);
+        world.avoidZombies = roadside;
+        if (roadside) {
+            float x = current.getX(), y = current.getY();
+            int z = (int) Math.floor(current.getZ());
+            float angle = steering * 0.35f;
+            float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
+            float reach = lookAhead + body[1];
+            float width = body[0] + 0.15f;
+            HashMap<Long, Integer> kinds = new HashMap<>();
+            SCLaneScan.Result ahead = SCLaneScan.scanFilled(world, x, y, z,
+                    forward.x, forward.z, width, 0.0f, reach, kinds);
+            if (angle != 0) {
+                SCLaneScan.Result turning = SCLaneScan.scanFilled(world, x, y, z,
+                        forward.x * cos - forward.z * sin, forward.x * sin + forward.z * cos,
+                        width, 0.0f, reach, kinds);
+                if (turning.blocked && (!ahead.blocked || turning.distance < ahead.distance)) {
+                    ahead = turning;
+                }
+            }
+            if (ahead.blocked) ahead.distance = Math.max(0, ahead.distance - body[1]);
+            return ahead;
+        }
+        return SCLaneScan.scan(world, current.getX(), current.getY(),
                 (int) Math.floor(current.getZ()), forward.x, forward.z,
                 body[0], body[1] + 0.1f, lookAhead);
     }
@@ -773,6 +1009,7 @@ final class SCCompanionDriver {
         private final BaseVehicle self;
         private final IsoCell cell;
         private BaseVehicle ignoredVehicle;
+        private IsoObject allowedPole;
         private final boolean requireGround;
         private boolean avoidZombies;
 
@@ -806,9 +1043,12 @@ final class SCCompanionDriver {
             BaseVehicle other = square.getVehicleContainer();
             if (other != null && other != self && other != ignoredVehicle) return SCLaneScan.VEHICLE;
             if (square.HasTree()) return SCLaneScan.TREE;
-            zombie.core.properties.PropertyContainer properties = square.getProperties();
-            if (properties != null && (properties.has("StopCar")
-                    || "Tree".equals(properties.get("PhysicsShape")))) return SCLaneScan.SOLID;
+            if (blocksCar(square.getProperties())) {
+                if (allowedPole == null || square != allowedPole.getSquare()) return SCLaneScan.SOLID;
+                for (IsoObject object : square.getObjects()) {
+                    if (object != allowedPole && blocksCar(object.getProperties())) return SCLaneScan.SOLID;
+                }
+            }
             if (square.isSolid() || square.isSolidTrans()) return SCLaneScan.SOLID;
             ArrayList<IsoMovingObject> movers = square.getMovingObjects();
             if (movers != null) {
@@ -827,6 +1067,11 @@ final class SCCompanionDriver {
                 }
             }
             return SCLaneScan.CLEAR;
+        }
+
+        private static boolean blocksCar(PropertyContainer properties) {
+            return properties != null && (properties.has("StopCar")
+                    || "Tree".equals(properties.get("PhysicsShape")));
         }
 
         @Override

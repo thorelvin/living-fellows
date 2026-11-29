@@ -1034,6 +1034,48 @@ U.idOf = function(subject) return subject.id end
     fenced.onSpawn, fenced.pulse = originalSpawn, originalPulse
     SC.Registry.byId, U.isValidActor = originalRegistry, originalValid
 end)()
+;(function()
+    local scenes = {
+        { id = "roadside_dean_holler", outcome = "pass", roughBeat = "held",
+            items = { "Base.TireIron", "Base.WaterBottle", "Base.Notepad", "Base.Pen" } },
+        { id = "roadside_len_brackett", outcome = "pole", roughBeat = "impact",
+            items = { "Base.Machete", "Base.Bandage", "Base.CannedSardines", "Base.TinOpener" } },
+        { id = "roadside_della_baines", outcome = "fire", roughBeat = "ignition",
+            items = { "Base.Wrench", "Base.Screwdriver", "Base.DuctTape", "Base.Torch",
+                "Base.Battery" } },
+    }
+    for _, scene in ipairs(scenes) do
+        local definition = SC.Oddballs.definition(scene.id)
+        check(definition and definition.module == "OddballRoadside" and definition.outdoorSite
+            and definition.roadsideOutcome == scene.outcome and not definition.recruitment,
+            "roadside definition uses the shared outdoor module for " .. scene.id)
+        local subject = { id = scene.id .. "-actor", inventory = {} }
+        function subject:setPrimaryHandItem(item) self.primary = item end
+        local group = { oddball = { id = scene.id }, members = { { actorId = subject.id } } }
+        check(SC.Oddballs._seedPersonalKitForTests(group, subject) and not subject.primary
+            and #subject.inventory == #scene.items and group.oddball.kitSeeded,
+            "roadside driver gets a carried kit and keeps their hands free")
+        local found = {}
+        for _, item in ipairs(subject.inventory) do found[item.kind] = (found[item.kind] or 0) + 1 end
+        for _, kind in ipairs(scene.items) do
+            check(found[kind] == 1, scene.id .. " carries exactly one " .. kind)
+        end
+        local removed = table.remove(subject.inventory)
+        check(SC.Oddballs._seedPersonalKitForTests(group, subject)
+            and #subject.inventory == #scene.items - 1 and found[removed.kind] == 1,
+            "the seeded roadside kit is never reissued")
+        local line = definition.roadsideLines[scene.roughBeat]
+        local old = U.config
+        U.config = function(key) return key == "profanityEnabled" end
+        check(SC.OddballKit.lineText(line) == line[1] and string.find(string.lower(line[1]), "damn", 1, true),
+            "the rough roadside line uses the normal profanity option")
+        U.config = function() return false end
+        check(SC.OddballKit.lineText(line) == line.clean
+            and not string.find(line.clean, "damn", 1, true),
+            "the roadside scene substitutes its authored clean line")
+        U.config = old
+    end
+end)()
 local first = { id = "kit-first", inventory = {} }
 local second = { id = "kit-second", inventory = {} }
 local groupKit = { oddball = { id = "bledsoe_brothers_still" },
@@ -2314,6 +2356,63 @@ do
     SC.Config.testSet("oddballFirstEligibleDay", oldFirstDay)
     SC.Config.testSet("oddballMaxActive", oldMaxActive)
     SC.Config.testSet("oddballScanSampleBudget", oldBudget)
+end
+
+do
+    local oldClock = SC_TEST_CLOCK
+    local oldGrid, oldSight = U.gridSquare, U.canSee
+    local oldList, oldCreate = SC.Factions.list, SC.Factions.createOddballGroup
+    local oldRoadside = SC.OddballRoadside
+    local oldDay = SC.Config.get("oddballFirstEligibleDay")
+    local oldDistance = SC.Config.get("factionSpawnMinDistance")
+    local observer = { x = 250.5, y = 250.5, z = 0 }
+    local origin = { x = 250, y = 215, z = 0 }
+    local probes, choices = {}, {}
+    local budget
+    U.gridSquare = function(x, y, z)
+        if x == origin.x and y == origin.y and z == 0 then return origin end
+    end
+    U.canSee = function() return true end
+    SC.Factions.list = function() return {} end
+    SC.Factions.createOddballGroup = function(site, character, debugCreated)
+        check(site.origin == origin and not debugCreated, "roadside uses the normal faction entry point")
+        choices[#choices + 1] = character.roadsideOutcome
+        return { id = "roadside-normal", oddball = { id = character.id } }
+    end
+    SC.OddballRoadside = {
+        siteFor = function(square, player, allowSeen, definition)
+            check(square == origin and player == observer and allowSeen == false,
+                "aligned road sampling delegates offscreen validation to the scene")
+            local outcome = definition.roadsideOutcome
+            probes[outcome] = (probes[outcome] or 0) + 1
+            if outcome ~= "fire" then return { origin = square } end
+        end,
+    }
+    SC.Config.testSet("oddballFirstEligibleDay", 0)
+    SC.Config.testSet("factionSpawnMinDistance", 35)
+    SC_TEST_CLOCK = 15 * 86400000
+    SC.Oddballs.reset()
+    local selected, reason, more
+    for _ = 1, 300 do
+        budget = 6
+        selected, reason, more = SC.Oddballs.pulse(observer, SC_TEST_CLOCK, function()
+            budget = budget - 1
+            return budget
+        end)
+        if not more then break end
+    end
+    check(selected and reason == "roadside-normal" and #choices == 1 and choices[1] ~= "fire"
+        and probes.pass and probes.pole and probes.fire,
+        "the normal scheduler finds an aligned roadside approach through budget yields")
+    check(probes.pass <= 2 and probes.pole <= 2 and probes.fire == 1,
+        "each roadside type gets one ticket, and only the chosen site is revalidated")
+    SC.Oddballs.reset()
+    SC_TEST_CLOCK = oldClock
+    U.gridSquare, U.canSee = oldGrid, oldSight
+    SC.Factions.list, SC.Factions.createOddballGroup = oldList, oldCreate
+    SC.OddballRoadside = oldRoadside
+    SC.Config.testSet("oddballFirstEligibleDay", oldDay)
+    SC.Config.testSet("factionSpawnMinDistance", oldDistance)
 end
 
 -- A chair can be placed after the encounter has reserved a spawn tile. The
