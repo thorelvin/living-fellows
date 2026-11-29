@@ -144,6 +144,30 @@ do
         "a native multiplier that does not read back is reported, not trusted")
 end
 SC.Diagnostics.report=previousReport
+do
+    local actor, record = subject({})
+    function actor:getKnownRecipes()
+        return { "MakeSnareTrap", "FishingWithBait", "MakeSnareTrap", "bad\nname" }
+    end
+    local saved = captured(actor, record)
+    check(#saved.knownRecipes == 2 and saved.knownRecipes[1] == "MakeSnareTrap"
+        and saved.knownRecipes[2] == "FishingWithBait", "save records only exact, valid, unique native recipe names")
+    local restored, applied = subject({}), {}
+    function restored:getKnownRecipes()
+        return {
+            contains = function(_, name)
+                for _, known in ipairs(applied) do if known == name then return true end end
+                return false
+            end,
+            add = function(_, name) applied[#applied + 1] = name end,
+        }
+    end
+    check(SC.Persistence.applyKnownRecipes(restored, saved.knownRecipes)
+        and applied[1] == "MakeSnareTrap" and applied[2] == "FishingWithBait", "native recipe names replay after restore")
+    check(SC.Persistence.applyKnownRecipes(restored, saved.knownRecipes) and #applied == 2,
+        "exact native knowledge restores idempotently")
+    check(SC.Persistence.applyKnownRecipes({}, nil), "old saves need no native recipe list")
+end
 PerkFactory,SCBridge=previousFactory,previousBridge
 Perks.FromString,Perks.MAX,Perks.None=previousFromString,previousMax,previousNone
 SC_TEST_REPORT="SKILL_BOOK_PERSISTENCE_PASS checks="..checks

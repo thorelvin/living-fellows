@@ -235,4 +235,70 @@ do
         "entry to an indoor camp square ends the parking departure")
     SC.BaseLife, SC.BaseWork = oldBase, oldWork
 end
+do
+    local _, _, _, _, available = D._readingForTests()
+    local native, utility, oldBase = SC.NativeActions, SC.GameplayUtil, SC.BaseLife
+    local magazine = SC_READING_BOOK("Hunting", -1)
+    local fishing = SC_READING_BOOK("Fishing", -1)
+    local titles = { [magazine] = "MakeSnareTrap", [fishing] = "MakeFishingRod" }
+    local shelf = { x = 10.5, y = 11.5, z = 0 }
+    local books = {}
+    for index = 1, 8 do books[index] = SC_READING_BOOK("Known" .. tostring(index), -1) end
+    books[9] = magazine
+    local source, storage = SC_READING_INVENTORY(books), { id = "camp:recipes" }
+    local actor = SC_READING_ACTOR("reader:trapper", { fishing })
+    local hours, inspections = 12, 0
+    function getGameTime() return { getWorldAgeHours = function() return hours end } end
+    utility.stableHash = function() return 30 end
+    utility.sameFloor = function() return true end
+    utility.distance = function() return 1 end
+    SC.BaseLife = {
+        isInside = function() return true end,
+        resident = function(id) return id == actor.id and { role = "trapper" } or nil end,
+        storageRows = function() return { storage } end,
+        resolveContainer = function() return source, shelf end,
+        storage = function() return storage end,
+        withdrawable = function() return true end,
+        availableCountExact = function() return 1 end,
+    }
+    native.recipeLiterature = function(reader, exact)
+        inspections = inspections + 1
+        local name = titles[exact]
+        if name and reader.learned ~= name then return { name } end
+    end
+    native.isTrapRecipe = function(name) return name == "MakeSnareTrap" end
+    check(available(actor, actor.inventory.items, true) == nil and inspections == 0,
+        "recipe reading honors the initial per-companion stagger")
+    hours = 13
+    local first = available(actor, actor.inventory.items, true)
+    check(first and first.item == fishing and inspections == 8,
+        "the first day checks at most eight exact candidate titles across carried and camp inventories")
+    check(available(actor, actor.inventory.items, true) == nil and inspections == 8,
+        "an ordinary idle poll cannot rescan recipes that in-game day")
+    hours = 37
+    local nextDay = available(actor, actor.inventory.items, true)
+    check(nextDay and nextDay.item == magazine and nextDay.trapRecipeReading
+        and nextDay.borrowedFrom == source, "the next bounded shelf slice favors an unknown trap recipe")
+
+    local active
+    native.startRecipeReading = function(reader, intent)
+        check(reader == actor and intent.item == magazine and intent.validate()
+            and magazine.container == actor.inventory, "the native action sees the exact checked-out shelf copy")
+        active = intent
+        return true
+    end
+    native.ownsDowntimeAction = function(_, activity) return active and active.activity == activity end
+    native.isWorkActive = function() return false end
+    native.finishWork = function() active = nil return true end
+    start(actor, nextDay)
+    check(active and not actor.visual and pages(actor, magazine) == 0,
+        "recipe reading uses stock work rather than a simulated chapter")
+    actor.learned = titles[magazine]
+    active.observe({ actor.learned })
+    D.update(actor, nil, quiet, "read")
+    check(not active and D.peek(actor).active == nil and magazine.container == source
+        and not magazine.data.SC_BookLoan and actor.commands.lastDowntime.learnedRecipes[1] == actor.learned,
+        "native proof reports knowledge and returns that same copy to the shelf")
+    SC.BaseLife, getGameTime = oldBase, nil
+end
 SC_TEST_REPORT = "READING_SESSION_PASS checks=" .. tostring(checks)

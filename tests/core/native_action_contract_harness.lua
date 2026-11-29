@@ -221,4 +221,148 @@ end)()
         and actor.primary == held, "butchering returns previous held equipment")
 end)()
 
+;(function()
+    local actions = SC.NativeActions
+    local listMethods = {
+        add = function(self, value) self[#self + 1] = value end,
+        contains = function(self, value)
+            for _, candidate in ipairs(self) do if candidate == value then return true end end
+            return false
+        end,
+    }
+    ArrayList = { new = function() return setmetatable({}, { __index = listMethods }) end }
+    local snare, fishing = "MakeSnareTrap", "MakeFishingRod"
+    local skill = { getPerk = function() return "Woodwork" end, getLevel = function() return 1 end }
+    local sawInput, woodInput, twineInput = {}, {}, {}
+    local inputs = { sawInput, woodInput, twineInput }
+    local ioIndices = { [sawInput] = 0, [woodInput] = 1, [twineInput] = 2 }
+    local scriptItem = { getFullName = function() return "Base.TrapSnare" end }
+    local output = { getPossibleResultItems = function() return { scriptItem } end,
+        getIntAmount = function() return 1 end }
+    local recipe = { getName = function() return snare end,
+        getInputs = function() return inputs end,
+        getOutputs = function() return { output } end,
+        getRequiredSkillCount = function() return 1 end,
+        getRequiredSkill = function() return skill end,
+        getIndexForIO = function(_, input) return ioIndices[input] end,
+        getIOForIndex = function(_, index) return inputs[index + 1] end,
+        checkAutoLearnAnySkills = function(_, actor)
+            if actor.level >= 1 then actor.known[snare] = true end
+        end }
+    local recipes = { [snare] = recipe, [fishing] = { getName = function() return fishing end } }
+    for _, name in ipairs({ "MakeStickTrap", "MakeWoodenBoxTrap", "MakeCageTrap", "MakeTrapBox" }) do
+        recipes[name] = { getName = function() return name end, checkAutoLearnAnySkills = function() end }
+    end
+    getScriptManager = function()
+        return { getCraftRecipe = function(_, name) return recipes[name] end }
+    end
+    local inventory = { items = {} }
+    function inventory:contains(item) return self.items[item] == true end
+    local function item(fullType)
+        local value = { getFullType = function() return fullType end,
+            getContainer = function() return inventory end }
+        inventory.items[value] = true
+        return value
+    end
+    local saw, wood, twine = item("Base.Saw"), item("Base.Plank"), item("Base.Twine")
+    local actor = { known = {}, level = 0 }
+    function actor:getInventory() return inventory end
+    function actor:getPerkLevel(name) return name == "Woodwork" and self.level or 0 end
+    function actor:isRecipeActuallyKnown(value) return self.known[value:getName()] == true end
+    function actor:getKnownRecipes()
+        return { contains = function(_, name) return self.known[name] == true end }
+    end
+    function actor:tooDarkToRead() return false end
+    function actor:getModData() self.data = self.data or {} return self.data end
+    local queue = { queue = {} }
+    ISTimedActionQueue = {
+        getTimedActionQueue = function() return queue end,
+        add = function(entry) queue.current, queue.queue[1] = entry, entry end,
+    }
+    local function settle(job)
+        queue.current, queue.queue = nil, {}
+        check(actions.workActionStatus(actor, job) == "completed" and actions.finishWork(actor),
+            "the exact stock work completion settles")
+    end
+    HandcraftLogic = { new = function()
+        local logic = { selected = {} }
+        function logic:setContainers(values) self.containers = values end
+        function logic:setRecipe(value) self.recipe = value end
+        function logic:setTargetVariableInputRatio(value) self.ratio = value end
+        function logic:setManualSelectInputs(value) self.manual = value end
+        function logic:clearManualInputs() self.selected = {} end
+        function logic:setManualInputsFor(input, values) self.selected[input] = values return true end
+        function logic:canPerformCurrentRecipe()
+            return self.containers[1] == inventory and self.recipe == recipe and self.ratio == 1
+                and self.manual and self.selected[sawInput][1] == saw
+                and self.selected[woodInput][1] == wood and self.selected[twineInput][1] == twine
+        end
+        return logic
+    end }
+    local effects, observations = 0, 0
+    ISHandcraftAction = { new = function(_, reader, selectedRecipe, containers, _, _, manual)
+        local native = { character = reader, craftRecipe = selectedRecipe, manualInputs = manual }
+        function native:performRecipe()
+            effects = effects + 1
+            inventory.items[wood] = nil
+            local craft = item("Base.TrapSnare")
+            self.logic = { getCreatedOutputItems = function(_, result) result:add(craft) end }
+        end
+        return native
+    end }
+    local intent = {
+        jobId = "trap:supply", recipe = snare, output = "Base.TrapSnare",
+        inputs = { { saw }, { wood }, { twine } },
+        validate = function() return true end,
+        observe = function(crafted)
+            observations = observations + 1
+            return crafted:getFullType() == "Base.TrapSnare" and inventory:contains(crafted)
+        end,
+    }
+    local ready, reason = actions.startTrapCraft(actor, intent)
+    check(not ready and reason == "trap_recipe_unknown", "native knowledge gates a recipe")
+    actor.known[snare] = true
+    ready, reason = actions.startTrapCraft(actor, intent)
+    check(not ready and reason == "trap_recipe_skill_required", "knowing it cannot waive the native skill")
+    actor.known[snare], actor.level = false, 1
+    check(actions.refreshTrapRecipeUnlocks(actor) and actor.known[snare], "the native level hook unlocks the trap")
+    check(actions.startTrapCraft(actor, intent) and queue.current:performRecipe()
+        and queue.current:performRecipe() and effects == 1 and observations == 1,
+        "only native handcraft performs the exact-input recipe and emits one observed result")
+    check(inventory:contains(saw) and inventory:contains(twine) and not inventory:contains(wood),
+        "the fixture consumes the exact plank and keeps the exact tool and spool")
+    settle(intent.jobId)
+
+    local reading = item("Base.FishingMag1")
+    reading.__class = "Literature"
+    function reading:getLearnedRecipes() return { fishing, "Basic Mechanics", snare } end
+    function reading:getModData() return { learnedRecipe = "UnknownDynamicRecipe" } end
+    local skillBook = item("Base.BookFishing1")
+    skillBook.__class = "Literature"
+    function skillBook:getSkillTrained() return "Fishing" end
+    function skillBook:getLearnedRecipes() return { fishing } end
+    ISReadABook = { new = function(_, reader, supplied)
+        return { character = reader, item = supplied, complete = function()
+            reader.known[fishing], reader.known["Basic Mechanics"] = true, true
+            effects = effects + 1
+            return true
+        end }
+    end }
+    local unknown = actions.recipeLiterature(actor, reading)
+    check(unknown and #unknown == 2 and unknown[1] == fishing and unknown[2] == "Basic Mechanics"
+        and not actions.recipeLiterature(actor, skillBook), "stock recipes and native license names qualify")
+    local activity = {}
+    check(actions.startRecipeReading(actor, {
+        jobId = "read:camp", activity = activity, item = reading, validate = function() return true end,
+        observe = function(new)
+            observations = observations + 1
+            return #new == 2 and new[1] == fishing and new[2] == "Basic Mechanics"
+        end,
+    }) and actions.ownsDowntimeAction(actor, activity), "stock reading retains downtime ownership")
+    check(queue.current:complete() and queue.current:complete() and actions.nativeRecipeKnown(actor, fishing)
+        and not actions.recipeLiterature(actor, reading) and effects == 2 and observations == 2,
+        "the stock reading effect is proved once and a known title is skipped")
+    settle("read:camp")
+end)()
+
 print("NATIVE_ACTION_CONTRACT_PASS checks=" .. tostring(checks))

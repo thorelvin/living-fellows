@@ -66,6 +66,8 @@ require "Traps/TimedActions/ISCheckTrapAction"
 require "TimedActions/Animals/ISKillAnimalInInventory"
 require "TimedActions/Animals/ISDropAnimalCorpseAndThen"
 require "TimedActions/Animals/ISButcherAnimal"
+require "Entity/TimedActions/ISHandcraftAction"
+require "TimedActions/ISReadABook"
 
 local SC = LivingFellows
 SC.NativeActions = SC.NativeActions or {}
@@ -3867,6 +3869,327 @@ local function craftRecipe(name)
         if found and recipe ~= nil then return recipe end
     end
     return nil
+end
+
+local trapCraft = {
+    outputs = {
+        MakeStickTrap = "Base.TrapStick", MakeWoodenBoxTrap = "Base.TrapCrate",
+        MakeCageTrap = "Base.TrapCage", MakeSnareTrap = "Base.TrapSnare", MakeTrapBox = "Base.TrapBox",
+    },
+}
+
+-- Resolve one identifier at a time. Some stock publications teach a named
+-- meta recipe or crop season instead of a single CraftRecipe.
+function actions.resolveNativeRecipe(name)
+    if type(name) ~= "string" or name == "" or #name > 128 then return nil end
+    local craft = craftRecipe(name)
+    if craft then
+        local named, canonical = invoke(craft, "getName")
+        if named and type(canonical) == "string" and canonical ~= "" then return craft, canonical, "craft" end
+    end
+    local called, manager = pcall(getScriptManager)
+    local resolved, recipe = invoke(called and manager or nil, "getRecipe", name)
+    local named, canonical = invoke(resolved and recipe or nil, "getOriginalname")
+    if named and type(canonical) == "string" and canonical ~= "" then return recipe, canonical, "name" end
+    if name == "Herbalist" and CharacterTrait and CharacterTrait.HERBALIST then
+        return CharacterTrait.HERBALIST, name, "name"
+    end
+    if not name:find(":", 1, true) or not Registries or not ResourceLocation then return nil end
+    local found, location = pcall(ResourceLocation.of, name)
+    if not found or not location then return nil end
+    for _, registry in pairs({ meta = Registries.META_RECIPE, season = Registries.SEASON_RECIPE }) do
+        local readable, exists = invoke(registry, "contains", location)
+        if readable and exists == true then return location, tostring(location), "name" end
+    end
+end
+
+function trapCraft.knownResolved(actor, recipe, canonical, kind)
+    if not recipe or not actor then return false end
+    if kind == "craft" then return trapCraft.known(actor, recipe) end
+    if canonical == "Herbalist" and CharacterTrait then
+        local _, hobby = invoke(actor, "hasTrait", CharacterTrait.HERBALIST)
+        local _, profession = invoke(actor, "hasTrait", CharacterTrait.HERBALIST_PROF)
+        if hobby == true or profession == true then return true end
+    end
+    local _, names = invoke(actor, "getKnownRecipes")
+    local checked, present = invoke(names, "contains", canonical)
+    return checked and present == true
+end
+
+function actions.nativeRecipeKnown(actor, name)
+    local recipe, canonical, kind = actions.resolveNativeRecipe(name)
+    return trapCraft.knownResolved(actor, recipe or name, canonical or name, kind)
+end
+
+function actions.recipeLiterature(actor, item)
+    local utility = SC.GameplayUtil
+    if not actor or not utility.instanceOf(item, "Literature") then return nil end
+    local skillChecked, skill = invoke(item, "getSkillTrained")
+    if skillChecked and type(skill) == "string" and skill ~= "" then return nil end
+    local hasRecipes, native = invoke(item, "getLearnedRecipes")
+    local _, data = invoke(item, "getModData")
+    local names, seen = {}, {}
+    local function include(raw, fromNativeList)
+        if type(raw) ~= "string" or #raw == 0 or #raw > 128 or raw:find("%c") then return end
+        local recipe, name, kind = actions.resolveNativeRecipe(raw)
+        if not recipe and fromNativeList then
+            -- Some stock titles teach a vehicle repair permission such as
+            -- Basic Mechanics. Vanilla stores these names as recipe knowledge.
+            recipe, name = raw, raw
+        end
+        if name and not seen[name] and not trapCraft.knownResolved(actor, recipe, name, kind) then
+            seen[name] = true
+            names[#names + 1] = name
+        end
+    end
+    if hasRecipes then
+        for index = 0, math.min(64, nativeListSize(native)) - 1 do include(nativeListGet(native, index), true) end
+    end
+    if type(data) == "table" then include(data.learnedRecipe) end
+    return #names > 0 and names or nil
+end
+
+function trapCraft.recipeName(name)
+    if type(name) ~= "string" then return nil end
+    local short = name:gsub("^Base%.", "")
+    return trapCraft.outputs[short] and short or nil
+end
+
+function actions.isTrapRecipe(name)
+    return trapCraft.recipeName(name) ~= nil
+end
+
+function trapCraft.known(actor, recipe)
+    local checked, known = invoke(actor, "isRecipeActuallyKnown", recipe)
+    return checked and known == true
+end
+
+function trapCraft.skillMet(actor, recipe)
+    local available, count = invoke(recipe, "getRequiredSkillCount")
+    count = tonumber(count)
+    if not available or not count or count < 0 then return false end
+    for index = 0, count - 1 do
+        local _, skill = invoke(recipe, "getRequiredSkill", index)
+        local _, perk = invoke(skill, "getPerk")
+        local _, minimum = invoke(skill, "getLevel")
+        local _, level = invoke(actor, "getPerkLevel", perk)
+        level, minimum = tonumber(level), tonumber(minimum)
+        if not perk or not level or not minimum or level < minimum then return false end
+    end
+    return true
+end
+
+function actions.trapRecipeStatus(actor, name)
+    local recipeName = trapCraft.recipeName(name)
+    local recipe = recipeName and craftRecipe(recipeName)
+    if not actor or not recipe then return false, "trap_recipe_unavailable" end
+    if not trapCraft.known(actor, recipe) then return false, "trap_recipe_unknown" end
+    if not trapCraft.skillMet(actor, recipe) then return false, "trap_recipe_skill_required" end
+    return true, nil, recipe
+end
+
+-- Stock Events.LevelPerk checks these when XP earns a level. A background or
+-- restored skill level may instead have been set directly by the game bridge.
+function actions.refreshTrapRecipeUnlocks(actor)
+    if not actor then return false, "trap_recipe_actor_unavailable" end
+    for name in pairs(trapCraft.outputs) do
+        local recipe = craftRecipe(name)
+        if not recipe then return false, "trap_recipe_unavailable" end
+        if not trapCraft.known(actor, recipe)
+            and not invoke(recipe, "checkAutoLearnAnySkills", actor) then
+            return false, "trap_auto_learn_unavailable"
+        end
+    end
+    return true
+end
+
+function trapCraft.validJob(actor, intent)
+    return actor and type(intent) == "table" and type(intent.jobId) == "string"
+        and type(intent.validate) == "function" and type(intent.observe) == "function"
+        and not (type(isClient) == "function" and isClient())
+        and not (type(isServer) == "function" and isServer())
+end
+
+function trapCraft.track(actor, intent, record, action, effect, exact, verify, kind)
+    local nativeEffect, nativeValid, nativeStop = action[effect], action.isValid, action.stop
+    local proof = {}
+    record.trapping, record.baseJobId, record.verifySurvivingItems = proof, intent.jobId, true
+    record.downtimeActivity = intent.activity
+    local validate, observe = intent.validate, intent.observe
+    local reasonPrefix = kind == "recipe_read" and "recipe_read_" or "trap_craft_"
+    action.isValid = function(self)
+        if proof.attempted then return proof.completed == true end
+        return self.character == actor and not proof.cancelled and validate() == true and exact(self)
+            and (type(nativeValid) ~= "function" or nativeValid(self) == true)
+    end
+    action.stop = function(self, ...)
+        proof.cancelled = true
+        if type(nativeStop) == "function" then return nativeStop(self, ...) end
+    end
+    action[effect] = function(self, ...)
+        if proof.attempted then return proof.completed == true end
+        local checked, valid = pcall(self.isValid, self)
+        proof.attempted = true
+        if not checked or valid ~= true then
+            proof.reason = reasonPrefix .. "intent_changed"
+            return false
+        end
+        local called, result = pcall(nativeEffect, self, ...)
+        if not called or result == false then
+            proof.reason = reasonPrefix .. "native_effect_failed"
+            return false
+        end
+        local read, evidence, detail = pcall(verify, self)
+        if not read or not evidence then
+            proof.reason = read and detail or reasonPrefix .. "effect_unverified"
+            return false
+        end
+        local observed, accepted, reason = pcall(observe, evidence)
+        proof.completed = observed and accepted == true
+        proof.reason = proof.completed and (reasonPrefix .. "verified")
+            or (observed and reason or reasonPrefix .. "effect_unverified")
+        return proof.completed
+    end
+    return queueTrackedWork(actor, action, record, kind)
+end
+
+-- Input groups use the recipe's stock order, e.g. saw, plank, twine for a
+-- snare. A spool can cover multiple uses. The native logic checks quantities.
+function actions.startTrapCraft(actor, intent)
+    if not trapCraft.validJob(actor, intent) or activeWork[actor] or intent.validate() ~= true then
+        return false, "trap_craft_intent_invalid"
+    end
+    local ready, why, recipe = actions.trapRecipeStatus(actor, intent.recipe)
+    if not ready then return false, why end
+    local outputType = trapCraft.outputs[trapCraft.recipeName(intent.recipe)]
+    if intent.output ~= outputType or type(intent.inputs) ~= "table"
+        or not HandcraftLogic or not ISHandcraftAction then return false, "trap_craft_recipe_changed" end
+    local _, outputs = invoke(recipe, "getOutputs")
+    local output = nativeListGet(outputs, 0)
+    local _, products = invoke(output, "getPossibleResultItems")
+    local _, quantity = invoke(output, "getIntAmount")
+    local product = nativeListGet(products, 0)
+    local _, fullName = invoke(product, "getFullName")
+    if nativeListSize(outputs) ~= 1 or nativeListSize(products) ~= 1
+        or fullName ~= outputType or tonumber(quantity) ~= 1 then return false, "trap_craft_recipe_changed" end
+
+    local _, inputs = invoke(recipe, "getInputs")
+    local count = nativeListSize(inputs)
+    if count == 0 or count ~= #intent.inputs then return false, "trap_craft_inputs_changed" end
+    local _, inventory = invoke(actor, "getInventory")
+    if not inventory then return false, "trap_craft_inventory_unavailable" end
+    local weightRead, weight = invoke(product, "getActualWeight")
+    if not weightRead then weightRead, weight = invoke(product, "getWeight") end
+    local capacityRead, free = invoke(inventory, "getFreeCapacity", actor)
+    if weightRead and capacityRead and type(weight) == "number" and type(free) == "number" and free < weight then
+        return false, "trap_craft_inventory_full"
+    end
+    local utility = SC.GameplayUtil
+    local carried, seen, manual = {}, {}, {}
+    for index = 1, count do
+        local group = intent.inputs[index]
+        if type(group) ~= "table" or #group == 0 then return false, "trap_craft_inputs_changed" end
+        for _, item in ipairs(group) do
+            if seen[item] or not utility.inventoryContains(inventory, item) then
+                return false, "trap_craft_inputs_changed"
+            end
+            seen[item], carried[#carried + 1] = true, item
+        end
+        local _, io = invoke(recipe, "getIndexForIO", nativeListGet(inputs, index - 1))
+        local list = newJavaList(group)
+        if tonumber(io) == nil or not list or manual[io] then return false, "trap_craft_inputs_changed" end
+        manual[io] = list
+    end
+    local record, reason = prepareWorkInventory(actor, carried, nil, nil)
+    if not record then return false, reason end
+    local containers = newJavaList({ inventory })
+    local created, action = pcall(function()
+        if not containers then return nil end
+        local logic = HandcraftLogic.new(actor, nil, nil)
+        logic:setContainers(containers)
+        logic:setRecipe(recipe)
+        logic:setTargetVariableInputRatio(1)
+        logic:setManualSelectInputs(true)
+        logic:clearManualInputs()
+        for io, list in pairs(manual) do
+            if not logic:setManualInputsFor(recipe:getIOForIndex(io), list) then return nil end
+        end
+        if logic:canPerformCurrentRecipe() ~= true then return nil end
+        return ISHandcraftAction:new(actor, recipe, containers, nil, nil, manual, nil, nil, 1, 0)
+    end)
+    if not created or not action or type(action.performRecipe) ~= "function" then
+        restoreWorkInventory(actor, record)
+        return false, "trap_craft_native_requirements_unmet"
+    end
+    local function exact(self)
+        if self.craftRecipe ~= recipe or not trapCraft.known(actor, recipe)
+            or not trapCraft.skillMet(actor, recipe) then return false end
+        for _, item in ipairs(carried) do
+            if not utility.inventoryContains(inventory, item) then return false end
+        end
+        for io, list in pairs(manual) do
+            local actual = self.manualInputs and self.manualInputs[io]
+            if nativeListSize(actual) ~= nativeListSize(list) then return false end
+            for index = 0, nativeListSize(list) - 1 do
+                if nativeListGet(actual, index) ~= nativeListGet(list, index) then return false end
+            end
+        end
+        return true
+    end
+    local function verified(self)
+        local result = newJavaList({})
+        if not result or not invoke(self.logic, "getCreatedOutputItems", result)
+            or nativeListSize(result) ~= 1 then return nil, "trap_craft_output_unavailable" end
+        local item = nativeListGet(result, 0)
+        if seen[item] or utility.itemType(item) ~= outputType then return nil, "trap_craft_output_invalid" end
+        return item
+    end
+    return trapCraft.track(actor, intent, record, action, "performRecipe", exact, verified, "trapping_craft")
+end
+
+function actions.startRecipeReading(actor, intent)
+    if not trapCraft.validJob(actor, intent) or activeWork[actor] or intent.validate() ~= true then
+        return false, "recipe_read_intent_invalid"
+    end
+    local item, utility = intent.item, SC.GameplayUtil
+    local _, inventory = invoke(actor, "getInventory")
+    if not inventory or not utility.inventoryContains(inventory, item) or not ISReadABook then
+        return false, "recipe_literature_unavailable"
+    end
+    local unknown = actions.recipeLiterature(actor, item)
+    if not unknown then return false, "recipe_literature_not_useful" end
+    local record, reason = prepareWorkInventory(actor, { item }, nil, nil)
+    if not record then return false, reason end
+    local created, action = pcall(ISReadABook.new, ISReadABook, actor, item)
+    if not created or not action or type(action.complete) ~= "function" then
+        restoreWorkInventory(actor, record)
+        return false, "recipe_read_native_action_unavailable"
+    end
+    local _, itemData = invoke(item, "getModData")
+    if type(itemData) == "table" and itemData.printMedia then
+        -- Companion reading keeps the stock learning and print-media ledger.
+        -- Its action has no local player window, texture preloader or map.
+        local function skipPlayerMedia() end
+        action.displayPrintMedia = skipPlayerMedia
+        action.startLoadingPrintMediaTextures = skipPlayerMedia
+        action.revealPrintMediaLocationsOnMap = skipPlayerMedia
+    end
+    local function exact(self)
+        local lightKnown, dark = invoke(actor, "tooDarkToRead")
+        local _, illiterate = invoke(actor, "hasTrait", CharacterTrait and CharacterTrait.ILLITERATE)
+        return self.item == item and lightKnown and dark ~= true and illiterate ~= true
+            and utility.inventoryContains(inventory, item)
+    end
+    local function verify()
+        local learned = {}
+        for _, name in ipairs(unknown) do
+            if actions.nativeRecipeKnown(actor, name) then learned[#learned + 1] = name end
+        end
+        if #learned == 0 then return nil, "recipe_literature_no_learning" end
+        return learned
+    end
+    local queued, why = trapCraft.track(actor, intent, record, action, "complete", exact, verify, "recipe_read")
+    return queued, why, queued and tonumber(action.maxTime) or nil
 end
 
 -- Pin the exact receipt log and saw as manual inputs. Letting the recipe

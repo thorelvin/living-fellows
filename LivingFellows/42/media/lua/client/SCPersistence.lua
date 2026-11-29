@@ -1451,6 +1451,35 @@ local function captureSkills(actor)
     return result
 end
 
+function persistence.captureKnownRecipes(actor)
+    local ok, list = invoke(actor, "getKnownRecipes")
+    if not ok then return nil end
+    local result, seen = {}, {}
+    for index = 0, math.min(listSize(list), 2048) - 1 do
+        local name = listGet(list, index)
+        if type(name) == "string" and #name > 0 and #name <= 192
+            and not name:find("%c") and not seen[name] then
+            result[#result + 1], seen[name] = name, true
+        end
+    end
+    return #result > 0 and result or nil
+end
+
+function persistence.applyKnownRecipes(actor, knownRecipes)
+    if not knownRecipes or #knownRecipes == 0 then return true end
+    local readable, list = invoke(actor, "getKnownRecipes")
+    if not readable or not list then return false, "native recipe knowledge is unavailable" end
+    for _, name in ipairs(knownRecipes or {}) do
+        -- Stock reading writes this native list. Replay exact entries even
+        -- if a trait or mod already makes the recipe usable indirectly.
+        local checked, known = invoke(list, "contains", name)
+        if not checked or known ~= true and not invoke(list, "add", name) then
+            return false, "native recipe knowledge could not be restored"
+        end
+    end
+    return true
+end
+
 -- Canonical bounded schema for the latest-downtime record (R2-06). The command
 -- layer stores a structured fact {kind, label, detail, at}; capturing it as text()
 -- turned the table into an opaque "table: ..." address. Preserve the structured
@@ -1728,6 +1757,7 @@ function persistence.captureRecord(record, vehicleState, options)
         inventory = inventorySnapshot,
         productionAction = productionAction,
         skills = captureSkills(actor),
+        knownRecipes = persistence.captureKnownRecipes(actor),
         vitals = vitals,
         knox = vitals.infected == true,
         downtime = {
@@ -3229,6 +3259,17 @@ local function validateRecord(id, source)
     clean.skills, copyReason = copyList(clean.skills, 128,
         "$.records[" .. tostring(id) .. "].skills")
     if copyReason ~= nil then return nil, copyReason end
+    if source.knownRecipes ~= nil then
+        local valid, count = SC.StableValue.denseArray(source.knownRecipes, "knownRecipes",
+            function(_, reason) return false, reason end, 2048)
+        if not valid then return nil, count end
+        local seen = {}
+        for _, name in ipairs(source.knownRecipes) do
+            if type(name) ~= "string" or #name == 0 or #name > 192
+                or name:find("%c") or seen[name] then return nil, "invalid saved recipe name" end
+            seen[name] = true
+        end
+    end
     return clean
 end
 
@@ -4274,6 +4315,8 @@ local function initializeRestoredActor(actor, input, saved)
     if not nestedOk then return false, nestedReason end
     local skillsOk, skillsReason = applySkills(actor, saved.skills or {})
     if not skillsOk then return false, skillsReason end
+    local recipesOk, recipesReason = persistence.applyKnownRecipes(actor, saved.knownRecipes)
+    if not recipesOk then return false, recipesReason end
     local vitalsOk, vitalsReason = SC.Vitals.apply(actor, saved.vitals)
     if not vitalsOk then return false, vitalsReason end
     local appearanceOk, appearanceReason = applyAppearance(actor,

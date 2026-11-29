@@ -9,6 +9,10 @@
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCTrappingXP.lua'),
     (Join-Path $Core 'trapping_xp_harness.lua')) }
+@{ Name = 'trap-craft-work'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCTrapCraftWork.lua'),
+    (Join-Path $Core 'trap_craft_work_harness.lua')) }
 @{ Name = 'behaviour.power-night'; Files = @(
     (Join-Path $Essential 'power_night_fixture.lua'),
     (Join-Path $Shared 'SCEmmaAccess.lua'),

@@ -282,11 +282,7 @@ local function possibleTypes(input)
     return result
 end
 
-local function recipeRequirements(info)
-    local recipeInfo, recipeInfoOk = invoke(info, "getRecipe")
-    local recipe, recipeOk
-    if recipeInfoOk then recipe, recipeOk = invoke(recipeInfo, "getCraftRecipe") end
-    if not recipeOk or not recipe then return nil, "build_recipe_unavailable" end
+function BaseWork.craftRequirements(recipe)
     local inputs, inputsOk = invoke(recipe, "getInputs")
     if not inputsOk then return nil, "build_inputs_unavailable" end
     local result = {}
@@ -305,11 +301,19 @@ local function recipeRequirements(info)
         if #types > 0 then
             result[#result + 1] = {
                 types = types, count = math.max(1, math.ceil(tonumber(required) or 1)),
-                keep = keep, tool = tool,
+                keep = keep, tool = tool, uses = countOk and itemCount == false,
             }
         end
     end
     return result, recipe
+end
+
+local function recipeRequirements(info)
+    local recipeInfo, recipeInfoOk = invoke(info, "getRecipe")
+    local recipe, recipeOk
+    if recipeInfoOk then recipe, recipeOk = invoke(recipeInfo, "getCraftRecipe") end
+    if not recipeOk or not recipe then return nil, "build_recipe_unavailable" end
+    return BaseWork.craftRequirements(recipe)
 end
 
 local function sourceCategories(requirement)
@@ -336,6 +340,7 @@ local function storageItemSlice(container, maximum, offset)
     storageItemCursors[container] = (start + count) % size
     return result, start, size
 end
+BaseWork.storageItemSlice = storageItemSlice
 
 local function sourceItemAvailable(storage, itemType)
     if SC.BaseLife.storageReserve(storage, itemType) == 0 then return true end
@@ -2968,6 +2973,11 @@ function BaseWork.update(actor, player, runtime)
         and not SC.BaseLife.outdoorNightRestricted() then
         SC.TrapperWork.ensureAutomaticJob(actor, resident)
     end
+    if not job and resident.role == "trapper" and SC.TrapCraftWork
+        and SC.BaseLife.restriction(id) == nil
+        and not (SC.BaseWatch and SC.BaseWatch.isLeader(actor)) then
+        SC.TrapCraftWork.ensureAutomaticJob(actor, resident)
+    end
     if not job and not activeGuard and base and base.settings
         and base.settings.routines ~= false
         and SC.Downtime and type(SC.Downtime.canPerform) == "function"
@@ -3070,9 +3080,10 @@ function BaseWork.update(actor, player, runtime)
         else
             handled, reason, terminal = SC.FarmWork.update(actor, state, job, runtime)
         end
-    elseif job.type == "trap" then
+    elseif job.type == "trap" or job.type == "trap_supply" then
+        local work = job.type == "trap" and SC.TrapperWork or SC.TrapCraftWork
         local completed
-        handled, reason, terminal, completed = SC.TrapperWork.update(actor, state, job, player)
+        handled, reason, terminal, completed = work.update(actor, state, job, player)
         if completed then
             SC.BaseLife.completeJob(job.id, id, reason)
             state.jobId = nil
@@ -3216,8 +3227,13 @@ function BaseWork.update(actor, player, runtime)
                 or string.find(tostring(reason or ""), "missing", 1, true) ~= nil)
         local retryMs = supplyRetryMs or (uncertainChef or uncertainRefuel)
             and 3600000 or (U().config("baseJobRetryMs") or 10000)
+        if job.type == "trap_supply" and not job.target.settle and not job.target.started then
+            local cancelled, why = SC.BaseLife.cancelJob(job.id)
+            if cancelled then state.jobId = nil end
+            return true, why or reason
+        end
         local blocked, blockReason = SC.BaseLife.blockJob(job.id, id, reason, retryMs)
-        if job.type == "trap" and not blocked then
+        if (job.type == "trap" or job.type == "trap_supply") and not blocked then
             SC.BaseLife.touchJob(job.id, id)
             return true, blockReason or "trap_cancel_pending"
         end
@@ -3756,10 +3772,12 @@ end
 -- report success while the exact accepted native action is still executable.
 function BaseWork.cancelJob(jobId, ownerId, reason)
     local visitJob = SC.BaseLife.job(jobId)
-    if visitJob and visitJob.type == "trap" then
-        local actor = ownerId and U().resolveActor(ownerId) or nil
+    if visitJob and (visitJob.type == "trap" or visitJob.type == "trap_supply") then
+        local worker = ownerId or visitJob.assignedId
+        local actor = worker and U().resolveActor(worker) or nil
         if not actor then return true end
-        local stopped, why = SC.TrapperWork.cancel(actor, reason or "trap_job_cancelled")
+        local work = visitJob.type == "trap" and SC.TrapperWork or SC.TrapCraftWork
+        local stopped, why = work.cancel(actor, reason or "trap_job_cancelled", visitJob)
         if stopped ~= true then return false, why end
         local state = states[actor]
         if state and state.jobId == jobId then
@@ -3977,7 +3995,7 @@ function BaseWork.reconcileExpiredJob(job, ownerId)
     if type(job) ~= "table" or type(ownerId) ~= "string" then
         return false, "expired_job_owner_missing"
     end
-    if job.type == "trap" then
+    if job.type == "trap" or job.type == "trap_supply" then
         return BaseWork.cancelJob(job.id, ownerId, "trap_job_lease_expired")
     end
     if SC.MedicalVisits and SC.MedicalVisits.isJob(job) then

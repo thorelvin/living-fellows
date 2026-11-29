@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.119 - Camp recipe learning and trap crafting
+
+- Companions occasionally read recipe magazines from their own inventory or camp reading shelves. Trappers look for unknown trap recipes first.
+- Trappers restock the camp with native recipes they know and meet the skill requirements for. They borrow exact tools and materials from camp storage, then return finished traps to Tools and repay unused supplies.
+- Learned recipes stay with the companion across saves.
+- Native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.118 - Camp Trapper
 
 - Assign a Trapper in Orders. They choose nearby sites, set traps from Tools storage and use spare bait from camp food storage.

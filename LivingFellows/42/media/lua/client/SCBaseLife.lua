@@ -38,7 +38,7 @@ BaseLife.JOB_TYPES = {
     inflate_tires = true, wash_vehicle = true,
     repair = true, replace_bandage = true, wash_dressings = true, clean = true,
     craft_supply = true, barricade = true, maintain = true, build = true,
-    gather_materials = true, production = true, farm = true, trap = true,
+    gather_materials = true, production = true, farm = true, trap = true, trap_supply = true,
     cook = true, radio_work = true,
 }
 BaseLife.GATHER_MATERIALS = {
@@ -228,6 +228,7 @@ local function transientJobDelay(job, reason)
         or reason == "base_storage_unloaded") then return 180000 end
     if job.type == "farm" then return TRANSIENT_FARM_BLOCKERS[reason] end
     if job.type == "trap" then return BaseLife.trapJobRetryMs(reason) end
+    if job.type == "trap_supply" then return 60000 end
     if job.type == "sort" or job.type == "sort_floor" then
         return TRANSIENT_SORT_BLOCKERS[reason]
     end
@@ -248,7 +249,7 @@ local roleAffinity = {
         craft_supply = 4, production = 4 },
     medic = { replace_bandage = 10, wash_dressings = 12, fetch = 5, haul = 1, production = 2 },
     farmer = { farm = 30, haul = 3, sort = 2, sort_floor = 2, fetch = 3, production = 2 },
-    trapper = { trap = 30, haul = 2, sort = 2, sort_floor = 2, fetch = 2 },
+    trapper = { trap = 30, trap_supply = 28, haul = 2, sort = 2, sort_floor = 2, fetch = 2 },
     chef = { cook = 30, haul = 2, sort = 2, sort_floor = 2, fetch = 2 },
     angler = { haul = 3, sort = 2, sort_floor = 2, fetch = 3, production = 1 },
     woodcutter = { stack_logs = 30, production = 30, gather_materials = 8, haul = 3 },
@@ -595,6 +596,8 @@ end
 local function normalizeJob(source)
     if type(source) ~= "table" or not validId(source.id, "job:")
         or not BaseLife.JOB_TYPES[source.type] then return nil end
+    if source.type == "trap_supply" and (type(source.assignedId) ~= "string"
+        or type(source.recipeId) ~= "string" or not normalizePoint(source.target)) then return nil end
     local state = JOB_STATES[source.state] and source.state or "pending"
     if state == "reserved" or state == "active" or state == "manual" then
         state = "pending"
@@ -4565,10 +4568,17 @@ function BaseLife.trapJobFor(actorId)
     local base = activeBase()
     if type(actorId) ~= "string" then return nil end
     for _, job in ipairs(base and base.jobs or {}) do
-        if job.type == "trap" and job.assignedId == actorId
+        if (job.type == "trap" or job.type == "trap_supply") and job.assignedId == actorId
             and job.state ~= "completed" and job.state ~= "cancelled" then return job end
     end
     return nil
+end
+
+function BaseLife.trapSupplyJob()
+    local base = activeBase()
+    for _, job in ipairs(base and base.jobs or {}) do
+        if job.type == "trap_supply" and job.state ~= "completed" and job.state ~= "cancelled" then return job end
+    end
 end
 
 function BaseLife.suggestedTrapper()
@@ -4624,17 +4634,22 @@ function BaseLife.enqueueJob(spec)
     spec = type(spec) == "table" and spec or {}
     if not base then return false, "base_missing" end
     if not BaseLife.JOB_TYPES[spec.type] then return false, "invalid_job_type" end
-    if spec.type == "trap" then
+    if spec.type == "trap" or spec.type == "trap_supply" then
         local resident = BaseLife.resident(spec.assignedId)
         if not resident or resident.role ~= "trapper" or resident.duty ~= true then
             return false, "trapper_not_on_duty"
         end
-        local site = operations.trapSite(spec.target)
-        if not site or not BaseLife.isTrapSite(site) or not BaseLife.withinWorkReach(site) then
-            return false, "invalid_trap_site"
-        end
-        if BaseLife.trapJobFor(spec.assignedId) or BaseLife.trapJobAt(site.x, site.y, site.z) then
-            return false, "trap_job_already_queued"
+        if BaseLife.trapJobFor(spec.assignedId) then return false, "trap_job_already_queued" end
+        if spec.type == "trap" then
+            local site = operations.trapSite(spec.target)
+            if not site or not BaseLife.isTrapSite(site) or not BaseLife.withinWorkReach(site) then
+                return false, "invalid_trap_site"
+            end
+            if BaseLife.trapJobAt(site.x, site.y, site.z) then return false, "trap_job_already_queued" end
+        else
+            if not BaseLife.isInside(spec.target) or not SC.TrapCraftWork
+                or not SC.TrapCraftWork.isRecipe(spec.recipeId) then return false, "invalid_trap_supply" end
+            if BaseLife.trapSupplyJob() then return false, "trap_job_already_queued" end
         end
     end
     local activeCount = 0
@@ -4946,7 +4961,8 @@ end
 
 -- A queued assignment has no lease. The same retirement handles it and an
 -- occupied lease without ever restarting the dead worker's native action.
-local workerJobs = { cook = true, production = true, gather_materials = true, farm = true, trap = true }
+local workerJobs = { cook = true, production = true, gather_materials = true, farm = true,
+    trap = true, trap_supply = true }
 function BaseLife.releaseGoneWorkerJob(job, index, base)
     if not workerJobs[job.type] then return false end
     local owner = job.assignedId or job.reservedBy
@@ -5195,6 +5211,8 @@ local function jobScore(actorId, job, settlementId)
         or job.assignedId ~= actorId or not BaseLife.jobAllowsWorkReach(job)) then
         return -math.huge
     end
+    if job.type == "trap_supply" and ((ensure().residents[actorId] or {}).role ~= "trapper"
+        or job.assignedId ~= actorId or not BaseLife.isInside(job.target)) then return -math.huge end
     if BaseLife.outdoorNightRestricted() and BaseLife.outdoorJob(job)
         and not (SC.AnimalWork and SC.AnimalWork.nightClosingJob(job)) then
         return -math.huge
@@ -5271,7 +5289,7 @@ function BaseLife.priorityWorkFor(actorId)
         local door=SC.AnimalWork and SC.AnimalWork.doorJob(job)
         local milk=SC.AnimalWork and SC.AnimalWork.urgentMilkJob and SC.AnimalWork.urgentMilkJob(job)
         local wanted = job.priority >= 4 or job.type == "production"
-            or assigned and (job.type == "farm" or job.type == "trap")
+            or assigned and (job.type == "farm" or job.type == "trap" or job.type == "trap_supply")
         local due = job.state == "pending" or ((job.state == "reserved" or job.state == "active")
                 and job.reservedBy == actorId and job.leaseUntil > current)
             or (job.state == "blocked" and job.retryAt <= current
@@ -5395,7 +5413,7 @@ function BaseLife.releaseJob(id, actorId, reason)
     if not job or (actorId ~= nil and job.reservedBy ~= actorId) then return false, "job_not_owned" end
     if (SC.MedicalVisits and SC.MedicalVisits.isJob(job))
         or (job.type == "wash_dressings" and job.target and job.target.dressingBatch)
-        or (job.type == "trap" and job.reservedBy) then
+        or ((job.type == "trap" or job.type == "trap_supply") and job.reservedBy) then
         local stopped, why = SC.BaseWork.cancelJob(id, actorId or job.reservedBy, reason or "job_released")
         if stopped ~= true then return false, why end
     end
@@ -5443,7 +5461,8 @@ end
 function BaseLife.blockJob(id, actorId, reason, retryMs)
     local job = BaseLife.job(id)
     if not job or (actorId ~= nil and job.reservedBy ~= actorId) then return false, "job_not_owned" end
-    if (SC.MedicalVisits and SC.MedicalVisits.isJob(job)) or (job.type == "trap" and job.reservedBy) then
+    if (SC.MedicalVisits and SC.MedicalVisits.isJob(job))
+        or ((job.type == "trap" or job.type == "trap_supply") and job.reservedBy) then
         local stopped, why = SC.BaseWork.cancelJob(id, actorId or job.reservedBy, reason or "job_blocked")
         if stopped ~= true then return false, why end
     end
@@ -5608,7 +5627,7 @@ function BaseLife.cancelJob(id)
         or job.type == "sort_floor"
         or job.type == "wash_dressings"
         or (SC.MedicalVisits and SC.MedicalVisits.isJob(job))
-        or job.type == "clean" or job.type == "radio_work" or job.type == "trap"
+        or job.type == "clean" or job.type == "radio_work" or job.type == "trap" or job.type == "trap_supply"
         or job.type == "fetch" or job.type == "unload_vehicle"
         or job.type == "refuel_vehicle" or job.type == "generator_service" or job.type == "refuel_generator"
         or job.type == "inflate_tires" or job.type == "wash_vehicle"
@@ -5640,7 +5659,8 @@ local function cancelRoleJobsFor(actorId, role)
     if not base or not jobType then return true end
     local ids = {}
     for _, job in ipairs(base.jobs or {}) do
-        if job.type == jobType and job.assignedId == actorId then
+        if (job.type == jobType or role == "trapper" and job.type == "trap_supply")
+            and job.assignedId == actorId then
             ids[#ids + 1] = job.id
         end
     end

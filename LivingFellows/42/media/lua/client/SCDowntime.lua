@@ -43,6 +43,7 @@ local LEADER_CHECK_IN_REPLY = {
     practical = { "Supplies are fine. I will speak up if that changes." },
 }
 local restPostures = { sit = true, rest_bed = true, rest_floor = true }
+local RecipeReading = {}
 local sleepInterruptible = { sit=true,rest_floor=true,read=true,write_diary=true,
     tv_watch=true,radio_listen=true,computer_use=true }
 
@@ -233,7 +234,12 @@ local function returnBorrowedReadingItem(actor, activity)
     local utility = U()
     local loan = select(1, utility.call(activity.item, "getModData"))
     loan = type(loan) == "table" and loan.SC_BookLoan or nil
-    if type(loan) == "table" and loan.finished ~= true then return true end
+    if type(loan) == "table" and loan.finished ~= true then
+        if not activity.recipeReading then return true end
+        -- Recipe magazines have no partial page progress to retain.
+        -- An interrupted copy can go straight back to the shelf too.
+        loan.finished = true
+    end
     local source = activity.borrowedFrom
     local inventory = utility.inventory(actor)
     if source and utility.inventoryContains(source, activity.item) then
@@ -835,20 +841,46 @@ local function finishReadingPages(actor, activity)
     return true
 end
 
-local function readActivity(actor, items)
+function RecipeReading.useful(actor, item, budget)
+    if not budget or budget.remaining <= 0 or not isLiterature(item) then return false end
+    budget.remaining = budget.remaining - 1
+    local dark = select(1, U().call(actor, "tooDarkToRead"))
+    if dark == true or not readingEligible(actor, item) then return false end
+    local native = SC.NativeActions
+    local names = native.recipeLiterature(actor, item)
+    if names and budget.preferTraps then
+        for _, name in ipairs(names) do
+            if native.isTrapRecipe(name) then return true, true end
+        end
+    end
+    return names ~= nil
+end
+
+local function readActivity(actor, items, recipeBudget)
     local utility = U()
-    local loaned, ordinary
-    for _, item in ipairs(items) do
-        if literatureUseful(actor, item) then
+    local recipe, loaned, ordinary
+    local offset = recipeBudget and recipeBudget.offset or 0
+    for index = 1, #items do
+        local item = items[(index - 1 + offset) % #items + 1]
+        local learnsRecipe, trapRecipe = RecipeReading.useful(actor, item, recipeBudget)
+        if learnsRecipe or literatureUseful(actor, item) then
             local activity = {
                 kind = "read",
                 score = 34,
                 item = item,
+                recipeReading = learnsRecipe or nil,
+                trapRecipeReading = trapRecipe or nil,
                 fact = { activity = "read", itemType = utility.itemType(item) },
             }
             local data = select(1, utility.call(item, "getModData"))
             local loan = type(data) == "table" and data.SC_BookLoan or nil
-            if type(loan) == "table" and loan.actorId == utility.idOf(actor) then
+            if learnsRecipe then
+                activity.score = 53
+                activity.fact.borrowedFromCamp = type(loan) == "table"
+                    and loan.actorId == utility.idOf(actor) or nil
+                if trapRecipe or not recipeBudget.preferTraps then return activity end
+                recipe = recipe or activity
+            elseif type(loan) == "table" and loan.actorId == utility.idOf(actor) then
                 activity.fact.borrowedFromCamp = true
                 activity.score = 38
                 loaned = loaned or activity
@@ -857,7 +889,7 @@ local function readActivity(actor, items)
             end
         end
     end
-    return loaned or ordinary
+    return recipe or loaned or ordinary
 end
 
 function Downtime.canReadOnTrip(actor, player)
@@ -880,7 +912,7 @@ end
 -- scan is base-only, close-range and globally bounded per decision. Reserves
 -- and personal/work-cargo ownership are honoured before offering the exact
 -- book as a downtime resource.
-local function campReadingActivity(actor)
+local function campReadingActivity(actor, recipeBudget, recipesOnly)
     local utility = U()
     local base = SC.BaseLife
     if not base or type(base.isInside) ~= "function"
@@ -892,6 +924,9 @@ local function campReadingActivity(actor)
         math.floor(tonumber(utility.config("campReadingStorageBudget")) or 8))
     local remaining = math.max(1,
         math.floor(tonumber(utility.config("campReadingItemBudget")) or 120))
+    if recipesOnly then
+        storageLimit, remaining = math.min(storageLimit, 2), math.min(remaining, 24)
+    end
     -- Dedicated library storage is searched first, so a camp with many marked
     -- containers cannot exhaust this bounded scan before reaching its shelf.
     local storages, seen = {}, {}
@@ -906,10 +941,11 @@ local function campReadingActivity(actor)
     end
     append(base.storageRows("literature", true))
     append(base.storageRows(nil, true))
-    local inspected = 0
+    local inspected, recipe, ordinary = 0, nil, nil
     for _, storage in ipairs(storages) do
         inspected = inspected + 1
         if inspected > storageLimit or remaining <= 0 then break end
+        if recipesOnly and recipeBudget.remaining <= 0 then break end
         local container, object = base.resolveContainer(storage)
         local crossFloor = object and not utility.sameFloor(actor, object)
         if container and object
@@ -923,7 +959,9 @@ local function campReadingActivity(actor)
                 local itemType = utility.itemType(item)
                 counts[itemType] = (counts[itemType] or 0) + 1
             end
-            for _, item in ipairs(items) do
+            local offset = recipeBudget and recipeBudget.offset or 0
+            for index = 1, #items do
+                local item = items[(index - 1 + offset) % #items + 1]
                 local itemType = utility.itemType(item)
                 local perType = type(storage.reserves) == "table"
                     and tonumber(storage.reserves[itemType]) or nil
@@ -932,31 +970,73 @@ local function campReadingActivity(actor)
                 local protected = SC.PersonalItems
                     and type(SC.PersonalItems.isProtected) == "function"
                     and SC.PersonalItems.isProtected(item, actor, "camp_reading_borrow")
-                if counts[itemType] > reserveCount and not protected
-                    and literatureUseful(actor, item) then
-                    return {
-                        kind = "read",
-                        score = 32,
-                        item = item,
-                        object = object,
-                        square = utility.squareOf(object),
-                        borrowedFrom = container,
-                        borrowedOwner = object,
-                        borrowedStorageId = storage.id,
-                        originSquare = utility.squareOf(actor),
-                        crossFloor = crossFloor,
-                        fact = { activity = "read", itemType = itemType,
-                            borrowedFromCamp = true },
-                    }
+                if counts[itemType] > reserveCount and not protected then
+                    local learnsRecipe, trapRecipe = RecipeReading.useful(actor, item, recipeBudget)
+                    if learnsRecipe or not recipesOnly and not ordinary
+                        and literatureUseful(actor, item) then
+                        local activity = {
+                            kind = "read",
+                            score = learnsRecipe and 51 or 32,
+                            item = item,
+                            recipeReading = learnsRecipe or nil,
+                            trapRecipeReading = trapRecipe or nil,
+                            object = object,
+                            square = utility.squareOf(object),
+                            borrowedFrom = container,
+                            borrowedOwner = object,
+                            borrowedStorageId = storage.id,
+                            originSquare = utility.squareOf(actor),
+                            crossFloor = crossFloor,
+                            fact = { activity = "read", itemType = itemType,
+                                borrowedFromCamp = true },
+                        }
+                        if not recipeBudget or trapRecipe
+                            or learnsRecipe and not recipeBudget.preferTraps then return activity end
+                        if learnsRecipe then recipe = recipe or activity else ordinary = activity end
+                    end
+                    if recipeBudget and recipeBudget.remaining <= 0
+                        and (recipe or ordinary or recipesOnly) then return recipe or ordinary end
                 end
             end
         end
     end
-    return nil
+    return recipe or ordinary
 end
 
-local function availableReadActivity(actor, carriedItems)
-    return readActivity(actor, carriedItems) or campReadingActivity(actor)
+function RecipeReading.budget(actor)
+    local native, base = SC.NativeActions, SC.BaseLife
+    if not native or type(native.recipeLiterature) ~= "function"
+        or not base or type(base.isInside) ~= "function" or base.isInside(actor) ~= true then return nil end
+    local hours = gameHours()
+    if not hours then return nil end
+    local state = stateFor(actor)
+    if not state.nextRecipeReadingHour then
+        local seed = tostring(U().idOf(actor) or actor) .. ":recipe_reading"
+        state.nextRecipeReadingHour = hours
+            + math.abs(tonumber(U().stableHash(seed)) or 0) % 360 / 60
+    end
+    if hours < state.nextRecipeReadingHour then return nil end
+    state.nextRecipeReadingHour = hours + 24
+    state.recipeReadingPass = (state.recipeReadingPass or 0) + 1
+    local resident = type(base.resident) == "function" and base.resident(U().idOf(actor)) or nil
+    return { remaining = 3, offset = (state.recipeReadingPass - 1) * 5,
+        preferTraps = resident and resident.role == "trapper"
+            and type(native.isTrapRecipe) == "function" }
+end
+
+local function availableReadActivity(actor, carriedItems, allowRecipes)
+    local budget = allowRecipes and RecipeReading.budget(actor)
+    local carried = readActivity(actor, carriedItems, budget)
+    if not budget or carried and (carried.trapRecipeReading
+        or carried.recipeReading and not budget.preferTraps) then
+        return carried or campReadingActivity(actor)
+    end
+    budget.remaining = budget.remaining + 5
+    local shelf = campReadingActivity(actor, budget, carried ~= nil)
+    if carried and carried.recipeReading and not (shelf and shelf.trapRecipeReading) then
+        return carried
+    end
+    return shelf or carried
 end
 
 local function repairActivity(actor, items)
@@ -3990,7 +4070,7 @@ local function speakLeaderCheckIn(actor, activity, current)
     return true, "leader_check_in"
 end
 
-local function candidates(actor, commands, state, current, desiredKind, requestedSquare, assessment)
+local function candidates(actor, commands, state, current, desiredKind, requestedSquare, assessment, readOnly)
     local utility = U()
     commands = type(commands) == "table" and commands or {}
     -- Base workers probe sleep before claiming another job. A bed-only query
@@ -4042,7 +4122,7 @@ local function candidates(actor, commands, state, current, desiredKind, requeste
         if desiredKind == "sit" then
             activity = readActivity(actor, items)
         else
-            activity = availableReadActivity(actor, items)
+            activity = availableReadActivity(actor, items, not readOnly and (ambient or desiredKind == "read"))
         end
         if activity then filtered[#filtered + 1] = activity end
     end
@@ -4244,7 +4324,7 @@ function Downtime.canPerform(actor, desiredKind, requestedSquare)
         return false, "invalid_downtime_probe"
     end
     local rows, status = candidates(actor, commandState(actor), stateFor(actor),
-        U().nowMs(), desiredKind, requestedSquare)
+        U().nowMs(), desiredKind, requestedSquare, nil, true)
     return #rows > 0, rows[1] and rows[1].kind
         or status == "searching" and "bed_searching" or "no_matching_activity"
 end
@@ -4524,6 +4604,49 @@ local function startCareActivity(actor, state, activity, current)
     return startNativeCare(actor, state, activity, current)
 end
 
+function RecipeReading.start(actor, activity, now)
+    local native, utility = SC.NativeActions, U()
+    if not native or type(native.startRecipeReading) ~= "function" then
+        return false, "recipe_reading_unavailable"
+    end
+    local state, item = stateFor(actor), activity.item
+    local jobId = "downtime_recipe:" .. tostring(now)
+    local accepted, reason, nativeTicks = native.startRecipeReading(actor, {
+        jobId = jobId,
+        activity = activity,
+        item = item,
+        validate = function()
+            return states[actor] == state and state.active == activity
+                and (commandState(actor).commandSerial or 0) == activity.commandSerial
+                and reservations[item] and reservations[item].actor == actor
+                and (not activity.borrowedOwner
+                    or utility.directInteractionAccess(actor, activity.borrowedOwner) == true)
+        end,
+        observe = function(learned)
+            activity.nativeCompleted = true
+            activity.fact.finishedBook, activity.fact.learnedRecipes = true, learned
+            if SC.TrapCraftWork then SC.TrapCraftWork.noteRecipeLearned(actor, learned) end
+            local data = select(1, utility.call(item, "getModData"))
+            local loan = type(data) == "table" and data.SC_BookLoan or nil
+            if type(loan) == "table" and loan.actorId == utility.idOf(actor) then
+                loan.finished = true
+            end
+            return true
+        end,
+    })
+    if accepted ~= true then return false, reason end
+    if nativeTicks and nativeTicks > 0 and nativeTicks < math.huge then
+        -- Give the stock action room for long sandbox days and slow readers.
+        activity.deadlines.animating = math.max(activity.deadlines.animating, nativeTicks * 100)
+    end
+    activity.nativeStarted, activity.nativeStartedAt = true, now
+    activity.recipeReadingJobId = jobId
+    activity.startedAt, activity.actionAccepted, activity.approaching = now, true, nil
+    local transitioned, why = transitionActivity(activity, "animating", { action = "read", native = true })
+    if transitioned ~= true then return false, why or "recipe_reading_phase_rejected" end
+    return true, "read"
+end
+
 local function approachBorrowedReadingSource(actor, activity)
     local utility = U()
     if not activity.borrowedOwner or not activity.borrowedFrom
@@ -4606,24 +4729,34 @@ local function startBorrowedReading(actor, activity, now)
             finished = false,
         }
     end
-    local expected, expectedReason = startSupervisedVisual(actor, activity, {
-        action = activity.kind,
-    })
-    if expected ~= true then return false, expectedReason or "visual_registration_failed" end
-    if not utility.move(actor, "walk", {
-        action = activity.kind,
-        item = activity.item,
-        object = activity.borrowedOwner,
-        downtime = true,
-        durationMs = activity.durationMs or Study.duration(activity.kind),
-        supervisorToken = activity.supervisorToken,
-    }) then
-        return false, "animation_rejected"
+    if activity.recipeReading then
+        local started, reason = RecipeReading.start(actor, activity, now)
+        if started ~= true then
+            if type(itemData) == "table" and type(itemData.SC_BookLoan) == "table" then
+                itemData.SC_BookLoan.finished = true
+            end
+            return false, reason
+        end
+    else
+        local expected, expectedReason = startSupervisedVisual(actor, activity, {
+            action = activity.kind,
+        })
+        if expected ~= true then return false, expectedReason or "visual_registration_failed" end
+        if not utility.move(actor, "walk", {
+            action = activity.kind,
+            item = activity.item,
+            object = activity.borrowedOwner,
+            downtime = true,
+            durationMs = activity.durationMs or Study.duration(activity.kind),
+            supervisorToken = activity.supervisorToken,
+        }) then
+            return false, "animation_rejected"
+        end
+        activity.approaching = nil
+        activity.actionAccepted = true
+        activity.startedAt = now
+        transitionActivity(activity, "animating", { action = activity.kind })
     end
-    activity.approaching = nil
-    activity.actionAccepted = true
-    activity.startedAt = now
-    transitionActivity(activity, "animating", { action = activity.kind })
     if SC.Dialogue and type(SC.Dialogue.say) == "function" then
         local title = select(1, utility.call(activity.item, "getDisplayName"))
         pcall(SC.Dialogue.say, actor, "reading.choose", nil,
@@ -4920,6 +5053,8 @@ local function beginActivity(actor, state, activity, commands, now)
         -- the wait instead.
         activity.deadlines.waiting = activity.gameDurationHours and 0 or math.max(
             (tonumber(activity.durationMs) or 0) + (activity.followPause and 15000 or 0), 30000)
+    elseif activity.recipeReading then
+        activity.deadlines = { animating = 180000 }
     elseif activity.kind == "read" then
         -- Pick once per chapter, for both carried and borrowed books. A
         -- decision poll must never reroll an active session's end time.
@@ -5074,6 +5209,10 @@ local function beginActivity(actor, state, activity, commands, now)
             end
             if not started then return failActivity(actor, state, startReason) end
         end
+    elseif activity.recipeReading then
+        state.active = activity
+        local started, reason = RecipeReading.start(actor, activity, now)
+        if not started then return failActivity(actor, state, reason) end
     elseif furniture and activity.square then
         if not SC.Navigation or type(SC.Navigation.requestAny) ~= "function" then
             state.active = activity
@@ -5251,7 +5390,11 @@ local function finishActivity(actor, state, now)
     elseif activity.kind == "craft_supply" then
         success = completeCraft(actor, activity)
     elseif activity.kind == "read" then
-        success = activity.actionAccepted == true and finishReadingPages(actor, activity)
+        if activity.recipeReading then
+            success = nativeCareFinished(activity)
+        else
+            success = activity.actionAccepted == true and finishReadingPages(actor, activity)
+        end
     elseif activity.kind == "computer_use" then
         success = SC.ComputerUse and SC.ComputerUse.finish(actor, activity) == true
     elseif activity.kind == "sit" then
@@ -5821,7 +5964,8 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
                 end
                 return failActivity(actor, state, "native_care_ownership_lost")
             end
-            if current - (activity.nativeStartedAt or current) > 180000 then
+            local timeout = activity.recipeReading and activity.deadlines.animating or 180000
+            if current - (activity.nativeStartedAt or current) > timeout then
                 return failActivity(actor, state, "native_care_timeout")
             end
             if native.isWorkActive(actor) then
@@ -5833,6 +5977,10 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
                     service.progress(activity.supervisorToken, "native_care:" .. tostring(current), { action = activity.kind })
                 end
                 return true, activity.kind
+            end
+            if activity.recipeReading and not activity.nativeCompleted then
+                local _, reason = native.workActionStatus(actor, activity.recipeReadingJobId)
+                activity.nativeFailure = reason
             end
             local released, reason = native.finishWork(actor)
             if released ~= true then return true, reason or "native_care_release_pending" end
@@ -6326,7 +6474,7 @@ end
 
 function Downtime._readingForTests()
     return readActivity, campReadingActivity, returnBorrowedReadingItem,
-        finishReadingPages
+        finishReadingPages, availableReadActivity
 end
 
 function Downtime._furnitureForTests()

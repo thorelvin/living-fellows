@@ -1,4 +1,4 @@
-Living Fellows 0.27.118 - release
+Living Fellows 0.27.119 - release
 
 FIELD GUIDE
 https://thorelvin.github.io/living-fellows/
@@ -21,7 +21,9 @@ TAKE THE OTHERS WITH YOU
   and choose a destination on the map. Bring jewelry for the fare.
 - Persistent companions: real inventories, needs, wounds, relationships,
   memories and private diaries. Death is permanent.
-- Living bases: assign jobs, sort loot, farm, cook, build and collect wood.
+- Living bases: assign jobs, sort loot, farm, cook, trap, build and collect wood.
+  Companions occasionally learn recipes from magazines. Trappers prefer trap
+  magazines and craft replacements from camp supplies when needed.
   Blocked jobs retry automatically, with manual Retry still available.
 - Chicken care: Farmers supply separate feed and water troughs, collect eggs,
   open hutches after dawn and clean them using real supplies.
