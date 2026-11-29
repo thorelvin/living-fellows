@@ -101,6 +101,21 @@ local accepted = Navigation.requestAny(driver, { target }, "walk", {
 check(accepted and nativeNearest == 1 and routeCalls == 1,
     "positive control proves an ordinary nearest request enters the opaque native shortcut")
 now = now + 5001 -- Expire the positive control's native-failure cooldown.
+do
+    -- An engine nearest path would end at once on a candidate tile the body
+    -- already stands on, so the single-target route finishes the approach.
+    local savedArrived, savedSame = U.arrived, U.sameSquare
+    U.arrived = function() return false end
+    U.sameSquare = function(actor, square) return actor.square == square end
+    driver.square = target
+    local onTile = Navigation.requestAny(driver, { target }, "walk", {
+        action = "approach_vehicle", supervisorToken = token, arrivalDistance = 0.15,
+    })
+    check(onTile and nativeNearest == 1 and routeCalls == 2,
+        "a body already on a candidate tile finishes with the single-target route")
+    driver.square = source
+    U.arrived, U.sameSquare = savedArrived, savedSame
+end
 routeCalls = 0
 local order = Car.boardingOrderFor(driver)
 for _ = 1, 2 do

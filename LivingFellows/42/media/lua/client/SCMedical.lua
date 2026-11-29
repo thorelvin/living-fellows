@@ -2584,6 +2584,7 @@ continueTreatmentApproach = function(helper, state, runtime)
     local ok, status = navigation.requestAny(helper, targets, "walk", {
         action = "move_to_treat", patient = state.patient, snapshot = snapshot,
         arrivalDistance = arrival, supervisorToken = state.supervisorToken,
+        movingTarget = true,
     })
     if not ok then return clearTreatment(helper, state, status or "route_failed") end
     supervisedProgress(state, "approach:" .. tostring(status), {

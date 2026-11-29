@@ -34,8 +34,33 @@ SC.BaseLife.storage = function(id) return id==row.id and row or nil end
 SC.BaseLife.resolveContainer = function(storage) if storage==row then return shelf,shelf.owner end end
 local safe = {snapshot={threats={},threatCount=0,immediateCount=0,pressure=0}}
 local started = f.clock
+-- Only the default case uses the short survey wait; the others keep standing
+-- on the survey to cover its bounded wait, cooldown and retry.
+if mode ~= "stalled" then SC.Config._overrides.logisticsDepositSurveyWaitMs = math.huge end
 
 if mode == "stalled" then
+    local pending, why = L.update(worker,nil,safe)
+    check(pending and why=="storage_route_pending" and not SC.ActionSupervisor.current(worker),
+        "real planner yields before any transfer action starts")
+    for _=1,8 do
+        f.clock=f.clock+750
+        pending,why=L.update(worker,nil,safe)
+        if why~="storage_route_pending" then break end
+    end
+    check(pending and why~="storage_route_pending" and f.clock-started<=3750 and L.busy(worker),
+        "a stalled storage survey sends the worker to the nearest shelf after a short wait; got " .. tostring(why))
+    local route=N.peek(worker)
+    check(route and route.goalSquare, "the short wait hands the deposit a walking route to the nearest shelf")
+    cost=0
+    worker.square=route.goalSquare
+    for _=1,20 do
+        f.clock=f.clock+100
+        L.update(worker,nil,safe)
+        if shelf:contains(extra) then break end
+    end
+    check(shelf:contains(extra) and not worker.inventory:contains(extra),
+        "the worker finishes the exact deposit at the nearest shelf")
+elseif mode == "unknown" then
     local audit = L.status(worker)
     check(audit.shouldUnload and audit.surplus.item==extra and not audit.lootReturnCleanup,
         "ordinary base-duty surplus selects the reported logistics lane: unload=" .. tostring(audit.shouldUnload)

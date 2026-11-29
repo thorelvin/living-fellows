@@ -856,6 +856,9 @@ local valueData = {
     logisticsOverloadHardLoadRatio = 1.20,
     logisticsInventoryItemBudget = 256,
     logisticsStorageRange = 32,
+    -- A camp deposit waits this long for its shelf route survey, then walks to
+    -- the nearest shelf on the game's own pathfinder.
+    logisticsDepositSurveyWaitMs = 3000,
     logisticsUpdateIntervalMs = 750,
     logisticsBagUpgradeMinimum = 2.0,
     logisticsClothingUpgradeMinimum = 8.0,

@@ -2120,7 +2120,7 @@ local function depositCategory(item, category)
 end
 Logistics.depositCategory = depositCategory
 
-storageFor = function(actor, item, category, dedicatedOnly, ownerState)
+storageFor = function(actor, item, category, dedicatedOnly, ownerState, nearestAfterMs)
     if not SC.BaseLife or type(SC.BaseLife.storageRows) ~= "function"
         or type(SC.BaseLife.resolveContainer) ~= "function" then return nil end
     local wanted = depositCategory(item, category)
@@ -2183,9 +2183,20 @@ storageFor = function(actor, item, category, dedicatedOnly, ownerState)
         local selected, reason, receipt = SC.Navigation.selectInteraction(actor, ownerState,
             "logistics_deposit:" .. tostring(select(1, U().call(item, "getID")) or item),
             choices, { nodeBudget = 1600, retainRoute = true })
-        if selected then ownerState.depositSurveyAt = nil return selected.destination, nil, receipt end
-        if reason == "pending" and U().nowMs() - ownerState.depositSurveyAt
-            >= (ownerState.lootReturnCleanup and 15000 or 90000) then
+        if selected then
+            ownerState.depositSurveyAt, ownerState.depositNativeRoute = nil, nil
+            return selected.destination, nil, receipt
+        end
+        local waited = U().nowMs() - ownerState.depositSurveyAt
+        -- Under load the survey can run for a minute while the companion
+        -- stands still. A caller that allows it walks to the nearest shelf on
+        -- the game's own pathfinder instead; an unreachable shelf still fails.
+        if reason == "pending" and nearestAfterMs and waited >= nearestAfterMs then
+            ownerState.depositSurveyAt, ownerState.navigationChoice = nil, nil
+            ownerState.depositNativeRoute = true
+            return best
+        end
+        if reason == "pending" and waited >= (ownerState.lootReturnCleanup and 15000 or 90000) then
             return nil, "storage_route_unknown"
         end
         return nil, reason == "pending" and "storage_route_pending"
@@ -2730,6 +2741,7 @@ local function approachTransaction(actor, state, snapshot)
         supervisorToken = transaction.supervisorToken,
         interactionRouteReceipt = state.interactionRouteReceipt,
         interactionRouteOwner = state,
+        nativeNearest = state.depositNativeRoute == true,
     })
     local service = supervisor()
     if service and transaction.supervisorToken and type(service.progress) == "function" then
@@ -3822,7 +3834,7 @@ function Logistics.update(actor, player, runtime)
     local storageFull
     if not state.destination then
         local destination, routeReason, receipt, full = storageFor(actor, state.item,
-            state.category, dedicatedOnly, state)
+            state.category, dedicatedOnly, state, U().config("logisticsDepositSurveyWaitMs") or 3000)
         storageFull = full
         if not storageFull then state.overflowSurvey = nil end
         state.destination = destination

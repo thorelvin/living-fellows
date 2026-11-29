@@ -4311,6 +4311,27 @@ local function goalResetDistance(context)
     return U().config("navigationGoalResetDistance") or 3.0
 end
 
+-- The goal that lets a multi-goal request keep its current engine route: the
+-- route's own tile when it is still offered. A moving target, such as a
+-- patient walking away, offers new standing tiles on every step, so its route
+-- is kept while its goal stays within the moving-goal reset distance of a
+-- current tile instead of stopping to re-path on each step.
+local function retainedLeaseGoal(state, candidates, intent)
+    local goal = state.nativeLease and state.nativeLease.ultimateGoal
+    local goalKey = goal and squareKey(goal)
+    if goalKey == nil then return nil end
+    for _, square in ipairs(candidates) do
+        if squareKey(square) == goalKey then return square end
+    end
+    if not isMovingTargetIntent(intent) then return nil end
+    local reset = goalResetDistance(intent)
+    for _, square in ipairs(candidates) do
+        if U().sameFloor(goal, square) and U().distance(goal, square) <= reset then return goal end
+    end
+    return nil
+end
+Navigation._retainedLeaseGoalForTests = retainedLeaseGoal
+
 local function goalsShareHeading(actor, oldGoal, newGoal)
     local ax, ay, az = U().position(actor)
     local ox, oy, oz = U().position(oldGoal)
@@ -9311,11 +9332,7 @@ function Navigation.requestAny(actor, candidates, movementMode, intent)
     -- 0.26.57 live).
     local crossing = state.nativeLease ~= nil and Navigation._betweenFloorHeights(actor)
     local tokenChanged = state.actionTokenSerial ~= currentTokenSerial
-    local leaseGoalKey = state.nativeLease and squareKey(state.nativeLease.ultimateGoal) or nil
-    local leaseGoal
-    for _, square in ipairs(allValid) do
-        if leaseGoalKey ~= nil and squareKey(square) == leaseGoalKey then leaseGoal = square end
-    end
+    local leaseGoal = retainedLeaseGoal(state, allValid, intent)
     local keep = state.nativeLease ~= nil
         and (crossing or (not tokenChanged and leaseGoal ~= nil))
     if tokenChanged or (state.multiGoalOwnerKey ~= nil and state.multiGoalOwnerKey ~= key) then
@@ -9374,7 +9391,15 @@ function Navigation.requestAny(actor, candidates, movementMode, intent)
         return Navigation._rejectScavengeReceipt(scavengeReceipt, "receipt_candidate_changed")
     end
 
-    if intent.preferVerifiedPath ~= true
+    -- An engine nearest path ends as soon as the body stands on a candidate
+    -- tile, without the request's own arrival distance. From a candidate tile
+    -- it would end at once and be issued again on every beat while the body
+    -- stood still, so the single-target route below finishes the approach.
+    local onCandidate = false
+    for _, square in ipairs(valid) do
+        if utility.sameSquare(actor, square) then onCandidate = true break end
+    end
+    if intent.preferVerifiedPath ~= true and not onCandidate
         and intent.workCampOnly ~= true and intent.cohortKey == nil
         and (intent.object == nil or intent.nativeNearest == true)
         and now >= (state.nativeMultiUnavailableUntil or 0) and SC.NativeActions

@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.112 - Smoother medic approaches and shelving
+
+- A companion walking over to treat someone who is still moving keeps its route while the patient stays within about 1.5 tiles of it. It used to stop and start a new route every time the patient stepped onto another tile, which made the walk choppy.
+- A companion that reaches the tile beside a patient but stops just short of reach now steps the last bit and starts treating. It used to stand there re-planning the same walk several times a second, sometimes for half a minute, until the treatment gave up.
+- A medic waits for the zombies around it to ease off before walking over to treat someone. During a fight it used to start that walk and have it cancelled again by the danger check on every decision, so it stood in place twitching.
+- A companion putting items away no longer stands still for up to a minute and a half while its route to the shelves is checked. After 3 seconds it walks to the nearest shelf with the game's own pathfinder. A shelf it cannot reach still fails and is retried later.
+- Native bridge protocol `42.22-isocompanion-39`.
+
 ## 0.27.111 - Quieter danger checks
 
 - A companion's quick danger check runs every 400 ms instead of every 100 ms while a complete scan finds no zombie within 24 tiles on its floor and nothing has been seen, heard or reported on the stairs. Even a sprinting zombie needs several seconds to cover that distance. Any zombie in range brings back the 100 ms check.

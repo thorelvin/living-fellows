@@ -813,4 +813,18 @@ do
     U.gridSquare,U.isSquareFree,U.movingBlocker=savedGrid,savedFree,savedBlocker
     U.isCompanion,SC.Topology.classifyEdge,SC.BaseLife=savedCompanion,savedTopology,savedBase
 end
+do
+    local pick = N._retainedLeaseGoalForTests
+    local goal = { x = 5, y = 5, z = 0 }
+    local state = { nativeLease = { ultimateGoal = goal } }
+    local same, near = { x = 5, y = 5, z = 0 }, { x = 6, y = 5, z = 0 }
+    local far, upstairs = { x = 8, y = 5, z = 0 }, { x = 5, y = 5, z = 1 }
+    local moving = { action = "move_to_treat", movingTarget = true }
+    check(pick(state, { far, same }, {}) == same, "a route whose own tile is still offered keeps it")
+    check(pick(state, { near }, moving) == goal and pick(state, { near }, {}) == nil,
+        "a moving target keeps the route while a current tile lies within the reset distance")
+    check(pick(state, { far }, moving) == nil and pick(state, { upstairs }, moving) == nil,
+        "a target that moved beyond the reset distance or to another floor re-paths")
+    check(pick({}, { same }, moving) == nil, "without an engine route there is nothing to keep")
+end
 SC_TEST_REPORT = "NAVIGATION_LIVENESS_PASS checks=" .. checks

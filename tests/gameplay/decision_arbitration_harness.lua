@@ -290,6 +290,28 @@ for _, mode in ipairs({ "routine", "overload", "medicine", "combat", "close", "c
     SC.BaseAlert = nil
 end
 
+-- The pressure that preempts an active medical approach also holds back a new
+-- rescue walk, so the two cannot restart and cancel it on every beat.
+modules()
+SC.Medical.assess = function()
+    return { alive = true, health = 90, bleedingCount = 0, openWounds = 1 }
+end
+local function rescueOffered(snapshot)
+    for _, candidate in ipairs(D._evaluateForTests(actor, player, snapshot, order("base_duty"),
+            healthy(), {}, {}, clock)) do
+        if candidate.kind == "medical" and candidate.detail and candidate.detail.mode == "rescue" then
+            return true
+        end
+    end
+    return false
+end
+local calm, pressed = quiet(), quiet()
+calm.escapeSquares, pressed.escapeSquares = { {} }, { {} }
+pressed.threatCount, pressed.pressure = 3, 2
+check(rescueOffered(calm), "a calm medic is offered the rescue walk")
+check(D._engagementPressure(pressed) >= 1.5 and not rescueOffered(pressed),
+    "zombie pressure that preempts a medical approach holds back a new rescue walk")
+
 -- A work order scores below routine shelving, so shelving must stand aside:
 -- a barricade worker otherwise shelves its surplus with the job in hand.
 for _, mode in ipairs({ "shelving", "overload", "weapon" }) do

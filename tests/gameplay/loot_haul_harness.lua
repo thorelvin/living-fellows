@@ -699,6 +699,15 @@ SC.Navigation.selectInteraction = function() surveys = surveys + 1 return nil, "
 actor.modData.SC_Order = "base_duty"
 SC.Logistics.reset(actor)
 SC.Logistics.update(actor, nil, safe)
+f.clock = f.clock + 3100
+local walking, walkReason = SC.Logistics.update(actor, nil, safe)
+check(walking and walkReason ~= "storage_route_pending" and SC.Logistics.busy(actor)
+        and actor.modData.LF_LootReturnPending,
+    "a stalled survey sends delivery to the nearest shelf after a short wait: " .. tostring(walkReason))
+-- Without that wait, the survey's own bound pauses delivery for a retry.
+SC.Config._overrides.logisticsDepositSurveyWaitMs = math.huge
+SC.Logistics.reset(actor)
+SC.Logistics.update(actor, nil, safe)
 f.clock = f.clock + 15100
 local _, routeReason = SC.Logistics.update(actor, nil, safe)
 check(routeReason == "storage_route_unknown" and actor.modData.LF_LootReturnRetryAt == f.clock + 180000,
@@ -710,6 +719,7 @@ check(surveys == before and actor.modData.LF_LootReturnPending,
 SC.Logistics.retryLootDelivery(actor); SC.Logistics.update(actor, nil, safe)
 check(surveys > before and actor.modData.LF_LootReturnRetryAt == nil, "manual retry restarts the survey without discarding cargo")
 SC.Navigation.selectInteraction = originalSelect
+SC.Config._overrides.logisticsDepositSurveyWaitMs = nil
 SC.Logistics.reset(actor)
 base.isInside, base.active, base.storageRows, base.storage, base.resolveContainer =
     oldInside, oldActive, oldRows, oldStorage, oldResolve

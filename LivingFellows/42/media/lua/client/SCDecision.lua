@@ -551,6 +551,8 @@ local function withdrawingToPlayerVehicle(actor, player, commands, snapshot, ass
     return assigned and type(seat)=="table" and seat.seat~=nil
 end
 
+local nonMedicalSurvivalNeedsImmediateControl
+
 local function evaluate(actor, player, snapshot, commands, assessment, needs, state, current)
     local candidates = {}
     local downtimeAdded = false
@@ -633,7 +635,11 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
     local care = type(commands.care) == "table" and commands.care or {}
     local avoidsPlayer = (tonumber(care.playerStrikes) or 0) >= 2
         or care.playerCeasefire == true or care.playerHostile == true
+    -- The same independent pressure that preempts an active medical approach
+    -- (holdOwnedActivityOrPacing) holds back a new rescue walk; offering it
+    -- anyway restarted and cancelled the approach on every beat.
     if (snapshot.immediateCount or 0) == 0
+        and not nonMedicalSurvivalNeedsImmediateControl(snapshot, needs, commands, actor, player)
         and (not SC.Medical or type(SC.Medical.canRescueNow) ~= "function"
             or SC.Medical.canRescueNow(actor, snapshot)) then
         local rescue, rescueTarget = rescueNeed(actor, player, snapshot, avoidsPlayer)
@@ -3050,7 +3056,7 @@ local function survivalNeedsImmediateControl(snapshot, assessment, needs, comman
         or type(needs) == "table" and needs.emergency == true
 end
 
-local function nonMedicalSurvivalNeedsImmediateControl(snapshot, needs, commands, actor, player)
+function nonMedicalSurvivalNeedsImmediateControl(snapshot, needs, commands, actor, player)
     snapshot = type(snapshot) == "table" and snapshot or {}
     local immediate = tonumber(snapshot.immediateCount)
         or #(snapshot.immediateAttackers or {})

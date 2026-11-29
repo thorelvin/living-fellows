@@ -36,7 +36,7 @@ foreach ($mode in @('normal','debug')) {
     if ($code -ne 0) {throw "Logistics $mode compilation failed; see $logs"}
 }
 $caseSources=@{}
-foreach ($case in @('stalled','expiry','progress','evaluation','diagnostics','clock','churn','retry')) {
+foreach ($case in @('stalled','unknown','expiry','progress','evaluation','diagnostics','clock','churn','retry')) {
     $setup=Join-Path $logs ($case+'-setup.lua')
     [IO.File]::WriteAllText($setup,('SC_PENDING_CASE="'+$case+'"'),(New-Object Text.UTF8Encoding($false)))
     $sources=$files+@($setup,(Join-Path $Gameplay 'logistics_pending_harness.lua'))
@@ -51,9 +51,12 @@ $mutations=@(
     @{Label='clock-negative';File='SCNavigation.lua';Case='clock';
         Needle='or (SC.Performance and SC.Performance.preciseNowMs)';Replacement='or nil';
         Expected='coarse wall-clock ticks cannot starve'},
-    @{Label='stall-negative';File='SCNavigation.lua';Case='stalled';
+    @{Label='stall-negative';File='SCNavigation.lua';Case='unknown';
         Needle='if now - (survey.progressAt or now) >= 15000 then';Replacement='if false then';
         Expected='zero-progress ordinary storage survey releases'},
+    @{Label='nearest-shelf-negative';File='SCLogistics.lua';Case='stalled';
+        Needle='if reason == "pending" and nearestAfterMs and waited >= nearestAfterMs then';
+        Replacement='if false then';Expected='stalled storage survey sends the worker'},
     @{Label='expiry-negative';File='SCNavigation.lua';Case='expiry';
         Needle='and now >= (survey.expiresAt or 0) and not survey.winnerId';
         Replacement='and false and not survey.winnerId';Expected='expired unfinished survey terminates'},
@@ -64,7 +67,7 @@ $mutations=@(
         Needle='(ownerState.lootReturnCleanup and 15000 or 90000)';
         Replacement='(ownerState.lootReturnCleanup and 15000 or math.huge)';
         Expected='changing storage candidates cannot restart'},
-    @{Label='worker-yield-negative';File='SCLogistics.lua';Case='stalled';
+    @{Label='worker-yield-negative';File='SCLogistics.lua';Case='unknown';
         Needle='moveMemory.note(actor, "deposit", state.item, U().nowMs())';
         Replacement='-- reverted storage failure cooldown';Expected='failed storage item cools down'},
     @{Label='diagnostics-negative';File='SCSupport.lua';Case='diagnostics';
