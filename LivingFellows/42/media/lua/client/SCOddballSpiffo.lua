@@ -240,6 +240,8 @@ local function spawnManager(group, player)
     if not ok or not zombies then return false end
     local manager = U().listGet(zombies, 0)
     if not manager then return false end
+    local data = U().modData(manager)
+    if data then data.lfSpiffoManagerGroupId = group.id end
     value.managerSpawned = true
     local key, reason = U().addItem(U().inventory(manager), "Base.KeyRing_Spiffos")
     if key then

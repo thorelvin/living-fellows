@@ -103,6 +103,7 @@ function Cecil.onSpawn(group, actor)
         U().call(actor, "setSecondaryHandItem", gun)
     end
     if value.equipmentSeeded ~= true and gun then
+        SC.OddballKit.loadFirearm(gun, 2)
         for _ = 1, 3 do U().addItem(inventory, "Base.ShotgunShellsBox") end
         U().addItem(inventory, "Base.DuctTape")
         value.equipmentSeeded = true

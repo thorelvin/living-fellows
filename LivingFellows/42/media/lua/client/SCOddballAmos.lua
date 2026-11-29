@@ -62,15 +62,21 @@ function Amos.onSpawn(group, actor)
     local inventory = U().inventory(actor)
     if not inventory then return false, "preacher_inventory_unavailable" end
     if value.stockSeeded ~= true then
-        local weapon = U().addItem(inventory, "Base.DoubleBarrelShotgun")
+        local weapon = SC.OddballKit.itemOfType(actor, "Base.DoubleBarrelShotgun", 160, 8)
+            or U().addItem(inventory, "Base.DoubleBarrelShotgun")
         if not weapon then return false, "preacher_shotgun_unavailable" end
-        U().call(actor, "setPrimaryHandItem", weapon)
         local stocked = 0
-        for _ = 1, 3 do
-            if U().addItem(inventory, "Base.ShotgunShellsBox") then
-                stocked = stocked + 1 end
+        for _, item in ipairs(U().inventoryItemsDeep(inventory, 160, 8)) do
+            if box(U().itemType(item)) then stocked = stocked + 1 end
         end
-        if stocked < 1 then return false, "preacher_shells_unavailable" end
+        for _ = stocked + 1, 3 do
+            if not U().addItem(inventory, "Base.ShotgunShellsBox") then
+                return false, "preacher_shells_unavailable"
+            end
+        end
+        SC.OddballKit.loadFirearm(weapon, 2)
+        U().call(actor, "setPrimaryHandItem", weapon)
+        U().call(actor, "setSecondaryHandItem", weapon)
         value.stockSeeded = true
     end
     if group.standing ~= "Hostile" and SC.Factions

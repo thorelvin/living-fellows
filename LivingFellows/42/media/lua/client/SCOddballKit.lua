@@ -92,6 +92,39 @@ function Kit.number(value)
     return nil
 end
 
+-- The native chamber is separate from the tube or inserted magazine. Take a
+-- total round count so the authored supply stays the same when chambering one.
+function Kit.loadFirearm(weapon, rounds)
+    local utility = U()
+    local capacity = Kit.number(utility.call(weapon, "getMaxAmmo"))
+    if capacity then
+        local magazine = utility.call(weapon, "getMagazineType")
+        if magazine and tostring(magazine) ~= "" then
+            utility.call(weapon, "setContainsClip", true)
+        end
+        if rounds > 0 and utility.call(weapon, "haveChamber") == true then
+            utility.call(weapon, "setRoundChambered", true)
+            rounds = rounds - 1
+        end
+        rounds = math.min(capacity, rounds)
+    end
+    utility.call(weapon, "setCurrentAmmoCount", rounds)
+end
+
+-- Stock the initial reserve with loose rounds the normal reload path accepts.
+-- A retry keeps rounds already added during setup.
+function Kit.stockAmmunition(inventory, kind, count)
+    local utility = U()
+    local stocked = 0
+    for _, item in ipairs(utility.inventoryItemsDeep(inventory, 160, 8)) do
+        if utility.itemType(item) == kind then stocked = stocked + 1 end
+    end
+    for _ = stocked + 1, count do
+        if not utility.addItem(inventory, kind) then return false end
+    end
+    return true
+end
+
 -- The game's world age in hours, or nil before the clock exists.
 function Kit.ageHours()
     local time = type(getGameTime) == "function" and getGameTime() or nil

@@ -281,13 +281,14 @@ local purdy = { id = "purdy", standing = "Wary", lifecycle = "settled",
 groups.purdy = purdy
 check("three_real_weapons", Purdy.onSpawn(purdy, pa)
     and Purdy.onSpawn(purdy, son1) and Purdy.onSpawn(purdy, son2)
-    and Purdy.onSpawn(purdy, pa) and #pa.inv.items == 2
+    and Purdy.onSpawn(purdy, pa) and #pa.inv.items == 21
     and pa.inv.items[1].kind == "Base.HuntingRifle"
-    and pa.inv.items[2].kind == "Base.308Box"
+    and pa.inv.items[2].kind == "Base.308Bullets"
     and pa.inv.items[1].ammo == 4
     and son1.inv.items[1].kind == "Base.VarmintRifle"
-    and son1.inv.items[2].kind == "Base.556Box"
-    and son2.inv.items[1].kind == "Base.DoubleBarrelShotgun")
+    and son1.inv.items[2].kind == "Base.556Bullets" and #son1.inv.items == 21
+    and son2.inv.items[1].kind == "Base.DoubleBarrelShotgun"
+    and son2.inv.items[2].kind == "Base.ShotgunShells" and #son2.inv.items == 26)
 player.x = 150
 player.y = 0
 now = now + 10000

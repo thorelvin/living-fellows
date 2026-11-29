@@ -53,13 +53,16 @@ function Tupelo.onSpawn(group, actor)
     local inventory = U().inventory(actor)
     if not inventory then return false, "tupelo_inventory_unavailable" end
     local kind = index == 3 and "Base.GuitarAcoustic" or "Base.Pistol"
-    local weapon = U().addItem(inventory, kind)
+    local weapon = SC.OddballKit.itemOfType(actor, kind, 160, 8)
+        or U().addItem(inventory, kind)
     if not weapon then return false, "tupelo_weapon_unavailable" end
-    U().call(actor, "setPrimaryHandItem", weapon)
     if kind == "Base.Pistol" then
-        U().call(weapon, "setCurrentAmmoCount", 10)
-        U().addItem(inventory, "Base.Bullets9mmBox")
+        if not SC.OddballKit.stockAmmunition(inventory, "Base.Bullets9mm", 50) then
+            return false, "tupelo_ammunition_unavailable"
+        end
+        SC.OddballKit.loadFirearm(weapon, 10)
     end
+    U().call(actor, "setPrimaryHandItem", weapon)
     value.gearSeeded[index] = true
     return true, "tupelo_armed"
 end

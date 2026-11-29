@@ -52,14 +52,30 @@ local function makeCar(at)
     local part = { getDoor = method(door) }
     local tank = { getContainerCapacity = method(25), setContainerContentAmount = function(self, n) self.fuel = n end,
         getContainerContentAmount = function(self) return self.fuel end }
+    local engine = { condition = 0, getCondition = function(self) return self.condition end,
+        setCondition = function(self, condition) self.condition = condition end }
+    local battery = { charge = 0, getCurrentUsesFloat = function(self) return self.charge end,
+        setCurrentUsesFloat = function(self, charge) self.charge = charge end }
     local car = { x = at.x + 0.5, y = at.y + 0.5, z = 0, data = {}, stopped = true, engine = true,
+        quality = 25, loudness = 30, power = 275,
         getSqlId = method(1), getScriptName = method("Base.CarNormal"), getMaxPassengers = method(4),
         getModData = function(self) return self.data end,
         getCharacter = function(self, seat) if seat == 0 then return self.driver end end,
         getPartCount = method(1), getPartByIndex = method(part), getPassengerDoor = method(part),
         getVehicleTowing = function() end, getVehicleTowedBy = function() end,
-        getPartById = method(tank), getBattery = method({ getInventoryItem = method({
-            setCurrentUsesFloat = method(true) }) }),
+        getPartById = function(_, id)
+            if id == "GasTank" then return tank end
+            if id == "Engine" then return engine end
+        end,
+        getBattery = method({ getInventoryItem = method(battery) }),
+        getEngineQuality = function(self) return self.quality end,
+        getEngineLoudness = function(self) return self.loudness end,
+        getEnginePower = function(self) return self.power end,
+        setEngineFeature = function(self, quality, loudness, power)
+            self.quality, self.loudness, self.power = quality, math.floor(loudness / 2.7), power
+        end,
+        isEngineWorking = function() return engine.condition > 0 and (tank.fuel or 0) > 0 end,
+        isOperational = method(true),
         createVehicleKey = function() return {} end,
         setCurrentKey = function(self, key) self.key = key end,
         setKeysInIgnition = function(self, flag) self.ignition = flag end,
@@ -172,6 +188,9 @@ local function setup(kind)
     assert(Roadside.onSpawn(group, context.actor))
     assert(Roadside.tick(0, observer))
     assert(context.creations == 1 and context.door.locked and context.car.driver == context.actor)
+    assert(group.oddball.roadside.prepared and context.car:getPartById("Engine"):getCondition() >= 50
+        and context.car.quality == 100 and context.car.loudness == 30 and context.car.power == 275,
+        "only the scene car's startup quality and minimum engine condition are initialized")
     return group.oddball.roadside, site.roadside, group
 end
 
@@ -201,6 +220,18 @@ assert(not Roadside.siteFor(square(0, 0), observer, true, context.definition), "
 
 local group
 value, layout, group = setup("pass")
+local engine = context.car:getPartById("Engine")
+engine.condition, context.car.quality = 7, 25
+context.actor.vehicle, context.car.driver = nil, nil
+Roadside.tick(30, observer)
+assert(context.car.driver == context.actor and engine.condition == 7 and context.car.quality == 25,
+    "reboarding a prepared car does not restore engine condition or quality")
+Roadside.reset()
+Roadside.pulse(group)
+value.prepared, value.phase = false, "boarding"
+Roadside.tick(50, observer)
+assert(value.prepared and engine.condition == 7 and context.car.quality == 25,
+    "an older save with an unprepared car does not initialize its engine on restore")
 context.car.x, context.actor.x = layout.brake.x, layout.brake.x
 Roadside.tick(100, observer)
 Roadside.tick(200, observer)

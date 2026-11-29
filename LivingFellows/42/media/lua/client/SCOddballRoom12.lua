@@ -132,8 +132,11 @@ local function darkEnding(group, value, player)
     value.darkEnding = true
     value.stage = "dead"
     if type(addZombiesInOutfit) == "function" then
-        pcall(addZombiesInOutfit, spawn.x, spawn.y, spawn.z or 0,
+        local spawned, list = pcall(addZombiesInOutfit, spawn.x, spawn.y, spawn.z or 0,
             1, "Bathrobe", 0)
+        local zombie = spawned and U().listGet(list, 0)
+        local data = zombie and U().modData(zombie)
+        if data then data.lfRoom12ZombieGroupId = group.id end
     end
     if SC.Oddballs and type(SC.Oddballs.retire) == "function" then
         SC.Oddballs.retire(group, "dead")

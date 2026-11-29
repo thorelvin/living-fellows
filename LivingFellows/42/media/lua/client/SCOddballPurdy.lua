@@ -13,10 +13,10 @@ local GUNS = {
     ["member-2"] = "Base.VarmintRifle",
     ["member-3"] = "Base.DoubleBarrelShotgun",
 }
-local AMMO_BOX = {
-    ["member-1"] = "Base.308Box",
-    ["member-2"] = "Base.556Box",
-    ["member-3"] = "Base.ShotgunShellsBox",
+local RESERVE = {
+    ["member-1"] = { kind = "Base.308Bullets", count = 20 },
+    ["member-2"] = { kind = "Base.556Bullets", count = 20 },
+    ["member-3"] = { kind = "Base.ShotgunShells", count = 25 },
 }
 local FIRE_RANGE = { ["member-1"] = 18, ["member-2"] = 16,
     ["member-3"] = 9 }
@@ -308,15 +308,11 @@ function Purdy.onSpawn(group, actor)
     end
     if not weapon then return false, "purdy_weapon_missing" end
     if state.weaponSeeded[member.key] ~= true then
-        local ammoType = AMMO_BOX[member.key]
-        local foundAmmo
-        for _, item in ipairs(U().inventoryItemsDeep(inventory, 160, 8)) do
-            if U().itemType(item) == ammoType then foundAmmo = item break end
-        end
-        if not foundAmmo and not U().addItem(inventory, ammoType) then
+        local ammo = RESERVE[member.key]
+        if not SC.OddballKit.stockAmmunition(inventory, ammo.kind, ammo.count) then
             return false, "purdy_ammunition_unavailable"
         end
-        U().call(weapon, "setCurrentAmmoCount",
+        SC.OddballKit.loadFirearm(weapon,
             member.key == "member-3" and 2
                 or member.key == "member-1" and 4 or 5)
         state.weaponSeeded[member.key] = true

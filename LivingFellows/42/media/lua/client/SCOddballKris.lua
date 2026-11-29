@@ -67,9 +67,14 @@ local function releaseElves(group, value)
     if value.elvesReleased == true then return true end
     local room = stockRoom(group)
     if not room or type(addZombiesInOutfit) ~= "function" then return false end
-    local spawned = pcall(addZombiesInOutfit,
+    local spawned, list = pcall(addZombiesInOutfit,
         room.x, room.y, room.z, 2, "SantaGreen", 0)
     if not spawned then return false end
+    for index = 0, 1 do
+        local zombie = U().listGet(list, index)
+        local data = zombie and U().modData(zombie)
+        if data then data.lfKrisElfGroupId = group.id end
+    end
     value.elvesReleased = true
     say(group, "elves")
     return true

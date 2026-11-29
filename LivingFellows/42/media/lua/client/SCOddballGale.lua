@@ -135,18 +135,22 @@ function Gale.onSpawn(group, actor)
     local gun = findWeapon(actor, "Base.Shotgun")
     if not gun and value.equipmentSeeded ~= true then
         gun = U().addItem(inventory, "Base.Shotgun")
+        if not gun then return false, "gale_shotgun_unavailable" end
     end
-    if gun then
-        U().call(actor, "setPrimaryHandItem", gun)
-        U().call(actor, "setSecondaryHandItem", gun)
-    end
-    if value.equipmentSeeded ~= true and gun then
-        U().addItem(inventory, "Base.ShotgunShellsBox")
+    if value.equipmentSeeded ~= true then
+        if not SC.OddballKit.stockAmmunition(inventory, "Base.ShotgunShells", 25) then
+            return false, "gale_ammunition_unavailable"
+        end
+        SC.OddballKit.loadFirearm(gun, 6)
         local keys = U().addItem(inventory, "Base.KeyRing")
         if keys then U().call(keys, "setName", "Gale's store keys") end
         local note = U().addItem(inventory, "Base.LetterHandwritten")
         if note then U().call(note, "setName", "Employee of the Month") end
         value.equipmentSeeded = true
+    end
+    if gun then
+        U().call(actor, "setPrimaryHandItem", gun)
+        U().call(actor, "setSecondaryHandItem", gun)
     end
     return true, gun and "gale_ready" or "shotgun_removed"
 end

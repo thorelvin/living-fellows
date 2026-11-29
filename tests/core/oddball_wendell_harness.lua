@@ -18,6 +18,12 @@ local function item(kind, container)
     function value:getContainer() return self.container end
     function value:getCurrentAmmoCount() return self.ammo end
     function value:setCurrentAmmoCount(count) self.ammo = count end
+    if kind == "Base.Shotgun" then
+        function value:getMaxAmmo() return 5 end
+        function value:haveChamber() return true end
+        function value:isRoundChambered() return self.chambered == true end
+        function value:setRoundChambered(chambered) self.chambered = chambered end
+    end
     return value
 end
 
@@ -145,10 +151,10 @@ photos.player = player
 local warningGroup, warningActor = group("warning", true)
 check("spawn_loadout", W.onSpawn(warningGroup, warningActor) == true)
 local gun = warningActor.primary
-check("shotgun_loaded", gun and gun:getCurrentAmmoCount() == 6)
+check("shotgun_loaded", gun and gun:getCurrentAmmoCount() == 5 and gun:isRoundChambered())
 W.pulse(warningGroup, player)
 check("outer_property_warning", warningGroup.oddball.stage == "warned")
-check("warning_one_shell", gun:getCurrentAmmoCount() == 5)
+check("warning_one_shell", gun:getCurrentAmmoCount() == 5 and not gun:isRoundChambered())
 check("warning_world_noise", noiseCount == 1)
 check("warning_cannot_damage", attackCount == 0)
 W.pulse(warningGroup, player)
@@ -251,6 +257,7 @@ local lastGroup, lastActor = group("last", true)
 lastGroup.oddball.chickens = { spawned = true, slots = {} }
 W.onSpawn(lastGroup, lastActor)
 lastActor.primary:setCurrentAmmoCount(0)
+lastActor.primary:setRoundChambered(false)
 hour = 0
 W.pulse(lastGroup, player)
 records[lastActor.id] = nil

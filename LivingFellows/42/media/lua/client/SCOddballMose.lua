@@ -70,8 +70,11 @@ function Mose.onSpawn(group, actor)
         local weapon = rifle(actor) or U().addItem(inventory,
             "Base.HuntingRifle")
         if not weapon then return false, "mose_rifle_unavailable" end
+        if not SC.OddballKit.stockAmmunition(inventory, "Base.308Bullets", 20) then
+            return false, "mose_ammunition_unavailable"
+        end
+        SC.OddballKit.loadFirearm(weapon, 4)
         U().call(actor, "setPrimaryHandItem", weapon)
-        U().addItem(inventory, "Base.308Box")
         value.rifleSeeded = true
     end
     return true, "mose_on_porches"

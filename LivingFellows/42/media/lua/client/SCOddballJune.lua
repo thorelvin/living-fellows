@@ -243,15 +243,19 @@ function June.onSpawn(group, actor)
     local rifle = itemIn(actor, { ["Base.HuntingRifle"] = true })
     if not rifle and value.equipmentSeeded ~= true then
         rifle = U().addItem(inventory, "Base.HuntingRifle")
+        if not rifle then return false, "june_rifle_unavailable" end
     end
-    if rifle then U().call(actor, "setPrimaryHandItem", rifle) end
-    if value.equipmentSeeded ~= true and rifle then
+    if value.equipmentSeeded ~= true then
+        if not SC.OddballKit.stockAmmunition(inventory, "Base.308Bullets", 20) then
+            return false, "june_ammunition_unavailable"
+        end
+        SC.OddballKit.loadFirearm(rifle, 4)
         U().addItem(inventory, "Base.HuntingKnife")
         U().addItem(inventory, "Base.Venison")
         U().addItem(inventory, "Base.DeerHide")
-        U().addItem(inventory, "Base.308Box")
         value.equipmentSeeded = true
     end
+    if rifle then U().call(actor, "setPrimaryHandItem", rifle) end
     local _, hour = dayHour()
     value.spawnHour = value.spawnHour or hour
     return seedAnimals(group, value)

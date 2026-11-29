@@ -44,6 +44,8 @@ SC.GameplayUtil = {
     isSafeSpawnSquare = function() return true end,
     isClearActorSpawnSquare = function() return true end,
     canSee = function() return false end,
+    listGet = function(list, index) return list:get(index) end,
+    modData = function(value) return value.data end,
     nowMs = function() return now end,
     config = function() return true end,
     say = function(value, line) value.lastSaid = line return true end,
@@ -141,10 +143,23 @@ end
 local player = actor(6, 5)
 local gale = group("grocery_gale_mercer", actor(5, 5))
 SC_TEST_GROUPS[#SC_TEST_GROUPS + 1] = gale
+local originalAdd = SC.GameplayUtil.addItem
+local shellsBeforeFailure = 10
+SC.GameplayUtil.addItem = function(inventory, kind)
+    if kind == "Base.ShotgunShells" then
+        if shellsBeforeFailure == 0 then return nil end
+        shellsBeforeFailure = shellsBeforeFailure - 1
+    end
+    return originalAdd(inventory, kind)
+end
+assert(not SC.OddballGale.onSpawn(gale, actors[gale.id])
+    and #actors[gale.id].inv.items == 11, "partial reserve stays pending")
+SC.GameplayUtil.addItem = originalAdd
 assert(SC.OddballGale.onSpawn(gale, actors[gale.id]))
-assert(#actors[gale.id].inv.items == 4, "Gale's initial stock must be finite")
+assert(#actors[gale.id].inv.items == 28
+    and actors[gale.id].inv.items[2].fullType == "Base.ShotgunShells", "Gale's 25 shells can reload")
 SC.OddballGale.onSpawn(gale, actors[gale.id])
-assert(#actors[gale.id].inv.items == 4, "Gale must not duplicate gear")
+assert(#actors[gale.id].inv.items == 28, "Gale must not duplicate gear")
 assert(SC.OddballGale.action(gale, "shoplift", player, { count = 1 }))
 assert(gale.oddball.stage == "warned", "one exact theft should warn")
 assert(SC.OddballGale.action(gale, "shoplift", player, { count = 1 }))
@@ -327,4 +342,20 @@ assert(adoptedRecord.id == adoptedHen.id
     and adoptedRecord.breed == "rhodeisland"
     and SC.OddballAnimals.find(adoptedGroup, 1) == adoptedHen,
     "adopted animals must save both native IDs and their breed")
+
+local lateParty = group("party_room12_delbert", actor(5, 5))
+lateParty.oddball.stage = "party"
+lateParty.oddball.supplies = 0
+lateParty.oddball.startedHour = hour
+hour = hour + 21 * 24
+SC.Actor = { remove = function(resident) return resident == actors[lateParty.id] end }
+local delbert = { data = {} }
+addZombiesInOutfit = function(x, y, z, count, outfit)
+    assert(x == 5 and y == 5 and z == 0 and count == 1 and outfit == "Bathrobe")
+    return { get = function(_, index) if index == 0 then return delbert end end }
+end
+local transformed, ending = SC.OddballRoom12.pulse(lateParty, player, now)
+assert(transformed and ending == "room12_dark_ending"
+    and delbert.data.lfRoom12ZombieGroupId == lateParty.id,
+    "the encounter owns Delbert's native zombie after its dark ending")
 print("Phase 2 encounter behavior PASS")

@@ -292,7 +292,7 @@ local definitions = {
             { forename = "Lester", surname = "Voss", gender = "male",
                 outfit = "Bathrobe", visualSeed = 3100182 },
             { forename = "Martha", surname = "Voss", gender = "female",
-                outfit = "OfficeWorker", visualSeed = 3100183 },
+                outfit = "OfficeWorkerSkirt", visualSeed = 3100183 },
         }, memberRoles = { "husband", "trader" },
         module = "OddballLester" },
     { id = "silver_visitors_fellowship", name = "Fellowship of the Silver Visitors",
@@ -585,7 +585,7 @@ local definitions = {
         recruitment = false, trade = false, outdoorSite = true, roomGuard = false,
         firstEligibleOffsetDays = 3,
         identity = { forename = "Della", surname = "Baines", gender = "female",
-            outfit = "Mechanic", dirt = 0.32, visualSeed = 3100250 },
+            outfit = "Gas2Go", dirt = 0.32, visualSeed = 3100250 },
         kit = { items = { "Base.Wrench", "Base.Screwdriver", "Base.DuctTape", "Base.Torch",
             "Base.Battery" } },
         roadsideLines = {
@@ -794,6 +794,24 @@ for _, definition in ipairs(definitions) do
     if not definition.kit then definition.kit = supplementalKits[definition.id] end
     byId[definition.id] = definition
 end
+
+-- These introductions rely on a fixed post or a resident who starts unable
+-- to fight. Active zombie encounters keep their own setup and threats.
+local approachRadii = {
+    sleeping_it_off = 12,
+    milli_tea_and_trouble = 12,
+    voice_actor_vera_quill = 12,
+    garage_rescue_eli_rourke = 12,
+    radio_rescue_nate_duvall = 12,
+    bedridden_arthur_hale = 12,
+    roadside_dean_holler = 9,
+    roadside_len_brackett = 9,
+    roadside_della_baines = 9,
+    survivalist05_mid_storyteller = 8,
+    wade_hensley = 8,
+    window_smoker_mara_voss = 8,
+    hitchhiker_ruth_ann = 8,
+}
 
 local function freshState()
     return { version = VERSION, lastSeedDay = nil,
@@ -3455,7 +3473,7 @@ end
 -- the faction default:
 --   memberDeparted   function(story, readOnly) -> true when the authored
 --                    member has left for good
---   prepareFirstSpawn function(group, player) -> ready, pending or failed;
+--   prepareFirstSpawn function(group, player, square) -> ready, pending or failed;
 --                     commit sceneSecured before returning ready
 --   ownsLifecycle    function(story) -> true while the scene manages its actors
 --   recoverMember    function(group, record, player) -> true after recovery
@@ -3701,8 +3719,8 @@ local function secureAuthoredScene(group, player)
     local story = Oddballs.state(group)
     local scene = story and byId[story.id] and byId[story.id].scene
     if type(scene) == "table" and story.sceneSecured ~= true then
-        Oddballs.secureScene(group, player, scene)
-        story.sceneSecured = true
+        local _, _, prepared = Oddballs.secureScene(group, player, scene)
+        if prepared ~= false then story.sceneSecured = true end
     end
 end
 
@@ -3986,47 +4004,111 @@ seedPersonalKit = function(group, actor)
 end
 Oddballs._seedPersonalKitForTests = seedPersonalKit
 
--- A scene starts quiet and shut. Walkers inside the building, or within
--- `radius` of the stranger, leave the world before the scene sets up, and
--- with `closeDoors` its outside doors are pulled shut. Only walkers the
--- player cannot see go, and doors are closed, never locked, so the player
--- can still walk in. Bounded to one pass over the loaded zombie list.
+local function difficultyBonus()
+    local sandbox = type(SandboxVars) == "table" and SandboxVars or {}
+    if sandbox.Zombies == 6 then return 0 end
+    local population = type(sandbox.ZombieConfig) == "table" and sandbox.ZombieConfig or {}
+    local density = tonumber(population.PopulationMultiplier) or 0.65
+    local start = tonumber(population.PopulationStartMultiplier) or 1
+    if density <= 0 or start <= 0 then return 0 end
+    local lore = type(sandbox.ZombieLore) == "table" and sandbox.ZombieLore or {}
+    local speed = tonumber(lore.Speed)
+    local sprinters = speed == 1 or speed == 4 and (tonumber(lore.SprinterPercentage) or 0) > 0
+    return (density * start > 1 and 2 or 0) + (sprinters and 2 or 0)
+end
+
+local function sceneViewers(player)
+    local viewers = {}
+    if player and not U().isDead(player) then viewers[1] = player end
+    if type(getSpecificPlayer) == "function" then
+        local count = type(getNumActivePlayers) == "function" and getNumActivePlayers() or 1
+        for index = 0, math.min(4, count) - 1 do
+            local other = getSpecificPlayer(index)
+            if other and other ~= player and not U().isDead(other) then
+                viewers[#viewers + 1] = other
+            end
+        end
+    end
+    return viewers
+end
+
+local function canClearSceneZombie(zombie, group, viewers, x, y, z)
+    if not SC.SpawnSafety.canClear(zombie, viewers[1])
+        or select(1, U().call(zombie, "isReanimatedPlayer")) == true
+        or select(1, U().call(zombie, "getThumpTarget")) ~= nil
+        or select(1, U().call(zombie, "getEatBodyTarget")) ~= nil then return false end
+    for index = 2, #viewers do
+        if not SC.SpawnSafety.canClear(zombie, viewers[index]) then return false end
+    end
+    if select(1, U().call(zombie, "hasModData")) ~= false then
+        for key in pairs(U().modData(zombie) or {}) do
+            if type(key) == "string" and (key:sub(1, 2) == "lf" or key:sub(1, 3) == "LF_") then
+                return false
+            end
+        end
+    end
+    local factions = SC.Factions
+    local owner = factions and factions.atPosition and factions.atPosition({
+        x = math.floor(x), y = math.floor(y), z = math.floor(z),
+    })
+    return owner == nil or owner == group
+end
+
+-- One off-screen pass on the starting floor. A second center is used only
+-- for the roadside boarding pad. The drive and crash routes stay live.
 function Oddballs.secureScene(group, player, options)
     options = type(options) == "table" and options or {}
     local story = group and group.oddball
     local site = story and story.site
-    local house = options.house or group and group.house or site and site.house
+    local house = options.house
+    if not house and not options.localOnly then house = group and group.house or site and site.house end
     local center = options.center or site and (site.spawn or site.anchor)
-    if not center then return 0, 0 end
-    local radius = tonumber(options.radius) or 0
-    local bounds = house and house.bounds
-    local floor = math.floor(tonumber(center.z) or 0)
-    local playerNum = player and tonumber((U().call(player, "getPlayerNum")))
+    local cx, cy, cz = U().position(center)
+    local viewers = sceneViewers(player)
     local cell = type(getCell) == "function" and getCell() or nil
     local zombies = cell and select(1, U().call(cell, "getZombieList"))
-    local doomed = {}
-    for index = 0, math.min(zombies and SC.NativeList.size(zombies) or 0, 1024) - 1 do
-        local zombie = SC.NativeList.get(zombies, index)
-        local x, y, z = U().position(zombie)
-        if x and not U().isDead(zombie) and math.floor(z or 0) == floor then
-            local inside = bounds ~= nil and x >= bounds.x1 - 1 and x <= bounds.x2 + 1
-                and y >= bounds.y1 - 1 and y <= bounds.y2 + 1
-            local near = radius > 0 and (x - center.x) ^ 2 + (y - center.y) ^ 2 <= radius * radius
-            if inside or near then
-                local square = U().squareOf(zombie)
-                local seen = player ~= nil and (U().canSee(player, zombie) == true
-                    or playerNum ~= nil and select(1, U().call(square, "isCanSee",
-                        math.floor(playerNum))) == true)
-                -- Chasing walkers go too; bandits and dragged corpses stay.
-                if not seen and (not SC.SpawnSafety or SC.SpawnSafety.canClear(zombie,player,true)) then
-                    doomed[#doomed + 1] = zombie
-                end
-            end
+    if not cx or #viewers == 0 or zombies == nil or not SC.SpawnSafety then return 0, 0, false end
+    local baseRadius = tonumber(options.radius) or 0
+    local radius = baseRadius > 0 and math.min(30, baseRadius + difficultyBonus()) or 0
+    local floor = math.floor(cz or 0)
+    local bounds = house and house.bounds
+    local px, py, pz = U().position(options.vehiclePad)
+    local function distanceInScene(x, y, z)
+        if x == nil or math.floor(z or 0) ~= floor then return nil end
+        local distance = (x - cx) ^ 2 + (y - cy) ^ 2
+        if px and math.floor(pz or 0) == floor then
+            distance = math.min(distance, (x - px) ^ 2 + (y - py) ^ 2)
         end
+        if distance <= radius * radius and radius > 0
+            or bounds and x >= bounds.x1 - 1 and x <= bounds.x2 + 1
+                and y >= bounds.y1 - 1 and y <= bounds.y2 + 1 then
+            return distance
+        end
+        return nil
     end
-    for _, zombie in ipairs(doomed) do
-        U().call(zombie, "removeFromWorld")
-        U().call(zombie, "removeFromSquare")
+    local doomed = {}
+    local scanned = SC.NativeList.each(zombies, function(zombie)
+        local x, y, z = U().position(zombie)
+        local distance = distanceInScene(x, y, z)
+        if distance and U().squareOf(zombie) and canClearSceneZombie(zombie, group, viewers, x, y, z) then
+            doomed[#doomed + 1] = { zombie = zombie, distance = distance }
+        end
+    end)
+    if not scanned then return 0, 0, false end
+    local limit = math.min(#doomed, 80)
+    if #doomed > limit then
+        table.sort(doomed, function(left, right) return left.distance < right.distance end)
+    end
+    local removed = 0
+    for index = 1, limit do
+        local zombie = doomed[index].zombie
+        local x, y, z = U().position(zombie)
+        if distanceInScene(x, y, z) and U().squareOf(zombie)
+            and canClearSceneZombie(zombie, group, viewers, x, y, z) then
+            local _, removedWorld = U().call(zombie, "removeFromWorld")
+            local _, removedSquare = U().call(zombie, "removeFromSquare")
+            if removedWorld and removedSquare then removed = removed + 1 end
+        end
     end
     local closed = 0
     if options.closeDoors == true and house then
@@ -4042,7 +4124,30 @@ function Oddballs.secureScene(group, player, options)
             end
         end
     end
-    return #doomed, closed
+    return removed, closed, true
+end
+
+local function prepareApproach(group, player, square)
+    local story = group.oddball
+    if story.sceneSecured == true then return "ready" end
+    local definition, site = byId[story.id], story.site
+    local scene = definition.scene or {}
+    local _, _, prepared = Oddballs.secureScene(group, player, {
+        center = square,
+        radius = scene.radius or approachRadii[story.id],
+        localOnly = definition.scene == nil,
+        closeDoors = scene.closeDoors,
+        vehiclePad = definition.roadsideOutcome and site and site.roadside and site.roadside.start,
+    })
+    if not prepared then return "pending", "oddball_approach_unavailable" end
+    story.sceneSecured = true
+    return "ready"
+end
+
+function Oddballs.approachPreparation(id)
+    local definition = byId[id]
+    if definition and (definition.scene or approachRadii[id]) then return prepareApproach end
+    return nil
 end
 
 local function localPlayer()

@@ -286,7 +286,7 @@ function Deputy.onSpawn(group, actor)
     end
     if state.loadoutSeeded ~= true then
         local pistol = itemOfType(actor, "Base.Pistol")
-        if pistol then U().call(pistol, "setCurrentAmmoCount", 15) end
+        if pistol then SC.OddballKit.loadFirearm(pistol, 15) end
         state.loadoutSeeded = true
     end
     local primary = select(1, U().call(actor, "getPrimaryHandItem"))

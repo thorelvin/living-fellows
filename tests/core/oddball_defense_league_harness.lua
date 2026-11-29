@@ -85,11 +85,14 @@ local cleanGroup = group("clean_group")
 for _, member in ipairs(cleanGroup.members) do
     assert(League.onSpawn(cleanGroup, actors[member.actorId]))
 end
-assert(#actors["clean_group:1"].inv.items == 2)
+assert(#actors["clean_group:1"].inv.items == 21
+    and actors["clean_group:1"].inv.items[2].kind == "Base.556Bullets")
 assert(actors["clean_group:1"].inv.items[1].ammo == 20)
-assert(actors["clean_group:2"].inv.items[1].ammo == 6)
+assert(actors["clean_group:2"].inv.items[1].ammo == 6
+    and #actors["clean_group:2"].inv.items == 26
+    and actors["clean_group:2"].inv.items[2].kind == "Base.ShotgunShells")
 assert(League.onSpawn(cleanGroup, actors["clean_group:1"]))
-assert(#actors["clean_group:1"].inv.items == 2, "weapon must not duplicate")
+assert(#actors["clean_group:1"].inv.items == 21, "weapon and reserve must not duplicate")
 actor("clean", 1)
 assert(League.pulse(cleanGroup, player, now))
 assert(cleanGroup.oddball.stage == "inspection")

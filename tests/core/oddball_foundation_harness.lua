@@ -2519,24 +2519,34 @@ end
 do
     local previousCell, previousCanSee, previousGrid = getCell, U.canSee, U.gridSquare
     local previousPosition, previousDead, previousSquareOf = U.position, U.isDead, U.squareOf
-    local previousZombie, previousProxy = U.isZombie, U.isCorpseProxy
+    local previousZombie, previousProxy, previousModData = U.isZombie, U.isCorpseProxy, U.modData
+    local previousPlayer, previousCount, previousSandbox = getSpecificPlayer, getNumActivePlayers, SandboxVars
+    local previousAtPosition = SC.Factions.atPosition
+    SandboxVars = nil
     U.isZombie = function(value) return type(value) == "table" and value.bandit ~= true end
     U.isCorpseProxy = function(value) return type(value) == "table" and value.proxy == true end
+    U.modData = function(value) return value:getModData() end
     U.position = function(value)
         if type(value) == "table" and type(value.x) == "number" then
             return value.x, value.y, value.z or 0
         end
         return nil
     end
-    U.isDead = function(value) return value == nil or value:isDead() == true end
+    U.isDead = function(value) return value == nil or value.isDead and value:isDead() == true end
     U.squareOf = function(value) return type(value) == "table" and value.square or nil end
     local function walker(x, y, options)
         options = options or {}
-        local zombie = { x = x, y = y, z = 0, visible = options.visible == true,
+        local zombie = { x = x, y = y, z = options.z or 0, visible = options.visible == true,
             target = options.target, bandit = options.bandit, proxy = options.proxy,
-            square = { isCanSee = function() return options.lit == true end } }
+            square = { isCanSee = function(_, index)
+                return options.lit == true or options.litBy == index and options.litBy ~= nil
+            end } }
         function zombie:isDead() return options.dead == true end
         function zombie:getTarget() return self.target end
+        function zombie:getThumpTarget() return options.thump end
+        function zombie:isReanimatedPlayer() return options.reanimated == true end
+        function zombie:getEatBodyTarget() return options.eating end
+        function zombie:getModData() return options.data or {} end
         function zombie:removeFromWorld() self.removed = true end
         function zombie:removeFromSquare() self.offSquare = true end
         return zombie
@@ -2550,7 +2560,19 @@ do
     local chasing = walker(505, 504, { target = {} })
     local bandit = walker(503, 504, { bandit = true })
     local dragged = walker(502, 504, { proxy = true })
-    local list = { inHouse, seenInHouse, litInHouse, nearby, farAway, corpse, chasing, bandit, dragged }
+    local thumping = walker(504, 504, { thump = {} })
+    local authored = walker(502, 502, { data = { lfFencedRescueGroupId = "otto" } })
+    local upstairs = walker(502, 502, { z = 1 })
+    local otherViewer = walker(503, 501, { litBy = 1 })
+    local otherFaction = walker(506, 502)
+    local reanimated = walker(501, 502, { reanimated = true })
+    local eating = walker(501, 503, { eating = {} })
+    local list = { inHouse, seenInHouse, litInHouse, nearby, farAway, corpse, chasing, bandit, dragged,
+        thumping, authored, upstairs, otherViewer, otherFaction, reanimated, eating }
+    for _ = 1, 1025 do table.insert(list, 1, farAway) end
+    SC.Factions.atPosition = function(position)
+        if position.x == 506 and position.y == 502 then return {} end
+    end
     getCell = function() return { getZombieList = function() return list end } end
     U.canSee = function(_, target) return type(target) == "table" and target.visible == true end
     local door = { open = true }
@@ -2564,28 +2586,72 @@ do
         return { x = x, y = y, z = z or 0, getObjects = function() return objects end }
     end
     local viewer = { getPlayerNum = function() return 0 end }
+    local secondViewer = { getPlayerNum = function() return 1 end }
+    getNumActivePlayers = function() return 2 end
+    getSpecificPlayer = function(index) return index == 0 and viewer or secondViewer end
     local scene = { oddball = { site = { spawn = { x = 502, y = 501, z = 0 } } },
         house = { bounds = { x1 = 500, y1 = 500, x2 = 506, y2 = 505 },
             openings = { { kind = "door", x = 500, y = 503, z = 0, objectIndex = 0 },
                 { kind = "door", x = 505, y = 500, z = 0, objectIndex = 0 },
                 { kind = "window", x = 506, y = 502, z = 0, objectIndex = 0 } } } }
     local removed, closed = SC.Oddballs.secureScene(scene, viewer, { radius = 15, closeDoors = true })
-    check(removed == 3 and inHouse.removed and nearby.removed and not farAway.removed
+    check(removed == 2 and inHouse.removed and nearby.removed and not farAway.removed
             and not seenInHouse.removed and not litInHouse.removed and not corpse.removed,
-        "unseen walkers in the house or within reach leave; seen, lit, far and dead ones stay")
-    check(chasing.removed and not bandit.removed and not dragged.removed,
-        "a walker already chasing someone leaves too; bandits and dragged corpses stay")
+        "nearby unseen walkers still clear after the first 1024 loaded zombies")
+    check(not chasing.removed and not thumping.removed and not eating.removed and not bandit.removed
+            and not dragged.removed and not reanimated.removed,
+        "zombies in action, bandits, dragged corpses and reanimated players stay")
+    check(not authored.removed and not upstairs.removed and not otherViewer.removed and not otherFaction.removed,
+        "authored zombies, other floors, other factions and split-screen-visible zombies stay")
     check(closed == 1 and door.open == false and shut.toggled == 0,
         "an open outside door is pulled shut; a shut one is left alone, never locked")
+
+    local start, pad = { x = 500, y = 500, z = 0 }, { x = 503, y = 500, z = 0 }
+    local road = { oddball = { id = "roadside_dean_holler", site = { spawn = start,
+        roadside = { start = pad, pass = { x = 525, y = 500, z = 0 } } } } }
+    local prepare = SC.Oddballs.approachPreparation(road.oddball.id)
+    local function traffic(sandbox)
+        SandboxVars = sandbox
+        road.oddball.sceneSecured = nil
+        local atPad = walker(512, 500)
+        local plusTwo = walker(514, 500)
+        local plusFour = walker(516, 500)
+        local onRoute = walker(525, 500)
+        list = { atPad, plusTwo, plusFour, onRoute }
+        check(prepare(road, viewer, start) == "ready" and atPad.removed and atPad.offSquare
+                and not onRoute.removed, "roadside preparation clears the pad and leaves the drive route")
+        return plusTwo.removed, plusFour.removed
+    end
+    local plusTwo, plusFour = traffic(nil)
+    check(not plusTwo and not plusFour, "default or unavailable difficulty uses the base radius")
+    plusTwo, plusFour = traffic({ ZombieConfig = { PopulationMultiplier = 1.2, PopulationStartMultiplier = 1.5 },
+        ZombieLore = { Speed = 4, SprinterPercentage = 6 } })
+    check(plusTwo and plusFour, "Extinction adds four squares")
+    plusTwo, plusFour = traffic({ ZombieConfig = { PopulationMultiplier = 1.2 } })
+    check(plusTwo and not plusFour, "high population alone adds two squares")
+    plusTwo, plusFour = traffic({ ZombieLore = { Speed = 1 } })
+    check(plusTwo and not plusFour, "sprinters alone add two squares")
+    plusTwo, plusFour = traffic({ Zombies = 6, ZombieConfig = { PopulationMultiplier = 1.2 },
+        ZombieLore = { Speed = 1 } })
+    check(not plusTwo and not plusFour, "disabled zombies have no difficulty bonus")
+    local returning = walker(501, 500)
+    list = { returning }
+    check(prepare(road, viewer, start) == "ready" and not returning.removed,
+        "the saved first-spawn receipt prevents another clearance pass")
+
     getCell, U.canSee, U.gridSquare = previousCell, previousCanSee, previousGrid
     U.position, U.isDead, U.squareOf = previousPosition, previousDead, previousSquareOf
-    U.isZombie, U.isCorpseProxy = previousZombie, previousProxy
+    U.isZombie, U.isCorpseProxy, U.modData = previousZombie, previousProxy, previousModData
+    getSpecificPlayer, getNumActivePlayers, SandboxVars = previousPlayer, previousCount, previousSandbox
+    SC.Factions.atPosition = previousAtPosition
 end
 check(SC.Oddballs.definition("bitten_hershel_combs").scene.closeDoors == true
         and SC.Oddballs.definition("dad_joke_feud").scene.closeDoors == true
         and SC.Oddballs.definition("gunshop_bob_kenley").scene.closeDoors == true
         and SC.Oddballs.definition("radio_preacher_dwayne").scene.radius == 15
         and SC.Oddballs.definition("forest_soldier_hatcher").scene.radius == 15
-        and SC.Oddballs.definition("firecracker_bernice_hupp").scene == nil,
-    "building scenes are cleared and shut, outdoor camps cleared, Miss Liberty left to draw them")
+        and not SC.Oddballs.approachPreparation("firecracker_bernice_hupp")
+        and not SC.Oddballs.approachPreparation("fenced_rescue_otto_bryant")
+        and not SC.Oddballs.approachPreparation("evacuation"),
+    "legacy scenes retain preparation and threat-led encounters keep their dedicated setup")
 SC_TEST_REPORT = "Oddball foundation PASS: " .. checks .. " checks"

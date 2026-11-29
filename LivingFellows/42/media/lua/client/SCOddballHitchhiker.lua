@@ -410,10 +410,11 @@ function Hitchhiker.pulse(group, player, current)
             and type(SC.Oddballs.secureScene) == "function" then
             -- What she left is waiting for the player alone: the dead are
             -- cleared out of the house and the doors pulled shut behind her.
-            value.homeSecured = true
-            SC.Oddballs.secureScene(group, player, { center = value.home.floor,
+            local _, _, prepared = SC.Oddballs.secureScene(group, player, { center = value.home.floor,
                 house = { bounds = value.home.bounds, openings = value.home.doors },
                 closeDoors = true })
+            if prepared == false then return false, "hitchhiker_home_clearance_pending" end
+            value.homeSecured = true
         end
         if value.bodyPlaced ~= true then
             value.bodySince = number(value.bodySince) or current

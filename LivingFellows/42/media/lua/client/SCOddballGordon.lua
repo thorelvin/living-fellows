@@ -64,19 +64,25 @@ function Gordon.onSpawn(group, actor)
     if v.stockSeeded then return true, "stock_present" end
     local inv = U().inventory(actor)
     if not inv then return false, "inventory_unavailable" end
-    local pistol = U().addItem(inv, "Base.Pistol")
-    if pistol then U().call(actor, "setPrimaryHandItem", pistol) end
-    local beans = 0
-    for _ = 1, 12 do
-        local can = U().addItem(inv, "Base.TinnedBeans")
-        if can then
-            local data = U().modData(can)
-            if data then data.lfGordonStock = true end
-            beans = beans + 1
+    if v.pistolSeeded ~= true then
+        local pistol = SC.OddballKit.itemOfType(actor, "Base.Pistol", 160, 8)
+        if not pistol then
+            pistol = U().addItem(inv, "Base.Pistol")
+            if not pistol then return false, "bunker_pistol_unavailable" end
+            SC.OddballKit.loadFirearm(pistol, 15)
         end
+        U().call(actor, "setPrimaryHandItem", pistol)
+        v.pistolSeeded = true
     end
-    v.stockSeeded = beans > 0
-    return v.stockSeeded, "real_pantry_seeded"
+    for count = (v.beansIssued or 0) + 1, 12 do
+        local can = U().addItem(inv, "Base.TinnedBeans")
+        if not can then return false, "bunker_beans_unavailable" end
+        v.beansIssued = count
+        local data = U().modData(can)
+        if data then data.lfGordonStock = true end
+    end
+    v.stockSeeded = true
+    return true, "real_pantry_seeded"
 end
 function Gordon.canTalkThroughSlot(group, player)
     local v = story(group)

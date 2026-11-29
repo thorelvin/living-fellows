@@ -208,6 +208,29 @@ kevinGroup.oddball.managerAttempts = 8
 SC.OddballSpiffo.pulse(kevinGroup, player, C.ms)
 assert(kevinGroup.oddball.managerQuestReady and #kitchen == 1,
     "failed manager spawn must place the unique keys in kitchen storage")
+
+local U = SC.GameplayUtil
+local previousRoomName = U.roomName
+U.roomName = function(square)
+    return square.z == 0 and "spiffo_kitchen" or previousRoomName(square)
+end
+U.isSafeSpawnSquare = U.isClearActorSpawnSquare
+U.listGet = function(list, index) return list:get(index) end
+U.modData = function(value) return value.data end
+local manager = { inventory = {}, data = {} }
+addZombiesInOutfit = function(x, y, z, count, outfit)
+    assert(x == 12 and y == 12 and z == 0 and count == 1 and outfit == "Cook_Spiffos")
+    return nativeList({ manager })
+end
+local managerGroup = { id = "kevin-manager", members = {},
+    house = { bounds = { x1 = 12, x2 = 12, y1 = 12, y2 = 12 } },
+    oddball = { id = "window_spiffo_kevin" } }
+SC.OddballSpiffo.pulse(managerGroup, player, C.ms)
+assert(managerGroup.oddball.managerQuestReady
+    and manager.inventory[1].fullType == "Base.KeyRing_Spiffos"
+    and manager.data.lfSpiffoManagerGroupId == managerGroup.id,
+    "the encounter owns the manager carrying its unique key ring")
+U.roomName = previousRoomName
 redGroup.members["member-1"].actorId = nil
 redGroup.recruitment = { status = "joined", joinedActorId = "red" }
 local hasGutAction = false

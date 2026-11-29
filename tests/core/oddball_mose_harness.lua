@@ -76,7 +76,8 @@ getGameTime = function() return {} end
 
 local Mose = SC.OddballMose
 assert(Mose.onSpawn(group, mose))
-assert(mose.inv.items[1].kind == "Base.HuntingRifle")
+assert(mose.inv.items[1].kind == "Base.HuntingRifle" and #mose.inv.items == 21
+    and mose.inv.items[2].kind == "Base.308Bullets", "one box's worth of reloadable rounds")
 assert(Mose.pulse(group, player, 1000))
 assert(group.oddball.firstSeenDay == 1 and mose.sound == "MSR788Shoot")
 assert(not Mose.action(group, "stealth_yield", player))
@@ -84,7 +85,7 @@ doctrine, crouched = "stealth", true
 assert(Mose.action(group, "stealth_yield", player))
 assert(group.oddball.stage == "yielded")
 assert(player.inv.items[1].kind == "Base.HuntingRifle")
-assert(#mose.inv.items == 1, "ammunition stays with Mose")
+assert(#mose.inv.items == 20, "ammunition stays with Mose")
 
 -- A separate seven-day outcome keeps the exact rifle and note on his corpse.
 group.oddball.stage = "watching"
@@ -97,7 +98,7 @@ assert(Mose.onSpawn(group, mose))
 hour = 24 * 8
 assert(Mose.pulse(group, player, 2000))
 assert(group.oddball.stage == "dying")
-assert(#mose.inv.items == 3, "ammo, rifle, and one real note remain")
+assert(#mose.inv.items == 22, "ammo, rifle, and one real note remain")
 assert(Mose.pulse(group, player, 3000))
 assert(retired == "dead_of_age")
 assert(group.oddball.notePlaced == true)

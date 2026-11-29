@@ -63,7 +63,7 @@ function Tolliver.onSpawn(group, actor)
         local kind = shotgun and "Base.Shotgun" or "Base.HuntingRifle"
         local weapon = itemFor(actor, kind) or U().addItem(inventory, kind)
         if not weapon then return false, "farm_gun_unavailable" end
-        U().call(weapon, "setCurrentAmmoCount", shotgun and 6 or 4)
+        SC.OddballKit.loadFirearm(weapon, shotgun and 6 or 4)
         U().call(actor, "setPrimaryHandItem", weapon)
         for _ = 1, 12 do
             U().addItem(inventory,

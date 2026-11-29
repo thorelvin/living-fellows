@@ -1815,8 +1815,13 @@ local function beginNextSpawn(player)
         return false, "member_unavailable"
     end
     local story = group.oddball
-    local prepare = entry.snapshot == nil and type(story) == "table"
-        and story.spawned ~= true and storyCallback(story, "prepareFirstSpawn") or nil
+    local prepare
+    if entry.snapshot == nil and type(story) == "table" and story.spawned ~= true then
+        prepare = storyCallback(story, "prepareFirstSpawn")
+        if not prepare and SC.Oddballs and SC.Oddballs.approachPreparation then
+            prepare = SC.Oddballs.approachPreparation(story.id)
+        end
+    end
     -- Scenes with first-spawn preparation keep their first authored member in
     -- front even when its tile streams out and other groups get a turn to spawn.
     if prepare and entry.memberIndex ~= 1 then
@@ -1851,7 +1856,7 @@ local function beginNextSpawn(player)
     local ticket, reason
     if clear then
         if prepare and story.sceneSecured ~= true then
-            local called, status, detail = pcall(prepare, group, player)
+            local called, status, detail = pcall(prepare, group, player, square)
             if called and status == "pending" then
                 spawnQueue[#spawnQueue + 1] = entry
                 return false, detail or "oddball_scene_pending"

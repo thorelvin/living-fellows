@@ -9,6 +9,7 @@ local group = { id = "church-group", standing = "Wary",
     oddball = { id = "preacher_reverend_amos", stage = "unmet",
         site = { spawn = { x = 0, y = 0, z = 0 } } } }
 local threatened = true
+local shellsBeforeFailure = 1
 SC.GameplayUtil = {
     nowMs = function() return 1000 end,
     isValidActor = function(v) return v ~= nil end,
@@ -21,6 +22,10 @@ SC.GameplayUtil = {
     inventoryItemsDeep = function(inv) return inv.items end,
     itemType = function(item) return item.kind end,
     addItem = function(inv, kind)
+        if kind == "Base.ShotgunShellsBox" and shellsBeforeFailure ~= nil then
+            if shellsBeforeFailure == 0 then return nil end
+            shellsBeforeFailure = shellsBeforeFailure - 1
+        end
         local item = { kind = kind, container = inv }
         inv.items[#inv.items + 1] = item
         return item
@@ -28,8 +33,12 @@ SC.GameplayUtil = {
     gridSquare = function(x, y, z) return { x = x, y = y, z = z } end,
     isZombie = function(v) return v.zombie == true end,
     config = function() return false end,
-    call = function(v, method)
+    call = function(v, method, argument)
         if method == "getContainer" then return v.container, true end
+        if method == "getMaxAmmo" then return 2, true end
+        if method == "haveChamber" then return false, true end
+        if method == "getMagazineType" then return nil, true end
+        if method == "setCurrentAmmoCount" then v.ammo = argument return nil, true end
         if method == "getMovingObjects" then
             return threatened and v.x == player.x and v.y == player.y
                 and { { zombie = true } } or {}, true
@@ -60,10 +69,14 @@ SC.Factions = { forceStanding = function(id, standing)
     return true
 end }
 local Amos = SC.OddballAmos
+assert(Amos.onSpawn(group, priest) == false and #priest.inv.items == 2
+    and group.oddball.stockSeeded ~= true, "partial shell issue stays pending")
+shellsBeforeFailure = nil
 assert(Amos.onSpawn(group, priest))
 assert(group.standing == "Trusted")
 assert(priest.inv.items[1].kind == "Base.DoubleBarrelShotgun")
-assert(#priest.inv.items == 4)
+assert(#priest.inv.items == 4 and priest.inv.items[1].ammo == 2,
+    "retry completes the stock of the first shotgun")
 assert(Amos.pulse(group, player, 1000))
 assert(Amos.intentFor(priest, player, {}, group).mode == "amos_support")
 local canned = SC.GameplayUtil.addItem(player.inv, "Base.CannedPeaches")
@@ -74,6 +87,9 @@ assert(#player.inv.items == 1 and player.inv.items[1].kind
     == "Base.ShotgunShellsBox")
 assert(#priest.inv.items == 4,
     "one food received and one exact shell box delivered")
+priest.inv.items[1].ammo = 0
+assert(Amos.onSpawn(group, priest) and priest.inv.items[1].ammo == 0,
+    "setup does not replace rounds already spent or traded")
 assert(Amos.onZombieDead(group, {}, priest))
 assert(string.find(priest.lastLine, "judged", 1, true))
 threatened = false

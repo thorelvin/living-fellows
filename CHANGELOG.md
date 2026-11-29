@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.117 - Strange Folk introductions and equipment
+
+- Selected encounters clear nearby incidental zombies before the first survivor spawns. This gives drivers room to board and vulnerable residents time to start their scenes.
+- High starting population and sprinters each extend that clearance by two tiles. Visible zombies, active threats and encounter-created zombies stay in play.
+- Roadside encounters start with a working engine in their authored cars.
+- Corrected Martha Voss's and Della Baines's outfits, fixed empty or incorrectly loaded firearms, and supplied loose rounds where survivors need to reload during combat.
+- Native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.116 - Three roadside encounters
 
 - Three drivers brake for you in locked cars. Dean drives on, Len hits a streetlight and collapses after getting out, and Della's wreck catches fire while she's still inside.

@@ -18,22 +18,27 @@ local site = {
 
 local records, nativeStarts = {}, {}
 local joyLoaded, nativeRejected = true, false
+local loadedJoyPost, distanceToHouse = joyPost, 200
 local preparation, preparedCount, preparePlayer, preparingGroup = "failed", 0, nil, nil
 local spawnFailures, retirements, legacyGuardCalls = 0, 0, 0
 local failedWithReceipt = false
 local lifecycleOwned, recovered, recoveryCalls, homeRecoveries, distanceChecks = false, false, 0, 0, 0
 local pendingRestoreId
+local approachCount, approachSquare = 0, nil
 
 U.gridSquare = function(x, y, z)
     if y ~= 10 or z ~= 0 then return nil end
-    if x == 10 and joyLoaded then return joyPost end
+    if x == 10 and joyLoaded then return loadedJoyPost end
     if x == 11 then return brockPost end
 end
 U.position = function(object) return object and object.x, object and object.y, object and object.z end
 U.isSafeSpawnSquare = function(square) return square ~= nil end
 U.idOf = function(actor) return actor and actor.id end
 U.canSee = function() return true end
-U.distance = function() distanceChecks = distanceChecks + 1; return 200 end
+U.distance = function()
+    distanceChecks = distanceChecks + 1
+    return distanceToHouse
+end
 U.inventory = function(actor) return actor.inventory end
 U.inventoryItemsDeep = function(inventory) return inventory end
 U.itemType = function(item) return item.kind end
@@ -101,6 +106,17 @@ SC.OddballEvacuation = {
     menuOptions = function(_, _, sourceActor) return { sourceActor } end,
 }
 
+local function prepareApproach(group, currentPlayer, square)
+    assert(currentPlayer == player and group.oddball.id == definition.id)
+    approachCount = approachCount + 1
+    approachSquare, preparingGroup = square, group
+    group.oddball.sceneSecured = true
+    return "ready"
+end
+Oddballs.approachPreparation = function(id)
+    if id == definition.id then return prepareApproach end
+end
+
 local function createGroup()
     return assert(Factions.createOddballGroup(site, definition, true))
 end
@@ -155,6 +171,7 @@ pulse(8000)
 assert(#nativeStarts == 3 and nativeStarts[3].square == brockPost
     and nativeStarts[3].profile.identity.forename == "Brock" and preparedCount == before + 2,
     "Brock uses his own authored post without replaying preparation")
+assert(approachCount == 0, "a specialized preparation takes precedence over the generic approach")
 local joy, brock = records[group.members[1].actorId], records[group.members[2].actorId]
 assert(joy.actor.primary.kind == "Base.Crowbar" and #brock.actor.inventory == 0,
     "the generic kit belongs to Joy")
@@ -198,3 +215,50 @@ assert(saved.lifecycle == "destroyed" and #saved.members == 2
     and saved.members[1].alive == true and saved.members[2].alive == true
     and saved.members[1].actorId == nil and saved.members[2].actorId == nil
     and Factions.presentCount(saved) == 0, "retired members survive restore without becoming deaths or respawning")
+
+Factions.reset()
+SC.OddballEvacuation.storyRules.prepareFirstSpawn = nil
+group = createGroup()
+local startsBeforeApproach = #nativeStarts
+joyLoaded = false
+pulse(10000)
+pulse(11000)
+assert(#nativeStarts == startsBeforeApproach and approachCount == 0,
+    "generic preparation waits for a loaded first post before either member spawns")
+
+joyLoaded = true
+loadedJoyPost = { x = joyPost.x, y = joyPost.y, z = joyPost.z }
+pulse(12000)
+local firstApproachSpawn = nativeStarts[startsBeforeApproach + 1]
+assert(approachCount == 1 and approachSquare == loadedJoyPost and firstApproachSpawn
+    and firstApproachSpawn.square == loadedJoyPost and firstApproachSpawn.secured,
+    "generic preparation gets the reloaded native square and commits before injection")
+pulse(13000)
+pulse(14000)
+pulse(15000)
+assert(#nativeStarts == startsBeforeApproach + 2 and approachCount == 1
+    and nativeStarts[startsBeforeApproach + 2].square == brockPost,
+    "the second member uses its own post without repeating generic preparation")
+
+document = assert(Factions.export())
+local wakingGroup = document.groups[group.id]
+wakingGroup.oddball.spawned, wakingGroup.oddball.sceneSecured = false, nil
+local wakingMember = wakingGroup.members[2]
+wakingMember.hibernated = true
+wakingMember.snapshot = { identity = wakingMember.identity }
+records[wakingMember.actorId] = nil
+local restoredActor
+SC.Persistence.initializeRestoredActor = function(actor, _, snapshot)
+    assert(snapshot.identity.forename == "Brock")
+    restoredActor = actor
+    return true
+end
+assert(Factions.restore(document))
+distanceToHouse = 0
+pulse(16000)
+pulse(17000)
+pulse(18000)
+local resumedSpawn = nativeStarts[startsBeforeApproach + 3]
+assert(resumedSpawn and resumedSpawn.profile.restored and resumedSpawn.square == brockPost
+    and restoredActor and approachCount == 1,
+    "a hibernated snapshot without a scene receipt restores without generic preparation")

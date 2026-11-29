@@ -31,8 +31,8 @@ SC.GameplayUtil = {
     end,
     itemType = function(item) return item.kind end,
     config = function(key) if key == "profanityEnabled" then return profanity end end,
-    call = function(object, method)
-        if object and type(object[method]) == "function" then return object[method](object), true end
+    call = function(object, method, ...)
+        if object and type(object[method]) == "function" then return object[method](object, ...), true end
         return nil, false
     end,
 }
@@ -92,6 +92,29 @@ local found = Kit.itemWhere(carrier, function(kind, item)
 end, 10, 8)
 check(found == carrier.items[3] and #asked == 3 and asked[1] == "Base.Apple",
     "the predicate sees each type and item until one fits")
+
+local function firearm(capacity, chamber, magazine)
+    return {
+        getMaxAmmo = function() return capacity end,
+        getMagazineType = function() return magazine end,
+        haveChamber = function() return chamber end,
+        setContainsClip = function(gun, value) gun.clip = value end,
+        setCurrentAmmoCount = function(gun, value) gun.ammo = value end,
+        setRoundChambered = function(gun, value) gun.chambered = value end,
+    }
+end
+local pump = firearm(5, true)
+Kit.loadFirearm(pump, 6)
+check(pump.ammo == 5 and pump.chambered == true and pump.clip == nil,
+    "the pump stores five shells in the tube and one in the chamber")
+local pistol = firearm(15, true, "Base.9mmClip")
+Kit.loadFirearm(pistol, 15)
+check(pistol.ammo == 14 and pistol.chambered == true and pistol.clip == true,
+    "a pistol receives a real inserted clip and preserves its total rounds")
+local doubleBarrel = firearm(2, false)
+Kit.loadFirearm(doubleBarrel, 2)
+check(doubleBarrel.ammo == 2 and doubleBarrel.chambered == nil and doubleBarrel.clip == nil,
+    "the double barrel holds two shells without separate chamber state")
 
 -- Lines.
 local story = { lines = {} }

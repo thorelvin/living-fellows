@@ -63,6 +63,7 @@ assert(Tupelo.onSpawn(group, jerry))
 assert(Tupelo.onSpawn(group, otis))
 assert(king.inv.items[1].kind == "Base.Pistol"
     and king.inv.items[1].ammo == 10)
+assert(#king.inv.items == 51 and king.inv.items[2].kind == "Base.Bullets9mm")
 assert(otis.inv.items[1].kind == "Base.GuitarAcoustic")
 local magazine = SC.GameplayUtil.addItem(player.inv,
     "Base.Magazine_Music")

@@ -508,10 +508,10 @@ function Soldier.onSpawn(group, actor)
             -- Only newly issued weapons receive starting ammunition. Retrying
             -- or loading a partial kit must not refill or replace an owned gun.
             if kind == "Base.AssaultRifle" then
-                U().call(item, "setCurrentAmmoCount", 20)
+                SC.OddballKit.loadFirearm(item, 20)
                 U().call(actor, "setPrimaryHandItem", item)
                 U().call(actor, "setSecondaryHandItem", item)
-            elseif kind == "Base.Pistol" then U().call(item, "setCurrentAmmoCount", 15) end
+            elseif kind == "Base.Pistol" then SC.OddballKit.loadFirearm(item, 15) end
         end
     end
     value.kitSeeded = true

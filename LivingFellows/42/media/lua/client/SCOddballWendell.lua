@@ -179,6 +179,7 @@ local function ammoAvailable(actor)
     local gun = gunFor(actor)
     if gun then count = math.max(0, number(select(1,
         U().call(gun, "getCurrentAmmoCount"))) or 0) end
+    if gun and U().call(gun, "isRoundChambered") == true then count = count + 1 end
     for _, item in ipairs(U().inventoryItemsDeep(inventory, 240, 12)) do
         local kind = select(1, U().call(item, "getFullType"))
         if kind == SHELL then count = count + 1
@@ -193,9 +194,15 @@ local function warningShot(group, performer)
     local actor = performer or Wendell.actor(group)
     local gun = gunFor(actor)
     if not gun then return false end
+    local chambered = U().call(gun, "isRoundChambered") == true
     local count = number(select(1, U().call(gun, "getCurrentAmmoCount"))) or 0
-    if count < 1 then return false end
-    local _, changed = U().call(gun, "setCurrentAmmoCount", count - 1)
+    if not chambered and count < 1 then return false end
+    local _, changed
+    if chambered then
+        _, changed = U().call(gun, "setRoundChambered", false)
+    else
+        _, changed = U().call(gun, "setCurrentAmmoCount", count - 1)
+    end
     if not changed then return false end
     state.warningShotUsed = true
     state.ammoEstimate = ammoAvailable(actor)
@@ -424,7 +431,7 @@ function Wendell.onSpawn(group, actor)
         U().call(actor, "setSecondaryHandItem", gun)
     end
     if gun and state.loadoutSeeded ~= true then
-        U().call(gun, "setCurrentAmmoCount", 6)
+        SC.OddballKit.loadFirearm(gun, 6)
         state.loadoutSeeded = true
     end
     if gun and select(1, U().call(actor, "getPrimaryHandItem")) ~= gun then

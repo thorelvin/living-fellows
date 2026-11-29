@@ -133,13 +133,12 @@ function League.onSpawn(group, actor)
     end
     gun = gun or U().addItem(inventory, gunType)
     if not gun then return false, "league_weapon_unavailable" end
-    local ammo = gunType == "Base.AssaultRifle"
-        and "Base.556Box" or "Base.ShotgunShellsBox"
-    if not U().addItem(inventory, ammo) then
+    local rifle = gunType == "Base.AssaultRifle"
+    local ammo = rifle and "Base.556Bullets" or "Base.ShotgunShells"
+    if not SC.OddballKit.stockAmmunition(inventory, ammo, rifle and 20 or 25) then
         return false, "league_ammunition_unavailable"
     end
-    U().call(gun, "setCurrentAmmoCount",
-        gunType == "Base.AssaultRifle" and 20 or 6)
+    SC.OddballKit.loadFirearm(gun, rifle and 20 or 6)
     U().call(actor, "setPrimaryHandItem", gun)
     U().call(actor, "setSecondaryHandItem", gun)
     value.armed[member.key] = true

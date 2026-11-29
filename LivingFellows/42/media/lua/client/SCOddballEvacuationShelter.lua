@@ -234,9 +234,9 @@ local function inClearArea(square, building, bounds)
 end
 
 local function canClear(zombie, viewers, group, square)
-    if not SC.SpawnSafety.canClear(zombie, viewers[1], false) then return false end
+    if not SC.SpawnSafety.canClear(zombie, viewers[1]) then return false end
     for index = 2, #viewers do
-        if not SC.SpawnSafety.canClear(zombie, viewers[index], false) then return false end
+        if not SC.SpawnSafety.canClear(zombie, viewers[index]) then return false end
     end
     if read(zombie, "getThumpTarget") ~= nil then return false end
     local owner = SC.Factions.atPosition(point(square))

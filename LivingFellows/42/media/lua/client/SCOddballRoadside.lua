@@ -226,14 +226,39 @@ local function doors(car, lock)
     return found > 0
 end
 
-local function prepareCar(car)
+local function prepareCar(car, newlyCreated)
     local tank = call(car, "getPartById", "GasTank")
     local battery = call(call(car, "getBattery"), "getInventoryItem")
     local capacity = tonumber((call(tank, "getContainerCapacity"))) or 0
-    if capacity <= 0 or not battery then return false end
+    if capacity <= 0 or not battery then return false, "roadside_fuel_or_battery_unavailable" end
     call(tank, "setContainerContentAmount", capacity * 0.8)
     call(battery, "setCurrentUsesFloat", 1)
-    return (tonumber((call(tank, "getContainerContentAmount"))) or 0) > 0
+    if (tonumber((call(tank, "getContainerContentAmount"))) or 0) <= 0 then
+        return false, "roadside_fuel_or_battery_unavailable"
+    end
+    if newlyCreated then
+        local engine = call(car, "getPartById", "Engine")
+        local condition = tonumber((call(engine, "getCondition")))
+        local loudness, power = call(car, "getEngineLoudness"), call(car, "getEnginePower")
+        if not condition or type(loudness) ~= "number" or type(power) ~= "number" then
+            return false, "roadside_engine_unavailable"
+        end
+        -- Stock engines below 50 condition can stall while running. Quality
+        -- 100 avoids the stock startup failure roll for worn engines.
+        if condition < 50 then call(engine, "setCondition", 50) end
+        if call(car, "getEngineQuality") ~= 100 then
+            -- The native setter divides its loudness input by 2.7.
+            local unscaledLoudness = math.floor((loudness + 0.5) * 2.7)
+            call(car, "setEngineFeature", 100, unscaledLoudness, power)
+        end
+        if (tonumber((call(engine, "getCondition"))) or 0) < 50 or call(car, "getEngineQuality") ~= 100
+            or call(car, "getEngineLoudness") ~= loudness or call(car, "getEnginePower") ~= power
+            or call(car, "isEngineWorking") ~= true or call(car, "isOperational") ~= true
+            or (tonumber((call(battery, "getCurrentUsesFloat"))) or 0) <= 0.1 then
+            return false, "roadside_engine_unavailable"
+        end
+    end
+    return true
 end
 
 local function createCar(value, layout)
@@ -257,12 +282,13 @@ local function exactSeat(actor, car)
     return seated == true and vehicle == car and seat == 0
 end
 
-local function seatDriver(value, actor, car)
+local function seatDriver(value, actor, car, newlyCreated)
     if not actor or not noOtherOccupants(car, actor) or not SC.Vehicle.isStationary(car) then
         return false, "roadside_boarding_car_unavailable"
     end
     if not value.prepared then
-        if not prepareCar(car) then return false, "roadside_fuel_or_battery_unavailable" end
+        local prepared, reason = prepareCar(car, newlyCreated)
+        if not prepared then return false, reason end
         value.prepared = true
     end
     local hasIgnitionKey = SC.Vehicle.ignitionKey(car) ~= nil
@@ -457,7 +483,9 @@ local function run(group, player, now)
     if value.phase == "complete" or not story.kitSeeded then return false, "roadside_inactive" end
     if not car and not value.creationStarted and actor and available(kind) then
         car, data = createCar(value, layout)
+        runtime.preparingCar = car
     end
+    if runtime.preparingCar ~= car then runtime.preparingCar = nil end
     if not car then return false, "roadside_car_unloaded" end
     if kind ~= "pass" and (value.phase == "aftermath" or data[HIT_MARKER] == value.token) then
         value.phase, value.impacted = "aftermath", true
@@ -483,7 +511,8 @@ local function run(group, player, now)
         return false, "roadside_passenger_present"
     end
     if not exactSeat(actor, car) or value.phase == "boarding" then
-        local ready, reason = seatDriver(value, actor, car)
+        local ready, reason = seatDriver(value, actor, car, runtime.preparingCar == car)
+        if value.prepared then runtime.preparingCar = nil end
         if not ready then return false, reason end
         if value.phase == "boarding" then value.phase = "approaching" end
     end

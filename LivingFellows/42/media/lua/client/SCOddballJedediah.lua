@@ -69,6 +69,7 @@ function Jedediah.onSpawn(group, actor)
         local revolver = itemFor(actor, "Base.Revolver")
             or U().addItem(inventory, "Base.Revolver")
         if revolver then
+            SC.OddballKit.loadFirearm(revolver, 6)
             U().call(actor, "setPrimaryHandItem", revolver)
             value.gearSeeded = true
         end

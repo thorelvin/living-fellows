@@ -111,6 +111,18 @@ local gordon,gr=actor("gordon",10,10,-1)
 local gg=group("gordon_pettibone",gordon,gr,
     {bunkerDoor={x=10,y=10,z=-1,objectIndex=0},
         bunkerOutside={x=11,y=10,z=-1}})
+local normalAdd = U.addItem
+local cansBeforeFailure = 4
+U.addItem = function(inv, kind)
+    if kind == "Base.TinnedBeans" then
+        if cansBeforeFailure == 0 then return nil end
+        cansBeforeFailure = cansBeforeFailure - 1
+    end
+    return normalAdd(inv, kind)
+end
+check(not SC.OddballGordon.onSpawn(gg,gordon) and #gordon.inv.items == 5,
+    "partial pantry remains pending with one pistol and four cans")
+U.addItem = normalAdd
 check(SC.OddballGordon.onSpawn(gg,gordon),"real pantry seeded")
 check(#gordon.inv.items==13,"twelve cans and pistol")
 check(SC.OddballGordon.canTalkThroughSlot(gg,player),"closed cellar slot")
@@ -124,6 +136,8 @@ for _=1,3 do
 end
 check(gg.standing=="Trusted" and SC.OddballGordon.canRecruit(gg),
     "three real trades earn trust")
+check(SC.OddballGordon.onSpawn(gg,gordon) and #gordon.inv.items == 13,
+    "repeated setup leaves the post-trade inventory intact")
 
 player.x,player.y,player.z=20,20,0
 local morton,mr=actor("morton",20,20,0)

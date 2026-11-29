@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 local SC = LivingFellows
-local actors, groups, zombies = {}, {}, 0
+local actors, groups, zombies = {}, {}, {}
 local function actor(id)
     local value = { id = id, x = 0, y = 0, z = 0, inv = { items = {} } }
     actors[id] = value
@@ -25,6 +25,8 @@ SC.GameplayUtil = {
     gridSquare = function() return {} end,
     isSafeSpawnSquare = function() return true end,
     stableHash = function() return 3 end,
+    listGet = function(list, index) return list:get(index) end,
+    modData = function(value) return value.data end,
     inventory = function(value) return value and value.inv end,
     inventoryItemsDeep = function(value) return value.items end,
     itemType = function(value) return value.kind end,
@@ -61,8 +63,13 @@ SC.Factions = {
 addZombiesInOutfit = function(x, y, z, count, outfit)
     assert(x == 4 and y == 4 and z == 0 and count == 2)
     assert(outfit == "SantaGreen")
-    zombies = zombies + count
-    return count
+    local list = {}
+    for index = 1, count do
+        local elf = { data = {} }
+        list[index] = elf
+        zombies[#zombies + 1] = elf
+    end
+    return { get = function(_, index) return list[index + 1] end }
 end
 
 local Kris = SC.OddballKris
@@ -80,7 +87,10 @@ local naughty = group("kris-naughty")
 assert(Kris.action(naughty, "check_list", player))
 assert(naughty.oddball.judgment == "naughty")
 assert(player.inv.items[2].kind == "Base.Charcoal")
-assert(zombies == 2 and naughty.oddball.elvesReleased)
+assert(#zombies == 2 and naughty.oddball.elvesReleased)
+for _, elf in ipairs(zombies) do
+    assert(elf.data.lfKrisElfGroupId == naughty.id, "both elves belong to the encounter")
+end
 assert(not Kris.action(naughty, "check_list", player))
-assert(zombies == 2, "elves must never respawn")
+assert(#zombies == 2, "elves must never respawn")
 print("Kris PASS: one wrapped useful present, historical offenses, coal, two elves")
