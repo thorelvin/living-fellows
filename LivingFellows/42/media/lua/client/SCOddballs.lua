@@ -549,6 +549,8 @@ local definitions = {
         identity = { forename = "Otto", surname = "Bryant",
             gender = "male", outfit = "ConstructionWorker", dirt = 0.28,
             visualSeed = 3100247 },
+        kit = { weapon = "Base.Machete",
+            items = { "Base.WaterBottle", "Base.Bandage", "Base.Torch", "Base.Battery" } },
         module = "OddballFenced" },
     { id = "garage_rescue_eli_rourke", name = "Eli Rourke",
         archetype = "oddball_resident", kind = "resident",

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.115 - Otto Bryant's story
+
+- Talk to Otto through the fence about how he got trapped, his county work and the machete he brought. He reacts as the opening clears and has more to say after he gets out.
+- Otto has a machete in hand and carries a water bottle, a bandage, a flashlight and a spare battery.
+- Native bridge protocol `42.22-isocompanion-39`.
+
 ## 0.27.114 - The survivor behind the fence
 
 - Otto Bryant is trapped inside a small metal enclosure with three of the dead at the gate. The fence holds against them. Dismantle the gate or a fence panel to give him a way out, and clear his exit so he can make it through.

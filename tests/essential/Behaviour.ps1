@@ -889,6 +889,8 @@
     (Join-Path $Client 'SCOddballSurvivalist.lua'),
     (Join-Path $Client 'SCOddballVoiceActor.lua'),
     (Join-Path $Client 'SCOddballGarageRescue.lua'),
+    (Join-Path $Client 'SCOddballFenceSite.lua'),
+    (Join-Path $Client 'SCOddballFenced.lua'),
     (Join-Path $Client 'SCOddballDehydrated.lua'),
     (Join-Path $Client 'SCOddballPyromaniac.lua'),
     (Join-Path $Client 'SCOddballJune.lua'),

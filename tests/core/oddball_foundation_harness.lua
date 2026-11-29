@@ -963,6 +963,77 @@ for _, entry in ipairs({
 end
 local priorIdOf = U.idOf
 U.idOf = function(subject) return subject.id end
+;(function()
+    local fenced = SC.OddballFenced
+    local id = "fenced_rescue_otto_bryant"
+    local function otto(tag)
+        local subject = { id = "otto-kit-" .. tag, inventory = {} }
+        function subject:setPrimaryHandItem(item) self.primary = item end
+        function subject:getPrimaryHandItem() return self.primary end
+        local member = { actorId = subject.id, alive = true }
+        local group = { id = subject.id .. "-group", lifecycle = "settled", members = { member },
+            oddball = { id = id, stage = "trapped", site = {} } }
+        return subject, member, group
+    end
+    local function hasKit(subject)
+        local count = {}
+        for _, item in ipairs(subject.inventory) do count[item.kind] = (count[item.kind] or 0) + 1 end
+        return #subject.inventory == 5 and count["Base.Machete"] == 1
+            and count["Base.WaterBottle"] == 1 and count["Base.Bandage"] == 1
+            and count["Base.Torch"] == 1 and count["Base.Battery"] == 1
+            and subject.primary and subject.primary.kind == "Base.Machete"
+    end
+    local originalSpawn, originalPulse = fenced.onSpawn, fenced.pulse
+    local originalRegistry, originalValid = SC.Registry.byId, U.isValidActor
+    fenced.onSpawn, fenced.pulse = function() return true end, function() return true end
+    U.isValidActor = function(subject) return subject ~= nil end
+
+    local fresh, freshMember, freshGroup = otto("fresh")
+    check(SC.Oddballs.spawned(freshGroup, fresh) and hasKit(fresh)
+        and freshGroup.oddball.kitSeeded == true and freshMember.oddballKitPending == nil,
+        "Otto spawns with the exact equipped machete and all four supplies")
+
+    local active, member, group = otto("active")
+    group.oddball.spawned = true
+    local carriedBottle = { kind = "Base.WaterBottle" }
+    active.inventory[1] = carriedBottle
+    SC.Registry.byId = function(id)
+        return id == active.id and { actor = active } or originalRegistry(id)
+    end
+    local upgrade = SC.Oddballs.storyRules(id).upgrade
+    upgrade(group.oddball, group)
+    check(member.oddballKitPending == true and #active.inventory == 1,
+        "an already loaded legacy Otto requests a one-time kit through the saved setup queue")
+    SC.Oddballs.pulseGroup(group, player, U.nowMs())
+    check(group.oddball.kitSeeded == true and not member.oddballKitPending and hasKit(active)
+        and active.inventory[1] == carriedBottle and group.oddball.stage == "trapped",
+        "the setup pulse fills an active legacy kit and preserves his existing water and scene")
+    local disarmed = table.remove(active.inventory, 2)
+    active.primary = nil
+    upgrade(group.oddball, group)
+    SC.Oddballs.pulseGroup(group, player, U.nowMs())
+    check(disarmed.kind == "Base.Machete" and SC.Oddballs.spawned(group, active)
+        and #active.inventory == 4 and not member.oddballKitPending and not active.primary,
+        "a previously stocked and disarmed Otto does not receive another machete on wake")
+
+    local waking, dormant, sleepingGroup = otto("sleeping")
+    sleepingGroup.oddball.spawned, dormant.hibernated = true, true
+    upgrade(sleepingGroup.oddball, sleepingGroup)
+    check(dormant.oddballKitPending == nil and sleepingGroup.oddball.kitSeeded == nil,
+        "a dormant legacy Otto waits for the ordinary wake policy")
+    dormant.hibernated = false
+    check(SC.Oddballs.spawned(sleepingGroup, waking) and hasKit(waking),
+        "waking the legacy actor equips the kit through ordinary spawn setup")
+
+    local _, recruited, recruitedGroup = otto("recruited")
+    recruitedGroup.oddball.spawned, recruited.departed = true, true
+    upgrade(recruitedGroup.oddball, recruitedGroup)
+    check(recruited.oddballKitPending == nil and recruitedGroup.oddball.kitSeeded == nil,
+        "a legacy player companion keeps his existing inventory")
+
+    fenced.onSpawn, fenced.pulse = originalSpawn, originalPulse
+    SC.Registry.byId, U.isValidActor = originalRegistry, originalValid
+end)()
 local first = { id = "kit-first", inventory = {} }
 local second = { id = "kit-second", inventory = {} }
 local groupKit = { oddball = { id = "bledsoe_brothers_still" },
