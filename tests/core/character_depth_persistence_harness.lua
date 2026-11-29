@@ -1818,4 +1818,102 @@ check(invalidDetached == nil,
     "detached trade validation rejects envelopes without exactly one root")
 end
 
+do
+local livePayload = "241:" .. string.rep("A", 20000)
+local corpsePayload = "241:" .. string.rep("B", 1800)
+local reencodedLivePayload = "241:" .. string.rep("C", 20000)
+local animalState = { kind = "rabdoe", breed = "swamp" }
+local corpseState = { kind = "rabbuck", breed = "appalachian", parts = 10 }
+local function animalItem(kind, state, payload, id, metadata)
+    local item = makeItem(kind, { nativeId = id, modData = metadata })
+    function item:getAnimal() return kind == "Base.Animal" and state or nil end
+    function item:getByteData() return kind == "Base.CorpseAnimal" and state or nil end
+    function item:getWorldItem() return nil end
+    item.payload = payload
+    return item
+end
+
+local oldBridge = SCBridge
+SCBridge = SCBridge or {}
+local originalPack, originalUnpack = SCBridge.packTerminalItem, SCBridge.unpackTerminalItem
+SCBridge.packTerminalItem = function(item)
+    for _ in pairs(item:getModData()) do error("item metadata entered the native payload") end
+    return item.payload
+end
+SCBridge.unpackTerminalItem = function(payload)
+    if payload == livePayload then
+        return animalItem("Base.Animal", animalState, reencodedLivePayload, 112, { nativeBookkeeping = true })
+    end
+    if payload == corpsePayload then
+        local decoded = animalItem("Base.CorpseAnimal", corpseState, payload, 113)
+        function decoded:setName() error("stock corpse title is derived from its body") end
+        return decoded
+    end
+end
+
+local live = animalItem("Base.Animal", animalState, livePayload, 112, { note = "exact" })
+local corpse = animalItem("Base.CorpseAnimal", corpseState, corpsePayload, 113)
+live:setFavorite(true)
+corpse.customTitle, corpse.customNameFlag = "Native rabbit title", true
+local liveSaved = assert(SC.Persistence.captureDetachedItem(live))
+local corpseSaved = assert(SC.Persistence.captureDetachedItem(corpse))
+check(#liveSaved.roots[1].nativeAnimal == 2 and #liveSaved.roots[1].nativeAnimal[1] == 16384
+    and live:getModData().note == "exact", "large native payload is chunked without changing the source item")
+local owner = makeActor(square, makeInventory())
+local restoredLive = assert(SC.Persistence.restoreDetachedItem(owner, liveSaved, "native-animal-recovery"))
+local restoredCorpse = assert(SC.Persistence.restoreDetachedItem(owner, corpseSaved))
+check(restoredLive:getAnimal() == animalState and restoredCorpse:getByteData() == corpseState
+    and restoredLive:getID() == live:getID() and restoredCorpse:getID() == corpse:getID()
+    and restoredLive:isFavorite() == true
+    and restoredLive:getModData().LF_TradeRecoveryState == "verified"
+    and restoredLive:getModData().nativeBookkeeping == true
+    and restoredLive:getModData().note == "exact",
+    "native animal and corpse restore the exact item state and honor the recovery verification ledger")
+check(not SC.Persistence.verifyDetachedItem(restoredLive, liveSaved),
+    "unproven recapture remains strict even when native decode canonicalizes the same item's payload")
+
+local exact = assert(SC.Persistence.validateDetachedItem(liveSaved))
+exact.preserveNativeIds, exact.roots[1].nativeId = true, 112
+local exactOwner = makeActor(square, makeInventory())
+check(SC.Persistence._applyInventoryForTests(exactOwner, exact)
+    and exactOwner.inventory.items[1]:getID() == 112,
+    "ordinary exact-ID restoration keeps the embedded native item's matching identity")
+exact.roots[1].nativeId = 119
+check(not SC.Persistence._applyInventoryForTests(exactOwner, exact) and #exactOwner.inventory.items == 1
+    and exactOwner.inventory.items[1]:getID() == 112,
+    "exact-ID restoration refuses a conflicting embedded ID before clearing the inventory")
+
+local bad = assert(SC.Persistence.validateDetachedItem(liveSaved))
+bad.roots[1].nativeAnimal = corpseSaved.roots[1].nativeAnimal
+check(not SC.Persistence.restoreDetachedItem(owner, bad) and #owner.inventory.items == 2,
+    "a well-encoded native payload is rejected when it decodes to the wrong item type")
+bad.roots[1].nativeAnimal = { [2] = livePayload }
+check(not SC.Persistence.restoreDetachedItem(owner, bad) and #owner.inventory.items == 2,
+    "malformed chunks fail before any inventory mutation")
+bad.roots[1].nativeAnimal = { "241:AA=A" }
+check(not SC.Persistence.restoreDetachedItem(owner, bad) and #owner.inventory.items == 2,
+    "malformed base64 fails before any inventory mutation")
+
+local originalAdd = owner.inventory.AddItem
+function owner.inventory:AddItem(item)
+    originalAdd(self, item)
+    error("injected mutation after decoded item insertion")
+end
+local verified, _, unmatched, _, cleaned = SC.Persistence.restoreDetachedItem(
+    owner, liveSaved, "native-animal-failed-insert")
+check(not verified and unmatched == nil and cleaned and #owner.inventory.items == 2,
+    "decoded insertion failures remove only the exact artifact journaled by that attempt")
+owner.inventory.AddItem = originalAdd
+
+local empty = animalItem("Base.Animal", nil, nil, 114)
+local emptySaved = assert(SC.Persistence.captureDetachedItem(empty))
+check(emptySaved.roots[1].nativeAnimal == nil and SC.Persistence.validateDetachedItem(emptySaved),
+    "legacy animal shells remain representable without creating a new animal")
+check(SC.Persistence._applyInventoryForTests(exactOwner, emptySaved)
+    and exactOwner.inventory.items[1]:getFullType() == "Base.Animal",
+    "a legacy type-only animal still loads through the regular inventory path")
+SCBridge.packTerminalItem, SCBridge.unpackTerminalItem = originalPack, originalUnpack
+SCBridge = oldBridge
+end
+
 print("CHARACTER_DEPTH_PERSISTENCE_PASS checks=" .. tostring(checks))

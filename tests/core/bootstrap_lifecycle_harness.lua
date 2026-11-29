@@ -71,8 +71,14 @@ check(SC.DiaryUI.isInstalled(),
 check(SC.GridRadio.installs == 1,
     "the grid radio report hook is owned by the bootstrap transaction, not self-installed")
 
+local nativeTrapRemoval = function() return true end
+STrapGlobalObject = { removeAnimal = nativeTrapRemoval }
 Events.OnGameStart.fire()
+local trapRemovalHook = STrapGlobalObject.removeAnimal
 Events.OnGameStart.fire()
+check(SC.TrappingXP.isInstalled() and trapRemovalHook ~= nativeTrapRemoval
+        and STrapGlobalObject.removeAnimal == trapRemovalHook,
+    "bootstrap loads a late native trap hook once on world start")
 check(SC.PowerNight.restored==SC_TEST_PRIMARY,
     "world start restores the current player's durable recorded lessons")
 check(SC.UserOptions.loads == 2 and SC.Runtime.starts == 2
@@ -101,6 +107,8 @@ check(not SC.TerminalLockPhone.isInstalled() and not SC.TerminalLockRadio.isInst
     "teardown releases callback and escrow listeners")
 check(not SC.TerminalLamp.isInstalled() and Events.OnPlayerGetDamage.count()==0,
     "terminal damage feedback is removed with the bootstrap")
+check(not SC.TrappingXP.isInstalled() and STrapGlobalObject.removeAnimal == nativeTrapRemoval,
+    "bootstrap teardown restores the original trap handler")
 
 local optionLoad = SC.UserOptions.load
 SC.UserOptions.load = nil
@@ -127,7 +135,8 @@ check(not installed and string.find(tostring(reason), "OnSave hook failed", 1, t
         and not SC.FactionContracts.installed and not SC.CompanionMap.installed
         and not SC.OddballRoomGuard.installed
         and not SC.OddballDistressRadio.installed
-        and not SC.BaseVisuals.installed and not SC.DiaryUI.installed,
+        and not SC.BaseVisuals.installed and not SC.DiaryUI.installed
+        and not SC.TrappingXP.isInstalled() and STrapGlobalObject.removeAnimal == nativeTrapRemoval,
     "partial lifecycle installation rolls back every acquired hook")
 
 Events.OnSave.failAdd = false

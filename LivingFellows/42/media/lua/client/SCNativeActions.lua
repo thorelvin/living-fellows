@@ -59,6 +59,13 @@ require "TimedActions/Animals/ISMilkAnimal"
 require "TimedActions/ISPickupDung"
 require "TimedActions/Animals/ISShearAnimal"
 require "TimedActions/Animals/ISPetAnimal"
+require "BuildingObjects/TimedActions/ISBuildAction"
+require "Traps/BuildingObjects/TrapBO"
+require "Traps/TimedActions/ISAddBaitAction"
+require "Traps/TimedActions/ISCheckTrapAction"
+require "TimedActions/Animals/ISKillAnimalInInventory"
+require "TimedActions/Animals/ISDropAnimalCorpseAndThen"
+require "TimedActions/Animals/ISButcherAnimal"
 
 local SC = LivingFellows
 SC.NativeActions = SC.NativeActions or {}
@@ -2621,6 +2628,151 @@ local function queueTrackedWork(actor, timedAction, record, kind)
     record.startedAt = nowMs()
     activeWork[actor] = record
     return true, tostring(kind) .. "_timed_action_started"
+end
+
+-- Stock trap and animal actions own the effects. The job selects exact
+-- inputs and verifies what changed, including effects whose callbacks return
+-- success even when their target has gone away.
+function actions.startTrapping(actor, intent)
+    if not actor or type(intent) ~= "table" or type(intent.jobId) ~= "string"
+        or type(intent.validate) ~= "function" or type(intent.observe) ~= "function" then
+        return false, "trapping_intent_invalid"
+    end
+    if (type(isClient) == "function" and isClient())
+        or (type(isServer) == "function" and isServer()) then
+        return false, "trapping_native_singleplayer_required"
+    end
+    if activeWork[actor] then return false, "work_action_pending" end
+    local operation, item, square = intent.operation, intent.item, intent.square
+    local trap, body, knife = intent.trap, intent.body, intent.knife
+    local validate, observe = intent.validate, intent.observe
+    local function ownsIntent()
+        local ok, allowed = pcall(validate)
+        return ok and allowed == true
+    end
+    if not ownsIntent() then return false, "trapping_intent_changed" end
+    local actionClass = ({ place = ISBuildAction, bait = ISAddBaitAction,
+        collect = ISCheckTrapAction, kill = ISKillAnimalInInventory,
+        drop = ISDropAnimalCorpseAndThen, butcher = ISButcherAnimal })[operation]
+    if not actionClass or type(actionClass.new) ~= "function" then
+        return false, "trapping_native_action_unavailable"
+    end
+    local utility = SC.GameplayUtil
+    local function knifeUsable()
+        local ok, condition = invoke(knife, "getCondition")
+        return ok and (tonumber(condition) or 0) > 0
+            and utility.itemHasTag(knife, "BUTCHER_ANIMAL") == true
+    end
+    if (operation == "place" and (not item or not square or not TrapBO))
+        or (operation == "bait" and (not item or not trap))
+        or (operation == "collect" and not trap)
+        or (operation == "kill" and (utility.itemType(item) ~= "Base.Animal"
+            or not select(2, invoke(item, "getAnimal"))))
+        or (operation == "drop" and (utility.itemType(item) ~= "Base.CorpseAnimal" or not square))
+        or (operation == "butcher" and (not body or not knifeUsable())) then
+        return false, "trapping_native_target_invalid"
+    end
+
+    local carried = operation == "butcher" and knife or item
+    local record, reason = prepareWorkInventory(actor, carried and { carried } or {},
+        operation == "butcher" and knife or nil, nil)
+    if not record then return false, reason end
+    record.baseJobId, record.verifySurvivingItems = intent.jobId, true
+    local proof = {}
+    record.trapping = proof
+    local builder
+    local created, action = pcall(function()
+        if operation == "place" then
+            builder = TrapBO:new(actor, item)
+            if not builder then return nil end
+            -- This trap builder must not clear a real player's held build cursor.
+            builder.player = -1
+            local duration = builder.maxTime or (200 - actor:getPerkLevel(Perks.Woodwork) * 5)
+            if actor:isTimedActionInstant() then duration = 1 end
+            local build = actionClass:new(actor, builder, square:getX(), square:getY(),
+                square:getZ(), false, builder:getSprite(), duration)
+            if build then build.maxTime = math.max(1, build.maxTime) end
+            return build
+        elseif operation == "bait" then
+            return actionClass:new(actor, item, trap)
+        elseif operation == "collect" then
+            return actionClass:new(actor, trap)
+        elseif operation == "kill" or operation == "drop" then
+            -- A nil continuation leaves corpse discovery and the separate
+            -- butchering action to the job, with no stock player movement.
+            return actionClass:new(actor, item)
+        end
+        local butcher = actionClass:new(actor, body)
+        -- Stock update faces this field, while its constructor sets body.
+        if butcher then butcher.animal = body end
+        return butcher
+    end)
+    local method = operation == "place" and "perform" or "complete"
+    if not created or not action or type(action[method]) ~= "function" then
+        restoreWorkInventory(actor, record)
+        return false, "trapping_native_action_creation_failed"
+    end
+    local nativeValid, nativeEffect, nativeStop = action.isValid, action[method], action.stop
+    local function exactTarget(self)
+        if self.character ~= actor or proof.cancelled or not ownsIntent() then return false end
+        if operation == "place" then
+            return self.item == builder and builder.trap == item and self.square == square
+                and builder:isValid(square, false) == true
+        elseif operation == "bait" then
+            return self.bait == item and self.trap == trap
+        elseif operation == "collect" then
+            return self.trap == trap
+        elseif operation == "kill" then
+            return self.animalItem == item and select(2, invoke(item, "getAnimal")) ~= nil
+        elseif operation == "drop" then
+            return self.item == item and select(2, invoke(actor, "getCurrentSquare")) == square
+        end
+        local _, index = invoke(body, "getStaticMovingObjectIndex")
+        return self.body == body and (tonumber(index) or -1) >= 0 and knifeUsable()
+            and select(2, invoke(actor, "getPrimaryHandItem")) == knife
+    end
+    action.isValid = function(self)
+        if proof.attempted then return proof.completed == true end
+        return exactTarget(self) and (type(nativeValid) ~= "function" or nativeValid(self) == true)
+    end
+    action.stop = function(self, ...)
+        proof.cancelled = true
+        if type(nativeStop) == "function" then return nativeStop(self, ...) end
+    end
+    local function rejectEffect(self, failure)
+        proof.reason = failure
+        if method == "perform" then
+            cancelOwnedTimedAction(ISTimedActionQueue.getTimedActionQueue(actor), self)
+        end
+        return false
+    end
+    action[method] = function(self, ...)
+        if proof.attempted then return proof.completed == true end
+        local valid, ready = pcall(self.isValid, self)
+        proof.attempted = true
+        if not valid or ready ~= true then
+            return rejectEffect(self, "trapping_intent_changed")
+        end
+        if operation == "place" or operation == "collect" then
+            -- Keep unrelated gear out of the stock build/tool and heavy-item
+            -- paths. The work record restores the exact surviving hand items.
+            local primary = invoke(actor, "setPrimaryHandItem", nil)
+            local secondary = invoke(actor, "setSecondaryHandItem", nil)
+            if not primary or not secondary then
+                return rejectEffect(self, "trapping_hands_unavailable")
+            end
+        end
+        local called, result = pcall(nativeEffect, self, ...)
+        if not called or result == false then
+            return rejectEffect(self, "trapping_native_effect_failed")
+        end
+        local checked, observed, detail = pcall(observe, self, result)
+        proof.completed = checked and observed == true
+        proof.reason = proof.completed and "trapping_result_verified"
+            or (checked and type(detail) == "string" and detail or "trapping_result_unverified")
+        return proof.completed
+    end
+    return queueTrackedWork(actor, action, record, "trapping_" .. operation)
 end
 
 -- Fuel trips use the native actions without borrowing a camp job or changing
@@ -5369,6 +5521,18 @@ function actions.isWorkActive(actor)
     return record ~= nil and workActionIsActive(actor, record)
 end
 
+function actions.workActionStatus(actor, expectedJobId)
+    local record = actor and activeWork[actor] or nil
+    if not record then return "none" end
+    if not record.trapping or expectedJobId ~= nil and record.baseJobId ~= expectedJobId then
+        return "different", record.kind
+    end
+    if workActionIsActive(actor, record) then return "active" end
+    local proof = record.trapping
+    if proof.completed then return "completed", proof.reason end
+    return "failed", proof.reason or "trapping_action_interrupted"
+end
+
 function actions.finishWork(actor)
     local record = actor and activeWork[actor] or nil
     if not record then return true, "no_tracked_work" end
@@ -5376,7 +5540,8 @@ function actions.finishWork(actor)
     local restored, reason = restoreWorkInventory(actor, record)
     if restored then
         activeWork[actor] = nil
-        actions.noteResult(actor, record.kind or "work", "completed", { kind = "long" })
+        local result = record.trapping and not record.trapping.completed and "failed" or "completed"
+        actions.noteResult(actor, record.kind or "work", result, { kind = "long" })
     end
     return restored, reason
 end
@@ -5384,6 +5549,7 @@ end
 function actions.cancelWork(actor, reason)
     local record = actor and activeWork[actor] or nil
     if not record then return true, reason or "no_tracked_work" end
+    if record.trapping then record.trapping.cancelled = true end
     if workActionIsActive(actor, record) then
         -- Cancel only the Living Fellows work action, never the whole queue: a
         -- broad ISTimedActionQueue.clear(actor) would also drop an unrelated

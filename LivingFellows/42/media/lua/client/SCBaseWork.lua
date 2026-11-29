@@ -2962,6 +2962,12 @@ function BaseWork.update(actor, player, runtime)
         and type(SC.ChefWork.ensureAutomaticJob) == "function" then
         SC.ChefWork.ensureAutomaticJob(actor, resident)
     end
+    if not job and resident.role == "trapper" and SC.TrapperWork
+        and SC.BaseLife.restriction(id) == nil
+        and not (SC.BaseWatch and SC.BaseWatch.isLeader(actor))
+        and not SC.BaseLife.outdoorNightRestricted() then
+        SC.TrapperWork.ensureAutomaticJob(actor, resident)
+    end
     if not job and not activeGuard and base and base.settings
         and base.settings.routines ~= false
         and SC.Downtime and type(SC.Downtime.canPerform) == "function"
@@ -3064,6 +3070,15 @@ function BaseWork.update(actor, player, runtime)
         else
             handled, reason, terminal = SC.FarmWork.update(actor, state, job, runtime)
         end
+    elseif job.type == "trap" then
+        local completed
+        handled, reason, terminal, completed = SC.TrapperWork.update(actor, state, job, player)
+        if completed then
+            SC.BaseLife.completeJob(job.id, id, reason)
+            state.jobId = nil
+            return true, reason
+        end
+        if not handled and SC.BaseLife.trapJobRetryMs(reason) then terminal = true end
     elseif job.type == "cook" then
         if not SC.ChefWork or type(SC.ChefWork.update) ~= "function" then
             handled, reason, terminal = false, "chef_work_unavailable", true
@@ -3201,7 +3216,11 @@ function BaseWork.update(actor, player, runtime)
                 or string.find(tostring(reason or ""), "missing", 1, true) ~= nil)
         local retryMs = supplyRetryMs or (uncertainChef or uncertainRefuel)
             and 3600000 or (U().config("baseJobRetryMs") or 10000)
-        SC.BaseLife.blockJob(job.id, id, reason, retryMs)
+        local blocked, blockReason = SC.BaseLife.blockJob(job.id, id, reason, retryMs)
+        if job.type == "trap" and not blocked then
+            SC.BaseLife.touchJob(job.id, id)
+            return true, blockReason or "trap_cancel_pending"
+        end
         if SC.Dialogue and type(SC.Dialogue.missingToolKind) == "function"
             and type(SC.Dialogue.requestMissingTool) == "function" then
             local tool = SC.Dialogue.missingToolKind(reason)
@@ -3737,6 +3756,18 @@ end
 -- report success while the exact accepted native action is still executable.
 function BaseWork.cancelJob(jobId, ownerId, reason)
     local visitJob = SC.BaseLife.job(jobId)
+    if visitJob and visitJob.type == "trap" then
+        local actor = ownerId and U().resolveActor(ownerId) or nil
+        if not actor then return true end
+        local stopped, why = SC.TrapperWork.cancel(actor, reason or "trap_job_cancelled")
+        if stopped ~= true then return false, why end
+        local state = states[actor]
+        if state and state.jobId == jobId then
+            if SC.Navigation then SC.Navigation.cancel(actor, reason or "trap_job_cancelled") end
+            state.jobId, state.visualAt, state.phase = nil, nil, "idle"
+        end
+        return true, why
+    end
     if SC.MedicalVisits and SC.MedicalVisits.isJob(visitJob) then
         local entry = visitJob.target.medicalVisit or {}
         local helper = U().resolveActor(entry.owner or ownerId or visitJob.assignedId)
@@ -3945,6 +3976,9 @@ end
 function BaseWork.reconcileExpiredJob(job, ownerId)
     if type(job) ~= "table" or type(ownerId) ~= "string" then
         return false, "expired_job_owner_missing"
+    end
+    if job.type == "trap" then
+        return BaseWork.cancelJob(job.id, ownerId, "trap_job_lease_expired")
     end
     if SC.MedicalVisits and SC.MedicalVisits.isJob(job) then
         return SC.MedicalVisits.reconcileExpiredJob(job, ownerId)

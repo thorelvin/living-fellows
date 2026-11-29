@@ -7,16 +7,16 @@ local function topic(id,title,aliases,source,facets,exact)
     D[#D+1]={id=id,title=title,aliases=aliases,source=source,facets=facets,exact=exact or {}}
 end
 topic("trapping","Traps and small animals",{"trap","traps","trapping","snare","snares","cage","rabbit","rabbits","squirrel","mouse trap"},
-    "scripts/generated/recipes/recipes_trapping.txt; lua/server/Traps/TrapDefinition.lua; lua/server/Traps/ISUI/ISTrapMenu.lua; lua/shared/Translate/EN/Recipes.json",{
+    "scripts/generated/recipes/recipes_trapping.txt; lua/server/Traps/TrapDefinition.lua; lua/server/Traps/ISUI/ISTrapMenu.lua; lua/server/Traps/STrapGlobalObject.lua; lua/shared/Translate/EN/Recipes.json",{
     what="A baited trap catches small animals. The trap, bait, habitat and animal's active hours all matter. A cage is a proposal, not a food delivery.",
     make="A wooden crate trap needs planks, nails, a saw and a hammer, plus knowledge of its recipe. A stick trap uses sticks and twine.",
-    use="Place the trap in suitable habitat, add bait the animal eats, leave it quiet and check it later. Rabbits favour vegetable bait; birds use different traps and bait.",
+    use="Place the trap in suitable habitat and add bait the animal eats. Leave until the area unloads and check the trap when you return. Rabbits favour vegetable bait. Birds use different traps and bait. A Base Watch view can keep camp traps loaded.",
     find="Look for trapping knowledge in magazines and for tools in sheds or workshops. Woodland is useful habitat, but a tree does not guarantee a rabbit.",
     why="Trapping can add food without chasing every meal. Keep a second food source while you wait.",
     dangers="An empty trap proves no catch, not that you chose the right bait. Check bait and the trap's condition. Do not let the checking route become more dangerous than the meal is worth.",
     catch="Box, crate, cage and snare traps can catch rabbits or squirrels. Stick traps catch birds; mouse traps catch mice and rats. Match the bait and habitat to the animal."},
     {make="Game survival reference: Make Crate Trap uses three planks and five nails, with a saw and hammer kept as tools. Make Stick Trap uses four sturdy sticks and one twine. Check the learned-recipe requirements in Crafting.",
-     use="Game survival reference: use the trap item's placement option, then the placed trap's context menu to add bait and check for an animal. This reference does not place or check a trap for you."})
+     use="Game survival reference: use the trap item's placement option, then the placed trap's context menu to add bait and check for an animal. Traps catch only while their area is unloaded. A camp Trapper can do the work with traps from Tools and spare bait from Food."})
 topic("firearms","Firearms and ammunition",{"gun","guns","firearm","firearms","pistol","revolver","rifle","shotgun","ammo","ammunition","bullet","bullets","shell","shells","reloading"},
     "scripts/generated/items/weapon.txt; lua/shared/TimedActions/ISReloadWeaponAction.lua; lua/shared/Translate/EN/SurvivalGuide.json; lua/shared/Translate/EN/ItemName.json",{
     what="A firearm is a loud weapon that needs ammunition matched to that gun. Shotguns use shotgun shells; pistols and rifles do not all share a cartridge.",

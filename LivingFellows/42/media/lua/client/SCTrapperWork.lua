@@ -1,0 +1,661 @@
+-- SPDX-License-Identifier: MIT
+-- Camp planning and custody for the stock trap and animal actions.
+local SC = LivingFellows
+local Trapper = {}
+SC.TrapperWork = Trapper
+
+local SITE = "LF_TrapperSite"
+local CARRY = "LF_TrapperCarry"
+local BODY = "LF_TrapperBody"
+local MAX_SITES = 4
+local MAX_SCAN = 36
+local supported = { rabbit = true, squirrel = true, bird = true }
+local offsets = { { -1, 0 }, { 0, -1 }, { 1, 0 }, { 0, 1 } }
+local ring = { { -1, -1 }, { 0, -1 }, { 1, -1 }, { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 } }
+local visits = setmetatable({}, { __mode = "k" })
+local scans = setmetatable({}, { __mode = "k" })
+local nextJobAt = setmetatable({}, { __mode = "k" })
+
+local function U() return SC.GameplayUtil end
+local function Life() return SC.BaseLife end
+local function read(object, method, ...) return (U().call(object, method, ...)) end
+local function square(at) return U().gridSquare(at.x, at.y, at.z) end
+local function key(at) return U().squareKey(at) end
+local function inventory(actor) return U().inventory(actor) end
+
+local function systemRow(system, at)
+    local instance = system and system.instance
+    if instance then return instance:getLuaObjectAt(at.x, at.y, at.z) end
+end
+
+local function trapAt(base, at)
+    local trap = systemRow(STrapSystem, at)
+    if not trap then return nil end
+    local object = trap:getIsoObject()
+    local data = object and U().modData(object)
+    return trap, object, data and data[SITE] == base.id
+end
+
+local function ownerName(actor)
+    local id = U().idOf(actor)
+    return id and ("lf:" .. id) or nil
+end
+
+local function setOwnerName(actor)
+    local name = ownerName(actor)
+    if not name then return false end
+    if read(actor, "getUsername") ~= name then U().call(actor, "setUsername", name) end
+    return read(actor, "getUsername") == name
+end
+
+local function animalKind(trap)
+    return type(trap.animal) == "table" and trap.animal.type or nil
+end
+
+local function speciesFor(kind, visit)
+    for _, species in ipairs(TrapAnimals or {}) do
+        if supported[species.type] and (species.traps[kind] or 0) > 0 then visit(species) end
+    end
+end
+
+local function trapKind(kind)
+    local found = false
+    speciesFor(kind, function() found = true end)
+    return found
+end
+
+local function zoneScore(kind, tile)
+    local zones = TrapSystem and TrapSystem.getTrapZones(tile) or {}
+    local score = 0
+    speciesFor(kind, function(species)
+        for zone in pairs(zones) do score = math.max(score, species.zone[zone] or 0) end
+    end)
+    return score
+end
+
+local function protectedTile(base, at)
+    if Life().atStorageAccess(at) then return true end
+    for _, zone in ipairs(base.zones) do
+        if zone.kind ~= "area" and at.z == zone.z and at.x >= zone.x1 - 1 and at.x <= zone.x2 + 1
+            and at.y >= zone.y1 - 1 and at.y <= zone.y2 + 1 then return true end
+    end
+    return false
+end
+
+local function bareOutdoor(tile)
+    if not tile or read(tile, "isOutside") ~= true or read(tile, "HasStairs") == true
+        or U().squareStaticBlocker(tile) ~= nil or U().squareOccupyingObject(tile) ~= nil then return false end
+    local sprite = read(read(read(tile, "getFloor"), "getSprite"), "getName")
+    return type(sprite) == "string" and not sprite:find("blends_street", 1, true)
+        and not sprite:find("floors_exterior_street", 1, true)
+        and not sprite:find("street_", 1, true)
+end
+
+-- A blocking cage must leave a complete walkable ring around its tile.
+-- Doors, stairs, storage approaches and marked working zones stay free.
+local function clearSite(base, at, tile)
+    if not bareOutdoor(tile) or not Life().withinWorkReach(at) or protectedTile(base, at) then return false end
+    if IsoObjectType and read(tile, "has", IsoObjectType.tree) == true then return false end
+    local around = {}
+    for index, offset in ipairs(ring) do
+        local step = { x = at.x + offset[1], y = at.y + offset[2], z = at.z }
+        local neighbor = square(step)
+        if not bareOutdoor(neighbor) or protectedTile(base, step)
+            or not Life().withinWorkReach(step) or systemRow(STrapSystem, step)
+            or U().edgeBlocked(tile, neighbor) == true then return false end
+        around[index] = neighbor
+    end
+    for index, from in ipairs(around) do
+        if U().edgeBlocked(from, around[index % #around + 1]) == true then return false end
+    end
+    return true
+end
+
+local function newScan(base, kind)
+    local centers = {}
+    for _, zone in ipairs(base.zones) do
+        if zone.kind == "area" and zone.z == 0 then
+            centers[#centers + 1] = { x = math.floor((zone.x1 + zone.x2) / 2),
+                y = math.floor((zone.y1 + zone.y2) / 2) }
+            if #centers == 3 then break end
+        end
+    end
+    return { kind = kind, centers = centers, index = 1, checked = {}, candidates = {} }
+end
+
+local function separated(sites, at)
+    for _, existing in ipairs(sites) do
+        if math.max(math.abs(existing.x - at.x), math.abs(existing.y - at.y)) < 3 then return false end
+    end
+    return true
+end
+
+local function gatherCandidates(base, scan, sites)
+    local span = 17
+    for _ = 1, MAX_SCAN do
+        local index = scan.index - 1
+        local center = scan.centers[math.floor(index / (span * span)) + 1]
+        if not center then
+            table.sort(scan.candidates, function(left, right)
+                if left.merit ~= right.merit then return left.merit > right.merit end
+                return left.order < right.order
+            end)
+            scan.checked, scan.selection = nil, {}
+            for _, at in ipairs(sites) do scan.selection[#scan.selection + 1] = at end
+            scan.index = 1
+            return
+        end
+        scan.index = scan.index + 1
+        local dx, dy = index % span * 2 - 16, math.floor(index / span) % span * 2 - 16
+        local at = { x = center.x + dx, y = center.y + dy, z = 0 }
+        if not scan.checked[key(at)] then
+            scan.checked[key(at)] = true
+            if separated(sites, at) and Life().withinWorkReach(at) and not protectedTile(base, at) then
+                local tile = square(at)
+                local score = tile and zoneScore(scan.kind, tile) or 0
+                if score > 0 then
+                    scan.candidates[#scan.candidates + 1] = {
+                        at = at, merit = score * 1000 - dx * dx - dy * dy, order = index,
+                    }
+                end
+            end
+        end
+    end
+end
+
+local function scanSite(base, kind, sites)
+    local scan = scans[base]
+    if not scan or scan.kind ~= kind then scan = newScan(base, kind); scans[base] = scan end
+    if not scan.selection then
+        gatherCandidates(base, scan, sites)
+        return nil, true
+    end
+    for _ = 1, MAX_SCAN do
+        local candidate = scan.candidates[scan.index]
+        if not candidate or #scan.selection >= MAX_SITES then
+            scans[base] = nil
+            if #scan.selection > #sites and Life().setTrapSites(scan.selection) then
+                return scan.selection[#sites + 1]
+            end
+            return nil, false
+        end
+        scan.index = scan.index + 1
+        local at = candidate.at
+        if separated(scan.selection, at) and not systemRow(STrapSystem, at) and clearSite(base, at, square(at)) then
+            scan.selection[#scan.selection + 1] = at
+        end
+    end
+    return nil, true
+end
+
+local function itemCarry(base, item)
+    local data = U().modData(item)
+    local carry = data and data[CARRY]
+    return type(carry) == "table" and carry.base == base.id and carry or nil
+end
+
+local function recordCarry(base, item, at, kind, sourceId)
+    local data = U().modData(item)
+    if not data then return false end
+    data[CARRY] = { base = base.id, x = at.x, y = at.y, z = at.z, kind = kind, source = sourceId }
+    return true
+end
+
+local function carried(actor, base, kind, at)
+    for _, item in ipairs(U().inventoryItems(inventory(actor), 160)) do
+        local carry = itemCarry(base, item)
+        if carry and (not kind or carry.kind == kind) and (not at or key(carry) == key(at)) then
+            return item, carry
+        end
+    end
+end
+
+local function stock(category, test)
+    for _, row in ipairs(Life().storageRows(category, true)) do
+        local container = Life().resolveContainer(row)
+        if container then
+            for _, item in ipairs(U().inventoryItems(container, 160)) do
+                if test(item, row) then return { item = item, row = row, container = container } end
+            end
+        end
+    end
+end
+
+local function usableBait(item, kind, tile, knownZones)
+    if not U().instanceOf(item, "Food") or read(item, "isCooked") == true
+        or read(item, "haveExtraItems") == true or read(item, "getCustomMenuOption") == "Drink"
+        or (tonumber(read(item, "getHungChange")) or 0) >= 0
+        or Life().chefSupplyReserved(U().modData(item) or {}) then return false end
+    local fullType = U().itemType(item)
+    if type(isItemFresh) ~= "function" or isItemFresh(fullType, read(item, "getAge")) ~= true then return false end
+    local compatible = false
+    local zones = knownZones or TrapSystem.getTrapZones(tile)
+    speciesFor(kind, function(species)
+        if (species.baits[fullType] or 0) > 0 then
+            for zone in pairs(zones) do
+                if (species.zone[zone] or 0) > 0 then compatible = true end
+            end
+        end
+    end)
+    return compatible
+end
+
+local function enoughBait(fullType)
+    local count = 0
+    for _, category in ipairs({ "food", "fresh_food" }) do
+        for _, row in ipairs(Life().storageRows(category, true)) do
+            count = count + Life().availableCountExact(row, fullType)
+            if count > 1 then return true end
+        end
+    end
+    return false
+end
+
+local function baitStock(kind, tile)
+    local best, bestAge = nil, -math.huge
+    local enough = {}
+    local zones = TrapSystem.getTrapZones(tile)
+    for _, category in ipairs({ "food", "fresh_food" }) do
+        for _, row in ipairs(Life().storageRows(category, true)) do
+            local container, available = Life().resolveContainer(row), {}
+            if container then
+                for _, item in ipairs(U().inventoryItems(container, 160)) do
+                    if usableBait(item, kind, tile, zones) then
+                        local fullType = U().itemType(item)
+                        if enough[fullType] == nil then enough[fullType] = enoughBait(fullType) end
+                        if available[fullType] == nil then
+                            available[fullType] = Life().availableCountExact(row, fullType) > 0
+                        end
+                        local age = tonumber(read(item, "getAge")) or 0
+                        local freshDays = tonumber(read(item, "getOffAge")) or 1
+                        local relativeAge = age / math.max(1, freshDays)
+                        if enough[fullType] and available[fullType] and relativeAge > bestAge then
+                            bestAge = relativeAge
+                            best = { item = item, row = row, container = container }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return best
+end
+
+local function knife(item)
+    return ItemTag and ItemTag.BUTCHER_ANIMAL and read(item, "hasTag", ItemTag.BUTCHER_ANIMAL) == true
+        and (tonumber(read(item, "getCondition")) or 0) > 0
+end
+
+local function groundBody(base, at)
+    for _, offset in ipairs(offsets) do
+        local nearby = square({ x = at.x + offset[1], y = at.y + offset[2], z = at.z })
+        local found
+        U().squareStaticMovingObjects(nearby, function(body)
+            if U().instanceOf(body, "IsoDeadBody") and read(body, "isAnimal") == true then
+                local data = U().modData(body)
+                if data and data[BODY] == base.id .. ":" .. key(at) then found = body; return false end
+            end
+        end, 32)
+        if found then return found end
+    end
+end
+
+local function standingBeside(actor, at)
+    local x, y, z = U().position(U().squareOf(actor))
+    return x ~= nil and z == at.z and math.abs(x - at.x) + math.abs(y - at.y) == 1
+end
+
+local function nearbyStand(actor, at)
+    local candidates = {}
+    local current = U().squareOf(actor)
+    for _, offset in ipairs(offsets) do
+        local candidate = square({ x = at.x + offset[1], y = at.y + offset[2], z = at.z })
+        if candidate and Life().withinWorkReach(candidate) and (candidate == current or bareOutdoor(candidate)) then
+            if candidate == current then return true end
+            candidates[#candidates + 1] = candidate
+        end
+    end
+    if #candidates == 0 then return false, "trapper_approach_unavailable" end
+    local moved, reason = SC.Navigation.requestAny(actor, candidates, "walk", {
+        action = "approach_trap", workCampOnly = true, workReach = true, arrivalDistance = 0.45,
+    })
+    return false, reason, moved
+end
+
+local function take(actor, state, base, at, kind, selected, allowed)
+    if not selected then return false, "trapper_" .. kind .. "_missing", true end
+    local item = selected.item
+    local moved, why = SC.BaseWork.withdrawFromStorage(actor, state, selected.row, selected.container, item, {
+        validate = function() return allowed(item) end,
+    })
+    state.storageVisual = state.visualAt and SC.NativeActions.visualToken
+        and SC.NativeActions.visualToken(actor, "loot_container") or nil
+    if moved and why == "base_supply_taken" then
+        state.visualAt = nil
+        if not recordCarry(base, item, at, kind, selected.row.id) then return false, "trapper_receipt_unavailable" end
+    elseif not moved then
+        state[kind] = nil
+    end
+    return moved, why
+end
+
+local function store(actor, state, item, carry)
+    local source = carry.source and Life().storage(carry.source) or nil
+    if source and ((carry.kind == "bait" and source.category ~= "food" and source.category ~= "fresh_food")
+        or (carry.kind == "trap" or carry.kind == "knife") and source.category ~= "tools") then source = nil end
+    local rows = source and { source } or {}
+    if carry.kind == "meat" or carry.kind == "bait" then
+        for _, row in ipairs(Life().foodDepositRows(item)) do
+            if row ~= source then rows[#rows + 1] = row end
+        end
+    else
+        for _, row in ipairs(Life().depositStorageRows("tools")) do
+            if row ~= source then rows[#rows + 1] = row end
+        end
+    end
+    for _, row in ipairs(rows) do
+        local container = Life().resolveContainer(row)
+        if container and Life().storageAcceptsDeposit(row, container) == true
+            and U().containerHasRoom(container, actor, item) == true then
+            local moved, why = SC.BaseWork.depositToStorage(actor, state, row, container, item,
+                { storageCategory = row.category })
+            state.storageVisual = state.visualAt and SC.NativeActions.visualToken
+                and SC.NativeActions.visualToken(actor, "loot_container") or nil
+            if moved and U().inventoryContains(container, item) then
+                local data = U().modData(item)
+                if data then data[CARRY] = nil end
+                state.visualAt = nil
+            end
+            return moved, why
+        end
+    end
+    return false, "trapper_storage_full_or_unavailable", true
+end
+
+local function markNewInventory(actor, base, at, before, types)
+    local found = false
+    for _, item in ipairs(U().inventoryItems(inventory(actor), 160)) do
+        local kind = types[U().itemType(item)]
+        if kind and not before[item] then
+            found = recordCarry(base, item, at, kind) or found
+        end
+    end
+    return found
+end
+
+local function inventorySet(actor)
+    local before = {}
+    for _, item in ipairs(U().inventoryItems(inventory(actor), 160)) do before[item] = true end
+    return before
+end
+
+local function enqueue(actor, base, at, operation, fields)
+    local workSquare = fields.stand
+    local ready, why, moving
+    if workSquare and workSquare ~= U().squareOf(actor) then
+        moving, why = SC.Navigation.requestAny(actor, { workSquare }, "walk", {
+            action = "approach_trap", workCampOnly = true, workReach = true, arrivalDistance = 0.45,
+        })
+    else
+        ready, why, moving = nearbyStand(actor, at)
+    end
+    if not ready then return moving == true, why or "trapper_approaching" end
+    if not setOwnerName(actor) then return false, "trapper_native_owner_unavailable", true end
+    local job = fields.job
+    local validate = fields.validate
+    fields.validate = function()
+        return Life().active() == base and Life().isTrapSite(at) and Life().job(job.id) == job
+            and job.reservedBy == U().idOf(actor) and (job.state == "reserved" or job.state == "active")
+            and standingBeside(actor, at) and (not workSquare or workSquare == U().squareOf(actor))
+            and read(actor, "getUsername") == ownerName(actor)
+            and validate() == true
+    end
+    if operation == "drop" then fields.square = U().squareOf(actor) end
+    fields.operation, fields.jobId, fields.job, fields.stand = operation, job.id, nil, nil
+    return SC.NativeActions.startTrapping(actor, fields)
+end
+
+local function processRabbit(actor, base, at, job, state, animal, corpse, body)
+    if animal then
+        local before
+        return enqueue(actor, base, at, "kill", { job = job, item = animal,
+            validate = function()
+                before = inventorySet(actor)
+                return U().inventoryContains(inventory(actor), animal)
+            end,
+            observe = function()
+                return not U().inventoryContains(inventory(actor), animal)
+                    and markNewInventory(actor, base, at, before, { ["Base.CorpseAnimal"] = "corpse" })
+            end,
+        })
+    end
+    local tool = carried(actor, base, "knife", at)
+    if not tool then
+        for _, item in ipairs(U().inventoryItems(inventory(actor), 160)) do
+            if knife(item) then tool = item; break end
+        end
+    end
+    if not tool then
+        state.knife = state.knife or stock("tools", knife)
+        return take(actor, state, base, at, "knife", state.knife, knife)
+    end
+    if corpse then
+        local dropAt, previous
+        return enqueue(actor, base, at, "drop", { job = job, item = corpse,
+            validate = function()
+                if not U().inventoryContains(inventory(actor), corpse) or groundBody(base, at) then return false end
+                dropAt, previous = U().squareOf(actor), {}
+                if not bareOutdoor(dropAt) then return false end
+                U().squareStaticMovingObjects(dropAt, function(object) previous[object] = true end, 32)
+                return true
+            end,
+            observe = function()
+                local newBody, count = nil, 0
+                U().squareStaticMovingObjects(dropAt, function(candidate)
+                    if not previous[candidate] and U().instanceOf(candidate, "IsoDeadBody")
+                        and read(candidate, "isAnimal") == true then newBody, count = candidate, count + 1 end
+                end, 32)
+                local data = count == 1 and U().modData(newBody)
+                if not data or U().inventoryContains(inventory(actor), corpse) then return false end
+                data[BODY] = base.id .. ":" .. key(at)
+                return true
+            end,
+        })
+    end
+    local before
+    return enqueue(actor, base, at, "butcher", { job = job, body = body, knife = tool, stand = U().squareOf(body),
+        validate = function()
+            before = inventorySet(actor)
+            return groundBody(base, at) == body and U().distance(actor, body) <= 1.5 and knife(tool)
+        end,
+        observe = function()
+            local found = markNewInventory(actor, base, at, before, { ["Base.Rabbitmeat"] = "meat" })
+            local data = found and U().modData(body)
+            if data then data[BODY] = nil end
+            return found
+        end,
+    })
+end
+
+local function updateSite(actor, state, base, at, job)
+    local animal, corpse = carried(actor, base, "animal", at), carried(actor, base, "corpse", at)
+    local body = groundBody(base, at)
+    if animal or corpse or body then return processRabbit(actor, base, at, job, state, animal, corpse, body) end
+    local trap, object, owned = trapAt(base, at)
+    local item, carry = carried(actor, base, nil, at)
+    local tile = square(at)
+    if item and (carry.kind == "meat" or carry.kind == "knife"
+        or carry.kind == "bait" and (not owned or trap.bait or animalKind(trap)
+            or not tile or not usableBait(item, trap.trapType, tile))
+        or carry.kind == "trap" and trap) then
+        return store(actor, state, item, carry)
+    end
+    if trap and not owned then return true, "trapper_site_occupied", false, true end
+    if not tile then return false, "trapper_site_unloaded" end
+    if not trap then
+        if not clearSite(base, at, tile) then return false, "trapper_site_obstructed", true end
+        local carriedTrap = carried(actor, base, "trap", at)
+        if not carriedTrap then
+            state.trap = state.trap or stock("tools", function(candidate) return trapKind(U().itemType(candidate)) end)
+            return take(actor, state, base, at, "trap", state.trap,
+                function(candidate) return trapKind(U().itemType(candidate)) end)
+        end
+        return enqueue(actor, base, at, "place", { job = job, item = carriedTrap, square = tile,
+            validate = function()
+                return not trapAt(base, at) and clearSite(base, at, tile)
+                    and U().inventoryContains(inventory(actor), carriedTrap)
+            end,
+            observe = function()
+                local placed, native = trapAt(base, at)
+                local data = native and U().modData(native)
+                if not data or placed.player ~= ownerName(actor) or placed.trapType ~= U().itemType(carriedTrap)
+                    or U().inventoryContains(inventory(actor), carriedTrap) then return false end
+                data[SITE] = base.id
+                return true
+            end,
+        })
+    end
+    local needsBait = not trap.bait and not animalKind(trap)
+    if not needsBait and not supported[animalKind(trap)] then
+        return true, "trapper_site_checked", false, true
+    end
+    local client = systemRow(CTrapSystem, at)
+    if not client or client:getIsoObject() ~= object then return true, "trapper_trap_synchronizing" end
+    if needsBait then
+        local bait = carried(actor, base, "bait", at)
+        if not bait then
+            state.bait = state.bait or baitStock(trap.trapType, tile)
+            if not state.bait then return true, "trapper_bait_missing", false, true end
+            return take(actor, state, base, at, "bait", state.bait, function(candidate)
+                return usableBait(candidate, trap.trapType, tile) and enoughBait(U().itemType(candidate))
+            end)
+        end
+        return enqueue(actor, base, at, "bait", { job = job, item = bait, trap = client,
+            validate = function()
+                return trapAt(base, at) == trap and not trap.bait and not animalKind(trap)
+                    and U().inventoryContains(inventory(actor), bait) and usableBait(bait, trap.trapType, tile)
+            end,
+            observe = function() return trap.bait == U().itemType(bait) and trap.player == ownerName(actor) end,
+        })
+    end
+    local before
+    return enqueue(actor, base, at, "collect", { job = job, trap = client,
+        validate = function()
+            before = inventorySet(actor)
+            local current, _, stillOwned = trapAt(base, at)
+            return current == trap and stillOwned and supported[animalKind(trap)] == true
+        end,
+        observe = function()
+            return not animalKind(trap) and markNewInventory(actor, base, at, before, {
+                ["Base.Animal"] = "animal", ["Base.CorpseAnimal"] = "corpse",
+                ["Base.DeadSquirrel"] = "meat", ["Base.DeadBird"] = "meat",
+            })
+        end,
+    })
+end
+
+function Trapper.ensureAutomaticJob(actor, resident)
+    if not resident or resident.role ~= "trapper" or Life().trapJobFor(U().idOf(actor))
+        or not STrapSystem or not CTrapSystem or not TrapSystem then return false end
+    local now = U().nowMs()
+    if now < (nextJobAt[actor] or 0) then return false end
+    nextJobAt[actor] = now + 2500
+    local base = Life().active()
+    if not base then return false end
+    local sites = Life().trapSites()
+    local _, carry = carried(actor, base)
+    local availableTrap
+    local function schedule(at)
+        return Life().enqueueJob({ type = "trap", assignedId = U().idOf(actor), priority = 2,
+            target = { x = at.x, y = at.y, z = at.z } })
+    end
+    if carry and Life().isTrapSite(carry) and not Life().trapJobAt(carry.x, carry.y, carry.z) then
+        return schedule(carry)
+    end
+    for _, at in ipairs(sites) do
+        local tile = square(at)
+        if tile and not Life().trapJobAt(at.x, at.y, at.z) then
+            local trap, _, owned = trapAt(base, at)
+            local kind = owned and animalKind(trap)
+            if groundBody(base, at) or supported[kind] then
+                return schedule(at)
+            end
+        end
+    end
+    for _, at in ipairs(sites) do
+        local tile = square(at)
+        if tile and not Life().trapJobAt(at.x, at.y, at.z) then
+            local trap, _, owned = trapAt(base, at)
+            if owned and not trap.bait and not animalKind(trap) and baitStock(trap.trapType, tile) then
+                return schedule(at)
+            end
+            if not trap and not availableTrap then
+                availableTrap = stock("tools", function(item) return trapKind(U().itemType(item)) end) or false
+            end
+            if not trap and availableTrap and clearSite(base, at, tile) then return schedule(at) end
+        end
+    end
+    if #sites < MAX_SITES then
+        if availableTrap == nil then
+            availableTrap = stock("tools", function(item) return trapKind(U().itemType(item)) end)
+        end
+        if availableTrap then
+            local at, pending = scanSite(base, U().itemType(availableTrap.item), sites)
+            if at then return schedule(at) end
+            if pending then nextJobAt[actor] = now + 250 end
+        end
+    end
+    return false
+end
+
+function Trapper.update(actor, _, job)
+    local base, at = Life().active(), job.target
+    if not base or not at or not Life().isTrapSite(at) then return false, "trapper_site_unavailable", true end
+    local state = visits[actor]
+    if not state or state.job ~= job then state = { job = job }; visits[actor] = state end
+    local status, reason = SC.NativeActions.workActionStatus(actor, job.id)
+    if status == "active" then return true, "trapper_native_action" end
+    if status == "different" then return false, "trapper_worker_busy" end
+    if status == "completed" or status == "failed" then
+        local okay, detail = SC.NativeActions.finishWork(actor)
+        if not okay then return false, detail end
+        if status == "failed" then return false, reason or "trapper_action_failed", true end
+    end
+    -- Storage transactions keep their own approach and pose state, attached
+    -- to the exact trap job rather than the next camp assignment.
+    local handled, why, terminal, completed = updateSite(actor, state, base, at, job)
+    if completed then visits[actor] = nil end
+    return handled, why, terminal, completed
+end
+
+function Trapper.cancel(actor, reason)
+    local kind = SC.NativeActions.workKind(actor)
+    if type(kind) == "string" and kind:sub(1, 9) == "trapping_" then
+        local cancelled, detail = SC.NativeActions.cancelWork(actor, reason)
+        if not cancelled then return false, detail end
+    end
+    local token = visits[actor] and visits[actor].storageVisual
+    if token then
+        local cancelled, detail = SC.NativeActions.cancelVisualOwned(actor, token, reason)
+        if not cancelled then return false, detail end
+    end
+    visits[actor] = nil
+    return true
+end
+
+function Trapper.summary()
+    local counts = { set = 0, baited = 0, catches = 0 }
+    local base = Life().active()
+    if not base or not STrapSystem then return counts end
+    for _, at in ipairs(Life().trapSites()) do
+        local trap, object, owned = trapAt(base, at)
+        if owned or trap and not object and type(trap.player) == "string" and trap.player:sub(1, 3) == "lf:" then
+            counts.set = counts.set + 1
+            if trap.bait then counts.baited = counts.baited + 1 end
+            if animalKind(trap) then counts.catches = counts.catches + 1 end
+        end
+    end
+    return counts
+end
+
+return Trapper

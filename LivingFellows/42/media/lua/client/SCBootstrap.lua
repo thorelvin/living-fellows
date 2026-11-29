@@ -172,6 +172,8 @@ require "SCFarmWork"
 require "SCAnimalWork"
 require "SCAnimalShearing"
 require "SCFishing"
+require "SCTrapperWork"
+require "SCTrappingXP"
 require "SCChefWork"
 require "SCBandageWashing"
 require "SCMedicalVisits"
@@ -341,7 +343,7 @@ local requiredModules = {
     "Locomotion", "Senses", "Navigation", "Positioning", "Combat", "Medical", "Encounter",
     "Logistics", "Lighting", "Needs", "Downtime", "Personality", "PersonalItems", "Relationship",
     "Objectives", "Journal", "BaseLife", "BaseVisuals", "HygieneEffects", "WorkTransport", "GatherWork",
-    "FarmWork", "Fishing", "BaseWork", "Production", "InfectionCrisis", "RadioWork",
+    "FarmWork", "Fishing", "TrapperWork", "BaseWork", "Production", "InfectionCrisis", "RadioWork",
     "LifeEvents", "Community", "NicknameLife", "DiaryText", "DiaryCatalog", "DiaryItem", "Diary",
     "Quirks", "Autonomy",
     "Commands", "FactionRecruitment", "Decision", "Support", "UI", "ViewControl", "Steering", "UIContext",
@@ -436,6 +438,8 @@ local contractDefinitions = {
     { name = "companion minimap", owner = function() return SC.CompanionMap end,
         install = "install", remove = "remove", state = "isInstalled" },
     { name = "base visuals", owner = function() return SC.BaseVisuals end,
+        install = "install", remove = "remove", state = "isInstalled" },
+    { name = "camp trapping XP", owner = function() return SC.TrappingXP end,
         install = "install", remove = "remove", state = "isInstalled" },
     { name = "diary context menu", owner = function() return SC.DiaryUI end,
         install = "install", remove = "remove", state = "isInstalled" },
@@ -553,6 +557,8 @@ local function startRuntime()
 end
 
 local function onGameStart()
+    -- The native trap system may load after the first bootstrap in some contexts.
+    SC.TrappingXP.install()
     if SC.BugReportUI then
         local attached, reason = pcall(SC.BugReportUI.install, MainScreen and MainScreen.instance)
         if not attached then SC.Diagnostics.report("bug-report", nil, "could not attach pause-menu form", reason) end

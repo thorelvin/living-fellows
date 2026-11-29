@@ -179,6 +179,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCTerminalLockRadio.lua'),
     (Join-Path $Client 'SCTerminalLamp.lua'),
     (Join-Path $Client 'SCHandover.lua'),
+    (Join-Path $Client 'SCTrappingXP.lua'),
     (Join-Path $Client 'SCBootstrap.lua'),
     (Join-Path $Core 'bootstrap_lifecycle_harness.lua')
 ) }
@@ -684,6 +685,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCFactionContracts.lua'),
     (Join-Path $Client 'SCRuntime.lua'),
     (Join-Path $Client 'SCTerminalLamp.lua'),
+    (Join-Path $Client 'SCTrappingXP.lua'),
     (Join-Path $Client 'SCBootstrap.lua'),
     (Join-Path $Core 'faction_lifecycle_harness.lua')) }
 @{ Name = 'evacuation-faction-lifecycle'; Files = @(

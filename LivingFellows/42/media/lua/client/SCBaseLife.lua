@@ -15,7 +15,8 @@ BaseLife.VERSION = 1
 BaseLife.WORK_VERSION = 1
 BaseLife.ROLES = {
     generalist = true, guard = true, builder = true, quartermaster = true, medic = true,
-    farmer = true, angler = true, chef = true, woodcutter = true, corpsekeeper = true, maintainer = true,
+    farmer = true, angler = true, trapper = true, chef = true,
+    woodcutter = true, corpsekeeper = true, maintainer = true,
 }
 -- Watch permits indoor duty. Quarantine and exile suspend work, never care.
 BaseLife.RESTRICTIONS = { watch = true, quarantine = true, exiled = true }
@@ -37,7 +38,8 @@ BaseLife.JOB_TYPES = {
     inflate_tires = true, wash_vehicle = true,
     repair = true, replace_bandage = true, wash_dressings = true, clean = true,
     craft_supply = true, barricade = true, maintain = true, build = true,
-    gather_materials = true, production = true, farm = true, cook = true, radio_work = true,
+    gather_materials = true, production = true, farm = true, trap = true,
+    cook = true, radio_work = true,
 }
 BaseLife.GATHER_MATERIALS = {
     logs = "Base.Log",
@@ -191,6 +193,14 @@ function BaseLife.upkeepSupplyRetryMs(job, reason)
         or target.actionStartedAt ~= nil then return nil end
     return 180000
 end
+function BaseLife.trapJobRetryMs(reason)
+    if reason == "trapper_knife_missing" or reason == "trapper_trap_missing"
+        or reason == "trapper_storage_full_or_unavailable" then return 60000 end
+    if reason == "trapper_site_unloaded" or reason == "trapper_site_obstructed"
+        or reason == "trapper_approach_unavailable" then return 30000 end
+    return nil
+end
+
 local function transientJobDelay(job, reason)
     if type(job) ~= "table" then return nil end
     if job.type == "wash_dressings" and (reason == "no_water_for_bandages"
@@ -217,6 +227,7 @@ local function transientJobDelay(job, reason)
         or reason == "log_yard_rope_moved" or reason == "log_yard_unloaded"
         or reason == "base_storage_unloaded") then return 180000 end
     if job.type == "farm" then return TRANSIENT_FARM_BLOCKERS[reason] end
+    if job.type == "trap" then return BaseLife.trapJobRetryMs(reason) end
     if job.type == "sort" or job.type == "sort_floor" then
         return TRANSIENT_SORT_BLOCKERS[reason]
     end
@@ -237,6 +248,7 @@ local roleAffinity = {
         craft_supply = 4, production = 4 },
     medic = { replace_bandage = 10, wash_dressings = 12, fetch = 5, haul = 1, production = 2 },
     farmer = { farm = 30, haul = 3, sort = 2, sort_floor = 2, fetch = 3, production = 2 },
+    trapper = { trap = 30, haul = 2, sort = 2, sort_floor = 2, fetch = 2 },
     chef = { cook = 30, haul = 2, sort = 2, sort_floor = 2, fetch = 2 },
     angler = { haul = 3, sort = 2, sort_floor = 2, fetch = 3, production = 1 },
     woodcutter = { stack_logs = 30, production = 30, gather_materials = 8, haul = 3 },
@@ -488,6 +500,22 @@ local function normalizePoint(source)
     local point = position(source)
     if not point then return nil end
     return point
+end
+
+function operations.trapSite(source)
+    if type(source) ~= "table" or not SC.StableValue.isFinite(source.x)
+        or not SC.StableValue.isFinite(source.y)
+        or source.x ~= math.floor(source.x) or source.y ~= math.floor(source.y)
+        or source.z ~= 0 then return nil end
+    return { x = source.x, y = source.y, z = 0 }
+end
+
+function operations.trapSiteIn(sites, point)
+    if type(point) ~= "table" then return false end
+    for _, site in ipairs(sites or {}) do
+        if site.x == point.x and site.y == point.y and site.z == point.z then return true end
+    end
+    return false
 end
 
 local function normalizeZone(source)
@@ -1085,7 +1113,7 @@ local function normalizeBase(source)
         id = source.id, name = cleanText(source.name, "Main Camp", 48), core = core,
         zones = {}, storages = {}, maintenanceTargets = {}, jobs = {}, completed = {},
         autoFloorDisabled = {},
-        work = emptyWork(), production = emptyProduction(), farm = emptyFarm(),
+        work = emptyWork(), production = emptyProduction(), farm = emptyFarm(), trapSites = {},
         settings = {
             defense = DEFENSE_POLICIES[settings.defense] and settings.defense or "rotation",
             workload = WORKLOAD_POLICIES[settings.workload] and settings.workload or "balanced",
@@ -1148,12 +1176,21 @@ local function normalizeBase(source)
             result.maintenanceTargets[#result.maintenanceTargets + 1] = target
         end
     end
+    for _, candidate in ipairs(type(source.trapSites) == "table" and source.trapSites or {}) do
+        local site = operations.trapSite(candidate)
+        if site and not operations.trapSiteIn(result.trapSites, site) then
+            result.trapSites[#result.trapSites + 1] = site
+            if #result.trapSites == 4 then break end
+        end
+    end
     local maximumJobs = U() and U().config("baseMaxJobs") or 64
     for _, row in ipairs(type(source.jobs) == "table" and source.jobs or {}) do
         local job = normalizeJob(row)
         if job and job.state ~= "completed" and job.state ~= "cancelled"
             and #result.jobs < maximumJobs
-            and adoptMaintenanceIdentity(job, result.maintenanceTargets) then
+            and adoptMaintenanceIdentity(job, result.maintenanceTargets)
+            and (job.type ~= "trap" or job.assignedId
+                and operations.trapSiteIn(result.trapSites, job.target)) then
             result.jobs[#result.jobs + 1] = job
         end
     end
@@ -1529,6 +1566,40 @@ function BaseLife.withinWorkReach(value)
         end
     end
     return false
+end
+
+function BaseLife.trapSites()
+    local base, sites = activeBase(), {}
+    for _, site in ipairs(base and base.trapSites or {}) do
+        sites[#sites + 1] = operations.trapSite(site)
+    end
+    return sites
+end
+
+function BaseLife.isTrapSite(value)
+    local base = activeBase()
+    return base ~= nil and operations.trapSiteIn(base.trapSites, position(value))
+end
+
+function BaseLife.setTrapSites(rows)
+    local base = activeBase()
+    if not base then return false, "base_missing" end
+    if type(rows) ~= "table" or #rows > 4 then return false, "invalid_trap_sites" end
+    local existing = base.trapSites or {}
+    local sites, changed = {}, #rows ~= #existing
+    for index, row in ipairs(rows) do
+        local site = operations.trapSite(row)
+        if not site or not BaseLife.withinWorkReach(site)
+            or operations.trapSiteIn(sites, site) then return false, "invalid_trap_site" end
+        sites[index] = site
+        local previous = existing[index]
+        if not previous or previous.x ~= site.x or previous.y ~= site.y then changed = true end
+    end
+    if changed then
+        base.trapSites = sites
+        operations.structureChanged()
+    end
+    return true, "trap_sites_saved"
 end
 
 -- A marked container can sit on the camp edge with its usable standing tile
@@ -2562,7 +2633,7 @@ end
 -- refresh would do unrelated work merely because the player enabled outlines.
 function BaseLife.visualRows()
     local base = activeBase()
-    local result = { configured = base ~= nil, zoneRows = {}, storageRows = {},
+    local result = { configured = base ~= nil, zoneRows = {}, storageRows = {}, trapSiteRows = {},
         constructionRows = {}, blueprints = base == nil or base.settings.blueprints ~= false }
     if not base then return result end
     for _, zone in ipairs(base.zones or {}) do
@@ -2570,6 +2641,12 @@ function BaseLife.visualRows()
             id = zone.id, kind = zone.kind, name = zone.name,
             x1 = zone.x1, y1 = zone.y1, x2 = zone.x2, y2 = zone.y2, z = zone.z,
             roomGroupId = zone.roomGroupId, roomKey = zone.roomKey,
+        }
+    end
+    for index, site in ipairs(base.trapSites or {}) do
+        result.trapSiteRows[#result.trapSiteRows + 1] = {
+            id = "trap-site:" .. tostring(index), kind = "trap_site",
+            x1 = site.x, y1 = site.y, x2 = site.x, y2 = site.y, z = site.z,
         }
     end
     for _, storage in ipairs(base.storages or {}) do
@@ -3524,7 +3601,9 @@ function BaseLife.jobAllowsWorkReach(job)
     if type(job) ~= "table" or type(job.target) ~= "table" then return false end
     local base = activeBase()
     local order
-    if job.type == "stack_logs" then
+    if job.type == "trap" then
+        return BaseLife.isTrapSite(job.target) and BaseLife.withinWorkReach(job.target)
+    elseif job.type == "stack_logs" then
         local target = job.target
         return SC.LogYard and SC.LogYard.tile(target.x, target.y, target.z) ~= nil
     elseif job.type == "refuel_generator" or job.type == "generator_service" then
@@ -4482,11 +4561,82 @@ function BaseLife.workRecoveryCursor(value)
     return work.recoveryCursor
 end
 
+function BaseLife.trapJobFor(actorId)
+    local base = activeBase()
+    if type(actorId) ~= "string" then return nil end
+    for _, job in ipairs(base and base.jobs or {}) do
+        if job.type == "trap" and job.assignedId == actorId
+            and job.state ~= "completed" and job.state ~= "cancelled" then return job end
+    end
+    return nil
+end
+
+function BaseLife.suggestedTrapper()
+    local registry = SC.Registry
+    if not registry or not registry.records then return nil end
+    local utility = U()
+    local best, bestScore = nil, 0
+    for _, record in ipairs(registry.records()) do
+        local actor = record.actor
+        if record.recruited == true and actor and not utility.isDead(actor) then
+            local personality = record.state and record.state.personality
+            local background = personality and personality.background or record.background or {}
+            local descriptor = select(1, utility.call(actor, "getDescriptor"))
+            local profession = select(1, utility.call(descriptor, "getCharacterProfession"))
+            local professionId = tostring(select(1, utility.call(profession, "getName"))
+                or profession or background.profession or "")
+            local aptitude = background.aptitude
+            local trained = aptitude == "hiker" or aptitude == "hunter"
+            if not trained and SC.NativeList then
+                local traits = select(1, utility.call(actor, "getCharacterTraits"))
+                SC.NativeList.each(select(1, utility.call(traits, "getKnownTraits")), function(trait)
+                    local name = select(1, utility.call(trait, "getName"))
+                        or select(1, utility.call(trait, "getId"))
+                    local id = tostring(name or ""):lower():gsub("^base:", "")
+                    if id == "hiker" or id == "hunter" then
+                        trained = true
+                        return false
+                    end
+                end, 64)
+            end
+            local level = Perks and select(1, utility.call(actor, "getPerkLevel", Perks.Trapping)) or 0
+            local ranger = professionId == "base:parkranger" or professionId == "parkranger"
+                or background.profession == "parkranger"
+            local score = (ranger and 100 or trained and 50 or 0) + integer(level, 0, 0, 10)
+            if score > bestScore then best, bestScore = record, score end
+        end
+    end
+    return best
+end
+
+function BaseLife.trapJobAt(x, y, z)
+    local base = activeBase()
+    for _, job in ipairs(base and base.jobs or {}) do
+        local site = job.target
+        if job.type == "trap" and type(site) == "table" and site.x == x and site.y == y and site.z == z
+            and job.state ~= "completed" and job.state ~= "cancelled" then return job end
+    end
+    return nil
+end
+
 function BaseLife.enqueueJob(spec)
     local base = activeBase()
     spec = type(spec) == "table" and spec or {}
     if not base then return false, "base_missing" end
     if not BaseLife.JOB_TYPES[spec.type] then return false, "invalid_job_type" end
+    if spec.type == "trap" then
+        local resident = BaseLife.resident(spec.assignedId)
+        if not resident or resident.role ~= "trapper" or resident.duty ~= true then
+            return false, "trapper_not_on_duty"
+        end
+        local site = operations.trapSite(spec.target)
+        if not site or not BaseLife.isTrapSite(site) or not BaseLife.withinWorkReach(site) then
+            return false, "invalid_trap_site"
+        end
+        if BaseLife.trapJobFor(spec.assignedId) or BaseLife.trapJobAt(site.x, site.y, site.z) then
+            return false, "trap_job_already_queued"
+        end
+    end
     local activeCount = 0
     for _, job in ipairs(base.jobs) do
         if job.state ~= "completed" and job.state ~= "cancelled" then activeCount = activeCount + 1 end
@@ -4796,7 +4946,7 @@ end
 
 -- A queued assignment has no lease. The same retirement handles it and an
 -- occupied lease without ever restarting the dead worker's native action.
-local workerJobs = { cook = true, production = true, gather_materials = true, farm = true }
+local workerJobs = { cook = true, production = true, gather_materials = true, farm = true, trap = true }
 function BaseLife.releaseGoneWorkerJob(job, index, base)
     if not workerJobs[job.type] then return false end
     local owner = job.assignedId or job.reservedBy
@@ -4989,6 +5139,7 @@ end
 function BaseLife.outdoorJob(job)
     local base = activeBase()
     if not base or type(job) ~= "table" then return false end
+    if job.type == "trap" then return true end
     local target = type(job.target) == "table" and job.target or nil
     if target and target.x ~= nil and target.y ~= nil then
         local outside = BaseLife.isOutdoorSquare(target)
@@ -5038,6 +5189,10 @@ local function jobScore(actorId, job, settlementId)
         and SC.BaseWatch.isLeaderId(actorId)
         and BaseLife.outdoorJob(job) then return -math.huge end
     if job.type == "cook" and (ensure().residents[actorId] or {}).role ~= "chef" then
+        return -math.huge
+    end
+    if job.type == "trap" and ((ensure().residents[actorId] or {}).role ~= "trapper"
+        or job.assignedId ~= actorId or not BaseLife.jobAllowsWorkReach(job)) then
         return -math.huge
     end
     if BaseLife.outdoorNightRestricted() and BaseLife.outdoorJob(job)
@@ -5116,7 +5271,7 @@ function BaseLife.priorityWorkFor(actorId)
         local door=SC.AnimalWork and SC.AnimalWork.doorJob(job)
         local milk=SC.AnimalWork and SC.AnimalWork.urgentMilkJob and SC.AnimalWork.urgentMilkJob(job)
         local wanted = job.priority >= 4 or job.type == "production"
-            or assigned and job.type == "farm"
+            or assigned and (job.type == "farm" or job.type == "trap")
         local due = job.state == "pending" or ((job.state == "reserved" or job.state == "active")
                 and job.reservedBy == actorId and job.leaseUntil > current)
             or (job.state == "blocked" and job.retryAt <= current
@@ -5239,7 +5394,8 @@ function BaseLife.releaseJob(id, actorId, reason)
     local job = BaseLife.job(id)
     if not job or (actorId ~= nil and job.reservedBy ~= actorId) then return false, "job_not_owned" end
     if (SC.MedicalVisits and SC.MedicalVisits.isJob(job))
-        or (job.type == "wash_dressings" and job.target and job.target.dressingBatch) then
+        or (job.type == "wash_dressings" and job.target and job.target.dressingBatch)
+        or (job.type == "trap" and job.reservedBy) then
         local stopped, why = SC.BaseWork.cancelJob(id, actorId or job.reservedBy, reason or "job_released")
         if stopped ~= true then return false, why end
     end
@@ -5287,7 +5443,7 @@ end
 function BaseLife.blockJob(id, actorId, reason, retryMs)
     local job = BaseLife.job(id)
     if not job or (actorId ~= nil and job.reservedBy ~= actorId) then return false, "job_not_owned" end
-    if SC.MedicalVisits and SC.MedicalVisits.isJob(job) then
+    if (SC.MedicalVisits and SC.MedicalVisits.isJob(job)) or (job.type == "trap" and job.reservedBy) then
         local stopped, why = SC.BaseWork.cancelJob(id, actorId or job.reservedBy, reason or "job_blocked")
         if stopped ~= true then return false, why end
     end
@@ -5452,7 +5608,7 @@ function BaseLife.cancelJob(id)
         or job.type == "sort_floor"
         or job.type == "wash_dressings"
         or (SC.MedicalVisits and SC.MedicalVisits.isJob(job))
-        or job.type == "clean" or job.type == "radio_work"
+        or job.type == "clean" or job.type == "radio_work" or job.type == "trap"
         or job.type == "fetch" or job.type == "unload_vehicle"
         or job.type == "refuel_vehicle" or job.type == "generator_service" or job.type == "refuel_generator"
         or job.type == "inflate_tires" or job.type == "wash_vehicle"
@@ -5478,12 +5634,13 @@ function BaseLife.cancelJob(id)
     return true, job
 end
 
-local function cancelChefJobsFor(actorId)
+local function cancelRoleJobsFor(actorId, role)
     local base = activeBase()
-    if not base then return true end
+    local jobType = role == "chef" and "cook" or role == "trapper" and "trap"
+    if not base or not jobType then return true end
     local ids = {}
     for _, job in ipairs(base.jobs or {}) do
-        if job.type == "cook" and job.assignedId == actorId then
+        if job.type == jobType and job.assignedId == actorId then
             ids[#ids + 1] = job.id
         end
     end
@@ -5809,8 +5966,8 @@ function BaseLife.assign(actorId, role, duty)
     end
     role = BaseLife.ROLES[role] and role or "generalist"
     local resident = ensure().residents[actorId] or {}
-    if resident.role == "chef" and (role ~= "chef" or duty == false) then
-        local okay, reason = cancelChefJobsFor(actorId)
+    if role ~= resident.role or duty == false then
+        local okay, reason = cancelRoleJobsFor(actorId, resident.role)
         if okay ~= true then return false, reason end
     end
     local changed = resident.baseId ~= base.id or resident.role ~= role
@@ -5872,8 +6029,8 @@ function BaseLife.applyResidentAssignment(plan)
         return false, "base_watch_leader_on_duty"
     end
     local resident = ensure().residents[plan.actorId] or {}
-    if resident.role == "chef" and (plan.role ~= "chef" or plan.duty ~= true) then
-        local okay, reason = cancelChefJobsFor(plan.actorId)
+    if plan.role ~= resident.role or plan.duty ~= true then
+        local okay, reason = cancelRoleJobsFor(plan.actorId, resident.role)
         if okay ~= true then return false, reason end
     end
     local changed = resident.baseId ~= plan.baseId or resident.role ~= plan.role
@@ -5926,8 +6083,8 @@ function BaseLife.setDuty(actorId, enabled)
         local ok, value = BaseLife.assign(actorId, role, enabled)
         return ok, value
     end
-    if enabled ~= true and resident.role == "chef" then
-        local okay, reason = cancelChefJobsFor(actorId)
+    if enabled ~= true then
+        local okay, reason = cancelRoleJobsFor(actorId, resident.role)
         if okay ~= true then return false, reason end
     end
     local retainedCargo
@@ -6275,6 +6432,7 @@ function BaseLife.summary()
         productionOrders = {}, productionCounters = BaseLife.productionCounters(),
         farm = SC.FarmWork and type(SC.FarmWork.summary) == "function"
             and SC.FarmWork.summary() or nil,
+        trapping = SC.TrapperWork and SC.TrapperWork.summary and SC.TrapperWork.summary() or nil,
         farmReceipts = 0,
     }
     local present = {}
@@ -6808,6 +6966,20 @@ local function validBaseSource(source, id, path)
         if source.settings.stockTargets[category] == nil then
             return restoreFailure(path .. ".settings.stockTargets[" .. category .. "]",
                 "missing stock target")
+        end
+    end
+
+    if source.trapSites ~= nil then
+        local sitesPath = path .. ".trapSites"
+        local valid, count = denseArray(source.trapSites, sitesPath, 4)
+        if not valid then return false, count end
+        local sites = {}
+        for index = 1, count do
+            local site = operations.trapSite(source.trapSites[index])
+            if not site or operations.trapSiteIn(sites, site) then
+                return restoreFailure(sitesPath .. "[" .. tostring(index) .. "]", "invalid trap site")
+            end
+            sites[index] = site
         end
     end
 

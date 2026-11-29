@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.118 - Camp Trapper
+
+- Assign a Trapper in Orders. They choose nearby sites, set traps from Tools storage and use spare bait from camp food storage.
+- Traps use the game's own catch rules. Leave the area so it unloads, then return to let the Trapper collect their catch and take it to the kitchen.
+- The player or companion who collects a catch from a camp trap earns Trapping XP. Live rabbits are killed and butchered through stock actions, and companion saves retain the exact animal while it is being carried.
+- Native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.117 - Strange Folk introductions and equipment
 
 - Selected encounters clear nearby incidental zombies before the first survivor spawns. This gives drivers room to board and vulnerable residents time to start their scenes.

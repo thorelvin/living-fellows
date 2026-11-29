@@ -40,6 +40,7 @@ local ZONE_COLORS = {
     trash_pile = { r = 0.60, g = 0.58, b = 0.52 },
     farm = { r = 0.48, g = 0.88, b = 0.16 },
     fishing = { r = 0.12, g = 0.70, b = 0.92 },
+    trap_site = { r = 0.75, g = 0.54, b = 0.32 },
     burial = { r = 0.62, g = 0.66, b = 0.78 },
     pyre = { r = 1.00, g = 0.42, b = 0.10 },
     parking = { r = 0.48, g = 0.66, b = 0.75 },
@@ -204,6 +205,9 @@ local function refreshCache(force)
         if nearPlayer(zone, px, py, pz) then
             cachedZones[#cachedZones + 1] = zone
         end
+    end
+    for _, site in ipairs(summary.trapSiteRows or {}) do
+        if nearPlayer(site, px, py, pz) then cachedZones[#cachedZones + 1] = site end
     end
     local nextHighlights = {}
     local retained = {}

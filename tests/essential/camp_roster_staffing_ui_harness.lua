@@ -19,5 +19,20 @@ detail:buildBase(ISPanel:new(0,0,450,400))
 local lines=table.concat(visible,"\n")
 assert(#visible==17 and not lines:find("sc%-") and lines:find("Morgan Reed",1,true) and lines:find("Ellis West",1,true),
     "Staffing renders the sixteen living recruits and named dormant farmer without a dead ID")
-SC_TEST_REPORT="CAMP_RESIDENT_CONSUMERS_PASS checks="..(SC_TEST_ROSTER_CHECKS+1)
+
+SC.BaseLife.active = function() return {} end
+detail.root.selectedRow = { id = "sc-trapper-fixture", order = "follow", name = "Morgan Reed" }
+detail.addCommand, detail.addBooleanCommand = skip, skip
+local roleOption
+function detail:addCommandSelector(_, y, _, _, options, command, field)
+    if command == "set_base_role" and field == "role" then
+        for _, option in ipairs(options) do
+            if option.id == "trapper" then roleOption = option.key break end
+        end
+    end
+    return y
+end
+detail:buildOrders(ISPanel:new(0,0,450,400))
+assert(roleOption == "UI_SC_Base_JobRole_trapper", "Orders exposes the ordinary Trapper assignment")
+SC_TEST_REPORT="CAMP_RESIDENT_CONSUMERS_PASS checks="..(SC_TEST_ROSTER_CHECKS+2)
 SC_TEST_STAFFING_VIEW,SC_TEST_ROSTER_CHECKS=nil,nil

@@ -1,5 +1,14 @@
 # SPDX-License-Identifier: MIT
 # Group boundaries are fresh Lua environments in the shared serial runner.
+@{ Name = 'trapper-work'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCTrapperWork.lua'),
+    (Join-Path $Core 'trapper_work_harness.lua')) }
+@{ Name = 'trapping-xp'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Client 'SCTrappingXP.lua'),
+    (Join-Path $Core 'trapping_xp_harness.lua')) }
 @{ Name = 'behaviour.power-night'; Files = @(
     (Join-Path $Essential 'power_night_fixture.lua'),
     (Join-Path $Shared 'SCEmmaAccess.lua'),
@@ -136,6 +145,7 @@
     (Join-Path $Gameplay 'medical_voice_harness.lua')) }
 @{ Name = 'behaviour.medical-liveness'; Files = @(Get-ScGameplayFiles) + (Join-Path $Gameplay 'medical_liveness_regression_harness.lua') }
 @{ Name = 'behaviour.camp-dressing-wash'; Files = @(Get-ScGameplayFiles) + (Join-Path $Essential 'dressing_job_harness.lua') }
+@{ Name = 'behaviour.camp-trapper-role'; Files = @(Get-ScGameplayFiles) + (Join-Path $Essential 'trapper_role_harness.lua') }
 @{ Name = 'behaviour.camp-resident-consumers'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Essential 'camp_resident_consumers_harness.lua'),
     (Join-Path $UI 'SCUIBasePolicyFixture.lua'), (Join-Path $Client 'SCUIFormat.lua'),

@@ -216,6 +216,7 @@ local BASE_JOB_ROLES = {
     { id = "farmer", key = "UI_SC_Base_JobRole_farmer" },
     { id = "chef", key = "UI_SC_Base_JobRole_chef" },
     { id = "angler", key = "UI_SC_Base_JobRole_angler" },
+    { id = "trapper", key = "UI_SC_Base_JobRole_trapper" },
     { id = "corpsekeeper", key = "UI_SC_Base_JobRole_corpsekeeper" },
     { id = "maintainer", key = "UI_SC_Base_JobRole_maintainer" },
     { id = "quartermaster", key = "UI_SC_Base_JobRole_quartermaster" },
@@ -3809,6 +3810,40 @@ function SCUIDetail:buildStatus(panel, row)
     return y
 end
 
+function SCUIDetail:addBaseRoleSelector(panel, y, row, showAssignment)
+    local life = SC.BaseLife
+    local resident = life and life.resident and life.resident(row.id) or nil
+    -- An off-duty companion retains their preference without holding a job.
+    local assigned = resident and resident.duty == true and row.order == "base_duty"
+    if showAssignment then
+        y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
+            UI.text("UI_SC_Base_Resident", row.name,
+                UI.text(assigned and ("UI_SC_Base_JobRole_" .. resident.role)
+                    or "UI_SC_Base_JobRole_unassigned"), UI.booleanText(assigned == true)))
+    end
+    y = self:addCommandSelector(panel, y, "UI_SC_Base_JobRoleSelector",
+        assigned and resident.role or "off", BASE_JOB_ROLES, "set_base_role", "role",
+        "UI_SC_Base_JobRoleHint")
+    local suggestion = life and life.suggestedTrapper and life.suggestedTrapper() or nil
+    if suggestion then
+        y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
+            UI.text("UI_SC_Base_SuggestedTrapper", UI.displayName(suggestion, actorName(suggestion.actor))))
+    end
+    return y
+end
+
+function SCUIDetail:addTrappingStatus(panel, y, row, trapping)
+    if not trapping then return y end
+    local life = SC.BaseLife
+    local resident = row and life and life.resident and life.resident(row.id)
+    if (trapping.set or 0) > 0 or resident and resident.role == "trapper" and resident.duty then
+        return self:addInformationLine(panel, y, "UI_SC_Info_Message",
+            UI.text("UI_SC_Base_TrappingSummary", trapping.set or 0,
+                trapping.baited or 0, trapping.catches or 0))
+    end
+    return y
+end
+
 function SCUIDetail:buildOrders(panel)
     local y = 7
     local row = self.root and self.root.selectedRow or nil
@@ -3819,6 +3854,9 @@ function SCUIDetail:buildOrders(panel)
     y = self:addSection(panel, y, "UI_SC_Section_DirectOrders")
     y = self:addCommandSelector(panel, y, "UI_SC_Select_MainOrder",
         row and row.order or nil, MAIN_ORDERS)
+    if row and SC.BaseLife and SC.BaseLife.active and SC.BaseLife.active() then
+        y = self:addBaseRoleSelector(panel, y, row, false)
+    end
     y = self:addCommand(panel, y, "UI_SC_Action_Regroup", "regroup", nil)
     y = self:addCommand(panel, y, "UI_SC_Action_Retreat", "retreat", nil)
     y = self:addSection(panel, y + 4, "UI_SC_Section_Movement")
@@ -4055,22 +4093,7 @@ function SCUIDetail:buildBase(panel, row)
     if base.configured then
         y = self:addSection(panel, y + 4, "UI_SC_Base_Section_Selected")
         if row then
-            local resident = SC.BaseLife and SC.BaseLife.resident
-                and SC.BaseLife.resident(row.id) or nil
-            -- A saved role is only a preference while the companion is off duty.
-            -- Derive the summary and selector from one active assignment so a
-            -- stale resident row cannot say "Generalist | On" beside "No job".
-            local assigned = resident and resident.duty == true
-                and row.order == "base_duty"
-            local selectedRole = assigned and resident.role or "off"
-            y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
-                UI.text("UI_SC_Base_Resident", row.name,
-                    UI.text(assigned and ("UI_SC_Base_JobRole_" .. resident.role)
-                        or "UI_SC_Base_JobRole_unassigned"),
-                    UI.booleanText(assigned == true)))
-            y = self:addCommandSelector(panel, y, "UI_SC_Base_JobRoleSelector",
-                selectedRole, BASE_JOB_ROLES, "set_base_role", "role",
-                "UI_SC_Base_JobRoleHint")
+            y = self:addBaseRoleSelector(panel, y, row, true)
             local restriction = SC.BaseLife and SC.BaseLife.restriction
                 and SC.BaseLife.restriction(row.id) or nil
             if restriction then
@@ -4122,6 +4145,7 @@ function SCUIDetail:buildBase(panel, row)
         end
         y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
             UI.text("UI_SC_Base_Jobs", jobs.pending or 0, jobs.active or 0, jobs.blocked or 0))
+        y = self:addTrappingStatus(panel, y, row, base.trapping)
         if base.farm and base.farm.chickenBlocker and SC.ActionFeedback then
             y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
                 SC.ActionFeedback.describe(SC.ActionFeedback.reason(base.farm.chickenBlocker)))
@@ -5395,6 +5419,9 @@ function SCUIDetail:buildSupport(panel)
     if failure then
         y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
             tostring(failure.action) .. " | " .. tostring(failure.reason) .. " | " .. tostring(failure.targetLabel or failure.targetKey))
+    end
+    if SC.TrapperWork and SC.TrapperWork.summary then
+        y = self:addTrappingStatus(panel, y, row, SC.TrapperWork.summary())
     end
     if SC.UIGuidance then y=SC.UIGuidance.buildTips(self,panel,y) end
     y = self:addSection(panel, y, "UI_SC_Support_Health")

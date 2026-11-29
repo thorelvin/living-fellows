@@ -45,6 +45,13 @@ local defaultDetachedMarkerKeys = {
     build = "LF_TradeRecoveryBuildId",
 }
 local itemFactsScratch = {}
+local nativeAnimals = {
+    getters = { ["Base.Animal"] = "getAnimal", ["Base.CorpseAnimal"] = "getByteData" },
+    -- The bridge accepts at most 262144 raw bytes. Native GlobalModData uses
+    -- signed-short string lengths, so store the Base64 in smaller ASCII parts.
+    chunkSize = 16384,
+    encodedLimit = 349540,
+}
 
 local function detachedMarkerKeys(source)
     if source == nil then return defaultDetachedMarkerKeys end
@@ -84,6 +91,80 @@ local function staticInvoke(object, name, ...)
     return SC.Call.static(object, name, ...)
 end
 
+function nativeAnimals.copyChunks(source)
+    if type(source) ~= "table" then return nil, "invalid native animal payload" end
+    local chunks, count, last, length = {}, 0, 0, 0
+    local chunkLimit = math.ceil(nativeAnimals.encodedLimit / nativeAnimals.chunkSize)
+    for key, chunk in pairs(source) do
+        if type(key) ~= "number" or key < 1 or key > chunkLimit or key % 1 ~= 0
+            or type(chunk) ~= "string" or #chunk == 0 or #chunk > nativeAnimals.chunkSize then
+            return nil, "invalid native animal payload chunk"
+        end
+        chunks[key] = chunk
+        count, last, length = count + 1, math.max(last, key), length + #chunk
+    end
+    if last == 0 or count ~= last or length > nativeAnimals.encodedLimit then
+        return nil, "invalid native animal payload size"
+    end
+    for index = 1, last - 1 do
+        if #chunks[index] ~= nativeAnimals.chunkSize then return nil, "invalid native animal payload split" end
+    end
+    local payload = table.concat(chunks)
+    local version, base64 = string.match(payload, "^(%d+):([A-Za-z0-9+/]+=?=?)$")
+    if not version or #version > 10 or tonumber(version) < 1 or #base64 % 4 ~= 0 then
+        return nil, "invalid native animal payload encoding"
+    end
+    return chunks
+end
+
+function nativeAnimals.capture(item, getter, modData)
+    local readable, embedded = invoke(item, getter)
+    if not readable then return nil, "embedded native animal state is unavailable" end
+    -- Legacy inventory snapshots could already contain an empty shell. Keep
+    -- their old type-only representation without fabricating an animal.
+    if embedded == nil then return nil end
+    if type(modData) ~= "table" then return nil, "native animal item modData is unavailable" end
+    -- Store item modData once through the regular bounded copier. In particular,
+    -- the recovery ledger's transient markers must not change the binary state.
+    local metadata = {}
+    for key, value in pairs(modData) do metadata[key] = value end
+    for key in pairs(metadata) do modData[key] = nil end
+    local called, packed, payload = pcall(staticInvoke, SCBridge, "packTerminalItem", item)
+    for key, value in pairs(metadata) do modData[key] = value end
+    if not called or not packed or type(payload) ~= "string" or #payload > nativeAnimals.encodedLimit then
+        return nil, "embedded native animal could not be saved"
+    end
+    local chunks = {}
+    for first = 1, #payload, nativeAnimals.chunkSize do
+        chunks[#chunks + 1] = string.sub(payload, first, first + nativeAnimals.chunkSize - 1)
+    end
+    return nativeAnimals.copyChunks(chunks)
+end
+
+function nativeAnimals.verifyObject(item, entry, expectedOwner)
+    local typed, fullType = invoke(item, "getFullType")
+    local embeddedOk, embedded = invoke(item, nativeAnimals.getters[entry.type])
+    local ownerOk, owner = invoke(item, "getContainer")
+    local worldOk, world = invoke(item, "getWorldItem")
+    if not typed or fullType ~= entry.type or not embeddedOk or embedded == nil
+        or not ownerOk or owner ~= expectedOwner or not worldOk or world ~= nil then
+        return false, "decoded native animal payload has the wrong type or state"
+    end
+    local identified, nativeId = invoke(item, "getID")
+    if not identified or nativeId ~= entry.nativeAnimalId or entry.nativeId and nativeId ~= entry.nativeId then
+        return false, "decoded native animal identity differs"
+    end
+    return true
+end
+
+function nativeAnimals.create(entry)
+    local unpacked, item = staticInvoke(SCBridge, "unpackTerminalItem", table.concat(entry.nativeAnimal))
+    if not unpacked or item == nil then return nil, "embedded native animal could not be restored" end
+    local verified, reason = nativeAnimals.verifyObject(item, entry)
+    if not verified then return nil, reason end
+    return item
+end
+
 local function fieldValue(object, name)
     if object == nil then return false, nil end
     local ok, value = pcall(function() return object[name] end)
@@ -96,6 +177,27 @@ local function finite(value, fallback)
         return fallback
     end
     return value
+end
+
+function nativeAnimals.validId(id)
+    return type(id) == "number" and id >= -2147483648 and id <= 2147483647 and id % 1 == 0
+end
+
+function nativeAnimals.captureExactId(item, entry, context)
+    -- NativeList.get may be the final argument and also return its availability
+    -- Boolean. Only an explicit context table carries native-ID policy.
+    if type(context) ~= "table" or context.preserveNativeIds ~= true then return entry end
+    local idOkay, nativeId = invoke(item, "getID")
+    nativeId = finite(nativeId, nil)
+    if not idOkay or not nativeAnimals.validId(nativeId) or not method(item, "setID") then
+        return nil, "exact inventory item has no restorable native identity"
+    end
+    if context.nativeIds then
+        if context.nativeIds[nativeId] then return nil, "duplicate captured native item identity" end
+        context.nativeIds[nativeId] = true
+    end
+    entry.nativeId = nativeId
+    return entry
 end
 
 local function text(value, fallback, limit)
@@ -921,6 +1023,21 @@ local function captureItemCore(item, context)
         if copyReason ~= nil then return nil, copyReason end
         if hasEntries(copied) then entry.modData = copied end
     end
+    local animalGetter = nativeAnimals.getters[entry.type]
+    if animalGetter then
+        local chunks, reason = nativeAnimals.capture(item, animalGetter, dataOk and modData or nil)
+        if reason then return nil, reason end
+        if chunks then
+            local identified, nativeId = invoke(item, "getID")
+            if not identified or not nativeAnimals.validId(nativeId) then
+                return nil, "native animal item identity is unavailable"
+            end
+            -- The exact native payload owns condition, names, age, and all
+            -- other intrinsic properties. Save only the Lua-side overlay.
+            entry = { type = entry.type, favorite = entry.favorite, modData = entry.modData,
+                nativeAnimal = chunks, nativeAnimalId = nativeId }
+        end
+    end
     if SC.PersonalItems and type(SC.PersonalItems.personalRecord) == "function" then
         local personal = SC.PersonalItems.personalRecord(item)
         if personal then
@@ -930,6 +1047,7 @@ local function captureItemCore(item, context)
             entry.personal = copied
         end
     end
+    if entry.nativeAnimal then return nativeAnimals.captureExactId(item, entry, context) end
     local firearm = entry.firearm ~= nil
     if entry.firearm == nil and entry.magazine == nil and type(instanceof) == "function" then
         local instanceOk, instanceResult = pcall(instanceof, item, "HandWeapon")
@@ -970,22 +1088,7 @@ local function captureItemCore(item, context)
         entry.radio = radio
     end
     entry.visual = captureItemVisual(item)
-    -- NativeList.get may be the final argument and also return its availability
-    -- Boolean. Only an explicit context table carries native-ID policy.
-    if type(context) == "table" and context.preserveNativeIds == true then
-        local idOkay,nativeId = invoke(item,"getID")
-        nativeId = finite(nativeId,nil)
-        if not idOkay or nativeId == nil or nativeId ~= math.floor(nativeId)
-            or nativeId < -2147483648 or nativeId > 2147483647 or not method(item,"setID") then
-            return nil,"exact inventory item has no restorable native identity"
-        end
-        if context.nativeIds then
-            if context.nativeIds[nativeId] then return nil,"duplicate captured native item identity" end
-            context.nativeIds[nativeId] = true
-        end
-        entry.nativeId = nativeId
-    end
-    return entry
+    return nativeAnimals.captureExactId(item, entry, context)
 end
 
 local function captureItem(item, context)
@@ -2727,6 +2830,41 @@ local function copyInventoryNode(source, context, depth)
     if id == "" or context.ids[id] then return nil, "duplicate or empty inventory node id" end
     context.ids[id] = true
     local clean = { id = id, type = text(source.type, "", 128) }
+    if source.nativeAnimal ~= nil then
+        if not nativeAnimals.getters[source.type]
+            or source.children ~= nil and (type(source.children) ~= "table" or hasEntries(source.children))
+            or source.weaponParts ~= nil and (type(source.weaponParts) ~= "table" or hasEntries(source.weaponParts)) then
+            return nil, "native animal payload is not a standalone animal item"
+        end
+        if not nativeAnimals.validId(source.nativeAnimalId) then return nil, "invalid native animal identity" end
+        local chunks, reason = nativeAnimals.copyChunks(source.nativeAnimal)
+        if not chunks then return nil, reason end
+        clean.nativeAnimal, clean.nativeAnimalId = chunks, source.nativeAnimalId
+    elseif source.nativeAnimalId ~= nil then
+        return nil, "native animal identity has no payload"
+    end
+    if context.preserveNativeIds then
+        local nativeId = finite(source.nativeId,nil)
+        if not nativeAnimals.validId(nativeId) or context.nativeIds[nativeId]
+            or clean.nativeAnimalId ~= nil and clean.nativeAnimalId ~= nativeId then
+            return nil, "missing, conflicting or duplicate saved native item identity"
+        end
+        context.nativeIds[nativeId], clean.nativeId = true, nativeId
+    end
+    if source.favorite ~= nil then clean.favorite = source.favorite == true end
+    local copyReason
+    clean.personal, copyReason = stableCopy(source.personal, 4, 64,
+        "$.inventory[].personal")
+    if copyReason ~= nil then return nil, copyReason end
+    clean.modData, copyReason = stableCopy(source.modData, 5,
+        SC.Config.get("persistence", "maxItemModDataEntries") or 256,
+        "$.inventory[].modData")
+    if copyReason ~= nil then return nil, copyReason end
+    if clean.nativeAnimal then
+        clean.children, clean.weaponParts = {}, {}
+        context.seen[source] = nil
+        return clean
+    end
     if source.customName ~= nil then
         if type(source.customName) ~= "string" or #source.customName > 1024
             or type(source.customNameFlag) ~= "boolean" then return nil, "invalid custom item title" end
@@ -2735,27 +2873,12 @@ local function copyInventoryNode(source, context, depth)
     local writingReason
     clean.writing, writingReason = copyWriting(source.writing)
     if writingReason then return nil, writingReason end
-    if context.preserveNativeIds then
-        local nativeId = finite(source.nativeId,nil)
-        if nativeId == nil or nativeId ~= math.floor(nativeId) or nativeId < -2147483648
-            or nativeId > 2147483647 or context.nativeIds[nativeId] then return nil,"missing or duplicate saved native item identity" end
-        context.nativeIds[nativeId],clean.nativeId = true,nativeId
-    end
     if source.condition ~= nil then clean.condition = math.floor(finite(source.condition, 0)) end
-    if source.favorite ~= nil then clean.favorite = source.favorite == true end
-    local copyReason
     clean.scalar, copyReason = stableCopy(source.scalar, 3, 64,
         "$.inventory[].scalar")
     if copyReason ~= nil then return nil, copyReason end
     clean.drainable, copyReason = stableCopy(source.drainable, 3, 16,
         "$.inventory[].drainable")
-    if copyReason ~= nil then return nil, copyReason end
-    clean.personal, copyReason = stableCopy(source.personal, 4, 64,
-        "$.inventory[].personal")
-    if copyReason ~= nil then return nil, copyReason end
-    clean.modData, copyReason = stableCopy(source.modData, 5,
-        SC.Config.get("persistence", "maxItemModDataEntries") or 256,
-        "$.inventory[].modData")
     if copyReason ~= nil then return nil, copyReason end
     clean.firearm, copyReason = stableCopy(source.firearm, 3, 64,
         "$.inventory[].firearm")
@@ -2788,6 +2911,7 @@ local function copyInventoryNode(source, context, depth)
     for _, part in ipairs(type(source.weaponParts) == "table" and source.weaponParts or {}) do
         local copied, reason = copyInventoryNode(part, context, depth + 1)
         if not copied then return nil, reason end
+        if copied.nativeAnimal then return nil, "native animal payload is not a weapon part" end
         if #copied.children > 0 or #copied.weaponParts > 0 then
             return nil, "weapon part save node cannot contain nested items"
         end
@@ -2943,11 +3067,43 @@ end
 -- A successful setter call is not enough proof for native inventory state: a
 -- modded item may reject a value without throwing. Recapture the finished item
 -- and compare it with the durable snapshot before recovery may be committed.
-function persistence.verifyDetachedItem(item, source, markerKeys)
+local function verifyDetachedItem(item, source, markerKeys, reconstructed)
     local expected, expectedReason = persistence.validateDetachedItem(source)
     if expected == nil then return false, expectedReason end
     local ignored = detachedIgnoredKeys(markerKeys)
     if ignored == nil then return false, "detached recovery marker contract is invalid" end
+    local entry = expected.roots[1]
+    if reconstructed and entry.nativeAnimal then
+        -- Decode and insertion already verified the exact native object. Its
+        -- live animal state can re-encode differently after loading. Verify
+        -- only the independently restored Lua overlay on that same object.
+        local read, data = invoke(item, "getModData")
+        if not read or type(data) ~= "table" then return false, "decoded animal modData is unavailable" end
+        local budget = { count = 65536 }
+        for key, expectedValue in pairs(entry.modData or {}) do
+            if not ignored[key] then
+                local actualValue, copyReason = stableCopy(data[key], 4,
+                    SC.Config.get("persistence", "maxItemModDataEntries") or 256,
+                    "$.inventory[].modData." .. tostring(key), true)
+                if copyReason or not detachedEquivalent(expectedValue, actualValue, 0, budget, key, ignored) then
+                    return false, copyReason or "decoded animal modData differs at " .. tostring(key)
+                end
+            end
+        end
+        if entry.personal then
+            local personal = SC.PersonalItems and SC.PersonalItems.personalRecord(item)
+            if not detachedEquivalent(entry.personal, personal, 0, budget, nil, ignored) then
+                return false, "decoded animal personal marker differs from its snapshot"
+            end
+        end
+        if entry.favorite ~= nil then
+            local checked, favorite = invoke(item, "isFavorite")
+            if not checked or (favorite == true) ~= entry.favorite then
+                return false, "decoded animal favourite differs from its snapshot"
+            end
+        end
+        return true
+    end
     local actual, actualReason = persistence.captureDetachedItem(item)
     if actual == nil then return false, actualReason end
     actual, actualReason = persistence.validateDetachedItem(actual)
@@ -2956,6 +3112,10 @@ function persistence.verifyDetachedItem(item, source, markerKeys)
         return false, "restored detached item state does not match its snapshot"
     end
     return true
+end
+
+function persistence.verifyDetachedItem(item, source, markerKeys)
+    return verifyDetachedItem(item, source, markerKeys, false)
 end
 
 local function validateRecord(id, source)
@@ -3653,8 +3813,9 @@ local function createRecoveryItem(itemType)
     return true, item
 end
 
-local function addCreatedItem(parentInventory, itemType, context, root, nativeId)
-    if context.preserveNativeIds then
+local function addCreatedItem(parentInventory, entry, context, root)
+    local itemType, nativeId = entry.type, entry.nativeId
+    if not entry.nativeAnimal and context.preserveNativeIds then
         local created,item = createRecoveryItem(itemType)
         if not created then return false,item end
         local assigned = invoke(item,"setID",nativeId)
@@ -3668,7 +3829,7 @@ local function addCreatedItem(parentInventory, itemType, context, root, nativeId
         context.currentInventory = parentInventory
         return true,item
     end
-    if context.recoveryId == nil then
+    if not entry.nativeAnimal and context.recoveryId == nil then
         local addedOk, item = invoke(parentInventory, "AddItem", itemType)
         if not addedOk or item == nil then
             return false, "inventory item could not be restored: " .. tostring(itemType)
@@ -3679,9 +3840,14 @@ local function addCreatedItem(parentInventory, itemType, context, root, nativeId
 
     -- Create first so the exact native object can enter the attempt ledger
     -- before AddItem executes any re-entrant or throwing mutation.
-    local createdOk, itemOrReason = createRecoveryItem(itemType)
-    if not createdOk then return false, itemOrReason end
-    local item = itemOrReason
+    local item, reason
+    if entry.nativeAnimal then
+        item, reason = nativeAnimals.create(entry)
+    else
+        local createdOk, result = createRecoveryItem(itemType)
+        if createdOk then item = result else reason = result end
+    end
+    if item == nil then return false, reason end
     local created = journalCreatedItem(item, context, parentInventory, root)
     local addedOk, added = invoke(parentInventory, "AddItem", item)
     -- Even when AddItem threw after mutation, attach all identity evidence to
@@ -3696,6 +3862,10 @@ local function addCreatedItem(parentInventory, itemType, context, root, nativeId
     if member ~= true or not ownerOk or owner ~= parentInventory then
         return false, "inventory item insertion ownership is unverified: " .. tostring(itemType)
     end
+    if entry.nativeAnimal then
+        local verified, reason = nativeAnimals.verifyObject(item, entry, parentInventory)
+        if not verified then return false, reason end
+    end
     return true, item
 end
 
@@ -3709,7 +3879,7 @@ local function addInventoryNode(parentInventory, entry, context, depth)
             "duplicate personal key ignored during restore", personalKey)
         return true, context.restoredKeys[personalKey]
     end
-    local addedOk, item = addCreatedItem(parentInventory, entry.type, context, depth == 1, entry.nativeId)
+    local addedOk, item = addCreatedItem(parentInventory, entry, context, depth == 1)
     if not addedOk then return false, item end
     context.byId[entry.id] = item
     local stateOk, stateReason = applyItemState(item, entry, context.restoredKeys,
@@ -3725,7 +3895,7 @@ local function addInventoryNode(parentInventory, entry, context, depth)
     end
     for _, partEntry in ipairs(entry.weaponParts) do
         local partOk, part = addCreatedItem(
-            context.rootInventory, partEntry.type, context, false, partEntry.nativeId)
+            context.rootInventory, partEntry, context, false)
         if not partOk then return false, part end
         context.byId[partEntry.id] = part
         local partStateOk, partStateReason = applyItemState(part, partEntry,
@@ -3766,7 +3936,7 @@ function persistence.restoreDetachedItem(actor, source, recoveryId, markerContra
     }
     local applied, item = addInventoryNode(inventory, snapshot.roots[1], context, 1)
     if applied then
-        local verified, verifyReason = persistence.verifyDetachedItem(item, snapshot, markerContract)
+        local verified, verifyReason = verifyDetachedItem(item, snapshot, markerContract, item == context.rootItem)
         if verified and recoveryId ~= nil then
             verified, verifyReason = clearCreatedBuildMarkers(context)
         end
