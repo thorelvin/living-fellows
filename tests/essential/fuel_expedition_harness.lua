@@ -331,6 +331,56 @@ check(not F.deliveryWants(report,actor),"blocked delivery does not busy-loop")
 local paused=F.copyDelivery(report)
 F.reset()
 check(not F.deliveryWants(paused,actor),"the delivery pause survives reload")
+do
+    local abandoned=F.copyDelivery(paused)
+    abandoned.restock=true
+    abandoned.members[1].dutyDone=false
+    local marker="LF_ExpeditionFuel"
+    local loan=can(5)
+    local receipt={id="late-donor",nativeId=loan.id,memberId=actor.id,itemType=loan.kind,
+        capacity=10,amount=5,startAmount=6,sourceStorageId=storage.id}
+    abandoned.fuelWork.donor=receipt
+    loan.data[marker]={tripId=abandoned.tripId,id=receipt.id,nativeId=loan.id}
+    put(actor.inventory,loan)
+    local originalBase,originalRestore,originalMarker=SC.BaseLife.active,SC.Persistence,SC.ExpeditionPrototype.fuelMarkerLive
+    local restored=false
+    local currentBase
+    SC.BaseLife.active=function() return currentBase end
+    SC.Persistence={restoreStatus=function() return restored end}
+    SC.ExpeditionPrototype.fuelMarkerLive=function(mark)
+        return F.markerLive({scout={fuel=abandoned.fuelWork}},mark)
+    end
+    check(F.reserved(first) and F.reserved(loan), "the exact cans are protected while their claims are live")
+    check(not SC.ExpeditionIntegration.settle(abandoned) and F.reserved(first) and F.reserved(loan),
+        "absence of the camp during restore is not evidence of abandonment")
+    abandoned=F.copyDelivery(abandoned)
+    currentBase,restored={id="replacement-camp"},true
+    check(not F.deliveryWants(abandoned,actor), "a returned fuel trip refuses to work at a replacement camp")
+    check(SC.ExpeditionIntegration.settle(abandoned),"a restored fuel delivery can settle after its camp is replaced")
+    local released=F.deliverySummary(abandoned)
+    check(released.complete and released.released==2 and released.stored==0 and released.returned==0
+        and abandoned.members[1].dutyReason=="camp_changed","discarded fuel claims do not count as deliveries")
+    check(not F.reserved(first) and not F.reserved(loan) and first.data[marker]==nil and loan.data[marker]==nil
+        and first.container==cargo and loan.container==actor.inventory
+        and F.canInfo(first).amount==10 and F.canInfo(loan).amount==5,
+        "abandonment releases both exact items without moving them or changing their fuel")
+    local missing=F.copyDelivery(paused)
+    currentBase=nil
+    check(SC.ExpeditionIntegration.settle(missing) and missing.items[1].reason=="camp_missing",
+        "a conclusively missing camp also releases pending fuel receipts")
+    -- Restore the original fixture's independent live claims before delivering it.
+    for _,item in ipairs({first,second}) do
+        for _,row in ipairs(report.items) do
+            if row.nativeId==item.id then
+                item.data[marker]={tripId=report.tripId,id=row.id,nativeId=item.id,ownerId=actor.id}
+            end
+        end
+    end
+    actor.inventory.items:remove(loan)
+    loan.container=nil
+    SC.BaseLife.active,SC.Persistence,SC.ExpeditionPrototype.fuelMarkerLive=originalBase,originalRestore,originalMarker
+    F.reset()
+end
 shelves.capacity=200
 check(F.retryDelivery(report),"manual retry remains available")
 for i=1,20 do F.deliveryUpdate(report,actor) SC_TEST_CLOCK=SC_TEST_CLOCK+100 end

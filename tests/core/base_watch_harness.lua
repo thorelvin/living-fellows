@@ -110,9 +110,23 @@ SC.BaseLife = {
 SC.Commands = { peek = function() return { recruited = true, order = "base_duty" } end }
 local expeditionActive
 SC.ExpeditionPrototype = { current = function() return expeditionActive end }
-SC.Persistence = { pendingBootstrap = function(id)
-    if id == alice.id then return { x = 3, y = 2, z = 0 } end
-end }
+local pendingResidents = { [alice.id] = "pending" }
+SC.Persistence = {
+    pendingCampRecords = function(baseId)
+        local result = {}
+        for id, status in pairs(pendingResidents) do
+            if status ~= "quarantined" and residents[id].baseId == baseId then
+                result[#result + 1] = { id = id }
+            end
+        end
+        return result
+    end,
+    pendingBootstrap = function(id)
+        if pendingResidents[id] == "pending" and id == alice.id then
+            return { x = 3, y = 2, z = 0 }
+        end
+    end,
+}
 function getWorld()
     return { getCell = function()
         return { getGridSquare = function() return nil end }
@@ -142,7 +156,7 @@ SCSplitScreenProbe = {
         value.sqlId = sqlId >= 2 and sqlId or 2
         return value
     end,
-    isLeader = function(value) return nativeLeader == value end,
+    isLeader = function(value) return value ~= nil and nativeLeader == value end,
     isColdProbe = function(value) return value == cold and nativeLeader == cold end,
     startColdCompanionProbe = function(x, y, z, sqlId)
         check(x == 3 and y == 2 and z == 0 and sqlId == 2,
@@ -186,6 +200,12 @@ SCSplitScreenProbe = {
         end
     end,
     releaseForWorldExit = function()
+        slot, nativeLeader = nil, nil
+        return true
+    end,
+    cancelColdCompanionProbe = function()
+        check(slot == cold and nativeLeader == cold,
+            "terminal restore only cancels its own joined cold loader")
         slot, nativeLeader = nil, nil
         return true
     end,
@@ -272,6 +292,7 @@ check(watch.pulse() == false and nativeLeader == cold and slot == nil,
 slot = cold
 records[alice.id].actor = alice
 records[bob.id].actor = bob
+pendingResidents[alice.id] = nil
 check(watch.pulse() == true and view.owner() == "base_watch",
     "restored leader replaces cold loader and reacquires camp view")
 
@@ -337,4 +358,94 @@ check(watch.resumeFromPickup(pickupId,bob) and view.owner()=="base_watch",
     "return restores Watch to the exact native successor")
 check(view.unreserve("pickup",pickupId) and watch.current()~=nil,
     "releasing the job preserves restored Base Watch")
+
+local function reloadWatch(descriptor, slotDescriptor)
+    check(watch.prepareReset() and watch.reset(), "world exit resets the prior watch")
+    view.reset()
+    check(view.restore(slotDescriptor) and watch.restore(descriptor),
+        "reload accepts the saved slot identity and Watch descriptor")
+end
+
+-- Save in the interval before the next normal dead leader handoff pulse.
+bob.dead, bob.corpseReady = true, true
+local deadLeaderWatch, deadLeaderSlot = watch.export(), view.export()
+check(deadLeaderWatch.departed and deadLeaderWatch.leaderId == bob.id,
+    "a save taken at death still names the departed watch's dead leader")
+reloadWatch(deadLeaderWatch, deadLeaderSlot)
+records[bob.id].actor = nil
+check(watch.pulse() == false and nativeLeader == alice and slot == nil,
+    "a loaded replacement claims the saved slot when its dead leader is absent")
+check(watch.pulse() == false and nativeLeader == alice and slot == nil,
+    "repeated pulses preserve the admitted replacement during the asynchronous join")
+slot = alice
+check(watch.pulse() == true and watch.current().leaderId == alice.id
+        and view.owner() == "base_watch" and alice.sqlId == 2,
+    "the replacement takes the saved view identity after the native join")
+check(radioHook ~= nil and watch.contextFor(alice, human) == alice,
+    "restoration resumes radio and camp context on the replacement")
+
+reloadWatch(deadLeaderWatch, deadLeaderSlot)
+records[bob.id].actor = bob
+check(watch.pulse() == false and nativeLeader == alice and slot == nil,
+    "a loaded corpse does not block the surviving replacement")
+slot = alice
+check(watch.pulse() == true and watch.current().leaderActor == alice and bob.dead,
+    "the successor resumes the watch without changing the corpse")
+records[bob.id].actor = nil
+
+reloadWatch(deadLeaderWatch, deadLeaderSlot)
+records[alice.id].actor = nil
+pendingResidents[alice.id] = "pending"
+check(watch.pulse() == false and nativeLeader == cold and slot == nil,
+    "a pending replacement queues the camp's cold loader")
+slot = cold
+records[alice.id].actor = alice
+pendingResidents[alice.id] = nil
+check(watch.pulse() == true and watch.current().leaderId == alice.id
+        and slot == alice and alice.sqlId == 2 and view.owner() == "base_watch",
+    "the pending replacement adopts the same native slot when loaded")
+
+reloadWatch(saved, savedSlot)
+records[alice.id].actor = nil
+bob.dead, bob.corpseReady = false, false
+records[bob.id].actor = bob
+pendingResidents[alice.id] = "spawn_pending"
+check(watch.pulse() == false and watch.current().leaderId == alice.id
+        and nativeLeader == nil and view.owner() == nil,
+    "the original leader's issued spawn ticket takes priority over loaded candidates")
+records[alice.id].actor = alice
+pendingResidents[alice.id] = nil
+check(watch.pulse() == false and nativeLeader == alice and slot == nil,
+    "the original leader claims its view after its pending spawn completes")
+slot = alice
+check(watch.pulse() == true and watch.current().leaderId == alice.id,
+    "the original leader resumes the watch normally")
+
+reloadWatch(deadLeaderWatch, deadLeaderSlot)
+records[alice.id].actor, records[bob.id].actor = nil, nil
+check(watch.pulse() == true and watch.current() == nil and slot == nil
+        and view.owner() == nil and view.slotSqlId() == 2 and radioHook == nil,
+    "an away watch with no viable residents retires and frees the view")
+
+reloadWatch(deadLeaderWatch, deadLeaderSlot)
+pendingResidents[alice.id] = "pending"
+check(watch.pulse() == false and nativeLeader == cold and slot == nil,
+    "a pending replacement can still be lost after cold promotion starts")
+pendingResidents[alice.id] = "quarantined"
+check(watch.pulse() == false and watch.current() ~= nil and nativeLeader == cold,
+    "terminal restore waits for its asynchronous cold join before releasing")
+slot = cold
+local detachBefore = detached
+check(watch.pulse() == true and watch.current() == nil and slot == nil
+        and nativeLeader == nil and view.owner() == nil and view.slotSqlId() == 2
+        and radioHook == nil and detached == detachBefore + 1 and renderHook ~= nil,
+    "a quarantined last candidate retires the owned loader and restores the primary view")
+renderHook()
+
+check(watch.restore(deadLeaderWatch), "a stale watch descriptor is accepted for cleanup")
+local otherView = actor("other-view", 3)
+slot, nativeLeader = otherView, otherView
+check(watch.pulse() == true and watch.current() == nil and slot == otherView
+        and nativeLeader == otherView and detached == detachBefore + 1,
+    "terminating an ownerless watch leaves an unrelated native slot untouched")
 SC_TEST_REPORT = "BASE_WATCH_PASS checks=" .. tostring(checks)

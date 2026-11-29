@@ -909,7 +909,7 @@ function Yard.cancel(actor, job, reason)
     end
     local target = job.target
     local square = U().gridSquare(target.x, target.y, target.z)
-    local departing = reason == "left_base_duty"
+    local departing = SC.BaseWork.isDutyDeparture(reason)
     local carrierId = departing and actor and U().idOf(actor)
     local retainedRopes
     if not actor and job.assignedId and not (SC.BaseFuel and SC.BaseFuel.workerGone(job)) then
@@ -917,8 +917,13 @@ function Yard.cancel(actor, job, reason)
     end
     if target.attempted then
         if not square then return false, "log_yard_unloaded" end
-        local _, reason, _, done = settleOutput(actor, job, square)
+        local settling, reason, _, done = settleOutput(actor, job, square)
         if done then return true, reason end
+        -- Leave a completed native recipe recoverable if its exact output
+        -- still needs to be found, proved or placed.
+        if departing and (settling == true or target.nativeOK == true) then
+            return false, reason
+        end
         -- Cancellation may abandon an ambiguous receipt, never replay it.
         -- Preserve and release every real surviving item for the player.
         local output, _, pending = outputFor(actor, job, square)
@@ -976,6 +981,14 @@ end
 function Yard.releaseAffinity(actor, job)
     if not job or not job.assignedId then return true end
     if not actor then return Yard.cancel(nil, job) end
+    -- Older saves can contain a stack receipt whose worker already followed
+    -- the player. Settle it when a resident next tries to claim that work.
+    if job.reservedBy == nil and SC.BaseLife.resident then
+        local resident = SC.BaseLife.resident(job.assignedId)
+        if resident and resident.duty == false then
+            return Yard.cancel(actor, job, "left_base_duty")
+        end
+    end
     if job.target.logs or #(job.target.ropes or {}) > 0 or job.target.attempted then return false end
     job.assignedId, bundleStates[actor] = nil, nil
     return true

@@ -833,13 +833,18 @@ function Needs.assess(actor, runtime)
     }
 end
 
+local function inventoryList(container)
+    local items, okay = U().call(container, "getItems")
+    if not okay and type(container) == "table" then return container.items or container end
+    return items
+end
+
 local function walkInventory(container, limit, callback, visited)
     if not container or limit.remaining <= 0 then return end
     visited = visited or setmetatable({}, { __mode = "k" })
     if visited[container] then return end
     visited[container] = true
-    local items, itemsOk = U().call(container, "getItems")
-    if not itemsOk and type(container) == "table" then items = container.items or container end
+    local items = inventoryList(container)
     U().each(items, limit.remaining, function(item)
         limit.remaining = limit.remaining - 1
         if callback(item) == false or limit.remaining <= 0 then return false end
@@ -943,33 +948,6 @@ function Needs.isSafeWaterItem(item)
     return isSafeWaterItem(item)
 end
 
-local function firstInventoryItem(actor, predicate, preferLightWater)
-    local best, bestScore, bestAmount
-    walkInventory(U().inventory(actor), { remaining = 256 }, function(item)
-        local ok, accepted = pcall(predicate, item)
-        if ok and accepted then
-            local score = 1
-            if not preferLightWater and isSafeFood(item) then
-                local change, changeOk = U().call(item, "getHungerChange")
-                score = (4-(Needs.foodTier(item) or 3))*1000
-                    + math.min(1,changeOk and math.abs(tonumber(change) or 0) or 0)
-            else
-                local fluid, fluidOk = U().call(item, "getFluidContainer")
-                local amount, amountOk
-                if fluidOk and fluid then amount, amountOk = U().call(fluid, "getAmount") end
-                score = amountOk and tonumber(amount) or 0
-            end
-            local amount=score
-            if preferLightWater then score=-Needs.drinkingContainerWeight(item) end
-            if not bestScore or score>bestScore or preferLightWater and score==bestScore and amount>bestAmount then
-                best,bestScore,bestAmount=item,score,amount
-            end
-        end
-        return true
-    end)
-    return best
-end
-
 local function consumableFor(actor, predicate)
     return function(item)
         if SC.PersonalItems and SC.PersonalItems.isProtected(item, actor, "needs_consume") then return false end
@@ -977,21 +955,141 @@ local function consumableFor(actor, predicate)
     end
 end
 
+local function carriedFoodFor(actor, emergency)
+    return consumableFor(actor, function(item)
+        local tier = Needs.foodTier(item)
+        return tier ~= nil and (tier < 3 or emergency)
+    end)
+end
+
+local function carriedScore(item, water)
+    if water then
+        local fluid = select(1, U().call(item, "getFluidContainer"))
+        local amount = select(1, U().call(fluid, "getAmount"))
+        return -Needs.drinkingContainerWeight(item), tonumber(amount) or 0
+    end
+    local change = select(1, U().call(item, "getHungerChange"))
+    return (4 - (Needs.foodTier(item) or 3)) * 1000 + math.min(1, math.abs(tonumber(change) or 0)), 0
+end
+
+local function frameFor(container, parent, slot)
+    local items = inventoryList(container)
+    return { container = container, items = items, size = U().listSize(items),
+        index = 0, parent = parent, slot = slot }
+end
+
+local function frameUnchanged(frame)
+    local items = inventoryList(frame.container)
+    return items == frame.items and U().listSize(items) == frame.size
+        and (frame.index == 0 or U().listGet(items, frame.index - 1) == frame.last)
+end
+
+local function candidateCarried(scan)
+    local frame = scan.bestFrame
+    if U().listGet(inventoryList(frame.container), scan.bestSlot) ~= scan.best then return false end
+    while frame.parent do
+        local parent = frame.parent
+        local bag = U().listGet(inventoryList(parent.container), frame.slot)
+        if select(1, U().call(bag, "getInventory")) ~= frame.container then return false end
+        frame = parent
+    end
+    return true
+end
+
+local function scanResult(scans, key, scan, predicate)
+    if scan.best then
+        local okay, eligible = pcall(predicate, scan.best)
+        if not okay or not eligible then
+            scans[key] = nil
+            return nil, true
+        end
+    end
+    return scan.best, false
+end
+
+-- Keep the cursor and the best item across pulses. Availability and selection
+-- share the result. Large inventories get a short cache after a complete pass
+-- so a preferred-food or water-source search can also make progress.
+local function firstInventoryItem(actor, key, predicate)
+    local inventory = U().inventory(actor)
+    if not inventory then return nil, false end
+    local state = states[actor] or stateFor(actor)
+    state.carriedScans = state.carriedScans or {}
+    local scans = state.carriedScans
+    local index = SC.InventoryIndex
+    local version = index and index.version and index.version(actor)
+    local now = U().nowMs()
+    local scan = scans[key]
+    if scan and (scan.root.container ~= inventory or scan.version ~= version
+        or not frameUnchanged(scan.root)
+        or scan.expires and (now >= scan.expires or now < scan.finishedAt)
+        or scan.best and not candidateCarried(scan)) then
+        scan = nil
+    end
+    if scan then
+        for i = 2, #scan.stack do
+            if not frameUnchanged(scan.stack[i]) then scan = nil break end
+        end
+    end
+    if not scan then
+        local root = frameFor(inventory)
+        scan = { root = root, stack = { root }, seen = { [inventory] = true }, version = version }
+        scans[key] = scan
+    end
+    if scan.expires then return scanResult(scans, key, scan, predicate) end
+    local budget = 256
+    while #scan.stack > 0 do
+        local frame = scan.stack[#scan.stack]
+        if frame.index >= frame.size then
+            scan.stack[#scan.stack] = nil
+        elseif budget == 0 then
+            scan.yielded = true
+            return nil, true
+        else
+            local slot = frame.index
+            local item = U().listGet(frame.items, slot)
+            frame.index, frame.last = slot + 1, item
+            budget = budget - 1
+            if item then
+                local okay, eligible = pcall(predicate, item)
+                if okay and eligible then
+                    local score, amount = carriedScore(item, key == "water")
+                    if not scan.score or score > scan.score or score == scan.score and amount > scan.amount then
+                        scan.best, scan.score, scan.amount = item, score, amount
+                        scan.bestFrame, scan.bestSlot = frame, slot
+                    end
+                end
+                local nested = select(1, U().call(item, "getInventory"))
+                if nested and not scan.seen[nested] then
+                    scan.seen[nested] = true
+                    scan.stack[#scan.stack + 1] = frameFor(nested, frame, slot)
+                end
+            end
+        end
+    end
+    if scan.yielded then
+        scan.finishedAt, scan.expires, scan.seen = now, now + 2000, nil
+        return scanResult(scans, key, scan, predicate)
+    end
+    scans[key] = nil
+    return scan.best, false
+end
+
 function Needs.carriedSuppliesAvailable(actor, assessment)
     assessment = type(assessment) == "table" and assessment or {}
-    local found = false
-    local eligible = consumableFor(actor, function(item)
-        return assessment.thirsty == true and isSafeWaterItem(item)
-            or assessment.hungry == true and isSafeFood(item)
-                and (Needs.foodTier(item)~=3 or hungerEmergency(assessment))
-    end)
-    walkInventory(U().inventory(actor), { remaining = 256 }, function(item)
-        if found then return false end
-        local okay, accepted = pcall(eligible, item)
-        found = okay and accepted == true
-        return not found
-    end)
-    return found
+    local water, waterPending, food, foodPending
+    if assessment.thirsty == true then
+        water, waterPending = firstInventoryItem(actor, "water", consumableFor(actor, isSafeWaterItem))
+    end
+    if water then return true end
+    if assessment.hungry == true then
+        local emergency = hungerEmergency(assessment)
+        food, foodPending = firstInventoryItem(actor, emergency and "emergency_food" or "food",
+            carriedFoodFor(actor, emergency))
+    end
+    if food then return true end
+    if waterPending or foodPending then return nil, "carried_supply_scan_pending" end
+    return false
 end
 
 local function nativeNeedsActive(actor, state)
@@ -1576,11 +1674,9 @@ end
 
 local function feed(actor,player,state,assessment,snapshot,scope,options,commands)
     local emergency=hungerEmergency(assessment)
-    local eligible=consumableFor(actor,function(item)
-        local tier=Needs.foodTier(item)
-        return tier~=nil and (tier<3 or emergency)
-    end)
-    local carried=firstInventoryItem(actor,eligible)
+    local carried,pending=firstInventoryItem(actor,emergency and "emergency_food" or "food",
+        carriedFoodFor(actor,emergency))
+    if pending then return true,"carried_food_scan_pending" end
     local carriedTier=carried and Needs.foodTier(carried)
     local function consume()
         local accepted,why=eat(actor,carried,assessment.hunger)
@@ -1688,7 +1784,8 @@ function Needs.update(actor, player, runtime, options)
         and not (state.foodPending and assessment.hungry and not thirstEmergency(assessment)) then
         state.selectedNeed="thirst"
         local safeWater = consumable(isSafeWaterItem)
-        local water = firstInventoryItem(actor, safeWater, true)
+        local water, pending = firstInventoryItem(actor, "water", safeWater)
+        if pending then return track(true, "carried_water_scan_pending") end
         -- A travelling crew uses its carried drink even while passing a camp
         -- sink. Repeated home-supply routes used to replace its mission route.
         if travelling and water then return track(drinkItem(actor, water, assessment.thirst)) end

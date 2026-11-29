@@ -94,6 +94,7 @@
     (Join-Path $Client 'SCNativeActions.lua'),
     (Join-Path $Client 'SCFuelStations.lua'),
     (Join-Path $Client 'SCExpeditionFuel.lua'),
+    (Join-Path $Client 'SCExpeditionIntegration.lua'),
     (Join-Path $Essential 'fuel_expedition_harness.lua')) }
 
 @{ Name = 'log-yard-native-stacking'; Files = @(Get-ScGameplayFiles) + @(

@@ -5267,6 +5267,23 @@ function BaseLife.releaseJob(id, actorId, reason)
     return true, job, retainedCargo
 end
 
+function BaseLife.releaseUnleasedStackJobs(actorId, reason)
+    if actorId == nil then return true end
+    local base = activeBase()
+    local retainedCargo
+    -- Save normalization drops the lease, but exact inputs still belong to
+    -- the saved stack worker until its receipt is settled.
+    for _, job in ipairs(base and base.jobs or {}) do
+        if job.type == "stack_logs" and job.assignedId == actorId
+            and job.reservedBy == nil and (job.state == "pending" or job.state == "blocked") then
+            local released, why, cargoReason = BaseLife.releaseJob(job.id, nil, reason)
+            if released ~= true then return false, why end
+            retainedCargo = retainedCargo or cargoReason
+        end
+    end
+    return true, nil, retainedCargo
+end
+
 function BaseLife.blockJob(id, actorId, reason, retryMs)
     local job = BaseLife.job(id)
     if not job or (actorId ~= nil and job.reservedBy ~= actorId) then return false, "job_not_owned" end
@@ -5915,12 +5932,15 @@ function BaseLife.setDuty(actorId, enabled)
     end
     local retainedCargo
     if enabled ~= true then
+        local settled, why, restoredCargo = BaseLife.releaseUnleasedStackJobs(actorId, "left_base_duty")
+        if settled ~= true then return false, why end
+        retainedCargo = restoredCargo
         local job = BaseLife.jobFor(actorId)
         if job then
             local released, releaseReason, cargoReason = BaseLife.releaseJob(job.id, actorId,
                 "left_base_duty")
             if released ~= true then return false, releaseReason end
-            retainedCargo = cargoReason
+            retainedCargo = retainedCargo or cargoReason
         end
         if SC.WorkTransport and type(SC.WorkTransport.yieldActor) == "function" then
             pcall(SC.WorkTransport.yieldActor, actorId, "left_base_duty")

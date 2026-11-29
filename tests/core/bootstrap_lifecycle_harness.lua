@@ -243,4 +243,92 @@ for _, entry in ipairs({
     check(SC.Bootstrap.remove(), entry.name .. " removal retry releases all ownership")
 end
 
+do
+    local H=SC.Handover
+    local token='lf-handover-recovery-000000000001'
+    local receipt={phase='committing',kind='companion',id='Mara',token=token,snapshot='durable Mara snapshot'}
+    local store={schema=1,pending=receipt,retired={Mara=token},crew={}}
+    SC_TEST_GLOBAL_MOD_DATA[H.KEY]=store
+    local stale=SC_TEST_PRIMARY
+    local successor={md={LF_HandoverToken=token}}
+    local queued,ack,startedWith
+    local recoveryAttempts,queuedSaves=0,0
+    local speed=1
+    function setGameSpeed(value) speed=value end
+    SC.GameplayUtil.modData=function(actor) return actor.md end
+    SC.GameplayUtil.isDead=function() return false end
+    SC.GameplayUtil.call=function() end
+    SC.HandoverUI={install=function() end,open=function() end,close=function() end}
+    SCBridge={
+        prepareHandoverPlayer=function(snapshot,savedToken)
+            assert(snapshot==receipt.snapshot and savedToken==token,'recovery uses the exact durable snapshot')
+            return successor
+        end,
+        recoverHandoverPlayer=function(actor,savedToken)
+            recoveryAttempts=recoveryAttempts+1
+            assert(actor==successor and savedToken==token and store.pending==receipt,'native recovery uses the original receipt')
+            if recoveryAttempts==1 then error('injected native startup recovery failure') end
+            queued=actor
+            return true
+        end,
+        pollHandoverPlayerAdmission=function()
+            if queued then SC_TEST_PRIMARY=queued;queued=nil end
+            return SC_TEST_PRIMARY
+        end,
+        requestHandoverPlayerSave=function()
+            assert(SC_TEST_PRIMARY==successor and successor.md.LF_HandoverReady==token..'-ready',
+                'only the admitted successor receives the save marker')
+            queuedSaves=queuedSaves+1
+            return true
+        end,
+        handoverPlayerSaved=function(marker) return ack==marker end,
+    }
+    SCSplitScreenProbe={flushGlobalModDataForWorldExit=function() return true end}
+    SC.Persistence.save=function()
+        assert(startedWith==successor and speed==0,'finish saves the restored runtime while still paused')
+        return true
+    end
+    local startRuntime=SC.Runtime.start
+    SC.Runtime.start=function()
+        assert(speed==0 and H.retired('Mara'),'runtime restores while paused and excludes the saved source')
+        startedWith=SC_TEST_PRIMARY
+        return startRuntime()
+    end
+    local starts=SC.Runtime.starts
+    check(SC.Bootstrap.install(),'bootstrap installs for startup Handover recovery')
+    Events.OnGameStart.fire()
+    Events.OnRenderTick.fire()
+    check(H.current().phase=='recovering' and speed==0 and recoveryAttempts==1
+            and SC_TEST_PRIMARY==stale and SC.Runtime.starts==starts and Events.OnRenderTick.count()==1,
+        'a native startup exception retains the journal and delays ordinary startup')
+    SC_TEST_CLOCK=SC_TEST_CLOCK+999
+    Events.OnRenderTick.fire()
+    check(recoveryAttempts==1 and store.pending==receipt,'startup recovery backs off with the receipt intact')
+    SC_TEST_CLOCK=SC_TEST_CLOCK+1
+    Events.OnRenderTick.fire()
+    check(recoveryAttempts==2 and H.current().phase=='admitting' and queued==successor
+            and SC.Runtime.starts==starts,
+        'the render callback retries the original native admission before starting the runtime')
+    Events.OnRenderTick.fire()
+    check(H.current().phase=='saving' and SC_TEST_PRIMARY==successor and startedWith==successor
+            and SC.PowerNight.restored==successor and SC.Runtime.starts==starts+1 and queuedSaves==1 and speed==0,
+        'bootstrap starts the ordinary runtime with the admitted successor while play is paused')
+    ack=token..'-ready'
+    SC_TEST_CLOCK=SC_TEST_CLOCK+250
+    Events.OnRenderTick.fire()
+    check(H.current()==nil and not store.pending and store.retired.Mara==token and store.last.token==token
+            and not queued and SC_TEST_PRIMARY==successor and SC.Runtime.starts==starts+1
+            and queuedSaves==1 and recoveryAttempts==2 and speed==1,
+        'durable acknowledgement completes the same journal exactly once and resumes play')
+    store.pending={phase='complete',kind='companion',id='Mara',token=token}
+    Events.OnGameStart.fire()
+    check(H.current().phase=='saving' and SC.Runtime.starts==starts+2 and recoveryAttempts==2 and speed==0,
+        'a successor already loaded from disk keeps ordinary startup ordering')
+    Events.OnRenderTick.fire()
+    check(H.current()==nil and not store.pending and queuedSaves==1 and speed==1,
+        'an already acknowledged successor can finish without queuing another save')
+    H.reset()
+    check(SC.Bootstrap.remove(),'bootstrap releases its test callbacks after recovery')
+end
+
 print("BOOTSTRAP_LIFECYCLE_KAHLUA_PASS checks=" .. tostring(checks))

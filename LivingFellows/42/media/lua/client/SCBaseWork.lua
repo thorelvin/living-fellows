@@ -3578,16 +3578,16 @@ local function staleHaulReference(reason)
         or reason == "haul_cargo_owner_unknown"
 end
 
-local function leavingDuty(reason)
+function BaseWork.isDutyDeparture(reason)
     -- Expedition membership changes the effective order without changing the
-    -- stored base_duty order. Its preparation handoff must retire stale haul
-    -- claims just as an explicit departure from camp duty does.
+    -- stored base_duty order. Preparation settles camp work as a departure.
     return reason == "left_base_duty" or reason == "expedition_departure_preparation"
         or reason == "expedition_wood_preparation" or reason == "expedition_fishing_preparation"
 end
 
 function BaseWork.cancel(actor, reason)
     local retainedCargo = false
+    local departing = BaseWork.isDutyDeparture(reason)
     if SC.MedicalVisits then
         local stopped, why = SC.MedicalVisits.cancelActor(actor, reason)
         if stopped ~= true then return false, why end
@@ -3613,7 +3613,7 @@ function BaseWork.cancel(actor, reason)
         if batchJob then
             state=state or stateFor(actor);state.jobId=state.jobId or batchJob.id
             local restored,why=SC.SortBatch.restoreState(actor,state,batchJob)
-            if not restored and leavingDuty(reason) and staleHaulReference(why) then
+            if not restored and departing and staleHaulReference(why) then
                 local staleReason = why
                 -- Cold saves have only native IDs. Resolve carried identities
                 -- in bounded slices; absent members are never recreated.
@@ -3633,6 +3633,11 @@ function BaseWork.cancel(actor, reason)
         local okay, why = SC.FloorSort.cancelActor(actor)
         if okay ~= true then return false, why or "floor_sort_cancel_failed" end
     end
+    if departing and SC.LogYard and type(SC.BaseLife.releaseUnleasedStackJobs) == "function" then
+        local released, why, cargoReason = SC.BaseLife.releaseUnleasedStackJobs(actorId(actor), reason)
+        if released ~= true then return false, why end
+        retainedCargo = retainedCargo or cargoReason == "base_cargo_retained"
+    end
     -- Do this before releasing the job or cancelling another subsystem. A
     -- failed exact return leaves the receipt, worker and lease intact.
     if state then
@@ -3642,7 +3647,7 @@ function BaseWork.cancel(actor, reason)
             if okay ~= true then return false, why or "floor_sort_cancel_failed" end
         end
         local settled, cargoReason = settleCargo(actor, state)
-        if settled ~= true and leavingDuty(reason)
+        if settled ~= true and departing
             and staleHaulReference(cargoReason)
             and SC.WorkTransport and type(SC.WorkTransport.retainBaseCargo) == "function" then
             local job = state.jobId and SC.BaseLife.job(state.jobId) or nil
@@ -3704,7 +3709,7 @@ function BaseWork.cancel(actor, reason)
             return false, cancelReason or cancelled or "farm_cancel_failed"
         end
     end
-    if not state then return true end
+    if not state then return true, retainedCargo and "base_cargo_retained" or nil end
     local id = actorId(actor)
     if state.action then
         local cancelled, cancelReason = cancelBuildAction(actor, state,

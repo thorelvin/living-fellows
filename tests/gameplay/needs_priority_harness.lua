@@ -94,6 +94,7 @@ SC.GameplayUtil={
         end
     end,
     listSize=function(items) return #items end,
+    listGet=function(items,index) return items[index+1] end,
     inventory=function(a) return a.inventory end,
     inventoryContains=function(c,item) for _,v in ipairs(c.items) do if v==item then return true end end;return false end,
     itemType=function(item) return item.kind or "unknown" end,

@@ -534,6 +534,19 @@ local function removeContracts()
     return #failures == 0, table.concat(failures, "; ")
 end
 
+local function startRuntime()
+    if SC.PowerNight then SC.PowerNight.restoreKnowledge(getSpecificPlayer(0)) end
+    local _, runtimeReason, operational = SC.Runtime.start()
+    if operational == false then
+        SC.State.active = false
+        SC.State.disabledReason = runtimeReason
+        SC.Diagnostics.report("bootstrap", nil, "runtime start failed", runtimeReason)
+        return false, runtimeReason
+    end
+    if SC.OddballEvacuationShelter then SC.OddballEvacuationShelter.reconcileLoaded() end
+    return true
+end
+
 local function onGameStart()
     if SC.BugReportUI then
         local attached, reason = pcall(SC.BugReportUI.install, MainScreen and MainScreen.instance)
@@ -562,29 +575,30 @@ local function onGameStart()
         return
     end
     if SC.GridControl then SC.GridControl.restore() end
+    local deferred
     if SC.Handover then
-        local called,recovered,recoverReason=pcall(SC.Handover.reconcile)
+        local called,recovered,recoverReason,waiting=pcall(SC.Handover.reconcile,startRuntime)
         if not called or not recovered then
             local reason=called and recoverReason or recovered
             SC.State.active=false;SC.State.disabledReason=tostring(reason)
             SC.Diagnostics.report("handover",nil,"recovery pending; world records preserved",reason)
             if SC.Handover.current() then
-                SC.Handover.install();SC.HandoverUI.install();SC.HandoverUI.open()
+                SC.Handover.install()
+                if SC.HandoverUI then SC.HandoverUI.install();SC.HandoverUI.open() end
             end
             return
         end
+        deferred=waiting==true
+        if deferred then
+            SC.State.active=false;SC.State.disabledReason=SC.Handover.error()
+        end
     end
-    if SC.PowerNight then SC.PowerNight.restoreKnowledge(getSpecificPlayer(0)) end
-    local _, runtimeReason, operational = SC.Runtime.start()
-    if operational == false then
-        SC.State.active = false
-        SC.State.disabledReason = runtimeReason
-        SC.Diagnostics.report("bootstrap", nil, "runtime start failed", runtimeReason)
-    elseif SC.OddballEvacuationShelter then
-        SC.OddballEvacuationShelter.reconcileLoaded()
-    end
+    if not deferred then startRuntime() end
     if SC.Handover then SC.Handover.install() end
-    if SC.HandoverUI then SC.HandoverUI.install() end
+    if SC.HandoverUI then
+        SC.HandoverUI.install()
+        if deferred then SC.HandoverUI.open() end
+    end
 end
 
 local function onSave()

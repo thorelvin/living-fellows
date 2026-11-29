@@ -889,21 +889,22 @@ end
 -- restocking member, or a camp that was moved. Without this the bounded
 -- delivery list fills with records that can never finish.
 function Integration.settle(record)
-    if record and record.kind=="fuel" then
-        local summary=SC.ExpeditionFuel.settleDelivery(record)
-        if not summary or summary.pending>0 then return false end
+    local fuel = type(record) == "table" and record.kind == "fuel"
+    if not fuel and not Integration.valid(record) then return true end
+    local base = SC.BaseLife and SC.BaseLife.active and SC.BaseLife.active()
+    local lostBase = restoreFinished() and (base == nil and "camp_missing"
+        or record.baseId ~= nil and base.id ~= record.baseId
+            and "camp_changed") or nil
+    if fuel then
+        local summary = SC.ExpeditionFuel.settleDelivery(record, lostBase)
+        if not summary or summary.pending > 0 then return false end
         if not record.restock then return true end
     end
-    if not Integration.valid(record) then return true end
     local wood = woodRecord(record)
     -- Exact logs follow the same evidence rule as supply rows below: a log
     -- stays owed while any crew member is unknown or the trunk is unloaded,
     -- and is released only once every possible holder was inspected.
     if wood then Integration.refresh(record) end
-    local base = SC.BaseLife and SC.BaseLife.active and SC.BaseLife.active()
-    local lostBase = restoreFinished() and (base == nil and "camp_missing"
-        or record.baseId ~= nil and base.id ~= record.baseId
-            and "camp_changed") or nil
     if record.kind == "home" and restoreFinished() and not SC.HomeTrip.campUnchanged(record.homeCamp) then lostBase = "camp_changed" end
     local settled, conclusive = true, true
     for _, member in ipairs(record.members) do

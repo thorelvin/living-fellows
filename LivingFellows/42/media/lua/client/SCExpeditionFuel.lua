@@ -1079,7 +1079,8 @@ function F.deliverySummary(record)
         if row.returned then result.returned=result.returned+1 end
         result.items[#result.items+1]=plain(row,0,{count=0})
     end
-    if record.fuelWork.donor and not record.fuelWork.donor.returned then result.pending=result.pending+1 end
+    local donor=record.fuelWork.donor
+    if donor and not donor.returned and not donor.released then result.pending=result.pending+1 end
     result.broughtBack=result.returned
     result.deliveryPending=result.pending>0
     result.complete=not result.deliveryPending
@@ -1106,7 +1107,8 @@ function F.deliveryWants(record,actor)
     return worker(active)==actor and F.deliveryPending(record)
 end
 function F.deliveryPending(record)
-    if record.fuelWork and record.fuelWork.donor and not record.fuelWork.donor.returned then return true end
+    local donor=record.fuelWork and record.fuelWork.donor
+    if donor and not donor.returned and not donor.released then return true end
     for _,row in ipairs(record.items or {}) do if not row.stored and not row.released then return true end end
     return false
 end
@@ -1134,7 +1136,8 @@ function F.deliveryUpdate(record,actor)
         deferDelivery(record)
         return false,"fuel_reconciling_transfer"
     end
-    if record.fuelWork.donor and not record.fuelWork.donor.returned then
+    local donor=record.fuelWork.donor
+    if donor and not donor.returned and not donor.released then
         local handled,why,done=returnDonor(active,actor,state)
         if not handled and not done then deferDelivery(record) end
         return handled,why
@@ -1211,18 +1214,41 @@ function F.deliveryUpdate(record,actor)
     if pendingReason then deferDelivery(record) return false,pendingReason end
     return true,"fuel_delivery_complete"
 end
-function F.settleDelivery(record)
+local function clearDeliveryMarker(item,record,row)
+    local data=item and U().modData(item)
+    local marker=data and data[MARK]
+    if marker and marker.tripId==record.tripId and marker.id==row.id and marker.nativeId==row.nativeId then
+        data[MARK]=nil
+    end
+end
+
+function F.settleDelivery(record,lostBase)
     if not F.validDelivery(record) then return nil end
     local active=deliveryActive(record)
     settleOperation(active)
     for _,row in ipairs(record.items) do
-        if not row.stored and row.storageId then
+        if not row.stored and not row.released and (row.storageId or lostBase) then
             local item,source=locate(active,row)
-            local storage=SC.BaseLife.storage(row.storageId)
+            local storage=row.storageId and SC.BaseLife.storage(row.storageId)
             if item and storage and source==SC.BaseLife.resolveContainer(storage) then
-                row.stored,row.returned=true,true U().modData(item)[MARK]=nil
+                row.stored,row.returned=true,true
+                clearDeliveryMarker(item,record,row)
+            elseif lostBase then
+                row.released,row.reason=true,lostBase
+                clearDeliveryMarker(item,record,row)
             end
         end
+    end
+    local donor=record.fuelWork.donor
+    if lostBase and donor and not donor.returned and not donor.released then
+        local item,source=locate(active,donor)
+        local storage=SC.BaseLife.storage(donor.sourceStorageId)
+        if item and storage and source==SC.BaseLife.resolveContainer(storage) then
+            donor.returned=true
+        else
+            donor.released,donor.reason=true,lostBase
+        end
+        clearDeliveryMarker(item,record,donor)
     end
     return F.deliverySummary(record)
 end

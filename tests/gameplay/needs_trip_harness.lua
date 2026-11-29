@@ -13,6 +13,8 @@ SC.GameplayUtil={
         return object[method](object,...),true
     end,
     inventory=function(value) return value.inventory end,
+    listSize=function(items) return #items end,
+    listGet=function(items,index) return items[index+1] end,
     itemWeight=function() return 1 end,
     actorState=function() return runtime end,
     each=function(items,limit,callback)

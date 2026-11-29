@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.27.113 - Camp work, carried supplies and succession recovery
+
+- Follow releases a companion's unfinished log-stacking assignment even when the order comes immediately after loading a save. Another companion can then take over, and any log bundle already made stays accounted for.
+- Companions can leave camp work for an expedition when their borrowed rope's original shelf is full or unloaded. They keep the exact rope to return as camp stock.
+- If you reload after the Base Watch leader dies, another eligible resident can take over. The watch ends if nobody can take over.
+- Abandoning a camp clears its outstanding fuel deliveries and borrowed-can claims. The cans and their contents stay where they are.
+- Companions continue looking through large inventories and nested bags for food and drinking water across updates.
+- Taking over a companion retries a failed player save or an interrupted recovery after reload, using the same successor.
+- Native bridge protocol `42.22-isocompanion-39`.
+
 ## 0.27.112 - Smoother medic approaches and shelving
 
 - A companion walking over to treat someone who is still moving keeps its route while the patient stays within about 1.5 tiles of it. It used to stop and start a new route every time the patient stepped onto another tile, which made the walk choppy.

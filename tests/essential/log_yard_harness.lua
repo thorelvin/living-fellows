@@ -179,12 +179,17 @@ end
 local _,dropReason,_,dropDone=Yard.update(actor,{},job)
 check(not dropDone and dropReason=="test_output_drop_refused" and nativeCrafts==1,
     "a refused output drop retains the real native result without replay")
-U.dropItem=realDrop
 U.gridSquare=hideYardSquare
 local stopped,unloadedReason=Yard.cancel(actor,job,"left_base_duty")
 check(not stopped and unloadedReason=="log_yard_unloaded" and job.target.attempted and job.target.outputId,
     "departure keeps the committed recipe receipt while the yard square is unavailable")
 U.gridSquare=realGridSquare
+local outputId=job.target.outputId
+local departed,departReason=Yard.cancel(actor,job,"left_base_duty")
+check(not departed and departReason=="test_output_drop_refused" and job.target.attempted
+    and job.target.outputId==outputId and job.assignedId==actor.id,
+    "departure retains the committed receipt until the real output can be placed")
+U.dropItem=realDrop
 local _,reason,_,done=Yard.update(actor,{},job)
 check(done and reason=="log_yard_bundled","native result is delivered: "..tostring(reason))
 check(#sq.worldItems==1 and sq.worldItems[1].item.itemType=="Base.LogStacks4","exactly one native four-log output is left in the yard")
@@ -206,15 +211,26 @@ check(Yard.cancel(actor,job,"left_base_duty")==true and a:getContainer()==source
     "leaving base duty still repays a usable original shelf")
 job.state="cancelled"
 source.items={}
-for _,reason in ipairs({"destination_full","base_storage_unloaded"}) do
+for _,case in ipairs({
+    {"left_base_duty", "destination_full"},
+    {"left_base_duty", "base_storage_unloaded"},
+    {"expedition_departure_preparation", "destination_full"},
+    {"expedition_departure_preparation", "base_storage_unloaded"},
+    {"expedition_wood_preparation", "destination_full"},
+    {"expedition_wood_preparation", "base_storage_unloaded"},
+    {"expedition_fishing_preparation", "destination_full"},
+    {"expedition_fishing_preparation", "base_storage_unloaded"},
+}) do
+    local departure,reason=case[1],case[2]
     logs=loose(); a,b=rope(nil,source),rope(nil,source); job=queue(); advance(job)
     local capacity=source.capacity
     if reason=="destination_full" then source.capacity=0 else shelfLoaded=false end
     local stopped,why=Yard.cancel(actor,job)
     check(not stopped and why==reason and job.target.stage and job.assignedId==actor.id,
         "ordinary cancellation keeps the exact job receipt while rope cannot be returned: "..reason)
-    local finished,departureReason=Yard.cancel(actor,job,"left_base_duty")
-    check(finished,"leaving base duty releases the stack job despite "..reason..": "..tostring(departureReason))
+    local finished,departureReason=Yard.cancel(actor,job,departure)
+    check(finished and departureReason=="base_cargo_retained",
+        departure.." releases the stack job despite "..reason..": "..tostring(departureReason))
     check(a:getContainer()==actor.inventory and b:getContainer()==actor.inventory
         and actor.inventory:contains(a) and actor.inventory:contains(b) and #source.items==0,
         "the same two borrowed ropes stay with the worker when the return shelf cannot take them")
@@ -426,4 +442,84 @@ check(coldRope:getContainer()==coldWorker.inventory and coldWorker.inventory:con
     and coldRope:getModData().LF_BaseReturnOwner==coldWorker.id
     and coldRope:getModData().LF_LogYardBundle==nil,
     "the original rope stays with the cold worker as camp stock")
+
+local replacement=worker("replacement-yard-worker")
+f.registry[replacement.id]={id=replacement.id,actor=replacement,recruited=true}
+check(realBaseLife.assign(replacement.id,"generalist",true),"replacement resident is ready")
+local _,spareStack=realBaseLife.enqueueJob({type="stack_logs",target={x=4,y=3,z=0}})
+for _,case in ipairs({
+    {"follow", "usable"},
+    {"follow", "full"},
+    {"follow", "unloaded"},
+    {"expedition_departure_preparation", "full"},
+    {"expedition_wood_preparation", "unloaded"},
+    {"expedition_fishing_preparation", "full"},
+    {"previous_follow", "full"},
+}) do
+    local departure,shelf=case[1],case[2]
+    check(SC.Commands.issue(coldWorker.id,"base_duty",nil,f.player),"worker accepts base duty")
+    local savedLogs=loose()
+    local logIds={}
+    for _,item in ipairs(savedLogs) do logIds[#logIds+1]=U.itemStableId(item,true) end
+    local borrowed=rope(nil,coldWorker.inventory)
+    local _,staged=realBaseLife.enqueueJob({type="stack_logs",assignedId=coldWorker.id,
+        target={x=3,y=3,z=0,stage="preparing",logs=logIds,
+            ropes={{id=U.itemStableId(borrowed,true),sourceId=coldStorage.id}}}})
+    borrowed:getModData().LF_LogYardBundle=staged.id
+    for _,item in ipairs(savedLogs) do item:getModData().LF_LogYardBundle=staged.id end
+    if shelf=="unloaded" then
+        check(realBaseLife.blockJob(staged.id,nil,"base_storage_unloaded"),"save a blocked stack row")
+    else
+        check(realBaseLife.claimJob(coldWorker.id,function(candidate) return candidate==staged end)==staged
+            and realBaseLife.touchJob(staged.id,coldWorker.id,"active"),"save an active stack row")
+    end
+    if departure=="previous_follow" then
+        check(realBaseLife.assign(coldWorker.id,"generalist",false),"save an older stranded off-duty stack")
+    end
+    check(realBaseLife.restore(realBaseLife.export()),"reload the staged stack")
+    local restoredStack=realBaseLife.job(staged.id)
+    local otherStack=realBaseLife.job(spareStack.id)
+    check(restoredStack.reservedBy==nil and realBaseLife.jobFor(coldWorker.id)==nil
+        and not Yard.canClaim(otherStack,replacement.id),"restored stack gates other work with no live lease")
+    local capacity=source.capacity
+    if shelf=="full" then
+        source.capacity=0
+    elseif shelf=="unloaded" then
+        realBaseLife.resolveContainer=function(row)
+            if row.id==coldStorage.id then return nil end
+            return resolveContainer(row)
+        end
+    end
+    local finished,why
+    if departure=="follow" then
+        finished,why=SC.Commands.issue(coldWorker.id,"follow",nil,f.player)
+        check(finished and SC.Commands.peek(coldWorker).order=="follow"
+            and realBaseLife.resident(coldWorker.id).duty==false,"Follow leaves duty: "..tostring(why))
+    elseif departure=="previous_follow" then
+        local reclaimed=realBaseLife.claimJob(replacement.id,function(candidate) return candidate==restoredStack end)
+        check(reclaimed==restoredStack and realBaseLife.releaseJob(reclaimed.id,replacement.id),
+            "a replacement worker can recover a stack stranded in an older save")
+    else
+        finished,why=SC.BaseWork.cancel(coldWorker,departure)
+        check(finished and why=="base_cargo_retained" and realBaseLife.resident(coldWorker.id).duty==true,
+            "expedition releases restored work and preserves the stored duty order: "..tostring(why))
+    end
+    source.capacity=capacity
+    realBaseLife.resolveContainer=resolveContainer
+    check(restoredStack.assignedId==nil and restoredStack.target.stage==nil
+        and restoredStack.target.logs==nil and restoredStack.target.ropes==nil
+        and Yard.canClaim(otherStack,replacement.id),
+        departure.." retires the unleased stack receipt and frees other stacks with a "..shelf.." shelf")
+    local owner=shelf=="usable" and source or coldWorker.inventory
+    local campReturn=shelf~="usable" and coldWorker.id or nil
+    check(borrowed:getContainer()==owner and owner:contains(borrowed)
+        and borrowed:getModData().LF_LogYardBundle==nil and borrowed:getModData().LF_BaseReturnOwner==campReturn,
+        "departure preserves the exact rope and sets its proper ownership")
+    for _,item in ipairs(savedLogs) do
+        check(U.worldItemPresent(sq,item:getWorldItem()) and item:getModData().LF_LogYardBundle==nil,
+            "departure leaves the exact logs and clears their claims")
+    end
+    check(realBaseLife.completeJob(restoredStack.id),"remove the settled fixture row")
+    owner:Remove(borrowed)
+end
 print("LOG_YARD_PASS checks="..checks.." nativeCrafts="..nativeCrafts)

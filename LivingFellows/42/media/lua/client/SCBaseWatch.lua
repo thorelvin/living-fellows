@@ -325,51 +325,96 @@ local function handleDeadLeader()
     return true, "base_watch_all_leaders_lost"
 end
 
+local function retireRestore()
+    local slot, loader = second(), session.bootstrapActor
+    if loader and slot == nil and SCSplitScreenProbe.isLeader(loader) == true then
+        return false, "base_watch_restart_loader_pending"
+    end
+    if loader and slot == loader then
+        if SCSplitScreenProbe.isColdProbe(loader) ~= true then
+            return false, "base_watch_second_slot_occupied"
+        end
+        local adopted, reason = SC.ViewSession.adopt("base_watch", loader, session.slotSqlId)
+        if not adopted then return false, reason end
+        session.retiring = true
+        if not session.uiDetached then
+            local detached, failure = pcall(destroyPlayerData, loader)
+            if not detached then return false, "base_watch_ui_teardown_failed:" .. tostring(failure) end
+            session.uiDetached = true
+        end
+    end
+    if session.retiring then
+        if slot ~= nil and slot ~= loader then return false, "base_watch_second_slot_occupied" end
+        local called, released = pcall(SCSplitScreenProbe.cancelColdCompanionProbe)
+        if not called or released ~= true then
+            return false, "base_watch_restart_loader_release_failed:" .. tostring(released)
+        end
+        SC.ViewSession.released("base_watch", session.slotSqlId)
+    elseif SC.ViewSession.owner() == "base_watch" then
+        return false, "base_watch_view_owner_mismatch"
+    end
+    unhookRadio()
+    session = nil
+    return true, "base_watch_all_leaders_lost"
+end
+
+local function pendingResident()
+    local alternate
+    for _, row in ipairs(SC.Persistence.pendingCampRecords(session.baseId)) do
+        local resident = SC.BaseLife.resident(row.id)
+        if resident.duty == true and not SC.BaseLife.restriction(row.id) then
+            if row.id == session.leaderId then return row.id, alternate end
+            alternate = alternate or row.id
+        end
+    end
+    return nil, alternate
+end
+
+local function waitForResident(id)
+    session.leaderId = id
+    -- A pending actor may already have a spawn ticket. Only the persistence
+    -- owner's separate bootstrap receipt allows us to start a cold loader.
+    if session.bootstrapActor == nil and second() == nil
+        and SC.ViewSession.owner() == nil and not SC.ViewSession.blockedFor("base_watch") then
+        local pending = SC.Persistence.pendingBootstrap(id)
+        local world = pending and type(getWorld) == "function" and getWorld() or nil
+        local cell = world and world:getCell() or nil
+        if cell and cell:getGridSquare(pending.x, pending.y, pending.z) == nil then
+            local called, loader = pcall(SCSplitScreenProbe.startColdCompanionProbe,
+                pending.x, pending.y, pending.z, session.slotSqlId or -1)
+            if not called or loader == nil then
+                return false, "base_watch_restart_loader_failed:" .. tostring(loader)
+            end
+            session.bootstrapActor = loader
+        end
+    end
+    return false, "base_watch_waiting_for_residents"
+end
+
 local function restoreView()
     local base = SC.BaseLife and SC.BaseLife.active and SC.BaseLife.active()
-    if base == nil or base.id ~= session.baseId then
-        return false, "base_watch_saved_base_unavailable"
+    if session.retiring or base == nil or base.id ~= session.baseId then
+        return retireRestore()
     end
-    local record = residentCandidate(session.leaderId, false)
-    if record == nil then
-        -- The base may be outside the primary player's loaded area. A cold
-        -- companion loads it before the ordinary persistence owner restores
-        -- the real leader and the other residents.
-        if not session.bootstrapQueued and second() == nil
-            and SC.Persistence and SC.Persistence.pendingBootstrap then
-            local pending = SC.Persistence.pendingBootstrap(session.leaderId)
-            if pending == nil then
-                for _, row in ipairs(SC.BaseLife.summary().residentRows or {}) do
-                    if row.duty and row.id ~= session.leaderId then
-                        pending = SC.Persistence.pendingBootstrap(row.id)
-                        if pending then session.leaderId = row.id break end
-                    end
-                end
-            end
-            if pending then
-                local world = type(getWorld) == "function" and getWorld() or nil
-                local cell = world and world:getCell() or nil
-                if cell and cell:getGridSquare(pending.x, pending.y,
-                    pending.z) == nil then
-                    local called, loader = pcall(
-                        SCSplitScreenProbe.startColdCompanionProbe,
-                        pending.x, pending.y, pending.z,
-                        session.slotSqlId or -1)
-                    if not called or loader == nil then
-                        return false, "base_watch_restart_loader_failed:"
-                            .. tostring(loader)
-                    end
-                    session.bootstrapQueued = true
-                    session.bootstrapActor = loader
-                end
+    local record
+    if session.leaderActor then
+        -- Keep the exact admitted actor while the engine joins its local slot.
+        record = { id = session.leaderId, actor = session.leaderActor }
+    else
+        record = residentCandidate(session.leaderId, false)
+        if record == nil then
+            local original, alternate = pendingResident()
+            if original then return waitForResident(original) end
+            record = Watch.candidates()[1]
+            if record == nil then
+                if alternate then return waitForResident(alternate) end
+                return retireRestore()
             end
         end
-        return false, "base_watch_waiting_for_residents"
     end
     local slot = second()
     if slot ~= nil and slot ~= record.actor then
-        if SCSplitScreenProbe.isColdProbe(slot) ~= true
-            or (session.bootstrapActor and slot ~= session.bootstrapActor) then
+        if slot ~= session.bootstrapActor or SCSplitScreenProbe.isColdProbe(slot) ~= true then
             return false, "base_watch_second_slot_occupied"
         end
         local called, replaced = pcall(
@@ -379,13 +424,14 @@ local function restoreView()
             return false, "base_watch_restart_handoff_failed:" .. tostring(replaced)
         end
     elseif slot == nil then
-        if session.bootstrapQueued then
+        if session.bootstrapActor then
             return false, "base_watch_restart_loader_pending"
         end
         local claimed, reason = SC.ViewSession.claim("base_watch",
             record.actor, session.slotSqlId)
         if not claimed then return false, reason end
     end
+    session.leaderId, session.leaderActor = record.id, record.actor
     if second() ~= record.actor then
         return false, "base_watch_restart_view_join_pending"
     end
@@ -393,11 +439,10 @@ local function restoreView()
     local adopted, reason = SC.ViewSession.adopt("base_watch",
         record.actor, slotId)
     if not adopted then return false, reason end
-    session.leaderActor = record.actor
     session.knownActors[record.id] = record.actor
     session.restoring = nil
     session.joining = nil
-    session.bootstrapQueued, session.bootstrapActor = nil, nil
+    session.bootstrapActor = nil
     session.technicalIssue = nil
     hookRadio()
     return true, "base_watch_resumed"

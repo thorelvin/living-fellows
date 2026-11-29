@@ -25,14 +25,36 @@ assert(F.records.Mara==nil and H.retired('Mara'),'committed source is retired on
 local durable,removed
 for i,v in ipairs(F.log) do if v=='durable:committing' then durable=i end;if v=='remove:Mara' then removed=i;break end end
 assert(durable and removed and durable<removed,'durable transfer receipt precedes source removal')
-F.admitFail=false;H.pulse();H.pulse()
+local originalRequest=SCBridge.requestHandoverPlayerSave
+local saveAttempts=0
+SCBridge.requestHandoverPlayerSave=function()
+    saveAttempts=saveAttempts+1
+    if saveAttempts==1 then error('injected native player save failure') end
+    return originalRequest()
+end
+local pending=H.pendingReceipt()
+F.admitFail=false;H.pulse();pcall(H.pulse)
 assert(H.current().phase=='saving' and F.speed==0,'retry reaches native save while paused')
+assert(saveAttempts==1 and F.primary.md.LF_HandoverReady==pending.token..'-ready',
+    'a failed native request may leave the serialized readiness marker in memory')
+local successor=F.primary
+F.now=F.now+999;H.pulse()
+assert(saveAttempts==1 and H.pendingReceipt()==pending,'failed player saves back off and retain the same receipt')
+F.now=F.now+1;H.pulse()
+assert(saveAttempts==2 and F.primary==successor and H.pendingReceipt()==pending,
+    'a transient player save failure retries the same successor despite the readiness marker')
 H.pulse();assert(H.current()~=nil,'queued player save is not durability proof')
+F.now=F.now+1000;H.pulse()
+assert(saveAttempts==2 and H.pendingReceipt()==pending,'a queued request has time to reach the database')
 F.ack=true;F.now=F.now+500;H.pulse()
 assert(H.current()==nil and F.speed==1 and F.primary.id=='Mara','acknowledged successor resumes play')
 assert(F.primary.cut==17 and F.primary.health==83,'takeover does not heal')
 assert(F.car.passenger==F.primary and a.car==nil,'durable retirement releases the exact old occupant before stock passenger attachment')
 assert(H.pendingReceipt()==nil and H.retired('Mara'),'completion removes snapshot but retains successor exclusion')
+local removals=0
+for _,entry in ipairs(F.log) do if entry=='remove:Mara' then removals=removals+1 end end
+assert(removals==1 and saveAttempts==2,'the retry and acknowledgement do not replay retirement or enqueue an extra save')
+SCBridge.requestHandoverPlayerSave=originalRequest
 local greeting=H.greeting();assert(greeting and greeting:find('Mara',1,true),'EMMA recognizes successor')
 assert(H.greeting()==nil,'Handover greeting is consumed once')
 local n=#F.log;H.pulse();assert(#F.log==n,'completed Handover is not replayed')

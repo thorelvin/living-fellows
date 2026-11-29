@@ -178,6 +178,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCTerminalLockPhone.lua'),
     (Join-Path $Client 'SCTerminalLockRadio.lua'),
     (Join-Path $Client 'SCTerminalLamp.lua'),
+    (Join-Path $Client 'SCHandover.lua'),
     (Join-Path $Client 'SCBootstrap.lua'),
     (Join-Path $Core 'bootstrap_lifecycle_harness.lua')
 ) }

@@ -37,6 +37,7 @@ Events = {
     OnWeaponHitCharacter = event(), OnZombieDead = event(),
     OnZombieUpdate = event(),
     OnPlayerGetDamage = event(),
+    OnPlayerDeath = event(), OnRenderTick = event(),
     OnDeviceText = event(), OnFillWorldObjectContextMenu = event(),
 }
 

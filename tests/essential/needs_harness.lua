@@ -438,4 +438,74 @@ do
             and #kitItems.items == before - 1 and SC.Commands.carriedSupplies(carrier).bandages == 5,
         "real treatment consumes exactly one nested dressing and the displayed count updates immediately")
 end
+do
+    f.makeSquare(70,70,0)
+    local overloaded=f.actor("essential-large-inventory",70,70,{})
+    overloaded.modData.SC_Order="stay"
+    overloaded.hunger,overloaded.thirst=0.9,0
+    for _=1,256 do overloaded.inventory:AddItem(f.item("Base.Paperclip","Item")) end
+    local bag=f.item("Base.HiddenSupplies","Container",{nestedInventory=f.inventory({})})
+    overloaded.inventory:AddItem(bag)
+    local apple=f.item("Base.HiddenApple","Food",{hungerChange=-0.5})
+    bag.nestedInventory:AddItem(apple)
+    local runtime={snapshot=quiet}
+    local options={expeditionMember=true}
+    local function pulse()
+        f.clock=f.clock+501
+        return SC.Needs.update(overloaded,player,runtime,options)
+    end
+    local handled,why=pulse()
+    for _=1,4 do if overloaded.lastIntent then break end handled,why=pulse() end
+    check(handled and overloaded.lastIntent and overloaded.lastIntent.action=="eat_food"
+        and overloaded.lastIntent.item==apple,
+        "a meal in a nested bag beyond the first inventory slice is found: "..tostring(why))
+    overloaded.hunger,overloaded.thirst,overloaded.lastIntent=0,0.9,nil
+    local water=f.item("Base.HiddenWater","Item",{fluidContainer={
+        getAmount=function() return 0.5 end,
+        isEmpty=function() return false end,
+        isWaterOnlySource=function() return true end,
+    }})
+    bag.nestedInventory:AddItem(water)
+    pulse()
+    local early=f.item("Base.ReplacementDrink","Item",{fluidContainer=water.fluidContainer})
+    overloaded.inventory:Remove(overloaded.inventory.items[1])
+    overloaded.inventory:Remove(overloaded.inventory.items[1])
+    table.insert(overloaded.inventory.items,1,early)
+    early.container=overloaded.inventory
+    bag.nestedInventory:Remove(water)
+    for _=1,4 do if overloaded.lastIntent then break end pulse() end
+    check(overloaded.lastIntent and overloaded.lastIntent.action=="drink_item"
+        and overloaded.lastIntent.item==early,"inventory mutation restarts the scan and drinks an exact carried item")
+    overloaded.lastIntent=nil
+    overloaded.inventory:Remove(early)
+    overloaded.inventory:AddItem(f.item("Base.Paperclip","Item"))
+    overloaded.inventory:AddItem(f.item("Base.Paperclip","Item"))
+    bag.nestedInventory:AddItem(water)
+    local available=SC.Needs.carriedSuppliesAvailable(overloaded,{thirsty=true})
+    for _=1,4 do
+        if available then break end
+        available=SC.Needs.carriedSuppliesAvailable(overloaded,{thirsty=true})
+    end
+    check(available,"availability also resumes the same bounded nested scan")
+    for _=1,4 do if overloaded.lastIntent then break end pulse() end
+    check(overloaded.lastIntent and overloaded.lastIntent.action=="drink_item"
+        and overloaded.lastIntent.item==water,"the exact nested drink is found beyond the first slice")
+
+    local tainted=false
+    early.fluidContainer={
+        getAmount=function() return 1 end,
+        isEmpty=function() return false end,
+        isWaterOnlySource=function() return true end,
+        isTainted=function() return tainted end,
+    }
+    table.insert(overloaded.inventory.items,1,early)
+    early.container=overloaded.inventory
+    overloaded.lastIntent=nil
+    pulse()
+    tainted=true
+    for _=1,5 do if overloaded.lastIntent then break end pulse() end
+    check(overloaded.lastIntent and overloaded.lastIntent.action=="drink_item"
+        and overloaded.lastIntent.item==water,"a previously scanned drink that becomes tainted is skipped")
+end
+
 print("BEHAVIOUR_NEEDS_PASS checks=" .. tostring(f.checks()))

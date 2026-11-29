@@ -4,11 +4,16 @@
 LivingFellows=LivingFellows or {}
 local SC=LivingFellows
 local H={KEY='LF_HandoverV1'} SC.Handover=H
+local RETRY_MS,SAVE_POLL_MS,SAVE_ACK_GRACE_MS=1000,250,5000
 local active,installed,lastError
 local function primary() return getSpecificPlayer and getSpecificPlayer(0) end
 local function alive(actor) return actor~=nil and SC.GameplayUtil.isDead(actor)~=true end
 local function call(object,name,...) return SC.GameplayUtil.call(object,name,...) end
 local function data(actor) return actor and SC.GameplayUtil.modData(actor) end
+local function isSuccessor(player,receipt)
+    local md=data(player)
+    return md and md.LF_HandoverToken==receipt.token and alive(player)
+end
 local function journal()
     if not ModData or type(ModData.getOrCreate)~='function' then return nil,'World storage is unavailable.' end
     local value=ModData.getOrCreate(H.KEY)
@@ -148,8 +153,10 @@ end
 
 local function admit(receipt,recovery)
     local player=SCBridge.prepareHandoverPlayer(receipt.snapshot,receipt.token)
-    if recovery then SCBridge.recoverHandoverPlayer(player,receipt.token)
-    else SCBridge.admitHandoverPlayer(player) end
+    local admitted
+    if recovery then admitted=SCBridge.recoverHandoverPlayer(player,receipt.token)
+    else admitted=SCBridge.admitHandoverPlayer(player) end
+    if admitted~=true then return fail('The successor could not be loaded.') end
     active.phase,active.successor='admitting',player
     return true
 end
@@ -298,13 +305,37 @@ local function readyPlayer(player,receipt)
         end
         if player:getVehicle()~=car or car:getSeat(player)~=seat then return false end
     end
-    local md=data(player);local marker=receipt.token..'-ready'
-    if md.LF_HandoverReady~=marker then
-        md.LF_HandoverReady=marker
-        SCBridge.requestHandoverPlayerSave()
-    end
     return true
 end
+
+local function saveSuccessor(receipt)
+    local player=primary()
+    if not isSuccessor(player,receipt) then return end
+    local now=getTimestampMs()
+    if active.startRuntime then
+        if now<(active.runtimeRetryAt or 0) then return end
+        active.runtimeRetryAt=now+RETRY_MS
+        local started,reason=active.startRuntime()
+        if not started then return fail(reason) end
+        active.startRuntime=nil
+    end
+    if not readyPlayer(player,receipt) then return end
+    local marker=receipt.token..'-ready'
+    data(player).LF_HandoverReady=marker
+    if now>=(active.savePollAt or 0) then
+        active.savePollAt=now+SAVE_POLL_MS
+        if SCBridge.handoverPlayerSaved(marker) then return finish() end
+    end
+    if now<(active.saveRequestAt or 0) then return end
+    active.saveRequestAt=now+RETRY_MS
+    local called,queued=pcall(SCBridge.requestHandoverPlayerSave)
+    if not called then return fail(queued) end
+    if queued~=true then return fail('The successor save could not be queued.') end
+    -- A queued save remains pending until a separate database read sees it.
+    active.saveRequestAt=now+SAVE_ACK_GRACE_MS
+    active.reason,lastError=nil,nil
+end
+
 function H.greeting()
     local world=journal();local last=world and world.last;local md=data(primary())
     if not last or not md or md.LF_HandoverToken~=last.token or md.LF_HandoverGreeting==last.token then return end
@@ -312,7 +343,22 @@ function H.greeting()
     return 'Welcome, '..name(primary())..'. '..(last.previous or 'The previous survivor').." didn't make it. I'm still here. We can carry on."
 end
 
-function H.reconcile()
+local function recoverSuccessor(receipt)
+    local player=primary()
+    if isSuccessor(player,receipt) then
+        -- Native recovery may already have published this player before
+        -- returning an error. Let the admission poll finish its loader.
+        active.phase,active.successor='admitting',player
+        return
+    end
+    local now=getTimestampMs()
+    if now<(active.recoveryRetryAt or 0) then return end
+    active.recoveryRetryAt=now+RETRY_MS
+    local called,admitted=pcall(admit,receipt,true)
+    if not called then return fail(admitted) end
+end
+
+function H.reconcile(startRuntime)
     local store,why=journal();if not store then return fail(why) end
     local receipt=store.pending
     if receipt==nil then return true end
@@ -320,13 +366,21 @@ function H.reconcile()
     if receipt.phase=='prepared' then store.pending=nil;store.retired[receipt.id]=nil;return true end
     if receipt.phase~='committing' and receipt.phase~='complete' then return fail('The pending Handover phase is invalid.') end
     if type(receipt.token)~='string' or receipt.snapshot==nil and receipt.phase~='complete' then return fail('The pending Handover snapshot is missing.') end
-    active={phase='recovering',dead=primary(),reason='Finishing the previous Handover.'}
-    local md=data(primary())
-    if md and md.LF_HandoverToken==receipt.token then active.phase,active.successor='saving',primary()
-    elseif receipt.snapshot then admit(receipt,true)
-    else return fail('The saved successor does not match the completed Handover.') end
+    if active and active.recoveryToken==receipt.token then return true,nil,active.startRuntime~=nil end
+    local player=primary()
     setGameSpeed(0)
-    return true
+    active={phase='recovering',dead=player,reason='Finishing the previous Handover.',recoveryToken=receipt.token}
+    if isSuccessor(player,receipt) then
+        active.phase,active.successor='saving',player
+        return true
+    end
+    if not receipt.snapshot then
+        active.phase,active.recoveryToken='recovery-blocked',nil
+        return fail('The saved successor does not match the completed Handover.')
+    end
+    active.startRuntime=startRuntime
+    recoverSuccessor(receipt)
+    return true,nil,true
 end
 
 local function returnToChoice(reason)
@@ -379,6 +433,8 @@ function H.pulse()
     elseif active.phase=='loading-base' then
         local point=H.basePoint()
         if point and not point.unloaded then active.phase='choosing';H.startNew(false) end
+    elseif active.phase=='recovering' then
+        recoverSuccessor(receipt)
     elseif active.phase=='committing' then
         local record=receipt and SC.Registry.byId(receipt.id)
         if record then
@@ -396,16 +452,12 @@ function H.pulse()
             receipt.x,receipt.y,receipt.z=SC.GameplayUtil.position(player)
             store.pending=receipt
             if not flush() then return end
-        end
+        elseif not isSuccessor(player,receipt) then return end
         active.phase,active.successor='saving',player
         if SC.HandoverUI then SC.HandoverUI.open() end
-        readyPlayer(player,receipt)
+        saveSuccessor(receipt)
     elseif active.phase=='saving' then
-        if not readyPlayer(primary(),receipt) then return end
-        if getTimestampMs()>=(active.savePollAt or 0) then
-            active.savePollAt=getTimestampMs()+250
-            if SCBridge.handoverPlayerSaved(receipt.token..'-ready') then finish() end
-        end
+        saveSuccessor(receipt)
     end
 end
 
