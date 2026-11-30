@@ -6,43 +6,44 @@
 
 **[Read the Field Guide →](https://thorelvin.github.io/living-fellows/)** · [Quick reference](https://thorelvin.github.io/living-fellows/quick-reference.html) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339)
 
-[![Release](https://img.shields.io/badge/release-0.27.125-blue.svg)](https://github.com/thorelvin/living-fellows/releases/latest) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
+[![Release](https://img.shields.io/badge/release-0.27.125-blue.svg)][release] [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
 
-Companions, working bases and survivor stories for Project Zomboid. Find your people, build a home and send a crew across town while you keep camp going. Your fellows carry real supplies, get hurt and remember what happens.
+Persistent NPC companions, working bases and survivor stories for Project Zomboid. Find your people, build a home and send a crew across town while you keep camp going. Your fellows carry real supplies, get hurt and remember what happens.
 
-After your death, **The Handover** lets the camp carry on. Create a fresh survivor
-at base or permanently play a living recruit at their current location, keeping
-their skills, gear and wounds. Separated followers seek shelter and call for help
-when working radios connect them to you. Ordinary respawn remains available.
-
-**Power Night** brings familiar voices back to camp. Access an unlocked EMMA
-computer, then open **Local services > Power Night** for the archive channels.
-Tune a TV or radio for the nightly 20:00-21:00 slot while the grid is on.
-Available companions may join, learn and talk about the programme afterward.
-Copy found recordings at EMMA to expand the archive; you keep the originals.
-
-> **Playing 42.22.2? [Download the standalone Windows release →][standalone]**
+> **[Download Living Fellows 0.27.125 for Windows →][standalone]**
 >
-> Recommended for this game version. Includes its own native bridge; no ZombieBuddy required. [Installation help](INSTALL.md).
+> For **Project Zomboid 42.22.2**, single-player. The standalone edition includes its own native bridge.
+> [Release notes][release] · [Installation help](INSTALL.md)
+
+## In the 0.27.125 release
+
+- **Camp Trappers and woodland expeditions.** Assign a Trapper at camp or send a crew to set and check a woodland line on foot or by car.
+- **A clearer expedition planner.** Choose the task, squad and travel before the destination. Fishing crews walk back to their parked car before the boarding timer starts.
+- **Companions learn from what they do.** Work and combat award skill XP, TV and VHS lessons teach active viewers, and recipe magazines unlock recipes.
+- **Four more Strange Folk.** Meet Otto behind a locked metal gate and three drivers on the roads, each with their own dialogue and gear. [Encounter screenshots with spoilers](https://thorelvin.github.io/living-fellows/#ch18c_new125)
 
 ## Send a crew. Bring them home.
 
-![An expedition shown beside the player's own view: send one to four companions to scout, loot, fish or collect logs.](assets/features/expeditions.jpg)
+![An expedition shown beside the player's own view.](assets/features/expeditions.jpg)
 
-Send one to four companions to scout, loot, fish or collect wood, on foot or by car. Fuel runs top up the car and bring filled gas cans home from a known station. Walk or drive to a forest to set a trap line, then return on a later trip to check and re-bait the traps. Watch their trip in a second view while you play. They bring back actual cargo and unload it into camp storage.
+Send one to four companions to scout, search for supplies, fish, collect wood, get fuel or work a trap line. In **Expeditions**, choose **Task**, **Squad**, **Squad leader**, **Travel** and **Destination**, then select **Review trip** and **Send squad**. Choosing a point on the map returns you to setup. Fuel runs use a car. Other crews can go on foot or drive when the site has suitable road access.
+
+Watch the crew in a second view while you play. Expeditions can finish at your marked camp even while you're away. The report shows what arrived, what was put in storage, and what still needs unloading. [Plan a trip](https://thorelvin.github.io/living-fellows/#ch17_plan) · [Set or check a trap line](https://thorelvin.github.io/living-fellows/#ch17_traps)
 
 ## Call a companion for a pickup
 
-Right-click an equipped, powered two-way radio and choose **Camp pickup**, or
-open it from EMMA's Radio desk. A single sheet suggests an available camp driver,
-a real parked car and a nearby roadside meeting point. You can change the driver
-or car before calling. The driver needs the key and enough fuel for the return.
+Right-click an equipped, powered two-way radio and choose **Living Fellows radio → Camp pickup…**,
+or open it from EMMA's Radio desk. A single sheet suggests an available camp driver,
+a parked car and a nearby roadside meeting point. You can change the driver or car
+before calling. The crew needs a car it can start and enough fuel for the return.
 
-Companions following or regrouping with you within 35 metres come along when
-there are enough seats. Get in, then choose **Take us Home** or right-click a
-destination on the map. Everyone gets out normally; the driver brings the empty
-car back to camp and resumes duty. A held journey has **Retry**. Radio updates
-and cancellations apply only after a reply; local instructions need no radio.
+Eligible companions following or regrouping with you within 35 metres can ride
+along when **Ride with player** is enabled and there are enough seats. Get in,
+then choose **Take us Home** or right-click a map destination and choose
+**Ask pickup driver to take us here**. After everyone gets out, the driver brings
+the empty car back to camp and resumes duty. For a held trip, choose
+**Retry journey**. Remote updates and cancellations wait for a radio reply.
+You can give instructions directly when you are with the driver.
 Radio-equipped EMMA computers can answer at camp even if the driver has no walkie.
 
 ## Base Watch and Markus's taxi
@@ -64,7 +65,9 @@ Base Watch, expeditions, Send Home and pickups share one companion view. Pickup
 borrows Base Watch while travelling and restores it when possible. Its reservation
 lasts until the car is returned, including the passenger ride in your own view.
 
-**Farmers care for chickens, too.** Put a vanilla animal zone inside camp or
+## Keep a working camp
+
+**Farmers care for chickens.** Put a vanilla animal zone inside camp or
 within 30 tiles of its boundary, keeping the whole pen in reach. Add a hutch
 and separate feed and water troughs. Mark farming storage for supplies
 and food storage for eggs. Farmers feed, water, collect eggs, open the hutch after
@@ -87,6 +90,12 @@ Farmers soothe stressed animals and gather manure for marked composters or
 Manure storage. Medics pack and use a stocked first aid kit, keeping dressings
 and a splint ready for real injuries.
 
+**Trappers work close to home.** Leave traps and a butchering knife in marked
+Tools storage, with spare fresh bait in food storage. They choose sites, bait
+and check traps, and bring food back. Trappers can make replacements from camp
+stock when they know the recipe and meet the skill requirements. Whoever collects the catch earns the game's
+Trapping XP. [Set up a camp Trapper](https://thorelvin.github.io/living-fellows/#ch15c)
+
 ## Meet EMMA
 
 ![EMMA's 1993 computer terminal showing a live camp report and a numbered menu.](assets/features/emma-terminal.jpg)
@@ -96,6 +105,12 @@ A county assistant is still running on the computers you find. At camp, ask EMMA
 **She's more caring, too.** EMMA recognizes grief, distress and self-doubt, remembers the conversation and asks when she's unsure. Her usual jokes pause while she listens. Everything runs offline, with no internet or hosted AI service.
 
 Mount a walkie-talkie on a powered camp computer and assign a **Survivor radio watch**. Follow your operator's search on the animated radio desk and choose whether to invite new contacts to camp.
+
+**Power Night** brings familiar voices back to camp. On an unlocked EMMA
+computer, open **Local services → Power Night** for the archive channels.
+Tune a TV or radio for the nightly 20:00–21:00 slot while the grid is on.
+Available companions may join, learn and talk about the programme afterward.
+Copy found recordings at EMMA to expand the archive and keep your originals.
 
 ## People worth knowing
 
@@ -107,27 +122,31 @@ Mount a walkie-talkie on a powered camp computer and assign a **Survivor radio w
 - **Make a looting stop count.** Fellows check freezers and bags, take useful supplies in batches and bring extras home. They keep their own rations and tools; full storage leaves delivery pending for retry.
 - **Meet the others.** Households trade, offer work and remember your treatment. Strange Folk bring their own stories and bad habits. Random eligible encounters can begin on day two.
 
+After your death, **The Handover** lets the camp carry on. Create a fresh survivor
+at your marked camp or permanently play a living recruit at their current location,
+keeping their skills, gear and wounds. Separated followers seek shelter and call
+for help when working radios connect them to you. Ordinary respawn remains available.
+
 ## Get started
 
-**Project Zomboid 42.22.2 · Windows standalone · Single-player.** Multiplayer and additional human split-screen players are not supported.
-
-With **PZO (prop11)**, the installer keeps PZO's launcher and uses its Java mod
-loader to start Living Fellows. Allow the Living Fellows bridge if PZO asks.
-An updated bridge needs approval again; keep third-party Java mods enabled in
-**F10 → JAVA**, then fully restart the game after changing that setting.
-Re-run `Install.bat` from the current download to repair the older LF Java-agent
-startup option, which can prevent the Windows game executable from starting.
+**Project Zomboid 42.22.2 · Single-player.** The Windows standalone edition is recommended for this release.
 
 1. Download the **[standalone Windows ZIP][standalone]** and extract the whole folder.
-2. Close Project Zomboid and run **Install.bat** from that folder.
-3. Start the game and enable **Living Fellows** in **Mods**. For an existing save, enable it under **More… → Choose Mods** too.
+2. Close Project Zomboid. Open the extracted folder in File Explorer or Command Prompt and run **Install.bat**.
+3. Start the game and enable **Living Fellows** in **Mods**. For an existing save, also select it under **Load → More… → Choose Mods**.
 
-Keep the extracted folder for **Uninstall.bat**. See the [installation guide](INSTALL.md) for updating or another Steam library.
+**Updating a save from before 0.27.102?** In that save's mod list, enable **Living Fellows** and clear the unavailable **SurvivorCompanion** entry if it is still listed. Companions, inventories and camp data carry over in the same world.
+
+Keep the extracted folder for **Uninstall.bat**. See the [installation guide](INSTALL.md) for updating, troubleshooting or using another Steam library.
+
+**Using PZO?** Keep third-party Java mods enabled under **F10 → JAVA** and allow the Living Fellows bridge if prompted on a full restart. PZO may ask again after an update because it approves each bridge file separately.
 
 <details>
-<summary><strong>Using Steam Workshop instead?</strong></summary>
+<summary><strong>Steam Workshop setup</strong></summary>
 
-Subscribe to [Living Fellows](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339) and [ZombieBuddy](https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853) **2.3.3 or newer**. Complete ZombieBuddy's one-time loader setup, then enable both for your save. Standalone is recommended for 42.22.2.
+Check which build Steam is serving in the [Workshop Change Notes](https://steamcommunity.com/sharedfiles/filedetails/changelog/3805760339). The Windows download above gives you **0.27.125**.
+
+To use the Workshop edition, subscribe to [Living Fellows](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339) and [ZombieBuddy](https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853) **2.3.3 or newer**. Complete ZombieBuddy's one-time loader setup, then enable both for your save and approve the bridge when prompted. The [GitHub release][release] also includes a Workshop upload archive.
 
 </details>
 
@@ -146,10 +165,11 @@ The **[Field Guide](https://thorelvin.github.io/living-fellows/)** walks through
 
 Pause the game and choose **Report a Living Fellows bug**. Describe what happened and how to reproduce it, then review the draft. It includes the game and mod versions, bridge protocol and recent diagnostic summaries. Choose **Open GitHub draft** to finish and submit it in your browser. You can also use the [bug report form](https://github.com/thorelvin/living-fellows/issues/new/choose) directly.
 
-Open **More → Support** for additional diagnostics, or join us on [Discord](https://discord.gg/vPK7faQVt).
+Open **More → Support** for additional diagnostics.
 
-[What's new](CHANGELOG.md) · [Contributing and building](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md) · [MIT license](LICENSE)
+[Full changelog](CHANGELOG.md) · [Contributing and building](CONTRIBUTING.md) · [Architecture](ARCHITECTURE.md) · [MIT license](LICENSE)
 
 Project Zomboid belongs to The Indie Stone. Living Fellows is an independent mod, not affiliated with or endorsed by them.
 
-[standalone]: https://github.com/thorelvin/living-fellows/releases/latest
+[standalone]: https://github.com/thorelvin/living-fellows/releases/download/v0.27.125-pz42.22.2/LivingFellows-0.27.125-STANDALONE-WINDOWS.zip
+[release]: https://github.com/thorelvin/living-fellows/releases/tag/v0.27.125-pz42.22.2
