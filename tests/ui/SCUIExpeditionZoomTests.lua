@@ -354,7 +354,7 @@ gearDetail.lines = {}
 Planner.build(gearDetail, newPanel(300))
 local campReview = table.concat(gearDetail.lines, "\n")
 assert(string.find(campReview, "UI_SC_Expedition_PlannedReturnCamp:Firehouse", 1, true)
-    and string.find(campReview, "UI_SC_Expedition_RestockChoice:UI_SC_Expedition_No", 1, true),
+    and not string.find(campReview, "UI_SC_Expedition_RestockChoice", 1, true),
     "the review names the camp return independently of optional restocking")
 LivingFellows.BaseLife = nil
 expedition.plannedReturnCamp = nil
@@ -742,12 +742,15 @@ end)()
         return { { id = "woods", label = "Woodland", distance = 160 } }
     end
     expedition.previewTrapLine = function(rows, mode, targetId, options)
-        assert(rows[1] == record and options.travelMode == "drive")
+        assert(rows[1] == record)
         assert(line and mode == "check" and targetId == nil
             or not line and mode == "set" and targetId == "woods")
+        if options.travelMode == "straight" then
+            return { mode = "straight", distance = 160, site = { label = "Woodland" } }
+        end
         previewCount = previewCount + 1
         if routeFailure then return nil, routeFailure end
-        return { mode = "road", carSqlId = 71, carName = "Station wagon", offRoadEnd = 19 }
+        return { mode = "road", distance = 145, carSqlId = 71, carName = "Station wagon", offRoadEnd = 19 }
     end
     expedition.startTrapLine = function(rows, mode, targetId, options)
         assert(rows[1] == record)
@@ -758,14 +761,20 @@ end)()
     detail.tab, detail.root = "expeditions", gearDetail.root
     detail.expeditionDraft = { kind = "trap_set", group = "alpha", leaderId = id,
         travelMode = "drive", hours = 2, style = "stealth" }
+    local panelWidth = 360
     function detail:rebuild()
-        self.lines, self.panel = {}, newPanel(360)
+        self.lines, self.panel = {}, newPanel(panelWidth)
         Planner.build(self, self.panel)
     end
     local function child(value)
-        for _, widget in ipairs(detail.panel.children) do
-            if widget.scField == value or widget.scExpeditionAction == value then return widget end
+        for index, widget in ipairs(detail.panel.children) do
+            if widget.scField == value or widget.scExpeditionAction == value then return widget, index end
         end
+    end
+    local function position(field)
+        local control, index = child(field)
+        assert(control, field)
+        return index
     end
     local function select(field, value)
         local combo = assert(child(field), field)
@@ -778,10 +787,32 @@ end)()
         end
         error("missing choice " .. field)
     end
+    local function review()
+        assert(not child("start_trap_line"), "the editor only offers review")
+        Planner.onButton(detail, assert(child("review")))
+        assert(detail.expeditionDraft.review and child("edit") and child("start_trap_line"),
+            "review offers sending and editing")
+    end
     detail:rebuild()
     assert(child("trapTravelMode").selected == 1 and not child("vehicleSqlId"),
         "Trap Line defaults to Walk even when the other expedition draft was set to Drive")
     select("trapForestId", "woods")
+    assert(position("kind") < position("group") and position("group") < position("leaderId")
+        and position("leaderId") < position("trapTravelMode")
+        and position("trapTravelMode") < position("trapForestId")
+        and position("trapForestId") < position("hours") and position("style") < position("review"),
+        "setup follows task, crew, travel, destination and trip settings")
+    review()
+    assert(string.find(table.concat(detail.lines, "\n"), "UI_SC_Expedition_SetTrapLine|UI_SC_Select_GroupAlpha", 1, true),
+        "review names the task and squad using their interface labels")
+    assert(child("edit").y == child("start_trap_line").y
+        and child("edit").x + child("edit").width < child("start_trap_line").x,
+        "review actions sit together without overlapping")
+    panelWidth = 132
+    detail:rebuild()
+    assert(child("edit").y > child("start_trap_line").y, "review actions stack in a narrow panel")
+    panelWidth = 360
+    detail:rebuild()
     Planner.onButton(detail, assert(child("start_trap_line")))
     assert(#launches == 1 and previewCount == 0 and launches[1].mode == "set"
         and launches[1].targetId == "woods" and launches[1].options.travelMode == "straight"
@@ -795,6 +826,7 @@ end)()
     assert(#launches == 1 and not detail.feedbackSuccess, "a stale Launch click cannot bypass a failed preview")
     routeFailure = nil
     Planner.onButton(detail, assert(child("refresh_cars")))
+    review()
     assert(string.find(table.concat(detail.lines, "\n"), "UI_SC_Expedition_TrapLineWalkFromCar:19", 1, true),
         "refresh reports the approved final walking leg")
     Planner.onButton(detail, assert(child("start_trap_line")))
@@ -808,16 +840,28 @@ end)()
     currentTime, routeFailure = 200, nil
     assert(Planner.refreshZoom(detail) == false, "a return to camp automatically refreshes a pending preview")
     select("parkingZoneId", area.id)
+    assert(string.find(child("vehicleSqlId").options[2].label, "UI_SC_Expedition_CarOptionInArea", 1, true),
+        "filtered cars omit the parking area already selected above")
     select("vehicleSqlId", 71)
+    review()
     Planner.onButton(detail, assert(child("start_trap_line")))
     assert(launches[3].mode == "check" and launches[3].targetId == nil
         and launches[3].options.travelMode == "drive" and launches[3].options.vehicleSqlId == 71
         and launches[3].options.parkingZoneId == area.id, "Check dispatches to the saved line by the selected car")
     select("trapTravelMode", "straight")
+    review()
     Planner.onButton(detail, assert(child("start_trap_line")))
     assert(launches[4].mode == "check" and launches[4].options.travelMode == "straight"
         and launches[4].options.parkingZoneId == nil and launches[4].options.vehicleSqlId == nil,
         "switching back to Walk leaves parked-car preferences out of the trip")
+
+    select("kind", "fish")
+    select("travelMode", "straight")
+    select("kind", "fuel")
+    assert(not child("travelMode") and child("vehicleSqlId"), "fuel always shows its required car")
+    select("kind", "fish")
+    assert(detail.expeditionDraft.travelMode == "straight" and not child("vehicleSqlId"),
+        "a mandatory fuel car does not change the ordinary walking choice")
 end)()
 
 LivingFellows.UI.text = originalText

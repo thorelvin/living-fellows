@@ -71,13 +71,26 @@ function M.closed(map)
     if session.chosen and usable(session) then session.accept(session.chosen) end
 end
 
-local function choose(session, target)
-    if M.session ~= session or not usable(session) or session.draft.kind ~= session.kind then return end
-    local fresh, reason = SC.ExpeditionTargets.validate(target,session.context())
-    if not fresh then session.error=reason return end
-    if fresh.version==2 and session.context().travelMode=="drive" and not session.workStop then return end
+local function updateWoodButtons(session, context)
+    if not session.useButton then return end
+    session.useButton:setEnable(session.highlight ~= nil and not session.error
+        and (context.travelMode ~= "drive" or session.workStop ~= nil))
+    session.redrawButton:setEnable(session.firstCorner ~= nil or session.bounds ~= nil)
+end
+
+local function choose(session, target, context)
+    if M.session ~= session or not usable(session) or session.draft.kind ~= session.kind then return false end
+    context = context or session.context()
+    local fresh, reason = SC.ExpeditionTargets.validate(target, context)
+    if not fresh then
+        session.highlight, session.error = nil, reason
+        updateWoodButtons(session, context)
+        return false
+    end
+    if fresh.version == 2 and context.travelMode == "drive" and not session.workStop then return false end
     session.chosen=SC.ExpeditionTargets.copy(fresh)
     session.map:close()
+    return true
 end
 
 function M.redraw(map)
@@ -85,19 +98,36 @@ function M.redraw(map)
     if not s or s.map~=map then return end
     s.firstCorner,s.bounds,s.highlight,s.error,s.workStop,s.proposedStop=nil,nil,nil,nil,nil,nil
     s.routeChecked,s.routeError,s.pendingPreview=nil,nil,nil
+    s.nextCheckAt=nil
+    updateWoodButtons(s, s.context())
 end
 
 function M.click(map,x,y)
     local s=M.session
-    if not s or s.map~=map or s.kind~="wood" or not usable(s) then return false end
-    if s.bounds then return true end
+    if not s or s.map~=map or not usable(s) or s.draft.kind ~= s.kind then return false end
     local api=map.mapAPI
+    if not api then return false end
     local at={x=math.floor(api:uiToWorldX(x,y)),y=math.floor(api:uiToWorldY(x,y)),z=0}
-    if not s.firstCorner then s.firstCorner=at s.error=nil return true end
+    local ctx=s.context()
+    if s.kind~="wood" then
+        s.highlight,s.error=SC.ExpeditionTargets.resolveAtPoint(s.kind,at,ctx)
+        if s.highlight then choose(s,s.highlight,ctx) end
+        return true
+    end
+    if s.bounds then
+        if not s.error and not (s.routeChecked and s.routeError) then return true end
+        M.redraw(map)
+    end
+    if not s.firstCorner then
+        s.firstCorner,s.error=at,nil
+        updateWoodButtons(s,ctx)
+        return true
+    end
     local a=s.firstCorner
     s.bounds={x1=math.min(a.x,at.x),y1=math.min(a.y,at.y),x2=math.max(a.x,at.x),y2=math.max(a.y,at.y),z=0}
-    s.highlight,s.error=SC.ExpeditionTargets.resolveWoodArea(s.bounds,s.context())
-    s.pendingPreview=s.highlight~=nil
+    s.highlight,s.error=SC.ExpeditionTargets.resolveWoodArea(s.bounds,ctx)
+    s.pendingPreview=s.highlight~=nil and ctx.travelMode=="drive"
+    updateWoodButtons(s,ctx)
     return true
 end
 
@@ -109,8 +139,8 @@ function M.update(map)
     local now=SC.GameplayUtil.nowMs()
     if now<(s.nextCheckAt or 0) then return end
     s.nextCheckAt=now+100
+    local ctx=s.context()
     if s.pendingPreview and s.highlight then
-        local ctx=s.context()
         if ctx.travelMode=="drive" then
             local service=SC.ExpeditionPrototype
             local trip,why,stop
@@ -124,9 +154,7 @@ function M.update(map)
             if s.routeChecked then s.pendingPreview=nil end
         else s.routeChecked=true s.pendingPreview=nil end
     end
-    if s.useButton then
-        s.useButton:setEnable(s.highlight~=nil and (s.context().travelMode~="drive" or s.workStop~=nil))
-    end
+    updateWoodButtons(s, ctx)
 end
 
 function M.fillContext(map, context, at)
@@ -145,6 +173,7 @@ function M.fillContext(map, context, at)
             local option=SC.ContextMenu.action(context,"map.redraw",tr("UI_SC_Map_WoodRedraw"),nil,function()
                 if M.session==session and usable(session) then M.redraw(map) end
             end)
+            option.notAvailable=not session.firstCorner and not session.bounds
             option.scExpeditionMapAction=true
             return true
         end
@@ -263,6 +292,7 @@ function M.render(map)
         use:initialise() use:setEnable(false) map:addChild(use) session.useButton=use
         local redraw=ISButton:new(16,16,140,math.max(32,height+14),tr("UI_SC_Map_WoodRedraw"),map,function() M.redraw(map) end)
         redraw:initialise() map:addChild(redraw) session.redrawButton=redraw
+        updateWoodButtons(session,ctx)
     end
     if session.useButton then
         session.useButton:setX(math.max(16,map:getWidth()-464)) session.useButton:setY(session.backButton:getY())

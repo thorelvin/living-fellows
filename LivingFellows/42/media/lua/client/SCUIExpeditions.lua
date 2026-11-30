@@ -11,6 +11,17 @@ local GROUPS = {
     { value = "bravo", key = "UI_SC_Select_GroupBravo" },
     { value = "charlie", key = "UI_SC_Select_GroupCharlie" },
 }
+local TASKS = {
+    { value = "scout", key = "UI_SC_Expedition_Scout" },
+    { value = "search", key = "UI_SC_Expedition_Search" },
+    { value = "fish", key = "UI_SC_Expedition_Fish" },
+    { value = "wood", key = "UI_SC_Expedition_Wood" },
+    { value = "fuel", key = "UI_SC_Expedition_Fuel" },
+}
+local TRAP_TASKS = {
+    trap_set = { value = "trap_set", key = "UI_SC_Expedition_SetTrapLine" },
+    trap_check = { value = "trap_check", key = "UI_SC_Expedition_CheckTrapLine" },
+}
 local STYLES = {
     { value = "stealth", key = "UI_SC_Doctrine_Stealth" },
     { value = "close_defense", key = "UI_SC_Doctrine_CloseDefense" },
@@ -605,6 +616,23 @@ local function optionLabel(option)
     return option.label or tr(option.key)
 end
 
+local function selectedLabel(options, value)
+    for _, option in ipairs(options) do
+        if option.value == value then return optionLabel(option) end
+    end
+    return value
+end
+
+local function setTripKind(draft, kind, previousKind)
+    if kind == "fuel" then
+        if previousKind ~= "fuel" then draft.previousTravelMode = draft.travelMode end
+        draft.travelMode, draft.fuelQuantity = "drive", draft.fuelQuantity or "full"
+    elseif previousKind == "fuel" then
+        draft.travelMode, draft.previousTravelMode = draft.previousTravelMode or "road", nil
+    end
+    draft.kind = kind
+end
+
 local function onSelect(detail, combo)
     local option = combo:getOptionData(combo.selected)
     if not option then return end
@@ -615,8 +643,18 @@ local function onSelect(detail, combo)
     draft.preview, draft.previewError = nil, nil
     draft.woodPreviewComplete, draft.forestSite = nil, nil
     draft.fuelPreviewComplete,draft.fuelSite=nil,nil
-    if draft.kind=="fuel" then draft.travelMode="drive" draft.fuelQuantity=draft.fuelQuantity or "full" end
-    if combo.scField=="kind" and draft.mapTarget and draft.mapTarget.kind~=draft.kind then draft.mapTarget,draft.mapPlace=nil,nil end
+    if combo.scField == "kind" then
+        setTripKind(draft, option.value, before)
+        if draft.mapTarget and draft.mapTarget.kind ~= draft.kind then
+            if (draft.mapTarget.kind == "scout" or draft.mapTarget.kind == "search")
+                and (draft.kind == "scout" or draft.kind == "search") then
+                draft.mapTarget.kind = draft.kind
+            else
+                draft.mapTarget, draft.mapPlace = nil, nil
+            end
+        end
+        draft.browsePlaces = false
+    end
     if draft.kind == "wood" and draft.woodQuantity == nil then draft.woodQuantity = 12 end
     if combo.scField == "group" then
         draft.leaderId = nil
@@ -629,8 +667,6 @@ local function onSelect(detail, combo)
         end
     end
     if combo.scField == "parkingZoneId" then draft.vehicleSqlId = nil end
-    if draft.mapTarget and (draft.mapTarget.kind == "scout" or draft.mapTarget.kind == "search")
-        and (draft.kind == "scout" or draft.kind == "search") then draft.mapTarget.kind = draft.kind end
     if combo.scField == "placeId" then
         draft.mapTarget, draft.mapPlace, draft.repeatPlace, draft.repeatLabel = nil, nil, nil, nil
     end
@@ -647,6 +683,10 @@ local function onSelect(detail, combo)
         if not draft.mapTarget and (not draft.repeatTripId or combo.scField == "kind") then
             draft.placeId, draft.repeatPlace, draft.repeatLabel = nil, nil, nil
         end
+        draft.placePage = 1
+    end
+    if combo.scField == "travelMode" then
+        draft.placesLoaded = false
         draft.placePage = 1
     end
     draft.review = false
@@ -674,11 +714,11 @@ local function addSelector(detail, panel, y, titleKey, field, options)
     return y + metrics.buttonHeight + 7
 end
 
-local function addButton(detail, panel, y, key, action, tripId)
+local function addButton(detail, panel, y, key, action, tripId, x, width)
     local metrics = detail.metrics or SC.UI.layoutMetrics()
-    local width = math.max(100, panel:getWidth() - 28)
+    width = width or math.max(100, panel:getWidth() - 28)
     local title = tr(key)
-    local button = ISButton:new(8, y, width,
+    local button = ISButton:new(x or 8, y, width,
         metrics.buttonHeight, SC.UI.fitText(UIFont.Small, title,
             math.max(40, width - 16)), detail, Planner.onButton)
     button:initialise()
@@ -688,6 +728,23 @@ local function addButton(detail, panel, y, key, action, tripId)
     button.tooltip = title
     panel:addChild(button)
     return y + metrics.buttonHeight + 7
+end
+
+local function addReviewActions(detail, panel, y, primaryKey, primaryAction)
+    local gap = 7
+    local width = panel:getWidth() - 28
+    local editWidth = math.floor((width - gap) * 0.42)
+    local primaryWidth = width - gap - editWidth
+    local editKey = "UI_SC_Expedition_Edit"
+    local editTitle, primaryTitle = tr(editKey), tr(primaryKey)
+    if editWidth >= 70 and primaryWidth >= 70
+        and SC.UI.fitText(UIFont.Small, editTitle, editWidth - 16) == editTitle
+        and SC.UI.fitText(UIFont.Small, primaryTitle, primaryWidth - 16) == primaryTitle then
+        addButton(detail, panel, y, editKey, "edit", nil, 8, editWidth)
+        return addButton(detail, panel, y, primaryKey, primaryAction, nil, 8 + editWidth + gap, primaryWidth)
+    end
+    y = addButton(detail, panel, y, primaryKey, primaryAction)
+    return addButton(detail, panel, y, editKey, "edit")
 end
 
 local function addCarChooser(detail, panel, y, draft)
@@ -719,10 +776,16 @@ local function addCarChooser(detail, panel, y, draft)
         key = "UI_SC_Expedition_AnyVehicle" } }
     local chosenPresent, chosenReason = false, nil
     for _, car in ipairs(cars) do
-        carOptions[#carOptions + 1] = { value = car.sqlId,
-            label = tr(car.unavailableReason and "UI_SC_Expedition_CarBlockedOption"
-                or "UI_SC_Expedition_CarOption", car.name,
-                car.sqlId, car.seats, SC.UIFormat.baseZoneLabel(car.zone, tr)) }
+        local label
+        if car.unavailableReason then
+            label = tr("UI_SC_Expedition_CarBlockedOption", car.name, car.sqlId)
+        elseif selectedArea then
+            label = tr("UI_SC_Expedition_CarOptionInArea", car.name, car.sqlId, car.seats)
+        else
+            label = tr("UI_SC_Expedition_CarOption", car.name, car.sqlId, car.seats,
+                SC.UIFormat.baseZoneLabel(car.zone, tr))
+        end
+        carOptions[#carOptions + 1] = { value = car.sqlId, label = label }
         if car.sqlId == draft.vehicleSqlId then
             chosenPresent, chosenReason = true, car.unavailableReason
         end
@@ -1021,7 +1084,7 @@ end
 function Planner.applyMapTarget(detail,target,review)
     local draft=detail.expeditionDraft
     if not draft then return false end
-    draft.kind=target.kind
+    setTripKind(draft, target.kind, draft.kind)
     draft.browsePlaces=false
     draft.mapTarget=SC.ExpeditionTargets.copy(target)
     draft.repeatPlace,draft.repeatLabel=nil,nil
@@ -1029,7 +1092,6 @@ function Planner.applyMapTarget(detail,target,review)
     draft.review,draft.preview,draft.previewError=false,nil,nil
     draft.woodPreviewComplete,draft.forestSite=nil,nil
     draft.fuelPreviewComplete,draft.fuelSite=nil,nil
-    if draft.kind=="fuel" then draft.travelMode="drive" end
     draft.mapPlace=nil
     local fresh,reason=SC.ExpeditionTargets.validate(target,mapContext(detail))
     draft.mapPlace=fresh and fresh.place or nil
@@ -1105,7 +1167,7 @@ function Planner.onButton(detail, button)
         local accepted, result
         local options = trapOptions(draft)
         if records then
-            if options.travelMode == "drive" and not draft.preview then
+            if not draft.review or not draft.preview then
                 reason = draft.previewError or "trap_line_road_preview_pending"
             else
                 if options.travelMode == "drive" then options.vehicleSqlId = draft.preview.carSqlId end
@@ -1114,12 +1176,14 @@ function Planner.onButton(detail, button)
             end
         end
         if accepted ~= true then
-            draft.preview, draft.previewError = nil, nil
+            draft.preview, draft.previewError = nil, result or reason
             draft.trapDrivePreviewDone, draft.trapDrivePreviewAt = nil, nil
+        else
+            draft.review = false
         end
         feedback(detail, accepted and tr("UI_SC_Expedition_TrapLineStarted")
             or woodReason(result or reason), accepted == true)
-        detail:rebuild(true)
+        detail:rebuild(accepted ~= true)
         return
     elseif action == "repeat" then
         local expedition = SC.ExpeditionPrototype
@@ -1130,7 +1194,7 @@ function Planner.onButton(detail, button)
         detail.expeditionDraft = draft
         local team, reason = currentTeam(detail)
         Planner.reviewRepeat(detail, team, reason)
-        detail:rebuild(true)
+        detail:rebuild(false)
         return
     elseif action == "use_current_squad" and draft.repeatTripId then
         draft.repeatCrew = nil
@@ -1143,7 +1207,7 @@ function Planner.onButton(detail, button)
     elseif action == "choose_map" then
         local owner=detail.root
         local opened,reason=SC.ExpeditionMap.begin(owner,draft,function() return mapContext(detail) end,
-            function(target) Planner.applyMapTarget(detail,target,true) end,nil,
+            function(target) Planner.applyMapTarget(detail,target,false) end,nil,
             function() return SC.UI.instance==owner and detail.expeditionDraft==draft end)
         if not opened then feedback(detail,SC.ExpeditionMap.reason(reason),false) end
         return
@@ -1216,6 +1280,14 @@ function Planner.onButton(detail, button)
         local team, reason = currentTeam(detail)
         if draft.repeatTripId then
             Planner.reviewRepeat(detail, team, reason)
+        elseif trapMode(draft) then
+            local mode = trapMode(draft)
+            local preview
+            if team then
+                preview, reason = SC.ExpeditionPrototype.previewTrapLine(team, mode,
+                    mode == "set" and draft.trapForestId or nil, trapOptions(draft))
+            end
+            draft.preview, draft.previewError = preview, reason
         elseif draft.mapTarget then
             if not team then feedback(detail,tr("UI_SC_Expedition_Failed",reason),false) detail:rebuild(true) return end
             local fresh,why=SC.ExpeditionTargets.validate(draft.mapTarget,mapContext(detail))
@@ -1235,11 +1307,11 @@ function Planner.onButton(detail, button)
             Planner.refreshForestPreview(detail)
             draft.review = true
         elseif not team or not selectedPlace(draft) then
-            local message = not team and tr("UI_SC_Expedition_Failed", reason)
+            local message = not team and woodReason(reason)
                 or draft.kind == "fish" and tr((draft.placesTotal or 0) == 0
                     and "UI_SC_Expedition_NoFishingBanks"
                     or "UI_SC_Expedition_SelectBankFirst")
-                or tr("UI_SC_Expedition_Failed", "destination_required")
+                or tr("UI_SC_Expedition_DestinationRequired")
             feedback(detail, message, false)
             detail:rebuild(true)
             return
@@ -1281,7 +1353,7 @@ function Planner.onButton(detail, button)
             draft.review, draft.repeatTripId, draft.repeatCrew = false, nil, nil
         end
     end
-    detail:rebuild(action ~= "review")
+    detail:rebuild(action ~= "review" and action ~= "edit" and action ~= "launch")
 end
 
 local function addDeliveryItems(detail, panel, y, report)
@@ -1444,18 +1516,54 @@ local function addReturnReports(detail, panel, y, expedition)
     return y
 end
 
+local function buildTripSettings(detail, panel, y, draft)
+    y = detail:addSection(panel, y + 4, "UI_SC_Expedition_TripSettings")
+    if draft.kind == "search" then
+        y = addSelector(detail, panel, y, "UI_SC_Expedition_Supplies",
+            "category", CATEGORIES)
+    end
+    if draft.kind == "wood" then
+        y = addSelector(detail, panel, y, "UI_SC_Expedition_WoodQuantity",
+            "woodQuantity", WOOD_QUANTITIES)
+    end
+    if draft.kind=="fuel" then
+        y=addSelector(detail,panel,y,"UI_SC_Expedition_FuelQuantity","fuelQuantity",{
+            {value="full",key="UI_SC_Expedition_FuelFull"},{value="car",key="UI_SC_Expedition_FuelCarOnly"},
+            {value=1,label="1"},{value=2,label="2"},{value=4,label="4"},{value=8,label="8"},{value=12,label="12"},{value=24,label="24"}})
+    end
+    if draft.kind == "search" or draft.kind == "fish" then
+        y = addSelector(detail, panel, y, "UI_SC_Expedition_Quantity",
+            "quantity", QUANTITIES)
+    end
+    y = addSelector(detail, panel, y, "UI_SC_Expedition_TurnHome",
+        "hours", TIMES)
+    y = addSelector(detail, panel, y, "UI_SC_Expedition_Combat",
+        "style", STYLES)
+    y = addSelector(detail, panel, y,
+        "UI_SC_Expedition_RestockBaseDuty", "restockBaseDuty", {
+            { value = false, key = "UI_SC_Expedition_No" },
+            { value = true, key = "UI_SC_Expedition_Yes" },
+        })
+    return y
+end
+
 function Planner.buildTrapLine(detail, panel, y, draft, line)
-    local canStart
+    draft.trapTravelMode = draft.trapTravelMode or "straight"
+    y = addSelector(detail, panel, y, "UI_SC_Expedition_Travel", "trapTravelMode", TRAP_TRAVEL)
+    local drive = draft.trapTravelMode == "drive"
+    if drive then y = addCarChooser(detail, panel, y, draft) end
+    y = detail:addSection(panel, y + 4, "UI_SC_Expedition_Destination")
+    local destinationReady
     if draft.kind == "trap_check" and line then
         y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
             tr("UI_SC_Expedition_TrapLineDestination", line.anchor.x, line.anchor.y, #line.sites))
-        canStart = true
+        destinationReady = true
     else
         local places = { { key = "UI_SC_Expedition_TrapLineChooseForest" } }
         for _, site in ipairs(draft.trapChoices or {}) do
             places[#places + 1] = { value = site.id,
                 label = tr("UI_SC_Expedition_TrapLineForestOption", site.label, site.distance) }
-            if draft.trapForestId == site.id then canStart = true end
+            if draft.trapForestId == site.id then destinationReady = true end
         end
         if #places > 1 then
             y = addSelector(detail, panel, y, "UI_SC_Expedition_Destination", "trapForestId", places)
@@ -1463,34 +1571,111 @@ function Planner.buildTrapLine(detail, panel, y, draft, line)
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", woodReason(draft.trapPreviewReason))
         end
     end
-    y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", tr("UI_SC_Expedition_TrapLinePlan"))
-    y = addSelector(detail, panel, y, "UI_SC_Expedition_TurnHome", "hours", TIMES)
-    y = addSelector(detail, panel, y, "UI_SC_Expedition_Combat", "style", STYLES)
-    draft.trapTravelMode = draft.trapTravelMode or "straight"
-    y = addSelector(detail, panel, y, "UI_SC_Expedition_Travel", "trapTravelMode", TRAP_TRAVEL)
-    if draft.trapTravelMode == "drive" then
-        y = addCarChooser(detail, panel, y, draft)
-        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", tr("UI_SC_Expedition_DriveOneX"))
-        if canStart then
-            Planner.refreshTrapDrivePreview(detail)
-            local preview = draft.preview
-            if preview then
-                y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-                    tr("UI_SC_Expedition_ChosenCar", preview.carName, preview.carSqlId))
-                if (preview.offRoadEnd or 0) > 0 then
-                    y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-                        tr("UI_SC_Expedition_TrapLineWalkFromCar", preview.offRoadEnd))
-                end
-            else
-                y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-                    woodReason(draft.previewError or "trap_line_road_preview_pending"))
-                canStart = false
-            end
+    if drive and destinationReady then
+        Planner.refreshTrapDrivePreview(detail)
+        if not draft.preview then
+            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+                woodReason(draft.previewError or "trap_line_road_preview_pending"))
+            destinationReady = false
         end
     end
-    if canStart then
-        y = addButton(detail, panel, y, draft.kind == "trap_check" and "UI_SC_Expedition_CheckTrapLine"
-            or "UI_SC_Expedition_SetTrapLine", "start_trap_line")
+    y = buildTripSettings(detail, panel, y, draft)
+    if destinationReady then
+        y = addButton(detail, panel, y + 4, "UI_SC_Expedition_Review", "review")
+    end
+    return y
+end
+
+local function buildListedDestinations(detail, panel, y, draft)
+    local places = { { value = nil, key = draft.kind == "fish"
+        and "UI_SC_Expedition_SelectBank"
+        or "UI_SC_Expedition_SelectPlace" } }
+    local selectedListed = false
+    for _, place in ipairs(draft.places) do
+        local suffix = place.street and (" - " .. place.street) or ""
+        places[#places + 1] = { value = place.id,
+            label = place.label .. suffix .. " (" .. tostring(place.distance or "?") .. " meters)" }
+        if place.id == draft.placeId then selectedListed = true end
+    end
+    if draft.repeatTripId and draft.placeId and not selectedListed then
+        local place = selectedPlace(draft)
+        places[#places + 1] = { value = draft.placeId,
+            label = place and place.label or tr("UI_SC_Expedition_RepeatDestinationMissing", draft.repeatLabel or "?") }
+    end
+    y = addSelector(detail, panel, y, draft.kind == "fish"
+        and "UI_SC_Expedition_FishingDestination"
+        or "UI_SC_Expedition_Destination",
+        "placeId", places)
+    local first = (#draft.places > 0) and ((draft.placePage or 1) - 1) * 32 + 1 or 0
+    local last = first > 0 and first + #draft.places - 1 or 0
+    if (draft.placesTotal or 0) > 0 then
+        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+            tr(draft.kind == "fish" and "UI_SC_Expedition_BankPage"
+                or "UI_SC_Expedition_PlacePage", first, last, draft.placesTotal))
+    end
+    if draft.kind == "fish" and (draft.placesTotal or 0) == 0
+        and not draft.placeError then
+        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+            tr("UI_SC_Expedition_NoFishingBanks"))
+    end
+    if (draft.placePage or 1) > 1 then
+        y = addButton(detail, panel, y, "UI_SC_Expedition_PreviousPlaces",
+            "previous_places")
+    end
+    if last < (draft.placesTotal or 0) then
+        y = addButton(detail, panel, y, "UI_SC_Expedition_NextPlaces",
+            "next_places")
+    end
+    if draft.placeError then
+        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+            woodReason(draft.placeError))
+    elseif selectedPlace(draft)
+        and selectedPlace(draft).knowledge == "map_metadata_unconfirmed" then
+        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+            tr("UI_SC_Expedition_MapUnconfirmed"))
+    elseif selectedPlace(draft)
+        and selectedPlace(draft).knowledge == "map_water_unconfirmed" then
+        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+            tr("UI_SC_Expedition_FishingShoreUnconfirmed"))
+    end
+    y = addButton(detail, panel, y, draft.kind == "fish"
+        and "UI_SC_Expedition_RefreshBanks"
+        or "UI_SC_Expedition_Refresh", "refresh")
+    return y
+end
+
+local function buildDestination(detail, panel, y, draft)
+    y = detail:addSection(panel, y + 4, "UI_SC_Expedition_Destination")
+    if SC.ExpeditionMap then
+        if draft.mapTarget then
+            local distance=SC.ExpeditionTargets.distance(draft.mapTarget.anchor,mapContext(detail))
+            y=detail:addInformationLine(panel,y,"UI_SC_Info_Message",
+                tr("UI_SC_Map_Selected",draft.mapTarget.label,distance and math.ceil(distance) or "?"))
+        end
+        if draft.mapTarget and draft.mapTarget.version==2 then
+            local b=draft.mapTarget.workBounds
+            y=detail:addInformationLine(panel,y,"UI_SC_Info_Message",tr("UI_SC_Map_WoodDimensions",b.x2-b.x1+1,b.y2-b.y1+1))
+            y=detail:addInformationLine(panel,y,"UI_SC_Info_Message",tr("UI_SC_Map_WoodTreesHint"))
+        end
+        y=addButton(detail,panel,y,draft.kind=="wood" and "UI_SC_Map_WoodChoose" or "UI_SC_Map_Choose","choose_map")
+        if draft.mapTarget and draft.kind == "fuel" then
+            y = addButton(detail, panel, y, "UI_SC_Expedition_FuelAutomatic", "automatic_fuel")
+        elseif draft.mapTarget and draft.kind == "wood" then
+            y = addButton(detail, panel, y, "UI_SC_Map_AutomaticWood", "automatic_wood")
+        elseif draft.kind ~= "fuel" and draft.kind ~= "wood" and not draft.browsePlaces then
+            y = addButton(detail, panel, y, "UI_SC_Map_Browse", "browse_places")
+        end
+    end
+    if draft.browsePlaces then
+        y = buildListedDestinations(detail, panel, y, draft)
+    elseif not draft.mapTarget and (draft.kind == "wood" or draft.kind == "fuel") then
+        local site = draft.forestSite or draft.fuelSite
+        if site or draft.previewError then
+            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+                site and site.label or woodReason(draft.previewError))
+        end
+        y = addButton(detail, panel, y, draft.kind == "fuel" and "UI_SC_Expedition_FuelRefresh"
+            or "UI_SC_Expedition_WoodRefreshForest", "refresh")
     end
     return y
 end
@@ -1563,8 +1748,11 @@ function Planner.build(detail, panel)
             end
         end
         if view and view.vehicleState and not view.departurePreparation then
-            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-                tr("UI_SC_Expedition_CarState", view.vehicleState))
+            local state = observedPhaseText(view.vehicleState)
+            if state then
+                y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+                    tr("UI_SC_Expedition_CarState", state))
+            end
         end
         local boarding = view and view.boarding
         if boarding then
@@ -1588,7 +1776,7 @@ function Planner.build(detail, panel)
         end
         if view and view.vehicleIssue then
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-                tr("UI_SC_Expedition_CarIssue", view.vehicleIssue))
+                tr("UI_SC_Expedition_CarIssue", woodReason(view.vehicleIssue)))
         end
         if carRecoveryText(view and view.vehicleRecoveryRemainingSeconds) then
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", function()
@@ -1680,19 +1868,12 @@ function Planner.build(detail, panel)
         end
         return addReturnReports(detail, panel, y, expedition)
     end
-    y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-        tr("UI_SC_Expedition_TestBuild"))
     if not expedition or not expedition.placeCandidates
         or not expedition.fishingBankCandidates
         or SCSplitScreenProbe == nil then
         y=addReturnReports(detail,panel,y,expedition)
         return detail:addInformationLine(panel, y, "UI_SC_Info_Message",
             tr("UI_SC_Expedition_Unavailable"))
-    end
-    if not draft.review then
-        local pending=expedition and expedition.pendingDeliveryReports and expedition.pendingDeliveryReports() or {}
-        y=addButton(detail,panel,y,#pending>0 and "UI_SC_Map_HistoryPending" or "UI_SC_Map_History","toggle_reports")
-        if draft.showReports then y=addReturnReports(detail,panel,y,expedition) end
     end
     local initialMembers = squadRows(detail, draft.group)
     if #initialMembers > 0 then
@@ -1703,10 +1884,14 @@ function Planner.build(detail, panel)
         if not found and not draft.repeatCrew then draft.leaderId = initialMembers[1].id end
     end
     local trapLine = SC.BaseLife and SC.BaseLife.trapLine and SC.BaseLife.trapLine() or nil
+    if not SC.ExpeditionMap and draft.kind ~= "wood" and draft.kind ~= "fuel" and not trapMode(draft) then
+        draft.browsePlaces = true
+    end
     if trapMode(draft) then
         local kind = trapLine and #trapLine.sites > 0 and "trap_check" or "trap_set"
         if draft.kind ~= kind then
             draft.kind = kind
+            draft.review = false
             draft.preview, draft.previewError = nil, nil
             draft.trapDrivePreviewDone, draft.trapDrivePreviewAt = nil, nil
         end
@@ -1722,7 +1907,7 @@ function Planner.build(detail, panel)
         if draft.woodQuantity == nil then draft.woodQuantity = 12 end
         Planner.refreshForestPreview(detail)
     elseif (not draft.repeatTripId or not draft.review)
-        and (not draft.mapTarget or draft.browsePlaces) and not draft.placesLoaded then
+        and draft.browsePlaces and not draft.placesLoaded then
         local candidates = draft.kind == "fish"
             and expedition.fishingBankCandidates
             or expedition.placeCandidates
@@ -1734,22 +1919,27 @@ function Planner.build(detail, panel)
     end
     if draft.review then
         local place = selectedPlace(draft)
+        local trapTask = TRAP_TASKS[draft.kind]
+        local travelMode = trapTask and (draft.trapTravelMode or "straight") or draft.travelMode
+        local destination = place and place.label or draft.mapTarget and draft.mapTarget.label
+            or draft.preview and draft.preview.site and draft.preview.site.label or draft.repeatLabel
+        if draft.kind == "trap_check" and trapLine then
+            destination = tr("UI_SC_Expedition_TrapLineName", trapLine.anchor.x, trapLine.anchor.y)
+        end
         local team = squadRows(detail, draft.group)
         local leaderName = memberName(draft.leaderId)
         for _, row in ipairs(team) do
             if row.id == draft.leaderId then leaderName = memberName(row) break end
         end
-        local styleName = draft.style
-        for _, style in ipairs(STYLES) do
-            if style.value == draft.style then styleName = optionLabel(style) break end
-        end
         y = detail:addSection(panel, y + 4, "UI_SC_Expedition_Review")
         y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-            tr("UI_SC_Expedition_Summary", draft.kind, draft.group,
+            tr("UI_SC_Expedition_Summary", trapTask and optionLabel(trapTask) or selectedLabel(TASKS, draft.kind),
+                selectedLabel(GROUPS, draft.group),
                 leaderName, draft.repeatCrew and #draft.repeatCrew or #team,
-                place and place.label or draft.mapTarget and draft.mapTarget.label or draft.repeatLabel or "?", draft.hours,
-                styleName))
-        if draft.kind=="fuel" then
+                destination or "?", draft.hours, selectedLabel(STYLES, draft.style)))
+        if trapTask then
+            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", tr("UI_SC_Expedition_TrapLinePlan"))
+        elseif draft.kind=="fuel" then
             y=detail:addInformationLine(panel,y,"UI_SC_Info_Message",tr("UI_SC_Expedition_FuelPlan"))
             y=detail:addInformationLine(panel,y,"UI_SC_Info_Message",tr("UI_SC_Expedition_FuelGeneratorPlan"))
         elseif draft.kind == "wood" then
@@ -1764,25 +1954,14 @@ function Planner.build(detail, panel)
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                 tr("UI_SC_Expedition_FishingPreparationPlan"))
         elseif draft.kind == "search" then
-            local categoryName = draft.category
-            for _, option in ipairs(CATEGORIES) do
-                if option.value == draft.category then
-                    categoryName = optionLabel(option)
-                    break
-                end
-            end
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-                tr("UI_SC_Expedition_SearchRequest", categoryName,
+                tr("UI_SC_Expedition_SearchRequest", selectedLabel(CATEGORIES, draft.category),
                     draft.quantity))
         end
         y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
             tr("UI_SC_Expedition_TravelSummary",
-                draft.travelMode == "straight"
-                    and tr("UI_SC_Expedition_StraightTravel")
-                    or draft.travelMode == "drive"
-                    and tr("UI_SC_Expedition_DriveCar")
-                    or tr("UI_SC_Expedition_RoadTravel")))
-        if draft.travelMode == "drive" then
+                selectedLabel(trapTask and TRAP_TRAVEL or TRAVEL, travelMode)))
+        if travelMode == "drive" then
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                 tr("UI_SC_Expedition_DriveOneX"))
             if draft.preview then
@@ -1816,7 +1995,10 @@ function Planner.build(detail, panel)
                     tr("UI_SC_Expedition_RouteOffRoadStart",
                         draft.preview.offRoadStart))
             end
-            if (draft.preview.offRoadEnd or 0) >= OFF_ROAD_NOTE then
+            if travelMode == "drive" and trapTask and (draft.preview.offRoadEnd or 0) > 0 then
+                y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+                    tr("UI_SC_Expedition_TrapLineWalkFromCar", draft.preview.offRoadEnd))
+            elseif (draft.preview.offRoadEnd or 0) >= OFF_ROAD_NOTE then
                 y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                     tr("UI_SC_Expedition_RouteOffRoadEnd",
                         draft.preview.offRoadEnd))
@@ -1828,8 +2010,7 @@ function Planner.build(detail, panel)
         elseif draft.previewError then
             local reason = draft.previewError == "repeat_squad_changed" and tr("UI_SC_Expedition_RepeatCrewChanged")
                 or woodReason(draft.previewError)
-            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-                tr("UI_SC_Expedition_Failed", reason))
+            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", reason)
         end
         if draft.repeatTripId then
             for _, row in ipairs(draft.repeatReadiness or {}) do
@@ -1841,30 +2022,34 @@ function Planner.build(detail, panel)
                 y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", reason)
             end
         end
-        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-            tr("UI_SC_Expedition_RadioHint"))
         local camp = expedition and expedition.plannedReturnCamp and expedition.plannedReturnCamp()
         y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
             camp and tr("UI_SC_Expedition_PlannedReturnCamp", returnCampName(camp))
                 or tr("UI_SC_Expedition_PlannedRendezvous"))
-        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-            tr("UI_SC_Expedition_RestockChoice",
-                draft.restockBaseDuty and tr("UI_SC_Expedition_Yes")
-                    or tr("UI_SC_Expedition_No")))
-        y = addButton(detail, panel, y + 4, "UI_SC_Expedition_Edit", "edit")
-        if draft.repeatTripId and not draft.preview then
-            if draft.repeatCrew and (draft.previewError == "repeat_squad_changed"
-                or draft.previewError == "leader_unavailable") then
-                y = addButton(detail, panel, y, "UI_SC_Expedition_RepeatUseSquad", "use_current_squad")
-            end
-            return addButton(detail, panel, y, "UI_SC_Expedition_RepeatRecheck", "review")
+        if draft.restockBaseDuty then
+            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+                tr("UI_SC_Expedition_RestockChoice", tr("UI_SC_Expedition_Yes")))
         end
-        if (draft.kind == "wood" or draft.kind=="fuel" or draft.mapTarget) and not draft.preview then
-            return detail:addInformationLine(panel, y, "UI_SC_Info_Message", woodReason(draft.previewError))
+        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", tr("UI_SC_Map_TimerHint"))
+        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", tr("UI_SC_Expedition_RadioHint"))
+        if draft.preview then
+            return addReviewActions(detail, panel, y + 4,
+                "UI_SC_Expedition_Launch", trapTask and "start_trap_line" or "launch")
         end
-        return addButton(detail, panel, y, "UI_SC_Expedition_Launch", "launch")
+        if draft.repeatCrew and (draft.previewError == "repeat_squad_changed"
+            or draft.previewError == "leader_unavailable") then
+            y = addButton(detail, panel, y, "UI_SC_Expedition_RepeatUseSquad", "use_current_squad")
+        end
+        return addReviewActions(detail, panel, y + 4, "UI_SC_Expedition_RecheckRoute", "review")
     end
-    y = addSelector(detail, panel, y + 4, "UI_SC_Expedition_Squad", "group", GROUPS)
+    local tasks = TASKS
+    if SC.TrapLineWork and expedition.startTrapLine then
+        tasks = {}
+        for _, task in ipairs(TASKS) do tasks[#tasks + 1] = task end
+        tasks[#tasks + 1] = TRAP_TASKS[trapLine and #trapLine.sites > 0 and "trap_check" or "trap_set"]
+    end
+    y = addSelector(detail, panel, y + 4, "UI_SC_Expedition_Task", "kind", tasks)
+    y = addSelector(detail, panel, y, "UI_SC_Expedition_Squad", "group", GROUPS)
     local members = squadRows(detail, draft.group)
     if #members == 0 then
         y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
@@ -1893,153 +2078,33 @@ function Planner.build(detail, panel)
         y = addSelector(detail, panel, y, "UI_SC_Expedition_Leader",
             "leaderId", leaderOptions)
     end
-    local tasks = {
-        { value = "scout", key = "UI_SC_Expedition_Scout" },
-        { value = "search", key = "UI_SC_Expedition_Search" },
-        { value = "fish", key = "UI_SC_Expedition_Fish" },
-        { value = "wood", key = "UI_SC_Expedition_Wood" },
-        { value = "fuel", key = "UI_SC_Expedition_Fuel" },
-    }
-    if SC.TrapLineWork and expedition.startTrapLine then
-        if trapLine and #trapLine.sites > 0 then
-            tasks[#tasks + 1] = { value = "trap_check", key = "UI_SC_Expedition_CheckTrapLine" }
-        else
-            tasks[#tasks + 1] = { value = "trap_set", key = "UI_SC_Expedition_SetTrapLine" }
+    local squadReady = #members > 0 and #members <= 4
+    if trapMode(draft) and squadReady then
+        y = Planner.buildTrapLine(detail, panel, y, draft, trapLine)
+    elseif squadReady then
+        if draft.kind ~= "fuel" then
+            y = addSelector(detail, panel, y, "UI_SC_Expedition_Travel", "travelMode", TRAVEL)
+        end
+        if draft.travelMode == "drive" then
+            y = addCarChooser(detail, panel, y, draft)
+        end
+        y = buildDestination(detail, panel, y, draft)
+        y = buildTripSettings(detail, panel, y, draft)
+        if draft.mapTarget or selectedPlace(draft) or draft.preview then
+            y = addButton(detail, panel, y + 4, "UI_SC_Expedition_Review", "review")
+        elseif draft.kind ~= "wood" and draft.kind ~= "fuel" and not draft.browsePlaces then
+            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+                tr("UI_SC_Expedition_DestinationRequired"))
         end
     end
-    y = addSelector(detail, panel, y, "UI_SC_Expedition_Task", "kind", tasks)
-    if draft.kind == "trap_set" or draft.kind == "trap_check" then
-        return Planner.buildTrapLine(detail, panel, y, draft, trapLine)
+    local pending = expedition.pendingDeliveryReports and expedition.pendingDeliveryReports() or {}
+    local last = expedition.lastDebrief and expedition.lastDebrief()
+    if #pending > 0 or last and last.kind ~= "home" then
+        y = addButton(detail, panel, y + 4,
+            #pending > 0 and "UI_SC_Map_HistoryPending" or "UI_SC_Map_History", "toggle_reports")
+        if draft.showReports then y = addReturnReports(detail, panel, y, expedition) end
     end
-    if SC.ExpeditionMap then
-        y=detail:addSection(panel,y+4,"UI_SC_Expedition_Destination")
-        if draft.mapTarget then
-            local distance=SC.ExpeditionTargets.distance(draft.mapTarget.anchor,mapContext(detail))
-            y=detail:addInformationLine(panel,y,"UI_SC_Info_Message",
-                tr("UI_SC_Map_Selected",draft.mapTarget.label,distance and math.ceil(distance) or "?"))
-        end
-        if draft.mapTarget and draft.mapTarget.version==2 then
-            local b=draft.mapTarget.workBounds
-            y=detail:addInformationLine(panel,y,"UI_SC_Info_Message",tr("UI_SC_Map_WoodDimensions",b.x2-b.x1+1,b.y2-b.y1+1))
-            y=detail:addInformationLine(panel,y,"UI_SC_Info_Message",tr("UI_SC_Map_WoodTreesHint"))
-        end
-        y=addButton(detail,panel,y,draft.kind=="wood" and "UI_SC_Map_WoodChoose" or "UI_SC_Map_Choose","choose_map")
-        y=addButton(detail,panel,y,draft.kind=="fuel" and "UI_SC_Expedition_FuelAutomatic" or draft.kind=="wood" and "UI_SC_Map_AutomaticWood" or "UI_SC_Map_Browse",
-            draft.kind=="fuel" and "automatic_fuel" or draft.kind=="wood" and "automatic_wood" or "browse_places")
-    end
-    if draft.kind == "search" then
-        y = addSelector(detail, panel, y, "UI_SC_Expedition_Supplies",
-            "category", CATEGORIES)
-    end
-    if draft.kind == "wood" then
-        y = addSelector(detail, panel, y, "UI_SC_Expedition_WoodQuantity",
-            "woodQuantity", WOOD_QUANTITIES)
-    end
-    if draft.kind=="fuel" then
-        y=addSelector(detail,panel,y,"UI_SC_Expedition_FuelQuantity","fuelQuantity",{
-            {value="full",key="UI_SC_Expedition_FuelFull"},{value="car",key="UI_SC_Expedition_FuelCarOnly"},
-            {value=1,label="1"},{value=2,label="2"},{value=4,label="4"},{value=8,label="8"},{value=12,label="12"},{value=24,label="24"}})
-    end
-    if draft.kind == "search" or draft.kind == "fish" then
-        y = addSelector(detail, panel, y, "UI_SC_Expedition_Quantity",
-            "quantity", QUANTITIES)
-    end
-    y = addSelector(detail, panel, y,
-        "UI_SC_Expedition_RestockBaseDuty", "restockBaseDuty", {
-            { value = false, key = "UI_SC_Expedition_No" },
-            { value = true, key = "UI_SC_Expedition_Yes" },
-        })
-    y = addSelector(detail, panel, y, "UI_SC_Expedition_TurnHome",
-        "hours", TIMES)
-    y = addSelector(detail, panel, y, "UI_SC_Expedition_Combat",
-        "style", STYLES)
-    if draft.kind~="fuel" then
-        y = addSelector(detail, panel, y, "UI_SC_Expedition_Travel", "travelMode", TRAVEL)
-    end
-    if draft.travelMode == "drive" then
-        y = addCarChooser(detail, panel, y, draft)
-    end
-    y=detail:addInformationLine(panel,y,"UI_SC_Info_Message",tr("UI_SC_Map_TimerHint"))
-    if draft.mapTarget and not draft.browsePlaces then
-        return addButton(detail,panel,y,"UI_SC_Expedition_Review","review")
-    end
-    if draft.kind~="wood" and draft.kind~="fuel" and not draft.browsePlaces then
-        return addButton(detail,panel,y,"UI_SC_Expedition_Review","review")
-    end
-    if draft.kind=="fuel" then
-        if draft.fuelSite then y=detail:addInformationLine(panel,y,"UI_SC_Info_Message",draft.fuelSite.label) end
-        if draft.previewError then y=detail:addInformationLine(panel,y,"UI_SC_Info_Message",woodReason(draft.previewError)) end
-        y=detail:addInformationLine(panel,y,"UI_SC_Info_Message",tr("UI_SC_Expedition_FuelPlan"))
-        y=detail:addInformationLine(panel,y,"UI_SC_Info_Message",tr("UI_SC_Expedition_FuelGeneratorPlan"))
-        y=addButton(detail,panel,y,"UI_SC_Expedition_FuelRefresh","refresh")
-        return addButton(detail,panel,y,"UI_SC_Expedition_Review","review")
-    end
-    if draft.kind == "wood" then
-        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-            tr("UI_SC_Expedition_WoodAutomaticForest"))
-        if draft.forestSite then
-            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", draft.forestSite.label)
-        elseif draft.previewError then
-            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", woodReason(draft.previewError))
-        end
-        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", tr("UI_SC_Expedition_WoodFullPlan"))
-        y = addButton(detail, panel, y, "UI_SC_Expedition_WoodRefreshForest", "refresh")
-        return addButton(detail, panel, y, "UI_SC_Expedition_Review", "review")
-    end
-    local places = { { value = nil, key = draft.kind == "fish"
-        and "UI_SC_Expedition_SelectBank"
-        or "UI_SC_Expedition_SelectPlace" } }
-    local selectedListed = false
-    for _, place in ipairs(draft.places) do
-        local suffix = place.street and (" - " .. place.street) or ""
-        places[#places + 1] = { value = place.id,
-            label = place.label .. suffix .. " (" .. tostring(place.distance or "?") .. " meters)" }
-        if place.id == draft.placeId then selectedListed = true end
-    end
-    if draft.repeatTripId and draft.placeId and not selectedListed then
-        local place = selectedPlace(draft)
-        places[#places + 1] = { value = draft.placeId,
-            label = place and place.label or tr("UI_SC_Expedition_RepeatDestinationMissing", draft.repeatLabel or "?") }
-    end
-    y = addSelector(detail, panel, y, draft.kind == "fish"
-        and "UI_SC_Expedition_FishingDestination"
-        or "UI_SC_Expedition_Destination",
-        "placeId", places)
-    local first = (#draft.places > 0) and ((draft.placePage or 1) - 1) * 32 + 1 or 0
-    local last = first > 0 and first + #draft.places - 1 or 0
-    y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-        tr(draft.kind == "fish" and "UI_SC_Expedition_BankPage"
-            or "UI_SC_Expedition_PlacePage", first, last,
-            draft.placesTotal or 0))
-    if draft.kind == "fish" and (draft.placesTotal or 0) == 0
-        and not draft.placeError then
-        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-            tr("UI_SC_Expedition_NoFishingBanks"))
-    end
-    if (draft.placePage or 1) > 1 then
-        y = addButton(detail, panel, y, "UI_SC_Expedition_PreviousPlaces",
-            "previous_places")
-    end
-    if last < (draft.placesTotal or 0) then
-        y = addButton(detail, panel, y, "UI_SC_Expedition_NextPlaces",
-            "next_places")
-    end
-    if draft.placeError then
-        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-            tr("UI_SC_Expedition_Failed", draft.placeError))
-    elseif selectedPlace(draft)
-        and selectedPlace(draft).knowledge == "map_metadata_unconfirmed" then
-        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-            tr("UI_SC_Expedition_MapUnconfirmed"))
-    elseif selectedPlace(draft)
-        and selectedPlace(draft).knowledge == "map_water_unconfirmed" then
-        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-            tr("UI_SC_Expedition_FishingShoreUnconfirmed"))
-    end
-    y = addButton(detail, panel, y, draft.kind == "fish"
-        and "UI_SC_Expedition_RefreshBanks"
-        or "UI_SC_Expedition_Refresh", "refresh")
-    return addButton(detail, panel, y, "UI_SC_Expedition_Review", "review")
+    return y
 end
 
 return Planner

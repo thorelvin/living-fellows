@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.124 - Expedition planner polish
+
+- Choose the task, squad and travel before selecting a destination. Click a valid destination on the map to bring it back to the planner.
+- Review the plan before sending any squad, including trap-line trips. Route problems explain what to fix before the squad can leave.
+- Clearer trip, travel and return labels.
+- Native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.123 - Trap lines by car
 
 - Set and check forest trap lines by car. Companions park by the forest, work the traps on foot, and drive back to camp with their supplies and catches.

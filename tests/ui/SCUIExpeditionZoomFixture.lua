@@ -97,7 +97,9 @@ function ISLabel:initialise() end
 function ISLabel:setName(name) self.name = name end
 
 ISButton = {}
-function ISButton:new() return setmetatable({}, { __index = self }) end
+function ISButton:new(x, y, width, height, title)
+    return setmetatable({ x = x, y = y, width = width, height = height, title = title }, { __index = self })
+end
 function ISButton:initialise() end
 ISComboBox = {}
 function ISComboBox:new(_, _, _, _, target, onChange)
