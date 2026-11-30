@@ -591,4 +591,108 @@ function needsBody:setOverallBodyHealth(value) self.health = value end
     SC.Actor._setProviderForTests(nil)
 end)()
 
+do
+    local Vehicle, Supervisor = SC.Vehicle, SC.ActionSupervisor
+    local oldCompanion, oldIdOf, oldNavigation = SC.Actor.isCompanion, SC.Registry.idOf, SC.Navigation
+    local boarder = setmetatable({ id = "sc-expedition-boarder", data = {}, square = square,
+        characterActions = actionList() }, { __index = actor })
+    local car = { occupants = {} }
+    function car:getId() return 20 end
+    function car:getSqlId() return 871 end
+    function car:getScriptName() return "Base.CarNormal" end
+    function car:getX() return 12 end
+    function car:getY() return 12 end
+    function car:getZ() return 0 end
+    function car:getCurrentSpeedKmHour() return 0 end
+    function car:getMaxPassengers() return 4 end
+    function car:isSeatInstalled(seat) return seat >= 0 and seat < 4 end
+    function car:isSeatOccupied(seat) return self.occupants[seat] ~= nil end
+    SC.Actor.isCompanion = function(value) return value == boarder or oldCompanion(value) end
+    SC.Registry.idOf = function(value) return value == boarder and boarder.id or oldIdOf(value) end
+    local route, cancelledRoutes = nil, 0
+    SC.Navigation = {
+        peek = function(value) assert(value == boarder) return route end,
+        cancel = function(value)
+            assert(value == boarder)
+            route, cancelledRoutes = nil, cancelledRoutes + 1
+            return true
+        end,
+    }
+    local function begin(scope)
+        return Vehicle.beginBoarding(boarder, car, 0, { driverSeat = true, expeditionBoardingId = scope })
+    end
+    local function cancel(scope, sqlId, script, seat)
+        return Vehicle.cancelExpeditionBoarding(boarder, sqlId or 871, script or "Base.CarNormal",
+            seat or 0, scope, "expedition_car_abandoned")
+    end
+    local foreign = assert(begin(nil))
+    local conflicting, issue = begin("forest-party")
+    check(not conflicting and issue == "deferred:vehicle_boarding_owned_elsewhere"
+        and Supervisor.isCurrent(foreign.supervisorToken) and cancel("forest-party"),
+        "a trip cannot claim another order's existing seat action")
+    check(Vehicle.isSeatReserved(car, 0) and Supervisor.isCurrent(foreign.supervisorToken),
+        "cancelling a nonmatching scope preserves the foreign token and reservation")
+    assert(Vehicle.cancelTransaction(boarder, "fixture_next_case"))
+
+    local trip = assert(begin("forest-party"))
+    local token = trip.supervisorToken
+    route = { actionTokenSerial = token.serial, goalAction = "approach_vehicle" }
+    check(cancel(nil) and cancel("later-party") and cancel("forest-party", 872)
+        and cancel("forest-party", 871, "Base.Van") and cancel("forest-party", 871, "Base.CarNormal", 1)
+        and Supervisor.isCurrent(token) and Vehicle.isSeatReserved(car, 0) and route ~= nil,
+        "only the trip, SQL vehicle, script and assigned seat can authorize release")
+    boarder.vehicle = car
+    check(not cancel("forest-party") and Supervisor.isCurrent(token) and cancelledRoutes == 0,
+        "native occupancy refuses cancellation while the companion is seated")
+    boarder.vehicle = nil
+    local originalCancel = Supervisor.cancel
+    Supervisor.cancel = function() return false, "fixture_pending_cancel" end
+    local released, why = cancel("forest-party")
+    check(not released and why == "fixture_pending_cancel" and Supervisor.isCurrent(token) and route ~= nil,
+        "a rejected cancellation keeps the matching route and propagates the native reason")
+    Supervisor.cancel = originalCancel
+    local nativeSqlId = car.getSqlId
+    car.getSqlId = function() error("unloaded vehicle handle") end
+    released = cancel("forest-party")
+    car.getSqlId = nativeSqlId
+    check(released and not Vehicle.isSeatReserved(car, 0) and not Supervisor.isCurrent(token)
+        and route == nil and cancelledRoutes == 1,
+        "stored SQL identity releases the real seat, token and its route even when the native handle unloads")
+    check(cancel("forest-party") and cancelledRoutes == 1, "repeated rollback is harmless")
+
+    trip = assert(begin("forest-party"))
+    token = trip.supervisorToken
+    route = { actionTokenSerial = token.serial + 1, goalAction = "rally_vehicle" }
+    check(cancel("forest-party") and not Vehicle.isSeatReserved(car, 0)
+        and route ~= nil and cancelledRoutes == 1, "a foreign route survives an exact transaction cancellation")
+
+    trip = assert(begin("forest-party"))
+    token = trip.supervisorToken
+    assert(Supervisor.transition(token, "committing"))
+    released, why = cancel("forest-party")
+    check(not released and why == "expedition_boarding_commit_pending"
+        and Supervisor.isCurrent(token) and Vehicle.isSeatReserved(car, 0),
+        "native boarding commit keeps ownership until the verified outcome")
+    assert(Vehicle.cancelTransaction(boarder, "fixture_next_case"))
+
+    trip = assert(begin("forest-party"))
+    token = trip.supervisorToken
+    route = { actionTokenSerial = token.serial, goalAction = "rally_vehicle" }
+    local newer
+    Supervisor.cancel = function(...)
+        local okay, reason = originalCancel(...)
+        if okay then
+            newer = assert(Supervisor.begin(boarder, { owner = "medical", action = "bandage",
+                priority = Supervisor.Priority.SURVIVAL }))
+        end
+        return okay, reason
+    end
+    released = cancel("forest-party")
+    Supervisor.cancel = originalCancel
+    check(released and Supervisor.isCurrent(newer) and route ~= nil and cancelledRoutes == 1,
+        "cleanup never stops the actor after a replacement takes ownership")
+    assert(Supervisor.cancel(boarder, "fixture_completed", nil, true))
+    SC.Actor.isCompanion, SC.Registry.idOf, SC.Navigation = oldCompanion, oldIdOf, oldNavigation
+end
+
 print("VEHICLE_KEY_RECOVERY_PASS checks=" .. tostring(checks))

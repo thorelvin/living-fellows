@@ -150,7 +150,7 @@ local function commandsFor(actor)
                 missionOrder.expeditionMoving =
                     SC.ExpeditionPrototype.testWaypointActiveFor(actor)
                     or phase == "outbound" or phase == "inbound"
-                    or phase == "walking_to_car"
+                    or phase == "walking_to_car" or phase == "returning_to_car"
                     or phase == "searching" or phase == "entering_site"
                     or phase == "observing"
                     or phase == "awaiting_player"
@@ -3874,6 +3874,12 @@ function Decision.update(actor, player, runtime, roundTimestamp)
     local carOrder = SC.ExpeditionCar
         and SC.ExpeditionCar.boardingOrderFor(actor) or nil
     if carOrder and not departurePreparation and (tonumber(snapshot.immediateCount) or 0) == 0 then
+        if carOrder.returnApproach then
+            local moving, why = SC.ExpeditionCar.boardMember(actor, carOrder, snapshot)
+            state.current, state.currentKey = "vehicle", "expedition_return_to_car"
+            state.intent, state.lastHandledAt = why or "expedition_return_to_car", current
+            return moving == true, state.intent
+        end
         -- A shelving or packing move begun at camp holds this actor's action
         -- owner, and this branch returns before logistics could finish it,
         -- so the seat would be refused until the boarding deadline. The

@@ -541,6 +541,24 @@ local function boardingPhase(trip)
         or trip.state == "returning_to_car" or trip.state == "boarding_home"
 end
 
+local function fishingReturn(scout, trip)
+    return trip.leg == "home" and scout.search and scout.search.request.category == "fish"
+end
+
+local function nearReturnCar(actor, stop)
+    local x, y, z = SC.GameplayUtil.position(actor)
+    return stop and x and y and z and math.floor(z) == stop.z
+        and (x - stop.x)^2 + (y - stop.y)^2 <= 16^2
+end
+
+local function stopReturnApproach(actor)
+    local nav = actor and SC.Navigation and SC.Navigation.peek and SC.Navigation.peek(actor)
+    if nav and nav.goalAction == "expedition_return_to_car" then
+        return SC.Navigation.cancel(actor, "expedition_car_approach_finished")
+    end
+    return true
+end
+
 local function squadRally(trip)
     local rally = trip.boardingRally
     if not rally or rally.leg ~= trip.leg then
@@ -555,12 +573,17 @@ function Car.boardingOrderFor(actor)
     if not mission or seat == nil then return nil end
     if preparingSupplies(mission.scout) or trip.radioResumeState then return nil end
     if not boardingPhase(trip) then return nil end
+    if trip.state == "returning_to_car" and fishingReturn(mission.scout, trip) then
+        local stop = trip.position or trip.sitePoint
+        if actor ~= mission.leader.actor or not stop or nearReturnCar(actor, stop) then return nil end
+        return { sqlId = trip.sqlId, seat = seat, returnApproach = true }
+    end
     local car = SC.Vehicle.loadedBySqlId(trip.sqlId)
     if car == nil then
         local rally = trip.boardingRally
         if not (rally and rally.hold) then return nil end
     end
-    return { car = car, seat = seat, sqlId = trip.sqlId }
+    return { car = car, seat = seat, sqlId = trip.sqlId, expeditionId = mission.radioSession }
 end
 
 -- The seat belongs to this expedition before the driver acquires a lease and
@@ -633,6 +656,9 @@ local function startBoardingHold(mission, trip, car, blocker, now)
     if not hold then
         hold = { startedAt = now, reportAt = now + 120000 }
         rally.hold, rally.layout, rally.nextCheckAt = hold, nil, nil
+        if trip.state == "returning_to_car" and fishingReturn(mission.scout, trip) then
+            stopReturnApproach(mission.leader.actor)
+        end
         for _, record in ipairs(mission.roster) do
             if record.actor and mission.members[record.actor] then
                 stopBoardingApproach(record.actor, car, "boarding_zombies_nearby")
@@ -743,7 +769,23 @@ end
 
 function Car.boardMember(actor, order, snapshot)
     local car, seat = order.car, order.seat
-    local mission, trip = activeSeat(actor)
+    local mission, trip, assignedSeat = activeSeat(actor)
+    local walkingBack = mission and trip.state == "returning_to_car" and fishingReturn(mission.scout, trip)
+    if order.returnApproach then
+        if not walkingBack or actor ~= mission.leader.actor or order.sqlId ~= trip.sqlId
+            or assignedSeat ~= seat then return false, "car_return_approach_changed" end
+        if squadRally(trip).hold then return true, "boarding_zombies_nearby" end
+        local stop = trip.position or trip.sitePoint
+        if not stop or nearReturnCar(actor, stop) then return false, "car_return_approach_changed" end
+        local stream = returnStreams[trip]
+        if not stream then stream = {}; returnStreams[trip] = stream end
+        stream.currentCarPosition = true
+        return SC.ExpeditionPrototype.approachReturnCar(actor,
+            { x = math.floor(stop.x), y = math.floor(stop.y), z = stop.z }, stream)
+    end
+    if order.expeditionId ~= nil and (not mission or trip.sqlId ~= order.sqlId
+        or mission.radioSession ~= order.expeditionId or assignedSeat ~= seat
+        or walkingBack or not boardingPhase(trip)) then return false, "expedition_boarding_changed" end
     local squad = mission and trip.sqlId == order.sqlId and boardingPhase(trip)
         and not trip.field and order.fieldWork ~= true and order.hotwire ~= true and mission or nil
     if mission and trip.sqlId == order.sqlId and preparingSupplies(mission.scout) then
@@ -770,8 +812,11 @@ function Car.boardMember(actor, order, snapshot)
         layout = rallyLayout(squad, trip, car, now)
         entry = layout.byActor[actor]
     end
+    local expeditionBoardingId = mission and order.expeditionId ~= nil
+        and order.expeditionId == mission.radioSession and order.sqlId == trip.sqlId
+        and assignedSeat == seat and mission.radioSession or nil
     local began, beginReason = SC.Vehicle.beginBoarding(actor, car, seat,
-        { driverSeat = seat == 0,
+        { driverSeat = seat == 0, expeditionBoardingId = expeditionBoardingId,
             playerCommand = order.hotwire == true or order.fieldWork == true })
     if began == nil then return boardingResult(actor, order, false, beginReason) end
     local prepared, reason = SC.Vehicle.preflightBoard(actor, car, seat,
@@ -798,7 +843,7 @@ function Car.boardMember(actor, order, snapshot)
         end
         local options = { driverSeat = seat == 0,
             playerCommand = order.hotwire == true or order.fieldWork == true,
-            allowVirtualSeat = false, preflight = prepared,
+            allowVirtualSeat = false, preflight = prepared, expeditionBoardingId = expeditionBoardingId,
             permittedPassenger = order.permittedPassenger }
         local boarded, boardReason
         if seat == 0 then boarded, boardReason = SC.Vehicle.boardDriver(actor, car, options)
@@ -1099,14 +1144,28 @@ local function teamOnFoot(mission)
     return true
 end
 
-local function wholeTeamOnFoot(mission)
+local function wholeTeamPresent(mission)
     for _, member in ipairs(mission.roster or {}) do
         if travelMember(mission, member)
             and (not member.actor or not mission.members[member.actor]) then
             return false
         end
     end
-    return teamOnFoot(mission)
+    return true
+end
+
+local function wholeTeamOnFoot(mission)
+    return wholeTeamPresent(mission) and teamOnFoot(mission)
+end
+
+local function crewNearReturnCar(mission, stop)
+    if not wholeTeamPresent(mission) then return false end
+    for _, member in ipairs(mission.roster) do
+        if travelMember(mission, member) and not nearReturnCar(member.actor, stop) then
+            return false
+        end
+    end
+    return true
 end
 
 local function fieldStopBarrier(mission,trip,car)
@@ -1197,6 +1256,19 @@ local function abandonToWalking(mission, trip, car)
     if not x or not y or not z then return false, "leader_position_unavailable" end
     local ready, reason = Car._campSaveAtStop(mission, trip, car)
     if not ready then return false, reason end
+    for _, member in ipairs(mission.roster) do
+        local actor = member.actor
+        if actor and mission.members[actor] and SC.Vehicle.cancelExpeditionBoarding then
+            local released, why = SC.Vehicle.cancelExpeditionBoarding(actor, trip.sqlId,
+                trip.script, trip.seats[member.id], mission.radioSession, "expedition_car_abandoned")
+            if released ~= true then return false, why or "expedition_boarding_cancel_pending" end
+        end
+    end
+    if fishingReturn(scout, trip) then
+        local stopped, why = stopReturnApproach(leader)
+        if stopped ~= true then return false, why or "car_return_approach_settling" end
+    end
+    returnStreams[trip] = nil
     local parkedReturn = trip.state == "returning_to_car"
         or trip.resumeState == "returning_to_car"
         or trip.recovery and trip.recovery.kind == "stream"
@@ -1729,7 +1801,7 @@ function Car.requestReturn(mission, now, reason)
         if scout.trapLine then clearTrapLineApproach(mission) end
         trip.leg, trip.state = "home", "returning_to_car"
         scout.phase = "returning_to_car"
-        trip.boardStartedAt = now
+        trip.boardStartedAt = nil
         return true, "returning_to_car"
     end
     return false, "car_return_state_unavailable"
@@ -2059,7 +2131,7 @@ function Car.pulse(mission, now, worldHour)
         if scout.phase ~= "inbound" then return false end
         trip.state, trip.leg = "returning_to_car", "home"
         scout.phase = "returning_to_car"
-        trip.boardStartedAt = now
+        trip.boardStartedAt = nil
         return true
     end
     if trip.state == "held" then
@@ -2155,6 +2227,35 @@ function Car.pulse(mission, now, worldHour)
         return true
     end
     local car = carLoaded(trip)
+    if trip.state == "returning_to_car" and fishingReturn(scout, trip) then
+        local stop = car and point(car)
+        if stop then trip.position = stop end
+        if not stop or not crewNearReturnCar(mission, stop) then
+            local recovery = trip.recovery
+            if not recovery or recovery.kind ~= "stream" then
+                recovery = Car.Recovery.begin(trip, now, "stream",
+                    car and "expedition_return_to_car" or "car_not_loaded", car)
+            end
+            trip.boardStartedAt, trip.blocker = nil, nil
+            if not car then trip.blocker = "car_not_loaded" end
+            if recovery.remainingMs <= 0 and wholeTeamPresent(mission) and (car or teamOnFoot(mission)) then
+                trip.blocker = "car_recovery_timeout"
+                if car then
+                    trip.state, scout.phase = "fallback_unloading", "fallback_unloading"
+                    trip.recovery = nil
+                else
+                    local abandoned, why = abandonToWalking(mission, trip)
+                    if not abandoned then trip.blocker = why end
+                end
+            end
+            return true
+        end
+        local stopped, why = stopReturnApproach(mission.leader.actor)
+        if stopped ~= true then
+            trip.blocker = why or "car_return_approach_settling"
+            return true
+        end
+    end
     if car == nil then
         if trip.state == "returning_to_car" then
             local recovery = trip.recovery

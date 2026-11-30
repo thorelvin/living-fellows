@@ -2961,6 +2961,10 @@ function Expedition.restore(saved)
             car, carReason = nil, "trap_line_too_far_from_road"
         end
         if car then
+            if savedPhase == "returning_to_car" and car.leg == "home"
+                and mission.scout.search and mission.scout.search.request.category == "fish" then
+                car.state = "returning_to_car"
+            end
             -- No seat or engine action has begun during gear preparation.
             if (mission.scout.fishingPreparation or mission.scout.departurePreparation
                 or mission.scout.trapLine and mission.scout.trapLine.phase == "preparing") and type(carSaved) == "table"
@@ -5167,7 +5171,8 @@ function Expedition.approachReturnCar(actor, target, state)
         and (vehicle.leg == "outbound" or vehicle.leg == "home")
     local returning = scout and scout.phase == "returning_to_car" and vehicle
         and vehicle.leg == "home"
-    local stop = vehicle and (roadRecovery and (vehicle.position or vehicle.sitePoint)
+    local useCarPosition = roadRecovery or type(state) == "table" and state.currentCarPosition
+    local stop = vehicle and (useCarPosition and (vehicle.position or vehicle.sitePoint)
         or (vehicle.sitePoint or vehicle.position))
     if not scout or not vehicle or not (returning or roadRecovery) or not mission.leader
         or actor ~= mission.leader.actor or not Expedition.isMember(actor)

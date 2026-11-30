@@ -239,9 +239,15 @@ local function beginTransaction(actor, vehicle, seat, action, intent)
     local reservation = seatKey(identity, seat)
     local id = SC.Registry.idOf(actor)
     if id == nil then return nil, "companion identity is unavailable" end
+    local expeditionId = action == "board_vehicle" and type(intent) == "table"
+        and intent.expeditionBoardingId or nil
+    if type(expeditionId) ~= "string" or expeditionId == "" then expeditionId = nil end
     local existing = transactions[actor]
     if transactionIsCurrent(existing) then
         if existing.action == action and existing.vehicle == vehicle and existing.seat == seat then
+            if existing.expeditionBoardingId ~= expeditionId then
+                return nil, "deferred:vehicle_boarding_owned_elsewhere"
+            end
             return existing, "already_active"
         end
     else
@@ -300,6 +306,9 @@ local function beginTransaction(actor, vehicle, seat, action, intent)
         end
         return nil, beginReason, retry
     end
+    if beginReason == "already_active" and (expeditionId or existing and existing.expeditionBoardingId) then
+        return nil, "deferred:vehicle_boarding_owned_elsewhere"
+    end
     local resource = seatResource(reservation)
     local reserved, reserveReason = service.reserve(token, resource,
         "passenger seat " .. tostring(seat))
@@ -321,6 +330,7 @@ local function beginTransaction(actor, vehicle, seat, action, intent)
         identity = identity,
         vehicleKey = keyFor(identity),
         seat = seat,
+        expeditionBoardingId = expeditionId,
         reservation = reservation,
         resource = resource,
         moduleReservationClaimed = claimed,
@@ -1826,6 +1836,51 @@ function vehicleService.cancelTransaction(actor, reason)
         return true, "vehicle_transaction_cleared"
     end
     return service.cancel(actor, reason or "vehicle_transaction_cancelled", nil, true)
+end
+
+function vehicleService.cancelExpeditionBoarding(actor, sqlId, script, seat, expeditionId, reason)
+    local transaction = actor and transactions[actor] or nil
+    if not transaction or transaction.action ~= "board_vehicle"
+        or type(expeditionId) ~= "string" or expeditionId == ""
+        or type(sqlId) ~= "number" or type(script) ~= "string" or script == ""
+        or transaction.expeditionBoardingId ~= expeditionId
+        or transaction.identity.sqlId ~= sqlId or transaction.identity.script ~= script
+        or transaction.seat ~= seat then
+        return true, "no_matching_expedition_boarding"
+    end
+    if not actorIsOnFoot(actor) then return false, "expedition_boarding_not_on_foot" end
+    local service, token = supervisor(), transaction.supervisorToken
+    if not service or type(service.isCurrent) ~= "function" or type(service.current) ~= "function" then
+        return false, "action_supervisor_unavailable"
+    end
+    reason = reason or "expedition_boarding_cancelled"
+    if service.isCurrent(token) then
+        if token.phase == "committing" or token.phase == "verifying" or token.rollbackObligation then
+            return false, "expedition_boarding_commit_pending"
+        end
+        if type(service.cancel) ~= "function" then return false, "action_supervisor_unavailable" end
+        local cancelled, why = vehicleService.cancelTransaction(actor, reason)
+        if not cancelled then return false, why end
+    elseif transactions[actor] == transaction then
+        -- A newer action may already own the actor. Release our stale seat
+        -- record directly without cancelling that action.
+        cancelTransactionState(actor, reason, token)
+    end
+    if transactions[actor] == transaction or service.isCurrent(token) then
+        return false, "expedition_boarding_cancel_unverified"
+    end
+    local navigation = SC.Navigation
+    local route = navigation and navigation.peek and navigation.peek(actor)
+    local matchingRoute = route and route.actionTokenSerial == token.serial
+        and (route.goalAction == "approach_vehicle" or route.goalAction == "rally_vehicle")
+    if matchingRoute and navigation.cancel then
+        local owner = service.current(actor)
+        if not owner and transactions[actor] == nil and actorIsOnFoot(actor)
+            and navigation.peek(actor) == route and route.actionTokenSerial == token.serial then
+            navigation.cancel(actor, reason)
+        end
+    end
+    return true, reason
 end
 
 function vehicleService.failTransaction(actor, reason, detail)

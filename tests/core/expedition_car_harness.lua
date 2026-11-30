@@ -534,6 +534,68 @@ do
 end
 
 do
+    local trip = freshTrip("returning_to_car", "home")
+    local scout, leader, passenger, car = T.mission.scout, T.team[1].actor, T.team[2].actor, T.cars[1]
+    local lx, ly, lz, px, py, pz = leader.x, leader.y, leader.z, passenger.x, passenger.y, passenger.z
+    local approach, begin = SC.ExpeditionPrototype.approachReturnCar, SC.Vehicle.beginBoarding
+    local radioSession = T.mission.radioSession
+    T.mission.radioSession = "fishing-long-return"
+    scout.search.request.category = "fish"
+    trip.sitePoint = { x = car.x + 6, y = car.y, z = 0 }
+    leader.x, leader.y, leader.z = car.x - 92, car.y, 0
+    passenger.x, passenger.y, passenger.z = leader.x, leader.y, 0
+    local calls = 0
+    SC.ExpeditionPrototype.approachReturnCar = function(actor, stop, state)
+        check(actor == leader and stop.x == car.x and stop.y == car.y and state.currentCarPosition,
+            "the long walk targets the loaded car's actual position")
+        calls = calls + 1
+        return true, "moving"
+    end
+    SC.Vehicle.beginBoarding = function() error("native boarding must wait for the squad") end
+    check(Car.pulse(T.mission, 230000) and trip.state == "returning_to_car" and not trip.boardStartedAt,
+        "a loaded parked car does not start the boarding deadline from the fishing bank")
+    local order = assert(Car.boardingOrderFor(leader))
+    check(order.returnApproach and not Car.boardingOrderFor(passenger) and Car.boardMember(leader, order, {}) and calls == 1,
+        "the leader owns the long approach while the passenger follows, with no seat reservation")
+    local accepted = Car.boardMember(leader, { car = car, sqlId = trip.sqlId, seat = 0,
+        expeditionId = T.mission.radioSession }, {})
+    check(not accepted, "a stale boarding order cannot acquire the seat during long travel")
+    check(Car.pulse(T.mission, 351000) and trip.state == "returning_to_car" and not trip.boardStartedAt,
+        "the walk is still active after the full 120-second boarding window would have elapsed")
+    local saved = assert(Car.exportDescriptor(trip, T.team, "leader"))
+    trip = assert(Car.restoreDescriptor(saved, T.team, "leader"))
+    scout.vehicle = trip
+    check(trip.state == "returning_to_car" and trip.recovery.remainingMs == 179000,
+        "cold load retains the remaining walk allowance")
+    leader.x = car.x - 8
+    check(Car.pulse(T.mission, 352000) and trip.state == "returning_to_car" and not trip.boardStartedAt,
+        "a trailing passenger has time to reach the same car")
+    passenger.x, passenger.z = car.x - 8, 1
+    check(Car.pulse(T.mission, 353000) and not trip.boardStartedAt,
+        "boarding waits for a passenger on another floor")
+    passenger.z = 0
+    SC.Vehicle.beginBoarding = begin
+    check(Car.pulse(T.mission, 354000) and trip.state == "boarding_home" and trip.boardStartedAt == 354000
+        and not trip.recovery, "the complete nearby squad gets a fresh boarding deadline")
+    local boarding = assert(Car.boardingOrderFor(leader))
+    check(boarding.car == car and boarding.expeditionId == T.mission.radioSession and not boarding.returnApproach,
+        "the normal boarding order retains the reviewed car and its expedition scope")
+    trip = freshTrip("returning_to_car", "home")
+    scout.search.request.category = "fish"
+    local present = T.mission.members[passenger]
+    T.mission.members[passenger] = nil
+    check(Car.pulse(T.mission, 360000) and Car.pulse(T.mission, 660001)
+        and trip.state == "returning_to_car" and trip.recovery.remainingMs == 0 and not trip.boardStartedAt,
+        "an expired fishing approach cannot leave a missing living member behind even when the car is loaded")
+    T.mission.members[passenger] = present
+    leader.x = car.x - 92
+    check(Car.pulse(T.mission, 660002) and trip.state == "fallback_unloading",
+        "an exhausted approach uses checked fallback once the full squad is present")
+    leader.x, leader.y, leader.z, passenger.x, passenger.y, passenger.z = lx, ly, lz, px, py, pz
+    SC.ExpeditionPrototype.approachReturnCar, T.mission.radioSession = approach, radioSession
+end
+
+do
     freshTrip("boarding_out")
     local actor, car, locked = T.team[2].actor, T.cars[1], true
     local priorCar, priorSeat, priorOccupant, priorDoor = actor.car, actor.seat, car.occupied[1], car.getPassengerDoor
@@ -573,8 +635,22 @@ do
             and trip.state=="returning_to_car" and trip.recovery.remainingMs==201000,
             kind.." approaches an unloaded parked car beyond the former short abandonment timer")
         visible=true
-        check(Car.pulse(T.mission,101000) and trip.state=="boarding_home" and trip.recovery==nil,
-            kind.." resolves the reloaded car and resumes checked boarding")
+        if kind=="fish" then
+            local positions = {}
+            for index, member in ipairs(T.team) do
+                local actor = member.actor
+                positions[index] = { actor.x, actor.y, actor.z }
+                actor.x, actor.y, actor.z = car.x, car.y, car.z
+            end
+            check(Car.pulse(T.mission,101000) and trip.state=="boarding_home" and trip.recovery==nil,
+                "a nearby fishing crew boards after the car streams back in")
+            for index, member in ipairs(T.team) do
+                member.actor.x, member.actor.y, member.actor.z = unpack(positions[index])
+            end
+        else
+            check(Car.pulse(T.mission,101000) and trip.state=="boarding_home" and trip.recovery==nil,
+                kind.." resolves the reloaded car and resumes checked boarding")
+        end
     end
     visible=false
     local trip=freshTrip("returning_to_car","home")

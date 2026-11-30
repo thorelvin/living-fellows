@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.125 - Fishing expedition return
+
+- Fishing squads walk back to the parked car before the boarding timer begins.
+- If boarding fails, the squad releases its boarding action and seat reservation before walking home.
+- Native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.124 - Expedition planner polish
 
 - Choose the task, squad and travel before selecting a destination. Click a valid destination on the map to bring it back to the planner.
