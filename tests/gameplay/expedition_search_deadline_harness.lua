@@ -438,5 +438,63 @@ do
     local returned = E.export()
     assert(#returned.deliveries == 0 and E.lastDebrief().integration.trapLineReason == "camp_changed")
     assert(E.prepareReset() and E.reset())
+
+    local car, roadStop = SC.ExpeditionCar, { x = 333, y = 100, z = 0 }
+    local vehicle = { getSqlId = function() return 44 end }
+    SC.Registry.idOf = SC.GameplayUtil.idOf
+    SC.Vehicle.boardingSquares = function() return { square(90, 100, 0) } end
+    SC.Vehicle.prepareDriverKeyReset = function() return true end
+    SC.Driving = { release = function() return true end }
+    car.preflight = function(records, zoneId, sqlId, goal)
+        assert(records == crew and zoneId == "home-bay" and sqlId == 44 and goal.x == destination.x)
+        return { zone = { id = zoneId, x1 = 88, y1 = 98, x2 = 94, y2 = 106, z = 0 }, sqlId = sqlId,
+            vehicle = vehicle, script = "Base.CarNormal", departure = { x = 91, y = 99, z = 0 },
+            seats = { [actor.id] = 0 }, heading = 1, fuel = 20, fuelRequired = 8, access = 2,
+            entry = { x = 94, y = 99, z = 0 }, exit = roadStop,
+            route = { roadLength = 254, points = { { street = "Forest Road" } } } }
+    end
+    car.displayName = function(exact) assert(exact == vehicle) return "CarNormal" end
+    activeCamp, savedLine, anchorLoaded, siteLoaded = camp, nil, false, false
+    local drive = { travelMode = "drive", parkingZoneId = "home-bay", vehicleSqlId = 44 }
+    local tripPreview = E.previewTrapLine(crew, "set", "forest-fixture", drive)
+    assert(tripPreview.carSqlId == 44 and tripPreview.workStop.x == 333 and tripPreview.offRoadEnd == 27,
+        "driven setup shows the actual road stop and keeps the forest anchor separate")
+    roadStop = { x = 290, y = 100, z = 0 }
+    assert(select(2, E.previewTrapLine(crew, "set", "forest-fixture", drive)) == "trap_line_too_far_from_road")
+    assert(select(2, E.startTrapLine(crew, "set", "forest-fixture", drive)) == "trap_line_too_far_from_road"
+        and not E.current() and slot == nil, "dispatch repeats the physical road stop bound before taking a view")
+    roadStop = { x = 333, y = 100, z = 0 }
+    accepted, mission = E.startTrapLine(crew, "set", "forest-fixture", drive)
+    assert(accepted, tostring(mission))
+    assert(mission.scout.phase == "walking_to_car" and E.trapLineRequestFor(actor) and not car.boardingOrderFor(actor),
+        "trap gear preparation starts on foot and blocks native boarding")
+    local beforeBoarding = assert(E.export())
+    assert(beforeBoarding.schema == 6 and beforeBoarding.scout.vehicle.sqlId == 44)
+    assert(E.prepareReset() and E.reset() and E.restore(beforeBoarding))
+    mission = E.current()
+    assert(mission.scout.phase == "walking_to_car" and mission.scout.trapLine.phase == "preparing",
+        "cold restoration keeps the exact car and avoids boarding before setup gear is packed")
+    E.pulse()
+    assert(E.updateTrapLine(actor, player) and E.updateDeparturePreparation(actor, runtime))
+    local trip = mission.scout.vehicle
+    trip.state, trip.sitePoint, mission.scout.phase = "parked_at_site", roadStop, "outbound"
+    actor.square, anchorLoaded, siteLoaded = square(destination.x, destination.y, 0), true, true
+    E.pulse()
+    assert(trip.state == "parked_at_site" and mission.scout.trapLine.phase == "working"
+        and mission.scout.destination.x == destination.x and E.updateTrapLine(actor, player))
+    assert(trip.sqlId == 44 and trip.leg == "home" and trip.state == "returning_to_car"
+        and mission.scout.trapLine.phase == "returning", "setup returns to the same physical car")
+    local returning = assert(E.export())
+    assert(E.prepareReset() and E.reset() and E.restore(returning))
+    mission = E.current()
+    assert(mission.scout.vehicle.sqlId == 44 and mission.scout.vehicle.leg == "home"
+        and mission.scout.trapLine.phase == "returning", "cold car return preserves its exact native work phase")
+    assert(E.prepareReset() and E.reset())
+    actor.square, anchorLoaded, siteLoaded = square(90, 100, 0), false, false
+    assert(E.previewTrapLine(crew, "check", nil, drive).workStop.x == 333)
+    accepted, mission = E.startTrapLine(crew, "check", nil, drive)
+    assert(accepted and mission.scout.destination.x == savedLine.anchor.x
+        and mission.scout.trapLine.sites[1].x == savedLine.sites[1].x, "Check drives to the original exact sites")
+    assert(E.prepareReset() and E.reset())
 end
 print("EXPEDITION_SEARCH_DEADLINE_PASS")

@@ -718,5 +718,107 @@ assert(string.find(table.concat(packing.lines, "\n"), "UI_SC_Expedition_Preparat
         and dispatches == 5, "a change in readiness brings the updated review back before dispatch")
 end)()
 
+;(function()
+    local SC = LivingFellows
+    local area = { id = "camp-parking", name = "Camp parking" }
+    local line, routeFailure = nil, "trap_line_too_far_from_road"
+    local launches, previewCount = {}, 0
+    local currentTime = 0
+    SC.GameplayUtil.nowMs = function() return currentTime end
+    SC.TrapLineWork = {}
+    SC.BaseLife = { trapLine = function() return line end }
+    SC.ExpeditionCar = {
+        parkingAreas = function() return { area } end,
+        parkedCars = function(zoneId)
+            assert(zoneId == nil or zoneId == area.id)
+            return { { name = "Station wagon", zone = area, seats = 4, sqlId = 71 } }
+        end,
+        setPreference = function(group, zoneId, sqlId)
+            assert(group == "alpha" and zoneId == area.id and (sqlId == nil or sqlId == 71))
+        end,
+    }
+    expedition.trapLineCandidates = function(leaderId)
+        assert(leaderId == id)
+        return { { id = "woods", label = "Woodland", distance = 160 } }
+    end
+    expedition.previewTrapLine = function(rows, mode, targetId, options)
+        assert(rows[1] == record and options.travelMode == "drive")
+        assert(line and mode == "check" and targetId == nil
+            or not line and mode == "set" and targetId == "woods")
+        previewCount = previewCount + 1
+        if routeFailure then return nil, routeFailure end
+        return { mode = "road", carSqlId = 71, carName = "Station wagon", offRoadEnd = 19 }
+    end
+    expedition.startTrapLine = function(rows, mode, targetId, options)
+        assert(rows[1] == record)
+        launches[#launches + 1] = { mode = mode, targetId = targetId, options = options }
+        return true
+    end
+    local detail = newDetail()
+    detail.tab, detail.root = "expeditions", gearDetail.root
+    detail.expeditionDraft = { kind = "trap_set", group = "alpha", leaderId = id,
+        travelMode = "drive", hours = 2, style = "stealth" }
+    function detail:rebuild()
+        self.lines, self.panel = {}, newPanel(360)
+        Planner.build(self, self.panel)
+    end
+    local function child(value)
+        for _, widget in ipairs(detail.panel.children) do
+            if widget.scField == value or widget.scExpeditionAction == value then return widget end
+        end
+    end
+    local function select(field, value)
+        local combo = assert(child(field), field)
+        for index, option in ipairs(combo.options) do
+            if option.data.value == value then
+                combo.selected = index
+                combo.onChange(combo.target, combo)
+                return
+            end
+        end
+        error("missing choice " .. field)
+    end
+    detail:rebuild()
+    assert(child("trapTravelMode").selected == 1 and not child("vehicleSqlId"),
+        "Trap Line defaults to Walk even when the other expedition draft was set to Drive")
+    select("trapForestId", "woods")
+    Planner.onButton(detail, assert(child("start_trap_line")))
+    assert(#launches == 1 and previewCount == 0 and launches[1].mode == "set"
+        and launches[1].targetId == "woods" and launches[1].options.travelMode == "straight"
+        and launches[1].options.vehicleSqlId == nil, "walking Set launches without a car preview")
+
+    select("trapTravelMode", "drive")
+    assert(child("parkingZoneId") and child("vehicleSqlId") and not child("start_trap_line")
+        and string.find(table.concat(detail.lines, "\n"), "UI_SC_Expedition_TrapLineRoadAccess", 1, true),
+        "a Set destination beyond the last permitted road stop gives a useful reason instead of Launch")
+    Planner.onButton(detail, { scExpeditionAction = "start_trap_line" })
+    assert(#launches == 1 and not detail.feedbackSuccess, "a stale Launch click cannot bypass a failed preview")
+    routeFailure = nil
+    Planner.onButton(detail, assert(child("refresh_cars")))
+    assert(string.find(table.concat(detail.lines, "\n"), "UI_SC_Expedition_TrapLineWalkFromCar:19", 1, true),
+        "refresh reports the approved final walking leg")
+    Planner.onButton(detail, assert(child("start_trap_line")))
+    assert(launches[2].options.vehicleSqlId == 71, "automatic Set dispatch pins the previewed car")
+
+    line = { anchor = { x = 1030, y = 1320 }, sites = { {} } }
+    routeFailure = "trap_line_camp_unavailable"
+    detail:rebuild()
+    assert(detail.expeditionDraft.kind == "trap_check" and not child("start_trap_line"),
+        "switching to the saved line requires a new Check route preview")
+    currentTime, routeFailure = 200, nil
+    assert(Planner.refreshZoom(detail) == false, "a return to camp automatically refreshes a pending preview")
+    select("parkingZoneId", area.id)
+    select("vehicleSqlId", 71)
+    Planner.onButton(detail, assert(child("start_trap_line")))
+    assert(launches[3].mode == "check" and launches[3].targetId == nil
+        and launches[3].options.travelMode == "drive" and launches[3].options.vehicleSqlId == 71
+        and launches[3].options.parkingZoneId == area.id, "Check dispatches to the saved line by the selected car")
+    select("trapTravelMode", "straight")
+    Planner.onButton(detail, assert(child("start_trap_line")))
+    assert(launches[4].mode == "check" and launches[4].options.travelMode == "straight"
+        and launches[4].options.parkingZoneId == nil and launches[4].options.vehicleSqlId == nil,
+        "switching back to Walk leaves parked-car preferences out of the trip")
+end)()
+
 LivingFellows.UI.text = originalText
-print("SCUI expedition zoom, wood controls and companion-name tests passed")
+print("SCUI expedition zoom and planner tests passed")

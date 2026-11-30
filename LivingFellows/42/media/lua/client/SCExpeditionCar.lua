@@ -522,7 +522,8 @@ end
 
 local function preparingSupplies(scout)
     return scout and (scout.departurePreparation ~= nil or scout.fishingPreparation ~= nil
-        or scout.wood and scout.wood.preparation == true or scout.fuel and scout.fuel.preparation==true)
+        or scout.wood and scout.wood.preparation == true or scout.fuel and scout.fuel.preparation==true
+        or scout.trapLine and scout.trapLine.phase == "preparing")
 end
 
 local function activeSeat(actor)
@@ -1617,6 +1618,7 @@ end
 local function recordReturnIntent(scout, reason)
     reason = reason or "radio_return"
     scout.returnRequested = true
+    if scout.trapLine then scout.trapLine.pendingReturn, scout.trapLine.phase = nil, "returning" end
     if scout.wood then
         scout.wood.endReason = reason
         scout.wood.pendingCarReturnReason = nil
@@ -1626,6 +1628,16 @@ local function recordReturnIntent(scout, reason)
     else
         scout.endReason = reason
     end
+end
+
+local function clearTrapLineApproach(mission)
+    local actor = mission.leader.actor
+    local navigation = mission.testWaypoint and SC.Navigation
+    local route = navigation and navigation.peek and navigation.peek(actor)
+    if route and route.goalAction == "ordered_move" then
+        navigation.cancel(actor, "expedition_turn_home")
+    end
+    SC.ExpeditionPrototype.clearTestWaypoint(actor)
 end
 
 function Car.requestReturn(mission, now, reason)
@@ -1639,6 +1651,13 @@ function Car.requestReturn(mission, now, reason)
     end
     local neverBoarded = reason == "called_off_nearby" and preparingSupplies(scout)
         and trip.state == "walking_to_car" and wholeTeamOnFoot(mission)
+    if scout.trapLine then
+        scout.trapLine.pendingReturn = reason or "radio_return"
+        local stopped, why = SC.ExpeditionPrototype._stopTrapLineWork(mission, "trap_line_returning")
+        if stopped ~= true then
+            return false, why or "trap_line_action_settling"
+        end
+    end
     if scout.departurePreparation and SC.ExpeditionPrototype
         and SC.ExpeditionPrototype._cancelDeparturePreparation then
         local stopped, why = SC.ExpeditionPrototype._cancelDeparturePreparation(mission, "expedition_return", neverBoarded)
@@ -1707,12 +1726,39 @@ function Car.requestReturn(mission, now, reason)
     end
     if trip.state == "parked_at_site" then
         recordReturnIntent(scout, reason)
+        if scout.trapLine then clearTrapLineApproach(mission) end
         trip.leg, trip.state = "home", "returning_to_car"
         scout.phase = "returning_to_car"
         trip.boardStartedAt = now
         return true, "returning_to_car"
     end
     return false, "car_return_state_unavailable"
+end
+
+-- The old camp no longer owns a parking area. Keep the exact car and seats
+-- under their normal native stop/unload owner before the crew walks.
+function Car.releaseTrapLineCarForReunion(mission)
+    local scout, reason = mission.scout, "trap_line_camp_changed"
+    local trip = scout.vehicle
+    local stopped, why = SC.ExpeditionPrototype._stopTrapLineWork(mission, reason)
+    if stopped ~= true then return false, why end
+    local prepared, preparationReason = SC.ExpeditionPrototype._cancelDeparturePreparation(mission, reason)
+    if prepared ~= true then return false, preparationReason end
+    local onFoot = wholeTeamOnFoot(mission)
+    if onFoot then
+        local abandoned, abandonReason = abandonToWalking(mission, trip, carLoaded(trip))
+        if not abandoned then return false, abandonReason end
+    end
+    recordReturnIntent(scout, scout.search.endReason or reason)
+    trip.leg, trip.returnRequested, trip.recovery = "home", nil, nil
+    clearTrapLineApproach(mission)
+    if onFoot then
+        scout.phase = "inbound"
+    else
+        trip.blocker = reason
+        trip.state, scout.phase = "fallback_unloading", "fallback_unloading"
+    end
+    return true
 end
 
 -- An automatic fuel trip may reject one forecourt. Preserve its original home

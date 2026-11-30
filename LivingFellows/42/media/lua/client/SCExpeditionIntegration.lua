@@ -155,7 +155,7 @@ function Integration.valid(value)
         or type(value.members) ~= "table" or #value.members > 4 then return false end
     if value.campHandoff ~= nil and type(value.campHandoff) ~= "boolean" then return false end
     if value.kind == "trap_line" then
-        if value.version ~= 1 or value.baseId == nil or value.carId ~= nil or value.requested ~= 4
+        if value.version ~= 1 or value.baseId == nil or value.requested ~= 4
             or not validId(value.trapLineLeaderId, 128) or not SC.ExpeditionPrototype
             or not SC.ExpeditionPrototype._copyTrapLine(value.trapLine)
             or (value.trapLine.phase ~= "returning" and value.trapLine.phase ~= "delivered")

@@ -919,6 +919,7 @@
     (Join-Path $Client 'SCEncounter.lua'),
     (Join-Path $Client 'SCExpeditionPrototype.lua'),
     (Join-Path $Client 'SCExpeditionIntegration.lua'),
+    (Join-Path $Client 'SCExpeditionCar.lua'),
     (Join-Path $Gameplay 'expedition_search_deadline_harness.lua')) }
 @{ Name = 'camp-supply-budget'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),

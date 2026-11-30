@@ -6,7 +6,7 @@
 
 **[Read the Field Guide →](https://thorelvin.github.io/living-fellows/)** · [Quick reference](https://thorelvin.github.io/living-fellows/quick-reference.html) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339)
 
-[![Release](https://img.shields.io/badge/release-0.27.122-blue.svg)](https://github.com/thorelvin/living-fellows/releases/latest) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
+[![Release](https://img.shields.io/badge/release-0.27.123-blue.svg)](https://github.com/thorelvin/living-fellows/releases/latest) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
 
 Companions, working bases and survivor stories for Project Zomboid. Find your people, build a home and send a crew across town while you keep camp going. Your fellows carry real supplies, get hurt and remember what happens.
 
@@ -29,7 +29,7 @@ Copy found recordings at EMMA to expand the archive; you keep the originals.
 
 ![An expedition shown beside the player's own view: send one to four companions to scout, loot, fish or collect logs.](assets/features/expeditions.jpg)
 
-Send one to four companions to scout, loot, fish or collect wood, on foot or by car. Fuel runs top up the car and bring filled gas cans home from a known station. Trap-line trips walk to an unloaded forest to set traps, then return on a later trip to check and re-bait them. Watch their trip in a second view while you play. They bring back actual cargo and unload it into camp storage.
+Send one to four companions to scout, loot, fish or collect wood, on foot or by car. Fuel runs top up the car and bring filled gas cans home from a known station. Walk or drive to a forest to set a trap line, then return on a later trip to check and re-bait the traps. Watch their trip in a second view while you play. They bring back actual cargo and unload it into camp storage.
 
 ## Call a companion for a pickup
 

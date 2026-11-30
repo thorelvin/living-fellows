@@ -783,6 +783,7 @@ end
 local MIN_TRAVEL_LEGS, MAX_TRAVEL_LEGS = 64, 4096
 local function travelBudgetPhase(scout)
     return (scout.phase == "inbound" or scout.phase == "awaiting_player"
+        or scout.trapLine and scout.trapLine.phase == "returning"
         or type(scout.vehicle) == "table" and scout.vehicle.leg == "home")
         and "inbound" or "outbound"
 end
@@ -1502,6 +1503,9 @@ function Expedition.start(records, plan)
                     woodPlan and plan.wood and plan.wood.roadGoal or plan.destination)
             end
             if not carPlan then return false, carReason end
+            if plan.trapLine and not Expedition._trapLineStopFits(plan.destination, carPlan.exit) then
+                return false, "trap_line_too_far_from_road"
+            end
             if woodPlan and plan.wood and plan.wood.version==2
                 and not SC.ExpeditionTargets.woodAreaReachable(plan.wood.areaBounds,carPlan.exit) then
                 return false,"wood_area_car_reach"
@@ -1549,7 +1553,7 @@ function Expedition.start(records, plan)
             or (fuelPlan and (travelMode~="drive" or not SC.ExpeditionFuel.valid(plan.fuel)))
             or (plan.trapLine ~= nil and (not Expedition._copyTrapLine(plan.trapLine)
                 or plan.trapLine.phase ~= "preparing" or type(plan.request) ~= "table" or plan.request.quantity ~= 4
-                or travelMode ~= "straight" or not returnCamp or plan.site or plan.mapTarget
+                or (travelMode ~= "straight" and travelMode ~= "drive") or not returnCamp or plan.site or plan.mapTarget
                 or not SC.TrapLineWork or not SC.ExpeditionForests
                 or not SC.ExpeditionForests.trapLineOutsideCamp(homeBase, plan.trapLine.anchor.x, plan.trapLine.anchor.y)
                 or not validPoint(plan.destination) or plan.destination.x ~= plan.trapLine.anchor.x
@@ -1886,40 +1890,53 @@ function Expedition.trapLineCandidates(leaderId, refresh)
     return result and result.candidates or nil, reason
 end
 
-function Expedition.startTrapLine(records, mode, targetId, options)
-    if mission ~= nil then return false, "expedition_already_active" end
+function Expedition._resolveTrapLine(records, mode, targetId)
     if not SC.TrapLineWork or not SC.ExpeditionIntegration or not SC.BaseLife or not SC.BaseLife.trapLine then
-        return false, "trap_line_unavailable"
+        return nil, "trap_line_unavailable"
     end
     local leader = type(records) == "table" and records[1]
     local base = SC.BaseLife.active()
     local player = type(getSpecificPlayer) == "function" and getSpecificPlayer(0)
     if not base or not leader or not alive(leader) or not player or not SC.BaseLife.isInside(leader.actor)
-        or not SC.BaseLife.isInside(player) then return false, "trap_line_camp_unavailable" end
+        or not SC.BaseLife.isInside(player) then return nil, "trap_line_camp_unavailable" end
+    local line = SC.BaseLife.trapLine()
+    local chosen
+    if mode == "set" then
+        if line and #line.sites > 0 then return nil, "trap_line_already_set" end
+        local choices, reason = Expedition.trapLineCandidates(leader.id)
+        if not choices then return nil, reason end
+        for _, site in ipairs(choices) do
+            if site.id == targetId then chosen = site break end
+        end
+        if not chosen then return nil, "trap_line_forest_required" end
+        line = { id = base.id .. ":trapline:" .. chosen.anchor.x .. ":" .. chosen.anchor.y,
+            anchor = chosen.anchor, sites = {} }
+    elseif mode == "check" then
+        if not line or #line.sites == 0 then return nil, "trap_line_missing" end
+    else
+        return nil, "invalid_trap_line_mode"
+    end
+    if not SC.ExpeditionForests.trapLineOutsideCamp(base, line.anchor.x, line.anchor.y) then
+        return nil, "trap_line_too_close"
+    end
+    return line, nil, chosen
+end
+
+function Expedition._trapLineStopFits(anchor, stop)
+    return validPoint(anchor) and type(stop) == "table" and stop.z == 0
+        and validWorldCoordinate(stop.x) and validWorldCoordinate(stop.y)
+        and (stop.x - anchor.x)^2 + (stop.y - anchor.y)^2 <= 64^2
+end
+
+function Expedition.startTrapLine(records, mode, targetId, options)
+    if mission ~= nil then return false, "expedition_already_active" end
+    local line, reason = Expedition._resolveTrapLine(records, mode, targetId)
+    if not line then return false, reason end
+    local base = SC.BaseLife.active()
     pruneCompletedDeliveries()
     for _, delivery in ipairs(pendingDeliveries) do
         if delivery.kind == "trap_line" and delivery.baseId == base.id
             and delivery.trapLine.phase ~= "delivered" then return false, "trap_line_delivery_pending" end
-    end
-    local line = SC.BaseLife.trapLine()
-    if mode == "set" then
-        if line and #line.sites > 0 then return false, "trap_line_already_set" end
-        local choices, reason = Expedition.trapLineCandidates(leader.id)
-        if not choices then return false, reason end
-        local chosen
-        for _, site in ipairs(choices) do
-            if site.id == targetId then chosen = site break end
-        end
-        if not chosen then return false, "trap_line_forest_required" end
-        line = { id = base.id .. ":trapline:" .. chosen.anchor.x .. ":" .. chosen.anchor.y,
-            anchor = chosen.anchor, sites = {} }
-    elseif mode == "check" then
-        if not line or #line.sites == 0 then return false, "trap_line_missing" end
-    else
-        return false, "invalid_trap_line_mode"
-    end
-    if not SC.ExpeditionForests.trapLineOutsideCamp(base, line.anchor.x, line.anchor.y) then
-        return false, "trap_line_too_close"
     end
     local gridSquare = SC.GameplayUtil.gridSquare
     if mode == "check" then
@@ -1934,9 +1951,12 @@ function Expedition.startTrapLine(records, mode, targetId, options)
         end
     end
     options = type(options) == "table" and options or {}
+    local travelMode = options.travelMode or "straight"
+    if travelMode ~= "drive" and travelMode ~= "straight" then return false, "invalid_trap_line_travel" end
     line.mode, line.phase = mode, "preparing"
-    return Expedition.start(records, { kind = "search", travelMode = "straight", radius = 8,
+    return Expedition.start(records, { kind = "search", travelMode = travelMode, radius = 8,
         destination = line.anchor, request = { category = "trap_line", quantity = 4 }, trapLine = line,
+        parkingZoneId = options.parkingZoneId, vehicleSqlId = options.vehicleSqlId,
         turnHomeAfterHours = options.turnHomeAfterHours or 4,
         doctrine = options.doctrine or "stealth", restockBaseDuty = options.restockBaseDuty == true })
 end
@@ -2592,6 +2612,31 @@ function Expedition.previewWoodCollection(records, options)
     return preview
 end
 
+function Expedition.previewTrapLine(records, mode, targetId, options)
+    local line, reason, site = Expedition._resolveTrapLine(records, mode, targetId)
+    if not line then return nil, reason end
+    options = type(options) == "table" and options or {}
+    if options.travelMode ~= "drive" then
+        return { mode = "straight", distance = math.ceil(distanceToPoint(records[1].actor, line.anchor)), site = site }
+    end
+    if not SC.ExpeditionCar then return nil, "driving_unavailable" end
+    local trip, failure = SC.ExpeditionCar.preflight(records, options.parkingZoneId, options.vehicleSqlId, line.anchor)
+    if not trip then return nil, failure end
+    if not Expedition._trapLineStopFits(line.anchor, trip.exit) then return nil, "trap_line_too_far_from_road" end
+    local streets, seen = {}, {}
+    for _, point in ipairs(trip.route and trip.route.points or {}) do
+        if type(point.street) == "string" and point.street ~= "" and not seen[point.street] then
+            seen[point.street], streets[#streets + 1] = true, point.street
+        end
+    end
+    return { mode = "road", distance = math.floor((trip.route and trip.route.roadLength or 0) + 0.5),
+        streets = streets, carSqlId = trip.sqlId, carName = SC.ExpeditionCar.displayName(trip.vehicle),
+        fuel = string.format("%.1f", trip.fuel or 0), fuelRequired = string.format("%.1f", trip.fuelRequired or 0),
+        offRoadStart = math.floor((trip.access or 0) + 0.5),
+        offRoadEnd = math.ceil(math.sqrt((trip.exit.x - line.anchor.x)^2 + (trip.exit.y - line.anchor.y)^2)),
+        workStop = copyPoint(trip.exit), site = site, provisional = true }
+end
+
 -- Persist only stable companion IDs and command serials. Native actors,
 -- chunk maps, UI, and in-flight radio callbacks cannot cross a save boundary.
 function Expedition.export()
@@ -2880,6 +2925,7 @@ function Expedition.restore(saved)
         local savedPhase = saved.scout.phase
         local carSaved = saved.scout.vehicle
         local homeLeg = type(carSaved) == "table" and carSaved.leg == "home"
+            or type(walking.scout.trapLine) == "table" and walking.scout.trapLine.phase == "returning"
         -- Earlier schema-6 car recalls omitted the Search return reason.
         -- The saved home leg proves that a never-started Search was recalled;
         -- preserve that fact without inventing completed Search work.
@@ -2894,7 +2940,9 @@ function Expedition.restore(saved)
             walking.scout.search = migrated
             walking.scout.search.endReason = "legacy_car_return"
         end
-        if savedPhase ~= "outbound" and savedPhase ~= "entering_site"
+        if type(walking.scout.trapLine) == "table" and walking.scout.trapLine.phase == "returning" then
+            walking.scout.phase = savedPhase == "awaiting_player" and "awaiting_player" or "inbound"
+        elseif savedPhase ~= "outbound" and savedPhase ~= "entering_site"
             and savedPhase ~= "observing"
             and savedPhase ~= "searching" and savedPhase ~= "inbound"
             and savedPhase ~= "awaiting_player" then
@@ -2908,9 +2956,14 @@ function Expedition.restore(saved)
         if not restored then return false, reason end
         local car, carReason = SC.ExpeditionCar.restoreDescriptor(
             carSaved, mission.roster, saved.roster[1])
+        if car and mission.scout.trapLine and (car.field
+            or not Expedition._trapLineStopFits(mission.scout.trapLine.anchor, car.siteStop)) then
+            car, carReason = nil, "trap_line_too_far_from_road"
+        end
         if car then
             -- No seat or engine action has begun during gear preparation.
-            if (mission.scout.fishingPreparation or mission.scout.departurePreparation) and type(carSaved) == "table"
+            if (mission.scout.fishingPreparation or mission.scout.departurePreparation
+                or mission.scout.trapLine and mission.scout.trapLine.phase == "preparing") and type(carSaved) == "table"
                 and carSaved.state == "walking_to_car" then
                 car.state = "walking_to_car"
             end
@@ -4162,7 +4215,9 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint)
         if car and car.state ~= "abandoned" then
             local requested, why = SC.ExpeditionCar.requestReturn(
                 mission, SC.GameplayUtil.nowMs(), "radio_return")
-            if not requested then return false, why end
+            if not requested and not (mission.scout.trapLine and mission.scout.trapLine.pendingReturn) then
+                return false, why
+            end
             cancelFishingPreparation()
             mission.scout.fishingPreparation = nil
         else
@@ -5455,6 +5510,13 @@ startReturnFromSite = function(itinerary, reason)
         end
         return okay,why
     end
+    if itinerary.trapLine and itinerary.vehicle and itinerary.vehicle.state ~= "abandoned" then
+        if itinerary.vehicle.leg == "home" or itinerary.vehicle.state == "home_wait" then
+            itinerary.trapLine.pendingReturn = nil
+            return true, "returning"
+        end
+        return SC.ExpeditionCar.requestReturn(mission, SC.GameplayUtil.nowMs(), reason)
+    end
     local prepared, preparationReason = Expedition._cancelDeparturePreparation(mission, "expedition_return")
     if prepared ~= true then
         if itinerary.departurePreparation then itinerary.departurePreparation.returnReason = reason end
@@ -6380,7 +6442,7 @@ function Expedition.trapLineRequestFor(actor)
         or mission.restoring or mission.terminal or mission.suspended or mission.technicalIssue
         or scout.pause or line.pendingReturn or not SC.TrapLineWork
         or scout.workSafetyHold and scout.workSafetyHold.blocked then return nil end
-    if line.phase == "preparing" and scout.phase == "outbound" then
+    if line.phase == "preparing" and (scout.phase == "outbound" or scout.phase == "walking_to_car") then
         if not scout.departurePreparation or not scout.departurePreparation.returnReason then return line end
     elseif line.phase == "working" and scout.phase == "searching" then
         if not Expedition.supportActiveFor(actor) and scoutFollowersNearLeader() then return line end
@@ -6787,6 +6849,7 @@ function Expedition._reconcileTrapLineCamp(scout, now)
         if travelBudgetPhase(scout) == "outbound" and not line.pendingReturn
             and SC.ExpeditionForests.trapLineOutsideCamp(base, line.anchor.x, line.anchor.y) then
             mission.returnCamp, scout.returnCamp, scout.returnPoint = current, current, point
+            if scout.vehicle then scout.vehicle.home = copyPoint(point) end
             scout.trapCampChanging = nil
             return false
         end
@@ -6799,9 +6862,17 @@ function Expedition._reconcileTrapLineCamp(scout, now)
             z = scout.returnPoint.z } or nil
         if not validPoint(point) then return true end
     end
-    local ready = startReturnFromSite(scout, line.pendingReturn or scout.search.endReason or "trap_line_camp_changed")
+    local ready
+    if not current and scout.vehicle and scout.vehicle.state ~= "abandoned" then
+        mission.returnCamp = nil
+        ready = SC.ExpeditionCar.releaseTrapLineCarForReunion(mission)
+        if not ready then mission.returnCamp = camp end
+    else
+        ready = startReturnFromSite(scout, line.pendingReturn or scout.search.endReason or "trap_line_camp_changed")
+    end
     if not ready then return true end
     mission.returnCamp, scout.returnCamp, scout.returnPoint = current, current, point
+    if current and scout.vehicle then scout.vehicle.home = copyPoint(point) end
     mission.returnHandoff, mission.campRally = nil, nil
     scout.returnRetryAt, scout.travelBudget, scout.trapCampChanging = nil, nil, nil
     scout.legs = 0
@@ -6816,7 +6887,12 @@ local function pulseScout()
     local now = SC.GameplayUtil.nowMs()
     if Expedition._reconcileTrapLineCamp(scout, now) then return end
     if scout.trapLine and scout.trapLine.pendingReturn then
-        startReturnFromSite(scout, scout.trapLine.pendingReturn)
+        local accepted = startReturnFromSite(scout, scout.trapLine.pendingReturn)
+        local car = scout.vehicle
+        if not accepted and car and (car.state == "held" or car.state == "interrupted_by_load"
+            or car.state == "fallback_unloading" or car.state == "boarding_rollback") then
+            SC.ExpeditionCar.pulse(mission, now)
+        end
         return
     end
     if scout.returnRouteHold == true then

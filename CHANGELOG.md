@@ -2,6 +2,11 @@
 
 # Changelog
 
+## 0.27.123 - Trap lines by car
+
+- Set and check forest trap lines by car. Companions park by the forest, work the traps on foot, and drive back to camp with their supplies and catches.
+- Native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.122 - Recipe search after reload
 
 - The daily recipe search now rotates by world day. After a load or respawn, companions continue through the marked shelves and deeper titles instead of starting again at the top.

@@ -100,9 +100,10 @@ ISButton = {}
 function ISButton:new() return setmetatable({}, { __index = self }) end
 function ISButton:initialise() end
 ISComboBox = {}
-function ISComboBox:new()
-    return setmetatable({ options = {} }, { __index = self })
+function ISComboBox:new(_, _, _, _, target, onChange)
+    return setmetatable({ options = {}, target = target, onChange = onChange }, { __index = self })
 end
+function ISComboBox:getOptionData(index) return self.options[index].data end
 function ISComboBox:initialise() end
 function ISComboBox:instantiate() end
 function ISComboBox:addOptionWithData(label, data)

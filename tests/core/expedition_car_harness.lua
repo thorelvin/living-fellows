@@ -503,6 +503,37 @@ local function freshTrip(state, leg)
 end
 
 do
+    local trip = freshTrip("driving_out")
+    local scout = T.mission.scout
+    local line = { phase = "outbound" }
+    scout.trapLine = line
+    local settleNative, waypointCleared = true, false
+    local expedition = SC.ExpeditionPrototype
+    expedition._stopTrapLineWork = function(mission)
+        check(mission == T.mission, "trap cancellation uses its own mission")
+        return settleNative, "trap_line_action_settling"
+    end
+    expedition.clearTestWaypoint = function() waypointCleared = true end
+    T.stopPending = true
+    local summoned, why = Car.requestReturn(T.mission, 3000, "radio_return")
+    check(not summoned and why == "drive_stop_pending" and line.pendingReturn == "radio_return"
+            and trip.leg == "outbound" and line.phase == "outbound",
+        "an owned moving car must stop before the recall changes physical direction")
+    check(Car.requestReturn(T.mission, 3001, line.pendingReturn) and trip.leg == "home"
+            and trip.state == "boarding_home" and line.phase == "returning" and not line.pendingReturn
+            and scout.search.endReason == "radio_return", "verified stop completes the queued recall once")
+    trip.state, trip.leg, scout.phase, line.phase = "parked_at_site", "outbound", "searching", "working"
+    settleNative = false
+    check(not Car.requestReturn(T.mission, 3002, "trap_line_field_complete") and trip.state == "parked_at_site"
+            and line.pendingReturn == "trap_line_field_complete", "field work owns its native action until confirmed stopped")
+    settleNative = true
+    check(Car.requestReturn(T.mission, 3003, line.pendingReturn) and trip.state == "returning_to_car"
+            and waypointCleared and line.phase == "returning", "finished field work takes the ordinary same-car return")
+    scout.trapLine = nil
+    expedition._stopTrapLineWork, expedition.clearTestWaypoint = nil, nil
+end
+
+do
     freshTrip("boarding_out")
     local actor, car, locked = T.team[2].actor, T.cars[1], true
     local priorCar, priorSeat, priorOccupant, priorDoor = actor.car, actor.seat, car.occupied[1], car.getPassengerDoor
