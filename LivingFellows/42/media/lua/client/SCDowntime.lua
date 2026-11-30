@@ -912,7 +912,7 @@ function RecipeReading.shelfItems(container, storage, limit, budget)
     local list, readable = utility.call(container, "getItems")
     local count = readable and utility.listSize(list) or 0
     if count == 0 then return utility.inventoryItems(container, limit) end
-    local cursor = (budget.shelfCursors[storage] or 0) % count
+    local cursor = (budget.shelfCursors[storage] or budget.shelfStart or 0) % count
     local result, positions = {}, {}
     local function add(item, index)
         result[#result + 1], positions[#positions + 1] = item, (index + 1) % count
@@ -1043,11 +1043,14 @@ function RecipeReading.budget(actor)
         return nil
     end
     state.nextRecipeReadingHour = hours + 24
-    state.recipeReadingPass = (state.recipeReadingPass or 0) + 1
     state.recipeShelfCursors = state.recipeShelfCursors or setmetatable({}, { __mode = "k" })
+    -- This state is not saved, and a companion can respawn during a session.
+    -- Rotate by world day so a reload continues through the shelves and their
+    -- titles (eight per day) instead of starting again at the top.
+    local day = math.floor(hours / 24)
     local resident = type(base.resident) == "function" and base.resident(U().idOf(actor)) or nil
-    return { remaining = 3, offset = (state.recipeReadingPass - 1) * 5,
-        storageOffset = state.recipeReadingPass - 1, shelfCursors = state.recipeShelfCursors,
+    return { remaining = 3, offset = day * 5, storageOffset = day, shelfStart = day * 8,
+        shelfCursors = state.recipeShelfCursors,
         preferTraps = resident and resident.role == "trapper"
             and type(native.isTrapRecipe) == "function" }
 end

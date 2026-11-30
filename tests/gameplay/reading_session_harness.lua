@@ -317,18 +317,28 @@ do
     local portable = SC_READING_BOOK("Ordinary")
     local reader = SC_READING_ACTOR("reader:shelf_cursor", { portable })
     SC.BaseLife.resolveContainer = function() return largeShelf, shelf end
-    hours, inspections = 50, 0
+    -- Day 9 starts a fresh search at the top of the 36-title shelf (9 * 8 % 36 == 0).
+    hours, inspections = 215, 0
     available(reader, reader.inventory.items, true)
     for day = 1, 3 do
-        hours = 51 + (day - 1) * 24
+        hours = 216 + (day - 1) * 24
         local fallback = available(reader, reader.inventory.items, true)
         check(fallback and fallback.item == portable and inspections == day * 8,
             "a large shelf advances through a bounded native title budget")
     end
-    hours = hours + 24
+    hours = 288
     local afterPrefix = available(reader, reader.inventory.items, true)
     check(afterPrefix and afterPrefix.item == lateMagazine and inspections == 4 * 8,
         "a recipe beyond the 24-item collection prefix is eventually inspected")
+
+    -- The search state is not saved. A companion that lost it on reload (here a
+    -- fresh reader on day 12) starts at that day's slice, not at the top again.
+    local reloaded = SC_READING_ACTOR("reader:shelf_reload", { SC_READING_BOOK("ReloadOrdinary") })
+    available(reloaded, reloaded.inventory.items, true)
+    hours = 289
+    local resumed = available(reloaded, reloaded.inventory.items, true)
+    check(resumed and resumed.item == lateMagazine,
+        "a reload continues the daily shelf rotation instead of starting at the top")
 
     local empty = SC_READING_INVENTORY({})
     local thirdShelf = SC_READING_INVENTORY({ otherMagazine })
@@ -337,13 +347,14 @@ do
     SC.BaseLife.resolveContainer = function(row) return row == rows[3] and thirdShelf or empty, shelf end
     portable = SC_READING_BOOK("OtherOrdinary")
     reader = SC_READING_ACTOR("reader:storage_cursor", { portable })
-    hours = hours + 50
+    -- Day 15 starts at the first of the three marked shelves (15 % 3 == 0).
+    hours = 359
     available(reader, reader.inventory.items, true)
-    hours = hours + 1
+    hours = 360
     local firstStorages = available(reader, reader.inventory.items, true)
     check(firstStorages and firstStorages.item == portable,
         "only two shelves are searched when there is already an ordinary carried book")
-    hours = hours + 24
+    hours = 384
     local laterStorage = available(reader, reader.inventory.items, true)
     check(laterStorage and laterStorage.item == otherMagazine,
         "the next daily pass rotates through the remaining marked shelf")

@@ -1058,7 +1058,7 @@ function Planner.onButton(detail, button)
         draft.showReports=not draft.showReports
     elseif action == "retry_delivery" then
         local called, accepted, why = pcall(SC.ExpeditionPrototype.retryDelivery, button.scTripId)
-        feedback(detail, called and accepted == true and tr("UI_SC_Expedition_WoodRetryQueued")
+        feedback(detail, called and accepted == true and tr("UI_SC_Expedition_DeliveryRetryQueued")
             or woodReason(why or accepted), called and accepted == true)
     elseif action == "retry_preparation" then
         local called, accepted = pcall(SC.ExpeditionPrototype.retryDeparturePreparation, button.scTripId)
@@ -1181,7 +1181,7 @@ local function addDeliveryItems(detail, panel, y, report)
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", woodReason(report.trapLineReason))
         end
         if report.trapLinePending then
-            y = addButton(detail, panel, y, "UI_SC_Expedition_WoodRetryDelivery", "retry_delivery", report.tripId)
+            y = addButton(detail, panel, y, "UI_SC_Expedition_TrapLineRetryDelivery", "retry_delivery", report.tripId)
         end
     elseif report.kind == "scout" then
         y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
