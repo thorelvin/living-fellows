@@ -15,7 +15,7 @@ For **Project Zomboid Build 42.22.2, single-player**. The Windows standalone edi
 
 ZombieBuddy loads Living Fellows' Java bridge. Check its installation preview before approving the mod.
 
-### Updating an existing save to 0.27.102
+### Updating a save from before 0.27.102
 
 The game records mod IDs in each save. Select the save from **Load**, open
 **More… → Choose Mods…**, and enable **Living Fellows** before playing. Clear the
@@ -45,7 +45,7 @@ For a different Steam library, open a terminal in the extracted folder and run:
 
 The installer puts the mod in `%USERPROFILE%\Zomboid\mods\LivingFellows` and its managed bridge data in `%LOCALAPPDATA%\LivingFellows`. It adds `LivingFellowsBridge.jar` beside the game executable and updates the launcher configuration. It keeps the original launcher configuration for uninstall and does not modify `projectzomboid.jar`.
 
-**Optional Debug menu:** `Install-Debug.bat` installs the same version with the in-game Debug tab and manual spawn controls enabled. Ordinary installation leaves those controls off. Both use the same `Uninstall.bat`.
+For local development, run `Install-Debug.bat` from a source checkout to enable the Debug tab and manual spawn controls.
 
 ## Updating or removing the standalone edition
 
