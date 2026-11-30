@@ -2,7 +2,7 @@
 
 The GitHub Pages site for [Living Fellows](https://github.com/thorelvin/living-fellows): a player's guide to the mod, and a printable quick reference card.
 
-**Release 0.27.108 · Project Zomboid 42.22.2.** A player's guide to expeditions, Base Watch, Markus's taxi, EMMA and life at camp. This printing covers the new Living Fellows mod ID and what to do with older saves, two new Strange Folk stories, Talk from a companion's chair, separate marks for each compartment of a fridge or cabinet, the expedition packing, fishing and logging changes, and how companions learn their skills from fighting and work, up to 0.27.108. The quick reference covers the same features on two printed pages. Installation instructions lead with the standalone edition, which needs no ZombieBuddy.
+**Release 0.27.125 · Project Zomboid 42.22.2.** The Thirty-Fifth Printing covers the camp Trapper, woodland trap lines on foot or by car, the expedition planner and fishing crew returns, televised lessons and recipe magazines, and four Strange Folk encounters. The printable quick reference is updated for the same release.
 
 - Field Manual: https://thorelvin.github.io/living-fellows/
 - Quick Reference Card: https://thorelvin.github.io/living-fellows/quick-reference.html
@@ -19,5 +19,9 @@ The GitHub Pages site for [Living Fellows](https://github.com/thorelvin/living-f
 - Locked computers: https://thorelvin.github.io/living-fellows/#emma-locks
 - Strange Folk: https://thorelvin.github.io/living-fellows/#ch18c
 - How companions learn: https://thorelvin.github.io/living-fellows/#ch9c_learning
+- Camp Trapper: https://thorelvin.github.io/living-fellows/#ch15c
+- Expedition setup: https://thorelvin.github.io/living-fellows/#ch17_plan
+- Woodland trap lines: https://thorelvin.github.io/living-fellows/#ch17_traps
+- Otto and the roadside encounters: https://thorelvin.github.io/living-fellows/#ch18c_new125
 
 Item icons, moodle icons and general game plates are linked from [PZwiki](https://pzwiki.net); their game art belongs to The Indie Stone. `assets/` holds Living Fellows project art and credited in-game captures, including the building scanner and the cattle and sheep pasture photos. Any Project Zomboid business marks and world art shown in captures remain The Indie Stone's. Full credits are in the guide.
