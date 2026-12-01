@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.128 - Send Home unloading
+
+- Verify access to a sole marked storage destination through the normal camp work route before fetching cargo. A worker already there can proceed directly to the trunk.
+- Show the current parking, trunk, or storage blocker in the Send Home debrief.
+- Recheck the exact return car and current marked parking before unloading cargo.
+- Give exact Send Home cargo routes a longer bounded search for camp detours.
+- Native bridge protocol `42.23-isocompanion-41`.
+
 ## 0.27.127 - Expedition presets and panel layout
 
 - Save named expedition settings and reuse them across saves in the same game profile. Choose the current crew, destination, and vehicle before starting.

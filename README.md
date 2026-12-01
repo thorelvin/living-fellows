@@ -6,11 +6,11 @@
 
 **[Read the Field Guide →](https://thorelvin.github.io/living-fellows/)** · [Quick reference](https://thorelvin.github.io/living-fellows/quick-reference.html) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339)
 
-![Compatibility test](https://img.shields.io/badge/release-0.27.127-blue.svg) ![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.23.0--RC1-red.svg) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
+![Compatibility test](https://img.shields.io/badge/release-0.27.128-blue.svg) ![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.23.0--RC1-red.svg) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
 
 Persistent NPC companions, working bases and survivor stories for Project Zomboid. Find your people, build a home and send a crew across town while you keep camp going. Your fellows carry real supplies, get hurt and remember what happens.
 
-> **0.27.127 is an unpublished test build for Project Zomboid 42.23.0-RC1 with named expedition presets and a remembered panel layout.**
+> **0.27.128 is an unpublished test build for Project Zomboid 42.23.0-RC1 with named expedition presets, a remembered panel layout, and clearer Send Home cargo status.**
 >
 > **[Download Living Fellows 0.27.125 for Windows →][standalone]**
 >

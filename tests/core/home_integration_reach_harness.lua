@@ -87,7 +87,12 @@ SC.Vehicle.exit=function(actor,car,seat)
     return true,"exiting_vehicle"
 end
 SC.ExpeditionCar={parkingAreas=function() return current.marked and {current.parking} or {} end,
-    fitsParking=function(car,zone) return current.marked and inside(car,zone) end,
+    fitsParking=function(car,zone)
+        if not inside(car,zone) or current.footprintOutside then
+            return false,"parking_footprint_outside_area"
+        end
+        return true
+    end,
     boardMember=function(actor,request)
         check(actor==current.worker and request.car==current.car and request.fieldWork==true,
             "the real unlock helper requests normal boarding of its exact car")
@@ -122,7 +127,8 @@ check(not SC.BaseLife.isInside(f.worker) and not SC.BaseLife.isInside(f.worker,"
 local handled,reason=I.update(f.record,f.worker)
 local requested=f.requests[1]
 check(handled and reason=="approaching_car_trunk" and requested and requested.intent.workCampOnly==true
-    and requested.intent.workReach==true and requested.intent.requireSameSquare==true and requested.intent.arrivalDistance==.35
+    and requested.intent.workReach==true and requested.intent.homeCargoRoute==true
+    and requested.intent.requireSameSquare==true and requested.intent.arrivalDistance==.35
     and f.cargo.container==f.car.trunk and T.moves==0,
     "real takeExact retains ordinary bounded work reach/same-square movement and leaves cargo physical until arrival")
 f.worker.y=103.5
@@ -230,6 +236,17 @@ handled,reason=I.update(f.record,f.worker)
 check(not handled and reason=="car_trunk_unlock_failed" and f.car.locked and f.nativeUnlocks==1
     and f.exitRequests==0 and f.cargo.container==f.car.trunk and T.moves==0,
     "a native lock write that leaves the trunk locked cannot fabricate a successful Home cargo unlock")
+
+f=fixture()
+f.record.members[1].dutyDone=true
+f.car.z=1
+local samePlanarFootprint=SC.ExpeditionCar.fitsParking
+SC.ExpeditionCar.fitsParking=function() return true end
+check(not I.wants(f.record,f.worker)
+    and f.record.items[1].reason=="home_trunk_waiting_parking"
+    and f.cargo.container==f.car.trunk and T.moves==0,
+    "a planar footprint alone cannot move cargo from a different floor")
+SC.ExpeditionCar.fitsParking=samePlanarFootprint
 
 local function reject(label,change)
     local candidate=fixture() candidate.worker.y=101.5
@@ -404,5 +421,202 @@ check(f.selectionState.homeStorage==nil and f.selectionState.navigationChoice==n
     and f.cargo.container==f.worker.inventory and not f.record.items[1].stored,
     "a real destination access failure clears retained selection without claiming delivery")
 SC.BaseWork.depositToStorage=originalDeposit
+
+-- Reproduce the cold ledger boundary with two distinct native objects of the
+-- same type. Exercise departure from storage for the second trunk item.
+local function addSecondReceipt(candidate)
+    local item=T.item("home-cargo-502","tools","Base.NailsBox")
+    item.nativeId,item.getID=502,candidate.cargo.getID
+    item.container=candidate.car.trunk
+    candidate.car.trunk.items[2]=item
+    candidate.second=item
+    candidate.record.items[2]={
+        id=item.id,nativeId=item.nativeId,itemType=item.fullType,
+        finderId=candidate.worker.id,finderName=candidate.worker.name,
+        carrierKind="trunk",carrierName="Car trunk",
+        returned=false,stored=false,released=false,reason="home_trunk_waiting_parking",
+    }
+end
+f=selectedFixture(addSecondReceipt)
+local secondReceipt=f.record.items[2]
+check(I.valid(f.record),"the two same-type native objects have distinct exact Home receipts")
+f.worker.y=103.5
+check(select(2,I.update(f.record,f.worker))=="car_trunk_looting"
+    and select(2,I.update(f.record,f.worker))=="car_item_carried"
+    and f.cargo.container==f.worker.inventory and f.second.container==f.car.trunk,
+    "the first real pickup leaves the second exact object in the trunk")
+f.worker.y=99.5
+check(select(2,I.update(f.record,f.worker))=="expedition_supply_stored"
+    and I.summary(f.record).stored==1 and T.moves==2 and not secondReceipt.stored,
+    "one completed deposit credits only the first exact receipt")
+
+f.surveyPending=true
+handled,reason=I.update(f.record,f.worker)
+check(handled and reason=="storage_route_pending" and secondReceipt.reason=="storage_route_pending"
+    and f.surveyCalls==2 and #f.requests==1 and f.second.container==f.car.trunk and T.moves==2,
+    "the next receipt starts a fresh survey and reports its current planning wait")
+I.refresh(f.record)
+check(secondReceipt.reason=="storage_route_pending",
+    "delivery refresh preserves a current storage wait while the car remains eligible")
+
+-- The second receipt survives actual loss and reacquisition of the same car.
+f.worker.y=101.5
+f.unloaded=true
+I.refresh(f.record)
+check(not I.wants(f.record,f.worker) and secondReceipt.reason=="car_unloaded" and T.moves==2,
+    "a temporarily unloaded car holds the second receipt with its own blocker")
+f.unloaded=false
+f.car.moving=true
+I.refresh(f.record)
+check(not I.wants(f.record,f.worker) and secondReceipt.reason=="parking_not_stationary" and T.moves==2,
+    "a moving car cannot grant the pending receipt reach and reports the failed stop check")
+f.car.moving=false
+f.footprintOutside=true
+I.refresh(f.record)
+check(not I.wants(f.record,f.worker) and secondReceipt.reason=="parking_footprint_outside_area"
+    and T.moves==2,
+    "a car straddling the marked bay keeps its exact cargo and reports the rejected footprint")
+f.footprintOutside=false
+f.car.y=101.5
+f.marked=false
+I.refresh(f.record)
+check(not I.wants(f.record,f.worker) and secondReceipt.reason=="home_trunk_waiting_parking"
+    and f.second.container==f.car.trunk and T.moves==2,
+    "the same car stopped outside a marked bay reports a real parking wait and keeps its cargo")
+
+-- The native ownership receipt keeps the old pose. Live pickup uses the new
+-- legal pose of the same car and checks storage again before taking the item.
+f.car.x,f.car.y=101.5,105.5
+f.marked=true
+f.worker.y=99.5
+f.surveyPending=false
+T.now=T.now+1000
+f.destination.container.capacity=1
+I.update(f.record,f.worker)
+check(secondReceipt.reason=="matching_storage_full" and f.second.container==f.car.trunk
+    and T.moves==2 and #f.requests==1,
+    "legal re-parking exposes a full destination as the current blocker before any pickup")
+f.destination.container.capacity=99
+T.now=T.now+6000
+check(select(2,I.update(f.record,f.worker))=="approaching_car_trunk" and #f.requests==2,
+    "the normal retry resumes the approach once the same re-parked car has a destination")
+f.worker.x,f.worker.y=101.5,103.5
+check(select(2,I.update(f.record,f.worker))=="car_trunk_looting"
+    and select(2,I.update(f.record,f.worker))=="car_item_carried"
+    and f.second.container==f.worker.inventory and T.moves==3,
+    "the second exact pickup obtains its own animation and native holder transition")
+f.worker.y=99.5
+check(select(2,I.update(f.record,f.worker))=="expedition_supply_stored"
+    and T.moves==4 and #f.car.trunk.items==0 and #f.worker.inventory.items==0
+    and #f.destination.container.items==2 and f.destination.container.items[1]==f.cargo
+    and f.destination.container.items[2]==f.second and I.summary(f.record).pending==0,
+    "both original objects are physically stored once with no pending receipt")
+-- A later receipt can use the same storage as the one just deposited.
+-- A live direct-access proof from its interaction square replaces the survey.
+local originalDirectAccess=SC.GameplayUtil.directInteractionAccess
+SC.GameplayUtil.directInteractionAccess=function(actor,object)
+    return SC.GameplayUtil.sameSquare(actor,object)
+end
+f=selectedFixture(addSecondReceipt)
+f.worker.y=103.5
+check(select(2,I.update(f.record,f.worker))=="car_trunk_looting"
+    and select(2,I.update(f.record,f.worker))=="car_item_carried",
+    "the initial remote delivery still uses its surveyed destination")
+f.worker.x,f.worker.y=99.5,96.5
+check(select(2,I.update(f.record,f.worker))=="expedition_supply_stored"
+    and T.moves==2 and f.cargo.container==f.destination.container,
+    "the first item is physically deposited from the storage interaction square")
+
+f.surveyPending=true
+handled,reason=I.update(f.record,f.worker)
+check(handled and reason=="approaching_car_trunk" and f.surveyCalls==1
+    and #f.requests==2 and f.selectionState.homeStorage.receipt==f.record.items[2]
+    and f.selectionState.homeStorage.container==f.destination.container
+    and f.second.container==f.car.trunk and T.moves==2,
+    "direct storage access starts the next exact trunk approach without another survey")
+f.worker.x,f.worker.y=100.5,103.5
+check(select(2,I.update(f.record,f.worker))=="car_trunk_looting"
+    and select(2,I.update(f.record,f.worker))=="car_item_carried"
+    and f.surveyCalls==1 and f.second.container==f.worker.inventory,
+    "the direct destination remains live after the worker leaves its square and reaches the trunk")
+f.worker.x,f.worker.y=99.5,96.5
+check(select(2,I.update(f.record,f.worker))=="expedition_supply_stored"
+    and T.moves==4 and I.summary(f.record).pending==0
+    and f.destination.container.items[1]==f.cargo and f.destination.container.items[2]==f.second,
+    "the direct-access path delivers both exact objects with the normal physical transfer")
+-- A different category can require another cabinet. Use its measured
+-- interaction square to prove access before lifting the next trunk receipt.
+local originalSquareOf=SC.GameplayUtil.squareOf
+SC.GameplayUtil.squareOf=function(object) return object end
+SC.GameplayUtil.directInteractionAccess=function(actor,object)
+    if not current.general or object~=current.general.object then return false,{} end
+    local at=SC.GameplayUtil.sameSquare(actor,current.generalTarget)
+    return at,{current.generalTarget},at and "at_interaction_target" or "approach_required"
+end
+SC.Navigation.requestAny=function(actor,squares,mode,intent)
+    local accepted,why=originalRequestAny(actor,squares,mode,intent)
+    if intent.action=="move_to_base_storage" and current.storageRouteBlocked then
+        return false,current.storageRouteBlocked
+    end
+    return accepted,why
+end
+f=selectedFixture(function(candidate)
+    addSecondReceipt(candidate)
+    candidate.second.category="general"
+    candidate.general=T.storage("home-general","general",{},99)
+    candidate.general.object={x=107,y=98,z=0}
+    candidate.generalTarget={x=106,y=98,z=0}
+end)
+f.worker.y=103.5
+check(select(2,I.update(f.record,f.worker))=="car_trunk_looting"
+    and select(2,I.update(f.record,f.worker))=="car_item_carried",
+    "the first exact item comes out of the trunk for its Tools cabinet")
+f.worker.x,f.worker.y=99.5,96.5
+check(select(2,I.update(f.record,f.worker))=="expedition_supply_stored"
+    and f.cargo.container==f.destination.container and T.moves==2,
+    "the worker reaches the Tools cabinet and completes the first transfer")
+
+f.surveyPending=true
+f.storageRouteBlocked="path_blocked:budget_exhausted"
+I.update(f.record,f.worker)
+local remoteReceipt=f.record.items[2]
+local storageApproach=f.requests[2]
+check(storageApproach and storageApproach.intent.action=="move_to_base_storage"
+    and storageApproach.squares[1]==f.generalTarget and storageApproach.intent.workCampOnly==true
+    and storageApproach.intent.workReach==true and storageApproach.intent.homeCargoRoute==true,
+    "the normal movement request targets the distinct General interaction tile within work reach")
+check(remoteReceipt.reason=="storage_route_unknown" and f.surveyCalls==1
+    and f.second.container==f.car.trunk and T.moves==2,
+    "search budget exhaustion leaves the exact receipt pending without ruling out the route")
+f.storageRouteBlocked="path_blocked:blocked_static"
+T.now=T.now+6000
+I.update(f.record,f.worker)
+check(remoteReceipt.reason=="matching_storage_unreachable" and f.second.container==f.car.trunk and T.moves==2,
+    "a genuinely blocked approach reports storage access and keeps the receipt in the trunk")
+
+f.storageRouteBlocked=false
+T.now=T.now+6000
+handled,reason=I.update(f.record,f.worker)
+check(handled and reason=="storage_route_pending" and f.surveyCalls==1 and #f.requests==4
+    and f.requests[4].intent.action=="move_to_base_storage" and T.moves==2,
+    "a normal retry walks to the General cabinet while the exact item stays in the trunk")
+f.worker.x,f.worker.y=106.5,98.5
+check(select(2,I.update(f.record,f.worker))=="approaching_car_trunk"
+    and f.requests[5].intent.action=="move_to_car_trunk"
+    and f.selectionState.homeStorage.receipt==remoteReceipt
+    and f.selectionState.homeStorage.container==f.general.container and T.moves==2,
+    "confirmed access to the correct General cabinet allows the next trunk approach")
+f.worker.x,f.worker.y=100.5,103.5
+check(select(2,I.update(f.record,f.worker))=="car_trunk_looting"
+    and select(2,I.update(f.record,f.worker))=="car_item_carried"
+    and f.second.container==f.worker.inventory and T.moves==3,
+    "the proven destination remains selected through actual pickup")
+f.worker.x,f.worker.y=106.5,98.5
+check(select(2,I.update(f.record,f.worker))=="expedition_supply_stored"
+    and f.second.container==f.general.container and T.moves==4 and T.lastDepositOptions.homeCargoRoute==true
+    and I.summary(f.record).pending==0,
+    "the exact second item reaches its General cabinet and completes the delivery")
+SC.GameplayUtil.squareOf=originalSquareOf
+SC.GameplayUtil.directInteractionAccess=originalDirectAccess
 SC.Navigation.requestAny=originalRequestAny
 print("HOME_INTEGRATION_REACH_PASS checks="..checks)

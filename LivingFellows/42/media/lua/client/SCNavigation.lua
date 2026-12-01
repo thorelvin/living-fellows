@@ -4397,6 +4397,11 @@ local function pathSearchBounds(pending)
         -- than the ordinary 30-second search. The idle lease stays unchanged.
         hardMs = math.max(hardMs, 75000)
     end
+    if type(pending) == "table" and pending.homeCargoRoute == true then
+        -- Exact cargo may need the longer authorized detour around a house.
+        -- A stalled search still uses the ordinary no-progress lease.
+        hardMs = math.max(hardMs, 150000)
+    end
     if type(pending) == "table" and pending.followRouting == true then
         leaseMs = math.min(leaseMs,
             tonumber(U().config("navigationFollowPathSearchLeaseMs")) or 2500)
@@ -7804,6 +7809,12 @@ function Navigation.request(actor, target, movementMode, intent)
                 return SC.Navigation._workSquareAdmitted(square, requestIntent)
             end
         end
+        if requestIntent.homeCargoRoute == true and requestIntent.workCampOnly == true
+            and requestIntent.workReach == true and (requestIntent.action == "move_to_base_storage"
+                or requestIntent.action == "move_to_car_trunk") then
+            pathOptions.homeCargoRoute = true
+            pathOptions.nodeBudget = 1800
+        end
         if requestIntent.stealthAvoidance then
             pathOptions.stealthAvoidance = true
             pathOptions.nodeBudget = utility.config("navigationStealthNodeBudget") or 320
@@ -7934,6 +7945,7 @@ function Navigation.request(actor, target, movementMode, intent)
             .. ":" .. tostring(followRouting == true)
             .. ":" .. tostring(evaluateAlternatives == true)
             .. (requestIntent.draggingBody == true and ":dragging_body" or "")
+            .. (pathOptions.homeCargoRoute == true and ":home-cargo" or "")
         if not state.pathSearch or state.pathSearch.key ~= searchKey then
             state.provisionalAdvances = 0
             state.pathSearch = {
@@ -7948,6 +7960,7 @@ function Navigation.request(actor, target, movementMode, intent)
                 action = requestIntent.action,
                 workCampOnly = requestIntent.workCampOnly == true,
                 workReach = requestIntent.workReach == true,
+                homeCargoRoute = pathOptions.homeCargoRoute == true,
                 lastExpanded = 0,
                 stealthAvoidance = requestIntent.stealthAvoidance == true,
                 followRouting = followRouting == true,
