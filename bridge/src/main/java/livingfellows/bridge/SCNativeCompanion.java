@@ -449,10 +449,10 @@ public final class SCNativeCompanion extends IsoPlayer {
 
     void markRemoteArrivalRetired() { bridgeRemoteArrivalRetired = true; }
 
-    void protectRemoteArrivalRetirement() { setGodMod(true, true); }
+    void protectRemoteArrivalRetirement() { setGodMod(true); }
 
     void finishRemoteArrivalRetirement(boolean originalGodMode) {
-        setGodMod(originalGodMode, true);
+        setGodMod(originalGodMode);
         bridgeRemoteArrivalRetired = false;
     }
 

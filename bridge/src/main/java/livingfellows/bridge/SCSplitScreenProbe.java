@@ -1428,8 +1428,6 @@ public final class SCSplitScreenProbe {
         prefix += debugPrimaryVisibilityFacts(square, x, y, z);
         prefix += debugPrimaryLightingFacts(cell);
         try {
-            Class<?> performance = Class.forName("zombie.core.PerformanceSettings");
-            boolean fbo = performance.getField("fboRenderChunk").getBoolean(null);
             Field singleton = FBORenderCutaways.class.getDeclaredField("instance");
             singleton.setAccessible(true);
             Object cutaways = singleton.get(null);
@@ -1461,7 +1459,7 @@ public final class SCSplitScreenProbe {
                         .append(Array.get(readField(wall, "playerInRange"), 0)).append(',')
                         .append(Array.getInt(readField(wall, "occludedSquaresMaskForSeenRooms"), 0));
             }
-            return prefix + ";sample=loaded;fbo=" + fbo
+            return prefix + ";sample=loaded"
                     + ";targetBits=" + square.getPlayerCutawayFlag(0, System.currentTimeMillis())
                     + ";cutawayCheckSquare=" + squareLabel(data == null ? null
                             : (IsoGridSquare) readField(data, "checkSquare"))

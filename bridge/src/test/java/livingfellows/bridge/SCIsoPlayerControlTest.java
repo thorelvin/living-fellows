@@ -25,9 +25,6 @@ public final class SCIsoPlayerControlTest {
     }
 
     public static void main(String[] args) throws ReflectiveOperationException {
-        Class<?> randomClass = Class.forName("zombie.core.random.RandStandard");
-        Object random = randomClass.getField("INSTANCE").get(null);
-        randomClass.getMethod("init").invoke(random);
         Class<?> fileSystemClass = Class.forName("zombie.ZomboidFileSystem");
         Object fileSystem = fileSystemClass.getField("instance").get(null);
         fileSystemClass.getMethod("setCacheDir", String.class).invoke(fileSystem,

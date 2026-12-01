@@ -4,7 +4,6 @@
 require 'TimedActions/ISStitch'
 require 'TimedActions/ISSplint'
 require 'TimedActions/ISWashClothing'
-require 'TimedActions/ISCleanBandage'
 require 'Entity/TimedActions/ISHandcraftAction'
 local SC,s=LivingFellows,{phase='menu',checks=0,notes={}}
 local function write(name,value)
@@ -100,10 +99,8 @@ local function effects()
 end
 local function craft()
     local actor=s.actor;local root=actor:getInventory();local manager=getScriptManager()
-    local legacy=manager:getRecipe('Base.Clean Bandage')
     local recipe=manager:getCraftRecipe('Base.CleanBandage') or manager:getCraftRecipe('CleanBandage')
-    note('legacy_clean_bandage_recipe='..tostring(legacy~=nil)..'; legacy_action_class='..tostring(ISCleanBandage~=nil))
-    check(recipe~=nil,'42.22 native CleanBandage craft recipe exists')
+    check(recipe~=nil,'native CleanBandage craft recipe exists')
     local dirty=assert(root:AddItem('Base.BandageDirty'))
     local selected=assert(root:AddItem('Base.WaterBottle'))
     local clean=assert(root:AddItem('Base.WaterBottle'))
@@ -206,7 +203,7 @@ local function step()
     elseif s.phase=='craft' then craft();phase('world-wash')
     elseif s.phase=='world-wash' then
         worldWash()
-        if SC.Identity.bridgeProtocol=='42.22-isocompanion-40' then
+        if SC.Identity.bridgeProtocol=='42.23-isocompanion-41' then
             s.findSource,s.count,s.partReset=findSource,count,partReset
             phase('acceptance-start')
         else finish(true,'native medical and washing capabilities verified') end

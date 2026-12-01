@@ -91,6 +91,8 @@ public final class SCRemoteArrivalTest {
     private static void place(IsoPlayer actor, IsoGridSquare square) throws Exception {
         Field cheats = field(actor.getClass(), "cheats");
         cheats.set(actor, cheats.getType().getConstructor().newInstance());
+        Field extraInfoFlags = field(actor.getClass(), "extraInfoFlags");
+        extraInfoFlags.set(actor, extraInfoFlags.getType().getConstructor().newInstance());
         set(actor, "health", 75.0f);
         set(actor, "x", square.getX() + .5f);
         set(actor, "y", square.getY() + .5f);
@@ -259,11 +261,6 @@ public final class SCRemoteArrivalTest {
     }
 
     public static void main(String[] args) throws Exception {
-        // PlayerCheats resolves the real single-player capability path, whose
-        // GameClient/ServerOptions initialization uses the game's RNG.
-        Class<?> randomClass = Class.forName("zombie.core.random.RandStandard");
-        Object random = randomClass.getField("INSTANCE").get(null);
-        randomClass.getMethod("init").invoke(random);
         Class<?> type = Class.forName("sun.misc.Unsafe");
         Field singleton = field(type, "theUnsafe");
         unsafe = singleton.get(null);
@@ -296,13 +293,10 @@ public final class SCRemoteArrivalTest {
             set(leader, "playerIndex", 1);
             leader.sqlId = 2;
             SCNativeCompanion follower = actor("sc-follower", cell, 501, 500);
-            follower.setGodMod(true, true);
+            follower.setGodMod(true);
             slots(new IsoPlayer[] { primary, leader, null, null });
             IsoPlayer.numPlayers = 2;
             leaderField.set(null, leader);
-            // Vanilla may refuse a god-mode request for a non-local NPC even
-            // with the forced setter. Assert the real observed flags rather
-            // than assuming that a fixture request bypassed that permission.
             boolean primaryGodBefore = primary.isGodMod();
             boolean leaderGodBefore = leader.isGodMod();
             boolean followerGodBefore = follower.isGodMod();

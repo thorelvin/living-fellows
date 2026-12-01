@@ -1633,7 +1633,8 @@ if (-not $RunRoot.StartsWith($runsPrefix, [System.StringComparison]::OrdinalIgno
 }
 $CacheRoot = Join-Path $RunRoot 'cache'
 $SandboxMods = Join-Path $CacheRoot 'mods'
-$SandboxLua = Join-Path $CacheRoot 'Lua\LivingFellowsHarness'
+# RC1 scopes mod file I/O under the cache by the lowercase mod ID.
+$SandboxLua = Join-Path $CacheRoot 'mod_storage\screalsandboxharness\LivingFellowsHarness'
 $SandboxSaves = Join-Path (Join-Path $CacheRoot 'Saves') $GameMode
 $TargetSave = Join-Path $SandboxSaves $runId
 

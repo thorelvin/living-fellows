@@ -292,12 +292,33 @@ public final class SCNativeBridgeExposureTest {
                     "succession loader ownership escaped the primary and exact LF secondary slots");
         } finally {leader.set(null,oldLeader);probe.set(null,oldProbe);}
     }
+    private static void rejectHandoverVersion(int snapshot, int runtime, int save) {
+        try {
+            SCHandoverNative.mayWriteMenuSnapshot(snapshot, runtime, save, true);
+        } catch (IllegalStateException expected) {
+            return;
+        }
+        throw new AssertionError("unsupported Handover format was accepted: " + snapshot + "/" + runtime + "/" + save);
+    }
+
+    private static void testHandoverMenuSnapshotVersion() {
+        require(SCHandoverNative.mayWriteMenuSnapshot(253, 253, 253, false),
+                "current menu recovery should proceed without a conversion");
+        require(!SCHandoverNative.mayWriteMenuSnapshot(251, 253, 251, false)
+                        && !SCHandoverNative.mayWriteMenuSnapshot(253, 253, 251, false),
+                "ordinary Continue must leave the Stable snapshot and player database alone");
+        require(SCHandoverNative.mayWriteMenuSnapshot(251, 253, 251, true),
+                "stock consent must allow the original Stable snapshot data into PlayerDB");
+        rejectHandoverVersion(252, 253, 251);
+        rejectHandoverVersion(251, 253, 253);
+        rejectHandoverVersion(251, 252, 251);
+        rejectHandoverVersion(253, 251, 253);
+    }
+
     public static void main(String[] args) throws Exception {
         testHandoverLoaderBoundary();
+        testHandoverMenuSnapshotVersion();
         testOptionalOptimizerBoundary();
-        Class<?> randomClass = Class.forName("zombie.core.random.RandStandard");
-        Object random = randomClass.getField("INSTANCE").get(null);
-        randomClass.getMethod("init").invoke(random);
         Class<?> fileSystemClass = Class.forName("zombie.ZomboidFileSystem");
         Object fileSystem = fileSystemClass.getField("instance").get(null);
         fileSystemClass.getMethod("setCacheDir", String.class).invoke(fileSystem,
@@ -453,7 +474,7 @@ public final class SCNativeBridgeExposureTest {
         thread.getClass().getMethod("call", Object.class, Object[].class)
                 .invoke(thread, closure, (Object) new Object[0]);
         Method rawget = tableClass.getMethod("rawget", Object.class);
-        require("42.22-isocompanion-40".equals(rawget.invoke(environment, "SC_TEST_PROTOCOL")),
+        require("42.23-isocompanion-41".equals(rawget.invoke(environment, "SC_TEST_PROTOCOL")),
                 "Lua received the wrong native bridge protocol");
         require(Boolean.TRUE.equals(rawget.invoke(environment, "SC_TEST_VIEW_API")),
                 "production bridge did not expose the camera offset contract");
@@ -541,16 +562,14 @@ public final class SCNativeBridgeExposureTest {
         require(Boolean.TRUE.equals(rawget.invoke(environment, "SC_TEST_ATTACK_TYPES")),
                 "production bridge did not expose the native attack enum contract");
         String readiness = String.valueOf(rawget.invoke(environment, "SC_TEST_READY"));
-        require(SCBridge.isSupportedGameVersion("42.22")
-                        && SCBridge.isSupportedGameVersion("42.22.2")
-                        && !SCBridge.isSupportedGameVersion("42.21")
-                        && !SCBridge.isSupportedGameVersion("42.22.1")
+        require(SCBridge.isSupportedGameVersion("42.23.0-RC1")
+                        && !SCBridge.isSupportedGameVersion("42.22.2")
                         && !SCBridge.isSupportedGameVersion("42.23")
-                        && !SCBridge.isSupportedGameVersion("42.19")
-                        && !SCBridge.isSupportedGameVersion("42.20"),
-                "native bridge release-family gate is too broad or rejects a valid live label");
+                        && !SCBridge.isSupportedGameVersion("42.23.0")
+                        && !SCBridge.isSupportedGameVersion("42.23.0-RC2"),
+                "native bridge gate must accept only the pinned pre-release");
         require(!readiness.contains("requires Project Zomboid"),
-                "live 42.22 label was incorrectly rejected by the version gate: " + readiness);
+                "live RC1 label was incorrectly rejected by the version gate: " + readiness);
         require(!readiness.isEmpty(),
                 "headless readiness unexpectedly bypassed the local-player isolation gate");
 

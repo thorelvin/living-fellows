@@ -2,6 +2,17 @@
 
 # Changelog
 
+## 0.27.126 - Project Zomboid 42.23 RC1 compatibility test
+
+- Pin the native bridge and test runtime to Project Zomboid 42.23.0-RC1.
+- Update companion retirement to the RC1 god-mode API and correct the native XP constructor signature used at build time.
+- Move guidance and EMMA log file access to scoped mod storage, with legacy read support for guidance and Mod Options.
+- Keep a save at the menu and show the recovery warning when the native Handover bridge returns an incomplete result.
+- Recover validated 42.22.2 Handover snapshots after the player confirms RC1 conversion, and refresh pending Send Home receipts for the same stopped native car.
+- Restore old food titles without reapplying the freshness label. Preserve legacy animal records with missing native data in the save while restoring their companions.
+- Try a checked point inside the marked parking bay when the car footprint clips the old departure point. Resolve the stock trap builder after the game loads it.
+- Native bridge protocol `42.23-isocompanion-41`.
+
 ## 0.27.125 - Fishing expedition return
 
 - Fishing squads walk back to the parked car before the boarding timer begins.

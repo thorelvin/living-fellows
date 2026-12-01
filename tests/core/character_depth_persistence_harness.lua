@@ -69,10 +69,18 @@ local function makeItem(itemType, options)
     item.condition = item.condition or 10
     function item:getFullType() return self.itemType end
     function item:getType() return string.gsub(self.itemType, "Base%.", "") end
-    function item:getName() return self.customTitle or self.itemType end
+    function item:getDisplayName() return self.customTitle or self.itemType end
+    function item:getName()
+        local title = self:getDisplayName()
+        if self.itemType == "Base.Rabbitmeat" then return title .. " (Fresh, Uncooked)" end
+        return title
+    end
     function item:setName(value) self.customTitle = value end
     function item:isCustomName() return self.customNameFlag == true end
-    function item:setCustomName(value) self.customNameFlag = value end
+    function item:setCustomName(value)
+        self.customNameFlag = value
+        if self.itemType == "Base.Rabbitmeat" then self.modData.customName = self:getDisplayName() end
+    end
     if itemType == "Base.Notebook" then
         item.pages = item.pages or {}
         function item:isEmptyPages()
@@ -233,7 +241,7 @@ local function makeInventory(initial)
             item = makeItem(value, { nestedInventory = makeInventory() })
         elseif string.find(tostring(value), "WaterBottle", 1, true) ~= nil then
             item = makeItem(value, { fluid = makeFluid() })
-        elseif tostring(value) == "Base.TestMeal" then
+        elseif value == "Base.TestMeal" or value == "Base.Rabbitmeat" then
             item = makeItem(value, { __class = "Food" })
         elseif tostring(value) == "Base.TestDrainable" then
             item = makeItem(value, { __class = "DrainableComboItem" })
@@ -1921,11 +1929,73 @@ local empty = animalItem("Base.Animal", nil, nil, 114)
 local emptySaved = assert(SC.Persistence.captureDetachedItem(empty))
 check(emptySaved.roots[1].nativeAnimal == nil and SC.Persistence.validateDetachedItem(emptySaved),
     "legacy animal shells remain representable without creating a new animal")
-check(SC.Persistence._applyInventoryForTests(exactOwner, emptySaved)
-    and exactOwner.inventory.items[1]:getFullType() == "Base.Animal",
-    "a legacy type-only animal still loads through the regular inventory path")
+emptySaved.equipment.primary, emptySaved.equipment.secondary = emptySaved.roots[1].id, emptySaved.roots[1].id
+local function rejectShell(actor, item)
+    if item and item:getFullType() == "Base.Animal" and not item:getAnimal() then
+        error("native hands reject an animal with no payload")
+    end
+    return item
+end
+function exactOwner:setPrimaryHandItem(item) self.primary = rejectShell(self, item) end
+function exactOwner:setSecondaryHandItem(item) self.secondary = rejectShell(self, item) end
+local inventoryOkay, oldContext = SC.Persistence._applyInventoryForTests(exactOwner, emptySaved)
+local archive = inventoryOkay and oldContext.snapshot.quarantinedAnimals
+check(inventoryOkay and #exactOwner.inventory.items == 0 and archive and #archive == 1
+    and archive[1].id == emptySaved.roots[1].id and archive[1].condition == emptySaved.roots[1].condition
+    and exactOwner:getPrimaryHandItem() == nil and exactOwner:getSecondaryHandItem() == nil,
+    "a legacy hand animal is archived once without creating an unsafe native shell")
+local coldOkay, coldContext = SC.Persistence._applyInventoryForTests(exactOwner, oldContext.snapshot)
+check(coldOkay and #coldContext.snapshot.quarantinedAnimals == 1 and #exactOwner.inventory.items == 0,
+    "a cold re-open keeps the quarantined node once without trying either hand")
+check(not SC.Persistence.restoreDetachedItem(owner, emptySaved) and #owner.inventory.items == 2,
+    "a legacy detached shell cannot be exposed to a player or physical container")
+
+liveSaved.equipment.primary = liveSaved.roots[1].id
+check(SC.Persistence._applyInventoryForTests(exactOwner, liveSaved)
+    and exactOwner:getPrimaryHandItem() == exactOwner.inventory.items[1]
+    and exactOwner:getPrimaryHandItem():getAnimal() == animalState,
+    "a healthy native animal is still equipped with its original payload")
 SCBridge.packTerminalItem, SCBridge.unpackTerminalItem = originalPack, originalUnpack
 SCBridge = oldBridge
+end
+
+do
+local P = SC.Persistence
+local food = makeItem("Base.Rabbitmeat", { __class = "Food" })
+local raw = "Rabbit Meat (Poor Cut)"
+food:setName(raw)
+food:setCustomName(true)
+local saved = assert(P.captureDetachedItem(food))
+check(saved.roots[1].customName == raw and saved.roots[1].customNameRaw == true,
+    "new snapshots capture the raw name instead of the decorated food label")
+local legacy = assert(P.validateDetachedItem(saved))
+legacy.roots[1].customName = food:getName()
+legacy.roots[1].customNameRaw = nil
+check(P.verifyDetachedItem(food, legacy), "live food still matches its legacy detached receipt")
+local owner = makeActor(square, makeInventory())
+check(P._applyInventoryForTests(owner, legacy)
+    and owner.inventory.items[1]:getDisplayName() == raw
+    and owner.inventory.items[1]:getName() == food:getName()
+    and owner.inventory.items[1]:getModData().customName == raw,
+    "a legacy food title restores the proven original without double decoration")
+local oldDetached = assert(P.restoreDetachedItem(owner, legacy))
+check(oldDetached:getDisplayName() == raw and #owner.inventory.items == 2,
+    "legacy detached food still reconstructs and passes exact receipt verification")
+local nested = { schema = 2, complete = true, count = 2, equipment = { worn = {}, attached = {} },
+    roots = {{ id = "saved-bag", type = "Base.Bag_Schoolbag", children = {legacy.roots[1]}, weaponParts = {} }} }
+check(P._applyInventoryForTests(owner, nested)
+    and owner.inventory.items[1]:getInventory().items[1]:getDisplayName() == raw,
+    "ordinary companion restore also migrates legacy food inside a bag")
+local literal = "A different (Fresh, Uncooked) title"
+legacy.roots[1].customName = literal
+check(P._applyInventoryForTests(owner, legacy) and owner.inventory.items[1]:getDisplayName() == literal,
+    "a mismatched legacy modData value cannot overwrite an arbitrary saved title")
+local decorated = food:getName()
+food:setName(decorated)
+local intentional = assert(P.captureDetachedItem(food))
+check(intentional.roots[1].customName == decorated and P._applyInventoryForTests(owner, intentional)
+    and owner.inventory.items[1]:getDisplayName() == decorated,
+    "a modern literal title identical to old decoration remains unchanged")
 end
 
 print("CHARACTER_DEPTH_PERSISTENCE_PASS checks=" .. tostring(checks))

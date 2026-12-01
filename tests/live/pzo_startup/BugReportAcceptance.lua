@@ -95,7 +95,7 @@ local function step()
             .."\nexpected="..tostring(form.draft.body:match("Bridge protocol %(expected%): ([^\n]+)")).."\n")
         safe:close()
         check(form.draft.body:find(SC.Identity.release,1,true), "mod version displayed")
-        check(form.draft.body:find("42.22.2",1,true), "native game version displayed")
+        check(form.draft.body:find("42.23.0-RC1",1,true), "native game version displayed")
         check(form.draft.body:find("Bridge protocol (loaded): "..SCBridge.getProtocol(),1,true), "native bridge protocol displayed")
         check(form.draft.body:find("OnSave failed",1,true) and not form.draft.body:find("private",1,true),
             "latest diagnostic keeps safe literal and omits identity and path")

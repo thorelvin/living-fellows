@@ -40,6 +40,11 @@
     (Join-Path $Client 'SCHandover.lua'),
     (Join-Path $Core 'handover_harness.lua')
 ) }
+@{ Name = 'handover-continue-safety'; Files = @(
+    (Join-Path $Core 'handover_resume_fixture.lua'),
+    (Join-Path $Client 'SCHandoverUI.lua'),
+    (Join-Path $Core 'handover_resume_harness.lua')
+) }
 @{ Name = 'handover-cold-loader-recovery'; Files = @(
     (Join-Path $Core 'handover_fixture.lua'),
     (Join-Path $Client 'SCHandover.lua'),

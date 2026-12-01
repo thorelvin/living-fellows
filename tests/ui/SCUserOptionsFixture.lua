@@ -40,6 +40,7 @@ local diskLines = {
     "combobox|SurvivorCompanion|speechColors|99",
     "tickbox|SurvivorCompanion|alifeCompatibility|true",
     "tickbox|SurvivorCompanion|pzOptimizerCompatibility|false",
+    "tickbox|SurvivorCompanion|emmaMissedLog|false",
     "tickbox|AnotherMod|enabled|false",
 }
 
@@ -54,6 +55,14 @@ function getFileReader(name)
         close = function() end,
     }
 end
+
+local storageAttempts = 0
+function getModStorage()
+    storageAttempts = storageAttempts + 1
+    if storageAttempts == 1 then error("Storage temporarily unavailable") end
+    return { reader = function(_, name) return getFileReader(name) end }
+end
+function SC_TEST_STORAGE_ATTEMPTS() return storageAttempts end
 
 function getFileWriter(name)
     assert(name == "ModOptions.ini")

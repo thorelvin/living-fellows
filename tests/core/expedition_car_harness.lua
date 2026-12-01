@@ -810,6 +810,19 @@ T.driveStatus = { result = "arrived" }
 check(Car.pulse(T.mission, 179000) and movingParking.state == "unloading_home",
     "the same driveway leg reaches a verified bay and unloads after settling")
 
+local edgeBay = freshTrip("parking_home", "home")
+edgeBay.departure.x = T.zone.x1 + 0.25
+T.cars[1].x, T.cars[1].y = T.zone.x1 - 1, 102
+T.driveStatus = { result = "arrived" }
+local centerX, centerY = (T.zone.x1 + T.zone.x2 + 1) / 2, (T.zone.y1 + T.zone.y2 + 1) / 2
+check(Car.pulse(T.mission, 179500) and edgeBay.approachStage == "bay"
+        and T.approachGoal.x == centerX and T.approachGoal.y == centerY,
+    "when the original position clips the outline, use the checked bay center")
+T.cars[1].x, T.cars[1].y = centerX, centerY
+T.driveStatus = { result = "arrived" }
+check(Car.pulse(T.mission, 179600) and edgeBay.state == "unloading_home",
+    "the fallback target still requires a verified whole-car stop inside the bay")
+
 local longDriveway = freshTrip("parking_home", "home")
 T.cars[1].x, T.cars[1].y = 86, 102
 T.driveStatus = { result = "arrived",

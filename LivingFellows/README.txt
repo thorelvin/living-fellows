@@ -1,11 +1,11 @@
-Living Fellows 0.27.125 - release
+Living Fellows 0.27.126 - release
 
 FIELD GUIDE
 https://thorelvin.github.io/living-fellows/
 Quick reference: https://thorelvin.github.io/living-fellows/quick-reference.html
 
 You won't die... alone.
-Companions, survivor households and working bases for Project Zomboid 42.22.2.
+Companions, survivor households and working bases for Project Zomboid 42.23.0-RC1.
 Single-player only.
 
 TAKE THE OTHERS WITH YOU

@@ -155,6 +155,7 @@ function Home.carStopReady(active,car)
         return true
     end
     if not Home.driveAvailable() then return false,"home_car_save_unavailable" end
+    local legacyReceipt=home.carSaveReceipt and home.carSaveReceipt.worldVersion==251
     local transaction=active.homeCarSave
     if not transaction then
         transaction={car=car}
@@ -180,9 +181,20 @@ function Home.carStopReady(active,car)
             return false,"home_car_save_failed"
         end
         transaction.ticket,transaction.retryAt=ticket,nil
+        if legacyReceipt then transaction.car=car end
     end
     local okay,status=pcall(function() return SCSplitScreenProbe.pollHomeVehicleSave(transaction.ticket) end)
-    if not okay or status=="failed" then return false,"home_car_save_failed" end
+    if not okay or status=="failed" then
+        local release=active.homeRelease
+        if legacyReceipt and not (release and (release.carAttached or release.committed)) then
+            -- A legacy recovery can retry if the car unloads before its new save commits.
+            local called,cancelled=pcall(SCSplitScreenProbe.cancelHomeVehicleSave,transaction.ticket)
+            if called and cancelled==true then
+                transaction.ticket,transaction.car,transaction.retryAt=nil,nil,U().nowMs()+500
+            end
+        end
+        return false,"home_car_save_failed"
+    end
     if status~="ready" then return false,"home_car_save_pending" end
     local read,receipt=pcall(function() return SCSplitScreenProbe.homeVehicleSaveReceipt(transaction.ticket) end)
     local copied=read and Home.copyCarReceipt(receipt,home.vehicleSqlId)

@@ -2603,24 +2603,30 @@ function Car.pulse(mission, now, worldHour)
                         end
                     end
                 else
-                    local clear, why = targetBayClear(car, zone, trip.departure)
-                    if clear then clear, why = Car.accessBetween(car,
-                        at, trip.departure) end
+                    local target = trip.departure
+                    local clear, why = targetBayClear(car, zone, target)
+                    if not clear and why == "parking_footprint_outside_area" then
+                        -- The car may now face a different direction than at departure.
+                        target = { x = (zone.x1 + zone.x2 + 1) / 2,
+                            y = (zone.y1 + zone.y2 + 1) / 2, z = zone.z }
+                        clear, why = targetBayClear(car, zone, target)
+                    end
+                    if clear then clear, why = Car.accessBetween(car, at, target) end
                     if not clear then hold(trip, why)
                     else
-                        local waypoint = trip.departure
-                        if gap > drivewayApproachTiles then
-                            local fraction = drivewayApproachTiles / gap
-                            waypoint = { x = at.x + (trip.departure.x - at.x) * fraction,
-                                y = at.y + (trip.departure.y - at.y) * fraction,
-                                z = 0 }
+                        local dx, dy = target.x - at.x, target.y - at.y
+                        local distance = math.sqrt(dx * dx + dy * dy)
+                        local waypoint = target
+                        if distance > drivewayApproachTiles then
+                            local fraction = drivewayApproachTiles / distance
+                            waypoint = { x = at.x + dx * fraction, y = at.y + dy * fraction, z = 0 }
                         end
                         local started, startReason = SC.Driving.approach(
                             mission.leader.actor, waypoint, 30000,
                             trip.parkingRecovery == true, trip.field == true)
                         if started then
                             trip.parkingRecovery = nil
-                            trip.approachStage = waypoint == trip.departure
+                            trip.approachStage = waypoint == target
                                 and "bay" or "driveway"
                             trip.approachStartedAt = now
                             traceTrip(trip, "parking_segment", "stage="

@@ -14,6 +14,8 @@ local UserOptions = SC.UserOptions
 
 local MOD_ID = "LivingFellows"
 local LEGACY_MOD_ID = "SurvivorCompanion"
+local scopedStorage = type(getModStorage) == "function"
+local legacyOptionsReady = false
 local CHATTER = { "normal", "less", "rare" }
 local COUGH_SNEEZES = { "normal", "rare", "off" }
 local SPEECH_COLORS = { "speaker", "white" }
@@ -29,7 +31,7 @@ local values = {
     pzOptimizerCompatibility = true,
     speechColors = "speaker",
     terminalLamp = "flash",
-    emmaMissedLog = true,
+    emmaMissedLog = not scopedStorage,
 }
 
 local api = PZAPI.ModOptions
@@ -94,7 +96,14 @@ end
 
 local function seedLegacyOptions()
     if api:getOptions(LEGACY_MOD_ID) ~= nil then return end
-    local reader = getFileReader("ModOptions.ini", false)
+    local reader
+    if scopedStorage then
+        local storage = getModStorage()
+        reader = storage:reader("ModOptions.ini")
+        if not reader and storage:exists("ModOptions.ini") then error("Could not read saved mod options") end
+    else
+        reader = getFileReader("ModOptions.ini", false)
+    end
     if not reader then return end
     local legacy, consumed = {}, nil
     local read, reason = pcall(function()
@@ -130,7 +139,12 @@ local function seedLegacyOptions()
     api.Dict[LEGACY_MOD_ID] = { dict = consumed }
 end
 
-if type(getFileReader) == "function" then pcall(seedLegacyOptions) end
+local function seedLegacyOnce()
+    if not legacyOptionsReady and (scopedStorage or type(getFileReader) == "function") then
+        legacyOptionsReady = pcall(seedLegacyOptions)
+    end
+end
+seedLegacyOnce()
 
 function UserOptions.setShowTips(value)
     tipsOption:setValue(value==true);values.showTips=value==true
@@ -165,7 +179,7 @@ end
 
 function UserOptions.apply()
     values.showTips=tipsOption:getValue()==true
-    values.emmaMissedLog=emmaLogOption:getValue()==true
+    values.emmaMissedLog = (not scopedStorage or legacyOptionsReady) and emmaLogOption:getValue() == true
     if resetTipsOption and resetTipsOption:getValue()==true then
         resetTipsOption:setValue(false)
         if SC.Guidance then SC.Guidance.resetTips() end
@@ -195,6 +209,7 @@ function UserOptions.apply()
 end
 
 function UserOptions.load()
+    seedLegacyOnce()
     local ok, reason = pcall(function() api:load() end)
     if not ok then return false, tostring(reason) end
     UserOptions.apply()

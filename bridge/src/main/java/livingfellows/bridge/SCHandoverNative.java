@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 package livingfellows.bridge;
 
+import java.io.DataInputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.BufferOverflowException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.util.Base64;
@@ -23,6 +25,8 @@ import se.krka.kahlua.vm.KahluaTable;
 /** Native player serialization/admission. Never drives NPCs or zombie navigation. */
 final class SCHandoverNative {
     private static final int MAX_BYTES = 2 * 1024 * 1024;
+    private static final int STABLE_WORLD_VERSION = 251;
+    private static final int RC1_WORLD_VERSION = 253;
     private SCHandoverNative() {}
 
     private static void mainThread() {
@@ -196,10 +200,8 @@ final class SCHandoverNative {
     static boolean saved(String token) throws Exception {
         mainThread();
         if (token == null || !token.matches("lf-handover-[A-Za-z0-9-]{16,96}")) return false;
-        Class<?> fs = Class.forName("zombie.ZomboidFileSystem");
-        Object system = fs.getField("instance").get(null);
-        Path database = Path.of((String) fs.getMethod("getCurrentSaveDir").invoke(system), "players.db");
-        if (!java.nio.file.Files.isRegularFile(database)) return false;
+        Path database = currentSaveDirectory().resolve("players.db");
+        if (!Files.isRegularFile(database)) return false;
         byte[] needle = token.getBytes(StandardCharsets.UTF_8);
         // A separate read-only connection sees committed rows, never the queued save.
         try (var conn = DriverManager.getConnection("jdbc:sqlite:" + database.toUri() + "?mode=ro");
@@ -218,8 +220,34 @@ final class SCHandoverNative {
         }
     }
 
+    private static Path currentSaveDirectory() throws Exception {
+        Class<?> fileSystem = Class.forName("zombie.ZomboidFileSystem");
+        Object instance = fileSystem.getField("instance").get(null);
+        return Path.of((String) fileSystem.getMethod("getCurrentSaveDir").invoke(instance));
+    }
+
+    private static int savedWorldVersion() throws Exception {
+        try (var input = new DataInputStream(Files.newInputStream(
+                currentSaveDirectory().resolve("map_ver.bin")))) {
+            return input.readInt();
+        }
+    }
+
+    static boolean mayWriteMenuSnapshot(int snapshotVersion, int currentVersion,
+                                        int saveVersion, boolean conversionConfirmed) {
+        boolean stableUpgrade = currentVersion == RC1_WORLD_VERSION
+                && saveVersion == STABLE_WORLD_VERSION
+                && SCBridge.COMPILED_GAME_VERSION.equals("42.23.0-RC1");
+        if ((saveVersion != currentVersion && !stableUpgrade)
+                || (snapshotVersion != currentVersion
+                    && !(stableUpgrade && snapshotVersion == STABLE_WORLD_VERSION))) {
+            throw new IllegalStateException("unsupported Handover save or snapshot version; save preserved");
+        }
+        return saveVersion == currentVersion || conversionConfirmed;
+    }
+
     /** Recover before MainScreen routes a dead primary row to character creation. */
-    static boolean resumeBeforeLoad() throws Exception {
+    static boolean resumeBeforeLoad(boolean conversionConfirmed) throws Exception {
         mainThread();
         // Loading an isolated table store is read-only and does not install
         // another world's tables or fire OnInitGlobalModData in this VM.
@@ -242,15 +270,19 @@ final class SCHandoverNative {
         int version=Integer.parseInt(snapshot.substring(0,split));
         int current=((Number)IsoWorld.class.getMethod("getWorldVersion").invoke(null)).intValue();
         byte[] bytes=Base64.getDecoder().decode(snapshot.substring(split+1));
-        if (version!=current || bytes.length<16 || bytes.length>MAX_BYTES || !containsToken(bytes,token))
+        if (bytes.length<16 || bytes.length>MAX_BYTES || !containsToken(bytes,token))
             throw new IllegalStateException("successor snapshot does not match its receipt; save preserved");
         float x=coordinate(receipt,"x"),y=coordinate(receipt,"y"),z=coordinate(receipt,"z");
         if (!(receipt.rawget("name") instanceof String name) || name.isBlank() || name.length()>128)
             throw new IllegalStateException("successor name is missing; save preserved");
+        // Let stock Continue present its conversion dialog before touching the database.
+        if (!mayWriteMenuSnapshot(version, current, savedWorldVersion(), conversionConfirmed)) return true;
+
         Class<?> recordType=Class.forName("zombie.savefile.PlayerDB$PlayerData");
         var constructor=recordType.getDeclaredConstructor();constructor.setAccessible(true);
         Object record=constructor.newInstance();
         field(record,"sqlId",1);field(record,"x",x);field(record,"y",y);field(record,"z",z);
+        // Stock PlayerDB passes this version to IsoPlayer.load for the original bytes.
         field(record,"worldVersion",version);field(record,"isDead",false);field(record,"name",name);
         var setBytes=recordType.getDeclaredMethod("setBytes",byte[].class);setBytes.setAccessible(true);setBytes.invoke(record,(Object)bytes);
         // Use the game's own player-store transaction and format. A temporary

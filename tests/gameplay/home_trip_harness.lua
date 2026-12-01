@@ -420,6 +420,35 @@ do
         and H.inventoryContainerFrozen(trunk),"settled car retries initial request and waits for real DB durability before crew prepare")
     local bag={getContainingItem=function() return {getContainer=function() return trunk end} end}
     assert(H.inventoryContainerFrozen(bag),"nested trunk containers freeze with the actual car DB snapshot")
+    do
+        local stableReceipt=clone(receipt)
+        stableReceipt.worldVersion=251
+        local upgrade={scout={home={vehicleSqlId=33,carSaveReceipt=stableReceipt}}}
+        local startRestores,startCancels=carRestores,carCancels
+        carSaveStatus="failed"
+        assert(not H.carStopReady(upgrade,car) and carRestores==startRestores+1 and carCancels==startCancels+1
+            and upgrade.homeCarSave.ticket==nil and upgrade.scout.home.carSaveReceipt==stableReceipt,
+            "failed unattached legacy ticket is cancelled while the exact pre-upgrade receipt is retained")
+        assert(not H.carStopReady(upgrade,car) and carRestores==startRestores+1,
+            "contested legacy recovery stays held and waits for its bounded retry")
+        F.now=F.now+500
+        carSaveStatus="pending"
+        assert(not H.carStopReady(upgrade,car) and carRestores==startRestores+2 and upgrade.homeCarSave.car==car,
+            "legacy retry captures the current loaded car but holds release until the snapshot commits")
+        upgrade.homeRelease={carAttached=true}
+        carSaveStatus="failed"
+        assert(not H.carStopReady(upgrade,car) and carCancels==startCancels+1 and upgrade.homeCarSave.ticket==66,
+            "a legacy receipt cannot cancel an attached vehicle proof")
+        upgrade.homeRelease=nil
+        carSaveStatus="ready"
+        local originalWorld=receipt.worldVersion
+        receipt.worldVersion=253
+        assert(H.carStopReady(upgrade,car) and upgrade.scout.home.carSaveReceipt.worldVersion==253
+            and upgrade.scout.home.carSaveReceipt.tagUUID==stableReceipt.tagUUID,
+            "committed fresh proof replaces the legacy receipt before normal release")
+        receipt.worldVersion=originalWorld
+        carSaveStatus,carRestores,carCancels=nil,startRestores,startCancels
+    end
     carSaveReady=true
     local attached={scout={home={vehicleSqlId=33}},homeCarSave={car=car,ticket=66,receipt=clone(receipt)},
         homeRelease={carAttached=true,committed=true}}

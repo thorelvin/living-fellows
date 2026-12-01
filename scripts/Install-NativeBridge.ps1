@@ -20,9 +20,9 @@ $OriginalMain = 'zombie/gameStates/MainScreenState'
 $PzoMain = 'com/pzoptimizer/PZOEntrypoint'
 $AgentMain = 'livingfellows.bridge.SCBootstrapAgent'
 $AgentArgument = '-javaagent:LivingFellowsBridge.jar'
-$ExpectedProtocol = '42.22-isocompanion-40'
-$ExpectedSupportedGame = '42.22'
-$ExpectedCompiledGame = '42.22.2'
+$ExpectedProtocol = '42.23-isocompanion-41'
+$ExpectedSupportedGame = '42.23'
+$ExpectedCompiledGame = '42.23.0-RC1'
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 function Normalize-Path([string]$Path) {

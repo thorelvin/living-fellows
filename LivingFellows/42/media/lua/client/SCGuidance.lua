@@ -9,6 +9,7 @@ local G = SC.Guidance
 local FILE, HEADER = "LivingFellows-guidance.txt", "LF_GUIDANCE_1"
 local seen, learned, observations, controls = {}, {}, {}, {}
 local loaded, missing, migrated, dismissed = false, true, false, false
+local loadFailed = false
 local revision, active, pointer, lastNudge = 0, nil, nil, -math.huge
 local lastPlayer, lastSafe, startupAt, startupUntil = nil, false, nil, nil
 local recruitHint,campSince,idleSince,nextSound = nil,nil,nil,0
@@ -58,10 +59,14 @@ local function restoreTooltip(c)
 end
 local function restoreTooltips() for _,c in ipairs(controls) do restoreTooltip(c) end end
 local function write()
-    if type(getFileWriter) ~= "function" then return false end
+    if loadFailed then return false end
     local f
     local ok = pcall(function()
-        f = assert(getFileWriter(FILE, true, false))
+        if type(getModStorage) == "function" then
+            f = assert(getModStorage():writer(FILE))
+        else
+            f = assert(getFileWriter(FILE, true, false))
+        end
         f:write(HEADER .. "\n")
         for _, d in ipairs(definitions) do
             if seen[d.id] then f:write("seen:" .. d.id .. "\n") end
@@ -74,29 +79,35 @@ local function write()
     return ok
 end
 function G.load()
-    if loaded then return not missing end
+    if loaded then return not missing and not loadFailed end
     loaded = true
-    if type(getFileReader) ~= "function" then return false end
     local f
     local ok, result = pcall(function()
-        f = getFileReader(FILE, false)
+        if type(getModStorage) == "function" then
+            local storage = getModStorage()
+            f = storage:reader(FILE)
+            if not f and storage:exists(FILE) then error("Could not read First Steps preferences") end
+        else
+            f = getFileReader(FILE, false)
+        end
         if not f then return false end
-        local good = f:readLine() == HEADER
+        if f:readLine() ~= HEADER then error("Invalid First Steps preferences") end
         local s, l, d = {}, {}, false
-        if good then for _=1,64 do
+        for _=1,64 do
             local line = f:readLine()
             if line == nil then break end
             local kind,id = string.match(line,"^(%a+):([%w_]+)$")
             if id and byId[id] then
                 if kind == "seen" then s[id]=true elseif kind == "done" then l[id]=true end
             elseif line == "dismissed" then d=true end
-        end end
-        if good then seen,learned,dismissed = s,l,d end
-        return good
+        end
+        seen,learned,dismissed = s,l,d
+        return true
     end)
     if f then local closed=pcall(function() f:close() end);ok=ok and closed end
-    missing = not (ok and result)
-    return not missing
+    loadFailed = not ok
+    missing = ok and not result
+    return ok and result
 end
 local function mark(id, done)
     G.load()
@@ -115,16 +126,17 @@ function G.resetTips()
     -- The panel's tabs stay registered; their pointers may run again.
     for _,c in ipairs(controls) do c.expired,c.at=false,now() end
     loaded,missing,migrated,dismissed = true,false,false,false
+    loadFailed = false
     active,pointer,lastNudge,startupAt,startupUntil = nil,nil,-math.huge,nil,nil
     recruitHint,campSince,idleSince=nil,nil,nil;nudgeDue={};driveAwayAt=nil
     changed();write()
 end
-function G.dismiss() dismissed=true;active=nil;G.clearPointer();changed();write() end
+function G.dismiss() G.load();dismissed=true;active=nil;G.clearPointer();changed();write() end
 function G.skip()
     G.dismiss()
     if SC.UserOptions and SC.UserOptions.setShowTips then SC.UserOptions.setShowTips(false) end
 end
-function G.reopen() dismissed=false;changed();write() end
+function G.reopen() G.load();dismissed=false;changed();write() end
 function G.report(event, facts)
     facts = type(facts)=="table" and facts or {}
     local events = {met="meet", recruited="invite", ordered="order", camp="camp",
@@ -376,7 +388,7 @@ end
 function G.summary()
     G.load();local done={}
     for _,id in ipairs(steps) do if learned[id] then done[#done+1]=id end end
-    return "tips="..tostring(enabled()).."; steps="..table.concat(done,",").."; memory="..(missing and "new/unreadable" or "loaded")
+    return "tips="..tostring(enabled()).."; steps="..table.concat(done,",").."; memory="..((missing or loadFailed) and "new/unreadable" or "loaded")
 end
 function G.clearPointer()
     if pointer and pointer.menu and pointer.control.name==pointer.label

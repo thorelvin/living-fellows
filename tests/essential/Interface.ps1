@@ -26,6 +26,8 @@
     (Join-Path $Client 'SCGuidance.lua'),
     (Join-Path $Core 'guidance_harness.lua'),
     (Join-Path $Client 'SCGuidance.lua'),
+    (Join-Path $Core 'guidance_harness.lua'),
+    (Join-Path $Client 'SCGuidance.lua'),
     (Join-Path $Core 'guidance_harness.lua')
 ) }
 @{ Name = 'interface.guidance-surfaces'; Files = @(
