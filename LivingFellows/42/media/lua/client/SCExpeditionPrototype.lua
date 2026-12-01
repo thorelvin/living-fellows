@@ -4206,8 +4206,17 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedI
             carried = counts and ((counts.carried or 0) + (counts.loaded or 0)),
             stored = counts and 0,
         }
-        local message=tostring(mission.leader.name or "Squad leader")..": "..report.collected.." of "..report.requested
-            .." collected; "..tostring(report.phase)..(report.carried and "; cargo "..report.carried or "").."."
+        local leaderName = mission.leader.name or "Squad leader"
+        local phase = tostring(report.phase)
+        local phaseKey = "UI_SC_Expedition_Phase_" .. phase
+        local phaseText = type(getText) == "function" and getText(phaseKey) or nil
+        if not phaseText or phaseText == phaseKey then phaseText = phase:gsub("_", " ") end
+        local detail = phaseText
+        if not scouting then
+            detail = report.collected .. " of " .. report.requested .. " collected. " .. phaseText
+                .. (report.carried and ". Cargo " .. report.carried or "")
+        end
+        local message = leaderName .. ": " .. detail .. "."
         if not receivedReport(message) then return false,"radio_no_return_ack" end
         mission.lastProgressReport=report
         return true, "progress_acknowledged", message
