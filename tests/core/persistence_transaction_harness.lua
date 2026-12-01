@@ -754,6 +754,48 @@ check(stableWorkRequested == true and workExports > 0
     "unchanged work-ledger revision still permits one atomic scheduled commit")
 SC.BaseLife = realBaseLife
 
+do
+    local raw = record("sc-merchant-visit-test")
+    raw.recruited, raw.factionId, raw.factionRole, raw.factionLeader = false, nil, nil, false
+    raw.merchantId, raw.inventory.preserveNativeIds = "hester", true
+    local valid = SC.Persistence.validateMerchantRecord(raw, "hester")
+    check(type(valid) == "table" and valid.merchantId == "hester"
+        and valid.inventory.preserveNativeIds == true,
+        "merchant snapshot retains its identity and exact native inventory policy")
+    check(SC.Persistence.validateMerchantRecord(raw, "errol") == nil,
+        "a merchant snapshot cannot be restored as another merchant")
+    raw.inventory.preserveNativeIds = nil
+    check(SC.Persistence.validateMerchantRecord(raw, "hester") == nil,
+        "merchant snapshot without exact identities fails closed")
+
+    check(SC.Persistence.reset() == true, "trader barrier test resets scheduled persistence")
+    local previous = SC.TraderVisits
+    local revision, exports = 1, 0
+    local payload = {}
+    for index = 1, 1024 do payload[index] = index end
+    SC.TraderVisits = {
+        saveProof = function() return tostring(revision) end,
+        export = function()
+            exports = exports + 1
+            return { version = 1, revision = revision, payload = payload }
+        end,
+    }
+    local store = SC_TEST_SET_WORLD_STORE({ document = { sentinel = "prior-trader-consistent" } })
+    local started = SC.Persistence.requestScheduledSave(stagedPlayer)
+    local status, document, changed
+    for _ = 1, 10000 do
+        status, document = SC.Persistence.pulse()
+        if status == "yielded" and exports == 1 and not changed then
+            revision, changed = 2, true
+        end
+        if status ~= "yielded" then break end
+    end
+    SC.TraderVisits = previous
+    check(started == true and changed and status == "complete" and exports >= 2
+        and store.document == document and document.traderVisits.revision == 2,
+        "an exact trader receipt mutation restarts the scheduled capture before publication")
+end
+
 check(SC.Persistence.requestScheduledSave(stagedPlayer, function()
     onCompleteCount = onCompleteCount + 1
 end) == true,

@@ -385,7 +385,8 @@ local function preflightSpecific(records, zoneId, sqlId, destination)
     local vehicle = SC.Vehicle and SC.Vehicle.loadedBySqlId
         and SC.Vehicle.loadedBySqlId(sqlId) or nil
     if vehicle == nil then return nil, "car_unavailable" end
-    if SC.Vehicle.serviceClaim and SC.Vehicle.serviceClaim(vehicle) then return nil,"car_reserved" end
+    if SC.Vehicle.serviceClaim and SC.Vehicle.serviceClaim(vehicle)
+        or SC.TraderVisits and SC.TraderVisits.ownsVehicle(vehicle) then return nil,"car_reserved" end
     local at = point(vehicle)
     if not contains(zone, at) then return nil, "car_moved" end
     local stationary, stationaryReason = SC.Vehicle.isStationary(vehicle)
@@ -2957,6 +2958,7 @@ do
     local function fieldCheck(records,vehicle,player,doors)
         local review={vehicle=vehicle,name=Car.displayName(vehicle),neededSeats=type(records)=="table" and #records or 0,seats=0}
         local function reject(reason) review.canUse=false review.reason=reason return nil,reason,review end
+        if SC.TraderVisits and SC.TraderVisits.ownsVehicle(vehicle) then return reject("car_reserved") end
         if type(records)~="table" or #records<1 or #records>4 then return reject("team_unavailable") end
         local ids,actors={},{ }
         for _,record in ipairs(records) do

@@ -288,6 +288,7 @@ local function parked(vehicle)
 end
 local function vehicleInfo(vehicle, manual)
     if not SC.BaseLife or not SC.BaseLife.active() then return nil, "base_missing" end
+    if SC.TraderVisits and SC.TraderVisits.ownsVehicle(vehicle) then return false, "trader_vehicle_reserved" end
     if SC.TaxiCab and SC.TaxiCab.isOwned and SC.TaxiCab.isOwned(vehicle) then
         return nil, "service_cab_reserved"
     end

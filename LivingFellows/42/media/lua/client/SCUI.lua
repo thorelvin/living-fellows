@@ -6034,9 +6034,8 @@ function SCUIRoot:saveSettings(change)
     self.settings = settings
 end
 
-local function taxiDriverEntry(value)
-    if not value or not SC.TaxiService
-        or type(SC.TaxiService.isDriver) ~= "function" then return false end
+local function serviceActorEntry(value)
+    if not value then return false end
     local actor = type(value) == "table" and value.actor or nil
     if type(value) == "table" and actor == nil and type(value.id) == "string"
         and SC.Registry and type(SC.Registry.byId) == "function" then
@@ -6044,7 +6043,9 @@ local function taxiDriverEntry(value)
         actor = record and record.actor
     end
     if type(value) ~= "table" then actor = value end
-    return actor ~= nil and SC.TaxiService.isDriver(actor) == true
+    return actor ~= nil and (SC.TaxiService and SC.TaxiService.isDriver
+        and SC.TaxiService.isDriver(actor) == true
+        or SC.TraderVisits and SC.TraderVisits.isActor(actor) == true)
 end
 
 function SCUIRoot:refreshRoster(preferredId, description, preserveScroll, deferDetailRefresh)
@@ -6113,7 +6114,7 @@ function SCUIRoot:refreshRoster(preferredId, description, preserveScroll, deferD
         end
     end
     for index = #entries, 1, -1 do
-        if taxiDriverEntry(entries[index]) then table.remove(entries, index) end
+        if serviceActorEntry(entries[index]) then table.remove(entries, index) end
     end
     for index, row in ipairs(entries) do
         row.name = UI.displayName(row, row.name)

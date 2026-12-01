@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.129 - Traveling traders
+
+- Meet three merchants on a rotating camp visit schedule and a handgun collector along the road.
+- Trade exact goods from a finite stock and retain the same offers across saves.
+- Merchants pocket their vehicle keys. Companions report visits and can exchange a few words with the guests.
+- Native bridge protocol `42.23-isocompanion-41`.
+
 ## 0.27.128 - Send Home unloading
 
 - Verify access to a sole marked storage destination through the normal camp work route before fetching cargo. A worker already there can proceed directly to the trunk.

@@ -102,7 +102,8 @@ local function untowed(car)
 end
 
 local function otherClaim(car, sqlId)
-    if SC.TaxiCab and SC.TaxiCab.isOwned(car) then return true end
+    if SC.TaxiCab and SC.TaxiCab.isOwned(car)
+        or SC.TraderVisits and SC.TraderVisits.ownsVehicle(car) then return true end
     local pickup = SC.PickupService and SC.PickupService.current()
     if pickup and pickup.carSqlId == sqlId then return true end
     local mission = SC.ExpeditionPrototype and SC.ExpeditionPrototype.current()

@@ -886,7 +886,8 @@ end
 
 function Field.observePlayerVehicle(vehicle)
     if not vehicle then return end
-    if SC.TaxiCab and SC.TaxiCab.isOwned and SC.TaxiCab.isOwned(vehicle) then return end
+    if SC.TaxiCab and SC.TaxiCab.isOwned and SC.TaxiCab.isOwned(vehicle)
+        or SC.TraderVisits and SC.TraderVisits.ownsVehicle(vehicle) then return end
     local id = tonumber(call(vehicle, "getSqlId"))
     if id and id >= 0 and id == math.floor(id) then recentVehicleId = id end
 end

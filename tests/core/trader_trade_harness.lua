@@ -1,0 +1,248 @@
+-- SPDX-License-Identifier: MIT
+
+local SC = LivingFellows
+local Catalog, Trade = SC.TraderCatalog, SC.Trade
+local checks = 0
+local function check(value, message)
+    checks = checks + 1
+    assert(value, tostring(checks) .. ": " .. message)
+end
+
+local records, visits = {}, {}
+SC.Registry = {
+    byId = function(id) return records[id] end,
+    idOf = function(actor) return actor.id end,
+}
+SC.TraderVisits = {
+    tradeActor = function(player, actor)
+        if player and actor and not actor.unsafe then return visits[actor.id] end
+    end,
+}
+SC.PersonalItems = { isProtected = function(item) return item.personal == true end }
+SC.GameplayUtil.canSee = function() return true end
+Fluid = { RubbingAlcohol = {} }
+if SC.OddballKit == nil then
+    SC.OddballKit = { loadFirearm = function(weapon, count) weapon.ammo = count end }
+end
+
+local nextId = 100
+local function item(fullType)
+    nextId = nextId + 1
+    local value = { fullType = fullType, id = nextId, data = {}, condition = 10, charge = 1,
+        ammo = 3, clip = true, chambered = true, weight = 1 }
+    function value:getFullType() return self.fullType end
+    function value:getID() return self.id end
+    function value:getModData() return self.data end
+    function value:getContainer() return self.container end
+    function value:getWorldItem() return nil end
+    function value:getInventory() return nil end
+    function value:getCondition() return self.condition end
+    function value:getConditionMax() return 10 end
+    function value:setCondition(condition) self.condition = condition end
+    function value:isFavorite() return self.favorite == true end
+    function value:isRotten() return self.rotten == true end
+    function value:getCurrentUsesFloat() return self.charge end
+    function value:getFluidContainer() return self.fluid end
+    function value:getActualWeight() return self.weight end
+    function value:getBodyLocation() return self.fullType end
+    function value:getCurrentAmmoCount() return self.ammo end
+    function value:setCurrentAmmoCount(count) self.ammo = count end
+    function value:isContainsClip() return self.clip end
+    function value:setContainsClip(contains) self.clip = contains end
+    function value:isRoundChambered() return self.chambered end
+    function value:setRoundChambered(chambered) self.chambered = chambered end
+    return value
+end
+
+local function inventory()
+    local value = { items = {}, capacity = 1000 }
+    function value:getItems() return self.items end
+    function value:getCapacityWeight()
+        local weight = 0
+        for _, held in ipairs(self.items) do weight = weight + held.weight end
+        return weight
+    end
+    function value:getEffectiveCapacity() return self.capacity end
+    function value:hasRoomFor(_, incoming) return self:getCapacityWeight() + incoming.weight <= self.capacity end
+    function value:AddItem(incoming)
+        local added = type(incoming) == "string" and item(incoming) or incoming
+        if self.rejectOnce == added then
+            self.rejectOnce = nil
+            return false
+        end
+        self.items[#self.items + 1] = added
+        added.container = self
+        return added
+    end
+    function value:Remove(held)
+        for index, current in ipairs(self.items) do
+            if current == held then
+                table.remove(self.items, index)
+                held.container = nil
+                return
+            end
+        end
+        return false
+    end
+    return value
+end
+
+local function actor(id)
+    local value = { id = id, inventory = inventory(), worn = {}, attached = {} }
+    function value:getInventory() return self.inventory end
+    function value:getX() return self.x or 1 end
+    function value:getY() return 1 end
+    function value:getZ() return 0 end
+    function value:setWornItem(location, held) self.worn[location] = held end
+    function value:getWornItem(location) return self.worn[location] end
+    function value:setAttachedItem(location, held) self.attached[location] = held end
+    function value:getAttachedItem(location) return self.attached[location] end
+    function value:getPrimaryHandItem() return self.primary end
+    records[id] = { actor = value }
+    return value
+end
+
+local function merchant(role, tag, day, number)
+    local visit = { traderId = role, id = tag, startDay = day, wagonNumber = number }
+    local caller = actor(tag)
+    visits[caller.id] = visit
+    local ok, reason = Catalog.install(caller, visit)
+    check(ok, "install " .. role .. " " .. tostring(reason))
+    return caller, visit
+end
+
+local player = actor("player")
+local hester, visit = merchant("hester", "hester-v1", 10, 1)
+local hesterCount = #hester.inventory.items
+check(Catalog.validateManifest(visit) and #visit.manifest == 4, "valid four-lot grocery manifest")
+check(Catalog.install(hester, visit) and #hester.inventory.items == hesterCount, "install is idempotent")
+check(hester:getWornItem("Base.Hat_VisorRed") ~= nil and hester:getWornItem("Base.Apron_White") ~= nil,
+    "grocer's wardrobe is equipped")
+local key = hester.inventory:AddItem("Base.CarKey")
+key.personal = true
+local wornMarker = hester:getWornItem("Base.Hat_VisorRed")
+local partial, equipped = player.inventory:AddItem("Base.Battery"), player.inventory:AddItem("Base.Battery")
+partial.charge, player.primary = 0.5, equipped
+local fav = player.inventory:AddItem("Base.Battery")
+fav.favorite = true
+local battery = player.inventory:AddItem("Base.Battery")
+local tape = player.inventory:AddItem("Base.DuctTape")
+local quote, reason = Catalog.quote(hester, player, "ration-corn", 1)
+check(quote and quote.payment[1].item == battery, "skip partly spent, carried-in-hand and favourite batteries")
+local alternative = Catalog.quote(hester, player, "ration-corn", 2)
+check(alternative and alternative.payment[1].item == tape, "same lot may instead cost a roll of tape")
+
+quote.payment[1].item = key
+check(not Catalog.confirm(quote) and key.container == hester.inventory,
+    "merchant's personal key cannot stand in for an exact player-owned payment")
+quote = Catalog.quote(hester, player, "ration-corn", 1)
+local nativeTin, nativeWater = quote.stock[1].item, quote.stock[2].item
+battery.charge = 0.75
+check(not Catalog.confirm(quote) and battery.container == player.inventory,
+    "a payment drained after review remains with the player")
+battery.charge = 1
+player.inventory.capacity = player.inventory:getCapacityWeight()
+local ok
+ok, reason = Catalog.confirm(quote)
+check(not ok and reason == "player_inventory_full" and battery.container == player.inventory
+    and nativeTin.container == hester.inventory and not visit.manifest[1].sold, "combined player capacity rolls back both sides")
+player.inventory.capacity = 1000
+player.inventory.rejectOnce = nativeWater
+ok, reason = Catalog.confirm(quote)
+check(not ok and reason == "destination_add_failed" and battery.container == player.inventory
+    and nativeTin.container == hester.inventory and nativeWater.container == hester.inventory
+    and not visit.manifest[1].sold, "partial attachment failure returns every original object")
+hester.unsafe = true
+check(not Catalog.confirm(quote) and nativeWater.container == hester.inventory, "danger invalidates the quote")
+hester.unsafe = false
+check(Catalog.confirm(quote) and battery.container == hester.inventory and nativeTin.container == player.inventory
+    and nativeWater.container == player.inventory and visit.manifest[1].sold
+    and #visit.manifest[1].received == 1, "success moves concrete native instances and records the paid lot")
+check(not Catalog.confirm(alternative) and tape.container == player.inventory,
+    "other quote of a sold lot does not sell the items again")
+check(Catalog.validateManifest(visit), "completed exchange remains a valid plain snapshot")
+
+local persisted = assert(SC.StableValue.copyStrict(visit, { maxDepth = 16, maxEntries = 2048 }))
+local restored = actor(hester.id)
+for _, original in ipairs(hester.inventory.items) do
+    local physical = restored.inventory:AddItem(original.fullType)
+    physical.id, physical.data = original.id, original.data
+    physical.personal = original.personal
+end
+visits[restored.id] = persisted
+check(not Catalog.quote(restored, player, "ration-corn", 2)
+    and Catalog.quote(restored, player, "ration-beans", 2), "cold native actor preserves past sales and unused lots")
+local duplicate = restored.inventory:AddItem("Base.TinnedBeans")
+local liveQuote = Catalog.quote(restored, player, "ration-beans", 2)
+duplicate.data = liveQuote.stock[1].item.data
+check(not Catalog.quote(restored, player, "ration-beans", 2), "ambiguous physical proof disables just that stock")
+restored.inventory:Remove(duplicate)
+local secondTin = liveQuote.stock[1].item
+local nativeId = secondTin.id
+secondTin.id = nativeId + 32000
+check(not Catalog.quote(restored, player, "ration-beans", 2), "different native id cannot impersonate saved stock")
+secondTin.id = nativeId
+check(Catalog.clearStock(restored, persisted), "offscreen accounting removes leftover stock and paid goods")
+local remaining = {}
+for _, held in ipairs(restored.inventory.items) do remaining[held.fullType] = true end
+check(remaining["Base.CarKey"] and remaining["Base.Hat_VisorRed"] and not remaining["Base.Battery"]
+    and not remaining["Base.WaterRationCan"], "restock cleanup retains personal kit and key")
+local nextVisit = { id = "hester-v2", traderId = "hester", startDay = 20, renewing = true }
+local kitCount = #restored.inventory.items
+check(Catalog.install(restored, nextVisit) and #restored.inventory.items == kitCount + 8,
+    "returning grocer receives only new stock")
+check(wornMarker.container == hester.inventory, "original actor's kit was never moved in a sale")
+
+local errol, first = merchant("errol", "wagon-one", 27, 1)
+local firstOffers = Catalog.offers(errol, player)
+check(#first.manifest == 1 and #firstOffers[1].goods == 6 and firstOffers[1].goods[1] == "Base.ShotgunShells",
+    "first wagon offers six shells and no rifle")
+local wagonTwo = merchant("errol", "wagon-two", 29, 2)
+local secondOffers = Catalog.offers(wagonTwo, player)
+check(#secondOffers[1].goods == 8 and secondOffers[1].goods[1] == "Base.308Bullets",
+    "even wagons carry eight compatible rifle rounds")
+local wagonThree = merchant("errol", "wagon-three", 29, 3)
+local axe = player.inventory:AddItem("Base.HandAxe")
+local disinfectant = player.inventory:AddItem("Base.Disinfectant")
+local fluid = { amount = 0.5, pure = true }
+function fluid:getCapacity() return 1 end
+function fluid:getAmount() return self.amount end
+function fluid:isPureFluid(what) return self.pure and what == Fluid.RubbingAlcohol end
+disinfectant.fluid = fluid
+player.inventory:AddItem("Base.CannedCornOpen")
+player.inventory:AddItem("Base.CannedSardines").rotten = true
+player.inventory:AddItem("Base.CannedSardines")
+check(not Catalog.quote(wagonThree, player, "hunting-rifle", 1), "open and rotten cans or half-empty disinfectant fail")
+player.inventory:AddItem("Base.CannedPineapple")
+fluid.amount, axe.condition = 1, 4
+check(not Catalog.quote(wagonThree, player, "hunting-rifle", 1), "axe must meet minimum condition")
+axe.condition = 5
+local rifle = Catalog.quote(wagonThree, player, "hunting-rifle", 1)
+check(rifle and #rifle.payment == 4 and #rifle.stock == 1 and rifle.stock[1].item.condition == 5
+    and rifle.stock[1].item.ammo == 0 and not rifle.stock[1].item.chambered and not rifle.stock[1].item.clip,
+    "rare rifle price is physical and the rifle is worn and unloaded")
+check(wagonThree:getAttachedItem("Rifle On Back") ~= rifle.stock[1].item, "personal rifle is outside the price list")
+fluid.pure = false
+check(not Catalog.confirm(rifle), "full wrong fluid cannot close a sale")
+
+local dovie, dovieVisit = merchant("dovie", "dovie-monthone", 12, 1)
+local dovieLots = Catalog.offers(dovie, player)
+check(#dovieVisit.manifest == 3 and #dovieLots[1].goods == 2 and #dovieLots[2].goods == 2
+    and #dovieLots[3].goods == 2, "walking medic has four bandages and a separate wipe-and-tablet lot")
+local torch = player.inventory:AddItem("Base.HandTorch")
+torch.charge = 0
+check(not Catalog.quote(dovie, player, "medicine", 1), "a flat flashlight cannot buy medicine")
+torch.charge = 0.1
+check(Catalog.quote(dovie, player, "medicine", 1), "a working flashlight can buy medicine")
+
+local clovis = merchant("clovis", "clovis-monthone", 19, 1)
+local clovisLots = Catalog.offers(clovis, player)
+local handgun = clovisLots[1].goods[1]
+local nine = handgun == "Base.Pistol"
+check((nine or handgun == "Base.Pistol2")
+    and clovisLots[2].goods[1] == (nine and "Base.9mmClip" or "Base.45Clip")
+    and clovisLots[3].goods[1] == (nine and "Base.Bullets9mm" or "Base.Bullets45")
+    and #clovisLots[3].goods == 6, "handgun, empty magazine and six rounds share one caliber")
+check(clovis:getAttachedItem("Holster Left"):getFullType() == "Base.Revolver_Short"
+    and clovis:getAttachedItem("Holster Right") == nil, "the left holster holds his personal revolver")
+print("TRADER_TRADE_PASS checks=" .. tostring(checks))

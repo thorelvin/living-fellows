@@ -61,6 +61,7 @@ local function parked(vehicle)
 end
 
 function Unload.eligible(vehicle, options)
+    if SC.TraderVisits and SC.TraderVisits.ownsVehicle(vehicle) then return false, "trader_vehicle_reserved" end
     options = type(options) == "table" and options or nil
     local homeId = options and options.homeVehicleId
     if homeId ~= nil and not vehicle then return false, "car_unloaded" end

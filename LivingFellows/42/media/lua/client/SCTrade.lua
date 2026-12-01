@@ -370,7 +370,11 @@ local function requirementLabel(requirement)
     return "item"
 end
 
-local function selectRequirements(actor, requirements, allowProtected)
+local function selectRequirements(actor, requirements, allowProtected, visitorQuality)
+    local function suitable(item, requirement)
+        return suitableForRequirement(item, requirement)
+            and (not visitorQuality or visitorQuality(item, requirement) == true)
+    end
     local inventory = actorInventory(actor)
     if not inventory then return nil, "inventory_unavailable" end
     local rows = {}
@@ -388,8 +392,8 @@ local function selectRequirements(actor, requirements, allowProtected)
                 matched = matched + 1
                 local rowType = fullType(row.item)
                 if #observedTypes < 8 then observedTypes[#observedTypes + 1] = rowType end
-                local suitable = suitableForRequirement(row.item, requirement)
-                if not suitable then
+                local qualifies = suitable(row.item, requirement)
+                if not qualifies then
                     unusable = unusable + 1
                 elseif allowProtected or not protected(actor, row.item) then
                     available = available + 1
@@ -399,7 +403,7 @@ local function selectRequirements(actor, requirements, allowProtected)
         for _, row in ipairs(rows) do
             if remaining <= 0 then break end
             if not used[row.item] and matches(row, requirement)
-                and suitableForRequirement(row.item, requirement)
+                and suitable(row.item, requirement)
                 and (allowProtected or not protected(actor, row.item)) then
                 used[row.item] = true
                 selected[#selected + 1] = row
@@ -430,6 +434,13 @@ function Trade.previewRequirements(actor, requirements, allowProtected)
     local selected, reason, progress = selectRequirements(actor, requirements,
         allowProtected == true)
     return progress, selected ~= nil, reason
+end
+
+-- Select concrete player-held payment candidates for a fixed visitor offer.
+function Trade.visitorRequirements(player, requirements, quality)
+    if player == nil or type(requirements) ~= "table" or #requirements == 0
+        or type(quality) ~= "function" then return nil, "invalid_trade_selection" end
+    return selectRequirements(player, requirements, false, quality)
 end
 
 local function destinationAccepts(container, owner, item)
@@ -1349,6 +1360,51 @@ function Trade.giveToActor(actor, player, row, options)
         members = { { actorId = id, role = "leader" } },
     }
     return transaction(context, player, { row }, {}, options)
+end
+
+-- A traveling merchant is an exact actor. Keep the recovery journal and both
+-- inventories in the native transaction used for faction barter.
+function Trade.barterWithActor(actor, player, offeredRows, requestedRows, options)
+    if type(offeredRows) ~= "table" or #offeredRows == 0
+        or type(requestedRows) ~= "table" or #requestedRows == 0
+        or type(options) ~= "table" or type(options.validate) ~= "function" then
+        return false, "select_both_sides"
+    end
+    local id = actor and U().idOf(actor)
+    local record = id and SC.Registry and SC.Registry.byId(id)
+    local visits = SC.TraderVisits
+    local visit = visits and visits.tradeActor and visits.tradeActor(player, actor)
+    if not record or record.actor ~= actor or not visit or visit.id ~= options.visitId then
+        return false, "trade_actor_unavailable"
+    end
+    local context = { id = "trader:" .. tostring(id),
+        members = { { actorId = id, role = "leader" } } }
+    local success, reason = transaction(context, player, offeredRows, requestedRows, {
+        maximumDistance = 4,
+        validate = function(payment, stock, actual)
+            local current = visits.tradeActor(player, actor)
+            if actual ~= actor or not current or current.id ~= visit.id then
+                return false, "trade_selection_changed"
+            end
+            return options.validate(payment, stock, current)
+        end,
+        finalize = options.finalize,
+        compensate = options.compensate,
+    })
+    if success then
+        pcall(function()
+            local playerRoot, traderRoot = actorInventory(player), actorInventory(actor)
+            local containers = {}
+            if playerRoot then containers[playerRoot] = true end
+            if traderRoot then containers[traderRoot] = true end
+            for _, rows in ipairs({ offeredRows, requestedRows }) do
+                for _, row in ipairs(rows) do containers[row.container] = true end
+            end
+            for container in pairs(containers) do U().touchInventoryIndex(container) end
+            U().refreshContainerVisuals(playerRoot, traderRoot)
+        end)
+    end
+    return success, reason
 end
 
 local function matchingQuestRows(actor, contractId, rewardChoice)

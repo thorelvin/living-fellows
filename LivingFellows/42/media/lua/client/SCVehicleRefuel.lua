@@ -34,6 +34,7 @@ end
 
 function Refuel.eligible(vehicle, manual, allowFull)
     if not SC.BaseLife or not SC.BaseLife.active() then return false, "base_missing" end
+    if SC.TraderVisits and SC.TraderVisits.ownsVehicle(vehicle) then return false, "trader_vehicle_reserved" end
     if SC.TaxiCab and type(SC.TaxiCab.isOwned) == "function"
         and SC.TaxiCab.isOwned(vehicle) then return false, "service_cab_reserved" end
     local id = amount(vehicle, "getSqlId")

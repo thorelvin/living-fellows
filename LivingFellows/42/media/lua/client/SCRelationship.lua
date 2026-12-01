@@ -731,6 +731,7 @@ local doingLabels = {
     chris_chase_rascal = "going after Rascal",
     chris_run_to_bin = "checking a trash can",
     crabtree_walk_away = "walking off",
+    trader_walk = "walking to a roadside stop",
     dancer_approach_bed = "heading back to bed",
     dancer_club_errand = "heading to the club",
     elmer_approach_chair = "going back to my chair",

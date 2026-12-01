@@ -547,16 +547,8 @@ local function clearPickupRoute(pending, deadline)
     return nil
 end
 
-local function findSite(actor, origin, parkedCar)
-    if not SC.ExpeditionRoute or not SC.ExpeditionRoute.planFromPoint
-        or type(addVehicleDebug) ~= "function" then
-        return nil, "taxi_creation_unavailable"
-    end
-    if not pickupSearch or pickupSearch.car ~= parkedCar
-        or pickupSearch.origin.x ~= origin.x or pickupSearch.origin.y ~= origin.y then
-        pickupSearch = beginPickupSearch(origin, parkedCar)
-    end
-    local search, deadline, patches = pickupSearch, now() + 3, 0
+local function stepRoadsideVisit(search, parkedCar)
+    local deadline, patches = now() + 3, 0
     if not search.stops and not preparePickupSearch(search, deadline) then
         return nil, nil, true
     end
@@ -564,7 +556,6 @@ local function findSite(actor, origin, parkedCar)
         local pending = search.pending
         local okay, why = clearPickupRoute(pending, deadline)
         if okay then
-            pickupSearch = nil
             return pending.site
         end
         if okay == false then
@@ -580,7 +571,6 @@ local function findSite(actor, origin, parkedCar)
             local reasons = {}
             for reason in pairs(search.rejected) do reasons[#reasons + 1] = reason end
             table.sort(reasons)
-            pickupSearch = nil
             return nil, "no_safe_loaded_road:zones=" .. search.zoneCount
                 .. ":" .. table.concat(reasons, ",")
         end
@@ -589,13 +579,15 @@ local function findSite(actor, origin, parkedCar)
         if stop.clear == nil then
             if patches >= 4 or now() >= deadline then return nil, nil, true end
             patches = patches + 1
-            stop.clear = openPatch(stop.x, stop.y, 2, true)
+            stop.clear = (not search.acceptsPoint or search.acceptsPoint(stop))
+                and openPatch(stop.x, stop.y, 2, true)
         end
         if spawn.clear == nil then
             if patches >= 4 or now() >= deadline then return nil, nil, true end
             patches = patches + 1
-            spawn.clear = parkedCar ~= nil
-                or outsideViews(spawn.x, spawn.y) and openPatch(spawn.x, spawn.y, 2, true)
+            spawn.clear = (not search.acceptsPoint or search.acceptsPoint(spawn))
+                and (parkedCar ~= nil
+                    or outsideViews(spawn.x, spawn.y) and openPatch(spawn.x, spawn.y, 2, true))
         end
         search.index = search.index + 1
         if not stop.clear then search.rejected.pickup_blocked = true
@@ -611,7 +603,7 @@ local function findSite(actor, origin, parkedCar)
                     and (dx >= 0 and IsoDirections.E or IsoDirections.W)
                     or (dy >= 0 and IsoDirections.S or IsoDirections.N)
                 local site = { spawn = copyPoint(spawn), pickup = copyPoint(stop), facing = facing }
-                if parkedCar then pickupSearch = nil return site end
+                if parkedCar then return site end
                 local corridor = { copyPoint(spawn) }
                 for _, value in ipairs(route.points or {}) do
                     corridor[#corridor + 1] = { x = value.x, y = value.y }
@@ -626,6 +618,45 @@ local function findSite(actor, origin, parkedCar)
         end
     end
     return nil, nil, true
+end
+
+function Service.outsideRoadsideViews(x, y)
+    return outsideViews(x, y)
+end
+
+function Service.isRoadsideSquare(x, y)
+    local world = type(getWorld) == "function" and getWorld() or nil
+    local meta = world and call(world, "getMetaGrid")
+    return meta ~= nil and roadAt(meta, x, y) or false
+end
+
+function Service.canMaterializeRoadsideVisit(site)
+    return type(site) == "table" and site.spawn and site.pickup
+        and outsideViews(site.spawn.x, site.spawn.y)
+        and openPatch(site.spawn.x, site.spawn.y, 2, true)
+        and openPatch(site.pickup.x, site.pickup.y, 2, true) or false
+end
+
+-- Each service owns its own cursor. Both use the same bounded native-road
+-- and physical corridor checks before either instantiates a vehicle.
+function Service.planRoadsideVisit(origin, parkedCar, search, acceptsPoint)
+    if not origin or origin.z ~= 0 or not SC.ExpeditionRoute
+        or not SC.ExpeditionRoute.planFromPoint or type(addVehicleDebug) ~= "function" then
+        return nil, "taxi_creation_unavailable"
+    end
+    if not search or search.car ~= parkedCar or search.origin.x ~= origin.x
+        or search.origin.y ~= origin.y then
+        search = beginPickupSearch(origin, parkedCar)
+        search.acceptsPoint = acceptsPoint
+    end
+    local site, reason, pending = stepRoadsideVisit(search, parkedCar)
+    return site, reason, pending and search or nil
+end
+
+local function findSite(_actor, origin, parkedCar)
+    local site, reason, search = Service.planRoadsideVisit(origin, parkedCar, pickupSearch)
+    pickupSearch = search
+    return site, reason, search ~= nil
 end
 
 local function doorSquare(car)

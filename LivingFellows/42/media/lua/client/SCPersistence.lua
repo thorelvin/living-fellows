@@ -1569,10 +1569,16 @@ function persistence.captureRecord(record, vehicleState, options)
     if type(record.runtime) == "table" and record.runtime.inactive == true then
         return nil, "inactive/unrecoverable actor cannot be captured"
     end
+    local merchantId = type(options) == "table" and options.merchantId
+    local merchant = merchantId and SC.TraderVisits and SC.TraderVisits.isActor(actor)
+    if merchantId and merchant then
+        local known, data = invoke(actor, "getModData")
+        merchant = known and type(data) == "table" and data.LF_TraderId == merchantId
+    end
     local deadOk, dead = invoke(actor, "isDead")
-    if not deadOk or dead == true or (record.recruited ~= true
-        and type(record.factionId) ~= "string") then
-        return nil, "only recruited or faction living companions are persistent"
+    if not deadOk or dead == true or merchantId and not merchant or (record.recruited ~= true
+        and type(record.factionId) ~= "string" and not merchant) then
+        return nil, "only managed living actors are persistent"
     end
     local position = capturePosition(record, actor)
     if position == nil or position.x == nil or position.y == nil then
@@ -1751,6 +1757,7 @@ function persistence.captureRecord(record, vehicleState, options)
             and finite(anchorData.LF_LootReturnRetryAt, nil) or nil,
         id = record.id,
         recruited = record.recruited == true,
+        merchantId = merchant and merchantId or nil,
         factionId = type(record.factionId) == "string" and text(record.factionId, "", 96) or nil,
         factionRole = type(record.factionRole) == "string" and text(record.factionRole, "", 32) or nil,
         factionLeader = record.factionLeader == true,
@@ -1899,6 +1906,7 @@ local function scheduledSubsystemDefinitions()
             depth = 8, entries = 2048 },
         { field = "taxiService", owner = SC.TaxiService,
             depth = 6, entries = 128 },
+        { field = "traderVisits", owner = SC.TraderVisits, depth = 20, entries = 32768 },
         { field = "pickup", owner = SC.PickupService, depth = 14, entries = 8192 },
         { field = "baseWatch", owner = SC.BaseWatch, depth = 3, entries = 32 },
         { field = "fieldWork", owner = SC.FieldWork, depth = 9, entries = 4096 },
@@ -2418,6 +2426,10 @@ local function verifyScheduledOwnership(job)
         return false, "trade recovery changed during scheduled capture: "
             .. tostring(copyReason or "identity mismatch")
     end
+    if job.traderProof ~= nil and (not SC.TraderVisits
+        or SC.TraderVisits.saveProof() ~= job.traderProof) then
+        return false, "trader visit changed during scheduled capture"
+    end
     return true
 end
 
@@ -2471,6 +2483,7 @@ local function restartableScheduledReason(reason)
         "staged actor record unavailable",
         "vehicle storage changed",
         "trade recovery changed",
+        "trader visit changed",
     }
     for _, prefix in ipairs(prefixes) do
         if string.find(reason, prefix, 1, true) == 1 then return true end
@@ -2494,7 +2507,7 @@ local function restartScheduledCapture(job, current, reason)
     job.actorAttempts, job.actorProofs = {}, {}
     job.copyJob, job.copyAssign, job.activeActor = nil, nil, nil
     job.workConsistencyRevision, job.diaryContentRevision = nil, nil
-    job.vehicleProof, job.tradeRecoveryProof = nil, nil
+    job.vehicleProof, job.tradeRecoveryProof, job.traderProof = nil, nil, nil
     job.pendingKeys, job.quarantineEntries = nil, nil
     job.outgoing, job.recaptureRecord = nil, nil
     -- A restart discards every staged fragment and therefore earns a fresh
@@ -2563,7 +2576,14 @@ function persistence.pulse()
                     end
                     job.diaryContentRevision = revision
                 end
+                local trader = field == "traderVisits" and definition.owner
+                    and quarantined.subsystems[field] == nil and definition.owner or nil
+                local traderProof = trader and trader.saveProof()
                 local source, sourceReason, sourceOk = scheduledSubsystemSource(definition)
+                if trader and (type(traderProof) ~= "string" or trader.saveProof() ~= traderProof) then
+                    return abortScheduledSave(job, "trader visit changed during snapshot", current)
+                end
+                if trader then job.traderProof = traderProof end
                 if not sourceOk then
                     return abortScheduledSave(job, definition.field .. " export failed: "
                         .. tostring(sourceReason), current)
@@ -3273,9 +3293,10 @@ function persistence.verifyDetachedItem(item, source, markerKeys)
     return verifyDetachedItem(item, source, markerKeys, false)
 end
 
-local function validateRecord(id, source)
+local function validateRecord(id, source, merchantId)
     if not SC.Registry.isValidId(id) or type(source) ~= "table" or source.id ~= id
-        or (source.recruited ~= true and type(source.factionId) ~= "string")
+        or (source.recruited ~= true and type(source.factionId) ~= "string" and merchantId == nil)
+        or source.merchantId ~= merchantId
         or type(source.identity) ~= "table" then
         return nil, "invalid companion save record"
     end
@@ -3396,6 +3417,15 @@ local function validateRecord(id, source)
         end
     end
     return clean
+end
+
+function persistence.validateMerchantRecord(source, merchantId)
+    if type(source) ~= "table" or type(merchantId) ~= "string"
+        or source.recruited == true or source.factionId ~= nil or type(source.inventory) ~= "table"
+        or source.inventory.preserveNativeIds ~= true then
+        return nil, "invalid merchant snapshot"
+    end
+    return validateRecord(source.id, source, merchantId)
 end
 
 -- Older saves can contain a fabricated whole-group Knox infection. The old
@@ -4558,6 +4588,11 @@ function persistence.restoreAt(saved, square)
             input.factionId = saved.factionId
             input.factionRole = saved.factionRole
             input.factionLeader = saved.factionLeader == true
+            if saved.merchantId then
+                local known, data = invoke(actorValue, "getModData")
+                if not known or type(data) ~= "table" then return false, "merchant identity unavailable" end
+                data.LF_TraderId = saved.merchantId
+            end
             return initializeRestoredActor(actorValue, input, saved)
         end,
     }
@@ -5074,7 +5109,7 @@ function persistence.restore(player)
         viewSlot = "companion-view", expedition = "expedition",
         taxiBooking = "taxi-booking",
         taxiCab = "taxi-cab", taxiFares = "taxi-fares",
-        taxiService = "taxi-service",
+        taxiService = "taxi-service", traderVisits = "trader-visits",
         pickup = "camp-pickup",
         baseWatch = "base-watch",
     }
@@ -5125,6 +5160,8 @@ function persistence.restore(player)
         elseif definition.field == "taxiService" and SC.TaxiService
             and type(SC.TaxiService.restore) == "function" then
             SC.TaxiService.restore(nil)
+        elseif definition.field == "traderVisits" and SC.TraderVisits then
+            SC.TraderVisits.restore(nil)
         end
     end
 

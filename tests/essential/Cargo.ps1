@@ -977,3 +977,16 @@
     (Join-Path $Client 'SCZombieFacts.lua'),
     (Join-Path $Client 'SCSenses.lua'),
     (Join-Path $Gameplay 'perception_topology_regression_harness.lua')) }
+
+
+@{ Name = 'trader-barter'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCTrade.lua'),
+    (Join-Path $Client 'SCTraderCatalog.lua'),
+    (Join-Path $Core 'trader_trade_harness.lua')) }

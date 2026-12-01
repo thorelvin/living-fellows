@@ -2869,3 +2869,8 @@
     (Join-Path $Client 'SCTopology.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Gameplay 'strike_barrier_regression_harness.lua')) }
+
+@{ Name = 'trader-social'; Files = @(
+    (Join-Path $Core 'trader_social_harness.lua'),
+    (Join-Path $Client 'SCTraderSocial.lua'),
+    (Join-Path $Core 'trader_social_harness.lua')) }

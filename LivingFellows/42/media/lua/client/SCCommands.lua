@@ -2374,6 +2374,7 @@ local function issueOne(companionId, command, payload, player, retryPending)
     if not actor then return false, reason end
     local handled, recalled, recallReason = homeRecallForMembers({ { id = companionId } }, command, player, false)
     if handled then return recalled, recallReason end
+    if SC.TraderVisits and SC.TraderVisits.isActor(actor) then return false, "trader_is_visiting" end
     if SC.TaxiService and type(SC.TaxiService.isDriver) == "function"
         and SC.TaxiService.isDriver(actor) == true then
         return false, "taxi_driver_not_recruitable"
