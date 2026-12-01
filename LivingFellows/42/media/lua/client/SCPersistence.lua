@@ -1334,9 +1334,11 @@ end
 -- Trade recovery may temporarily own an item that is in neither actor
 -- inventory. Capture it with the same state schema as ordinary inventories so
 -- a save during recovery never degrades to an unpersisted native reference.
-function persistence.captureDetachedItem(item)
+function persistence.captureDetachedItem(item, options)
     if item == nil then return nil, "detached inventory item is required" end
-    local entry, reason = captureItem(item)
+    local exact = type(options) == "table" and options.preserveNativeIds == true
+    local context = exact and { preserveNativeIds = true, nativeIds = {} } or nil
+    local entry, reason = captureItem(item, context)
     if entry == nil then return nil, reason or "detached item has no stable type" end
     entry.id, entry.children, entry.weaponParts = "recovery-item", {}, {}
     local count = 1
@@ -1353,7 +1355,7 @@ function persistence.captureDetachedItem(item)
     local partsOk, parts = invoke(item, "getAllWeaponParts")
     if partsOk and parts ~= nil then
         for index = 0, listSize(parts) - 1 do
-            local partEntry, partReason = captureItem(listGet(parts, index))
+            local partEntry, partReason = captureItem(listGet(parts, index), context)
             if partEntry == nil then
                 return nil, partReason or "detached weapon part has no stable type"
             end
@@ -1366,6 +1368,7 @@ function persistence.captureDetachedItem(item)
     return {
         schema = 2, complete = true, count = count, roots = { entry },
         equipment = { worn = {}, attached = {} },
+        preserveNativeIds = exact and true or nil,
     }
 end
 
@@ -3273,7 +3276,7 @@ local function verifyDetachedItem(item, source, markerKeys, reconstructed)
         end
         return true
     end
-    local actual, actualReason = persistence.captureDetachedItem(item)
+    local actual, actualReason = persistence.captureDetachedItem(item, expected)
     if actual == nil then return false, actualReason end
     actual, actualReason = persistence.validateDetachedItem(actual)
     if actual == nil then return false, actualReason end
@@ -4016,7 +4019,7 @@ local function addCreatedItem(parentInventory, entry, context, root)
     -- equip operation. Only ordinary companion snapshots may archive it.
     if nativeAnimals.isLegacyShell(entry) then return false, "legacy animal has no native payload" end
     local itemType, nativeId = entry.type, entry.nativeId
-    if not entry.nativeAnimal and context.preserveNativeIds then
+    if not entry.nativeAnimal and context.preserveNativeIds and context.recoveryId == nil then
         local created,item = createRecoveryItem(itemType)
         if not created then return false,item end
         local assigned = invoke(item,"setID",nativeId)
@@ -4049,6 +4052,13 @@ local function addCreatedItem(parentInventory, entry, context, root)
         if createdOk then item = result else reason = result end
     end
     if item == nil then return false, reason end
+    if context.preserveNativeIds and not entry.nativeAnimal then
+        local assigned = invoke(item, "setID", nativeId)
+        local readOkay, actual = invoke(item, "getID")
+        if not assigned or not readOkay or actual ~= nativeId then
+            return false, "recovery native item identity assignment failed"
+        end
+    end
     local created = journalCreatedItem(item, context, parentInventory, root)
     local addedOk, added = invoke(parentInventory, "AddItem", item)
     -- Even when AddItem threw after mutation, attach all identity evidence to
@@ -4134,6 +4144,7 @@ function persistence.restoreDetachedItem(actor, source, recoveryId, markerContra
     local context = {
         rootInventory = inventory, byId = {}, restoredKeys = {}, created = {},
         recoveryId = recoveryId, markerKeys = markers, ignoredKeys = ignored,
+        preserveNativeIds = snapshot.preserveNativeIds == true,
     }
     local applied, item = addInventoryNode(inventory, snapshot.roots[1], context, 1)
     if applied then

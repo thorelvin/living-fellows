@@ -293,16 +293,16 @@ local function census(visit, actor, player)
         point(actor)) <= 144) or false
     return SC.Senses.isCompleteObservation(snapshot) == true and not unsafe, unsafe
 end
-local function nearby(player, actor, traded)
+local function nearby(player, actor)
     if not player or not actor or call(player,"getVehicle") ~= nil
         or call(actor,"getVehicle") ~= nil then return false end
-    return distance(point(actor),point(player)) <= (traded and 25 or 64)
+    return U().distance(player,actor) <= SC.TraderCatalog.tradeDistance
         and U().canSee(player,actor) == true
 end
 function Visits.tradeActor(player, actor)
     local visit = state.active
     if not visit or visit.phase ~= "trading" or Visits.actor(visit) ~= actor
-        or not nearby(player,actor,true) then return nil, "trader_not_available" end
+        or not nearby(player,actor) then return nil, "trader_not_available" end
     local hour = clock()
     if not number(hour) or hour >= visit.openUntilHour then return nil, "trader_visit_ended" end
     local safe = census(visit,actor,player)
@@ -529,6 +529,14 @@ local function spawn(visit)
     visit.actorId = SC.Registry.idOf(actor)
     if not visit.actorId then return nil,"trader_registration_missing" end
     live.actor = actor
+    if owned.pendingStock then
+        if SC.Trade and SC.Trade.prepareActorLifecycle(actor,getPlayerActor()) ~= true then
+            return actor,"deferred_trader_trade_recovery_pending"
+        end
+        local cleared,why = SC.TraderCatalog.clearStock(actor,owned.pendingStock)
+        if not cleared then return actor,why or "deferred_trader_stock_cleanup_pending" end
+        owned.pendingStock = nil
+    end
     if not visit.manifest and visit.phase ~= "leaving" then
         visit.renewing = owned.equipped == true
         local installed, why = SC.TraderCatalog.install(actor,visit)
@@ -541,8 +549,11 @@ local function spawn(visit)
     if drivers[visit.traderId] and visit.phase ~= "leaving" then
         local car, carData = resolveCar(visit)
         if not car then return actor,"trader_vehicle_unavailable" end
-        if not (visit.wasSeated and carData.keyIssued) and not issueKey(actor,car,carData) then
-            return actor,"trader_key_unavailable"
+        if not (visit.wasSeated and carData.keyIssued) then
+            local ready
+            if carData.keyIssued then ready = recoverPocketed(actor,car,carData)
+            else ready = issueKey(actor,car,carData) end
+            if not ready then return actor,"trader_key_unavailable" end
         end
     end
     return actor
@@ -565,10 +576,14 @@ local function parkAndPocket(actor,car,carData)
         recoverPocketed(actor,car,carData)
         if not setDoors(car,false,0) then return false end
         local exited = SC.Vehicle.exit(actor, car, 0, { traderId=carData.token })
-        local locked = setDoors(car,true)
-        if exited ~= true or not locked then return false end
+        if exited ~= true then
+            setDoors(car,true)
+            return false
+        end
     end
-    if call(actor,"getVehicle") ~= nil then return false end
+    -- Native exit can complete before a door accepts its lock operation.
+    -- Keep parking until the whole vehicle is verified closed and locked.
+    if call(actor,"getVehicle") ~= nil or not setDoors(car,true) then return false end
     return recoverPocketed(actor,car,carData)
 end
 local function walk(actor, target, current)
@@ -678,7 +693,8 @@ local function walkOut(visit,actor,player,hour,current)
     if retire(visit,actor,player,hour) then return end
     if not visit.departureFoot or not offscreen(visit.departureFoot)
         or not validFloor(squareAt(visit.departureFoot)) then
-        visit.departureFoot = offscreen(visit.spawn) and visit.spawn
+        local original = visit.spawn
+        visit.departureFoot = offscreen(original) and validFloor(squareAt(original)) and original
             or footSquare(point(actor),24,60,true,false,point(player))
     end
     if visit.departureFoot then walk(actor,visit.departureFoot,current) end
@@ -777,7 +793,7 @@ function Visits.onActorDeath(actor)
     if owned.dead then return true end
     local visit = state.active
     if not visit or visit.traderId ~= traderId or (visit.actorId and visit.actorId ~= id) then return false end
-    owned.dead,owned.actorData = true,nil
+    owned.dead,owned.actorData,owned.pendingStock = true,nil,nil
     if owned.car then
         local car = resolveCar(visit)
         if car then
@@ -801,6 +817,31 @@ local function tickNotices(player, current, hour)
         if not SC.TraderSocial.pending(notice,hour) then table.remove(state.notices,index) end
     end
 end
+-- A cold reopen may load somewhere else while a previously active trader's
+-- square or car stays unloaded. End the elapsed appointment without spawning
+-- the actor at an unchecked square or throwing away a physical stock ledger.
+local function archiveUnloadedVisit(visit,base,hour,daylight)
+    if not visit.actorData or not visit.actorId or live.spawnTicket then return false end
+    local record = SC.Registry.byId(visit.actorId)
+    if record and record.actor then return false end
+    local abandoned = visit.baseId and (not base or base.id ~= visit.baseId)
+    local ended = visit.phase == "leaving"
+        or visit.phase == "trading" and (not daylight or hour >= visit.openUntilHour)
+    local approachExpired = (visit.phase == "spawning" or visit.phase == "approaching"
+        or visit.phase == "parking") and (not daylight or hour - visit.startedHour > 2)
+    if not abandoned and not ended and not approachExpired then return false end
+
+    local owned = profile(visit.traderId)
+    owned.actorData = visit.actorData
+    if visit.manifest and not visit.stockCleared then
+        owned.pendingStock = { id=visit.id, traderId=visit.traderId,
+            startDay=visit.startDay, wagonNumber=visit.wagonNumber, manifest=copy(visit.manifest) }
+    end
+    local retry = not abandoned and (approachExpired or visit.retryAfterLeave)
+    clearActive(visit,hour,retry)
+    return true
+end
+
 function Visits.tick(current)
     if not SC.TraderCatalog or not SC.TaxiService or not SC.BaseLife then return end
     current = number(current) and current or U().nowMs()
@@ -839,6 +880,7 @@ function Visits.tick(current)
         finishRetirement(visit,record and record.actor,hour)
         return
     end
+    if archiveUnloadedVisit(visit,base,hour,daylight) then return end
     local actor, problem = spawn(visit)
     if not actor then
         if problem ~= "spawn_pending" and hour - visit.startedHour > 2
@@ -916,6 +958,14 @@ function Visits.validate(saved)
             ids[clean.id] = id
             normalized[id] = clean
         end
+        local pending = owned.pendingStock
+        if pending and (owned.dead or not owned.actorData or type(pending) ~= "table"
+            or pending.traderId ~= id or not serialId(pending.id)
+            or not whole(pending.startDay,0,10000000)
+            or not whole(pending.wagonNumber,0,saved.wagonNumber+1)
+            or not SC.TraderCatalog.validateManifest(pending)) then
+            return false,"invalid deferred trader stock"
+        end
         local car = owned.car
         if car then
             local spec = SC.TraderCatalog.get(id)
@@ -956,6 +1006,9 @@ function Visits.validate(saved)
         end
         local owned = saved.profiles[visit.traderId]
         if owned and owned.dead then return false,"dead trader scheduled" end
+        if owned and owned.pendingStock and visit.manifest then
+            return false,"overlapping trader stock"
+        end
         if visit.actorData then
             local clean,why = SC.Persistence.validateMerchantRecord(visit.actorData,visit.traderId)
             if not clean then return false,why end

@@ -373,7 +373,7 @@ end
 local function selectRequirements(actor, requirements, allowProtected, visitorQuality)
     local function suitable(item, requirement)
         return suitableForRequirement(item, requirement)
-            and (not visitorQuality or visitorQuality(item, requirement) == true)
+            and (not visitorQuality or visitorQuality(item, requirement, actor) == true)
     end
     local inventory = actorInventory(actor)
     if not inventory then return nil, "inventory_unavailable" end
@@ -747,7 +747,7 @@ local function discardBuildArtifacts(transfer, artifacts)
     return true, nil, #rows
 end
 
-local function rememberRecovery(transfers, group, reason, rollbackReason, player)
+local function rememberRecovery(transfers, group, reason, rollbackReason, player, preserveRecoveryOwner)
     local retained, captureFailure = 0, nil
     for _, transfer in ipairs(transfers) do
         if transfer.resolved ~= true then
@@ -783,7 +783,8 @@ local function rememberRecovery(transfers, group, reason, rollbackReason, player
                     and SC.Persistence.captureDetachedItem or nil
                 local snapshot, snapshotReason
                 if capture then
-                    snapshot, snapshotReason = capture(transfer.item)
+                    local exact = preserveRecoveryOwner ~= nil and transfer.sourceActor == preserveRecoveryOwner
+                    snapshot, snapshotReason = capture(transfer.item, exact and { preserveNativeIds = true } or nil)
                 else
                     snapshotReason = "detached item persistence is unavailable"
                 end
@@ -831,6 +832,11 @@ local function recoverTransfer(transfer, player)
         local container = sourceCount == 1 and sourceContainer or destinationContainer
         if recoveryStateReady(item, transfer.recoveryId)
             and placementVerifiedIn(container, item, transfer.recoveryId) then
+            local snapshot = transfer.itemState
+            if snapshot and snapshot.preserveNativeIds
+                and tonumber(nativeItemId(item)) ~= snapshot.roots[1].nativeId then
+                return false, "recovered_native_identity_mismatch"
+            end
             if sourceCount ~= 1 then
                 -- A safe item at the transaction recipient is still an
                 -- uncompensated half trade. Move the same identity back to the
@@ -1293,7 +1299,7 @@ local function transaction(group, player, playerRows, factionRows, options)
     local restored, rollbackReason = rollback(journal)
     if not restored then
         local retained, retainReason = rememberRecovery(
-            journal, group, transferReason, rollbackReason, player)
+            journal, group, transferReason, rollbackReason, player, options.preserveRecoveryOwner)
         if not retained then
             return false, "transaction_recovery_capture_failed:" .. tostring(retainReason)
         end
@@ -1380,7 +1386,8 @@ function Trade.barterWithActor(actor, player, offeredRows, requestedRows, option
     local context = { id = "trader:" .. tostring(id),
         members = { { actorId = id, role = "leader" } } }
     local success, reason = transaction(context, player, offeredRows, requestedRows, {
-        maximumDistance = 4,
+        maximumDistance = SC.TraderCatalog.tradeDistance,
+        preserveRecoveryOwner = actor,
         validate = function(payment, stock, actual)
             local current = visits.tradeActor(player, actor)
             if actual ~= actor or not current or current.id ~= visit.id then

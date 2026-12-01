@@ -7,6 +7,8 @@
 - Meet three merchants on a rotating camp visit schedule and a handgun collector along the road.
 - Trade exact goods from a finite stock and retain the same offers across saves.
 - Merchants pocket their vehicle keys. Companions report visits and can exchange a few words with the guests.
+- Expired unloaded visits release the schedule. Relocking must succeed before trading opens, and barter recovery keeps exact stock identities after a reload.
+- The trade menu and confirmation use the same four-tile range. Automatic payment selection protects attached gear.
 - Native bridge protocol `42.23-isocompanion-41`.
 
 ## 0.27.128 - Send Home unloading

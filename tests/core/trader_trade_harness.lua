@@ -30,8 +30,10 @@ local function item(fullType)
     nextId = nextId + 1
     local value = { fullType = fullType, id = nextId, data = {}, condition = 10, charge = 1,
         ammo = 3, clip = true, chambered = true, weight = 1 }
+    value.modData = value.data
     function value:getFullType() return self.fullType end
     function value:getID() return self.id end
+    function value:setID(id) self.id = id end
     function value:getModData() return self.data end
     function value:getContainer() return self.container end
     function value:getWorldItem() return nil end
@@ -40,6 +42,7 @@ local function item(fullType)
     function value:getConditionMax() return 10 end
     function value:setCondition(condition) self.condition = condition end
     function value:isFavorite() return self.favorite == true end
+    function value:setFavorite(favorite) self.favorite = favorite end
     function value:isRotten() return self.rotten == true end
     function value:getCurrentUsesFloat() return self.charge end
     function value:getFluidContainer() return self.fluid end
@@ -66,6 +69,7 @@ local function inventory()
     function value:hasRoomFor(_, incoming) return self:getCapacityWeight() + incoming.weight <= self.capacity end
     function value:AddItem(incoming)
         local added = type(incoming) == "string" and item(incoming) or incoming
+        if self.rejectAlways == added then return false end
         if self.rejectOnce == added then
             self.rejectOnce = nil
             return false
@@ -97,6 +101,12 @@ local function actor(id)
     function value:getWornItem(location) return self.worn[location] end
     function value:setAttachedItem(location, held) self.attached[location] = held end
     function value:getAttachedItem(location) return self.attached[location] end
+    function value:getAttachedItems()
+        return { contains = function(_, item)
+            for _, held in pairs(self.attached) do if item == held then return true end end
+            return false
+        end }
+    end
     function value:getPrimaryHandItem() return self.primary end
     records[id] = { actor = value }
     return value
@@ -166,7 +176,7 @@ local persisted = assert(SC.StableValue.copyStrict(visit, { maxDepth = 16, maxEn
 local restored = actor(hester.id)
 for _, original in ipairs(hester.inventory.items) do
     local physical = restored.inventory:AddItem(original.fullType)
-    physical.id, physical.data = original.id, original.data
+    physical.id, physical.data, physical.modData = original.id, original.data, original.data
     physical.personal = original.personal
 end
 visits[restored.id] = persisted
@@ -245,4 +255,55 @@ check((nine or handgun == "Base.Pistol2")
     and #clovisLots[3].goods == 6, "handgun, empty magazine and six rounds share one caliber")
 check(clovis:getAttachedItem("Holster Left"):getFullType() == "Base.Revolver_Short"
     and clovis:getAttachedItem("Holster Right") == nil, "the left holster holds his personal revolver")
+fluid.pure = true
+player:setAttachedItem("Belt Left", axe)
+local spare = player.inventory:AddItem("Base.HandAxe")
+local pistol = Catalog.quote(clovis, player, "pistol", 1)
+check(pistol and pistol.payment[1].item == spare, "a belt axe is protected when an eligible spare exists")
+player:setAttachedItem("Belt Right", spare)
+check(not Catalog.confirm(pistol) and spare.container == player.inventory,
+    "attaching reviewed payment prevents confirmation")
+check(not Catalog.quote(clovis, player, "pistol", 1), "attached axes alone are unavailable as tender")
+
+local vendor, coldVisit = merchant("hester", "recovery-hester", 15, 1)
+local buyer = actor("recovery-buyer")
+local payment = buyer.inventory:AddItem("Base.DuctTape")
+local failureQuote = Catalog.quote(vendor, buyer, "ration-corn", 2)
+check(failureQuote ~= nil, "merchant recovery scenario can quote the ration lot")
+local detached = failureQuote.stock[1].item
+local stockIdentity = coldVisit.manifest[1].stock[1]
+buyer.inventory.rejectOnce = detached
+vendor.inventory.rejectAlways = detached
+local successful, failure = Catalog.confirm(failureQuote)
+check(not successful and failure == "transaction_rollback_failed" and detached.container == nil,
+    "failed player insertion and failed vendor rollback leave exactly one proved-detached row")
+check(payment.container == buyer.inventory and not coldVisit.manifest[1].sold,
+    "the interrupted barter leaves the payment with its buyer and the lot unsold")
+local worldCopy = assert(SC.StableValue.copyStrict(coldVisit, { maxDepth = 16, maxEntries = 2048 }))
+local pending = assert(Trade.export())
+check(#pending.entries == 1 and pending.entries[1].detachedProof
+    and pending.entries[1].itemState.roots[1].nativeId == stockIdentity.nativeId,
+    "interrupted vendor stock saves its original native ID alongside the detached proof")
+local reload = actor(vendor.id)
+for _, original in ipairs(vendor.inventory.items) do
+    local liveItem = reload.inventory:AddItem(original.fullType)
+    liveItem.id, liveItem.data, liveItem.modData = original.id, original.data, original.data
+end
+visits[reload.id] = worldCopy
+Trade.reset()
+check(Trade.restore(pending), "cold state validates without any retained live rollback objects")
+InventoryItemFactory = { CreateItem = item }
+Trade.recoverPending(buyer, 1, true)
+local unresolved = assert(Trade.export()).entries[1]
+check(Trade.pendingRecoveryCount() == 0, "cold recovery reconstructs the exact vendor stock: "
+    .. tostring(unresolved and unresolved.rollbackReason))
+local retried = Catalog.quote(reload, buyer, "ration-corn", 2)
+check(retried and retried.stock[1].item ~= detached
+    and retried.stock[1].item.id == stockIdentity.nativeId
+    and retried.stock[1].item.data.LF_ItemStableId == stockIdentity.id,
+    "the cold recovered item is re-offered with both of its original identities")
+check(Catalog.confirm(retried) and payment.container == reload.inventory,
+    "the restored lot can exchange exactly once")
+check(Catalog.clearStock(reload, worldCopy), "exact rollback recovery keeps the vendor eligible to restock")
+
 print("TRADER_TRADE_PASS checks=" .. tostring(checks))

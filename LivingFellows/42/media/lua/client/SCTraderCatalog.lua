@@ -3,7 +3,7 @@
 -- items held by the vendor. The visit saves identity receipts, not item recipes.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
-local Catalog = {}
+local Catalog = { tradeDistance = 4 }
 SC.TraderCatalog = Catalog
 
 local traders = {
@@ -358,9 +358,9 @@ local function usedFraction(item)
     return tonumber(call(item, "getCurrentUsesFloat") or call(item, "getUsedDelta"))
 end
 
-local function paymentQuality(item, requirement)
-    local favourite = call(item, "isFavorite")
-    if favourite == true then return false end
+local function paymentQuality(item, requirement, player)
+    local attached = call(player, "getAttachedItems")
+    if call(item, "isFavorite") == true or call(attached, "contains", item) == true then return false end
     local quality = requirement.quality
     if quality == "tool" or quality == "torch" then
         local condition = tonumber(call(item, "getCondition"))
@@ -408,7 +408,7 @@ function Catalog.quote(actor, player, offerId, option)
         goods = spec.goods, requirements = requirements }
 end
 
-local function acceptsPayment(requirements, rows)
+local function acceptsPayment(requirements, rows, player)
     local index = 0
     for _, requirement in ipairs(requirements) do
         for _ = 1, requirement.count do
@@ -420,7 +420,7 @@ local function acceptsPayment(requirements, rows)
             for _, allowed in ipairs(requirement.types or {}) do
                 if itemType == allowed then matches = true break end
             end
-            if not matches or not paymentQuality(item, requirement) then return false end
+            if not matches or not paymentQuality(item, requirement, player) then return false end
         end
     end
     return index == #rows
@@ -435,7 +435,7 @@ function Catalog.confirm(quote)
     if receipt.sold then return false, "trader_offer_sold" end
     local received = {}
     local function validate(payment, goods, live)
-        if live ~= visit or receipt.sold or not acceptsPayment(requirements, payment) then
+        if live ~= visit or receipt.sold or not acceptsPayment(requirements, payment, quote.player) then
             return false, "trade_selection_changed"
         end
         local exact = exactStock(inventoryByIdentity(quote.actor), spec, receipt)

@@ -989,4 +989,5 @@
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCTrade.lua'),
     (Join-Path $Client 'SCTraderCatalog.lua'),
+    (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Core 'trader_trade_harness.lua')) }

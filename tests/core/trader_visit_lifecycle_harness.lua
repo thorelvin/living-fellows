@@ -36,7 +36,13 @@ if not TRADER_VISIT_TEST then
         local car = { x=square.x,y=square.y,z=0,idx=T.carIndex }
         door.setOpen=function(_,open) door.open=open end
         door.isOpen=function() return door.open end
-        door.setLocked=function(_,locked) door.locked=locked end
+        door.setLocked=function(_,locked)
+            if locked and (car.failedLocks or 0) > 0 then
+                car.failedLocks=car.failedLocks-1
+                return
+            end
+            door.locked=locked
+        end
         door.isLocked=function() return door.locked end
         part.getDoor=function() return door end
         part.getItemContainer=function() return container end
@@ -85,7 +91,9 @@ if not TRADER_VISIT_TEST then
             return method(object,...),true
         end,
         position=function(object) return object.x,object.y,object.z end,
+        distance=function(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2) end,
         gridSquare=function(x,y,z)
+            if T.unloaded or (T.blocked and T.blocked.x==x and T.blocked.y==y) then return nil end
             return { x=x,y=y,z=z,getX=function() return x end,getY=function() return y end,
                 isOutside=function() return true end }
         end,
@@ -148,9 +156,18 @@ if not TRADER_VISIT_TEST then
         preflightDriver=function() return {} end, isStationary=function() return true end,
         exit=function(actor,car)
             actor.vehicle,car.driver,actor.x,actor.y=nil,nil,car.x,car.y+1
+            car.failedLocks,T.nextExitLockFailures=T.nextExitLockFailures,nil
             return true
         end,
-        recoverDriverKeyAfterExit=function() error("unexpected key recovery") end,
+        recoverDriverKeyAfterExit=function(actor,sql)
+            local car=T.vehicles[sql]
+            assert(T.expectIgnitionRecovery and car and car.ignition,"unexpected key recovery")
+            local key=car.ignition
+            car.ignition=nil
+            actor:getInventory():AddItem(key)
+            T.recoveredKey=key
+            return true
+        end,
     }
     SC.Driving = {
         takeWheel=function(actor,car) actor.vehicle,car.driver=car,actor return true end,
@@ -167,11 +184,20 @@ if not TRADER_VISIT_TEST then
         end,
     }
     SC.Trade={prepareActorLifecycle=function() return true end}
+    T.stockEvents={}
     SC.TraderCatalog = {
+        tradeDistance=4,
         get=function(id) return {forename=id,surname="Trader",vehicleScript=id.."Car",vehicleHue=.5} end,
-        install=function(_,visit) visit.manifest={{sold=false}} return true end,
+        install=function(actor,visit)
+            T.stockEvents[#T.stockEvents+1]={action="install",visitId=visit.id,actorId=actor.id}
+            visit.manifest={{sold=false}}
+            return true
+        end,
         validateManifest=function(visit) return visit.manifest[1].sold==false end,
-        clearStock=function() return true end,
+        clearStock=function(actor,visit)
+            T.stockEvents[#T.stockEvents+1]={action="clear",visitId=visit.id,actorId=actor.id}
+            return true
+        end,
     }
     function T.kick(count)
         for _=1,count do
@@ -191,7 +217,13 @@ assert(V.restore(due(1)))
 local originalProof=V.saveProof()
 T.kick(4)
 assert(not V.tradeActor(T.player,V.actor()),"traveling trader cannot sell")
+T.nextExitLockFailures=2
 T.kick(2)
+local parkingActor=assert(V.actor())
+assert(V.active().phase=="parking" and parkingActor:getVehicle()==nil
+    and not V.tradeActor(T.player,parkingActor),
+    "a native exit followed by failed relocks cannot open trading")
+T.kick(1)
 local visit,actor=assert(V.active()),assert(V.actor())
 assert(visit.phase=="trading",tostring(visit.phase))
 local saved=V.export()
@@ -200,6 +232,13 @@ local carData=saved.profiles.hester.car
 local car=T.vehicles[carData.sqlId]
 assert(V.ownsVehicle(car) and V.mayDrive(actor,car) and not V.mayDrive(T.player,car))
 assert(V.isPrivateKey(car.key) and V.tradeActor(T.player,actor)==visit)
+local priorPlayerX, priorPlayerY = T.player.x,T.player.y
+T.player.x,T.player.y = actor.x+4,actor.y
+assert(V.tradeActor(T.player,actor)==visit,"trade is offered at the exact four-tile boundary")
+T.player.x = actor.x+4.5
+assert(not V.tradeActor(T.player,actor),"trade is unavailable beyond the transaction's four-tile limit")
+T.player.x,T.player.y = priorPlayerX,priorPlayerY
+assert(car:getPassengerDoor(0):getDoor():isLocked(),"trade opens after the parked car relocks")
 local impostor={getSqlId=car.getSqlId,getScriptName=car.getScriptName,getModData=function() return {} end}
 assert(V.ownsVehicle(impostor) and not V.mayDrive(actor,impostor),"SQL alone cannot authorize drive")
 T.partial=true
@@ -211,6 +250,36 @@ assert(not V.active() and car.removed and not V.export().profiles.hester.car,
     "empty verified out-of-view car retires before a new key can issue")
 assert(actor:getInventory():getItems():size()==0,"retired car's native key is discarded")
 assert(T.driveCount==2,"stale arrival from the inbound leg did not skip the drive home")
+
+T.hour=T.hour+200
+assert(V.restore(due(1)))
+T.kick(4)
+visit,actor=assert(V.active()),assert(V.actor())
+car=actor:getVehicle()
+local exactIgnitionKey=car.key
+actor:getInventory():Remove(exactIgnitionKey)
+car.ignition,car.x,actor.x=exactIgnitionKey,35,35
+local seatedSave=V.export()
+local actorId=actor.id
+assert(visit.phase=="approaching" and seatedSave.active.wasSeated
+    and not seatedSave.active.actorData.capturedKey)
+T.records[actorId]=nil
+car.driver=nil
+T.unloaded=true
+assert(V.restore(seatedSave))
+T.hour=T.hour+3
+T.kick(1)
+assert(V.active().phase=="retry" and V.export().profiles.hester.pendingStock,
+    "expired unloaded approach preserves stock for its one scheduled retry")
+T.hour=V.active().retryDay*24+12
+T.unloaded=nil
+T.expectIgnitionRecovery=true
+T.kick(8)
+visit,actor=assert(V.active()),assert(V.actor())
+assert(visit.phase=="trading" and actor.id==actorId and T.recoveredKey==exactIgnitionKey
+    and car.key==exactIgnitionKey and car.ignition==nil and car:getSqlId()==V.export().profiles.hester.car.sqlId,
+    "renewal pockets the same native ignition key without minting another")
+T.expectIgnitionRecovery=nil
 
 T.hour=T.hour+200
 assert(V.restore(due(2)))
@@ -242,6 +311,42 @@ T.noRoad=true
 assert(V.restore(due(1)))
 T.kick(8)
 assert(V.active().traderId=="dovie" and V.active().phase=="trading","no viable road uses the walker")
+
+local cold=V.export()
+local coldVisit,coldActor=cold.active.id,cold.active.actorData.id
+T.records[coldActor]=nil
+T.unloaded=true
+assert(V.restore(cold))
+T.kick(2)
+assert(V.active().id==coldVisit and V.actor()==nil,
+    "a still-open unloaded trade can wait for its original scene")
+T.hour=cold.active.openUntilHour+1
+T.kick(2)
+local archived=V.export()
+assert(not archived.active and archived.profiles.dovie.actorData.id==coldActor
+    and archived.profiles.dovie.pendingStock.id==coldVisit and V.validate(archived),
+    "elapsed unloaded trade releases the global slot with the exact actor and old stock receipt")
+
+T.unloaded=nil
+T.hour=archived.nextCampHour+1
+archived.rotation=3
+assert(V.restore(archived))
+T.kick(8)
+visit,actor=assert(V.active()),assert(V.actor())
+local events=T.stockEvents
+local cleaned,installed=events[#events-1],events[#events]
+assert(visit.phase=="trading" and actor.id==coldActor
+    and cleaned.action=="clear" and cleaned.visitId==coldVisit and cleaned.actorId==coldActor
+    and installed.action=="install" and installed.visitId==visit.id
+    and not V.export().profiles.dovie.pendingStock,
+    "renewal clears the old manifest from the exact restored actor before issuing new stock")
+
+T.blocked=visit.spawn
+T.hour=visit.openUntilHour+1
+T.kick(6)
+assert(not V.active() and T.records[coldActor]==nil,
+    "blocked original walking approach is replaced by a clear offscreen exit")
+T.blocked=nil
 
 V.reset()
 T.base=nil
