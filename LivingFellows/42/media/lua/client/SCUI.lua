@@ -3345,7 +3345,9 @@ function SCUIDetail:buildBaseWatch(panel, y)
             y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
                 view.lastReport)
         end
-        if watch.isRemote(playerForUI()) then
+        if watch.isRemote(playerForUI()) and SC.RadioOrdersUI then
+            y = SC.RadioOrdersUI.addCardButton(panel, y, "watch")
+        elseif watch.isRemote(playerForUI()) then
             y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
                 watch.radioAvailable(playerForUI())
                     and UI.text("UI_SC_BaseWatch_RadioReady")

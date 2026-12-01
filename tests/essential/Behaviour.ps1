@@ -2770,6 +2770,8 @@
     (Join-Path $Client 'SCForceEntry.lua'),
     (Join-Path $Client 'SCExpeditionPrototype.lua'),
     (Join-Path $Gameplay 'home_trip_fixture.lua'),
+    (Join-Path $Client 'SCRadioEndpoints.lua'),
+    (Join-Path $Core 'radio_handset_fixture.lua'),
     (Join-Path $Gameplay 'home_trip_harness.lua')) }
 @{ Name = 'needs-trip'; Extended = $true; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),

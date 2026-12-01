@@ -752,6 +752,7 @@ do
         function owner:getPrimaryHandItem() return self.radio end
         function owner:getSecondaryHandItem() return nil end
         function owner:getClothingItem_Back() return nil end
+        SC_TEST_INSTALL_RADIO_HANDSET(owner,item)
         return item,data
     end
     local sender,senderData=radioFor(F.player)

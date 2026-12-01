@@ -74,6 +74,7 @@ SC.GameplayUtil = {
     nameOf = function(value) return value.name end,
     call = function(value, method, message) value.lastHalo = message end,
 }
+for _, survivor in ipairs({human,alice,bob}) do SC_TEST_INSTALL_RADIO_HANDSET(survivor,survivor.radio) end
 local records = {
     [alice.id] = { id = alice.id, actor = alice },
     [bob.id] = { id = bob.id, actor = bob },

@@ -908,25 +908,12 @@ local function squadNeedsWithdrawal(roster)
 end
 Expedition._squadNeedsWithdrawalForTests = squadNeedsWithdrawal
 
--- getEquipedRadio() is cached by the native character update. A hand change
--- can leave it pointing at the old device until the next tick, so validate
--- the current physical slot before accepting either endpoint.
-local function currentEquippedRadio(actor)
-    local radio = actor and actor:getEquipedRadio()
-    if radio == nil then return nil end
-    -- A hand reference can lag an inventory transfer. A walkie packed into a
-    -- bag is no longer an operable endpoint even if that reference is stale.
-    if radio:getContainer() ~= actor:getInventory() then return nil end
-    if radio == actor:getPrimaryHandItem()
-        or radio == actor:getSecondaryHandItem()
-        or radio == actor:getClothingItem_Back() then
-        return radio
-    end
-    return nil
+local function currentEquippedRadio(actor, expectedItem)
+    return SC.RadioEndpoints and SC.RadioEndpoints.carried(actor, expectedItem)
 end
 
-local function operationalRadio(actor, transmitting)
-    local radio = currentEquippedRadio(actor)
+local function operationalRadio(actor, transmitting, expectedItem)
+    local radio = currentEquippedRadio(actor, expectedItem)
     local data = radio and radio:getDeviceData()
     if data == nil or not data:getIsTwoWay()
         or not data:getIsTurnedOn() or not data:getHasBattery()
@@ -936,20 +923,35 @@ local function operationalRadio(actor, transmitting)
     return radio, data
 end
 
-local function stationAcknowledgement(player,endpoint,text,codes)
-    if endpoint==nil then return true end
-    local valid=SC.RadioEndpoints and SC.RadioEndpoints.validate(player,endpoint)
-    local leader=mission and mission.leader and mission.leader.actor
-    local source,data=operationalRadio(leader,true)
-    if not valid or not source or data:getChannel()~=endpoint.data:getChannel() then return false end
-    local pending={leader=leader,receiver=endpoint.receiver,guid="LF-EXP-"..mission.radioSession,codes=codes,text=text}
-    mission.pendingReport=pending
+local function acknowledgeRadio(player, endpoint, text, codes, expectedReceiver, expectedSource)
+    if not endpoint and not expectedReceiver then return true end
+    local active=mission
+    local leader=active and active.leader and active.leader.actor
+    local source,data=operationalRadio(leader,true,expectedSource)
+    if not source then return false end
+    local receiver,receiverData
+    if endpoint then
+        if not SC.RadioEndpoints.validate(player,endpoint) then return false end
+        receiver,receiverData=endpoint.receiver,endpoint.data
+    else
+        receiver,receiverData=operationalRadio(player,false,expectedReceiver)
+    end
+    local channel=data:getChannel()
+    if not receiver or not receiverData or channel~=receiverData:getChannel() then return false end
+    local pending={leader=leader,receiver=receiver,guid="LF-EXP-"..active.radioSession,codes=codes,text=text}
+    active.pendingReport=pending
     local sent=pcall(SCSplitScreenProbe.sendTestRadioWithLeaderText,
-        math.floor(leader:getX()),math.floor(leader:getY()),data:getChannel(),text,pending.guid,codes,
+        math.floor(leader:getX()),math.floor(leader:getY()),channel,text,pending.guid,codes,
         0.95,0.7,0.35,data:getTransmitRange(),false)
-    mission.pendingReport=nil
-    return sent and pending.received==true and mission.leader.actor==leader
-        and SC.RadioEndpoints.validate(player,endpoint)==true
+    if active.pendingReport == pending then active.pendingReport=nil end
+    if not sent or pending.received~=true or mission~=active
+        or not alive(active.leader) or active.leader.actor~=leader
+        or getSpecificPlayer(1)~=leader then return false end
+    if endpoint then return SC.RadioEndpoints.validate(player,endpoint)==true end
+    local currentSource,currentData=operationalRadio(leader,true,source)
+    local currentReceiver,currentReceiverData=operationalRadio(player,false,receiver)
+    return currentSource==source and currentData==data and data:getChannel()==channel
+        and currentReceiver==receiver and currentReceiverData==receiverData and receiverData:getChannel()==channel
 end
 
 local function transmitSquadNotice(message, prefix)
@@ -4077,15 +4079,16 @@ end
 
 -- Private vertical slice: send one real native radio message, accept only its
 -- exact receiver-side text event, then use the existing Commands owner.
-function Expedition.sendRadioOrder(player, command, payload, endpoint)
+function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedItem)
     if mission == nil or mission.terminal then return false, "no_active_expedition" end
+    local active = mission
     if mission.scout and mission.scout.kind == "home" then
         if endpoint~=nil then return false,"home_radio_unavailable" end
         local verb=command=="come_back" and "come_back" or command=="hold_position" and "hold"
             or command=="progress_report" and payload=="status" and "status"
             or command=="expedition_decision" and payload=="push_on" and "push_on"
         if not verb then return false,"home_radio_unavailable" end
-        return SC.HomeTrip.requestRadio(player,verb,mission.radioSession)
+        return SC.HomeTrip.requestRadio(player,verb,mission.radioSession,expectedItem)
     end
     if player == nil or getSpecificPlayer(0) ~= player then
         return false, "invalid_local_operator"
@@ -4120,7 +4123,7 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint)
         local okay, why = SC.RadioEndpoints and SC.RadioEndpoints.validate(player, endpoint)
         if not okay then return false, why or "station_radio_unavailable" end
         sender = endpoint.item
-    else sender = currentEquippedRadio(player) end
+    else sender = currentEquippedRadio(player, expectedItem) end
     if sender == nil then return false, "local_radio_not_equipped" end
     local data = endpoint and endpoint.data or sender:getDeviceData()
     if data == nil or not data:getIsTwoWay() or not data:getIsTurnedOn()
@@ -4149,24 +4152,33 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint)
         math.floor(sourceX), math.floor(sourceY),
         data:getChannel(), text, guid, codes,
         0.8, 0.9, 1.0, data:getTransmitRange(), false)
-    mission.pendingRadio = nil
+    if active.pendingRadio == pending then active.pendingRadio = nil end
     if not sent then return false, "radio_dispatch_failed:" .. tostring(failure) end
-    if pending.received ~= true or not alive(mission.leader)
-        or mission.leader.actor ~= pending.leader then
+    if mission ~= active or pending.received ~= true or not alive(mission.leader)
+        or mission.leader.actor ~= pending.leader
+        or (not endpoint and currentEquippedRadio(player, sender) ~= sender) then
         return false, "radio_no_ack"
     end
     if progressRequest then
+        local function receivedReport(message)
+            local portableReceiver = not endpoint and expectedItem and sender or nil
+            if portableReceiver and (getSpecificPlayer(0)~=player or sender:getDeviceData()~=data) then
+                return false
+            end
+            return acknowledgeRadio(player, endpoint, message, "REPORT-" .. sequence,
+                portableReceiver, portableReceiver and receiver)
+        end
         local line = mission.scout and mission.scout.trapLine
         if line then
             local report = { kind = "trap_line", at = scoutWorldHour() or 0,
                 mode = line.mode, phase = line.phase, sites = #line.sites }
             local message = string.format("%s: %d trap sites recorded. %s.",
                 mission.leader.name or "Squad leader", report.sites, report.phase)
-            if not stationAcknowledgement(player, endpoint, message, "REPORT-" .. sequence) then
+            if not receivedReport(message) then
                 return false, "radio_no_return_ack"
             end
             mission.lastProgressReport = report
-            return true, "progress_acknowledged"
+            return true, "progress_acknowledged", message
         end
         if mission.scout and mission.scout.fuel then
             local report=SC.ExpeditionFuel.progress(mission)
@@ -4175,9 +4187,9 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint)
             local message=string.format("%s: car topped up %.1f L; %d of %d cans full; %.1f L carried; %.1f L stored. %s",
                 mission.leader.name or "Squad leader",report.carFuelAdded,report.filled,report.cans,
                 report.carriedLitres,report.storedLitres,SC.ExpeditionFuel.reason(report.reason) or "Working.")
-            if not stationAcknowledgement(player,endpoint,message,"REPORT-"..sequence) then return false,"radio_no_return_ack" end
+            if not receivedReport(message) then return false,"radio_no_return_ack" end
             mission.lastProgressReport=report
-            return true,"progress_acknowledged"
+            return true,"progress_acknowledged",message
         end
         local search = mission.scout and (mission.scout.search or mission.scout.wood)
         local scouting=not search and mission.scout and mission.scout.kind=="scout"
@@ -4196,11 +4208,11 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint)
         }
         local message=tostring(mission.leader.name or "Squad leader")..": "..report.collected.." of "..report.requested
             .." collected; "..tostring(report.phase)..(report.carried and "; cargo "..report.carried or "").."."
-        if not stationAcknowledgement(player,endpoint,message,"REPORT-"..sequence) then return false,"radio_no_return_ack" end
+        if not receivedReport(message) then return false,"radio_no_return_ack" end
         mission.lastProgressReport=report
-        return true, "progress_acknowledged"
+        return true, "progress_acknowledged", message
     end
-    if not stationAcknowledgement(player,endpoint,"Order received: "..command.." "..payload,"ACK-"..sequence) then
+    if not acknowledgeRadio(player,endpoint,"Order received: "..command.." "..payload,"ACK-"..sequence) then
         return false,"radio_no_return_ack"
     end
     if returnNow then
@@ -8346,6 +8358,7 @@ function Expedition.finishAtPlayer(player, camp, checkpoint)
         return false,"home_radio_holding"
     end
     if mission == nil or mission.terminal then return false, "no_active_expedition" end
+    local active = mission
     if mission.scout and mission.scout.kind == "home"
         and not mission.scout.home.recalling then return false, "home_not_recalled" end
     if player == nil or getSpecificPlayer(0) ~= player

@@ -6,11 +6,11 @@
 
 **[Read the Field Guide →](https://thorelvin.github.io/living-fellows/)** · [Quick reference](https://thorelvin.github.io/living-fellows/quick-reference.html) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339)
 
-![Compatibility test](https://img.shields.io/badge/release-0.27.129-blue.svg) ![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.23.0--RC1-red.svg) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
+![Compatibility test](https://img.shields.io/badge/release-0.27.130-blue.svg) ![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.23.0--RC1-red.svg) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
 
 Persistent NPC companions, working bases and survivor stories for Project Zomboid. Find your people, build a home and send a crew across town while you keep camp going. Your fellows carry real supplies, get hurt and remember what happens.
 
-> **0.27.129 is an unpublished test build for Project Zomboid 42.23.0-RC1 with traveling traders and physical barter.**
+> **0.27.130 is an unpublished test build for Project Zomboid 42.23.0-RC1 with belt radios and a shared Radio Orders panel.**
 >
 > **[Download Living Fellows 0.27.125 for Windows →][standalone]**
 >
@@ -34,8 +34,14 @@ Watch the crew in a second view while you play. Expeditions can finish at your m
 
 ## Call a companion for a pickup
 
-Right-click an equipped, powered two-way radio and choose **Living Fellows radio → Camp pickup…**,
-or open it from EMMA's Radio desk. A single sheet suggests an available camp driver,
+In 0.27.130, right-click a held or belt-clipped walkie-talkie and choose **Radio orders…**
+to reach an expedition, a crew sent home, Base Watch, Camp Pickup, or Markus’s Taxi.
+Set the companion’s radio to the same channel and use **Clip radio on…** in their
+inventory to free their hands.
+
+Choose **Camp Pickup** in Radio Orders, or open it from EMMA's Radio desk. In 0.27.125,
+use **Living Fellows radio → Camp pickup…** on an equipped two-way radio instead.
+A single sheet suggests an available camp driver,
 a parked car and a nearby roadside meeting point. You can change the driver or car
 before calling. The crew needs a car it can start and enough fuel for the return.
 

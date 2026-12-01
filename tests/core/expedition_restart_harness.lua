@@ -944,6 +944,8 @@ function reserve:getEquipedRadio() return receiver end
 function reserve:getPrimaryHandItem() return receiver end
 function reserve:getSecondaryHandItem() return nil end
 function reserve:getClothingItem_Back() return nil end
+SC_TEST_INSTALL_RADIO_HANDSET(player,sender)
+SC_TEST_INSTALL_RADIO_HANDSET(reserve,receiver)
 SCSplitScreenProbe.isLeaderRadioTextContextActive = function() return true end
 SCSplitScreenProbe.sendTestRadioWithLeaderText = function(_x, _y, _channel,
         message, guid, codes)
@@ -972,7 +974,7 @@ check(packedLeaderReturn == false and packedLeaderReason == "radio_no_ack"
     "a hand reference to a leader walkie inside a bag cannot acknowledge")
 receiver.container = reserveInventory
 local radioReturn, radioReason = expedition.sendRadioOrder(player,
-    "return_now", "now")
+    "return_now", "now", nil, sender)
 check(radioReturn == true and radioReason == "returning"
         and newMission.scout.phase == "inbound"
         and newMission.scout.endReason == "radio_return"
@@ -1004,9 +1006,39 @@ check(heardReport == true and heardReason == "progress_acknowledged"
         and newMission.lastProgressReport.collected == 0,
     "the acknowledged report snapshots the actual searched-item count")
 do
+    local oldSend=SCSplitScreenProbe.sendTestRadioWithLeaderText
+    local oldReport=newMission.lastProgressReport
+    local reverseMode, reverseTransmissions="dropped",0
+    SCSplitScreenProbe.sendTestRadioWithLeaderText=function(_,_,_,message,guid,codes)
+        if codes:sub(1,7)~="REPORT-" then
+            radioHook(guid,codes,0,0,0,message,receiver)
+            return
+        end
+        reverseTransmissions=reverseTransmissions+1
+        if reverseMode~="dropped" then
+            radioHook(guid,codes,0,0,0,message,reverseMode=="wrong_item" and receiver or sender)
+        end
+        if reverseMode=="removed_after_receipt" then sender.container={} end
+    end
+    for _, mode in ipairs({"dropped","wrong_item","removed_after_receipt"}) do
+        reverseMode=mode
+        local heard,why=expedition.sendRadioOrder(player,"progress_report","status",nil,sender)
+        check(not heard and why=="radio_no_return_ack" and newMission.lastProgressReport==oldReport
+                and newMission.pendingReport==nil,
+            "portable status preserves the last report when its exact return proof fails: "..mode)
+        sender.container=playerInventory
+    end
+    reverseMode="exact"
+    local heard,why,message=expedition.sendRadioOrder(player,"progress_report","status",nil,sender)
+    check(heard and why=="progress_acknowledged" and type(message)=="string"
+            and newMission.lastProgressReport~=oldReport and reverseTransmissions==4,
+        "portable status publishes only after the actual selected handset receives the return report")
+    SCSplitScreenProbe.sendTestRadioWithLeaderText=oldSend
+end
+do
     local oldEndpoints,oldSend=SC.RadioEndpoints,SCSplitScreenProbe.sendTestRadioWithLeaderText
     local stationReceiver={} local endpoint={item=sender,data=senderData,receiver=stationReceiver}
-    SC.RadioEndpoints={validate=function(_,value) return value==endpoint end,origin=function() return 5,6,0 end}
+    SC.RadioEndpoints={carried=oldEndpoints.carried,validate=function(_,value) return value==endpoint end,origin=function() return 5,6,0 end}
     local oldReport=newMission.lastProgressReport
     local heard,why=expedition.sendRadioOrder(player,"progress_report","status",endpoint)
     check(not heard and why=="radio_no_return_ack" and newMission.lastProgressReport==oldReport,

@@ -183,11 +183,14 @@ local function build()
             self:drawText(party,18,212,1,1,1,1,UIFont.Small)
         else
             local y=wrapped(self,phases[ctx.phase] or "Preparing the pickup.",62)
-            y=wrapped(self,"Right-click the map while aboard to choose another destination.",y+8,.85,.85,.85)
-            wrapped(self,"The driver brings the car back to camp after everyone gets out.",y+8,.85,.85,.85)
+            if ctx.phase=="waiting_board" and SC.PickupService.isBookedPassenger(self.player,SC.GameplayUtil.call(self.player,"getVehicle")) then
+                wrapped(self,"Right-click the map to choose your destination.",y+8,.85,.85,.85)
+            elseif ctx.phase=="drop_wait" then
+                wrapped(self,"The driver returns to camp after everyone gets out.",y+8,.85,.85,.85)
+            end
         end
         if ctx.pickup then self:drawText(string.format("Agreed pickup: %.0f, %.0f",ctx.pickup.x,ctx.pickup.y),18,234,.9,.9,.9,1,UIFont.Small) end
-        wrapped(self,self.notice or (ctx.reason and UI.reason(ctx.reason)) or "",250,1,.85,.6)
+        wrapped(self,(ctx.reason and UI.reason(ctx.reason)) or self.notice or "",250,1,.85,.6)
     end
     return Panel
 end

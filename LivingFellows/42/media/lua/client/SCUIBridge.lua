@@ -175,7 +175,12 @@ local function releaseTransferredEquipment(actor, item)
         safeMethod(actor, "setSecondaryHandItem", nil)
         changed = true
     end
-    safeMethod(actor, "removeAttachedItem", item)
+    local radio = SC.RadioEndpoints
+    if radio and radio.clearTransferredAttachment and radio.clearTransferredAttachment(actor,item) then
+        changed = true
+    else
+        safeMethod(actor, "removeAttachedItem", item)
+    end
     if safeMethod(actor, "isEquippedClothing", item) == true then
         safeMethod(actor, "removeWornItem", item, false)
         changed = true
@@ -475,6 +480,10 @@ function Bridge.equipOnCompanion(actor, item, player, kind)
     elseif kind == "wear" and SC.Logistics
         and type(SC.Logistics.equipExactWearable) == "function" then
         equipped, equipReason = SC.Logistics.equipExactWearable(actor, item)
+    elseif (kind == "clip_radio" or kind == "unclip_radio") and SC.RadioEndpoints then
+        local action = kind == "clip_radio" and SC.RadioEndpoints.clip or SC.RadioEndpoints.unclip
+        if type(action) ~= "function" then return false, "equip_action_unavailable" end
+        equipped, equipReason = action(actor,item)
     else
         return false, "equip_action_unavailable"
     end
@@ -513,6 +522,54 @@ local function equipmentLabel(key, fallback, name)
             and translated ~= key then return translated end
     end
     return fallback .. " " .. name
+end
+
+local radioReasons = {
+    radio_belt_required = {"UI_SC_RadioClipNeedBelt","Equip a belt or compatible wearable first."},
+    radio_slots_full = {"UI_SC_RadioClipSlotsFull","The compatible slots are occupied."},
+    radio_not_owned = {"UI_SC_RadioClipNeedsInventory","Move the radio to the companion's main inventory."},
+    radio_broken = {"UI_SC_RadioClipBroken","This radio is broken."},
+}
+
+local function radioText(key,fallback)
+    if type(getText) == "function" then
+        local value = getText(key)
+        if type(value) == "string" and value ~= "" and value ~= key then return value end
+    end
+    return fallback
+end
+
+local function radioReason(reason)
+    local label = radioReasons[reason] or {"UI_SC_RadioClipFailed","The radio attachment could not be changed."}
+    return radioText(label[1],label[2])
+end
+
+local function onRadioAttachmentOption(item,actor,player,kind)
+    local okay, changed, reason = pcall(Bridge.equipOnCompanion,actor,item,player,kind)
+    if not okay or not changed then safeMethod(player,"setHaloNote",radioReason(reason)) end
+end
+
+local function addRadioAttachmentOption(context,item,actor,player,name)
+    local radio = SC.RadioEndpoints
+    if not radio or not radio.isHandset or not radio.isHandset(item) or not radio.clipChoice then return end
+    local action, reason = radio.clipChoice(actor,item)
+    local detach = action == "unclip"
+    local key = detach and "UI_SC_UnclipRadioFromCompanion" or "UI_SC_ClipRadioOnCompanion"
+    local label = equipmentLabel(key,detach and "Unclip radio from" or "Clip radio on",name)
+    local option = context:addOption(label,item,onRadioAttachmentOption,
+        actor,player,detach and "unclip_radio" or "clip_radio")
+    if not option then return end
+    option.scMenuKey = key
+    if not action then
+        option.notAvailable = true
+        if type(ISToolTip) == "table" then
+            local tooltip = ISToolTip:new()
+            tooltip:initialise()
+            tooltip:setVisible(false)
+            tooltip.description = radioReason(reason)
+            option.toolTip = tooltip
+        end
+    end
 end
 
 local function removePlayerEquipOptions(context)
@@ -591,6 +648,7 @@ function Bridge.fillInventoryContextMenu(playerIndex, context, entries)
     local name = Bridge.borrowedInventoryLabel(actor)
     local category = safeMethod(item, "getCategory")
     removePlayerEquipOptions(context)
+    addRadioAttachmentOption(context,item,actor,player,name)
     if tostring(category) == "Weapon" or (SC.GameplayUtil
         and type(SC.GameplayUtil.instanceOf) == "function"
         and SC.GameplayUtil.instanceOf(item, "HandWeapon")) then

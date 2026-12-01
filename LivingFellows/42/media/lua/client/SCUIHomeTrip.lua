@@ -751,6 +751,8 @@ local function clockText(value)
     return string.format("%02d:%02d", hour, minutes - hour * 60)
 end
 
+HomeUI.formatWorldClock = clockText
+
 local radioChoices = {
     { "come_back", "RadioComeBack" }, { "hold", "RadioHold" },
     { "status", "RadioStatus" }, { "push_on", "RadioPushOn" },
@@ -809,6 +811,8 @@ local function radioReportText(radio)
     end
     return tr("UI_SC_HomeTrip_RadioReport", clockText(report.at), state, place)
 end
+
+HomeUI.radioReportText = radioReportText
 
 local function buildRadio(detail, panel, y, view)
     local radio = view.radio or {}
@@ -1035,7 +1039,11 @@ function HomeUI.buildCard(detail, panel, y, context)
         local radioReport = radioReportText(view.radio)
         if radioReport then y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", radioReport) end
     end
-    y = buildRadio(detail, panel, y, view)
+    if SC.RadioOrdersUI then
+        y = SC.RadioOrdersUI.addCardButton(panel, y, "home")
+    else
+        y = buildRadio(detail, panel, y, view)
+    end
     local canRecall = home.canRecall and home.canRecall(viewer())
         or not home.canRecall and view.canRecall == true
     if canRecall then

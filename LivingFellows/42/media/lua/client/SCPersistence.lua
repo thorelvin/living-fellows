@@ -1305,11 +1305,22 @@ local function captureInventory(actor, captureContext)
             local itemOk, item = invoke(attachedEntry, "getItem")
             local locationOk, location = invoke(attachedEntry, "getLocation")
             if itemOk and item ~= nil and locationOk and location ~= nil then
-                local id, reason = ensureRoot(item)
-                if not id then return nil, reason or "attached item could not be captured" end
-                equipment.attached[#equipment.attached + 1] = {
-                    location = text(location, "", 96), id = id,
-                }
+                local radio = SC.RadioEndpoints
+                local handset = radio and radio.isHandset and radio.isHandset(item)
+                local metadata = handset and radio.attachment(actor,item) or nil
+                local slotOk, slot = invoke(item, "getAttachedSlot")
+                local containerOk, container = invoke(item, "getContainer")
+                -- Lost slot providers and stale transfer references should
+                -- leave the real radio in inventory, never recreate it.
+                local staleRadio = handset and (not containerOk or container ~= inventory
+                    or (slotOk and type(slot) == "number" and slot >= 1 and not metadata))
+                if not staleRadio then
+                    local id, reason = ensureRoot(item)
+                    if not id then return nil, reason or "attached item could not be captured" end
+                    equipment.attached[#equipment.attached + 1] = {
+                        location = text(location, "", 96), id = id, radioHotbar = metadata,
+                    }
+                end
             end
         end
     end
@@ -3133,9 +3144,18 @@ local function normalizeInventorySnapshot(source, detached)
             or type(attached.location) ~= "string" then
             return nil, "invalid attached-item reference"
         end
-        result.equipment.attached[#result.equipment.attached + 1] = {
-            id = text(attached.id, "", 48), location = text(attached.location, "", 96),
-        }
+        local row = { id = text(attached.id, "", 48), location = text(attached.location, "", 96) }
+        local hotbar = attached.radioHotbar
+        if hotbar ~= nil then
+            local index = type(hotbar) == "table" and finite(hotbar.index,-1) or -1
+            if index < 1 or index > 128 or index ~= math.floor(index)
+                or type(hotbar.type) ~= "string" or #hotbar.type == 0 or #hotbar.type > 96
+                or type(hotbar.model) ~= "string" or hotbar.model ~= row.location then
+                return nil, "invalid radio hotbar reference"
+            end
+            row.radioHotbar = {index=index, type=hotbar.type, model=hotbar.model}
+        end
+        result.equipment.attached[#result.equipment.attached + 1] = row
     end
     local function validReference(value)
         return value == nil or (value ~= "" and context.ids[value] == true)
@@ -4225,14 +4245,31 @@ local function applyEquipment(actor, equipment, byId, companionId)
                 not equipped and equipResult or "equip_not_retained")
         end
     end
+    local radios = {}
     for _, attached in ipairs(type(equipment.attached) == "table" and equipment.attached or {}) do
         local item = byId[attached.id]
         if item == nil then
             return false, "attached item reference is missing at " .. tostring(attached.location)
         end
-        local equipped, equipReason = invoke(actor, "setAttachedItem", attached.location, item)
-        if not equipped then
-            reportEquipmentFallback(companionId, "attached", attached.location, equipReason)
+        if attached.radioHotbar then
+            radios[#radios+1] = {item=item,attachment=attached}
+        else
+            local equipped, equipReason = invoke(actor, "setAttachedItem", attached.location, item)
+            if not equipped then
+                reportEquipmentFallback(companionId, "attached", attached.location, equipReason)
+            end
+        end
+    end
+    -- Clothing and existing tools must already occupy their real slots
+    -- before any saved radio can claim a pocket.
+    for _, row in ipairs(radios) do
+        local radio, attached = SC.RadioEndpoints, row.attachment
+        local restored, reason
+        if radio and radio.restoreAttachment then
+            restored, reason = radio.restoreAttachment(actor,row.item,attached.radioHotbar)
+        end
+        if restored ~= true then
+            reportEquipmentFallback(companionId,"radio_hotbar",attached.location,reason or "radio_attachment_unavailable")
         end
     end
     return true

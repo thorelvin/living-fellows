@@ -1940,6 +1940,7 @@ function Planner.build(detail, panel)
         local leaderName = memberName(view and view.leaderName, mission.leader)
         y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
             tr("UI_SC_Expedition_Active", leaderName))
+        if SC.RadioOrdersUI then y = SC.RadioOrdersUI.addCardButton(panel, y, "expedition") end
         if view and view.plannedSite then
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                 tr("UI_SC_Expedition_PlannedDestination", view.plannedSite))

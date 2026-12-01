@@ -248,6 +248,7 @@ function S.updatePickup(source)
     end)
     ctx.updateSearch=search
     if search then
+        ctx.radioUpdate=nil
         ctx.updateRequested,ctx.updateSource=true,source
         return false,"pickup_finding_road"
     end
@@ -258,7 +259,7 @@ function S.updatePickup(source)
     ctx.pickup=stopPoint
     phase(ctx,"acquire_outbound")
     durable()
-    return true
+    return true,why
 end
 function S.cancel(source)
     local ctx=active
@@ -272,7 +273,7 @@ function S.cancel(source)
     ctx.relinquished=nil
     phase(ctx,"drop_wait")
     durable()
-    return true
+    return true,why
 end
 function S.retry(source)
     local ctx=active
@@ -309,7 +310,7 @@ function S.retry(source)
     elseif call(actorFor(ctx),"getVehicle")==nil then ctx.afterBoard=resume phase(ctx,"board_driver")
     else phase(ctx,resume) end
     durable()
-    return true
+    return true,why
 end
 function S.depart(target,leaveMissing)
     local ctx=active
@@ -613,9 +614,11 @@ function S.tick(current)
     end
     if ctx.updateRequested then
         ctx.updateRequested=nil
-        local changed,reason=S.updatePickup(ctx.updateSource)
+        local source=ctx.updateSource
+        local changed,reason=S.updatePickup(source)
         if reason~="pickup_finding_road" then
             ctx.updateSource,ctx.updateSearch=nil,nil
+            ctx.radioUpdate={source=source,okay=changed==true,receipt=reason}
             if SC.PickupUI then SC.PickupUI.note(ctx.player,changed,reason) end
         end
     end

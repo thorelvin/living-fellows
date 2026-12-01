@@ -14,6 +14,7 @@ local function obj(x,y)
     function o:getObjectIndex() return 1 end
     function o:isDead() return self.dead==true end
     function o:getEquipedRadio() return self.equipped end
+    function o:getPrimaryHandItem() return self.equipped end
     function o:getInventory() return self.inventory end
     function o:getVehicle() return self.vehicle end
     return o
