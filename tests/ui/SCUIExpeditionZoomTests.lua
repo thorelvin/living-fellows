@@ -862,6 +862,196 @@ end)()
     select("kind", "fish")
     assert(detail.expeditionDraft.travelMode == "straight" and not child("vehicleSqlId"),
         "a mandatory fuel car does not change the ordinary walking choice")
+
+    local files = {}
+    getModStorage = function()
+        return {
+            exists = function(_, path) return files[path] ~= nil end,
+            reader = function(_, path)
+                local source = files[path]
+                if not source then return nil end
+                local offset = 1
+                return { close = function() end, readLine = function()
+                    if offset > #source then return nil end
+                    local last = source:find("\n", offset, true) or #source + 1
+                    local text = source:sub(offset, last - 1)
+                    offset = last + 1
+                    return text
+                end }
+            end,
+            writer = function(_, path)
+                return { close = function() end,
+                    write = function(_, text) files[path] = text end }
+            end,
+        }
+    end
+    local entry, confirm
+    ISTextBox = { new = function(_, _, _, _, _, _, _, _, callback)
+        return {
+            initialise = function() end,
+            setValidateFunction = function() end,
+            setValidateTooltipText = function() end,
+            addToUIManager = function()
+                entry = function(value)
+                    callback(nil, { internal = "OK", parent = {
+                        entry = { getText = function() return value end },
+                    } })
+                end
+            end,
+        }
+    end }
+    SC.UI.confirmBaseAction = function(_, callback)
+        confirm = callback
+        return true
+    end
+    local function press(action)
+        Planner.onButton(detail, assert(child(action), action))
+    end
+    local function writeNamed(action, name)
+        entry = nil
+        press(action)
+        assert(entry, "preset names use the text entry dialog")
+        entry(name)
+    end
+    local function saw(key)
+        for _, value in ipairs(detail.lines) do
+            if value == key then return true end
+        end
+        return false
+    end
+    local draft = detail.expeditionDraft
+    assert(position("presets") < position("kind"), "Presets precedes the task")
+    press("presets")
+    assert(not child("kind") and not child("launch"), "preset manager replaces the editor")
+    draft.travelMode, draft.quantity, draft.hours, draft.style = "drive", 8, 12, "close_defense"
+    draft.restockBaseDuty, draft.parkingZoneId, draft.vehicleSqlId = true, "world-A-parking", 1967
+    draft.placeId, draft.mapTarget, draft.leaderId = "world-A-bank", { id = "world-A-map" }, "world-A-crew"
+    draft.review, draft.preview = true, { carSqlId = 1967 }
+    writeNamed("preset_save", "  Fishing run  ")
+    assert(detail.feedbackSuccess and detail.expeditionPresetName == "Fishing run")
+    writeNamed("preset_save", "fIsHiNg RuN")
+    assert(detail.feedback == "UI_SC_Expedition_PresetDuplicateName")
+    writeNamed("preset_save", "\tBad")
+    assert(detail.feedback == "UI_SC_Expedition_PresetBadName")
+    writeNamed("preset_save", string.rep("x", 49))
+    assert(detail.feedback == "UI_SC_Expedition_PresetBadName")
+    writeNamed("preset_save", "   ")
+    assert(detail.feedback == "UI_SC_Expedition_PresetBadName")
+    local fishData = ""
+    for _, content in pairs(files) do fishData = fishData .. content end
+    assert(fishData:find("Fishing run\tfish\tdrive\t12\tclose_defense\t1\t\t8", 1, true))
+    for _, localValue in ipairs({ "world-A-parking", "1967", "world-A-crew", "world-A-bank", "world-A-map" }) do
+        assert(not fishData:find(localValue, 1, true), "preset leaked " .. localValue)
+    end
+
+    local jobs = {
+        { "search", "A Supplies", "straight", "medicine", 4, "A Supplies\tsearch\tstraight\t12\tclose_defense\t1\tmedicine\t4" },
+        { "scout", "b Scout", "road", nil, nil, "b Scout\tscout\troad\t12\tclose_defense\t1\t\t" },
+        { "wood", "c Wood", "drive", nil, "full", "c Wood\twood\tdrive\t12\tclose_defense\t1\t\tfull" },
+        { "fuel", "d Fuel", nil, nil, "car", "d Fuel\tfuel\t\t12\tclose_defense\t1\t\tcar" },
+        { "trap_set", "e Set", "drive", nil, nil, "e Set\ttrap_set\tdrive\t12\tclose_defense\t1\t\t" },
+        { "trap_check", "f Check", "straight", nil, nil, "f Check\ttrap_check\tstraight\t12\tclose_defense\t1\t\t" },
+    }
+    for _, job in ipairs(jobs) do
+        draft.kind = job[1]
+        draft.travelMode, draft.trapTravelMode, draft.category = job[3], job[3], job[4]
+        draft.quantity, draft.woodQuantity, draft.fuelQuantity = job[5], job[5], job[5]
+        writeNamed("preset_save", job[2])
+        assert(detail.feedbackSuccess, job[1])
+        local matched = false
+        for _, content in pairs(files) do
+            if content:find(job[6], 1, true) then matched = true end
+        end
+        assert(matched, "incorrect portable fields for " .. job[1])
+    end
+    local choices = assert(child("presetName")).options
+    assert(choices[2].data.value == "A Supplies" and choices[3].data.value == "b Scout"
+        and choices[#choices].data.value == "Fishing run", "the catalog sorts names case-insensitively")
+    select("presetName", "A Supplies")
+    writeNamed("preset_rename", "Fishing run")
+    assert(detail.feedback == "UI_SC_Expedition_PresetDuplicateName")
+    writeNamed("preset_rename", "A Medicine")
+    assert(detail.expeditionPresetName == "A Medicine")
+    draft.kind, draft.travelMode = "search", "straight"
+    draft.category, draft.quantity, draft.hours = "medicine", 2, 4
+    press("preset_update")
+    assert(confirm, "updating a preset requires confirmation")
+    confirm()
+    assert(detail.feedbackSuccess)
+    select("presetName", "b Scout")
+    confirm = nil
+    press("preset_delete")
+    assert(confirm and child("preset_use"), "deleting a preset requires confirmation")
+    confirm()
+    assert(detail.feedbackSuccess and not child("preset_use"))
+
+    local camp = { id = "current-camp" }
+    SC.BaseLife.active = function() return camp end
+    SC.BaseLife.isInside = function() return true end
+    line = { id = "current-line", anchor = { x = 1030, y = 1320, z = 0 },
+        sites = { { x = 1031, y = 1320, z = 0 } } }
+    select("presetName", "e Set")
+    press("preset_use")
+    assert(detail.expeditionDraft == draft and detail.feedback == "UI_SC_Expedition_PresetTrapAlreadySet",
+        "Set cannot replace the current draft at a camp with a line")
+    select("presetName", "f Check")
+    press("preset_use")
+    assert(detail.expeditionDraft ~= draft and detail.expeditionDraft.kind == "trap_check")
+    review()
+    assert(detail.expeditionDraft.presetTrapReview)
+    line.sites[1].x = 1032
+    local oldReview = detail.expeditionDraft.presetTrapReview
+    assert(not Planner.refreshZoom(detail), "changed trap geometry requests a rebuild while reviewing")
+    assert(detail.expeditionDraft.presetTrapReview == oldReview)
+    press("start_trap_line")
+    assert(#launches == 4 and not detail.expeditionDraft.review and not child("start_trap_line"),
+        "a stale Check action cannot use a changed line")
+    review()
+    line = nil
+    detail:rebuild()
+    assert(detail.expeditionDraft.kind == "trap_check" and not child("review")
+        and saw("UI_SC_Expedition_TrapLineMissing"), "Check never turns into Set after applying a preset")
+    press("presets")
+    select("presetName", "e Set")
+    press("preset_use")
+    assert(detail.expeditionDraft.kind == "trap_set" and detail.expeditionDraft.trapTravelMode == "drive"
+        and not detail.expeditionDraft.trapForestId and not child("start_trap_line"))
+    assert(detail.expeditionDraft.group == "alpha" and detail.expeditionDraft.leaderId == id)
+
+    local bank = { id = "world-B-bank", label = "New water" }
+    local fishingDispatches = 0
+    expedition.fishingBankCandidates = function() return { bank } end
+    expedition.previewDrive = function(team, place, fishing, zoneId, carId)
+        assert(team[1] == record and place == bank and fishing and zoneId == area.id and carId == 71)
+        return { mode = "road", distance = 280, carSqlId = carId }
+    end
+    expedition.startAtFishingBank = function(team, placeId, options)
+        fishingDispatches = fishingDispatches + 1
+        assert(team[1] == record and placeId == bank.id and options.vehicleSqlId == 71)
+        assert(options.request.category == "fish" and options.request.quantity == 8)
+        assert(options.turnHomeAfterHours == 12 and options.doctrine == "close_defense"
+            and options.restockBaseDuty == true)
+        return true
+    end
+    detail.expeditionDraft.vehicleSqlId, detail.expeditionDraft.parkingZoneId = 1967, "world-A-parking"
+    detail.expeditionDraft.repeatTripId, detail.expeditionDraft.repeatCrew = "previous-trip", { "world-A-crew" }
+    press("presets")
+    select("presetName", "Fishing run")
+    press("preset_use")
+    local fishing = detail.expeditionDraft
+    assert(fishing.kind == "fish" and fishing.travelMode == "drive" and fishing.leaderId == id)
+    assert(not fishing.vehicleSqlId and not fishing.parkingZoneId and not fishing.placeId
+        and not fishing.mapTarget and not fishing.review and not fishing.repeatTripId and not fishing.repeatCrew)
+    Planner.onButton(detail, { scExpeditionAction = "launch" })
+    assert(fishingDispatches == 0 and not detail.feedbackSuccess, "a new preset cannot dispatch before review")
+    select("parkingZoneId", area.id)
+    select("vehicleSqlId", 71)
+    select("placeId", bank.id)
+    Planner.onButton(detail, { scExpeditionAction = "launch" })
+    assert(fishingDispatches == 0 and not detail.feedbackSuccess, "selection alone cannot dispatch a loaded preset")
+    press("review")
+    press("launch")
+    assert(fishingDispatches == 1 and detail.feedbackSuccess, "Review and Start dispatch the current world's fishing trip")
 end)()
 
 LivingFellows.UI.text = originalText

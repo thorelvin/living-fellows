@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.127 - Expedition presets and panel layout
+
+- Save named expedition settings and reuse them across saves in the same game profile. Choose the current crew, destination, and vehicle before starting.
+- Remember the panel's size, position, dock side, collapsed state, and last selected tab across saves.
+- Read the previous ModStorage copy if a newer copy is incomplete.
+- Native bridge protocol `42.23-isocompanion-41`.
+
 ## 0.27.126 - Project Zomboid 42.23 RC1 compatibility test
 
 - Pin the native bridge and test runtime to Project Zomboid 42.23.0-RC1.

@@ -161,6 +161,7 @@
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Essential 'camp_resident_consumers_harness.lua'),
     (Join-Path $UI 'SCUIBasePolicyFixture.lua'), (Join-Path $Client 'SCUIFormat.lua'),
     (Join-Path $Client 'SCUIBounds.lua'), (Join-Path $Client 'SCUIAttention.lua'),
+    (Join-Path $Client 'SCUIProfile.lua'), (Join-Path $Client 'SCUIPanelLayout.lua'),
     (Join-Path $Client 'SCUI.lua'), (Join-Path $Essential 'camp_roster_staffing_ui_harness.lua')) }
 @{ Name = 'behaviour.passenger-reading'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'), (Join-Path $Shared 'SCCall.lua'),

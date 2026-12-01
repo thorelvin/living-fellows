@@ -10,6 +10,7 @@ require "ISUI/ISModalDialog"
 require "RadioCom/ISUIRadio/ISSliderPanel"
 pcall(require, "ISUI/ISUI3DModel")
 require "SCUIBounds"
+require "SCUIPanelLayout"
 require "SCUIBridge"
 require "SCMedicalUI"
 require "SCUIFormat"
@@ -27,6 +28,7 @@ local SC = LivingFellows
 SC.UI = SC.UI or {}
 local UI = SC.UI
 local Bounds = SC.UIBounds
+local PanelLayout = SC.UIPanelLayout
 local Bridge = SC.UIBridge
 local Format = SC.UIFormat
 local Pixels = SC.UIPixels
@@ -3544,7 +3546,7 @@ function SCUIDetail:addTradeChoice(panel, y, side, factionId, row, selected)
 end
 
 local function onTalkLinkButton(target)
-    if target.root then target.root:setSelectedTab("talk") end
+    if target.root then target.root:setSelectedTab("talk", true) end
 end
 
 local function onTalkTopicButton(target, button)
@@ -3553,7 +3555,7 @@ local function onTalkTopicButton(target, button)
 end
 
 local function onTalkOrdersButton(target)
-    if target.root then target.root:setSelectedTab("orders") end
+    if target.root then target.root:setSelectedTab("orders", true) end
 end
 
 function SCUIDetail:addTalkLink(panel, y)
@@ -3682,6 +3684,10 @@ end
 
 function SCUIDetail:buildStatus(panel, row)
     local y = 7
+    local notice = self.root and PanelLayout.notice(self.root.layoutStorageState)
+    if notice then
+        y = self:addInformationLine(panel, y, "UI_SC_Info_Message", UI.text(notice))
+    end
     if SC.UIAttention then y = SC.UIAttention.build(self, panel, y, row) end
     if SC.UIGuidance then y=SC.UIGuidance.build(self,panel,y) end
     if row and row.recruited ~= true and SC.UISocial then
@@ -3988,7 +3994,7 @@ end
 -- Launcher handler: jump to a secondary view reachable from More.
 local function onMoreButton(target, button)
     if target and target.root and type(target.root.setSelectedTab) == "function" then
-        target.root:setSelectedTab(button.scMoreTab)
+        target.root:setSelectedTab(button.scMoreTab, true)
     end
 end
 
@@ -3998,7 +4004,7 @@ end
 
 local function onMoreBackButton(target)
     if target and target.root and type(target.root.setSelectedTab) == "function" then
-        target.root:setSelectedTab("more")
+        target.root:setSelectedTab("more", true)
     end
 end
 
@@ -5414,6 +5420,10 @@ end
 
 function SCUIDetail:buildSupport(panel)
     local y = self:addMoreNavigation(panel, 7, "UI_SC_Tab_Support")
+    local notice = self.root and PanelLayout.notice(self.root.layoutStorageState)
+    if notice then
+        y = self:addInformationLine(panel, y, "UI_SC_Info_Message", UI.text(notice))
+    end
     local row = self.root and self.root.selectedRow
     local failure = row and row.actionSummary and row.actionSummary.lastFailure
     if failure then
@@ -5610,16 +5620,16 @@ local function onDockButton(target)
     target.dockSide = target.dockSide == "right" and "left" or "right"
     target:applyScreenBounds()
     target:updateDockButton()
-    target:saveSettings()
+    target:saveSettings("dock")
     playUISound(UI.MENU_OPEN_SOUND)
 end
 
 local function onTabButton(target, button)
-    target:setSelectedTab(button.scTab)
+    target:setSelectedTab(button.scTab, true)
 end
 
 local function onTalkHeaderButton(target)
-    target:setSelectedTab("talk")
+    target:setSelectedTab("talk", true)
 end
 
 local SCUIRoot = ISPanel:derive("SCUIRoot")
@@ -5874,7 +5884,7 @@ function SCUIRoot:updateTabButtons()
     end
 end
 
-function SCUIRoot:setSelectedTab(tab)
+function SCUIRoot:setSelectedTab(tab, clicked)
     local previous = self.selectedTab
     self.selectedTab = UI.normalizeTab(tab) or "status"
     if SC.Guidance then SC.Guidance.report("tab",{tab=self.selectedTab}) end
@@ -5885,7 +5895,15 @@ function SCUIRoot:setSelectedTab(tab)
     end
     self.detail:setTab(self.selectedTab)
     self:updateTabButtons()
-    self:saveSettings()
+    if not self.profileLayout or clicked and self.selectedTab ~= "debug" then
+        self:saveSettings("tab")
+    end
+end
+
+function SCUIRoot:restorePreferredTab()
+    if self.profileLayout and self.selectedTab ~= self.settings.selectedTab then
+        self:setSelectedTab(self.settings.selectedTab)
+    end
 end
 
 function SCUIRoot:setChromeVisible(visible)
@@ -5910,14 +5928,14 @@ function SCUIRoot:applyRect(rect)
     self:setY(rect.y)
 end
 
-function SCUIRoot:setCollapsed(collapsed, initial, soundHandled)
+function SCUIRoot:setCollapsed(collapsed, initial, soundHandled, temporary)
     local requested = collapsed == true
     local changed = self.collapsed ~= requested
     local sw, sh = screenSize()
     if requested then
         -- Minimizing the panel: give the player's loot pane back if we borrowed it.
         UI.restoreInventory()
-        if not self.collapsed then
+        if not self.collapsed and not self.profileLayout then
             self.settings.expandedY = self:getY()
             self.settings.width = self:getWidth()
             self.settings.height = self:getHeight()
@@ -5926,12 +5944,13 @@ function SCUIRoot:setCollapsed(collapsed, initial, soundHandled)
             end
         end
         self.collapsed = true
-        self.settings.collapsed = true
+        if not self.profileLayout then self.settings.collapsed = true end
         self:setVisible(false)
         UI.showCollapsedLauncher(self)
     else
         self.collapsed = false
-        self.settings.collapsed = false
+        if not self.profileLayout then self.settings.collapsed = false end
+        if changed and not initial and not temporary then self:restorePreferredTab() end
         UI.hideCollapsedLauncher()
         local rect = Bounds.expandedRect(
             sw, sh, self.dockSide,
@@ -5946,7 +5965,7 @@ function SCUIRoot:setCollapsed(collapsed, initial, soundHandled)
         self:bringToTop()
     end
     if not initial then
-        self:saveSettings()
+        if not temporary then self:saveSettings("collapse") end
         if changed and soundHandled ~= true then
             playUISound(requested and UI.MENU_CLOSE_SOUND or UI.MENU_OPEN_SOUND)
         end
@@ -5966,7 +5985,38 @@ function SCUIRoot:applyScreenBounds()
     self.lastScreenHeight = sh
 end
 
-function SCUIRoot:saveSettings()
+function SCUIRoot:saveSettings(change)
+    if self.profileLayout then
+        local settings = self.settings
+        if change == "tab" then
+            settings.selectedTab = PanelLayout.tab(self.selectedTab)
+        elseif change == "dock" then
+            settings.dockSide = self.dockSide
+        elseif change == "resize" then
+            settings.expandedY = self:getY()
+            settings.width = self:getWidth()
+            settings.height = self:getHeight()
+        elseif change == "move" then
+            settings.expandedY = self:getY()
+        elseif change == "launcher" then
+            settings.edgeY = UI.launcher and UI.launcher:getY() or settings.edgeY
+        elseif change == "collapse" then
+            settings.collapsed = self.collapsed
+            if self.collapsed and settings.edgeY == nil and UI.launcher then
+                settings.edgeY = UI.launcher:getY()
+            end
+        else
+            return
+        end
+        if self.layoutPending then return end
+        local ok, state = PanelLayout.save(settings)
+        self.layoutStorageState = ok and "ok" or (PanelLayout.notice(state) and state or "failed")
+        if not ok then
+            setButtonFeedback(self.detail, UI.text(PanelLayout.notice(self.layoutStorageState)), false)
+        end
+        return
+    end
+
     local settings = UI.getSettings()
     settings.dockSide = self.dockSide
     settings.collapsed = self.collapsed
@@ -6198,6 +6248,7 @@ end
 
 function SCUIRoot:onMouseDown(x, y)
     self.dragStartY = self:getY()
+    self.dragStartWidth, self.dragStartHeight = self:getWidth(), self:getHeight()
     self.dragDistance = 0
     self.dragging = true
     self.resizingNow = not self.collapsed and x >= self:getWidth() - 14 and y >= self:getHeight() - 14
@@ -6235,10 +6286,19 @@ function SCUIRoot:onMouseMove(dx, dy)
 end
 
 function SCUIRoot:onMouseUp(x, y)
+    local change
+    if self.dragging then
+        if self.resizingNow and (self:getWidth() ~= self.dragStartWidth
+            or self:getHeight() ~= self.dragStartHeight) then
+            change = "resize"
+        elseif not self.resizingNow and self:getY() ~= self.dragStartY then
+            change = "move"
+        end
+    end
     self.dragging = false
     self.resizingNow = false
     if self.setCapture then self:setCapture(false) end
-    self:saveSettings()
+    if change or not self.profileLayout then self:saveSettings(change) end
     return true
 end
 
@@ -6318,6 +6378,7 @@ function SCUICollapsedLauncher:onMouseDown(x, y)
     if not UI.launcherContains(x, y, self:getWidth(), self:getHeight()) then return false end
     self.dragging = true
     self.dragDistance = 0
+    self.dragStartY = self.root and self.root.profileLayout and self:getY() or nil
     if self.setCapture then self:setCapture(true) end
     return true
 end
@@ -6349,8 +6410,8 @@ function SCUICollapsedLauncher:onMouseUp(x, y)
         -- passing soundHandled prevents the shared transition from replaying it.
         playUISound(UI.MENU_OPEN_SOUND)
         self.root:setCollapsed(false, false, true)
-    elseif self.root then
-        self.root:saveSettings()
+    elseif self.root and (not self.root.profileLayout or self:getY() ~= self.dragStartY) then
+        self.root:saveSettings("launcher")
     end
     return true
 end
@@ -6443,7 +6504,16 @@ function UI.hideCollapsedLauncher()
     end
 end
 
+local function primaryLayoutData()
+    local player = type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil
+    local data = safeMethod(player, "getModData")
+    if type(data) == "table" then return data end
+end
+
 function UI.ensureControl()
+    if UI.instance and UI.instance.layoutPending and primaryLayoutData() then
+        UI.close()
+    end
     if UI.instance then
         if UI.instance.collapsed then
             UI.showCollapsedLauncher(UI.instance)
@@ -6452,14 +6522,18 @@ function UI.ensureControl()
         end
         return UI.instance
     end
-    local settings = UI.getSettings()
-    if tonumber(settings.visibilityRevision) ~= UI.SETTINGS_VISIBILITY_REVISION then
-        -- Open once after the visibility patch, including for saves that stored
-        -- the old almost-invisible collapsed tab. Later player choice persists.
-        settings.collapsed = false
-        settings.visibilityRevision = UI.SETTINGS_VISIBILITY_REVISION
-    elseif settings.collapsed == nil then
-        settings.collapsed = false
+    local primary = primaryLayoutData()
+    local settings, state = PanelLayout.load(primary, UI.SETTINGS_KEY, UI.SETTINGS_VISIBILITY_REVISION)
+    local profileLayout = settings ~= nil
+    if not profileLayout then
+        settings = UI.getSettings()
+        if tonumber(settings.visibilityRevision) ~= UI.SETTINGS_VISIBILITY_REVISION then
+            -- Old, almost-invisible launcher positions get one expanded startup.
+            settings.collapsed = false
+            settings.visibilityRevision = UI.SETTINGS_VISIBILITY_REVISION
+        elseif settings.collapsed == nil then
+            settings.collapsed = false
+        end
     end
     settings.dockSide = Bounds.normalizeDock(settings.dockSide)
     local sw, sh = screenSize()
@@ -6467,6 +6541,9 @@ function UI.ensureControl()
         sw, sh, settings.dockSide,
         settings.expandedY, settings.width, settings.height)
     local root = SCUIRoot:new(rect, settings)
+    root.profileLayout = profileLayout
+    root.layoutPending = state == "missing" and primary == nil
+    root.layoutStorageState = state
     root:initialise()
     root:instantiate()
     root:addToUIManager()
@@ -6481,21 +6558,20 @@ end
 function UI.open(tab, companionId, description)
     if SC.Guidance then SC.Guidance.report("panel") end
     local root = UI.ensureControl()
+    local requestedTab = UI.normalizeTab(tab) or (description and "status" or nil)
     root:setVisible(true)
     root:bringToTop()
     if root.collapsed then
-        root:setCollapsed(false)
+        root:setCollapsed(false, false, false, root.profileLayout and requestedTab ~= nil)
     end
     root:applyScreenBounds()
     local descriptionId = type(description) == "table" and (description.id or description.companionId) or nil
-    root.socialFocusId = UI.normalizeTab(tab) == "talk" and (companionId or descriptionId) or nil
+    root.socialFocusId = requestedTab == "talk" and (companionId or descriptionId) or nil
     root:refreshRoster(companionId or descriptionId, description, true)
-    local requestedTab = UI.normalizeTab(tab)
-    if description and not requestedTab then
-        requestedTab = "status"
-    end
     if requestedTab then
         root:setSelectedTab(requestedTab)
+    else
+        root:restorePreferredTab()
     end
     return root
 end
@@ -6675,7 +6751,7 @@ function UI.close()
     end
     UI.restoreInventory()
     if SC.UIHomeTrip and UI.instance.detail then SC.UIHomeTrip.clearFooter(UI.instance.detail) end
-    UI.instance:saveSettings()
+    if not UI.instance.profileLayout then UI.instance:saveSettings() end
     UI.instance:setVisible(false)
     UI.instance:removeFromUIManager()
     UI.instance = nil

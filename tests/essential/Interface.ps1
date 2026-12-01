@@ -56,6 +56,8 @@ $interfacePanelFiles = @(
     (Join-Path $Client 'SCActionFeedback.lua'),
     (Join-Path $Client 'SCUIAttention.lua'),
     (Join-Path $Client 'SCUISocial.lua'),
+    (Join-Path $Client 'SCUIProfile.lua'),
+    (Join-Path $Client 'SCUIPanelLayout.lua'),
     (Join-Path $Client 'SCUI.lua'),
     (Join-Path $Essential 'interface_commands.lua'),
     (Join-Path $UI 'SCUIAttentionTests.lua'),
@@ -68,9 +70,15 @@ $interfacePanelFiles = @(
     (Join-Path $UI 'SCExpeditionMapLayoutTests.lua')
 )
 @{ Name = 'interface-selected-and-cached'; Files = $interfacePanelFiles }
+@{ Name = 'interface-profile-storage'; Files = @(
+    (Join-Path $Client 'SCUIProfile.lua'),
+    (Join-Path $UI 'SCUIProfileTests.lua')
+) }
 @{ Name = 'interface-expedition-panel'; Files = @(
     (Join-Path $UI 'SCUIExpeditionZoomFixture.lua'),
     (Join-Path $Client 'SCUIFormat.lua'),
+    (Join-Path $Client 'SCUIProfile.lua'),
+    (Join-Path $Client 'SCUIExpeditionPresets.lua'),
     (Join-Path $Client 'SCUIExpeditions.lua'),
     (Join-Path $UI 'SCUIExpeditionZoomTests.lua')
 ) }
@@ -397,6 +405,8 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $GameRoot 'media\lua\client\ISUI\ISUIElement.lua'),
     (Join-Path $GameRoot 'media\lua\client\ISUI\ISTickBox.lua'),
     (Join-Path $Client 'SCUIFormat.lua'),
+    (Join-Path $Client 'SCUIProfile.lua'),
+    (Join-Path $Client 'SCUIPanelLayout.lua'),
     (Join-Path $Client 'SCUI.lua'),
     (Join-Path $UI 'SCUIBasePolicyTests.lua'),
     (Join-Path $UI 'SCUIBaseRefreshTests.lua'),

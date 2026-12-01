@@ -124,4 +124,145 @@ ISModalDialog, UI.refresh, Keyboard.KEY_ESCAPE, Keyboard.KEY_RETURN = savedModal
 SC.InfectionCrisis, SC.BaseLife, UI.open, UI.reviewAttention = saved.crisis, saved.base, saved.open, saved.review
 fixture.fontHeight = saved.font
 A.reset()
+do
+    local Root, Launcher = fixture.classes.SCUIRoot, fixture.classes.SCUICollapsedLauncher
+    local savedNew, savedShow = Root.new, UI.showCollapsedLauncher
+    local savedPlayer, savedFallback, savedStorage = getSpecificPlayer, getPlayer, getModStorage
+    local savedInstance, savedLauncher = UI.instance, UI.launcher
+    local savedHeight = fixture.screenHeight
+    UI.instance, UI.launcher = nil, nil
+
+    local files, writes, failWrite = {}, 0, false
+    getModStorage = function()
+        return {
+            exists = function(_, path) return files[path] ~= nil end,
+            reader = function(_, path)
+                local data, offset = files[path], 1
+                if not data then return nil end
+                return { close = function() end, readLine = function()
+                    if offset > #data then return nil end
+                    local ending = data:find("\n", offset, true)
+                    local line = data:sub(offset, ending - 1)
+                    offset = ending + 1
+                    return line
+                end }
+            end,
+            writer = function(_, path)
+                return { close = function() end, write = function(_, data)
+                    writes = writes + 1
+                    if not failWrite then files[path] = data end
+                end }
+            end,
+        }
+    end
+
+    local function stubWindow(window)
+        function window:getX() return self.x end
+        function window:getY() return self.y end
+        function window:setX(value) self.x = value end
+        function window:setY(value) self.y = value end
+        function window:isVisible() return self.visible == true end
+        function window:bringToTop() end
+        function window:addToUIManager() end
+        function window:removeFromUIManager() end
+        function window:setAlwaysOnTop() end
+    end
+
+    Root.new = function(self, rect, data)
+        local root = savedNew(self, rect, data)
+        stubWindow(root)
+        root.applyLayout, root.refreshRoster, root.updateTabButtons = function() end, function() end, function() end
+        root.detail = { setTab = function(detail, tab) detail.tab = tab end, setVisible = function() end }
+        return root
+    end
+    UI.showCollapsedLauncher = function(root)
+        local box = B.collapsedRect(fixture.screenWidth, fixture.screenHeight, root.dockSide,
+            root.settings.edgeY or root.settings.expandedY or root:getY())
+        local button = Launcher:new(box, root)
+        stubWindow(button)
+        UI.launcher = button
+        root:setVisible(false)
+        return button
+    end
+
+    local primary
+    getSpecificPlayer = function(index) return index == 0 and primary or nil end
+    getPlayer = function() return { getModData = function() return {
+        [UI.SETTINGS_KEY] = { selectedTab = "loadout" },
+    } end } end
+    local root = UI.ensureControl()
+    assert(root.layoutPending and root.selectedTab == "status" and writes == 0,
+        "initial profile seeding waits for the actual primary player")
+
+    local first = { [UI.SETTINGS_KEY] = {
+        dockSide = "left", expandedY = 510, edgeY = 140, width = 520, height = 500,
+        collapsed = true, selectedTab = "orders", showNicknames = false,
+        attentionAcknowledged = { ["job:1"] = "reviewed" },
+    } }
+    primary = { getModData = function() return first end }
+    root = UI.ensureControl()
+    assert(root.selectedTab == "orders" and root.dockSide == "left"
+        and not root.collapsed and writes == 1, "migration opens the old launcher once")
+    assert(UI.getSettings().showNicknames == false
+        and UI.getSettings().attentionAcknowledged["job:1"] == "reviewed"
+        and root.settings.attentionAcknowledged == nil and root.settings.showNicknames == nil,
+        "migration excludes per-world settings")
+
+    UI.open("base")
+    assert(root.selectedTab == "base" and root.settings.selectedTab == "orders" and writes == 1,
+        "a shortcut leaves the remembered tab alone")
+    root:setSelectedTab("base", true)
+    assert(root.settings.selectedTab == "base" and writes == 2,
+        "choosing the current tab in the panel remembers it")
+    root:onMouseDown(4, 4)
+    root:onMouseMove(0, 20)
+    assert(writes == 2, "dragging never writes files between mouse down and up")
+    root:onMouseUp(4, 24)
+    assert(root.settings.expandedY == 530 and writes == 3)
+
+    fixture.screenHeight = 720
+    root:applyScreenBounds()
+    assert(root:getY() == 180 and root.settings.expandedY == 530 and writes == 3,
+        "monitor clamping changes the drawn position without touching the profile")
+    root:setCollapsed(true)
+    assert(UI.launcher:getY() == 140 and root.settings.expandedY == 530 and writes == 4,
+        "collapse retains the moved expanded position and independent launcher position")
+    UI.launcher:onMouseDown(32, 40)
+    UI.launcher:onMouseMove(0, 35)
+    UI.launcher:onMouseUp(32, 75)
+    assert(root.settings.edgeY == 175 and writes == 5)
+
+    UI.open("orders")
+    assert(not root.collapsed and root.settings.collapsed and root.selectedTab == "orders"
+        and root.settings.selectedTab == "base" and writes == 5,
+        "a context shortcut opens a collapsed panel temporarily")
+    UI.close()
+    assert(writes == 5, "teardown does not store a temporary tab or collapse state")
+
+    local second = { [UI.SETTINGS_KEY] = { selectedTab = "more", dockSide = "right",
+        visibilityRevision = UI.SETTINGS_VISIBILITY_REVISION, showNicknames = true } }
+    primary = { getModData = function() return second end }
+    fixture.screenHeight = savedHeight
+    root = UI.ensureControl()
+    assert(root.collapsed and root.selectedTab == "base" and root.dockSide == "left"
+        and root:getY() == 530 and UI.launcher:getY() == 175 and writes == 5,
+        "profile wins when a different save has its own panel settings")
+    assert(UI.getSettings() == second[UI.SETTINGS_KEY] and UI.getSettings().showNicknames)
+    UI.open()
+    assert(not root.collapsed and root.selectedTab == "base" and writes == 6,
+        "an ordinary panel open restores the clicked tab and remembers expansion")
+    failWrite = true
+    root:setSelectedTab("groups", true)
+    assert(root.selectedTab == "groups" and root.layoutStorageState == "failed"
+        and root.detail.feedback == "UI_SC_LayoutStorageSaveFailed",
+        "a rejected readback keeps session changes and reports the problem")
+    UI.close()
+
+    Root.new, UI.showCollapsedLauncher = savedNew, savedShow
+    getSpecificPlayer, getPlayer, getModStorage = savedPlayer, savedFallback, savedStorage
+    UI.instance, UI.launcher = savedInstance, savedLauncher
+    fixture.screenHeight = savedHeight
+end
+SC_TEST_REPORT = (SC_TEST_REPORT or "") .. "; Profile layout PASS: primary-player migration, cross-save geometry and tab intent, confirmed writes"
+
 SC_TEST_REPORT = (SC_TEST_REPORT or "") .. "; Attention/launcher PASS: retained alerts, no focus/scan, acknowledgement, scaling, corners and drag isolation"
