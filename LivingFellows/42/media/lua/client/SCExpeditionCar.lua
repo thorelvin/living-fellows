@@ -639,12 +639,6 @@ local function passengerLocked(car, seat)
     return ok and locked == true
 end
 
-local function stopBoardingApproach(actor, car, reason)
-    local status = SC.Vehicle.transactionStatus and SC.Vehicle.transactionStatus(actor)
-    if not status or status.action ~= "board_vehicle" or status.vehicle ~= car then return end
-    SC.Vehicle.cancelTransaction(actor, reason)
-end
-
 local function observeBoardingThreat(actor, snapshot, now)
     if not snapshot or snapshot.valid ~= true then return nil end
     local at = tonumber(snapshot.reflexTime) or tonumber(snapshot.time)
@@ -655,7 +649,7 @@ local function observeBoardingThreat(actor, snapshot, now)
         and SC.Combat.onlyUnreachableThreats(actor, snapshot, now))
 end
 
-local function startBoardingHold(mission, trip, car, blocker, now)
+local function startBoardingHold(mission, trip, blocker, now)
     local rally = squadRally(trip)
     local hold = rally.hold
     if not hold then
@@ -665,8 +659,9 @@ local function startBoardingHold(mission, trip, car, blocker, now)
             stopReturnApproach(mission.leader.actor)
         end
         for _, record in ipairs(mission.roster) do
-            if record.actor and mission.members[record.actor] then
-                stopBoardingApproach(record.actor, car, "boarding_zombies_nearby")
+            if record.actor and mission.members[record.actor] and SC.Vehicle.cancelExpeditionBoarding then
+                SC.Vehicle.cancelExpeditionBoarding(record.actor, trip.sqlId, trip.script,
+                    trip.seats[record.id], mission.radioSession, "boarding_zombies_nearby")
             end
         end
         traceTrip(trip, "boarding_safety_hold", "actor=" .. tostring(blocker.id))
@@ -810,7 +805,7 @@ function Car.boardMember(actor, order, snapshot)
         local rally = squadRally(trip)
         if observeBoardingThreat(actor, snapshot, now) then
             for _, record in ipairs(squad.roster) do
-                if record.actor == actor then startBoardingHold(squad, trip, car, record, now) break end
+                if record.actor == actor then startBoardingHold(squad, trip, record, now) break end
             end
         end
         if rally.hold then return boardingResult(actor, order, true, "boarding_zombies_nearby") end
@@ -981,7 +976,7 @@ local function pollBoardingSafety(mission, trip, now)
         end
     end
     if blocker then
-        hold = startBoardingHold(mission, trip, SC.Vehicle.loadedBySqlId(trip.sqlId), blocker, now)
+        hold = startBoardingHold(mission, trip, blocker, now)
         if not hold.reported and now >= hold.reportAt then
             hold.reportAt = now + 30000
             local expedition = SC.ExpeditionPrototype
@@ -1021,9 +1016,19 @@ local function teamSeated(mission, trip, car)
     return true
 end
 
-local function unlockSquadDoors(mission, trip, car)
+local function unlockSquadDoors(mission, trip, car, retrying)
     local leader = mission.leader and mission.leader.actor
     if not leader then return false, "driver_unavailable" end
+    if retrying then
+        local idOk, id = call(car, "getSqlId")
+        local scriptOk, script = call(car, "getScriptName")
+        if not idOk or tonumber(id) ~= trip.sqlId or not scriptOk or script ~= trip.script then
+            return false, "car_identity_changed"
+        end
+        if SC.Vehicle.hasPlayerAboard and SC.Vehicle.hasPlayerAboard(car) then
+            return false, "player_aboard"
+        end
+    end
     local seated, vehicle, seat = SC.Vehicle.isNativeSeated(leader)
     if not SC.Driving.hasKey(leader, car)
         and not (seated and vehicle == car and seat == 0) then
@@ -1034,6 +1039,12 @@ local function unlockSquadDoors(mission, trip, car)
     for _, member in ipairs(mission.roster) do
         local assigned = trip.seats[member.id]
         if assigned ~= nil and assigned > 0 and travelMember(mission, member) then
+            if retrying then
+                local read, occupant = call(car, "getCharacter", assigned)
+                if not read or occupant ~= nil and occupant ~= member.actor then
+                    return false, "car_has_other_occupants"
+                end
+            end
             local partOk, part = call(car, "getPassengerDoor", assigned)
             local doorOk, door = call(part, "getDoor")
             if partOk and part and doorOk and door then
@@ -1055,6 +1066,46 @@ local function unlockSquadDoors(mission, trip, car)
         end
     end
     return true
+end
+
+-- A door that briefly fails to unlock keeps the same crew and boarding clock.
+-- Count the short recovery window against boarding age so a safety hold pauses
+-- it just as it pauses the team deadline.
+local function pollBoardingDoors(mission, trip, car, age)
+    if trip.field then
+        local unlocked, reason = unlockSquadDoors(mission, trip, car)
+        return unlocked and "ready" or "hold", reason
+    end
+    local rally = squadRally(trip)
+    local retry = rally.doorRetry
+    if retry and age < retry.startedAt then
+        rally.doorRetry, retry = nil, nil
+    end
+    if retry then
+        if age >= retry.deadline then
+            rally.doorRetry = nil
+            return "rollback", retry.reason
+        end
+        if age < retry.nextAt then return "retry", retry.reason end
+    end
+    local unlocked, reason = unlockSquadDoors(mission, trip, car, retry ~= nil)
+    if unlocked then
+        if retry and trip.blocker == retry.reason then trip.blocker = nil end
+        rally.doorRetry = nil
+        return "ready"
+    end
+    if reason ~= "passenger_door_locked" and reason ~= "passenger_door_unreadable" then
+        rally.doorRetry = nil
+        return retry and "rollback" or "hold", reason
+    end
+    local deadline = retry and retry.deadline or math.min(age + 15000, 120000)
+    if age >= deadline then
+        rally.doorRetry = nil
+        return "rollback", reason
+    end
+    rally.doorRetry = { startedAt = retry and retry.startedAt or age,
+        deadline = deadline, nextAt = age + 1000, reason = reason }
+    return "retry", reason
 end
 
 local function departReady(mission, trip, car)
@@ -2353,9 +2404,17 @@ function Car.pulse(mission, now, worldHour)
             trip.boardStartedAt = boardingNow(now)
             return true
         end
-        local unlocked, unlockReason = unlockSquadDoors(mission, trip, car)
-        if not unlocked then hold(trip, unlockReason) return true end
         local activeNow = boardingNow(now)
+        local age = activeNow - (trip.boardStartedAt or activeNow)
+        local doors, unlockReason = pollBoardingDoors(mission, trip, car, age)
+        if doors ~= "ready" then
+            if doors == "hold" then hold(trip, unlockReason)
+            else
+                trip.blocker = unlockReason
+                if doors == "rollback" then trip.state = "boarding_rollback" end
+            end
+            return true
+        end
         if not teamSeated(mission, trip, car) then
             if activeNow - (trip.boardStartedAt or activeNow) > 120000 then
                 trip.state = "boarding_rollback"

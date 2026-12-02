@@ -1707,6 +1707,94 @@ public final class SCIsoCompanionControlTest {
                 "companion entered the local player's contextual action hook");
     }
 
+    private static void testNativeWallClimbDispatch() throws Exception {
+        var squares = new zombie.iso.IsoGridSquare[2];
+        IsoCell cell = new IsoCell(64, 64);
+        var squareType = zombie.iso.IsoGridSquare.class;
+        squares[0] = new zombie.iso.IsoGridSquare(cell, new zombie.iso.SliceY(), 0, 0, 0);
+        squares[1] = new zombie.iso.IsoGridSquare(cell, new zombie.iso.SliceY(), 1, 0, 0);
+        var chunk = new zombie.iso.IsoChunk(cell);
+        chunk.wx = 0;
+        chunk.wy = 0;
+        chunk.getClass().getField("loaded").setBoolean(chunk, true);
+        var setSquare = chunk.getClass().getMethod("setSquare", int.class, int.class, int.class, squareType);
+        setSquare.invoke(chunk, 0, 0, 0, squares[0]);
+        setSquare.invoke(chunk, 1, 0, 0, squares[1]);
+        var chunkMap = cell.getChunkMap(0);
+        chunkMap.ignore = false;
+        chunkMap.getClass().getField("worldX").setInt(chunkMap, 0);
+        chunkMap.getClass().getField("worldY").setInt(chunkMap, 0);
+        int width = zombie.iso.IsoChunkMap.chunkGridWidth;
+        chunkMap.getChunks()[(width / 2) * width + width / 2] = chunk;
+
+        var east = zombie.iso.IsoDirections.E;
+        squareType.getMethod("setAdjacentSquare", zombie.iso.IsoDirections.class, squareType)
+                .invoke(squares[0], east, squares[1]);
+        var flags = zombie.iso.SpriteDetails.IsoFlagType.class;
+        var setFlag = squares[1].getProperties().getClass().getMethod("set", flags);
+        setFlag.invoke(squares[1].getProperties(), flags.getField("solidfloor").get(null));
+        setFlag.invoke(squares[1].getProperties(), flags.getField("collideW").get(null));
+        var objectTypes = Class.forName("zombie.iso.SpriteDetails.IsoObjectType");
+        int wallType = (Integer) objectTypes.getMethod("index").invoke(objectTypes.getField("wall").get(null));
+        squareType.getField("hasTypes").setLong(squares[1], 1L << wallType);
+
+
+        var worldType = Class.forName("zombie.iso.IsoWorld");
+        Object world = worldType.getField("instance").get(null);
+        var currentCell = worldType.getField("currentCell");
+        Object previousCell = currentCell.get(world);
+        var sandboxType = Class.forName("zombie.SandboxOptions");
+        Object options = sandboxType.getField("instance").get(null);
+        Object easyClimbing = sandboxType.getField("easyClimbing").get(options);
+        var getEasyClimbing = easyClimbing.getClass().getMethod("getValue");
+        var setEasyClimbing = easyClimbing.getClass().getMethod("setValue", boolean.class);
+        boolean previousEasyClimbing = (Boolean) getEasyClimbing.invoke(easyClimbing);
+        IsoPlayer[] previousSlots = IsoPlayer.players.clone();
+        int previousCount = IsoPlayer.numPlayers;
+        IsoPlayer previousPrimary = IsoPlayer.getInstance();
+
+        try {
+            currentCell.set(world, cell);
+            var companion = SCBridge.constructCompanion((SurvivorDesc) companionDescriptor(false, "Wall"),
+                    cell, 0, 0, 0);
+            companion.setCurrentSquare(squares[0]);
+            companion.setSquare(squares[0]);
+            IsoPlayer engineActor = companion;
+            var canClimb = IsoPlayer.class.getMethod("canClimbOverWall", zombie.iso.IsoDirections.class);
+            require((Boolean) canClimb.invoke(engineActor, east),
+                    "headless wall fixture did not pass stock cardinal crossing geometry");
+            var setSuccess = IsoPlayer.class.getMethod("setClimbOverWallSuccess", boolean.class);
+            var hasSuccess = IsoPlayer.class.getMethod("isClimbOverWallSuccess");
+            var setStruggle = IsoPlayer.class.getMethod("setClimbOverWallStruggle", boolean.class);
+            var hasStruggle = IsoPlayer.class.getMethod("isClimbOverWallStruggle");
+            setEasyClimbing.invoke(easyClimbing, true);
+
+            // The inherited native entry previously left stale outcome flags on
+            // non-local companions even when the vanilla sandbox option allows it.
+            setSuccess.invoke(engineActor, false);
+            setStruggle.invoke(engineActor, true);
+            require(engineActor.climbOverWall(east) && (Boolean) hasSuccess.invoke(engineActor)
+                            && !(Boolean) hasStruggle.invoke(engineActor),
+                    "stock virtual dispatch did not calculate the companion's vanilla climb outcome");
+            require(!engineActor.isLocalPlayer()
+                            && IsoPlayer.numPlayers == previousCount
+                            && IsoPlayer.getInstance() == previousPrimary
+                            && Arrays.equals(IsoPlayer.players, previousSlots),
+                    "native wall submission retained local-player identity or changed the player slots");
+
+            setSuccess.invoke(engineActor, true);
+            require(!engineActor.climbOverWall(zombie.iso.IsoDirections.W)
+                            && (Boolean) hasSuccess.invoke(engineActor)
+                            && !engineActor.isLocalPlayer(),
+                    "stock wall preflight rejection changed a previous climb outcome or leaked local context");
+            System.out.println("COMPANION_WALL_CLIMB_DISPATCH_PASS virtual=true stock-rejection=true player-identity=unchanged");
+        } finally {
+            setEasyClimbing.invoke(easyClimbing, previousEasyClimbing);
+            currentCell.set(world, previousCell);
+        }
+    }
+
+
     private static void testZeroDeferredDuplicatePathNode(SCNativeCompanion actor) throws Exception {
         float x = actor.getX(), y = actor.getY(), z = actor.getZ();
         actor.pathToLocationF(x + .3f, y, z);
@@ -2377,6 +2465,10 @@ public final class SCIsoCompanionControlTest {
         int countBefore = playerClass.getField("numPlayers").getInt(null);
         Object singletonBefore = playerClass.getMethod("getInstance").invoke(null);
         Object cameraBefore = cameraClass.getMethod("getCameraCharacter").invoke(null);
+        if (args.length == 1 && "--wall-climb-only".equals(args[0])) {
+            testNativeWallClimbDispatch();
+            return;
+        }
         Class<?> companionClass = Class.forName("livingfellows.bridge.SCNativeCompanion");
         Object firstDescriptor = companionDescriptor(false, "First");
         ArrayList<Event> eventList = new ArrayList<>();
@@ -2953,6 +3045,7 @@ public final class SCIsoCompanionControlTest {
         require(!(Boolean) playerClass.getMethod("getCoopPVP").invoke(null),
                 "last NPC teardown did not restore the previous vanilla hit-gate state");
         playerClass.getMethod("setCoopPVP", boolean.class).invoke(null, coopPvpBefore);
+        testNativeWallClimbDispatch();
         System.out.println("ISO_COMPANION_CONTROL_PASS actors=2 index=3 components=true voice-position=true local-state=unchanged"
                 + " movement=true animation-scalars=true rollback=true transient-ownership=true ownership=true pvp-hit-gate=true permadeath=true teardown=true"
                 + " cleanup-retry=true view-release-refresh=true view-release-deferred=true stock-custom-teardown=true ground-wall-sample=true post-demotion-postupdate-complete=true update="

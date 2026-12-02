@@ -3,6 +3,7 @@
 -- emulates a yielding detour and the world's eventual physical door arrival.
 local SC, checks = LivingFellows, 0
 local Car, Navigation, U = SC.ExpeditionCar, SC.Navigation, SC.GameplayUtil
+local Vehicle, Supervisor = SC.Vehicle, SC.ActionSupervisor
 local function check(value, message)
     checks = checks + 1
     assert(value, "car boarding navigation " .. checks .. ": " .. message)
@@ -233,5 +234,132 @@ Car.boardMember(driver, Car.boardingOrderFor(driver), {})
 locked = false
 Car.boardMember(passenger, Car.boardingOrderFor(passenger), {})
 check(goals[passenger] == target, "unlocking and seating the driver releases the real contact for the passenger")
+do
+    local previousKey = SC.Driving.hasKey
+    local previousClock = U.activeNowMs
+    local active = now
+    U.activeNowMs = function() return active end
+    SC.Driving.hasKey = function(actor, vehicle) return actor == driver and vehicle == car end
+    local canUnlock, lockedDoor, attempts = false, true, 0
+    local doorPresent, readable = true, true
+    local door = {
+        isLocked = function()
+            assert(readable, "fixture temporarily cannot read the native lock")
+            return lockedDoor
+        end,
+        setLocked = function(_, value)
+            attempts = attempts + 1
+            if canUnlock then lockedDoor = value end
+        end,
+    }
+    function car:getScriptName() return "Base.CarNormal" end
+    function car:getCharacter(seat) return self.occupied[seat] end
+    function car:getPassengerDoor()
+        if doorPresent then return { getDoor = function() return door end } end
+    end
+    trip.script = car:getScriptName()
+    trip.state, trip.boardStartedAt, trip.boardingRally = "boarding_home", active, nil
+    driver.car, driver.seat, car.occupied[0] = nil, nil, nil
+
+    Car.pulse(mission, now)
+    check(trip.state == "boarding_home" and trip.blocker == "passenger_door_locked"
+        and attempts == 1, "a failed passenger lock update retains the active two-person boarding attempt")
+    now = now + 2514000
+    Car.pulse(mission, now)
+    check(trip.state == "boarding_home" and attempts == 1,
+        "the door retry window ignores a long period without active play")
+    canUnlock = true
+    active, now = active + 1000, now + 1000
+    Car.pulse(mission, now)
+    check(trip.state == "boarding_home" and trip.blocker == nil and not lockedDoor
+        and trip.boardStartedAt == active - 1000 and attempts == 2,
+        "the exact passenger door unlocks on the bounded retry without restarting either boarding clock")
+
+    lockedDoor, canUnlock = true, false
+    trip.boardStartedAt = active
+    Car.pulse(mission, now)
+    active, now = active + 15001, now + 15001
+    Car.pulse(mission, now)
+    check(trip.state == "boarding_rollback" and trip.blocker == "passenger_door_locked",
+        "a persistent refusal uses the existing short active recovery allowance and keeps its cause")
+
+    local occupiedBy = {}
+    local beforeRetry = attempts
+    trip.state, trip.boardStartedAt, trip.boardingRally = "boarding_home", active, nil
+    Car.pulse(mission, now)
+    car.occupied[1] = occupiedBy
+    active, now = active + 1000, now + 1000
+    Car.pulse(mission, now)
+    check(attempts == beforeRetry + 1 and lockedDoor and car.occupied[1] == occupiedBy,
+        "a retry proves assigned passenger occupancy before mutating a door again")
+    car.occupied[1] = nil
+
+    trip.state, trip.boardStartedAt, trip.boardingRally = "boarding_home", active - 119500, nil
+    Car.pulse(mission, now)
+    active, now = active + 501, now + 501
+    Car.pulse(mission, now)
+    check(trip.state == "boarding_rollback" and trip.blocker == "passenger_door_locked",
+        "the team deadline takes precedence over a newly started door retry")
+
+    trip.state, trip.boardStartedAt, trip.boardingRally = "boarding_home", active, nil
+    readable = false
+    Car.pulse(mission, now)
+    check(trip.state == "boarding_home" and trip.blocker == "passenger_door_unreadable",
+        "an advertised door with unreadable lock state waits for the next checked read")
+    doorPresent = false
+    active, now = active + 1000, now + 1000
+    Car.pulse(mission, now)
+    check(trip.state == "boarding_home" and trip.blocker == nil,
+        "a vehicle without a passenger door remains eligible for native boarding")
+    U.activeNowMs, SC.Driving.hasKey = previousClock, previousKey
+end
+
+do
+    local priorActor = SC.Actor.isCompanion
+    SC.Vehicle, SC.ActionSupervisor = Vehicle, Supervisor
+    SC.Actor.isCompanion = function(actor) return actor == driver or actor == passenger end
+    SC.Vehicle.loadedBySqlId = function(id) return id == trip.sqlId and car or nil end
+    function car:getId() return 46 end
+    function car:getScriptName() return "Base.CarNormal" end
+    function car:getCharacter(seat) return self.occupied[seat] end
+    trip.script = car:getScriptName()
+    driver.car, driver.seat, car.occupied[0] = nil, nil, nil
+    passenger.car, passenger.seat, car.occupied[1] = nil, nil, nil
+    function car:getCurrentSpeedKmHour() return 0 end
+    function car:getMaxPassengers() return 4 end
+    function car:isSeatInstalled(seat) return seat >= 0 and seat < 4 end
+    function car:isSeatOccupied(seat) return self.occupied[seat] ~= nil end
+    function driver:getVehicle() return self.car end
+    function passenger:getVehicle() return self.car end
+    mission.radioSession = "two-person-rally"
+
+    local owned = assert(Vehicle.beginBoarding(driver, car, 0, {
+        driverSeat = true, expeditionBoardingId = mission.radioSession,
+    }))
+    local foreign = assert(Vehicle.beginBoarding(passenger, car, 1, {}))
+    trip.state, trip.boardStartedAt, trip.boardingRally = "boarding_home", now, nil
+    danger, fresh = true, true
+    Car.pulse(mission, now)
+    check(trip.boardingRally.hold ~= nil and not Supervisor.isCurrent(owned.supervisorToken)
+        and not Vehicle.isSeatReserved(car, 0),
+        "the two-person safety hold releases its exact owned approach and its seat")
+    check(Supervisor.isCurrent(foreign.supervisorToken) and Vehicle.isSeatReserved(car, 1),
+        "the safety hold preserves a foreign boarding owner on the same physical car")
+
+    assert(Vehicle.cancelTransaction(passenger, "fixture_cleanup"))
+    local committing = assert(Vehicle.beginBoarding(driver, car, 0, {
+        driverSeat = true, expeditionBoardingId = mission.radioSession,
+    }))
+    assert(Supervisor.transition(committing.supervisorToken, "committing"))
+    trip.boardingRally = nil
+    now = now + 1000
+    Car.pulse(mission, now)
+    check(trip.boardingRally.hold ~= nil and Supervisor.isCurrent(committing.supervisorToken)
+        and Vehicle.isSeatReserved(car, 0),
+        "a competing safety hold preserves an in-flight native board commit and its seat")
+    assert(Vehicle.cancelTransaction(driver, "fixture_cleanup"))
+    SC.Actor.isCompanion = priorActor
+end
+
 print = oldPrint
 SC_TEST_REPORT = "CAR_BOARDING_NAVIGATION_PASS checks=" .. checks

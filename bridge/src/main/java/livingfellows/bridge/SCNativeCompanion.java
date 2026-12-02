@@ -940,6 +940,13 @@ public final class SCNativeCompanion extends IsoPlayer {
         return cancelCompanionTraversal();
     }
 
+    @Override
+    public boolean climbOverWall(IsoDirections direction) {
+        // Native PathFindBehavior2 uses this inherited entry for tall walls.
+        return climbCompanionOverWall(direction);
+    }
+
+
     /**
      * Submit a tall-wall climb while allowing the stock ClimbOverWallState to
      * roll the same skill, moodle, trait, load, sandbox and random outcome used

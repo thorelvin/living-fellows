@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.127 - Expedition route recovery
+
+- Companions retain Follow and Regroup routes through interruptions in game updates.
+- Small formation shifts reuse the current route when its remaining steps are still valid.
+- Tall-wall climbs started by stock pathfinding use the same vanilla success and failure checks as an explicit companion climb.
+- Expedition crews retry temporary passenger-door lock failures within the boarding window.
+- A boarding safety hold releases only the current expedition's own approach to the assigned seat.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.126 - Stable expedition hotfix
 
 - Car expeditions keep their boarding time when the game pauses or stops updating. Companions still time out if boarding stalls during play.
