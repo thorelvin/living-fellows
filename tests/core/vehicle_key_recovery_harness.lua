@@ -692,6 +692,24 @@ do
     check(released and Supervisor.isCurrent(newer) and route ~= nil and cancelledRoutes == 1,
         "cleanup never stops the actor after a replacement takes ownership")
     assert(Supervisor.cancel(boarder, "fixture_completed", nil, true))
+    local active, oldClock = 10500, SC.GameplayUtil.activeNowMs
+    SC.GameplayUtil.activeNowMs = function() return active end
+    local boarding = assert(begin("forest-party"))
+    token = boarding.supervisorToken
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 2514000
+    Supervisor.update(boarder)
+    check(Supervisor.isCurrent(token) and Vehicle.isSeatReserved(car, 0),
+        "an expedition approach token and its exact seat survive a wall gap")
+    active = active + 59000
+    assert(Supervisor.progress(token, "next_safe_tile"))
+    active = active + 60000
+    Supervisor.update(boarder)
+    check(Supervisor.isCurrent(token), "real movement restarts the active approach inactivity deadline")
+    active = active + 1
+    Supervisor.update(boarder)
+    check(not Supervisor.isCurrent(token) and not Vehicle.isSeatReserved(car, 0),
+        "a genuine active-time boarding stall still cancels the action and frees its seat")
+    SC.GameplayUtil.activeNowMs = oldClock
     SC.Actor.isCompanion, SC.Registry.idOf, SC.Navigation = oldCompanion, oldIdOf, oldNavigation
 end
 

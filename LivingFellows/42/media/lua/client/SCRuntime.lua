@@ -1411,6 +1411,9 @@ end
 
 local function productionTickCore(current, tickStarted)
     local now = tonumber(current) or nowMs()
+    if SC.GameplayUtil and type(SC.GameplayUtil.advanceActiveClock) == "function" then
+        SC.GameplayUtil.advanceActiveClock(current)
+    end
     if SC.BanditsAdapter and type(SC.BanditsAdapter.pulse) == "function" then
         pcall(SC.BanditsAdapter.pulse)
     end

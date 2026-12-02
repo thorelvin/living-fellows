@@ -1,5 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Ordered production sources and compact outcomes; each group gets a fresh Lua environment.
+@{ Name = 'expedition-boarding-active-clock'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Core 'boarding_clock_fixture.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Core 'boarding_clock_harness.lua')) }
+
 @{ Name = 'camp-expedition-car'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

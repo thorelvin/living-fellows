@@ -83,6 +83,16 @@ local function nowMs()
     return math.floor(os.clock() * 1000)
 end
 
+local function recordProgress(token, wallAt)
+    token.lastProgressAt = wallAt or nowMs()
+    if token.deadlineClock then token.deadlineProgressAt = token.deadlineClock() end
+end
+
+local function deadlineElapsed(token)
+    if token.deadlineClock then return token.deadlineClock() - token.deadlineProgressAt end
+    return nowMs() - (tonumber(token.lastProgressAt) or token.phaseAt)
+end
+
 local function config(key, fallback)
     if SC.Config and type(SC.Config.get) == "function" then
         local value = SC.Config.get(key)
@@ -422,7 +432,8 @@ local function retainRollback(token, reason, terminalFailure, errorValue)
         or current + math.max(1, tonumber(config("actionRollbackRetryMs", 250)) or 250)
     token.rollbackObligation = obligation
     token.phase = "recovering"
-    token.phaseAt, token.lastProgressAt = current, current
+    token.phaseAt = current
+    recordProgress(token, current)
     token.reason = obligation.exhausted and "rollback_quarantined" or "rollback_failed"
     token.recovery = safeDetail(obligation, 0)
     append(token.actor, obligation.exhausted and "rollback_quarantined"
@@ -915,7 +926,7 @@ function Supervisor.begin(actor, spec)
         targetKey = targetKey, targetLabel = clean(spec.targetLabel, 96),
         phase = validPhases[spec.phase] and not terminalPhases[spec.phase]
             and spec.phase or "selected",
-        startedAt = currentTime, phaseAt = currentTime, lastProgressAt = currentTime,
+        startedAt = currentTime, phaseAt = currentTime,
         progress = safeDetail(spec.progress, 0), progressSignature = nil,
         interruptible = spec.interruptible ~= false,
         requiresVisual = spec.requiresVisual == true,
@@ -926,12 +937,14 @@ function Supervisor.begin(actor, spec)
         onCancel = spec.onCancel,
         cancelVerified = spec.cancelVerified,
         deadlines = type(spec.deadlines) == "table" and spec.deadlines or nil,
+        deadlineClock = type(spec.deadlineClock) == "function" and spec.deadlineClock or nil,
         allowedActions = type(spec.allowedActions) == "table" and spec.allowedActions or {},
         allowedMovementPhases = type(spec.allowedMovementPhases) == "table"
             and spec.allowedMovementPhases or movementPhases,
         reservations = {}, metadata = safeDetail(spec.metadata, 0),
         commitEntered = false, commitAttempted = false, committed = false,
     }
+    recordProgress(token, currentTime)
     if token.protectedPose then
         local x, y, z = position(actor)
         if x ~= nil then token.poseOrigin = { x = x, y = y, z = z } end
@@ -980,7 +993,7 @@ function Supervisor.commit(token, operation, detail)
     end
     token.commitAt = nowMs()
     token.commitReceipt = safeDetail(receipt, 0)
-    token.lastProgressAt = token.commitAt
+    recordProgress(token, token.commitAt)
     if accepted ~= true then
         token.commitRejected = true
         append(token.actor, "commit_rejected", token,
@@ -1028,7 +1041,7 @@ function Supervisor.transition(token, phase, detail)
     local current = nowMs()
     token.phase = phase
     token.phaseAt = current
-    token.lastProgressAt = current
+    recordProgress(token, current)
     token.progress = safeDetail(detail, 0)
     if phase == "animating" then
         token.protectedPose = true
@@ -1048,7 +1061,7 @@ function Supervisor.progress(token, signature, detail)
     local value = clean(signature, 120)
     if value ~= token.progressSignature then
         token.progressSignature = value
-        token.lastProgressAt = nowMs()
+        recordProgress(token)
         token.progress = safeDetail(detail, 0) or token.progress
         append(token.actor, "progress", token, value, detail)
         return true, "progressed"
@@ -1062,7 +1075,7 @@ function Supervisor.markVisualVerified(token, detail)
     if blocked then return false, blockedReason, blockedDetail end
     token.visualVerified = true
     token.protectedPose = false
-    token.lastProgressAt = nowMs()
+    recordProgress(token)
     append(token.actor, "visual_verified", token, "verified", detail)
     return true
 end
@@ -1079,7 +1092,7 @@ function Supervisor.expectVisual(token, detail)
     token.protectedPose = true
     local x, y, z = position(token.actor)
     token.poseOrigin = x ~= nil and { x = x, y = y, z = z } or nil
-    token.lastProgressAt = nowMs()
+    recordProgress(token)
     append(token.actor, "visual_expected", token, "pending", detail)
     return true
 end
@@ -1196,7 +1209,7 @@ function Supervisor.update(actor)
         end
     end
     local deadline = deadlineFor(token, token.phase)
-    if deadline > 0 and nowMs() - (tonumber(token.lastProgressAt) or token.phaseAt) > deadline then
+    if deadline > 0 and deadlineElapsed(token) > deadline then
         local phase = token.phase
         local cancelled, reason = runCancel(token,
             "phase_timeout:" .. tostring(phase), true, true)

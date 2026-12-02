@@ -8105,48 +8105,38 @@ local function updateWaypointCohesion()
                     local fx, fy, fz = SC.GameplayUtil.position(actor)
                     local gap = fx and fy and lx and ly
                         and math.sqrt((fx - lx)^2 + (fy - ly)^2) or 0
-                    local owner = SC.ActionSupervisor
+                    local eligible = gap >= (enteringSite and 12 or releaseGap)
+                        and fz ~= nil and math.abs(fz - math.floor(fz + 0.5)) <= 0.05
+                    if eligible then watch.retriedAt = now end
+                    local owner = eligible and SC.ActionSupervisor
                         and type(SC.ActionSupervisor.current) == "function"
                         and SC.ActionSupervisor.current(actor) or nil
-                    local traversal = SC.NativeTraversalActions
+                    local traversal = eligible and owner == nil and SC.NativeTraversalActions
                         and type(SC.NativeTraversalActions.activityStatus) == "function"
                         and select(1, SC.NativeTraversalActions.activityStatus(actor, now))
                         or nil
-                    if gap >= (enteringSite and 12 or releaseGap)
-                        and owner == nil
-                        and traversal ~= "active" and fz ~= nil
-                        and math.abs(fz - math.floor(fz + 0.5)) <= 0.05 then
-                        if SC.Navigation
-                            and type(SC.Navigation.cancel) == "function" then
-                            SC.Navigation.cancel(actor, "expedition_straggler_retry")
+                    if eligible and owner == nil and traversal ~= "active"
+                        and SC.Navigation and SC.Navigation.shouldRefreshExpeditionRegroup
+                        and SC.Navigation.shouldRefreshExpeditionRegroup(actor, leader)
+                        and SC.Positioning and SC.Positioning.formationTarget then
+                        if SC.Positioning.releaseActor then SC.Positioning.releaseActor(actor) end
+                        -- Refresh an orphaned approach or a grounded stair lease.
+                        -- Navigation.request retires that lease without discarding
+                        -- the follower's blocked edges or native recovery history.
+                        local target, formation = SC.Positioning.formationTarget(
+                            actor, leader, {
+                                order = "regroup", followDistance = 2,
+                                expeditionCohesionHold = true,
+                                expeditionMoving = true,
+                            }, nil)
+                        if target then
+                            SC.Navigation.request(actor, target, "walk", {
+                                action = "regroup", player = leader, followRecovery = true,
+                                formationMode = formation and formation.mode or nil,
+                                preferVerifiedPath = true, movementPriority = 20,
+                            })
                         end
-                        if SC.Positioning
-                            and type(SC.Positioning.releaseActor) == "function" then
-                            SC.Positioning.releaseActor(actor)
-                        end
-                        -- A follower can keep a completed stair-recovery
-                        -- lease with no goal, so a cancel alone can recreate
-                        -- the same request. Issue a fresh regroup target near
-                        -- the waiting leader after releasing that lease.
-                        if SC.Positioning
-                            and type(SC.Positioning.formationTarget) == "function"
-                            and SC.Navigation
-                            and type(SC.Navigation.request) == "function" then
-                            local target = SC.Positioning.formationTarget(
-                                actor, leader, {
-                                    order = "regroup", followDistance = 2,
-                                    expeditionCohesionHold = true,
-                                    expeditionMoving = true,
-                                }, nil)
-                            if target then
-                                SC.Navigation.request(actor, target, "walk", {
-                                    action = "regroup", followRecovery = true,
-                                    preferVerifiedPath = true,
-                                    movementPriority = 20,
-                                })
-                            end
-                        end
-                        watch.retriedAt, watch.movedAt = now, now
+                        watch.movedAt = now
                         if type(SC.GameplayUtil.diagnostic) == "function" then
                             SC.GameplayUtil.diagnostic(enteringSite
                                     and "expedition-site-entry"

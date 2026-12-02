@@ -266,6 +266,7 @@ local function beginTransaction(actor, vehicle, seat, action, intent)
             service.resetRetry(actor,newOrder and "new_boarding_order" or "boarding_car_moved",action,targetKey)
         end
     end
+    local boardingClock = expeditionId and SC.GameplayUtil and SC.GameplayUtil.activeNowMs
     local spec={
         owner = "vehicle",
         action = action,
@@ -277,6 +278,7 @@ local function beginTransaction(actor, vehicle, seat, action, intent)
         -- must queue around other companions. The generic 15 second approach
         -- deadline falsely expired a valid manifest before they reached the car.
         deadlines = action == "board_vehicle" and { approaching = 60000, waiting = 120000 } or nil,
+        deadlineClock = boardingClock and boardingClock() ~= nil and boardingClock or nil,
         allowedActions = {
             approach_vehicle = true,
             board_vehicle = true,

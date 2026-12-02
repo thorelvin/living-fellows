@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.126 - Stable expedition hotfix
+
+- Car expeditions keep their boarding time when the game pauses or stops updating. Companions still time out if boarding stalls during play.
+- Walking fallback keeps the reason the car trip stopped after the vehicle save completes.
+- Expedition regrouping preserves route recovery when a companion gets stuck on the way home.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.125 - Fishing expedition return
 
 - Fishing squads walk back to the parked car before the boarding timer begins.

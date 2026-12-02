@@ -168,4 +168,30 @@ resumed.state, foreignOccupant = "parked_at_site", nil
 check(carPolicy.recoverDeadDriver(mission) and resumed.state == "abandoned"
     and requests == 2 and engineStops == 1 and resumed.campSaveReceipt,
     "a car still owned by the expedition is stopped before its roadside save")
+do
+    local failed = assert(carPolicy.copyDescriptor(trip, mission.roster, "sc-one"))
+    failed.state, failed.leg, failed.blocker = "boarding_rollback", "outbound", "boarding_deadline"
+    failed.campSaveReceipt = nil
+    local fallbackMission = {
+        returnCamp = mission.returnCamp, homeBaseId = mission.homeBaseId,
+        radioSession = "outbound-timeout", roster = mission.roster, members = mission.members,
+        leader = { id = "sc-one", actor = survivor },
+        scout = { kind = "wood", vehicle = failed, phase = "boarding_rollback" },
+    }
+    SC.Driving = { isDriving = function() return false end }
+    SC.GameplayUtil.position = function() return 500, 511, 0 end
+    status = "pending"
+    local before = requests
+    check(carPolicy.pulse(fallbackMission, SC_TEST_CLOCK) and failed.state == "boarding_rollback"
+        and failed.blocker == "return_car_save_pending" and requests == before + 1,
+        "outbound rollback stays blocked on the real pending vehicle save")
+    local cold = assert(carPolicy.exportDescriptor(failed, mission.roster, "sc-one"))
+    check(cold.blocker == "boarding_deadline",
+        "a save during the transient barrier retains the original outbound failure")
+    status = "ready"
+    check(carPolicy.pulse(fallbackMission, SC_TEST_CLOCK + 1) and failed.state == "abandoned"
+        and fallbackMission.scout.phase == "outbound" and failed.blocker == "boarding_deadline"
+        and requests == before + 1 and failed.campSaveReceipt.sha256 == receipt.sha256,
+        "the same ticket commits before walking and the temporary save status is cleared")
+end
 print("CAMP_EXPEDITION_CAR_PASS checks=" .. checks)

@@ -9703,6 +9703,20 @@ function Navigation.interact(actor, object, action, options)
     return true, "delegated"
 end
 
+function Navigation.shouldRefreshExpeditionRegroup(actor, leader)
+    -- Native pathfinding can start a climb without a managed traversal receipt.
+    if U().movementStateBlocker(actor) ~= nil then return false end
+    local state = states[actor]
+    if not state or state.nativeLease and state.nativeLease.affordance == "stair_recovery" then
+        return true
+    end
+    -- Ordinary Follow already services this regroup, including failed routes.
+    -- Starting another request can replace its exact goal and recovery clock.
+    local previous = state.lastApproachRequest
+    local intent = previous and previous.intent
+    return not (intent and intent.action == "regroup" and intent.player == leader)
+end
+
 function Navigation.cancel(actor, reason)
     local utility = U()
     local state = actor and states[actor]

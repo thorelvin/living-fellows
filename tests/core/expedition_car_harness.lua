@@ -711,6 +711,11 @@ check(Car.pulse(T.mission, 83000)
 T.cars[1].x, T.cars[1].y = 102, 102
 T.driveStatus = nil
 
+farRoadFailure.fallbackReason = "boarding_deadline"
+check(Car.pulse(T.mission, 93000) and farRoadFailure.state == "boarding_home"
+    and farRoadFailure.fallbackReason == nil,
+    "a fresh road recovery attempt leaves the previous fallback cause behind")
+
 local early = freshTrip("boarding_out")
 check(Car.requestReturn(T.mission, 82000, "radio_return")
     and early.leg == "home" and early.state == "boarding_rollback"
@@ -1222,5 +1227,32 @@ do
     T.team[1].actor.isDead, T.team[2].actor.isDead = aliveDriver, alivePassenger
     for _, member in ipairs(T.team) do member.actor.car, member.actor.seat = nil, nil end
     car.occupied = {}
+end
+do
+    local active, oldClock = 10500, SC.GameplayUtil.activeNowMs
+    SC.GameplayUtil.activeNowMs = function() return active end
+    local car = T.cars[1]
+    local trip = freshTrip("walking_to_car")
+    check(Car.pulse(T.mission, 1200000) and trip.state == "boarding_out" and trip.boardStartedAt == active,
+        "an outbound team starts its deadline in the active game clock")
+    check(Car.pulse(T.mission, 3714000) and trip.state == "boarding_out",
+        "more than forty minutes without active ticks leaves the approaching team in its original mission")
+    for index, member in ipairs(T.team) do
+        member.actor.car, member.actor.seat = car, index - 1
+        car.occupied[index - 1] = member.actor
+    end
+    check(Car.pulse(T.mission, 3714020) and trip.state == "driving_out",
+        "after that gap the team can still board the same car and start the outbound drive")
+    for _, member in ipairs(T.team) do member.actor.car, member.actor.seat = nil, nil end
+    car.occupied = {}
+
+    trip = freshTrip("returning_to_car", "home")
+    check(Car.pulse(T.mission, 3714120) and trip.state == "boarding_home" and trip.boardStartedAt == active,
+        "reboarding receives a separate fresh deadline")
+    active = active + 120001
+    check(Car.pulse(T.mission, 3840000) and trip.state == "boarding_rollback"
+        and trip.blocker == "boarding_deadline",
+        "a genuinely unseated team still rolls back after two active minutes")
+    SC.GameplayUtil.activeNowMs = oldClock
 end
 print("EXPEDITION_CAR_PASS checks=" .. checks)

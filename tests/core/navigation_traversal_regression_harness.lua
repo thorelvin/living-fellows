@@ -1969,6 +1969,34 @@ do
     V.releaseActor(worker)
     U.gridSquare=before
 end
+do
+    local follower, leader = actor(), actor()
+    local goal = square(12, 0)
+    local state = N._stateForTests(follower)
+    state.lastApproachRequest = { goal = goal, intent = { action = "regroup", player = leader } }
+    state.nativeFailureStreak = 2
+    state.blockedEdges["0:0:0>1:0:0"] = { untilMs = current + 1000 }
+    state.terminalGoalKey, state.terminalRetryAt = "12:0:0", current + 8000
+    check(not N.shouldRefreshExpeditionRegroup(follower, leader)
+            and N.peek(follower) == state and state.nativeFailureStreak == 2
+            and state.blockedEdges["0:0:0>1:0:0"] and state.terminalRetryAt == current + 8000,
+        "a same-leader failed regroup keeps the real native streak, blocked edge and terminal backoff")
+    state.lastApproachRequest = nil
+    follower.climbing = true
+    check(T.activityStatus(follower, current) == "none"
+            and U.movementStateBlocker(follower) == "climbing"
+            and not N.shouldRefreshExpeditionRegroup(follower, leader)
+            and N.peek(follower) == state,
+        "an engine-owned climb without a traversal receipt is protected from regroup refresh")
+    follower.climbing = false
+    state.nativeLease = { affordance = "stair_recovery", ultimateGoal = goal }
+    state.lastApproachRequest = { goal = goal, intent = { action = "regroup", player = leader } }
+    check(N.shouldRefreshExpeditionRegroup(follower, leader)
+            and N._retainStairCrossingForRequest(follower, state, goal, "walk", {}, current) == nil
+            and state.nativeLease == nil and N.peek(follower) == state
+            and state.nativeFailureStreak == 2 and state.terminalRetryAt == current + 8000,
+        "a grounded stale stair lease is retired without deleting navigation history")
+end
 getTimestampMs = oldClock
 T.window,SCBridge = nativeWindow,fixtureBridge
 T.reset()

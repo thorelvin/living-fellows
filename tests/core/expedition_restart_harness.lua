@@ -3494,9 +3494,16 @@ end)()
     returning.testWaypoint = { x = player.x, y = player.y, z = 0 }
     escort.y = player.y + 15
     local oldCancel = SC.Navigation.cancel
+    local oldRefresh = SC.Navigation.shouldRefreshExpeditionRegroup
     local oldRequest = SC.Navigation.request
     local oldPositioning = SC.Positioning
     local retries, releases, regroupRequests = 0, 0, 0
+    local refreshAllowed, refreshChecks = false, 0
+    SC.Navigation.shouldRefreshExpeditionRegroup = function(actor, lead)
+        if actor ~= escort or lead ~= reserve then return false end
+        refreshChecks = refreshChecks + 1
+        return refreshAllowed
+    end
     SC.Navigation.cancel = function(actor, reason)
         if actor == escort and reason == "expedition_straggler_retry" then
             retries = retries + 1
@@ -3505,7 +3512,8 @@ end)()
     end
     SC.Navigation.request = function(actor, target, mode, options)
         if actor == escort and target.x == player.x + 1
-            and mode == "walk" and options.action == "regroup" then
+            and mode == "walk" and options.action == "regroup"
+            and options.player == reserve and options.formationMode == "stair_rejoin" then
             regroupRequests = regroupRequests + 1
         end
         return true
@@ -3518,7 +3526,7 @@ end)()
             check(actor == escort and lead == reserve
                     and commands.order == "regroup",
                 "only the stuck returning follower gets a fresh regroup target")
-            return squareFor(player.x + 1, player.y)
+            return squareFor(player.x + 1, player.y), { mode = "stair_rejoin" }
         end,
     }
     expedition.pulse()
@@ -3526,17 +3534,35 @@ end)()
         "the leader waits before resetting a distant moving follower")
     scoutClock = scoutClock + 9000
     expedition.pulse()
-    check(retries == 1 and releases == 1 and regroupRequests == 1
-            and returning.technicalIssue == nil,
-        "a stationary return straggler gets one fresh route without pausing the mission")
+    check(retries == 0 and releases == 0 and regroupRequests == 0,
+        "a stationary follower in native climb does not have navigation or formation cancelled")
+    for _ = 1, 4 do
+        scoutClock = scoutClock + 1000
+        expedition.pulse()
+    end
+    check(refreshChecks == 1, "blocked regroup does not probe native movement on every pulse")
+    refreshAllowed = true
+    scoutClock = scoutClock + 9000
     expedition.pulse()
-    check(retries == 1 and regroupRequests == 1,
-        "the straggler route reset has an eight-second cooldown")
+    check(retries == 0 and releases == 1 and regroupRequests == 1
+            and returning.technicalIssue == nil,
+        "a stale grounded stair approach gets a fresh same-leader route without losing navigation state")
+    expedition.pulse()
+    check(releases == 1 and regroupRequests == 1,
+        "the straggler route refresh keeps its eight-second cooldown")
+    refreshAllowed = false
+    for _ = 1, 3 do
+        scoutClock = scoutClock + 9000
+        expedition.pulse()
+    end
+    check(retries == 0 and releases == 1 and regroupRequests == 1 and returning.cohesionHold,
+        "a stationary failed regroup stays with its navigation owner instead of repeatedly resetting")
     escort.y = player.y
     expedition.pulse()
     check(returning.cohesionHold == nil,
         "the returning leader resumes once the follower rejoins")
     SC.Navigation.cancel = oldCancel
+    SC.Navigation.shouldRefreshExpeditionRegroup = oldRefresh
     SC.Navigation.request = oldRequest
     SC.Positioning = oldPositioning
     returning.scout.search = nil

@@ -106,6 +106,29 @@ function U.nowMs()
     return math.floor((os.clock and os.clock() or 0) * 1000)
 end
 
+-- Short physical actions can measure simulated play without counting an
+-- overnight wall-clock gap while the stock game delivers no active ticks.
+local activeClockAt, activeClockFrame, activeClockWallAt
+function U.advanceActiveClock(frame)
+    if frame ~= nil and frame == activeClockFrame then return end
+    activeClockFrame = frame
+    local wallAt = U.nowMs()
+    local wallDelta = activeClockWallAt and wallAt - activeClockWallAt or 0
+    activeClockWallAt = wallAt
+    activeClockAt = activeClockAt or wallAt
+    if type(isGamePaused) == "function" and isGamePaused() then return end
+    local gameTime = type(getGameTime) == "function" and getGameTime() or nil
+    local seconds, known = U.call(gameTime, "getRealworldSecondsSinceLastUpdate")
+    local delta = known and tonumber(seconds)
+    delta = delta and delta == delta and delta < math.huge and delta >= 0
+        and delta * 1000 or wallDelta
+    activeClockAt = activeClockAt + math.max(0, math.min(delta, 250))
+end
+
+function U.activeNowMs()
+    return activeClockAt
+end
+
 local function configLookup(key)
     local config = SC.Config
     if type(config) ~= "table" then return nil end
