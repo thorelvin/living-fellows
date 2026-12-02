@@ -4666,6 +4666,39 @@ local function tryRepairMovingPath(actor, state, sourceSquare, goalSquare, conte
     return commitRepair(tail, #state.path, "extended")
 end
 
+local function ordinaryFollowPathRequest(intent)
+    return type(intent) == "table" and (intent.action == "follow_formation" or intent.action == "regroup")
+        and intent.player ~= nil
+        and not (intent.urgent or intent.emergency or intent.survivalCritical or intent.stealthAvoidance
+            or intent.workCampOnly or intent.draggingBody
+            or intent.engineRoute or intent.followExitVehicle or intent.multiGoalFallback
+            or intent.expeditionEntryPortal or intent.interactionRouteReceipt or intent.stalledReturnReceipt)
+end
+
+-- A larger Follow slot shift can still reuse the checked path before a normal
+-- goal reset clears it. Keep the old rules for special routes and active crossings.
+function Navigation._tryRepairFollowGoalChange(actor, state, sourceSquare, goalSquare, intent, previous, now)
+    local prior = previous and previous.intent
+    if not ordinaryFollowPathRequest(intent) or not ordinaryFollowPathRequest(prior)
+        or prior.player ~= intent.player or prior.action ~= intent.action
+        or prior.formationShape ~= intent.formationShape
+        or prior.portalKey ~= intent.portalKey or prior.cohortKey ~= intent.cohortKey
+        or prior.preferVerifiedPath ~= intent.preferVerifiedPath
+        or prior.doorBashAsLastResort ~= intent.doorBashAsLastResort
+        or intent.goalAdjustedForObstacle then return false end
+    if not state.path or state.pathIsPartial or state.pathStealthAvoidance ~= false
+        or state.pathSearch or state.nativeLease or state.pendingInteraction
+        or state.pathDoorBashTool or state.pendingDoorBash
+        or state.onStairSequence or state.chokeReservationKeys
+        or not sameSquare(previous.goal, state.pathGoalSquare)
+        or not sameSquare(state.goalSquare, state.pathGoalSquare)
+        or not U().sameFloor(sourceSquare, goalSquare) or Navigation._betweenFloorHeights(actor) then return false end
+    local nextIndex = state.pathIndex or 2
+    if not sameSquare(sourceSquare, state.path[nextIndex - 1])
+        and not sameSquare(sourceSquare, state.path[nextIndex]) then return false end
+    return tryRepairMovingPath(actor, state, sourceSquare, goalSquare, intent, now)
+end
+
 -- Native collision steering may place the actor beside (or farther along) the
 -- Lua path. Rejoin a validated nearby suffix instead of discarding the route and
 -- starting another whole search.
@@ -7362,6 +7395,7 @@ function Navigation.request(actor, target, movementMode, intent)
     if stairGoal == nil then return true, stairReason or "planning_stair_transition" end
     goalSquare = stairGoal
     goalAdjusted = goalAdjusted == true or stairAdjusted == true
+    local previousApproach = state.lastApproachRequest
     state.approachRequestSerial = (state.approachRequestSerial or 0) + 1
     state.lastApproachRequest = {
         serial = state.approachRequestSerial,
@@ -7567,6 +7601,11 @@ function Navigation.request(actor, target, movementMode, intent)
                     or previousAction ~= requestedAction
                     or (goalShift >= goalResetDistance(requestIntent)
                         and not retainPendingSearch)))
+        if materialGoalChange and not ownershipChanged
+            and SC.Navigation._tryRepairFollowGoalChange(
+                actor, state, sourceSquare, goalSquare, requestIntent, previousApproach, now) then
+            materialGoalChange = false
+        end
         state.goalSquare = goalSquare
         state.goalAction = requestIntent.action
         if state.terminalGoalKey ~= nil and state.terminalGoalKey ~= squareKey(goalSquare)

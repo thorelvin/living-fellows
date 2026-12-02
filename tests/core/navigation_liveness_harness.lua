@@ -898,4 +898,94 @@ do
     SC.Topology.classifyEdge = previousTopology
 end
 
+do
+    local previousTopology = SC.Topology.classifyEdge
+    local previousStop, previousNativeStop = U.stop, SC.NativeActions.stopDirect
+    local stopped, blockedTail = 0, false
+    U.stop = function(...) stopped = stopped + 1 return previousStop(...) end
+    SC.NativeActions.stopDirect = function(...)
+        stopped = stopped + 1
+        return previousNativeStop(...)
+    end
+    SC.Topology.classifyEdge = function(from, to)
+        if blockedTail and from.x <= 8 and to.x >= 9 then
+            return { traversable = false, affordance = "solid", reason = "fixture_wall" }
+        end
+        return { traversable = true, cost = 1, affordance = "open" }
+    end
+
+    local function request(value, goal, intent)
+        current = current + 100
+        U.advanceActiveClock()
+        local started = current
+        Perf.beginFrame(3, started)
+        local accepted, reason = N.request(value, goal, "walk", intent)
+        Perf.endFrame(current - started)
+        return accepted, reason
+    end
+
+    local function leader(id, x)
+        -- The native actor's string identity survives a move. A headless
+        -- Kahlua table's default string representation includes its fields.
+        return setmetatable(actor("sc-follow-leader-" .. id, x, 13), {
+            __tostring = function(value) return value.data.SC_Id end,
+        })
+    end
+
+    local function start(action, id)
+        local value = actor("sc-follow-route-" .. id, 0, 13)
+        local player = leader(id, 7)
+        local intent = { action = action, player = player, followRecovery = true,
+            formationMode = "open", formationShape = "column", stealthAvoidance = false,
+            doorBashAsLastResort = action == "regroup", preferVerifiedPath = action == "regroup" }
+        local originalGoal = square(6, 13)
+        local accepted, reason = request(value, originalGoal, intent)
+        local state = N.peek(value)
+        check(accepted and state.path and state.pathGoalSquare == originalGoal and state.nativeLease == nil,
+            "the original public Follow request establishes a Lua route: " .. tostring(reason))
+        return value, state, intent
+    end
+
+    for _, action in ipairs({ "follow_formation", "regroup" }) do
+        local value, state, intent = start(action, action)
+        local nextStep, replans, initialStops = state.path[2], state.routeReplanCount, stopped
+        local astar = Perf.snapshot().counters["navigation.astar.started"]
+        for index, x in ipairs({ 8, 12, 9 }) do
+            local goal = square(x, 13)
+            intent.player.x, intent.player.square = x + 1.5, square(x + 1, 13)
+            local accepted, reason = request(value, goal, intent)
+            local kind = index == 3 and "trimmed" or "extended"
+            check(accepted and state.path and state.pathGoalSquare == goal and state.path[2] == nextStep
+                    and state.routeRepairCount == index and state.lastRouteRepairKind == kind
+                    and state.routeReplanCount == replans and state.pathSearch == nil and stopped == initialStops
+                    and Perf.snapshot().counters["navigation.astar.started"] == astar,
+                action .. " repairs the public route above the 1.5-tile reset without a replan: " .. tostring(reason))
+        end
+        N.cancel(value, "fixture_finished")
+    end
+
+    for _, change in ipairs({ "leader", "formation", "stealth", "policy", "blocked", "reverse", "out_of_range" }) do
+        local value, state, intent = start("follow_formation", change)
+        local previous = state.path
+        local targetX = change == "out_of_range" and 11 or 10
+        if change == "leader" then intent.player = leader("replacement", 11) end
+        if change == "formation" then intent.formationShape = "wedge" end
+        if change == "stealth" then intent.stealthAvoidance = true end
+        if change == "policy" then intent.preferVerifiedPath = true end
+        if change == "reverse" then
+            targetX = 2
+            value.x, value.square, state.pathIndex = 4.5, square(4, 13), 5
+        end
+        intent.player.x, intent.player.square = targetX + 1.5, square(targetX + 1, 13)
+        blockedTail = change == "blocked"
+        local goal = square(targetX, 13)
+        request(value, goal, intent)
+        check(state.path ~= previous and state.routeRepairCount == nil,
+            "a " .. change .. " change still discards the old route through the ordinary planner")
+        blockedTail = false
+        N.cancel(value, "fixture_finished")
+    end
+    SC.Topology.classifyEdge, U.stop, SC.NativeActions.stopDirect = previousTopology, previousStop, previousNativeStop
+end
+
 SC_TEST_REPORT = "NAVIGATION_LIVENESS_PASS checks=" .. checks
