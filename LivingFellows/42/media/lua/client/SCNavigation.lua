@@ -5699,15 +5699,34 @@ local function maintainNativeLease(actor, state, goalSquare, now)
     if actorState ~= nil or telemetry.active == true then
         lease.activityHeartbeatAt = now
     end
+    -- The stock tall-wall animation owns the body during an opaque engine
+    -- route. Its climb can remain on the near side longer than a walking
+    -- stall allows. Keep the route until the real animation exits or the
+    -- existing stuck-climb watchdog is reached.
+    local wallClimbTimedOut = false
+    if lease.reason == "engine_goal" and actorState == "climbing"
+        and U().objectLabel(select(1, U().call(actor, "getCurrentState"))) == "ClimbOverWallState" then
+        local clock = activeNow or now
+        lease.wallClimbStartedAt = lease.wallClimbStartedAt or clock
+        local timeout = tonumber(U().config("navigationActorStateTimeoutMs")) or 12000
+        if clock - lease.wallClimbStartedAt < timeout then
+            SC.NavTraffic.extendChoke(state, actor, lease.expires)
+            lease.lastActiveAt = now
+            return "active", "native_animation_climbing"
+        end
+        wallClimbTimedOut = true
+    else
+        lease.wallClimbStartedAt = nil
+    end
     local pendingGrace = tonumber(U().config("navigationNativePendingMs")) or 6500
     local nativePending = telemetry.pending == true or telemetry.status == "pending"
-    if nativePending and leaseAge <= pendingGrace then
+    if not wallClimbTimedOut and nativePending and leaseAge <= pendingGrace then
         lease.wasPending = true
         lease.expires = math.max(tonumber(lease.expires) or 0, now + pendingGrace - leaseAge)
         SC.NavTraffic.extendChoke(state, actor, lease.expires)
         lease.lastActiveAt = now
         return "active", "native_path_pending"
-    elseif lease.wasPending == true then
+    elseif not wallClimbTimedOut and lease.wasPending == true then
         -- Ready/moving is a new phase: give native movement its normal no-progress
         -- allowance instead of charging the route-search time against it.
         lease.wasPending = nil
@@ -5736,7 +5755,7 @@ local function maintainNativeLease(actor, state, goalSquare, now)
         -- Traffic reservations still take a wall-clock deadline.
         lease.expires = now + leaseMs - noProgressFor
     end
-    if now <= lease.expires and noProgressFor <= stallMs
+    if not wallClimbTimedOut and now <= lease.expires and noProgressFor <= stallMs
         and (actorState ~= nil or telemetry.active == true) then
         SC.NavTraffic.extendChoke(state, actor, lease.expires)
         lease.lastActiveAt = now
@@ -5745,7 +5764,7 @@ local function maintainNativeLease(actor, state, goalSquare, now)
             or telemetry.pending and "native_path_pending" or "native_path_owned"
         return "active", status
     end
-    if leaseAge < startGrace then
+    if not wallClimbTimedOut and leaseAge < startGrace then
         return "active", "native_path_starting"
     end
     -- stopDirect clears the route and often returns the FSM to idle. Preserve
@@ -5760,11 +5779,16 @@ local function maintainNativeLease(actor, state, goalSquare, now)
             .. tostring(telemetry.pathNextX) .. "," .. tostring(telemetry.pathNextY)
             .. ":fsm=" .. string.sub(U().objectLabel(select(1, U().call(actor, "getCurrentState"))), 1, 80),
     }
+    if wallClimbTimedOut and SC.NativeActions
+        and type(SC.NativeActions.cancelStuckClimb) == "function" then
+        pcall(SC.NativeActions.cancelStuckClimb, actor)
+    end
     if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
         pcall(SC.NativeActions.stopDirect, actor, { preservePosture = true })
     end
     state.nativeLease = nil
-    state.nativeLeaseEndReason = noProgressFor > stallMs and "native_path_stalled"
+    state.nativeLeaseEndReason = wallClimbTimedOut and "native_path_wall_climb_timeout"
+        or noProgressFor > stallMs and "native_path_stalled"
         or now > lease.expires and "native_path_timeout" or "native_path_failed"
     local openDoor, openDoorKind = barrierBetween(lease.fromSquare, lease.toSquare)
     if lease.affordance == "door" and openDoorKind == "door"
@@ -5790,8 +5814,7 @@ local function maintainNativeLease(actor, state, goalSquare, now)
             + (tonumber(U().config("navigationOpenDoorDirectFallbackMs")) or 2000)
         return "cancelled", "open_door_direct_retry"
     end
-    return "failed", noProgressFor > stallMs and "native_path_stalled"
-        or now > lease.expires and "native_path_timeout" or "native_path_failed"
+    return "failed", state.nativeLeaseEndReason
 end
 Navigation._maintainNativeLeaseForTests = maintainNativeLease
 Navigation._nativeLeaseArrivalForTests = nativeLeaseArrival

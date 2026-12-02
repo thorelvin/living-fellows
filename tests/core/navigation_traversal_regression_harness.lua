@@ -2008,6 +2008,7 @@ do
             return { available = true, active = not value.stopped, status = "moving", pending = false }
         end,
         stopDirect = function(value) value.stopped = true return true end,
+        cancelStuckClimb = function(value) value.wallCancelled = true; value.nativeState = nil; return true end,
     }
 
     local function tick(elapsed)
@@ -2015,12 +2016,12 @@ do
         U.advanceActiveClock(current)
     end
 
-    local function start(action, nativeState, movingTarget)
+    local function start(action, nativeState, movingTarget, reason)
         local value, goal = actor(), square(2, 0)
         value.nativeState = { __class = nativeState }
         local state = N._stateForTests(value)
         N._beginNativeLeaseForTests(state, { goal }, value.square, goal, goal, current,
-            "native_corridor", false, movingTarget, nil, value, { action = action })
+            reason or "native_corridor", false, movingTarget, nil, value, { action = action })
         return value, state, goal, state.nativeLease
     end
 
@@ -2059,6 +2060,68 @@ do
         phase, reason = N._maintainNativeLeaseForTests(value, state, goal, current)
         check(phase == "failed" and reason == "native_path_stalled" and state.nativeLease == nil and value.stopped,
             case.action .. " still stops a motionless native route after ordinary active ticks")
+    end
+
+    do
+        local function observation(value, state, goal)
+            return N._maintainNativeLeaseForTests(value, state, goal, current)
+        end
+        local function engineMove(nativeState)
+            return start("ordered_move", nativeState, false, "engine_goal")
+        end
+        local value, state, goal, lease = engineMove("ClimbOverWallState")
+        local phase, status = observation(value, state, goal)
+        check(phase == "active" and status == "native_animation_climbing"
+                and T.activityStatus(value, current) == "none",
+            "the stock wall climb owns the native route without a managed Lua traversal")
+        tick(7000)
+        phase, status = observation(value, state, goal)
+        check(current > lease.expires and phase == "active" and status == "native_animation_climbing"
+                and state.nativeLease == lease and not value.stopped,
+            "the exact tall-wall state retains the old route past the walking stall and lease")
+        value.x, value.square, value.nativeState = 1.5, square(1, 0), { __class = "PlayerMovementState" }
+        tick(16)
+        phase, status = observation(value, state, goal)
+        check(phase == "active" and status == "native_path_owned" and state.nativeLease == lease
+                and lease.wallClimbStartedAt == nil and not value.stopped,
+            "landing across the wall restores ordinary motion on the same route")
+        value.x, value.square = 2.5, goal
+        tick(16)
+        check(observation(value, state, goal) == "arrived" and state.nativeLease == nil,
+            "the retained route still completes at its original destination")
+
+        local failed, failedState, failedGoal = engineMove("ClimbOverWallState")
+        observation(failed, failedState, failedGoal)
+        tick(2000)
+        failed.nativeState = { __class = "IdleState" }
+        phase, status = observation(failed, failedState, failedGoal)
+        check(phase == "failed" and status == "native_path_stalled" and failed.stopped
+                and failedState.nativeLease == nil and not failed.wallCancelled,
+            "a failed stock climb that lands on the source side can still replan")
+
+        local stuck, stuckState, stuckGoal = engineMove("ClimbOverWallState")
+        observation(stuck, stuckState, stuckGoal)
+        local watchdog = SC.Config.get("navigationActorStateTimeoutMs")
+        tick(watchdog - 1)
+        check(observation(stuck, stuckState, stuckGoal) == "active" and not stuck.wallCancelled,
+            "the exact wall state retains ownership until its bounded native watchdog")
+        stuck.x = stuck.x + .1
+        tick(1)
+        phase, status = observation(stuck, stuckState, stuckGoal)
+        check(phase == "failed" and status == "native_path_wall_climb_timeout"
+                and stuckState.nativeLease == nil and stuck.wallCancelled and stuck.stopped
+                and stuckState.lastNativeFailureTelemetry.summary:find("ClimbOverWallState", 1, true),
+            "even apparent movement cannot renew the stuck wall watchdog")
+
+        for _, nativeState in ipairs({ "PlayerMovementState", "ClimbOverFenceState" }) do
+            local ordinary, ordinaryState, ordinaryGoal = engineMove(nativeState)
+            observation(ordinary, ordinaryState, ordinaryGoal)
+            tick(1500)
+            phase, status = observation(ordinary, ordinaryState, ordinaryGoal)
+            check(phase == "failed" and status == "native_path_stalled" and ordinary.stopped
+                    and ordinaryState.nativeLease == nil and not ordinary.wallCancelled,
+                nativeState .. " still follows the ordinary native stall limit")
+        end
     end
 
     local worker, state, goal = start("move_to_scavenge", "PlayerMovementState")
