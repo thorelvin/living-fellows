@@ -827,4 +827,75 @@ do
         "a target that moved beyond the reset distance or to another floor re-paths")
     check(pick({}, { same }, moving) == nil, "without an engine route there is nothing to keep")
 end
+-- A held Follow frontier counts ticks that actually reach the world, even when
+-- the actor is deferred. One delayed frame cannot use seconds of its lease.
+do
+    local previousTopology = SC.Topology.classifyEdge
+    SC.Topology.classifyEdge = function(from, to)
+        current = current + 4
+        local crossesWall = from.x <= 2 and to.x >= 3 or from.x >= 3 and to.x <= 2
+        local inWall = from.y >= 3 and from.y <= 9 or to.y >= 3 and to.y <= 9
+        if crossesWall and inWall then
+            return { traversable = false, affordance = "solid", reason = "fixture_wall" }
+        end
+        return { traversable = true, cost = 1, affordance = "open" }
+    end
+
+    local intent = { action = "regroup", stealthAvoidance = false }
+    local goal = square(12, 6)
+    local function tick(delta)
+        current = current + delta
+        U.advanceActiveClock()
+    end
+    local function dispatch(value)
+        Perf.beginFrame(3, current)
+        local accepted, reason = N.request(value, goal, "walk", intent)
+        Perf.endFrame(4)
+        return accepted, reason
+    end
+    local function start(id)
+        local value = actor(id, 1, 6)
+        tick(100)
+        local accepted, reason = dispatch(value)
+        local state = N.peek(value)
+        check(accepted and reason == "path_searching" and state.pathSearch.followRouting,
+            "the wall detour starts a real incremental Follow search")
+        return value, state, state.pathSearch
+    end
+
+    for _, delay in ipairs({ 0, 1500, 2600, 5100 }) do
+        local value, state, pending = start("sc-follow-hitch-" .. delay)
+        tick(delay)
+        local accepted, reason = dispatch(value)
+        check(accepted and reason == "path_searching" and state.pathSearch == pending,
+            "one delayed world update preserves the same search at " .. delay .. "ms")
+        N.cancel(value, "fixture_finished")
+    end
+
+    local stalled, stalledState = start("sc-follow-unserviced")
+    for _ = 1, 26 do tick(100) end
+    local accepted, reason = dispatch(stalled)
+    check(accepted and reason == "engine_path" and stalledState.pathSearch == nil
+            and stalledState.pathFailure.failureClass == "budget_exhausted",
+        "normal world ticks still expire an unserviced search at the2.5s idle limit")
+    N.cancel(stalled, "fixture_finished")
+
+    local active, activeState, activeSearch = start("sc-follow-hard-limit")
+    for _ = 1, 4 do
+        for _ = 1, 10 do tick(100) end
+        local priorProgress = activeSearch.progressAt
+        accepted, reason = dispatch(active)
+        check(accepted and reason == "path_searching" and activeState.pathSearch == activeSearch
+                and activeSearch.progressAt > priorProgress,
+            "service on normal ticks refreshes the same search's progress")
+    end
+    for _ = 1, 11 do tick(100) end
+    accepted, reason = dispatch(active)
+    check(accepted and reason == "engine_path" and activeState.pathSearch == nil
+            and activeState.pathFailure.failureClass == "budget_exhausted",
+        "a productive search still expires at the5s active hard limit")
+    N.cancel(active, "fixture_finished")
+    SC.Topology.classifyEdge = previousTopology
+end
+
 SC_TEST_REPORT = "NAVIGATION_LIVENESS_PASS checks=" .. checks

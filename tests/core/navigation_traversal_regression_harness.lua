@@ -1997,6 +1997,101 @@ do
             and state.nativeFailureStreak == 2 and state.terminalRetryAt == current + 8000,
         "a grounded stale stair lease is retired without deleting navigation history")
 end
+do
+    local previousActions, previousGameTime, previousPaused = SC.NativeActions, getGameTime, isGamePaused
+    local frameMs = 0
+    local gameTime = { getRealworldSecondsSinceLastUpdate = function() return frameMs / 1000 end }
+    getGameTime = function() return gameTime end
+    isGamePaused = function() return false end
+    SC.NativeActions = {
+        pathTelemetry = function(value)
+            return { available = true, active = not value.stopped, status = "moving", pending = false }
+        end,
+        stopDirect = function(value) value.stopped = true return true end,
+    }
+
+    local function tick(elapsed)
+        current, frameMs = current + elapsed, elapsed
+        U.advanceActiveClock(current)
+    end
+
+    local function start(action, nativeState, movingTarget)
+        local value, goal = actor(), square(2, 0)
+        value.nativeState = { __class = nativeState }
+        local state = N._stateForTests(value)
+        N._beginNativeLeaseForTests(state, { goal }, value.square, goal, goal, current,
+            "native_corridor", false, movingTarget, nil, value, { action = action })
+        return value, state, goal, state.nativeLease
+    end
+
+    tick(16)
+    local cases = {
+        { action = "regroup", native = "PlayerMovementState", owner = "native_path_owned" },
+        { action = "follow_formation", native = "ClimbOverFenceState",
+            owner = "native_animation_climbing", movingTarget = true },
+    }
+    for _, case in ipairs(cases) do
+        for delayIndex, delay in ipairs({ 1500, 2600, 5100 }) do
+            local value, state, goal, lease = start(case.action, case.native, case.movingTarget)
+            local wallExpiry = lease.expires
+            tick(16)
+            local phase, owner = N._maintainNativeLeaseForTests(value, state, goal, current)
+            check(phase == "active" and owner == case.owner and state.nativeLease == lease,
+                case.action .. " begins with the expected native route owner")
+            tick(delay)
+            phase, owner = N._maintainNativeLeaseForTests(value, state, goal, current)
+            check(phase == "active" and owner == case.owner and state.nativeLease == lease and not value.stopped,
+                case.action .. " keeps its native owner and the same lease over a " .. delay .. "ms gap")
+            if case.movingTarget and delayIndex == 2 then
+                check(current > wallExpiry, "the moving-target gap crosses the original 2.5s lease expiry")
+            end
+        end
+
+        local value, state, goal, lease = start(case.action, case.native, case.movingTarget)
+        local phase, reason
+        for _ = 1, 14 do
+            tick(100)
+            phase, reason = N._maintainNativeLeaseForTests(value, state, goal, current)
+        end
+        check(phase == "active" and state.nativeLease == lease and not value.stopped,
+            case.action .. " remains active through the ordinary 1.4s no-progress allowance")
+        tick(100)
+        phase, reason = N._maintainNativeLeaseForTests(value, state, goal, current)
+        check(phase == "failed" and reason == "native_path_stalled" and state.nativeLease == nil and value.stopped,
+            case.action .. " still stops a motionless native route after ordinary active ticks")
+    end
+
+    local worker, state, goal = start("move_to_scavenge", "PlayerMovementState")
+    tick(1500)
+    local phase, reason = N._maintainNativeLeaseForTests(worker, state, goal, current)
+    check(phase == "failed" and reason == "native_path_stalled" and state.nativeLease == nil and worker.stopped,
+        "a non-follow native route still times out by wall clock")
+
+    local first, firstState, finalSquare = start("regroup", "PlayerMovementState", true)
+    local second, crossing = actor(), square(1, 0)
+    local secondState = N._stateForTests(second)
+    local traffic, intent = SC.NavTraffic, { action = "regroup" }
+    local context = {
+        squareKey = function(value)
+            if value then return value.x .. ":" .. value.y .. ":" .. value.z end
+        end,
+    }
+    check(traffic.reserveChoke(first.square, crossing, finalSquare, first, firstState, intent, current, context)
+        and N._maintainNativeLeaseForTests(first, firstState, finalSquare, current) == "active"
+        and not traffic.reserveChoke(first.square, crossing, finalSquare, second, secondState, intent, current, context),
+        "the first active regroup route owns the crossing and queues the second actor")
+    tick(2600)
+    check(traffic.reserveChoke(first.square, crossing, finalSquare, second, secondState, intent, current, context),
+        "the waiting actor can claim the crossing after its wall-clock reservation expires")
+    phase, reason = N._maintainNativeLeaseForTests(first, firstState, finalSquare, current)
+    check(phase == "cancelled" and reason == "native_choke_expired" and firstState.nativeLease == nil
+        and first.stopped and not firstState.chokeReservationKeys and traffic.ownsChoke(secondState, second, current),
+        "a delayed regroup route drops its old lease without disturbing the new crossing owner")
+    traffic.releaseChoke(secondState, second, context)
+
+    SC.NativeActions, getGameTime, isGamePaused = previousActions, previousGameTime, previousPaused
+end
+
 getTimestampMs = oldClock
 T.window,SCBridge = nativeWindow,fixtureBridge
 T.reset()

@@ -3140,6 +3140,7 @@ function Navigation._noteSearchSliceProgress(pending, expanded, usedNodes, now)
     if progressed then
         pending.lastExpanded = math.max(count, tonumber(pending.lastExpanded) or 0)
         pending.progressAt = now
+        if pending.activeStartedAt ~= nil then pending.activeProgressAt = U().activeNowMs() end
     end
     return progressed
 end
@@ -4384,6 +4385,26 @@ function Navigation._homeApproachSearchForRequest(actor, sourceSquare, requested
     return true
 end
 
+function Navigation._isFollowRouting(intent)
+    return intent ~= nil and (intent.followRecovery == true
+        or intent.action == "follow_formation" or intent.action == "regroup")
+end
+
+-- Follow deadlines count active world updates, including updates in which the
+-- scheduler deferred this actor. Other routes retain their wall-clock deadlines.
+function Navigation._routeTimeoutAges(route, now)
+    if route.activeStartedAt ~= nil then
+        local activeNow = U().activeNowMs()
+        if activeNow ~= nil then
+            return activeNow - route.activeStartedAt,
+                activeNow - (route.activeProgressAt or route.activeStartedAt), activeNow
+        end
+    end
+    local startedAt = tonumber(route.startedAt) or now
+    local progressAt = tonumber(route.positionProgressAt or route.progressAt) or startedAt
+    return now - startedAt, now - progressAt
+end
+
 local function pathSearchBounds(pending)
     local leaseMs = tonumber(U().config("navigationPathSearchLeaseMs")) or 6500
     local hardMs = tonumber(U().config("navigationPathSearchHardMs")) or 30000
@@ -4418,11 +4439,9 @@ function Navigation._pathSearchOverdue(pending, now)
         return false
     end
     local leaseMs, hardLimit = pathSearchBounds(pending)
-    local startedAt = tonumber(pending.startedAt)
-    local progressAt = tonumber(pending.progressAt) or startedAt
+    local searchAge, stalledFor = Navigation._routeTimeoutAges(pending, tonumber(now))
     -- A search starved of frame budget past its lease is exhausted as well.
-    return tonumber(now) - startedAt > hardLimit
-        or tonumber(now) - progressAt > leaseMs
+    return searchAge > hardLimit or stalledFor > leaseMs
 end
 
 -- A leader far away is reached with the engine pathfinder. The bounded Lua
@@ -4497,12 +4516,10 @@ local function usefulPendingMovingSearch(actor, state, goalSquare, context, now)
     local route = pending and pending.route
     local oldGoal = route and route.goalSquare
     if oldGoal == nil or not isMovingTargetIntent(context) then return false end
-    local startedAt = tonumber(pending.startedAt)
-    local progressAt = tonumber(pending.progressAt) or startedAt
+    if tonumber(pending.startedAt) == nil then return false end
+    local searchAge, stalledFor = Navigation._routeTimeoutAges(pending, now)
     local leaseMs, hardMs = pathSearchBounds(pending)
-    if startedAt == nil or progressAt == nil or now - startedAt < 0
-        or now - progressAt < 0 or now - progressAt > leaseMs
-        or now - startedAt > hardMs then
+    if searchAge < 0 or stalledFor < 0 or stalledFor > leaseMs or searchAge > hardMs then
         return false
     end
     local sourceSquare = U().squareOf(actor)
@@ -5093,6 +5110,7 @@ local function beginNativeLease(state, targets, fromSquare, toSquare, ultimateGo
         ultimateGoal = ultimateGoal,
         ultimateGoalKey = squareKey(ultimateGoal),
         startedAt = now,
+        activeStartedAt = Navigation._isFollowRouting(intent) and U().activeNowMs() or nil,
         expires = now + leaseMs,
         reason = reason or "native_corridor",
         multiGoal = multiGoal == true,
@@ -5203,13 +5221,13 @@ end
 -- A running leader can move the formation goal beyond the normal drift threshold
 -- during that startup window. Keep the just-issued path when both goals are still
 -- ahead in the same general direction; a turn or reversal still cancels at once.
-local function usefulMovingGoalDuringStart(actor, lease, goalSquare, now)
+local function usefulMovingGoalDuringStart(actor, lease, goalSquare, leaseAge)
     if not lease or lease.movingTarget ~= true then return false end
     local telemetry = pathTelemetry(actor)
     local grace = (telemetry.pending == true or lease.wasPending == true)
         and (tonumber(U().config("navigationNativePendingMs")) or 6500)
         or (tonumber(U().config("navigationNativeStartGraceMs")) or 650)
-    if now - (tonumber(lease.startedAt) or now) >= grace then return false end
+    if leaseAge >= grace then return false end
     return goalsShareHeading(actor, lease.ultimateGoal, goalSquare)
 end
 
@@ -5358,13 +5376,14 @@ end
 local function maintainNativeLease(actor, state, goalSquare, now)
     local lease = state.nativeLease
     if not lease then return nil, nil end
+    local leaseAge, noProgressFor, activeNow = Navigation._routeTimeoutAges(lease, now)
     local goalMoved = lease.ultimateGoalKey and squareKey(goalSquare) ~= lease.ultimateGoalKey
         and lease.ultimateGoal and U().distance(lease.ultimateGoal, goalSquare)
             >= goalResetDistance(lease)
     -- A work selector may change goals while the engine is carrying the body
     -- between floors. Apply that change after the crossing reaches a landing.
     if goalMoved and Navigation._betweenFloorHeights(actor) then goalMoved = false end
-    if goalMoved and not usefulMovingGoalDuringStart(actor, lease, goalSquare, now) then
+    if goalMoved and not usefulMovingGoalDuringStart(actor, lease, goalSquare, leaseAge) then
         state.nativeLeaseEndReason = "native_goal_changed"
         -- Cancelling only the Lua lease leaves PathFindBehavior2 running toward
         -- its old destination while the replacement A* search yields over later
@@ -5399,6 +5418,18 @@ local function maintainNativeLease(actor, state, goalSquare, now)
         state.nativeLease = nil
         state.lastProgressAt = now
         return "arrived", arrived
+    end
+    -- A missed update can extend the route's motion budget. An expired
+    -- corridor reservation may already belong to the next companion.
+    if activeNow ~= nil and state.chokeReservationKeys
+        and not SC.NavTraffic.ownsChoke(state, actor, now) then
+        if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
+            pcall(SC.NativeActions.stopDirect, actor, { preservePosture = true })
+        end
+        state.nativeLease = nil
+        state.nativeLeaseEndReason = "native_choke_expired"
+        releaseChoke(state, actor)
+        return "cancelled", "native_choke_expired"
     end
     if lease.affordance == "door" then
         local currentDoor, currentKind = barrierBetween(lease.fromSquare, lease.toSquare)
@@ -5563,10 +5594,8 @@ local function maintainNativeLease(actor, state, goalSquare, now)
     end
     -- The native door probe tests PolygonalMap2 twice. Only ask after the
     -- actor has stopped translating long enough to suggest an actual hold.
-    local heldWithoutProgress = now - (tonumber(lease.positionProgressAt)
-        or lease.startedAt) >= 400
     local aheadDoor, doorFrom, doorTo
-    if heldWithoutProgress then
+    if noProgressFor >= 400 then
         aheadDoor, doorFrom, doorTo =
             Navigation.nativeHeldDoorAtActor(actor, telemetry)
     end
@@ -5623,13 +5652,15 @@ local function maintainNativeLease(actor, state, goalSquare, now)
         SC.NativeActions.faceDraggedCorpse(actor,
             lease.nativeNextSquare or lease.toSquare)
     end
+    local leaseMs = tonumber(lease.leaseMs) or U().config("navigationNativeLeaseMs") or 6500
     if progressed then
+        noProgressFor = 0
         lease.progressAt = now
         lease.positionProgressAt = now
+        lease.activeProgressAt = activeNow
         lease.lastWorldX, lease.lastWorldY, lease.lastWorldZ = worldX, worldY, worldZ
         lease.lastGoalDistance = goalDistance
-        lease.expires = now + (tonumber(lease.leaseMs)
-            or U().config("navigationNativeLeaseMs") or 6500)
+        lease.expires = now + leaseMs
         state.lastProgressAt = now
     end
     if actorState ~= nil or telemetry.active == true then
@@ -5637,10 +5668,9 @@ local function maintainNativeLease(actor, state, goalSquare, now)
     end
     local pendingGrace = tonumber(U().config("navigationNativePendingMs")) or 6500
     local nativePending = telemetry.pending == true or telemetry.status == "pending"
-    if nativePending and now - (tonumber(lease.startedAt) or now) <= pendingGrace then
+    if nativePending and leaseAge <= pendingGrace then
         lease.wasPending = true
-        lease.expires = math.max(tonumber(lease.expires) or 0,
-            (tonumber(lease.startedAt) or now) + pendingGrace)
+        lease.expires = math.max(tonumber(lease.expires) or 0, now + pendingGrace - leaseAge)
         SC.NavTraffic.extendChoke(state, actor, lease.expires)
         lease.lastActiveAt = now
         return "active", "native_path_pending"
@@ -5653,11 +5683,12 @@ local function maintainNativeLease(actor, state, goalSquare, now)
             lease.ultimateGoalKey = lease.deferredGoalKey
             lease.deferredGoalSquare, lease.deferredGoalKey = nil, nil
         end
+        noProgressFor = 0
         lease.positionProgressAt = now
+        lease.activeProgressAt = activeNow
         lease.lastWorldX, lease.lastWorldY, lease.lastWorldZ = worldX, worldY, worldZ
         lease.lastGoalDistance = goalDistance
-        lease.expires = now + (tonumber(lease.leaseMs)
-            or U().config("navigationNativeLeaseMs") or 6500)
+        lease.expires = now + leaseMs
         state.lastProgressAt = now
     end
     local startGrace = tonumber(U().config("navigationNativeStartGraceMs")) or 650
@@ -5668,7 +5699,10 @@ local function maintainNativeLease(actor, state, goalSquare, now)
         stallMs = math.max(stallMs,
             tonumber(U().config("navigationNativeTurnGraceMs")) or 900)
     end
-    local noProgressFor = now - (tonumber(lease.positionProgressAt) or lease.startedAt)
+    if activeNow ~= nil then
+        -- Traffic reservations still take a wall-clock deadline.
+        lease.expires = now + leaseMs - noProgressFor
+    end
     if now <= lease.expires and noProgressFor <= stallMs
         and (actorState ~= nil or telemetry.active == true) then
         SC.NavTraffic.extendChoke(state, actor, lease.expires)
@@ -5678,7 +5712,7 @@ local function maintainNativeLease(actor, state, goalSquare, now)
             or telemetry.pending and "native_path_pending" or "native_path_owned"
         return "active", status
     end
-    if now - lease.startedAt < startGrace then
+    if leaseAge < startGrace then
         return "active", "native_path_starting"
     end
     -- stopDirect clears the route and often returns the FSM to idle. Preserve
@@ -6344,10 +6378,7 @@ local function recoverFromStuck(actor, state, goalSquare, movementMode, intent, 
         state.lastProgressAt = now
     end
     if state.pathSearch ~= nil then
-        local startedAt = tonumber(state.pathSearch.startedAt) or now
-        local progressAt = tonumber(state.pathSearch.progressAt) or startedAt
-        local searchAge = now - startedAt
-        local stalledFor = now - progressAt
+        local searchAge, stalledFor = Navigation._routeTimeoutAges(state.pathSearch, now)
         local searchLease, hardLimit = pathSearchBounds(state.pathSearch)
         if searchAge >= 0 and stalledFor >= 0 and stalledFor <= searchLease
             and searchAge <= hardLimit then
@@ -7745,8 +7776,7 @@ function Navigation.request(actor, target, movementMode, intent)
     if requestIntent.expeditionEntryPortal and requestIntent.expeditionEntryFrom
         and not state.path then return false, "site_entry_threshold_changed" end
     if not state.path and now >= (state.nextRepathAt or 0) then
-        local followRouting = requestIntent.followRecovery == true
-            or requestIntent.action == "follow_formation" or requestIntent.action == "regroup"
+        local followRouting = Navigation._isFollowRouting(requestIntent)
         -- A moving formation goal values first response over route diversity. The
         -- old code waited for up to two optional alternatives after the primary
         -- route was already usable, adding several follow ticks of visible delay.
@@ -7945,6 +7975,7 @@ function Navigation.request(actor, target, movementMode, intent)
                     evaluateAlternatives),
                 startedAt = now,
                 progressAt = now,
+                activeStartedAt = followRouting and utility.activeNowMs() or nil,
                 action = requestIntent.action,
                 workCampOnly = requestIntent.workCampOnly == true,
                 workReach = requestIntent.workReach == true,

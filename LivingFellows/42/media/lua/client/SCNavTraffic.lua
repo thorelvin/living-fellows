@@ -449,6 +449,14 @@ function Traffic.releaseChoke(state, actor, context)
     end
 end
 
+function Traffic.ownsChoke(state, actor, now)
+    for _, key in ipairs(state.chokeReservationKeys) do
+        local entry = chokeReservations[key]
+        if not entry or entry.actor ~= actor or entry.expires <= now then return false end
+    end
+    return true
+end
+
 function Traffic.extendChoke(state, actor, untilAt)
     for _, key in ipairs(state and state.chokeReservationKeys or {}) do
         local entry = chokeReservations[key]
