@@ -764,4 +764,206 @@ check(synchronous == true and type(synchronousDocument) == "table"
     "synchronous OnSave-style capture cancels staging and commits a fresh document")
 getTimestampMs = priorTimestamp
 
+do
+    local P = SC.Persistence
+    check(P.reset() == true, "remote arrival transaction starts cleanly")
+    local oldRegistry, oldActor, oldVehicle = SC.Registry, SC.Actor, SC.Vehicle
+    local oldExpedition, oldView, oldCopy = SC.ExpeditionPrototype, SC.ViewSession, SC.StableValue.copyStrict
+    local oldCapture, oldSplit, oldSpecific = P.captureRecord, SCSplitScreenProbe, getSpecificPlayer
+    local oldFactions, oldOddballs, oldConfig, oldClock = SC.Factions, SC.Oddballs, SC.Config.get, getTimestampMs
+    local area = {x1 = 8, y1 = 18, x2 = 15, y2 = 25, z = 0}
+    local camp = {id = "staged-return-camp", arrival = area}
+    local active, names, crew, reads = {}, {}, {}, {}
+    local square = {
+        getX = function() return 10 end,
+        getY = function() return 20 end,
+        getZ = function() return 0 end,
+    }
+    for index, id in ipairs({"sc-arrival-one", "sc-arrival-two", "sc-unrelated"}) do
+        local actor = {
+            isDead = function() return false end,
+            getVehicle = function() return nil end,
+            getCurrentSquare = function() return square end,
+            isExistInTheWorld = function(self) return self:getCurrentSquare() ~= nil end,
+            isAddedToModelManager = function(self) return self:getCurrentSquare() ~= nil end,
+            isScheduled = function(self) return self:getCurrentSquare() ~= nil end,
+        }
+        active[id] = {id = id, recruited = true, actor = actor, runtime = {}, nativeId = 200 + index}
+        names[actor] = id
+        if index < 3 then crew[index] = actor end
+    end
+    SC.Registry = {
+        records = function()
+            local records = {}
+            for _, id in ipairs({"sc-arrival-one", "sc-arrival-two", "sc-unrelated"}) do
+                if active[id] then records[#records + 1] = active[id] end
+            end
+            return records
+        end,
+        isValidId = oldRegistry.isValidId,
+        idOf = function(actor) return names[actor] end,
+        byId = function(id) return active[id] end,
+        isActive = function(actor, id) return active[id] and active[id].actor == actor end,
+    }
+    local allowFlush, flushes, removals, worldCopies = false, 0, 0, 0
+    local failRemoval, oldExports, finalizedExports = false, 0, 0
+    local strictCopies, unrelatedCondition = {}, 3
+    local changedAfterCapture = false
+    SC.Actor = {
+        remove = function(actor)
+            check(P.remoteArrivalDurable(9), "removal follows the checked native flush")
+            removals = removals + 1
+            if failRemoval then failRemoval = false return false, "fixture_remove_pending" end
+            active[names[actor]] = nil
+            actor.getCurrentSquare = function() return nil end
+            return true
+        end,
+    }
+    SC.Vehicle = {}
+    SC.ViewSession = { owner = function() return nil end }
+    SC.ExpeditionPrototype = {
+        _remoteCampUnchanged = function(value) return value == camp end,
+        export = function()
+            oldExports = oldExports + 1
+            return {schema = 2, state = "active", slotSqlId = 2}
+        end,
+        exportRemoteArrival = function()
+            finalizedExports = finalizedExports + 1
+            if changedAfterCapture then
+                active["sc-arrival-one"] = { id = "sc-arrival-one", actor = crew[1], recruited = true, runtime = {} }
+            end
+            return {schema = 2, state = "idle", slotSqlId = 2, deliveries = {{tripId = "arrival-trip"}}}
+        end,
+    }
+    P.captureRecord = function(worker, _, options)
+        reads[worker.id] = (reads[worker.id] or 0) + 1
+        local value = record(worker.id)
+        if options and options.preserveNativeIds then
+            value.inventory.count = 2
+            value.inventory.roots = {{id = "i1", type = "Base.Bag_Schoolbag", nativeId = worker.nativeId,
+                children = {{id = "i2", type = "Base.Hammer", nativeId = worker.nativeId + 20}}}}
+        elseif worker.id == "sc-unrelated" then
+            value.inventory.count = 1
+            value.inventory.roots = {{id = "i1", type = "Base.Hammer", condition = unrelatedCondition}}
+        end
+        return value
+    end
+    SC.StableValue.copyStrict = function(value, options)
+        local path = options and options.path
+        if path then strictCopies[path] = (strictCopies[path] or 0) + 1 end
+        if type(value) == "table" and value.schema == SC.Identity.saveSchema
+            and value.companions and value.factionActors then worldCopies = worldCopies + 1 end
+        return oldCopy(value, options)
+    end
+    local prior, published = {sentinel = "old-world"}, 0
+    local currentDocument = prior
+    local store = SC_TEST_SET_WORLD_STORE(setmetatable({}, {
+        __index = function(_, key) if key == "document" then return currentDocument end end,
+        __newindex = function(_, key, value)
+            if key == "document" then
+                currentDocument, published = value, published + 1
+            end
+        end,
+    }))
+    SCSplitScreenProbe = {
+        remoteArrivalSlotSqlId = function() return 2 end,
+        acknowledgeRemoteArrival = function(token, key, document)
+            flushes = flushes + 1
+            check(token == 9 and key == SC.Identity.worldSaveKey and store.document == document
+                    and document.expedition.state == "idle" and document.viewSlot.slotSqlId == 2,
+                "the first publication is the finalized full world bound to the correct native slot")
+            return allowFlush
+        end,
+        cancelRemoteArrival = function(token) return token == 9 end,
+    }
+    getSpecificPlayer = function() return nil end
+
+    local okay, why = P.commitRemoteArrival(crew, camp, 9, {}, "camp")
+    check(not okay and why == "remote_arrival_flush_failed:false" and removals == 0
+            and not P.remoteArrivalDurable(9),
+        "a failed write keeps the original actors attached")
+    local arrivalRecord = store.document.companions["sc-arrival-one"]
+    check(reads["sc-arrival-one"] == 1 and reads["sc-arrival-two"] == 1 and reads["sc-unrelated"] == 1
+            and oldExports == 0 and finalizedExports == 1 and worldCopies == 1 and published == 1
+            and arrivalRecord.inventory.preserveNativeIds
+            and arrivalRecord.inventory.roots[1].children[1].nativeId == 221
+            and arrivalRecord.restoreCamp.x1 == area.x1,
+        "remote completion captures each actor once, copies/publishes once, and keeps exact nested cargo")
+    check(P.abortRemoteArrival(9) and store.document.expedition.state == "active"
+            and not store.document.companions["sc-arrival-one"].restorePrimaryOnly and removals == 0,
+        "abort recaptures the active world instead of keeping unacknowledged arrival receipts")
+
+    changedAfterCapture = true
+    okay, why = P.commitRemoteArrival(crew, camp, 9, {}, "camp")
+    check(not okay and why == "remote_arrival_member_changed_before_save" and flushes == 1
+            and store.document.expedition.state == "active",
+        "a changed registry record cannot reuse its freshly captured predecessor")
+    changedAfterCapture = false
+    active["sc-arrival-one"].nativeId = 201
+
+    local factions, oddballs = {}, { encounter = "old" }
+    for index = 1, 420 do factions[index] = index end
+    SC.Factions = { export = function() return factions end }
+    SC.Oddballs = { export = function() return oddballs end }
+    getTimestampMs = function() return 300000 end
+    local function stageCamp(callback)
+        local before = store.document
+        local crewBefore, otherBefore = reads["sc-arrival-one"], reads["sc-unrelated"]
+        local requested, _, job = P.requestRemoteCampSave(nil, callback)
+        check(requested and P.isScheduledSavePending(job), "remote camp schedules the private draft")
+        check(P.pulse() == "yielded" and store.document == before and flushes == 1
+                and reads["sc-arrival-one"] == crewBefore and reads["sc-unrelated"] == otherBefore,
+            "remote draft yields without capturing live actors, publishing, or flushing")
+        local status
+        for _ = 1, 32 do
+            status = P.pulse()
+            if status ~= "yielded" then break end
+        end
+        check(status == "complete" and not P.isScheduledSavePending(job), "remote draft finishes within bounded slices")
+    end
+
+    SC.Config.get = function(...)
+        local section, field = ...
+        if section == "persistence" and field == "maxDocumentEntries" then return 425 end
+        return oldConfig(...)
+    end
+    local beforeLimit = store.document
+    local automatic, _, automaticJob = P.requestScheduledSave(nil)
+    check(automatic and P.isScheduledSavePending(automaticJob), "ordinary autosave is waiting in the same lane")
+    stageCamp(function() okay, why = P.commitRemoteArrival(crew, camp, 9, {}, "camp") end)
+    check(not okay and string.find(tostring(why), "stable value limit exceeded", 1, true)
+            and automaticJob.cancelled == "remote camp checkpoint"
+            and flushes == 1 and store.document == beforeLimit and removals == 0,
+        "the remote draft replaces pending autosave work and retains the original document limit")
+    SC.Config.get = oldConfig
+
+    allowFlush, failRemoval = true, true
+    strictCopies = {}
+    stageCamp(function()
+        oddballs.encounter = "changed after staging"
+        unrelatedCondition = 2
+        okay, why = P.commitRemoteArrival(crew, camp, 9, {}, "camp")
+    end)
+    check(not okay and why == "fixture_remove_pending" and P.remoteArrivalDurable(9) and flushes == 2,
+        "a post-write detach retry owns the same acknowledged transaction")
+    local acknowledged = store.document
+    check(strictCopies["$.factions"] == nil and strictCopies["$.oddballs"] == 1
+            and acknowledged.factions[420] == 420
+            and acknowledged.oddballs.encounter == "changed after staging"
+            and acknowledged.companions["sc-unrelated"].inventory.roots[1].condition == 2,
+        "the final checkpoint reuses unchanged deep copies but captures changed state and unrelated wear live")
+    local crewReads, copied = reads["sc-arrival-one"], worldCopies
+    check(P.commitRemoteArrival(crew, camp, 9, {}, "camp") and P.completeRemoteArrival(9)
+            and flushes == 2 and reads["sc-arrival-one"] == crewReads and worldCopies == copied
+            and store.document == acknowledged and removals == 3,
+        "retry detaches the exact crew without a new capture, copy, or flush")
+
+    SC.Registry, SC.Actor, SC.Vehicle = oldRegistry, oldActor, oldVehicle
+    SC.ExpeditionPrototype, SC.ViewSession, SC.StableValue.copyStrict = oldExpedition, oldView, oldCopy
+    P.captureRecord, SCSplitScreenProbe, getSpecificPlayer = oldCapture, oldSplit, oldSpecific
+    SC.Factions, SC.Oddballs, SC.Config.get, getTimestampMs = oldFactions, oldOddballs, oldConfig, oldClock
+end
+
+
+SC_TEST_REPORT = "PERSISTENCE_TRANSACTION_KAHLUA_PASS checks=" .. tostring(checks)
 print("PERSISTENCE_TRANSACTION_KAHLUA_PASS checks=" .. tostring(checks))

@@ -267,4 +267,66 @@ check(View.unreserve("pickup", "request-1") and View.owner() == "base_watch",
     "completed pickup releases only its reservation while Base Watch stays active")
 release("base_watch")
 check(View.reset(), "pickup reservation cleanup")
+local prepRequests, prepPolls, prepCancels, prepPromotions = 0, 0, 0, 0
+local prepareStatus, cancelStatus
+SCSplitScreenProbe.requestPromotionLighting = function(actor, slotId)
+    check(actor == companion and slotId == 2 and View.owner() == nil and slot == nil,
+        "a native preparation reserves neither player slot nor Lua view ownership")
+    prepRequests = prepRequests + 1
+    return "waiting"
+end
+SCSplitScreenProbe.pollPromotionLighting = function(actor, slotId)
+    check(actor == companion and slotId == 2 and slot == nil, "render polls the same pending preparation only")
+    prepPolls = prepPolls + 1
+    return prepareStatus or "waiting"
+end
+SCSplitScreenProbe.cancelPromotionLighting = function(actor, slotId)
+    check(actor == companion and slotId == 2, "cancellation retains the exact pending actor and SQL ID")
+    prepCancels = prepCancels + 1
+    return cancelStatus or "cancelled"
+end
+SCSplitScreenProbe.promotePrepared = function(actor, slotId)
+    check(actor == companion and slotId == 2, "the shared claim consumes the exact staged promotion")
+    prepPromotions = prepPromotions + 1
+    slot = actor
+    return actor
+end
+check(select(2, View.prepareClaim("expedition", companion, 2)) == "companion_view_lighting_pending"
+    and View.owner() == nil and #hooks == 1, "start remains pending without blocking or claiming")
+check(select(2, View.prepareClaim("expedition", companion, 2)) == "companion_view_lighting_pending"
+    and prepRequests == 1, "the same request never begins a second stop")
+check(not View.prepareClaim("base_watch", companion, 2) and not View.claim("expedition", companion, 2)
+    and not View.cancelPreparedClaim("expedition", {}), "no other mode or actor may consume or cancel it")
+renderOnce()
+check(#hooks == 1 and prepPolls == 1 and prepPromotions == 0, "slow drains wait across render frames")
+prepareStatus = "ready"
+renderOnce()
+check(#hooks == 0 and View.prepareClaim("expedition", companion, 2) and View.owner() == nil,
+    "lighting completion alone cannot publish a mission or local player")
+local oldSynchronous = promotions
+check(View.claim("expedition", companion, 2) and View.owner() == "expedition"
+    and prepPromotions == 1 and promotions == oldSynchronous, "prepared claim never calls the blocking fallback")
+release("expedition")
+check(select(2, View.prepareClaim("expedition", companion, 2)) == "companion_view_lighting_pending"
+    and prepRequests == 1, "pending solo retirement owns lighting ahead of prepare")
+forcedStatus = "applied"
+renderOnce()
+forcedStatus, prepareStatus, cancelStatus = nil, nil, "waiting"
+check(not View.prepareClaim("expedition", companion, 2) and prepRequests == 2, "next launch reuses the shared API")
+check(View.cancelPreparedClaim("expedition", companion) and #hooks == 1 and prepCancels == 1,
+    "in-flight cancellation retains a cleanup callback")
+cancelStatus = "cancelled"
+renderOnce()
+check(#hooks == 0 and prepCancels == 2 and prepPromotions == 1 and View.owner() == nil,
+    "late worker termination reaps a cancelled attempt without native promotion")
+
+begin()
+release("expedition")
+SCSplitScreenProbe.cancelPrimaryRestoreRequest = function() return "waiting" end
+check(View.reset() and #hooks == 1, "live reset preserves the native stop cleanup callback")
+forcedStatus = "cancelled"
+renderOnce()
+check(#hooks == 0 and View.primaryRestoreDiagnostic().status == "cancelled",
+    "cancelled native retirement removes its hook after cleanup")
+forcedStatus = nil
 print("view session render restore harness passed")

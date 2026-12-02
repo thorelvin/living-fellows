@@ -23,6 +23,7 @@ local restoreFailureReason = "restore has not committed"
 local worldStore = nil
 local scheduledSave = nil
 local scheduledSaveRetryAt = 0
+local activeRemoteCampDraft = nil
 local captureYieldHook = nil
 local remoteArrival = nil
 local completedRemoteArrivalToken = nil
@@ -2047,9 +2048,9 @@ local function sameStableValue(left, right)
     if type(left) ~= type(right) then return false end
     if type(left) ~= "table" then return left == right end
     for key, value in pairs(left) do
-        if not sameStableValue(value, right[key]) then return false end
+        if not sameStableValue(value, rawget(right, key)) then return false end
     end
-    for key in pairs(right) do if left[key] == nil then return false end end
+    for key in pairs(right) do if rawget(left, key) == nil then return false end end
     return true
 end
 
@@ -2102,12 +2103,19 @@ local function scheduledDocument(current)
     }
 end
 
-function persistence.requestScheduledSave(player, onComplete)
+local function requestScheduledSave(player, onComplete, remoteCamp)
     if remoteArrival then return false, "remote_arrival_save_pending" end
     local keyReady, keyReason = driverKeySaveReady()
     if not keyReady then return false, keyReason end
     local current = type(getTimestampMs) == "function" and tonumber(getTimestampMs()) or 0
-    if scheduledSave ~= nil then return onComplete == nil, "already_pending" end
+    if scheduledSave ~= nil then
+        if not remoteCamp or scheduledSave.onComplete ~= nil then
+            return onComplete == nil, "already_pending"
+        end
+        -- A remote handoff would synchronously replace an ordinary autosave.
+        -- Its draft can take the same lane without waiting behind that save.
+        persistence.cancelPendingSave("remote camp checkpoint")
+    end
     if current < scheduledSaveRetryAt then return false, "retry_delayed" end
     local store, reason = worldData()
     if store == nil or saveBlockedReason ~= nil then
@@ -2117,18 +2125,37 @@ function persistence.requestScheduledSave(player, onComplete)
     -- Every tracked actor adds its own capture allowance, within the active
     -- capture cap. Time during which the background lane is not scheduled is
     -- credited back in pulse(), including against that cap.
+    local definitions = scheduledSubsystemDefinitions()
+    if remoteCamp then
+        -- The controller and slot are finalized only by the native arrival.
+        for index = #definitions, 1, -1 do
+            local field = definitions[index].field
+            if field == "expedition" or field == "viewSlot" then
+                table.remove(definitions, index)
+            end
+        end
+    end
     scheduledSave = {
         player = player, store = store, priorDocument = store.document,
         onComplete = onComplete,
+        remoteCamp = remoteCamp, subsystemCounts = remoteCamp and {} or nil,
         startedAt = current, lastPulseAt = current,
         deadline = current + deadlineMs,
         hardDeadline = current + math.max(deadlineMs, hardDeadlineMs),
         phase = "subsystems", index = 1,
-        definitions = scheduledSubsystemDefinitions(), records = records,
+        definitions = definitions, records = records,
         actorAttempts = {}, actorProofs = {}, restartAttempts = 0,
         document = scheduledDocument(current),
     }
     return true, "requested", scheduledSave
+end
+
+function persistence.requestScheduledSave(player, onComplete)
+    return requestScheduledSave(player, onComplete)
+end
+
+function persistence.requestRemoteCampSave(player, onComplete)
+    return requestScheduledSave(player, onComplete, true)
 end
 
 function persistence.isScheduledSavePending(job)
@@ -2163,13 +2190,13 @@ local function beginScheduledCopy(job, source, depth, entries, path, assign)
 end
 
 local function resumeScheduledCopy(job, deadline)
-    local status, copied, reason = SC.StableValue.resumeCopy(job.copyJob, {
+    local status, copied, reason, count = SC.StableValue.resumeCopy(job.copyJob, {
         maxUnits = 256, minUnits = 1, deadline = deadline,
         clock = type(getTimestampMs) == "function" and getTimestampMs or nil,
     })
     if status == "failed" then return false, reason end
     if status == "complete" then
-        job.copyAssign(copied)
+        job.copyAssign(copied, count)
         job.copyJob, job.copyAssign = nil, nil
         return true, "complete"
     end
@@ -2374,6 +2401,9 @@ local function verifyScheduledOwnership(job)
 end
 
 local function commitScheduled(job, outgoing)
+    -- A remote draft contains only passive data. Keep the live save assigned
+    -- and let the arrival callback re-export current state before using it.
+    if job.remoteCamp then return true end
     -- The staged copies span frames, but publication is guarded by one final
     -- main-thread ownership barrier. No game/container mutation can interleave
     -- between this exact revalidation and the assignment below.
@@ -2493,10 +2523,11 @@ function persistence.pulse()
             if status == "yielded" then return "yielded" end
         elseif job.phase == "subsystems" then
             local definition = job.definitions[job.index]
-            if definition == nil then job.phase, job.index = "actors", 1
+            if definition == nil then
+                job.phase, job.index = job.remoteCamp and "commit" or "actors", 1
             else
                 local field = definition.field
-                if field == "baseLife" and definition.owner ~= nil
+                if not job.remoteCamp and field == "baseLife" and definition.owner ~= nil
                     and type(definition.owner.workConsistencyRevision) == "function" then
                     local revisionOk, revision = pcall(
                         definition.owner.workConsistencyRevision)
@@ -2506,7 +2537,7 @@ function persistence.pulse()
                     end
                     job.workConsistencyRevision = revision
                 end
-                if field == "diaries" and definition.owner ~= nil
+                if not job.remoteCamp and field == "diaries" and definition.owner ~= nil
                     and type(definition.owner.contentRevision) == "function" then
                     local revisionOk, revision = pcall(definition.owner.contentRevision)
                     if not revisionOk or type(revision) ~= "number" then
@@ -2520,10 +2551,13 @@ function persistence.pulse()
                     return abortScheduledSave(job, definition.field .. " export failed: "
                         .. tostring(sourceReason), current)
                 end
-                beginScheduledCopy(job, source, definition.depth, definition.entries,
-                    "$." .. field, function(copied)
+                local depth = job.remoteCamp and math.min(definition.depth, documentDepthLimit() - 1)
+                    or definition.depth
+                beginScheduledCopy(job, source, depth, definition.entries,
+                    "$." .. field, function(copied, count)
                         job.document[field] = copied
                         if field == "tradeRecovery" then job.tradeRecoveryProof = copied end
+                        if job.remoteCamp then job.subsystemCounts[field] = count end
                     end)
                 job.index = job.index + 1
             end
@@ -2609,7 +2643,9 @@ function persistence.pulse()
             if ok then
                 scheduledSave, scheduledSaveRetryAt = nil, 0
                 if job.onComplete then
+                    if job.remoteCamp then activeRemoteCampDraft = job end
                     local called, issue = pcall(job.onComplete, job.outgoing)
+                    if job.remoteCamp then activeRemoteCampDraft = nil end
                     if not called then
                         SC.Diagnostics.report("persistence", nil, "scheduled save callback failed", issue)
                     end
@@ -2667,8 +2703,25 @@ function persistence.pulse()
     return progressed and "yielded" or "idle"
 end
 
-function persistence.save(player)
-    if remoteArrival and not remoteArrival.capturing and not remoteArrival.durable then
+local function remoteSaveClock()
+    local performance = SC.Performance
+    if performance and type(performance.preciseNowMs) == "function"
+        and type(performance.record) == "function" then return performance.preciseNowMs() end
+    return nil
+end
+
+local function recordRemoteSaveTime(phase, startedAt)
+    local finishedAt = startedAt and remoteSaveClock()
+    if finishedAt then
+        SC.Performance.record("expedition.return." .. phase, nil, math.max(0, finishedAt - startedAt))
+    end
+end
+
+local function saveWorld(arrival)
+    if arrival and (arrival.transaction ~= remoteArrival or remoteArrival.durable) then
+        return false, "remote_arrival_transaction_mismatch"
+    end
+    if remoteArrival and not arrival and not remoteArrival.capturing and not remoteArrival.durable then
         return false, "remote_arrival_save_pending"
     end
     local keyReady, keyReason = driverKeySaveReady()
@@ -2681,6 +2734,9 @@ function persistence.save(player)
     if saveBlockedReason ~= nil then
         return false, "save document is preserved without overwrite: " .. saveBlockedReason
     end
+    local draft = arrival and arrival.transaction.owner == "camp" and activeRemoteCampDraft or nil
+    if draft and (draft.store ~= store or draft.priorDocument ~= store.document) then draft = nil end
+    local buildStarted = arrival and remoteSaveClock() or nil
     local document = {
         schema = SC.Identity.saveSchema,
         protocol = SC.Identity.bridgeProtocol,
@@ -2688,11 +2744,17 @@ function persistence.save(player)
         companions = {},
         factionActors = {},
     }
+    local subsystemEntries = 0
+    local reusedSubsystems = 0
     local subsystemDefinitions = scheduledSubsystemDefinitions()
     for _, definition in ipairs(subsystemDefinitions) do
         local source
         local quarantine = quarantined.subsystems[definition.field]
-        if remoteArrival and remoteArrival.durable
+        if arrival and definition.field == arrival.transaction.field then
+            source = arrival.finalized
+        elseif arrival and definition.field == "viewSlot" then
+            source = arrival.viewSlot
+        elseif remoteArrival and remoteArrival.durable
             and definition.field == (remoteArrival.field or "expedition") then
             source = remoteArrival.document[definition.field]
         elseif remoteArrival and remoteArrival.durable and definition.field == "viewSlot" then
@@ -2710,15 +2772,26 @@ function persistence.save(player)
             end
             source = value
         end
-        local copied, reason = stableCopy(source, definition.depth, definition.entries,
-            "$." .. definition.field)
+        local copied, reason, entries
+        local stagedCount = draft and draft.subsystemCounts[definition.field]
+        if stagedCount ~= nil and sameStableValue(draft.document[definition.field], source) then
+            copied, entries = draft.document[definition.field], stagedCount
+            if entries > 0 then reusedSubsystems = reusedSubsystems + 1 end
+        else
+            local depth = draft and math.min(definition.depth, documentDepthLimit() - 1)
+                or definition.depth
+            copied, reason, entries = stableCopy(source, depth, definition.entries,
+                "$." .. definition.field)
+        end
         if reason ~= nil then
             return false, definition.field .. " cannot be preserved completely: "
                 .. tostring(reason)
         end
+        if draft then subsystemEntries = subsystemEntries + entries end
         document[definition.field] = copied
     end
     local priorDocument = store.document
+    local matchedCrew = 0
     for _, record in ipairs(SC.Registry.records()) do
         if (record.recruited == true or type(record.factionId) == "string")
             and record.actor ~= nil then
@@ -2727,7 +2800,15 @@ function persistence.save(player)
             local priorBucket = record.recruited == true and "companions" or "factionActors"
             local deadOk, dead = invoke(record.actor, "isDead")
             local inactive = type(record.runtime) == "table" and record.runtime.inactive == true
-            if remoteArrival and remoteArrival.durable and remoteArrival.byId[record.id] then
+            local member = arrival and arrival.byId[record.id]
+            if member then
+                if record ~= member.registryRecord or record.actor ~= member.actor
+                    or record.recruited ~= true or not deadOk or dead ~= false or inactive then
+                    return false, "remote_arrival_member_changed_before_save"
+                end
+                matchedCrew = matchedCrew + 1
+                destination[record.id] = member.raw
+            elseif remoteArrival and remoteArrival.durable and remoteArrival.byId[record.id] then
                 destination[record.id] = remoteArrival.byId[record.id].raw
             elseif deadOk and dead == true then
                 -- Death is permanent as soon as native health reaches zero. Do
@@ -2814,8 +2895,40 @@ function persistence.save(player)
             end
         end
     end
-    local outgoing, outgoingReason = stableCopy(document, documentDepthLimit(),
-        documentEntryLimit(), "$")
+    if arrival then
+        if matchedCrew ~= #arrival.members then return false, "remote_arrival_member_changed_before_save" end
+        -- As in an ordinary save, exclude handover entries before installing
+        -- the exact remote crew that owns these arrival receipts.
+        excludeHandoverRecords(document)
+        for _, member in ipairs(arrival.members) do document.companions[member.id] = member.raw end
+        recordRemoteSaveTime("build-document", buildStarted)
+    end
+    local copyStarted = arrival and remoteSaveClock() or nil
+    local outgoing, outgoingReason
+    if draft then
+        -- All other fields are isolated, strict copies fetched or revalidated
+        -- in this same call. Only the fresh actor buckets still need copying.
+        local remaining = documentEntryLimit() - subsystemEntries
+        if remaining >= 6 then
+            outgoing, outgoingReason = stableCopy({
+                schema = document.schema, protocol = document.protocol, savedAt = document.savedAt,
+                companions = document.companions, factionActors = document.factionActors,
+            }, documentDepthLimit(), remaining, "$")
+        else
+            outgoingReason = "stable value limit exceeded at $"
+        end
+        if outgoing then
+            for _, definition in ipairs(subsystemDefinitions) do
+                outgoing[definition.field] = document[definition.field]
+            end
+            if SC.Performance and type(SC.Performance.count) == "function" then
+                SC.Performance.count("expedition.return.staged-subsystems-reused", reusedSubsystems)
+            end
+        end
+    else
+        outgoing, outgoingReason = stableCopy(document, documentDepthLimit(), documentEntryLimit(), "$")
+    end
+    recordRemoteSaveTime("copy-document", copyStarted)
     if outgoing == nil then
         return false, "outgoing save validation failed: " .. tostring(outgoingReason)
     end
@@ -2834,7 +2947,7 @@ function persistence.save(player)
         lastDocument = transaction.document
         return true,transaction.document
     end
-    excludeHandoverRecords(outgoing)
+    if not arrival then excludeHandoverRecords(outgoing) end
     local assigned, assignmentReason = pcall(function()
         store.document = outgoing
     end)
@@ -2849,7 +2962,12 @@ function persistence.save(player)
         return false, "save assignment failed: " .. tostring(assignmentReason)
     end
     lastDocument = outgoing
-    return true, outgoing
+    return true, outgoing, store
+end
+
+function persistence.save(player)
+    local saved, document = saveWorld()
+    return saved, document
 end
 
 local function copyInventoryNode(source, context, depth)
@@ -5360,12 +5478,22 @@ do
             local clean,issue = validateRecord(id,raw)
             if not clean then return nil,issue end
             if pending[id] and pending[id].spawnTicket then return nil,"remote_arrival_spawn_already_pending" end
-            members[index] = {id=id,actor=actor,raw=raw,record=clean}
+            members[index] = {id=id,actor=actor,registryRecord=record,raw=raw,record=clean}
         end
         return members
     end
+    local function arrivalTradeJournalClear()
+        if not SC.Trade then return true end
+        if type(SC.Trade.pendingRecoveryCount) ~= "function" then return false end
+        local called, count = pcall(SC.Trade.pendingRecoveryCount)
+        return called and count == 0
+    end
+
     local function stageDocument(transaction, camp, integration)
+        local tradeClear = arrivalTradeJournalClear()
+        local captureStarted = remoteSaveClock()
         local members,reason = captureCrew(transaction.actors,camp,transaction.owner)
+        recordRemoteSaveTime("capture-crew", captureStarted)
         if not members then return false,reason end
         local controller = transaction.field == "pickup" and SC.PickupService or SC.ExpeditionPrototype
         local finalized,issue = controller.exportRemoteArrival(integration)
@@ -5375,27 +5503,22 @@ do
         end)
         if not slotOkay or type(slotId) ~= "number" or slotId < 2
             or finalized.slotSqlId ~= slotId then return false,"remote_arrival_slot_identity_invalid" end
-        persistence.cancelPendingSave("remote arrival commit")
-        transaction.capturing = true
-        local called,saved,document = pcall(persistence.save,
-            type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil)
-        transaction.capturing = nil
-        if not called or saved ~= true then return false,document or saved or "remote_arrival_world_capture_failed" end
-        local outgoing,copyReason = stableCopy(document,documentDepthLimit(),documentEntryLimit(),"$.remoteArrival")
-        if not outgoing then return false,copyReason end
-        outgoing[transaction.field or "expedition"] = finalized
-        outgoing.viewSlot = {schema=1,slotSqlId=slotId}
-        for _,member in ipairs(members) do outgoing.companions[member.id] = member.raw end
-        local store,storeReason = worldData()
-        if not store then return false,storeReason end
-        local assigned,assignmentReason = pcall(function() store.document = outgoing end)
-        if not assigned then return false,assignmentReason end
+        local byId = {}
+        for _, member in ipairs(members) do byId[member.id] = member end
+        local called,saved,outgoing,store = pcall(saveWorld, {
+            transaction = transaction,
+            members = members,
+            byId = byId,
+            finalized = finalized,
+            viewSlot = {schema=1,slotSqlId=slotId},
+        })
+        if not called or saved ~= true then return false,outgoing or saved or "remote_arrival_world_capture_failed" end
         transaction.members,transaction.document,transaction.store = members,outgoing,store
-        transaction.byId = {}
+        transaction.byId = byId
+        transaction.cleanupSnapshotReusable = tradeClear
         transaction.priorPending = transaction.priorPending or {}
-        lastDocument = outgoing
         for _,member in ipairs(members) do
-            transaction.byId[member.id] = member
+            member.raw = outgoing.companions[member.id]
             if transaction.priorPending[member.id] == nil then transaction.priorPending[member.id] = pending[member.id] or false end
             pendingOrderEnsure(member.id)
             pending[member.id] = {record=member.record,raw=member.raw,bucket="companions",
@@ -5405,6 +5528,23 @@ do
     end
     function persistence.remoteArrivalDurable(token)
         return remoteArrival~=nil and remoteArrival.token==token and remoteArrival.durable==true
+    end
+
+    function persistence.remoteRemovalSnapshot(actor, token)
+        local transaction = remoteArrival
+        if not token or not transaction or token ~= transaction.token or not transaction.durable
+            or not transaction.cleanupSnapshotReusable or transaction.store.document ~= transaction.document
+            or not arrivalTradeJournalClear() then return nil end
+        local id = SC.Registry.idOf(actor)
+        local member = transaction.byId[id]
+        local held = pending[id]
+        if not member or member.removed or member.actor ~= actor
+            or SC.Registry.byId(id) ~= member.registryRecord
+            or not held or held.remoteToken ~= token or held.record ~= member.record
+            or transaction.document.companions[id] ~= member.raw then return nil end
+        -- Use the normalized copy for cleanup recovery. The native receipt
+        -- keeps the separate, acknowledged document object.
+        return member.record, member.registryRecord
     end
     function persistence.abortRemoteArrival(token)
         if token == nil then return false,"remote_arrival_ticket_required" end
@@ -5455,18 +5595,36 @@ do
             remoteArrival = {token=token,actors=actors,members={},field=field,owner=owner}
         end
         local transaction = remoteArrival
+        local performance = SC.Performance
+        local frameId
+        if owner == "camp" and performance and type(performance.frameId) == "function" then
+            frameId = performance.frameId()
+        end
         if not transaction.durable then
             local staged,reason = stageDocument(transaction,camp,integration)
             if not staged then
                 if not transaction.document then remoteArrival = nil end
                 return false,reason
             end
+            local flushStarted = remoteSaveClock()
             local called,acknowledged = pcall(function()
                 return SCSplitScreenProbe.acknowledgeRemoteArrival(token,SC.Identity.worldSaveKey,transaction.document)
             end)
+            recordRemoteSaveTime("native-flush", flushStarted)
             if not called or acknowledged ~= true then return false,"remote_arrival_flush_failed:"..tostring(acknowledged) end
             transaction.durable = true
+            -- The trade recovery task may run between scheduler frames.
+            if frameId ~= nil and transaction.cleanupSnapshotReusable and arrivalTradeJournalClear() then
+                transaction.acknowledgedFrame = frameId
+            end
         end
+        -- Native acknowledgement protects the still-attached crew. Keep
+        -- detachment and viewport closure together on the following turn.
+        -- Outside the scheduler, world teardown can settle immediately.
+        if frameId ~= nil and frameId == transaction.acknowledgedFrame then
+            return false,"remote_arrival_detach_next_frame"
+        end
+        transaction.acknowledgedFrame = nil
         if transaction.store.document ~= transaction.document then return false,"remote_arrival_document_changed" end
         -- Followers first, leader last. A failed native cleanup retains both
         -- the exact lease and frozen snapshots; no replacement is spawned.
@@ -5476,11 +5634,12 @@ do
             if not member.removed then
                 if detached(member) then member.removed = true
                 else
-                    local called,removed,reason = pcall(SC.Actor.remove,member.actor)
+                    local called,removed,reason = pcall(SC.Actor.remove,member.actor,transaction.token)
                     if not called or removed ~= true then return false,reason or removed or "remote_arrival_remove_pending" end
                     if SC.Registry.byId(member.id) ~= nil then return false,"remote_arrival_unregister_pending" end
                     member.removed = true
                 end
+                if member.removed then member.registryRecord = nil end
             end
         end
         return true

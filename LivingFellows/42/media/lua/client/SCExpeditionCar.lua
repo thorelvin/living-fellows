@@ -2168,7 +2168,7 @@ function Car.parkingFailed(mission, trip, car, reason, status)
     end
 end
 
-function Car.pulse(mission, now, worldHour)
+local function pulse(mission, now, worldHour)
     local scout = mission and mission.scout
     local trip = scout and scout.vehicle
     if not trip or trip.state == "abandoned" or trip.state == "home_wait" and not trip.field then return false end
@@ -2779,6 +2779,14 @@ local function pointCopy(value)
     if not x or not y or not z or x < 0 or y < 0 or z ~= 0
         or x > 30000 or y > 30000 then return nil end
     return { x = x, y = y, z = z }
+end
+
+function Car.pulse(mission, now, worldHour)
+    local route = SC.ExpeditionRoute
+    if route and route.withQueryReuse then
+        return route.withQueryReuse(pulse, mission, now, worldHour)
+    end
+    return pulse(mission, now, worldHour)
 end
 
 function Car.copyRecovery(value)
@@ -3474,7 +3482,7 @@ do
         return true, "home_radio_holding"
     end
 
-    function Car.resumeHome(mission, now)
+    local function resumeHome(mission, now)
         local trip = mission and mission.scout and mission.scout.vehicle
         if not trip or not trip.radioResumeState then return false, "home_car_not_held" end
         local held, reason = Car.holdHome(mission, now)
@@ -3514,6 +3522,14 @@ do
         trip.boardStartedAt, trip.approachStartedAt, trip.parkingAligning = boardingNow(now), nil, nil
         trip.recoveryAt, trip.nextRecoveryCheckAt = nil, nil
         return true, "home_radio_resumed"
+    end
+
+    function Car.resumeHome(mission, now)
+        local route = SC.ExpeditionRoute
+        if route and route.withQueryReuse then
+            return route.withQueryReuse(resumeHome, mission, now)
+        end
+        return resumeHome(mission, now)
     end
 
     function Car.homeArrivalReady(mission)

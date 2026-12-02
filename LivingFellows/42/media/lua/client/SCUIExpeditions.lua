@@ -316,6 +316,7 @@ end
 
 function Planner.refreshZoom(detail)
     local draft = detail and detail.expeditionDraft
+    if Planner.launchPending and Planner.launchPending(detail) then return true end
     if detail and detail.tab == "expeditions" and draft and trapMode(draft) then
         local forestChanged = Planner.refreshTrapLinePreview(detail)
         local driveChanged = Planner.refreshTrapDrivePreview(detail)
@@ -1101,7 +1102,7 @@ function Planner.applyMapTarget(detail,target,review)
     return true
 end
 
-local function dispatch(detail)
+local function dispatchPlan(detail)
     local draft = detail.expeditionDraft
     if not draft.repeatTripId and draft.kind ~= "wood" and draft.kind~="fuel" and not selectedPlace(draft) then
         return false, "destination_changed"
@@ -1157,33 +1158,208 @@ local function dispatch(detail)
     return true
 end
 
+local function dispatchTrapLine(detail)
+    local draft = detail.expeditionDraft
+    local mode = trapMode(draft)
+    if not mode then return false, "expedition_unavailable" end
+    local records, reason = currentTeam(detail)
+    if not records then return false, reason end
+    if not draft.review or not draft.preview then
+        return false, draft.previewError or "trap_line_road_preview_pending"
+    end
+    local options = trapOptions(draft)
+    if options.travelMode == "drive" then options.vehicleSqlId = draft.preview.carSqlId end
+    return SC.ExpeditionPrototype.startTrapLine(records, mode,
+        mode == "set" and draft.trapForestId or nil, options)
+end
+
+local function finishTrapLine(detail, accepted, reason)
+    local draft = detail.expeditionDraft
+    if accepted ~= true then
+        draft.preview, draft.previewError = nil, reason
+        draft.trapDrivePreviewDone, draft.trapDrivePreviewAt = nil, nil
+    else
+        draft.review = false
+    end
+    feedback(detail, accepted and tr("UI_SC_Expedition_TrapLineStarted")
+        or woodReason(reason), accepted == true)
+    detail:rebuild(accepted ~= true)
+end
+
+local function finishDispatch(detail, ok, reason)
+    local draft = detail.expeditionDraft
+    local viewFailures = {
+        local_view_restore_bridge_unavailable = "UI_SC_View_BridgeUpdateRequired",
+        local_view_restore_event_unavailable = "UI_SC_View_RenderUnavailable",
+    }
+    if not ok and viewFailures[reason] then reason = tr(viewFailures[reason]) end
+    local preparation
+    if ok then
+        local expedition = SC.ExpeditionPrototype
+        local mission = expedition.current()
+        local pending = mission and mission.scout and mission.scout.fishingPreparation
+        -- The accepted plan is known even when the leader is out of sight.
+        -- Ordinary active status still uses only the observed description.
+        if pending then
+            preparation = fishingPreparationMessage({
+                preparation = pending.reason,
+                preparationMemberId = mission.leader and mission.leader.id,
+            }, mission)
+        elseif mission and mission.scout and mission.scout.wood
+            and mission.scout.wood.preparation then
+            preparation = woodReason(mission.scout.wood.preparationReason or "wood_preparing_axes")
+        elseif mission and mission.scout and mission.scout.departurePreparation then
+            preparation = tr("UI_SC_Expedition_PreparationProgress", 0, #mission.scout.departurePreparation.members)
+        end
+    end
+    feedback(detail, ok and (preparation or tr("UI_SC_Expedition_Departed"))
+        or tr("UI_SC_Expedition_Failed", reason), ok)
+    if ok then
+        draft.review, draft.repeatTripId, draft.repeatCrew = false, nil, nil
+    end
+    detail:rebuild(false)
+end
+
+local function reviewPlan(detail)
+    local draft = detail.expeditionDraft
+    local team, reason = currentTeam(detail)
+    if draft.repeatTripId then
+        Planner.reviewRepeat(detail, team, reason)
+    elseif trapMode(draft) then
+        local mode = trapMode(draft)
+        local preview
+        if team then
+            preview, reason = SC.ExpeditionPrototype.previewTrapLine(team, mode,
+                mode == "set" and draft.trapForestId or nil, trapOptions(draft))
+        end
+        draft.preview, draft.previewError = preview, reason
+    elseif draft.mapTarget then
+        if not team then return false, tr("UI_SC_Expedition_Failed", reason) end
+        local fresh,why=SC.ExpeditionTargets.validate(draft.mapTarget,mapContext(detail))
+        if not fresh or fresh.kind~=draft.kind then
+            draft.review = false
+            return false, SC.ExpeditionMap.reason(why or "map_target_changed")
+        end
+        draft.mapPlace=fresh.place
+        local options=tripOptions(draft)
+        draft.preview,draft.previewError=SC.ExpeditionPrototype.previewMapTarget(team,fresh,options)
+        draft.forestSite=draft.preview and draft.preview.site or nil
+        draft.reviewFingerprint=SC.ExpeditionTargets.reviewFingerprint(draft.mapTarget,options,team)
+    elseif draft.kind=="fuel" and team then
+        draft.fuelPreviewComplete=nil
+        Planner.refreshFuelPreview(detail)
+    elseif draft.kind == "wood" and team then
+        Planner.refreshForestPreview(detail)
+        draft.review = true
+    elseif not team or not selectedPlace(draft) then
+        local message = not team and woodReason(reason)
+            or draft.kind == "fish" and tr((draft.placesTotal or 0) == 0
+                and "UI_SC_Expedition_NoFishingBanks"
+                or "UI_SC_Expedition_SelectBankFirst")
+            or tr("UI_SC_Expedition_DestinationRequired")
+        return false, message
+    else
+        draft.preview, draft.previewError = previewPlace(team, selectedPlace(draft), draft)
+    end
+    draft.review = true
+    return true
+end
+
+local function finishReview(detail, accepted, reason)
+    if not accepted then feedback(detail, reason, false) end
+    detail:rebuild(not accepted)
+end
+
+local activeLaunch
+local PREPARATION_TASK = "expedition-planner"
+
+function Planner.launchPending(detail)
+    return activeLaunch ~= nil and activeLaunch.detail == detail
+end
+
+function Planner.cancelLaunch(detail)
+    if not activeLaunch or detail and activeLaunch.detail ~= detail then return end
+    local launch = activeLaunch
+    activeLaunch = nil
+    SC.Scheduler.unregister(PREPARATION_TASK)
+    SC.ExpeditionRoute.cancelLaunchPreparation(launch.preparation)
+end
+
+function Planner.pulseLaunch(_, budgetMs)
+    local launch = activeLaunch
+    if not launch then return end
+    local detail, route = launch.detail, SC.ExpeditionRoute
+    local root = detail.root
+    if detail.expeditionDraft ~= launch.draft or detail.tab ~= "expeditions"
+        or launch.owner ~= SC.UI.instance
+        or root and (root.collapsed or root.isVisible and not root:isVisible()) then
+        Planner.cancelLaunch(detail)
+        return
+    end
+    if SC.GameplayUtil.nowMs() - launch.startedAt > 12000 then
+        Planner.cancelLaunch(detail)
+        launch.finish(detail, false, tr("UI_SC_Expedition_LaunchTimedOut"))
+        return
+    end
+    if budgetMs and budgetMs < 1 then return true, nil, true end
+    local advanced, ready, reason = pcall(route.advanceLaunchPreparation, launch.preparation, budgetMs)
+    if advanced and not ready then return true, nil, true end
+    if not advanced or reason then
+        Planner.cancelLaunch(detail)
+        launch.finish(detail, false, advanced and reason or tostring(ready))
+        return
+    end
+
+    -- Repeat re-review changes preview fields even while the route is pending.
+    -- Keep the displayed draft until the public dispatch reaches a result.
+    local working = {}
+    for key, value in pairs(launch.draft) do working[key] = value end
+    detail.expeditionDraft = working
+    local called, accepted, result = pcall(route.withPreparation, launch.preparation, launch.dispatch, detail)
+    detail.expeditionDraft = launch.draft
+    if called and launch.preparation.pending then return true, nil, true end
+    Planner.cancelLaunch(detail)
+    detail.expeditionDraft = working
+    launch.finish(detail, called and accepted == true, called and result or tostring(accepted))
+end
+
+local function beginLaunch(detail, dispatch, finish, review)
+    if activeLaunch then return end
+    local route = SC.ExpeditionRoute
+    if not route then
+        finish(detail, dispatch(detail))
+        return
+    end
+    if not route.newLaunchPreparation or not (SC.Scheduler and SC.Scheduler.register) then
+        if route.withQueryReuse then finish(detail, route.withQueryReuse(dispatch, detail))
+        else finish(detail, dispatch(detail)) end
+        return
+    end
+    activeLaunch = {
+        detail = detail, draft = detail.expeditionDraft, owner = SC.UI.instance,
+        dispatch = dispatch, finish = finish, review = review,
+        preparation = route.newLaunchPreparation(),
+        startedAt = SC.GameplayUtil.nowMs(),
+    }
+    local scheduled = SC.Scheduler.register(PREPARATION_TASK, 16, 60, Planner.pulseLaunch,
+        { initialDelayMs = 1, maxDelayMs = 160, fixedInterval = true, continuations = true })
+    if not scheduled then
+        Planner.cancelLaunch(detail)
+        finish(detail, false, tr("UI_SC_Expedition_Unavailable"))
+        return
+    end
+    detail:rebuild(false)
+end
+
 function Planner.onButton(detail, button)
     local draft = detail.expeditionDraft
     local action = button.scExpeditionAction
-    if action == "start_trap_line" then
-        local mode = trapMode(draft)
-        if not mode then return end
-        local records, reason = currentTeam(detail)
-        local accepted, result
-        local options = trapOptions(draft)
-        if records then
-            if not draft.review or not draft.preview then
-                reason = draft.previewError or "trap_line_road_preview_pending"
-            else
-                if options.travelMode == "drive" then options.vehicleSqlId = draft.preview.carSqlId end
-                accepted, result = SC.ExpeditionPrototype.startTrapLine(records, mode,
-                    mode == "set" and draft.trapForestId or nil, options)
-            end
-        end
-        if accepted ~= true then
-            draft.preview, draft.previewError = nil, result or reason
-            draft.trapDrivePreviewDone, draft.trapDrivePreviewAt = nil, nil
-        else
-            draft.review = false
-        end
-        feedback(detail, accepted and tr("UI_SC_Expedition_TrapLineStarted")
-            or woodReason(result or reason), accepted == true)
-        detail:rebuild(accepted ~= true)
+    if action == "cancel_launch" then
+        Planner.cancelLaunch(detail)
+        detail:rebuild(false)
+        return
+    elseif action == "start_trap_line" then
+        beginLaunch(detail, dispatchTrapLine, finishTrapLine)
         return
     elseif action == "repeat" then
         local expedition = SC.ExpeditionPrototype
@@ -1277,81 +1453,13 @@ function Planner.onButton(detail, button)
         if not draft.repeatTripId and not selectedPlace(draft) then draft.placeId = nil end
         draft.review = false
     elseif action == "review" then
-        local team, reason = currentTeam(detail)
-        if draft.repeatTripId then
-            Planner.reviewRepeat(detail, team, reason)
-        elseif trapMode(draft) then
-            local mode = trapMode(draft)
-            local preview
-            if team then
-                preview, reason = SC.ExpeditionPrototype.previewTrapLine(team, mode,
-                    mode == "set" and draft.trapForestId or nil, trapOptions(draft))
-            end
-            draft.preview, draft.previewError = preview, reason
-        elseif draft.mapTarget then
-            if not team then feedback(detail,tr("UI_SC_Expedition_Failed",reason),false) detail:rebuild(true) return end
-            local fresh,why=SC.ExpeditionTargets.validate(draft.mapTarget,mapContext(detail))
-            if not fresh or fresh.kind~=draft.kind then
-                feedback(detail,SC.ExpeditionMap.reason(why or "map_target_changed"),false)
-                draft.review=false detail:rebuild(true) return
-            end
-            draft.mapPlace=fresh.place
-            local options=tripOptions(draft)
-            draft.preview,draft.previewError=SC.ExpeditionPrototype.previewMapTarget(team,fresh,options)
-            draft.forestSite=draft.preview and draft.preview.site or nil
-            draft.reviewFingerprint=SC.ExpeditionTargets.reviewFingerprint(draft.mapTarget,options,team)
-        elseif draft.kind=="fuel" and team then
-            draft.fuelPreviewComplete=nil
-            Planner.refreshFuelPreview(detail)
-        elseif draft.kind == "wood" and team then
-            Planner.refreshForestPreview(detail)
-            draft.review = true
-        elseif not team or not selectedPlace(draft) then
-            local message = not team and woodReason(reason)
-                or draft.kind == "fish" and tr((draft.placesTotal or 0) == 0
-                    and "UI_SC_Expedition_NoFishingBanks"
-                    or "UI_SC_Expedition_SelectBankFirst")
-                or tr("UI_SC_Expedition_DestinationRequired")
-            feedback(detail, message, false)
-            detail:rebuild(true)
-            return
-        else
-            draft.preview, draft.previewError = previewPlace(team, selectedPlace(draft), draft)
-        end
-        draft.review = true
+        beginLaunch(detail, reviewPlan, finishReview, true)
+        return
     elseif action == "edit" then
         draft.review = false
     elseif action == "launch" then
-        local ok, reason = dispatch(detail)
-        local viewFailures = {
-            local_view_restore_bridge_unavailable = "UI_SC_View_BridgeUpdateRequired",
-            local_view_restore_event_unavailable = "UI_SC_View_RenderUnavailable",
-        }
-        if not ok and viewFailures[reason] then reason = tr(viewFailures[reason]) end
-        local preparation
-        if ok then
-            local expedition = SC.ExpeditionPrototype
-            local mission = expedition.current()
-            local pending = mission and mission.scout and mission.scout.fishingPreparation
-            -- The accepted plan is known even when the leader is out of sight.
-            -- Ordinary active status still uses only the observed description.
-            if pending then
-                preparation = fishingPreparationMessage({
-                    preparation = pending.reason,
-                    preparationMemberId = mission.leader and mission.leader.id,
-                }, mission)
-            elseif mission and mission.scout and mission.scout.wood
-                and mission.scout.wood.preparation then
-                preparation = woodReason(mission.scout.wood.preparationReason or "wood_preparing_axes")
-            elseif mission and mission.scout and mission.scout.departurePreparation then
-                preparation = tr("UI_SC_Expedition_PreparationProgress", 0, #mission.scout.departurePreparation.members)
-            end
-        end
-        feedback(detail, ok and (preparation or tr("UI_SC_Expedition_Departed"))
-            or tr("UI_SC_Expedition_Failed", reason), ok)
-        if ok then
-            draft.review, draft.repeatTripId, draft.repeatCrew = false, nil, nil
-        end
+        beginLaunch(detail, dispatchPlan, finishDispatch)
+        return
     end
     detail:rebuild(action ~= "review" and action ~= "edit" and action ~= "launch")
 end
@@ -1874,6 +1982,13 @@ function Planner.build(detail, panel)
         y=addReturnReports(detail,panel,y,expedition)
         return detail:addInformationLine(panel, y, "UI_SC_Info_Message",
             tr("UI_SC_Expedition_Unavailable"))
+    end
+    if Planner.launchPending(detail) then
+        local review = activeLaunch.review
+        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+            tr(review and "UI_SC_Expedition_CheckingRoute" or "UI_SC_Expedition_PreparingLaunch"))
+        return addButton(detail, panel, y,
+            review and "UI_SC_Expedition_CancelReview" or "UI_SC_Expedition_CancelLaunch", "cancel_launch")
     end
     local initialMembers = squadRows(detail, draft.group)
     if #initialMembers > 0 then

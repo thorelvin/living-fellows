@@ -1446,6 +1446,31 @@ public final class SCBridge {
         return true;
     }
 
+    /** Launch review pulls the map snapshot on the game thread a slice at a time. */
+    public static long beginRoadPreparation(Object streetsApi) {
+        return onGameThread() ? SCRoadPlanQueue.begin(streetsApi) : 0;
+    }
+
+    public static boolean pollRoadPreparation(long id, Object streetsApi,
+            double sx, double sy, double tx, double ty, String circles, KahluaTable out) {
+        if (!onGameThread() || out == null) return false;
+        out.wipe();
+        long started = System.nanoTime();
+        SCRoadRouter.Result result = SCRoadPlanQueue.poll(id, streetsApi,
+                new SCRoadPlanQueue.Request(sx, sy, tx, ty, circles));
+        if (result == null) put(out, "status", "PENDING");
+        else putRoadResult(out, result, started);
+        return true;
+    }
+
+    public static boolean roadPreparationIsCurrent(long id, Object streetsApi) {
+        return onGameThread() && SCRoadPlanQueue.isCurrent(id, streetsApi);
+    }
+
+    public static void endRoadPreparation(long id) {
+        if (onGameThread()) SCRoadPlanQueue.end(id);
+    }
+
     private static void putRoadResult(KahluaTable out,
             SCRoadRouter.Result result, long started) {
         put(out, "status", result.status());

@@ -81,6 +81,63 @@ public final class SCLightingSlotRetirementTest {
         } finally { exit.set(true); blocked.join(1000); }
     }
 
+    private static void pendingDrain() throws Exception {
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var stopping = new java.util.concurrent.atomic.AtomicBoolean();
+        Thread worker = new Thread(() -> {
+            try { release.await(); } catch (InterruptedException failure) {
+                Thread.currentThread().interrupt();
+            }
+        }, "lighting-pending-test");
+        var current = new java.util.concurrent.atomic.AtomicReference<>(worker);
+        var events = new ArrayList<String>();
+        SCLightingWorkerPause.Api api = new SCLightingWorkerPause.Api() {
+            public Thread worker() { return current.get(); }
+            public boolean stopping() { return stopping.get(); }
+            public void stopping(boolean value) { stopping.set(value); events.add("stop:" + value); }
+            public void restart(Thread previous) {
+                require(previous == worker && !worker.isAlive() && stopping.get(),
+                        "restart requires the original terminated worker and its exact stop flag");
+                events.add("restart");
+            }
+        };
+        worker.start();
+        try {
+            SCLightingWorkerPause.Request request = SCLightingWorkerPause.requestStop(api);
+            require(request.waiting() && events.equals(java.util.List.of("stop:true")),
+                    "pending request must return with a blocked worker still alive");
+            FakeApi lighting = new FakeApi();
+            boolean refused = false;
+            try { SCLightingSlotRetirement.resizeDrained(0, 0, 0, lighting, request); }
+            catch (IllegalStateException expected) { refused = true; }
+            require(refused && lighting.calls.isEmpty(), "busy pending worker allowed native resize");
+            refused = false;
+            try { request.close(); } catch (IllegalStateException expected) { refused = true; }
+            require(refused && stopping.get() && request.waiting(),
+                    "a timed-out caller cannot clear or replace a possibly exiting worker");
+
+            current.set(new Thread());
+            refused = false;
+            try { request.waiting(); } catch (IllegalStateException expected) { refused = true; }
+            require(refused && events.size() == 1, "a different stock worker must not be touched or restarted");
+            current.set(worker);
+
+            release.countDown();
+            worker.join(1000);
+            require(!request.waiting(), "next render can observe the exact worker has terminated");
+            require(SCLightingSlotRetirement.resizeDrained(1500, 840, 0, lighting, request)
+                            && lighting.calls.equals(java.util.List.of("begin:1:1500:840:0:0", "end")),
+                    "terminated worker allows one main-thread slot-1 mutation");
+            request.close();
+            request.close();
+            require(events.equals(java.util.List.of("stop:true", "restart")),
+                    "cleanup restarts the exact owner once even if finalization is repeated");
+        } finally {
+            release.countDown();
+            worker.join(1000);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         Thread previous = MainThread.mainThread;
         try {
@@ -135,6 +192,7 @@ public final class SCLightingSlotRetirementTest {
             catch (IllegalStateException expected) { refused = true; }
             require(refused && api.calls.equals(java.util.List.of("pause")), "busy worker allowed native mutation");
             workerLifecycle();
+            pendingDrain();
             Class<?> lighting = Class.forName("zombie.iso.LightingJNI");
             require(lighting.getField("init").getType() == boolean.class,
                     "native initialized flag signature changed");

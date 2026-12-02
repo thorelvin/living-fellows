@@ -9892,6 +9892,25 @@ end
 -- Shared resumable search for production movement, expedition leg surveys,
 -- and focused tests. Callers own the returned job and advance it with a
 -- bounded number of node expansions per frame.
+-- Local admission probes need the same path as findPath, without searching
+-- every node during a planner callback or taking ownership of actor movement.
+function Navigation.beginBoundedPathSearch(sourceSquare, destinationSquare, options)
+    return newBoundedPathJob(sourceSquare, destinationSquare, options)
+end
+
+function Navigation.resumeBoundedPathSearch(job, nodeQuota)
+    return P().resume(job, nodeQuota)
+end
+
+function Navigation.verifyBoundedPathStart(path, options)
+    for index = 2, math.min(#path, 5) do
+        local x, y, z = U().position(path[index])
+        if x == nil or U().gridSquare(x, y, z) ~= path[index]
+            or not pathSearchAdapter.edge(path[index - 1], path[index], options) then return false end
+    end
+    return true
+end
+
 function Navigation.beginPathSearch(sourceSquare, destinationSquare, snapshot, options)
     options = type(options) == "table" and options or {}
     return newRouteSearchJob(sourceSquare, destinationSquare, snapshot, options,

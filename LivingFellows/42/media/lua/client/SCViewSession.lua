@@ -9,6 +9,7 @@ local owner
 local reservation
 local reusableSlotSqlId
 local primaryRestore
+local preparedClaim
 local primaryRestoreStatus, primaryRestoreReason = "idle", nil
 
 local function cleanupReleasedUi()
@@ -185,7 +186,7 @@ function View.transfer(from, to, actor, id)
 end
 
 function View.loadPickupArea(id, at)
-    if not View.reservedFor("pickup", id) or owner ~= nil then
+    if not View.reservedFor("pickup", id) or owner ~= nil or preparedClaim then
         return false, "companion_view_in_use"
     end
     local ready, reason = restoreCapability()
@@ -205,7 +206,7 @@ function View.rememberSlotSqlId(value)
 end
 
 function View.loadHandoverArea(point)
-    if owner~=nil or reservation~=nil then return nil,"companion_view_in_use" end
+    if owner~=nil or reservation~=nil or preparedClaim then return nil,"companion_view_in_use" end
     local ready,reason=restoreCapability();if not ready then return nil,reason end
     local called,loader=pcall(SCSplitScreenProbe.startColdCompanionProbe,
         math.floor(point.x),math.floor(point.y),math.floor(point.z),reusableSlotSqlId or -1)
@@ -215,21 +216,7 @@ function View.loadHandoverArea(point)
     return loader
 end
 
-function View.claim(mode, actor, legacySlotId)
-    if mode ~= "expedition" and mode ~= "base_watch" and mode ~= "pickup" and mode ~= "handover" then
-        return false, "invalid_companion_view_mode"
-    end
-    if View.blockedFor(mode) then return false, "pickup_uses_companion_view" end
-    local ready, reason = restoreCapability()
-    if not ready then return false, reason end
-    if owner == mode and SCSplitScreenProbe ~= nil
-        and SCSplitScreenProbe.isLeader(actor) == true then
-        -- AddCoopPlayer joins on a later engine tick. A restore pulse may
-        -- revisit this claim while that exact actor is still pending.
-        return true, actor
-    end
-    if owner ~= nil then return false, "companion_view_in_use" end
-    if SCSplitScreenProbe == nil then return false, "local_view_unavailable" end
+local function claimSlot(actor, legacySlotId)
     local slotId = reusableSlotSqlId or legacySlotId or -1
     if type(SCSplitScreenProbe.promotionBlocker) == "function" then
         local blocker = SCSplitScreenProbe.promotionBlocker(actor, slotId)
@@ -241,11 +228,130 @@ function View.claim(mode, actor, legacySlotId)
             -- prove that this ID belongs to the actor and is safe to use.
             slotId, blocker = legacySlotId, nil
         end
-        if blocker ~= nil then return false, tostring(blocker) end
+        if blocker ~= nil then return nil, tostring(blocker) end
+    end
+    return slotId
+end
+
+local function validMode(mode)
+    return mode == "expedition" or mode == "base_watch" or mode == "pickup" or mode == "handover"
+end
+
+local function finishPreparation(pending, status)
+    pending.status = status
+    if pending.callback then
+        local callback = pending.callback
+        pending.callback = nil
+        pcall(pending.event.Remove, callback)
+    end
+    if pending.cancelled and preparedClaim == pending then preparedClaim = nil end
+end
+
+local function preparationResult(pending)
+    if pending.status == "ready" then return true, pending.actor end
+    if pending.status == "waiting" then return false, "companion_view_lighting_pending" end
+    return false, pending.status
+end
+
+-- An asynchronous caller can wait before publishing a mission. Only claim
+-- publishes the native slot or the Lua view owner.
+function View.prepareClaim(mode, actor, legacySlotId)
+    if not validMode(mode) then return false, "invalid_companion_view_mode" end
+    if View.blockedFor(mode) then return false, "pickup_uses_companion_view" end
+    local support, reason = restoreCapability()
+    if not support then return false, reason end
+    if owner ~= nil then return false, "companion_view_in_use" end
+    if preparedClaim then
+        if preparedClaim.mode ~= mode or preparedClaim.actor ~= actor then
+            return false, "companion_view_in_use"
+        end
+        return preparationResult(preparedClaim)
+    end
+    if primaryRestore then return false, "companion_view_lighting_pending" end
+    local native = SCSplitScreenProbe
+    if type(native.requestPromotionLighting) ~= "function" or type(native.pollPromotionLighting) ~= "function"
+        or type(native.cancelPromotionLighting) ~= "function" or type(native.promotePrepared) ~= "function" then
+        return true, actor
+    end
+    local slotId, blocker = claimSlot(actor, legacySlotId)
+    if not slotId then
+        return false, blocker == "companion_promotion_lighting_pending"
+            and "companion_view_lighting_pending" or blocker
+    end
+    local pending = { mode = mode, actor = actor, slotId = slotId,
+        status = "waiting", event = Events.OnPostRender, native = native }
+    pending.callback = function()
+        if not pending.callback or preparedClaim ~= pending then return end
+        local call = pending.cancelled and native.cancelPromotionLighting or native.pollPromotionLighting
+        local okay, status = pcall(call, pending.actor, pending.slotId)
+        if not okay or type(status) ~= "string" then
+            finishPreparation(pending, "companion_promotion_lighting_failed")
+        elseif status ~= "waiting" then
+            finishPreparation(pending, status)
+        end
+    end
+    preparedClaim = pending
+    local installed = pcall(pending.event.Add, pending.callback)
+    if not installed then
+        finishPreparation(pending, "local_view_restore_event_unavailable")
+    else
+        local called, status = pcall(native.requestPromotionLighting, actor, slotId)
+        if not called or type(status) ~= "string" then
+            finishPreparation(pending, "companion_promotion_lighting_failed")
+        elseif status == "companion_promotion_lighting_pending" then
+            -- A different native retirement already owns its own render hook.
+            pending.cancelled = true
+            finishPreparation(pending, "waiting")
+        elseif status ~= "waiting" then
+            finishPreparation(pending, status)
+        end
+    end
+    return preparationResult(pending)
+end
+
+function View.cancelPreparedClaim(mode, actor)
+    local pending = preparedClaim
+    if not pending or pending.mode ~= mode or pending.actor ~= actor then return false end
+    pending.cancelled = true
+    local called, status = pcall(pending.native.cancelPromotionLighting, pending.actor, pending.slotId)
+    if called and status == "waiting" then return true end
+    finishPreparation(pending, "cancelled")
+    return called
+end
+
+function View.claim(mode, actor, legacySlotId)
+    if not validMode(mode) then return false, "invalid_companion_view_mode" end
+    if View.blockedFor(mode) then return false, "pickup_uses_companion_view" end
+    local ready, reason = restoreCapability()
+    if not ready then return false, reason end
+    if owner == mode and SCSplitScreenProbe ~= nil
+        and SCSplitScreenProbe.isLeader(actor) == true then
+        -- AddCoopPlayer joins on a later engine tick. A restore pulse may
+        -- revisit this claim while that exact actor is still pending.
+        return true, actor
+    end
+    if owner ~= nil then return false, "companion_view_in_use" end
+    if SCSplitScreenProbe == nil then return false, "local_view_unavailable" end
+    local staged = preparedClaim
+    if staged then
+        if staged.mode ~= mode or staged.actor ~= actor then return false, "companion_view_in_use" end
+        local prepared, problem = preparationResult(staged)
+        if not prepared then return false, problem end
+    end
+    local slotId, blocker = claimSlot(actor, legacySlotId)
+    if not slotId then return false, blocker end
+    if staged and staged.slotId ~= slotId then
+        View.cancelPreparedClaim(mode, actor)
+        return false, "companion_promotion_saved_identity"
     end
     cleanupReleasedUi()
-    local called, promoted = pcall(SCSplitScreenProbe.promote, actor, slotId)
-    if not called or promoted ~= actor then return false, tostring(promoted) end
+    local promote = staged and SCSplitScreenProbe.promotePrepared or SCSplitScreenProbe.promote
+    local called, promoted = pcall(promote, actor, slotId)
+    if not called or promoted ~= actor then
+        if staged then View.cancelPreparedClaim(mode, actor) end
+        return false, tostring(promoted)
+    end
+    preparedClaim = nil
     cancelPrimaryRestore()
     owner = mode
     if validSlotId(slotId) then reusableSlotSqlId = slotId end
@@ -302,7 +408,16 @@ function View.restore(saved)
 end
 
 function View.reset()
-    cancelPrimaryRestore()
+    if preparedClaim then View.cancelPreparedClaim(preparedClaim.mode, preparedClaim.actor) end
+    local native = SCSplitScreenProbe
+    local settling = false
+    if primaryRestore and native and type(native.cancelPrimaryRestoreRequest) == "function" then
+        local called, status = pcall(native.cancelPrimaryRestoreRequest)
+        -- An already requested stock-worker stop still owns its render hook
+        -- until the native side has completed or handed it to world teardown.
+        settling = called and status == "waiting"
+    end
+    if not settling then cancelPrimaryRestore() end
     cleanupReleasedUi()
     if owner == "expedition" or owner == "pickup" then restoreExpeditionZoom() end
     owner, reusableSlotSqlId, reservation = nil, nil, nil

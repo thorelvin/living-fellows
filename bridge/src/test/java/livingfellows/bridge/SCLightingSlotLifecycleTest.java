@@ -116,6 +116,16 @@ public final class SCLightingSlotLifecycleTest {
             describe("solo_after_retirement");
             require(LightingJNI.stateUpdateCounter(0) > before + 10,
                     "zero-size retirement must keep primary computation advancing");
+            // The caller can spend several solo frames between preparation
+            // and actual admission, or cancel at the planner entirely.
+            int soloBeforePrepare = LightingJNI.stateUpdateCounter(0);
+            require(SCLightingSlotRetirement.prepare(PRIMARY_X, PRIMARY_Y, 1),
+                    "preparation must allocate the empty second state");
+            frames(12, false, 55);
+            require(LightingJNI.stateUpdateCounter(0) > soloBeforePrepare + 6
+                            && LightingJNI.stateUpdateCounter(1) == 0,
+                    "prepared but unclaimed slot must not block solo lighting");
+            describe("prepared_unclaimed_secondary");
             for (int trip = 0; trip < 5; trip++) {
                 submit(1, true, trip);
                 frames(8, true, trip);

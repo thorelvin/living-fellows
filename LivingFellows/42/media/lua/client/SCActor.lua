@@ -1560,7 +1560,7 @@ function actorService.finishDeferredRuntimeRelease(actor, reason)
     return service.releaseActor(actor, reason or "deferred_actor_release_complete")
 end
 
-function actorService.remove(actor)
+function actorService.remove(actor, remoteArrivalToken)
     local pendingCleanup = actorCleanupPending[actor]
     if pendingCleanup ~= nil then
         if pendingCleanup.operation ~= "remove" then
@@ -1581,6 +1581,13 @@ function actorService.remove(actor)
     if not ready then
         return false, reason
     end
+    local durableSnapshot, snapshotOwner
+    if remoteArrivalToken ~= nil and SC.Persistence ~= nil
+        and type(SC.Persistence.remoteRemovalSnapshot) == "function" then
+        -- An unresolved trade journal can change this inventory during the
+        -- normal cleanup call below, so persistence proves reuse beforehand.
+        durableSnapshot, snapshotOwner = SC.Persistence.remoteRemovalSnapshot(actor, remoteArrivalToken)
+    end
     if SC.Trade ~= nil and type(SC.Trade.prepareActorLifecycle) == "function" then
         local called, released, releaseReason = pcall(
             SC.Trade.prepareActorLifecycle, actor)
@@ -1594,7 +1601,10 @@ function actorService.remove(actor)
     if activeRecord ~= nil and (activeRecord.recruited == true
         or type(activeRecord.factionId) == "string") and SC.Persistence ~= nil
         and type(SC.Persistence.captureRecord) == "function" then
-        local capturedOk, snapshot = pcall(SC.Persistence.captureRecord, activeRecord)
+        local capturedOk, snapshot = true, durableSnapshot
+        if snapshot == nil or snapshotOwner ~= activeRecord then
+            capturedOk, snapshot = pcall(SC.Persistence.captureRecord, activeRecord)
+        end
         if capturedOk and type(snapshot) == "table" then
             activeRecord.runtime = type(activeRecord.runtime) == "table"
                 and activeRecord.runtime or {}

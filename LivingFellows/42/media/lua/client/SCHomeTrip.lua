@@ -1139,6 +1139,7 @@ local function releaseRemote(active,actors,camp,key,readVehicleSave,owner)
     if not transaction.committed then
         local committed,issue=SC.Persistence.commitRemoteArrival(transaction.actors,camp,transaction.token,active.integration,owner)
         if committed~=true then
+            if issue=="remote_arrival_detach_next_frame" then return false,"return_camp_remote_save_wait" end
             cancelRemote(active,key)
             return false,issue or "home_remote_save_failed"
         end

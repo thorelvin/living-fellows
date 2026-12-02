@@ -477,6 +477,12 @@ function getWorld()
         return { getGridSquare = function() return nil end }
     end }
 end
+SCSplitScreenProbe.lightingTransitionPending = function() return true end
+resumed, reason = expedition.pulse()
+check(resumed == false and reason == "expedition_restart_lighting_pending"
+        and coldStarts == 0 and not expedition.current().bootstrapFailed,
+    "a pending lighting transition postpones cold loading without breaking resumption")
+SCSplitScreenProbe.lightingTransitionPending = function() return false end
 resumed, reason = expedition.pulse()
 check(resumed == false and reason == "expedition_restart_waiting_for_native_team"
         and coldStarts == 1 and slot1 == nil,
@@ -4261,7 +4267,7 @@ end
 
     settled[active.radioSession] = true
     scoutClock = scoutClock + 100
-    primaryOwns = false
+    primaryOwns, releasings = false, 0
     SCSplitScreenProbe.primaryAreaContains = function() return false end
     command.order = "follow"
     started, active = expedition.start({ { id = "delta", actor = reserve } }, {
@@ -4273,7 +4279,14 @@ end
     active.scout.phase = "awaiting_player"
     check(not expedition.finishAtPlayer(player) and slot1 == reserve,
         "the ordinary reunion cannot bypass a marked camp return")
-    local remoteAttempts = 0
+    local remoteAttempts, remoteDrafts = 0, 0
+    SC.Persistence.requestRemoteCampSave = function(viewer, callback)
+        check(viewer == player and slot1 == reserve and command.order == "stay",
+            "remote save staging holds the active view and the accepted camp order")
+        remoteDrafts = remoteDrafts + 1
+        pending = { complete = callback }
+        return true, "requested", pending
+    end
     SC.HomeTrip = { remoteAvailable = function() return true end }
     SC.HomeTrip.releaseCampRemote = function(trip, crew, target)
         remoteAttempts = remoteAttempts + 1
@@ -4294,8 +4307,18 @@ end
         return true, 2
     end
     SC.Persistence.remoteArrivalDurable = function(token) return token == 9 end
-    local handed, reason = expedition.finishAtPlayer(player, active.returnCamp)
-    check(not handed and reason == "remote_arrival_remove_pending" and slot1 == reserve,
+    refused("return_camp_remote_save_wait")
+    refused("return_camp_remote_save_wait")
+    check(remoteDrafts == 1 and remoteAttempts == 0,
+        "an in-flight remote draft never acquires the native return ticket")
+    danger = true
+    completeSave(25)
+    check(active.returnHandoff == "return_camp_unsafe" and remoteAttempts == 0 and slot1 == reserve,
+        "a threat appearing during staging is rechecked before any remote release")
+    danger = false
+    refused("return_camp_remote_save_wait")
+    completeSave(25)
+    check(active.returnHandoff == "remote_arrival_remove_pending" and slot1 == reserve and remoteAttempts == 1,
         "temporary post-save failure retains the exact remote transfer")
     check(expedition.pulse() and remoteAttempts == 2 and slot1 == nil,
         "durable teardown completes once before normal expedition movement")

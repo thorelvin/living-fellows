@@ -91,7 +91,9 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     ForEach-Object { Join-Path $Shared $_ }
 @{ Name = 'arrival-exact-reload'; Files = @($lifecycleArrivalFiles) + @(
     (Join-Path $Client 'SCBaseFuel.lua'),
+    (Join-Path $Client 'SCActor.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
+    (Join-Path $Client 'SCHomeTrip.lua'),
     (Join-Path $Gameplay 'home_arrival_persistence_harness.lua')) }
 @{ Name = 'camp-resident-absence'; Files = @($lifecycleArrivalFiles) + @(
     (Join-Path $Shared 'SCRegistry.lua'), (Join-Path $Client 'SCGameplayUtil.lua'),

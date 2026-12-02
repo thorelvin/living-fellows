@@ -1670,6 +1670,10 @@ function Expedition.start(records, plan)
         end
         ensureTravelBudget(scout, roster[1].actor)
     end
+    if SC.ExpeditionRoute and SC.ExpeditionRoute.prepareLaunchView then
+        local ready, reason = SC.ExpeditionRoute.prepareLaunchView(roster[1].actor, reusableSlotSqlId)
+        if not ready then return false, reason end
+    end
     local ok, promoted = SC.ViewSession.claim("expedition",
         roster[1].actor, reusableSlotSqlId)
     if not ok then
@@ -8331,7 +8335,7 @@ end
 
 -- Joined release keeps actors native. A marked camp outside the primary map
 -- needs the durable detach-and-restore transaction instead.
-function Expedition.finishAtPlayer(player, camp, checkpoint)
+function Expedition.finishAtPlayer(player, camp, checkpoint, remotePrepared)
     if mission and mission.scout and mission.scout.kind=="home" and mission.scout.home.radioHold then
         return false,"home_radio_holding"
     end
@@ -8432,6 +8436,29 @@ function Expedition.finishAtPlayer(player, camp, checkpoint)
         end
         local staged, reason = Expedition._stageCampOrders(campActors)
         if not staged then return false, reason end
+        local persist = SC.Persistence
+        if not remotePrepared and type(persist.requestRemoteCampSave) == "function" then
+            local previous = mission.remoteCampSaveJob
+            if persist.isScheduledSavePending(previous) then
+                return false, "return_camp_remote_save_wait"
+            end
+            if previous ~= nil then
+                -- An interrupted draft can fall back to a fresh one-pass save.
+                mission.remoteCampSaveJob = nil
+            else
+                local returning = mission
+                local started, pending, job = persist.requestRemoteCampSave(player, function()
+                    if mission ~= returning then return end
+                    mission.remoteCampSaveJob = nil
+                    local finished, issue = Expedition.finishAtPlayer(player, camp, nil, true)
+                    if not finished then mission.returnHandoff = issue end
+                end)
+                mission.remoteCampSaveJob = job
+                if started or pending == "already_pending" then
+                    return false, "return_camp_remote_save_wait"
+                end
+            end
+        end
         return Expedition._finishCampRemote(campActors, camp, ticket)
     end
     if camp and checkpoint == nil then
@@ -8790,6 +8817,14 @@ function Expedition.pulse()
                 local cell = world and world:getCell()
                 if cell ~= nil and cell:getGridSquare(candidate.x,
                     candidate.y, candidate.z) == nil then
+                    -- A previous view can still be draining its lighting worker.
+                    -- Retry without recording a permanent cold-loader failure.
+                    if type(SCSplitScreenProbe.lightingTransitionPending) == "function" then
+                        local inspected, pending = pcall(SCSplitScreenProbe.lightingTransitionPending)
+                        if inspected and pending == true then
+                            return false, "expedition_restart_lighting_pending"
+                        end
+                    end
                     local ok, loader = pcall(
                         SCSplitScreenProbe.startColdCompanionProbe,
                         candidate.x, candidate.y, candidate.z,

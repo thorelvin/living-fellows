@@ -21,12 +21,15 @@ SC.GameplayUtil = {
 SC.Navigation = { findPath = function(first, last)
     if first == source and last == entry then return { source, entry } end
 end }
-SC.Factions = { streetDataApi = function() return {} end }
+local streetApi = {}
+SC.Factions = { streetDataApi = function() return streetApi end }
 SCBridge = {}
+local routeCalls = 0
 local nativeStatus = "READY"
 local nativeGeometry = "20.0,10.0,Oak St;60.0,10.0,Oak St;90.0,10.0,Pine Rd"
 local actor
 SC.Call = { static = function(_, method, _, sx, sy, tx, ty, ...)
+    routeCalls = routeCalls + 1
     local args = { ... }
     local out = args[#args]
     check((method == "planRoadRoute"
@@ -57,6 +60,112 @@ check(route ~= nil and reason == nil and #route.points == 3
         and route.roadLength == 70, "bounded native geometry becomes a route")
 check(Route.verifyEntry(route, actor) == true,
     "entry connector needs a loaded local path")
+local goal = { x = 100, y = 10, z = 0 }
+local before = routeCalls
+Route.withQueryReuse(function()
+    local first, _, firstNative = Route.plan(actor, goal)
+    first.points[1].x, firstNative.geometry = 800, "edited"
+    local again, _, againNative = Route.planFromPoint({ x = 10, y = 10, z = 0 }, goal, true)
+    local driving = Route.planAvoidingAll(actor, goal, {}, { x = 10, y = 10, z = 0 })
+    check(routeCalls == before + 1 and again.points[1].x == 20
+            and driving.points[1].x == 20 and againNative.geometry == nativeGeometry,
+        "equal launch and drive queries share only immutable native road data")
+    Route.plan(actor, goal, false, { x = 35, y = 10, radius = 9 })
+    check(routeCalls == before + 2, "different avoidance gets a fresh route")
+    streetApi = {}
+    Route.plan(actor, goal)
+    check(routeCalls == before + 3, "a changed street source gets a fresh route")
+end)
+Route.plan(actor, goal)
+check(routeCalls == before + 4, "same-dispatch reuse expires before the next request")
+local failure = pcall(Route.withQueryReuse, function()
+    Route.plan(actor, goal)
+    error("fixture failure")
+end)
+Route.plan(actor, goal)
+check(not failure and routeCalls == before + 6, "throwing exits the reuse scope")
+do
+    local originalCall = SC.Call.static
+    local bytecodeSource, pollCount, completed, cancelled, starts = 1, 0, 0, 0, 0
+    SCBridge.beginRoadPreparation = true
+    SC.Call.static = function(owner, method, ...)
+        local args = { ... }
+        if method == "beginRoadPreparation" then
+            starts = starts + 1
+            return true, bytecodeSource
+        elseif method == "endRoadPreparation" then
+            cancelled = cancelled + 1
+            return true
+        elseif method == "roadPreparationIsCurrent" then
+            return true, args[1] == bytecodeSource
+        elseif method == "pollRoadPreparation" then
+            check(args[1] == bytecodeSource and args[2] == streetApi and args[3] == 10
+                and args[4] == 10 and args[5] == 100 and args[6] == 10 and args[7] == "",
+                "native preparation polls the exact copied request")
+            pollCount = pollCount + 1
+            local out = args[8]
+            if pollCount % 2 == 1 then out.status = "PENDING"
+            else
+                out.status, out.geometry, out.fingerprint = "READY", nativeGeometry, "abc123"
+                completed = completed + 1
+            end
+            return true, true
+        end
+        return originalCall(owner, method, ...)
+    end
+    local prep = Route.newLaunchPreparation()
+    local function planned()
+        return Route.withPreparation(prep, Route.plan, actor, goal)
+    end
+    local initial, status = planned()
+    check(not initial and status == "DATA_NOT_READY" and prep.pending.kind == "road"
+        and pollCount == 0 and routeCalls == before + 6, "launch queues a cold native request without computing")
+    check(not Route.advanceLaunchPreparation(prep) and Route.advanceLaunchPreparation(prep),
+        "native map capture remains pending across UI pulses")
+    local got = planned()
+    check(got and completed == 1 and starts == 1 and routeCalls == before + 6,
+        "launch retry consumes the background answer without a synchronous solve")
+    bytecodeSource = 2
+    check(not planned() and prep.pending and cancelled == 1,
+        "an in-place native street change invalidates a completed prepared answer")
+
+    local innerCalls, entryCalls = 0, 0
+    SC.Navigation.beginBoundedPathSearch = function(first, last, options)
+        innerCalls = innerCalls + 1
+        assert(first == source and last == entry and options.actor == actor
+            and options.nodeBudget == 2500 and options.sliceBudgetMs == 2)
+        return {}
+    end
+    SC.Navigation.resumeBoundedPathSearch = function(_, quota)
+        assert(quota == 96)
+        entryCalls = entryCalls + 1
+        if entryCalls == 1 then return "pending" end
+        return "complete", {source, entry}
+    end
+    local prefixValid = true
+    SC.Navigation.verifyBoundedPathStart = function() return prefixValid end
+    local entryPreparation = Route.newLaunchPreparation()
+    local function checked()
+        return Route.withPreparation(entryPreparation, Route.verifyEntry, route, actor)
+    end
+    check(not checked() and innerCalls == 1 and entryCalls == 0
+        and not Route.advanceLaunchPreparation(entryPreparation),
+        "near foot entry starts a bounded search without running it on the launch frame")
+    check(Route.advanceLaunchPreparation(entryPreparation) and checked(),
+        "the exact fresh local path completes on a later pulse")
+    prefixValid = false
+    check(not checked() and innerCalls == 2 and entryPreparation.pending,
+        "a moved gate invalidates the prepared entry before ownership")
+    Route.cancelLaunchPreparation(entryPreparation)
+    check(not entryPreparation.pending, "local path cancellation clears the staged ownership")
+    check(not Route.advanceLaunchPreparation(prep) and starts == 2,
+        "the changed street source starts its own capture")
+    Route.cancelLaunchPreparation(prep)
+    check(not prep.pending and cancelled == 2, "cancelling an active launch drops its native request")
+    SC.Navigation.beginBoundedPathSearch, SC.Navigation.resumeBoundedPathSearch = nil, nil
+    SC.Navigation.verifyBoundedPathStart = nil
+    SCBridge.beginRoadPreparation, SC.Call.static = nil, originalCall
+end
 check(Route.verifyEntry({ index = 1,
         points = { { x = 70, y = 10, street = "Oak St" } } }, actor) == true,
     "a road entry beyond loaded range is walked in local legs, not refused")

@@ -855,6 +855,67 @@ end)()
         and launches[4].options.parkingZoneId == nil and launches[4].options.vehicleSqlId == nil,
         "switching back to Walk leaves parked-car preferences out of the trip")
 
+    local pendingPulse, cancelled, terminal = nil, 0, nil
+    LivingFellows.Scheduler = {
+        register = function(name, _, _, callback, options)
+            assert(name == "expedition-planner" and options.continuations)
+            pendingPulse = callback
+            return true
+        end,
+        unregister = function(name)
+            assert(name == "expedition-planner")
+            pendingPulse = nil
+        end,
+    }
+    LivingFellows.ExpeditionRoute = {
+        newLaunchPreparation = function() return {} end,
+        withPreparation = function(scope, callback, owner)
+            if not scope.attempted then
+                scope.attempted, scope.pending = true, true
+                return false, "DATA_NOT_READY"
+            end
+            return callback(owner)
+        end,
+        advanceLaunchPreparation = function(scope)
+            if scope.pending then
+                scope.pending = nil
+                return true, terminal
+            end
+            return true
+        end,
+        cancelLaunchPreparation = function()
+            cancelled = cancelled + 1
+        end,
+    }
+    Planner.onButton(detail, { scExpeditionAction = "review" })
+    assert(child("cancel_launch") and pendingPulse, "explicit Review queues a cancellable scheduler job")
+    pendingPulse()
+    assert(child("cancel_launch") and not child("start_trap_line"), "pending Review stays busy across a slice")
+    Planner.onButton(detail, assert(child("cancel_launch")))
+    assert(not pendingPulse and cancelled == 1 and #launches == 4, "Cancel clears the Review job")
+    Planner.onButton(detail, { scExpeditionAction = "review" })
+    pendingPulse()
+    pendingPulse()
+    assert(child("start_trap_line") and not pendingPulse, "completed Review restores ordinary review actions")
+    local launchButton = assert(child("start_trap_line"))
+    Planner.onButton(detail, launchButton)
+    Planner.onButton(detail, launchButton)
+    assert(#launches == 4 and child("cancel_launch"), "double click stays pending and sends no extra order")
+    pendingPulse()
+    pendingPulse()
+    assert(#launches == 5 and not pendingPulse, "one ordinary launch commits after preparation")
+    Planner.onButton(detail, { scExpeditionAction = "review" })
+    pendingPulse()
+    pendingPulse()
+    Planner.onButton(detail, assert(child("start_trap_line")))
+    pendingPulse()
+    terminal = "street_read_failed"
+    pendingPulse()
+    assert(#launches == 5 and not pendingPulse and not detail.feedbackSuccess,
+        "a terminal planning error cancels before retrying the public dispatch")
+    LivingFellows.Scheduler, LivingFellows.ExpeditionRoute = nil, nil
+    if detail.expeditionDraft.review then Planner.onButton(detail, { scExpeditionAction = "edit" }) end
+
     select("kind", "fish")
     select("travelMode", "straight")
     select("kind", "fuel")

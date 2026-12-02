@@ -17,6 +17,48 @@ final class SCLightingWorkerPause {
 
     private SCLightingWorkerPause() {}
 
+    /** A game-thread request owns stopping exactly one stock worker. */
+    static final class Request implements Lease {
+        private final Api api;
+        private final Thread worker;
+        private boolean closed;
+
+        private Request(Api api, Thread worker) {
+            this.api = api;
+            this.worker = worker;
+        }
+
+        boolean waiting() {
+            if (closed) throw new IllegalStateException("lighting worker request is closed");
+            if (worker == null) return false;
+            if (api.worker() != worker || !api.stopping()) {
+                throw new IllegalStateException("lighting worker ownership changed during drain");
+            }
+            // Observing the termination of this previously live thread is the
+            // completion barrier. WaitingForMain alone is not a worker fence.
+            return worker.isAlive();
+        }
+
+        @Override public void close() {
+            if (closed) return;
+            if (waiting()) throw new IllegalStateException("lighting worker is still draining");
+            closed = true;
+            if (worker != null) api.restart(worker);
+        }
+    }
+
+    static Request requestStop() { return requestStop(new EngineApi()); }
+
+    static Request requestStop(Api api) {
+        Thread worker = api.worker();
+        if (worker == null || !worker.isAlive()) return new Request(api, null);
+        if (worker == Thread.currentThread() || api.stopping()) {
+            throw new IllegalStateException("lighting worker is already stopping or owns this call");
+        }
+        api.stopping(true);
+        return new Request(api, worker);
+    }
+
     static Lease pause() { return pause(new EngineApi(), 1000); }
 
     static Lease pause(Api api, long timeoutMillis) {

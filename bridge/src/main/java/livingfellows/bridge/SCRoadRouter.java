@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 package livingfellows.bridge;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -42,7 +44,29 @@ final class SCRoadRouter {
     static final int MAX_AVOIDANCES = 8;
     private static final int MAX_AVOIDANCE_TEXT = 1024;
 
+    private static final long UNKNOWN_REVISION = Long.MIN_VALUE;
+    private static final Field STREET_CHANGE_COUNT = findStreetChangeCount();
+
     private SCRoadRouter() {}
+
+    private static Field findStreetChangeCount() {
+        try {
+            Field field = WorldMapStreets.class.getDeclaredField("changeCount");
+            return field.getType() == long.class && field.trySetAccessible() ? field : null;
+        } catch (ReflectiveOperationException | RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private static long streetRevision(WorldMapStreets data) {
+        if (data == null) return 0;
+        if (STREET_CHANGE_COUNT == null) return UNKNOWN_REVISION;
+        try {
+            return STREET_CHANGE_COUNT.getLong(data);
+        } catch (IllegalAccessException unavailable) {
+            return UNKNOWN_REVISION;
+        }
+    }
 
     record Point(double x, double y) {}
     record StreetLine(String name, List<Point> points, double width) {
@@ -218,6 +242,7 @@ final class SCRoadRouter {
         double maxY = Math.max(source.y, target.y) + REGION_MARGIN;
         List<Segment> result = new ArrayList<>();
         for (int lineId = 0; lineId < lines.size(); lineId++) {
+            if (Thread.currentThread().isInterrupted()) return null;
             StreetLine line = lines.get(lineId);
             if (line == null || line.points == null) continue;
             double width = Double.isFinite(line.width)
@@ -264,10 +289,11 @@ final class SCRoadRouter {
     private static List<Junction> junctions(List<Segment> segments) {
         Map<Long, List<Integer>> bins = new HashMap<>();
         for (Segment segment : segments) {
-            if (!bin(bins, segment)) return null;
+            if (Thread.currentThread().isInterrupted() || !bin(bins, segment)) return null;
         }
         List<Junction> result = new ArrayList<>();
         for (Segment segment : segments) {
+            if (Thread.currentThread().isInterrupted()) return null;
             if (segment.startsLine) join(segments, bins, segment, segment.a, result);
             if (segment.endsLine) join(segments, bins, segment, segment.b, result);
         }
@@ -325,6 +351,7 @@ final class SCRoadRouter {
             if ((long) (maxX - minX + 1) * (maxY - minY + 1) > 4096) return null;
             for (int bx = minX; bx <= maxX; bx++) {
                 for (int by = minY; by <= maxY; by++) {
+                    if (Thread.currentThread().isInterrupted()) return null;
                     long cell = ((long) bx << 32) ^ (by & 0xffffffffL);
                     List<Integer> prior = bins.computeIfAbsent(cell, ignored -> new ArrayList<>());
                     for (int otherId : prior) {
@@ -546,6 +573,8 @@ final class SCRoadRouter {
         }
         int expanded = 0;
         while (!queue.isEmpty()) {
+            if (Thread.currentThread().isInterrupted())
+                return Result.failure("DATA_NOT_READY", "road_plan_cancelled");
             QueueEntry current = queue.poll();
             if (current.cost > cost[current.node] + EPSILON) continue;
             if (++expanded > MAX_NODES) return Result.failure("BUDGET_EXCEEDED", "search_limit");
@@ -635,7 +664,7 @@ final class SCRoadRouter {
     }
 
     static Result routeNative(Object api, double sx, double sy, double tx, double ty) {
-        return routeNative(api, sx, sy, tx, ty, List.of());
+        return routeNative(api, sx, sy, tx, ty, List.of(), "");
     }
 
     static Result routeNativeAvoiding(Object api, double sx, double sy,
@@ -649,45 +678,131 @@ final class SCRoadRouter {
                                          double tx, double ty, String text) {
         Avoidances parsed = parseAvoidances(text);
         if (!parsed.failure.isEmpty()) return Result.failure("INVALID_REQUEST", parsed.failure);
-        return routeNative(api, sx, sy, tx, ty, parsed.circles);
+        return routeNative(api, sx, sy, tx, ty, parsed.circles, text == null ? "" : text);
     }
 
     private static Result routeNative(Object api, double sx, double sy,
-                                      double tx, double ty, List<Avoidance> avoidances) {
-        if (!(api instanceof WorldMapStreetsV1 streets))
-            return Result.failure("DATA_NOT_READY", "street_api_unavailable");
-        List<StreetLine> lines = new ArrayList<>();
-        int totalPoints = 0;
-        try {
-            int files = streets.getStreetDataCount();
-            if (files <= 0) return Result.failure("DATA_NOT_READY", "street_data_pending");
-            if (files > MAX_FILES) return Result.failure("BUDGET_EXCEEDED", "street_file_limit");
-            for (int file = 0; file < files; file++) {
-                WorldMapStreets data = streets.getStreetDataByIndex(file);
-                if (data == null) continue;
-                int count = data.getStreetCount();
-                if (count > MAX_STREETS_PER_FILE)
-                    return Result.failure("BUDGET_EXCEEDED", "street_count_limit");
-                for (int index = 0; index < count; index++) {
-                    WorldMapStreet street = data.getStreetByIndex(index);
-                    if (street == null) continue;
-                    int points = street.getNumPoints();
-                    if (points > MAX_POINTS_PER_STREET)
-                        return Result.failure("BUDGET_EXCEEDED", "street_point_limit");
-                    totalPoints += Math.max(0, points);
-                    if (totalPoints > MAX_TOTAL_POINTS)
-                        return Result.failure("BUDGET_EXCEEDED", "street_data_limit");
-                    List<Point> polyline = new ArrayList<>(Math.max(0, points));
-                    for (int p = 0; p < points; p++) {
-                        polyline.add(new Point(street.getPointX(p), street.getPointY(p)));
-                    }
-                    lines.add(new StreetLine(street.getUntranslatedText(), polyline,
-                            street.getWidth()));
-                }
-            }
-        } catch (RuntimeException | LinkageError failure) {
-            return Result.failure("DATA_NOT_READY", "street_read_failed");
-        }
-        return routeLines(lines, sx, sy, tx, ty, avoidances);
+            double tx, double ty, List<Avoidance> avoidances, String avoidanceKey) {
+        var request = new SCRoadPlanQueue.Request(sx, sy, tx, ty, avoidanceKey);
+        var warm = SCRoadPlanQueue.recent(api, request);
+        if (warm != null) return warm.answer();
+        StreetCapture capture = new StreetCapture(api);
+        capture.advance(Integer.MAX_VALUE, Long.MAX_VALUE);
+        if (capture.failure != null) return capture.failure;
+        Result answer = routeLines(capture.lines, sx, sy, tx, ty, avoidances);
+        SCRoadPlanQueue.remember(capture.stamp(), request, answer);
+        return answer;
     }
+
+    record StreetStamp(WorldMapStreetsV1 api, int size, WorldMapStreets[] data,
+                       int[] counts, long[] revisions) {
+        boolean isCurrent(boolean requireRevision) {
+            try {
+                if (api == null || size < 1 || size != api.getStreetDataCount()) return false;
+                for (int index = 0; index < size; index++) {
+                    WorldMapStreets now = api.getStreetDataByIndex(index);
+                    if (now != data[index]) return false;
+                    if (now != null && now.getStreetCount() != counts[index]) return false;
+                    long before = revisions[index], revision = streetRevision(now);
+                    if (before != revision || requireRevision && revision == UNKNOWN_REVISION) return false;
+                }
+                return true;
+            } catch (RuntimeException | LinkageError readError) {
+                return false;
+            }
+        }
+    }
+
+    // All engine reads stay on the thread that created the capture. Only the
+    // copied street records are passed to a worker after the capture completes.
+    static final class StreetCapture {
+        private final WorldMapStreetsV1 api;
+        private final List<StreetLine> lines = new ArrayList<>();
+        private final WorldMapStreets[] data = new WorldMapStreets[MAX_FILES];
+        private final int[] counts = new int[MAX_FILES];
+        private final long[] revisions = new long[MAX_FILES];
+        private Result failure;
+        private int fileCount = -1, file, street, point, totalPoints;
+        private WorldMapStreet current;
+        private List<Point> polyline;
+        private int points;
+        private boolean loadedFile;
+
+        StreetCapture(Object api) {
+            this.api = api instanceof WorldMapStreetsV1 streets ? streets : null;
+        }
+
+        private boolean fail(String status, String reason) {
+            failure = Result.failure(status, reason);
+            return true;
+        }
+
+        boolean advance(int operations, long deadline) {
+            if (failure != null) return true;
+            if (api == null) return fail("DATA_NOT_READY", "street_api_unavailable");
+            try {
+                if (fileCount < 0) {
+                    fileCount = api.getStreetDataCount();
+                    if (fileCount <= 0) return fail("DATA_NOT_READY", "street_data_pending");
+                    if (fileCount > MAX_FILES) return fail("BUDGET_EXCEEDED", "street_file_limit");
+                }
+                for (int count = 0; file < fileCount && count < operations; count++) {
+                    if (deadline != Long.MAX_VALUE && count > 0 && System.nanoTime() >= deadline) break;
+                    if (!loadedFile) {
+                        data[file] = api.getStreetDataByIndex(file);
+                        counts[file] = data[file] == null ? 0 : data[file].getStreetCount();
+                        revisions[file] = streetRevision(data[file]);
+                        if (counts[file] > MAX_STREETS_PER_FILE)
+                            return fail("BUDGET_EXCEEDED", "street_count_limit");
+                        loadedFile = true;
+                    } else if (street >= counts[file]) {
+                        file++;
+                        street = 0;
+                        loadedFile = false;
+                    } else if (current == null) {
+                        current = data[file].getStreetByIndex(street);
+                        if (current == null) {
+                            street++;
+                            continue;
+                        }
+                        points = current.getNumPoints();
+                        if (points > MAX_POINTS_PER_STREET)
+                            return fail("BUDGET_EXCEEDED", "street_point_limit");
+                        totalPoints += Math.max(0, points);
+                        if (totalPoints > MAX_TOTAL_POINTS)
+                            return fail("BUDGET_EXCEEDED", "street_data_limit");
+                        point = 0;
+                        polyline = new ArrayList<>(Math.max(0, points));
+                    } else if (point < points) {
+                        polyline.add(new Point(current.getPointX(point), current.getPointY(point)));
+                        point++;
+                    } else {
+                        // These records cannot produce a segment. Skipping them
+                        // keeps the copied dataset bounded by MAX_TOTAL_POINTS.
+                        if (points > 1) lines.add(new StreetLine(current.getUntranslatedText(),
+                                List.copyOf(polyline), current.getWidth()));
+                        current = null;
+                        polyline = null;
+                        street++;
+                    }
+                }
+                if (file != fileCount) return false;
+                return stamp().isCurrent(false) || fail("DATA_NOT_READY", "street_source_changed");
+            } catch (RuntimeException | LinkageError readError) {
+                return fail("DATA_NOT_READY", "street_read_failed");
+            }
+        }
+
+        StreetStamp stamp() {
+            // The private metadata arrays are only populated during advance.
+            return new StreetStamp(api, fileCount, data, counts, revisions);
+        }
+
+        Result failure() { return failure; }
+
+        // Advance is finished before publication. The worker receives no engine
+        // objects and the private capture never mutates the published lines.
+        List<StreetLine> snapshot() { return Collections.unmodifiableList(lines); }
+    }
+
 }

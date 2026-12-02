@@ -58,6 +58,11 @@ public final class SCSplitScreenProbe {
     private static int primaryRestoreLightingChunks;
     private static String secondaryLightingRetirement = "none";
     private static final int PRIMARY_RESTORE_FRAME_LIMIT = 60;
+    private static final long LIGHTING_DRAIN_LIMIT_NANOS = 1_000_000_000L;
+    private static long lightingDrainMicros, lightingResizeMicros, lightingRestartMicros, primaryCacheMicros;
+    private static PromotionLighting promotionLighting;
+    private static long promotionDrainMicros, promotionResizeMicros, promotionRestartMicros;
+    private static SCLightingSlotRetirement.ResizeTiming promotionResizeTiming;
     private static StockObserverProbe stockObserverProbe;
     private static String stockObserverIssue = "idle";
     private static SCRemoteArrival.Lease remoteArrival;
@@ -84,20 +89,63 @@ public final class SCSplitScreenProbe {
 
     private static final class PrimaryViewRestore {
         final IsoPlayer primary;
+        final IsoWorld world;
         final IsoCell cell;
         final long generation;
         final String mode;
         final int releaseFrame;
+        final IsoChunkMap secondaryMap;
         final SecondaryLightingRelease lightingRelease;
+        SCLightingWorkerPause.Request lightingDrain;
+        long drainStartedAt;
+        String drainCancellation;
 
         PrimaryViewRestore(IsoPlayer primary, IsoCell cell, long generation, String mode,
                 SecondaryLightingRelease lightingRelease) {
             this.primary = primary;
+            this.world = IsoWorld.instance;
             this.cell = cell;
             this.generation = generation;
             this.mode = mode;
             this.releaseFrame = IsoCamera.frameState.frameCount;
+            this.secondaryMap = lightingRelease == null || cell == null ? null : cell.getChunkMap(1);
             this.lightingRelease = lightingRelease;
+        }
+    }
+
+    private static final class PromotionLighting {
+        final SCNativeCompanion actor;
+        final int slotId;
+        final IsoWorld world = IsoWorld.instance;
+        final IsoCell cell = world.getCell();
+        final IsoChunkMap primaryMap = cell.getChunkMap(0);
+        final IsoChunkMap secondaryMap = cell.getChunkMap(1);
+        final IsoPlayer primary = IsoPlayer.players[0];
+        final int primarySqlId = primary.sqlId;
+        final int gridWidth = IsoChunkMap.chunkGridWidth;
+        final long startedAt = System.nanoTime();
+        SCLightingWorkerPause.Request drain;
+        String status = "waiting";
+        String cancellation;
+
+        PromotionLighting(SCNativeCompanion actor, int slotId) {
+            this.actor = actor;
+            this.slotId = slotId;
+        }
+
+        boolean matches(SCNativeCompanion candidate, int slot) {
+            return actor == candidate && slotId == slot;
+        }
+
+        boolean sameWorld() {
+            return IsoWorld.instance == world && world.getCell() == cell;
+        }
+
+        boolean sameLayout() {
+            return sameWorld() && promotionLayoutBlocker(actor, slotId) == null
+                    && IsoPlayer.players[0] == primary && IsoPlayer.getInstance() == primary
+                    && primary.sqlId == primarySqlId && IsoChunkMap.chunkGridWidth == gridWidth
+                    && cell.getChunkMap(0) == primaryMap && cell.getChunkMap(1) == secondaryMap;
         }
     }
 
@@ -292,14 +340,20 @@ public final class SCSplitScreenProbe {
 
     /** Expected load-time refusals can be checked without throwing across Lua. */
     public static String promotionBlocker(SCNativeCompanion actor, int savedSlotSqlId) {
-        if (actor == null || !SCBridge.isCompanion(actor) || !actor.isBridgeHealthy()) {
+        if (lightingTransitionPending()) return "companion_promotion_lighting_pending";
+        return promotionLayoutBlocker(actor, savedSlotSqlId);
+    }
+
+    private static String promotionLayoutBlocker(SCNativeCompanion actor, int savedSlotSqlId) {
+        if (actor == null || !SCBridge.isCompanion(actor) || !actor.isBridgeHealthy() || actor.isDead()) {
             return "companion_promotion_leader_unavailable";
         }
         IsoPlayer[] slots = IsoPlayer.players;
         if (slots == null || slots.length != 4 || slots[0] == null) {
             return "companion_promotion_primary_unavailable";
         }
-        if (leader != null || slots[1] != null) return "companion_promotion_view_in_use";
+        if (leader != null || slots[1] != null || slots[2] != null || slots[3] != null)
+            return "companion_promotion_view_in_use";
         if (IsoPlayer.numPlayers != 1) return "companion_promotion_player_count";
         if (actor.getPlayerNum() != SCNativeCompanion.RESERVED_NON_LOCAL_PLAYER_INDEX) {
             return "companion_promotion_actor_index";
@@ -312,19 +366,156 @@ public final class SCSplitScreenProbe {
             return "companion_promotion_saved_identity";
         }
         IsoWorld world = IsoWorld.instance;
-        return world == null || world.addCoopPlayers == null || actor.getCurrentSquare() == null
-                ? "companion_promotion_world_loading" : null;
+        if (world == null || world.getCell() == null || world.addCoopPlayers == null
+                || actor.getCurrentSquare() == null) return "companion_promotion_world_loading";
+        return world.addCoopPlayers.isEmpty() ? null : "companion_promotion_view_in_use";
+    }
+
+    private static boolean promotionOwnsLighting() {
+        return promotionLighting != null && promotionLighting.drain != null && promotionLighting.sameWorld();
+    }
+
+    /** A cold loader can retry without classifying a temporarily draining worker as failed. */
+    public static boolean lightingTransitionPending() {
+        return retirementOwnsLighting() || promotionOwnsLighting();
+    }
+
+    /** Prepare only an empty slot 1; Lua has not yet published a mission or claimed the view. */
+    public static String requestPromotionLighting(SCNativeCompanion actor, int slotId) {
+        if (Thread.currentThread() != MainThread.mainThread) return "companion_promotion_wrong_thread";
+        if (primaryViewRestore != null && sameRestoreWorld(primaryViewRestore))
+            return "companion_promotion_lighting_pending";
+        if (promotionLighting != null && promotionLighting.sameWorld()) {
+            if (!promotionLighting.matches(actor, slotId)) return "companion_promotion_view_in_use";
+            return pollPromotionLighting(actor, slotId);
+        }
+        String issue = promotionLayoutBlocker(actor, slotId);
+        if (issue != null) return issue;
+        PromotionLighting pending = new PromotionLighting(actor, slotId);
+        promotionLighting = pending;
+        promotionDrainMicros = promotionResizeMicros = promotionRestartMicros = 0;
+        promotionResizeTiming = new SCLightingSlotRetirement.ResizeTiming();
+        try {
+            pending.drain = SCLightingSlotRetirement.beginDrain();
+            if (pending.drain == null) pending.status = "ready";
+            return pollPromotionLighting(actor, slotId);
+        } catch (RuntimeException | LinkageError failure) {
+            return failPromotionLighting(pending, failure);
+        }
+    }
+
+    public static String pollPromotionLighting(SCNativeCompanion actor, int slotId) {
+        if (Thread.currentThread() != MainThread.mainThread) return "companion_promotion_wrong_thread";
+        PromotionLighting pending = promotionLighting;
+        if (pending == null || !pending.matches(actor, slotId)) return "companion_promotion_lighting_cancelled";
+        if (!pending.sameWorld()) {
+            // The old worker belongs to engine world teardown.
+            promotionLighting = null;
+            return "companion_promotion_lighting_cancelled";
+        }
+        if (pending.drain == null) {
+            if ("ready".equals(pending.status) && !pending.sameLayout())
+                pending.status = "companion_promotion_lighting_cancelled";
+            return pending.status;
+        }
+        try {
+            if (pending.cancellation == null) {
+                try {
+                    if (!pending.sameLayout()) pending.cancellation = "companion_promotion_lighting_cancelled";
+                } catch (RuntimeException | LinkageError failure) {
+                    pending.cancellation = "companion_promotion_lighting_failed";
+                }
+            }
+            promotionDrainMicros = elapsedMicros(pending.startedAt);
+            if (pending.drain.waiting()) {
+                if (pending.cancellation == null
+                        && System.nanoTime() - pending.startedAt >= LIGHTING_DRAIN_LIMIT_NANOS)
+                    pending.cancellation = "companion_promotion_lighting_timeout";
+                return "waiting";
+            }
+            try {
+                if (pending.cancellation == null) {
+                    long resizeAt = System.nanoTime();
+                    try {
+                        SCLightingSlotRetirement.prepareDrained(pending.cell, pending.drain, promotionResizeTiming);
+                    } finally {
+                        promotionResizeMicros = elapsedMicros(resizeAt);
+                    }
+                }
+            } finally {
+                long restartAt = System.nanoTime();
+                try {
+                    pending.drain.close();
+                } finally {
+                    promotionRestartMicros = elapsedMicros(restartAt);
+                    pending.drain = null;
+                }
+            }
+            pending.status = pending.cancellation == null ? "ready" : pending.cancellation;
+            System.out.println("[LivingFellowsBridge] companion view lighting " + pending.status
+                    + promotionLightingTimings());
+            return pending.status;
+        } catch (RuntimeException | LinkageError failure) {
+            return failPromotionLighting(pending, failure);
+        }
+    }
+
+    private static String failPromotionLighting(PromotionLighting pending, Throwable failure) {
+        pending.drain = null;
+        pending.status = "companion_promotion_lighting_failed";
+        System.err.println("[LivingFellowsBridge] companion view lighting failed: " + failure
+                + promotionLightingTimings());
+        return pending.status;
+    }
+
+    public static String cancelPromotionLighting(SCNativeCompanion actor, int slotId) {
+        PromotionLighting pending = promotionLighting;
+        if (pending == null || !pending.matches(actor, slotId)) return "cancelled";
+        if (pending.drain == null || !pending.sameWorld()) {
+            promotionLighting = null;
+            return "cancelled";
+        }
+        pending.cancellation = "companion_promotion_lighting_cancelled";
+        String result = pollPromotionLighting(actor, slotId);
+        if (!"waiting".equals(result) && promotionLighting == pending && pending.drain == null)
+            promotionLighting = null;
+        return result;
+    }
+
+    private static boolean consumePreparedLighting(SCNativeCompanion actor, int slotId) {
+        PromotionLighting pending = promotionLighting;
+        promotionLighting = null;
+        return pending != null && pending.matches(actor, slotId)
+                && "ready".equals(pending.status) && pending.sameLayout();
+    }
+
+    private static void prepareUnstagedLighting(IsoCell cell) {
+        if (lightingTransitionPending()) throw new IllegalStateException("companion_promotion_lighting_pending");
+        promotionLighting = null;
+        SCLightingSlotRetirement.prepare(cell);
     }
 
     /** Reuse only a slot identity retained from a prior LF-owned view. */
     public static SCNativeCompanion promote(SCNativeCompanion actor, int savedSlotSqlId) {
+        return promoteOwned(actor, savedSlotSqlId, false);
+    }
+
+    public static SCNativeCompanion promotePrepared(SCNativeCompanion actor, int savedSlotSqlId) {
+        return promoteOwned(actor, savedSlotSqlId, true);
+    }
+
+    private static SCNativeCompanion promoteOwned(SCNativeCompanion actor, int savedSlotSqlId,
+            boolean requirePreparation) {
         String blocker = promotionBlocker(actor, savedSlotSqlId);
         if (blocker != null) throw new IllegalStateException(blocker);
         IsoPlayer original = IsoPlayer.players[0];
         IsoWorld world = IsoWorld.instance;
         int previousSqlId = actor.sqlId;
+        boolean prepared = consumePreparedLighting(actor, savedSlotSqlId);
+        if (!prepared && requirePreparation)
+            throw new IllegalStateException("companion_promotion_lighting_cancelled");
         try {
-            SCLightingSlotRetirement.prepare(world.getCell());
+            if (!prepared) prepareUnstagedLighting(world.getCell());
             cancelPrimaryViewRestore("new_view");
             if (savedSlotSqlId >= 2 && actor.sqlId == -1) {
                 actor.sqlId = savedSlotSqlId;
@@ -727,6 +918,9 @@ public final class SCSplitScreenProbe {
 
     /** Main-menu teardown: unload only LF's second map before actor disposal. */
     public static boolean releaseForWorldExit() {
+        // Active prepare requests have not installed a native co-op slot.
+        // Let engine world teardown own their worker and any empty allocation.
+        promotionLighting = null;
         cancelPrimaryViewRestore("world_exit");
         SCRemoteArrival.Lease closingArrival = remoteArrival;
         // A plain stock observer belongs to vanilla full-world teardown. It
@@ -799,6 +993,7 @@ public final class SCSplitScreenProbe {
 
     /** A durably retained rescue crew may release a distant view during play. */
     public static boolean releaseHandoverView() {
+        if (leader == null && lightingTransitionPending()) return false;
         IsoWorld world=IsoWorld.instance;
         IsoPlayer primary=IsoPlayer.players==null ? null : IsoPlayer.players[0];
         IsoCell cell=world==null ? null : world.getCell();
@@ -1217,6 +1412,7 @@ public final class SCSplitScreenProbe {
                 ++primaryRestoreGeneration, primaryRestoreMode, lightingRelease);
         primaryRestoreFrames = 0;
         primaryRestoreLightingChunks = 0;
+        lightingDrainMicros = lightingResizeMicros = lightingRestartMicros = primaryCacheMicros = 0;
         secondaryLightingRetirement = lightingRelease == null ? "none" : "pending";
         primaryRestoreStatus = "waiting";
         primaryRestoreReason = "primary_frame";
@@ -1236,7 +1432,31 @@ public final class SCSplitScreenProbe {
         }
     }
 
+    private static boolean sameRestoreWorld(PrimaryViewRestore pending) {
+        return pending.world != null && IsoWorld.instance == pending.world
+                && pending.world.getCell() == pending.cell;
+    }
+
+    private static boolean retirementOwnsLighting() {
+        return primaryViewRestore != null && primaryViewRestore.lightingDrain != null
+                && sameRestoreWorld(primaryViewRestore);
+    }
+
     private static void cancelPrimaryViewRestore(String reason) {
+        PrimaryViewRestore pending = primaryViewRestore;
+        if (pending != null && pending.lightingDrain != null && sameRestoreWorld(pending)
+                && !"world_exit".equals(reason)) {
+            // Keep the render callback until our worker exits. Clearing the
+            // stop flag now would race a worker already returning from its loop.
+            if (pending.drainCancellation == null) pending.drainCancellation = reason;
+            primaryRestoreReason = pending.drainCancellation;
+            return;
+        }
+        // Stock teardown owns stopping an old world's worker and freeing its JNI state.
+        finishPrimaryViewCancellation(reason);
+    }
+
+    private static void finishPrimaryViewCancellation(String reason) {
         if (primaryViewRestore != null && primaryViewRestore.lightingRelease != null) {
             secondaryLightingRetirement = "cancelled";
         }
@@ -1244,6 +1464,12 @@ public final class SCSplitScreenProbe {
         primaryRestoreGeneration++;
         primaryRestoreStatus = "cancelled";
         primaryRestoreReason = reason;
+    }
+
+    /** Cancel this live view repair, including any still-draining owned worker. */
+    public static String cancelPrimaryRestoreRequest() {
+        cancelPrimaryViewRestore("lua_reset");
+        return primaryViewRestore == null ? primaryRestoreStatus : "waiting";
     }
 
     /** Explicit live-test selection; ordinary gameplay always starts with B. */
@@ -1265,29 +1491,71 @@ public final class SCSplitScreenProbe {
     public static String pollPrimaryViewRestore() {
         PrimaryViewRestore pending = primaryViewRestore;
         if (pending == null) return primaryRestoreStatus;
-        IsoPlayer[] slots = IsoPlayer.players;
-        IsoWorld world = IsoWorld.instance;
-        if (pending.generation != primaryRestoreGeneration || world == null
-                || world.getCell() != pending.cell || slots == null || slots.length != 4
-                || slots[0] != pending.primary || slots[1] != null
-                || slots[2] != null || slots[3] != null || IsoPlayer.numPlayers != 1
-                || leader != null) {
-            cancelPrimaryViewRestore("layout_changed");
+        if (Thread.currentThread() != MainThread.mainThread) {
+            return pending.lightingDrain == null ? failPrimaryViewRestore("wrong_thread") : "waiting";
+        }
+        if (!sameRestoreWorld(pending) || pending.generation != primaryRestoreGeneration) {
+            finishPrimaryViewCancellation("world_changed");
             return primaryRestoreStatus;
         }
-        IsoCamera.FrameState frame = IsoCamera.frameState;
+        IsoPlayer[] slots = IsoPlayer.players;
+        boolean solo = slots != null && slots.length == 4 && slots[0] == pending.primary
+                && slots[1] == null && slots[2] == null && slots[3] == null
+                && IsoPlayer.numPlayers == 1 && leader == null
+                && pending.world.addCoopPlayers != null && pending.world.addCoopPlayers.isEmpty()
+                && (pending.lightingRelease == null || pending.secondaryMap != null
+                    && pending.cell.getChunkMap(1) == pending.secondaryMap
+                    && pending.secondaryMap.playerId == 1 && pending.secondaryMap.ignore);
+        if (!solo) {
+            cancelPrimaryViewRestore("layout_changed");
+            if (primaryViewRestore == null) return primaryRestoreStatus;
+        }
+
         primaryRestoreFrames++;
-        if (frame.playerIndex != 0) {
-            if (primaryRestoreFrames >= PRIMARY_RESTORE_FRAME_LIMIT) {
-                return failPrimaryViewRestore("primary_frame_timeout");
+        boolean valid = solo && primaryFrameMatches(pending);
+        if (pending.lightingDrain == null && !valid) {
+            primaryRestoreReason = "primary_frame";
+            return primaryRestoreFrames >= PRIMARY_RESTORE_FRAME_LIMIT
+                    ? failPrimaryViewRestore("primary_frame_timeout") : "waiting";
+        }
+        try {
+            if (pending.lightingRelease != null && !"observe".equals(pending.mode)) {
+                if (!pollLightingRetirement(pending, valid)) return "waiting";
+                if (pending.drainCancellation != null) {
+                    if ("lighting_drain_timeout".equals(pending.drainCancellation)
+                            || "primary_frame_lost".equals(pending.drainCancellation)) {
+                        return failPrimaryViewRestore(pending.drainCancellation);
+                    }
+                    finishPrimaryViewCancellation(pending.drainCancellation);
+                    return primaryRestoreStatus;
+                }
+            } else if (pending.lightingRelease != null) {
+                secondaryLightingRetirement = "observe";
             }
-            return "waiting";
+            // Never reapply partially-mutated primary caches after a failure.
+            primaryViewRestore = null;
+            long cacheAt = System.nanoTime();
+            try {
+                if (!"observe".equals(pending.mode)) applyPrimaryViewRestore(pending);
+            } finally {
+                primaryCacheMicros = elapsedMicros(cacheAt);
+            }
+            primaryRestoreStatus = "applied";
+            primaryRestoreReason = "observe".equals(pending.mode) ? "observed" : "complete";
+            System.out.println("[LivingFellowsBridge] primary view restore applied generation="
+                    + pending.generation + " mode=" + pending.mode
+                    + " lightingChunks=" + primaryRestoreLightingChunks
+                    + " frames=" + primaryRestoreFrames + lightingTimings());
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            return failPrimaryViewRestore(failure.getClass().getSimpleName());
         }
-        if (Thread.currentThread() != MainThread.mainThread) {
-            return failPrimaryViewRestore("wrong_thread");
-        }
+        return primaryRestoreStatus;
+    }
+
+    private static boolean primaryFrameMatches(PrimaryViewRestore pending) {
+        IsoCamera.FrameState frame = IsoCamera.frameState;
         Core core = Core.getInstance();
-        boolean valid = frame.frameCount != pending.releaseFrame
+        return frame.playerIndex == 0 && frame.frameCount != pending.releaseFrame
                 && IsoPlayer.getInstance() == pending.primary
                 && IsoCamera.getCameraCharacter() == pending.primary
                 && frame.camCharacter == pending.primary
@@ -1299,43 +1567,76 @@ public final class SCSplitScreenProbe {
                 && core != null && frame.offscreenWidth == core.getOffscreenWidth(0)
                 && frame.offscreenHeight == core.getOffscreenHeight(0)
                 && Float.compare(frame.zoom, core.getZoom(0)) == 0;
-        if (!valid) {
-            primaryRestoreReason = "primary_frame";
-        } else {
-            // Commit the record before mutating any cache. If a later engine
-            // call fails, polling must not repeat a partially applied reset.
-            primaryViewRestore = null;
-            try {
-                if (pending.lightingRelease != null) {
-                    if ("observe".equals(pending.mode)) {
-                        secondaryLightingRetirement = "observe";
-                    } else {
-                        secondaryLightingRetirement = "attempted";
-                        boolean retired = SCLightingSlotRetirement.retire(
-                                pending.lightingRelease.originX, pending.lightingRelease.originY);
-                        secondaryLightingRetirement = retired ? "retired" : "offline";
-                    }
-                }
-                if (!"observe".equals(pending.mode)) applyPrimaryViewRestore(pending);
-                primaryRestoreStatus = "applied";
-                primaryRestoreReason = "observe".equals(pending.mode) ? "observed" : "complete";
-                System.out.println("[LivingFellowsBridge] primary view restore applied generation="
-                        + pending.generation + " mode=" + pending.mode
-                        + " lightingChunks=" + primaryRestoreLightingChunks
-                        + " frames=" + primaryRestoreFrames);
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-                return failPrimaryViewRestore(failure.getClass().getSimpleName());
+    }
+
+    private static boolean pollLightingRetirement(PrimaryViewRestore pending, boolean validFrame) {
+        if (pending.lightingDrain == null) {
+            pending.drainStartedAt = System.nanoTime();
+            pending.lightingDrain = SCLightingSlotRetirement.beginDrain();
+            if (pending.lightingDrain == null) {
+                secondaryLightingRetirement = "offline";
+                return true;
             }
-            return primaryRestoreStatus;
+            secondaryLightingRetirement = "draining";
         }
-        if (primaryRestoreFrames >= PRIMARY_RESTORE_FRAME_LIMIT) {
-            return failPrimaryViewRestore("primary_frame_timeout");
+        lightingDrainMicros = elapsedMicros(pending.drainStartedAt);
+        if (pending.lightingDrain.waiting()) {
+            if (pending.drainCancellation == null
+                    && System.nanoTime() - pending.drainStartedAt >= LIGHTING_DRAIN_LIMIT_NANOS) {
+                pending.drainCancellation = "lighting_drain_timeout";
+            }
+            primaryRestoreReason = pending.drainCancellation == null
+                    ? "lighting_drain" : pending.drainCancellation;
+            return false;
         }
-        return "waiting";
+        if (pending.drainCancellation == null && !validFrame) {
+            pending.drainCancellation = "primary_frame_lost";
+        }
+        try {
+            if (pending.drainCancellation == null) {
+                secondaryLightingRetirement = "attempted";
+                long resizeAt = System.nanoTime();
+                try {
+                    boolean retired = SCLightingSlotRetirement.retireDrained(
+                            pending.lightingRelease.originX, pending.lightingRelease.originY,
+                            pending.lightingDrain);
+                    secondaryLightingRetirement = retired ? "retired" : "offline";
+                } finally {
+                    lightingResizeMicros = elapsedMicros(resizeAt);
+                }
+            }
+        } finally {
+            long restartAt = System.nanoTime();
+            try {
+                pending.lightingDrain.close();
+            } finally {
+                lightingRestartMicros = elapsedMicros(restartAt);
+                pending.lightingDrain = null;
+            }
+        }
+        return true;
+    }
+
+    private static long elapsedMicros(long beganAt) {
+        return (System.nanoTime() - beganAt) / 1_000L;
+    }
+
+    private static String lightingTimings() {
+        return " lightingDrainUs=" + lightingDrainMicros + " lightingResizeUs=" + lightingResizeMicros
+                + " lightingRestartUs=" + lightingRestartMicros + " primaryCacheUs=" + primaryCacheMicros;
+    }
+
+    private static String promotionLightingTimings() {
+        SCLightingSlotRetirement.ResizeTiming nativeTiming = promotionResizeTiming;
+        return " promotionDrainUs=" + promotionDrainMicros + " promotionResizeUs=" + promotionResizeMicros
+                + " promotionRestartUs=" + promotionRestartMicros
+                + (nativeTiming == null ? "" : " promotionWidth=" + nativeTiming.width
+                        + " promotionBeginUs=" + nativeTiming.beginMicros
+                        + " promotionEndUs=" + nativeTiming.endMicros);
     }
 
     private static String failPrimaryViewRestore(String reason) {
-        if ("attempted".equals(secondaryLightingRetirement)) {
+        if ("attempted".equals(secondaryLightingRetirement) || "draining".equals(secondaryLightingRetirement)) {
             secondaryLightingRetirement = "failed";
         } else if ("pending".equals(secondaryLightingRetirement)) {
             secondaryLightingRetirement = "not_retired";
@@ -1344,7 +1645,7 @@ public final class SCSplitScreenProbe {
         primaryRestoreStatus = "failed";
         primaryRestoreReason = reason;
         System.err.println("[LivingFellowsBridge] primary view restore failed generation="
-                + primaryRestoreGeneration + " reason=" + reason);
+                + primaryRestoreGeneration + " reason=" + reason + lightingTimings());
         return "failed";
     }
 
@@ -1627,7 +1928,8 @@ public final class SCSplitScreenProbe {
                 + " restoreReason=" + primaryRestoreReason + " restoreGeneration=" + primaryRestoreGeneration
                 + " restoreFrames=" + primaryRestoreFrames
                 + " lightingChunks=" + primaryRestoreLightingChunks
-                + " secondaryLighting=" + secondaryLightingRetirement
+                + " secondaryLighting=" + secondaryLightingRetirement + lightingTimings()
+                + promotionLightingTimings()
                 + " stockObserver=" + (stockObserverProbe == null ? "nil" : "present")
                 + " retainedCorpseChunks=" + retainedCorpseChunks.size()
                 + " stockTeardown=" + (stockObserverProbe != null && stockObserverProbe.teardownStarted ? "started" : "idle")
@@ -1775,7 +2077,7 @@ public final class SCSplitScreenProbe {
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("stock observer SQL snapshot is unavailable", failure);
         }
-        SCLightingSlotRetirement.prepare(cell);
+        prepareUnstagedLighting(cell);
         cancelPrimaryViewRestore("new_view");
         SurvivorDesc descriptor = SurvivorFactory.CreateSurvivor();
         if (descriptor == null) throw new IllegalStateException("survivor factory returned null");
@@ -1823,7 +2125,7 @@ public final class SCSplitScreenProbe {
         if (cell.getGridSquare(x, y, z) != null) {
             throw new IllegalStateException("cold companion probe requires an unloaded square");
         }
-        SCLightingSlotRetirement.prepare(cell);
+        prepareUnstagedLighting(cell);
         cancelPrimaryViewRestore("new_view");
         SurvivorDesc descriptor = SurvivorFactory.CreateSurvivor();
         if (descriptor == null) throw new IllegalStateException("survivor factory returned null");

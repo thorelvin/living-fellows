@@ -6737,6 +6737,7 @@ function UI.refresh()
 end
 
 function UI.reset()
+    if SC.UIExpeditions and SC.UIExpeditions.cancelLaunch then SC.UIExpeditions.cancelLaunch() end
     UI._launcherTextures, UI._recentProblems = nil, nil
     UI.clearDebugHouseLocator()
     if SC.MedicalUI then SC.MedicalUI.close("world_reset") end

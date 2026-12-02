@@ -289,6 +289,41 @@ public final class SCRoadRouterTest {
                         8134,11777,8106,11704.5,"8104.5,11704.5,4").status()),
                 "re-entry does not move a destination out of an avoided area");
 
+        var data = new zombie.worldMap.streets.WorldMapStreets();
+        var api = new zombie.worldMap.streets.WorldMapStreetsV1() {
+            @Override public int getStreetDataCount() { return 1; }
+            @Override public zombie.worldMap.streets.WorldMapStreets getStreetDataByIndex(int index) {
+                return index == 0 ? data : null;
+            }
+        };
+        var capture = new SCRoadRouter.StreetCapture(api);
+        check(!capture.advance(1, Long.MAX_VALUE), "capture stops when its slice quota is reached");
+        check(capture.advance(1, Long.MAX_VALUE) && capture.failure() == null
+                && capture.stamp().isCurrent(true), "continued street capture keeps the native revision");
+        var request = new SCRoadPlanQueue.Request(20, 10, 100, 10, "");
+        SCRoadPlanQueue.remember(capture.stamp(), request, clear);
+        long token = SCRoadPlanQueue.begin(api);
+        check(SCRoadPlanQueue.poll(token, api, request) == clear
+                && SCRoadPlanQueue.isCurrent(token, api),
+                "a warm preview reuses the exact immutable answer without starting a worker");
+        try {
+            var revision = data.getClass().getDeclaredField("changeCount");
+            revision.setAccessible(true);
+            revision.setLong(data, 1L);
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError(error);
+        }
+        check(!SCRoadPlanQueue.isCurrent(token, api)
+                && SCRoadPlanQueue.recent(api, request) == null
+                && "street_source_changed".equals(SCRoadPlanQueue.poll(token, api, request).reason()),
+                "in-place native edits invalidate a warm preview and its active capture");
+        token = SCRoadPlanQueue.begin(api);
+        check(SCRoadPlanQueue.poll(token, api, request) == null,
+                "a cold request hands the copied snapshot to the background planner");
+        SCRoadPlanQueue.end(token);
+        check("street_source_changed".equals(SCRoadPlanQueue.poll(token, api, request).reason()),
+                "cancellation discards completion for its exact request");
+
         System.out.println("SC_ROAD_ROUTER_PASS checks=" + checks);
     }
 }

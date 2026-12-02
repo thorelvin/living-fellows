@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.128 - Smoother expedition transitions
+
+- Expedition launch reuses matching road calculations and prepares new routes across frames. Cancel preparation from the planner before the crew leaves.
+- Remote camp returns reuse the saved crew snapshots and separate the save and view teardown across frames.
+- The expedition view waits for the game’s lighting worker across frames when opening from the planner and when returning to the player.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.127 - Expedition route recovery
 
 - Companions retain Follow and Regroup routes through interruptions in game updates.

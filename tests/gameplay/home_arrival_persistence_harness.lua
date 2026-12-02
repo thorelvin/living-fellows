@@ -5,13 +5,16 @@ local records,actors,removedOrder={}, {}, {}
 local generation,flushOkay,primaryLoaded,failRemoval,slot,owner=7,false,false,nil,nil,"expedition"
 local captures,flushes,spawns=0,0,0
 local leaseToken,cancellations=51,0
+local priorPerformance,schedulerFrame=SC.Performance,7
+SC.Performance={frameId=function() return schedulerFrame end}
 local otherSpawns,storedItems=0,0
 local camp={id="base:remote",arrival={x1=190,y1=190,x2=210,y2=210,z=0},core={x=200,y=200,z=0}}
 local function square(x,y,z)
     return {getX=function() return x end,getY=function() return y end,getZ=function() return z end}
 end
 local function makeActor(id,x)
-    local a={id=id,square=square(x,200,0),healthy=true,itemId=x+1000}
+    local a={id=id,square=square(x,200,0),healthy=true,itemId=x+1000,data={SC_Id=id}}
+    function a:getModData() return self.data end
     function a:getCurrentSquare() return self.square end
     function a:isDead() return self.dead==true end
     function a:isCorpseReady() return self.corpseReady==true end
@@ -31,16 +34,23 @@ local unrelated=makeActor("sc-unrelated",50)
 records[unrelated.id]={id=unrelated.id,actor=unrelated,recruited=true,runtime={}}
 slot=actors[1]
 SC.Registry={isValidId=function(id) return type(id)=="string" and string.sub(id,1,3)=="sc-" end,
-    byId=function(id) return records[id] end,idOf=function(a) return a.id end,
+    byId=function(id) return records[id] end,idOf=function(a)
+        return records[a.id] and records[a.id].actor==a and a.id or nil
+    end,
     isActive=function(a,id) return records[id] and records[id].actor==a and not a.detached end,
+    unregister=function(a) local r=records[a.id] records[a.id]=nil return r end,
     records=function() local rows={} for _,r in pairs(records) do rows[#rows+1]=r end return rows end}
-SC.Actor={validateNative=function(a) return a.healthy end,isCompanion=function(a) return records[a.id]~=nil end,
-    remove=function(a)
+assert(SC.Actor._setProviderForTests({
+    testOnly=true,
+    isActor=function(_,a) return records[a.id] and records[a.id].actor==a end,
+    validate=function(_,a) return a.healthy end,
+    remove=function(_,a)
         removedOrder[#removedOrder+1]=a.id
         if failRemoval==a.id then failRemoval=nil return false,"injected partial cleanup" end
-        a.detached,a.square=true,nil records[a.id]=nil return true
-    end}
-SC.HomeTrip={campUnchanged=function(c) return c==camp end}
+        a.detached,a.square=true,nil return true
+    end,
+}))
+SC.HomeTrip.campUnchanged=function(c) return c==camp end
 SC.BaseLife={export=function() return {storedItems=storedItems} end,
     restore=function(saved) storedItems=saved.storedItems return true end}
 SC.ViewSession={owner=function() return owner end,export=function() return {schema=1,slotSqlId=2} end,restore=function() return true end}
@@ -102,8 +112,13 @@ assert(not P.commitRemoteArrival(actors,camp,leaseToken,{}) and #removedOrder==0
 actors[2].itemId=nil
 assert(not P.commitRemoteArrival(actors,camp,leaseToken,{}) and #removedOrder==0,"unreadable native item ID refuses detachment")
 actors[2].itemId=secondId flushOkay=true failRemoval=actors[1].id
+local beforeCommitCaptures=captures
 okay=P.commitRemoteArrival(actors,camp,leaseToken,{})
 assert(not okay and removedOrder[1]==actors[2].id and removedOrder[2]==actors[1].id,"followers detach first and failed leader cleanup retains transaction")
+local removalBackup=records[actors[1].id].runtime.lastStableSnapshot
+assert(captures==beforeCommitCaptures+3 and removalBackup.inventory.preserveNativeIds
+    and removalBackup.inventory.roots[1].nativeId==actors[1].itemId,
+    "actual actor removal reuses the durable snapshot for each exact crew member, including quarantine")
 local cancelsBeforeDurableAbort=cancellations
 assert(not P.abortRemoteArrival(leaseToken) and cancellations==cancelsBeforeDurableAbort,
     "durable partial teardown cannot cancel its native lease or discard exact held crew snapshots")
@@ -369,8 +384,62 @@ do
     assert(not P.commitRemoteArrival(actors,marked,leaseToken,{},"camp") and not retained.detached,
         "changed marked camp refuses remote capture before staging the crew")
     markedUnchanged=true
-    assert(P.commitRemoteArrival(actors,marked,leaseToken,{},"camp") and retained.detached,
-        "the marked camp branch saves the settled upper-floor crew")
+    local realRemove,beforeStaleCaptures=SC.Actor.remove,captures
+    SC.Actor.remove=function(actor) return realRemove(actor,52) end
+    local trip={leader={actor=retained},integration={}}
+    local prepared,tearDowns,nativeReleases,abortCalls=0,0,0,0
+    local rawAbort,oldDestroy=P.abortRemoteArrival,destroyPlayerData
+    P.abortRemoteArrival=function(...)
+        abortCalls=abortCalls+1
+        return rawAbort(...)
+    end
+    SCSplitScreenProbe.remoteArrivalCapability=function() return true end
+    SCSplitScreenProbe.prepareRemoteArrival=function(crew,x1,y1,x2,y2,z)
+        assert(crew==actors and x1==200 and y1==200 and x2==201 and y2==200 and z==1)
+        prepared=prepared+1
+        return leaseToken
+    end
+    destroyPlayerData=function(actor)
+        assert(actor==retained and actor.detached and slot==actor)
+        tearDowns=tearDowns+1
+    end
+    SCSplitScreenProbe.releaseRemoteArrival=function(token)
+        assert(token==leaseToken and retained.detached and slot==retained)
+        nativeReleases=nativeReleases+1
+        slot=nil
+        return true
+    end
+    SC.ViewSession.released=function(mode,slotId)
+        assert(mode=="expedition" and slotId==2 and slot==nil)
+        owner=nil
+        return true
+    end
+    schedulerFrame=25
+    local beforeFlushes=flushes
+    local released,waiting=SC.HomeTrip.releaseCampRemote(trip,actors,marked)
+    assert(not released and waiting=="return_camp_remote_save_wait" and prepared==1 and abortCalls==0
+        and P.remoteArrivalDurable(leaseToken) and not retained.detached and slot==retained
+        and flushes==beforeFlushes+1 and tearDowns==0 and nativeReleases==0,
+        "the acknowledgement frame keeps the attached crew, native slot and exact lease")
+    local markedDocument,markedSnapshot=store.document,store.document.companions[retained.id]
+    assert(not rawAbort(leaseToken) and not P.completeRemoteArrival(leaseToken),
+        "the live intervening frame cannot abort or unhold a durable arrival")
+    local midSave,midDocument=P.save({})
+    assert(midSave and midDocument==markedDocument and midDocument.companions[retained.id]==markedSnapshot
+        and captures==beforeStaleCaptures+1,"a save between frames keeps the exact acknowledged object and roster")
+    released,waiting=SC.HomeTrip.releaseCampRemote(trip,actors,marked)
+    assert(not released and waiting=="return_camp_remote_save_wait" and prepared==1 and abortCalls==0
+        and not retained.detached and flushes==beforeFlushes+1 and nativeReleases==0,
+        "same-frame reentry never recaptures, cancels or detaches")
+    schedulerFrame=26
+    released,waiting=SC.HomeTrip.releaseCampRemote(trip,actors,marked)
+    assert(released and waiting==2 and retained.detached and slot==nil and owner==nil
+        and tearDowns==1 and nativeReleases==1 and abortCalls==0 and flushes==beforeFlushes+1,
+        "the next scheduler frame detaches and releases once without a second write")
+    P.abortRemoteArrival,destroyPlayerData=rawAbort,oldDestroy
+    SC.Actor.remove=realRemove
+    assert(captures==beforeStaleCaptures+2,
+        "the exact current actor with a stale earlier claim takes the ordinary fresh removal capture")
     local saved=store.document.companions[retained.id]
     assert(saved.restorePrimaryOnly and saved.restoreCamp and saved.restoreCamp.x1==200 and saved.restoreCamp.x2==201
         and saved.restoreCamp.z==1 and saved.position.z==1 and saved.inventory.roots[1].nativeId==retained.itemId,
@@ -430,6 +499,56 @@ do
     getCell,SCSplitScreenProbe.primaryAreaContains,P.restoreAt=oldCell,oldCoverage,oldRestore
     assert(P.reset())
 end
+for index,journalAt in ipairs({"capture","acknowledgement"}) do
+    local worker=makeActor("sc-trade-arrival-guard-"..journalAt,200)
+    actors,records={worker},{[worker.id]={id=worker.id,actor=worker,recruited=true,runtime={}}}
+    leaseToken,slot,owner,flushOkay=107+index,worker,"expedition",true
+    SC.ExpeditionPrototype._remoteCampUnchanged=function(value) return value==camp end
+    local initialItemId=worker.itemId
+    SC.Trade={
+        pendingRecoveryCount=function()
+            return (journalAt=="acknowledgement")==P.remoteArrivalDurable(leaseToken) and 1 or 0
+        end,
+        prepareActorLifecycle=function(actor)
+            if P.remoteArrivalDurable(leaseToken) then actor.itemId=initialItemId+1 end
+            return true
+        end,
+    }
+    failRemoval=worker.id
+    local beforeTradeCaptures,beforeRemovals=captures,#removedOrder
+    store=SC_TEST_SET_WORLD_STORE({document={schema=SC.Identity.saveSchema,companions={},factionActors={}}})
+    local committed,reason=P.commitRemoteArrival(actors,camp,leaseToken,{},"camp")
+    assert(not committed and reason~="remote_arrival_detach_next_frame" and P.remoteArrivalDurable(leaseToken)
+        and #removedOrder==beforeRemovals+1 and captures==beforeTradeCaptures+2 and not worker.detached,
+        "Camp with trade recovery at "..journalAt.." attempts cleanup in the acknowledgement frame")
+    assert(records[worker.id].runtime.lastStableSnapshot.inventory.roots[1].nativeId==initialItemId+1
+        and store.document.companions[worker.id].inventory.roots[1].nativeId==initialItemId,
+        "trade fallback reads current custody and leaves the acknowledged document intact")
+    SC.Trade=nil
+    assert(P.commitRemoteArrival(actors,camp,leaseToken,{},"camp") and worker.detached)
+    slot,owner=nil,nil
+    assert(P.completeRemoteArrival(leaseToken) and P.reset())
+end
+do
+    local worker=makeActor("sc-pickup-frame-guard",200)
+    actors,records={worker},{[worker.id]={id=worker.id,actor=worker,recruited=true,runtime={}}}
+    leaseToken,slot,owner,flushOkay=110,worker,"pickup",true
+    SC.PickupService={exportRemoteArrival=function() return {state="idle",slotSqlId=2} end}
+    local oldAck=SCSplitScreenProbe.acknowledgeRemoteArrival
+    SCSplitScreenProbe.acknowledgeRemoteArrival=function(token,key,document)
+        assert(token==leaseToken and key==SC.Identity.worldSaveKey and store.document==document
+            and document.pickup.state=="idle" and document.viewSlot.slotSqlId==2)
+        return true
+    end
+    store=SC_TEST_SET_WORLD_STORE({document={schema=SC.Identity.saveSchema,companions={},factionActors={}}})
+    assert(P.commitRemoteArrival(actors,camp,leaseToken,{},"pickup") and worker.detached,
+        "Pickup still detaches synchronously during an active scheduler frame")
+    slot,owner=nil,nil
+    assert(P.completeRemoteArrival(leaseToken) and P.reset())
+    SC.PickupService=nil
+    SCSplitScreenProbe.acknowledgeRemoteArrival=oldAck
+end
+SC.Performance=priorPerformance
 local function legacyHomeMember(id,order,serial)
     return {id=id,recruited=true,identity={forename="Old",surname="Trip",gender="female"},
         position={x=200,y=200,z=0},skills={},vitals={},order={current=order,commandSerial=serial},

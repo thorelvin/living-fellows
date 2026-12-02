@@ -4,6 +4,178 @@ LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 SC.ExpeditionRoute = SC.ExpeditionRoute or {}
 local Route = SC.ExpeditionRoute
+local planningQueries
+local MAX_REUSED_QUERIES = 24
+
+-- A synchronous launch or boarding transition may check the exact same road
+-- query several times. Store only the native answer, never the live car/actor
+-- admission or a route table a caller can modify. The scope ends on error too.
+function Route.withPreparation(preparation, callback, ...)
+    if planningQueries then return callback(...) end
+    planningQueries = preparation
+    preparation.currentSource = nil
+    local ok, first, second, third, fourth = pcall(callback, ...)
+    planningQueries = nil
+    if not ok then error(first, 0) end
+    return first, second, third, fourth
+end
+
+function Route.withQueryReuse(callback, ...)
+    if planningQueries then return callback(...) end
+    return Route.withPreparation({}, callback, ...)
+end
+
+function Route.newLaunchPreparation()
+    return { async = true, entries = {} }
+end
+
+function Route.isPreparingLaunch()
+    return planningQueries and planningQueries.async == true
+end
+
+function Route.prepareLaunchView(actor, sqlId)
+    if not Route.isPreparingLaunch() or not SC.ViewSession.prepareClaim then return true end
+    if planningQueries.viewActor and planningQueries.viewActor ~= actor
+        and SC.ViewSession.cancelPreparedClaim then
+        SC.ViewSession.cancelPreparedClaim("expedition", planningQueries.viewActor)
+    end
+    planningQueries.viewActor = actor
+    local ready, reason = SC.ViewSession.prepareClaim("expedition", actor, sqlId)
+    if not ready and reason == "companion_view_lighting_pending" then
+        planningQueries.pending = { kind = "view" }
+    end
+    return ready, reason
+end
+
+function Route.cancelLaunchPreparation(preparation)
+    if preparation.nativeId then
+        SC.Call.static(preparation.bridge, "endRoadPreparation", preparation.nativeId)
+    end
+    if preparation.viewActor and SC.ViewSession and SC.ViewSession.cancelPreparedClaim then
+        SC.ViewSession.cancelPreparedClaim("expedition", preparation.viewActor)
+    end
+    preparation.nativeId, preparation.viewActor, preparation.pending = nil, nil, nil
+end
+
+local function bridgeHas(bridge, name)
+    local ok, member = pcall(function() return bridge[name] end)
+    return ok and member ~= nil
+end
+
+local function copyAnswer(source)
+    local result = {}
+    for key, value in pairs(source) do result[key] = value end
+    return result
+end
+
+local function findRoadAnswer(api, bridge, x, y, target, avoidance, circlesText)
+    if not planningQueries then return nil end
+    for _, query in ipairs(planningQueries) do
+        if query.api == api and query.bridge == bridge
+            and query.x == x and query.y == y
+            and query.tx == target.x and query.ty == target.y
+            and query.circles == (circlesText or "")
+            and query.ax == (avoidance and avoidance.x)
+            and query.ay == (avoidance and avoidance.y)
+            and query.radius == (avoidance and avoidance.radius) then
+            return copyAnswer(query.answer)
+        end
+    end
+end
+
+local function roadQuery(api, bridge, x, y, target, avoidance, circlesText)
+    return {
+        api = api, bridge = bridge, x = x, y = y, tx = target.x, ty = target.y,
+        ax = avoidance and avoidance.x, ay = avoidance and avoidance.y,
+        radius = avoidance and avoidance.radius, circles = circlesText or "",
+    }
+end
+
+local function rememberAnswer(preparation, query, answer)
+    if #preparation >= MAX_REUSED_QUERIES then table.remove(preparation, 1) end
+    query.answer = copyAnswer(answer)
+    preparation[#preparation + 1] = query
+end
+
+local function nativeSourceCurrent(preparation, api, bridge)
+    if preparation.api ~= api or preparation.bridge ~= bridge then return false end
+    if preparation.currentSource == nil then
+        local called, current = SC.Call.static(bridge, "roadPreparationIsCurrent",
+            preparation.nativeId, api)
+        preparation.currentSource = called and current == true
+    end
+    return preparation.currentSource
+end
+
+local function resetNativeQueries(preparation)
+    if preparation.nativeId then
+        SC.Call.static(preparation.bridge, "endRoadPreparation", preparation.nativeId)
+    end
+    for index = #preparation, 1, -1 do preparation[index] = nil end
+    preparation.nativeId, preparation.api, preparation.bridge, preparation.currentSource = nil, nil, nil, nil
+end
+
+local function queueRoad(preparation, query)
+    preparation.pending = { kind = "road", query = query }
+end
+
+-- Advance one native or loaded-grid planning slice. Retrying the public
+-- dispatch remains the caller's responsibility after the pending result settles.
+function Route.advanceLaunchPreparation(preparation, budgetMs)
+    local pending = preparation.pending
+    if not pending then return true end
+    if pending.kind == "road" then
+        local query = pending.query
+        local api = SC.Factions and SC.Factions.streetDataApi
+            and SC.Factions.streetDataApi() or nil
+        if api ~= query.api then
+            resetNativeQueries(preparation)
+        else
+            if not preparation.nativeId then
+                local called, id = SC.Call.static(query.bridge, "beginRoadPreparation", api)
+                if called and type(id) == "number" and id > 0 then
+                    preparation.nativeId, preparation.api, preparation.bridge = id, api, query.bridge
+                end
+            end
+            if not preparation.nativeId then
+                return true, "road_bridge_failed"
+            end
+            local circles = query.circles
+            if query.radius then
+                circles = tostring(query.ax)..","..tostring(query.ay)..","..tostring(query.radius)
+            end
+            local answer = {}
+            local called, accepted = SC.Call.static(query.bridge, "pollRoadPreparation",
+                preparation.nativeId, api, query.x, query.y, query.tx, query.ty, circles, answer)
+            if not called or accepted ~= true then
+                return true, "road_bridge_failed"
+            end
+            if answer.status == "PENDING" then return false end
+            if answer.reason == "street_source_changed" then
+                resetNativeQueries(preparation)
+            elseif answer.status == "DATA_NOT_READY" and answer.reason ~= "street_data_pending" then
+                return true, answer.status
+            else
+                rememberAnswer(preparation, query, answer)
+            end
+        end
+    elseif pending.kind == "entry" then
+        local entry = pending.entry
+        if entry.actor:getCurrentSquare() == entry.source
+            and SC.GameplayUtil.isSquareFree(entry.destination) then
+            if budgetMs and entry.job and entry.job.options then
+                entry.job.options.sliceBudgetMs = math.min(2, budgetMs)
+            end
+            local status, path = SC.Navigation.resumeBoundedPathSearch(entry.job, 96)
+            if status == "pending" then return false end
+            entry.path = path
+            if #preparation.entries >= MAX_REUSED_QUERIES then table.remove(preparation.entries, 1) end
+            preparation.entries[#preparation.entries + 1] = entry
+        end
+    end
+    preparation.pending = nil
+    return true
+end
 
 local function distance(x, y, point)
     return math.sqrt((x - point.x)^2 + (y - point.y)^2)
@@ -107,21 +279,35 @@ local function plan(actor, target, continuingMission, avoidance, circlesText, ci
     if avoidance ~= nil and not validAvoidance(avoidance) then
         return nil, "invalid_road_avoidance"
     end
-    local result = {}
-    local called, accepted
-    if circlesText ~= nil then
-        called, accepted = SC.Call.static(bridge,
-            "planRoadRouteAvoidingAll", api, x, y, target.x, target.y, circlesText, result)
-    elseif avoidance ~= nil then
-        called, accepted = SC.Call.static(bridge,
-            "planRoadRouteAvoiding", api, x, y, target.x, target.y,
-            avoidance.x, avoidance.y, avoidance.radius, result)
-    else
-        called, accepted = SC.Call.static(bridge, "planRoadRoute", api,
-            x, y, target.x, target.y, result)
+    local preparation = planningQueries and planningQueries.async and planningQueries or nil
+    if preparation and preparation.pending then return nil, "DATA_NOT_READY" end
+    if preparation and preparation.nativeId and #preparation > 0
+        and not nativeSourceCurrent(preparation, api, bridge) then
+        resetNativeQueries(preparation)
     end
-    if not called or accepted ~= true then
-        return nil, "road_bridge_failed"
+    local result = findRoadAnswer(api, bridge, x, y, target, avoidance, circlesText)
+    if not result and preparation and bridgeHas(bridge, "beginRoadPreparation") then
+        queueRoad(preparation, roadQuery(api, bridge, x, y, target, avoidance, circlesText))
+        return nil, "DATA_NOT_READY"
+    end
+    if not result then
+        result = {}
+        local called, accepted
+        if circlesText ~= nil then
+            called, accepted = SC.Call.static(bridge,
+                "planRoadRouteAvoidingAll", api, x, y, target.x, target.y, circlesText, result)
+        elseif avoidance ~= nil then
+            called, accepted = SC.Call.static(bridge,
+                "planRoadRouteAvoiding", api, x, y, target.x, target.y,
+                avoidance.x, avoidance.y, avoidance.radius, result)
+        else
+            called, accepted = SC.Call.static(bridge, "planRoadRoute", api,
+                x, y, target.x, target.y, result)
+        end
+        if not called or accepted ~= true then return nil, "road_bridge_failed" end
+        if result.status == "READY" and planningQueries then
+            rememberAnswer(planningQueries, roadQuery(api, bridge, x, y, target, avoidance, circlesText), result)
+        end
     end
     if result.status ~= "READY" then
         return nil, result.status or "road_plan_failed", result
@@ -393,6 +579,7 @@ function Route.verifyEntry(route, actor)
     if type(route) ~= "table" or type(route.points) ~= "table"
         or actor == nil then return false, "NO_ENTRY_CANDIDATE" end
     local entry = route.points[1]
+    if not entry then return false, "NO_ENTRY_CANDIDATE" end
     local ax, ay = SC.GameplayUtil.position(actor)
     if ax ~= nil and ay ~= nil and entry ~= nil
         and distance(ax, ay, entry) > LOCAL_ENTRY_CHECK then
@@ -408,8 +595,35 @@ function Route.verifyEntry(route, actor)
         or not SC.GameplayUtil.isSquareFree(destination) then
         return false, "NO_ENTRY_CANDIDATE"
     end
-    local path = SC.Navigation.findPath(source, destination,
-        { actor = actor, nodeBudget = 2500 })
+    local path
+    local options = { actor = actor, nodeBudget = 2500 }
+    local preparation = planningQueries and planningQueries.async and planningQueries or nil
+    if preparation and preparation.pending then return false, "DATA_NOT_READY" end
+    if preparation and SC.Navigation.beginBoundedPathSearch
+        and SC.Navigation.resumeBoundedPathSearch then
+        local searched = false
+        for index, result in ipairs(preparation.entries) do
+            if result.actor == actor and result.source == source and result.destination == destination then
+                if result.path and SC.Navigation.verifyBoundedPathStart
+                    and not SC.Navigation.verifyBoundedPathStart(result.path, options) then
+                    table.remove(preparation.entries, index)
+                else
+                    searched, path = true, result.path
+                end
+                break
+            end
+        end
+        if not searched then
+            options.sliceBudgetMs = 2
+            preparation.pending = { kind = "entry", entry = {
+                actor = actor, source = source, destination = destination,
+                job = SC.Navigation.beginBoundedPathSearch(source, destination, options),
+            } }
+            return false, "DATA_NOT_READY"
+        end
+    else
+        path = SC.Navigation.findPath(source, destination, options)
+    end
     if path == nil or #path < 1 or #path > 100 then
         return false, "NO_ENTRY_CANDIDATE"
     end
