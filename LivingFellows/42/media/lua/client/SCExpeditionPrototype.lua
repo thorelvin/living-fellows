@@ -6660,8 +6660,8 @@ function Expedition._stageCampRally(camp, now)
             if goals[record.actor] then hasGoal = true end
         end
     end
-    -- Let the ordinary 30-second path search finish before choosing a new
-    -- stand. Nearest stands on the same side of the walls come first.
+    -- Give the current stand's route and any native fallback time to finish
+    -- before choosing another. Nearest stands in the same room come first.
     mission.campRally = { goals = goals, retryAt = now + (hasGoal and 40000 or 2000) }
 end
 

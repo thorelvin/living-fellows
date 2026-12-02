@@ -464,6 +464,94 @@ do
             and state.arrivedAt == nil and homeActor.x == .5 and homeActor.y == 13.5,
         "the elapsed Home search becomes the existing native-owned exact arrival path without restarting or claiming arrival")
 
+    do
+        local previousExpedition, previousGrid = SC.ExpeditionPrototype, U.gridSquare
+        local stands, restoreRooms = {}, {}
+        SC.ExpeditionPrototype = {
+            campRallyTargetFor = function(value) return stands[value], true end,
+        }
+        local function setRoom(tile, room)
+            local previous = tile.getRoom
+            restoreRooms[#restoreRooms + 1] = function() tile.getRoom = previous end
+            function tile:getRoom() return room end
+        end
+        local function rallyFixture(id, y, sourceRoom, targetRoom)
+            local value, goal = actor("sc-camp-rally-" .. id, 0, y), square(12, y)
+            created[#created + 1] = value
+            stands[value] = { x = goal.x, y = goal.y, z = goal.z }
+            setRoom(value.square, sourceRoom)
+            setRoom(goal, targetRoom)
+            return value, goal
+        end
+        local function keepsOrdinarySearch(value, goal, search, description)
+            local okay, why = requestAt(value, goal, homeIntent(), search.startedAt + 6001)
+            local routeState = N.peek(value)
+            check(okay and why == "path_searching" and routeState.pathSearch == search
+                    and search.campRallyApproach == false and routeState.nativeLease == nil,
+                description)
+        end
+
+        local runner, stand = rallyFixture("outdoor", 1)
+        local okay, why = requestAt(runner, stand, homeIntent())
+        local rallyState = N.peek(runner)
+        local search = rallyState.pathSearch
+        check(okay and why == "path_searching" and search and search.campRallyApproach == true
+                and search.homeFinalApproach == false and rallyState.nativeLease == nil,
+            "the exact staged outdoor rally begins with an actual bounded Lua search")
+        check(not N._pathSearchOverdue(search, search.startedAt + 6000),
+            "the outdoor rally keeps its Lua search through the six-second boundary")
+        okay, why = requestAt(runner, stand, homeIntent(), search.startedAt + 6001)
+        local lease = rallyState.nativeLease
+        check(okay and why == "engine_path" and rallyState.pathSearch == nil
+                and rallyState.pathFailure.failureClass == "budget_exhausted"
+                and runner.lastIntent.enginePath == true and lease and lease.ultimateGoal == stand
+                and lease.arrivalDistance == .35 and lease.requireSameSquare == true
+                and rallyState.routeReplanCount == 1 and rallyState.arrivedAt == nil,
+            "the rally uses the existing native fallback and still owns exact arrival at its staged stand")
+
+        local wrong, wrongStand = rallyFixture("wrong-stand", 2)
+        stands[wrong].x = wrongStand.x - 1
+        requestAt(wrong, wrongStand, homeIntent())
+        keepsOrdinarySearch(wrong, wrongStand, assert(N.peek(wrong).pathSearch),
+            "an order for a different outdoor stand keeps the ordinary route search past six seconds")
+
+        local stale, oldStand = rallyFixture("stale-stand", 3)
+        requestAt(stale, oldStand, homeIntent())
+        local oldSearch = N.peek(stale).pathSearch
+        check(oldSearch and oldSearch.campRallyApproach == true,
+            "the revoked rally fixture starts with the actual staged stand")
+        stands[stale] = nil
+        keepsOrdinarySearch(stale, oldStand, oldSearch,
+            "losing the staged stand restores normal timing on the same retained frontier")
+
+        local insideSource, outsideGoal = rallyFixture("indoor-source", 4, {})
+        requestAt(insideSource, outsideGoal, homeIntent())
+        keepsOrdinarySearch(insideSource, outsideGoal, assert(N.peek(insideSource).pathSearch),
+            "leaving an indoor source uses the ordinary route search")
+        local outsideSource, insideGoal = rallyFixture("indoor-goal", 5, nil, {})
+        requestAt(outsideSource, insideGoal, homeIntent())
+        keepsOrdinarySearch(outsideSource, insideGoal, assert(N.peek(outsideSource).pathSearch),
+            "an indoor stand uses the ordinary route search")
+
+        local climber, ground = rallyFixture("cross-floor", 6)
+        local upper = setmetatable({ x = ground.x, y = ground.y, z = 1 }, { __index = ground })
+        stands[climber].z = 1
+        U.gridSquare = function(x, y, z)
+            if z == upper.z and x == upper.x and y == upper.y then return upper end
+            return previousGrid(x, y, z)
+        end
+        okay, why = requestAt(climber, upper, homeIntent())
+        local crossFloor = N.peek(climber)
+        check(okay and why == "multi_level_path" and crossFloor.pathSearch == nil
+                and crossFloor.nativeLease and crossFloor.nativeLease.affordance == "multi_level"
+                and crossFloor.nativeLease.ultimateGoal == upper,
+            "a rally on another floor keeps the existing multilevel route")
+
+        SC.ExpeditionPrototype, U.gridSquare = previousExpedition, previousGrid
+        for _, restore in ipairs(restoreRooms) do restore() end
+    end
+
+
     local ordinaryActor, ordinaryGoal = homeFixture("sc-ordinary-full-search", 12)
     local ordinaryIntent = {action="ordered_move",stealthAvoidance=false}
     requestAt(ordinaryActor, ordinaryGoal, ordinaryIntent)

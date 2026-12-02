@@ -4385,6 +4385,24 @@ function Navigation._homeApproachSearchForRequest(actor, sourceSquare, requested
     return true
 end
 
+-- Nearby outdoor rally stands use the same short search allowance as Home
+-- entry. An ordinary move order cannot opt in without the live rally target.
+function Navigation._campRallySearchForRequest(actor, source, requestedGoal, goal, intent)
+    if intent.expeditionHomeApproach ~= true or intent.action ~= "ordered_move"
+        or intent.requireSameSquare ~= true or intent.workCampOnly == true
+        or intent.draggingBody == true or intent.stealthAvoidance == true then return false end
+    local rallyTarget = SC.ExpeditionPrototype and SC.ExpeditionPrototype.campRallyTargetFor
+    if type(rallyTarget) ~= "function" then return false end
+    local stand, assembling = rallyTarget(actor)
+    local utility = U()
+    if not assembling or not stand or not utility.sameSquare(stand, requestedGoal)
+        or not utility.sameSquare(stand, goal) or not utility.sameFloor(source, goal)
+        or utility.distance(source, goal) > 24 then return false end
+    local sourceRoom, sourceKnown = utility.call(source, "getRoom")
+    local goalRoom, goalKnown = utility.call(goal, "getRoom")
+    return sourceKnown and goalKnown and sourceRoom == nil and goalRoom == nil
+end
+
 function Navigation._isFollowRouting(intent)
     return intent ~= nil and (intent.followRecovery == true
         or intent.action == "follow_formation" or intent.action == "regroup")
@@ -4424,7 +4442,8 @@ local function pathSearchBounds(pending)
         hardMs = math.min(hardMs,
             tonumber(U().config("navigationFollowPathSearchHardMs")) or 5000)
     end
-    if type(pending) == "table" and pending.homeFinalApproach == true then
+    if type(pending) == "table"
+        and (pending.homeFinalApproach == true or pending.campRallyApproach == true) then
         leaseMs, hardMs = math.min(leaseMs, 6000), math.min(hardMs, 6000)
     end
     return leaseMs, math.max(leaseMs, hardMs)
@@ -7777,6 +7796,8 @@ function Navigation.request(actor, target, movementMode, intent)
         and not state.path then return false, "site_entry_threshold_changed" end
     if not state.path and now >= (state.nextRepathAt or 0) then
         local followRouting = Navigation._isFollowRouting(requestIntent)
+        local campRallyApproach = Navigation._campRallySearchForRequest(
+            actor, sourceSquare, requestedGoalSquare, goalSquare, requestIntent)
         -- A moving formation goal values first response over route diversity. The
         -- old code waited for up to two optional alternatives after the primary
         -- route was already usable, adding several follow ticks of visible delay.
@@ -7975,7 +7996,8 @@ function Navigation.request(actor, target, movementMode, intent)
                     evaluateAlternatives),
                 startedAt = now,
                 progressAt = now,
-                activeStartedAt = followRouting and utility.activeNowMs() or nil,
+                activeStartedAt = (followRouting or campRallyApproach) and utility.activeNowMs() or nil,
+                campRallyApproach = campRallyApproach,
                 action = requestIntent.action,
                 workCampOnly = requestIntent.workCampOnly == true,
                 workReach = requestIntent.workReach == true,
@@ -8000,6 +8022,13 @@ function Navigation.request(actor, target, movementMode, intent)
         -- Home-only deadline from a retained frontier for these coordinates.
         state.pathSearch.homeFinalApproach = SC.Navigation._homeApproachSearchForRequest(
             actor, sourceSquare, requestedGoalSquare, goalSquare, requestIntent, planningGoal)
+        if state.pathSearch.campRallyApproach and (not campRallyApproach
+            or not utility.sameSquare(planningGoal, goalSquare)) then
+            state.pathSearch.campRallyApproach = false
+            if not followRouting then
+                state.pathSearch.activeStartedAt, state.pathSearch.activeProgressAt = nil, nil
+            end
+        end
         -- A direct MoveForward pulse from the discarded route otherwise remains
         -- active while this Lua search yields. Acquire a stationary, posture-safe
         -- hold once per search; the first completed route can start immediately.
