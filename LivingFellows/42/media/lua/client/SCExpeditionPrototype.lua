@@ -4033,8 +4033,13 @@ local function radioSpeech(suffix, fallback, ...)
     return text and text ~= key and text or fallback
 end
 
+local function radioCaption(speaker, detail)
+    local prefix = "RADIO " .. string.char(183) .. " "
+    return radioSpeech("Caption", prefix .. speaker .. ': "' .. detail .. '"', speaker, detail)
+end
+
 local expeditionRadioRequests = {
-    status = { "StatusRequest", "How's it looking out there?" },
+    status = { "StatusRequest", "how's it looking out there?" },
     ["return"] = { "RecallRequest", "Bring everyone back to camp." },
     hold_position = { "HoldRequest", "Hold where you are." },
     push_on = { "TryRouteRequest", "Try another way through. Take it slow." },
@@ -4048,7 +4053,8 @@ local homeRadioRequests = {
     push_on = { "HomeResumeRequest", "All right, keep heading home." },
 }
 local scoutRadioReports = {
-    outbound = { "ScoutOutbound", "We're still on our way." },
+    outbound = { "ScoutOutbound", "Still on our way. We haven't reached the site yet." },
+    driving_out = { "ScoutDriving", "We're still driving. We haven't reached the site yet." },
     observing = { "ScoutObserving", "We're here. Taking a look around." },
     inbound = { "ScoutInbound", "We're on our way back to camp." },
     awaiting_player = { "ScoutWaiting", "We're holding here for you." },
@@ -4104,7 +4110,7 @@ end
 
 -- Private vertical slice: send one real native radio message, accept only its
 -- exact receiver-side text event, then use the existing Commands owner.
-function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedItem)
+function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedItem, onReport)
     if mission == nil or mission.terminal then return false, "no_active_expedition" end
     local active = mission
     if mission.scout and mission.scout.kind == "home" then
@@ -4139,7 +4145,7 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedI
         return false, "expedition_already_returning"
     end
     if not mission.radioTextHooked then return false, "radio_receive_hook_unavailable" end
-    if mission.pendingRadio ~= nil or mission.pendingReport ~= nil then return false, "radio_busy" end
+    if mission.pendingRadio or mission.pendingReport or mission.pendingStatusReply then return false, "radio_busy" end
     if not alive(mission.leader) or getSpecificPlayer(1) ~= mission.leader.actor then
         return false, "leader_unavailable"
     end
@@ -4167,8 +4173,11 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedI
     local codes = "CMD-" .. tostring(sequence)
     -- GUID and codes identify the packet. The game displays only this spoken text.
     local line = expeditionRadioRequests[returnNow and "return" or payload]
-    local spoken = radioSpeech(line[1], line[2])
-    local text = radioSpeech("Caption", 'RADIO: "' .. spoken .. '"', spoken)
+    local name = mission.leader.name
+    local speaker = type(name) == "string" and name:match("^%S+") or radioSpeech("CrewSpeaker", "Crew")
+    local spoken = progressRequest and radioSpeech(line[1], speaker .. ", " .. line[2], speaker)
+        or radioSpeech(line[1], line[2])
+    local text = radioCaption(radioSpeech("PlayerSpeaker", "You"), spoken)
     local pending = {
         leader = mission.leader.actor, receiver = receiver,
         guid = guid, codes = codes, text = text,
@@ -4176,9 +4185,10 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedI
     mission.pendingRadio = pending
     local sourceX, sourceY = player:getX(), player:getY()
     if endpoint then sourceX, sourceY = SC.RadioEndpoints.origin(endpoint) end
+    local channel = data:getChannel()
     local sent, failure = pcall(SCSplitScreenProbe.sendTestRadioWithLeaderText,
         math.floor(sourceX), math.floor(sourceY),
-        data:getChannel(), text, guid, codes,
+        channel, text, guid, codes,
         0.8, 0.9, 1.0, data:getTransmitRange(), false)
     if active.pendingRadio == pending then active.pendingRadio = nil end
     if not sent then return false, "radio_dispatch_failed:" .. tostring(failure) end
@@ -4188,41 +4198,67 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedI
         return false, "radio_no_ack"
     end
     if progressRequest then
-        local function receivedReport(message)
-            local portableReceiver = not endpoint and expectedItem and sender or nil
-            if portableReceiver and (getSpecificPlayer(0)~=player or sender:getDeviceData()~=data) then
-                return false
+        local scout = active.scout
+        if not scout then return false, "no_supply_request" end
+        local pause = scout.pause
+        local routeNote
+        if pause and pause.reported then
+            if pause.mode == "sheltered" then
+                routeNote = radioSpeech("StatusSheltered", "We're inside now. Waiting for your call.")
+            elseif pause.reason == "return_route_stuck" then
+                routeNote = radioSpeech("StatusReturnBlocked", "We can't find a clear way back. What do you want us to do?")
+            else
+                routeNote = radioSpeech("StatusRouteBlocked", "The way ahead is blocked. What's the call?")
             end
-            return acknowledgeRadio(player, endpoint, message, "REPORT-" .. sequence,
-                portableReceiver, portableReceiver and receiver)
+        end
+        local portableReceiver = not endpoint and expectedItem and sender or nil
+        local function answer(report, detail)
+            local function deliver()
+                if mission ~= active or active.terminal or active.leader.actor ~= pending.leader
+                    or not alive(active.leader) or getSpecificPlayer(1) ~= pending.leader
+                    or (portableReceiver and (getSpecificPlayer(0) ~= player or sender:getDeviceData() ~= data
+                        or data:getChannel() ~= channel))
+                    or not acknowledgeRadio(player, endpoint, radioCaption(speaker, detail), "REPORT-" .. sequence,
+                        portableReceiver, portableReceiver and receiver) then
+                    return false, "radio_no_return_ack"
+                end
+                active.lastProgressReport = report
+                return true, "progress_acknowledged", speaker .. ": " .. detail
+            end
+            if portableReceiver and type(onReport) == "function" then
+                -- The call is already received. Let the reply follow on the gameplay pulse.
+                active.pendingStatusReply = {
+                    due = SC.GameplayUtil.nowMs() + 650,
+                    finish = function() onReport(deliver()) end,
+                }
+                if type(SC.GameplayUtil.playUISound) == "function" then
+                    SC.GameplayUtil.playUISound("LFTerminalClick")
+                end
+                return true, "radio_report_pending"
+            end
+            return deliver()
         end
         local line = mission.scout and mission.scout.trapLine
         if line then
             local report = { kind = "trap_line", at = scoutWorldHour() or 0,
                 mode = line.mode, phase = line.phase, sites = #line.sites }
             local count = report.sites
-            local message = (mission.leader.name or "Squad leader") .. ": "
-                .. radioSpeech(count == 1 and "TrapProgressOne" or "TrapProgress",
-                    "We've marked " .. count .. (count == 1 and " trap site." or " trap sites."), count)
+            local detail = radioSpeech(count == 1 and "TrapProgressOne" or "TrapProgress",
+                "We've marked " .. count .. (count == 1 and " trap site." or " trap sites."), count)
             local phaseKey = "UI_SC_Expedition_TrapLinePhase_" .. report.phase
             local phase = type(getText) == "function" and getText(phaseKey)
-            if phase and phase ~= phaseKey then message = message .. " " .. phase .. "." end
-            if not receivedReport(message) then
-                return false, "radio_no_return_ack"
-            end
-            mission.lastProgressReport = report
-            return true, "progress_acknowledged", message
+            if routeNote then detail = detail .. " " .. routeNote
+            elseif phase and phase ~= phaseKey then detail = detail .. " " .. phase .. "." end
+            return answer(report, detail)
         end
         if mission.scout and mission.scout.fuel then
             local report=SC.ExpeditionFuel.progress(mission)
             report.at,report.phase,report.source=scoutWorldHour() or 0,mission.scout.phase,"radio"
             report.requested=mission.scout.fuel.request.quantity or report.cans
-            local message=string.format("%s: car topped up %.1f L; %d of %d cans full; %.1f L carried; %.1f L stored. %s",
-                mission.leader.name or "Squad leader",report.carFuelAdded,report.filled,report.cans,
-                report.carriedLitres,report.storedLitres,SC.ExpeditionFuel.reason(report.reason) or "Working.")
-            if not receivedReport(message) then return false,"radio_no_return_ack" end
-            mission.lastProgressReport=report
-            return true,"progress_acknowledged",message
+            local detail = string.format("We put %.1f litres in the tank and filled %d of %d cans. %.1f litres with us, %.1f at camp. %s",
+                report.carFuelAdded, report.filled, report.cans, report.carriedLitres, report.storedLitres,
+                routeNote or SC.ExpeditionFuel.reason(report.reason) or "We're still working on it.")
+            return answer(report, detail)
         end
         local search = mission.scout and (mission.scout.search or mission.scout.wood)
         local scouting=not search and mission.scout and mission.scout.kind=="scout"
@@ -4239,17 +4275,24 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedI
             carried = counts and ((counts.carried or 0) + (counts.loaded or 0)),
             stored = counts and 0,
         }
-        local leaderName = mission.leader.name or "Squad leader"
-        local phase = tostring(report.phase)
-        local message
+        local phase = report.phase
         if scouting then
-            local reportLine = scoutRadioReports[phase]
-            local detail = reportLine and radioSpeech(reportLine[1], reportLine[2])
+            local travel = scout.vehicle and scout.vehicle.state
+            local reportLine = scoutRadioReports[travel == "driving_out" and phase == "outbound" and travel or phase]
+            local detail = routeNote
+            local site = scout.site and scout.site.label
+            if not detail and phase == "observing" and site and site ~= "" then
+                detail = radioSpeech("ScoutAtSite", "We're at " .. site .. ". Taking a look around.", site)
+            end
+            detail = detail or reportLine and radioSpeech(reportLine[1], reportLine[2])
                 or radioSpeech("ScoutProgress", "We're still out here.")
-            message = leaderName .. ": " .. detail
+            return answer(report, detail)
         else
-            local detail = radioSpeech("SupplyProgress",
-                "We've picked up " .. report.collected .. " of " .. report.requested .. ".",
+            local topic = report.kind == "wood" and "WoodProgress"
+                or search.request.category == "fish" and "FishProgress" or "SupplyProgress"
+            local formats = { WoodProgress = "We've cut %d of %d logs.", FishProgress = "We've caught %d of %d fish.",
+                SupplyProgress = "We've found %d of %d requested supplies." }
+            local detail = radioSpeech(topic, string.format(formats[topic], report.collected, report.requested),
                 report.collected, report.requested)
             if report.carried then
                 detail = detail .. " " .. radioSpeech("CargoProgress",
@@ -4257,18 +4300,18 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedI
             end
             local phaseKey = "UI_SC_Expedition_Phase_" .. phase
             local phaseText = type(getText) == "function" and getText(phaseKey)
-            if phase == "abandoned" then
+            if routeNote then
+                detail = detail .. " " .. routeNote
+            elseif phase == "abandoned" then
                 detail = detail .. " " .. radioSpeech("CarLeftBehind", "We had to leave the car behind.")
             elseif phaseText and phaseText ~= phaseKey then
                 detail = detail .. " " .. radioSpeech("SupplyPhase", "We're " .. phaseText .. ".", phaseText)
             end
-            message = leaderName .. ": " .. detail
+            return answer(report, detail)
         end
-        if not receivedReport(message) then return false,"radio_no_return_ack" end
-        mission.lastProgressReport=report
-        return true, "progress_acknowledged", message
     end
-    if not acknowledgeRadio(player, endpoint, radioSpeech("Copy", "Copy that. I hear you."), "ACK-" .. sequence) then
+    local acknowledgement = radioCaption(speaker, radioSpeech("Copy", "Copy that. I hear you."))
+    if not acknowledgeRadio(player, endpoint, acknowledgement, "ACK-" .. sequence) then
         return false,"radio_no_return_ack"
     end
     if returnNow then
@@ -8811,6 +8854,11 @@ end
 function Expedition.pulse()
     if SC.HandoverRescue and SC.HandoverRescue.suspends('expedition') then return false,'handover_suspended' end
     if mission == nil then return false, "no_mission" end
+    local reply = mission.pendingStatusReply
+    if reply and SC.GameplayUtil.nowMs() >= reply.due then
+        mission.pendingStatusReply = nil
+        reply.finish()
+    end
     local arrival = mission.campRelease or mission.homeRelease
     if arrival and arrival.deadViewReleased then
         local complete,reason = SC.Persistence.completeDeadRemoteArrival(

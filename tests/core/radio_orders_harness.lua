@@ -3,7 +3,8 @@
 local SC, Orders = LivingFellows, LivingFellows.RadioOrders
 local player, radio, other = {}, {}, {}
 local active, on, pickup, taxi, mission, watch, home = radio, true, nil, nil, nil, nil, nil
-local bookingGeneration, failProgress = 0, false
+local bookingGeneration = 0
+local reverseCallback
 local checks, calls = 0, 0
 local function check(value, message)
     checks=checks+1
@@ -53,13 +54,16 @@ SC.UIContext={
 }
 SC.ExpeditionPrototype={
     current=function() return mission end,
-    sendRadioOrder=function(owner,command,arg,station,item)
+    sendRadioOrder=function(owner,command,arg,station,item,onReport)
         check(owner==player and item==radio and station==nil,"belt source stays distinct from station protocol")
         calls=calls+1
         if command=="progress_report" then
-            if failProgress then return false,"radio_no_return_ack" end
-            return true,"progress_acknowledged","Two crates recovered"
+            check(type(onReport)=="function","panel status requests own their reverse-receipt callback")
+            mission.pendingStatusReply=true
+            reverseCallback=onReport
+            return true,"radio_report_pending"
         end
+        check(onReport==nil,"ordinary orders do not schedule a report")
         return true,"returning"
     end,
 }
@@ -85,11 +89,29 @@ local function issue(view,id,item) return Orders.issue(player,view.id,view.sessi
 mission={radioSession="trip",scout={kind="scout",phase="outbound"},leader={name="June"},radioTextHooked=true}
 local expedition=view("expedition")
 check(action(expedition,"status") and action(expedition,"recall"),"scouts now show status and recall")
-check(issue(expedition,"status") and calls==1,"live expedition status issues once")
+local accepted, pending = issue(expedition,"status")
+check(accepted and pending=="radio_report_pending" and calls==1,"live Expedition status queues once")
+local calling = view("expedition")
+check(calling.notice.state=="calling" and calling.report==nil,"forward receipt is Calling without an invented report")
+for _, row in ipairs(calling.actions) do
+    check(not row.enabled and row.reason=="radio_busy","pending status temporarily disables Expedition actions")
+end
+local repeated, busy = issue(expedition,"status")
+check(not repeated and busy=="radio_busy" and calls==1,"calling status cannot issue again")
+local firstReply=reverseCallback
+mission.pendingStatusReply=nil
+firstReply(true,"progress_acknowledged","Two crates recovered")
 check(view("expedition").notice.state=="reply" and view("expedition").report.text=="Two crates recovered",
-    "only a verified reverse reply exposes the Expedition report")
-failProgress=true
-check(not issue(expedition,"status") and view("expedition").notice.reason=="radio_no_return_ack"
+    "the deferred verified reverse receipt publishes the Expedition report")
+
+check(issue(expedition,"status") and view("expedition").report.text=="Two crates recovered",
+    "a new report request keeps the previous verified report while calling")
+firstReply(true,"progress_acknowledged","Old callback")
+check(view("expedition").notice.state=="calling" and view("expedition").report.text=="Two crates recovered",
+    "an older callback cannot settle the current call")
+mission.pendingStatusReply=nil
+reverseCallback(false,"radio_no_return_ack")
+check(view("expedition").notice.state=="failed" and view("expedition").notice.reason=="radio_no_return_ack"
     and view("expedition").report.text=="Two crates recovered",
     "a missing reverse acknowledgment leaves the previous verified report visible")
 active=other
@@ -103,6 +125,19 @@ mission.scout.pause={reported=true}
 expedition=view("expedition")
 check(expedition.urgent and expedition.actions[1].id=="hold" and not action(expedition,"recall"),
     "blocked-route actions take priority and avoid duplicate recall")
+check(issue(expedition,"status"),"old session starts a status request")
+local replacedReply=reverseCallback
+mission={radioSession="trip",scout={kind="scout",phase="outbound"},leader={name="Mara"},radioTextHooked=true}
+replacedReply(true,"progress_acknowledged","Reply from a replaced mission")
+check(view("expedition").notice==nil and view("expedition").report==nil,
+    "a replacement mission sharing a restored session ID ignores the old callback and history")
+check(issue(view("expedition"),"status"),"new mission starts a request")
+local resetReply=reverseCallback
+Orders.reset()
+mission.pendingStatusReply=nil
+resetReply(true,"progress_acknowledged","Reply after world reset")
+check(view("expedition").notice==nil and view("expedition").report==nil,
+    "a late reply cannot resurrect a reset radio panel session")
 
 mission={radioSession="home",scout={kind="home",travelMode="drive"},leader={name="June"}}
 home={actions={status={enabled=true},hold={enabled=true},come_back={enabled=true}}}

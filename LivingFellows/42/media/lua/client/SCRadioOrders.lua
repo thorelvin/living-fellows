@@ -20,7 +20,7 @@ local existingKeys = {
     defense_all_hands="UI_SC_Base_Defense_all_hands",
 }
 local expeditionOrders = {
-    status={"progress_report","status"}, recall={"return_now","now"},
+    recall={"return_now","now"},
     hold={"expedition_decision","hold_position"}, try_route={"expedition_decision","push_on"},
     ["return"]={"expedition_decision","return"},
     walk={"set_move_mode","walk"}, sneak={"set_move_mode","sneak"},
@@ -139,7 +139,8 @@ end
 
 local function expeditionActions(view, live, reason)
     local scout, actions = live.scout, view.actions
-    if live.restoring or not live.radioTextHooked then reason = reason or "radio_receive_hook_unavailable"
+    if live.pendingStatusReply then reason = "radio_busy"
+    elseif live.restoring or not live.radioTextHooked then reason = reason or "radio_receive_hook_unavailable"
     elseif live.pendingRadio or live.pendingReport then reason = reason or "radio_busy" end
     if view.urgent then
         add(actions, "hold", reason, true)
@@ -248,7 +249,7 @@ function Orders.describe(player, serviceId, expectedItem)
     if item then reason=nil end
     view.actions = {}
     local remembered = history[serviceId]
-    if remembered and remembered.session==historySession then
+    if remembered and remembered.session==historySession and (not remembered.mission or remembered.mission==live) then
         view.notice, view.report = remembered.notice, remembered.report
     else remembered = nil end
     if serviceId=="expedition" then expeditionActions(view,live,reason)
@@ -263,6 +264,34 @@ function Orders.describe(player, serviceId, expectedItem)
     elseif serviceId=="pickup" then pickupActions(view,live,player,item,reason)
     elseif serviceId=="taxi" then taxiActions(view,live,player,reason) end
     return view
+end
+
+local function requestExpeditionReport(player, session, item)
+    local expedition = SC.ExpeditionPrototype
+    local active = expedition.current()
+    local previous = history.expedition
+    local entry = {session=session, mission=active, waiting=true}
+    if previous and previous.session==session and (not previous.mission or previous.mission==active) then
+        entry.report=previous.report
+    end
+    history.expedition=entry
+
+    local function finish(okay, reason, reportText)
+        if not entry.waiting or history.expedition~=entry or expedition.current()~=active
+            or getSpecificPlayer(0)~=player then return end
+        entry.waiting=false
+        local time = at()
+        entry.notice = {state=okay and "reply" or "failed", reason=reason, at=time}
+        if okay and type(reportText)=="string" then entry.report={text=reportText, at=time} end
+    end
+
+    local okay, reason, reportText = expedition.sendRadioOrder(player,"progress_report","status",nil,item,finish)
+    if okay and reason=="radio_report_pending" then
+        if entry.waiting then entry.notice={state="calling", at=at()} end
+    else
+        finish(okay==true,reason,reportText)
+    end
+    return okay==true,reason
 end
 
 function Orders.issue(player, serviceId, session, expectedItem, actionId)
@@ -280,13 +309,14 @@ function Orders.issue(player, serviceId, session, expectedItem, actionId)
     else item=SC.RadioEndpoints.carried(player,expectedItem) end
     if not expectedItem or not item then return false,"radio_not_equipped" end
     if actionId=="pickup_open" then return SC.PickupUI.open(player,item) end
+    if serviceId=="expedition" and actionId=="status" then return requestExpeditionReport(player,session,item) end
 
     local _,_,historySession = contact(player,serviceId)
-    local okay, reason, outcome, requestId, text, reportText
+    local okay, reason, outcome, requestId, text
     if serviceId=="expedition" then
         local entry = expeditionOrders[actionId]
-        okay,reason,reportText = SC.ExpeditionPrototype.sendRadioOrder(player,entry[1],entry[2],nil,item)
-        outcome = actionId=="status" and "reply" or "delivered"
+        okay,reason = SC.ExpeditionPrototype.sendRadioOrder(player,entry[1],entry[2],nil,item)
+        outcome = "delivered"
     elseif serviceId=="home" then
         okay,reason = SC.HomeTrip.requestRadio(player,homeOrders[actionId],session,item)
         local state = okay and SC.HomeTrip.radioState(player,item)
@@ -311,10 +341,9 @@ function Orders.issue(player, serviceId, session, expectedItem, actionId)
     if not okay and outcome~="calling" then outcome="failed" end
     local old = history[serviceId]
     local time = at()
-    reportText = reportText or text
     history[serviceId] = { session=historySession, requestId=requestId,
         notice={state=outcome, reason=reason, text=text, at=time},
-        report=reportText and {text=reportText, at=time} or old and old.session==historySession and old.report or nil }
+        report=text and {text=text, at=time} or old and old.session==historySession and old.report or nil }
     return okay==true,reason
 end
 

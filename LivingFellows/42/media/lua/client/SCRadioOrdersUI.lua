@@ -279,6 +279,7 @@ function Panel:resultLines(width)
         end
         problem = rejected
     end
+    if problem == "radio_busy" and notice and notice.state == "calling" then problem = nil end
     if problem then
         local message = reasonText(problem)
         if notice and notice.state == "failed" and noResponse[problem] then

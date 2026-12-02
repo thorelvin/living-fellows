@@ -1011,8 +1011,9 @@ do
     local reverseMode, reverseTransmissions="dropped",0
     SCSplitScreenProbe.sendTestRadioWithLeaderText=function(_,_,_,message,guid,codes)
         if codes:sub(1,7)~="REPORT-" then
-            check(message==[[RADIO: "How's it looking out there?"]] and guid=="LF-EXP-"..newMission.radioSession
-                    and codes:match("^CMD%-%d+$"),
+            local speaker = newMission.leader.name:match("^%S+")
+            local caption = 'RADIO ' .. string.char(183) .. ' You: "' .. speaker .. [[, how's it looking out there?"]]
+            check(message==caption and guid=="LF-EXP-"..newMission.radioSession and codes:match("^CMD%-%d+$"),
                 "the player sees the spoken request while the packet IDs remain in native metadata")
             radioHook(guid,codes,0,0,0,"Different request.",receiver)
             check(not newMission.pendingRadio.received,
@@ -1021,6 +1022,9 @@ do
             return
         end
         reverseTransmissions=reverseTransmissions+1
+        local speaker = newMission.leader.name:match("^%S+")
+        check(message:find("RADIO " .. string.char(183) .. " " .. speaker .. ': "', 1, true) == 1,
+            "the native report addresses the operator in the crew leader's voice")
         if reverseMode~="dropped" then
             radioHook(guid,codes,0,0,0,message,reverseMode=="wrong_item" and receiver or sender)
         end
@@ -1039,6 +1043,51 @@ do
     check(heard and why=="progress_acknowledged" and type(message)=="string"
             and newMission.lastProgressReport~=oldReport and reverseTransmissions==4,
         "portable status publishes only after the actual selected handset receives the return report")
+    local lastReport, reply, clicks = newMission.lastProgressReport, nil, 0
+    local oldSound = SC.GameplayUtil.playUISound
+    SC.GameplayUtil.playUISound = function(sound)
+        check(sound == "LFTerminalClick", "a shared status call gives one local click")
+        clicks = clicks + 1
+    end
+    local function collectReply(okay, reason, text)
+        reply = { okay = okay, reason = reason, text = text }
+    end
+    local accepted, pending = expedition.sendRadioOrder(player, "progress_report", "status", nil, sender, collectReply)
+    check(accepted and pending=="radio_report_pending" and clicks==1 and reply==nil and reverseTransmissions==4,
+        "shared status receives the outbound call and schedules a separate reply")
+    local duplicate, busy = expedition.sendRadioOrder(player, "progress_report", "status", nil, sender, collectReply)
+    check(not duplicate and busy=="radio_busy" and clicks==1, "the short pause owns the expedition radio")
+    scoutClock=scoutClock+649
+    expedition.pulse()
+    check(not reply and reverseTransmissions==4 and newMission.lastProgressReport==lastReport,
+        "the caller has no fresh report before the reply is due")
+    scoutClock=scoutClock+1
+    expedition.pulse()
+    check(reply and reply.okay and reply.reason=="progress_acknowledged" and reverseTransmissions==5
+            and newMission.pendingStatusReply==nil and newMission.lastProgressReport~=lastReport,
+        "the ordinary pulse confirms the delayed reply on the exact operator handset")
+    lastReport, reply = newMission.lastProgressReport, nil
+    check(expedition.sendRadioOrder(player, "progress_report", "status", nil, sender, collectReply),
+        "another status call can be queued after the first reply")
+    sender.container={}
+    scoutClock=scoutClock+650
+    expedition.pulse()
+    check(reply and not reply.okay and reply.reason=="radio_no_return_ack"
+            and reverseTransmissions==5 and newMission.lastProgressReport==lastReport,
+        "moving the handset during the pause prevents a reply and keeps the prior report")
+    sender.container=playerInventory
+    reply = nil
+    check(expedition.sendRadioOrder(player, "progress_report", "status", nil, sender, collectReply),
+        "the selected radio can call again after moving back")
+    local oldChannel = senderData.getChannel
+    senderData.getChannel = function() return 96000 end
+    scoutClock=scoutClock+650
+    expedition.pulse()
+    senderData.getChannel=oldChannel
+    check(reply and not reply.okay and reply.reason=="radio_no_return_ack"
+            and reverseTransmissions==5 and newMission.lastProgressReport==lastReport,
+        "retuning during the pause cannot carry a reply over to a different frequency")
+    SC.GameplayUtil.playUISound=oldSound
     SCSplitScreenProbe.sendTestRadioWithLeaderText=oldSend
 end
 do
