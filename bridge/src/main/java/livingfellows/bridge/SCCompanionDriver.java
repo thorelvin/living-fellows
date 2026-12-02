@@ -83,12 +83,14 @@ final class SCCompanionDriver {
     private float speedKmh;
     private boolean engineRunning;
     private String engineState = "";
+    private final SCDriveControl.SpeedBrake speedBrake = new SCDriveControl.SpeedBrake();
     private SCDriveControl.Input lastInput = new SCDriveControl.Input(0.0f, false, false, false);
     private final SCLaneScan.Result lastScan = new SCLaneScan.Result();
     private final SCLaneScan.Result lastRearScan = new SCLaneScan.Result();
     private BaseVehicle lastScanVehicle;
     private final Vector3f forward = new Vector3f();
     private SCRoadFollower follower;
+    private boolean roadRoute;
     private final SCRoadFollower.Command command = new SCRoadFollower.Command();
     private boolean turnRequested;
     private boolean turnFollowBack;
@@ -208,6 +210,7 @@ final class SCCompanionDriver {
         haveKey = actorHasKey;
         steering = 0.0f;
         cruiseKmh = 0.0f;
+        speedBrake.reset();
         autoBrake = true;
         state = "holding";
         reason = "";
@@ -220,6 +223,7 @@ final class SCCompanionDriver {
         lastScan.copyFrom(new SCLaneScan.Result());
         lastScanVehicle = null;
         follower = null;
+        roadRoute = false;
         convoyLead = null;
         convoyParking = convoyParked = false;
         convoyGap = convoyLateral = Float.NaN;
@@ -245,6 +249,7 @@ final class SCCompanionDriver {
         if (!(marker instanceof String token) || token.isEmpty()) return false;
         roadside = true;
         roadsideToken = token;
+        speedBrake.reset();
         autoBrake = true;
         nextScanAt = 0L;
         return true;
@@ -413,7 +418,9 @@ final class SCCompanionDriver {
     /** Hand driving: a set wheel and speed. Ends any route being followed. */
     void set(double steeringValue, double cruise, boolean brakeForObstacles) {
         clearRoadsideImpact();
+        if (follower != null || !(cruise > 0.0)) speedBrake.reset();
         follower = null;
+        roadRoute = false;
         // A braking hold pauses the current owner; it does not authorize a
         // different lead or forget the one needed for a driverless retry.
         boolean holding = steeringValue == 0.0 && cruise == 0.0 && brakeForObstacles;
@@ -437,10 +444,12 @@ final class SCCompanionDriver {
 
     void follow(SCDrivePath path, double cruise, double cornerSpeedScale) {
         clearRoadsideImpact();
+        speedBrake.reset();
         convoyLead = null;
         SCDrivePath.CornerProfile profile = cornerProfile(vehicle, (float) cornerSpeedScale);
         follower = new SCRoadFollower(path.withCorners(profile), (float) cruise, true,
                 false, (float) cornerSpeedScale);
+        roadRoute = true;
         cruiseKmh = follower.cruiseKmh();
         steering = 0.0f;
         autoBrake = true;
@@ -476,6 +485,7 @@ final class SCCompanionDriver {
         }
         convoyLead = lead;
         convoyParking = parking;
+        roadRoute = false;
         convoyParked = false;
         cruiseKmh = follower.cruiseKmh();
         autoBrake = true;
@@ -514,6 +524,7 @@ final class SCCompanionDriver {
         convoyLead = null;
         follower = new SCRoadFollower(path, (float) Math.min(5.0, cruise),
                 false, true);
+        roadRoute = false;
         cruiseKmh = follower.cruiseKmh();
         steering = 0.0f;
         autoBrake = true;
@@ -550,6 +561,7 @@ final class SCCompanionDriver {
         if (!refused.isEmpty()) return refused;
         clearRoadsideImpact();
         follower = next;
+        roadRoute = false;
         convoyLead = null;
         cruiseKmh = SCTurnAround.FORWARD_KMH;
         steering = 0.0f;
@@ -583,10 +595,12 @@ final class SCCompanionDriver {
         convoyLead = null;
         authorizedPassenger = null;
         follower = null;
+        roadRoute = false;
         turnRequested = false;
         hordeAvoidUntil = 0L;
         cruiseKmh = 0.0f;
         steering = 0.0f;
+        speedBrake.reset();
         lastInput = new SCDriveControl.Input(0.0f, false, false, false);
         state = "idle";
         reason = why == null ? "" : why;
@@ -651,6 +665,7 @@ final class SCCompanionDriver {
         if (!engineRunning) {
             // No pedal while the engine is off: the controller would try its own
             // key start once and never retry. Start it here, a bounded few times.
+            speedBrake.reset();
             write(controls, new SCDriveControl.Input(steering, false, false,
                     Math.abs(speedKmh) > SCDriveControl.STOPPED_KMH));
             boolean idle = engine == BaseVehicle.engineStateTypes.Idle;
@@ -681,7 +696,8 @@ final class SCCompanionDriver {
             lastScan.copyFrom(new SCLaneScan.Result());
         }
         float obstacle = autoBrake && lastScan.blocked ? lastScan.distance : -1.0f;
-        SCDriveControl.Input input = SCDriveControl.cruise(speedKmh, cruiseKmh, steering, obstacle);
+        SCDriveControl.Input input = forwardInput(now, cruiseKmh, obstacle,
+                SCDriveControl.HOLD_GAP_TILES, false, !roadside);
         write(controls, input);
         if (cruiseKmh <= 0.0f) {
             state = Math.abs(speedKmh) > SCDriveControl.STOPPED_KMH ? "stopping" : "holding";
@@ -791,22 +807,24 @@ final class SCCompanionDriver {
             }
         }
         steering = command.steering;
-        SCDriveControl.Input input = command.targetKmh < 0.0f
-                ? SCDriveControl.reverse(speedKmh, -command.targetKmh, command.steering, rear)
-                : command.cornerSpeed
-                ? SCDriveControl.corner(speedKmh, command.targetKmh, command.steering, front,
-                        command.maneuver ? SCDriveControl.MANEUVER_GAP_TILES
-                                : SCDriveControl.HOLD_GAP_TILES)
-                : SCDriveControl.cruise(speedKmh, command.targetKmh, command.steering, front,
-                        command.maneuver ? SCDriveControl.MANEUVER_GAP_TILES
-                                : SCDriveControl.HOLD_GAP_TILES);
-        write(controls, input);
         SCRoadFollower.Mode mode = follower.mode();
+        float gap = command.maneuver ? SCDriveControl.MANEUVER_GAP_TILES
+                : SCDriveControl.HOLD_GAP_TILES;
+        SCDriveControl.Input input;
+        if (command.targetKmh < 0.0f) {
+            speedBrake.reset();
+            input = SCDriveControl.reverse(speedKmh, -command.targetKmh, steering, rear);
+        } else {
+            // Moving convoy gaps, manoeuvres and precise parking retain their
+            // immediate controller.
+            boolean routine = roadRoute && !roadside && !command.maneuver
+                    && mode == SCRoadFollower.Mode.FOLLOW;
+            input = forwardInput(now, command.targetKmh, front, gap, command.cornerSpeed, routine);
+        }
+        write(controls, input);
         if (convoyParked()) {
             state = "convoy_parked";
         } else if (mode == SCRoadFollower.Mode.FOLLOW) {
-            float gap = command.maneuver ? SCDriveControl.MANEUVER_GAP_TILES
-                    : SCDriveControl.HOLD_GAP_TILES;
             if (command.targetKmh > 0.0f && SCDriveControl.mustStop(speedKmh, front, gap)) {
                 // The route strip may be clear while the real bumper is not.
                 // Report this brake as a block even though the follower is in FOLLOW.
@@ -822,6 +840,15 @@ final class SCCompanionDriver {
         } else {
             state = mode.name().toLowerCase(java.util.Locale.ROOT);
         }
+    }
+
+    private SCDriveControl.Input forwardInput(long now, float targetKmh, float obstacleTiles,
+                                               float holdGap, boolean corner, boolean routine) {
+        if (routine) return speedBrake.apply(now, speedKmh, targetKmh, steering,
+                obstacleTiles, holdGap, corner);
+        speedBrake.reset();
+        return corner ? SCDriveControl.corner(speedKmh, targetKmh, steering, obstacleTiles, holdGap)
+                : SCDriveControl.cruise(speedKmh, targetKmh, steering, obstacleTiles, holdGap);
     }
 
     /**

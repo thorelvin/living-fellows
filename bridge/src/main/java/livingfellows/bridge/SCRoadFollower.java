@@ -36,7 +36,10 @@ final class SCRoadFollower {
     private static final float CURVE_KMH = 6.0f;
     private static final float CURVE_ANGLE = (float) Math.toRadians(25.0);
     private static final float GENTLE_CURVE_KMH = 12.0f;
+    private static final float REVERSAL_ANGLE = (float) Math.toRadians(150.0);
     private static final float GENTLE_CURVE_ANGLE = (float) Math.toRadians(12.0);
+    private static final float CORNER_BRAKE_MPS2 = 3.0f;
+    private static final float CORNER_RESPONSE_SECONDS = 0.1f;
     private static final long SCAN_INTERVAL_MS = 150L;
     private static final long OFFSET_HOLD_MS = 1500L;
     private static final float DEFAULT_WIDTH = 6.0f;
@@ -134,6 +137,7 @@ final class SCRoadFollower {
     private float alignmentRoomRadius;
     private long alignmentStartedAt;
     private long alignmentRoomCheckedAt;
+    private float committedBendAlong = Float.NEGATIVE_INFINITY;
     private boolean[] cornerArmed;
     private boolean[] cornerReleased;
     private boolean cornerPathChanged;
@@ -192,6 +196,7 @@ final class SCRoadFollower {
             cornerFallbacks = 0;
             maxLaneError = 0;
         }
+        if (path != next) committedBendAlong = Float.NEGATIVE_INFINITY;
         path = next;
         segment = -1;
         if (mode == Mode.ARRIVED || mode == Mode.BLOCKED) {
@@ -484,6 +489,7 @@ final class SCRoadFollower {
                     if (followBack) {
                         SCDrivePath.CornerProfile profile = path.cornerProfile();
                         path = profile == null ? path.reversed() : path.original().reversed().withCorners(profile);
+                        committedBendAlong = Float.NEGATIVE_INFINITY;
                         cornerArmed = new boolean[path.corners()];
                         cornerReleased = new boolean[path.corners()];
                     }
@@ -669,22 +675,8 @@ final class SCRoadFollower {
         if (Math.abs(offset - laneOffset) > 0.5f) target = Math.min(target, AVOID_KMH);
         float curveLookAhead = Math.max(9.0f,
                 Math.min(64.0f, SCDriveControl.stoppingDistance(speedKmh) + 5.0f));
-        path.pointAt(along, 0.0f, point);
-        float headingAhead = (float) Math.atan2(point[3], point[2]);
-        float vertex = path.nextVertexAlong(along);
-        // A fast car needs its braking distance before the first bend. Check
-        // each junction in that range so two bends cannot cancel each other.
-        for (int bends = 0; bends < 16 && vertex - along <= curveLookAhead; bends++) {
-            path.pointAt(vertex + 0.01f, 0.0f, point);
-            float nextHeading = (float) Math.atan2(point[3], point[2]);
-            float bend = Math.abs(SCTurnAround.wrap(nextHeading - headingAhead));
-            if (bend > CURVE_ANGLE) target = Math.min(target, CURVE_KMH * cornerSpeedScale);
-            else if (bend > GENTLE_CURVE_ANGLE)
-                target = Math.min(target, GENTLE_CURVE_KMH * cornerSpeedScale);
-            headingAhead = nextHeading;
-            vertex = path.nextVertexAlong(vertex + 0.01f);
-        }
-        target = cornerSpeed(target, curveLookAhead, heading, speedKmh, command);
+        target = bendSpeed(target, curveLookAhead);
+        target = cornerSpeed(target, curveLookAhead, heading, command);
         // Ease in to the end of the route.
         if (!rollingGoal) {
             target = Math.min(target, preciseArrival
@@ -733,7 +725,33 @@ final class SCRoadFollower {
         motionX = x; motionY = y; motionHeading = heading; motionAt = nowMs;
     }
 
-    private float cornerSpeed(float target, float reach, float heading, float speedKmh, Command command) {
+    private float bendSpeed(float target, float reach) {
+        if (committedBendAlong <= along) committedBendAlong = Float.NEGATIVE_INFINITY;
+        path.pointAt(along, 0.0f, point);
+        float headingAhead = (float) Math.atan2(point[3], point[2]);
+        float vertex = path.nextVertexAlong(along);
+        // Keep the original discovery distance for fast approaches. Once
+        // found, keep a bend in range until it is passed, even after braking.
+        for (int bends = 0; bends < 16 && (vertex - along <= reach || vertex <= committedBendAlong); bends++) {
+            path.pointAt(vertex + 0.01f, 0.0f, point);
+            float nextHeading = (float) Math.atan2(point[3], point[2]);
+            float bend = Math.abs(SCTurnAround.wrap(nextHeading - headingAhead));
+            if (bend >= REVERSAL_ANGLE) {
+                // A reversal can send the car back along the incoming leg.
+                // Keep its local speed cap tied to the current approach.
+                if (vertex - along <= reach) return Math.min(target, CURVE_KMH * cornerSpeedScale);
+            } else if (bend > GENTLE_CURVE_ANGLE) {
+                committedBendAlong = Math.max(committedBendAlong, vertex);
+                if (bend > CURVE_ANGLE) return Math.min(target, CURVE_KMH * cornerSpeedScale);
+                target = Math.min(target, GENTLE_CURVE_KMH * cornerSpeedScale);
+            }
+            headingAhead = nextHeading;
+            vertex = path.nextVertexAlong(vertex + 0.01f);
+        }
+        return target;
+    }
+
+    private float cornerSpeed(float target, float reach, float heading, Command command) {
         if (path.corners() == 0) return target;
         path.pointAt(along, 0, point);
         float error = Math.abs(SCTurnAround.wrap((float) Math.atan2(point[3], point[2]) - heading));
@@ -747,24 +765,22 @@ final class SCRoadFollower {
                 cornerReleased[i] = true;
                 continue;
             }
-            // Remember an approaching corner, but do not latch its slow target
-            // while still outside this frame's braking range.
-            if (along < corner.start() && corner.start() > endOfRange) continue;
             float angle = Math.abs(corner.angle());
             float limit = angle > CURVE_ANGLE ? CURVE_KMH * cornerSpeedScale
                     : angle > GENTLE_CURVE_ANGLE ? GENTLE_CURVE_KMH * cornerSpeedScale : cruiseKmh;
             if (corner.arc() && along < corner.start()) {
-                // Enter a checked arc moving at its limit. Keep the conservative
-                // 3 m/s², allowing a control update for a corner already known
-                // ahead. The physical bumper scan still keeps its full reaction
-                // and standstill margins for newly discovered obstacles.
-                float speed = Math.abs(speedKmh) / 3.6f;
-                float margin = speed * 0.1f;
-                float room = Math.max(0, corner.start() - along - margin);
-                float permitted = (float) Math.sqrt(limit * limit + 3.6f * 3.6f * 6 * room) - 0.25f;
+                // Compute the feasible entry speed from distance and response
+                // time: d = v*t + (v*v - limit*limit)/(2*a). Reusing the
+                // measured speed in that margin made the target move with
+                // every pedal response. Bumper safety still uses actual speed.
+                float limitMps = limit / 3.6f;
+                float response = CORNER_BRAKE_MPS2 * CORNER_RESPONSE_SECONDS;
+                float room = corner.start() - along;
+                float permitted = ((float) Math.sqrt(limitMps * limitMps + response * response
+                        + 2 * CORNER_BRAKE_MPS2 * room) - response) * 3.6f - 0.25f;
                 limit = Math.max(limit, permitted);
             }
-            if (corner.arc()) command.cornerSpeed = true;
+            if (corner.arc() && (along >= corner.start() || limit <= target)) command.cornerSpeed = true;
             target = Math.min(target, limit);
         }
         return target;

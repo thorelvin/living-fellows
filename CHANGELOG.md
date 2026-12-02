@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.130 - Smoother vehicle braking
+
+- Companion drivers approach bends with steadier speed targets, reducing repeated brake light flashes and brake sounds.
+- Routine braking uses separate apply and release thresholds and briefly coasts between taps. Urgent stops can still brake immediately.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.129 - Expedition and encounter driving
 
 - Car expeditions aim for 40 km/h on open roads.

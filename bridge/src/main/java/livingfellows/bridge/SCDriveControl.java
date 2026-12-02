@@ -23,6 +23,8 @@ final class SCDriveControl {
     static final float MANEUVER_GAP_TILES = 1.0f;
     private static final float SPEED_UP_BELOW_KMH = 1.0f;
     private static final float BRAKE_ABOVE_KMH = 3.0f;
+    private static final float CORNER_SPEED_UP_BELOW_KMH = 0.15f;
+    private static final float CORNER_BRAKE_ABOVE_KMH = 0.25f;
     // Conservative: real Build 42 brakes stop harder than this.
     private static final float BRAKE_DECELERATION = 3.0f;
     private static final float REACTION_SECONDS = 0.4f;
@@ -32,6 +34,45 @@ final class SCDriveControl {
 
     /** The four controls Build 42's CarController reads every frame. */
     record Input(float steering, boolean forward, boolean backward, boolean brake) {}
+
+    /** Latches only routine forward speed corrections, never a safety brake. */
+    static final class SpeedBrake {
+        private static final long REAPPLY_NANOS = 250_000_000L;
+        private boolean braking;
+        private boolean coasting;
+        private long releasedAt;
+
+        void reset() {
+            braking = false;
+            coasting = false;
+        }
+
+        Input apply(long now, float speedKmh, float targetKmh, float steering,
+                    float obstacleTiles, float holdGap, boolean corner) {
+            float steer = clampSteering(steering);
+            Input safety = forwardSafety(speedKmh, targetKmh, steer, obstacleTiles, holdGap);
+            if (safety != null) {
+                reset();
+                return safety;
+            }
+            float overspeed = speedKmh - targetKmh;
+            float releaseAbove = corner ? 0.0f : 1.0f;
+            if (braking && overspeed <= releaseAbove) {
+                braking = false;
+                coasting = true;
+                releasedAt = now;
+            }
+            if (coasting && now - releasedAt >= REAPPLY_NANOS) coasting = false;
+            float brakeAbove = corner ? CORNER_BRAKE_ABOVE_KMH : BRAKE_ABOVE_KMH;
+            float immediateAbove = corner ? 1.0f : 6.0f;
+            if (braking || overspeed >= immediateAbove || (!coasting && overspeed > brakeAbove)) {
+                braking = true;
+                return new Input(steer, false, false, true);
+            }
+            float accelerateBelow = corner ? CORNER_SPEED_UP_BELOW_KMH : SPEED_UP_BELOW_KMH;
+            return new Input(steer, overspeed < -accelerateBelow, false, false);
+        }
+    }
 
     /** Zero, negative or NaN means stop; anything else is held to the cruise band. */
     static float clampCruise(double kmh) {
@@ -82,13 +123,24 @@ final class SCDriveControl {
     /** Hold a checked corner's moving target without the road-cruise dead band. */
     static Input corner(float speedKmh, float targetKmh, float steering, float obstacleTiles,
                         float holdGap) {
-        return cruiseBand(speedKmh, targetKmh, steering, obstacleTiles, holdGap, 0.15f, 0.25f);
+        return cruiseBand(speedKmh, targetKmh, steering, obstacleTiles, holdGap,
+                CORNER_SPEED_UP_BELOW_KMH, CORNER_BRAKE_ABOVE_KMH);
     }
 
     private static Input cruiseBand(float speedKmh, float targetKmh, float steering, float obstacleTiles,
                                    float holdGap, float accelerateBelow, float brakeAbove) {
         float steer = clampSteering(steering);
-        if (!(speedKmh == speedKmh)) return new Input(steer, false, false, true);
+        Input safety = forwardSafety(speedKmh, targetKmh, steer, obstacleTiles, holdGap);
+        if (safety != null) return safety;
+        if (speedKmh < targetKmh - accelerateBelow) return new Input(steer, true, false, false);
+        if (speedKmh > targetKmh + brakeAbove) return new Input(steer, false, false, true);
+        return new Input(steer, false, false, false);
+    }
+
+    private static Input forwardSafety(float speedKmh, float targetKmh, float steer,
+                                       float obstacleTiles, float holdGap) {
+        if (!Float.isFinite(speedKmh) || !Float.isFinite(targetKmh))
+            return new Input(steer, false, false, true);
         if (targetKmh <= 0.0f || mustStop(speedKmh, obstacleTiles, holdGap)) {
             // Brake only while rolling. Build 42's controller forces game speed to
             // 1x on every frame with a pedal down, so a car at rest is left with
@@ -97,9 +149,7 @@ final class SCDriveControl {
             return new Input(steer, false, false, rolling);
         }
         if (speedKmh < -STOPPED_KMH) return new Input(steer, false, false, true);
-        if (speedKmh < targetKmh - accelerateBelow) return new Input(steer, true, false, false);
-        if (speedKmh > targetKmh + brakeAbove) return new Input(steer, false, false, true);
-        return new Input(steer, false, false, false);
+        return null;
     }
 
     /**

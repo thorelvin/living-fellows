@@ -153,6 +153,7 @@ public final class SCIntersectionTurnsTest {
         boolean entered = false, exited = false;
         int wrongSide = 0, maxSkip = 0, previousSegment = -1;
         long now = 0;
+        SCDriveControl.SpeedBrake speedBrake = new SCDriveControl.SpeedBrake();
         SCDrivePath.Projection projection = new SCDrivePath.Projection();
         for (int frame = 0; frame < 4500 && follower.mode() != SCRoadFollower.Mode.ARRIVED; frame++) {
             follower.update(world, (float) car.x, (float) car.y, 0, (float) Math.cos(car.heading),
@@ -176,7 +177,16 @@ public final class SCIntersectionTurnsTest {
             path.project((float) car.x, (float) car.y, previousSegment, projection);
             if (previousSegment >= 0) maxSkip = Math.max(maxSkip, projection.segment - previousSegment);
             previousSegment = projection.segment;
-            SCDriveControl.Input input = controls(car,command,-1,-1);
+            SCDriveControl.Input input;
+            if (follower.mode() == SCRoadFollower.Mode.FOLLOW && !command.maneuver
+                    && command.targetKmh >= 0 && !plain) {
+                input = speedBrake.apply(now * 1_000_000L, (float) (car.speed * 3.6),
+                        command.targetKmh, command.steering, -1, SCDriveControl.HOLD_GAP_TILES,
+                        command.cornerSpeed);
+            } else {
+                speedBrake.reset();
+                input = controls(car, command, -1, -1);
+            }
             if(Boolean.getBoolean("turnTrace")&&frame%10==0) System.out.printf(Locale.ROOT,
                     "TURN_DYNAMIC f=%d pos=%.3f,%.3f heading=%.2f speed=%.2f target=%.2f steer=%.3f along=%.3f seg=%d%n",
                     frame,car.x,car.y,Math.toDegrees(car.heading),car.speed*3.6,command.targetKmh,command.steering,

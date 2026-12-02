@@ -44,8 +44,8 @@ $mutations = @(
     @{Label='merge';File='SCRoadFollower.java';Check='merge';Needle='while (pieceEnd < arc.end() - 0.01f';Replacement='while (pieceEnd < at - 1 && pieceEnd < arc.end() - 0.01f';Expected='merged arc scan cost'},
     @{Label='short-scan';File='SCRoadFollower.java';Check='shortScan';Needle='if (chord <= 0.001f)';Replacement='if (false && chord <= 0.001f)';Expected='clipped arc scan stays clear'},
     @{Label='late-offset';File='SCRoadFollower.java';Check='lateOffset';Needle='if (limitedArc != null && limitedArc.start() - along < halfLength + 4';Replacement='if (false && limitedArc != null && limitedArc.start() - along < halfLength + 4';Expected='late offset avoids rear body collision'},
-    @{Label='governor';File='SCDriveControl.java';Check='governor';Needle='holdGap, 0.15f, 0.25f';Replacement='holdGap, SPEED_UP_BELOW_KMH, BRAKE_ABOVE_KMH';Expected='corner governor holds requested speed'},
-    @{Label='moving-entry';File='SCRoadFollower.java';Check='approach';Needle='float margin = speed * 0.1f;';Replacement='float margin = 1.5f + speed * 0.4f;';Expected='moving arc approach timing'},
+    @{Label='governor';File='SCDriveControl.java';Check='governor';Needle='CORNER_SPEED_UP_BELOW_KMH, CORNER_BRAKE_ABOVE_KMH);';Replacement='SPEED_UP_BELOW_KMH, BRAKE_ABOVE_KMH);';Expected='corner governor holds requested speed'},
+    @{Label='moving-entry';File='SCRoadFollower.java';Check='approach';Needle='float room = corner.start() - along;';Replacement='float room = 0;';Expected='moving arc approach timing'},
     @{Label='bumper';File='SCRoadFollower.java';Check='bumper';Needle='if (bumperArc != null && frontClear >= 0';Replacement='if (false && bumperArc != null && frontClear >= 0';Expected='bumper corner fallback'},
     @{Label='corner-recovery';File='SCRoadFollower.java';Check='cornerRecovery';Needle='boolean cornerBlocked = !scanClear';Replacement='boolean cornerBlocked = false && !scanClear';Expected='corner bumper recovery'}
     @{Label='filled-strip';File='SCLaneScan.java';Check='filledStrip';Needle='lookAhead, kinds, true);';Replacement='lookAhead, kinds, false);';Expected='interior obstacle in corner route strip'},

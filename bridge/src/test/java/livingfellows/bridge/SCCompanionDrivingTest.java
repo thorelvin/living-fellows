@@ -135,6 +135,60 @@ public final class SCCompanionDrivingTest {
                 "the lane scan always looks further than the car needs to stop");
     }
 
+    private static void speedBrakeCadence() {
+        var brake = new SCDriveControl.SpeedBrake();
+        long now = -10_000_000_000L;
+        float gap = SCDriveControl.HOLD_GAP_TILES;
+        require(brake.apply(now, 43.4f, 40, 0, -1, gap, false).brake(),
+                "a fresh straight-road overrun engages the brake");
+        require(brake.apply(now + 10_000_000L, 42, 40, 0, -1, gap, false).brake(),
+                "an engaged road brake latches below its entry threshold");
+        require(!brake.apply(now + 20_000_000L, 41, 40, 0, -1, gap, false).brake(),
+                "a road brake releases at its lower speed threshold");
+        for (int millis : new int[] {50, 100, 150, 200, 269}) {
+            var input = brake.apply(now + millis * 1_000_000L, 43.4f, 40, 0.3f, -1, gap, false);
+            require(!input.brake() && !input.forward() && input.steering() == 0.3f,
+                    "routine overrun coasts and keeps steering until 250 ms after release");
+        }
+        require(brake.apply(now + 270_000_000L, 43.4f, 40, 0, -1, gap, false).brake(),
+                "an unresolved overrun re-engages exactly when the reapply interval expires");
+        var slow = brake.apply(now + 271_000_000L, 38, 40, 0, -1, gap, false);
+        require(!slow.brake() && slow.forward(), "an underspeed releases even a just-applied brake");
+        require(brake.apply(now + 272_000_000L, 46, 40, 0, -1, gap, false).brake(),
+                "major straight-road overspeed bypasses the routine reapply interval");
+
+        brake.reset();
+        require(brake.apply(now, 6.4f, 6, 0, -1, gap, true).brake()
+                        && brake.apply(now + 10_000_000L, 6.1f, 6, 0, -1, gap, true).brake(),
+                "a checked arc latches near its distinct entry and release thresholds");
+        require(!brake.apply(now + 30_000_000L, 6, 6, 0, -1, gap, true).brake()
+                        && !brake.apply(now + 60_000_000L, 6.4f, 6, 0, -1, gap, true).brake(),
+                "minor overspeed on the same checked arc does not immediately reapply");
+        require(brake.apply(now + 90_000_000L, 7, 6, 0, -1, gap, true).brake(),
+                "major checked-arc overspeed brakes immediately during coast");
+
+        // Establish a fresh, demonstrably limited road overrun for each safety
+        // input, since any safety intervention clears the routine brake state.
+        float[][] safety = {{10, 10, 1}, {10, 0, -1}, {-2, 10, -1},
+                {Float.NaN, 10, -1}, {10, Float.NaN, -1}};
+        for (float[] condition : safety) {
+            brake.reset();
+            brake.apply(now, 13.4f, 10, 0, -1, gap, false);
+            brake.apply(now + 20_000_000L, 10, 10, 0, -1, gap, false);
+            require(!brake.apply(now + 40_000_000L, 13.4f, 10, 0, -1, gap, false).brake(),
+                    "a small road overrun is still inside the coast window");
+            var immediate = brake.apply(now + 50_000_000L, condition[0], condition[1],
+                    0, condition[2], gap, false);
+            require(immediate.brake() && !immediate.forward() && !immediate.backward(),
+                    "bumper stops, explicit stops, wrong-way and unknown data bypass the interval");
+        }
+        brake.reset();
+        require(brake.apply(now, 13.4f, 10, 0, -1, gap, false).brake(),
+                "a reset driver starts without the previous invocation's cooldown");
+        var reverse = SCDriveControl.reverse(-3, 3, 0, 0.2f);
+        require(reverse.brake() && !reverse.backward(), "reverse clearance keeps its immediate brake");
+    }
+
     private static void laneScan() {
         // A car centred at (100.5, 100.5) facing east, 2 wide and 4.8 long.
         Grid open = new Grid();
@@ -378,6 +432,43 @@ public final class SCCompanionDrivingTest {
             p.x4=x-hx*aft-hy; p.y4=y-hy*aft+hx;
             return p;
         }
+    }
+
+    private static void straightRoadBrakeWiring() {
+        var actor = new SCNativeCompanion(new SurvivorDesc(), null, 100, 100, 0);
+        var car = new ConvoyVehicle();
+        car.driver = actor;
+        car.cell = new IsoCell(200, 200) {
+            @Override public IsoGridSquare getGridSquare(int x, int y, int z) {
+                return new FloorSquare(true);
+            }
+        };
+        actor.setVehicleForTests(car);
+        var driver = actor.companionDriver();
+        require(driver.start(actor, car, true).isEmpty(), "the unprofiled straight-road driver starts");
+        driver.follow(SCDrivePath.parse("100,100,6;200,100,6"), 40, 2);
+        var controls = car.controller.getClientControls();
+        car.speed = 43.4f;
+        driver.beforeVehicleUpdate(actor, car);
+        require(controls.brake, "the straight route writes its initial speed brake to the native pedal");
+        car.speed = 42;
+        driver.beforeVehicleUpdate(actor, car);
+        require(controls.brake, "the straight route uses hysteresis even without a corner profile");
+        car.speed = 38;
+        driver.beforeVehicleUpdate(actor, car);
+        require(!controls.brake && controls.forward, "underspeed releases the real brake pedal without a timed hold");
+        driver.set(0, 0, true);
+        driver.beforeVehicleUpdate(actor, car);
+        require(controls.brake && !controls.forward, "the native pedal responds to an explicit stop within the coast window");
+
+        driver.approach(SCDrivePath.parse("100,100,5;115,100,5"), 5);
+        car.speed = 8.4f;
+        driver.beforeVehicleUpdate(actor, car);
+        require(controls.brake, "the precise parking approach still brakes its original overrun");
+        car.speed = 7;
+        driver.beforeVehicleUpdate(actor, car);
+        require(!controls.brake, "the precise parking approach retains its original immediate release");
+        driver.stop(actor, "test_cleanup");
     }
 
     @SuppressWarnings("unchecked")
@@ -796,6 +887,8 @@ public final class SCCompanionDrivingTest {
 
     public static void main(String[] args) throws Exception {
         cruiseRules();
+        speedBrakeCadence();
+        straightRoadBrakeWiring();
         laneScan();
         ramContact();
         hordeAvoidance();

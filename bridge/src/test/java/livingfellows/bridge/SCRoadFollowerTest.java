@@ -318,6 +318,59 @@ public final class SCRoadFollowerTest {
                         + command.targetKmh + "/" + taxiCommand.targetKmh);
     }
 
+    private static SCRoadFollower.Command bendCommand(SCRoadFollower follower, SCDrivePath path,
+            float along, float speed, long now) {
+        float[] point = new float[5];
+        path.pointAt(along, 0.0f, point);
+        return follower.update(PARKING_ROOM, point[0], point[1], 0, point[2], point[3],
+                speed, Car.HALF_WIDTH, Car.HALF_LENGTH, -1, -1, now, new SCRoadFollower.Command());
+    }
+
+    private static void committedBendDoesNotChatter() {
+        SCDrivePath raw = SCDrivePath.parse("10,101,8;70,101,8;70,160,8");
+        SCRoadFollower plain = new SCRoadFollower(raw, 40, false);
+        require(bendCommand(plain, raw, 46, 10, 1000).targetKmh == 40,
+                "a bend beyond the original braking window does not lower ordinary cruise");
+        require(bendCommand(plain, raw, 46, 40, 1050).targetKmh == 6,
+                "the approach still discovers a sharp bend at the original full-speed braking distance");
+        require(bendCommand(plain, raw, 46, 6, 1100).targetKmh == 6
+                        && bendCommand(plain, raw, 47, 12, 1150).targetKmh == 6,
+                "braking and reacceleration no longer drop a discovered raw bend out of range");
+        require(bendCommand(plain, raw, 62, 6, 1200).targetKmh == 40,
+                "the raw bend releases to ordinary cruise after the projected vertex");
+        SCRoadFollower again = new SCRoadFollower(raw, 40, false);
+        require(bendCommand(again, raw, 46, 40, 1000).targetKmh == 6, "replacement fixture arms a bend");
+        again.retarget(raw);
+        require(bendCommand(again, raw, 46, 6, 1025).targetKmh == 6,
+                "an unchanged route keeps its committed bend");
+        SCDrivePath replacement = SCDrivePath.parse("10,101,8;70,101,8;70,165,8");
+        again.retarget(replacement);
+        require(bendCommand(again, replacement, 46, 6, 1050).targetKmh == 40,
+                "a different route cannot inherit a stale bend commitment");
+
+        SCDrivePath checked = normalRoute("10,101,8;70,101,8;70,160,8");
+        require(checked.corners() == 1 && checked.corner(0).arc(), "the test route contains a checked arc");
+        SCRoadFollower rounded = new SCRoadFollower(checked, 30, false);
+        SCDrivePath.Corner arc = checked.corner(0);
+        float approach = arc.start() - 11;
+        SCRoadFollower.Command early = bendCommand(rounded, checked, approach, 30, 1000);
+        require(early.cornerSpeed && early.targetKmh > 6 && early.targetKmh < 30,
+                "the checked arc uses a gradual braking cap on first discovery");
+        SCRoadFollower.Command slowed = bendCommand(rounded, checked, approach, 8, 1050);
+        require(slowed.cornerSpeed && Math.abs(early.targetKmh - slowed.targetKmh) < 0.001f,
+                "the checked cap is unchanged at the same distance after leaving the old speed window");
+        float closer = bendCommand(rounded, checked, arc.start() - 5, 8, 1100).targetKmh;
+        require(closer > 6 && closer < early.targetKmh, "the checked cap tapers as distance closes");
+        long now = 1150;
+        SCRoadFollower.Command exit = null;
+        for (float along = arc.start(); along <= arc.end() + 3; along += 0.5f) {
+            exit = bendCommand(rounded, checked, along, 6, now);
+            now += 50;
+        }
+        require(exit != null && exit.targetKmh == 30 && !exit.cornerSpeed && rounded.activeCorner() == null,
+                "the checked arc releases after the car has passed and aligned");
+    }
+
     private static void oneWreck() {
         Road road = new Road().block(24, 28, 102, 103, SCLaneScan.VEHICLE);
         Drive drive = outbound(road);
@@ -978,6 +1031,7 @@ public final class SCRoadFollowerTest {
         clearRoad();
         longDrivewayConnector();
         fastStraightAndEarlyBend();
+        committedBendDoesNotChatter();
         oneWreck();
         twoWrecks();
         staggeredRoadsideObstacles();
