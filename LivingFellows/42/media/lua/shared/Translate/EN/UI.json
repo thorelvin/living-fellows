@@ -2400,6 +2400,7 @@
     "UI_SC_Context_NearbyCompanions": "Nearby companions",
     "UI_SC_Context_ThisVehicle": "This vehicle",
     "UI_SC_Context_ThisGenerator": "This generator",
+    "UI_SC_Expedition_RadioCaption": "RADIO: \"%1\"",
     "UI_SC_Expedition_RadioStatusRequest": "How's it looking out there?",
     "UI_SC_Expedition_RadioRecallRequest": "Bring everyone back to camp.",
     "UI_SC_Expedition_RadioHoldRequest": "Hold where you are.",

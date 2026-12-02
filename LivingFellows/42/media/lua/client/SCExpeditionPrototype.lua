@@ -4167,7 +4167,8 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedI
     local codes = "CMD-" .. tostring(sequence)
     -- GUID and codes identify the packet. The game displays only this spoken text.
     local line = expeditionRadioRequests[returnNow and "return" or payload]
-    local text = radioSpeech(line[1], line[2])
+    local spoken = radioSpeech(line[1], line[2])
+    local text = radioSpeech("Caption", 'RADIO: "' .. spoken .. '"', spoken)
     local pending = {
         leader = mission.leader.actor, receiver = receiver,
         guid = guid, codes = codes, text = text,

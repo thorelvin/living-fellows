@@ -1011,7 +1011,7 @@ do
     local reverseMode, reverseTransmissions="dropped",0
     SCSplitScreenProbe.sendTestRadioWithLeaderText=function(_,_,_,message,guid,codes)
         if codes:sub(1,7)~="REPORT-" then
-            check(message=="How's it looking out there?" and guid=="LF-EXP-"..newMission.radioSession
+            check(message==[[RADIO: "How's it looking out there?"]] and guid=="LF-EXP-"..newMission.radioSession
                     and codes:match("^CMD%-%d+$"),
                 "the player sees the spoken request while the packet IDs remain in native metadata")
             radioHook(guid,codes,0,0,0,"Different request.",receiver)
