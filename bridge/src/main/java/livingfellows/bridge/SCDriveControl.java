@@ -9,7 +9,7 @@ package livingfellows.bridge;
  * so the core gate checks it directly.
  */
 final class SCDriveControl {
-    /** Absolute controller ceiling. Managed non-passenger trips remain capped at 30. */
+    /** Native cruise ceiling. Managed callers may apply lower service limits. */
     static final float MAX_CRUISE_KMH = 50.0f;
     /** Reversing is only ever a slow manoeuvre. */
     static final float MAX_REVERSE_KMH = 6.0f;

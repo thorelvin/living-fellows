@@ -351,8 +351,10 @@ check(Car.boardMember(T.team[2].actor, passenger), "passenger boards exact seat"
 check(Car.ownsSeat(T.team[2].actor, T.cars[1]),
     "expedition owns passenger seat before drive lease")
 check(Car.pulse(T.mission, 2000) and T.driveCalls == 1
-    and T.mission.scout.vehicle.state == "driving_out",
-    "car starts only after full roster occupies assigned seats")
+    and T.mission.scout.vehicle.state == "driving_out"
+    and T.lastDriveOptions.expedition and T.lastDriveOptions.speedKmh == 40
+    and T.lastDriveOptions.cornerSpeedScale == 2,
+    "after exact boarding, the outbound road drive targets 40 km/h with the same corner scale")
 check(Car.requestReturn(T.mission, 2500) and
     T.mission.scout.vehicle.state == "boarding_home"
     and T.mission.scout.vehicle.leg == "home",
@@ -360,6 +362,8 @@ check(Car.requestReturn(T.mission, 2500) and
 local homeTrip = T.mission.scout.vehicle
 check(Car.pulse(T.mission, 2600) and homeTrip.state == "driving_home"
         and T.lastDriveOptions and T.lastDriveOptions.roadAccessExit
+        and T.lastDriveOptions.expedition and T.lastDriveOptions.speedKmh == 40
+        and T.lastDriveOptions.cornerSpeedScale == 2
         and T.lastDriveOptions.roadAccessExit.entry == homeTrip.homeRoadEntry
         and T.lastDriveOptions.roadAccessExit.bay == homeTrip.departure,
     "the home drive is told to turn into the planned driveway toward the bay: "
@@ -1197,8 +1201,10 @@ do
     local beforeRetry=T.driveCalls
     Car.pulse(T.mission,827000) Car.pulse(T.mission,828000)
     check(failedRoad.state=="driving_home" and T.driveCalls==beforeRetry+1
-        and failedRoad.recovery.remainingMs==278000,
-        "a clear retry revalidates the actual car and starts a fresh drive within the original budget")
+        and failedRoad.recovery.remainingMs==278000
+        and T.lastDriveOptions.expedition and T.lastDriveOptions.speedKmh==40
+        and T.lastDriveOptions.cornerSpeedScale==2,
+        "a clear retry revalidates the actual car and uses 40 km/h within the original recovery budget")
     Car.pulse(T.mission,1106000)
     check(failedRoad.state=="fallback_unloading" and T.team[1].actor.car==car,
         "five-minute recovery exhaustion still requires verified stopping and exits")

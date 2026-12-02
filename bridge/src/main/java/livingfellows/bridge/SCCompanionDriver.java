@@ -43,7 +43,7 @@ final class SCCompanionDriver {
 
     private static final String ROADSIDE_MARKER = "SC_OddballRoadside";
     private static final String ROADSIDE_IMPACT_MARKER = "SC_RoadsideNativeImpact";
-    private static final float ROADSIDE_IMPACT_SPEED_KMH = 16.0f;
+    private static final float ROADSIDE_IMPACT_ENTRY_MAX_KMH = 16.0f;
     private static final float ROADSIDE_IMPACT_REACH = 12.0f;
     private static final long ROADSIDE_IMPACT_TIMEOUT_NANOS = 15_000_000_000L;
     private static final long ROADSIDE_CONTACT_WINDOW_NANOS = 250_000_000L;
@@ -278,6 +278,10 @@ final class SCCompanionDriver {
         }
         if (impactPole != null) return "roadside impact is already armed";
         KahluaTable data = current.getModData();
+        if (!roadsideToken.endsWith(":roadside:roadside_len_brackett")
+                && !roadsideToken.endsWith(":roadside:roadside_della_baines")) {
+            return "roadside impact requires the Len or Della encounter";
+        }
         if (!roadsideToken.equals(data.rawget(ROADSIDE_MARKER))
                 || roadsideToken.equals(data.rawget(ROADSIDE_IMPACT_MARKER))) {
             return "roadside impact requires a current uncrashed encounter car";
@@ -289,10 +293,12 @@ final class SCCompanionDriver {
         float headingLength = (float) Math.hypot(forward.x, forward.z);
         if (!(distance >= 3.0f && distance <= ROADSIDE_IMPACT_REACH) || !(headingLength > 0.9f)
                 || (dx * forward.x + dy * forward.z) / (distance * headingLength) < 0.7f
-                || !(Math.abs(current.getCurrentSpeedKmHour()) <= ROADSIDE_IMPACT_SPEED_KMH)) {
+                || !(Math.abs(current.getCurrentSpeedKmHour()) <= ROADSIDE_IMPACT_ENTRY_MAX_KMH)) {
             return "roadside impact requires a short forward approach";
         }
-        set(0, ROADSIDE_IMPACT_SPEED_KMH, true);
+        // The entry limit belongs to the swerve. This short leg uses the game
+        // pedal directly and must not inherit a speed target from the approach.
+        set(0, 0, true);
         impactPole = pole;
         impactFrontDurability = current.currentFrontEndDurability;
         impactRearDurability = current.currentRearEndDurability;
@@ -347,7 +353,7 @@ final class SCCompanionDriver {
             endRoadsideImpact(controls, atPole && impactSpeed - speedKmh >= 1.5f);
             return;
         }
-        if (!livePole || now - impactDeadline >= 0L) {
+        if (!livePole || !Float.isFinite(speedKmh) || now - impactDeadline >= 0L) {
             endRoadsideImpact(controls, false);
             return;
         }
@@ -400,8 +406,8 @@ final class SCCompanionDriver {
         steering = SCDriveControl.clampSteering(1.65f * aim);
         roadsideImpact = "armed";
         state = "roadside_impact";
-        write(controls, SCDriveControl.corner(speedKmh, ROADSIDE_IMPACT_SPEED_KMH,
-                steering, -1, SCDriveControl.HOLD_GAP_TILES));
+        boolean rollingBack = speedKmh < -SCDriveControl.STOPPED_KMH;
+        write(controls, new SCDriveControl.Input(steering, !rollingBack, false, rollingBack));
     }
 
     /** Hand driving: a set wheel and speed. Ends any route being followed. */
@@ -628,10 +634,15 @@ final class SCCompanionDriver {
         if (!roadside) ramZombies(actor, current);
         // A native crash can shut down the engine on the same update that
         // damages the car. Observe damage before any engine-start retries.
-        if (impactPole != null && (engineRunning || impactDamaged(current)
-                || now - impactDeadline >= 0L)) {
-            driveRoadsideImpact(current, controls, now);
-            return;
+        if (impactPole != null) {
+            if (!roadsideToken.equals(current.getModData().rawget(ROADSIDE_MARKER))) {
+                endRoadsideImpact(controls, false);
+                return;
+            }
+            if (engineRunning || impactDamaged(current) || now - impactDeadline >= 0L) {
+                driveRoadsideImpact(current, controls, now);
+                return;
+            }
         }
         if (impactPole == null && !roadsideImpact.isEmpty()) {
             write(controls, SCDriveControl.cruise(speedKmh, 0, 0, -1));
@@ -643,7 +654,7 @@ final class SCCompanionDriver {
             write(controls, new SCDriveControl.Input(steering, false, false,
                     Math.abs(speedKmh) > SCDriveControl.STOPPED_KMH));
             boolean idle = engine == BaseVehicle.engineStateTypes.Idle;
-            if (cruiseKmh <= 0.0f) {
+            if (cruiseKmh <= 0.0f && impactPole == null) {
                 state = "holding";
             } else if (idle && startAttempts >= MAX_START_ATTEMPTS) {
                 state = "engine_failed";

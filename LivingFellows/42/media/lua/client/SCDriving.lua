@@ -801,9 +801,10 @@ function Driving.drive(actor, goal, options)
     if not goal then Driving.stop(actor, "invalid_drive_goal") return false, "invalid_drive_goal" end
     local job = jobs[actor]
     job.managed, job.phase = true, "planning"
-    -- The booked player's cab ride can use the native 50 km/h ceiling;
-    -- ordinary companion and expedition drives keep their 30 km/h limit.
-    local ceiling = job.passenger and 50 or 30
+    -- Only opted-in expedition road jobs and booked rides have higher ceilings.
+    local ceiling = 30
+    if job.passenger then ceiling = 50
+    elseif options.expedition == true then ceiling = 40 end
     job.speedKmh = math.max(0, math.min(ceiling,
         finite(options.speedKmh) or 10))
     job.cornerSpeedScale = math.max(1, math.min(2,

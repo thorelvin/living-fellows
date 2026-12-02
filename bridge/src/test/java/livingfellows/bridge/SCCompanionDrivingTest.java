@@ -628,6 +628,7 @@ public final class SCCompanionDrivingTest {
     private static final class RoadsideCell extends IsoCell {
         final FloorSquare clear = new FloorSquare(true);
         final ArrayList<IsoMovingObject> movers = new ArrayList<>();
+        final ArrayList<IsoMovingObject> beyondPoleMovers = new ArrayList<>();
         final ArrayList<IsoObject> fixtures = new ArrayList<>();
         final FloorSquare poleSquare = new FloorSquare(true) {
             @Override public int getX() { return 110; }
@@ -635,6 +636,9 @@ public final class SCCompanionDrivingTest {
             @Override public IsoCell getCell() { return RoadsideCell.this; }
             @Override public List<IsoObject> getObjects() { return fixtures; }
             @Override public ArrayList<IsoMovingObject> getMovingObjects() { return movers; }
+        };
+        final FloorSquare beyondPole = new FloorSquare(true) {
+            @Override public ArrayList<IsoMovingObject> getMovingObjects() { return beyondPoleMovers; }
         };
         final IsoObject pole = new IsoObject() {
             @Override public int getObjectIndex() { return fixtures.indexOf(this); }
@@ -657,7 +661,8 @@ public final class SCCompanionDrivingTest {
             fixtures.add(pole);
         }
         @Override public IsoGridSquare getGridSquare(int x, int y, int z) {
-            return x == 110 && y == 100 && z == 0 ? poleSquare : clear;
+            if (x == 110 && y == 100 && z == 0) return poleSquare;
+            return x == 114 && y == 100 && z == 0 ? beyondPole : clear;
         }
     }
 
@@ -685,10 +690,19 @@ public final class SCCompanionDrivingTest {
             var driver = actor.companionDriver();
             require(SCBridge.driveStart(actor, true) && !SCBridge.driveRoadside(actor),
                     "ordinary cars cannot obtain the roadside exception");
-            data.rawset("SC_OddballRoadside", "one-exact-encounter");
+            data.rawset("SC_OddballRoadside", "one-exact-encounter:roadside:roadside_dean_holler");
             require(SCBridge.driveRoadside(actor) && SCBridge.roadsidePole(world.pole)
                             && !SCBridge.roadsidePole(new IsoObject()),
                     "scoped driving requires a marked car and qualifies only a loaded stock pole");
+            require(!SCBridge.driveRoadsideImpact(actor, world.pole),
+                    "Dean retains roadside safety but cannot claim a scripted final impact");
+            String token = "one-exact-encounter:roadside:roadside_len_brackett";
+            data.rawset("SC_OddballRoadside", token);
+            require(SCBridge.driveRoadside(actor), "Len owns the collision-enabled scene");
+            car.speed = 20.0f;
+            require(!SCBridge.driveRoadsideImpact(actor, world.pole),
+                    "a fast swerve cannot arm the final approach");
+            car.speed = 0.0f;
             require(SCBridge.driveSet(actor, 0, 7, false) && driver.autoBrake(),
                     "roadside cruise cannot disable obstacle braking");
             require(SCBridge.driveRoadsideImpact(actor, world.pole),
@@ -713,7 +727,25 @@ public final class SCCompanionDrivingTest {
             world.movers.clear();
             driver.beforeVehicleUpdate(actor, car);
             require("armed".equals(driver.roadsideImpact()) && driver.lastInput().forward(),
-                    "the selected pole alone permits cautious forward motion");
+                    "the selected pole alone permits forward power");
+            for (float speed : new float[]{14.0f, 16.0f, 16.5f, 20.0f, 28.0f}) {
+                car.speed = speed;
+                driver.beforeVehicleUpdate(actor, car);
+                require(driver.lastInput().forward() && !driver.lastInput().backward()
+                                && !driver.lastInput().brake() && driver.cruiseKmh() == 0.0f,
+                        "the clear final leg holds the forward pedal at " + speed + " km/h");
+            }
+            world.beyondPoleMovers.add(new IsoPlayer(null, new SurvivorDesc(), 114, 100, 0, false));
+            driver.beforeVehicleUpdate(actor, car);
+            require("blocked".equals(driver.roadsideImpact()) && driver.lastInput().brake()
+                            && !driver.lastInput().forward() && driver.lastScan().kind == SCLaneScan.CHARACTER,
+                    "higher-speed stopping reach still brakes for a player beyond the pole");
+            world.beyondPoleMovers.clear();
+            car.speed = -3.0f;
+            driver.beforeVehicleUpdate(actor, car);
+            require(driver.lastInput().brake() && !driver.lastInput().forward(),
+                    "a backward roll is braked before forward power");
+            car.speed = 4.0f;
             world.fixtures.remove(world.pole);
             driver.beforeVehicleUpdate(actor, car);
             require("aborted".equals(driver.roadsideImpact()) && driver.lastInput().brake()
@@ -731,17 +763,31 @@ public final class SCCompanionDrivingTest {
                             && driver.roadside() && driver.roadsideImpact().isEmpty()
                             && SCBridge.driveRoadsideImpact(actor, world.pole),
                     "hold disarms the impact while retaining roadside guards");
-            car.x = 108.0f;
-            car.speed = 12.0f;
+            data.rawset("SC_OddballRoadside", "another-encounter");
             driver.beforeVehicleUpdate(actor, car);
-            car.speed = 0.2f;
+            require("aborted".equals(driver.roadsideImpact()) && !driver.lastInput().forward()
+                            && data.rawget("SC_RoadsideNativeImpact") == null,
+                    "loss of the exact encounter marker stops power before any collision");
+            token = "another-exact-encounter:roadside:roadside_della_baines";
+            data.rawset("SC_OddballRoadside", token);
+            require(SCBridge.driveRoadside(actor) && SCBridge.driveRoadsideImpact(actor, world.pole),
+                    "Della owns the same final-pedal behavior under her own token");
+            car.x = 108.0f;
+            car.speed = 22.0f;
+            driver.beforeVehicleUpdate(actor, car);
+            car.speed = 7.0f;
             car.currentFrontEndDurability -= 4;
             car.running = false;
             driver.beforeVehicleUpdate(actor, car);
             require("hit".equals(driver.roadsideImpact())
-                            && "one-exact-encounter".equals(data.rawget("SC_RoadsideNativeImpact"))
-                            && !driver.lastInput().forward() && !SCBridge.driveRoadsideImpact(actor, world.pole),
-                    "contact, speed loss and native durability loss commit once even with engine stopped");
+                            && token.equals(data.rawget("SC_RoadsideNativeImpact"))
+                            && !driver.lastInput().forward() && driver.lastInput().brake()
+                            && !SCBridge.driveRoadsideImpact(actor, world.pole),
+                    "contact, speed loss and native durability loss commit once and brake immediately");
+            car.speed = 0.2f;
+            driver.beforeVehicleUpdate(actor, car);
+            require(!driver.lastInput().forward() && !driver.lastInput().backward(),
+                    "a completed collision never restores power once the car has stopped");
         } finally {
             actor.companionDriver().stop(actor, "test_cleanup");
             owned.remove(actor);

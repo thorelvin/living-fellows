@@ -48,6 +48,8 @@ SC.ExpeditionRoute.planFromPoint=function(origin,target)
 end
 local plan,reason,review=Car.preflightField(T.team,car,T.base)
 check(plan and not reason and plan.field and plan.homeStop.kind=="parking","field car outside all camp parking can drive home")
+check(plan.estimatedHours==plan.distance/40000 and review.estimatedHours==plan.estimatedHours,
+    "field review estimates travel with the expedition road cruise target")
 check(plan.seats.leader==0 and plan.seats.mate==2 and review.seats==3,"removed seat is skipped; actual installed seats are counted")
 check(plan.keyHolderId=="mate" and plan.fuelPercent==25 and plan.requiredFuelPercent>0,"review reports actual key holder and route fuel reserve")
 check(plan.homeStop.provisional and plan.homeStop.clearanceOnArrival,"marked/mapped review never claims loaded arrival clearance")
@@ -430,6 +432,8 @@ do
     check(Car.resumeHome(mission,1009) and heldTrip.radioResumeState==nil
         and heldTrip.state=="driving_home" and mission.scout.phase=="driving_home"
         and T.driveCalls==beforeDrives+1 and T.lastGoal==heldTrip.homeRoadEntry
+        and T.lastDriveOptions.expedition and T.lastDriveOptions.speedKmh==40
+        and T.lastDriveOptions.cornerSpeedScale==2
         and T.lastDriveOptions.roadAccessExit.bay==heldTrip.departure
         and car.occupied[0]==heldSeat0 and car.occupied[2]==heldSeat2 and car.radioCargo==cargo,
         "Push on starts a fresh checked home route and preserves the exact car, seats and cargo")

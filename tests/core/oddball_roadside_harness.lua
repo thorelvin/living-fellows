@@ -126,9 +126,10 @@ SC.Driving = {
     start = function() context.driving = true return true end,
     stop = function() context.driving = false return true end,
     hold = function() context.holds = context.holds + 1 return true end,
-    cruise = function(_, _, _, brakeForObstacles)
+    cruise = function(_, speed, _, brakeForObstacles)
         assert(brakeForObstacles and context.driving and context.guarded)
         context.cruises = context.cruises + 1
+        context.lastCruise = speed
         return true
     end,
 }
@@ -141,6 +142,7 @@ SCBridge = {
     roadsidePole = function(object) return object == pole and context.pole end,
     driveRoadsideImpact = function(_, object)
         assert(object == pole and context.pole)
+        if context.armRefused then return false end
         context.impact, context.arms = "armed", context.arms + 1
         return true
     end,
@@ -211,9 +213,16 @@ context.car.x, context.car.y = layout.swerve.x, layout.swerve.y
 context.pole = false
 Roadside.tick(2300, observer)
 assert(context.cruises == before and context.arms == 0 and not value.impacted, "a missing pole prevents powered contact")
-context.pole = true
+context.pole, context.armRefused = true, true
+Roadside.tick(2350, observer)
+assert(value.phase == "swerving" and context.arms == 0 and context.lastCruise == 7,
+    "a refused native approach retains the slow obstacle-guarded aligning fallback")
+context.armRefused = false
+local beforeImpactCruises = context.cruises
 Roadside.tick(2400, observer)
-assert(value.phase == "impact" and context.arms == 1, "the exact live pole authorizes only the native approach")
+Roadside.tick(2500, observer)
+assert(value.phase == "impact" and context.arms == 1 and context.cruises == beforeImpactCruises,
+    "the exact live pole authorizes only the native approach and no Lua cruise overrides it")
 
 context.definition.roadsideOutcome = "fire"
 assert(not Roadside.siteFor(square(0, 0), observer, true, context.definition), "fire-disabled worlds refuse Della")

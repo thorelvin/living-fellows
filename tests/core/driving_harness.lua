@@ -115,6 +115,36 @@ do
 end
 
 do
+    local actor = managed("expedition-cruise-cap", { expedition = true, speedKmh = 90,
+        cornerSpeedScale = 2 })
+    check(T.tunedFollow.actor == actor and T.tunedFollow.speed == 40 and T.tunedFollow.scale == 2,
+        "an expedition road drive forwards at most 40 with the unchanged corner scale")
+    Driving.release(actor)
+
+    actor = managed("ordinary-cruise-cap", { speedKmh = 90, cornerSpeedScale = 2 })
+    check(T.tunedFollow.actor == actor and T.tunedFollow.speed == 30,
+        "an ordinary managed drive still forwards at most 30")
+    Driving.release(actor)
+
+    actor = managed("ordinary-cruise-default", { cornerSpeedScale = 2 })
+    check(T.tunedFollow.actor == actor and T.tunedFollow.speed == 10,
+        "an omitted managed speed still defaults to 10")
+    Driving.release(actor)
+
+    actor = T.actor("booked-passenger-cruise-cap")
+    local car, originalStart = actor.vehicle, SCBridge.driveStartWithPassenger
+    local passenger = { getVehicle = function() return car end }
+    function car:getMaxPassengers() return 2 end
+    function car:getCharacter(seat) return seat == 0 and actor or passenger end
+    SCBridge.driveStartWithPassenger = SCBridge.driveStart
+    check(Driving.drive(actor, goal, { passenger = passenger, speedKmh = 90, cornerSpeedScale = 2 })
+            and T.tunedFollow.actor == actor and T.tunedFollow.speed == 50,
+        "a booked passenger drive still forwards the native 50 km/h ceiling")
+    Driving.release(actor)
+    SCBridge.driveStartWithPassenger, T.tunedFollow = originalStart, nil
+end
+
+do
     local plan = SCBridge.planRoadRouteAvoidingAll
     SCBridge.planRoadRouteAvoidingAll = function(_, _, _, tx, ty, _, out)
         out.status, out.fingerprint = "READY", "long-driveway"

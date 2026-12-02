@@ -6,6 +6,7 @@ local SC = LivingFellows
 SC.ExpeditionCar = SC.ExpeditionCar or {}
 local Car = SC.ExpeditionCar
 local returnStreams = setmetatable({}, {__mode="k"})
+local roadCruiseKmh = 40
 
 local function traceTrip(trip, action, detail, driveStatus)
     if type(print) ~= "function" then return end
@@ -2460,7 +2461,7 @@ local function pulse(mission, now, worldHour)
                 entry = trip.homeRoadEntry, bay = trip.departure,
             } or nil
         local started, reason = SC.Driving.drive(mission.leader.actor,
-            goal, { speedKmh = 30, cornerSpeedScale = 2,
+            goal, { expedition = true, speedKmh = roadCruiseKmh, cornerSpeedScale = 2,
                 -- A manual logging area is admitted against this exact stop's
                 -- hauling circle. The old ten-tile setback can move it outside.
                 stopShortTiles = trip.leg == "outbound"
@@ -3265,7 +3266,7 @@ do
         plan.fuelRequired=(plan.distance+30)*fuelRate(plan.script)*1.5
         if plan.fuel<plan.fuelRequired then return nil,"fuel_insufficient" end
         plan.requiredFuelPercent=plan.fuelCapacity and plan.fuelCapacity>0 and plan.fuelRequired/plan.fuelCapacity*100 or nil
-        plan.estimatedHours=plan.distance/30000
+        plan.estimatedHours=plan.distance/(roadCruiseKmh*1000)
         plan.homeStop=stop
         return plan
     end
@@ -3502,7 +3503,7 @@ do
                 if not ready then return false, why end
                 local goal = trip.homeRoadEntry or trip.departure
                 local started, startReason = SC.Driving.drive(mission.leader.actor, goal, {
-                    speedKmh = 30, cornerSpeedScale = 2,
+                    expedition = true, speedKmh = roadCruiseKmh, cornerSpeedScale = 2,
                     stopShortTiles = 0, roadAccessEntry = roadEntry,
                     roadAccessExit = trip.homeRoadEntry and { entry = trip.homeRoadEntry, bay = trip.departure } or nil,
                 })

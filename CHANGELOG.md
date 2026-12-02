@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.129 - Expedition and encounter driving
+
+- Car expeditions aim for 40 km/h on open roads.
+- Len and Della use full throttle on the final scripted approach in their roadside encounters.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.128 - Smoother expedition transitions
 
 - Expedition launch reuses matching road calculations and prepares new routes across frames. Cancel preparation from the planner before the crew leaves.
