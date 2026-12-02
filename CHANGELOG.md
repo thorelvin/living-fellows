@@ -7,6 +7,7 @@
 - See the active handset, available contacts, orders, and verified feedback in one Radio Orders panel.
 - Use a belt or hotbar walkie-talkie for Expeditions, Send Home, Base Watch, Camp Pickup, and Markus’s Taxi on Project Zomboid 42.23 RC1.
 - Clip radios onto a companion’s worn gear from their inventory and restore the native attachment across saves.
+- Read short, spoken-style radio calls and replies for Expeditions, Send Home, and Base Watch.
 - Native bridge protocol: 42.23-isocompanion-41.
 
 

@@ -7,7 +7,25 @@ SC.BaseWatch = SC.BaseWatch or {}
 local Watch = SC.BaseWatch
 
 local session
-local DEFENSE = { rotation = true, role_based = true, all_hands = true }
+local DEFENSE = {
+    rotation = {
+        requestKey = "RadioSetRotation", request = "Camp, let's put one guard on watch at a time.",
+        replyKey = "RadioRotationAck", reply = "Copy. We'll rotate the watch, one guard at a time.",
+    },
+    role_based = {
+        requestKey = "RadioSetRoleBased", request = "Camp, I need every assigned guard on patrol.",
+        replyKey = "RadioRoleBasedAck", reply = "Copy. All assigned guards are going on patrol.",
+    },
+    all_hands = {
+        requestKey = "RadioSetAllHands", request = "Camp, I need everyone who's free on watch.",
+        replyKey = "RadioAllHandsAck", reply = "Copy. Everyone we can spare is going on watch.",
+    },
+}
+
+local function radioLine(key, fallback, ...)
+    local text = SC.GameplayUtil and SC.GameplayUtil.text
+    return text and text("UI_SC_BaseWatch_" .. key, fallback, ...) or fallback
+end
 
 local function now()
     if type(getTimestampMs) == "function" then return tonumber(getTimestampMs()) or 0 end
@@ -610,11 +628,14 @@ function Watch.sendRadio(player, action, value, expectedItem)
     end
     session.radioSequence = session.radioSequence + 1
     local sequence = session.radioSequence
+    local defense = action == "defense" and DEFENSE[value]
+    local request = defense and radioLine(defense.requestKey, defense.request)
+        or radioLine("RadioAskStatus", "Camp, how are things back there?")
     local pending = {
         leader = session.leaderActor, receiver = receiver,
         guid = "LF-BASE-" .. session.radioSession,
         codes = "CMD-" .. tostring(sequence),
-        text = action .. ":" .. tostring(value or ""),
+        text = request,
     }
     session.pendingRadio = pending
     local sent = pcall(SCSplitScreenProbe.sendTestRadioWithLeaderText,
@@ -629,7 +650,7 @@ function Watch.sendRadio(player, action, value, expectedItem)
     if action == "defense" then
         local changed, reason = SC.BaseLife.setPolicy("defense", value)
         if changed ~= true then return false, reason end
-        local reply = "Base defense set to " .. tostring(value):gsub("_", " ") .. "."
+        local reply = radioLine(defense.replyKey, defense.reply)
         if not radioReply(player, reply, sequence, sender) then
             return true, "base_watch_defense_set_reply_lost"
         end
@@ -638,9 +659,10 @@ function Watch.sendRadio(player, action, value, expectedItem)
     local summary = SC.BaseLife.summary()
     local jobs = summary.jobs or {}
     local alerts = summary.operations and summary.operations.alerts or {}
-    local reply = "Base: " .. tostring(summary.duty or 0) .. " on duty, "
-        .. tostring(jobs.active or 0) .. " working, "
-        .. tostring(jobs.blocked or 0) .. " blocked."
+    local duty, working, delayed = summary.duty or 0, jobs.active or 0, jobs.blocked or 0
+    local reply = radioLine("RadioStatusReport",
+        string.format("Camp here. %s on duty, %s working, and %s held up.", duty, working, delayed),
+        duty, working, delayed)
     if #alerts > 0 then reply = reply .. " " .. tostring(alerts[1]) end
     if not radioReply(player, reply, sequence, sender) then
         return false, "base_watch_report_not_received"

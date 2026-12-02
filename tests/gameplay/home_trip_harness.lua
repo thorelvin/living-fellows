@@ -763,8 +763,17 @@ do
         sends=sends+1
         local isRequest=string.sub(codes,1,9)=="HOME-CMD-"
         if isRequest then
-            lastRequest=E.current().homeRadioRequest
-            local accepted,why=H.requestRadio(F.player,"status",E.current().radioSession)
+            local active=E.current()
+            lastRequest=active.homeRadioRequest
+            local spoken = {
+                status = "How far are you from camp?",
+                hold = "Hold where you are.",
+                come_back = "Turn around and come back to me.",
+                push_on = "All right, keep heading home.",
+            }
+            assert(text==spoken[lastRequest.verb] and guid=="LF-EXP-"..active.radioSession,
+                "Send Home speaks the request and keeps the mission identifier in metadata")
+            local accepted,why=H.requestRadio(F.player,"status",active.radioSession)
             assert(not accepted and why=="home_radio_busy","one real exchange retains busy ownership across its receiver callback")
         end
         if not (isRequest and dropRequest or not isRequest and dropReply) then

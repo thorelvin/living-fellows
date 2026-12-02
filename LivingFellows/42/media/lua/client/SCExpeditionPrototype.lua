@@ -4027,6 +4027,33 @@ function Expedition.applyHomeRadioPush(request,player)
     return applyBlockDecision("push_on")
 end
 
+local function radioSpeech(suffix, fallback, ...)
+    local key = "UI_SC_Expedition_Radio" .. suffix
+    local text = type(getText) == "function" and getText(key, ...) or nil
+    return text and text ~= key and text or fallback
+end
+
+local expeditionRadioRequests = {
+    status = { "StatusRequest", "How's it looking out there?" },
+    ["return"] = { "RecallRequest", "Bring everyone back to camp." },
+    hold_position = { "HoldRequest", "Hold where you are." },
+    push_on = { "TryRouteRequest", "Try another way through. Take it slow." },
+    walk = { "WalkRequest", "You can walk. Keep your eyes open." },
+    sneak = { "SneakRequest", "Keep low and move quiet." },
+}
+local homeRadioRequests = {
+    status = { "HomeStatusRequest", "How far are you from camp?" },
+    hold = expeditionRadioRequests.hold_position,
+    come_back = { "HomeRecallRequest", "Turn around and come back to me." },
+    push_on = { "HomeResumeRequest", "All right, keep heading home." },
+}
+local scoutRadioReports = {
+    outbound = { "ScoutOutbound", "We're still on our way." },
+    observing = { "ScoutObserving", "We're here. Taking a look around." },
+    inbound = { "ScoutInbound", "We're on our way back to camp." },
+    awaiting_player = { "ScoutWaiting", "We're holding here for you." },
+}
+
 -- Home queues outside rendering, but the command and its acknowledgement both
 -- use the existing native OnDeviceText receipt. Portable return replies are
 -- verified explicitly; a successful outbound send is never an acknowledgement.
@@ -4041,9 +4068,8 @@ function Expedition.exchangeHomeRadio(request)
     local sequence=active.radioSequence
     local pair=proof.pair
     local guid="LF-EXP-"..active.radioSession
-    local target=proof.target
-    local text="Home order: "..proof.verb..(proof.verb=="come_back"
-        and (" "..target.x..","..target.y..","..target.z) or "")
+    local line = homeRadioRequests[proof.verb]
+    local text = radioSpeech(line[1], line[2])
     local pending={leader=proof.leader,receiver=pair.receiver,guid=guid,codes="HOME-CMD-"..sequence,text=text}
     if not SC.HomeTrip.ownRadioField(active,request,"pendingRadio",pending) then return false,"home_radio_stale" end
     local sent=pcall(SCSplitScreenProbe.sendTestRadioWithLeaderText,
@@ -4054,8 +4080,7 @@ function Expedition.exchangeHomeRadio(request)
         SC.HomeTrip.clearRadioField(active,request,"pendingRadio")
         return false,not valid and reason or "home_radio_no_ack"
     end
-    local reply=type(getText)=="function" and getText("UI_SC_HomeTrip_RadioOrderReceived",active.leader.name)
-        or (tostring(active.leader.name)..": Radio order received.")
+    local reply = radioSpeech("Copy", "Copy that. I hear you.")
     local acknowledgement={leader=proof.leader,receiver=pair.source,guid=guid,
         codes="HOME-ACK-"..sequence,text=reply}
     if not SC.HomeTrip.ownRadioField(active,request,"pendingReport",acknowledgement) then return false,"home_radio_stale" end
@@ -4140,7 +4165,9 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedI
     local sequence = mission.radioSequence
     local guid = "LF-EXP-" .. mission.radioSession
     local codes = "CMD-" .. tostring(sequence)
-    local text = guid .. "|" .. codes .. "|" .. command .. "|" .. payload
+    -- GUID and codes identify the packet. The game displays only this spoken text.
+    local line = expeditionRadioRequests[returnNow and "return" or payload]
+    local text = radioSpeech(line[1], line[2])
     local pending = {
         leader = mission.leader.actor, receiver = receiver,
         guid = guid, codes = codes, text = text,
@@ -4172,8 +4199,13 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedI
         if line then
             local report = { kind = "trap_line", at = scoutWorldHour() or 0,
                 mode = line.mode, phase = line.phase, sites = #line.sites }
-            local message = string.format("%s: %d trap sites recorded. %s.",
-                mission.leader.name or "Squad leader", report.sites, report.phase)
+            local count = report.sites
+            local message = (mission.leader.name or "Squad leader") .. ": "
+                .. radioSpeech(count == 1 and "TrapProgressOne" or "TrapProgress",
+                    "We've marked " .. count .. (count == 1 and " trap site." or " trap sites."), count)
+            local phaseKey = "UI_SC_Expedition_TrapLinePhase_" .. report.phase
+            local phase = type(getText) == "function" and getText(phaseKey)
+            if phase and phase ~= phaseKey then message = message .. " " .. phase .. "." end
             if not receivedReport(message) then
                 return false, "radio_no_return_ack"
             end
@@ -4208,20 +4240,34 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedI
         }
         local leaderName = mission.leader.name or "Squad leader"
         local phase = tostring(report.phase)
-        local phaseKey = "UI_SC_Expedition_Phase_" .. phase
-        local phaseText = type(getText) == "function" and getText(phaseKey) or nil
-        if not phaseText or phaseText == phaseKey then phaseText = phase:gsub("_", " ") end
-        local detail = phaseText
-        if not scouting then
-            detail = report.collected .. " of " .. report.requested .. " collected. " .. phaseText
-                .. (report.carried and ". Cargo " .. report.carried or "")
+        local message
+        if scouting then
+            local reportLine = scoutRadioReports[phase]
+            local detail = reportLine and radioSpeech(reportLine[1], reportLine[2])
+                or radioSpeech("ScoutProgress", "We're still out here.")
+            message = leaderName .. ": " .. detail
+        else
+            local detail = radioSpeech("SupplyProgress",
+                "We've picked up " .. report.collected .. " of " .. report.requested .. ".",
+                report.collected, report.requested)
+            if report.carried then
+                detail = detail .. " " .. radioSpeech("CargoProgress",
+                    "We've got " .. report.carried .. " loaded or in hand.", report.carried)
+            end
+            local phaseKey = "UI_SC_Expedition_Phase_" .. phase
+            local phaseText = type(getText) == "function" and getText(phaseKey)
+            if phase == "abandoned" then
+                detail = detail .. " " .. radioSpeech("CarLeftBehind", "We had to leave the car behind.")
+            elseif phaseText and phaseText ~= phaseKey then
+                detail = detail .. " " .. radioSpeech("SupplyPhase", "We're " .. phaseText .. ".", phaseText)
+            end
+            message = leaderName .. ": " .. detail
         end
-        local message = leaderName .. ": " .. detail .. "."
         if not receivedReport(message) then return false,"radio_no_return_ack" end
         mission.lastProgressReport=report
         return true, "progress_acknowledged", message
     end
-    if not acknowledgeRadio(player,endpoint,"Order received: "..command.." "..payload,"ACK-"..sequence) then
+    if not acknowledgeRadio(player, endpoint, radioSpeech("Copy", "Copy that. I hear you."), "ACK-" .. sequence) then
         return false,"radio_no_return_ack"
     end
     if returnNow then
