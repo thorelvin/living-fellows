@@ -7,8 +7,8 @@ SC.UIBounds = SC.UIBounds or {}
 local Bounds = SC.UIBounds
 
 Bounds.defaults = {
-    collapsedWidth = 64,
-    collapsedHeight = 80,
+    collapsedWidth = 60,
+    collapsedHeight = 42,
     collapsedInset = 6,
     expandedRatio = 0.32,
     expandedMinWidth = 380,

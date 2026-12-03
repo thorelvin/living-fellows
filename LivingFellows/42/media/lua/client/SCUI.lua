@@ -6361,10 +6361,11 @@ end
 
 function UI.launcherContains(x, y, width, height)
     if x < 0 or y < 0 or x > width or y > height then return false end
-    local radius = 10 * width / 64
-    local cx = math.max(radius, math.min(width - radius, x))
-    local cy = math.max(radius, math.min(height - radius, y))
-    return (x - cx) ^ 2 + (y - cy) ^ 2 <= radius ^ 2
+    -- The rounded artwork is scaled independently along each axis.
+    local radiusX, radiusY = 10 * width / 64, 10 * height / 80
+    local cx = Bounds.clamp(x, radiusX, width - radiusX)
+    local cy = Bounds.clamp(y, radiusY, height - radiusY)
+    return ((x - cx) / radiusX) ^ 2 + ((y - cy) / radiusY) ^ 2 <= 1
 end
 
 function SCUICollapsedLauncher:prerender()
@@ -6383,7 +6384,7 @@ function SCUICollapsedLauncher:prerender()
     }
     local textures = UI._launcherTextures
     local width, height = self:getWidth(), self:getHeight()
-    local scale = width / 64
+    local scale = width / Bounds.defaults.collapsedWidth
     local hover = UI.launcherContains(self:getMouseX(), self:getMouseY(), width, height)
     local down = self.dragging and (self.dragDistance or 0) < 4
     local offset = down and math.max(1, math.floor(scale)) or 0
@@ -6392,22 +6393,26 @@ function SCUICollapsedLauncher:prerender()
             down and .075 or hover and .14 or .106, down and .08 or hover and .15 or .114, .106)
         self:drawTextureScaled(textures.border, 0, 0, width, height, hover and 1 or .55, .851, .525, .231)
     end
-    local centreX = math.floor(width / 2)
+    local labelX, arrowX = math.floor(width * .33), math.floor(width * .73)
     local font = UIFont.Large or UIFont.Small
-    if UI.textWidth(font, "LF") > width - 14 * scale then font = UIFont.Medium or UIFont.Small end
-    self:drawTextCentre("LF", centreX, math.floor(23 * scale) + offset, .851, .525, .231, 1, font)
+    if UI.textWidth(font, "LF") > width * .48 then font = UIFont.Medium or UIFont.Small end
+    if UI.textWidth(font, "LF") > width * .48 then font = UIFont.Small end
+    self:drawTextCentre("LF", labelX, math.floor((height - UI.fontHeight(font)) / 2) + offset,
+        .851, .525, .231, 1, font)
     local chevron = self.dockSide == "right" and "chevronLeft" or "chevronRight"
     local iconScale = math.max(2, math.floor(2 * scale))
-    local chevronWidth = Pixels.measure(chevron, iconScale)
-    Pixels.draw(self, chevron, centreX - math.floor(chevronWidth / 2),
-        height - 21 * scale + offset, iconScale, .85, .77, .65, 1)
+    local chevronWidth, chevronHeight = Pixels.measure(chevron, iconScale)
+    local arrowTop = 0
     local count = SC.UIAttention and SC.UIAttention.count() or 0
     if count > 0 and textures.badge then
-        local size = 20 * scale
-        self:drawTextureScaled(textures.badge, width - size - 4 * scale, 4 * scale, size, size, 1, .90, .58, .24)
-        self:drawTextCentre(SC.UIAttention.urgent() and "!" or tostring(math.min(99, count)), width - size / 2 - 4 * scale,
-            4 * scale + (size - UI.fontHeight(UIFont.Small)) / 2, .08, .09, .08, 1, UIFont.Small)
+        local size, top = math.floor(18 * scale), math.floor(2 * scale)
+        self:drawTextureScaled(textures.badge, arrowX - size / 2, top, size, size, 1, .90, .58, .24)
+        self:drawTextCentre(SC.UIAttention.urgent() and "!" or tostring(math.min(99, count)), arrowX,
+            top + (size - UI.fontHeight(UIFont.Small)) / 2, .08, .09, .08, 1, UIFont.Small)
+        arrowTop = top + size
     end
+    Pixels.draw(self, chevron, arrowX - math.floor(chevronWidth / 2),
+        math.floor((arrowTop + height - chevronHeight) / 2) + offset, iconScale, .85, .77, .65, 1)
     self.tooltip = UI.text("UI_SC_Feedback_launcher_hint", UI.hotkeyName())
 end
 

@@ -59,30 +59,68 @@ SC.Actor, UI.getSettings, UI.open = savedActor, savedSettings, savedOpen
 
 fixture.fontHeight = 16
 local w, h = B.collapsedSize(1920, 1080)
-assert(w == 64 and h == 80)
+assert(w == 60 and h == 42, "collapsed launcher fits the label and arrow in one row")
 local wideW, wideH = B.collapsedSize(3840, 2160)
 assert(wideW == w and wideH == h, "resolution alone does not make the launcher oversized")
 fixture.fontHeight = 24
 local largeW, largeH = B.collapsedSize(1920, 1080)
-assert(largeW == 96 and largeH == 120, "launcher scales with the user's text size")
+assert(largeW == 90 and largeH == 63, "launcher scales with the user's text size")
 fixture.fontHeight = 16
 assert(B.collapsedRect(1920, 1080, "left", 200).x == 6
-    and B.collapsedRect(1920, 1080, "right", 200).x == 1850, "both docks retain the small inset")
-assert(not UI.launcherContains(0, 0, 64, 80) and UI.launcherContains(32, 40, 64, 80),
+    and B.collapsedRect(1920, 1080, "right", 200).x == 1854, "both docks retain the small inset")
+local centerX, centerY = w / 2, h / 2
+assert(not UI.launcherContains(0, 0, w, h) and UI.launcherContains(centerX, centerY, w, h),
     "transparent corners reject clicks while the visible tab accepts them")
 local expanded = 0
 local launcher = fixture.classes.SCUICollapsedLauncher:new(
-    { x = 6, y = 200, width = 64, height = 80, dockSide = "left" },
+    B.collapsedRect(1920, 1080, "left", 200),
     { setCollapsed = function() expanded = expanded + 1 end, saveSettings = function() end })
 launcher.setCapture = function() end
 assert(launcher:onMouseDown(0, 0) == false and not launcher.dragging)
-launcher:onMouseDown(32, 40)
-launcher:onMouseUp(32, 40)
+launcher:onMouseDown(centerX, centerY)
+launcher:onMouseUp(centerX, centerY)
 assert(expanded == 1, "a deliberate click opens the existing roster")
-launcher:onMouseDown(32, 40)
+launcher:onMouseDown(centerX, centerY)
 launcher.dragDistance = 12
-launcher:onMouseUp(32, 40)
+launcher:onMouseUp(centerX, centerY)
 assert(expanded == 1, "drag release does not accidentally open the roster")
+
+local oldPrerender, oldPresent, oldCount, oldTextures = ISPanel.prerender, A.present, A.count, UI._launcherTextures
+ISPanel.prerender, A.present = function() end, function() end
+UI._launcherTextures = { badge = {} }
+launcher.lastScreenWidth, launcher.lastScreenHeight = fixture.screenWidth, fixture.screenHeight
+launcher.getMouseX, launcher.getMouseY = function() return -1 end, function() return -1 end
+for _, fontHeight in ipairs({ 16, 24 }) do
+    fixture.fontHeight = fontHeight
+    launcher.width, launcher.height = B.collapsedSize(fixture.screenWidth, fixture.screenHeight)
+    for _, dock in ipairs({ "left", "right" }) do
+        launcher.dockSide = dock
+        for _, count in ipairs({ 0, 99 }) do
+            local labelRight, arrowLeft, badgeBottom = 0, launcher.width, 0
+            A.count = function() return count end
+            function launcher:drawTextCentre(text, x, y, red, green, blue, alpha, font)
+                local halfWidth = UI.textWidth(font, text) / 2
+                assert(x - halfWidth >= 0 and x + halfWidth <= self.width
+                    and y >= 0 and y + UI.fontHeight(font) <= self.height, "launcher text fits")
+                if text == "LF" then labelRight = x + halfWidth end
+            end
+            function launcher:drawTextureScaled(_, x, y, width, height)
+                assert(x >= 0 and x + width <= self.width and y >= 0, "alert badge fits horizontally")
+                badgeBottom = y + height
+            end
+            function launcher:drawRect(x, y, width, height)
+                assert(x >= labelRight and x + width <= self.width
+                    and y >= badgeBottom and y + height <= self.height, "arrow clears label and badge")
+                arrowLeft = math.min(arrowLeft, x)
+            end
+            launcher:prerender()
+            assert(labelRight > 0 and arrowLeft < launcher.width and (badgeBottom > 0) == (count > 0),
+                "launcher renders the required controls and any pending badge")
+        end
+    end
+end
+ISPanel.prerender, A.present, A.count, UI._launcherTextures = oldPrerender, oldPresent, oldCount, oldTextures
+fixture.fontHeight = 16
 
 -- Click the real irreversible-action callback: review is not authorization.
 local savedModal, savedRefresh, savedEscape, savedReturn = ISModalDialog, UI.refresh,

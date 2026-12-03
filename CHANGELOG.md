@@ -2,6 +2,11 @@
 
 # Changelog
 
+## 0.27.136 - Compact launcher
+
+- The collapsed LF launcher uses roughly half the space, with the label and open arrow on one row.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.135 - Expedition return saves and Follow diagnostics
 
 - Expedition returns take priority over ordinary autosaves. The checkpoint refreshes changed floor-sorting inventories together and keeps their item ownership checks.

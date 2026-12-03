@@ -53,6 +53,7 @@ $interfacePanelFiles = @(
     (Join-Path $Client 'SCUIBounds.lua'),
     (Join-Path $Client 'SCActionFeedback.lua'),
     (Join-Path $Client 'SCUIAttention.lua'),
+    (Join-Path $Client 'SCUIPixels.lua'),
     (Join-Path $Client 'SCUISocial.lua'),
     (Join-Path $Client 'SCUI.lua'),
     (Join-Path $Essential 'interface_commands.lua'),
