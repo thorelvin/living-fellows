@@ -35,6 +35,9 @@ for _, value in ipairs({ actor, player }) do
     value.isDead = function() return false end
 end
 local commands, runtime = {}, { snapshot = { immediateCount = 0, pressure = 0 } }
+SC.BaseLife = { active = function()
+    return {}
+end }
 SC.GameplayUtil = {
     call = call, nowMs = function() return clock end, position = position,
     config = function(name)

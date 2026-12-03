@@ -133,6 +133,10 @@ end
 
 -- Real picker lifecycle with lightweight UI/native surfaces.
 local M=SC.ExpeditionMap
+SC.ExpeditionPrototype = {
+    hasCamp = function() return true end,
+    current = function() return nil end,
+}
 SC.UI={text=function(key,...)return key end,wrapText=function(_,text)return{text}end}
 local visible,accepted,resumed=true,0,0
 local owner={setVisible=function(_,v)visible=v end,bringToTop=function()end}

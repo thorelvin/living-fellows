@@ -33,6 +33,7 @@ local changes = {}
 local setterWorks = true
 local readerWorks = true
 local viewOwner = "expedition"
+local hasCamp = true
 local debrief, pendingReports
 
 ExpeditionZoomFixture = {
@@ -46,6 +47,7 @@ ExpeditionZoomFixture = {
     setSetterWorks = function(value) setterWorks = value end,
     setReaderWorks = function(value) readerWorks = value end,
     setOwner = function(value) viewOwner = value end,
+    setCamp = function(value) hasCamp = value end,
     setDebrief = function(value) debrief = value end,
     setPendingReports = function(value) pendingReports = value end,
 }
@@ -61,6 +63,7 @@ end
 
 LivingFellows.ExpeditionPrototype = {
     current = function() return mission end,
+    hasCamp = function() return hasCamp end,
     lastDebrief = function() return debrief end,
     pendingDeliveryReports = function() return pendingReports or {} end,
     describeForPlayer = function(viewer)

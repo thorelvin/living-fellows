@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.133 - Expedition setup and scavenging animations
+
+- Expeditions require an established camp. The Expeditions tab shows how to set one up, and expedition shortcuts check the same requirement.
+- Companions face the container before starting the search animation.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.132 - Expedition planner reliability
 
 - Road expedition review and launch can finish while the selected leader is moving. The planner checks that the leader can reach the route from their current position.

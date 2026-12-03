@@ -93,6 +93,10 @@ function Probe.step(H, current, check, result, setPhase)
         local room = call(call(H.player, "getCurrentSquare"), "getRoom")
         if not check("expedition_compatibility_primary_indoors", room ~= nil,
             "real player stays inside saved house throughout") then setPhase("finish", current); return end
+        local campReady, campReason = H.ensureExpeditionCamp()
+        if not check("expedition_compatibility_camp", campReady == true, tostring(campReason)) then
+            setPhase("finish", current) return
+        end
         local leader, distance
         for _, record in ipairs(SC.Registry.records()) do
             local actor = record.actor

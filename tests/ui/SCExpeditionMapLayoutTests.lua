@@ -1,6 +1,9 @@
 -- SPDX-License-Identifier: MIT
 local SC,F=LivingFellows,BasePolicyFixture
 local M,T=SC.ExpeditionMap,SC.ExpeditionTargets
+local oldExpedition=SC.ExpeditionPrototype
+local camp=true
+SC.ExpeditionPrototype={hasCamp=function()return camp end,current=function()end}
 local oldText,oldButton=SC.UI.text,ISButton
 local oldResolve=T.resolveAtPoint
 local oldValidate,oldWoodArea=T.validate,T.resolveWoodArea
@@ -82,7 +85,6 @@ end
 do
     local mode, now = "straight", 1000
     local oldUtil = SC.GameplayUtil
-    local oldExpedition = SC.ExpeditionPrototype
     SC.GameplayUtil = { nowMs = function() return now end }
     local actor = { getX = function() return 100 end, getY = function() return 100 end }
     local map = { getWidth = function() return 1280 end, getHeight = function() return 720 end,
@@ -109,11 +111,11 @@ do
     assert(not session.useButton.enabled and not session.redrawButton.enabled,
         "redraw clears the area and disables both actions immediately")
     mode = "drive"
-    SC.ExpeditionPrototype = { previewWoodAreaStop = function()
+    SC.ExpeditionPrototype.previewWoodAreaStop = function()
         if now == 1000 then return nil, "wood_area_route_pending" end
         if now == 1200 then return nil, "wood_area_car_reach" end
         return { exit = { x = 116, y = 116, z = 0 } }
-    end }
+    end
     assert(M.click(map, 110, 110) and M.click(map, 118, 118) and not session.useButton.enabled)
     M.update(map)
     assert(not session.useButton.enabled and session.pendingPreview and M.click(map, 114, 115)
@@ -128,9 +130,70 @@ do
     assert(session.useButton.enabled and session.workStop.x == 116,
         "the exact verified road stop enables the driving area")
     M.reset()
-    SC.GameplayUtil, SC.ExpeditionPrototype = oldUtil, oldExpedition
+    SC.GameplayUtil = oldUtil
 end
+do
+    local nativeOption = { name="Native option" }
+    local context = { options={nativeOption} }
+    local map, at = {}, {x=102,y=110,z=0}
+    local target = {version=1,kind="scout",label="Farmhouse",id="101:109:109:117",anchor=at}
+    local lookedUp, accepted, closed = 0, 0, 0
+    function map:close() closed = closed + 1 end
+    T.resolveAtPoint = function(kind)
+        lookedUp = lookedUp + 1
+        if kind == "scout" then return target end
+    end
+    T.resolveWoodArea = function() lookedUp = lookedUp + 1 end
+
+    local oldGroup, oldPlanner, oldOpen = SC.ContextMenu.group, SC.UIExpeditions, SC.UI.open
+    local submenu = { options={} }
+    function submenu:addOption(label, value, callback)
+        local option = {name=label,target=value,onSelect=callback}
+        self.options[#self.options+1] = option
+        return option
+    end
+    SC.ContextMenu.group = function(menu, key)
+        menu.options[#menu.options+1] = {scLFContext=true,scMenuKey=key}
+        return submenu
+    end
+    SC.UI.open = function(tab) assert(tab == "expeditions") return {detail={}} end
+    SC.UIExpeditions = {applyMapTarget=function(_, chosen)
+        assert(chosen and chosen.id == target.id)
+        accepted = accepted + 1
+    end}
+
+    camp = false
+    local opened, reason = M.begin({}, {kind="scout"}, function() error("no-camp picker must not read its context") end)
+    assert(not opened and reason == "expedition_camp_required" and not M.session,
+        "the destination picker refuses to open before a camp exists")
+    assert(M.reason(reason) == "UI_SC_Expedition_RequiresCamp",
+        "the missing-camp reason uses the same player-facing message as the planner")
+    assert(not M.fillContext(map,context,at) and lookedUp == 0
+        and #context.options == 1 and context.options[1] == nativeOption,
+        "without camp the map does not look up expedition sites or remove other actions")
+
+    camp = true
+    assert(M.fillContext(map,context,at) and lookedUp > 0 and #submenu.options == 1,
+        "establishing a camp enables the world-map planning shortcut")
+    local cached = submenu.options[1].onSelect
+    camp = false
+    cached()
+    assert(closed == 0 and accepted == 0 and not M.fillContext(map,context,at)
+        and #context.options == 1 and context.options[1] == nativeOption,
+        "removing camp invalidates a cached shortcut and clears its owned map entry")
+
+    local shown, resumed = false, false
+    local owner = {setVisible=function(_, value) shown=value end,bringToTop=function()end}
+    M.session = {map=map,owner=owner,draft={kind="scout"},kind="scout",chosen=target,
+        resume=function()resumed=true end,accept=function()accepted=accepted+1 end}
+    M.closed(map)
+    assert(shown and resumed and accepted == 0 and not M.session,
+        "the planner is restored without accepting a target after camp was removed")
+
+    SC.ContextMenu.group, SC.UIExpeditions, SC.UI.open = oldGroup, oldPlanner, oldOpen
+end
+SC.ExpeditionPrototype=oldExpedition
 T.resolveAtPoint,SC.UI.text,ISButton=oldResolve,oldText,oldButton
 T.validate,T.resolveWoodArea=oldValidate,oldWoodArea
 F.fontHeight=16
-SC_TEST_REPORT=(SC_TEST_REPORT or "").."; Map layout: "..checks.." resolution/font cases, rotated coordinates, query-free redraw and destination selection PASS"
+SC_TEST_REPORT=(SC_TEST_REPORT or "").."; Map layout: "..checks.." resolution/font cases, rotated coordinates, query-free redraw, destination selection and camp gating PASS"

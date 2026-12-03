@@ -1486,6 +1486,17 @@ local function visualActionClass()
     -- Only the idle state has a transition into the fitness state. Wait for it
     -- briefly, as ISFitnessAction does, then start regardless.
     function class:waitToStart()
+        if self.lootFacingTarget then
+            local facing = SC.NativeVisualActions.faceLootContainer(
+                self.character, self.lootFacingTarget, true)
+            if facing == true then return false end
+            self.scWaitTicks = (self.scWaitTicks or 0) + 1
+            if facing == nil or self.scWaitTicks > 90 then
+                self.scLootFacingFailed = true
+                self:forceStop()
+            end
+            return true
+        end
         if not self.fitness then return false end
         self.scWaitTicks = (self.scWaitTicks or 0) + 1
         if self.scWaitTicks > 90 then return false end
@@ -1496,6 +1507,11 @@ local function visualActionClass()
     end
 
     function class:start()
+        if self.lootFacingTarget and (self.scLootFacingFailed
+            or not SC.NativeVisualActions.faceLootContainer(self.character, self.lootFacingTarget, true)) then
+            self:forceStop()
+            return
+        end
         if self.fitness then
             self:setOverrideHandModels(nil, nil)
             invoke(self.character, "setVariable", "FitnessStruggle", self.struggle == true)
@@ -1543,7 +1559,9 @@ local function visualActionClass()
     end
 
     function class:update()
-        if self.faceTarget ~= nil and self.faceTarget ~= self.character then
+        if self.lootFacingTarget then
+            SC.NativeVisualActions.faceLootContainer(self.character, self.lootFacingTarget, false)
+        elseif self.faceTarget ~= nil and self.faceTarget ~= self.character then
             invoke(self.character, "faceThisObject", self.faceTarget)
         end
     end
@@ -1582,6 +1600,8 @@ local function visualActionClass()
         value.event = spec.event
         value.lootPosition = spec.lootPosition
         if actionName == "loot_container" then
+            value.lootFacingTarget = SC.NativeVisualActions.lootFacingTarget(
+                character, intent.container, intent.object)
             if intent.lootPosition ~= nil then
                 value.lootPosition = tostring(intent.lootPosition)
             elseif intent.container ~= nil then

@@ -420,8 +420,8 @@ do
     local record={id="first",name="First companion",actor=player}
     SC.Registry={byId=function(id) return id=="first" and record end}
     SC.Commands={describe=function() return {recruited=true,available=true,alive=true} end}
-    local inCamp=true
-    SC.BaseLife={active=function() return {id="camp"} end,isInside=function() return inCamp end}
+    local inCamp, camp=true,{id="camp"}
+    SC.BaseLife={active=function() return camp end,isInside=function() return inCamp end}
     SC.GameplayUtil.nameOf=function() return "First companion" end
     SC.Config={get=function() return nil end}
     local starts=0
@@ -512,6 +512,15 @@ do
     inCamp=true
     station.menuPage="home_services"
     check(hasStation(S.menu(station)),"camp access restores the station without reopening the computer")
+    check(S.review(station),"an established camp accepts a fresh station review")
+    pending=S.prepare(station,{request={operation="launch"}})
+    local established=camp
+    camp=nil
+    check(not S.execute(station,pending) and starts==1,
+        "removing camp blocks a previously reviewed station launch")
+    check(not hasStation(S.menu(station)) and S.prepare(station,{request={operation="launch"}})==nil,
+        "a station cannot offer or confirm an expedition without camp")
+    camp=established
     player.x,player.y=x,y
 end
 do

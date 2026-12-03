@@ -474,6 +474,7 @@
     "UI_SC_Expedition_CancelReview": "Cancel review",
     "UI_SC_Expedition_LaunchTimedOut": "Expedition preparation took too long. Try again.",
     "UI_SC_Expedition_Summary": "%1 with %2. Leader: %3 (%4 total). Destination: %5. Turn back after %6 h. Combat: %7.",
+    "UI_SC_Expedition_RequiresCamp": "Establish a camp before planning an expedition.",
     "UI_SC_Expedition_NoMembers": "Assign companions to this squad in the Squad tab.",
     "UI_SC_Expedition_TooMany": "Choose a squad with one to four companions.",
     "UI_SC_Expedition_Failed": "Expedition: %1",

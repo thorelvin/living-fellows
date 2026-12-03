@@ -830,6 +830,7 @@ function Encounter.takePlayerSupply(actor, supplyKey, predicate, options)
         local animated, animationReason = utility.move(actor, "walk", {
             action = "loot_container",
             container = supply.container,
+            object = supply.owner,
             item = supply.item,
             campStorage = true,
         })
@@ -3409,7 +3410,7 @@ function Encounter.tryScavenge(actor, player, runtime, neutralOverride)
             service.expectVisual(task.supervisorToken, { action = "loot_container" })
         end
         local animated, animationReason = utility.move(actor, "walk", {
-            action = "loot_container", container = task.container,
+            action = "loot_container", container = task.container, object = task.owner,
             durationTicks = 180 + 30 * (math.max(1, #(task.takeList or {})) - 1),
             item = task.item, category = task.category,
             supervisorToken = task.supervisorToken,

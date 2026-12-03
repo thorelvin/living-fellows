@@ -148,9 +148,24 @@ function Expedition._captureReturnCamp(base)
         x1 = area.x1, y1 = area.y1, x2 = area.x2, y2 = area.y2 }, base.id)
 end
 
+local function activeExpeditionCamp()
+    local base = SC.BaseLife and type(SC.BaseLife.active) == "function" and SC.BaseLife.active()
+    return type(base) == "table" and base or nil
+end
+
+function Expedition.hasCamp()
+    return activeExpeditionCamp() ~= nil
+end
+
 function Expedition.plannedReturnCamp()
-    local base = SC.BaseLife and SC.BaseLife.active and SC.BaseLife.active()
-    return Expedition._captureReturnCamp(base)
+    return Expedition._captureReturnCamp(activeExpeditionCamp())
+end
+
+local function departureCamp()
+    if mission ~= nil then return nil, "expedition_already_active" end
+    local camp = activeExpeditionCamp()
+    if camp == nil then return nil, "expedition_camp_required" end
+    return camp
 end
 
 local function copyRoadAvoidance(value)
@@ -1387,7 +1402,8 @@ function Expedition._departurePreparationSummary(active)
 end
 
 function Expedition.start(records, plan)
-    if mission ~= nil then return false, "expedition_already_active" end
+    local camp, startReason = departureCamp()
+    if not camp then return false, startReason end
     if SC.ViewSession and SC.ViewSession.blockedFor
         and SC.ViewSession.blockedFor("expedition") then return false,"pickup_uses_companion_view" end
     if plan ~= nil and type(plan) ~= "table" then return false, "invalid_scout_plan" end
@@ -1478,7 +1494,7 @@ function Expedition.start(records, plan)
             x = math.floor(player:getX()), y = math.floor(player:getY()),
             z = math.floor(player:getZ()),
         } or nil
-        local homeBase = SC.BaseLife and SC.BaseLife.active and SC.BaseLife.active()
+        local homeBase = camp
         local returnCamp = plan.kind ~= "home" and Expedition._captureReturnCamp(homeBase) or nil
         if returnCamp then
             returnPoint = copyPoint(returnCamp.core)
@@ -1728,9 +1744,9 @@ function Expedition.previewFuelCollection(records,options)
     return SC.ExpeditionFuel.preview(records,options)
 end
 function Expedition.startFuelCollection(records,options)
-    if mission then return false,"expedition_already_active" end
+    local camp, startReason = departureCamp()
+    if not camp then return false, startReason end
     options=options or {}
-    if not SC.BaseLife or not SC.BaseLife.active() then return false,"fuel_base_missing" end
     pruneCompletedDeliveries()
     if #pendingDeliveries>=DELIVERY_LIMIT then return false,"fuel_delivery_queue_full" end
     local fuel,why=SC.ExpeditionFuel.plan(records,options)
@@ -1933,13 +1949,13 @@ function Expedition._trapLineStopFits(anchor, stop)
 end
 
 function Expedition.startTrapLine(records, mode, targetId, options)
-    if mission ~= nil then return false, "expedition_already_active" end
+    local camp, startReason = departureCamp()
+    if not camp then return false, startReason end
     local line, reason = Expedition._resolveTrapLine(records, mode, targetId)
     if not line then return false, reason end
-    local base = SC.BaseLife.active()
     pruneCompletedDeliveries()
     for _, delivery in ipairs(pendingDeliveries) do
-        if delivery.kind == "trap_line" and delivery.baseId == base.id
+        if delivery.kind == "trap_line" and delivery.baseId == camp.id
             and delivery.trapLine.phase ~= "delivered" then return false, "trap_line_delivery_pending" end
     end
     local gridSquare = SC.GameplayUtil.gridSquare
@@ -1966,7 +1982,8 @@ function Expedition.startTrapLine(records, mode, targetId, options)
 end
 
 function Expedition.startAtFishingBank(records, bankId, options)
-    if mission ~= nil then return false, "expedition_already_active" end
+    local camp, startReason = departureCamp()
+    if not camp then return false, startReason end
     if type(records) ~= "table" or #records < 1
         or type(records[1]) ~= "table" or records[1].actor == nil then
         return false, "expedition_member_unavailable"
@@ -2165,7 +2182,8 @@ local function selectWoodSite(records, options)
 end
 
 function Expedition.startWoodCollection(records, options)
-    if mission ~= nil then return false, "expedition_already_active" end
+    local camp, startReason = departureCamp()
+    if not camp then return false, startReason end
     options = type(options) == "table" and options or {}
     local worker = SC.ExpeditionWood
     if not worker or type(worker.normalizeRequest) ~= "function" then
@@ -2368,7 +2386,8 @@ function Expedition.updateFishingPreparation(actor)
 end
 
 function Expedition.startAtPlace(records, placeId, kind, options)
-    if mission ~= nil then return false, "expedition_already_active" end
+    local camp, startReason = departureCamp()
+    if not camp then return false, startReason end
     if type(placeId) ~= "string" or #placeId < 1 or #placeId > 64
         or (kind ~= "scout" and kind ~= "search") then
         return false, "invalid_place_plan"

@@ -41,6 +41,13 @@ local Harness = {
     observedRoomStatuses = {},
 }
 
+function Harness.ensureExpeditionCamp()
+    local base = LivingFellows and LivingFellows.BaseLife
+    if not base or not Harness.player then return false, "camp_fixture_unavailable" end
+    if base.active() then return true end
+    return base.create(Harness.player:getCurrentSquare(), "Expedition fixture camp")
+end
+
 local function nowMs()
     if type(getTimestampMs) == "function" then
         local ok, value = pcall(getTimestampMs)
@@ -5311,6 +5318,10 @@ local function beginLeaderSlotProbe(current)
                         and 8 or 2 }
             end
         end
+        local campReady, campReason = Harness.ensureExpeditionCamp()
+        if not check("expedition_dispatch_camp", campReady == true, tostring(campReason)) then
+            setPhase("finish", current) return
+        end
         local started, accepted, detail = pcall(
             SC.ExpeditionPrototype.start, roster, plan)
         promoted = started and accepted == true
@@ -5907,6 +5918,10 @@ function Harness.probeTeamOverlapReleased(current)
     if nextRecord == nil then setPhase("finish", current) return end
     Harness.secondLeader = nextRecord.actor
     Harness.secondLeaderId = nextRecord.id
+    local campReady, campReason = Harness.ensureExpeditionCamp()
+    if not check("second_expedition_dispatch_camp", campReady == true, tostring(campReason)) then
+        setPhase("finish", current) return
+    end
     local started, accepted, detail = pcall(
         LivingFellows.ExpeditionPrototype.start, { nextRecord })
     check("second_expedition_reacquires_view_queued", started
@@ -5994,6 +6009,10 @@ function Harness.probeIdleSlotRestartStart(current)
     Harness.idleRestartLeader = chosen.actor
     Harness.idleRestartLeaderId = chosen.id
     Harness.idleRestoredSlotSqlId = idle.slotSqlId
+    local campReady, campReason = Harness.ensureExpeditionCamp()
+    if not check("idle_reload_expedition_camp", campReady == true, tostring(campReason)) then
+        setPhase("finish", current) return
+    end
     local started, mission = SC.ExpeditionPrototype.start({ chosen })
     check("idle_reload_expedition_started", started == true
         and mission ~= nil and mission.leader.actor == chosen.actor,
@@ -12280,6 +12299,10 @@ local function probeTeamAllDeadCapture(current)
         if reserve == nil then setPhase("finish", current) return end
         Harness.allDeadReserve = reserve
         Harness.reuseSlotSqlId = idle.slotSqlId
+        local campReady, campReason = Harness.ensureExpeditionCamp()
+        if not check("all_dead_follow_on_camp", campReady == true, tostring(campReason)) then
+            setPhase("finish", current) return
+        end
         local started, accepted, detail = pcall(SC.ExpeditionPrototype.start,
             { reserve })
         check("all_dead_follow_on_expedition_queued", started and accepted == true,

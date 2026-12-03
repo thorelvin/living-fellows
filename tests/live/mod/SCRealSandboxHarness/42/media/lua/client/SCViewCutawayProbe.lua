@@ -1035,7 +1035,13 @@ function Probe.step(H, current, check, result, setPhase)
         if fixture.mode == "base_watch" then
             SC.Commands.issue(fixture.leader.id, "base_duty", nil, H.player)
             accepted, why = SC.BaseWatch.start(fixture.leader.id)
-        else accepted, why = SC.ExpeditionPrototype.start({ fixture.leader }) end
+        else
+            local campReady, campReason = H.ensureExpeditionCamp()
+            if not check("view_cutaway_expedition_camp", campReady == true, tostring(campReason)) then
+                cleanup(fixture); setPhase("finish", current) return
+            end
+            accepted, why = SC.ExpeditionPrototype.start({ fixture.leader })
+        end
         if not check("view_cutaway_open_" .. fixture.mode .. "_" .. fixture.cycle,
             accepted == true, tostring(why)) then cleanup(fixture); setPhase("finish", current) return end
         fixture.joinedAt, fixture.closedAt, fixture.sampled = nil, nil, {}

@@ -56,6 +56,10 @@ SCSplitScreenProbe = {}
 
 local counters, open, source, graphPending, lightPending, lightOwner
 local callback, detail
+local hasCamp = true
+SC.BaseLife = { active = function()
+    if hasCamp then return { id = "camp" } end
+end }
 local street = {}
 SC.Factions = { streetDataApi = function() return street end }
 SCBridge = { beginRoadPreparation = true }
@@ -129,6 +133,7 @@ local function fresh()
     assert(open == nil and lightOwner == nil, "preparation leaked across cases")
     counters = { started = 0, ended = 0, polls = 0, lightCancels = 0, claims = 0 }
     graphPending, lightPending, source, actor.x = false, false, nil, 10
+    hasCamp = true
     local root = { roster = { items = { { item = leader } } } }
     detail = { tab = "expeditions", root = root, rebuild = function() end,
         expeditionDraft = { group = "alpha", leaderId = leader.id, kind = "scout",
@@ -186,6 +191,27 @@ check("review survives pause before first active tick", function()
     wall = wall + 15001
     finish()
     assert(reviewed() and counters.polls == 1, "Review expired in pause")
+end)
+
+check("camp is required before planning or direct dispatch", function()
+    hasCamp = false
+    click("review")
+    assert(not callback and not reviewed() and counters.started == 0)
+    local accepted, why = expedition.startAtPlace({ leader }, place.id, "scout", { travelMode = "road" })
+    assert(not accepted and why == "expedition_camp_required" and not expedition.current())
+    assert(counters.claims == 0)
+end)
+
+check("camp removal cancels an in-flight preparation once", function()
+    graphPending = true
+    click("review")
+    tick(16)
+    tick(16)
+    assert(callback and open)
+    hasCamp = false
+    tick(16)
+    assert(not callback and not reviewed() and counters.started == 1 and counters.ended == 1)
+    assert(detail.feedback == "UI_SC_Expedition_RequiresCamp")
 end)
 
 check("stationary review control", function()

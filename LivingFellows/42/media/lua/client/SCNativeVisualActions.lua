@@ -184,6 +184,46 @@ function Visual.faceTarget(actor, intent, provider, successReason)
     return true, successReason or "facing_started"
 end
 
+-- A physical storage container inherits its world object's tile. Car trunks
+-- and worn inventories retain their own interaction geometry.
+function Visual.lootFacingTarget(actor, container, owner)
+    if container == nil then return nil end
+    local partOk, vehiclePart = invoke(container, "getVehiclePart")
+    if partOk and vehiclePart ~= nil then return nil end
+    if owner == nil then
+        local found, parent = invoke(container, "getParent")
+        if found then owner = parent end
+    end
+    if owner == nil or owner == actor or type(instanceof) == "function"
+        and (instanceof(owner, "IsoGameCharacter") or instanceof(owner, "BaseVehicle")) then return nil end
+    local square = SC.GameplayUtil.squareOf(owner)
+    local x, y, z = context.position(square)
+    if x == nil then return nil end
+    return { owner = owner, square = square, x = math.floor(x) + 0.5,
+        y = math.floor(y) + 0.5, z = z }
+end
+
+function Visual.faceLootContainer(actor, target, verifyBody)
+    if verifyBody and SC.GameplayUtil.squareOf(target.owner) ~= target.square then return nil end
+    local x, y, z = context.position(actor)
+    if x == nil or math.floor(z) ~= math.floor(target.z) then return nil end
+    local dx, dy = target.x - x, target.y - y
+    local length = math.sqrt(dx * dx + dy * dy)
+    if length < 0.001 then return true end
+    local requested, accepted = invoke(actor, "faceLocationF", target.x, target.y)
+    if not requested or accepted ~= true then return nil end
+    if not verifyBody then return true end
+
+    -- The logical direction changes immediately. Wait for the animation
+    -- player's body angle before requesting the reaching animation.
+    local observed, angle = invoke(actor, "getAnimAngleRadians")
+    if observed and context.finite(angle) then
+        return (math.cos(angle) * dx + math.sin(angle) * dy) / length >= 0.92
+    end
+    local turningKnown, turning = invoke(actor, "shouldBeTurning")
+    return turningKnown and turning == false
+end
+
 function Visual.syncPlayerPosture(actor, intent)
     local sneaking = intent.sneaking == true
     local stopped = context.stopDirect(actor, { preservePosture = true })

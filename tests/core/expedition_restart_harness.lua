@@ -164,6 +164,32 @@ local descriptor = {
     radioSequence = 7,
     slotSqlId = 2,
 }
+do
+    local records = { { id = "beta", actor = leader } }
+    local starts = {
+        function() return expedition.start(records) end,
+        function() return expedition.start(records, { kind = "scout" }) end,
+        function() return expedition.startAtPlace(records, "80:20:86:25", "scout", {}) end,
+        function() return expedition.startAtPlace(records, "80:20:86:25", "search", {}) end,
+        function() return expedition.startAtFishingBank(records, "test-bank", {}) end,
+        function() return expedition.startWoodCollection(records, {}) end,
+        function() return expedition.startFuelCollection(records, {}) end,
+        function() return expedition.startTrapLine(records, "set", "test-forest", {}) end,
+        function() return expedition.startTrapLine(records, "check", nil, {}) end,
+        function() return expedition.startHome(records, { kind = "home" }) end,
+    }
+    check(not expedition.hasCamp(), "missing camp service cannot permit a new trip")
+    SC.BaseLife = { active = function() return nil end }
+    check(not expedition.hasCamp(), "camp is absent at the new-departure boundary")
+    for _, start in ipairs(starts) do
+        local accepted, reason = start()
+        check(not accepted and reason == "expedition_camp_required",
+            "every new expedition entry rejects missing camp before preparation")
+    end
+    check(expedition.current() == nil and slot1 == nil and promotions == 0,
+        "missing camp neither creates a mission nor claims the companion view")
+end
+-- Legacy saved expeditions still restore before a camp is established.
 local restored = expedition.restore(descriptor)
 check(restored == true, "saved mission descriptor is accepted")
 do
@@ -408,6 +434,10 @@ fractionalIdle.debrief = { kind = "search",
 check(expedition.restore(fractionalIdle)
         and expedition.lastDebrief().abandonedCarAt.y == 102.6,
     "fractional abandoned-car marker also restores a Search debrief")
+-- Generic fixtures stub camp presence and exercise the legacy rendezvous
+-- path. Dedicated camp tests below provide an identity and arrival area.
+SC.BaseLife = { active = function() return {} end }
+check(expedition.hasCamp(), "a configured camp opens the new-departure boundary")
 local started, newMission = expedition.start({
     { id = "gamma", actor = follower },
 })
@@ -3718,7 +3748,6 @@ end)()
     local oldPlan, oldFind, oldSenses, oldBase = SC.ExpeditionRoute.plan,
         SC.Navigation.findPath, SC.Senses.cached, SC.BaseLife
     local oldSquare, oldWorld = reserve.getCurrentSquare, getWorld
-    SC.BaseLife = nil
     function reserve:getCurrentSquare()
         return squareFor(math.floor(self.x), math.floor(self.y))
     end

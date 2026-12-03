@@ -13,7 +13,13 @@ local function tr(key, ...)
     return SC.UI and SC.UI.text(key, ...) or getText(key, ...)
 end
 
+local function hasCamp()
+    local expedition = SC.ExpeditionPrototype
+    return expedition and expedition.hasCamp and expedition.hasCamp()
+end
+
 function M.reason(reason)
+    if reason == "expedition_camp_required" then return tr("UI_SC_Expedition_RequiresCamp") end
     local key = "UI_SC_Map_Reason_" .. tostring(reason)
     local translated = tr(key)
     if translated ~= key then return translated end
@@ -25,6 +31,7 @@ local function usable(session)
 end
 
 function M.begin(owner, draft, context, accept, resume, valid)
+    if not hasCamp() then return false, "expedition_camp_required" end
     if not ISWorldMap or not ISWorldMap.IsAllowed() then return false, "map_disabled" end
     if M.session then return false, "map_picker_busy" end
     serial = serial + 1
@@ -68,7 +75,13 @@ function M.closed(map)
     session.owner:setVisible(true)
     session.owner:bringToTop()
     if session.resume then session.resume() end
-    if session.chosen and usable(session) then session.accept(session.chosen) end
+    if session.chosen and usable(session) and hasCamp() then session.accept(session.chosen) end
+end
+
+local function ready(session)
+    if usable(session) and hasCamp() then return true end
+    M.closed(session.map)
+    return false
 end
 
 local function updateWoodButtons(session, context)
@@ -79,7 +92,7 @@ local function updateWoodButtons(session, context)
 end
 
 local function choose(session, target, context)
-    if M.session ~= session or not usable(session) or session.draft.kind ~= session.kind then return false end
+    if M.session ~= session or not ready(session) or session.draft.kind ~= session.kind then return false end
     context = context or session.context()
     local fresh, reason = SC.ExpeditionTargets.validate(target, context)
     if not fresh then
@@ -95,7 +108,7 @@ end
 
 function M.redraw(map)
     local s=M.session
-    if not s or s.map~=map then return end
+    if not s or s.map~=map or not ready(s) then return end
     s.firstCorner,s.bounds,s.highlight,s.error,s.workStop,s.proposedStop=nil,nil,nil,nil,nil,nil
     s.routeChecked,s.routeError,s.pendingPreview=nil,nil,nil
     s.nextCheckAt=nil
@@ -104,7 +117,7 @@ end
 
 function M.click(map,x,y)
     local s=M.session
-    if not s or s.map~=map or not usable(s) or s.draft.kind ~= s.kind then return false end
+    if not s or s.map~=map or not ready(s) or s.draft.kind ~= s.kind then return false end
     local api=map.mapAPI
     if not api then return false end
     local at={x=math.floor(api:uiToWorldX(x,y)),y=math.floor(api:uiToWorldY(x,y)),z=0}
@@ -135,7 +148,7 @@ end
 -- an idle world service. Native route planning gets one attempt per 100 ms.
 function M.update(map)
     local s=M.session
-    if not s or s.map~=map or s.kind~="wood" or not usable(s) then return end
+    if not s or s.map~=map or s.kind~="wood" or not ready(s) then return end
     local now=SC.GameplayUtil.nowMs()
     if now<(s.nextCheckAt or 0) then return end
     s.nextCheckAt=now+100
@@ -163,15 +176,19 @@ function M.fillContext(map, context, at)
     SC.ContextMenu.removeOwned(context,function(option)
         return option.scLFContext and (option.scExpeditionMapAction or option.scTaxiMapAction)
     end)
+    local session = M.session
+    if not hasCamp() then
+        if session and session.map == map then M.closed(map) end
+        return false
+    end
     if SCBridge and SCBridge.loadedWorldMap and map.javaObject then
         SC.ExpeditionTargets.mapData=SCBridge.loadedWorldMap(map.javaObject) or SC.ExpeditionTargets.mapData
     end
-    local session = M.session
     if session and session.map == map then
         if not usable(session) then M.closed(map) return false end
         if session.kind=="wood" then
             local option=SC.ContextMenu.action(context,"map.redraw",tr("UI_SC_Map_WoodRedraw"),nil,function()
-                if M.session==session and usable(session) then M.redraw(map) end
+                if M.session==session then M.redraw(map) end
             end)
             option.notAvailable=not session.firstCorner and not session.bounds
             option.scExpeditionMapAction=true
@@ -212,6 +229,7 @@ function M.fillContext(map, context, at)
                 end
             end
             local option=SC.ContextMenu.action(planning,"map.plan:"..kind,tr("UI_SC_Map_Plan_"..kind,target.label),nil,function()
+                if not hasCamp() or SC.ExpeditionPrototype.current() then return end
                 map:close()
                 local window=SC.UI.open("expeditions")
                 if window and window.detail then
@@ -248,7 +266,7 @@ end
 function M.render(map)
     local session=M.session
     if not session or session.map~=map then return end
-    if not usable(session) then M.closed(map) return end
+    if not ready(session) then return end
     local font=UIFont.Medium or UIFont.Small
     local height=getTextManager():getFontHeight(font)
     local right=map:getWidth()-16

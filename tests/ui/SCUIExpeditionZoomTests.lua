@@ -29,7 +29,9 @@ end
 local detail = newDetail()
 local pendingPanel = newPanel(132)
 local pendingSignature = Planner.viewStructureSignature()
+fixture.setCamp(false)
 Planner.build(detail, pendingPanel)
+fixture.setCamp(true)
 assert(detail.expeditionZoomSlider == nil,
     "pending slot 1 must not show a usable slider")
 assert(detail.lines[#detail.lines] == "UI_SC_Expedition_ViewZoomPending")
@@ -345,9 +347,30 @@ Planner.build(gearDetail, newPanel(300))
 assert(string.find(table.concat(gearDetail.lines, "\n"),
     "UI_SC_Expedition_FishingPreparationPlan", 1, true),
     "fishing review explains automatic collection from shared camp storage")
-assert(string.find(table.concat(gearDetail.lines, "\n"),
-    "UI_SC_Expedition_PlannedRendezvous", 1, true),
-    "the review explains the in-person return when no camp is marked")
+local planningSignature = Planner.viewStructureSignature()
+fixture.setCamp(false)
+gearDetail.lines = {}
+local campRequiredPanel = newPanel(300)
+Planner.build(gearDetail, campRequiredPanel)
+local requiredText = table.concat(gearDetail.lines, "\n")
+assert(#campRequiredPanel.children == 0
+    and string.find(requiredText, "UI_SC_Expedition_RequiresCamp", 1, true)
+    and string.find(requiredText, "UI_SC_Base_NotConfigured", 1, true)
+    and not string.find(requiredText, "UI_SC_Expedition_NoMembers", 1, true)
+    and not gearDetail.expeditionDraft.review,
+    "a missing camp makes setup the only planner action before squad selection")
+assert(Planner.viewStructureSignature() ~= planningSignature,
+    "marking or removing a camp refreshes the open planner")
+Planner.onButton(gearDetail, { scExpeditionAction = "launch" })
+assert(gearDetail.feedback == "UI_SC_Expedition_RequiresCamp",
+    "a stale launch control explains the camp requirement")
+assert(Planner.applyMapTarget(gearDetail, {}) == false,
+    "a stale map callback cannot choose a destination without a camp")
+fixture.setCamp(true)
+assert(Planner.viewStructureSignature() == planningSignature)
+Planner.onButton(gearDetail, { scExpeditionAction = "review" })
+assert(gearDetail.expeditionDraft.review,
+    "the same planner can review a trip after camp setup")
 LivingFellows.BaseLife = { active = function() return { id = "firehouse", name = "Firehouse" } end }
 expedition.plannedReturnCamp = function() return { id = "firehouse" } end
 gearDetail.lines = {}

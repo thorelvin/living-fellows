@@ -121,4 +121,93 @@ updates = {}
 check(Actions._restoreNeedsItemForTests(packActor, { item = snack, originalContainer = larderShelf }) == true
     and snack.container == larderShelf and #updates == 1 and updates[1] == larder,
     "putting an unused needs item back repaints the shelf")
+do
+    local previousBase, previousQueue = ISBaseTimedAction, ISTimedActionQueue
+    local queue = { queue = {} }
+    local calls = {}
+    ISBaseTimedAction = {}
+    function ISBaseTimedAction:derive()
+        return setmetatable({}, { __index = self })
+    end
+    function ISBaseTimedAction:new(character)
+        return setmetatable({ character = character, action = {} }, { __index = self })
+    end
+    function ISBaseTimedAction:isStarted() return self.started == true end
+    function ISBaseTimedAction:setActionAnim(name) calls[#calls + 1] = name end
+    function ISBaseTimedAction:setAnimVariable() end
+    function ISBaseTimedAction:setOverrideHandModels() end
+    function ISBaseTimedAction:forceStop() self.forcedStop = true end
+    function ISBaseTimedAction:perform() queue.current, queue.queue = nil, {} end
+    function ISBaseTimedAction:stop() queue.current, queue.queue = nil, {} end
+    ISTimedActionQueue = {
+        getTimedActionQueue = function() return queue end,
+        add = function(action) queue.current, queue.queue[1] = action, action end,
+    }
+
+    local shelfSquare = { x = 11, y = 20, z = 0 }
+    sourceShelf.square = shelfSquare
+    local heading = math.atan2(0.25, 0.75)
+    local searcher = { x = 10.75, y = 20.25, z = 0, renderedAngle = heading + math.pi }
+    function searcher:isCompanionActionStartPending(action)
+        return queue.current and queue.current.action == action and not queue.current.started
+    end
+    function searcher:isMoving() return false end
+    function searcher:setIsAiming() end
+    function searcher:getAnimAngleRadians() return self.renderedAngle end
+    function searcher:faceLocationF(x, y)
+        self.lookX, self.lookY = x, y
+        calls[#calls + 1] = "face"
+        return true
+    end
+
+    local function queueLoot(from)
+        local accepted, why = Actions.dispatch(searcher, "walk",
+            { action = "loot_container", container = from }, { directNative = true })
+        check(accepted, "the real shared loot visual queues: " .. tostring(why))
+        return queue.current
+    end
+
+    local visual = queueLoot(source)
+    check(visual:waitToStart() == true and Actions.visualStatus(searcher, "loot_container") == "active",
+        "a backward rendered model waits under the same timed-action ownership")
+    check(searcher.lookX == 11.5 and searcher.lookY == 20.5 and #calls == 1,
+        "turn targets the exact shelf tile center before starting Loot")
+    check(visual:waitToStart() == true and calls[#calls] == "face",
+        "the logical turn request alone does not start the animation")
+    searcher.renderedAngle = heading
+    check(visual:waitToStart() == false, "the rendered body now faces the shelf")
+    visual.started = true
+    visual:start()
+    check(calls[#calls - 1] == "face" and calls[#calls] == "Loot",
+        "the verified bearing is reapplied before the animation begins")
+    searcher.lookX, searcher.lookY = 0, 0
+    visual:update()
+    check(searcher.lookX == 11.5 and searcher.lookY == 20.5,
+        "the queued loot pose continues to own the exact container bearing")
+    visual:perform()
+    local completed = Actions.visualCompleted(searcher, visual, "loot_container")
+    check(completed, "turning leaves normal verified completion ownership intact")
+    Actions.clearVisual(searcher)
+
+    calls = {}
+    searcher.renderedAngle = heading + math.pi
+    visual = queueLoot(source)
+    for _ = 1, 100 do
+        assert(visual:waitToStart() == true)
+        if visual.forcedStop then break end
+    end
+    check(visual.forcedStop and calls[#calls] == "face",
+        "an obstructed turn is bounded and cannot begin Loot facing away")
+    visual:stop()
+    Actions.clearVisual(searcher)
+
+    calls = {}
+    visual = queueLoot(container(searcher))
+    check(visual:waitToStart() == false, "a carried container has no world-facing wait")
+    visual:start()
+    check(#calls == 1 and calls[1] == "Loot", "ordinary carried animation keeps its prior lifecycle")
+    visual:perform()
+    Actions.clearVisual(searcher)
+    ISBaseTimedAction, ISTimedActionQueue = previousBase, previousQueue
+end
 SC_TEST_REPORT = "CONTAINER_VISUALS_PASS checks=" .. checks

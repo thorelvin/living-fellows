@@ -6,7 +6,7 @@
 
 **[Read the Field Guide →](https://thorelvin.github.io/living-fellows/)** · [Quick reference](https://thorelvin.github.io/living-fellows/quick-reference.html) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339)
 
-[![Source version](https://img.shields.io/badge/release-0.27.132-blue.svg)](CHANGELOG.md) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
+[![Source version](https://img.shields.io/badge/release-0.27.133-blue.svg)](CHANGELOG.md) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
 
 Persistent NPC companions, working bases and survivor stories for Project Zomboid. Find your people, build a home and send a crew across town while you keep camp going. Your fellows carry real supplies, get hurt and remember what happens.
 
@@ -26,7 +26,7 @@ Persistent NPC companions, working bases and survivor stories for Project Zomboi
 
 ![An expedition shown beside the player's own view.](assets/features/expeditions.jpg)
 
-Send one to four companions to scout, search for supplies, fish, collect wood, get fuel or work a trap line. In **Expeditions**, choose **Task**, **Squad**, **Squad leader**, **Travel** and **Destination**, then select **Review trip** and **Send squad**. Choosing a point on the map returns you to setup. Fuel runs use a car. Other crews can go on foot or drive when the site has suitable road access.
+Once you establish a camp, send one to four companions to scout, search for supplies, fish, collect wood, get fuel or work a trap line. In **Expeditions**, choose **Task**, **Squad**, **Squad leader**, **Travel** and **Destination**, then select **Review trip** and **Send squad**. Choosing a point on the map returns you to setup. Fuel runs use a car. Other crews can go on foot or drive when the site has suitable road access.
 
 Watch the crew in a second view while you play. Expeditions can finish at your marked camp even while you're away. The report shows what arrived, what was put in storage, and what still needs unloading. [Plan a trip](https://thorelvin.github.io/living-fellows/#ch17_plan) · [Set or check a trap line](https://thorelvin.github.io/living-fellows/#ch17_traps)
 

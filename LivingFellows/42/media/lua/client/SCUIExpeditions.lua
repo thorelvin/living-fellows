@@ -70,6 +70,11 @@ local OFF_ROAD_NOTE = 25
 local ZOOM_STEPS = 10
 local currentTeam
 
+local function campRequired()
+    local expedition = SC.ExpeditionPrototype
+    return expedition and type(expedition.hasCamp) == "function" and not expedition.hasCamp()
+end
+
 local function trapMode(draft)
     if draft.kind == "trap_set" then return "set" end
     if draft.kind == "trap_check" then return "check" end
@@ -268,8 +273,8 @@ function Planner.viewStructureSignature()
         and expedition.current() or nil
     if mission == nil then
         local signature = deliverySignature(expedition)
-        return signature == "" and "expedition:idle"
-            or "expedition:idle:" .. signature
+        local state = campRequired() and "expedition:camp-required" or "expedition:idle"
+        return signature == "" and state or state .. ":" .. signature
     end
     local viewer = type(getSpecificPlayer) == "function"
         and getSpecificPlayer(0) or nil
@@ -635,6 +640,10 @@ local function setTripKind(draft, kind, previousKind)
 end
 
 local function onSelect(detail, combo)
+    if campRequired() then
+        detail:rebuild(false)
+        return
+    end
     local option = combo:getOptionData(combo.selected)
     if not option then return end
     local draft = detail.expeditionDraft
@@ -1084,7 +1093,7 @@ end
 
 function Planner.applyMapTarget(detail,target,review)
     local draft=detail.expeditionDraft
-    if not draft then return false end
+    if not draft or campRequired() then return false end
     setTripKind(draft, target.kind, draft.kind)
     draft.browsePlaces=false
     draft.mapTarget=SC.ExpeditionTargets.copy(target)
@@ -1188,11 +1197,12 @@ end
 
 local function finishDispatch(detail, ok, reason)
     local draft = detail.expeditionDraft
-    local viewFailures = {
+    local failureLabels = {
+        expedition_camp_required = "UI_SC_Expedition_RequiresCamp",
         local_view_restore_bridge_unavailable = "UI_SC_View_BridgeUpdateRequired",
         local_view_restore_event_unavailable = "UI_SC_View_RenderUnavailable",
     }
-    if not ok and viewFailures[reason] then reason = tr(viewFailures[reason]) end
+    if not ok and failureLabels[reason] then reason = tr(failureLabels[reason]) end
     local preparation
     if ok then
         local expedition = SC.ExpeditionPrototype
@@ -1301,6 +1311,11 @@ function Planner.pulseLaunch(_, budgetMs)
         Planner.cancelLaunch(detail)
         return
     end
+    if campRequired() then
+        Planner.cancelLaunch(detail)
+        launch.finish(detail, false, tr("UI_SC_Expedition_RequiresCamp"))
+        return
+    end
     local now = preparationNowMs()
     -- A click before the first world tick has no active time yet.
     launch.activeStartedAt = launch.activeStartedAt or now
@@ -1366,7 +1381,14 @@ function Planner.onButton(detail, button)
         Planner.cancelLaunch(detail)
         detail:rebuild(false)
         return
-    elseif action == "start_trap_line" then
+    end
+    if campRequired() and action ~= "retry_delivery" and action ~= "retry_preparation"
+        and action ~= "retry_force_entry" then
+        feedback(detail, tr("UI_SC_Expedition_RequiresCamp"), false)
+        detail:rebuild(false)
+        return
+    end
+    if action == "start_trap_line" then
         beginLaunch(detail, dispatchTrapLine, finishTrapLine)
         return
     elseif action == "repeat" then
@@ -1612,7 +1634,7 @@ local function addReturnReports(detail, panel, y, expedition)
                 math.floor(debrief.abandonedCarAt.x),
                 math.floor(debrief.abandonedCarAt.y)))
     end
-    if debrief and debrief.repeatPlan and not expedition.current() then
+    if debrief and debrief.repeatPlan and not expedition.current() and not campRequired() then
         y = addButton(detail, panel, y, "UI_SC_Expedition_Repeat", "repeat", debrief.repeatPlan.tripId)
     end
     local older
@@ -1982,6 +2004,17 @@ function Planner.build(detail, panel)
                     and "UI_SC_Expedition_ViewZoomUnavailable"
                     or "UI_SC_Expedition_ViewZoomPending"))
         end
+        return addReturnReports(detail, panel, y, expedition)
+    end
+    if campRequired() then
+        draft.review, draft.preview, draft.previewError = false, nil, nil
+        draft.woodPreviewComplete, draft.forestSite = nil, nil
+        draft.fuelPreviewComplete, draft.fuelSite = nil, nil
+        draft.trapDrivePreviewDone, draft.trapDrivePreviewAt = nil, nil
+        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+            tr("UI_SC_Expedition_RequiresCamp"))
+        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+            tr("UI_SC_Base_NotConfigured"))
         return addReturnReports(detail, panel, y, expedition)
     end
     if not expedition or not expedition.placeCandidates
