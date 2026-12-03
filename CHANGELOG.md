@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.134 - Scavenging and carry limits
+
+- Companions skip redundant tools while scavenging and replace carried loot only for a genuine equipment improvement or a needed supply.
+- Ordinary field scavenging stops bringing in extras at the soft carry limit. Companions leave eligible surplus on the ground only when they exceed the hard carry limit or make a useful exchange.
+- Actual field drops identify both items, the reason and the load before and after in the game log.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.133 - Expedition setup and scavenging animations
 
 - Expeditions require an established camp. The Expeditions tab shows how to set one up, and expedition shortcuts check the same requirement.

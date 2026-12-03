@@ -1617,7 +1617,9 @@ function Logistics.status(actor)
     -- Transfers clear the audit and known inventory changes bump the revision.
     -- The age limit only bounds changes no hook reports.
     if state and state.audit and state.auditRevision == revision
-        and current - (state.auditAt or 0) < (revision and 5000 or 500) then
+        and current - (state.auditAt or 0) < (revision and 5000 or 500)
+        and (not state.fieldStorageHold or Preparation.ordinaryFieldFollower(actor)
+            and not Preparation.fieldHardLoad(actor, state.audit.cargoWeight)) then
         return state.audit
     end
     local audit = Logistics.audit(actor)
@@ -1765,8 +1767,12 @@ function Logistics.status(actor)
     -- Holding it open forever left send-home trips unable to settle.
     audit.cleanupDone = audit.fieldReturnCleanup and audit.inventoryComplete and surplus == nil
     audit.lootCleanupDone = audit.lootReturnCleanup and audit.inventoryComplete and remainingLoot == nil
+    local fieldStorageHold = surplus and (audit.gearRatio or audit.ratio) <= audit.hardRatio
+        and moveMemory.cooling(actor, "field_storage", surplus.item, current)
+        and Preparation.ordinaryFieldFollower(actor, actorData)
     if surplus and (moveMemory.cooling(actor, "deposit", surplus.item, current)
-        or moveMemory.cooling(actor, "drop", surplus.item, current)) then
+        or moveMemory.cooling(actor, "drop", surplus.item, current)
+        or fieldStorageHold) then
         surplus = nil
     end
     audit.surplus = surplus
@@ -1780,6 +1786,7 @@ function Logistics.status(actor)
     state = state or {}
     states[actor] = state
     state.audit, state.auditAt, state.auditRevision = audit, current, revision
+    state.fieldStorageHold = fieldStorageHold == true
     return audit
 end
 
@@ -1917,13 +1924,112 @@ function Logistics.lootBand(projection, category)
     return (projection.audit.counts[category] or 0) < (projection.targets[category] or 0) and 2 or 1
 end
 
-function Logistics.lootChoice(actor, item, category, projection, commands, storage, extras, planned, vacancy)
+-- These keys belong to field scavenging only. Combat, ordered cargo and
+-- storage retain the item's normal category. A mallet and a claw hammer
+-- have different native recipe capabilities.
+Preparation.fieldToolTags = { "Hammer", "Mallet", "Screwdriver", "Saw", "Axe", "CarpentryChisel" }
+Preparation.fieldVanillaTools = {
+    ["Base.Hammer"] = "Hammer", ["Base.HammerForged"] = "Hammer",
+    ["Base.WoodenMallet"] = "Mallet", ["Base.Screwdriver"] = "Screwdriver",
+    ["Base.CarpentryChisel"] = "CarpentryChisel", ["Base.Saw"] = "Saw",
+    ["Base.HandSaw"] = "Saw", ["Base.Axe"] = "Axe", ["Base.HandAxe"] = "Axe",
+}
+
+function Preparation.fieldDurable(kit, item, category)
+    if category ~= "weapon" and category ~= "tools" then return nil end
+    local known = kit.byItem[item]
+    if known then return known end
+    local fullType = U().itemType(item)
+    local capability = Preparation.fieldVanillaTools[fullType]
+    if not capability and (category == "tools"
+        or lower((U().call(item, "getDisplayCategory"))) == "toolweapon") then
+        for _, tag in ipairs(Preparation.fieldToolTags) do
+            if U().itemHasTag(item, tag) then capability = tag break end
+        end
+    end
+    -- The tools storage class also contains cleaners and fuel supplies.
+    -- Require a verified tool capability for duplicate filtering.
+    if not capability then return nil end
+    known = { key = capability, fullType = fullType }
+    kit.byItem[item] = known
+    return known
+end
+
+function Preparation.indexFieldDurable(kit, item, category)
+    local durable = Preparation.fieldDurable(kit, item, category)
+    if durable then
+        local items = kit.byKey[durable.key]
+        if not items then items = {}; kit.byKey[durable.key] = items end
+        items[#items + 1] = item
+    end
+end
+
+function Preparation.fieldKit(projection)
+    local kit = projection.fieldKit
+    if not kit then
+        kit = { byItem = {}, byKey = {} }
+        for _, row in ipairs(projection.audit.items) do
+            Preparation.indexFieldDurable(kit, row.item, row.category)
+        end
+        projection.fieldKit = kit
+    end
+    return kit
+end
+
+function Preparation.fieldCondition(kit, item)
+    local record = kit.byItem[item]
+    if record.condition == nil then
+        local current = tonumber((U().call(item, "getCondition")))
+        local maximum = tonumber((U().call(item, "getConditionMax")))
+        record.condition = current and maximum and maximum > 0 and current / maximum or false
+    end
+    return record.condition
+end
+
+-- A marked improvement on the exact same tool is comparable. Unlike tool
+-- capabilities, conditions of different item types need different rules.
+function Preparation.fieldToolUpgrade(kit, incoming, carried, durable)
+    if kit.byItem[carried].fullType ~= durable.fullType then return false end
+    local before, after = Preparation.fieldCondition(kit, carried), Preparation.fieldCondition(kit, incoming)
+    return before and after and after - before >= 0.25
+end
+
+function Preparation.fieldAdmission(projection, item, category, vacancy)
+    local kit = Preparation.fieldKit(projection)
+    local durable = Preparation.fieldDurable(kit, item, category)
+    if not durable then return true end
+    local existing = kit.byKey[durable.key]
+    if not existing then return true end
+    for _, carried in ipairs(existing) do
+        if (not vacancy or carried ~= vacancy.item)
+            and not Preparation.fieldToolUpgrade(kit, item, carried, durable) then return false end
+    end
+    return true
+end
+
+function Preparation.fieldFirstWeapon(actor, projection, item)
+    if not SC.Combat or not SC.Combat.weaponOperational then return false end
+    local kit = Preparation.fieldKit(projection)
+    if kit.projectedWeapon then return false end
+    if kit.usableWeapons == nil then
+        local _, usable = armedState(actor)
+        kit.usableWeapons = usable or -1
+    end
+    return kit.usableWeapons == 0 and SC.Combat.weaponOperational(actor, item) == true
+end
+
+function Logistics.lootChoice(actor, item, category, projection, commands, storage, extras, planned, vacancy, fieldScavenge)
     if not projection then return nil, "inventory_scan_pending" end
     local audit = projection.audit
     local classifiedCategory
     if not category then
         classifiedCategory = Logistics.itemCategory(item)
         category = classifiedCategory
+    end
+    if fieldScavenge and (category == "tools" or category == "weapon")
+        and not Preparation.fieldAdmission(projection, item, category, vacancy)
+        and not (category == "weapon" and Preparation.fieldFirstWeapon(actor, projection, item)) then
+        return nil, "field_tool_duplicate", category
     end
     if category == "food" and SC.Needs and SC.Needs.isSafeFoodItem
         and not SC.Needs.isSafeFoodItem(item) then return nil, "unsafe_food" end
@@ -1989,8 +2095,21 @@ function Preparation.lootVacancy(projection, record, factor)
         bagRows[index] = { container = bag.container, item = bag.item, factor = bag.factor,
             added = bag.added, free = bag.free + (bag.container == record.source and weight or 0) }
     end
-    return { audit = audit, bags = bagRows, targets = projection.targets,
+    return { audit = audit, bags = bagRows, targets = projection.targets, fieldKit = projection.fieldKit,
         baseWeight = math.max(0, projection.baseWeight - delta), rawAdded = projection.rawAdded }
+end
+
+function Preparation.fieldRetention(actor, item, category, audit, commands)
+    local requested = commands and commands.scavengeRequestedCategory
+    local admitted, reason, difference, target = Logistics.canTake(actor, item, category, audit, requested, nil)
+    if admitted then
+        local score = scoreAdmittedLoot(actor, item, category, audit, requested, reason, difference, target)
+        return math.max(1, score), reason
+    end
+    if reason == "loadout_satisfied" then
+        return 130 + ((roleWeights[audit.role] or {})[category] or 0), reason
+    end
+    return 1, reason
 end
 
 function Preparation.scavengedSurplus(actor, projection, commands, plannedDrop)
@@ -2015,7 +2134,7 @@ function Preparation.scavengedSurplus(actor, projection, commands, plannedDrop)
                 and not isProtected(actor, record.item)
                 and U().inventoryContains(record.source, record.item) then
                 local lower = Preparation.lootVacancy(projection, record, factor)
-                local score = Logistics.itemNeedScore(actor, record.item, commands, lower.audit)
+                local score = Preparation.fieldRetention(actor, record.item, category, lower.audit, commands)
                 choices[#choices + 1] = { record = record, factor = factor, score = score,
                     freed = U().itemWeight(record.item) * factor }
             end
@@ -2029,21 +2148,55 @@ function Preparation.scavengedSurplus(actor, projection, commands, plannedDrop)
     return choices
 end
 
-function Logistics.lootReplacement(actor, item, category, projection, commands, plannedDrop)
+function Logistics.lootReplacement(actor, item, category, projection, commands, plannedDrop, fieldScavenge)
     if not projection then return nil end
+    category = category or Logistics.itemCategory(item)
+    -- This function only plans ordinary in-field exchanges. The argument is
+    -- also passed explicitly by the encounter selection and commit paths.
+    if fieldScavenge == false then return nil end
+    local kit = Preparation.fieldKit(projection)
+    local durable = Preparation.fieldDurable(kit, item, category)
+    local stocked = projection.audit.counts[category] or 0
+    local reserve = tonumber(projection.audit.profile.keep[category]) or 0
+    local essential = (category == "food" or category == "water" or category == "medicine")
+        and stocked < reserve
+    local firstWeapon = category == "weapon" and Preparation.fieldFirstWeapon(actor, projection, item)
+    local role = projection.audit.role
+    local firstTool = durable and (role == "builder" or role == "quartermaster")
+        and not kit.byKey[durable.key]
+    local toolUpgrade = durable and kit.byKey[durable.key]
+        and Preparation.fieldAdmission(projection, item, category)
+    local foodTier = category == "food" and SC.Needs and SC.Needs.foodTier
+    if not (essential or firstWeapon or firstTool or toolUpgrade or foodTier
+        or category == "container" or category == "clothing") then return nil end
     local choices = Preparation.scavengedSurplus(actor, projection, commands, plannedDrop)
     for index = 1, math.min(6, #choices) do
         local candidate = choices[index]
         local record = candidate.record
         local lower = Preparation.lootVacancy(projection, record, candidate.factor)
-        local choice = Logistics.lootChoice(actor, item, category, lower, commands, nil, true, nil, record)
-        local foodTier = SC.Needs and SC.Needs.foodTier
+        local choice = Logistics.lootChoice(actor, item, category, lower, commands, nil, true, nil, record, true)
         local betterFood = choice and foodTier and category == "food" and record.category == "food"
             and (foodTier(item) or 99) < (foodTier(record.item) or 99)
-        if choice and (betterFood or choice.score >= candidate.score + 35
-            and choice.score > candidate.score * 1.2) then
-            choice.drop = record
-            return choice
+        local oldDurable = kit.byItem[record.item]
+        local betterTool = choice and toolUpgrade and oldDurable and oldDurable.key == durable.key
+            and Preparation.fieldToolUpgrade(kit, item, record.item, durable)
+        if choice then
+            local incoming, admission = Preparation.fieldRetention(actor, item, category, lower.audit, commands)
+            local gearUpgrade = admission == "bag_upgrade" or admission == "clothing_upgrade"
+            local reason = betterFood and "better_food" or betterTool and "better_tool"
+                or essential and "essential_reserve" or firstWeapon and "first_usable_weapon"
+                or firstTool and "missing_role_tool" or gearUpgrade and "equipment_upgrade"
+            -- The same hypothetical vacancy is used to value both objects.
+            -- Role tools carry real value even when their combat category is full.
+            if firstTool then incoming = math.max(incoming, TIER.useful) end
+            local outgoing = candidate.score
+            if oldDurable and (role == "builder" or role == "quartermaster")
+                and #kit.byKey[oldDurable.key] == 1 then outgoing = math.max(outgoing, TIER.useful) end
+            if reason and (betterFood or betterTool
+                or incoming >= outgoing + 35 and incoming > outgoing * 1.2) then
+                choice.drop, choice.exchangeReason = record, reason
+                return choice
+            end
         end
     end
 end
@@ -2055,6 +2208,11 @@ function Logistics.projectLoot(projection, row)
     audit.weight = audit.weight + row.delta
     audit.counts[row.category] = (audit.counts[row.category] or 0) + 1
     audit.items[#audit.items + 1] = { item = row.item, category = row.category, source = row.destination }
+    local kit = projection.fieldKit
+    if kit then
+        Preparation.indexFieldDurable(kit, row.item, row.category)
+        if row.category == "weapon" then kit.projectedWeapon = true end
+    end
     projection.replacements = nil
 end
 
@@ -2087,6 +2245,14 @@ function Logistics.noteLootPickup(actor)
     if SC.BaseLife and SC.BaseLife.isInside and SC.BaseLife.isInside(actor) then return end
     local data = U().modData(actor)
     if data then data.LF_LootReturnPending = true end
+end
+
+function Logistics.noteFieldLootDrop(actor, outgoing, incoming, reason, beforeWeight, afterWeight)
+    local kind = incoming and "exchange" or "load_balance"
+    print(string.format("[LivingFellows][field_loot_drop] actor=%s kind=%s reason=%s outgoing=%s incoming=%s before=%.2f after=%.2f",
+        tostring(U().idOf(actor)), kind, tostring(reason), tostring(U().itemType(outgoing)),
+        incoming and tostring(U().itemType(incoming)) or "none",
+        tonumber(beforeWeight) or -1, tonumber(afterWeight) or -1))
 end
 
 function Logistics.retryLootDelivery(actor)
@@ -2220,6 +2386,24 @@ local function safeToManage(actor, runtime)
     return true, snapshot
 end
 
+function Preparation.ordinaryFieldFollower(actor, data)
+    data = data or select(1, U().call(actor, "getModData"))
+    if type(data) ~= "table" or data.SC_Recruited ~= true or data.SC_Order ~= "follow"
+        or data.LF_FieldReturnCleanup ~= nil then return false end
+    if SC.BaseLife and SC.BaseLife.isInside and SC.BaseLife.isInside(actor) then return false end
+    if SC.ExpeditionPrototype and SC.ExpeditionPrototype.isMember
+        and SC.ExpeditionPrototype.isMember(actor) then return false end
+    local commands = SC.Commands and SC.Commands.peekExisting and SC.Commands.peekExisting(actor)
+    return not (commands and (commands.scavengeRequestedCategory or commands.scavengeMissionId
+        or commands.scavengeTargetContainer or commands.expeditionMember))
+end
+
+function Preparation.fieldHardLoad(actor, cargoWeight)
+    local weight, capacity = U().inventoryLoad(actor)
+    local _, hardRatio = loadRatios(Logistics.roleOf(actor), actor)
+    return capacity > 0 and math.max(0, weight - (cargoWeight or 0)) > capacity * hardRatio, weight
+end
+
 local function visualStatus(actor, expectedAction)
     if not SC.NativeActions then return nil end
     if type(SC.NativeActions.visualStatus) ~= "function" then
@@ -2283,7 +2467,10 @@ local function terminalTransaction(actor, state, succeeded, reason, receipt)
     if transaction then
         if succeeded == true then
             moveMemory.clear(actor, transaction.kind, transaction.item)
-        elseif reason ~= "logistics_unsafe" and reason ~= "overflow_storage_changed" then
+        elseif reason == "field_surplus_retained" then
+            moveMemory.note(actor, "field_storage", transaction.item, U().nowMs())
+        elseif reason ~= "logistics_unsafe" and reason ~= "overflow_storage_changed"
+            and reason ~= "field_drop_context_changed" then
             moveMemory.note(actor, transaction.kind, transaction.item, U().nowMs())
         end
     end
@@ -2586,6 +2773,24 @@ local function executeTransaction(actor, state)
                 return terminalTransaction(actor, state, false, "overflow_storage_changed")
             end
         end
+        local fieldShedding = transaction.loadBalance and Preparation.ordinaryFieldFollower(actor)
+        local beforeWeight
+        if transaction.fieldShedding and not fieldShedding then
+            return terminalTransaction(actor, state, false, "field_drop_context_changed")
+        end
+        if fieldShedding then
+            local excessive
+            excessive, beforeWeight = Preparation.fieldHardLoad(actor, transaction.fieldCargoWeight)
+            if not excessive then
+                return terminalTransaction(actor, state, false, "field_surplus_retained")
+            end
+            -- The audit's cargo adjustment is only authoritative for the
+            -- selected inventory. Replan if it may have changed under us.
+            if transaction.fieldCargoWeight > 0 and transaction.fieldInventoryRevision ~= nil
+                and transaction.fieldInventoryRevision ~= inventoryRevision(actor) then
+                return terminalTransaction(actor, state, false, "logistics_inventory_changed")
+            end
+        end
         markTransactionCommitting(transaction)
         local dropped, worldOrReason = U().dropItem(transaction.source,
             transaction.square, transaction.item, 0.5, 0.5, 0)
@@ -2595,6 +2800,11 @@ local function executeTransaction(actor, state)
             if not dropped then worldOrReason = "camp_overflow_unverified" end
         end
         markTransactionVerifying(transaction, { kind = transaction.kind })
+        if dropped and fieldShedding and U().worldItemPresent(transaction.square, worldOrReason) == true
+            and U().inventoryContains(transaction.source, transaction.item) == false then
+            Logistics.noteFieldLootDrop(actor, transaction.item, nil, "load_balance_drop",
+                beforeWeight, (U().inventoryLoad(actor)))
+        end
         if dropped and SC.NativeActions and type(SC.NativeActions.noteResult) == "function" then
             SC.NativeActions.noteResult(actor, "logistics_drop", "completed")
         end
@@ -3921,11 +4131,18 @@ function Logistics.update(actor, player, runtime)
             .. "_storage_unavailable"
     end
 
+    local fieldShedding = Preparation.ordinaryFieldFollower(actor)
+    if fieldShedding and (audit.gearRatio or audit.ratio) <= audit.hardRatio then
+        moveMemory.note(actor, "field_storage", state.item, U().nowMs())
+        states[actor] = nil
+        return false, "field_surplus_retained"
+    end
     local square = U().squareOf(actor)
     if not square then states[actor] = nil return false, "drop_square_unavailable" end
     local started, reason = beginTransaction(actor, state, {
         kind = "drop", item = state.item, source = state.source, square = square,
-        destination = state.source,
+        destination = state.source, loadBalance = true, fieldShedding = fieldShedding,
+        fieldCargoWeight = audit.cargoWeight or 0, fieldInventoryRevision = inventoryRevision(actor),
     })
     if not started then states[actor] = nil return false, reason end
     return executeTransaction(actor, state)

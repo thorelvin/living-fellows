@@ -1420,18 +1420,20 @@ function Encounter._canSwapLoot(actor, commands, storage, extras)
             and SC.ExpeditionPrototype.isMember(actor))
 end
 
-function Encounter._chooseLoot(actor, item, category, projection, commands, storage, extras, planned)
+function Encounter._chooseLoot(actor, item, category, projection, commands, storage, extras, planned,
+        ordinaryField)
     local logistics = SC.Logistics
+    local fieldScavenge = ordinaryField and extras and not storage
     local choice, why, evaluatedCategory = logistics.lootChoice(
-        actor, item, category, projection, commands, storage, extras, planned)
+        actor, item, category, projection, commands, storage, extras, planned, nil, fieldScavenge)
     if choice or not logistics.lootReplacement or planned and not planned.drop
         or (why ~= "loadout_too_heavy" and why ~= "loadout_satisfied")
-        or not Encounter._canSwapLoot(actor, commands, storage, extras) then return choice end
+        or not fieldScavenge then return choice end
     return logistics.lootReplacement(actor, item, category or evaluatedCategory,
-        projection, commands, planned and planned.drop)
+        projection, commands, planned and planned.drop, true)
 end
 
-local function lootEvaluation(actor, item, node, needs, commands, audit, projection, storages)
+local function lootEvaluation(actor, item, node, needs, commands, audit, projection, storages, ordinaryField)
     if manualEquipmentOnly(item) then return 0 end
     local itemData = select(1, U().call(item, "getModData"))
     if type(itemData) == "table" and itemData.SC_LootTransferUncertain
@@ -1441,7 +1443,7 @@ local function lootEvaluation(actor, item, node, needs, commands, audit, project
     local score, category, supplyCategory, band
     if SC.Logistics and SC.Logistics.lootChoice then
         local choice = Encounter._chooseLoot(actor, item, nil, projection,
-            commands, storage, access == "outside")
+            commands, storage, access == "outside", nil, ordinaryField)
         if not choice then return 0 end
         score, category, band = choice.score, choice.category, choice.band
         supplyCategory = category
@@ -1480,8 +1482,9 @@ local function scanVisit(actor, container, needs, commands, audit, state, contex
     local projection = SC.Logistics and SC.Logistics.lootProjection
         and SC.Logistics.lootProjection(actor, audit) or nil
     local storages = context and context.storages or storageIndex()
+    local ordinaryField = Encounter._canSwapLoot(actor, commands, nil, true) == true
     local complete, why = Loot.scan(visit, function(item, node)
-        return lootEvaluation(actor, item, node, needs, commands, audit, projection, storages)
+        return lootEvaluation(actor, item, node, needs, commands, audit, projection, storages, ordinaryField)
     end, context and context.deadline, U().config("scavengeItemBudget") or 40)
     visit.reason = why
     if not complete then return 0, nil, nil, owner, false end
@@ -1498,6 +1501,8 @@ local function prepareBatch(actor, state, task, commands, needs, audit)
     local projection = SC.Logistics and SC.Logistics.lootProjection
         and SC.Logistics.lootProjection(actor, audit) or nil
     local storages = storageIndex()
+    local outside = not insideBase(task.owner)
+    local ordinaryField = Encounter._canSwapLoot(actor, commands, nil, outside) == true
     local service, token = supervisor(), task.supervisorToken
     for _ = 1, Loot.batchLimit do
         if projection then
@@ -1512,7 +1517,7 @@ local function prepareBatch(actor, state, task, commands, needs, audit)
                 local choice
                 if SC.Logistics and SC.Logistics.lootChoice then
                     choice = Encounter._chooseLoot(actor, row.item, row.category, projection,
-                        commands, storage, not insideBase(task.owner))
+                        commands, storage, outside, nil, ordinaryField)
                 else
                     local destination, kind, name = chooseDestination(actor, row.item, row.category, audit)
                     if destination then choice = { destination = destination, destinationKind = kind,
@@ -2789,6 +2794,7 @@ function Encounter._transferLoot(actor, row, choice, pendingVisuals)
     if not drop then return utility.transferItemVerified(row.source, choice.destination, row.item, pendingVisuals) end
     local square = utility.squareOf(actor)
     if not square or not utility.isSquareFree(square) then return false, "loot_swap_no_drop_square" end
+    local beforeWeight = utility.inventoryLoad(actor)
     local dropped, wrapper = utility.dropItem(drop.source, square, drop.item)
     if not dropped then return false, wrapper end
     if utility.worldItemPresent(square, wrapper) ~= true
@@ -2803,6 +2809,11 @@ function Encounter._transferLoot(actor, row, choice, pendingVisuals)
     if moved then
         local data = utility.modData(drop.item)
         if data then data.LF_ScavengedBy, data.LF_ScavengedOuting = nil, nil end
+        if SC.Logistics and SC.Logistics.noteFieldLootDrop then
+            local afterWeight = utility.inventoryLoad(actor)
+            SC.Logistics.noteFieldLootDrop(actor, drop.item, row.item,
+                choice.exchangeReason or "field_loot_exchange", beforeWeight, afterWeight)
+        end
         return moved, why, receipt
     end
     local restored, restoreReason = utility.takeWorldItemVerified(wrapper, drop.source, drop.item)
@@ -2857,9 +2868,10 @@ local function commitTask(actor, state, task, commands, audit, time)
                 and not (SC.PersonalItems and SC.PersonalItems.isProtected(row.item, actor, "return_to_owner"))
                 and (not storage or storageAllows(storage, row.item)) then
                 local choice
+                local ordinaryField = Encounter._canSwapLoot(actor, current, storage, extras) == true
                 if SC.Logistics and SC.Logistics.lootChoice then
                     choice = Encounter._chooseLoot(actor, row.item, row.category, projection,
-                        current, storage, extras, row)
+                        current, storage, extras, row, ordinaryField)
                 else choice = row end
                 if choice then
                     -- lootChoice has just checked this exact destination's
@@ -2880,8 +2892,7 @@ local function commitTask(actor, state, task, commands, audit, time)
                         row.itemType, row.itemName = receipt and receipt.itemType or utility.itemType(row.item),
                             receipt and receipt.itemName or utility.itemName(row.item)
                         if projection and not choice.drop then SC.Logistics.projectLoot(projection, choice) end
-                        if SC.Logistics and SC.Logistics.noteScavengedItem
-                            and Encounter._canSwapLoot(actor, current, storage, extras) then
+                        if SC.Logistics and SC.Logistics.noteScavengedItem and ordinaryField then
                             SC.Logistics.noteScavengedItem(actor, row.item)
                         end
                         local requested = task.scavengeRequestedCategory ~= nil

@@ -495,6 +495,91 @@ check(not SC.Logistics.lootChoice(actor, heavy, "construction", projection, {}, 
 check(SC.Logistics.lootChoice(actor, f.item("Base.Nails", "Material", { weight = .05 }),
     "construction", projection, {}, nil, true), "a rejected heavy item does not hide lighter useful loot")
 
+do
+    local resident = SC.BaseLife.resident
+    local builderIds = {}
+    SC.BaseLife.resident = function(id, ...)
+        if builderIds[id] then return { role = "builder" } end
+        if resident then return resident(id, ...) end
+    end
+
+    local function builder(id, y, ballastWeight)
+        local actor = f.actor(id, 13, y, {})
+        f.registry[actor.id], builderIds[actor.id] = actor, true
+        actor.inventory.capacity = 12
+        local mallet = f.item("Base.WoodenMallet", "Weapon", {
+            weight = 1, damage = 1.5, tags = { Mallet = true, mallet = true },
+        })
+        local ownedChisel = f.item("Base.CarpentryChisel", "Weapon", { weight = 0.5 })
+        actor.inventory:AddItem(mallet)
+        actor.inventory:AddItem(ownedChisel)
+        actor.inventory:AddItem(f.item("Base.ConcretePowder", "Material", { weight = ballastWeight }))
+        actor.primary = mallet
+        SC.Logistics.noteScavengedItem(actor, ownedChisel)
+        commandViews[actor] = { recruited = true, scavenge = true, order = "follow", commandSerial = 1 }
+        return actor, mallet, ownedChisel
+    end
+
+    local busy, originalMallet, originalTool = builder("loot-test-near-full-builder", 15, 7.0)
+    for index = 1, 3 do
+        local kind = index < 3 and "Base.CarpentryChisel" or "Base.ClubHammer_MockSpare"
+        local find = f.item(kind, "Weapon", { weight = 0.5 })
+        local shelf = f.containerObject(busy.square, { find })
+        commandViews[busy].scavengeTargetContainer = shelf
+        for _ = 1, 25 do tick(busy) end
+        check(not poses[busy] and shelf:contains(find)
+            and busy.inventory:contains(originalTool) and not originalTool:getWorldItem()
+            and busy:getPrimaryHandItem() == originalMallet,
+            "a near-full Builder leaves a redundant tool or optional spare on shelf " .. index)
+    end
+
+    local worker, mallet, ownedChisel = builder("loot-test-missing-hammer", 14, 6.0)
+    local first = f.item("Base.Hammer", "Weapon", {
+        weight = 0.5, tags = { Hammer = true, hammer = true },
+    })
+    local duplicate = f.item("Base.Hammer", "Weapon", {
+        weight = 0.5, tags = { Hammer = true, hammer = true },
+    })
+    local shelf = f.containerObject(worker.square, { first, duplicate })
+    commandViews[worker].scavengeTargetContainer = shelf
+    local plan = animate(worker)
+    check(#plan.takeList == 1 and plan.takeList[1].item == first
+        and not plan.takeList[1].drop,
+        "a Builder equipped with a mallet can take a first claw hammer without taking its duplicate")
+    complete(worker)
+    check(worker.inventory:contains(first) and shelf:contains(duplicate)
+        and worker.inventory:contains(ownedChisel) and worker:getPrimaryHandItem() == mallet,
+        "a distinct tool is kept with the equipped mallet and original chisel")
+    for _ = 1, 25 do tick(worker) end
+    check(poses[worker] == 1 and shelf:contains(duplicate),
+        "reopening the shelf with capacity left does not queue the spare tool")
+    local toolWorker, equipped, worn = builder("loot-test-real-tool-upgrade", 13, 7.0)
+    worn:setCondition(3)
+    local sound = f.item("Base.CarpentryChisel", "Weapon", { weight = 0.5 })
+    local toolShelf = f.containerObject(toolWorker.square, { sound })
+    commandViews[toolWorker].scavengeTargetContainer = toolShelf
+    local upgrade = animate(toolWorker)
+    check(upgrade.takeList[1].drop and upgrade.takeList[1].drop.item == worn,
+        "a substantial condition upgrade can still reserve an equivalent worn tool")
+    complete(toolWorker)
+    check(toolWorker.inventory:contains(sound) and not toolShelf:contains(sound)
+        and U.worldItemPresent(toolWorker.square, worn:getWorldItem()) and toolWorker:getPrimaryHandItem() == equipped,
+        "a genuine tool swap keeps the original mallet equipped and replaces the worn chisel")
+
+    local armed, weapon = builder("loot-test-spare-nontool-weapon", 12, 5.0)
+    local packedBat = f.item("Base.BaseballBat", "Weapon", { weight = 0.3 })
+    local spareBat = f.item("Base.BaseballBat", "Weapon", { weight = 0.3 })
+    armed.inventory:AddItem(packedBat)
+    local weaponShelf = f.containerObject(armed.square, { spareBat })
+    commandViews[armed].scavengeTargetContainer = weaponShelf
+    check(not animate(armed).takeList[1].drop, "an ordinary non-tool spare with room needs no ground exchange")
+    complete(armed)
+    check(armed.inventory:contains(packedBat) and armed.inventory:contains(spareBat)
+        and armed:getPrimaryHandItem() == weapon,
+        "tool deduplication does not change collection of non-tool weapons when they fit")
+    SC.BaseLife.resident = resident
+end
+
 local function readyForUpgrade()
     local concrete = f.item("Base.ConcretePowder", "Material", { weight = 6.8 })
     local carrier = fixture({ concrete })
@@ -509,8 +594,15 @@ end
 
 do
     local carrier, concrete, better, cupboard = readyForUpgrade()
+    local spareDressing = f.item("Base.RippedSheets", "Medical", { weight = 1.2 })
+    cupboard:AddItem(spareDressing)
+    local dropEvents, oldDrop = {}, SC.Logistics.noteFieldLootDrop
+    SC.Logistics.noteFieldLootDrop = function(actor, outgoing, incoming, reason, before, after)
+        dropEvents[#dropEvents + 1] = { actor = actor, outgoing = outgoing, incoming = incoming,
+            reason = reason, before = before, after = after }
+    end
     local plan = animate(carrier)
-    check(plan.takeList[1].drop and plan.takeList[1].drop.item == concrete
+    check(#plan.takeList == 1 and plan.takeList[1].drop and plan.takeList[1].drop.item == concrete
         and carrier.inventory:contains(concrete) and cupboard:contains(better),
         "a needed bandage reserves the scavenged concrete bag without changing either owner during animation")
     complete(carrier)
@@ -518,6 +610,24 @@ do
         and not carrier.inventory:contains(concrete) and U.worldItemPresent(carrier.square, concrete:getWorldItem())
         and not concrete:getModData().LF_ScavengedBy,
         "the verified exchange replaces one exact item and leaves the old concrete recoverable on the floor")
+    SC.Logistics.noteFieldLootDrop = oldDrop
+    local event = dropEvents[1]
+    check(cupboard:contains(spareDressing) and #dropEvents == 1 and event.actor == carrier
+        and event.outgoing == concrete and event.incoming == better and type(event.reason) == "string"
+        and event.before > event.after,
+        "one exchange ends the batch and records the exact items and actual load change")
+end
+
+do
+    local carrier, concrete, better, cupboard = readyForUpgrade()
+    check(animate(carrier).takeList[1].drop.item == concrete,
+        "the exchange is planned before the later reserve change")
+    for _ = 1, 3 do carrier.inventory:AddItem(f.item("Base.Bandage", "Medical", { weight = 0.1 })) end
+    visuals[carrier] = "completed"
+    tick(carrier)
+    check(carrier.inventory:contains(concrete) and not concrete:getWorldItem()
+        and cupboard:contains(better),
+        "a newly filled medicine reserve invalidates the planned floor drop at commit")
 end
 
 do

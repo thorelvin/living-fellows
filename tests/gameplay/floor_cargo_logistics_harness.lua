@@ -317,4 +317,156 @@ end
 check(returnedStock.container == store and contains(store, returnedStock)
     and not contains(root, returnedStock) and returnedStock.modData.LF_BaseReturnOwner == nil,
     "ordinary checked deposit stores the exact item once and clears its camp-return marker")
-print("FLOOR_CARGO_LOGISTICS_PASS checks=" .. checks)
+-- Field Follow and camp shelving have different consequences at the soft cap.
+do
+    local onGround, atCamp = {}, false
+    local dropLogs, oldPrint = {}, print
+    print = function(message, ...)
+        if type(message) == "string" and message:find("[LivingFellows][field_loot_drop]", 1, true) then
+            dropLogs[#dropLogs + 1] = message
+        else
+            oldPrint(message, ...)
+        end
+    end
+    local function load(owner)
+        local weight = 0
+        for _, carried in ipairs(owner.items) do weight = weight + carried.weight end
+        return weight
+    end
+    local fieldCapacity, nextItemId = 12, 107
+    local function fieldItem(fullType, category)
+        local value = item(nextItemId, fullType, category)
+        nextItemId = nextItemId + 1
+        return value
+    end
+    local function fieldCarrier(id, keptWeight, surplusWeight)
+        local owned = container()
+        function owned:getFreeCapacity() return fieldCapacity - load(self) end
+        local worker = {
+            id = id, inventory = owned, x = 10, y = 10, z = 0,
+            modData = { SC_Recruited = true, SC_Order = "follow", SC_Scavenge = true },
+        }
+        function worker:getModData() return self.modData end
+        function worker:getMaxWeight() return fieldCapacity end
+        local kit = fieldItem("Base.KeepKitFixture", "Item")
+        local excess = fieldItem("Base.CarpentryChisel", "Tool")
+        local spare = fieldItem("Base.CarpentryChisel", "Tool")
+        kit.weight, excess.weight, spare.weight = keptWeight, surplusWeight, 0.4
+        function kit:isFavorite() return true end
+        function spare:isFavorite() return true end
+        add(owned, kit)
+        add(owned, excess)
+        add(owned, spare)
+        return worker, kit, excess
+    end
+    SC.Commands = { peekExisting = function(worker)
+        local data = worker:getModData()
+        return { recruited = data.SC_Recruited, order = data.SC_Order, scavenge = data.SC_Scavenge }
+    end }
+    SC.BaseLife.isInside = function() return atCamp end
+    SC.BaseLife.active = function() return atCamp and base or nil end
+    SC.BaseLife.storageRows = function(category)
+        return atCamp and category == "general" and { storage } or {}
+    end
+    SC.BaseLife.storage = function(id)
+        return atCamp and id == storage.id and storage or nil
+    end
+    utility.inventoryLoad = function(worker)
+        local weight = load(worker.inventory)
+        return weight, fieldCapacity, weight / fieldCapacity, worker.inventory
+    end
+    utility.carryLoad = function(worker) return load(worker.inventory), fieldCapacity end
+    utility.carryCapacity = function() return fieldCapacity end
+    utility.dropItem = function(owner, square, value)
+        for index, carried in ipairs(owner.items) do
+            if carried == value then
+                table.remove(owner.items, index)
+                local world = { item = value, square = square }
+                value.container = nil
+                onGround[#onGround + 1] = world
+                return true, world
+            end
+        end
+        return false, "fixture_item_missing"
+    end
+    utility.worldItemPresent = function(square, world)
+        for _, placed in ipairs(onGround) do
+            if placed == world and placed.square == square then return true end
+        end
+        return false
+    end
+    local function beat(worker)
+        current = current + 1000
+        return SC.Logistics.update(worker, nil, { snapshot = {} })
+    end
+    local function finishBeats(worker)
+        for _ = 1, 4 do
+            visualPhase = "completed"
+            beat(worker)
+        end
+    end
+
+    local walking, protected, spare = fieldCarrier("field-follow-soft", 7.4, 2)
+    local fieldAudit = SC.Logistics.status(walking)
+    local nails = fieldItem("Base.Nails", "Material")
+    nails.weight = 0.1
+    check(fieldAudit.ratio > fieldAudit.softRatio and fieldAudit.ratio < fieldAudit.hardRatio
+        and not SC.Logistics.lootChoice(walking, nails, "construction",
+            SC.Logistics.lootProjection(walking, fieldAudit), {}, nil, true, nil, nil, true),
+        "ordinary field pickup already stops at the soft ceiling")
+    finishBeats(walking)
+    check(spare.container == walking.inventory and protected.container == walking.inventory and #onGround == 0,
+        "FIELD_SHEDDING_SOFT_FOLLOW retains the exact spare below the hard limit")
+
+    local emergency, favorite, eligible = fieldCarrier("field-follow-hard", 9.5, 1.6)
+    finishBeats(emergency)
+    check(#onGround == 1 and onGround[1].item == eligible and eligible.container == nil
+        and favorite.container == emergency.inventory,
+        "above the hard limit, emergency shedding drops the exact unprotected spare once")
+
+    local allowed, _, extra = fieldCarrier("field-follow-overload", 11, 1.6)
+    allowed.modData.SC_AllowOverload = true
+    local relaxed = SC.Logistics.status(allowed)
+    check(relaxed.ratio > relaxed.softRatio and relaxed.ratio < relaxed.hardRatio,
+        "fixture uses the adjusted hard threshold above the normal capacity")
+    finishBeats(allowed)
+    check(extra.container == allowed.inventory and #onGround == 1,
+        "an enabled overload allowance changes when a follower sheds gear")
+    local beyondAllowance, _, emergencyExtra = fieldCarrier("field-follow-overload-hard", 13, 1.6)
+    beyondAllowance.modData.SC_AllowOverload = true
+    finishBeats(beyondAllowance)
+    check(#onGround == 2 and onGround[2].item == emergencyExtra and emergencyExtra.container == nil,
+        "emergency shedding still works above the adjusted threshold")
+
+    local recovered, reducedKit, preserved = fieldCarrier("field-follow-recovered", 9.5, 1.6)
+    visualPhase = "active"
+    local started, why = beat(recovered)
+    check(started and why == "logistics_action_active" and preserved.container == recovered.inventory,
+        "an overloaded follower can reserve a drop while the Loot pose runs")
+    reducedKit.weight = 7.8
+    finishBeats(recovered)
+    check(preserved.container == recovered.inventory and #onGround == 2,
+        "recovery below the hard limit during the Loot pose cancels the reserved field drop")
+
+    local newlyFollowing, _, followingSpare = fieldCarrier("field-new-follow", 7.4, 2)
+    newlyFollowing.modData.SC_Order = "stay"
+    visualPhase = "active"
+    local oldOrderStarted, oldOrderReason = beat(newlyFollowing)
+    check(oldOrderStarted and oldOrderReason == "logistics_action_active",
+        "an ordinary soft-limit drop can begin under the previous stay order")
+    newlyFollowing.modData.SC_Order = "follow"
+    finishBeats(newlyFollowing)
+    check(followingSpare.container == newlyFollowing.inventory and #onGround == 2,
+        "entering ordinary Follow during Loot cancels the pending soft-limit drop")
+
+    atCamp = true
+    local returning, campKit, stash = fieldCarrier("camp-follow-soft", 7.4, 2)
+    finishBeats(returning)
+    check(stash.container == store and campKit.container == returning.inventory and #onGround == 2,
+        "the same soft overload still shelves the spare in marked camp storage")
+    print = oldPrint
+    check(#dropLogs == 2 and dropLogs[1]:find("kind=load_balance reason=load_balance_drop", 1, true)
+        and dropLogs[1]:find("outgoing=Base.CarpentryChisel incoming=none", 1, true),
+        "only the two verified emergency ground drops emit field diagnostics")
+end
+SC_TEST_REPORT = "FLOOR_CARGO_LOGISTICS_PASS checks=" .. checks .. " FIELD_SHEDDING_PASS"
