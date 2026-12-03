@@ -1152,6 +1152,9 @@ end
 
 local function doFollow(actor, player, rootRuntime, commands, snapshot, boardingWithdrawal)
     local utility = U()
+    local trace = SC.Performance and SC.Performance.slowFollowTraceFor
+        and SC.Performance.slowFollowTraceFor(actor)
+    if trace then trace:mark("follow.vehicle_policy") end
     if not player or not utility.isValidActor(player) then return false, "player_unavailable" end
     local playerVehicle, playerVehicleOk = utility.call(player, "getVehicle")
     local actorVehicle, actorVehicleOk = utility.call(actor, "getVehicle")
@@ -1208,6 +1211,7 @@ local function doFollow(actor, player, rootRuntime, commands, snapshot, boarding
             if not utility.stop(actor) then return false, "vehicle_opt_out_stop_rejected" end
             return true, "ride_with_player_disabled"
         end
+        if trace then trace:mark("follow.vehicle_assignment") end
         local assignment, assignmentReason = SC.Vehicle.assignmentFor(
             actor, playerVehicle, player)
         if assignment == nil then
@@ -1235,6 +1239,7 @@ local function doFollow(actor, player, rootRuntime, commands, snapshot, boarding
             return true, stopReason == "vehicle is moving"
                 and "waiting_for_vehicle_to_stop" or "vehicle_speed_unavailable"
         end
+        if trace then trace:mark("follow.vehicle_boarding") end
         local transaction, transactionReason = SC.Vehicle.beginBoarding(
             actor, playerVehicle, assignment.seat, { followPlayer = true,commandSerial=commands.commandSerial })
         if transaction == nil then
@@ -1269,6 +1274,7 @@ local function doFollow(actor, player, rootRuntime, commands, snapshot, boarding
             })
             return false, "board_vehicle_rejected:" .. tostring(prepareReason)
         end
+        if trace then trace:mark("follow.vehicle_approach") end
         local targets, seat, targetReason = SC.Vehicle.boardingSquares(
             actor, playerVehicle, assignment.seat)
         if targets == nil then
@@ -1318,14 +1324,17 @@ local function doFollow(actor, player, rootRuntime, commands, snapshot, boarding
         }) then return false, "exit_vehicle_rejected" end
         return true, "exiting_vehicle"
     end
+    if trace then trace:mark("follow.release_vehicle") end
     if SC.Vehicle and type(SC.Vehicle.cancelTransaction) == "function" then
         SC.Vehicle.cancelTransaction(actor, "player_not_in_vehicle")
     end
     if not SC.Positioning or type(SC.Positioning.formationTarget) ~= "function" then
         return false, "positioning_unavailable"
     end
+    if trace then trace:mark("follow.formation_target") end
     local target, formation = SC.Positioning.formationTarget(actor, player, commands, snapshot)
     if not target then return false, "no_formation_target" end
+    if trace then trace:mark("follow.formation_hold_check") end
     local leaderDistance = utility.distance(actor, player)
     local desired = commands.followDistance or 3
     if commands.order ~= "regroup"
@@ -1333,6 +1342,7 @@ local function doFollow(actor, player, rootRuntime, commands, snapshot, boarding
         -- A formation hold ends the previous follow route. Stopping the native
         -- actor alone leaves its Lua lease active (and its status stuck at
         -- native_path/moving) until another request services that lease.
+        if trace then trace:mark("follow.formation_cancel_route") end
         if SC.Navigation and type(SC.Navigation.peek) == "function"
             and type(SC.Navigation.cancel) == "function" then
             local navigation = SC.Navigation.peek(actor)
@@ -1344,12 +1354,15 @@ local function doFollow(actor, player, rootRuntime, commands, snapshot, boarding
         -- Stop first: the regular stop adapter deliberately clears tactical
         -- posture. Copy the player's posture only after locomotion has stopped
         -- so a crouched companion stays crouched instead of flickering upright.
+        if trace then trace:mark("follow.formation_stop") end
         if not utility.stop(actor) then return false, "formation_stop_rejected" end
         local aware, awarenessReason
+        if trace then trace:mark("follow.hold_awareness") end
         if type(SC.Positioning.updateHoldAwareness) == "function" then
             aware, awarenessReason = SC.Positioning.updateHoldAwareness(
                 actor, player, snapshot)
         end
+        if trace then trace:mark("follow.hold_posture") end
         if type(SC.Positioning.syncCopiedPosture) == "function" then
             local synced, syncReason = SC.Positioning.syncCopiedPosture(
                 actor, player, commands.moveMode)
@@ -1358,10 +1371,12 @@ local function doFollow(actor, player, rootRuntime, commands, snapshot, boarding
         if aware ~= nil then return aware == true, awarenessReason end
         return true, "holding_formation"
     end
+    if trace then trace:mark("follow.mode") end
     local mode, posture = SC.Positioning.followMode(
         commands.moveMode or "copy", commands.stress, leaderDistance, player, desired,
         actor, commands.commandSerial, formation and formation.slotLag)
     if not SC.Navigation or type(SC.Navigation.request) ~= "function" then return false, "navigation_unavailable" end
+    if trace then trace:mark("follow.route_intent") end
     return SC.Navigation.request(actor, target, mode, {
         action = commands.order == "regroup" and "regroup" or "follow_formation",
         player = player,
@@ -2360,17 +2375,25 @@ local function profiledDecisionPhase(name, actor, callback, ...)
         and performance.isTracing() == true
     local key = "decision." .. tostring(name)
     local token = tracing and performance.beginScope(key) or nil
+    local candidate = name == "delegate" and select(1, ...) or nil
+    local kind = type(candidate) == "table" and candidate.kind or nil
     local started = performance.preciseNowMs()
+    local followTrace = kind == "follow" and type(performance.beginSlowFollow) == "function"
+        and performance.beginSlowFollow(actor, started) or nil
     local values = SC.Call.pack(pcall(callback, ...))
     if token then performance.endScope(token) end
-    local elapsed = math.max(0, performance.preciseNowMs() - started)
+    local ended = performance.preciseNowMs()
+    local elapsed = math.max(0, ended - started)
     performance.record(key, tracing and U().idOf(actor) or nil, elapsed)
-    if name == "delegate" then
-        local candidate = select(1, ...)
-        local kind = type(candidate) == "table" and candidate.kind or nil
-        if type(kind) == "string" then
-            performance.record(key .. "." .. kind, nil, elapsed)
-        end
+    if type(kind) == "string" then
+        performance.record(key .. "." .. kind, nil, elapsed)
+    end
+    if followTrace then
+        local commands = select(5, ...)
+        local reason = values[2]
+        if values[1] == true then reason = values[3] end
+        performance.endSlowFollow(followTrace, values[1] == true and values[2] == true,
+            reason, type(commands) == "table" and commands.expeditionMember == true, ended)
     end
     if values[1] ~= true then error(values[2], 0) end
     return SC.Call.unpack(values, 2, values.n)
@@ -2382,6 +2405,9 @@ local function delegate(candidate, actor, player, rootRuntime, commands, snapsho
     -- an actor that has put the body down. Combat is left out: a re-check of
     -- unreachable zombies must not tear down the haul, and a real threat
     -- already cancels base work or makes the hauler drop the body itself.
+    local followTrace = candidate.kind == "follow" and SC.Performance
+        and SC.Performance.slowFollowTraceFor and SC.Performance.slowFollowTraceFor(actor)
+    if followTrace then followTrace:mark("delegate.release_drag") end
     local sceneDrag = candidate.kind == "faction" and SC.Oddballs
         and type(SC.Oddballs.ownsCorpseDrag) == "function"
         and SC.Oddballs.ownsCorpseDrag(actor) == true
@@ -2544,6 +2570,7 @@ local function delegate(candidate, actor, player, rootRuntime, commands, snapsho
             return SC.FactionBehavior.update(actor, player, rootRuntime, candidate.detail)
         end)
     elseif candidate.kind == "follow" then
+        if followTrace then followTrace:mark("follow.preflight") end
         local boarding = type(candidate.detail) == "table" and candidate.detail.mode == "board_vehicle"
         if boarding and SC.Combat and type(SC.Combat.disengage) == "function" then
             local released, why = SC.Combat.disengage(actor,rootRuntime,"player_boarding")

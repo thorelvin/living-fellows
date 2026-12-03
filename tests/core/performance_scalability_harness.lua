@@ -94,6 +94,30 @@ do
 end
 
 do
+    SC.Scheduler.reset(true)
+    local saves = 0
+    SC.Scheduler.register("critical-traffic", 1, 100, function() clock = clock + 5 end)
+    SC.Scheduler.register("persistence", 50, 9, function() saves = saves + 1 end,
+        { lane = "background", fixedInterval = true })
+    SC.Scheduler.tick()
+    clock = clock + 100
+    SC.Scheduler.tick()
+    check(saves == 0, "ordinary autosave retains its background cadence during heavy work")
+    check(SC.Scheduler.setMaxDelay("persistence", 24), "return temporarily sets a deadline")
+    clock = clock + 30
+    SC.Scheduler.tick()
+    check(saves == 1, "an overdue camp checkpoint receives a bounded turn under load")
+    check(SC.Scheduler.setMaxDelay("persistence", 1), "late recapture can use the next turn")
+    clock = clock + 51
+    SC.Scheduler.tick()
+    check(saves == 2, "late recapture runs on the next due frame under heavy work")
+    check(SC.Scheduler.setMaxDelay("persistence", nil), "return settlement restores ordinary scheduling")
+    clock = clock + 150
+    SC.Scheduler.tick()
+    check(saves == 2, "the cleared deadline stops boosting later autosaves")
+end
+
+do
     local function replay(staggered)
         SC.Scheduler.reset(true)
         local origin, runs = clock, {}
@@ -371,6 +395,69 @@ do
     SC.Scheduler.tick(); clock = clock + 500; SC.Scheduler.tick()
     clock = clock + 1; SC.Scheduler.tick()
     check(legacy == 1, "an unrelated third return cannot opt a legacy task into continuations")
+end
+
+do
+    local performance = SC.Performance
+    local actor, nativePrint, nativeId = {}, print, SC.GameplayUtil.idOf
+    local reports = {}
+    SC.GameplayUtil.idOf = function(subject)
+        if subject == actor then return "follow-fixture" end
+        return nativeId(subject)
+    end
+    print = function(line) reports[#reports + 1] = line end
+    check(performance.beginSlowFollow(actor) == nil
+            and performance.slowFollowTraceFor(actor) == nil,
+        "ordinary decisions allocate no slow Follow trace")
+    check(performance.configureSlowFollowTracing(true) == true,
+        "slow Follow tracing is separately opt-in")
+    local frameId = performance.beginFrame(3, clock)
+    local fast = performance.beginSlowFollow(actor)
+    fast:mark("follow.formation_target")
+    clock = clock + 4
+    check(performance.endSlowFollow(fast, true, "holding_formation", false) == false
+            and #reports == 0, "a normal Follow pass does not emit a report")
+
+    local slow = performance.beginSlowFollow(actor)
+    clock = clock + 3
+    slow:mark("follow.formation_target")
+    clock = clock + 61.25
+    slow:mark("nav.native_lease")
+    clock = clock + 2
+    check(performance.endSlowFollow(slow, true, "moving", true) == true
+            and performance.slowFollowTraceFor(actor) == nil,
+        "a slow Follow report releases the actor's trace")
+    local report = reports[1] or ""
+    check(string.find(report, "[LivingFellows][follow-slow]", 1, true)
+            and string.find(report, "wall_ms=", 1, true)
+            and string.find(report, "lf_frame=" .. frameId .. " actor=follow-fixture", 1, true)
+            and string.find(report, "expedition=true total_ms=66.250 handled=true reason=moving", 1, true)
+            and string.find(report, "delegate.enter=3.000,follow.formation_target=61.250,nav.native_lease=2.000",
+                1, true),
+        "log has correlatable frame, clock, owner, result and ordered precise stage durations")
+
+    local outer = performance.beginSlowFollow(actor)
+    local nested = performance.beginSlowFollow(actor)
+    check(performance.slowFollowTraceFor(actor) == nested, "nested Follow owns its own trace")
+    performance.endSlowFollow(nested, true)
+    check(performance.slowFollowTraceFor(actor) == outer, "finishing a nested trace restores its owner")
+    performance.endSlowFollow(outer, true)
+
+    for _ = 1, 7 do
+        local burst = performance.beginSlowFollow(actor)
+        clock = clock + 51
+        performance.endSlowFollow(burst, false, "circuit open")
+    end
+    check(#reports == 4 and performance.snapshot().counters["diagnostics.follow_slow.suppressed"] == 4,
+        "a sustained slow burst is capped and counts suppressed reports")
+    clock = clock + 10000
+    local later = performance.beginSlowFollow(actor)
+    clock = clock + 51
+    check(performance.endSlowFollow(later, false, "later stall") == true and #reports == 5,
+        "a fresh report window captures later stalls")
+    performance.endFrame(3, false)
+    performance.configureSlowFollowTracing(false)
+    SC.GameplayUtil.idOf, print = nativeId, nativePrint
 end
 
 SC.Performance._setClock(nil)

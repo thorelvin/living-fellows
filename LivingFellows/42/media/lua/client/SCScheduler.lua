@@ -164,6 +164,18 @@ function scheduler.setEnabled(name, enabled)
     return true
 end
 
+-- A temporary deadline leaves the registered lane and cadence intact.
+function scheduler.setMaxDelay(name, maxDelayMs)
+    local task = tasksByName[name]
+    if not task then return false, "scheduler task is not registered" end
+    if maxDelayMs ~= nil and (type(maxDelayMs) ~= "number" or maxDelayMs < 1
+        or maxDelayMs ~= maxDelayMs or maxDelayMs == math.huge) then
+        return false, "scheduler max delay must be at least one millisecond"
+    end
+    task.maxDelayMs = maxDelayMs and math.floor(maxDelayMs) or nil
+    return true
+end
+
 function scheduler.unregister(name)
     if tasksByName[name] == nil then
         return false

@@ -22,6 +22,22 @@ local RETURN_MS = 30000
 
 local function U() return SC.GameplayUtil end
 local function now() return U().nowMs() end
+local function campSaveHoldsSorting()
+    local persistence = SC.Persistence
+    return persistence and type(persistence.campReturnHoldsSorting) == "function"
+        and persistence.campReturnHoldsSorting() == true
+end
+
+local function waitingForCampSave()
+    if not campSaveHoldsSorting() then return false end
+    if type(SC.Persistence.noteCampReturnSortingWait) == "function" then
+        SC.Persistence.noteCampReturnSortingWait()
+    end
+    return true
+end
+
+local floorDepositOptions = { deferLogYardBundle = true, deferCommit = waitingForCampSave }
+
 local function call(object, name, ...)
     local value, okay = U().call(object, name, ...)
     return okay and value or nil
@@ -688,6 +704,7 @@ local function carryBack(actor, job, claim, item, owner, why)
             "return_to_sorting_floor")
         if not arrived and moving then return true, approachReason, false end
     end
+    if waitingForCampSave() then return true, "base_storage_commit_wait", false end
     local okay, dropReason = setDown(actor, job, claim, item, owner)
     local zone = okay and zoneById(claim.zoneId, "sorting_floor") or nil
     if zone then rewind(zone) end
@@ -826,6 +843,7 @@ function Floor.update(actor, baseState, job)
         end
         local root = U().inventory(actor)
         if owner ~= root then
+            if waitingForCampSave() then return true, "base_storage_commit_wait", false end
             local moved, reason = U().transferItemVerified(owner, root, item)
             if not moved then return false, reason or "floor_bag_transfer_failed", true end
             owner = root
@@ -842,6 +860,7 @@ function Floor.update(actor, baseState, job)
             local arrived, reason, moving = approach(actor, chosen.square, nil,
                 "move_to_trash_pile")
             if not arrived then return moving, reason, not moving end
+            if waitingForCampSave() then return true, "base_storage_commit_wait", false end
             local dropped, wrapper = U().dropItem(owner, chosen.square, item)
             if not dropped or U().worldItemPresent(chosen.square, wrapper) ~= true
                 or U().inventoryContains(owner, item) ~= false then
@@ -855,17 +874,17 @@ function Floor.update(actor, baseState, job)
         job.target.trashZoneId, job.target.trashPoint = nil, nil
         local moved,reason
         if job.target.floorStack and baseState.floorStackDestination==chosen.key
-            and SC.BaseWork.depositStackItem then
+            and SC.BaseWork.depositStackItem and not campSaveHoldsSorting() then
             moved,reason=SC.BaseWork.depositStackItem(actor,chosen.storage,chosen.container,item)
             if moved then reason="base_supply_returned" end
             if not moved and reason=="base_storage_out_of_reach" then
                 baseState.floorStackDestination=nil
                 moved,reason=SC.BaseWork.depositToStorage(actor,baseState,
-                    chosen.storage,chosen.container,item,{deferLogYardBundle=true})
+                    chosen.storage,chosen.container,item,floorDepositOptions)
             end
         else
             moved,reason=SC.BaseWork.depositToStorage(actor,baseState,
-                chosen.storage,chosen.container,item,{deferLogYardBundle=true})
+                chosen.storage,chosen.container,item,floorDepositOptions)
         end
         if moved and reason == "base_supply_returned" then
             local present = chosen.storage.kind == "log_yard"
@@ -938,6 +957,7 @@ function Floor.update(actor, baseState, job)
     local arrived, reason, moving = approach(actor, selected.square,
         selected.worldItem, "move_to_floor_item")
     if not arrived then return moving, reason, not moving end
+    if waitingForCampSave() then return true, "base_storage_commit_wait", false end
     local ready, visualReason, failed = pickupVisual(actor, job, selected)
     if not ready then return not failed, visualReason, failed end
     local x, y, z = U().position(selected.square)

@@ -616,17 +616,21 @@ local expeditionOwner = SC.ExpeditionPrototype
 local activeReceipt = { radioSession = "camp-checkpoint", slotSqlId = 2,
     integration = { tripId = "camp-checkpoint", member = "early" } }
 SC.ExpeditionPrototype = { export = function() return activeReceipt end }
-local requested, requestReason, saveJob = SC.Persistence.requestScheduledSave(stagedPlayer, function(document)
+local ordinaryRequested, _, ordinaryJob = SC.Persistence.requestScheduledSave(stagedPlayer)
+local requested, requestReason, saveJob = SC.Persistence.requestCampReturnSave(stagedPlayer, function(document)
     onCompleteCount = onCompleteCount + 1
     if SC.Persistence.refreshCampReturnCheckpoint(document, "camp-checkpoint", 2) then
         completedDocument = document
     end
 end)
-check(requested == true and requestReason == "requested"
+check(ordinaryRequested and requested == true and requestReason == "requested"
         and stagedStore.document.sentinel == "prior-complete"
-        and SC.Persistence.isScheduledSavePending(saveJob),
-    "scheduled save request leaves the prior atomic document assigned")
-check(SC.Persistence.requestScheduledSave(stagedPlayer, function() end) == false
+        and SC.Persistence.hasScheduledCampReturn()
+        and SC.Persistence.isScheduledSavePending(saveJob)
+        and not SC.Persistence.isScheduledSavePending(ordinaryJob),
+    "the return checkpoint replaces an ordinary draft and leaves the prior document assigned")
+check(SC.Persistence.requestCampReturnSave(stagedPlayer, function() end) == false
+        and SC.Persistence.requestScheduledSave(stagedPlayer, function() end) == false
         and SC.Persistence.requestScheduledSave(stagedPlayer) == true,
     "a second callback cannot claim the in-progress job")
 local stagedStatus, stagedOutgoing
@@ -656,6 +660,118 @@ check(not SC.Persistence.refreshCampReturnCheckpoint({}, "camp-checkpoint", 2)
         and not SC.Persistence.refreshCampReturnCheckpoint(stagedOutgoing, "old-checkpoint", 2),
     "unpublished documents and stale trips cannot become a camp checkpoint")
 SC.ExpeditionPrototype = expeditionOwner
+
+do
+    local P = SC.Persistence
+    local registry, capture, baseLife = SC.Registry, P.captureRecord, SC.BaseLife
+    local function runCampSorters(mode)
+        check(P.reset() == true, "camp sorter checkpoint fixture starts cleanly")
+        local prior = { sentinel = "last-complete-camp" }
+        local store = SC_TEST_SET_WORLD_STORE({ document = prior })
+        local entries, contents, epochs = {}, {}, {}
+        local base = { id = "test-camp", jobs = {} }
+        for index = 1, 3 do
+            local id, items = "sc-camp-sorter-" .. tostring(index), {}
+            local inventory = { getItems = function() return items end }
+            local actor = {
+                isDead = function() return false end,
+                getInventory = function() return inventory end,
+                getX = function() return 10 end, getY = function() return 20 end,
+                getZ = function() return 0 end,
+            }
+            entries[index] = { id = id, actor = actor, recruited = true, runtime = {} }
+            contents[id] = items
+            base.jobs[index] = { id = "job:" .. tostring(index), type = "sort_floor",
+                assignedId = id, target = { zoneId = "intake-" .. tostring(index) } }
+        end
+        SC.Registry = { records = function() return entries end }
+        SC.BaseLife = {
+            active = function() return base end,
+            export = function() return { activeBaseId = base.id, bases = { [base.id] = base } } end,
+            workConsistencyRevision = function() return 1 end,
+        }
+        P.captureRecord = function(entry)
+            local id = entry.id
+            epochs[id] = (epochs[id] or 0) + 1
+            local snapshot = record(id)
+            snapshot.captureEpoch = epochs[id]
+            local item = contents[id][1]
+            snapshot.fixtureItemId = item and item:getID()
+            return snapshot
+        end
+        local completed = 0
+        local entered = P.requestCampReturnSave(stagedPlayer, function() completed = completed + 1 end)
+        check(entered and not P.hasUrgentCampReturnRecapture() and not P.campReturnHoldsSorting(),
+            "initial return capture leaves sorting transfers running")
+        local status, snapshot, changed, held
+        local interrupted = mode == "cancel" or mode == "timeout"
+        local function transfer(index)
+            local id = entries[index].id
+            local itemId = 100 + index
+            contents[id][1] = { getID = function() return itemId end,
+                getModData = function() return {} end }
+            local target = base.jobs[index].target
+            target.floorCargo = { zoneId = target.zoneId, itemId = itemId, x = 10, y = 20, z = 0 }
+            target.floorStack = { ids = { itemId } }
+        end
+        for _ = 1, 10000 do
+            status, snapshot = P.pulse()
+            if not changed and epochs[entries[2].id] == 1 then
+                -- Both owners pick up an exact floor item after capture.
+                for index = 1, 2 do transfer(index) end
+                changed = true
+            end
+            if not held and P.campReturnHoldsSorting() then
+                held = true
+                check(P.hasUrgentCampReturnRecapture() and store.document == prior,
+                    "the late barrier becomes urgent without publishing its partial return draft")
+                if mode == "external" then
+                    -- Player or emergency inventory effects can still happen.
+                    -- Prove the previously clean owner at the final barrier.
+                    transfer(3)
+                elseif mode == "timeout" then
+                    stagedClock = stagedClock + 4100
+                    check(not P.campReturnHoldsSorting() and P.hasUrgentCampReturnRecapture(),
+                        "a slow recapture releases the sorting hold at its wall-clock limit")
+                end
+                if interrupted then
+                    check(P.cancelPendingSave("fixture cancellation")
+                            and not P.campReturnHoldsSorting()
+                            and not P.hasUrgentCampReturnRecapture(),
+                        "cancelling the return draft releases an inventory hold immediately")
+                    break
+                end
+            end
+            if status ~= "yielded" then break end
+        end
+        check(changed and held and not P.campReturnHoldsSorting()
+                and not P.hasUrgentCampReturnRecapture(),
+            "the return draft leaves no retained sorting hold")
+        if interrupted then
+            check(completed == 0 and store.document == prior, "cancel retains the previous complete camp save")
+        else
+            local published = store.document
+            check(status == "complete" and completed == 1 and published == snapshot
+                    and epochs[entries[1].id] == 2 and epochs[entries[2].id] == 2
+                    and epochs[entries[3].id] == (mode == "external" and 2 or 1),
+                "the return checkpoint recaptures every changed owner once, then publishes once")
+            local jobs = published.baseLife.bases[base.id].jobs
+            for index = 1, (mode == "external" and 3 or 2) do
+                local id, itemId = entries[index].id, 100 + index
+                check(jobs[index].assignedId == id and jobs[index].target.floorCargo.itemId == itemId
+                        and jobs[index].target.floorStack.ids[1] == itemId
+                        and published.companions[id].captureEpoch == 2
+                        and published.companions[id].fixtureItemId == itemId,
+                    "the published worker and floor job both use the updated custody receipt")
+            end
+        end
+    end
+    runCampSorters()
+    runCampSorters("cancel")
+    runCampSorters("timeout")
+    runCampSorters("external")
+    SC.Registry, P.captureRecord, SC.BaseLife = registry, capture, baseLife
+end
 
 do
     check(SC.Persistence.reset() == true, "inventory churn fixture starts cleanly")

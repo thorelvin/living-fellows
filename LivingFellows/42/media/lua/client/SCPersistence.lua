@@ -2054,6 +2054,24 @@ local function sameStableValue(left, right)
     return true
 end
 
+local function campReturnSaveDetail(job, current)
+    if not job or not job.campReturn then return "" end
+    local hold = job.campReturnHoldUntil
+    local first = job.campReturnRecaptureStartedAt
+    return string.format(
+        " draftMs=%.0f recaptureMs=%.0f batches=%d dirty=%d batchIndex=%d hold=%s holdLeftMs=%.0f sorterWaits=%d",
+        math.max(0, current - (job.startedAt or current)), first and math.max(0, current - first) or 0,
+        job.campReturnBatches or 0, job.campReturnDirtyOwners or 0, job.recaptureIndex or 0,
+        hold and (current >= hold and "expired"
+            or job.campReturnSortingGate and "active" or "released") or "unused",
+        hold and math.max(0, hold - current) or 0, job.campReturnSorterWaits or 0)
+end
+
+local function logCampReturnSave(job, action, current, detail)
+    print("[LivingFellows][persistence:camp-return] action=" .. action
+        .. (detail or "") .. campReturnSaveDetail(job, current))
+end
+
 local function abortScheduledSave(job, reason, current)
     scheduledSave = nil
     scheduledSaveRetryAt = current + math.max(100,
@@ -2063,6 +2081,7 @@ local function abortScheduledSave(job, reason, current)
         .. " copying=" .. tostring(job and job.copyJob ~= nil)
         .. " elapsedMs=" .. tostring(math.max(0,
             current - (tonumber(job and job.startedAt) or current)))
+        .. campReturnSaveDetail(job, current)
     SC.Diagnostics.report("persistence", nil,
         "scheduled save staging aborted; prior complete document retained", detail)
     return "failed", reason
@@ -2103,18 +2122,18 @@ local function scheduledDocument(current)
     }
 end
 
-local function requestScheduledSave(player, onComplete, remoteCamp)
+local function requestScheduledSave(player, onComplete, remoteCamp, campReturn)
     if remoteArrival then return false, "remote_arrival_save_pending" end
     local keyReady, keyReason = driverKeySaveReady()
     if not keyReady then return false, keyReason end
     local current = type(getTimestampMs) == "function" and tonumber(getTimestampMs()) or 0
     if scheduledSave ~= nil then
-        if not remoteCamp or scheduledSave.onComplete ~= nil then
+        if (not remoteCamp and not campReturn) or scheduledSave.onComplete ~= nil then
             return onComplete == nil, "already_pending"
         end
-        -- A remote handoff would synchronously replace an ordinary autosave.
-        -- Its draft can take the same lane without waiting behind that save.
-        persistence.cancelPendingSave("remote camp checkpoint")
+        -- A handoff owns its callback. It can replace an ordinary autosave
+        -- whose staged document has never been assigned.
+        persistence.cancelPendingSave(remoteCamp and "remote camp checkpoint" or "camp return checkpoint")
     end
     if current < scheduledSaveRetryAt then return false, "retry_delayed" end
     local store, reason = worldData()
@@ -2138,7 +2157,8 @@ local function requestScheduledSave(player, onComplete, remoteCamp)
     scheduledSave = {
         player = player, store = store, priorDocument = store.document,
         onComplete = onComplete,
-        remoteCamp = remoteCamp, subsystemCounts = remoteCamp and {} or nil,
+        remoteCamp = remoteCamp, campReturn = campReturn,
+        subsystemCounts = remoteCamp and {} or nil,
         startedAt = current, lastPulseAt = current,
         deadline = current + deadlineMs,
         hardDeadline = current + math.max(deadlineMs, hardDeadlineMs),
@@ -2154,6 +2174,11 @@ function persistence.requestScheduledSave(player, onComplete)
     return requestScheduledSave(player, onComplete)
 end
 
+function persistence.requestCampReturnSave(player, onComplete)
+    if type(onComplete) ~= "function" then return false, "camp_return_callback_required" end
+    return requestScheduledSave(player, onComplete, nil, true)
+end
+
 function persistence.requestRemoteCampSave(player, onComplete)
     return requestScheduledSave(player, onComplete, true)
 end
@@ -2164,6 +2189,34 @@ end
 
 function persistence.hasScheduledCheckpoint()
     return scheduledSave ~= nil and scheduledSave.onComplete ~= nil
+end
+
+function persistence.hasScheduledCampReturn()
+    return scheduledSave ~= nil and scheduledSave.campReturn == true
+end
+
+function persistence.hasUrgentCampReturnRecapture()
+    local job = scheduledSave
+    if not job or not job.campReturnRecaptureStartedAt then return false end
+    local phase = job.phase
+    if phase ~= "recapture" and phase ~= "recapture-copy" and phase ~= "commit" then return false end
+    if not job.actorRetryAt then return true end
+    local current = type(getTimestampMs) == "function" and tonumber(getTimestampMs()) or 0
+    return current >= job.actorRetryAt
+end
+
+function persistence.campReturnHoldsSorting()
+    local job = scheduledSave
+    if not job or not job.campReturnSortingGate then return false end
+    local current = type(getTimestampMs) == "function" and tonumber(getTimestampMs()) or 0
+    return current < job.campReturnHoldUntil
+end
+
+function persistence.noteCampReturnSortingWait()
+    local job = scheduledSave
+    if job and job.campReturnSortingGate then
+        job.campReturnSorterWaits = (job.campReturnSorterWaits or 0) + 1
+    end
 end
 
 -- The camp callback runs in the publication pulse, after the inventory
@@ -2313,6 +2366,7 @@ local function verifyScheduledOwnership(job)
         if currentById[record.id] ~= nil then return false, "registry contains duplicate ids" end
         currentById[record.id] = record
     end
+    local changedOwners, inventoryReason
     for _, original in ipairs(job.records) do
         local proof = job.actorProofs[original]
         local current = proof and currentById[proof.id] or nil
@@ -2337,9 +2391,14 @@ local function verifyScheduledOwnership(job)
                 if identity == nil or not sameIdentitySequence(proof.inventory, identity) then
                     -- A readable identity names the one owner that can be
                     -- recaptured; an unreadable inventory must fail closed.
-                    return false, "inventory ownership changed before scheduled commit: "
-                        .. tostring(proof.id) .. ": " .. tostring(reason or "identity mismatch"),
-                        identity ~= nil and proof.record or nil
+                    local detail = "inventory ownership changed before scheduled commit: "
+                        .. tostring(proof.id) .. ": " .. tostring(reason or "identity mismatch")
+                    if identity == nil or not job.campReturn then
+                        return false, detail, identity ~= nil and proof.record or nil
+                    end
+                    changedOwners = changedOwners or {}
+                    changedOwners[#changedOwners + 1] = proof.record
+                    inventoryReason = inventoryReason or detail
                 end
             end
             local vehicleState, vehicleReason, vehicleOk =
@@ -2397,6 +2456,52 @@ local function verifyScheduledOwnership(job)
         return false, "trade recovery changed during scheduled capture: "
             .. tostring(copyReason or "identity mismatch")
     end
+    if changedOwners then return false, inventoryReason, nil, changedOwners end
+    return true
+end
+
+local function sameFloorCustody(saved, live)
+    local before, after = saved.target or {}, live.target or {}
+    return saved.assignedId == live.assignedId
+        and sameStableValue(before.floorCargo, after.floorCargo)
+        and sameStableValue(before.floorStack, after.floorStack)
+end
+
+local function refreshScheduledFloorCustody(outgoing)
+    local owner = SC.BaseLife
+    local live = owner and type(owner.active) == "function" and owner.active() or nil
+    if not live then return true end
+    local saved = outgoing.baseLife and outgoing.baseLife.bases and outgoing.baseLife.bases[live.id]
+    if not saved then return false, "floor work ownership changed before scheduled commit: camp unavailable" end
+    local currentJobs, savedJobs = {}, {}
+    for _, row in ipairs(live.jobs or {}) do
+        if row.type == "sort_floor" then currentJobs[row.id] = row end
+    end
+    for _, row in ipairs(saved.jobs or {}) do
+        if row.type == "sort_floor" then savedJobs[row.id] = row end
+    end
+    for id, row in pairs(currentJobs) do
+        if row.target and row.target.floorCargo and not savedJobs[id] then
+            -- A new job also has a new serial and queue entry. Take a fresh
+            -- snapshot instead of merging a job into an older camp ledger.
+            return false, "floor work ownership changed before scheduled commit: new owned job " .. tostring(id)
+        end
+    end
+    local rows = saved.jobs or {}
+    for index = #rows, 1, -1 do
+        local row = rows[index]
+        if row.type == "sort_floor" then
+            local current = currentJobs[row.id]
+            if not current then
+                table.remove(rows, index)
+            elseif not sameFloorCustody(row, current) then
+                local copy, reason = stableCopy(current, 12, 512,
+                    "$.baseLife.floorJob[" .. tostring(row.id) .. "]")
+                if not copy or reason then return false, "floor job capture failed: " .. tostring(reason) end
+                rows[index] = copy
+            end
+        end
+    end
     return true
 end
 
@@ -2407,8 +2512,15 @@ local function commitScheduled(job, outgoing)
     -- The staged copies span frames, but publication is guarded by one final
     -- main-thread ownership barrier. No game/container mutation can interleave
     -- between this exact revalidation and the assignment below.
-    local coherent, coherenceReason, changedRecord = verifyScheduledOwnership(job)
-    if not coherent then return false, coherenceReason, changedRecord end
+    local coherent, coherenceReason, changedRecord, changedOwners = verifyScheduledOwnership(job)
+    if not coherent then return false, coherenceReason, changedRecord, changedOwners end
+    if job.campReturn then
+        -- Floor receipt fields move with the exact item. Refresh their rows
+        -- at the ownership barrier so a matching actor position does not
+        -- publish an older claim for an item already taken or deposited.
+        local ready, reason = refreshScheduledFloorCustody(outgoing)
+        if not ready then return false, reason end
+    end
     excludeHandoverRecords(outgoing)
     local assigned, assignmentReason = pcall(function() job.store.document = outgoing end)
     if not assigned then
@@ -2439,10 +2551,41 @@ local function retryScheduledActor(job, record, reason, current)
     return true
 end
 
+local function beginCampReturnRecapture(job, records, current)
+    job.campReturnDirtyOwners = #records
+    for _, record in ipairs(records) do
+        local attempts = job.actorAttempts[record.id] or 0
+        if attempts >= actorRetryLimit() then
+            logCampReturnSave(job, "recapture_limit", current,
+                " owner=" .. tostring(record.id) .. " attempts=" .. attempts)
+            return false
+        end
+    end
+    -- Keep one wall-clock window per draft, even after a restart. All normal
+    -- floor effects defer at their commit boundary so newly dirty workers
+    -- cannot invalidate the rest of the roster during a recapture batch.
+    job.campReturnHoldUntil = job.campReturnHoldUntil or current + 4000
+    job.campReturnSortingGate = current < job.campReturnHoldUntil
+    for _, record in ipairs(records) do
+        job.actorAttempts[record.id] = (job.actorAttempts[record.id] or 0) + 1
+    end
+    if SC.Performance and type(SC.Performance.count) == "function" then
+        SC.Performance.count("persistence.camp-return.recapture-owners", #records)
+    end
+    job.campReturnRecaptureStartedAt = job.campReturnRecaptureStartedAt or current
+    job.campReturnBatchStartedAt = current
+    job.campReturnBatches = (job.campReturnBatches or 0) + 1
+    job.recaptureOwners, job.recaptureIndex = records, 1
+    job.recaptureRecord, job.phase = records[1], "recapture"
+    logCampReturnSave(job, "recapture_begin", current)
+    return true
+end
+
 local function restartableScheduledReason(reason)
     reason = tostring(reason or "")
     local prefixes = {
         "gather work ownership changed",
+        "floor work ownership changed",
         "diary content changed",
         "registry changed",
         "registry lifecycle changed",
@@ -2479,6 +2622,8 @@ local function restartScheduledCapture(job, current, reason)
     job.vehicleProof, job.tradeRecoveryProof = nil, nil
     job.pendingKeys, job.quarantineEntries = nil, nil
     job.outgoing, job.recaptureRecord = nil, nil
+    job.recaptureOwners, job.recaptureIndex, job.campReturnSortingGate = nil, nil, nil
+    job.campReturnRecaptureStartedAt, job.campReturnBatchStartedAt = nil, nil
     -- A restart discards every staged fragment and therefore earns a fresh
     -- soft allowance, but never more than the job's active-work hard cap.
     job.deadline = math.min(tonumber(job.hardDeadline) or current + allowance,
@@ -2639,9 +2784,13 @@ function persistence.pulse()
             beginScheduledCopy(job, job.document, documentDepthLimit(), documentEntryLimit(),
                 "$", function(copied) job.outgoing = copied end)
         elseif job.phase == "commit" then
-            local ok, reason, changedRecord = commitScheduled(job, job.outgoing)
+            local ok, reason, changedRecord, changedOwners = commitScheduled(job, job.outgoing)
             if ok then
                 scheduledSave, scheduledSaveRetryAt = nil, 0
+                if job.campReturn and SC.Performance and type(SC.Performance.count) == "function" then
+                    SC.Performance.count("persistence.camp-return.committed")
+                end
+                if job.campReturn then logCampReturnSave(job, "checkpoint_published", current) end
                 if job.onComplete then
                     if job.remoteCamp then activeRemoteCampDraft = job end
                     local called, issue = pcall(job.onComplete, job.outgoing)
@@ -2652,21 +2801,24 @@ function persistence.pulse()
                 end
                 return "complete", job.outgoing
             end
-            if changedRecord == nil then
+            if changedOwners then
+                if not beginCampReturnRecapture(job, changedOwners, current) then
+                    return abortScheduledSave(job, reason, current)
+                end
+            elseif changedRecord == nil then
                 if restartableScheduledReason(reason) then
                     local restarted, restartReason = restartScheduledCapture(job, current, reason)
                     if restarted then return "yielded", restartReason end
                     return abortScheduledSave(job, restartReason, current)
                 end
                 return abortScheduledSave(job, reason, current)
+            else
+                local attempts = (job.actorAttempts[changedRecord.id] or 0) + 1
+                job.actorAttempts[changedRecord.id] = attempts
+                if attempts > actorRetryLimit() then return abortScheduledSave(job, reason, current) end
+                -- Ordinary autosaves recapture the reported owner as before.
+                job.phase, job.recaptureRecord = "recapture", changedRecord
             end
-            local attempts = (job.actorAttempts[changedRecord.id] or 0) + 1
-            job.actorAttempts[changedRecord.id] = attempts
-            if attempts > actorRetryLimit() then return abortScheduledSave(job, reason, current) end
-            -- Only this owner's inventory moved after it was staged. Recapture
-            -- that one actor, replace its staged copy and repeat the complete
-            -- barrier instead of discarding every other staged record.
-            job.phase, job.recaptureRecord = "recapture", changedRecord
         elseif job.phase == "recapture" then
             local record = job.recaptureRecord
             local ok, reason, complete = resumeScheduledActor(
@@ -2692,7 +2844,23 @@ function persistence.pulse()
             beginScheduledCopy(job, staged, documentDepthLimit(), documentEntryLimit(),
                 "$." .. bucket .. "[" .. tostring(record.id) .. "]", function(copied)
                     outgoingBucket[record.id] = copied
-                    job.recaptureRecord, job.phase = nil, "commit"
+                    if job.recaptureOwners then
+                        job.recaptureIndex = job.recaptureIndex + 1
+                        job.recaptureRecord = job.recaptureOwners[job.recaptureIndex]
+                    else
+                        job.recaptureRecord = nil
+                    end
+                    if job.recaptureRecord then job.phase = "recapture"
+                    else
+                        if job.campReturnBatchStartedAt then
+                            local finished = tonumber(clock()) or current
+                            local elapsed = math.max(0, finished - job.campReturnBatchStartedAt)
+                            logCampReturnSave(job, "recapture_ready", finished,
+                                string.format(" batchMs=%.0f", elapsed))
+                            job.campReturnBatchStartedAt = nil
+                        end
+                        job.recaptureOwners, job.recaptureIndex, job.phase = nil, nil, "commit"
+                    end
                 end)
         elseif job.phase == "recapture-copy" then
             return "yielded", "recapture_copy_pending"

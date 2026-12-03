@@ -32,6 +32,7 @@ local counters = {}
 local scopeStack = {}
 local currentScope = "unscoped"
 local tracingEnabled = false
+local slowFollow = { enabled = false, thresholdMs = 50, traces = {} }
 local totals = {
     frames = 0,
     overBudgetFrames = 0,
@@ -465,6 +466,76 @@ function Performance.isTracing()
     return tracingEnabled
 end
 
+-- This targeted trace is independent of broad native-call tracing. It records
+-- stages only while a real Follow delegate is on the stack for this actor.
+function Performance.configureSlowFollowTracing(enabled, thresholdMs)
+    slowFollow.enabled = enabled == true
+    slowFollow.thresholdMs = math.max(1, tonumber(thresholdMs) or 50)
+    slowFollow.traces = {}
+    slowFollow.windowStart, slowFollow.windowReports = nil, 0
+    return slowFollow.enabled
+end
+
+function Performance.slowFollowTraceFor(actor)
+    return slowFollow.traces[actor]
+end
+
+local function followTraceStage(trace, nextStage, current)
+    local steps = trace.steps
+    local slot = #steps + 1
+    steps[slot] = trace.stage
+    steps[slot + 1] = math.max(0, current - trace.stageAt)
+    trace.stage, trace.stageAt = nextStage, current
+end
+
+local function markSlowFollow(trace, nextStage)
+    followTraceStage(trace, nextStage, Performance.preciseNowMs())
+end
+
+function Performance.beginSlowFollow(actor, startedAt)
+    if not slowFollow.enabled or actor == nil then return nil end
+    local started = startedAt or Performance.preciseNowMs()
+    local trace = { actor = actor, started = started, frameId = frame and frame.id,
+        previous = slowFollow.traces[actor], steps = {}, stage = "delegate.enter",
+        stageAt = started, mark = markSlowFollow }
+    slowFollow.traces[actor] = trace
+    return trace
+end
+
+function Performance.endSlowFollow(trace, handled, reason, expeditionMember, endedAt)
+    if slowFollow.traces[trace.actor] ~= trace then return false end
+    slowFollow.traces[trace.actor] = trace.previous
+    local current = endedAt or Performance.preciseNowMs()
+    local elapsed = current - trace.started
+    if elapsed < slowFollow.thresholdMs then return false end
+
+    -- Limit the diagnostic itself during repeated stalls across a full roster.
+    if not slowFollow.windowStart or current - slowFollow.windowStart >= 10000 then
+        slowFollow.windowStart, slowFollow.windowReports = current, 0
+    end
+    if slowFollow.windowReports >= 4 then
+        Performance.count("diagnostics.follow_slow.suppressed")
+        return false
+    end
+    slowFollow.windowReports = slowFollow.windowReports + 1
+    followTraceStage(trace, nil, current)
+    local rows = {}
+    for index = 1, #trace.steps, 2 do
+        rows[#rows + 1] = string.format("%s=%.3f",
+            trace.steps[index], trace.steps[index + 1])
+    end
+    local utility = SC.GameplayUtil
+    local id = utility and type(utility.idOf) == "function" and utility.idOf(trace.actor)
+    local cleanReason = tostring(reason or "none"):gsub("[\r\n|]", " "):sub(1, 120)
+    print(string.format("[LivingFellows][follow-slow] wall_ms=%.0f lf_frame=%s actor=%s"
+        .. " expedition=%s total_ms=%.3f handled=%s reason=%s steps_ms=%s",
+        nowMs(), tostring(trace.frameId or "none"), tostring(id or "unknown"),
+        tostring(expeditionMember == true), elapsed, tostring(handled == true),
+        cleanReason, table.concat(rows, ",")))
+    Performance.count("diagnostics.follow_slow.logged")
+    return true
+end
+
 function Performance.measure(system, companionId, callback, ...)
     if type(callback) ~= "function" then return false, "invalid callback" end
     local started = Performance.preciseNowMs()
@@ -749,6 +820,8 @@ function Performance.reset()
     counters = {}
     scopeStack = {}
     currentScope = "unscoped"
+    slowFollow.traces = {}
+    slowFollow.windowStart, slowFollow.windowReports = nil, 0
     totals = {
         frames = 0, overBudgetFrames = 0, deferredFrames = 0,
         yieldedJobs = 0, cacheHits = 0, cacheMisses = 0,

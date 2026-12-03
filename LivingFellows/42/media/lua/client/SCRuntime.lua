@@ -1105,6 +1105,9 @@ local function savePulseTask()
     return status ~= "failed", reason, waitingForCamp
 end
 
+local CAMP_RETURN_SAVE_MAX_DELAY_MS = 24
+local CAMP_RETURN_RECAPTURE_MAX_DELAY_MS = 1
+
 local function spawnCompletionTask(current)
     if SC.Spawn == nil or type(SC.Spawn.pollPending) ~= "function" then return end
     local status, detail, source = SC.Spawn.pollPending()
@@ -1464,6 +1467,19 @@ local function productionTickCore(current, tickStarted)
         and SC.BaseLife and type(SC.BaseLife.autoExtendFloors) == "function" then
         campFloorSurveyAt = now
         pcall(SC.BaseLife.autoExtendFloors, 12)
+    end
+    -- While the crew waits for its return checkpoint, give the existing
+    -- budgeted save slice a deadline even under sustained camp activity.
+    if type(SC.Scheduler.setMaxDelay) == "function" then
+        local waitingForReturn = SC.Persistence.hasScheduledCampReturn
+            and SC.Persistence.hasScheduledCampReturn()
+        local urgentRecapture = waitingForReturn and SC.Persistence.hasUrgentCampReturnRecapture
+            and SC.Persistence.hasUrgentCampReturnRecapture()
+        -- Late recapture briefly asks a sorter to defer item effects. Give
+        -- those existing budgeted save slices the next scheduler turn.
+        local maxDelay = urgentRecapture and CAMP_RETURN_RECAPTURE_MAX_DELAY_MS
+            or waitingForReturn and CAMP_RETURN_SAVE_MAX_DELAY_MS or nil
+        SC.Scheduler.setMaxDelay("persistence", maxDelay)
     end
     local schedulerStarted = preciseNowMs()
     if SC.Performance and type(SC.Performance.record) == "function" then

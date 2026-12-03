@@ -8486,7 +8486,8 @@ function Expedition.finishAtPlayer(player, camp, checkpoint, remotePrepared)
         local persist = SC.Persistence
         if not persist.isScheduledSavePending(mission.campSaveJob) then
             local returning = mission
-            local started, _, job = persist.requestScheduledSave(player, function(document)
+            local request = persist.requestCampReturnSave or persist.requestScheduledSave
+            local started, _, job = request(player, function(document)
                 if mission ~= returning then return end
                 mission.campSaveJob = nil
                 local finished, reason = Expedition.finishAtPlayer(player, camp, document)

@@ -7381,6 +7381,9 @@ end
 
 function Navigation.request(actor, target, movementMode, intent)
     local utility = U()
+    local trace = SC.Performance and SC.Performance.slowFollowTraceFor
+        and SC.Performance.slowFollowTraceFor(actor)
+    if trace then trace:mark("nav.validate_request") end
     if not utility or not utility.isValidActor(actor) then return false, "invalid_actor" end
     local sourceSquare = utility.squareOf(actor)
     local requestedGoalSquare = targetSquare(target)
@@ -7408,15 +7411,18 @@ function Navigation.request(actor, target, movementMode, intent)
         intent.watchReturnInside = not intent.workIndoorOnly
         if intent.watchReturnInside then intent.workReach = true end
     end
+    if trace then trace:mark("nav.resolve_goal") end
     local goalSquare, goalAdjusted = resolveFollowGoal(sourceSquare, requestedGoalSquare, intent)
     if not goalSquare then return false, "invalid_destination" end
     if SC.BaseLife and SC.BaseLife.watchMovementPermitted
         and not SC.BaseLife.watchMovementPermitted(actor, goalSquare, intent) then
         return false, "watch_indoor_duty"
     end
+    if trace then trace:mark("nav.ownership") end
     local permitted, permissionReason = navigationOwnershipPermission(actor, intent)
     if permitted ~= true then return false, permissionReason end
 
+    if trace then trace:mark("nav.stair_window_recovery") end
     local now = utility.nowMs()
     local state = stateFor(actor)
     local windowRecovery=SC.NavTraversal.windowRecoveryTarget(actor,requestedGoalSquare,intent,now)
@@ -7438,6 +7444,7 @@ function Navigation.request(actor, target, movementMode, intent)
         mode = movementMode,
         intent = utility.copyShallow(intent),
     }
+    if trace then trace:mark("nav.retained_traversal") end
     local traversalHandled, traversalAccepted, traversalReason =
         SC.Navigation._maintainTraversalForRequest(actor, state, sourceSquare, now)
     if traversalHandled then return traversalAccepted, traversalReason end
@@ -7453,6 +7460,7 @@ function Navigation.request(actor, target, movementMode, intent)
     -- This also gives a sealed room an honest blocked result instead of
     -- submitting the same impossible engine path every few seconds.
     if not recoveryGoal then
+        if trace then trace:mark("nav.follow_exit") end
         local exit, exitProblem = SC.Navigation._followExitForRequest(
             actor, state, sourceSquare, goalSquare, now, intent)
         if exit then goalSquare, goalAdjusted = exit, true end
@@ -7462,6 +7470,7 @@ function Navigation.request(actor, target, movementMode, intent)
             return false, exitProblem
         end
     end
+    if trace then trace:mark("nav.prepare_route_intent") end
     SC.Navigation._markActorPassageForRequest(actor, state, now)
     state.trafficPriority = SC.NavTraffic.priority(intent)
     state.trafficAction = type(intent) == "table" and intent.action or "move"
@@ -7504,7 +7513,9 @@ function Navigation.request(actor, target, movementMode, intent)
     local previousTokenSerial = state.actionTokenSerial
     local previousTargetSignature = state.routeTargetSignature
     state.stealthAvoidance = requestIntent.stealthAvoidance == true
+    if trace then trace:mark("nav.old_doors") end
     closeOwnedDoors(actor, state, now, requestIntent.snapshot)
+    if trace then trace:mark("nav.observe_progress") end
     local progressed = updateProgress(actor, state, now)
     local service, token = supervisedToken(requestIntent)
     if progressed and service and token then
@@ -7520,6 +7531,7 @@ function Navigation.request(actor, target, movementMode, intent)
         end
     end
 
+    if trace then trace:mark("nav.arrival_check") end
     local intercept = requestIntent.movingFormation == true
         and not goalAdjusted and type(requestIntent.interceptPosition) == "table"
         and requestIntent.interceptPosition or nil
@@ -7605,6 +7617,7 @@ function Navigation.request(actor, target, movementMode, intent)
         return true, "arrived"
     end
 
+    if trace then trace:mark("nav.gait_and_goal_update") end
     local postureReady, postureAccepted, postureReason =
         SC.Navigation._readyForNavigation(actor)
     if postureReady ~= true then return postureAccepted == true, postureReason end
@@ -7700,6 +7713,7 @@ function Navigation.request(actor, target, movementMode, intent)
     -- native look-ahead -- so a door already recorded as shut was handed back to
     -- the engine, which routed through it again. One companion did that at one
     -- door ten times in fifteen minutes, against a ten-minute memory.
+    if trace then trace:mark("nav.locked_room_check") end
     local knownLockedRoom = (not returnReceipt or not returnReceipt.shelterPause)
         and SC.Navigation.behindLockedDoor(actor, goalSquare, now)
         and state.nativeLease == nil
@@ -7737,6 +7751,7 @@ function Navigation.request(actor, target, movementMode, intent)
     SC.Navigation._breakRestartedNativeLease(actor, state, now)
     local failedMultiLevel = state.nativeLease ~= nil
         and state.nativeLease.affordance == "multi_level"
+    if trace then trace:mark("nav.native_lease") end
     local leaseState, leaseStatus = maintainNativeLease(actor, state, goalSquare, now)
     if leaseState == "active" then return true, leaseStatus or "native_path_owned" end
     if leaseState == "failed" then
@@ -7785,6 +7800,7 @@ function Navigation.request(actor, target, movementMode, intent)
         if multiLevelHandled then return multiLevelAccepted, multiLevelStatus end
     end
 
+    if trace then trace:mark("nav.reuse_or_repair_route") end
     local snapshot = requestIntent.snapshot
     local currentThreats = type(snapshot) == "table" and type(snapshot.stealthThreats) == "table"
         and #snapshot.stealthThreats
@@ -7850,6 +7866,7 @@ function Navigation.request(actor, target, movementMode, intent)
     if requestIntent.expeditionEntryPortal and requestIntent.expeditionEntryFrom
         and not state.path then return false, "site_entry_threshold_changed" end
     if not state.path and now >= (state.nextRepathAt or 0) then
+        if trace then trace:mark("nav.plan_options") end
         local followRouting = Navigation._isFollowRouting(requestIntent)
         -- A moving formation goal values first response over route diversity. The
         -- old code waited for up to two optional alternatives after the primary
@@ -7886,11 +7903,13 @@ function Navigation.request(actor, target, movementMode, intent)
             and requestIntent.draggingBody ~= true
             and SC.NativeActions
             and type(SC.NativeActions.doorBashTool) == "function" then
+            if trace then trace:mark("nav.plan_bash_tool") end
             pathOptions.doorBashTool = SC.NativeActions.doorBashTool(actor)
             pathOptions.doorBashAsLastResort = pathOptions.doorBashTool ~= nil
             -- The normal incremental search may expire before exhausting a
             -- large outdoor component. A fully inspected nearby room with no
             -- ordinary entrance has already proved the last-resort case.
+            if trace then trace:mark("nav.plan_sealed_room") end
             if state.pathSearch == nil
                 and pathOptions.doorBashAsLastResort
                 and SC.Navigation._sealedGoalRoomForBash(actor,
@@ -7920,17 +7939,20 @@ function Navigation.request(actor, target, movementMode, intent)
                 return stealthThreatPenalty(square, overlay)
             end
         end
+        if trace then trace:mark("nav.plan_route_choice") end
         local stationaryRouting = SC.WorkRoutes.stationaryFastRouteRequested(requestIntent)
         if (followRouting or stationaryRouting or requestedWorkRouteKey ~= nil)
             and state.pathSearch == nil then
             local immediatePath, immediateReason, cachedEntry
             if requestIntent.formationMode == "trail"
                 and type(requestIntent.followTrack) == "table" then
+                if trace then trace:mark("nav.plan_follow_track") end
                 immediatePath = SC.Navigation._followTrackRouteForRequest(
                     sourceSquare, goalSquare, requestIntent.followTrack, pathOptions)
                 if immediatePath ~= nil then immediateReason = "player_track_route" end
             end
             if immediatePath == nil then
+                if trace then trace:mark("nav.plan_fast_open_route") end
                 if stationaryRouting then
                     pathOptions.maximumSteps = utility.config(
                         "navigationStationaryFastRouteMaximumSteps") or 24
@@ -7960,6 +7982,7 @@ function Navigation.request(actor, target, movementMode, intent)
                 end
             end
             if immediatePath == nil and requestedWorkRouteKey ~= nil then
+                if trace then trace:mark("nav.plan_cached_work_route") end
                 if multipleGoals and SC.WorkRoutes.storageRouteRequested(requestIntent) then
                     local endpoint, endpointKey
                     immediatePath, cachedEntry, endpoint, endpointKey = SC.WorkRoutes.lookupCandidates(
@@ -7980,6 +8003,7 @@ function Navigation.request(actor, target, movementMode, intent)
                 if immediatePath ~= nil then immediateReason = "work_route_cache" end
             end
             if immediatePath ~= nil then
+                if trace then trace:mark("nav.plan_install_route") end
                 state.path = immediatePath
                 state.pathDoorBashTool = nil
                 state.pathFailure = nil
@@ -8007,6 +8031,7 @@ function Navigation.request(actor, target, movementMode, intent)
         -- Distant Follow, outdoor vehicle detours and engineRoute walks use
         -- the engine without spending a stationary Lua search first. The native
         -- lease below still owns live door, hazard, crowd and progress checks.
+        if trace then trace:mark("nav.plan_engine_eligibility") end
         local longRangeEngine = not knownLockedRoom
             and not state.path and state.pathSearch == nil
             and SC.Navigation._followUsesEngine(requestIntent, sourceSquare, goalSquare,
@@ -8018,6 +8043,7 @@ function Navigation.request(actor, target, movementMode, intent)
             }
         end
         if not state.path and not longRangeEngine then
+            if trace then trace:mark("nav.plan_prepare_search") end
             local planningGoal = goalSquare
         if state.pathSearch and state.pathSearch.route
             and tostring(state.pathSearch.route.startKey)
@@ -8080,6 +8106,7 @@ function Navigation.request(actor, target, movementMode, intent)
         -- An overdue search is closed as an exhausted budget so the engine
         -- pathfinder below may try the route (it sees a vehicle as a polygon,
         -- not as whole blocked tiles) instead of restarting the same search.
+        if trace then trace:mark("nav.plan_hold_or_provisional_step") end
         local overdue = SC.Navigation._pathSearchOverdue(state.pathSearch, now)
         if not overdue then
             -- The discarded route's forward pulse is cancelled first and
@@ -8134,6 +8161,7 @@ function Navigation.request(actor, target, movementMode, intent)
             state.pathReason = "path_search_deferred"
             return true, "path_search_deferred"
         end
+        if trace then trace:mark("nav.plan_search_slice") end
         local searchStarted = utility.nowMs()
         local searchStatus, path, reason, expanded, routeReport, usedNodes
         if overdue then
@@ -8146,6 +8174,7 @@ function Navigation.request(actor, target, movementMode, intent)
             searchStatus, path, reason, expanded, routeReport, usedNodes =
                 resumeRouteSearch(state.pathSearch.route, grantedNodes)
         end
+        if trace then trace:mark("nav.plan_publish_search") end
         local search = state.pathSearch
         local sliceProgress = SC.Navigation._noteSearchSliceProgress(search, expanded, usedNodes, now)
         if unitClaim and SC.Performance and type(SC.Performance.settleUnits) == "function" then
@@ -8259,6 +8288,7 @@ function Navigation.request(actor, target, movementMode, intent)
         end
     end
 
+    if trace then trace:mark("nav.project_and_check_step") end
     local nextSquare, afterSquare
     -- A projected turn can discard a proof while the actor is physically
     -- entering its next tile. Verified shelter progress follows real squares.
@@ -8430,6 +8460,7 @@ function Navigation.request(actor, target, movementMode, intent)
         requestIntent.pathSearchReason = state.pathReason
         requestIntent.nextSquare = goalSquare
         state.lastAttemptFrom, state.lastAttemptTo = sourceSquare, goalSquare
+        if trace then trace:mark("nav.submit_native_path") end
         local moved, movementReason = utility.move(actor, requestIntent.mode, requestIntent)
         state.lastMovementReason = movementReason
         if not moved then
@@ -8460,6 +8491,7 @@ function Navigation.request(actor, target, movementMode, intent)
         return true, "engine_path"
     end
 
+    if trace then trace:mark("nav.validate_live_edge") end
     local barrier, kind = barrierBetween(sourceSquare, nextSquare)
     -- Recheck a retained edge against the hauling policy before any traversal
     -- action. A route cached before the grab, or a changed window/door, must
@@ -8594,6 +8626,7 @@ function Navigation.request(actor, target, movementMode, intent)
     end
     configureTacticalRetreat(actor, sourceSquare, nextSquare, afterSquare, kind, requestIntent)
 
+    if trace then trace:mark("nav.scan_crowd") end
     local blocker = (not requestIntent.urgent
             or requestIntent.action == "combat_approach")
         and personalSpaceBlocker(actor, nextSquare, requestIntent.snapshot) or nil
@@ -8603,6 +8636,7 @@ function Navigation.request(actor, target, movementMode, intent)
         and "companion_crowd" or "player_crowd") or nil
     if not blocker then blocker, blockerType = utility.movingBlocker(nextSquare, actor, { swept = true }) end
     if blocker then
+        if trace then trace:mark("nav.crowd_recovery") end
         if state.yieldBlocker ~= blocker or state.yieldSquare ~= nextSquare then
             state.yieldBlocker = blocker
             state.yieldSince = now
@@ -8713,6 +8747,7 @@ function Navigation.request(actor, target, movementMode, intent)
         if not utility.stop(actor) then return false, "personal_space_stop_rejected" end
         return true, "holding_personal_space"
     end
+    if trace then trace:mark("nav.prepare_motion") end
     SC.NavTraffic.pollYield(actor, now, requestIntent.snapshot)
     if SC.Banter and type(SC.Banter.crowdYieldClear) == "function" then
         pcall(SC.Banter.crowdYieldClear, actor, now)
@@ -8807,6 +8842,7 @@ function Navigation.request(actor, target, movementMode, intent)
         return false, "watch_indoor_duty"
     end
     state.lastAttemptFrom, state.lastAttemptTo = sourceSquare, nextSquare
+    if trace then trace:mark("nav.submit_step") end
     local moved, movementReason = utility.move(actor, requestIntent.mode, requestIntent)
     state.lastMovementReason = movementReason
     if not moved then

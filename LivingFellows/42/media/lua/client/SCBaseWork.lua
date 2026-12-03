@@ -518,6 +518,11 @@ local function depositStillAllowed(storage, container, options)
     return true
 end
 
+local function depositCommitDeferred(options)
+    return type(options) == "table" and type(options.deferCommit) == "function"
+        and options.deferCommit() == true
+end
+
 -- Move an exact supply to its selected marked container.
 -- This mirrors withdrawal: the worker approaches the storage, visibly uses it,
 -- revalidates the registration at commit time, and verifies the identity move.
@@ -539,6 +544,7 @@ local function transferToStorage(actor, state, storage, container, item, require
                     arrivalDistance = 0.45, workReach = true }, true))
             return approached == true, reason
         end
+        if depositCommitDeferred(options) then return true, "base_storage_commit_wait" end
         local dropped, reason = SC.LogYard.deposit(actor, item, storage)
         if dropped == true and SC.LogYard.bundleAt
             and not (type(options) == "table" and options.deferLogYardBundle == true) then
@@ -588,6 +594,9 @@ local function transferToStorage(actor, state, storage, container, item, require
         }, true))
         return approached == true, approachReason
     end
+    -- A caller can briefly defer the effect while preserving approach and
+    -- the exact native pose it still owns.
+    if depositCommitDeferred(options) then return true, "base_storage_commit_wait" end
     if state.visualAt ~= nil then
         local status
         if SC.NativeActions and type(SC.NativeActions.visualStatus) == "function" then

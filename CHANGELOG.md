@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.135 - Expedition return saves and Follow diagnostics
+
+- Expedition returns take priority over ordinary autosaves. The checkpoint refreshes changed floor-sorting inventories together and keeps their item ownership checks.
+- Optional slow Follow tracing records the companion and where time was spent in the update.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.134 - Scavenging and carry limits
 
 - Companions skip redundant tools while scavenging and replace carried loot only for a genuine equipment improvement or a needed supply.
