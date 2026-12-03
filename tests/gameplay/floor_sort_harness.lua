@@ -68,6 +68,8 @@ SC.GameplayUtil = {
         return value.x == where.x and value.y == where.y and value.z == where.z
     end,
     isSquareFree = function() return true end,
+    squareOccupyingObject = function(where) return where.occupied end,
+    directInteractionAccess = function() return false, {} end,
     distanceSq = function(value, where)
         return (value.x - where.x) ^ 2 + (value.y - where.y) ^ 2
     end,
@@ -183,6 +185,7 @@ do
         x1 = 16, x2 = 16, y1 = 10, y2 = 10, z = 0 }
     local oldZones, oldNow = base.zones, now
     local utility, camp, navigation = SC.GameplayUtil, SC.BaseLife, SC.Navigation
+    local occupier, access = utility.squareOccupyingObject, utility.directInteractionAccess
     base.zones = { markedZone, overflowZone }
     squares["14:10:0"], squares["16:10:0"], squares["11:10:0"] = markedTile, overflowTile, nearbyTile
     camp.isInside = function() return true end
@@ -259,7 +262,7 @@ do
     base.zones, now = oldZones, oldNow
     squares["14:10:0"], squares["16:10:0"], squares["11:10:0"] = nil, nil, nil
     camp.isInside, camp.ensureLootOverflowFloor = nil, nil
-    utility.squareOccupyingObject, utility.squareObjects, utility.directInteractionAccess = nil, nil, nil
+    utility.squareOccupyingObject, utility.squareObjects, utility.directInteractionAccess = occupier, nil, access
     navigation.selectInteraction = nil
 end
 
@@ -944,11 +947,23 @@ check(select(2, realBaseWork.update(actor)) == "floor_pickup_animation"
 local blockedToken = currentVisual
 local normalRequest = SC.Navigation.requestAny
 actor.x, actor.y = 15, 10
-SC.Navigation.requestAny = function() return false, "movement_rejected" end
+local routeRequests = 0
+SC.Navigation.requestAny = function()
+    routeRequests = routeRequests + 1
+    return false, "movement_rejected"
+end
+canCancelVisual = false
+check(select(2, realBaseWork.update(actor)) == "cancel_pending"
+    and routeRequests == 0 and currentVisual == blockedToken,
+    "displacement waits for the exact loot action to settle before any movement request")
+canCancelVisual = true
+check(select(2, realBaseWork.update(actor)) == "floor_pickup_reapproach"
+    and routeRequests == 0 and currentVisual == nil and blockedItem.worldItem ~= nil,
+    "an out-of-reach pickup cancels its own pose without touching the item")
 realBaseWork.update(actor)
-check(#blocks == 1 and blocks[1] == "movement_rejected" and currentVisual == nil
-    and blockedItem.worldItem ~= nil,
-    "terminal navigation failure releases the floor pickup's native visual")
+check(#blocks == 1 and blocks[1] == "movement_rejected" and routeRequests == 1
+    and currentVisual == nil and blockedItem.worldItem ~= nil,
+    "a route can fail normally after its old pose has been released")
 actor.x, actor.y = source.x, source.y
 SC.Navigation.requestAny = normalRequest
 check(select(2, realBaseWork.update(actor)) == "floor_pickup_animation"
@@ -958,7 +973,54 @@ check(realBaseWork.cancelJob(job.id, actor.id) == true and currentVisual == nil
     and visualCancels >= 4,
     "the final floor job releases its exact visual")
 
-SC_TEST_REPORT = "FLOOR_SORT_PASS pickup=verified reload=verified trash=physical blocked=reported cancel=returned alternate=verified carryback=walked interrupted=feet gone=released absent=released heavy=deferred log_bundle=settled cancel_selection=cleared crowded=root_and_bag_delivered nested=delivered visual_timeout=settled visual_replacement=preserved handoff=leased"
+do
+    local beside = square(source.x, source.y + 1)
+    local alternate = square(source.x + 1, source.y)
+    local reachable = true
+    source.occupied = true
+    SC.GameplayUtil.directInteractionAccess = function(worker, target)
+        check(target == source, "pickup access is measured from the floor item square")
+        return reachable and SC.GameplayUtil.sameSquare(worker, beside), { alternate }
+    end
+    SC.Navigation.requestAny = function(_, targets, _, intent)
+        check(#targets == 1 and targets[1] == alternate and intent.requireSameSquare,
+            "an occupied source tile is approached from a clear side")
+        return true, "path_searching"
+    end
+    local adjacent, adjacentState = queueVisualItem(125)
+    actor.x, actor.y = beside.x, beside.y
+    reachable = false
+    check(select(2, Floor.update(actor, adjacentState, job)) == "path_searching"
+        and currentVisual == nil and adjacent.worldItem ~= nil,
+        "a nearby tile across a blocked edge does not grant pickup access")
+    reachable = true
+    check(select(2, Floor.update(actor, adjacentState, job)) == "floor_pickup_animation",
+        "a reachable neighboring tile starts pickup without standing on the furniture")
+    currentVisual.status = "completed"
+    check(select(2, Floor.update(actor, adjacentState, job)) == "floor_item_carried"
+        and contains(inventory, adjacent),
+        "an accessible neighboring tile can complete the exact pickup")
+    check(select(2, Floor.update(actor, adjacentState, job)) == "floor_item_stored",
+        "the adjacent pickup delivers the item to storage")
+
+    local returned, returnState = queueVisualItem(126)
+    squares["10:11:0"] = beside
+    actor.x, actor.y = beside.x, beside.y
+    Floor.update(actor, returnState, job)
+    currentVisual.status = "completed"
+    check(select(2, Floor.update(actor, returnState, job)) == "floor_item_carried",
+        "the return test starts with cargo picked up from the neighboring tile")
+    reachable = false
+    check(Floor.cancel(actor, job) == true and returned.worldItem
+        and returned.worldItem.square == beside and not contains(inventory, returned),
+        "a newly blocked edge returns the exact cargo at the worker's feet")
+    squares["10:11:0"] = nil
+    source.occupied = nil
+    SC.GameplayUtil.directInteractionAccess = function() return false, {} end
+    SC.Navigation.requestAny = normalRequest
+end
+
+SC_TEST_REPORT = "FLOOR_SORT_PASS pickup=verified reload=verified trash=physical blocked=reported cancel=returned alternate=verified carryback=walked interrupted=feet gone=released absent=released heavy=deferred log_bundle=settled cancel_selection=cleared crowded=root_and_bag_delivered nested=delivered visual_timeout=settled visual_replacement=preserved handoff=leased pickup_range=reachable_side moved_visual=settled_before_route"
 
 -- Real floor controller: a stack takes one trip and keeps every native ID.
 base.jobs,source.worldItems,inventory.items,storage.items={},{},{},{}

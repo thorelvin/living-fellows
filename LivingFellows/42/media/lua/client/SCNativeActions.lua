@@ -1601,7 +1601,7 @@ local function visualActionClass()
         value.lootPosition = spec.lootPosition
         if actionName == "loot_container" then
             value.lootFacingTarget = SC.NativeVisualActions.lootFacingTarget(
-                character, intent.container, intent.object)
+                character, intent.container, intent.object, intent.floorSort and intent.worldItem)
             if intent.lootPosition ~= nil then
                 value.lootPosition = tostring(intent.lootPosition)
             elseif intent.container ~= nil then
@@ -1783,6 +1783,22 @@ end
 
 local function removeRejectedVisual(queue, timedAction)
     cancelOwnedTimedAction(queue, timedAction)
+end
+
+local function retireNativeLoot(timedAction)
+    local actor, nativeAction = timedAction.character, timedAction.action
+    if not actor or not nativeAction then return end
+    local listOk, list = invoke(actor, "getCharacterActions")
+    if not listOk or not list then return end
+    local owns, contains = invoke(list, "contains", nativeAction)
+    if not owns or contains ~= true then return end
+
+    -- forceStop is only a flag until the native actor processes the action.
+    -- The Lua queue can already be gone at that point. Remove only this
+    -- exact BaseAction so an interrupted Loot cannot hold locomotion.
+    local sizeOk, size = invoke(list, "size")
+    if sizeOk and size == 1 then invoke(nativeAction, "stopTimedActionAnim") end
+    invoke(list, "removeElement", nativeAction)
 end
 
 local function nativeClothingVisual(actor, intent)
@@ -1988,8 +2004,12 @@ local function startVerifiedVisual(actor, actionName, intent, provider)
     if not created or timedAction == nil then
         return false, created and "visual timed action was not created" or tostring(timedAction)
     end
+    local record = { actionName = actionName, timedAction = timedAction, startedAt = nowMs() }
+    -- Even a rejected enqueue can leave an exact native instance behind.
+    if actionName == "loot_container" then activeVisual[actor] = record end
     local queued, failure = pcall(ISTimedActionQueue.add, timedAction)
     if not queued then
+        if actionName == "loot_container" then actions.cancelVisual(actor, "loot_enqueue_failed") end
         return false, tostring(failure)
     end
 
@@ -2004,14 +2024,11 @@ local function startVerifiedVisual(actor, actionName, intent, provider)
         and contained == true and startedOk and started == true
     nativeStarted = nativeStarted or (pendingOk and pending == true)
     if not retained or not nativeStarted then
-        removeRejectedVisual(queue, timedAction)
+        if actionName == "loot_container" then actions.cancelVisual(actor, "loot_start_rejected")
+        else removeRejectedVisual(queue, timedAction) end
         return false, "native visual timed action did not start"
     end
-    activeVisual[actor] = {
-        actionName = actionName,
-        timedAction = timedAction,
-        startedAt = nowMs(),
-    }
+    activeVisual[actor] = record
     return true, "visual_timed_action_started:" .. actionName
 end
 
@@ -2079,6 +2096,10 @@ local function trackedActionIsActive(actor, record)
             local nativeOk, nativeActions = invoke(actor, "getCharacterActions")
             local containedOk, contained = invoke(nativeActions, "contains", timedAction.action)
             if nativeOk and containedOk and contained == true then return true end
+            if record.actionName == "loot_container" and timedAction.action ~= nil then
+                local pendingOk, pending = invoke(actor, "isCompanionActionStartPending", timedAction.action)
+                if pendingOk and pending == true then return true end
+            end
         end
     end
     return false
@@ -5995,6 +6016,14 @@ function actions.visualStatus(actor, expectedAction)
         return "different", record.actionName, record.startedAt
     end
     if trackedActionIsActive(actor, record) then
+        if record.actionName == "loot_container" then
+            local timeout = tonumber(SC.Config.get("actionAnimationTimeoutMs")) or 12000
+            if record.timedAction.scLootFacingFailed
+                or nowMs() - record.startedAt >= timeout then
+                local cancelled = actions.cancelVisual(actor, "loot_visual_timed_out")
+                if cancelled then return "stopped", record.actionName, record.startedAt end
+            end
+        end
         return "active", record.actionName, record.startedAt
     end
     if record.timedAction.scCompleted == true then
@@ -6240,8 +6269,19 @@ function actions.interruptOwnedActivity(actor, reason)
 end
 
 function actions.clearVisual(actor)
-    if actor ~= nil then activeVisual[actor] = nil
-    else activeVisual = setmetatable({}, { __mode = "k" }) end
+    if actor == nil then
+        local cleared = true
+        for owner in pairs(activeVisual) do
+            if not actions.clearVisual(owner) then cleared = false end
+        end
+        return cleared
+    end
+    local record = activeVisual[actor]
+    if record and record.actionName == "loot_container" and trackedActionIsActive(actor, record) then
+        return actions.cancelVisual(actor, "loot_visual_cleared")
+    end
+    activeVisual[actor] = nil
+    return true
 end
 
 function actions.cancelVisual(actor, reason)
@@ -6252,6 +6292,7 @@ function actions.cancelVisual(actor, reason)
             and type(ISTimedActionQueue.getTimedActionQueue) == "function"
             and ISTimedActionQueue.getTimedActionQueue(actor) or nil
         removeRejectedVisual(queue, record.timedAction)
+        if record.actionName == "loot_container" then retireNativeLoot(record.timedAction) end
         if trackedActionIsActive(actor, record) then
             return false, "native visual action remained queued after cancellation"
         end
@@ -6267,7 +6308,12 @@ function actions.cancelVisual(actor, reason)
     end
     endActionSounds(record.timedAction, false)
     endFitnessPose(record.timedAction)
-    invoke(actor, "resetModelNextFrame")
+    local keepModel = false
+    if record.actionName == "loot_container" then
+        local known, list = invoke(actor, "getCharacterActions")
+        keepModel = known and nativeListSize(list) > 0
+    end
+    if not keepModel then invoke(actor, "resetModelNextFrame") end
     record.timedAction.scCancelled = true
     activeVisual[actor] = nil
     return true, reason or "visual_action_cancelled"

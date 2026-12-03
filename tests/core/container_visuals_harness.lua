@@ -124,6 +124,11 @@ check(Actions._restoreNeedsItemForTests(packActor, { item = snack, originalConta
 do
     local previousBase, previousQueue = ISBaseTimedAction, ISTimedActionQueue
     local queue = { queue = {} }
+    function queue:removeFromQueue(action)
+        for index, queued in ipairs(self.queue) do
+            if queued == action then table.remove(self.queue, index) return end
+        end
+    end
     local calls = {}
     ISBaseTimedAction = {}
     function ISBaseTimedAction:derive()
@@ -160,9 +165,10 @@ do
         return true
     end
 
-    local function queueLoot(from)
+    local function queueLoot(from, floorItem)
         local accepted, why = Actions.dispatch(searcher, "walk",
-            { action = "loot_container", container = from }, { directNative = true })
+            { action = "loot_container", container = from, worldItem = floorItem,
+                floorSort = floorItem ~= nil }, { directNative = true })
         check(accepted, "the real shared loot visual queues: " .. tostring(why))
         return queue.current
     end
@@ -208,6 +214,81 @@ do
     check(#calls == 1 and calls[1] == "Loot", "ordinary carried animation keeps its prior lifecycle")
     visual:perform()
     Actions.clearVisual(searcher)
+    local floorItem = { square = shelfSquare }
+    searcher.renderedAngle = heading + math.pi
+    visual = queueLoot(nil, floorItem)
+    check(visual:waitToStart() == true and searcher.lookX == 11.5 and searcher.lookY == 20.5,
+        "adjacent floor work turns toward the world item tile before Loot starts")
+    searcher.renderedAngle = heading
+    check(visual:waitToStart() == false, "a facing floor worker can start Loot")
+    searcher.x, searcher.y = 11.5, 20.5
+    check(visual:waitToStart() == false, "centered floor pickup has no impossible bearing to wait for")
+    searcher.x, searcher.y = 10.75, 20.25
+    visual:perform()
+    Actions.clearVisual(searcher)
+
+    local stack = {}
+    function stack:size() return #self end
+    function stack:contains(action)
+        for _, entry in ipairs(self) do if entry == action then return true end end
+        return false
+    end
+    function stack:removeElement(action)
+        for index, entry in ipairs(self) do
+            if entry == action then table.remove(self, index) return true end
+        end
+        return false
+    end
+    function searcher:getCharacterActions() return stack end
+    function searcher:resetModelNextFrame() self.modelReset = true end
+    local function nativeLoot()
+        local current = queueLoot(nil, floorItem)
+        current.started = true
+        function current.action:stopTimedActionAnim() self.poseStopped = true end
+        stack[#stack + 1] = current.action
+        searcher.modelReset = false
+        return current
+    end
+
+    visual = nativeLoot()
+    queue.current, queue.queue = nil, {}
+    check(Actions.clearVisual(searcher) == true and visual.forcedStop and visual.action.poseStopped,
+        "clearing a native-only loot visual tears down its exact action and pose")
+    check(#stack == 0 and searcher.modelReset and Actions.visualStatus(searcher) == "none"
+        and not Actions.visualCompleted(searcher, visual, "loot_container"),
+        "a cancelled loot pose releases movement without fabricating completion")
+
+    visual = nativeLoot()
+    local foreign = { action = {} }
+    stack[2], queue.queue[2] = foreign.action, foreign
+    check(Actions.cancelVisualOwned(searcher, visual) == true
+        and #stack == 1 and stack[1] == foreign.action and queue.queue[1] == foreign,
+        "cancelling an exact loot token preserves unrelated Lua and native actions")
+    check(not visual.action.poseStopped and not searcher.modelReset,
+        "mixed native action state keeps the other action's pose")
+    stack[1], queue.queue[1] = nil, nil
+
+    local savedTimestamp = getTimestampMs
+    local timestamp = 10000
+    getTimestampMs = function() return timestamp end
+    visual = nativeLoot()
+    timestamp = timestamp + (LivingFellows.Config.get("actionAnimationTimeoutMs") or 12000) + 1
+    check(Actions.visualStatus(searcher, "loot_container") == "stopped"
+        and #stack == 0 and visual.action.poseStopped,
+        "an overdue loot action releases its exact native pose")
+    getTimestampMs = savedTimestamp
+
+    local add = ISTimedActionQueue.add
+    ISTimedActionQueue.add = function(action)
+        stack[1] = action.action
+        error("injected enqueue failure after native action was received")
+    end
+    local accepted = Actions.dispatch(searcher, "walk",
+        { action = "loot_container", worldItem = floorItem, floorSort = true },
+        { directNative = true })
+    check(accepted == false and #stack == 0 and Actions.visualStatus(searcher) == "none",
+        "a partially failed enqueue cannot leave an untracked native loot action")
+    ISTimedActionQueue.add = add
     ISBaseTimedAction, ISTimedActionQueue = previousBase, previousQueue
 end
 SC_TEST_REPORT = "CONTAINER_VISUALS_PASS checks=" .. checks

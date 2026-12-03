@@ -651,22 +651,47 @@ local function putDown(job, item, owner, square)
     return true, "floor_item_returned"
 end
 
--- Carried cargo is put down on its own floor tile when the worker stands on
--- it or beside it, and otherwise on the worker's own tile. dropItem places an
--- item on any tile at any distance; nothing crosses the camp without its
--- carrier.
-local function setDown(actor, job, claim, item, owner)
-    local ax, ay, az = U().position(actor)
-    local square = zoneById(claim.zoneId, "sorting_floor")
-        and U().gridSquare(claim.x, claim.y, claim.z) or nil
-    local beside = ax ~= nil and square ~= nil
-        and math.floor(az or 0) == claim.z
-        and math.abs(math.floor(ax) - claim.x) <= 1
-        and math.abs(math.floor(ay) - claim.y) <= 1
-    return putDown(job, item, owner, beside and square or U().squareOf(actor))
+local function floorPickupAccess(actor, square)
+    if U().sameSquare(actor, square) then return true end
+    return U().directInteractionAccess(actor, square)
 end
 
-local function approach(actor, square, worldItem, action)
+-- Returning cargo can use the original floor tile only if it is still in
+-- reach. Otherwise leave it where the carrier stands.
+local function setDown(actor, job, claim, item, owner)
+    local square = zoneById(claim.zoneId, "sorting_floor")
+        and U().gridSquare(claim.x, claim.y, claim.z) or nil
+    local reachable = square and floorPickupAccess(actor, square)
+    return putDown(job, item, owner, reachable and square or U().squareOf(actor))
+end
+
+local function approachPickup(actor, square, worldItem)
+    local atPickup, targets = floorPickupAccess(actor, square)
+    if atPickup then return true, "arrived", true end
+    if not SC.Navigation or not SC.Navigation.requestAny then
+        return false, "navigation_unavailable"
+    end
+    targets = targets or {}
+    -- Loose items can be reached from a clear neighboring tile like the
+    -- player's Ground inventory. The item tile itself may contain furniture.
+    if U().isSquareFree(square) and not U().squareOccupyingObject(square) then
+        targets[#targets + 1] = square
+    end
+    if #targets == 0 then return false, "no_interaction_targets" end
+    local moving, reason = SC.Navigation.requestAny(actor, targets, "walk", {
+        action = "move_to_floor_item", targetSquare = square, object = worldItem,
+        requireSameSquare = true, continuousApproach = true,
+        workCampOnly = true, workReach = true,
+    })
+    local arrived = moving == true and reason == "arrived" and floorPickupAccess(actor, square)
+    if arrived then return true, "arrived", true end
+    if moving == true and reason == "arrived" then
+        return false, "floor_pickup_access_changed", true
+    end
+    return false, reason or "floor_approach_failed", moving == true
+end
+
+local function approach(actor, square, action)
     if U().sameSquare(actor, square) and U().isSquareFree(square) then
         return true, "arrived"
     end
@@ -675,12 +700,11 @@ local function approach(actor, square, worldItem, action)
     end
     local free = U().isSquareFree(square)
     local targets = free and { square }
-        or SC.Navigation.interactionTargets(actor, worldItem or square,
-            { requireDirectAccess = true })
+        or SC.Navigation.interactionTargets(actor, square, { requireDirectAccess = true })
     if not targets or #targets == 0 then return false, "no_interaction_targets" end
     local moving, reason, reached = SC.Navigation.requestAny(actor, targets, "walk", {
         action = action, targetSquare = square,
-        object = worldItem, requireSameSquare = not free,
+        requireSameSquare = not free,
         arrivalDistance = free and 0.45 or nil,
         workCampOnly = true, workReach = true,
     })
@@ -700,8 +724,7 @@ local function carryBack(actor, job, claim, item, owner, why)
     local square = zoneById(claim.zoneId, "sorting_floor")
         and U().gridSquare(claim.x, claim.y, claim.z) or nil
     if square and now() - returning[job.id] < RETURN_MS then
-        local arrived, approachReason, moving = approach(actor, square, nil,
-            "return_to_sorting_floor")
+        local arrived, approachReason, moving = approach(actor, square, "return_to_sorting_floor")
         if not arrived and moving then return true, approachReason, false end
     end
     if waitingForCampSave() then return true, "base_storage_commit_wait", false end
@@ -857,8 +880,7 @@ function Floor.update(actor, baseState, job)
             job.target.trashZoneId = chosen.zoneId
             local tx, ty, tz = U().position(chosen.square)
             job.target.trashPoint = { x = tx, y = ty, z = tz }
-            local arrived, reason, moving = approach(actor, chosen.square, nil,
-                "move_to_trash_pile")
+            local arrived, reason, moving = approach(actor, chosen.square, "move_to_trash_pile")
             if not arrived then return moving, reason, not moving end
             if waitingForCampSave() then return true, "base_storage_commit_wait", false end
             local dropped, wrapper = U().dropItem(owner, chosen.square, item)
@@ -926,6 +948,12 @@ function Floor.update(actor, baseState, job)
         selected = nil
         baseState.floorCandidate = nil
     end
+    local visual = visuals[actor]
+    if visual and (not selected or visual.item ~= selected.item or visual.jobId ~= job.id) then
+        local stopped, why = Floor.pause(actor, nil, "floor_pickup_changed")
+        if stopped ~= true then return true, why, false end
+        visual = nil
+    end
     if not selected then
         local reason
         selected, reason = nextItem(zone, actor)
@@ -939,6 +967,10 @@ function Floor.update(actor, baseState, job)
     local chosen, category, why = destination(actor, selected.item, job)
     job.target.floorCategory = category
     if not chosen then
+        if visual then
+            local stopped, stopReason = Floor.pause(actor, job, "floor_storage_unavailable")
+            if stopped ~= true then return true, stopReason, false end
+        end
         baseState.floorCandidate = nil
         deferItem(zone, selected.item, why)
         return true, "floor_item_waiting_storage"
@@ -947,6 +979,10 @@ function Floor.update(actor, baseState, job)
     local hasRoom = SC.WorkTransport and SC.WorkTransport.hasRoom
         and SC.WorkTransport.hasRoom(root, actor, selected.item) == true
     if not hasRoom then
+        if visual then
+            local stopped, stopReason = Floor.pause(actor, job, "floor_worker_full")
+            if stopped ~= true then return true, stopReason, false end
+        end
         -- Set the item aside like one with no storage and go on to the next.
         -- Returning straight away let the scan pass it by, so the floor read
         -- as empty, the job completed and audit queued the same item again.
@@ -954,12 +990,24 @@ function Floor.update(actor, baseState, job)
         deferItem(zone, selected.item, "floor_worker_full")
         return true, "floor_item_too_heavy"
     end
-    local arrived, reason, moving = approach(actor, selected.square,
-        selected.worldItem, "move_to_floor_item")
-    if not arrived then return moving, reason, not moving end
+    if visual then
+        -- A shove or crowd yield can move the worker before the Loot action
+        -- finishes. Settle our exact action before asking navigation to walk.
+        if floorPickupAccess(actor, selected.square) ~= true then
+            local stopped, why = Floor.pause(actor, job, "floor_pickup_out_of_reach")
+            return true, stopped == true and "floor_pickup_reapproach" or why, false
+        end
+    else
+        local arrived, reason, moving = approachPickup(actor, selected.square, selected.worldItem)
+        if not arrived then return moving, reason, not moving end
+    end
     if waitingForCampSave() then return true, "base_storage_commit_wait", false end
     local ready, visualReason, failed = pickupVisual(actor, job, selected)
     if not ready then return not failed, visualReason, failed end
+    -- The verified ownership transfer itself has no proximity check.
+    if floorPickupAccess(actor, selected.square) ~= true then
+        return true, "floor_pickup_reapproach", false
+    end
     local x, y, z = U().position(selected.square)
     if not pointIn(zone, x, y, z) or not itemId(selected.item)
         or U().worldItemPresent(selected.square, selected.worldItem) ~= true then

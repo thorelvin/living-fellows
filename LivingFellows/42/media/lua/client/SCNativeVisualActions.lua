@@ -184,15 +184,18 @@ function Visual.faceTarget(actor, intent, provider, successReason)
     return true, successReason or "facing_started"
 end
 
--- A physical storage container inherits its world object's tile. Car trunks
+-- Physical storage and floor items share the tile-facing rule. Car trunks
 -- and worn inventories retain their own interaction geometry.
-function Visual.lootFacingTarget(actor, container, owner)
-    if container == nil then return nil end
-    local partOk, vehiclePart = invoke(container, "getVehiclePart")
-    if partOk and vehiclePart ~= nil then return nil end
-    if owner == nil then
-        local found, parent = invoke(container, "getParent")
-        if found then owner = parent end
+function Visual.lootFacingTarget(actor, container, owner, worldItem)
+    if container ~= nil then
+        local partOk, vehiclePart = invoke(container, "getVehiclePart")
+        if partOk and vehiclePart ~= nil then return nil end
+        if owner == nil then
+            local found, parent = invoke(container, "getParent")
+            if found then owner = parent end
+        end
+    else
+        owner = worldItem
     end
     if owner == nil or owner == actor or type(instanceof) == "function"
         and (instanceof(owner, "IsoGameCharacter") or instanceof(owner, "BaseVehicle")) then return nil end
