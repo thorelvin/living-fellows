@@ -15,7 +15,7 @@ local indoorRoom = {}
 source.getRoom = function() return indoorRoom end
 local entry = { x = 20, y = 10 }
 SC.GameplayUtil = {
-    position = function(object) return object.x, object.y, 0 end,
+    position = function(object) return object.x, object.y, object.z or 0 end,
     isSquareFree = function() return true end,
 }
 SC.Navigation = { findPath = function(first, last)
@@ -48,11 +48,13 @@ SC.Call = { static = function(_, method, _, sx, sy, tx, ty, ...)
     out.inferredJunctions = 1
     return true, true
 end }
-function getWorld() return { getCell = function() return {
+local cell = {
     getGridSquare = function(_, x, y)
         if x == 20 and y == 10 then return entry end
     end,
-} end } end
+}
+local world = { getCell = function() return cell end }
+function getWorld() return world end
 actor = { x = 10, y = 10,
     getCurrentSquare = function() return source end }
 local route, reason = Route.plan(actor, { x = 100, y = 10, z = 0 })
@@ -162,6 +164,255 @@ do
         "the changed street source starts its own capture")
     Route.cancelLaunchPreparation(prep)
     check(not prep.pending and cancelled == 2, "cancelling an active launch drops its native request")
+    SC.Navigation.beginBoundedPathSearch, SC.Navigation.resumeBoundedPathSearch = nil, nil
+    SC.Navigation.verifyBoundedPathStart = nil
+    SCBridge.beginRoadPreparation, SC.Call.static = nil, originalCall
+end
+do
+    local originalCall = SC.Call.static
+    local polls, starts, stops, entries = 0, 0, 0, 0
+    local lastPoll, livePrefix
+    local later = { x = 11, y = 10 }
+    local blocked = { x = 11, y = 11 }
+    local leader = { x = 10, y = 10, square = source,
+        getCurrentSquare = function(self) return self.square end }
+    local replacement = { x = 10, y = 10, square = source, getCurrentSquare = leader.getCurrentSquare }
+    SCBridge.beginRoadPreparation = true
+    SC.Call.static = function(_, method, ...)
+        local args = { ... }
+        if method == "beginRoadPreparation" then
+            starts = starts + 1
+            return true, starts
+        elseif method == "endRoadPreparation" then
+            stops = stops + 1
+            return true
+        elseif method == "roadPreparationIsCurrent" then
+            return true, true
+        elseif method == "pollRoadPreparation" then
+            polls, lastPoll = polls + 1, args
+            args[8].status, args[8].geometry, args[8].fingerprint = "READY", nativeGeometry, "moving"
+            return true, true
+        end
+        error(method)
+    end
+    SC.Navigation.beginBoundedPathSearch = function(first, last, options)
+        entries = entries + 1
+        assert(last == entry and options.actor ~= nil and options.nodeBudget == 2500)
+        return { first = first }
+    end
+    SC.Navigation.resumeBoundedPathSearch = function(job)
+        if job.first == source then return "complete", {source, later, entry} end
+        if job.first == later then return "complete", {later, entry} end
+        return "failed"
+    end
+    SC.Navigation.verifyBoundedPathStart = function(path)
+        livePrefix = path[1]
+        return true
+    end
+
+    local prep = Route.newLaunchPreparation()
+    local function planFrom(walker, destination, avoidance)
+        return Route.withPreparation(prep, Route.plan, walker or leader, destination or goal, false, avoidance)
+    end
+    local ready, why = planFrom()
+    check(not ready and why == "DATA_NOT_READY", "moving foot planning queues its first graph request")
+    leader.x = leader.x + 0.01
+    check(Route.advanceLaunchPreparation(prep), "moving foot graph reply is ready")
+    ready, why = planFrom()
+    check(not ready and why == "DATA_NOT_READY" and entries == 1,
+        "moving leader reuses the graph reply and starts its exact loaded entry check")
+    leader.x, leader.square = 11.01, later
+    check(Route.advanceLaunchPreparation(prep), "a tile change does not discard the pending entry search")
+    ready, why = planFrom()
+    check(ready and not why and polls == 1 and starts == 1 and entries == 1
+            and lastPoll[3] == 10 and livePrefix == later,
+        "a moving leader consumes the original graph plus a verified suffix from its current tile")
+
+    leader.square = blocked
+    ready, why = planFrom()
+    check(not ready and why == "DATA_NOT_READY" and entries == 2 and polls == 1,
+        "movement off the known entry starts a new local check, keeping the graph")
+    check(Route.advanceLaunchPreparation(prep), "invalid entry search finishes")
+    ready, why = planFrom()
+    check(not ready and why == "NO_ENTRY_CANDIDATE",
+        "the graph answer cannot admit a leader behind a new obstruction")
+
+    leader.z = 1
+    ready, why = planFrom()
+    check(not ready and why == "road_source_unavailable" and polls == 1,
+        "a leader on another floor cannot reuse the ground route")
+    leader.z, leader.x, leader.square = 0, 25, source
+    ready, why = planFrom()
+    check(not ready and why == "DATA_NOT_READY" and prep.pending.kind == "road",
+        "material origin drift starts a fresh native request")
+    check(Route.advanceLaunchPreparation(prep) and lastPoll[3] == 25, "fresh request uses the moved origin")
+
+    leader.x = 10
+    ready, why = planFrom(replacement)
+    check(not ready and why == "DATA_NOT_READY" and prep.pending.kind == "road",
+        "a different leader never inherits a nearby prepared graph")
+    check(Route.advanceLaunchPreparation(prep) and lastPoll[3] == 10, "changed leader gets its own request")
+    ready, why = planFrom(leader, { x = 101, y = 10, z = 0 })
+    check(not ready and why == "DATA_NOT_READY" and Route.advanceLaunchPreparation(prep)
+        and lastPoll[5] == 101, "changed destination requests new native geometry")
+    ready, why = planFrom(leader, goal, { x = 35, y = 10, radius = 9 })
+    check(not ready and why == "DATA_NOT_READY" and Route.advanceLaunchPreparation(prep)
+        and lastPoll[7] == "35,10,9", "changed avoidance requests new native geometry")
+
+    local oldWorld = world
+    world = { getCell = function() return cell end }
+    ready, why = planFrom()
+    check(not ready and why == "DATA_NOT_READY" and prep.pending.kind == "road" and stops == 1,
+        "an otherwise identical street API in a new world invalidates the graph and local entry")
+    check(Route.advanceLaunchPreparation(prep) and starts == 2, "the new world starts a new graph capture")
+    world = oldWorld
+    Route.cancelLaunchPreparation(prep)
+    check(not planFrom() and prep.pending.kind == "road" and stops == 2,
+        "canceled preparation clears every old answer for an immediate retry")
+    Route.cancelLaunchPreparation(prep)
+
+    leader.x = 64.5
+    check(not planFrom() and Route.advanceLaunchPreparation(prep), "near-entry crossing fixture has a native answer")
+    leader.x = 65.5
+    ready, why = planFrom()
+    check(not ready and why == "DATA_NOT_READY" and prep.pending.kind == "road",
+        "a moving leader cannot bypass a formerly nearby entry check")
+    check(Route.advanceLaunchPreparation(prep) and lastPoll[3] == 65.5,
+        "the deferred entry follows a fresh query from beyond loaded entry range")
+    leader.x = 65.51
+    check(planFrom(), "the newest compatible query lets an originally distant entry use normal local legs")
+    Route.cancelLaunchPreparation(prep)
+
+    local carPrep = Route.newLaunchPreparation()
+    local origin = { x = 10, y = 10, z = 0 }
+    local function carPlan()
+        return Route.withPreparation(carPrep, Route.planFromPoint, origin, goal)
+    end
+    check(not carPlan() and Route.advanceLaunchPreparation(carPrep),
+        "parked vehicle queues its exact fixed coordinate")
+    leader.x = 12
+    check(carPlan() and lastPoll[3] == 10, "crew movement leaves the same parked-car route ready")
+    origin.x = 10.01
+    check(not carPlan() and carPrep.pending.kind == "road", "even a small vehicle move requires a new route")
+    Route.cancelLaunchPreparation(carPrep)
+
+    local fastCalls, searches = 0, entries
+    local openEntry = Route.newLaunchPreparation()
+    SC.Navigation._fastOpenRouteForRequest = function(first, last, options)
+        if options.maximumSteps == 4 then return nil end
+        fastCalls = fastCalls + 1
+        check(last == entry and options.actor == leader and options.maximumSteps == 8
+            and options.allowOccupiedFinal == false, "entry proof uses the short safe native-topology contract")
+        if first == later then return {later, entry} end
+    end
+    local function openPlan(target)
+        return Route.withPreparation(openEntry, Route.plan, leader, goal, false, target)
+    end
+    leader.x, leader.square = 10, source
+    check(not openPlan() and Route.advanceLaunchPreparation(openEntry), "fast entry fixture prepares a graph")
+    leader.x, leader.square = 11, later
+    ready = openPlan()
+    check(ready and fastCalls == 1 and entries == searches and not openEntry.pending,
+        "a moving leader admits a proved short open entry without waiting for the broad search")
+    check(Route.withPreparation(openEntry, Route.verifyEntry, ready, leader) and fastCalls == 1,
+        "launch reuses its checked short entry and revalidates its live prefix")
+    leader.x, leader.square = 11.1, blocked
+    ready, why = openPlan()
+    check(not ready and why == "DATA_NOT_READY" and fastCalls == 2 and entries == searches + 1,
+        "a blocked short entry still requires the ordinary bounded search")
+    check(Route.advanceLaunchPreparation(openEntry), "the blocked fallback settles")
+    ready, why = openPlan()
+    check(not ready and why == "NO_ENTRY_CANDIDATE" and fastCalls == 2,
+        "a failed exact fallback cannot trigger the direct proof again from the same square")
+    Route.cancelLaunchPreparation(openEntry)
+
+    leader.x, leader.square = 11, later
+    local hazard = { x = 11, y = 10, radius = 4 }
+    check(not openPlan(hazard) and Route.advanceLaunchPreparation(openEntry),
+        "hazard control prepares its own graph")
+    ready, why = openPlan(hazard)
+    check(not ready and why == "DATA_NOT_READY" and entries == searches + 2,
+        "a physically open path across avoidance is not accepted")
+    check(Route.advanceLaunchPreparation(openEntry), "the avoidance fallback settles")
+    ready, why = openPlan(hazard)
+    check(not ready and why == "LOCAL_ACCESS_BLOCKED", "fallback keeps the same avoidance protection")
+    Route.cancelLaunchPreparation(openEntry)
+
+    local joinPrep = Route.newLaunchPreparation()
+    local older = { x = 17, y = 10 }
+    local beside = { x = 16, y = 10 }
+    local away = { x = 12, y = 10 }
+    local farther = { x = 7, y = 10 }
+    local oldPath = { older, { x = 18, y = 10 }, { x = 19, y = 10 }, entry }
+    local verifiedOld, callsToJoin, pathOptions, oldEdgesOpen = nil, 0, nil, true
+    SC.Navigation.beginBoundedPathSearch = function(first, last, options)
+        pathOptions = options
+        return { first = first, last = last }
+    end
+    SC.Navigation.resumeBoundedPathSearch = function(job)
+        if job.first == older then return "complete", oldPath end
+        if job.first == away then return "complete", { away, beside, older, oldPath[2], oldPath[3], entry } end
+        return "failed"
+    end
+    SC.Navigation._fastOpenRouteForRequest = function(first, last, options)
+        if first == beside and last == older then
+            callsToJoin = callsToJoin + 1
+            check(options.maximumSteps == 4 and options.actor == leader
+                and options.allowOccupiedFinal == false, "late connection uses the checked four-tile helper")
+            return {beside, older}
+        end
+    end
+    SC.Navigation.verifyBoundedPathStart = function(path)
+        if path == oldPath then
+            verifiedOld = true
+            return oldEdgesOpen
+        end
+        return true
+    end
+    local function joinPlan()
+        return Route.withPreparation(joinPrep, Route.plan, leader, goal)
+    end
+    local function finishEarlierEntryAt(current)
+        leader.x, leader.square = older.x, older
+        check(not joinPlan() and Route.advanceLaunchPreparation(joinPrep), "detached-entry case has a prepared graph")
+        ready, why = joinPlan()
+        check(not ready and why == "DATA_NOT_READY" and joinPrep.pending.kind == "entry",
+            "the older square starts a bounded entry proof")
+        leader.x, leader.square = current.x, current
+        check(Route.advanceLaunchPreparation(joinPrep), "the prior entry proof settles after the actor moves")
+    end
+
+    finishEarlierEntryAt(beside)
+    ready = joinPlan()
+    check(ready and verifiedOld and callsToJoin == 1 and not joinPrep.pending,
+        "a moving leader attaches to a short old connector only after rechecking all its edges")
+    check(pathOptions.reachabilityOnly == true, "entry admission requests geometric-cost reachability")
+    Route.cancelLaunchPreparation(joinPrep)
+
+    oldEdgesOpen, verifiedOld = false, nil
+    finishEarlierEntryAt(beside)
+    ready, why = joinPlan()
+    check(not ready and why == "DATA_NOT_READY" and verifiedOld and joinPrep.pending.kind == "entry",
+        "a changed old connector is rejected in favor of a fresh local search")
+    Route.cancelLaunchPreparation(joinPrep)
+
+    oldEdgesOpen = true
+    finishEarlierEntryAt(away)
+    ready, why = joinPlan()
+    check(not ready and why == "DATA_NOT_READY" and joinPrep.pending.kind == "road"
+        and Route.advanceLaunchPreparation(joinPrep) and lastPoll[3] == away.x,
+        "material movement remakes the same road query once from the current actor")
+    ready, why = joinPlan()
+    check(not ready and why == "DATA_NOT_READY" and joinPrep.pending.kind == "entry",
+        "the fresh graph starts its local entry proof")
+    leader.x, leader.square = farther.x, farther
+    check(Route.advanceLaunchPreparation(joinPrep), "the second local proof settles after another move")
+    ready, why = joinPlan()
+    check(not ready and why == "DATA_NOT_READY" and joinPrep.pending.kind == "entry",
+        "a later stale connector keeps the bounded search and cannot restart the native graph again")
+    Route.cancelLaunchPreparation(joinPrep)
+
+    SC.Navigation._fastOpenRouteForRequest = nil
     SC.Navigation.beginBoundedPathSearch, SC.Navigation.resumeBoundedPathSearch = nil, nil
     SC.Navigation.verifyBoundedPathStart = nil
     SCBridge.beginRoadPreparation, SC.Call.static = nil, originalCall

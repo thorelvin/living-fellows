@@ -1697,6 +1697,35 @@ check(N._fastOpenRouteForTests(
     "the immediate follow route fails closed so A-star can plan around an obstruction")
 fastGrid["3:2"].isSolid = function() return false end
 fastGrid["3:2"].isFree = function() return true end
+do
+    local originalClassifier = SC.Topology.classifyEdge
+    local blocked = false
+    SC.Topology.classifyEdge = function(_, from, to)
+        if blocked and to == fastGrid["2:1"] then
+            return { traversable = false, affordance = "blocked" }
+        end
+        local diagonal = from.x ~= to.x and from.y ~= to.y
+        local penalty = to.y == 1 and to.x > 0 and to.x < 4 and 14 or 0
+        return { traversable = true, affordance = "open",
+            cost = (diagonal and math.sqrt(2) or 1) + penalty }
+    end
+    local function connector(reachabilityOnly)
+        local job = N.beginBoundedPathSearch(fastGrid["0:1"], fastGrid["4:1"],
+            { actor = mover, reachabilityOnly = reachabilityOnly, nodeBudget = 40 })
+        local status, path = N.resumeBoundedPathSearch(job, 40)
+        check(status == "complete" and path[1] == fastGrid["0:1"]
+            and path[#path] == fastGrid["4:1"], "the entry search proves both exact endpoints")
+        return path
+    end
+    local shortest, weighted = connector(true), connector(false)
+    check(shortest[3] == fastGrid["2:1"] and weighted[3] ~= fastGrid["2:1"],
+        "entry verification can find a short traversable path without pricing normal walking")
+    blocked = true
+    for _, step in ipairs(connector(true)) do
+        check(step ~= fastGrid["2:1"], "entry verification still rejects a hard blocker")
+    end
+    SC.Topology.classifyEdge = originalClassifier
+end
 local playerTrack = {
     fastGrid["2:0"], fastGrid["2:1"], fastGrid["2:2"], fastGrid["3:2"],
 }

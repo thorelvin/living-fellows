@@ -1675,6 +1675,18 @@ local function newBoundedPathJob(startSquare, goalSquare, options)
                 + math.abs((z or 0) - (gz or 0)) * 4
         end
     end
+    if type(options) == "table" and options.reachabilityOnly == true then
+        local movementEdge = adapter.edge
+        adapter = U().copyShallow(adapter)
+        adapter.edge = function(fromSquare, toSquare, edgeOptions)
+            local passable, _, reason, object = movementEdge(
+                fromSquare, toSquare, edgeOptions, false)
+            if not passable then return false, math.huge, reason, object end
+            -- Find a usable connection without optimizing the squad's eventual
+            -- walking costs. Keep every blocker from the movement adapter.
+            return true, heuristic(fromSquare, toSquare)
+        end
+    end
     return P().new(startSquare, goalSquare, options, adapter)
 end
 

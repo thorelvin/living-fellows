@@ -1273,6 +1273,11 @@ end
 local activeLaunch
 local PREPARATION_TASK = "expedition-planner"
 
+local function preparationNowMs()
+    local activeNowMs = SC.GameplayUtil and SC.GameplayUtil.activeNowMs
+    if type(activeNowMs) == "function" then return activeNowMs() end
+end
+
 function Planner.launchPending(detail)
     return activeLaunch ~= nil and activeLaunch.detail == detail
 end
@@ -1296,7 +1301,10 @@ function Planner.pulseLaunch(_, budgetMs)
         Planner.cancelLaunch(detail)
         return
     end
-    if SC.GameplayUtil.nowMs() - launch.startedAt > 12000 then
+    local now = preparationNowMs()
+    -- A click before the first world tick has no active time yet.
+    launch.activeStartedAt = launch.activeStartedAt or now
+    if now and now - launch.activeStartedAt > 12000 then
         Planner.cancelLaunch(detail)
         launch.finish(detail, false, tr("UI_SC_Expedition_LaunchTimedOut"))
         return
@@ -1339,7 +1347,7 @@ local function beginLaunch(detail, dispatch, finish, review)
         detail = detail, draft = detail.expeditionDraft, owner = SC.UI.instance,
         dispatch = dispatch, finish = finish, review = review,
         preparation = route.newLaunchPreparation(),
-        startedAt = SC.GameplayUtil.nowMs(),
+        activeStartedAt = preparationNowMs(),
     }
     local scheduled = SC.Scheduler.register(PREPARATION_TASK, 16, 60, Planner.pulseLaunch,
         { initialDelayMs = 1, maxDelayMs = 160, fixedInterval = true, continuations = true })

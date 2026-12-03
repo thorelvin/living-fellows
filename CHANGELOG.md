@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.132 - Expedition planner reliability
+
+- Road expedition review and launch can finish while the selected leader is moving. The planner checks that the leader can reach the route from their current position.
+- Pausing the game preserves pending expedition reviews and launches. Preparation still times out after 12 seconds of active gameplay.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.131 - Camp storage identity
 
 - Newly marked camp storage gets a distinct persistent identity when older crates remain on the same square. The Wood crew can find and borrow its axe from the correct Tools crate.
