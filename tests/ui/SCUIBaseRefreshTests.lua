@@ -7,6 +7,32 @@ local base = { configured = true, name = "Camp", zoneRows = {}, storageRows = {}
     residentRows = { { id = "resident", role = "generalist", duty = true } },
     rows = { { id = "sort", state = "blocked", autoRetry = true, retryRemainingMs = 180000 } },
     operations = { policies = { allowNight = true } } }
+do
+    local detail = setmetatable({}, { __index = BasePolicyFixture.classes.SCUIDetail })
+    local messages = {}
+    function detail:addInformationLine(_, y, _, value)
+        messages[#messages + 1] = value
+        return y + 1
+    end
+    function detail:addCommandSelector(_, y) return y + 1 end
+    function detail:addSection(_, y) return y + 1 end
+
+    local savedResident = SC.BaseLife.resident
+    SC.BaseLife.resident = function() return { role = "corpsekeeper", duty = true } end
+    detail:addBaseRoleSelector({}, 0, { id = "resident", order = "base_duty" }, false)
+    assert(messages[1] == "UI_SC_Base_GravekeeperDisposalHint", "the assigned role explains its disposal rule")
+    SC.BaseLife.resident = savedResident
+
+    local production = {
+        productionOrders = { { operation = "collect_bodies", zoneId = "site", requested = 1, completed = 0 } },
+        zoneRows = { { id = "site", kind = "burial", name = "South lot" } },
+    }
+    detail:buildProductionSection({}, 0, production)
+    assert(messages[#messages] == "UI_SC_Base_ProductionBuryAt:South lot")
+    production.zoneRows[1].kind = "pyre"
+    detail:buildProductionSection({}, 0, production)
+    assert(messages[#messages] == "UI_SC_Base_ProductionBurnAt:South lot")
+end
 SC.BaseLife.summary = function() return base end
 local row = { id = "resident", name = "Alice", order = "base_duty", recruited = true,
     health = 77.01, hunger = 45.01, activity = "Scavenging", distance = 0.5 }
@@ -82,6 +108,10 @@ base.operations.policies.allowNight = false
 changed("base policy changes still update the page")
 base.zoneRows[1] = { id = "zone", kind = "work", x1 = 10, y1 = 10, x2 = 12, y2 = 12, z = 0 }
 changed("marking an area updates Base management")
+base.productionOrders = { { id = "disposal", operation = "collect_bodies", zoneId = "burial" } }
+changed("a new body collection order shows its destination")
+base.productionOrders[1].zoneId = "pyre"
+changed("a changed disposal destination refreshes the Base page")
 base.storageRows[1] = { id = "storage", category = "tools", x = 10, y = 10, z = 0 }
 changed("marking storage updates Base management")
 base.rows[1].retryRemainingMs = 120000

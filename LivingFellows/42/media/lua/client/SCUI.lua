@@ -789,6 +789,13 @@ local function baseDetailSignature()
             jobRetries[#jobRetries + 1] = { id = job.id, text = UI.baseJobRetryText(job) }
         end
     end
+    local disposalOrders = {}
+    for index, order in ipairs(summary.productionOrders or {}) do
+        if index > 6 then break end
+        if order.operation == "collect_bodies" then
+            disposalOrders[index] = { id = order.id, zoneId = order.zoneId }
+        end
+    end
     local visuals = SC.BaseVisuals and type(SC.BaseVisuals.status) == "function"
         and SC.BaseVisuals.status() or {}
     local crises = SC.InfectionCrisis and type(SC.InfectionCrisis.summary) == "function"
@@ -828,6 +835,7 @@ local function baseDetailSignature()
         baseWatch = SC.BaseWatch and SC.BaseWatch.describe
             and SC.BaseWatch.describe() or nil,
     }, 6, { count = 480 }, {}) .. ":crises:" .. table.concat(crisisSignatures, ";")
+        .. ":disposal:" .. stableSignatureValue(disposalOrders, 3, { count = 32 }, {})
 end
 
 function UI.getSettings()
@@ -3412,6 +3420,17 @@ function SCUIDetail:buildProductionSection(panel, y, base, row)
         y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
             UI.text("UI_SC_Base_ProductionProgress", label, order.completed,
                 order.requested, unit, UI.humanize(order.state)))
+        if order.operation == "collect_bodies" then
+            for _, zone in ipairs(base.zoneRows or {}) do
+                if zone.id == order.zoneId then
+                    local key = zone.kind == "pyre" and "UI_SC_Base_ProductionBurnAt"
+                        or "UI_SC_Base_ProductionBuryAt"
+                    y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
+                        UI.text(key, Format.baseZoneLabel(zone, UI.text)))
+                    break
+                end
+            end
+        end
         if order.blocker then
             y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
                 UI.text("UI_SC_Base_ProductionBlocker", UI.humanize(order.blocker)))
@@ -3824,6 +3843,10 @@ function SCUIDetail:addBaseRoleSelector(panel, y, row, showAssignment)
     y = self:addCommandSelector(panel, y, "UI_SC_Base_JobRoleSelector",
         assigned and resident.role or "off", BASE_JOB_ROLES, "set_base_role", "role",
         "UI_SC_Base_JobRoleHint")
+    if assigned and resident.role == "corpsekeeper" then
+        y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
+            UI.text("UI_SC_Base_GravekeeperDisposalHint"))
+    end
     local suggestion = life and life.suggestedTrapper and life.suggestedTrapper() or nil
     if suggestion then
         y = self:addInformationLine(panel, y, "UI_SC_Info_Message",

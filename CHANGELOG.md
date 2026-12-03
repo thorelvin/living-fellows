@@ -2,10 +2,11 @@
 
 # Changelog
 
-## 0.27.136 - Compact launcher and Camp pickup layout
+## 0.27.136 - Launcher and camp UI
 
 - The collapsed LF launcher uses roughly half the space, with the label and open arrow on one row.
 - Camp pickup leaves room for warnings and details that wrap onto multiple lines.
+- The Gravekeeper role explains which areas it uses, and body collection shows its destination in Production.
 - Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
 
 ## 0.27.135 - Expedition return saves and Follow diagnostics
