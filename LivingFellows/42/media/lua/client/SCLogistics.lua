@@ -567,6 +567,16 @@ local function replacementItems(actor, location)
     return result
 end
 
+function Preparation.manualWearProtected(actor, replacements)
+    local id = U().idOf(actor)
+    for _, item in ipairs(replacements) do
+        local data = U().modData(item)
+        if data and data.SC_ManualWearFor == id
+            and select(1, U().call(item, "isBroken")) ~= true then return true end
+    end
+    return false
+end
+
 local oppositePadSlots = {
     ["base:elbow_left"] = "base:elbow_right", ["base:elbow_right"] = "base:elbow_left",
     ["base:knee_left"] = "base:knee_right", ["base:knee_right"] = "base:knee_left",
@@ -678,13 +688,8 @@ function Logistics.clothingUpgrade(actor, item)
     end
     -- A player explicitly dressed this companion. Routine loadout decisions
     -- must not immediately undo that choice while the garment is still worn.
-    for _, replaced in ipairs(replacements) do
-        local data = select(1, U().call(replaced, "getModData"))
-        local broken = select(1, U().call(replaced, "isBroken"))
-        if type(data) == "table" and data.SC_ManualWearFor == U().idOf(actor)
-            and broken ~= true then
-            return false, 0, current, location
-        end
+    if Preparation.manualWearProtected(actor, replacements) then
+        return false, 0, current, location
     end
     candidateScore = candidateScore or Logistics.clothingScore(item)
     if candidateScore == -math.huge then return false, 0, current, location end
@@ -719,14 +724,11 @@ function Logistics.bagUpgrade(actor, item)
     end
     local replacements = replacementItems(actor, location)
     local current = replacements[1]
+    if Preparation.manualWearProtected(actor, replacements) then
+        return false, 0, current, location
+    end
     local currentScore = 0
     for _, replaced in ipairs(replacements) do
-        local data = select(1, U().call(replaced, "getModData"))
-        local broken = select(1, U().call(replaced, "isBroken"))
-        if type(data) == "table" and data.SC_ManualWearFor == U().idOf(actor)
-            and broken ~= true then
-            return false, 0, current, location
-        end
         local replacedScore = select(1, bagScore(replaced))
         -- Likewise, never let a bag decision silently remove armor or another
         -- wearable whose value cannot be represented as bag capacity.
@@ -1288,8 +1290,13 @@ local function commitWearable(actor, record, transaction)
     local root = utility.inventory(actor)
     if record.extraType then return commitSparePad(actor, record, transaction, root) end
     local source = record.source
+    local replacements = replacementItems(actor, record.location)
+    -- The player may have used Wear on while the autonomous pose was running.
+    if transaction and Preparation.manualWearProtected(actor, replacements) then
+        return false, "manual_wear_protected"
+    end
     local previous = {}
-    for _, item in ipairs(replacementItems(actor, record.location)) do
+    for _, item in ipairs(replacements) do
         previous[#previous + 1] = { item = item, location = wearableLocation(item) }
     end
     local function restorePrevious()
@@ -1382,14 +1389,12 @@ function Logistics.equipExactWearable(actor, item)
         if record.item == item then source = record.source break end
     end
     if not source then return false, "item_not_owned" end
-    if isWorn(actor, item, location) then
-        local data = select(1, U().call(item, "getModData"))
-        if type(data) == "table" then data.SC_ManualWearFor = U().idOf(actor) end
-        return true, "already_worn"
+    local equipped, reason = true, "already_worn"
+    if not isWorn(actor, item, location) then
+        equipped, reason = commitWearable(actor, {
+            item = item, source = source, location = location,
+        })
     end
-    local equipped, reason = commitWearable(actor, {
-        item = item, source = source, location = location,
-    })
     if equipped then
         local data = select(1, U().call(item, "getModData"))
         if type(data) == "table" then data.SC_ManualWearFor = U().idOf(actor) end
@@ -3507,6 +3512,9 @@ function Preparation.validTransfer(actor, transaction)
 end
 
 function Preparation.moveFailed(preparation, transaction, reason)
+    if reason == "manual_wear_protected" then
+        return Preparation.pending(preparation, "assessing", reason)
+    end
     local purpose = transaction.supplyPurpose
     if preparation.requirements.expedition and Preparation.tripSupplies[purpose]
         and reason == "loadout_supplies_deferred" then
