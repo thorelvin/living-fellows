@@ -1087,3 +1087,8 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCUIBridge.lua'),
     (Join-Path $Client 'SCBanter.lua'),
     (Join-Path $UI 'nickname_display_harness.lua')) }
+
+@{ Name = 'interface-camp-pickup-layout'; Files = @(
+    (Join-Path $UI 'SCPickupUILayoutFixture.lua'),
+    (Join-Path $Client 'SCPickupUI.lua'),
+    (Join-Path $UI 'SCPickupUILayoutTests.lua')) }

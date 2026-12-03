@@ -69,19 +69,26 @@ local function close(panel)
     panel:removeFromUIManager()
     window=nil
 end
-local function wrapped(panel,text,y,r,g,b)
-    local manager=getTextManager()
-    local line,height="",manager:getFontHeight(UIFont.Small)
-    for word in tostring(text or ""):gmatch("%S+") do
-        local nextLine=line=="" and word or line.." "..word
-        if line~="" and manager:MeasureStringX(UIFont.Small,nextLine)>panel.width-36 then
-            panel:drawText(line,18,y,r or 1,g or 1,b or 1,1,UIFont.Small)
-            y,line=y+height,word
-        else line=nextLine end
+local function textRow(panel, text, y, r, g, b)
+    if not text or text == "" then return y end
+    local index = panel.textRowCount + 1
+    local row = panel.textRows[index]
+    if not row or row.text ~= text then
+        row = { text = text, lines = SC.UI.wrapText(UIFont.Small, text, panel.width - 36) }
+        panel.textRows[index] = row
     end
-    if line~="" then panel:drawText(line,18,y,r or 1,g or 1,b or 1,1,UIFont.Small) y=y+height end
-    return y
+    row.y, row.r, row.g, row.b = y, r, g, b
+    panel.textRowCount = index
+    return y + #row.lines * panel.lineHeight
 end
+
+local function place(control, x, y, width, height)
+    if control.x ~= x then control:setX(x) end
+    if control.y ~= y then control:setY(y) end
+    if control.width ~= width then control:setWidth(width) end
+    if control.height ~= height then control:setHeight(height) end
+end
+
 local function build()
     local Panel=ISPanel:derive("LFCampPickupPanel")
     function Panel:createChildren()
@@ -95,22 +102,24 @@ local function build()
             SC.PickupService.select(panel.driverIds[panel.driver.selected],panel.carIds[panel.car.selected])
         end)
         self:addChild(self.driver) self:addChild(self.car)
-        self.buttons={}
-        local function button(label,x,y,width,callback)
-            local b=ISButton:new(x,y,width,26,label,self,callback)
+        local function button(label, width, callback)
+            local b = ISButton:new(18, 0, width, 26, label, self, callback)
+            b.minimumWidth = width
             b:initialise() b:instantiate() self:addChild(b)
-            self.buttons[#self.buttons+1]=b
             return b
         end
-        self.request=button("Come pick us up",18,294,166,function(panel) action(panel,"request",panel.player,panel.source) end)
-        self.home=button("Take us Home",18,294,166,function(panel) action(panel,"departHome",false) end)
-        self.leave=button("Home without waiting",194,294,220,function(panel) action(panel,"departHome",true) end)
-        self.updatePoint=button("Update pickup",18,328,166,function(panel) action(panel,"updatePickup",panel.source) end)
-        self.retry=button("Retry journey",18,328,166,function(panel) action(panel,"retry",panel.source) end)
-        self.cancelTrip=button("Cancel and return",194,328,220,function(panel) action(panel,"cancel",panel.source) end)
-        self.status=button("Ask for status",18,362,166,function(panel) action(panel,"radioStatus",panel.source) end)
-        self.endHere=button("End pickup here",194,362,220,function(panel) action(panel,"endHere") end)
-        button("Close",self.width-108,362,90,close)
+        self.request = button("Come pick us up", 166, function(panel) action(panel, "request", panel.player, panel.source) end)
+        self.home = button("Take us Home", 166, function(panel) action(panel, "departHome", false) end)
+        self.leave = button("Home without waiting", 220, function(panel) action(panel, "departHome", true) end)
+        self.updatePoint = button("Update pickup", 166, function(panel) action(panel, "updatePickup", panel.source) end)
+        self.retry = button("Retry journey", 166, function(panel) action(panel, "retry", panel.source) end)
+        self.cancelTrip = button("Cancel and return", 220, function(panel) action(panel, "cancel", panel.source) end)
+        self.status = button("Ask for status", 166, function(panel) action(panel, "radioStatus", panel.source) end)
+        self.endHere = button("End pickup here", 220, function(panel) action(panel, "endHere") end)
+        self.closeButton = button("Close", 90, close)
+        self.actionRows = { { self.request, self.home, self.leave },
+            { self.updatePoint, self.retry, self.cancelTrip }, { self.status, self.endHere } }
+        self.textRows = {}
     end
     function Panel:update()
         ISPanel.update(self)
@@ -156,38 +165,87 @@ local function build()
             end
             self.changing=nil
         end
+        self:layout(ctx)
+    end
+    function Panel:layout(ctx)
+        local fontHeight = SC.UI.fontHeight(UIFont.Small)
+        local availableWidth = self.width - 36
+        if self.layoutWidth ~= self.width or self.layoutFontHeight ~= fontHeight then
+            self.layoutWidth, self.layoutFontHeight = self.width, fontHeight
+            self.textRows = {}
+        end
+        self.textRowCount, self.lineHeight = 0, fontHeight + 2
+        local y = math.max(62, 26 + SC.UI.fontHeight(UIFont.Large))
+        if not ctx then
+            local last = self.lastOutcome
+            local label = last and (last.result == "returned" and "The car is back at camp."
+                or last.result == "driver_lost" and "The driver has died. The car remains where it stopped."
+                or "The pickup ended here.") or "No pickup is active."
+            y = textRow(self, label, y)
+        elseif ctx.phase == "preview" then
+            local comboHeight = math.max(24, fontHeight + 4)
+            y = textRow(self, "Driver", y) + 4
+            place(self.driver, 18, y, availableWidth, comboHeight)
+            y = textRow(self, "Car", y + comboHeight + 8) + 4
+            place(self.car, 18, y, availableWidth, comboHeight)
+            local record = ctx.driverId and SC.Registry.byId(ctx.driverId)
+            local name = record and SC.GameplayUtil.nameOf(record.actor)
+            local selection = ctx.ready and ("Selected: " .. tostring(name or "camp driver"))
+                or "Checking camp and a roadside stop..."
+            y = textRow(self, selection, y + comboHeight + 12)
+            if ctx.ready and ctx.plan then
+                local carName = SC.ExpeditionCar.displayName(ctx.plan.vehicle)
+                local details = "Car: " .. carName .. string.format(" / Fuel: %.1f L", ctx.plan.fuel or 0)
+                y = textRow(self, details, y + 4)
+            end
+            local count = #(ctx.party or {})
+            local party = count == 0 and "Coming along: just you."
+                or ("Coming along: you and " .. count .. (count == 1 and " companion." or " companions."))
+            y = textRow(self, party, y + 8)
+        else
+            y = textRow(self, phases[ctx.phase] or "Preparing the pickup.", y)
+            y = textRow(self, "Right-click the map while aboard to choose another destination.", y + 8, .85, .85, .85)
+            y = textRow(self, "The driver brings the car back to camp after everyone gets out.", y + 8, .85, .85, .85)
+        end
+        if ctx and ctx.pickup then
+            local pickup = string.format("Agreed pickup: %.0f, %.0f", ctx.pickup.x, ctx.pickup.y)
+            y = textRow(self, pickup, y + 8, .9, .9, .9)
+        end
+        local notice = self.notice or (ctx and ctx.reason and UI.reason(ctx.reason))
+        if notice then y = textRow(self, notice, y + 8, 1, .85, .6) end
+
+        local buttonHeight = math.max(26, fontHeight + 8)
+        y = y + 10
+        for _, row in ipairs(self.actionRows) do
+            local x = 18
+            for _, button in ipairs(row) do
+                if button:isVisible() then
+                    local width = math.min(availableWidth,
+                        math.max(button.minimumWidth, SC.UI.textWidth(UIFont.Small, button.title) + 24))
+                    if x + width > self.width - 18 then x, y = 18, y + buttonHeight + 8 end
+                    place(button, x, y, width, buttonHeight)
+                    x = x + width + 10
+                end
+            end
+            if x > 18 then y = y + buttonHeight + 8 end
+        end
+        local closeWidth = math.min(availableWidth,
+            math.max(90, SC.UI.textWidth(UIFont.Small, self.closeButton.title) + 24))
+        local closeY = math.max(362, y)
+        place(self.closeButton, self.width - closeWidth - 18, closeY, closeWidth, buttonHeight)
+        local height = closeY + buttonHeight + 24
+        if self.height ~= height then self:setHeight(height) end
     end
     function Panel:render()
         ISPanel.render(self)
-        self:drawText("Camp pickup",18,14,1,.92,.75,1,UIFont.Large)
-        local ctx=self.snapshot
-        if not ctx then
-            local last=self.lastOutcome
-            local text=last and (last.result=="returned" and "The car is back at camp."
-                or last.result=="driver_lost" and "The driver has died. The car remains where it stopped."
-                or "The pickup ended here.") or "No pickup is active."
-            self:drawText(text,18,54,1,1,1,1,UIFont.Small) return
-        end
-        if ctx.phase=="preview" then
-            self:drawText("Driver",18,62,1,1,1,1,UIFont.Small)
-            self:drawText("Car",18,114,1,1,1,1,UIFont.Small)
-            local record=ctx.driverId and SC.Registry.byId(ctx.driverId)
-            local name=record and SC.GameplayUtil.nameOf(record.actor)
-            self:drawText(ctx.ready and ("Selected: "..tostring(name or "camp driver")) or "Checking camp and a roadside stop...",18,172,1,1,1,1,UIFont.Small)
-            if ctx.ready and ctx.plan then
-                local carName=SC.ExpeditionCar.displayName(ctx.plan.vehicle)
-                self:drawText("Car: "..carName..string.format(" / Fuel: %.1f L",ctx.plan.fuel or 0),18,192,1,1,1,1,UIFont.Small)
+        self:drawText("Camp pickup", 18, 14, 1, .92, .75, 1, UIFont.Large)
+        for index = 1, self.textRowCount or 0 do
+            local row = self.textRows[index]
+            for line, value in ipairs(row.lines) do
+                self:drawText(value, 18, row.y + (line - 1) * self.lineHeight,
+                    row.r or 1, row.g or 1, row.b or 1, 1, UIFont.Small)
             end
-            local count=#(ctx.party or {})
-            local party=count==0 and "Coming along: just you." or ("Coming along: you and "..count..(count==1 and " companion." or " companions."))
-            self:drawText(party,18,212,1,1,1,1,UIFont.Small)
-        else
-            local y=wrapped(self,phases[ctx.phase] or "Preparing the pickup.",62)
-            y=wrapped(self,"Right-click the map while aboard to choose another destination.",y+8,.85,.85,.85)
-            wrapped(self,"The driver brings the car back to camp after everyone gets out.",y+8,.85,.85,.85)
         end
-        if ctx.pickup then self:drawText(string.format("Agreed pickup: %.0f, %.0f",ctx.pickup.x,ctx.pickup.y),18,234,.9,.9,.9,1,UIFont.Small) end
-        wrapped(self,self.notice or (ctx.reason and UI.reason(ctx.reason)) or "",250,1,.85,.6)
     end
     return Panel
 end

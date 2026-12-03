@@ -2,9 +2,10 @@
 
 # Changelog
 
-## 0.27.136 - Compact launcher
+## 0.27.136 - Compact launcher and Camp pickup layout
 
 - The collapsed LF launcher uses roughly half the space, with the label and open arrow on one row.
+- Camp pickup leaves room for warnings and details that wrap onto multiple lines.
 - Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
 
 ## 0.27.135 - Expedition return saves and Follow diagnostics
