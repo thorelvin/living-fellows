@@ -2,6 +2,11 @@
 
 # Changelog
 
+## 0.27.131 - Camp storage identity
+
+- Newly marked camp storage gets a distinct persistent identity when older crates remain on the same square. The Wood crew can find and borrow its axe from the correct Tools crate.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.130 - Smoother vehicle braking
 
 - Companion drivers approach bends with steadier speed targets, reducing repeated brake light flashes and brake sounds.

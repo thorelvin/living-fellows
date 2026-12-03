@@ -8,6 +8,7 @@ SC.BaseObjectRef = SC.BaseObjectRef or {}
 local BaseObjectRef = SC.BaseObjectRef
 
 BaseObjectRef.OBJECT_ID_KEY = "LF_BaseObjectId"
+local SQUARE_OBJECT_LIMIT = 64
 
 local function finite(value, fallback)
     value = tonumber(value)
@@ -60,6 +61,12 @@ function BaseObjectRef.validId(value)
     return validId(value)
 end
 
+function BaseObjectRef.serial(value)
+    if not validId(value) then return nil end
+    return finite(string.match(value, "^object:(%d+)$")
+        or string.match(value, "^object:%-?%d+:%-?%d+:%-?%d+:(%d+)$"), nil)
+end
+
 function BaseObjectRef.signature(object, context)
     local utility = utilityFor(context)
     if not utility or not object then return nil end
@@ -77,7 +84,43 @@ function BaseObjectRef.signature(object, context)
     }, "|"), "||", 192)
 end
 
-function BaseObjectRef.identity(object, context, create)
+-- Before assigning an identity, read the exact square once. A rebuilt
+-- camp document can start its serial over while world objects keep their IDs.
+local function occupiedSquareIds(object, point, context)
+    local utility = utilityFor(context)
+    local square = point and utility.gridSquare(point.x, point.y, point.z)
+    if not square then return nil, "object_square_unloaded" end
+    local objects, readable = utility.call(square, "getObjects")
+    local count = readable and objects and utility.listSize(objects)
+    if not count or count < 1 then return nil, "object_square_objects_unavailable" end
+    if count > SQUARE_OBJECT_LIMIT then return nil, "object_square_object_limit" end
+    local occupied, found = {}, false
+    for index = 0, count - 1 do
+        local candidate = utility.listGet(objects, index)
+        if candidate == object then
+            found = true
+        elseif candidate then
+            local id, reason = BaseObjectRef.identity(candidate, context, false)
+            if id then occupied[id] = true
+            elseif reason ~= "object_identity_missing" then
+                return nil, "object_square_objects_unavailable"
+            end
+        else
+            return nil, "object_square_objects_unavailable"
+        end
+    end
+    if not found then return nil, "object_not_on_square" end
+    return occupied
+end
+
+function BaseObjectRef.verifyMark(object, reference, context)
+    local occupied, reason = occupiedSquareIds(object, reference, context)
+    if not occupied then return false, reason end
+    if occupied[reference.objectId] then return false, "ambiguous_object_identity" end
+    return true
+end
+
+function BaseObjectRef.identity(object, context, create, point)
     local utility = utilityFor(context)
     local modData, ok
     if utility then modData, ok = utility.call(object, "getModData") end
@@ -89,13 +132,16 @@ function BaseObjectRef.identity(object, context, create)
     if create ~= true then return nil, "object_identity_missing" end
     local allocator = type(context) == "table" and context.allocateId or nil
     if type(allocator) ~= "function" then return nil, "object_identity_allocator_unavailable" end
-    objectId = allocator()
-    if not validId(objectId) then return nil, "object_identity_allocation_failed" end
+    point = point or position(object, utility)
+    local occupied, reason = occupiedSquareIds(object, point, context)
+    if not occupied then return nil, reason end
+    objectId = allocator(point, occupied)
+    if not validId(objectId) or occupied[objectId] then return nil, "object_identity_allocation_failed" end
     modData[BaseObjectRef.OBJECT_ID_KEY] = objectId
     -- Single-player mutates the authoritative object immediately; multiplayer
     -- builds that expose transmission also receive the persistent identity.
     utility.call(object, "transmitModData")
-    return objectId
+    return objectId, nil, true
 end
 
 function BaseObjectRef.describe(object, context)
@@ -106,13 +152,13 @@ function BaseObjectRef.describe(object, context)
     if not point or not ok or finite(index, nil) == nil or tonumber(index) < 0 then
         return nil
     end
-    local objectId, identityReason = BaseObjectRef.identity(
-        object, context, type(context) == "table" and context.createIdentity == true)
+    local objectId, identityReason, allocated = BaseObjectRef.identity(
+        object, context, type(context) == "table" and context.createIdentity == true, point)
     if not objectId then return nil, identityReason end
     return {
         x = point.x, y = point.y, z = point.z, objectIndex = integer(index, -1),
         objectId = objectId, objectSignature = BaseObjectRef.signature(object, context),
-    }
+    }, nil, allocated
 end
 
 function BaseObjectRef.copy(reference, target)
@@ -156,7 +202,7 @@ function BaseObjectRef.resolve(reference, context)
             matches = matches + 1
             found = object
         end
-    end, 64)
+    end, SQUARE_OBJECT_LIMIT)
     if matches == 1 then return found end
     if matches > 1 then return nil, "ambiguous_object_identity" end
     return nil, "object_identity_mismatch"

@@ -1249,11 +1249,11 @@ local function normalize(source)
     -- Older version-1 documents predate object identities. Preserve them as
     -- explicitly unavailable legacy bindings, while ensuring any newer identity
     -- already present cannot collide with the next generated serial.
+    local references = R()
     for _, base in pairs(result.bases) do
         for _, rows in ipairs({ base.storages, base.maintenanceTargets }) do
             for _, row in ipairs(rows) do
-                local serial = row.objectId and tonumber(string.match(row.objectId,
-                    "^object:(%d+)$")) or nil
+                local serial = references and references.serial(row.objectId)
                 if serial then result.nextObjectSerial = math.max(
                     result.nextObjectSerial, serial + 1) end
             end
@@ -1302,8 +1302,13 @@ local function objectReferenceContext(createIdentity)
     return {
         utility = U(),
         createIdentity = createIdentity == true,
-        allocateId = createIdentity == true and function()
-            return nextId("nextObjectSerial", "object:")
+        allocateId = createIdentity == true and function(point, occupied)
+            -- The resolver scopes identity to a square. Include that square in
+            -- new IDs so a restarted serial cannot alias another tile's mark.
+            local prefix = string.format("object:%d:%d:%d:", point.x, point.y, point.z)
+            local id
+            repeat id = nextId("nextObjectSerial", prefix) until not occupied[id]
+            return id
         end or nil,
     }
 end
@@ -2399,9 +2404,9 @@ end
 
 local function storageForEndpoint(base, descriptor, endpoint)
     for _, storage in ipairs(base.storages) do
-        local sameObject = storage.objectId ~= nil and storage.objectId == descriptor.objectId
-            or storage.objectId == nil and storage.x == descriptor.x and storage.y == descriptor.y
-                and storage.z == descriptor.z and storage.objectIndex == descriptor.objectIndex
+        local sameObject = storage.x == descriptor.x and storage.y == descriptor.y
+            and storage.z == descriptor.z and (storage.objectId == descriptor.objectId
+                or storage.objectId == nil and storage.objectIndex == descriptor.objectIndex)
         if sameObject then
             if endpoint.fluid and storage.category == "milk" then return storage end
             if not endpoint.fluid and storage.category ~= "milk"
@@ -2416,9 +2421,9 @@ function BaseLife.registerStorage(object, category, container)
     if not BaseLife.STORAGE_CATEGORIES[category] then return false, "invalid_storage_category" end
     local base = activeBase()
     local references = R()
-    local descriptor, descriptorReason
+    local descriptor, descriptorReason, allocated
     if references then
-        descriptor, descriptorReason = references.describe(
+        descriptor, descriptorReason, allocated = references.describe(
             object, objectReferenceContext(true))
     else
         descriptorReason = "base_object_ref_unavailable"
@@ -2428,6 +2433,10 @@ function BaseLife.registerStorage(object, category, container)
         or BaseLife.isInside(descriptor)) then
         return false, not base and "base_missing"
             or descriptorReason or "storage_outside_base"
+    end
+    if not allocated then
+        local verified, reason = references.verifyMark(object, descriptor, objectReferenceContext(false))
+        if not verified then return false, reason end
     end
     local endpoint, reason = storageEndpoint(object, category, container)
     if not endpoint then return false, reason end

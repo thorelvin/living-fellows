@@ -290,5 +290,90 @@ do
         "a matching first object never hides another object with the same persistent ID")
 end
 
+do
+    local life, ref = SC.BaseLife, SC.BaseObjectRef
+    local square = f.makeSquare(60, 60, 0)
+    local function crate(contents, position)
+        local container, object = f.containerObject(position or square, contents, { containerType = 'crate' })
+        function object:getObjectIndex()
+            for index, candidate in ipairs(self.square.objects) do
+                if candidate == self then return index - 1 end
+            end
+            return -1
+        end
+        return container, object
+    end
+    local function axe()
+        return f.item('Base.Axe', 'Weapon')
+    end
+    local retainedContainer, retained = crate({ axe(), axe() })
+    retained:getModData()[ref.OBJECT_ID_KEY] = 'object:1'
+    life.reset()
+    check(life.create(square, 'Original camp'), 'camp built around a retained native crate')
+    local marked, legacy = life.registerStorage(retained, 'tools')
+    check(marked and legacy.objectId == 'object:1' and life.resolveContainer(legacy) == retainedContainer,
+        'a unique legacy serial marker resolves to its exact native crate')
+
+    -- The camp document is discarded while the native square and crate survive.
+    life.reset()
+    check(life.create(square, 'Rebuilt camp'), 'camp rebuilt on the same native square')
+    local replacementAxe = axe()
+    local replacementContainer, replacement = crate({ replacementAxe })
+    local added, row = life.registerStorage(replacement, 'tools')
+    check(added and row.objectId ~= legacy.objectId,
+        'marking the new same-square crate cannot repeat a retained native object ID')
+    local resolved, object = life.resolveContainer(row)
+    check(resolved == replacementContainer and object == replacement and resolved:contains(replacementAxe)
+        and life.availableCountExact(row, 'Base.Axe') == 1,
+        'the new Tools row exposes only the axe in its own native crate')
+    local rebound, original = life.registerStorage(retained, 'weapons')
+    check(rebound and original.id ~= row.id and original.objectId == 'object:1'
+        and life.resolveContainer(original) == retainedContainer
+        and life.availableCountExact(original, 'Base.Axe') == 2,
+        're-marking the old crate keeps its identity and exact stock separate')
+
+    local otherSquare = f.makeSquare(61, 60, 0)
+    local otherContainer, otherCrate = crate({ axe() }, otherSquare)
+    otherCrate:getModData()[ref.OBJECT_ID_KEY] = 'object:1'
+    local neighborMarked, neighbor = life.registerStorage(otherCrate, 'tools')
+    check(neighborMarked and neighbor.id ~= original.id
+        and life.resolveContainer(neighbor) == otherContainer
+        and life.resolveContainer(original) == retainedContainer,
+        'the same legacy marker on another square cannot retarget the original storage')
+
+    local saved = life.export()
+    square.objects[1], square.objects[2] = square.objects[2], square.objects[1]
+    check(life.restore(saved), 'the legacy and new IDs survive camp document restoration')
+    local restoredReplacement, restoredOriginal = life.storage(row.id), life.storage(original.id)
+    check(restoredReplacement and restoredOriginal
+        and life.resolveContainer(restoredReplacement) == replacementContainer
+        and life.resolveContainer(restoredOriginal) == retainedContainer,
+        'both restored rows return their own crate after native indexes change')
+
+    local _, duplicate = crate({})
+    duplicate:getModData()[ref.OBJECT_ID_KEY] = 'object:1'
+    local ambiguous, _, issue = life.resolveContainer(restoredOriginal)
+    check(not ambiguous and issue == 'ambiguous_object_identity'
+        and life.availableCountExact(restoredOriginal, 'Base.Axe') == 0
+        and life.resolveContainer(restoredReplacement) == replacementContainer,
+        'a duplicate legacy ID fails closed without disabling a distinct crate on the same tile')
+
+    local ambiguousMark, markIssue = life.registerStorage(retained, 'tools')
+    check(not ambiguousMark and markIssue == 'ambiguous_object_identity'
+        and restoredOriginal.category == 'weapons',
+        're-marking an ambiguous legacy object cannot change the existing storage row')
+    check(life.resolveContainer(life.storage(neighbor.id)) == otherContainer,
+        'same-square ambiguity does not affect a separate restored square')
+
+    life.reset()
+    check(life.create(square, 'Rebuilt camp again'), 'camp document reset with a generated identity still present')
+    local laterContainer, laterCrate = crate({ axe() })
+    local laterMarked, later = life.registerStorage(laterCrate, 'tools')
+    check(laterMarked and later.objectId ~= row.objectId
+        and life.resolveContainer(later) == laterContainer
+        and life.resolveContainer(restoredReplacement) == replacementContainer,
+        'allocation skips an occupied generated ID when the document serial restarts again')
+end
+
 SC_TEST_REPORT = 'STORAGE_CATEGORIES_PASS cases=' .. #cases .. ' checks=' .. checks
 print(SC_TEST_REPORT)
