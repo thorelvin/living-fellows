@@ -29,6 +29,22 @@ check(nearby[1].id == "20:20:30:30"
 check(nearby[1].groundFloor == true and nearby[1].minLevel == 0
         and nearby[1].maxLevel == 1,
     "surface eligibility derives from the building's actual floor range")
+do
+    local grid = getWorld():getMetaGrid()
+    local getBuildingAt, getChunk = grid.getBuildingAt, grid.getChunkDataFromTile
+    function grid:getBuildingAt(x, y, z)
+        if x == 29 and z == 1 then return nil end
+        return getBuildingAt(self, x, y, z)
+    end
+    function grid:getChunkDataFromTile(x)
+        if x ~= 28 then return {} end
+    end
+    check(Places.sitePointOutside(nearby[1].id, 29, 24, 1)
+            and not Places.sitePointOutside(nearby[1].id, 29, 24, 0)
+            and not Places.sitePointOutside(nearby[1].id, 28, 24, 1),
+        "only a known metagrid upper-floor hole can be skipped by search coverage")
+    grid.getBuildingAt, grid.getChunkDataFromTile = getBuildingAt, getChunk
+end
 check(nearby[1].address == nil and nearby[4].address == nil,
     "no house number or address is invented")
 local limited = Places.nearby(20, 20, 120, 2)

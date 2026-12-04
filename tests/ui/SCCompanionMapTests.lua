@@ -160,7 +160,26 @@ map.symbolsUI=nil
 map.isMouseOverChild=function()return true end
 ISWorldMap.onMouseUp(map,30,30)
 assert(clicks==1 and stockUps==3,"clicking map controls cannot select a corner behind them")
+local previousNotes=LivingFellows.ExpeditionNotesUI
+local notesClicks=0
+LivingFellows.ExpeditionNotesUI={click=function(_,x,y,nativeMarker)
+    notesClicks=notesClicks+1
+    return not nativeMarker or x==31
+end}
+LivingFellows.ExpeditionMap={click=function()return false end}
+map.isMouseOverChild=nil
+map.dragging,map.dragMoved=true,false
+ISWorldMap.onMouseUp(map,30,30)
+assert(notesClicks==1 and stockUps==3,"a note receives an otherwise unhandled map click")
+map.dragging,map.dragMoved=true,false
+map.mouseOverStashMap={}
+ISWorldMap.onMouseUp(map,30,30)
+assert(notesClicks==2 and stockUps==4,"the notes overlay can yield to a native stash marker")
+map.dragging,map.dragMoved=true,false
+ISWorldMap.onMouseUp(map,31,30)
+assert(notesClicks==3 and stockUps==4,"the notes overlay can own controls over a native stash marker")
 LivingFellows.ExpeditionMap=previousPicker
+LivingFellows.ExpeditionNotesUI=previousNotes
 local removed, removeReason = Map.remove()
 assert(removed == true and removeReason == "removed")
 assert(ISMiniMapInner.render ~= nil)

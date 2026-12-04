@@ -2,7 +2,7 @@
 
 require = function(name)
     assert(name == "ISUI/Maps/ISMiniMap" or name == "ISUI/Maps/ISWorldMap"
-        or name == "SCExpeditionMap" or name == "SCContextMenu"
+        or name == "SCExpeditionMap" or name == "SCContextMenu" or name == "SCUIExpeditionNotes"
         or name == "ISUI/ISContextMenu")
     return true
 end

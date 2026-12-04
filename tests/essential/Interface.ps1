@@ -74,6 +74,14 @@ $interfacePanelFiles = @(
     (Join-Path $UI 'SCUIExpeditionZoomTests.lua')
 ) }
 
+@{ Name = 'interface-expedition-notes-map'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Client 'SCExpeditionNotes.lua'),
+    (Join-Path $Client 'SCUIExpeditionNotes.lua'),
+    (Join-Path $Client 'SCUIExpeditions.lua'),
+    (Join-Path $UI 'SCExpeditionNotesMapTests.lua')
+) }
+
 @{ Name = 'interface-expedition-preparation'; Files = @(
     (Join-Path $UI 'SCUIExpeditionZoomFixture.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),

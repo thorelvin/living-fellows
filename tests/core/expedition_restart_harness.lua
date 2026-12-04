@@ -2,6 +2,8 @@
 -- Exercise a resumed mission with a saved casualty and a pending distant team.
 local SC = LivingFellows
 local expedition = SC.ExpeditionPrototype
+local mapNotes = SC.ExpeditionNotes
+SC.ExpeditionNotes = nil
 local renderHook, restorePolls = nil, 0
 local postRenderEvent = {
     Add = function(callback) renderHook = callback end,
@@ -1663,6 +1665,34 @@ siteSearch.survivors.gamma = nil
 local scopedSite = expedition.searchSiteFor(reserve)
 check(siteSearchStarted and scopedSite.buildingId == place.id,
     "the selected building identity reaches the Search scan")
+;(function()
+    local util = SC.GameplayUtil
+    local oldCall, oldSquare = util.call, util.squareOf
+    util.call = function(value, method, ...)
+        if value and type(value[method]) == "function" then return value[method](value, ...), true end
+    end
+    util.squareOf = function(value) return value end
+    SC.ExpeditionNotes = mapNotes
+    local shelf, cabinet = actorAt(80, 20), actorAt(81, 20)
+    function shelf:getObjectIndex() return 1 end
+    function cabinet:getObjectIndex() return 2 end
+    local session = siteSearch.radioSession
+    check(expedition.noteMapSearchContainer(reserve, session, shelf) == true
+        and not expedition.noteMapSearchComplete(reserve, session, place.id),
+        "an unfinished native discovery pass leaves a search partial")
+    local sources = { [shelf] = true, [cabinet] = true }
+    check(not expedition.noteMapSearchComplete(reserve, session, place.id, sources),
+        "a scan that knows of an uninspected or reserved source cannot complete")
+    check(expedition.noteMapSearchContainer(reserve, session, cabinet) == true
+        and not expedition.noteMapSearchContainer(reserve, session, cabinet)
+        and expedition.noteMapSearchComplete(reserve, session, place.id, sources),
+        "all discovered furniture must have distinct physical-search receipts")
+    local mark = mapNotes.pending(siteSearch.scout, "search", place.id)
+    check(mark.status == "searched" and mark.facts.containersSearched == 2
+        and mark.facts.itemsTaken == 0, "an exhaustive empty search keeps accurate proof")
+    SC.ExpeditionNotes = nil
+    util.call, util.squareOf = oldCall, oldSquare
+end)()
 do
     local scout = siteSearch.scout
     local oldPhase, oldFuel = scout.phase, SC.ExpeditionFuel
@@ -1787,7 +1817,7 @@ local teamStarted, teamSearch = expedition.start({
 }, {
     kind = "search",
     destination = { x = reserve.x + 12, y = reserve.y, z = 0 },
-    request = { category = "useful", quantity = 3 },
+    request = { category = "useful", quantity = 4 },
 })
 check(teamStarted == true, "a three-member supply team starts")
 local teamArrived = false
@@ -1829,6 +1859,11 @@ for index, actor in ipairs({ reserve, scouts[1], scouts[2] }) do
             "a member who just looted yields the next search turn")
     end
     if index == 1 then
+        check(not expedition.testSearchFor(actor) and expedition.noteVerifiedSearchLoot(actor, {
+            verified = true, missionId = teamSession, requestedCategory = "useful",
+            stableId = "first-carrier-second-item", type = "Base.CannedCorn",
+            sourceX = teamSearch.scout.destination.x, sourceY = teamSearch.scout.destination.y, sourceZ = 0,
+        }), "a verified second item settles despite the fairness gate for choosing a new search")
         check(not expedition.noteSearchWorkerFailure(scouts[1], "older-trip",
                 "nothing_needed")
                 and expedition.noteSearchWorkerFailure(scouts[1], teamSession,
@@ -1848,10 +1883,11 @@ for index, actor in ipairs({ reserve, scouts[1], scouts[2] }) do
             "a quiet search lets a previous carrier resume after sixty seconds")
     end
 end
-check(#teamSearch.scout.search.acquisitions == 3
+check(#teamSearch.scout.search.acquisitions == 4
         and teamSearch.scout.search.acquisitions[1].memberId == "delta"
-        and teamSearch.scout.search.acquisitions[2].memberId == "search-mate-1"
-        and teamSearch.scout.search.acquisitions[3].memberId == "search-mate-2"
+        and teamSearch.scout.search.acquisitions[2].memberId == "delta"
+        and teamSearch.scout.search.acquisitions[3].memberId == "search-mate-1"
+        and teamSearch.scout.search.acquisitions[4].memberId == "search-mate-2"
         and not expedition.testSearchFor(scouts[1]),
     "cargo is attributed to each carrier and the shared quantity closes Search")
 local cancelled = {}

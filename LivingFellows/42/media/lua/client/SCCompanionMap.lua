@@ -3,6 +3,7 @@
 require "ISUI/Maps/ISMiniMap"
 require "ISUI/Maps/ISWorldMap"
 require "SCExpeditionMap"
+require "SCUIExpeditionNotes"
 require "SCContextMenu"
 
 LivingFellows = LivingFellows or {}
@@ -250,6 +251,12 @@ function CompanionMap.install()
         local ok, rendered, reason = pcall(CompanionMap.renderFactions, self)
         reportOverlayFailure("faction-worldmap", "faction world-map overlay",
             ok, rendered, reason, "worldmap_api_unavailable")
+        if SC.ExpeditionNotesUI then
+            local success, failure = pcall(SC.ExpeditionNotesUI.render, self)
+            if not success and SC.Diagnostics then
+                SC.Diagnostics.report("expedition-notes", nil, "map overlay failed", tostring(failure))
+            end
+        end
         if SC.ExpeditionMap then
             local success, failure = pcall(SC.ExpeditionMap.render, self)
             if not success and SC.Diagnostics then
@@ -262,10 +269,16 @@ function CompanionMap.install()
     worldMapMouseUpWrapper=function(self,x,y)
         local tool=self.symbolsUI and self.symbolsUI.currentTool
         local child=type(self.isMouseOverChild)=="function" and self:isMouseOverChild()
-        if self.dragging and not self.dragMoved and not tool and not child
-            and SC.ExpeditionMap and SC.ExpeditionMap.click(self,x,y) then
-            self.dragging=false
-            return true
+        if self.dragging and not self.dragMoved and not tool and not child then
+            if SC.ExpeditionMap and SC.ExpeditionMap.click(self,x,y) then
+                self.dragging=false
+                return true
+            end
+            local nativeMarker = self.mouseOverPrintMedia ~= nil or self.mouseOverStashMap ~= nil
+            if SC.ExpeditionNotesUI and SC.ExpeditionNotesUI.click(self,x,y,nativeMarker) then
+                self.dragging=false
+                return true
+            end
         end
         if originalWorldMapMouseUp then return originalWorldMapMouseUp(self,x,y) end
     end
@@ -287,6 +300,9 @@ function CompanionMap.install()
         if not existing then context=ISContextMenu.get(0,absoluteX,absoluteY) end
         if not context then return consumed end
         local added=SC.ExpeditionMap and SC.ExpeditionMap.fillContext(self,context,target) or false
+        if SC.ExpeditionNotesUI then
+            added=SC.ExpeditionNotesUI.fillContext(self,context,x,y) or added
+        end
         if SC.PickupUI then added=SC.PickupUI.fillMap(context,player,target) or added end
         local service=SC.TaxiService
         if SC.TaxiBooking and SC.TaxiBooking.dispatchReady==true and service
@@ -323,6 +339,7 @@ function CompanionMap.install()
     worldMapCloseWrapper=function(self,...)
         if originalWorldMapClose then originalWorldMapClose(self,...) end
         if SC.ExpeditionMap then SC.ExpeditionMap.closed(self) end
+        if SC.ExpeditionNotesUI then SC.ExpeditionNotesUI.closed(self) end
     end
     ISWorldMap.close=worldMapCloseWrapper
     ISMiniMapInner.render = miniMapRenderWrapper

@@ -295,7 +295,7 @@ local function forestAt(at, context)
     return target
 end
 
-function T.resolveAtPoint(kind, at, context)
+function T.resolveAtPoint(kind, at, context, expectedId)
     if not kinds[kind] or type(at) ~= "table" or type(at.x) ~= "number"
         or type(at.y) ~= "number" then return nil, "map_target_invalid" end
     at = { x = math.floor(at.x), y = math.floor(at.y), z = at.z or 0 }
@@ -314,9 +314,12 @@ function T.resolveAtPoint(kind, at, context)
         if place then target={version=1,kind=kind,id=place.id,anchor=at,label=place.label,place=place}
         else reason="fuel_station_missing" end
     elseif kind == "fish" then
-        if not SC.Fishing or not SC.Fishing.bankNearPoint then return nil, "fishing_bank_lookup_unavailable" end
+        local fishing = SC.Fishing
+        local resolve, destination = fishing and fishing.bankNearPoint, at
+        if expectedId then resolve, destination = fishing and fishing.bankById, expectedId end
+        if not resolve then return nil, "fishing_bank_lookup_unavailable" end
         local bank
-        bank, reason = SC.Fishing.bankNearPoint(context and context.actor, at,
+        bank, reason = resolve(context and context.actor, destination,
             T.limit(context and context.travelMode), context and context.mapData or T.mapData)
         if bank then target = { version=1,kind=kind,id=bank.id,anchor=bank.anchor,
             label="Fishing bank",place=bank } end
@@ -328,6 +331,7 @@ function T.resolveAtPoint(kind, at, context)
             label=place.label,place=place} else reason = "map_target_not_building" end
     end
     if not target then return nil, reason end
+    if expectedId and target.id ~= expectedId then return nil, "map_target_changed" end
     local admitted, why = eligible(target, context)
     if not admitted then return nil, why end
     local location = SC.Factions and SC.Factions.describeLocation
@@ -342,7 +346,7 @@ function T.validate(target, context)
     if not T.valid(target) then return nil, "map_target_invalid" end
     local fresh, reason
     if target.version==2 then fresh,reason=T.resolveWoodArea(target.workBounds,context)
-    else fresh,reason=T.resolveAtPoint(target.kind,target.anchor,context) end
+    else fresh,reason=T.resolveAtPoint(target.kind,target.anchor,context,target.id) end
     if not fresh then return nil, reason end
     if fresh.id ~= target.id or T.fingerprint(fresh) ~= T.fingerprint(target) then
         return nil, "map_target_changed"

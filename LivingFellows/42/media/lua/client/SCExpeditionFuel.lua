@@ -430,6 +430,20 @@ local function takeRow(active,actor,row,state,snapshot)
     row.carrierKind,row.memberId="member",U().idOf(actor)
     return item
 end
+local function noteStation(active, at, status, reason, gained)
+    local expedition = SC.ExpeditionPrototype
+    if not at or not expedition or not expedition.noteMapVisit then return end
+    local fuel = active.scout.fuel
+    local site = fuel.sites[fuel.siteIndex]
+    if not site then return end
+    local anchor = site.anchor
+    expedition.noteMapVisit(active.scout, {
+        task = "fuel", siteId = site.id, at = at, status = status, label = site.label,
+        facts = { reason = reason },
+        revisit = { siteId = site.id, x = anchor.x, y = anchor.y, z = anchor.z,
+            travelMode = active.scout.travelMode },
+    }, gained ~= nil and { litersCollected = gained } or nil)
+end
 local function settleOperation(active)
     local fuel=active.scout.fuel
     local op=fuel.operation
@@ -439,14 +453,15 @@ local function settleOperation(active)
     local info=item and F.canInfo(item)
     if row and not row.released and not info then return false end
     if info then row.amount=info.amount end
-    if op.kind=="pump_can" and info then fuel.pumpLitres=fuel.pumpLitres+math.max(0,info.amount-op.beforeCan)
+    local pumpGain
+    if op.kind=="pump_can" and info then pumpGain=math.max(0,info.amount-op.beforeCan)
     elseif op.kind=="pump_car" or op.kind=="can_car" then
         local tank=call(carFor(active),"getPartById","GasTank")
         local after=tonumber(call(tank,"getContainerContentAmount"))
         if not number(after) then return false end
         local gained=math.max(0,after-op.beforeTank)
         fuel.carFuelAdded=fuel.carFuelAdded+gained
-        if op.kind=="pump_car" then fuel.pumpLitres=fuel.pumpLitres+gained end
+        if op.kind=="pump_car" then pumpGain=gained end
     elseif op.kind=="generator_fuel" and info then fuel.generatorFuelUsed=fuel.generatorFuelUsed+math.max(0,op.beforeCan-info.amount)
     elseif op.kind=="generator_start" then
         local object=generator(fuel)
@@ -458,6 +473,10 @@ local function settleOperation(active)
         if op.changed and object and call(object,"isConnected")==true then fuel.generator.connected=true end
     end
     fuel.operation=nil
+    if pumpGain then
+        fuel.pumpLitres=fuel.pumpLitres+pumpGain
+        noteStation(active, fuel.pump, pumpGain > 0 and "worked" or "observed", nil, pumpGain)
+    end
     return true
 end
 local function runAction(active,actor,intent,row)
@@ -732,6 +751,11 @@ function F.requestReturn(active,reason,emergency)
 end
 local function failSite(active,reason)
     local fuel=active.scout.fuel
+    local site=fuel.sites[fuel.siteIndex]
+    local state=rt(fuel)
+    if site and state.mapStation == site.id then
+        noteStation(active, state.mapAt, "blocked", reason, 0)
+    end
     fuel.siteFailure=reason
     fuel.cleanupRequested=true
     if fuel.pump and reason~="fuel_car_not_stopped" and reason~="fuel_tank_unreadable" then
@@ -861,6 +885,12 @@ function F.update(actor,ctx,snapshot)
     local car=carFor(active)
     if not stopped(car) then return failSite(active,"fuel_car_not_stopped") end
     local site=fuel.sites[fuel.siteIndex]
+    if site and state.mapStation ~= site.id and SC.ExpeditionNotes then
+        local x,y,z=U().position(U().squareOf(actor))
+        if x and y and z then
+            state.mapStation,state.mapAt=site.id,{x=x,y=y,z=z}
+        end
+    end
     if not fuel.pump then
         state.site=state.site or {}
         local done,pumps=SC.FuelStations.scanSite(site,state.site)
@@ -920,9 +950,14 @@ function F.update(actor,ctx,snapshot)
         end
         return runAction(active,actor,{kind="pump_can",pump=p,item=item},row)
     end
-    if fuel.request.mode=="car" then F.requestReturn(active,"fuel_target_met") return true,"fuel_returning",false end
+    if fuel.request.mode=="car" then
+        noteStation(active, state.mapAt, "observed", nil, 0)
+        F.requestReturn(active,"fuel_target_met")
+        return true,"fuel_returning",false
+    end
     local row,missing=chooseCan(active,false)
     if not row then
+        noteStation(active, state.mapAt, "observed", nil, 0)
         F.requestReturn(active,missing and "fuel_cargo_pending" or fuel.partialReason or "fuel_target_met")
         return true,"fuel_returning",false
     end

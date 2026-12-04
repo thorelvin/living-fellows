@@ -2,7 +2,7 @@
 -- Search a wide, loaded store through the production discovery/approach flow.
 local SC = LivingFellows
 local clock, probes, contentReads, moves, failures = 10000, 0, 0, 0, 0
-local cells = {}
+local cells, mapped = {}, {}
 local function key(x, y, z) return x .. ":" .. y .. ":" .. z end
 local function square(x, y, z, foreign)
     local value = { x = x, y = y, z = z, foreign = foreign, objects = {} }
@@ -78,10 +78,18 @@ SC.ExpeditionPlaces = {
             and (z == 0 or z == 1) and not (value and value.foreign)
     end,
 }
-SC.ExpeditionPrototype = { noteSearchWorkerFailure = function(_, missionId, reason)
-    assert(missionId == "store-trip" and reason == "nothing_needed")
-    failures = failures + 1
-end }
+SC.ExpeditionPrototype = {
+    noteSearchWorkerFailure = function(_, missionId, reason)
+        assert(missionId == "store-trip" and reason == "nothing_needed")
+        failures = failures + 1
+    end,
+    noteMapSearchContainer = function(actor, missionId, owner, container)
+        assert(missionId == "store-trip" and actor.square == owner.square
+            and container:getParent() == owner and contentReads > 0,
+            "map evidence must identify the container physically inspected")
+        mapped[#mapped + 1] = container
+    end,
+}
 SC.Navigation = {
     interactionTargets = function(_, owner) return { owner.square } end,
     requestAny = function(_, _, _, intent)
@@ -124,8 +132,8 @@ for round = 1, 400 do
 end
 local state = SC.Encounter.peek(actor)
 assert(state.task and state.task.container == farSource and state.task.pendingItem
-        and moves > 0 and contentReads == 0,
-    "the far upstairs shelf is discovered, selected blindly and physically approached")
+        and moves > 0 and contentReads == 0 and #mapped == 0,
+    "the far upstairs shelf is discovered and approached without reading or marking it")
 assert(state.containerSearch == scan, "walking across the store retains the discovery cursor")
 local farTask = state.task
 local approachStart = farTask.approachStartedAt
@@ -141,15 +149,16 @@ SC.Encounter.tryScavenge(actor, nil, runtime)
 clock = clock + 1000
 SC.Encounter.tryScavenge(actor, nil, runtime)
 assert(contentReads > 0 and state.task and state.task.item == wanted
-        and #actor.inventory == 0,
-    "only physical arrival opens the shelf; personal property and useless junk stay untouched")
+        and #actor.inventory == 0 and #mapped == 1 and mapped[1] == farSource,
+    "only physical arrival opens and marks the shelf; protected and useless items remain")
 
 -- A nearby shelf can be selected before the far end of a large footprint has
 -- been scanned. It must not wait for a complete inventory or building scan.
 SC.Encounter.reset()
 cells, contentReads, failures = {}, 0, 0
 actor.square = square(138, 101, 0)
-source(square(139, 101, 0))
+local emptySquare = square(139, 101, 0)
+local emptySource = source(emptySquare)
 SC.Encounter.tryScavenge(actor, nil, runtime)
 state = SC.Encounter.peek(actor)
 assert(state.task and state.containerSearch and state.containerSearch.index < state.containerSearch.total
@@ -158,6 +167,12 @@ approachStart = state.task.approachStartedAt
 assert(SC.Encounter._approachExpired(state.task, approachStart + 25001, 1,
         { expandedNodes = 100 }, actor),
     "nearby same-floor expedition sources retain the existing 25-second total cap")
+actor.square = emptySquare
+SC.Encounter.tryScavenge(actor, nil, runtime)
+clock = clock + 1000
+SC.Encounter.tryScavenge(actor, nil, runtime)
+assert(#mapped == 2 and mapped[2] == emptySource,
+    "a fully inspected empty container leaves evidence without an acquisition receipt")
 
 SC.Encounter.reset()
 cells, contentReads = {}, 0

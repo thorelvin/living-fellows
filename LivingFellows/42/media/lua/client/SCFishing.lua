@@ -1344,7 +1344,7 @@ local function finishCatch(actor, state)
         and expedition.fishingRequestFor(actor)
     if activeRequest then
         receiptAccepted = expedition.noteFishCaught
-            and expedition.noteFishCaught(actor, item, state.site.water) == true
+            and expedition.noteFishCaught(actor, item, state.site.water, state.site.bank) == true
     end
     if state.bobber then pcall(state.bobber.destroy, state.bobber) end
     state.bobber, state.catch = nil, nil
@@ -1520,6 +1520,10 @@ function Angling.update(actor, mode, request, player, snapshot)
             return failFishing(actor, mode, "cast_failed", true)
         end
         state.bobber, state.phase = bobber, "waiting"
+        local expedition = SC.ExpeditionPrototype
+        if mode == "expedition" and expedition and expedition.noteMapFishingCast then
+            expedition.noteMapFishingCast(actor, state.site.bank, state.site.water)
+        end
         pcall(actor.setFishingStage, actor, "Idle")
         return true, "waiting_for_fish"
     end

@@ -1497,6 +1497,10 @@ local function prepareBatch(actor, state, task, commands, needs, audit)
     local score, _, _, _, complete = scanVisit(actor, task.container, needs, commands, audit, state)
     local visit = state.visit
     if not complete then return nil, visit.reason or "container_slice_pending" end
+    local expedition = SC.ExpeditionPrototype
+    if commands.scavengeMissionId and expedition and expedition.noteMapSearchContainer then
+        expedition.noteMapSearchContainer(actor, commands.scavengeMissionId, task.owner, task.container)
+    end
     local rows, batch, chosen = Loot.rows(visit), {}, {}
     local projection = SC.Logistics and SC.Logistics.lootProjection
         and SC.Logistics.lootProjection(actor, audit) or nil
@@ -1603,13 +1607,14 @@ local function newContainerSearch(actor, state, allowCorpses, current,
     local ax, ay, az = U().position(actor)
     state.scanPhase = ((state.scanPhase or 0) + 1) % 4
     local offsets = scavengeOffsets(radius, budget, state.scanPhase)
-    local scanFloors = { az }
+    local scanFloors, floorScopeKnown = { az }, false
     local siteId = site and site.buildingId or nil
     local columns, rows = siteSearchAxes(site, ax, ay)
     if siteId ~= nil and SC.ExpeditionPlaces
         and type(SC.ExpeditionPlaces.siteFloors) == "function" then
         local floors = SC.ExpeditionPlaces.siteFloors(siteId)
         if type(floors) == "table" and #floors > 0 then
+            floorScopeKnown = true
             for _, z in ipairs(floors) do
                 if z ~= az then scanFloors[#scanFloors + 1] = z end
             end
@@ -1628,7 +1633,7 @@ local function newContainerSearch(actor, state, allowCorpses, current,
         siteRadius = site and siteRadius or nil,
         offsets = offsets,
         siteColumns = columns, siteRows = rows,
-        scanFloors = scanFloors,
+        scanFloors = scanFloors, floorScopeKnown = floorScopeKnown,
         total = (columns and #columns * #rows or #offsets) * #scanFloors,
         index = 1,
         candidates = {},
@@ -1746,13 +1751,18 @@ local function candidateContainers(actor, player, state, allowCorpses, current, 
             radius, budget, site, siteRadius)
         if job.siteColumns then countSiteSearch("discovery.started") end
         job.emptyProof = retry
+        if SC.ExpeditionNotes and job.siteColumns and job.floorScopeKnown and state.siteRouteAccess then
+            job.mapSources, job.mapSourceCount = {}, 0
+        end
         state.containerSearch = job
     end
     if job.emptyProof ~= retry then job.emptyProof = nil end
     if job.siteColumns and #job.candidates > 0 then
         local candidates = job.candidates
         job.candidates = {}
-        return candidates, true, job.index - 1, job.total, job.index > job.total
+        local finished = job.index > job.total
+        return candidates, true, job.index - 1, job.total, finished, nil,
+            finished and job.mapSources or nil
     end
     local requested = math.max(0, job.total - job.index + 1)
     if job.siteColumns then requested = math.min(requested, budget) end
@@ -1786,7 +1796,13 @@ local function candidateContainers(actor, player, state, allowCorpses, current, 
             scanX, scanY, scanZ)
             or nil
         if job.emptyProof and not square then job.emptyProof = nil end
-        local accessible = square and siteNear and inSelectedSite(siteId, square)
+        if not square and job.mapSources and (
+            not SC.ExpeditionPlaces.sitePointOutside
+            or not SC.ExpeditionPlaces.sitePointOutside(siteId, scanX, scanY, scanZ)) then
+            job.mapSources = nil
+        end
+        local selected = square and siteNear and inSelectedSite(siteId, square)
+        local accessible = selected
             and (commands.scavengeMissionId == nil
                 or not expeditionSourceOnCooldown(state, square, current))
             and (commands.scavengeMissionId ~= nil or not player
@@ -1796,6 +1812,7 @@ local function candidateContainers(actor, player, state, allowCorpses, current, 
             job.emptyProof = nil
             rememberSiteLock(state.siteRouteAccess, square)
         end
+        if selected and not accessible then job.mapSources = nil end
         if accessible then
             local function addContainer(container)
                 -- A real container can become available after a reservation,
@@ -1813,6 +1830,7 @@ local function candidateContainers(actor, player, state, allowCorpses, current, 
                 end
             end
             if insideBase(square) then
+                job.mapSources = nil
                 local baseLife = SC.BaseLife
                 local owners = {}
                 for _, storage in ipairs(storages[storageTileKey(scanX, scanY, scanZ)] or {}) do
@@ -1829,12 +1847,20 @@ local function candidateContainers(actor, player, state, allowCorpses, current, 
             else
                 local function inspectObject(object)
                     local container, readable = Loot.primary(object)
-                    if readable == false then job.emptyProof = nil end
+                    if readable == false then job.emptyProof, job.mapSources = nil, nil end
+                    if container and job.mapSources and not job.mapSources[object] then
+                        if job.mapSourceCount == 64 then
+                            job.mapSources = nil
+                        else
+                            job.mapSources[object] = true
+                            job.mapSourceCount = job.mapSourceCount + 1
+                        end
+                    end
                     addContainer(container)
                 end
-                if job.emptyProof then
+                if job.emptyProof or job.mapSources then
                     if not Loot.inspectSquareObjects(square, "getObjects", 40, inspectObject) then
-                        job.emptyProof = nil
+                        job.emptyProof, job.mapSources = nil, nil
                     end
                 else
                     utility.squareObjects(square, inspectObject, 40)
@@ -1884,7 +1910,7 @@ local function candidateContainers(actor, player, state, allowCorpses, current, 
     job.candidates = {}
     if not job.siteColumns or #candidates == 0 then state.containerSearch = nil end
     if job.siteColumns and processed > 0 then countSiteSearch("discovery.completed") end
-    return candidates, true, job.total, job.total, job.siteColumns ~= nil, job.emptyProof
+    return candidates, true, job.total, job.total, job.siteColumns ~= nil, job.emptyProof, job.mapSources
 end
 
 local function safeForScavenging(snapshot, commands)
@@ -2584,6 +2610,10 @@ function Encounter._selectSiteRoute(actor, state, commands, audit, time, snapsho
     if not selection.sitePassComplete or access.waitUntil then return nil, "searching" end
     local reason = (access.blocked or #access.lockedRooms > 0) and "approach_timeout" or "nothing_needed"
     countSiteSearch("pass." .. reason)
+    local expedition = SC.ExpeditionPrototype
+    if reason == "nothing_needed" and access.mapSources and expedition and expedition.noteMapSearchComplete then
+        expedition.noteMapSearchComplete(actor, commands.scavengeMissionId, access.siteId, access.mapSources)
+    end
     access.completedUntil = time + 30000
     state.lastStatus = reason == "approach_timeout"
         and { phase = "failed", reason = reason, expires = time + 8000 } or nil
@@ -2639,13 +2669,14 @@ local function selectTask(actor, player, state, commands, needs, audit, allowCor
         access.waitUntil = nil
     end
     if not selection then
-        local candidates, complete, progress, total, sitePassComplete, emptyProof
+        local candidates, complete, progress, total, sitePassComplete, emptyProof, mapSources
         if access and access.retryCandidates then
             candidates, complete, sitePassComplete = access.retryCandidates, true, true
             access.retryCandidates = nil
         else
-            candidates, complete, progress, total, sitePassComplete, emptyProof = candidateContainers(
+            candidates, complete, progress, total, sitePassComplete, emptyProof, mapSources = candidateContainers(
                 actor, player, state, allowCorpses, time, commands, retry)
+            if access and sitePassComplete then access.mapSources = mapSources end
         end
         if not complete then
             state.lastStatus = {
@@ -2841,7 +2872,7 @@ local function commitTask(actor, state, task, commands, audit, time)
     local moved, after, stopReason, uncertain = 0, {}, nil, false
     local visit, storages = state.visit, storageIndex()
     local pendingVisuals, extras = {}, not insideBase(task.owner)
-    local sourceX, sourceY, sourceZ = utility.position(task.owner)
+    local sourceX, sourceY, sourceZ = utility.position(utility.squareOf(task.owner))
     local sourceObjectIndex = tonumber((utility.call(task.owner, "getObjectIndex")))
     local function transferBatch()
         for _, row in ipairs(task.takeList or {}) do
@@ -2907,7 +2938,7 @@ local function commitTask(actor, state, task, commands, audit, time)
                             sourceObjectIndex = sourceObjectIndex,
                             missionId = requested and task.scavengeMissionId or nil }
                         if requested and SC.ExpeditionPrototype and SC.ExpeditionPrototype.noteVerifiedSearchLoot
-                            and SC.ExpeditionPrototype.noteVerifiedSearchLoot(actor, state.lastLoot) then
+                            and SC.ExpeditionPrototype.noteVerifiedSearchLoot(actor, state.lastLoot, task.owner) then
                             countSiteSearch("transfer.verified")
                         end
                         noteHaul(actor, state, row, task, current, time)

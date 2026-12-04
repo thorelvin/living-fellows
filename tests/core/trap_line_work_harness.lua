@@ -18,7 +18,7 @@ local function item(kind, age)
 end
 local clock, tiles, native, records = 0, {}, {}, {}
 local camp, surveyLoaded, hiddenClient, shipment = true, true, nil, true
-local unloadedTile
+local unloadedTile, blockedEdgeAt
 local carryingLimit = 12
 local function weight(actor)
     local result = 0
@@ -75,7 +75,9 @@ SC.GameplayUtil = {
     position = function(value) if value then return value.x, value.y, value.z end end,
     squareStaticBlocker = function(value) return value.blocker end,
     squareOccupyingObject = function() return nil end,
-    edgeBlocked = function() return false end,
+    edgeBlocked = function(_, target)
+        return blockedEdgeAt ~= nil and target ~= nil and key(target) == blockedEdgeAt
+    end,
     squareStaticMovingObjects = function(where, visit)
         for _, body in ipairs(where and where.bodies or {}) do if visit(body) == false then break end end
     end,
@@ -338,7 +340,22 @@ hiddenClient = key(line.sites[1])
 local _, syncing = pulse("update")
 check(syncing == "trap_line_trap_synchronizing" and successful.animal.type == "rabbit", "wait for an exact synchronized native trap")
 hiddenClient = nil
+local checkedFrom
+SC.ExpeditionPrototype = { noteMapVisit = function(_, row, _, group)
+    if group == "checked" then
+        assert(row.siteId == line.id and SC.GameplayUtil.edgeBlocked(actor.tile, row.at) == false,
+            "a real trap check records only a physically reachable edge")
+        checkedFrom = actor.tile
+    end
+end }
+blockedEdgeAt = key(line.sites[1])
+local _, fenced = pulse("update")
+check(fenced == "trap_line_approach_unavailable" and not checkedFrom and successful.animal.type == "rabbit",
+    "a fence between the trap and its stand prevents the check and leaves the catch untouched")
+blockedEdgeAt = nil
 run("update", "trap_line_field_complete")
+check(checkedFrom ~= nil, "a companion checks the trap once an adjacent side can be reached")
+SC.ExpeditionPrototype = nil
 check(#products == 1 and contains(actor.items, products[1]) and successful.bait == "Base.Carrots"
     and native[key(line.sites[2])].bait == "Base.Carrots",
     "check natively collects, kills, drops and butchers, re-baits and rebuilds the missing trap")

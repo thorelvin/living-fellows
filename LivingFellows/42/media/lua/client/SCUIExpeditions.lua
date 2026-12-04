@@ -232,10 +232,15 @@ end
 local function deliverySignature(expedition)
     local parts, seen = {}, {}
     local debrief = expedition and expedition.lastDebrief
-        and expedition.lastDebrief() or nil
+        and expedition.lastDebrief(true) or nil
     local latest = debrief and debrief.integration
     if debrief and debrief.returnCamp then
         parts[#parts + 1] = tostring(debrief.returnCamp.id)
+    end
+    local notes = SC.ExpeditionNotes
+    if debrief and debrief.notesTripId and notes and notes.revision then
+        parts[#parts + 1] = debrief.notesTripId
+        parts[#parts + 1] = tostring(notes.revision())
     end
     local function append(record)
         if not record or seen[record.tripId] then return end
@@ -627,6 +632,12 @@ local function selectedLabel(options, value)
         if option.value == value then return optionLabel(option) end
     end
     return value
+end
+
+function Planner.searchCategoryLabel(category)
+    for _, option in ipairs(CATEGORIES) do
+        if option.value == category then return optionLabel(option) end
+    end
 end
 
 local function setTripKind(draft, kind, previousKind)
@@ -1091,10 +1102,11 @@ function Planner.repeatDraft(plan)
         places = {}, placePage = 1, browsePlaces = plan.intent == "place", review = true }
 end
 
-function Planner.applyMapTarget(detail,target,review)
+function Planner.applyMapTarget(detail,target,review,travelMode)
     local draft=detail.expeditionDraft
     if not draft or campRequired() then return false end
     setTripKind(draft, target.kind, draft.kind)
+    if travelMode then draft.travelMode=travelMode end
     draft.browsePlaces=false
     draft.mapTarget=SC.ExpeditionTargets.copy(target)
     draft.repeatPlace,draft.repeatLabel=nil,nil
@@ -1108,6 +1120,85 @@ function Planner.applyMapTarget(detail,target,review)
     if not fresh then feedback(detail,SC.ExpeditionMap.reason(reason),false) end
     if review and currentTeam(detail) then Planner.onButton(detail,{scExpeditionAction="review"})
     else detail:rebuild(true) end
+    return true
+end
+
+function Planner.planRevisit(map, note)
+    local expedition = SC.ExpeditionPrototype
+    if not expedition or campRequired() then return false, "expedition_camp_required" end
+    local root = SC.UI.instance
+    local previous = root and root.detail and root.detail.expeditionDraft
+    if expedition.current() or root and root.detail and Planner.launchPending(root.detail) then
+        return false, "expedition_active"
+    end
+    local revisit, kind = note.revisit, note.task
+    if not SC.ExpeditionNotesUI.hasRevisit(note) then
+        return false, "map_notes_revisit_changed"
+    end
+    local mode = kind == "fuel" and "drive"
+        or revisit.travelMode or previous and previous.travelMode or "road"
+    local target, forestId
+    if TRAP_TASKS[kind] then
+        local line = SC.BaseLife and SC.BaseLife.trapLine and SC.BaseLife.trapLine()
+        if line and #line.sites > 0 and line.id == (revisit.trapTargetId or revisit.id) then
+            kind = "trap_check"
+        elseif kind == "trap_set" and (not line or #line.sites == 0) and revisit.trapForestId then
+            forestId = revisit.trapForestId
+        else
+            return false, "map_notes_revisit_changed"
+        end
+    else
+        local record = previous and previous.leaderId and SC.Registry
+            and SC.Registry.byId(previous.leaderId)
+        local actor = record and record.actor or root and root.selectedRow and root.selectedRow.actor
+            or getSpecificPlayer(0)
+        local mapData = SCBridge and SCBridge.loadedWorldMap and map.javaObject
+            and SCBridge.loadedWorldMap(map.javaObject) or nil
+        local targets = SC.ExpeditionTargets
+        if mapData then targets.mapData = mapData end
+        local context = targets.context(actor, mode, mapData)
+        local reason
+        local expected = revisit.placeId or revisit.siteId or revisit.id
+        if kind == "wood" and revisit.minX and revisit.minY and revisit.maxX and revisit.maxY then
+            target, reason = targets.resolveWoodArea({x1 = revisit.minX, y1 = revisit.minY,
+                x2 = revisit.maxX, y2 = revisit.maxY, z = 0}, context)
+        else
+            local x, y = revisit.x, revisit.y
+            if not x and type(expected) == "string" then
+                local x1, y1, x2, y2 = expected:match("^(%d+):(%d+):(%d+):(%d+)$")
+                if x1 then x, y = math.floor((tonumber(x1) + tonumber(x2)) / 2),
+                    math.floor((tonumber(y1) + tonumber(y2)) / 2) end
+            end
+            target, reason = targets.resolveAtPoint(kind,
+                {x = x or note.at.x, y = y or note.at.y, z = 0}, context, expected)
+        end
+        if not target then return false, reason end
+        if expected and target.id ~= expected then return false, "map_notes_revisit_changed" end
+    end
+    map:close()
+    local window = SC.UI.open("expeditions")
+    local detail = window and window.detail
+    if not detail or not detail.expeditionDraft then return false, "leader_unavailable" end
+    local draft = detail.expeditionDraft
+    draft.repeatTripId, draft.repeatCrew, draft.repeatLabel, draft.repeatPlace = nil, nil, nil, nil
+    draft.repeatReadiness, draft.repeatFingerprint = nil, nil
+    draft.preview, draft.previewError, draft.review = nil, nil, false
+    if target then
+        local category = note.facts and note.facts.searchCategory
+        if kind == "search" then
+            for _, option in ipairs(CATEGORIES) do
+                if option.value == category then draft.category = category break end
+            end
+        end
+        return Planner.applyMapTarget(detail, target, false, mode)
+    end
+    setTripKind(draft, kind, draft.kind)
+    draft.trapTravelMode = mode == "drive" and "drive" or "straight"
+    draft.mapTarget, draft.mapPlace, draft.placeId = nil, nil, nil
+    draft.trapForestId = forestId
+    draft.trapChoices, draft.trapPreviewDone, draft.trapPreviewAt = nil, nil, nil
+    draft.trapDrivePreviewDone, draft.trapDrivePreviewAt = nil, nil
+    detail:rebuild(true)
     return true
 end
 
@@ -1382,6 +1473,14 @@ function Planner.onButton(detail, button)
         detail:rebuild(false)
         return
     end
+    if action == "view_map_notes" then
+        local row = SC.ExpeditionNotes and SC.ExpeditionNotes.firstForTrip(button.scTripId)
+        if row and SC.ExpeditionNotesUI then
+            local okay, reason = SC.ExpeditionNotesUI.open(row.id)
+            if not okay then feedback(detail, SC.ExpeditionMap.reason(reason), false) end
+        end
+        return
+    end
     if campRequired() and action ~= "retry_delivery" and action ~= "retry_preparation"
         and action ~= "retry_force_entry" then
         feedback(detail, tr("UI_SC_Expedition_RequiresCamp"), false)
@@ -1393,7 +1492,7 @@ function Planner.onButton(detail, button)
         return
     elseif action == "repeat" then
         local expedition = SC.ExpeditionPrototype
-        local debrief = not expedition.current() and expedition.lastDebrief and expedition.lastDebrief()
+        local debrief = not expedition.current() and expedition.lastDebrief and expedition.lastDebrief(true)
         local plan = debrief and debrief.repeatPlan
         if not plan or plan.tripId ~= button.scTripId then return end
         draft = Planner.repeatDraft(plan)
@@ -1588,7 +1687,7 @@ end
 
 local function addReturnReports(detail, panel, y, expedition)
     local debrief = expedition and expedition.lastDebrief
-        and expedition.lastDebrief() or nil
+        and expedition.lastDebrief(true) or nil
     if debrief and debrief.kind ~= "home" then
         y = detail:addSection(panel, y + 4, "UI_SC_Expedition_Debrief")
         if debrief.returnCamp then
@@ -1633,6 +1732,10 @@ local function addReturnReports(detail, panel, y, expedition)
             tr("UI_SC_Expedition_CarAbandoned",
                 math.floor(debrief.abandonedCarAt.x),
                 math.floor(debrief.abandonedCarAt.y)))
+    end
+    local notesTripId = debrief and debrief.notesTripId
+    if notesTripId and SC.ExpeditionNotes and SC.ExpeditionNotes.firstForTrip(notesTripId) then
+        y = addButton(detail, panel, y, "UI_SC_MapNotes_View", "view_map_notes", notesTripId)
     end
     if debrief and debrief.repeatPlan and not expedition.current() and not campRequired() then
         y = addButton(detail, panel, y, "UI_SC_Expedition_Repeat", "repeat", debrief.repeatPlan.tripId)
@@ -2254,7 +2357,7 @@ function Planner.build(detail, panel)
         end
     end
     local pending = expedition.pendingDeliveryReports and expedition.pendingDeliveryReports() or {}
-    local last = expedition.lastDebrief and expedition.lastDebrief()
+    local last = expedition.lastDebrief and expedition.lastDebrief(true)
     if #pending > 0 or last and last.kind ~= "home" then
         y = addButton(detail, panel, y + 4,
             #pending > 0 and "UI_SC_Map_HistoryPending" or "UI_SC_Map_History", "toggle_reports")

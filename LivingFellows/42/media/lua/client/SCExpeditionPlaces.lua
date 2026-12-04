@@ -220,21 +220,22 @@ end
 local savedSite
 local function matchingBuildingAt(grid, place, x, y, z)
     local building, found = call(grid, "getBuildingAt", x, y, z or 0)
-    if not found or building == nil then return false end
+    if not found or building == nil then return false, nil, found end
     if z ~= nil and z ~= 0 then
         local low, lowOk = call(building, "getMinLevel")
         local high, highOk = call(building, "getMaxLevel")
         if not lowOk or not highOk or tonumber(low) == nil
-            or tonumber(high) == nil or z < tonumber(low)
-            or z > tonumber(high) then return false end
+            or tonumber(high) == nil then return false end
+        if z < tonumber(low) or z > tonumber(high) then return false, nil, true end
     end
     local bx, bxOk = call(building, "getX")
     local by, byOk = call(building, "getY")
     local bx2, bx2Ok = call(building, "getX2")
     local by2, by2Ok = call(building, "getY2")
-    local matching = bxOk and byOk and bx2Ok and by2Ok
-        and table.concat({ bx, by, bx2, by2 }, ":") == place.id
-    return matching, matching and building or nil
+    local readable = bxOk and byOk and bx2Ok and by2Ok
+        and coordinate(bx) and coordinate(by) and coordinate(bx2) and coordinate(by2)
+    local matching = readable and table.concat({ bx, by, bx2, by2 }, ":") == place.id
+    return matching, matching and building or nil, readable
 end
 
 -- Read the floor range afresh from the saved site's map building. A mission
@@ -312,6 +313,18 @@ function Places.siteContainsPoint(siteId, x, y, z)
     local grid, ready = call(world, "getMetaGrid")
     if not ready or grid == nil then return false end
     return matchingBuildingAt(grid, place, x, y, z) == true
+end
+
+-- A multi-floor footprint contains upper-floor holes as well as unloaded
+-- rooms. The metagrid finds an exact floor's room without loading that square.
+function Places.sitePointOutside(siteId, x, y, z)
+    local place = savedSite(siteId)
+    if not place then return false end
+    local world = type(getWorld) == "function" and getWorld() or nil
+    local grid = call(world, "getMetaGrid")
+    if not grid or not call(grid, "getChunkDataFromTile", x, y) then return false end
+    local matches, _, readable = matchingBuildingAt(grid, place, x, y, z)
+    return readable == true and not matches
 end
 
 local entryOffsets = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}

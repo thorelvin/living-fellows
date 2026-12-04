@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.137 - Expedition Notes
+
+- Expedition reports mark the places your crew actually worked or checked on the world map. A building search uses X for verified coverage and a slash for partial coverage.
+- Open a dated report, keep your own comment, and use the planner to revisit the site.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.136 - Launcher and camp UI
 
 - The collapsed LF launcher uses roughly half the space, with the label and open arrow on one row.

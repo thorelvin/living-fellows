@@ -9,6 +9,7 @@ require "SCRegistry"
 require "SCForceEntryState"
 require "SCVitals"
 require "SCDiagnostics"
+require "SCExpeditionNotes"
 
 local SC = LivingFellows
 SC.Persistence = SC.Persistence or {}
@@ -1842,6 +1843,9 @@ local function scheduledSubsystemDefinitions()
         { field = "diaries", owner = SC.Diary, depth = 10, entries = 16384 },
         { field = "tradeRecovery", owner = SC.Trade, depth = 14, entries = 16384 },
         { field = "viewSlot", owner = SC.ViewSession, depth = 2, entries = 16 },
+        -- Load the journal before an expedition replays a completed report.
+        { field = "expeditionNotes", owner = SC.ExpeditionNotes,
+            depth = 7, entries = 32768 },
         { field = "expedition", owner = SC.ExpeditionPrototype,
             depth = 12, entries = 32768 },
         { field = "taxiBooking", owner = SC.TaxiBooking,
@@ -5227,7 +5231,7 @@ function persistence.restore(player)
         factionWorld = "faction-world", baseLife = "base-life",
         infectionCrisis = "infection-crisis", community = "community",
         diaries = "diary", tradeRecovery = "trade-recovery",
-        viewSlot = "companion-view", expedition = "expedition",
+        viewSlot = "companion-view", expedition = "expedition", expeditionNotes = "expedition-notes",
         taxiBooking = "taxi-booking",
         taxiCab = "taxi-cab", taxiFares = "taxi-fares",
         taxiService = "taxi-service",
@@ -5262,6 +5266,8 @@ function persistence.restore(player)
                 SC.Diagnostics.report(subsystemDiagnostics[definition.field], nil,
                     "subsystem save quarantined", failure)
             end
+        elseif definition.field == "expeditionNotes" and SC.ExpeditionNotes then
+            SC.ExpeditionNotes.restore(nil)
         elseif definition.field=="pickup" and SC.PickupService then
             SC.PickupService.restore(nil)
         elseif definition.field=="firstMeeting" and SC.FirstMeeting then

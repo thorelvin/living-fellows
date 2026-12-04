@@ -32,6 +32,7 @@
     (Join-Path $Shared 'SCForceEntryState.lua'),
     (Join-Path $Client 'SCForceEntry.lua'),
     (Join-Path $Client 'SCExpeditionPrototype.lua'),
+    (Join-Path $Client 'SCExpeditionNotes.lua'),
     (Join-Path $Core 'expedition_restart_harness.lua')
 ) }
 
@@ -773,3 +774,11 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCBanditsAdapter.lua'),
     (Join-Path $Client 'SCALifeAdapter.lua'),
     (Join-Path $Gameplay 'external_human_fastpath_harness.lua')) }
+
+@{ Name = 'expedition-note-receipts'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Client 'SCViewSession.lua'),
+    (Join-Path $Client 'SCExpeditionNotes.lua'),
+    (Join-Path $Client 'SCExpeditionPrototype.lua'),
+    (Join-Path $Core 'expedition_notes_harness.lua')
+) }

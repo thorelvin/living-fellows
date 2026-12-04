@@ -566,11 +566,19 @@ local function addDrops(wood, point, before)
     end
     return true
 end
-local function acquireReceipt(wood, pending, memberId, inTrunk, carId)
+local function noteVisit(ctx, at, status, reason, gains)
+    local expedition = SC.ExpeditionPrototype
+    if ctx.mapItinerary and expedition and expedition.noteMapWood then
+        expedition.noteMapWood(ctx.mapItinerary, at, status, reason, gains)
+    end
+end
+local function acquireReceipt(ctx, pending, memberId, inTrunk, carId)
+    local wood = ctx.wood
     if receipt(wood, pending.id) then return end
     wood.acquisitions[#wood.acquisitions + 1] = { id = pending.id, itemType = "Base.Log",
         memberId = memberId, source = pending.source, sourceObjectIndex = pending.sourceObjectIndex,
         carrierKind = inTrunk and "trunk" or nil, carId = inTrunk and carId or nil }
+    noteVisit(ctx, pending.source, "worked", nil, { logsTaken = 1 })
 end
 local function recoverPending(ctx, pending)
     local candidate, memberId, trunk, candidates = nil, nil, false, 0
@@ -603,7 +611,7 @@ local function recoverPending(ctx, pending)
     end
     if candidates > 1 then return false, "wood_pending_identity_conflict" end
     if candidate and id(memberId) then
-        acquireReceipt(ctx.wood, pending, memberId, trunk, ctx.carId)
+        acquireReceipt(ctx, pending, memberId, trunk, ctx.carId)
         return true, "wood_pickup_reconciled"
     end
     return false, "wood_log_missing"
@@ -680,7 +688,7 @@ local function takeLog(actor, ctx, state, memberId, transient)
                     wood.blocker = packReason or "wood_pack_failed"
                 end
             end
-            acquireReceipt(wood, row, memberId)
+            acquireReceipt(ctx, row, memberId)
             table.remove(wood.pendingLogs, index)
             state.phase = ctx.carId and "loading" or "seek"
             return true, "wood_log_collected"
@@ -822,9 +830,12 @@ function Wood.update(actor, ctx)
         if square then L().claimTree(ctx.missionId, memberId, square, actor) end
         local handled, reason, done = L().pollChop(actor, state.work)
         if done then
+            local previous = #wood.pendingLogs
             local added, why = addDrops(wood, state.point, state.before)
             if not added then return false, why end
             wood.treesFelled = (wood.treesFelled or 0) + 1
+            noteVisit(ctx, state.point, "worked", nil,
+                { treesFelled = 1, logsCut = #wood.pendingLogs - previous })
             releaseTarget(ctx, state, memberId)
             return true, "wood_tree_felled"
         end
@@ -924,6 +935,7 @@ function Wood.update(actor, ctx)
     if not before then return false, why end
     local started, failure = L().startChop(actor, state.point, tool)
     if not started then return false, failure end
+    noteVisit(ctx, state.point, "partial")
     state.before, state.phase = before, "chopping"
     state.work = { point = state.point, startedAt = now(), progressAt = now(),
         lastHealth = tonumber(call(L().tree(square), "getHealth")) }

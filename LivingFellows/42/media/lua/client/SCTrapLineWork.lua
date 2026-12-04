@@ -257,15 +257,19 @@ end
 
 local function nearTrap(actor, at, exact, returning)
     local here = U().squareOf(actor)
+    local target = tile(at)
+    if not target then return false, "trap_line_waiting_for_square" end
     local choices = {}
     if exact then
-        if here == exact then return true end
-        choices[1] = exact
+        if not U().edgeBlocked(exact, target) then
+            if here == exact then return true end
+            choices[1] = exact
+        end
     else
         for _, shift in ipairs(offsets) do
             local point = { x = at.x + shift[1], y = at.y + shift[2], z = at.z }
             local nearby = tile(point)
-            if validStand(nearby, point, returning) then
+            if validStand(nearby, point, returning) and not U().edgeBlocked(nearby, target) then
                 if nearby == here then return true end
                 choices[#choices + 1] = nearby
             end
@@ -279,24 +283,50 @@ local function nearTrap(actor, at, exact, returning)
     return false, reason or "trap_line_approaching"
 end
 
+local function approachTrap(actor, at, stand, state)
+    local ready, reason = nearTrap(actor, at, stand, state.returning == true)
+    if ready then
+        state.approachAt = nil
+        return true
+    end
+    local now = U().nowMs()
+    state.approachAt = state.approachAt or now
+    if now - state.approachAt < 15000 then return false, reason end
+    return false, "trap_line_approach_unavailable", true
+end
+
+local function noteTrap(state, at, gains, checked)
+    local expedition = SC.ExpeditionPrototype
+    if not state or state.returning or not expedition or not expedition.noteMapVisit then return end
+    local line = state.line
+    expedition.noteMapVisit(state.mission.scout, {
+        task = line.mode == "set" and "trap_set" or "trap_check",
+        siteId = line.id, at = at, status = "worked",
+        revisit = { trapTargetId = line.id, anchorX = line.anchor.x, anchorY = line.anchor.y,
+            travelMode = state.mission.scout.travelMode },
+    }, gains, checked and "checked" or nil, checked and siteKey(at) or nil)
+end
+
+local function checkTrap(state, at)
+    if state.line.mode == "check" then
+        noteTrap(state, at, { trapsChecked = 1, trapsRebaited = 0, trapCatches = 0 }, true)
+    end
+end
+
 local function enqueue(actor, line, at, operation, fields)
     local state = stateByActor[actor]
     local stand = fields.stand
     local returning = state.returning == true
-    local ready, reason = nearTrap(actor, at, stand, returning)
-    if not ready then
-        local now = U().nowMs()
-        state.approachAt = state.approachAt or now
-        if now - state.approachAt < 15000 then return true, reason end
-        return false, "trap_line_approach_unavailable"
-    end
-    state.approachAt = nil
+    local ready, reason, done = approachTrap(actor, at, stand, state)
+    if not ready then return not done, reason end
+    if operation == "bait" or operation == "collect" then checkTrap(state, at) end
     if not Stock().setOwnerName(actor) then return false, "trapper_native_owner_unavailable" end
     local validate = fields.validate
     fields.validate = function()
         return stateByActor[actor] == state and owns(actor, line, state.mission, state.worker)
             and activeHome(state.mission) and Life().withinWorkReach(at) == returning
             and Stock().standingBeside(actor, at)
+            and not U().edgeBlocked(U().squareOf(actor), tile(at))
             and (not stand or U().squareOf(actor) == stand)
             and read(actor, "getUsername") == Stock().ownerName(actor) and validate() == true
     end
@@ -335,7 +365,9 @@ local function place(actor, line, at, loaded)
             if not data or native.player ~= Stock().ownerName(actor) or native.trapType ~= kind
                 or Stock().hasItem(actor, trapItem) then return false end
             data[Stock().siteMarker] = line.id
-            return remember(line, at, kind), "trap_line_receipt_unavailable"
+            local recorded = remember(line, at, kind)
+            if recorded then noteTrap(stateByActor[actor], at, { trapsPlaced = 1 }) end
+            return recorded, "trap_line_receipt_unavailable"
         end,
     })
 end
@@ -349,10 +381,12 @@ local function collect(actor, line, at, native, object, client, kind)
                 and (not Stock().butcheredCatch[kind] or knifeCarried(actor) ~= nil)
         end,
         observe = function()
-            return not Stock().catchKind(native) and Stock().markNewInventory(actor, line, at, before, {
+            local recorded = not Stock().catchKind(native) and Stock().markNewInventory(actor, line, at, before, {
                 ["Base.Animal"] = "animal", ["Base.CorpseAnimal"] = "corpse",
                 ["Base.DeadSquirrel"] = "meat", ["Base.DeadBird"] = "meat",
             })
+            if recorded then noteTrap(stateByActor[actor], at, { trapCatches = 1 }) end
+            return recorded
         end,
     })
 end
@@ -373,15 +407,28 @@ local function visit(actor, line, at, state)
     if not remember(line, at, native.trapType) then return false, "trap_line_receipt_unavailable" end
     local caught = Stock().catchKind(native)
     local harvest = line.mode == "check" and Stock().supportedCatch[caught]
-    if not harvest and (native.bait or caught) then return true, "trap_line_site_checked", true end
-    if harvest and Stock().butcheredCatch[caught] and not knifeCarried(actor) then
-        return true, "trap_line_knife_missing", true
+    local reason
+    if not harvest and (native.bait or caught) then
+        reason = "trap_line_site_checked"
+    elseif harvest and Stock().butcheredCatch[caught] and not knifeCarried(actor) then
+        reason = "trap_line_knife_missing"
     end
-    local client = Stock().systemRow(CTrapSystem, at)
-    if not client or client:getIsoObject() ~= object then return true, "trap_line_trap_synchronizing" end
-    if harvest then return collect(actor, line, at, native, object, client, caught) end
-    local bait = compatibleBait(cargo(actor, line, "bait"), native.trapType, TrapSystem.getTrapZones(loaded))
-    if not bait then return true, "trap_line_bait_missing", true end
+    local client, bait
+    if not reason then
+        client = Stock().systemRow(CTrapSystem, at)
+        if not client or client:getIsoObject() ~= object then return true, "trap_line_trap_synchronizing" end
+        if harvest then return collect(actor, line, at, native, object, client, caught) end
+        bait = compatibleBait(cargo(actor, line, "bait"), native.trapType, TrapSystem.getTrapZones(loaded))
+        if not bait then reason = "trap_line_bait_missing" end
+    end
+    if reason then
+        if line.mode == "check" then
+            local ready, approachReason, done = approachTrap(actor, at, nil, state)
+            if not ready then return not done, approachReason, done end
+            checkTrap(state, at)
+        end
+        return true, reason, true
+    end
     return enqueue(actor, line, at, "bait", { item = bait, trap = client,
         validate = function()
             return Stock().sameOwnedTrap(line, at, native, object, client) and not native.bait
@@ -389,7 +436,9 @@ local function visit(actor, line, at, state)
                 and Stock().usableBait(bait, native.trapType, loaded)
         end,
         observe = function()
-            return native.bait == U().itemType(bait) and native.player == Stock().ownerName(actor)
+            local recorded = native.bait == U().itemType(bait) and native.player == Stock().ownerName(actor)
+            if recorded then noteTrap(stateByActor[actor], at, { trapsRebaited = 1 }) end
+            return recorded
         end,
     })
 end

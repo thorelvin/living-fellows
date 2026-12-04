@@ -2,6 +2,7 @@
 -- Single-player expedition travel, physical work, delivery and persistence.
 require "SCViewSession"
 require "SCExpeditionTargets"
+require "SCExpeditionNotes"
 require "SCForceEntry"
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
@@ -589,14 +590,28 @@ function Expedition._copyDebriefFields(value)
     }
 end
 
-local function copyDebrief(value)
+local function copyDebrief(value, omitNotesReceipt)
     local copy = Expedition._copyDebriefFields(value)
     if copy and copy.kind ~= "home" then
         copy.repeatPlan = Expedition.copyRepeatPlan(value.repeatPlan)
         local camp = value.returnCamp
         copy.returnCamp = type(camp) == "table" and Expedition._copyReturnCamp(camp, camp.id) or nil
+        if omitNotesReceipt then
+            copy.notesTripId = value.notesTripId
+        else
+            copy.notesReceipt = SC.ExpeditionNotes and SC.ExpeditionNotes.copyReceipt(value.notesReceipt)
+            copy.notesTripId = copy.notesReceipt and copy.notesReceipt.tripId or nil
+        end
     end
     return copy
+end
+
+function Expedition._restoreDebrief(value)
+    local debrief = copyDebrief(value)
+    if debrief and debrief.notesReceipt and SC.ExpeditionNotes then
+        SC.ExpeditionNotes.publishReceipt(debrief.notesReceipt)
+    end
+    return debrief
 end
 
 local function validDebrief(value)
@@ -2290,6 +2305,7 @@ function Expedition._updateWoodWork(actor, snapshot)
         return handled == true or ready ~= true, reason or "wood_preparing_axes"
     end
     context.approachSource = Expedition.approachWoodSource
+    context.mapItinerary = mission.scout
     return SC.ExpeditionWood.update(actor, context)
 end
 
@@ -2750,6 +2766,8 @@ function Expedition.export()
             trail = scoutTrail,
             returnIndex = mission.scout.returnIndex,
             observation = copyObservation(mission.scout.observation),
+            mapObservations = SC.ExpeditionNotes
+                and SC.ExpeditionNotes.copyObservations(mission.scout.mapObservations),
             search = copySearch(mission.scout.search),
             wood = copyWood(mission.scout.wood),
             trapLine = Expedition._copyTrapLine(mission.scout.trapLine),
@@ -3019,7 +3037,7 @@ function Expedition.restore(saved)
         if SC.ViewSession.slotSqlId() == nil then
             SC.ViewSession.rememberSlotSqlId(saved.slotSqlId)
         end
-        lastDebrief = copyDebrief(saved.debrief)
+        lastDebrief = Expedition._restoreDebrief(saved.debrief)
         pendingDeliveries = copyDeliveryList(saved.deliveries)
         return true
     end
@@ -3198,6 +3216,7 @@ function Expedition.restore(saved)
             travelBudget = copyTravelBudget(scout.travelBudget),
             trail = trail, returnIndex = scout.returnIndex,
             observation = copyObservation(scout.observation),
+            mapObservations = SC.ExpeditionNotes and SC.ExpeditionNotes.copyObservations(scout.mapObservations),
             search = copySearch(scout.search),
             trapLine = Expedition._copyTrapLine(scout.trapLine),
             site = copySite(scout.site),
@@ -3288,7 +3307,7 @@ function Expedition.restore(saved)
     }
     reusableSlotSqlId = saved.slotSqlId
     pendingDeliveries = copyDeliveryList(saved.deliveries)
-    lastDebrief = copyDebrief(saved.debrief)
+    lastDebrief = Expedition._restoreDebrief(saved.debrief)
     if saved.slotSqlId and SC.ViewSession.slotSqlId() == nil then
         SC.ViewSession.rememberSlotSqlId(saved.slotSqlId)
     end
@@ -3317,8 +3336,8 @@ end
 
 function Expedition.current() return mission end
 function Expedition.lastOutcome() return lastOutcome end
-function Expedition.lastDebrief()
-    local copy = copyDebrief(lastDebrief)
+function Expedition.lastDebrief(omitNotesReceipt)
+    local copy = copyDebrief(lastDebrief, omitNotesReceipt)
     if copy and copy.integration then
         for _, record in ipairs(pendingDeliveries) do
             if record.tripId == copy.integration.tripId then
@@ -4714,7 +4733,98 @@ function Expedition.noteFishingBycatch(actor, item, source, reserve)
     return true, kept
 end
 
-function Expedition.noteFishCaught(actor, item, source)
+-- Native work reports at settled evidence boundaries. Counters are kept as
+-- absolute, per-stop snapshots so a saved trip can continue updating them.
+function Expedition.noteMapVisit(itinerary, observation, gains, proofGroup, proofKey)
+    local notes = SC.ExpeditionNotes
+    if itinerary == nil or not notes or type(notes.record) ~= "function" then return false end
+    local current = (gains or proofGroup) and notes.pending(itinerary, observation.task, observation.siteId)
+    if proofGroup then
+        local known = current and current.evidenceKeys and current.evidenceKeys[proofGroup] or {}
+        if #known >= 64 then return false end
+        for _, key in ipairs(known) do
+            if key == proofKey then return false end
+        end
+        observation.evidenceKeys = { [proofGroup] = { proofKey } }
+    end
+    if gains then
+        local facts = observation.facts or {}
+        for name, amount in pairs(gains) do
+            facts[name] = (current and tonumber(current.facts[name]) or 0) + amount
+        end
+        observation.facts = facts
+    end
+    return notes.record(itinerary, observation)
+end
+
+function Expedition.noteMapWood(itinerary, at, status, reason, gains)
+    local wood = itinerary and itinerary.wood
+    if not wood or not validPoint(at) then return false end
+    local site = wood.sites[wood.siteIndex]
+    if site and (status == "worked" or status == "partial") then
+        local bounds = site.bounds
+        if at.x < bounds.x1 or at.x > bounds.x2 or at.y < bounds.y1 or at.y > bounds.y2 then
+            site = nil
+            for _, candidate in ipairs(wood.sites) do
+                bounds = candidate.bounds
+                if at.x >= bounds.x1 and at.x <= bounds.x2 and at.y >= bounds.y1 and at.y <= bounds.y2 then
+                    site = candidate
+                    break
+                end
+            end
+        end
+    end
+    if not site then return false end
+    local bounds = wood.areaBounds or site.bounds
+    return Expedition.noteMapVisit(itinerary, {
+        task = "wood", siteId = site.id, at = at, status = status, label = site.label,
+        facts = { reason = reason },
+        revisit = { minX = bounds.x1, minY = bounds.y1, maxX = bounds.x2, maxY = bounds.y2,
+            travelMode = itinerary.travelMode },
+    }, gains)
+end
+
+function Expedition._mapPlaceRevisit(itinerary, placeId, at)
+    if placeId then
+        local x, y, x2, y2 = placeId:match("^(%d+):(%d+):(%d+):(%d+)$")
+        if x then
+            at = { x = math.floor((tonumber(x) + tonumber(x2)) / 2),
+                y = math.floor((tonumber(y) + tonumber(y2)) / 2), z = 0 }
+        end
+    end
+    return { placeId = placeId, x = at.x, y = at.y, z = at.z, travelMode = itinerary.travelMode }
+end
+
+function Expedition._noteMapScout(itinerary, observation)
+    if not observation or not validPoint(observation.at) then return end
+    local destination, site = itinerary.destination, itinerary.site
+    local id = site and site.id
+        or table.concat({ destination.x, destination.y, destination.z }, ":")
+    Expedition.noteMapVisit(itinerary, {
+        task = "scout", siteId = id, at = observation.at, worldHour = observation.worldHour,
+        status = observation.status == "complete" and "observed" or "partial",
+        label = site and site.label,
+        facts = { visibleSquares = observation.visibleSquares,
+            visibleThreats = observation.visibleThreats },
+        revisit = Expedition._mapPlaceRevisit(itinerary, site and site.id, destination),
+    })
+end
+
+function Expedition._noteMapFishing(bank, gains)
+    if not mission or not validPoint(bank) then return false end
+    local id = "bank:" .. bank.x .. ":" .. bank.y
+    return Expedition.noteMapVisit(mission.scout, {
+        task = "fish", siteId = id, at = bank, status = "worked",
+        revisit = { siteId = id, travelMode = mission.scout.travelMode },
+    }, gains)
+end
+
+function Expedition.noteMapFishingCast(actor, bank, source)
+    if not Expedition._fishingSearchAt(actor, source) then return false end
+    return Expedition._noteMapFishing(bank, { casts = 1, catches = 0 })
+end
+
+function Expedition.noteFishCaught(actor, item, source, bank)
     local search = Expedition._fishingSearchAt(actor, source)
     if not search or item == nil or SC.GameplayUtil == nil
         or item:getModData().fishing_FishSize == nil then return false end
@@ -4734,6 +4844,7 @@ function Expedition.noteFishCaught(actor, item, source)
     if SC.GameplayUtil.nowMs then
         search.lastAcquisitionAt = SC.GameplayUtil.nowMs()
     end
+    Expedition._noteMapFishing(bank, { catches = 1 })
     return true
 end
 
@@ -4820,10 +4931,97 @@ function Expedition.searchLootRemaining(actor, session, category)
     return math.max(0, math.min(16, search.request.quantity) - #search.acquisitions)
 end
 
-function Expedition.noteVerifiedSearchLoot(actor, loot)
+-- A loaded container supplies its existing building directly. The bounds
+-- form the same place ID as the map picker without enumerating any rooms.
+function Expedition._mapSearchPlace(itinerary, at, owner)
+    local site = itinerary.site
+    if site then return site.id, site.label, Expedition._mapPlaceRevisit(itinerary, site.id, at) end
+    local call = SC.GameplayUtil.call
+    local square = owner and call(owner, "getSquare")
+        or SC.GameplayUtil.gridSquare(at.x, at.y, at.z)
+    local building = call(square, "getBuilding")
+    local definition = call(building, "getDef")
+    if definition then
+        local x, y = call(definition, "getX"), call(definition, "getY")
+        local x2, y2 = call(definition, "getX2"), call(definition, "getY2")
+        if validWorldCoordinate(x) and validWorldCoordinate(y)
+            and validWorldCoordinate(x2) and validWorldCoordinate(y2)
+            and x2 > x and y2 > y then
+            local id = table.concat({ x, y, x2, y2 }, ":")
+            return id, nil, Expedition._mapPlaceRevisit(itinerary, id, at)
+        end
+    end
+    return table.concat({ at.x, at.y, at.z }, ":"), nil,
+        Expedition._mapPlaceRevisit(itinerary, nil, at)
+end
+
+function Expedition._mapSearchProofKey(owner, at)
+    local call = SC.GameplayUtil.call
+    local index = tonumber((call(owner, "getObjectIndex")))
+    if index and index >= 0 and index == math.floor(index) then
+        return table.concat({ at.x, at.y, at.z, index, 0 }, ":")
+    end
+    index = tonumber((call(owner, "getStaticMovingObjectIndex")))
+    if not index or index < 0 or index ~= math.floor(index) then return nil end
+    return table.concat({ at.x, at.y, at.z, "static", index }, ":")
+end
+
+function Expedition.noteMapSearchContainer(actor, missionId, owner)
+    local itinerary = mission and mission.scout
+    if not itinerary or itinerary.phase ~= "searching" or not itinerary.search
+        or mission.radioSession ~= missionId or not Expedition.isMember(actor)
+        or not SC.ExpeditionNotes then return false end
+    local x, y, z = SC.GameplayUtil.position(SC.GameplayUtil.squareOf(owner))
+    local at = { x = x, y = y, z = z }
+    if not validPoint(at) then return false end
+    if itinerary.site and (not SC.ExpeditionPlaces
+        or not SC.ExpeditionPlaces.siteContainsPoint(itinerary.site.id, x, y, z)) then return false end
+    -- The scan reads all compartments on this furniture object in one visit.
+    local key = Expedition._mapSearchProofKey(owner, at)
+    local id, label, revisit = Expedition._mapSearchPlace(itinerary, at, owner)
+    return Expedition.noteMapVisit(itinerary, {
+        task = "search", siteId = id, at = at, label = label, revisit = revisit,
+        status = "partial", facts = { searchCategory = itinerary.search.request.category },
+    }, { containersSearched = key and 1 or 0, itemsTaken = 0 }, key and "searched" or nil, key)
+end
+
+function Expedition.noteMapSearchComplete(actor, missionId, siteId, sources)
+    local itinerary = mission and mission.scout
+    local notes, util = SC.ExpeditionNotes, SC.GameplayUtil
+    if not notes or type(sources) ~= "table" or not itinerary or itinerary.phase ~= "searching" or not itinerary.search
+        or mission.radioSession ~= missionId or not Expedition.isMember(actor)
+        or not itinerary.site or itinerary.site.id ~= siteId
+        or not SC.ExpeditionPlaces.actorInsideSite(siteId, actor) then return false end
+    local prior = notes.pending(itinerary, "search", siteId)
+    if prior and prior.status == "searched" then return true end
+    local proof = {}
+    for _, key in ipairs(prior and prior.evidenceKeys and prior.evidenceKeys.searched or {}) do
+        proof[key] = true
+    end
+    for owner in pairs(sources) do
+        local x, y, z = util.position(util.squareOf(owner))
+        local at = { x = x, y = y, z = z }
+        local receipt = validPoint(at) and Expedition._mapSearchProofKey(owner, at)
+        if not receipt or not proof[receipt] then return false end
+    end
+    local x, y, z = util.position(util.squareOf(actor))
+    return Expedition.noteMapVisit(itinerary, {
+        task = "search", siteId = siteId, at = { x = x, y = y, z = z },
+        status = "searched", label = itinerary.site.label,
+        revisit = Expedition._mapPlaceRevisit(itinerary, siteId, itinerary.destination),
+        facts = { searchCategory = itinerary.search.request.category },
+    }, { containersSearched = 0, itemsTaken = 0 })
+end
+
+function Expedition.noteVerifiedSearchLoot(actor, loot, owner)
     local itinerary = mission and mission.scout
     local search = itinerary and itinerary.search
-    if not Expedition.testSearchFor(actor) or search == nil
+    local member = mission and missionRecordForActor(actor)
+    -- The item has already moved. Fairness gates new searches, not settlement
+    -- of each verified debit in a batch the worker was already admitted to.
+    if not search or itinerary.phase ~= "searching" or mission.terminal or mission.technicalIssue
+        or not member or not alive(member) or mission.survivors and mission.survivors[member.id] ~= true
+        or mission.testSearch == true and mission.leader.actor ~= actor
         or type(loot) ~= "table" or loot.verified ~= true
         or loot.missionId ~= mission.radioSession
         or loot.requestedCategory ~= search.request.category
@@ -4833,7 +5031,7 @@ function Expedition.noteVerifiedSearchLoot(actor, loot)
     for _, receipt in ipairs(search.acquisitions) do
         if receipt.id == loot.stableId then return false end
     end
-    if #search.acquisitions >= 16 then return false end
+    if #search.acquisitions >= math.min(16, search.request.quantity) then return false end
     local source = {
         x = loot.sourceX, y = loot.sourceY, z = loot.sourceZ,
     }
@@ -4849,12 +5047,19 @@ function Expedition.noteVerifiedSearchLoot(actor, loot)
     end
     search.acquisitions[#search.acquisitions + 1] = {
         id = loot.stableId, itemType = loot.type,
-        memberId = missionRecordForActor(actor).id,
+        memberId = member.id,
         source = validPoint(source) and source or nil,
         sourceObjectIndex = sourceObjectIndex,
     }
     if SC.GameplayUtil and type(SC.GameplayUtil.nowMs) == "function" then
         search.lastAcquisitionAt = SC.GameplayUtil.nowMs()
+    end
+    if SC.ExpeditionNotes and validPoint(source) then
+        local id, label, revisit = Expedition._mapSearchPlace(itinerary, source, owner)
+        Expedition.noteMapVisit(itinerary, {
+            task = "search", siteId = id, at = source, label = label, revisit = revisit,
+            status = "partial", facts = { searchCategory = search.request.category },
+        }, { itemsTaken = 1 })
     end
     return true
 end
@@ -7332,6 +7537,7 @@ local function pulseScout()
                     scout.destination)
                 if observation and observation.status == "complete" then
                     scout.observation = observation
+                    Expedition._noteMapScout(scout, observation)
                     startReturnFromSite(scout, "observed")
                     return
                 end
@@ -7621,6 +7827,7 @@ local function pulseScout()
         }
         if observation ~= nil and observation.status ~= "complete"
             and elapsed < 30000 then return end
+        Expedition._noteMapScout(scout, observation)
         startReturnFromSite(scout, "observed")
         return
     end
@@ -7717,6 +7924,15 @@ local function pulseScout()
         -- requiring every escort to occupy an interior room deadlocks the
         -- search even when the entire squad is only a few tiles apart.
         if leaderInside and scoutFollowersNearLeader() then
+            if SC.ExpeditionNotes then
+                local x, y, z = SC.GameplayUtil.position(mission.leader.actor)
+                Expedition.noteMapVisit(scout, {
+                    task = "search", siteId = scout.site.id, at = { x = x, y = y, z = z },
+                    status = "partial", label = scout.site.label,
+                    facts = { searchCategory = scout.search.request.category },
+                    revisit = Expedition._mapPlaceRevisit(scout, scout.site.id, scout.destination),
+                }, { containersSearched = 0, itemsTaken = 0 })
+            end
             beginSearchAtSite(scout, now)
             return
         end
@@ -7875,6 +8091,13 @@ local function pulseScout()
             local ready, reason = SC.ExpeditionForests.verify(
                 scout.wood.sites[scout.wood.siteIndex], mission.leader.actor)
             if ready == nil then return end
+            if SC.ExpeditionNotes and (ready == true or reason == "forest_no_mature_trees") then
+                local x, y, z = SC.GameplayUtil.position(
+                    SC.GameplayUtil.squareOf(mission.leader.actor))
+                Expedition.noteMapWood(scout, { x = x, y = y, z = z },
+                    ready and "observed" or "blocked", not ready and reason or nil,
+                    { treesFelled = 0, logsCut = 0, logsTaken = 0 })
+            end
             if ready ~= true then
                 if scout.wood.version==2 then
                     scout.wood.cellResults=scout.wood.cellResults or {}
@@ -8274,6 +8497,13 @@ function Expedition._returnDebrief(camp)
     if pendingDebrief then
         pendingDebrief.repeatPlan = mission.repeatPlan
         pendingDebrief.returnCamp = camp
+        -- The remote arrival checkpoint exports this finished report before
+        -- native release. A cold reload can replay the same receipt once.
+        if SC.ExpeditionNotes then
+            pendingDebrief.notesReceipt = SC.ExpeditionNotes.makeReceipt(
+                mission.radioSession, mission.scout, mission.leader and mission.leader.name)
+            pendingDebrief.notesTripId = pendingDebrief.notesReceipt and pendingDebrief.notesReceipt.tripId
+        end
         local car = mission.scout and mission.scout.vehicle
         if car and car.abandonedAt then pendingDebrief.abandonedCarAt = copyPoint(car.abandonedAt) end
     end
@@ -8284,6 +8514,9 @@ function Expedition._publishReturn(debrief, slotSqlId)
     if mission.radioTextHooked then Events.OnDeviceText.Remove(radioTextReceived) end
     mission.terminal = "returned"
     if mission.scout then lastDebrief = debrief end
+    if debrief and debrief.notesReceipt and SC.ExpeditionNotes then
+        SC.ExpeditionNotes.publishReceipt(debrief.notesReceipt)
+    end
     if mission.integration then queueDelivery(mission.integration, mission.returnCamp ~= nil) end
     if mission.scout and mission.scout.kind == "home" then SC.HomeTrip.releaseCarSave(mission) end
     if SC.ExpeditionCar and SC.ExpeditionCar.releaseCampSave then
