@@ -659,6 +659,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Shared 'SCConfig.lua'),
     (Join-Path $Shared 'SCForceEntryState.lua'),
     (Join-Path $Shared 'SCRegistry.lua'),
+    (Join-Path $Client 'SCFolkIdentity.lua'),
     (Join-Path $Core 'registry_transaction_harness.lua')) }
 @{ Name = 'config-reload'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),

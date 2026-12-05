@@ -172,6 +172,17 @@ check(joined.lifecycle == "destroyed" and joinedMember.actorId == nil
     and joinedMember.departedActorId == joinedRecord.id
     and speech[#speech].actor == joinedActor and speech[#speech].topic == "faction.recruit.join",
     "join speech survives retirement through the exact accepted actor")
+SC.Community.processEvents(64)
+local joinMemories = {}
+for _, row in ipairs(SC.Community.historyRows()) do
+    if row.kind == "folk_joined" then joinMemories[row.sourceId] = row end
+end
+local hollisJoin = joinMemories[joinedRecord.id]
+check(hollisJoin and hollisJoin.folkJoin == "duchess_hollis_burkett"
+    and hollisJoin.outcome == "joined" and hollisJoin.at == SC.LifeEvents.now(),
+    "confirmed permanent recruitment records the exact actor and date")
+check(joinMemories[refusedRecord.id] == nil and joinMemories[record.id] == nil,
+    "declined, returned and rolled-back trials leave no permanent join memory")
 local nicknamed, nickReason = SC.NicknameLife.onRecruit(joinedActor, fixture.player)
 check(not nicknamed and nickReason == "oddball", "joined Strange Folk retain their authored name at recruitment")
 

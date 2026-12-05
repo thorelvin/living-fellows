@@ -540,6 +540,8 @@ function Community.noteCompanionDeath(record)
     local deathRow={ id = "death:" .. record.id .. ":" .. tostring(current),
         kind = "companion_died", at = current, sourceId = record.id,
         subjectName = name, subjectDisplayName = displayName,
+        subjectFolk = SC.FolkFarewells and SC.FolkFarewells.lastWords(deceasedState)
+            and deceasedState.folk or nil,
         subjectGender = gender, affected = affected,participants={record.id},witnesses=ledgerWitnesses,
         sourceName=name,targetId=record.id,targetName=name,outcome="died",communityRecorded=true}
     if SC.LifeEvents and SC.LifeEvents.observed then
@@ -644,7 +646,7 @@ end
 
 local eventEffects = {
     combat_encounter={stress=0,morale=0},
-    first_meeting={stress=0,morale=0},recruited={stress=0,morale=0},companion_bitten={stress=0,morale=0},
+    first_meeting={stress=0,morale=0},recruited={stress=0,morale=0},folk_joined={stress=0,morale=0},companion_bitten={stress=0,morale=0},
     expedition_homecoming={stress=0,morale=0},alarm_fought_off={stress=0,morale=0},burial={stress=0,morale=0},
     first_camp_night={stress=0,morale=0},survival_milestone={stress=0,morale=0},
     companion_died={stress=0,morale=0},player_close_call={stress=0,morale=0},

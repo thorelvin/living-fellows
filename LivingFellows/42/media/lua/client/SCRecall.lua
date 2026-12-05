@@ -14,7 +14,7 @@ local family={shared_escape="close_call",companion_close_call="close_call",comba
     rescued_player="player_close_call",player_rescued="player_close_call",player_close_call="player_close_call",
     companion_died="death",companion_death="death",expedition_homecoming="homecoming",
     supply_run_completed="homecoming",alarm_fought_off="alarm",first_camp_night="camp_night",
-    first_meeting="meeting",recruited="recruitment",burial="burial",survival_milestone="milestone",companion_bitten="observed_bite"}
+    first_meeting="meeting",recruited="recruitment",folk_joined="recruitment",burial="burial",survival_milestone="milestone",companion_bitten="observed_bite"}
 local landmarks={death=true,camp_night=true,meeting=true,player_close_call=true}
 function R.when(row)
     local age=math.max(0,math.floor(now()/86400000)-math.floor((tonumber(row.at) or 0)/86400000))
@@ -44,7 +44,8 @@ end
 function R.context(actor,row,player)
     local known,heardFrom,heardName,heardFacts=SC.Community.knowsEvent(actor,row)
     local kind=family[row.kind]
-    if not known or not kind or row.factsQuarantined then return nil end
+    if not known or not kind or row.factsQuarantined
+        or (row.kind == "folk_joined" and row.outcome ~= "joined") then return nil end
     local evidence={known=true,direct=not heardFrom,heard=heardFrom~=nil}
     evidence[kind]=true
     local tokens={place=row.place,when=R.when(row),name=row.targetName or row.subjectName or row.sourceName}
@@ -59,6 +60,13 @@ function R.context(actor,row,player)
     if kind=="meeting" then tokens.name=row.targetId==id(actor) and row.sourceName or row.targetName end
     if kind=="observed_bite" then tokens.name=row.sourceName or row.targetName end
     if kind=="recruitment" and row.sourceId~=id(actor) then evidence.recruitment=false end
+    if row.kind == "folk_joined" and evidence.recruitment and evidence.direct and row.outcome == "joined" then
+        local state = SC.Commands and SC.Commands.peek(actor)
+        if state and state.folk == row.folkJoin and SC.FolkIdentity and SC.FolkIdentity.known(row.folkJoin) then
+            evidence.folk_joined, evidence.folk = true, row.folkJoin
+        end
+        if tokens.place == "out in the open" or tokens.place == "that building" then tokens.place = nil end
+    end
     tokens.count=kind=="fight" and row.kills or row.count
     tokens.weapon=row.weapon
     local leader=type(getSpecificPlayer)=="function" and getSpecificPlayer(0)
@@ -105,6 +113,10 @@ end
 local function poolsFor(context)
     local e=context.evidence
     if e.heard then return {e.has_when and SC.RecallLines.pools.heard or SC.RecallLines.pools.heard_undated} end
+    if e.folk_joined then
+        local authored = SC.RecallLines.folkJoins[e.folk]
+        if authored then return { authored } end
+    end
     local keys={}
     if e.close_call then keys={"escape"}
     elseif e.fight then keys={"counted_fight","fight_plain"}
@@ -210,14 +222,26 @@ function R.pick(actor,options)
         roll=roll-choice.weight
     end
 end
+local function chooseRecallLine(actor, choice, pool)
+    local lines, proofs = SC.DiaryText.spokenCandidates(choice.context, pool.packets)
+    if #lines == 0 then return nil end
+    local line, detail = SC.Dialogue.choose(actor, pool.topic, { common = lines }, nil, { salt = choice.row.id })
+    return line, detail, proofs
+end
+
 function R.prepare(actor,options)
     local choice=R.pick(actor,options)
     if not choice then return nil end
-    local lines,proofs=SC.DiaryText.spokenCandidates(choice.context,choice.pool.packets)
-    local line,detail=SC.Dialogue.choose(actor,choice.pool.topic,{common=lines},nil,{salt=choice.row.id})
+    local pool = SC.FolkFarewells and SC.FolkFarewells.memorialPool(choice.row, choice.context, actor)
+    local line, detail, proofs
+    if pool then line, detail, proofs = chooseRecallLine(actor, choice, pool) end
+    if not line then
+        pool = choice.pool
+        line, detail, proofs = chooseRecallLine(actor, choice, pool)
+    end
     if not line then return nil end
     return line,{eventId=choice.row.id,known=true,heardFrom=choice.context.heardFrom,
-        topic=choice.pool.topic,trigger=choice.trigger,detail=detail,anniversaryKey=choice.anniversaryKey,
+        topic=pool.topic,trigger=choice.trigger,detail=detail,anniversaryKey=choice.anniversaryKey,
         placeKey=choice.placeKey,similarKey=choice.similarKey,packetProof=proofs[line]}
 end
 function R.note(actor,receipt)

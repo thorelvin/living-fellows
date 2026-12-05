@@ -216,7 +216,13 @@ local function speakBeat(scene,current,host,folkProof)
         if not context then return false,"scene_evidence_missing" end
     end
     if scene.event then
-        context.evidence.known=SC.Community.knowsEvent(role.actor,scene.event)==true
+        local known,heardFrom=SC.Community.knowsEvent(role.actor,scene.event)
+        context.evidence.known=known==true
+        if scene.step==1 and scene.family=="death" and SC.FolkFarewells
+            and host.atCamp(role.actor) and host.atCamp(scene.second) then
+            context.evidence.direct=known==true and not heardFrom
+            pool=SC.FolkFarewells.memorialPool(scene.event,context,role.actor) or pool
+        end
     end
     local lines,proofs=SC.DiaryText.spokenCandidates(context,pool.packets)
     if #lines==0 then return false,"scene_evidence_missing" end

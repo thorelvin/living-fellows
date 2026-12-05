@@ -10,6 +10,11 @@ local recruitmentTopics = {
     ["faction.recruit.join"] = true,
     ["faction.recruit.more_time"] = true,
 }
+local terminalTopics = {
+    ["lastwords.zombies"] = true,
+    ["lastwords.health"] = true,
+    ["lastwords.turning"] = true,
+}
 local personalTopics = {
     ["status.ready"] = true,
     ["opinion.general"] = true,
@@ -64,6 +69,14 @@ end
 
 function FolkVoice.pools(actor, state, topic, options)
     if options and options.packetReceipts then return nil end
+    if terminalTopics[topic] and SC.FolkFarewells then
+        local lines = SC.FolkFarewells.lastWords(state)
+        if lines then
+            local kit, folk = profile(state)
+            return lines, folk, kit and kit.voice
+        end
+        return nil
+    end
     local recruitment = recruitmentTopics[topic]
     if not recruitment and not personalTopics[topic] and not blendedTopics[topic] then return nil end
     local kit, folk = profile(state, recruitment and options and options.folk or nil)

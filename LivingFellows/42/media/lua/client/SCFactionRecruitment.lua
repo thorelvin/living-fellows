@@ -493,6 +493,13 @@ local function joinPlayer(group, state, record, player)
     state.decidedHour = worldHour()
     state.joinedActorId = record.id
     state.actorId = record.id
+    -- Record the permanent choice only after both membership transitions succeed.
+    if origin.folk and SC.LifeEvents and SC.LifeEvents.observed then
+        SC.LifeEvents.observed("folk_joined", record.actor, {
+            folkJoin = origin.folk, participants = { record.id },
+            targetId = "player:local", outcome = "joined",
+        })
+    end
     append(state.history, {
         hour = worldHour(), kind = "joined", memberKey = member.key,
         actorId = record.id,

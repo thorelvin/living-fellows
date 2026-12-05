@@ -110,6 +110,8 @@
     (Join-Path $Client 'SCOddballMorton.lua'),
     (Join-Path $Client 'SCNicknameLife.lua'),
     (Join-Path $Core 'folk_identity_harness.lua')) }
+@{ Name = 'behaviour.folk-farewells'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Gameplay 'folk_farewells_harness.lua')) }
 @{ Name = 'behaviour.sixty-day-voice-gates'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'voice_soak_config.lua'),
     (Join-Path $Gameplay 'voice_soak_gates.lua'),

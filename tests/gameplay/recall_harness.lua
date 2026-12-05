@@ -142,6 +142,64 @@ check(C.knowsEvent(a,combat),"confirmed killer can remember the count")
 U.canSee=originalSee
 
 reset()
+local profiles = SC.FolkVoiceLines
+local joinCount = 0
+for folk, pool in pairs(SC.RecallLines.folkJoins) do
+    check(profiles[folk] and #pool.packets == 2, "authored join pool maps to a real exact profile")
+    check(SC.DiaryText.validateCatalog(pool.packets), "authored join packet contract")
+    for _, packet in ipairs(pool.packets) do
+        for _, variant in ipairs(packet.variants) do
+            check(variant.text == variant.clean and not variant.text:find("[^ -~]"),
+                "recruitment memory lines are clean and ASCII")
+        end
+    end
+    joinCount = joinCount + 1
+end
+check(joinCount == 41, "both Sleeper and both Crabtree castings have their own memory")
+local clem = "duelist_clem_sutter"
+local pest = "doctor_pest"
+SC.Oddballs = { definition = function() return { recruitment = true } end }
+states[1].folk = clem
+local joined = event("folk_joined", { folkJoin = clem, outcome = "joined" })
+local context = R.context(a, joined)
+local authored = SC.RecallLines.folkJoins[clem]
+local variants = SC.DiaryText.spokenCandidates(context, authored.packets)
+check(context.evidence.folk_joined and #variants == 3, "verified place supplies a third authored memory")
+local foundPlace = false
+for _, variant in ipairs(variants) do
+    if variant[1]:find("the firehouse, earlier today", 1, true) then foundPlace = true end
+end
+check(foundPlace, "recorded meeting place and day render without inventing story acts")
+local line, proof = R.prepare(a, { force = true, player = T.player })
+check(line and proof.topic == authored.topic and proof.eventId == joined.id, "Talk recalls the proper personal join")
+check(R.prepare(b, { force = true }) == nil, "a witness cannot claim another actor's permanent join")
+check(C.tellEvent(U.idOf(a), U.idOf(outsider), joined.id, true, "pt"), "a spoken join can be retold secondhand")
+line, proof = R.prepare(outsider, { force = true })
+check(line and proof.topic == "recall.heard" and proof.heardFrom == U.idOf(a), "an outsider preserves the teller")
+states[1].folk = pest
+line, proof = R.prepare(a, { force = true })
+check(line and proof.topic == "recall.recruitment", "wrong exact identity cannot select Clem's memory")
+states[1].folk = clem
+local unknownPlace = event("folk_joined", { folkJoin = clem, outcome = "joined", place = "out in the open" })
+check(#SC.DiaryText.spokenCandidates(R.context(a, unknownPlace), authored.packets) == 2,
+    "unidentified outdoors uses a dated memory without a made-up landmark")
+local invalid = event("folk_joined", { folkJoin = clem, outcome = "trial" })
+check(R.context(a, invalid) == nil, "temporary trial evidence cannot produce a permanent join memory")
+for n = 1, 26 do event("first_meeting", { place = "the pharmacy" }) end
+for n = 1, 105 do event("worked") end
+local durable = C.export()
+check(C.restore(durable), "community save round trip")
+local keptJoin, keptGeneral = 0, 0
+for _, row in ipairs(C.export().landmarks) do
+    if row.kind == "folk_joined" then keptJoin = keptJoin + 1 else keptGeneral = keptGeneral + 1 end
+end
+check(keptJoin == 1 and keptGeneral == SC.SharedHistory.LANDMARK_LIMIT,
+    "join memories survive ordinary history eviction and share no allowance with stock landmarks")
+check(C.historyRow(joined.id) ~= nil, "the original dated and placed join survives save and eviction")
+SC.Oddballs = nil
+states[1].folk = nil
+
+reset()
 local originalTier=SC.Relationship.tier
 local state=states[1]
 state.background=SC.Background.initialize("depth",{profession="carpenter",fear="the_dark",value="honesty"})

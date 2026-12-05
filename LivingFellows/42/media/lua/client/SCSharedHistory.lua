@@ -4,8 +4,9 @@ LivingFellows=LivingFellows or {}
 local SC=LivingFellows
 local H={} SC.SharedHistory=H
 H.HISTORY_LIMIT,H.LANDMARK_LIMIT,H.TOLD_LIMIT=96,24,24
+local FOLK_JOIN_LIMIT = 41
 local textFields={place=80,sourceName=80,targetName=80,subjectName=80,participantNames=160,
-    witnessNames=160,weapon=80,item=80,outcome=120,heardFrom=80,placeKey=100}
+    witnessNames=160,weapon=80,item=80,outcome=120,heardFrom=80,placeKey=100,folkJoin=80,subjectFolk=80}
 local numberFields={day={0,1000000},hour={0,24},month={0,11},year={1,9999},count={0,10000000},kills={0,10000000},wounds={0,1000}}
 local booleanFields={"wasGrabbed","wasDowned","factsQuarantined","communityRecorded","aftermathDone"}
 local landmarks={companion_died=true,companion_death=true,first_meeting=true,rescued_player=true,
@@ -82,11 +83,18 @@ function H.normalize(document)
     document.landmarks=type(document.landmarks)=="table" and document.landmarks or {}
     document.heardEvents=type(document.heardEvents)=="table" and document.heardEvents or {}
     document.historyFlags=type(document.historyFlags)=="table" and document.historyFlags or {}
-    local kept,seen={},{}
-    for _,row in ipairs(document.landmarks) do
-        if type(row)=="table" and type(row.id)=="string" and landmarks[row.kind] and not seen[row.id] then
-            kept[#kept+1]=H.cleanRow(row) seen[row.id]=true
-            if #kept>=H.LANDMARK_LIMIT then break end
+    local kept, seen, joins, generalCount = {}, {}, {}, 0
+    local joinCount = 0
+    for _, row in ipairs(document.landmarks) do
+        if type(row) == "table" and type(row.id) == "string" and not seen[row.id] then
+            local join = row.kind == "folk_joined" and type(row.folkJoin) == "string" and row.folkJoin
+            if join and not joins[join] and joinCount < FOLK_JOIN_LIMIT then
+                kept[#kept + 1], seen[row.id], joins[join] = H.cleanRow(row), true, true
+                joinCount = joinCount + 1
+            elseif landmarks[row.kind] and generalCount < H.LANDMARK_LIMIT then
+                kept[#kept + 1], seen[row.id] = H.cleanRow(row), true
+                generalCount = generalCount + 1
+            end
         end
     end
     document.landmarks=kept
@@ -112,10 +120,16 @@ function H.normalize(document)
     return document
 end
 function H.retain(document,row)
+    local join = row.kind == "folk_joined" and type(row.folkJoin) == "string"
+    if not (join or landmarks[row.kind]) or type(row.id) ~= "string" then return end
     H.normalize(document)
-    if not landmarks[row.kind] or type(row.id)~="string" then return end
-    for _,prior in ipairs(document.landmarks) do if prior.id==row.id then return end end
-    if #document.landmarks<H.LANDMARK_LIMIT then document.landmarks[#document.landmarks+1]=H.cleanRow(row) end
+    local count = 0
+    for _, prior in ipairs(document.landmarks) do
+        if prior.id == row.id or (join and prior.kind == "folk_joined" and prior.folkJoin == row.folkJoin) then return end
+        if (prior.kind == "folk_joined") == join then count = count + 1 end
+    end
+    local limit = join and FOLK_JOIN_LIMIT or H.LANDMARK_LIMIT
+    if count < limit then document.landmarks[#document.landmarks + 1] = H.cleanRow(row) end
 end
 function H.find(document,id)
     for _,rows in ipairs({document.landmarks or {},document.history or {}}) do

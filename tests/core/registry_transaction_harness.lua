@@ -19,6 +19,29 @@ local function actorWith(data)
     return actor
 end
 
+do
+    local actor = actorWith()
+    local profile = { folk = "doctor_pest", folkFacts = { feud_settled = true, invented = true } }
+    local record = SC.Registry.register(actor, {
+        id = "sc-restored-folk", recruited = true, restored = true, state = profile,
+    })
+    check(record and record.state.folk == "doctor_pest" and record.state.folkFacts
+        and record.state.folkFacts.feud_settled and record.state.folkFacts.invented == nil,
+        "restored profile retains exact folk and vetted facts through registry normalization")
+    profile.folkFacts.feud_settled = false
+    check(record.state.folkFacts.feud_settled == true, "restored story facts are detached from the saved profile")
+    SC.Registry.unregister(actor)
+
+    actor = actorWith()
+    record = SC.Registry.register(actor, {
+        id = "sc-future-folk", recruited = true, restored = true,
+        state = { folk = "future_folk", folkFacts = { feud_settled = true } },
+    })
+    check(record and record.state.folk == "future_folk" and record.state.folkFacts == nil,
+        "unrecognized profile keys survive without qualifying story facts")
+    SC.Registry.unregister(actor)
+end
+
 local commitBoundaries = {
     { target = "modData", key = "SC_Id" },
     { target = "modData", key = "SC_FactionId" },

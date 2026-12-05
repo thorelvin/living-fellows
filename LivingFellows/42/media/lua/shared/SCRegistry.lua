@@ -345,7 +345,11 @@ local function defaultState(source, recruited)
         end
     end
 
+    local folkIdentity = SC.FolkIdentity
+    local folk = folkIdentity and folkIdentity.savedId(source.folk)
     return {
+        folk = folk,
+        folkFacts = folk and folkIdentity.savedFacts(folk, source.folkFacts) or nil,
         order = {
             current = currentOrder,
             commandSerial = boundedNumber(order.commandSerial,0,0,10000000,true),

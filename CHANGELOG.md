@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.144 - Strange Folk memories and farewells
+
+- Strange Folk can remember when they joined, with wording specific to the recruit and a place when one was recorded.
+- All 41 profiles have their own final words and memorial lines. Camp companions grieve first and share warmer memories from the seventh day.
+- Older saves retain the encounter details they had already recorded for recruited Strange Folk.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.143 - Strange Folk camp scenes
 
 - Recruited Strange Folk can start their own camp conversations. Certain pairs have exchanges of their own, and Morton and Buster take separate turns.

@@ -91,6 +91,7 @@ function Get-ScGameplayFiles {
         'SCFolkVoiceLinesEarly.lua',
         'SCFolkVoiceLinesGroups.lua',
         'SCFolkVoiceLinesLate.lua',
+        'SCFolkFarewells.lua',
         'SCFolkVoice.lua',
         'SCWorkVoiceLines.lua',
         'SCGestures.lua',

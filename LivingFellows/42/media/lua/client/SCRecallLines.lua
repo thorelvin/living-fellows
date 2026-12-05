@@ -184,4 +184,229 @@ local detailLines={
 for tag,line in pairs(detailLines) do
     pool("detail_"..tag,{"known","direct","has_source","source_present"},{"observed_named_participant"},{line})
 end
+-- The first line takes a place only when the join receipt recorded one.
+local folkJoins = {
+    duelist_clem_sutter = {
+        "I remember {place}, {when}. For once I figured two standing together beat ten paces apart.",
+        "I joined {when}. Best result I ever got without making anybody draw.",
+        "There wasn't a scorecard when I signed on {when}. I managed to live with that.",
+    },
+    duchess_hollis_burkett = {
+        "I remember {place}, {when}. Choosing where to stick is like judging stock. Look steady, look twice.",
+        "I came along {when}. I was looking for steady hands. I'm still fond of those.",
+        "I decided {when}. If you mean to tend something, you show up again tomorrow.",
+    },
+    forest_soldier_hatcher = {
+        "I remember {place}, {when}. New assignment, fewer badges. Same rule about counting heads.",
+        "I signed on {when}. A short roster's a reason to learn the names fast.",
+        "I joined up {when}. I can still mark that change of watch in my head.",
+    },
+    milli_tea_and_trouble = {
+        "I remember {place}, {when}. I decided there might be room for one more chair.",
+        "I came with you {when}. You can tell a lot about people by whether they leave a seat open.",
+        "I joined {when}. It seemed silly to save all my good manners for an empty room.",
+    },
+    morton_buster = {
+        "I remember {place}, {when}. That was a change of company I didn't have to rehearse.",
+        "I joined {when}. There are audiences you don't have to win over before you sit down.",
+        "I joined the company {when}. Funny how much easier it is to find a chair than a stage.",
+    },
+    doctor_pest = {
+        "I remember {place}, {when}. A coalition, I called it in my head. Important to have a title.",
+        "I entered into our alliance {when}. It sounded considerably grander in my head.",
+        "I signed on {when}. Some of my better plans are embarrassingly straightforward.",
+    },
+    bluegrass_bolt = {
+        "I remember {place}, {when}. Justice became a team concern. The paperwork remains informal.",
+        "I joined {when}. It's easier to check both directions with a partner.",
+        "I decided {when}. Every good patrol starts with agreeing who's coming back.",
+    },
+    loretta_ten_and_two = {
+        "I remember {place}, {when}. That's when this became a two-person trip in my head.",
+        "I came with you {when}. I don't mind the unknown road if somebody's reading the other side.",
+        "I joined {when}. One gentle turn can put you on a whole different road.",
+    },
+    checkpoint_deputy_rhonda = {
+        "I remember {place}, {when}. No form for joining up, so I kept the particulars myself.",
+        "I joined {when}. If I had a report to file, that's the time I'd put down.",
+        "I took my place in the group {when}. An agreement works better when people know they'll see you again.",
+    },
+    ringmaster_rusty_pell = {
+        "I remember {place}, {when}. Joining a company again felt like hearing the first cue.",
+        "I joined {when}. Every company has a moment when it stops being a row of strangers.",
+        "I took the offer {when}. It's a rare entrance you only make once.",
+    },
+    postman_virgil_toombs = {
+        "I remember {place}, {when}. Put a new stop on my route that day.",
+        "I joined up {when}. It put an address at the end of the day again.",
+        "I came along {when}. A change of address doesn't make you less responsible for where you turn up.",
+    },
+    party_room12_delbert = {
+        "I remember {place}, {when}. A change of company beats another evening listening to a wall.",
+        "I joined {when}. I'd been acting like the evening could go on forever. It was all right to leave.",
+        "I came along {when}. A man can have enough of being the last one at his own party.",
+    },
+    ranger_june_whitlock = {
+        "I remember {place}, {when}. Leaving a familiar trail was the part that took the thinking.",
+        "I joined {when}. That's a fork in the trail I can still point to.",
+        "I came along {when}. Somebody ought to know your route even if you know the woods.",
+    },
+    sin_wrath_duane = {
+        "I remember {place}, {when}. First time in a while I wanted a corner somebody else could stand in.",
+        "I joined {when}. Turns out having somebody in your corner does change a fight.",
+        "I came with you {when}. Some decisions you can make plain without having to square up over them.",
+    },
+    dewey_prentice_hollowell = {
+        "I remember {place}, {when}. There was room to take my own next step, so I took it.",
+        "I joined {when}. The hard thing about going on is that you do eventually have to go.",
+        "I came along {when}. I still think about how strange a simple yes felt.",
+    },
+    seer_aunt_velma_crisp = {
+        "I remember {place}, {when}. An open hand can tell you more than a fancy spread.",
+        "I joined {when}. There's no card that can do the deciding for you.",
+        "I came with you {when}. Call it a judgment, honey. I don't have to call it a prophecy.",
+    },
+    fan_corey_biggs = {
+        "I remember {place}, {when}. That's one change of chapter I wouldn't start halfway through.",
+        "I joined {when}. I'd put that date in the margin even if I forgot the page number.",
+        "I came along {when}. A person finds a different story once he's in it.",
+    },
+    knight_sir_dwight = {
+        "I remember {place}, {when}. A fellow needs someone to answer to besides his own grand title.",
+        "I took my place {when}. I thought it a proper undertaking. I still do.",
+        "I joined {when}. A small company can have a code if everybody bothers to keep it.",
+    },
+    trickster_lucky_royce = {
+        "I remember {place}, {when}. A partnership I could take without doing the sums twice.",
+        "I joined {when}. Sometimes a fair offer saves you an awful lot of cleverness.",
+        "I came along {when}. I reckoned company was worth the trouble. Put that one in the good column.",
+    },
+    ["tupelo_boys/member-2"] = {
+        "I remember {place}, {when}. Changing the company changes what you can do with the same old song.",
+        "I joined {when}. First night with a new crowd is always the part you remember.",
+        "I came along {when}. I'm glad I didn't wait for somebody to announce me.",
+    },
+    ["rosewood_auxiliary/member-3"] = {
+        "I remember {place}, {when}. There was room to lend a hand, so I made up my mind.",
+        "I joined {when}. I've seen a lot of busy hands do better once they work together.",
+        "I decided {when}. When you've got something to give, you ought to get it where it'll do some good.",
+    },
+    ["crabtree_sheep_farm/member-1"] = {
+        "I remember {place}, {when}. I looked where I was headed and made my own mind up.",
+        "I came along {when}. Staying put's a choice too. I figured I'd already made that one enough.",
+        "I joined {when}. A man can give a straight answer without standing there all day worrying it.",
+    },
+    ["crabtree_sheep_farm/member-2"] = {
+        "I remember {place}, {when}. For me that was more than a walk to the next fence.",
+        "I came along {when}. I took the time to think about what I was leaving.",
+        "I joined {when}. I remember deciding it was all right to want a place of my own.",
+    },
+    jedediah_cattle_drive = {
+        "I remember {place}, {when}. There's a time for minding the old herd and a time to change pasture.",
+        "I joined {when}. A change of country never made a man any less himself.",
+        "I came along {when}. A road goes a shade easier with somebody else watching the weather.",
+    },
+    gideon_mister_buttons = {
+        "I remember {place}, {when}. That was a chance to say yes without talking myself out of it.",
+        "I joined {when}. I got farther once I quit counting all the ways I might say no.",
+        "I came along {when}. There's some comfort in hearing somebody else move around in the morning.",
+    },
+    ["sleeping_it_off/darla_jo"] = {
+        "I remember {place}, {when}. I knew my choice better once I heard myself say yes.",
+        "I joined {when}. Some days you remember clear as anything, even when you'd rather forget the rest.",
+        "I came along {when}. I was ready to see something different when I opened my eyes.",
+    },
+    ["sleeping_it_off/kenny_hoskins"] = {
+        "I remember {place}, {when}. I figured I could sleep on the question forever and still have to answer.",
+        "I joined {when}. There's only so long a man can call staying still a plan.",
+        "I came along {when}. Once I made up my mind, there wasn't a lot left to talk around.",
+    },
+    man_in_the_chair = {
+        "I remember {place}, {when}. That's when I figured I could get used to another seat.",
+        "I joined {when}. I like a place to sit, but it helps if there's somebody worth sitting with.",
+        "I came along {when}. Getting up is usually the hard part. After that you just go.",
+    },
+    big_chris_rascal = {
+        "I remember {place}, {when}. I'd have called it a good find even if I'd come away empty-handed.",
+        "I joined {when}. Some things are worth taking a second look at, especially if it's people.",
+        "I came along {when}. A fellow can sort through a lot of rubbish before he runs into good company.",
+    },
+    tommy_two_lengths = {
+        "I remember {place}, {when}. I still think of it as the start, not how I finished.",
+        "I joined {when}. It was a start that didn't need a bell.",
+        "I came along {when}. For once I didn't care who got to the next stretch first.",
+    },
+    gordon_pettibone = {
+        "I remember {place}, {when}. I put a little less faith in doors and a little more in people.",
+        "I joined {when}. It takes some practice to call somebody else part of the arrangement.",
+        "I came with you {when}. You can count everything on your shelves and still be missing somebody.",
+    },
+    mien_ward = {
+        "I remember {place}, {when}. That's where I stopped thinking this was a solo.",
+        "I joined {when}. You won't hear the whole piece if you keep playing over everybody.",
+        "I came along {when}. Takes good company to make me listen for anything besides the loud part.",
+    },
+    grinder_berg = {
+        "I remember {place}, {when}. You can put a crew together without making a speech over the intercom.",
+        "I joined {when}. I prefer knowing somebody will come back to check the other end of the job.",
+        "I came along {when}. I reckon it's sensible to have somebody who can tell when you've gone quiet.",
+    },
+    pyromaniac_earl_kessler = {
+        "I remember {place}, {when}. Thought I'd give keeping company a fair chance before I went wandering again.",
+        "I joined {when}. Took me a minute to believe a steady spot wasn't the same as being stuck.",
+        "I came along {when}. Funny how one quiet decision can stick longer than all the loud ones.",
+    },
+    fenced_rescue_otto_bryant = {
+        "I remember {place}, {when}. Having a choice of where I went next stayed with me.",
+        "I joined {when}. I remember how much it meant to be the one doing the choosing.",
+        "I came along {when}. It was good to think about a destination again.",
+    },
+    garage_rescue_eli_rourke = {
+        "I remember {place}, {when}. That was a job I'd have signed for with no idea how long it'd take.",
+        "I joined {when}. It was one of the easier decisions, once I quit looking for a catch.",
+        "I came along {when}. I like keeping company with people who give you room to get your feet set.",
+    },
+    survivalist05_mid_storyteller = {
+        "I remember {place}, {when}. Some days you don't have to tidy the story to make it worth telling.",
+        "I joined {when}. Keeping an ending open is easier once there's somebody to tell it to.",
+        "I came along {when}. A quiet beginning's a good one. You can hear what happens after.",
+    },
+    radio_rescue_nate_duvall = {
+        "I remember {place}, {when}. A decision that sounded better in person than it ever would over the air.",
+        "I joined up {when}. It was a relief to stop thinking in terms of who might come through.",
+        "I came along {when}. It's a good thing to know who's supposed to answer.",
+    },
+    window_smoker_mara_voss = {
+        "I remember {place}, {when}. It took me longer to make up my mind than to say it.",
+        "I joined {when}. You can take an idea apart all day and still have to live with your answer.",
+        "I came with you {when}. The interesting thing about doubt is it doesn't make every choice a bad one.",
+    },
+    radio_preacher_dwayne = {
+        "I remember {place}, {when}. I made a plain promise, the sort that asks you to turn up again.",
+        "I joined {when}. The company mattered to me before I had words ready for it.",
+        "I came along {when}. I've said plenty over a microphone. The quiet decisions have held up better.",
+    },
+    gunshop_bob_kenley = {
+        "I remember {place}, {when}. I finally made a decision that didn't need an entry in a till.",
+        "I joined {when}. It was pleasant to get to the end of a conversation without making change.",
+        "I came along {when}. I'd spent enough time on my side of a counter.",
+    },
+}
+R.folkJoins = {}
+for folk, lines in pairs(folkJoins) do
+    local topic = "recall.folk_joined." .. folk
+    local packets = {
+        { id = topic .. ".placed", scene = topic, ideaId = topic .. ".placed", shape = "spoken_memory",
+            voiceWeights = { common = 1 }, requires = { "known", "direct", "folk_joined", "has_when", "has_place" },
+            asserts = { "actual_folk_join_place_date" }, variants = { { id = "1", text = lines[1], clean = lines[1] } } },
+        { id = topic .. ".dated", scene = topic, ideaId = topic .. ".dated", shape = "spoken_memory",
+            voiceWeights = { common = 1 }, requires = { "known", "direct", "folk_joined", "has_when" },
+            asserts = { "actual_folk_join_date" }, variants = {
+                { id = "1", text = lines[2], clean = lines[2] },
+                { id = "2", text = lines[3], clean = lines[3] },
+            } },
+    }
+    R.folkJoins[folk] = { topic = topic, packets = packets }
+end
+
 return R
