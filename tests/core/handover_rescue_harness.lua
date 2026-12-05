@@ -8,7 +8,8 @@ F.clock=100000
 function getTimestampMs() return F.clock end
 function getSpecificPlayer(i) return i==0 and F.player or i==1 and secondary end
 ModData={getOrCreate=function() return world end}
-SC.Handover={KEY='LF_HandoverV1',isPaused=function() return false end,retired=function(id) return world.retired[id]~=nil end}
+SC.Handover={KEY='LF_HandoverV1',bridgeReady=function() return true end,
+    isPaused=function() return false end,retired=function(id) return world.retired[id]~=nil end}
 SC.GameplayUtil.isDead=function(a) return a.dead==true end
 SC.GameplayUtil.nameOf=function() return 'Alex' end
 SC.Registry={idOf=function(a) return a.id end,byId=function(id) return records[id] end}

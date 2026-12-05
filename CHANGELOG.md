@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.148 - Handover startup safeguard
+
+- Handover stays idle when the Java bridge is unavailable. Saved transfers are kept for the next launch with a working bridge, and the startup diagnostic remains visible without repeated Handover errors.
+
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.147 - Companion climbing safety
 
 - Companions stow heavy hand items before using a sheet rope. Bags and their contents stay with the companion, and light equipment can stay in hand.

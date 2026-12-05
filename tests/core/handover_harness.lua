@@ -71,13 +71,41 @@ F.base=nil;assert(H.startNew(false)==false,'missing camp retains alternatives')
 assert(H.startNew(true),'ordinary respawn remains available without camp')
 H.cancelCreation();H.reset()
 local world=F.world.LF_HandoverV1
-world.pending={phase='prepared',id='Ben',token='prepared'}
-assert(H.reconcile() and world.pending==nil and F.records.Ben,'uncommitted prepare rolls back on load')
+local bridge,view=SCBridge,SCSplitScreenProbe
+local function waitForBridge(receipt,retired)
+    F.speed=1
+    local player,log=F.primary,#F.log
+    local recovered,reason=H.reconcile()
+    assert(recovered==false and tostring(reason):find('bridge',1,true),
+        'unavailable native Handover returns a readable bridge reason')
+    assert(world.pending==receipt and world.retired.Ben==retired and F.records.Ben,
+        'unavailable native Handover preserves the exact journal receipt and source')
+    assert(F.speed==1 and H.current()==nil and F.primary==player and #F.log==log,
+        'unavailable native recovery leaves play, player and saving untouched')
+end
+local prepared={phase='prepared',id='Ben',token='prepared'}
+world.pending,world.retired.Ben=prepared,prepared.token
+SCBridge=nil
+waitForBridge(prepared,prepared.token)
+SCBridge=bridge
+assert(H.reconcile() and world.pending==nil and F.records.Ben and world.retired.Ben==nil,
+    'uncommitted prepare rolls back when the bridge is ready')
 local snapshot=SCBridge.captureHandoverPlayer(F.records.Ben.actor)
-world.pending={phase='committing',id='Ben',token='lf-handover-recovery-000000000001',snapshot=snapshot}
-world.retired.Ben=world.pending.token
+local committing={phase='committing',id='Ben',token='lf-handover-recovery-000000000001',snapshot=snapshot}
+world.pending,world.retired.Ben=committing,committing.token
 F.primary.dead=false;F.ack=false
+SCBridge={}
+waitForBridge(committing,committing.token)
+SCBridge,SCSplitScreenProbe=bridge,nil
+waitForBridge(committing,committing.token)
+SCBridge,SCSplitScreenProbe=bridge,view
 assert(H.reconcile() and F.recoveries==1,'committed receipt replaces stale pre-death player row on reload')
+local current,queued=H.current(),F.next
+SCBridge=nil
+assert(pcall(H.pulse) and H.current()==current and H.pendingReceipt()==committing
+    and F.next==queued and F.recoveries==1 and F.speed==0,
+    'a temporary bridge loss during admission leaves the same transfer paused and intact')
+SCBridge=bridge
 H.pulse();assert(F.primary.id=='Ben','recovery chooses the recorded successor')
 F.ack=true;F.now=F.now+500;H.pulse()
 assert(H.current()==nil and world.pending==nil,'recovery completes the same transfer once')

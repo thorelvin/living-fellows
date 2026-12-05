@@ -112,4 +112,38 @@ if not SC_TEST_SHELTER_REVIEW_CASE or SC_TEST_SHELTER_REVIEW_CASE=='quarantined_
     deathAndChoice();slot=lastLoader;status.one='quarantined';render(1)
     check(H.isChoosing() and releases==1 and not H.pendingReceipt(),'terminal active candidate returns to the chooser')
 end
+if not SC_TEST_SHELTER_REVIEW_CASE or SC_TEST_SHELTER_REVIEW_CASE=='bridge_unavailable' then
+    local bridge,view,checkBridge=SCBridge,SCSplitScreenProbe,SC.Actor.checkBridge
+    for _,case in ipairs({
+        {name='missing bridge',view=view},
+        {name='missing admission poll',bridge={},view=view},
+        {name='missing view bridge',bridge=bridge},
+        {name='incompatible bridge protocol',bridge=bridge,view=view,
+            checkBridge=function() return false,'native bridge protocol mismatch' end},
+    }) do
+        fresh();check(H.install(),'idle Handover render hook installs')
+        SCBridge,SCSplitScreenProbe,SC.Actor.checkBridge=case.bridge,case.view,case.checkBridge
+        for i=1,3 do render(1001) end
+        check(H.error()==nil and H.current()==nil and #loads==0 and releases==0,
+            case.name..' keeps idle renders quiet')
+
+        H.retired('one') -- initialize the production journal as in a loaded save
+        local world=F.world.LF_HandoverV1
+        local crew={id='one',phase='seeking_shelter',serial=7}
+        local suspended={phase='paused',owner='expedition',document={leaderId='one'}}
+        world.crew.one,world.suspended=crew,suspended
+        local before=#F.log
+        for i=1,3 do render(1001) end
+        check(H.error()==nil and world.crew.one==crew and crew.phase=='seeking_shelter'
+            and world.suspended==suspended and suspended.phase=='paused'
+            and #loads==0 and releases==0 and #F.log==before,
+            case.name..' preserves saved crew and the suspended view without issuing native work')
+
+        SCBridge,SCSplitScreenProbe,SC.Actor.checkBridge=bridge,view,checkBridge
+        render(1001)
+        check(H.error()==nil and #loads==1 and loads[1]=='one' and releases==0,
+            case.name..' resumes the saved crew with the bridge restored')
+    end
+end
+
 SC_TEST_REPORT='HANDOVER_COLD_LOADER_PASS checks='..checks

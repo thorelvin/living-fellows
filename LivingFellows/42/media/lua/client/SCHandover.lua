@@ -51,6 +51,16 @@ function H.retired(id)
 end
 function H.current() return active end
 function H.pendingReceipt() local store=journal();return store and store.pending end
+function H.bridgeReady()
+    if not SCBridge or type(SCBridge.pollHandoverPlayerAdmission)~='function'
+        or not SCSplitScreenProbe or type(SCSplitScreenProbe.flushGlobalModDataForWorldExit)~='function' then
+        return false,'Handover needs the Living Fellows Java bridge. Restart with the bridge enabled.'
+    end
+    if SC.Actor and type(SC.Actor.checkBridge)=='function' then
+        return SC.Actor.checkBridge(false)
+    end
+    return true
+end
 function H.error() return active and active.reason or lastError end
 function H.reportError(reason) return fail(reason) end
 function H.isChoosing() return active and (active.phase=='choosing' or active.phase=='creating') or false end
@@ -64,10 +74,8 @@ function H.begin(player)
         if other and not SC.Actor.isCompanion(other) then return false,'additional_human_players_unsupported' end
     end
     if not SCBridge or type(SCBridge.finalizeHandoverDeath)~='function' then return false,'handover_bridge_unavailable' end
-    if SC.Actor.checkBridge then
-        local ready,reason=SC.Actor.checkBridge(false)
-        if ready~=true then return false,reason end
-    end
+    local ready,reason=H.bridgeReady()
+    if ready~=true then return false,reason end
     if active and active.dead==player then return true end
     local store,why=journal();if not store then return fail(why) end
     active={dead=player,phase='choosing',name=name(player),at=getTimestampMs()}
@@ -178,6 +186,8 @@ end
 
 function H.chooseCompanion(id)
     if not active or active.phase~='choosing' then return false,'Choose a successor after death.' end
+    local bridgeReady,bridgeReason=H.bridgeReady()
+    if bridgeReady~=true then return fail(bridgeReason) end
     local option
     for _,row in ipairs(H.options()) do if row.id==id then option=row;break end end
     if not option then return false,'That living recruit is no longer available.' end
@@ -235,6 +245,8 @@ end
 
 function H.startNew(normal)
     if not active or active.phase~='choosing' then return false,'Choose a successor after death.' end
+    local bridgeReady,bridgeReason=H.bridgeReady()
+    if bridgeReady~=true then return fail(bridgeReason) end
     local point,why
     if not normal then point,why=H.basePoint();if not point then return false,why end end
     if SCBridge.finalizeHandoverDeath(active.dead)~=true then return false,'The previous survivor has not finished dying.' end
@@ -266,6 +278,7 @@ function H.useOrdinaryArrival()
     local world=journal();local receipt=world and world.pending
     local point=receipt and receipt.normalPoint
     if not active or active.phase~='arrival-blocked' or not point then return false,'An ordinary spawn point is not available.' end
+    local ready,why=H.bridgeReady();if ready~=true then return fail(why) end
     local player=SCBridge.prepareHandoverPlayer(receipt.snapshot,receipt.token)
     player:setX(point.x+.5);player:setY(point.y+.5);player:setZ(point.z)
     receipt.snapshot=SCBridge.captureHandoverPlayer(player)
@@ -362,6 +375,10 @@ function H.reconcile(startRuntime)
     local store,why=journal();if not store then return fail(why) end
     local receipt=store.pending
     if receipt==nil then return true end
+    -- Preserve the exact durable receipt until its native admission and save
+    -- APIs are available, including the rollback of a prepared receipt.
+    local ready,bridgeReason=H.bridgeReady()
+    if ready~=true then return fail(bridgeReason) end
     if type(receipt)~='table' then return fail('The pending Handover record is damaged.') end
     if receipt.phase=='prepared' then store.pending=nil;store.retired[receipt.id]=nil;return true end
     if receipt.phase~='committing' and receipt.phase~='complete' then return fail('The pending Handover phase is invalid.') end
@@ -424,6 +441,8 @@ end
 
 function H.pulse()
     if not active then return end
+    local ready,bridgeReason=H.bridgeReady()
+    if ready~=true then return fail(bridgeReason) end
     setGameSpeed(0)
     local store=assert(journal());local receipt=store.pending
     local noticeId,notice

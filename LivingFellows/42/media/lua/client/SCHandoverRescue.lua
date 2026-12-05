@@ -19,6 +19,7 @@ local function foreignView()
 end
 local function releaseView(worldExit)
     if SC.ViewSession.owner()~='handover' then return true end
+    local ready,why=SC.Handover.bridgeReady();if ready~=true then return false,why end
     local actor=getSpecificPlayer(1)
     if foreignView() or loadingId and actor and actor~=bootstrap then return false,'Another survivor is using the view.' end
     if actor and destroyPlayerData and detachedUI~=actor then destroyPlayerData(actor);detachedUI=actor end
@@ -115,11 +116,12 @@ function R.detachCandidate(id)
 end
 function R.restoreDetached(value) store().suspended=value end
 function R.prepareChoice(selected)
+    local ready,why=SC.Handover.bridgeReady();if ready~=true then return false,why end
     if foreignView() then
         if selected and SC.Registry.idOf(foreignSlot)==selected then return false,'Another survivor is using the view.' end
         return true
     end
-    local ready,why=suspendRemote(selected);if not ready then return false,why end
+    ready,why=suspendRemote(selected);if not ready then return false,why end
     local leader=getSpecificPlayer(1)
     if loadingId and leader and leader~=bootstrap then return false,'Another survivor is using the view.' end
     if SC.ViewSession.owner()=='handover' and leader and SC.Registry.idOf(leader)==selected then
@@ -142,10 +144,11 @@ function R.prepareChoice(selected)
     return true
 end
 function R.loadCandidate(id)
+    local ready,why=SC.Handover.bridgeReady();if ready~=true then return false,why end
     if foreignView() then return false,'Another survivor is using the view.' end
     local candidate=SC.Persistence.pendingBootstrap(id)
     if not candidate then return false,'This saved companion has an unresolved transfer or vehicle state.' end
-    local ready,why=suspendRemote();if not ready then return false,why end
+    ready,why=suspendRemote();if not ready then return false,why end
     if SC.ViewSession.owner()=='handover' then
         if not flush() then return false,'Survivor positions could not be saved.' end
         local released,reason=releaseView();if not released then return false,reason end
@@ -333,6 +336,7 @@ local function parkCrew(world,player)
     return #dormant==0 or flush()
 end
 function R.pollPreparation()
+    if SC.Handover.bridgeReady()~=true then return end
     SCBridge.pollHandoverPlayerAdmission()
     if not loadingId then return end
     local id,slot=loadingId,getSpecificPlayer(1)
@@ -373,6 +377,7 @@ end
 function R.pulse()
     local player=primary();if not alive(player) or SC.Handover.isPaused() then return end
     local now=getTimestampMs();if now<nextPulse then return end;nextPulse=now+1000
+    if SC.Handover.bridgeReady()~=true then return end
     local world=store()
     if world.suspended and world.suspended.phase~='paused' then
         local ready=suspendRemote();if not ready then return end
