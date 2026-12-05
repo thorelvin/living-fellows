@@ -1707,6 +1707,211 @@ public final class SCIsoCompanionControlTest {
                 "companion entered the local player's contextual action hook");
     }
 
+    private static void testVerticalClimbProtection(SCNativeCompanion actor) throws Exception {
+        var machine = actor.getStateMachine();
+        var current = machine.getClass().getDeclaredField("currentState");
+        current.setAccessible(true);
+        Object original = current.get(machine);
+        var up = Class.forName("zombie.ai.states.ClimbState");
+        var down = Class.forName("zombie.ai.states.ClimbDownState");
+        var upLadder = (zombie.ai.State.Param<Object>) up.getField("CLIMBING_LADDER").get(null);
+        var downLadder = (zombie.ai.State.Param<Object>) down.getField("CLIMBING_LADDER").get(null);
+        Object rung = Class.forName("zombie.iso.IsoObject").getConstructor().newInstance();
+        var protectedField = SCNativeCompanion.class.getDeclaredField("bridgeVerticalClimbProtected");
+        protectedField.setAccessible(true);
+        var settle = SCNativeCompanion.class.getDeclaredMethod("settleVerticalClimbProtection");
+        settle.setAccessible(true);
+        boolean originalProtection = protectedField.getBoolean(actor);
+        var originalSquare = actor.getCurrentSquare();
+        var context = actor.getActionContext();
+        try {
+            current.set(machine, null);
+            for (String event : List.of("EventClimbLadder", "EventClimbDownLadder",
+                    "EventClimbRope", "EventClimbDownRope")) {
+                if (event.equals("EventClimbLadder")) actor.set(upLadder, rung);
+                if (event.equals("EventClimbDownLadder")) actor.set(downLadder, rung);
+                context.reportEvent(event);
+                protectedField.setBoolean(actor, true);
+                require(context.hasEventOccurred(event) && actor.isCompanionVerticalClimbProtected()
+                                && !actor.isCompanionTraversalActive()
+                                && SCNativeCompanion.OWNER_TRAVERSAL.equals(actor.getCompanionMovementOwner()),
+                        "queued climb must reserve movement without posing as a native animation");
+                require(actor.cancelCompanionTraversal() && !context.hasEventOccurred(event)
+                                && !actor.isCompanionVerticalClimbProtected()
+                                && actor.get(upLadder) == null && actor.get(downLadder) == null,
+                        event + " cancellation left a native event or prepared ladder latch");
+            }
+
+            Object climbing = up.getMethod("instance").invoke(null);
+            current.set(machine, climbing);
+            require(actor.isCompanionVerticalClimbProtected()
+                            && !actor.cancelCompanionTraversal() && current.get(machine) == climbing
+                            && !actor.CanAttack() && !actor.canCompanionTransitionToMelee()
+                            && !actor.setCompanionTacticalMovement(true, 1, 0)
+                            && !actor.setCompanionFloorAttackInput(true, false)
+                            && !actor.releaseCompanionStaleAttack(),
+                    "active climb yielded ownership or accepted companion attack input");
+            actor.pressedAttack();
+            require(!actor.isAttackStarted(), "pressedAttack bypassed native climb ownership");
+
+            // The stock animation can give up its climb state before physics
+            // publishes a supported tile. A partial native transition is not
+            // grounds to force Idle or allow companion melee again.
+            protectedField.setBoolean(actor, true);
+            current.set(machine, null);
+            settle.invoke(actor);
+            require(actor.isCompanionVerticalClimbProtected() && !actor.CanAttack()
+                            && !actor.cancelCompanionTraversal(),
+                    "unsupported exit released ownership after the stock state ended");
+
+            var cell = originalSquare.getCell();
+            var floor = new zombie.iso.IsoGridSquare(cell, new zombie.iso.SliceY(),
+                    (int) Math.floor(actor.getX()), (int) Math.floor(actor.getY()), Math.round(actor.getZ()));
+            floor.getProperties().getClass().getMethod("set", zombie.iso.SpriteDetails.IsoFlagType.class)
+                    .invoke(floor.getProperties(), zombie.iso.SpriteDetails.IsoFlagType.class.getField("solidfloor").get(null));
+            var chunk = new zombie.iso.IsoChunk(cell);
+            var loaded = chunk.getClass().getField("loaded");
+            var squareChunk = floor.getClass().getDeclaredField("chunk");
+            squareChunk.setAccessible(true);
+            squareChunk.set(floor, chunk);
+            actor.setCurrentSquare(floor);
+            settle.invoke(actor);
+            settle.invoke(actor);
+            require(actor.isCompanionVerticalClimbProtected(),
+                    "stale floor in an unloaded chunk released climb ownership");
+            loaded.setBoolean(chunk, true);
+            settle.invoke(actor);
+            require(actor.isCompanionVerticalClimbProtected(),
+                    "a single supported frame released climb ownership");
+            settle.invoke(actor);
+            require(!actor.isCompanionVerticalClimbProtected(),
+                    "confirmed landing did not release climb ownership");
+        } finally {
+            actor.setCurrentSquare(originalSquare);
+            current.set(machine, original);
+            protectedField.setBoolean(actor, originalProtection);
+        }
+        System.out.println("NATIVE_VERTICAL_CLIMB_PASS queued_latches=true active=true"
+                + " unsupported_exit=true supported_exit=true");
+    }
+
+    private static void testNativeRopeWindowHandoff() throws Exception {
+        var cell = new IsoCell(64, 64);
+        var air = new zombie.iso.IsoGridSquare(cell, new zombie.iso.SliceY(), 0, 0, 1);
+        var landing = new zombie.iso.IsoGridSquare(cell, new zombie.iso.SliceY(), 0, 1, 1);
+        var chunk = new zombie.iso.IsoChunk(cell);
+        chunk.wx = 0;
+        chunk.wy = 0;
+        chunk.getClass().getField("loaded").setBoolean(chunk, true);
+        var squareType = zombie.iso.IsoGridSquare.class;
+        var setSquare = chunk.getClass().getMethod("setSquare", int.class, int.class, int.class, squareType);
+        setSquare.invoke(chunk, 0, 0, 1, air);
+        setSquare.invoke(chunk, 0, 1, 1, landing);
+        var chunkMap = cell.getChunkMap(0);
+        chunkMap.ignore = false;
+        chunkMap.getClass().getField("worldX").setInt(chunkMap, 0);
+        chunkMap.getClass().getField("worldY").setInt(chunkMap, 0);
+        int width = zombie.iso.IsoChunkMap.chunkGridWidth;
+        chunkMap.getChunks()[(width / 2) * width + width / 2] = chunk;
+        var setAdjacent = squareType.getMethod("setAdjacentSquare", zombie.iso.IsoDirections.class, squareType);
+        setAdjacent.invoke(air, zombie.iso.IsoDirections.S, landing);
+        setAdjacent.invoke(landing, zombie.iso.IsoDirections.N, air);
+        var flags = zombie.iso.SpriteDetails.IsoFlagType.class;
+        var setFlag = air.getProperties().getClass().getMethod("set", flags);
+        setFlag.invoke(air.getProperties(), flags.getField("climbSheetTopN").get(null));
+        setFlag.invoke(landing.getProperties(), flags.getField("solidfloor").get(null));
+
+        var worldType = Class.forName("zombie.iso.IsoWorld");
+        Object world = worldType.getField("instance").get(null);
+        var currentCell = worldType.getField("currentCell");
+        Object previousCell = currentCell.get(world);
+        try {
+            currentCell.set(world, cell);
+            var windowType = zombie.iso.objects.IsoWindow.class;
+            var window = windowType.getConstructor(IsoCell.class).newInstance(cell);
+            zombie.iso.IsoObject.class.getMethod("setSquare", squareType).invoke(window, landing);
+            var north = windowType.getDeclaredField("north");
+            var open = windowType.getDeclaredField("open");
+            north.setAccessible(true);
+            open.setAccessible(true);
+            north.setBoolean(window, true);
+            open.setBoolean(window, true);
+            landing.getObjects().add(window);
+            landing.getSpecialObjects().add(window);
+
+            var actor = SCBridge.constructCompanion((SurvivorDesc) companionDescriptor(false, "Rope"),
+                    cell, 0, 0, 1);
+            actor.setCurrentSquare(air);
+            actor.setSquare(air);
+            actor.setForwardDirection(0, 1);
+            var up = Class.forName("zombie.ai.states.ClimbState");
+            var climbing = up.getMethod("instance").invoke(null);
+            var finish = up.getDeclaredMethod("finishClimbing", IsoGameCharacter.class);
+            finish.setAccessible(true);
+            var machine = actor.getStateMachine();
+            var current = machine.getClass().getDeclaredField("currentState");
+            current.setAccessible(true);
+            current.set(machine, climbing);
+            for (String key : List.of("genericUpdateActive", "bridgeVerticalClimbProtected")) {
+                var field = SCNativeCompanion.class.getDeclaredField(key);
+                field.setAccessible(true);
+                field.setBoolean(actor, true);
+            }
+            var prepared = actor.getClimbData();
+            prepared.climbTargetIsoObject = window;
+            prepared.targetGridSquare = air;
+            prepared.targetClimbHeight = 1;
+            prepared.exitBlocked = zombie.ai.states.ClimbState.ClimbStatus.OPEN_WINDOW;
+            require(air.getWindowTo(landing) == window && window.canClimbThrough(actor)
+                            && window.getObjectIndex() >= 0 && actor.getForwardIsoDirection() == zombie.iso.IsoDirections.S
+                            && landing.isFree(true) && windowType.getMethod("isTopOfSheetRopeHere", squareType)
+                                    .invoke(null, air).equals(true),
+                    "headless rope window fixture did not satisfy the stock aperture predicates");
+            var context = actor.getActionContext();
+            actor.climbThroughWindow((zombie.iso.IsoObject) window);
+            require(!context.hasEventOccurred("EventClimbWindow"), "a raw callback borrowed the rope exit permission");
+            landing.getMovingObjects().add(actor);
+            finish.invoke(climbing, actor);
+            require(!context.hasEventOccurred("EventClimbWindow"), "a rope climber entered an occupied landing");
+            landing.getMovingObjects().remove(actor);
+            open.setBoolean(window, false);
+            finish.invoke(climbing, actor);
+            require(!context.hasEventOccurred("EventClimbWindow"), "a rope climber entered a closed aperture");
+            open.setBoolean(window, true);
+            var destroyed = windowType.getDeclaredField("destroyed");
+            destroyed.setAccessible(true);
+            destroyed.setBoolean(window, true);
+            finish.invoke(climbing, actor);
+            require(!context.hasEventOccurred("EventClimbWindow"), "a rope climber entered uncleared glass");
+            destroyed.setBoolean(window, false);
+            finish.invoke(climbing, actor);
+            require(context.hasEventOccurred("EventClimbWindow") && actor.isCompanionVerticalClimbProtected()
+                            && !actor.cancelCompanionTraversal() && context.hasEventOccurred("EventClimbWindow"),
+                    "stock rope completion did not retain its exact queued window handoff");
+
+            context.clearEvent("EventClimbWindow");
+            current.set(machine, Class.forName("zombie.ai.states.ClimbThroughWindowState")
+                    .getMethod("instance").invoke(null));
+            IsoGameCharacter.class.getMethod("setY", float.class).invoke(actor, 1.5f);
+            actor.setCurrentSquare(landing);
+            var settle = SCNativeCompanion.class.getDeclaredMethod("settleVerticalClimbProtection");
+            settle.setAccessible(true);
+            settle.invoke(actor);
+            settle.invoke(actor);
+            require(actor.isCompanionVerticalClimbProtected() && !actor.CanAttack(),
+                    "footing on the window landing released an active native handoff");
+            current.set(machine, null);
+            settle.invoke(actor);
+            settle.invoke(actor);
+            require(!actor.isCompanionVerticalClimbProtected(),
+                    "supported footing after the window handoff failed to release protection");
+        } finally {
+            currentCell.set(world, previousCell);
+        }
+        System.out.println("NATIVE_ROPE_WINDOW_HANDOFF_PASS raw=false occupied=false closed=false"
+                + " broken_glass=false stock=true protected_exit=true");
+    }
+
     private static void testNativeWallClimbDispatch() throws Exception {
         var squares = new zombie.iso.IsoGridSquare[2];
         IsoCell cell = new IsoCell(64, 64);
@@ -2846,6 +3051,7 @@ public final class SCIsoCompanionControlTest {
         testMoodleFeedbackIsolation((IsoPlayer) localPlayer,
                 (SCNativeCompanion) actor, (SCNativeCompanion) secondActor);
         testNativeTraversalOwnership((SCNativeCompanion) actor);
+        testVerticalClimbProtection((SCNativeCompanion) actor);
         testNativeReactionOwnership((SCNativeCompanion) actor,
                 (zombie.iso.IsoMovingObject) secondActor);
         testZeroDeferredDuplicatePathNode((SCNativeCompanion) actor);
@@ -3046,6 +3252,7 @@ public final class SCIsoCompanionControlTest {
                 "last NPC teardown did not restore the previous vanilla hit-gate state");
         playerClass.getMethod("setCoopPVP", boolean.class).invoke(null, coopPvpBefore);
         testNativeWallClimbDispatch();
+        testNativeRopeWindowHandoff();
         System.out.println("ISO_COMPANION_CONTROL_PASS actors=2 index=3 components=true voice-position=true local-state=unchanged"
                 + " movement=true animation-scalars=true rollback=true transient-ownership=true ownership=true pvp-hit-gate=true permadeath=true teardown=true"
                 + " cleanup-retry=true view-release-refresh=true view-release-deferred=true stock-custom-teardown=true ground-wall-sample=true post-demotion-postupdate-complete=true update="

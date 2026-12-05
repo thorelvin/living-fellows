@@ -273,6 +273,12 @@ function Traversal.poll(actor, current)
         if deferredPhase ~= nil then return deferredPhase, deferredReason, record end
     end
     local active = climbing(actor)
+    if not active and record.rope and record.observedAt then
+        -- The native state can end a frame before support settles. A protected
+        -- rope already observed in motion still owns the actor in that gap.
+        local observed, protected = invoke(actor, "isCompanionVerticalClimbProtected")
+        active = observed and protected == true
+    end
     if not active and record.phase == "starting"
         and not windowClimbStillValid(record) then
         if cancelNative(actor, record, current) then
@@ -662,9 +668,88 @@ function Traversal.fence(actor, action, intent, provider)
         action == "climb_wall" and "wall_climb_started" or "fence_climb_started")
 end
 
+local climbHands = {
+    { get = "getPrimaryHandItem", set = "setPrimaryHandItem" },
+    { get = "getSecondaryHandItem", set = "setSecondaryHandItem" },
+}
+
+local function ownsClimbItem(inventory, item)
+    local _, source = invoke(item, "getContainer")
+    if inventory == nil or source == nil then return false end
+    local worldKnown, worldItem = invoke(item, "getWorldItem")
+    if not worldKnown or worldItem ~= nil then return false end
+    if source ~= inventory and select(2, invoke(item, "getOutermostContainer")) ~= inventory then return false end
+    return SC.GameplayUtil.containerContainsIdentity(source, item) == true
+end
+
+function Traversal.stowHeavyClimbHands(actor)
+    local utility = SC.GameplayUtil
+    local rows, inventory = {}, nil
+    for _, hand in ipairs(climbHands) do
+        local readable, item = invoke(actor, hand.get)
+        if not readable then return false, "climb_hands_full" end
+        local heavy = false
+        if item ~= nil then
+            -- The stock climb also drops InventoryContainer items, which
+            -- isForceDropHeavyItem() alone does not identify as heavy.
+            heavy = utility.instanceOf(item, "InventoryContainer")
+            if not heavy then
+                local known, forceDrop = invoke(item, "isForceDropHeavyItem")
+                if not known or type(forceDrop) ~= "boolean" then return false, "climb_hands_full" end
+                heavy = forceDrop
+            end
+        end
+        if heavy then
+            inventory = inventory or utility.inventory(actor)
+            if utility.instanceOf(item, "AnimalInventoryItem") or not ownsClimbItem(inventory, item) then
+                return false, "climb_hands_full"
+            end
+        end
+        rows[#rows + 1] = { hand = hand, item = item, heavy = heavy }
+    end
+    if inventory == nil then return true end
+
+    local function rollback()
+        for _, row in ipairs(rows) do
+            if row.attempted and ownsClimbItem(inventory, row.item) then
+                local readable, current = invoke(actor, row.hand.get)
+                if readable and current == nil then invoke(actor, row.hand.set, row.item) end
+            end
+        end
+    end
+
+    for _, row in ipairs(rows) do
+        if row.heavy then
+            local readable, current = invoke(actor, row.hand.get)
+            if not readable or current ~= row.item then
+                rollback()
+                return false, "climb_hands_full"
+            end
+            row.attempted = true
+            local cleared, result = invoke(actor, row.hand.set, nil)
+            if not cleared or result == false then
+                rollback()
+                return false, "climb_hands_full"
+            end
+        end
+    end
+    for _, row in ipairs(rows) do
+        local expected
+        if not row.heavy then expected = row.item end
+        local readable, current = invoke(actor, row.hand.get)
+        if not readable or current ~= expected or (row.heavy and not ownsClimbItem(inventory, row.item)) then
+            rollback()
+            return false, "climb_hands_full"
+        end
+    end
+    return true, rollback
+end
+
 function Traversal.sheetRope(actor, action, intent, provider)
     local existing, existingReason = existingRequest(actor, action, intent.object)
     if existing ~= nil then return existing, existingReason end
+    local observed, protected = invoke(actor, "isCompanionVerticalClimbProtected")
+    if observed and protected == true then return false, "traversal_owned" end
     local down = action == "climb_down_sheet_rope"
     local handled, reason = useProvider(provider, "sheetRope", actor, action, down, intent)
     if handled ~= nil then return handled, reason end
@@ -678,9 +763,20 @@ function Traversal.sheetRope(actor, action, intent, provider)
     local checked, climbable = invoke(actor, check, square)
     if not checked then return false, "native sheet-rope climb check is unavailable" end
     if climbable ~= true then return false, "native sheet rope is not climbable" end
+    local safe, rollback = Traversal.stowHeavyClimbHands(actor)
+    if not safe then return false, rollback end
     local methodName = down and "climbDown" or "climb"
     local invoked, failure = invoke(actor, methodName)
-    if not invoked or failure == false then return false, failure or "native sheet-rope climb failed" end
+    if invoked and failure ~= false then
+        -- The guarded native methods can refuse without throwing or returning
+        -- a value. A queued climb immediately takes protection when admitted.
+        observed, protected = invoke(actor, "isCompanionVerticalClimbProtected")
+        if observed and protected == false then invoked = false end
+    end
+    if not invoked or failure == false then
+        if rollback then rollback() end
+        return false, failure or "native sheet-rope climb failed"
+    end
     return retainRequest(actor, action, intent,
         down and "sheet_rope_descent_started" or "sheet_rope_climb_started")
 end

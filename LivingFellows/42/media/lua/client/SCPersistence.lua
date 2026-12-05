@@ -335,9 +335,7 @@ local function liveListItem(list, index)
     return listGet(list, index)
 end
 
-local function positionOf(actor)
-    local squareOk, square = invoke(actor, "getCurrentSquare")
-    local source = squareOk and square or actor
+local function coordinatesOf(source, zFallback)
     local xOk, x = invoke(source, "getX")
     local yOk, y = invoke(source, "getY")
     local zOk, z = invoke(source, "getZ")
@@ -347,8 +345,13 @@ local function positionOf(actor)
     return {
         x = finite(x, nil),
         y = finite(y, nil),
-        z = zOk and finite(z, 0) or 0,
+        z = zOk and finite(z, zFallback) or zFallback,
     }
+end
+
+local function positionOf(actor)
+    local squareOk, square = invoke(actor, "getCurrentSquare")
+    return coordinatesOf(squareOk and square or actor, 0)
 end
 
 local function copiedPosition(value)
@@ -377,6 +380,41 @@ local function atRestoreCamp(position, area)
         and type(position.y) == "number" and position.y >= area.y1 and position.y <= area.y2
 end
 
+local climbPositionReason = "native climb has no verified landing"
+
+local function wholeFloorPosition(position)
+    return position ~= nil and position.x ~= nil and position.y ~= nil and position.z ~= nil
+        and position.x % 1 == 0 and position.y % 1 == 0 and position.z % 1 == 0
+end
+
+local function climbSaveAnchor(record, current)
+    local runtime = record.runtime
+    -- The bridge resolves the immutable departure tile and verifies its floor.
+    -- Remember it so an unloading chunk cannot invalidate an already sampled anchor.
+    local readable, entry = invoke(record.actor, "getCompanionVerticalClimbEntrySquare")
+    local anchor = readable and entry ~= nil and coordinatesOf(entry) or nil
+    if wholeFloorPosition(anchor) then
+        runtime.climbSaveAnchor = anchor
+    elseif runtime.climbSaveAnchor == nil and SC.GameplayUtil and type(SC.GameplayUtil.gridSquare) == "function" then
+        -- A climb first observed after dispatch may have no native entry proof.
+        -- An older health-verified position is safe here only on exact loaded footing.
+        local previous = copiedPosition(runtime.lastStablePosition)
+        if wholeFloorPosition(previous) then
+            local square = SC.GameplayUtil.gridSquare(previous.x, previous.y, previous.z)
+            local floorOk, floor = invoke(square, "TreatAsSolidFloor")
+            if floorOk and floor == true then runtime.climbSaveAnchor = previous end
+        end
+    end
+    anchor = runtime.climbSaveAnchor
+    if anchor == nil then return nil end
+    local previous = runtime.lastStablePosition
+    if type(previous) ~= "table" or previous.x ~= anchor.x or previous.y ~= anchor.y or previous.z ~= anchor.z then
+        runtime.lastStablePosition = copiedPosition(anchor)
+        runtime.lastStablePositionAt = current
+    end
+    return copiedPosition(anchor)
+end
+
 -- Only a native actor that is still attached to its current square is allowed to
 -- advance the durable position. OnSave may run after the world has begun removing
 -- moving objects; getCurrentSquare()/coordinates can still return a plausible but
@@ -390,6 +428,11 @@ function persistence.noteStablePosition(record, current)
     current = finite(current, nil) or (type(getTimestampMs) == "function"
         and select(2, pcall(getTimestampMs))) or 0
     current = finite(current, 0)
+    local climbOk, climbProtected = invoke(record.actor, "isCompanionVerticalClimbProtected")
+    if climbOk and climbProtected == true then
+        return nil, climbPositionReason, climbSaveAnchor(record, current)
+    end
+    record.runtime.climbSaveAnchor = nil
     if current < finite(record.runtime.positionUnstableUntil, 0) then
         return nil, "native position is settling"
     end
@@ -409,8 +452,11 @@ function persistence.noteStablePosition(record, current)
 end
 
 local function capturePosition(record, actor)
-    local verified, reason = persistence.noteStablePosition(record)
+    local verified, reason, climbAnchor = persistence.noteStablePosition(record)
     if verified ~= nil then return verified end
+    if reason == climbPositionReason then
+        return climbAnchor, climbAnchor and "last_verified_position" or reason
+    end
     local fallback = copiedPosition(type(record.runtime) == "table"
         and record.runtime.lastStablePosition or nil)
     if fallback ~= nil then return fallback, "last_verified_position" end

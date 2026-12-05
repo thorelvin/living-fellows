@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.147 - Companion climbing safety
+
+- Companions stow heavy hand items before using a sheet rope. Bags and their contents stay with the companion, and light equipment can stay in hand.
+- A companion using a sheet rope can finish through a clear upper window and regain control once standing on solid ground.
+- Saves made during a native vertical climb use the companion's last verified departure tile until the companion is standing on solid ground again.
+- Cancelling a queued native climb clears the pending start. Companions wait for solid footing before taking on voluntary movement or combat.
+- Project Zomboid 42.22.2 and native bridge protocol 42.22-isocompanion-41.
+
 ## 0.27.146 - Morton and Buster
 
 - Morton and Buster can talk when other nearby companions cannot form a conversation. Eligible camp pairs still get their reserved chance to share deeper background stories.

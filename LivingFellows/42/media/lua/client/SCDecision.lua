@@ -3643,7 +3643,8 @@ function Decision.update(actor, player, runtime, roundTimestamp)
     local utility = U()
     if not utility or not utility.isValidActor(actor) then return false, "invalid_actor" end
     local current = tonumber(roundTimestamp) or utility.nowMs()
-    if SC.Commands and type(SC.Commands.updatePendingOrder) == "function" then
+    local climbProtected = utility.call(actor, "isCompanionVerticalClimbProtected") == true
+    if not climbProtected and SC.Commands and type(SC.Commands.updatePendingOrder) == "function" then
         utility.safeSubsystem("order-handback", actor,
             SC.Commands.updatePendingOrder, actor, player, current)
     end
@@ -3672,6 +3673,16 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         if safe and type(value) == "table" then snapshot = value end
     end
     rootRuntime.snapshot = snapshot
+    -- Keep collecting contacts while the native climb owns movement. The
+    -- runtime still resolves incoming attacks using this observation.
+    if climbProtected then
+        local traversal = SC.NativeTraversalActions
+        if traversal and type(traversal.poll) == "function" then
+            traversal.poll(actor, current)
+        end
+        state.intent, state.lastHandledAt = "native_climb_in_progress", current
+        return true, state.intent
+    end
     local quietHold = state.quietHold
     if quietHold then
         if current < quietHold.untilAt and quietHold.serial == commandSerialOf(actor)

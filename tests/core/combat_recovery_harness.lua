@@ -147,6 +147,23 @@ local function approach()
     actor:updateFrame()
     target.x = actor.x + 0.9
 end
+do
+    local attacks = actor.attacks
+    function actor:isCompanionVerticalClimbProtected() return self.climbProtected end
+    actor.climbProtected, actor.moving = true, true
+    local held, holdReason = SC.NativeActions.holdCombatPosition(actor)
+    local ready, readyReason = SC.NativeActions.combatReadiness(actor, "attack_melee")
+    local started, reason = dispatch("attack_melee")
+    local equipped, equipReason = dispatch("equip_weapon", { weapon = {} })
+    check(not held and holdReason == "native_climb_in_progress"
+        and not ready and readyReason == "native_climb_in_progress"
+        and not started and reason == "native_climb_in_progress"
+        and not equipped and equipReason == "native_climb_in_progress"
+        and actor.primary == weapon and actor.attacks == attacks and actor.moving,
+        "a protected vertical climb rejects voluntary combat before mutating native input or gear")
+    actor.climbProtected, actor.moving = false, false
+end
+
 local priorCommands, beforeHoldFire = SC.Commands, actor.attacks
 SC.Commands = { peek = function() return { holdFire = true } end }
 local heldFire, heldReason = dispatch("attack_firearm")

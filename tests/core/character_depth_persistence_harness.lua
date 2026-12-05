@@ -1104,6 +1104,69 @@ check(stablePosition and stablePosition.x == 20 and stablePosition.y == 30
     "a settling or detached native position cannot replace the last verified save tile")
 original.square = originalSquare
 record.runtime.positionUnstableUntil = nil
+
+do
+    local function floorSquare(x, y, z, supported)
+        return {
+            getX = function() return x end, getY = function() return y end, getZ = function() return z end,
+            TreatAsSolidFloor = function() return supported end,
+        }
+    end
+    local departure = floorSquare(37, 40, 2, true)
+    local shaft = floorSquare(37, 41, 1, false)
+    local landing = floorSquare(37, 41, 0, true)
+    local climbProtected, nativeEntry = true, departure
+    function original:isCompanionVerticalClimbProtected() return climbProtected end
+    function original:getCompanionVerticalClimbEntrySquare() return nativeEntry end
+
+    -- Start with a valid but older XY from before the approach. The native
+    -- entry takes precedence, even when persistence first sees an active loop.
+    original.square = shaft
+    local sampled = SC.Persistence.noteStablePosition(record, 101)
+    local duringClimb = SC.Persistence.captureRecord(record)
+    check(sampled == nil and record.runtime.lastStablePosition.x == 37
+        and record.runtime.lastStablePosition.y == 40 and record.runtime.lastStablePosition.z == 2
+        and duringClimb and duringClimb.position.x == 37 and duringClimb.position.z == 2,
+        "periodic and synchronous capture both pin the verified climb departure over the intermediate rung")
+
+    nativeEntry = nil
+    local afterUnload, retainedReason = SC.Persistence._capturePositionForTests(record, original)
+    check(afterUnload and afterUnload.y == 40 and afterUnload.z == 2
+        and retainedReason == "last_verified_position",
+        "an already verified climb departure survives a subsequent unavailable entry square")
+
+    original.square = landing
+    local beforeLanding = SC.Persistence._capturePositionForTests(record, original)
+    check(beforeLanding and beforeLanding.z == 2,
+        "a solid square under an actor still owned by climbing is not a verified landing")
+    climbProtected = false
+    local grounded = SC.Persistence.noteStablePosition(record, 102)
+    check(grounded and grounded.y == 41 and grounded.z == 0 and record.runtime.climbSaveAnchor == nil,
+        "a released climb publishes the actual supported landing on the next sample")
+
+    local priorGridSquare = SC.GameplayUtil.gridSquare
+    SC.GameplayUtil.gridSquare = function(x, y, z)
+        if x == 37 and y == 41 and z == 0 then return landing end
+        if x == 37 and y == 41 and z == 1 then return shaft end
+    end
+    climbProtected, original.square = true, shaft
+    local priorGround = SC.Persistence._capturePositionForTests(record, original)
+    local noAnchor = { actor = original, runtime = {} }
+    local freshClimb = SC.Persistence._capturePositionForTests(noAnchor, original)
+    local unsupported = { actor = original, runtime = { lastStablePosition = {x=37, y=41, z=1} } }
+    local unsupportedClimb = SC.Persistence._capturePositionForTests(unsupported, original)
+    check(priorGround and priorGround.z == 0 and freshClimb == nil and unsupportedClimb == nil,
+        "without native entry proof, only prior loaded solid footing may be used for a climb save")
+    nativeEntry = departure
+    local nativeOnly = SC.Persistence._capturePositionForTests(noAnchor, original)
+    check(nativeOnly and nativeOnly.y == 40 and nativeOnly.z == 2,
+        "the native departure is sufficient before the first periodic persistence sample")
+
+    original.isCompanionVerticalClimbProtected, original.getCompanionVerticalClimbEntrySquare = nil, nil
+    original.square = originalSquare
+    SC.GameplayUtil.gridSquare = priorGridSquare
+    SC.Persistence.noteStablePosition(record, 103)
+end
 check(bottle.fluid.sampleReleased == true,
     "fluid persistence releases the pooled Build 42 sample after exact capture")
 check(captured.possessions.keepsake.status == "carried"

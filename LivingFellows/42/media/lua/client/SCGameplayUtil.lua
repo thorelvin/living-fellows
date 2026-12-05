@@ -897,6 +897,7 @@ function U.movementStateBlocker(actor)
     -- second animation timeout instead of releasing stale forward input.
     local checks = {
         { "isKnockedDown", "knocked_down" },
+        { "isCompanionVerticalClimbProtected", "climbing" },
         { "isCompanionTraversalActive", "climbing" },
         { "isClimbing", "climbing" },
     }

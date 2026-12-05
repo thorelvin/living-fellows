@@ -21,6 +21,8 @@ import zombie.ZomboidGlobals;
 import zombie.ai.AIBrainPlayerControlVars;
 import zombie.ai.State;
 import zombie.ai.astar.AStarPathFinder;
+import zombie.ai.states.ClimbDownState;
+import zombie.ai.states.ClimbState;
 import zombie.ai.states.IdleState;
 import zombie.ai.states.OpenWindowState;
 import zombie.ai.states.PathFindState;
@@ -31,6 +33,7 @@ import zombie.characters.CharacterStat;
 import zombie.characters.SurvivorDesc;
 import zombie.characters.CharacterTimedActions.BaseAction;
 import zombie.characters.component.AIComponent;
+import zombie.characters.action.ActionContext;
 import zombie.characters.action.ActionState;
 import zombie.chat.ChatElement;
 import zombie.chat.ChatElementOwner;
@@ -43,6 +46,7 @@ import zombie.iso.objects.IsoDeadBody;
 import zombie.iso.objects.IsoWindow;
 import zombie.iso.objects.IsoWindowFrame;
 import zombie.iso.objects.IsoThumpable;
+import zombie.inventory.InventoryItem;
 import zombie.inventory.types.HandWeapon;
 import zombie.characterTextures.BloodBodyPartType;
 import zombie.network.fields.hit.HitInfo;
@@ -94,15 +98,65 @@ public final class SCNativeCompanion extends IsoPlayer {
     private void checkedWindowAction(IsoObject object, String operation, Runnable action) {
         boolean delegated = bridgeWindowDepth > 0 && bridgeWindowDelegation == object
                 && operation.equals(bridgeWindowOperation);
-        if (!delegated && (bridgeWindowGuard == null || bridgeDisabled || isDead() || isAsleep() || getVehicle() != null
-                || !bridgeWindowGuard.consume(object, operation, getCurrentSquare(), System.nanoTime()))) return;
+        boolean ropeExit = false;
+        if (!delegated) {
+            if (bridgeWindowGuard == null || bridgeDisabled || isDead() || isAsleep() || getVehicle() != null) return;
+            ropeExit = "climb".equals(operation) && allowsNativeRopeWindowExit(object);
+            if (ropeExit) clearCompanionWindowApproval();
+            else if (bridgeVerticalClimbProtected
+                    || !bridgeWindowGuard.consume(object, operation, getCurrentSquare(), System.nanoTime())) return;
+        }
         IsoObject previous = bridgeWindowDelegation;
         String previousOperation = bridgeWindowOperation;
         bridgeWindowDelegation = object;
         bridgeWindowOperation = operation;
         bridgeWindowDepth++;
-        try { action.run(); }
-        finally { bridgeWindowDepth--; bridgeWindowDelegation = previous; bridgeWindowOperation = previousOperation; }
+        try {
+            action.run();
+            if (ropeExit && getActionContext().hasEventOccurred("EventClimbWindow")) bridgeRopeWindowExit = true;
+        } finally {
+            bridgeWindowDepth--;
+            bridgeWindowDelegation = previous;
+            bridgeWindowOperation = previousOperation;
+        }
+    }
+
+    private boolean allowsNativeRopeWindowExit(IsoObject window) {
+        if (!genericUpdateActive || !bridgeVerticalClimbProtected || bridgeRopeWindowExit
+                || !(getStateMachine().getCurrent() instanceof ClimbState) || isClimbingLadder()
+                || window == null || window.getObjectIndex() < 0
+                || InventoryItem.isHeavyItem(getPrimaryHandItem())
+                || InventoryItem.isHeavyItem(getSecondaryHandItem())) return false;
+        var climb = getClimbData();
+        var from = getCurrentSquare();
+        if (climb == null || climb.exitBlocked == null || climb.climbTargetIsoObject != window || climb.targetGridSquare != from
+                || !isLoadedClimbSquare(from) || !IsoWindow.isTopOfSheetRopeHere(from)
+                || !(Math.abs(super.getZ() - climb.targetClimbHeight) <= 0.015f)
+                || !(Math.abs(climb.targetClimbHeight - from.getZ()) <= 0.015f)) return false;
+        var to = from.getAdjacentSquare(getForwardIsoDirection());
+        if (!isLoadedClimbFloor(to) || from.getZ() != to.getZ()
+                || Math.abs(from.getX() - to.getX()) + Math.abs(from.getY() - to.getY()) != 1
+                || !to.isFree(true) || to.isSolid() || to.isSolidTrans() || to.haveFire()
+                || to.getVehicleContainer() != null) return false;
+
+        // Only the stock ascent completion may exchange the rope for a
+        // window. Even a raw call made inside a generic-update callback cannot
+        // borrow the exact window and geometry that the climb state prepared.
+        boolean expected = switch (climb.exitBlocked) {
+            case OPEN_WINDOW -> window instanceof IsoWindow nativeWindow
+                    && from.getWindowTo(to) == nativeWindow
+                    && (nativeWindow.isDestroyed() ? nativeWindow.isGlassRemoved() : nativeWindow.IsOpen())
+                    && nativeWindow.canClimbThrough(this)
+                    || window instanceof IsoThumpable thumpable
+                    && from.getWindowThumpableTo(to) == thumpable && thumpable.canClimbThrough(this);
+            case WINDOW_FRAME -> window instanceof IsoWindowFrame frame
+                    && from.getWindowFrameTo(to) == frame && frame.canClimbThrough(this);
+            default -> false;
+        };
+        return expected && StackWalker.getInstance().walk(frames -> frames
+                .dropWhile(frame -> frame.getClassName().equals(SCNativeCompanion.class.getName()))
+                .findFirst().filter(frame -> frame.getClassName().equals(ClimbState.class.getName())
+                        && frame.getMethodName().equals("finishClimbing")).isPresent());
     }
 
     @Override public void smashWindow(IsoWindow window) {
@@ -126,6 +180,15 @@ public final class SCNativeCompanion extends IsoPlayer {
     @Override public void climbThroughWindow(IsoObject window) {
         checkedWindowAction(window, "climb", () -> super.climbThroughWindow(window));
     }
+    private static final String[] VERTICAL_CLIMB_EVENTS = { "EventClimbLadder",
+            "EventClimbDownLadder", "EventClimbRope", "EventClimbDownRope" };
+    private boolean bridgeVerticalClimbProtected;
+    private boolean bridgeRopeWindowExit;
+    private ClimbFooting bridgeVerticalClimbEntry;
+    private ClimbFooting bridgePreviousClimbFooting;
+
+    private record ClimbFooting(int x, int y, int z) {}
+
     public static final int RESERVED_NON_LOCAL_PLAYER_INDEX = 3;
     private volatile boolean bridgeCoopLeaderForProbe;
     private volatile boolean coldBootstrapHiddenForProbe;
@@ -846,8 +909,18 @@ public final class SCNativeCompanion extends IsoPlayer {
 
     /** Whether all Build 42 transition conditions currently permit melee. */
     public boolean canCompanionTransitionToMelee() {
-        return getActionContext() != null
+        return !isCompanionVerticalClimbProtected() && getActionContext() != null
                 && getActionContext().canTransitionToState("melee");
+    }
+
+    @Override
+    public boolean CanAttack() {
+        return !isCompanionVerticalClimbProtected() && super.CanAttack();
+    }
+
+    @Override
+    public void pressedAttack() {
+        if (!isCompanionVerticalClimbProtected()) super.pressedAttack();
     }
 
     /**
@@ -938,6 +1011,147 @@ public final class SCNativeCompanion extends IsoPlayer {
      */
     public boolean cancelCompanionStuckClimb() {
         return cancelCompanionTraversal();
+    }
+
+    @Override
+    public void climb() {
+        startCompanionVerticalClimb(false);
+    }
+
+    @Override
+    public void climbDown() {
+        // ClimbState reverses a rope when its native exit is blocked. Leave
+        // that handoff to stock and retain the original grounded departure.
+        if (genericUpdateActive && getStateMachine().getCurrent() instanceof ClimbState
+                && isCompanionVerticalClimbProtected()) {
+            super.climbDown();
+            return;
+        }
+        startCompanionVerticalClimb(true);
+    }
+
+    private void startCompanionVerticalClimb(boolean down) {
+        if (bridgeDisabled || isDead() || isAsleep() || getVehicle() != null
+                || getCurrentSquare() == null || isCompanionVerticalClimbProtected()
+                || hasNativeAttackOwner() || isCompanionExclusiveGrappleActive()
+                || isCompanionNativeReactionActive()) return;
+        // Ordinary rope navigation has already stowed heavy hand gear. Raw
+        // companion starts also must not dispatch a stock world-item drop.
+        if (InventoryItem.isHeavyItem(getPrimaryHandItem())
+                || InventoryItem.isHeavyItem(getSecondaryHandItem())) return;
+        ActionContext context = getActionContext();
+        if (context == null) return;
+        bridgeVerticalClimbProtected = true;
+        bridgeVerticalClimbEntry = currentClimbFooting();
+        boolean submitted = false;
+        try {
+            if (down) super.climbDown();
+            else super.climb();
+            submitted = hasQueuedVerticalClimb(context);
+            if (submitted) {
+                suspendBridgeLocomotion();
+                setVariable("bPathfind", false);
+                clearBridgePathContinuation();
+                bridgeAimTarget = null;
+                clearBridgeFloorAttackInput();
+                setIsAiming(false);
+            }
+        } finally {
+            if (!submitted) releaseVerticalClimbProtection();
+        }
+    }
+
+    private static boolean hasQueuedVerticalClimb(ActionContext context) {
+        if (context == null) return false;
+        for (String event : VERTICAL_CLIMB_EVENTS) {
+            if (context.hasEventOccurred(event)) return true;
+        }
+        return false;
+    }
+
+    private boolean hasNativeVerticalClimbState() {
+        var machine = getStateMachine();
+        if (machine == null) return false;
+        if (isNativeVerticalClimbState(machine.getCurrent())) return true;
+        for (int index = 0; index < machine.getSubStateCount(); index++) {
+            if (isNativeVerticalClimbState(machine.getSubStateAt(index))) return true;
+        }
+        return false;
+    }
+
+    private static boolean isNativeVerticalClimbState(State state) {
+        return state instanceof ClimbState || state instanceof ClimbDownState;
+    }
+
+    /** A queued or active climb keeps control until two updates verify footing. */
+    public boolean isCompanionVerticalClimbProtected() {
+        if (bridgeVerticalClimbProtected) return true;
+        try {
+            return hasNativeVerticalClimbState();
+        } catch (RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
+    /** Re-resolve the recorded whole-floor tile. Unloaded or removed floors are absent. */
+    public IsoGridSquare getCompanionVerticalClimbEntrySquare() {
+        ClimbFooting entry = bridgeVerticalClimbEntry;
+        if (entry == null || bridgeCell == null || !bridgeVerticalClimbProtected) return null;
+        IsoGridSquare square = bridgeCell.getGridSquare(entry.x(), entry.y(), entry.z());
+        return isLoadedClimbFloor(square) && square.getX() == entry.x()
+                && square.getY() == entry.y() && square.getZ() == entry.z() ? square : null;
+    }
+
+    private boolean isLoadedClimbSquare(IsoGridSquare square) {
+        if (square == null || square.getCell() != bridgeCell) return false;
+        var chunk = square.getChunk();
+        return chunk != null && chunk.loaded;
+    }
+
+    private boolean isLoadedClimbFloor(IsoGridSquare square) {
+        return isLoadedClimbSquare(square) && square.TreatAsSolidFloor();
+    }
+
+    private ClimbFooting currentClimbFooting() {
+        IsoGridSquare square = getCurrentSquare();
+        if (!isLoadedClimbFloor(square) || isFalling() || isbFalling()
+                || Math.floor(super.getX()) != square.getX() || Math.floor(super.getY()) != square.getY()
+                || !(Math.abs(super.getZ() - square.getZ()) <= 0.015f)) return null;
+        return new ClimbFooting(square.getX(), square.getY(), square.getZ());
+    }
+
+    private void settleVerticalClimbProtection() {
+        if (!bridgeVerticalClimbProtected) return;
+        var context = getActionContext();
+        if (hasNativeVerticalClimbState() || hasQueuedVerticalClimb(context)
+                || bridgeRopeWindowExit && (isCompanionTraversalActive()
+                        || context != null && context.hasEventOccurred("EventClimbWindow"))) {
+            bridgePreviousClimbFooting = null;
+            return;
+        }
+        ClimbFooting footing = currentClimbFooting();
+        if (footing != null && footing.equals(bridgePreviousClimbFooting)) {
+            clearPendingVerticalClimbParams();
+            releaseVerticalClimbProtection();
+        } else {
+            bridgePreviousClimbFooting = footing;
+        }
+    }
+
+    private void clearPendingVerticalClimbParams() {
+        set(ClimbState.CLIMBING_LADDER, null);
+        set(ClimbDownState.CLIMBING_LADDER, null);
+        climbIdleLadder();
+        clearVariable("climbLadderLoop");
+        clearVariable("climbLadderEnd");
+        clearVariable("ladderMoveDown");
+    }
+
+    private void releaseVerticalClimbProtection() {
+        bridgeVerticalClimbProtected = false;
+        bridgeRopeWindowExit = false;
+        bridgeVerticalClimbEntry = null;
+        bridgePreviousClimbFooting = null;
     }
 
     @Override
@@ -1209,7 +1423,7 @@ public final class SCNativeCompanion extends IsoPlayer {
     public String getCompanionMovementOwner() {
         if (isCompanionExclusiveGrappleActive()) return OWNER_GRAPPLE;
         if (isCompanionNativeReactionActive()) return OWNER_REACTION;
-        if (isCompanionTraversalActive()) return OWNER_TRAVERSAL;
+        if (bridgeVerticalClimbProtected || isCompanionTraversalActive()) return OWNER_TRAVERSAL;
         if (isCompanionFurnitureSeatingActive()) return OWNER_SEATING;
         try {
             if (isAttackStarted() || isPerformingAttackAnimation()) return OWNER_ATTACK;
@@ -1244,10 +1458,17 @@ public final class SCNativeCompanion extends IsoPlayer {
             // next ActionContext update has entered the corresponding state.
             var context = getActionContext();
             if (context == null) return false;
+            boolean pendingVertical = hasQueuedVerticalClimb(context);
+            if (hasNativeVerticalClimbState()
+                    || bridgeVerticalClimbProtected && (!pendingVertical || bridgeRopeWindowExit)) return false;
             for (String event : new String[] { "EventClimbFence", "EventClimbWall",
-                    "EventClimbWindow", "EventClimbRope", "EventClimbDownRope",
-                    "EventOpenWindow", "EventSmashWindow" }) {
+                    "EventClimbWindow", "EventOpenWindow", "EventSmashWindow" }) {
                 context.clearEvent(event);
+            }
+            if (pendingVertical) {
+                for (String event : VERTICAL_CLIMB_EVENTS) context.clearEvent(event);
+                clearPendingVerticalClimbParams();
+                releaseVerticalClimbProtection();
             }
             if (!isCompanionTraversalActive()) return true;
             PathFindBehavior2 behavior = getPathFindBehavior2();
@@ -2217,6 +2438,7 @@ public final class SCNativeCompanion extends IsoPlayer {
     @Override
     public void setMoving(boolean moving) {
         if (!genericUpdateActive) {
+            if (moving && isCompanionVerticalClimbProtected()) return;
             bridgeMoving = moving && getVehicle() == null;
             if (!bridgeMoving) {
                 clearCompanionWindowApproval();
@@ -2288,6 +2510,7 @@ public final class SCNativeCompanion extends IsoPlayer {
 
     @Override
     public void pathToLocationF(float x, float y, float z) {
+        if (isCompanionVerticalClimbProtected()) return;
         clearBridgePathContinuation();
         super.pathToLocationF(x, y, z);
         forceBridgePathfindingState(getVehicle() == null && !bridgeDisabled);
@@ -2295,6 +2518,7 @@ public final class SCNativeCompanion extends IsoPlayer {
 
     @Override
     public void pathToLocation(int x, int y, int z) {
+        if (isCompanionVerticalClimbProtected()) return;
         clearBridgePathContinuation();
         super.pathToLocation(x, y, z);
         forceBridgePathfindingState(getVehicle() == null && !bridgeDisabled);
@@ -2302,6 +2526,7 @@ public final class SCNativeCompanion extends IsoPlayer {
 
     @Override
     public void pathToCharacter(IsoGameCharacter target) {
+        if (isCompanionVerticalClimbProtected()) return;
         clearBridgePathContinuation();
         super.pathToCharacter(target);
         forceBridgePathfindingState(target != null && getVehicle() == null && !bridgeDisabled);
@@ -2309,6 +2534,7 @@ public final class SCNativeCompanion extends IsoPlayer {
 
     @Override
     public void pathToSound(int x, int y, int z) {
+        if (isCompanionVerticalClimbProtected()) return;
         clearBridgePathContinuation();
         super.pathToSound(x, y, z);
         forceBridgePathfindingState(getVehicle() == null && !bridgeDisabled);
@@ -2331,6 +2557,7 @@ public final class SCNativeCompanion extends IsoPlayer {
             super.MoveForward(distance, x, y, soundDelta);
             return;
         }
+        if (isCompanionVerticalClimbProtected()) return;
         if (getVehicle() != null) {
             suspendBridgeLocomotion();
             return;
@@ -2454,6 +2681,7 @@ public final class SCNativeCompanion extends IsoPlayer {
      */
     @Override
     public void setIsAiming(boolean aiming) {
+        if (aiming && isCompanionVerticalClimbProtected()) return;
         super.setIsAiming(aiming);
         try {
             AIBrainPlayerControlVars controls = getECSComponent(AIComponent.class)
@@ -2477,6 +2705,7 @@ public final class SCNativeCompanion extends IsoPlayer {
      * direction: X is lateral and Y is forward (negative Y walks backward).
      */
     public boolean setCompanionTacticalMovement(boolean enabled, float strafeX, float strafeY) {
+        if (enabled && isCompanionVerticalClimbProtected()) return false;
         bridgeTacticalMovement = enabled;
         bridgeStrafeX = enabled ? clampUnit(strafeX) : 0.0f;
         bridgeStrafeY = enabled ? clampUnit(strafeY) : 0.0f;
@@ -2519,7 +2748,8 @@ public final class SCNativeCompanion extends IsoPlayer {
             clearBridgeFloorAttackInput();
             return true;
         }
-        if (bridgeDisabled || isDead() || getVehicle() != null) return false;
+        if (bridgeDisabled || isDead() || getVehicle() != null
+                || isCompanionVerticalClimbProtected()) return false;
         refreshBridgeFloorAttackInput();
         boolean activeSwing = hasNativeAttackOwner();
         if (activeSwing && (!bridgeFloorInputArmed || bridgeFloorInputStomp != stomp)) return false;
@@ -2564,6 +2794,7 @@ public final class SCNativeCompanion extends IsoPlayer {
      * retained follow movement from reaching MoveForward().
      */
     public boolean releaseCompanionStaleAttack() {
+        if (isCompanionVerticalClimbProtected()) return false;
         try {
             boolean attackStateOwned = hasNativeAttackOwner()
                     || hasCompanionAttackActionState();
@@ -2916,6 +3147,7 @@ public final class SCNativeCompanion extends IsoPlayer {
      * and clears it when combat ends; a target that leaves the world is dropped.
      */
     public void setCompanionAimTarget(zombie.iso.IsoMovingObject target) {
+        if (target != null && isCompanionVerticalClimbProtected()) return;
         bridgeAimTarget = target;
         prepareCompanionBallisticTarget();
     }
@@ -3190,6 +3422,7 @@ public final class SCNativeCompanion extends IsoPlayer {
             applyCompanionAim();
             refreshCompanionSpeech();
             if (getVehicle() == null) applyBridgeMovement();
+            settleVerticalClimbProtection();
             // IsoPlayer.update() normally advances the character-owned FMOD
             // emitter, but this non-local actor deliberately runs the generic
             // IsoGameCharacter update to avoid local-player input/UI side effects.

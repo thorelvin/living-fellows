@@ -185,6 +185,18 @@ public class IsoGameCharacter extends IsoMovingObject implements zombie.chat.Cha
     public final void Kill(IsoGameCharacter killer) {}
     public boolean isOnFloor() { return false; }
     public boolean isClimbing() { return false; }
+    public boolean isFalling() { return false; }
+    public boolean isbFalling() { return false; }
+    public void climb() {}
+    public void climbDown() {}
+    public void climbIdleLadder() {}
+    public boolean isClimbingLadder() { return false; }
+    public zombie.ai.states.ClimbState.ClimbData getClimbData() { return null; }
+    public zombie.iso.IsoDirections getForwardIsoDirection() { return null; }
+    public boolean CanAttack() { return false; }
+    public zombie.inventory.InventoryItem getPrimaryHandItem() { return null; }
+    public zombie.inventory.InventoryItem getSecondaryHandItem() { return null; }
+    public void clearVariable(String key) {}
     // IsoGameCharacter implements IGrappleableWrapper in 42.20.4, which supplies
     // these as public default methods. Compile-only declarations; the real
     // implementations come from the game at runtime. Verified present by

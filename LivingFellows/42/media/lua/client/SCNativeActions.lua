@@ -5388,9 +5388,15 @@ function actions.releaseStaleAttack(actor)
     return true, "stale_native_attack_released"
 end
 
+local function verticalClimbProtected(actor)
+    local observed, protected = invoke(actor, "isCompanionVerticalClimbProtected")
+    return observed and protected == true
+end
+
 -- Translation has a different owner from attack/floor/aim state. A combat hold
 -- or native swing may cancel a prior approach without clearing its own pose.
 function actions.holdCombatPosition(actor)
+    if verticalClimbProtected(actor) then return false, "native_climb_in_progress" end
     local behaviorOk, behavior = invoke(actor, "getPathFindBehavior2")
     local pathStopped = true
     if behaviorOk and behavior ~= nil then pathStopped = invoke(behavior, "cancel") end
@@ -5404,6 +5410,7 @@ end
 -- CanAttack and DoAttack do not include the input controller's recovery gates.
 -- The generic native update already decrements these values in game time.
 function actions.combatReadiness(actor, action)
+    if verticalClimbProtected(actor) then return false, "native_climb_in_progress" end
     for _, name in ipairs({ "isAttackStarted", "isPerformingAttackAnimation",
         "isPerformingShoveAnimation", "isPerformingStompAnimation" }) do
         local ok, active = invoke(actor, name)
@@ -6626,6 +6633,11 @@ function actions.dispatch(actor, mode, intent, provider)
     local action = tostring(intent.action or "move")
     if #action > SC.Config.get("maxIntentLength") then
         return false, "intent action is too long"
+    end
+    -- Other requests can reach this entry point independently of the decision
+    -- scheduler. Admit the existing rope receipt and incoming downed state only.
+    if not ropeActions[action] and action ~= "downed" and verticalClimbProtected(actor) then
+        return false, "native_climb_in_progress"
     end
     local urgent = isUrgentAction(action, intent)
 

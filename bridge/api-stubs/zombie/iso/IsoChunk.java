@@ -9,6 +9,7 @@ import java.util.zip.CRC32;
 public class IsoChunk {
     public int wx;
     public int wy;
+    public boolean loaded;
     public final boolean[] lightingNeverDone = new boolean[4];
     public final ArrayList<IsoChunkMap> refs = new ArrayList<>();
     public IsoChunk(IsoCell cell) {}

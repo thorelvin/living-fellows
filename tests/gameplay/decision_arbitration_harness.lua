@@ -515,6 +515,42 @@ do
         "a fresh close attack preempts the scout's resumed movement")
 end
 
+do
+    modules()
+    local climber = person("native-climber", 0)
+    SC.ExpeditionPrototype.isMember = function() return false end
+    local oldSenses, oldTraversal = SC.Senses, SC.NativeTraversalActions
+    local scans, polls, handbacks = 0, 0, 0
+    function climber:isCompanionVerticalClimbProtected() return self.climbProtected end
+    SC.Senses = { refreshImmediate = function(_, _, snapshot)
+        scans = scans + 1
+        return snapshot
+    end }
+    SC.NativeTraversalActions = { poll = function(value)
+        check(value == climber, "only the protected climb receipt is observed")
+        polls = polls + 1
+    end }
+    SC.Commands = {
+        effective = function() return order("stay") end,
+        updatePendingOrder = function() handbacks = handbacks + 1 end,
+    }
+    SC.BaseAlert.voiced = function() return true end
+    local runtime = { snapshot = quiet() }
+    runtime.snapshot.threatCount, runtime.snapshot.immediateCount = 1, 1
+    climber.climbProtected = true
+    clock = clock + 1000
+    local held, reason = D.update(climber, player, runtime, clock)
+    check(held and reason == "native_climb_in_progress" and delegated == nil
+        and scans == 1 and polls == 1 and handbacks == 0,
+        "the native climb retains movement while threat observations and the receipt continue")
+    climber.climbProtected = false
+    clock = clock + 1000
+    check(D.update(climber, player, runtime, clock) and delegated == "combat"
+        and scans == 2 and polls == 1 and handbacks == 1,
+        "grounded companions resume pending orders and immediate combat")
+    SC.Senses, SC.NativeTraversalActions = oldSenses, oldTraversal
+end
+
 -- Drive the complete update/fallback loop as well: a chore that has no
 -- concrete action must not leave the actor stuck on that failed decision.
 modules()

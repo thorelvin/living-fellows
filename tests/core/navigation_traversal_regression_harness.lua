@@ -41,6 +41,12 @@ local function actor()
     function value:isCompanionMovementClear() return true end
     function value:isCollidable() return self.collidable ~= false end
     function value:canClimbOverWall() return true end
+    function value:getInventory() return self.inventory end
+    function value:getPrimaryHandItem() return self.primary end
+    function value:getSecondaryHandItem() return self.secondary end
+    function value:setPrimaryHandItem(item) self.primary = item end
+    function value:setSecondaryHandItem(item) self.secondary = item end
+    function value:isCompanionVerticalClimbProtected() return self.verticalClimbProtected == true end
     function value:canClimbSheetRope() return true end
     function value:canClimbDownSheetRope() return true end
     function value:request()
@@ -56,7 +62,13 @@ local function actor()
         return self:request()
     end
     value.climbOverFence, value.climbOverWall = value.request, value.request
-    value.climbThroughWindow, value.climb = value.request, value.request
+    value.climbThroughWindow = value.request
+    function value:requestRope()
+        local accepted = self:request()
+        if accepted ~= false then self.verticalClimbProtected = true end
+        return accepted
+    end
+    value.climb, value.climbDown = value.requestRope, value.requestRope
     function value:triggerContextualAction(action, object)
         self.contextualAction, self.contextualObject = action, object
         return self:request()
@@ -65,10 +77,10 @@ local function actor()
         self.frameClimb = true
         return self:request(...)
     end
-    value.climbDown, value.openWindow, value.smashWindow = value.request, value.request, value.request
+    value.openWindow, value.smashWindow = value.request, value.request
     function value:cancelCompanionTraversal()
         if not self.cancelAllowed then return false end
-        self.event, self.climbing = nil, false
+        self.event, self.climbing, self.verticalClimbProtected = nil, false, false
         return true
     end
     return value
@@ -382,9 +394,135 @@ for _, action in ipairs({ "climb_fence", "climb_wall", "climb_window",
         action .. " cannot time out startup after genuine native entry")
     value.nativeState, value.x = nil, 1.5
     current = current + 100
+    if action == "climb_sheet_rope" or action == "climb_down_sheet_rope" then
+        local heldPhase, _, rope = T.poll(value)
+        check(heldPhase == "active" and not rope.destinationVerifiedAt and not T.cancel(value),
+            action .. " retains ownership while native footing settles after state exit")
+        value.verticalClimbProtected = false
+    end
     check(T.poll(value) == "completed", action .. " verifies later displacement and exit")
     T.reset(value)
 end
+-- Stock native climbs drop InventoryContainer items even when they do not
+-- qualify for the instance force-drop check. Exercise actual dispatch with an
+-- owning inventory and two identical test bags to detect type-based handling.
+local function checkRopeCustody()
+    local function ownedItem(inventory, class, forced)
+        local item = { __class = class, container = inventory, nested = {} }
+        function item:getContainer() return self.container end
+        function item:getOutermostContainer() return self.container.outer or self.container end
+        function item:getWorldItem() return self.worldItem end
+        function item:isForceDropHeavyItem() return forced == true end
+        inventory.items[#inventory.items + 1] = item
+        return item
+    end
+    local function ropeActor()
+        local value = actor()
+        value.inventory = { items = {} }
+        local bag = ownedItem(value.inventory, "InventoryContainer")
+        local spare = ownedItem(value.inventory, "InventoryContainer")
+        value.primary = bag
+        return value, bag, spare
+    end
+
+    local value, bag, spare = ropeActor()
+    local tool = ownedItem(value.inventory, "HandWeapon")
+    local cargo = {}
+    bag.nested[1], value.secondary = cargo, tool
+    function value:climb()
+        check(self.primary == nil and self.secondary == tool,
+            "native rope starts only with the heavy hand cleared and the light hand intact")
+        return self:requestRope()
+    end
+    local intent = { object = {} }
+    check(T.sheetRope(value, "climb_sheet_rope", intent, provider) == true
+            and value.event and value.primary == nil,
+        "normal climbing stows the bag without automatic re-equip")
+    check(value.inventory.items[1] == bag and value.inventory.items[2] == spare
+            and bag.nested[1] == cargo and bag.worldItem == nil,
+        "the exact bag and nested cargo stay separate from the unheld duplicate")
+    value.verticalClimbProtected = true
+    check(T.sheetRope(value, "climb_sheet_rope", intent, provider) == true and value.calls == 1,
+        "the matching rope request can still report its existing protected climb")
+    check(T.sheetRope(value, "climb_sheet_rope", {}, provider) == false and value.calls == 1,
+        "an owned native climb prevents a second rope submission")
+    T.reset(value)
+
+    local active = ropeActor()
+    active.verticalClimbProtected = true
+    local ok, reason = T.sheetRope(active, "climb_sheet_rope", {}, provider)
+    check(ok == false and reason == "traversal_owned" and not active.stopped,
+        "a raw protected climb blocks a fresh rope request before invoking stop")
+
+    local descending = ropeActor()
+    local pocket = { items = {}, outer = descending.inventory }
+    local secondary = ownedItem(pocket, "InventoryItem", true)
+    descending.primary, descending.secondary = secondary, secondary
+    function descending:climbDown()
+        check(self.primary == nil and self.secondary == nil and pocket.items[1] == secondary,
+            "rope descent clears both hands of the exact tagged item without moving it")
+        return self:requestRope()
+    end
+    check(T.sheetRope(descending, "climb_down_sheet_rope", {}, provider) and descending.event,
+        "ordinary rope descent uses the same custody guard")
+    T.reset(descending)
+
+    local refusing, original = ropeActor()
+    local other = ownedItem(refusing.inventory, "InventoryContainer")
+    refusing.secondary = other
+    function refusing:setSecondaryHandItem() return false end
+    ok, reason = T.sheetRope(refusing, "climb_sheet_rope", {}, provider)
+    check(ok == false and reason == "climb_hands_full" and refusing.calls == 0
+            and refusing.primary == original and refusing.secondary == other,
+        "a held item that cannot be cleared aborts native start and rolls back the first hand")
+
+    local unseen, exact = ropeActor()
+    unseen.secondary = ownedItem({ items = {} }, "InventoryContainer")
+    ok, reason = T.sheetRope(unseen, "climb_sheet_rope", {}, provider)
+    check(ok == false and reason == "climb_hands_full" and unseen.calls == 0 and unseen.primary == exact,
+        "ambiguous external custody is rejected before moving either hand")
+
+    local rejected, held = ropeActor()
+    rejected.reject = true
+    check(T.sheetRope(rejected, "climb_sheet_rope", {}, provider) == false and rejected.primary == held,
+        "native rejection restores the exact stowed hand item")
+
+    local quietlyRejected, quietlyHeld = ropeActor()
+    function quietlyRejected:climb()
+        self.calls = self.calls + 1
+        -- Stock companion bridge methods return void even if they refuse.
+    end
+    ok, reason = T.sheetRope(quietlyRejected, "climb_sheet_rope", {}, provider)
+    check(ok == false and reason == "native sheet-rope climb failed"
+            and quietlyRejected.calls == 1 and quietlyRejected.primary == quietlyHeld
+            and T.poll(quietlyRejected) == "none",
+        "a checked void native refusal rolls back equipment and never retains a start")
+
+    local legacy = ropeActor()
+    legacy.isCompanionVerticalClimbProtected = nil
+    check(T.sheetRope(legacy, "climb_sheet_rope", {}, provider) == true and legacy.event,
+        "an older direct provider without the protection method still observes the native start")
+    T.reset(legacy)
+
+    local queued = ropeActor()
+    check(T.sheetRope(queued, "climb_sheet_rope", {}, provider) == true
+            and queued.verticalClimbProtected and T.poll(queued) == "starting",
+        "queued protection does not masquerade as actual native entry")
+    check(T.cancel(queued) == true and not queued.event and T.poll(queued) == "none",
+        "a protected but not yet entered rope cancels through the native pending event path")
+
+    local changed, old = ropeActor()
+    local replacement = ownedItem(changed.inventory, "HandWeapon")
+    function changed:climb()
+        self:setPrimaryHandItem(replacement)
+        return false
+    end
+    check(T.sheetRope(changed, "climb_sheet_rope", {}, provider) == false
+            and changed.primary == replacement and changed.inventory.items[1] == old,
+        "rollback preserves a replacement equipment change and keeps the old item in inventory")
+end
+checkRopeCustody()
+
 local overshootActor = actor()
 local overshootFrom, overshootTo = overshootActor.square, square(1, 0)
 check(T.fence(overshootActor, "climb_fence", {

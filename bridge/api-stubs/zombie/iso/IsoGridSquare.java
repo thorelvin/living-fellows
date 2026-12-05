@@ -16,6 +16,7 @@ public class IsoGridSquare {
     public IsoGridSquare(IsoCell cell, SliceY slice, int x, int y, int z) {}
     public boolean TreatAsSolidFloor() { return false; }
     public IsoCell getCell() { return null; }
+    public IsoGridSquare getAdjacentSquare(IsoDirections direction) { return null; }
     public IsoChunk getChunk() { return null; }
     public int getX() { return 0; }
     public int getY() { return 0; }

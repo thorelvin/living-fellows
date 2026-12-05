@@ -34,6 +34,7 @@ public class IsoPlayer extends IsoLivingCharacter {
     public boolean isPlayerMoving() { return false; }
     public boolean isNpc() { return false; }
     public boolean isInitiateAttack() { return initiateAttack; }
+    public void pressedAttack() {}
     public void setInitiateAttack(boolean initiate) { initiateAttack = initiate; }
     public boolean isAttackStarted() { return attackStarted; }
     public void setAttackStarted(boolean started) { attackStarted = started; }

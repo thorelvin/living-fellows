@@ -2,6 +2,7 @@
 package zombie.inventory;
 
 public class InventoryItem {
+    public static boolean isHeavyItem(InventoryItem item) { return false; }
     public boolean isHumanCorpse() { return false; }
     public se.krka.kahlua.vm.KahluaTable getModData() { return null; }
     public String getFullType() { return null; }
