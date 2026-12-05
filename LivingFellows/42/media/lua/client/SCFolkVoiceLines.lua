@@ -4,6 +4,7 @@ LivingFellows = LivingFellows or {}
 LivingFellows.FolkVoiceLines = {
     duelist_clem_sutter = {
         voice = "brave",
+        occupation = "Mall security guard",
         topics = {
             ["faction.recruit.candidate"] = { "Looking for a partner? Reckon I could hear your terms." },
             ["faction.recruit.trial"] = { "One ride. I'll watch your draw. You watch my back." },
@@ -66,6 +67,7 @@ LivingFellows.FolkVoiceLines = {
     },
     duchess_hollis_burkett = {
         voice = "caring",
+        occupation = "Hog farmer",
         topics = {
             ["faction.recruit.candidate"] = { "What do you want out of me? I'd rather hear it plain." },
             ["faction.recruit.trial"] = { "One trip. Kindness counts more with me than speed." },
@@ -127,6 +129,7 @@ LivingFellows.FolkVoiceLines = {
     },
     forest_soldier_hatcher = {
         voice = "practical",
+        occupation = "Retired Army sergeant",
         topics = {
             ["faction.recruit.candidate"] = { "State your purpose. I'll give you a straight answer." },
             ["faction.recruit.trial"] = { "One patrol. I watch how you move. Then I decide." },
@@ -185,6 +188,7 @@ LivingFellows.FolkVoiceLines = {
     },
     milli_tea_and_trouble = {
         voice = "caring",
+        occupation = "Homemaker",
         tableTea = {
             "Tea at the table, if we can spare the leaves. Sitting is the part we can afford.",
             "The table can wait for a kettle. Go on, take a breath while you've got the chair.",
@@ -249,6 +253,7 @@ LivingFellows.FolkVoiceLines = {
     },
     morton_buster = {
         voice = "cautious",
+        occupation = "Ventriloquist",
         topics = {
             ["faction.recruit.candidate"] = { "Morton: We can talk. I'm much better once somebody asks a question." },
             ["faction.recruit.trial"] = {
@@ -323,6 +328,7 @@ LivingFellows.FolkVoiceLines = {
     },
     doctor_pest = {
         voice = "cautious",
+        occupation = "Costumed rival",
         topics = {
             ["faction.recruit.candidate"] = { "You want Doctor Pest in your ranks? Tell me who's doing the recruiting." },
             ["faction.recruit.trial"] = { "One patrol. Then I write my report. In green ink." },
@@ -381,6 +387,7 @@ LivingFellows.FolkVoiceLines = {
     },
     bluegrass_bolt = {
         voice = "brave",
+        occupation = "Costumed hero",
         topics = {
             ["faction.recruit.candidate"] = { "Justice hears your proposal. Justice reserves the right to ask where we'd sleep." },
             ["faction.recruit.trial"] = { "One patrol. Justice takes no days off. Justice can take a trial." },

@@ -4,6 +4,7 @@ local voices = LivingFellows.FolkVoiceLines
 
 voices.loretta_ten_and_two = {
     voice = "practical",
+    occupation = "Driving instructor",
     topics = {
         ["faction.recruit.candidate"] = { "All right, sweetheart. Tell me where you want to take this." },
         ["faction.recruit.trial"] = { "One run. I'll grade it like a road test. Don't take it personally." },
@@ -59,6 +60,7 @@ voices.loretta_ten_and_two = {
 
 voices.checkpoint_deputy_rhonda = {
     voice = "brave",
+    occupation = "County deputy",
     topics = {
         ["faction.recruit.candidate"] = { "State your business and I'll tell you what I can do." },
         ["faction.recruit.trial"] = { "One patrol. You follow procedure, I follow you." },
@@ -114,6 +116,7 @@ voices.checkpoint_deputy_rhonda = {
 
 voices.ringmaster_rusty_pell = {
     voice = "brave",
+    occupation = "Ringmaster",
     topics = {
         ["faction.recruit.candidate"] = { "You want Rusty Pell to travel with you? Let's hear the terms of the engagement." },
         ["faction.recruit.trial"] = { "One night's engagement. If the reviews are good, I'll extend the run." },
@@ -169,6 +172,7 @@ voices.ringmaster_rusty_pell = {
 
 voices.postman_virgil_toombs = {
     voice = "practical",
+    occupation = "Mail carrier",
     topics = {
         ["faction.recruit.candidate"] = { "I can listen. Tell me where the next stop would be." },
         ["faction.recruit.trial"] = { "One run with you. Takes that long to get the feel of a new route." },
@@ -224,6 +228,7 @@ voices.postman_virgil_toombs = {
 
 voices.party_room12_delbert = {
     voice = "brave",
+    occupation = "Party host",
     topics = {
         ["faction.recruit.candidate"] = { "You want company? I can do company. Tell me how much room you've got." },
         ["faction.recruit.trial"] = { "One outing. If it's a long one, I'd like to hear that up front." },
@@ -279,6 +284,7 @@ voices.party_room12_delbert = {
 
 voices.ranger_june_whitlock = {
     voice = "practical",
+    occupation = "State forest ranger",
     topics = {
         ["faction.recruit.candidate"] = { "You need another set of eyes? Let me hear what you're heading into." },
         ["faction.recruit.trial"] = { "One trip. I want to see how you treat things that can't help you." },
@@ -334,6 +340,7 @@ voices.ranger_june_whitlock = {
 
 voices.sin_wrath_duane = {
     voice = "brave",
+    occupation = "Boxer",
     topics = {
         ["faction.recruit.candidate"] = { "Tell me straight what you want. You'll get a straight answer." },
         ["faction.recruit.trial"] = { "One run. Give me a chance to see what you're like off the clock." },
@@ -389,6 +396,7 @@ voices.sin_wrath_duane = {
 
 voices.dewey_prentice_hollowell = {
     voice = "cautious",
+    occupation = "Wanderer",
     topics = {
         ["faction.recruit.candidate"] = { "I'd go a ways with you. Where did you say you were headed?" },
         ["faction.recruit.trial"] = { "One walk. I might get quiet halfway through. You can leave me to it." },
@@ -444,6 +452,7 @@ voices.dewey_prentice_hollowell = {
 
 voices.seer_aunt_velma_crisp = {
     voice = "caring",
+    occupation = "Tarot reader",
     topics = {
         ["faction.recruit.candidate"] = { "Sit a minute if you can, sugar. Tell me what's on your mind." },
         ["faction.recruit.trial"] = { "One trip. I like finding out how a person handles the space between things." },
@@ -499,6 +508,7 @@ voices.seer_aunt_velma_crisp = {
 
 voices.fan_corey_biggs = {
     voice = "cautious",
+    occupation = "Self-made historian",
     topics = {
         ["faction.recruit.candidate"] = { "Wait, you're asking me to come along? I can listen. I'm listening." },
         ["faction.recruit.trial"] = { "One run. I'll stay clear of your feet. I've gotten pretty good at that." },
@@ -554,6 +564,7 @@ voices.fan_corey_biggs = {
 
 voices.knight_sir_dwight = {
     voice = "brave",
+    occupation = "Self-made knight",
     topics = {
         ["faction.recruit.candidate"] = { "A proposition? By all means. I can remain upright for a negotiation." },
         ["faction.recruit.trial"] = { "A trial by journey! Splendid. I shall acquit myself, given a moment." },

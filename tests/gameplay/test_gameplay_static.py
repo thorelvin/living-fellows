@@ -733,6 +733,9 @@ def main() -> int:
             and "ritual = ritual" in sources["SCJournal.lua"]
             and "UI_SC_Journal_Ritual" in ui_source,
             "ritual persistence/export/journal projection is incomplete")
+    require("fact.spoken and fact.value or UI.humanize(fact.value)" in ui_source
+            and "spoken = true" in sources["SCJournal.lua"],
+            "Journal must show a Strange Folk's own background words unaltered")
     zombie_attack_source = sources["SCZombieAttack.lua"]
     runtime_source = (CLIENT / "SCRuntime.lua").read_text(encoding="utf-8")
     require(all(f'"lastwords.{circumstance}"' in dialogue_source

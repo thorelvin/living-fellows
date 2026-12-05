@@ -4520,7 +4520,8 @@ function SCUIDetail:buildJournal(panel, row)
     else
         for _, fact in ipairs(background) do
             y = self:addInformationLine(panel, y, "UI_SC_Journal_Fact",
-                UI.text("UI_SC_Journal_FactValue", fact.label or fact.key, UI.humanize(fact.value)))
+                UI.text("UI_SC_Journal_FactValue", fact.label or fact.key,
+                    fact.spoken and fact.value or UI.humanize(fact.value)))
         end
     end
 

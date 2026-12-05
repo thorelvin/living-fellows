@@ -5,6 +5,7 @@ local voices = LivingFellows.FolkVoiceLines
 
 voices.gordon_pettibone = {
     voice = "cautious",
+    occupation = "Survivalist",
     topics = {
         ["faction.recruit.candidate"] = { "Tell me what you'd ask of me. Start with where you keep the stores." },
         ["faction.recruit.trial"] = { "One run. Then we wash up and count what came back." },
@@ -60,6 +61,7 @@ voices.gordon_pettibone = {
 
 voices.mien_ward = {
     voice = "brave",
+    occupation = "Metal band member",
     topics = {
         ["faction.recruit.candidate"] = { "You're putting a crew together? Tell me you've got room for someone loud." },
         ["faction.recruit.trial"] = { "One run. Goes well, I'll tell you about the good yeast." },
@@ -118,6 +120,7 @@ voices.mien_ward = {
 
 voices.grinder_berg = {
     voice = "practical",
+    occupation = "Plant electrician",
     topics = {
         ["faction.recruit.candidate"] = { "What needs doing? Give me the work before you give me the pitch." },
         ["faction.recruit.trial"] = { "One run. Treat the tools right and I'll stay." },
@@ -173,6 +176,7 @@ voices.grinder_berg = {
 
 voices.pyromaniac_earl_kessler = {
     voice = "brave",
+    occupation = "Never said",
     topics = {
         ["faction.recruit.candidate"] = { "You sure you want me? Say what you'd have me do." },
         ["faction.recruit.trial"] = { "One run. If there's fuel work, give it to somebody else." },
@@ -231,6 +235,7 @@ voices.pyromaniac_earl_kessler = {
 
 voices.fenced_rescue_otto_bryant = {
     voice = "practical",
+    occupation = "County grounds crew",
     topics = {
         ["faction.recruit.candidate"] = { "You need somebody for the grounds? Tell me what keeps breaking." },
         ["faction.recruit.trial"] = { "One run. I'd like a look at how you take care of things." },
@@ -286,6 +291,7 @@ voices.fenced_rescue_otto_bryant = {
 
 voices.garage_rescue_eli_rourke = {
     voice = "practical",
+    occupation = "Truck mechanic",
     topics = {
         ["faction.recruit.candidate"] = { "What are you short of? Give me the noise it makes if you can't name it." },
         ["faction.recruit.trial"] = { "One run. We go at the speed of whoever's slowest." },
@@ -341,6 +347,7 @@ voices.garage_rescue_eli_rourke = {
 
 voices.survivalist05_mid_storyteller = {
     voice = "caring",
+    occupation = "Storyteller",
     topics = {
         ["faction.recruit.candidate"] = { "Tell me where you'd go if you had nowhere left to go. We can start there." },
         ["faction.recruit.trial"] = { "One walk. We can trade stories when we stop." },
@@ -396,6 +403,7 @@ voices.survivalist05_mid_storyteller = {
 
 voices.radio_rescue_nate_duvall = {
     voice = "cautious",
+    occupation = "Meter reader",
     topics = {
         ["faction.recruit.candidate"] = { "How far away is it? I'd like to know what kind of walk you're asking for." },
         ["faction.recruit.trial"] = { "One run. We talk about water before we go." },
@@ -451,6 +459,7 @@ voices.radio_rescue_nate_duvall = {
 
 voices.window_smoker_mara_voss = {
     voice = "cautious",
+    occupation = "Philosophy professor",
     topics = {
         ["faction.recruit.candidate"] = { "What would you ask me to do? I'd rather hear the hard part before I agree." },
         ["faction.recruit.trial"] = { "One trip. A thought experiment with real consequences." },
@@ -509,6 +518,7 @@ voices.window_smoker_mara_voss = {
 
 voices.radio_preacher_dwayne = {
     voice = "caring",
+    occupation = "Radio board operator",
     topics = {
         ["faction.recruit.candidate"] = { "You want me to come along? Tell me what I can do for the people there." },
         ["faction.recruit.trial"] = { "One trip. I'll pray for batteries. You pray for the road." },
@@ -564,6 +574,7 @@ voices.radio_preacher_dwayne = {
 
 voices.gunshop_bob_kenley = {
     voice = "cautious",
+    occupation = "Gun shop owner",
     topics = {
         ["faction.recruit.candidate"] = { "You talking about a visit or a place to stay? Makes a difference." },
         ["faction.recruit.trial"] = { "One run. Then I see if you can keep a door shut." },

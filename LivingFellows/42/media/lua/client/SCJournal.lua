@@ -33,7 +33,32 @@ local function profileLabel(archetype)
     return U().text("UI_SC_Personality_" .. tostring(archetype or "practical"), fallback)
 end
 
-local function backgroundRows(state)
+-- A recruited Strange Folk tells their own story in Talk. The Journal shows
+-- those same words, the way they talk and the work they name. Their rolled
+-- profession and personality numbers still set skills and decisions.
+local function folkKit(state)
+    local identity = SC.FolkIdentity
+    if type(state.folk) ~= "string" or not identity or type(identity.known) ~= "function"
+        or not identity.known(state.folk) or type(SC.FolkVoiceLines) ~= "table" then return nil end
+    local kit = SC.FolkVoiceLines[state.folk]
+    return type(kit) == "table" and type(kit.background) == "table" and kit or nil
+end
+
+-- The reveal's first line that needs no live evidence, as they say it.
+local function spokenLine(pool)
+    for _, line in ipairs(type(pool) == "table" and pool or {}) do
+        local text = line
+        if type(line) == "table" then
+            text = not line.requires and not line.forbids
+                and (U().config("profanityEnabled") == false and line.clean or line[1]) or nil
+        end
+        if type(text) == "string" and text ~= "" then
+            return "\"" .. (string.gsub(text, "^Morton: ", "")) .. "\""
+        end
+    end
+end
+
+local function backgroundRows(state, kit)
     local rows = {}
     local revealed = math.max(0, math.floor(tonumber(type(state.reveals) == "table"
         and state.reveals.background or 0) or 0))
@@ -47,7 +72,15 @@ local function backgroundRows(state)
         { id = "habit", label = "UI_SC_Journal_Habit" },
     }
     for index, field in ipairs(fields) do
-        if index <= revealed and type(background[field.id]) == "string" then
+        local spoken = kit and index <= revealed and spokenLine(kit.background[index])
+        if spoken then
+            rows[#rows + 1] = {
+                key = field.id,
+                label = U().text(field.label, field.id),
+                value = spoken,
+                spoken = true,
+            }
+        elseif not kit and index <= revealed and type(background[field.id]) == "string" then
             local value = background[field.id]
             if field.id == "occupation" and SC.Background
                 and type(SC.Background.professionLabel) == "function" then
@@ -101,6 +134,7 @@ function Journal.build(actor, state, description)
     state = type(state) == "table" and state or {}
     description = type(description) == "table" and description or {}
     local profile = type(state.personalityProfile) == "table" and state.personalityProfile or {}
+    local kit = folkKit(state)
     local memories = timeline(state)
     local objective = SC.Objectives and type(SC.Objectives.describe) == "function"
         and SC.Objectives.describe(state.objectives) or { known = false, status = "none", progress = 0 }
@@ -117,21 +151,23 @@ function Journal.build(actor, state, description)
         name = description.name or (actor and U().nameOf(actor)) or U().text("UI_SC_UnknownCompanion", "Unknown companion"),
         profile = {
             archetype = profile.archetype or state.personality or "practical",
-            label = profileLabel(profile.archetype or state.personality),
+            label = profileLabel(kit and type(kit.voice) == "string" and kit.voice
+                or profile.archetype or state.personality),
             courage = math.max(0, math.min(100, tonumber(profile.courage) or 50)),
             caution = math.max(0, math.min(100, tonumber(profile.caution) or 50)),
             compassion = math.max(0, math.min(100, tonumber(profile.compassion) or 50)),
             practicality = math.max(0, math.min(100, tonumber(profile.practicality) or 50)),
         },
         backgroundProfile = {
-            profession = SC.Background and SC.Background.professionLabel
+            profession = kit and type(kit.occupation) == "string" and kit.occupation
+                or SC.Background and SC.Background.professionLabel
                 and SC.Background.professionLabel(state.background) or "Unknown",
             aptitude = SC.Background and SC.Background.aptitudeLabel
                 and SC.Background.aptitudeLabel(state.background) or "Adaptable",
             preferredRole = SC.Background and SC.Background.preferredRole
                 and SC.Background.preferredRole(state.background) or "generalist",
         },
-        background = backgroundRows(state),
+        background = backgroundRows(state, kit),
         relationship = {
             tier = description.relationshipTier or (SC.Relationship and SC.Relationship.tier(state)) or "cautious",
             mood = description.mood or (SC.Relationship and SC.Relationship.mood(state)) or "steady",

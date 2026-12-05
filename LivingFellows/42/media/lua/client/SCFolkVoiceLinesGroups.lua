@@ -5,6 +5,7 @@ local voices = LivingFellows.FolkVoiceLines
 -- Lucky Royce Pickett
 voices["trickster_lucky_royce"] = {
     voice = "practical",
+    occupation = "Salesman, of sorts",
     topics = {
         ["faction.recruit.candidate"] = { "Lucky Royce. I can offer you a little company at a very reasonable price." },
         ["faction.recruit.trial"] = { "One trip. You can read the terms on the walk." },
@@ -61,6 +62,7 @@ voices["trickster_lucky_royce"] = {
 -- Jerry Blue
 voices["tupelo_boys/member-2"] = {
     voice = "brave",
+    occupation = "Tupelo Boys doorman",
     topics = {
         ["faction.recruit.candidate"] = { "Jerry Blue. Mind the step. That's from the door man, free of charge." },
         ["faction.recruit.trial"] = { "I'll give you a set. You tell me when the doors open." },
@@ -117,6 +119,7 @@ voices["tupelo_boys/member-2"] = {
 -- Opal Mercer
 voices["rosewood_auxiliary/member-3"] = {
     voice = "caring",
+    occupation = "Auxiliary baker",
     topics = {
         ["faction.recruit.candidate"] = { "Opal Mercer. If there's a chair, I'll move it out of the way." },
         ["faction.recruit.trial"] = { "I'll come for a spell. You can leave the talking to the road." },
@@ -173,6 +176,7 @@ voices["rosewood_auxiliary/member-3"] = {
 -- Lyle Crabtree
 voices["crabtree_sheep_farm/member-1"] = {
     voice = "cautious",
+    occupation = "Sheep farmer",
     topics = {
         ["faction.recruit.candidate"] = { "Lyle Crabtree. I've been told I ought to be better company. We can find out." },
         ["faction.recruit.trial"] = { "I'll walk a spell. Don't let me talk you into carrying my share." },
@@ -229,6 +233,7 @@ voices["crabtree_sheep_farm/member-1"] = {
 -- Dewayne Crabtree
 voices["crabtree_sheep_farm/member-2"] = {
     voice = "practical",
+    occupation = "Sheep farmer",
     topics = {
         ["faction.recruit.candidate"] = { "Dewayne Crabtree. Before we talk plans, tell me what needs doing." },
         ["faction.recruit.trial"] = { "One stretch of road. I'll see how you handle a job nobody wants." },
@@ -285,6 +290,7 @@ voices["crabtree_sheep_farm/member-2"] = {
 -- Jedediah Cole
 voices["jedediah_cattle_drive"] = {
     voice = "practical",
+    occupation = "Cattle drover",
     topics = {
         ["faction.recruit.candidate"] = { "Jedediah Cole. If you're taking the trail, we might as well look for it together." },
         ["faction.recruit.trial"] = { "One stretch. We'll see what sort of outfit this is." },
@@ -341,6 +347,7 @@ voices["jedediah_cattle_drive"] = {
 -- Gideon Pike
 voices["gideon_mister_buttons"] = {
     voice = "cautious",
+    occupation = "Radio tinkerer",
     topics = {
         ["faction.recruit.candidate"] = { "Gideon Pike. I'd ask permission from upstairs, but the line's been quiet." },
         ["faction.recruit.trial"] = { "One walk. If I say I heard something, you can ask what." },
@@ -397,6 +404,7 @@ voices["gideon_mister_buttons"] = {
 -- Darla Jo Simms
 voices["sleeping_it_off/darla_jo"] = {
     voice = "brave",
+    occupation = "Club dancer",
     topics = {
         ["faction.recruit.candidate"] = { "Darla Jo. I can tell when a room's about to turn. Useful out here, apparently." },
         ["faction.recruit.trial"] = { "One walk. I'll keep an eye on who's coming through the door." },
@@ -453,6 +461,7 @@ voices["sleeping_it_off/darla_jo"] = {
 -- Kenny Hoskins
 voices["sleeping_it_off/kenny_hoskins"] = {
     voice = "practical",
+    occupation = "Club dancer",
     topics = {
         ["faction.recruit.candidate"] = { "Kenny Hoskins. If this is a call for volunteers, I can hear you." },
         ["faction.recruit.trial"] = { "I'll walk one trip with you. Give me a cue if we're stopping." },
@@ -509,6 +518,7 @@ voices["sleeping_it_off/kenny_hoskins"] = {
 -- Elmer Gaskins
 voices["man_in_the_chair"] = {
     voice = "practical",
+    occupation = "Never said",
     topics = {
         ["faction.recruit.candidate"] = { "Elmer Gaskins. I counted you coming up. That's one, unless you make a habit of it." },
         ["faction.recruit.trial"] = { "I'll try a short walk. If it gets long, I'll count anyway." },
@@ -565,6 +575,7 @@ voices["man_in_the_chair"] = {
 -- Chris Puckett
 voices["big_chris_rascal"] = {
     voice = "practical",
+    occupation = "Junk picker",
     topics = {
         ["faction.recruit.candidate"] = { "Big Chris. I judge what people throw away. Doesn't usually take me all day." },
         ["faction.recruit.trial"] = { "One look around. Let's see how you tell good trash from the other kind." },
@@ -621,6 +632,7 @@ voices["big_chris_rascal"] = {
 -- Tommy Beaumont
 voices["tommy_two_lengths"] = {
     voice = "brave",
+    occupation = "Jockey",
     topics = {
         ["faction.recruit.candidate"] = { "Tommy Beaumont. Call me Two Lengths if you're short on breath." },
         ["faction.recruit.trial"] = { "One trip. I'll stick to your pace even if it kills my time." },

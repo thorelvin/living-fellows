@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.145 - Strange Folk voice fixes
+
+- Strange Folk camp conversations no longer crowd out the deeper background stories that companions share after long acquaintance.
+- Each recruit's own camp conversation waits a day before it comes up again, and every reply now has two possible follow-ups.
+- The Journal shows a recruited Strange Folk's own trade, manner and the past they have told you, instead of the rolled profession that contradicted them. Their skills are unchanged.
+- Morton from saves begun before 0.27.144 recognizes the puppet he still carries, so Buster talks again.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.144 - Strange Folk memories and farewells
 
 - Strange Folk can remember when they joined, with wording specific to the recruit and a place when one was recorded.

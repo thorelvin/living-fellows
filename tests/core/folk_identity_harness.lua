@@ -252,9 +252,51 @@ local rehydrated = fixture.item("Base.Doll", nil, { modData = puppet:getModData(
 ownerInventory:AddItem(rehydrated)
 check(SC.OddballMorton.busterVoiceStatus(morton, performer) == true,
     "the exact item ModData token can prove the recreated puppet")
-morton.oddball.busterToken = nil
-check(SC.OddballMorton.busterVoiceStatus(morton, performer) == nil,
-    "a legacy item with no proof is unknown rather than invented")
+
+-- Worlds from before 0.27.144 have a seeded puppet with no token.
+local function legacyMorton(suffix, stage, names)
+    local group, _, actor = newGroup("morton_buster", suffix)
+    group.oddball.dollSeeded, group.oddball.stage = true, stage
+    local dolls = {}
+    for n, name in ipairs(names) do
+        dolls[n] = fixture.item("Base.Doll")
+        if name ~= "" then dolls[n]:setName(name) end
+        actor:getInventory():AddItem(dolls[n])
+    end
+    return group, actor, dolls
+end
+local older, olderActor, olderDolls = legacyMorton("legacy-puppet", "together", { "", "Buster" })
+check(SC.OddballMorton.busterVoiceStatus(older, olderActor) == true
+    and older.oddball.busterToken ~= nil
+    and SC.GameplayUtil.itemStableId(olderDolls[2], false) == older.oddball.busterToken
+    and SC.GameplayUtil.itemStableId(olderDolls[1], false) == nil,
+    "an older Morton adopts the one doll he still carries as Buster")
+local adopted = older.oddball.busterToken
+olderActor:getInventory():Remove(olderDolls[2])
+local renamed = fixture.item("Base.Doll")
+renamed:setName("Buster")
+olderActor:getInventory():AddItem(renamed)
+check(SC.OddballMorton.busterVoiceStatus(older, olderActor) == false and older.oddball.busterToken == adopted
+    and SC.GameplayUtil.itemStableId(renamed, false) == nil,
+    "after adoption a renamed substitute cannot voice Buster")
+local twins, twinsActor = legacyMorton("legacy-twins", "together", { "Buster", "Buster" })
+check(SC.OddballMorton.busterVoiceStatus(twins, twinsActor) == nil and twins.oddball.busterToken == nil,
+    "two dolls named Buster leave an older Morton unknown rather than invented")
+local silent, silentActor = legacyMorton("legacy-silent", "silent", { "Buster" })
+check(SC.OddballMorton.busterVoiceStatus(silent, silentActor) == nil and silent.oddball.busterToken == nil,
+    "a Morton whose puppet was taken never adopts a doll given back under that name")
+local unseeded, unseededActor = legacyMorton("legacy-unseeded", "together", { "Buster" })
+unseeded.oddball.dollSeeded = nil
+check(SC.OddballMorton.busterVoiceStatus(unseeded, unseededActor) == nil and unseeded.oddball.busterToken == nil,
+    "without a seeded puppet a doll named Buster stays unproven")
+local waiting, waitingActor = legacyMorton("legacy-waiting", "together", {})
+check(SC.OddballMorton.busterVoiceStatus(waiting, waitingActor) == nil, "an empty inventory stays unknown")
+local late = fixture.item("Base.Doll")
+late:setName("Buster")
+waitingActor:getInventory():AddItem(late)
+check(SC.OddballMorton.busterVoiceStatus(waiting, waitingActor) == true
+    and SC.GameplayUtil.itemStableId(late, false) == waiting.oddball.busterToken,
+    "an inventory restored after the first look is adopted on a later look")
 
 SC.Dialogue.say = oldDialogue
 local darlaKey = "sleeping_it_off/darla_jo"
@@ -291,5 +333,55 @@ check(commands.peek(kennyActor).folk == kennyKey and commands.peek(kennyActor).c
     and commands.export(kennyActor).folk == kennyKey, "exact older-save evidence upgrades the proper casting once")
 check(not commands.rememberFolk(kennyActor, darlaKey)
     and commands.peek(kennyActor).folk == kennyKey, "the other casting cannot overwrite a proved identity")
+
+-- The Journal tells the same story the person tells in Talk.
+local function journalFor(suffix, folk, revealed, rolled)
+    local actor = newActor("folk-journal-" .. suffix)
+    local state = commands.peek(actor)
+    state.folk, state.personality = folk, rolled
+    state.personalityProfile = state.personalityProfile or {}
+    state.personalityProfile.archetype = rolled
+    state.reveals = state.reveals or {}
+    state.reveals.background = revealed
+    return SC.Journal.build(actor, state, { name = suffix }), state
+end
+local clemKit = SC.FolkVoiceLines.duelist_clem_sutter
+local clemJournal, clemState = journalFor("clem", "duelist_clem_sutter", 3, "cautious")
+local rolledProfession = SC.Background.professionLabel(clemState.background)
+local clemRows = clemJournal.background
+check(identity.known("duelist_clem_sutter") and clemKit.voice == "brave"
+    and clemJournal.backgroundProfile.profession == clemKit.occupation
+    and clemJournal.backgroundProfile.profession ~= rolledProfession
+    and clemJournal.profile.label == SC.GameplayUtil.text("UI_SC_Personality_brave", "Brave")
+    and clemJournal.profile.archetype == "cautious",
+    "a Strange Folk's Journal names the work and manner they speak of, not the rolled ones")
+check(#clemRows == 3 and clemRows[1].spoken and clemRows[1].key == "occupation"
+    and clemRows[1].value == "\"" .. clemKit.background[1][1] .. "\""
+    and clemRows[2].value == "\"" .. clemKit.background[2][1] .. "\""
+    and clemRows[3].value == "\"" .. clemKit.background[3][1] .. "\"",
+    "revealed Journal facts quote the person's own background answers in reveal order")
+local hiddenJournal = journalFor("clem-hidden", "duelist_clem_sutter", 0, "cautious")
+check(#hiddenJournal.background == 0, "an unrevealed Strange Folk past stays private")
+local mortonJournal = journalFor("morton", "morton_buster", 2, "brave")
+check(#mortonJournal.background == 2
+    and mortonJournal.background[1].value
+        == "\"I worked as a ventriloquist. Birthday parties, weddings, and one very sad funeral.\""
+    and not mortonJournal.background[2].value:find("Buster:", 1, true)
+    and not mortonJournal.background[2].value:find("Morton:", 1, true),
+    "Morton's Journal quotes him without the speaker label or a line only Buster's presence allows")
+local plainJournal, plainState = journalFor("plain", nil, 1, "cautious")
+check(plainJournal.backgroundProfile.profession == SC.Background.professionLabel(plainState.background)
+    and plainJournal.background[1] and plainJournal.background[1].spoken == nil
+    and plainJournal.background[1].value == SC.Background.professionLabel(plainState.background)
+    and plainJournal.profile.label == SC.GameplayUtil.text("UI_SC_Personality_cautious", "Cautious"),
+    "an ordinary companion's Journal keeps the rolled background")
+local occupations = 0
+for folk, kit in pairs(SC.FolkVoiceLines) do
+    check(type(kit.occupation) == "string" and kit.occupation ~= "" and #kit.occupation <= 32
+        and not kit.occupation:find("[^%w ,%-]") and type(kit.voice) == "string",
+        "every Strange Folk kit names a short Journal occupation: " .. tostring(folk))
+    occupations = occupations + 1
+end
+check(occupations == 41, "all 41 recruitable folk have a Journal occupation")
 
 SC_TEST_REPORT = "FOLK_IDENTITY_PASS checks=" .. tostring(checks)

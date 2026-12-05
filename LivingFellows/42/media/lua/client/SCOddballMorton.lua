@@ -81,14 +81,36 @@ local function costumeNear(actor)
     end
     return false
 end
+-- Worlds started before 0.27.144 seeded Buster without a token. While Morton
+-- still has his puppet, the one doll he carries under that name is the one
+-- seeded with him: adopt it once. Two such dolls, none, or an unfinished walk
+-- stay unknown and are looked at again later; after adoption only that exact
+-- item can voice Buster, so a renamed substitute never can.
+local function adoptLegacyBuster(value, actor)
+    if value.dollSeeded ~= true or value.stage == "silent" then return nil end
+    local named, count = nil, 0
+    local _, complete = SC.PersonalItems.walkActorInventory(actor, function(item)
+        if U().itemType(item) == "Base.Doll" and select(1, U().call(item, "getName")) == "Buster" then
+            named, count = item, count + 1
+            if count > 1 then return false end
+        end
+    end, { budget = 128 })
+    if count ~= 1 or not complete then return nil end
+    local token = U().itemStableId(named, true)
+    if type(token) ~= "string" or token == "" then return nil end
+    value.busterToken = token
+    return true
+end
+
 -- The original doll's mod-owned token follows the exact item through cold
 -- restoration, unlike a native inventory ID or the replaceable item name.
 function Morton.busterVoiceStatus(group, actor)
     local value = group and group.oddball
-    local token = value and value.busterToken
-    if type(token) ~= "string" or token == "" or not SC.PersonalItems
+    if type(value) ~= "table" or not SC.PersonalItems
         or not SC.PersonalItems.walkActorInventory or not U().itemStableId
         or not U().inventory(actor) then return nil end
+    local token = value.busterToken
+    if type(token) ~= "string" or token == "" then return adoptLegacyBuster(value, actor) end
     local found = false
     local _, complete = SC.PersonalItems.walkActorInventory(actor, function(item)
         if U().itemType(item) == "Base.Doll" and U().itemStableId(item, false) == token then

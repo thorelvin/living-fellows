@@ -98,9 +98,32 @@ local function knowRival(actor)
     facts[actor].rival_joined = true
 end
 
+-- Slot 0 of every six belongs to the deep-background stories, so a test of
+-- any other folk slot first lets an ordinary scene take that one.
+local function pastDeepSlot(label)
+    local scene = start()
+    check(scene and scene.sceneKind ~= "folk_pair" and scene.sceneKind ~= "folk_personal",
+        label .. " leaves the deep-background slot to the ordinary camp stories")
+    finish()
+    nextSlot()
+    captured = {}
+end
+
+local deepScene, deepCalls = SC.DeepBackground.scene, 0
+SC.DeepBackground.scene = function(...)
+    deepCalls = deepCalls + 1
+    return deepScene(...)
+end
 fresh({ clem, hollis, "" }, personal)
 SC.VoiceMemory.noteKey(actors[1], "card:" .. personal.cards[clem].id)
+tick(6000, 25 * 3600000)
 local scene = start()
+check(scene and scene.sceneKind ~= "folk_personal" and deepCalls > 0,
+    "a waiting folk card leaves the first slot of six to the deep-background stories")
+finish()
+captured = {}
+nextSlot()
+scene = start()
 check(scene and scene.sceneKind == "folk_personal" and scene.first == actors[2] and scene.branch == "pushback",
     "the least-heard folk opens the scene and the listener's ordinary reply logic stays in control")
 finish()
@@ -108,24 +131,51 @@ check(#captured == 4 and captured[1].actor == actors[2] and captured[3].actor ==
     and captured[2].actor == scene.second and captured[4].actor == scene.second
     and captured[1].proof and scene.status == "finished", "the four credited actor turns use the normal speech receipts")
 check(not start(), "personal scenes share the normal two-hour and three-minute cadence")
-local kinds = { scene.sceneKind }
-for n = 2, 6 do
+local kinds, openers = { [1] = scene.sceneKind }, { [1] = scene.first }
+local followed = { [scene.first] = captured[3].line }
+for slot = 2, 7 do
     nextSlot()
     local reason
+    local before, base = deepCalls, #captured
     scene, reason = start()
     check(scene ~= nil, "ordinary camp slot remains available: " .. tostring(reason) .. " at " .. tostring(S.clock()))
-    kinds[n] = scene.sceneKind
+    kinds[slot], openers[slot] = scene.sceneKind, scene.first
+    if slot == 6 then
+        check(deepCalls > before and scene.sceneKind ~= "folk_personal",
+            "the seventh scene's slot again goes to the deep-background stories")
+    end
     finish()
+    if scene.sceneKind == "folk_personal" then followed[scene.first] = captured[base + 3].line end
 end
-check(kinds[1] == "folk_personal" and kinds[4] == "folk_personal"
-    and kinds[2] ~= "folk_personal" and kinds[3] ~= "folk_personal"
+check(kinds[4] == "folk_personal" and openers[4] == actors[1],
+    "the other folk's own card takes the next personal slot")
+check(kinds[2] ~= "folk_personal" and kinds[3] ~= "folk_personal"
     and kinds[5] ~= "folk_personal" and kinds[6] ~= "folk_personal",
-    "personal scenes replace two of six eligible ordinary slots")
+    "personal scenes replace at most two of six eligible ordinary slots")
+check(kinds[7] ~= "folk_personal", "each person's card waits a day before it is told again")
+tick(6000, 25 * 3600000)
+local nextDay
+for _ = 1, 3 do
+    nextSlot()
+    local base = #captured
+    scene = start()
+    check(scene ~= nil, "camp slot after a day")
+    finish()
+    if not nextDay and scene.sceneKind == "folk_personal" then
+        nextDay = true
+        check(followed[scene.first] and captured[base + 3] and captured[base + 3].actor == scene.first
+            and captured[base + 3].line ~= followed[scene.first],
+            "the same reply the next day draws the other follow wording")
+    end
+end
+check(nextDay, "the personal cards return the next day")
+SC.DeepBackground.scene = deepScene
 
 fresh({ bolt, pest }, pairOnly)
 knowRival(actors[1])
 knowRival(actors[2])
 check(not start(true), "the paired scene does not enter the aftermath or requested-argument queue")
+pastDeepSlot("a waiting rival pair")
 scene = start()
 check(scene and scene.sceneKind == "folk_pair" and captured[1].actor == actors[1]
     and #captured[1].proof.requires == 2, "exact joined rivals take an ordinary slot without presuming mediation history")
@@ -149,12 +199,14 @@ check(scene.status == "interrupted" and scene.abortReason == "scene_evidence_mis
 
 fresh({ bolt, pest }, pairOnly)
 knowRival(actors[1])
+pastDeepSlot("a half-known rival pair")
 scene = start()
 check(scene and scene.sceneKind ~= "folk_pair", "one speaker cannot satisfy both role-specific facts")
 
 fresh({ bolt, pest }, pairOnly)
 knowRival(actors[1])
 knowRival(actors[2])
+pastDeepSlot("a rival pair before one leaves camp")
 actors[2].sceneCamp = false
 scene = start()
 check(not scene or scene.sceneKind ~= "folk_pair", "both exact speakers must be in camp")
@@ -207,7 +259,8 @@ for folk, card in pairs(authored.cards) do
     ids[card.id] = true
     check(#card.open >= 3 and #card.close >= 2, "the authored opener and close have variants")
     for _, tag in ipairs({ "agree", "tease", "pushback", "comfort", "deflect" }) do
-        check(#card.replies[tag] >= 2 and #card.follows[tag] >= 1, "every ordinary reply shape has a matching follow")
+        check(#card.replies[tag] >= 2 and #card.follows[tag] >= 2 and card.follows[tag][1] ~= card.follows[tag][2],
+            "every ordinary reply shape has two different follows, so a daily card does not repeat word for word")
     end
 end
 check(total == 41, "all 41 recruitable folk have an authored card")

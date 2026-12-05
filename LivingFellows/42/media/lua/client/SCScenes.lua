@@ -447,6 +447,9 @@ end
 local function tryFolk(player, rows, current, host)
     local data = SC.FolkSceneLines
     if not data then return nil end
+    -- Every sixth slot belongs to the deep-background stories below, which
+    -- need a pair. A lone Morton has no such slot to leave free.
+    if selection % 6 == 0 and #rows > 1 then return nil end
     local camp, byFolk, hasFolk = {}, {}, false
     for _, row in ipairs(rows) do
         if row.atCamp then
@@ -479,12 +482,14 @@ local function tryFolk(player, rows, current, host)
         if scene then return scene, reason end
     end
 
-    if selection % 3 ~= 0 and #rows > 1 then return nil end
+    if selection % 3 ~= 1 and #rows > 1 then return nil end
     local personal = {}
     for _, first in ipairs(camp) do
         local folk = first.commands.folk
         local source = data.cards and data.cards[folk]
-        if source then
+        -- Like the pairs, a person's own card waits a day, so its handful
+        -- of lines does not come round every evening.
+        if source and not heardToday(first.actor, source) then
             for _, second in ipairs(camp) do
                 if together(first, second) then
                     personal[#personal + 1] = {
