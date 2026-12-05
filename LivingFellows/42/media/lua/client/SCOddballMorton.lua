@@ -8,7 +8,7 @@ local function U() return SC.GameplayUtil end
 local function story(g)
     local v = g and g.oddball
     if type(v) ~= "table" or v.id ~= ID then return nil end
-    v.stage = v.stage or "performing"
+    if v.stage == nil or v.stage == "unmet" then v.stage = "performing" end
     return v
 end
 local function actorFor(group) return SC.OddballKit.actor(group) end
@@ -81,45 +81,168 @@ local function costumeNear(actor)
     end
     return false
 end
--- Worlds started before 0.27.144 seeded Buster without a token. While Morton
--- still has his puppet, the one doll he carries under that name is the one
--- seeded with him: adopt it once. Two such dolls, none, or an unfinished walk
--- stay unknown and are looked at again later; after adoption only that exact
--- item can voice Buster, so a renamed substitute never can.
-local function adoptLegacyBuster(value, actor)
-    if value.dollSeeded ~= true or value.stage == "silent" then return nil end
-    local named, count = nil, 0
-    local _, complete = SC.PersonalItems.walkActorInventory(actor, function(item)
-        if U().itemType(item) == "Base.Doll" and select(1, U().call(item, "getName")) == "Buster" then
-            named, count = item, count + 1
-            if count > 1 then return false end
-        end
-    end, { budget = 128 })
-    if count ~= 1 or not complete then return nil end
-    local token = U().itemStableId(named, true)
-    if type(token) ~= "string" or token == "" then return nil end
-    value.busterToken = token
+local BUSTER_SCAN_BUDGET = 128
+local busterScans = setmetatable({}, { __mode = "k" })
+local heldBusters = setmetatable({}, { __mode = "k" })
+
+local function itemList(container)
+    local items, ok = U().call(container, "getItems")
+    if not ok and type(container) == "table" then items = container.items or container end
+    return items
+end
+
+local function inventoryRevision(actor)
+    return SC.InventoryIndex and SC.InventoryIndex.version and SC.InventoryIndex.version(actor) or 0
+end
+
+local function containerRevision(container)
+    return SC.Medical and SC.Medical.inventoryVersion and SC.Medical.inventoryVersion(container)
+end
+
+local function openFrame(scan, container, parent, holder, slot)
+    local items = itemList(container)
+    if not items then return false end
+    local frame = {
+        container = container, items = items, count = U().listSize(items), next = 0,
+        revision = containerRevision(container),
+        parent = parent, holder = holder, slot = slot,
+    }
+    scan.frames[#scan.frames + 1] = frame
+    scan.seen[container] = true
+    scan.frame = frame
     return true
+end
+
+local function holderAtSlot(frame)
+    return not frame.parent or (
+        U().listGet(itemList(frame.parent.container), frame.slot) == frame.holder
+        and select(1, U().call(frame.holder, "getInventory")) == frame.container
+    )
+end
+
+local function sameFrame(frame)
+    local items = itemList(frame.container)
+    return items == frame.items and U().listSize(items) == frame.count
+        and containerRevision(frame.container) == frame.revision and holderAtSlot(frame)
+        and (frame.next == 0 or (U().listGet(items, 0) == frame.first
+            and U().listGet(items, frame.next - 1) == frame.last))
+end
+
+local function matchesBuster(item, token)
+    if U().itemType(item) ~= "Base.Doll" then return false end
+    if token then return U().itemStableId(item, false) == token end
+    return select(1, U().call(item, "getName")) == "Buster"
+end
+
+local function candidateAtSlot(candidate, token)
+    local item, frame = candidate.item, candidate.frame
+    return U().listGet(itemList(frame.container), candidate.slot) == item and matchesBuster(item, token)
+end
+
+-- A known exact doll can keep proving itself between dialogue beats. Check the
+-- doll's slot and each containing bag, as a referenced item can outlive a move.
+local function stillHeld(candidate, inventory, token)
+    if not candidate or candidate.inventory ~= inventory or candidate.token ~= token
+        or not candidateAtSlot(candidate, token) then return false end
+    local outermost, readable = U().call(candidate.item, "getOutermostContainer")
+    if readable then return outermost == inventory end
+    local frame = candidate.frame
+    for _ = 1, BUSTER_SCAN_BUDGET do
+        if not frame.parent then return frame.container == inventory end
+        if not holderAtSlot(frame) then return false end
+        frame = frame.parent
+    end
+    return false
+end
+
+-- Advance indexed frames rather than spending time finding the old position.
+-- An exact token can finish as soon as its ownership is proven. Legacy saves
+-- from before 0.27.141 need the whole inventory to prove there is only one
+-- named doll. Resumed scans also verify their already-closed container frames.
+local function advanceBusterScan(scan, token)
+    local inspected = 0
+    while scan.frame do
+        local frame = scan.frame
+        if frame.next == frame.count then
+            scan.frame = frame.parent
+        elseif inspected == BUSTER_SCAN_BUDGET then
+            return "pending"
+        else
+            local slot = frame.next
+            local item = U().listGet(frame.items, slot)
+            if not item then return "changed" end
+            frame.next, frame.last = slot + 1, item
+            if slot == 0 then frame.first = item end
+            inspected = inspected + 1
+            if matchesBuster(item, token) then
+                if scan.candidate then return "ambiguous" end
+                scan.candidate = {
+                    item = item, frame = frame, slot = slot,
+                    inventory = scan.inventory, token = token,
+                }
+                if token and stillHeld(scan.candidate, scan.inventory, token) then return "complete" end
+            end
+            local nested = select(1, U().call(item, "getInventory"))
+            if nested and not scan.seen[nested] and not openFrame(scan, nested, frame, item, slot) then
+                return "changed"
+            end
+        end
+    end
+    if not scan.resumed then return "complete" end
+    local last = math.min(#scan.frames, scan.checked + BUSTER_SCAN_BUDGET)
+    for index = scan.checked + 1, last do
+        if not sameFrame(scan.frames[index]) then return "changed" end
+    end
+    scan.checked = last
+    return last == #scan.frames and "complete" or "pending"
 end
 
 -- The original doll's mod-owned token follows the exact item through cold
 -- restoration, unlike a native inventory ID or the replaceable item name.
 function Morton.busterVoiceStatus(group, actor)
     local value = group and group.oddball
-    if type(value) ~= "table" or not SC.PersonalItems
-        or not SC.PersonalItems.walkActorInventory or not U().itemStableId
-        or not U().inventory(actor) then return nil end
+    local inventory = actor and U().inventory(actor)
+    if type(value) ~= "table" or not inventory or not U().itemStableId then return nil end
     local token = value.busterToken
-    if type(token) ~= "string" or token == "" then return adoptLegacyBuster(value, actor) end
-    local found = false
-    local _, complete = SC.PersonalItems.walkActorInventory(actor, function(item)
-        if U().itemType(item) == "Base.Doll" and U().itemStableId(item, false) == token then
-            found = true
-            return false
+    if type(token) ~= "string" or token == "" then
+        token = nil
+        if value.dollSeeded ~= true or value.stage == "silent" then
+            busterScans[value], heldBusters[value] = nil, nil
+            return nil
         end
-    end, { budget = 128 })
-    if found then return true end
-    if complete then return false end
+    end
+    if token and stillHeld(heldBusters[value], inventory, token) then return true end
+    heldBusters[value] = nil
+
+    local revision = inventoryRevision(actor)
+    local scan = busterScans[value]
+    busterScans[value] = nil
+    if not scan or scan.inventory ~= inventory or scan.token ~= token or scan.revision ~= revision
+        or not sameFrame(scan.frames[1]) or (scan.frame and not sameFrame(scan.frame))
+        or (scan.candidate and not stillHeld(scan.candidate, inventory, token)) then
+        scan = { inventory = inventory, token = token, revision = revision, frames = {}, seen = {}, checked = 0 }
+        if not openFrame(scan, inventory) then return nil end
+    else
+        scan.resumed = true
+    end
+
+    local status = advanceBusterScan(scan, token)
+    if status == "pending" then busterScans[value] = scan end
+    if status ~= "complete" then return nil end
+    local candidate = scan.candidate
+    if not candidate then
+        if token then return false end
+        return nil
+    end
+    if not stillHeld(candidate, inventory, token) then return nil end
+    if not token then
+        token = U().itemStableId(candidate.item, true)
+        if type(token) ~= "string" or token == "" then return nil end
+        value.busterToken = token
+        candidate.token = token
+    end
+    heldBusters[value] = candidate
+    return true
 end
 
 function Morton.onSpawn(g,a)
@@ -129,6 +252,7 @@ function Morton.onSpawn(g,a)
     local puppet=doll(a) or U().addItem(U().inventory(a),"Base.Doll")
     if not puppet then return false,"buster_doll_unavailable" end
     U().call(puppet,"setName","Buster")
+    U().call(puppet,"setCustomName",true)
     v.busterToken = U().itemStableId and U().itemStableId(puppet, true) or nil
     U().call(a,"setPrimaryHandItem",puppet)
     v.dollSeeded=true

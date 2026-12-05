@@ -98,12 +98,20 @@ local function knowRival(actor)
     facts[actor].rival_joined = true
 end
 
--- Slot 0 of every six belongs to the deep-background stories, so a test of
--- any other folk slot first lets an ordinary scene take that one.
+local function enableDeep(index)
+    local commands = states[index]
+    commands.reveals = { background = 7 }
+    commands.trust, commands.bond = 100, 100
+    local memory = C.voiceMemoryFor(U.idOf(actors[index]))
+    memory.t = 100 * 86400000
+end
+
+-- Slot zero is reserved when a pair can really start a deep story.
 local function pastDeepSlot(label)
+    enableDeep(1)
     local scene = start()
-    check(scene and scene.sceneKind ~= "folk_pair" and scene.sceneKind ~= "folk_personal",
-        label .. " leaves the deep-background slot to the ordinary camp stories")
+    check(scene and scene.sceneKind == "background",
+        label .. " leaves the slot to a real deep-background story")
     finish()
     nextSlot()
     captured = {}
@@ -115,10 +123,11 @@ SC.DeepBackground.scene = function(...)
     return deepScene(...)
 end
 fresh({ clem, hollis, "" }, personal)
+enableDeep(1)
 SC.VoiceMemory.noteKey(actors[1], "card:" .. personal.cards[clem].id)
 tick(6000, 25 * 3600000)
 local scene = start()
-check(scene and scene.sceneKind ~= "folk_personal" and deepCalls > 0,
+check(scene and scene.sceneKind == "background" and deepCalls > 0,
     "a waiting folk card leaves the first slot of six to the deep-background stories")
 finish()
 captured = {}
@@ -141,8 +150,8 @@ for slot = 2, 7 do
     check(scene ~= nil, "ordinary camp slot remains available: " .. tostring(reason) .. " at " .. tostring(S.clock()))
     kinds[slot], openers[slot] = scene.sceneKind, scene.first
     if slot == 6 then
-        check(deepCalls > before and scene.sceneKind ~= "folk_personal",
-            "the seventh scene's slot again goes to the deep-background stories")
+        check(deepCalls > before and scene.sceneKind == "background",
+            "the seventh scene's slot again goes to a real deep-background story")
     end
     finish()
     if scene.sceneKind == "folk_personal" then followed[scene.first] = captured[base + 3].line end
@@ -170,6 +179,13 @@ for _ = 1, 3 do
 end
 check(nextDay, "the personal cards return the next day")
 SC.DeepBackground.scene = deepScene
+
+fresh({ bolt, pest }, pairOnly)
+knowRival(actors[1])
+knowRival(actors[2])
+local sceneWithoutStory = start()
+check(sceneWithoutStory and sceneWithoutStory.sceneKind == "folk_pair",
+    "an ordinary slot is available when the healthy camp pair has no deep story to tell")
 
 fresh({ bolt, pest }, pairOnly)
 knowRival(actors[1])
@@ -211,6 +227,82 @@ actors[2].sceneCamp = false
 scene = start()
 check(not scene or scene.sceneKind ~= "folk_pair", "both exact speakers must be in camp")
 
+local nativeCanSee = U.canSee
+local blockedSlots = {}
+for _, obstruction in ipairs({ "distance", "visibility" }) do
+    for slot = 0, 5 do
+        fresh({ morton, "" }, duetOnly)
+        -- Real completed scenes seed the same selection counter the live
+        -- scheduler uses. Morton cannot spend his daily duet during setup.
+        for _ = 1, slot do
+            check(start(), "ordinary scene advances to the requested selection position")
+            finish()
+            nextSlot()
+        end
+        if obstruction == "distance" then
+            actors[1].getX = function() return -6 end
+            actors[2].getX = function() return 6 end
+        else
+            U.canSee = function(observer, target)
+                if (observer == actors[1] and target == actors[2])
+                    or (observer == actors[2] and target == actors[1]) then return false end
+                return nativeCanSee(observer, target)
+            end
+        end
+        local quiet = SC.Banter._sceneHostForTests().quiet
+        check(quiet(rows[1], T.player, wall, 14) and quiet(rows[2], T.player, wall, 14),
+            "both fellows independently qualify as quiet camp speakers")
+        facts[actors[1]].buster_held = true
+        local available
+        for _ = 1, 4 do
+            available = start()
+            if available then break end
+            tick(5000)
+        end
+        if not available or available.sceneKind ~= "folk_duet" then
+            blockedSlots[#blockedSlots + 1] = obstruction .. "/" .. slot
+        end
+        U.canSee = nativeCanSee
+    end
+end
+check(#blockedSlots == 0, "unpairable neighbors cannot block the duet at any selection position: "
+    .. table.concat(blockedSlots, ", "))
+
+fresh({ morton, clem }, duetOnly)
+enableDeep(2)
+facts[actors[1]].buster_held = true
+local reserved = start()
+check(reserved and reserved.sceneKind == "background" and reserved.first == actors[2],
+    "a usable deep story keeps the reserved slot even with a ready duet and Morton first in the roster")
+finish()
+nextSlot()
+check(start().sceneKind == "folk_duet", "a deferred duet stays available in the next personal slot")
+fresh({ morton, clem, hollis, "" }, duetOnly)
+enableDeep(2)
+enableDeep(3)
+facts[actors[1]].buster_held = true
+for _, actor in ipairs(actors) do actor.sceneToken = nil end
+local unavailablePose = SC.Banter._sceneHostForTests()
+local poseAttempts = 0
+unavailablePose.face = function()
+    poseAttempts = poseAttempts + 1
+    return false
+end
+local eligibleDeep, ordinaryPair = SC.DeepBackground.scene(actors[2], states[2]), SC.SceneLines.cards[1]
+local failed, failureReason = S._startForTests({ actor = actors[1], freeToFace = true },
+    { actor = actors[2], freeToFace = true }, nil, ordinaryPair, T.player, wall, unavailablePose)
+check(eligibleDeep and not failed and failureReason == "scene_pose_unavailable", "the ready deep speaker has a pairing that can fail to take its pose")
+poseAttempts = 0
+local fallback = S.tryStart(T.player, rows, wall, unavailablePose, false)
+check(fallback and fallback.sceneKind == "folk_duet" and poseAttempts == 3,
+    "at most two deep and one ordinary pose attempts precede the eligible duet")
+
+fresh({ morton }, duetOnly)
+facts[actors[1]].buster_held = true
+local recentDeaths = C.recentDeaths
+C.recentDeaths = function() return { { startedAt = game } } end
+check(not start(), "mourning still suppresses the independently eligible duet")
+C.recentDeaths = recentDeaths
 fresh({ morton }, duetOnly)
 check(not start(), "unverified puppet does not speak")
 facts[actors[1]].buster_held = true

@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.146 - Morton and Buster
+
+- Morton and Buster can talk when other nearby companions cannot form a conversation. Eligible camp pairs still get their reserved chance to share deeper background stories.
+- Morton can find Buster in large inventories and nested bags. Older saves still require a single doll named Buster before assigning its permanent identity.
+- A newly met Morton can start his show and offer the first visit. A newly spawned puppet keeps its name after saving and reopening.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.145 - Strange Folk voice fixes
 
 - Strange Folk camp conversations no longer crowd out the deeper background stories that companions share after long acquaintance.

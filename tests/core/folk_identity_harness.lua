@@ -233,8 +233,15 @@ fixture.clock = fixture.clock + 3001
 check(not identity.evidence(legacyActor, legacyState).dumpling_alive, "outdated animal facts expire")
 
 local morton, _, performer = newGroup("morton_buster", "puppet")
-check(SC.OddballMorton.onSpawn(morton, performer), "spawn the original puppet")
 local ownerInventory = performer:getInventory()
+local seedDoll = fixture.item("Base.Doll")
+function seedDoll:setCustomName(flag) self.nativeCustomName = flag end
+ownerInventory:AddItem(seedDoll)
+morton.oddball.stage = "unmet"
+check(SC.OddballMorton.onSpawn(morton, performer) and morton.oddball.stage == "performing",
+    "the factory's unmet Morton starts his first show when his puppet is seeded")
+check(seedDoll:getName() == "Buster" and seedDoll.nativeCustomName == true,
+    "the original doll receives the native custom-name flag required by save capture")
 local puppet
 for _, item in ipairs(ownerInventory:getItems()) do
     if SC.GameplayUtil.itemType(item) == "Base.Doll" then puppet = item end
@@ -253,10 +260,11 @@ ownerInventory:AddItem(rehydrated)
 check(SC.OddballMorton.busterVoiceStatus(morton, performer) == true,
     "the exact item ModData token can prove the recreated puppet")
 
--- Worlds from before 0.27.144 have a seeded puppet with no token.
+-- Worlds from before 0.27.141 have a seeded puppet with no token.
 local function legacyMorton(suffix, stage, names)
     local group, _, actor = newGroup("morton_buster", suffix)
     group.oddball.dollSeeded, group.oddball.stage = true, stage
+    actor.inventory = fixture.inventory({})
     local dolls = {}
     for n, name in ipairs(names) do
         dolls[n] = fixture.item("Base.Doll")
@@ -297,6 +305,161 @@ waitingActor:getInventory():AddItem(late)
 check(SC.OddballMorton.busterVoiceStatus(waiting, waitingActor) == true
     and SC.GameplayUtil.itemStableId(late, false) == waiting.oddball.busterToken,
     "an inventory restored after the first look is adopted on a later look")
+
+-- The review found an exact 128-item legacy cutoff and a separate late-token cutoff.
+local function fillBusterInventory(container, total, puppetIndex, nativeList)
+    local puppet
+    for index = 1, total do
+        local item = fixture.item(index == puppetIndex and "Base.Doll" or "Base.Nails")
+        if index == puppetIndex then
+            item:setName("Buster")
+            puppet = item
+        end
+        container:AddItem(item)
+    end
+    local view
+    if nativeList then
+        view = { reads = 0 }
+        function view:size() return #container.items end
+        function view:get(index)
+            self.reads = self.reads + 1
+            return container.items[index + 1]
+        end
+        function container:getItems() return view end
+    end
+    return puppet, view
+end
+
+local function settleBuster(group, actor, view)
+    for _ = 1, 12 do
+        local previous = view and view.reads
+        local status = SC.OddballMorton.busterVoiceStatus(group, actor)
+        if view then
+            check(view.reads - previous <= 136, "one flat native-list poll does not reread the prior slice")
+        end
+        if status ~= nil then return status end
+    end
+end
+
+for _, arrangement in ipairs({
+    { 127, 127 }, { 128, 1 }, { 129, 128 }, { 129, 129 }, { 513, 410, true },
+}) do
+    local total, index, useNativeList = arrangement[1], arrangement[2], arrangement[3]
+    local specimen, specimenActor = legacyMorton("legacy-" .. total .. "-" .. index, "recruited", {})
+    local original, view = fillBusterInventory(specimenActor:getInventory(), total, index, useNativeList)
+    local first = SC.OddballMorton.busterVoiceStatus(specimen, specimenActor)
+    check((total <= 128 and first == true) or (total > 128 and first == nil),
+        "legacy adoption boundary " .. index .. "/" .. total .. ", first=" .. tostring(first)
+            .. ", raw count=" .. #specimenActor:getInventory().items)
+    check((first == true or settleBuster(specimen, specimenActor, view) == true)
+        and specimen.oddball.busterToken == SC.GameplayUtil.itemStableId(original, false),
+        "legacy lookup eventually adopts the exact unique doll at " .. index .. "/" .. total)
+end
+
+local lateToken, lateTokenActor = legacyMorton("token-late", "recruited", {})
+local lateTokenInventory = lateTokenActor:getInventory()
+local lateOriginal, lateView = fillBusterInventory(lateTokenInventory, 385, 385, true)
+lateToken.oddball.busterToken = SC.GameplayUtil.itemStableId(lateOriginal, true)
+check(SC.OddballMorton.busterVoiceStatus(lateToken, lateTokenActor) == nil
+    and settleBuster(lateToken, lateTokenActor, lateView) == true,
+    "exact tokens found after several bounded slices")
+check(SC.OddballMorton.busterVoiceStatus(lateToken, lateTokenActor) == true,
+    "later observations revalidate the exact doll without restarting from the beginning")
+lateTokenInventory:Remove(lateOriginal)
+check(SC.OddballMorton.busterVoiceStatus(lateToken, lateTokenActor) == nil
+    and settleBuster(lateToken, lateTokenActor, lateView) == false,
+    "removing the cached original revokes proof and missing requires a completed scan")
+
+local function busterBag(parent)
+    local bag = fixture.inventory({})
+    parent:AddItem(fixture.item("Base.Bag_Schoolbag", "Container", { nestedInventory = bag }))
+    return bag
+end
+
+local nestedLegacy, nestedActor = legacyMorton("legacy-bags", "recruited", {})
+local nestedRoot = nestedActor:getInventory()
+local filledBag, puppetBag = busterBag(nestedRoot), busterBag(nestedRoot)
+local _, bagView = fillBusterInventory(filledBag, 280, nil, true)
+fillBusterInventory(puppetBag, 80, nil, true)
+local nestedOriginal = fillBusterInventory(busterBag(puppetBag), 5, 5, true)
+check(SC.OddballMorton.busterVoiceStatus(nestedLegacy, nestedActor) == nil
+    and settleBuster(nestedLegacy, nestedActor, bagView) == true
+    and nestedLegacy.oddball.busterToken == SC.GameplayUtil.itemStableId(nestedOriginal, false),
+    "resumes inside a long first bag and enters a later nested puppet bag")
+
+local splitTwins, splitActor = legacyMorton("legacy-split-twins", "recruited", {})
+local splitRoot = splitActor:getInventory()
+local firstTwin = fillBusterInventory(busterBag(splitRoot), 1, 1)
+local secondTwin = fillBusterInventory(busterBag(splitRoot), 200, 200, true)
+check(settleBuster(splitTwins, splitActor) == nil and splitTwins.oddball.busterToken == nil
+    and SC.GameplayUtil.itemStableId(firstTwin, false) == nil
+    and SC.GameplayUtil.itemStableId(secondTwin, false) == nil,
+    "does not stamp either same-name doll across different slices and bags")
+
+local changed, changedActor = legacyMorton("legacy-changing", "recruited", {})
+local changedRoot = changedActor:getInventory()
+local candidateBag = busterBag(changedRoot)
+local removedCandidate = fillBusterInventory(candidateBag, 1, 1)
+fillBusterInventory(busterBag(changedRoot), 259)
+check(SC.OddballMorton.busterVoiceStatus(changed, changedActor) == nil,
+    "starts legacy proof before checking the whole inventory")
+candidateBag:Remove(removedCandidate)
+check(settleBuster(changed, changedActor) == nil and changed.oddball.busterToken == nil
+    and SC.GameplayUtil.itemStableId(removedCandidate, false) == nil,
+    "does not stamp a candidate removed from an already-inspected bag")
+candidateBag:AddItem(removedCandidate)
+check(settleBuster(changed, changedActor) == true,
+    "restarts from current contents after a bag mutation")
+
+local moved, movedActor = legacyMorton("legacy-bag-moved", "recruited", {})
+local movedRoot = movedActor:getInventory()
+fillBusterInventory(movedRoot, 1)
+local movedBag = busterBag(movedRoot)
+local packedDoll = fillBusterInventory(movedBag, 1, 1)
+fillBusterInventory(busterBag(movedRoot), 220, nil, true)
+local luggage = movedRoot.items[2]
+check(SC.OddballMorton.busterVoiceStatus(moved, movedActor) == nil, "sees a puppet in a bag on the first slice")
+movedRoot:Remove(luggage)
+local borrowedInventory = fixture.inventory({})
+borrowedInventory:AddItem(luggage)
+movedRoot:AddItem(fixture.item("Base.Nails"))
+movedRoot.items[2], movedRoot.items[3] = movedRoot.items[3], movedRoot.items[2]
+check(settleBuster(moved, movedActor) == nil and moved.oddball.busterToken == nil
+    and SC.GameplayUtil.itemStableId(packedDoll, false) == nil,
+    "a doll in the same bag and slot is no longer eligible when that bag leaves the actor")
+
+local moveWithin, withinActor = legacyMorton("legacy-puppet-moved", "recruited", {})
+local withinRoot = withinActor:getInventory()
+local oldBag, newBag = busterBag(withinRoot), busterBag(withinRoot)
+local transferred = fillBusterInventory(oldBag, 1, 1)
+local equalFiller = fixture.item("Base.Nails")
+newBag:AddItem(equalFiller)
+fillBusterInventory(busterBag(withinRoot), 220, nil, true)
+check(SC.OddballMorton.busterVoiceStatus(moveWithin, withinActor) == nil,
+    "starts observing the legacy candidate at its old location")
+oldBag:Remove(transferred)
+newBag:Remove(equalFiller)
+newBag:AddItem(transferred)
+oldBag:AddItem(equalFiller)
+check(SC.OddballMorton.busterVoiceStatus(moveWithin, withinActor) == nil
+    and SC.GameplayUtil.itemStableId(transferred, false) == nil,
+    "moving an exact item between previously observed bags requires a fresh uniqueness walk")
+check(settleBuster(moveWithin, withinActor) == true
+    and moveWithin.oddball.busterToken == SC.GameplayUtil.itemStableId(transferred, false),
+    "the fresh walk adopts the same item at its current location")
+
+
+local modified, modifiedActor = legacyMorton("legacy-invalidation", "recruited", {})
+local modifiedRoot = modifiedActor:getInventory()
+local originalCandidate = fillBusterInventory(modifiedRoot, 257, 4)
+check(SC.OddballMorton.busterVoiceStatus(modified, modifiedActor) == nil, "starts a partial flat scan")
+local newlyNamed = modifiedRoot.items[7]
+newlyNamed.itemType = "Base.Doll"
+newlyNamed:setName("Buster")
+SC.InventoryIndex.touch(modifiedActor)
+check(settleBuster(modified, modifiedActor) == nil and modified.oddball.busterToken == nil
+    and SC.GameplayUtil.itemStableId(originalCandidate, false) == nil,
+    "an inventory revision invalidates candidates already inspected in an unchanged-size list")
 
 SC.Dialogue.say = oldDialogue
 local darlaKey = "sleeping_it_off/darla_jo"

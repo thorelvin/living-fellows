@@ -444,12 +444,29 @@ local function heardToday(actor, source)
     return SC.VoiceMemory and SC.VoiceMemory.recentKey(actor, "card:" .. source.id, 1440)
 end
 
+local function duetOption(duet, first)
+    if not duet or not first.atCamp or not matchesFolk(duet.roles[1], first.commands.folk)
+        or heardToday(first.actor, duet) or not folkContext(duet, first.actor) then return nil end
+    return { id = duet.id, memoryActor = first.actor, source = duet, first = first, kind = "folk_duet" }
+end
+
+local function startFolk(choice, player, current, host)
+    local card, settings = compileFolk(choice.source, choice.kind, choice.first.commands.folk)
+    return start(choice.first, choice.second, nil, card, player, current, host, settings)
+end
+
+local function trySoloDuet(player, rows, current, host)
+    local duet = SC.FolkSceneLines and SC.FolkSceneLines.duet
+    if not duet then return nil end
+    for _, row in ipairs(rows) do
+        local choice = duetOption(duet, row)
+        if choice and S.griefAge() >= 3 then return startFolk(choice, player, current, host) end
+    end
+end
+
 local function tryFolk(player, rows, current, host)
     local data = SC.FolkSceneLines
     if not data then return nil end
-    -- Every sixth slot belongs to the deep-background stories below, which
-    -- need a pair. A lone Morton has no such slot to leave free.
-    if selection % 6 == 0 and #rows > 1 then return nil end
     local camp, byFolk, hasFolk = {}, {}, false
     for _, row in ipairs(rows) do
         if row.atCamp then
@@ -471,14 +488,14 @@ local function tryFolk(player, rows, current, host)
             and not heardToday(first.actor, source)
             and folkContext(source, first.actor, second.actor) then
             paired[#paired + 1] = {
-                id = source.id, memoryActor = first.actor, source = source, first = first, second = second,
+                id = source.id, memoryActor = first.actor, source = source,
+                first = first, second = second, kind = "folk_pair",
             }
         end
     end
     local pair = leastHeard(paired)
     if pair then
-        local card, settings = compileFolk(pair.source, "folk_pair")
-        local scene, reason = start(pair.first, pair.second, nil, card, player, current, host, settings)
+        local scene, reason = startFolk(pair, player, current, host)
         if scene then return scene, reason end
     end
 
@@ -500,18 +517,13 @@ local function tryFolk(player, rows, current, host)
                 end
             end
         end
-        local duet = data.duet
-        if duet and matchesFolk(duet.roles[1], folk) and not heardToday(first.actor, duet)
-            and folkContext(duet, first.actor) then
-            personal[#personal + 1] = {
-                id = duet.id, memoryActor = first.actor, source = duet, first = first, kind = "folk_duet",
-            }
-        end
+        local choice = duetOption(data.duet, first)
+        if choice then personal[#personal + 1] = choice end
     end
     local choice = leastHeard(personal)
     if choice then
-        local card, settings = compileFolk(choice.source, choice.kind, choice.first.commands.folk)
-        return start(choice.first, choice.second, nil, card, player, current, host, settings)
+        local scene, reason = startFolk(choice, player, current, host)
+        return scene, reason, choice.kind == "folk_duet"
     end
 end
 
@@ -541,6 +553,70 @@ local function affected(rows,event,family)
         end
     end end
     return best
+end
+
+local function tryDeepBackground(player, rows, current, host)
+    if selection % 6 ~= 0 or #rows < 2 or not SC.DeepBackground then return nil end
+    local attempts = 0
+    for _, first in ipairs(rows) do
+        if first.atCamp then
+            local story, settings = SC.DeepBackground.scene(first.actor, first.commands)
+            if story then
+                for _, second in ipairs(rows) do
+                    if second.atCamp and together(first, second) then
+                        attempts = attempts + 1
+                        local scene, reason = start(first, second, thirdFor(rows, first, second),
+                            story, player, current, host, settings)
+                        if scene then return scene, reason end
+                        -- A failed pose can take more than one participant's
+                        -- action state. Keep retries bounded on a normal tick.
+                        if attempts == 2 then return nil end
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function tryOrdinary(player, rows, current, host)
+    for firstIndex=1,#rows do
+        local first=rows[firstIndex]
+        for secondIndex=firstIndex+1,#rows do
+            local second=rows[secondIndex]
+            if together(first,second) then
+                local pair=SC.Community.relation(id(first.actor),id(second.actor),false) or {}
+                local camp=first.atCamp and second.atCamp
+                if camp or hash(tostring(math.floor(gameMs()/3600000)))%3==0 then
+                    local stressed=(tonumber(first.commands.stress) or 0)>=45 or SC.Community.activeGrief(first.actor)~=nil
+                    local helpful=second.commands.personality=="caring" or (pair.opinion or 0)>=35
+
+                    if camp and SC.Recall and selection%4~=3 and not (stressed and helpful) then
+                        local third=thirdFor(rows,first,second)
+                        local story,settings=SC.Recall.scene(first.actor,{salt=selection,listener=second.actor,
+                            closer=third and third.actor or second.actor,addDetail=selection%4==0})
+                        if story then return start(first,second,third,story,player,current,host,settings) end
+                    end
+                    local choices={}
+                    for _,card in ipairs(SC.SceneLines.cards) do
+                        if card.kind=="plans" or card.kind=="comfort" and stressed and helpful
+                            or card.kind=="joke" and not stressed and S.griefAge()>=3 and (pair.familiarity or 0)>=20 then
+                            choices[#choices+1]=card
+                        end
+                    end
+                    local card
+                    if stressed and helpful then
+                        local comfort={} for _,entry in ipairs(choices) do if entry.kind=="comfort" then comfort[#comfort+1]=entry end end
+                        if #comfort>0 then card=comfort[hash(id(first.actor)..gameMs())%#comfort+1] end
+                    end
+                    card=card or (SC.VoiceMemory and SC.VoiceMemory.chooseKey(first.actor,choices,
+                        id(first.actor)..":"..gameMs()..":"..selection))
+                        or choices[hash(id(first.actor)..":"..gameMs()..":"..selection)%#choices+1]
+                    return start(first,second,thirdFor(rows,first,second),card,player,current,host)
+                end
+            end
+        end
+    end
+    return nil,"scene_no_pair"
 end
 
 function S.tryStart(player,records,current,host,priorityOnly)
@@ -620,49 +696,19 @@ function S.tryStart(player,records,current,host,priorityOnly)
             end
         end
     end end
-    local folk,folkReason=tryFolk(player,rows,current,host)
-    if folk then return folk,folkReason end
-    for firstIndex=1,#rows do
-        local first=rows[firstIndex]
-        for secondIndex=firstIndex+1,#rows do
-            local second=rows[secondIndex]
-            if together(first,second) then
-                local pair=SC.Community.relation(id(first.actor),id(second.actor),false) or {}
-                local camp=first.atCamp and second.atCamp
-                if camp or hash(tostring(math.floor(gameMs()/3600000)))%3==0 then
-                    local stressed=(tonumber(first.commands.stress) or 0)>=45 or SC.Community.activeGrief(first.actor)~=nil
-                    local helpful=second.commands.personality=="caring" or (pair.opinion or 0)>=35
-                    if camp and SC.DeepBackground and selection%6==0 then
-                        local story,settings=SC.DeepBackground.scene(first.actor,first.commands)
-                        if story then return start(first,second,thirdFor(rows,first,second),story,player,current,host,settings) end
-                    end
-                    if camp and SC.Recall and selection%4~=3 and not (stressed and helpful) then
-                        local third=thirdFor(rows,first,second)
-                        local story,settings=SC.Recall.scene(first.actor,{salt=selection,listener=second.actor,
-                            closer=third and third.actor or second.actor,addDetail=selection%4==0})
-                        if story then return start(first,second,thirdFor(rows,first,second),story,player,current,host,settings) end
-                    end
-                    local choices={}
-                    for _,card in ipairs(SC.SceneLines.cards) do
-                        if card.kind=="plans" or card.kind=="comfort" and stressed and helpful
-                            or card.kind=="joke" and not stressed and S.griefAge()>=3 and (pair.familiarity or 0)>=20 then
-                            choices[#choices+1]=card
-                        end
-                    end
-                    local card
-                    if stressed and helpful then
-                        local comfort={} for _,entry in ipairs(choices) do if entry.kind=="comfort" then comfort[#comfort+1]=entry end end
-                        if #comfort>0 then card=comfort[hash(id(first.actor)..gameMs())%#comfort+1] end
-                    end
-                    card=card or (SC.VoiceMemory and SC.VoiceMemory.chooseKey(first.actor,choices,
-                        id(first.actor)..":"..gameMs()..":"..selection))
-                        or choices[hash(id(first.actor)..":"..gameMs()..":"..selection)%#choices+1]
-                    return start(first,second,thirdFor(rows,first,second),card,player,current,host)
-                end
-            end
-        end
+    -- The sixth slot is reserved only when an available deep story can start.
+    local deep, deepReason = tryDeepBackground(player, rows, current, host)
+    if deep then return deep, deepReason end
+    local folk, folkReason, triedDuet = tryFolk(player, rows, current, host)
+    if folk then return folk, folkReason end
+    local ordinary, ordinaryReason = tryOrdinary(player, rows, current, host)
+    if ordinary then return ordinary, ordinaryReason end
+    -- A missed paired slot still leaves room for a valid one-actor duet.
+    if not triedDuet then
+        local solo, soloReason = trySoloDuet(player, rows, current, host)
+        if solo or soloReason then return solo, soloReason end
     end
-    return nil,"scene_no_pair"
+    return nil, ordinaryReason
 end
 
 function S.reset()
