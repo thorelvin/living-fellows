@@ -252,12 +252,28 @@ local function canTalk(group, player, forced)
     return SC.FactionContracts.canTalk(group.id, player)
 end
 
-local function say(member, topic, key, fallback)
-    local record = activeRecord(member)
+-- Rebuild voice attribution from the same member the recruitment owner
+-- verified. An older trial may have no identity in its origin receipt.
+local function folkOrigin(group, member, origin)
+    local identity = SC.FolkIdentity
+    if not identity then return origin end
+    local folk = identity.fromGroup(group, member)
+    if not folk and origin.folk == nil then return origin end
+    local copy = {}
+    for key, value in pairs(origin) do copy[key] = value end
+    copy.folk = folk
+    copy.folkFacts = folk and (identity.snapshot(group, folk)
+        or (origin.folk == folk and identity.savedFacts(folk, origin.folkFacts))) or nil
+    return copy
+end
+
+local function say(group, member, topic, key, fallback, record)
+    record = record or activeRecord(member)
     if record and record.actor then
         local localized = U().text(key, fallback)
         if SC.Dialogue and type(SC.Dialogue.say) == "function" then
-            SC.Dialogue.say(record.actor, topic, nil, nil, { fallback = localized })
+            local folk = SC.FolkIdentity and SC.FolkIdentity.observeCandidate(group, member, record.actor)
+            SC.Dialogue.say(record.actor, topic, nil, nil, { fallback = localized, folk = folk })
         else
             U().say(record.actor, localized)
         end
@@ -300,7 +316,7 @@ function Recruitment.ask(groupOrId, player, forced)
         actorId = candidate.actorId, willingness = state.willingness,
     }, 48)
     local name, first = memberName(candidate)
-    say(candidate, "faction.recruit.candidate", "IGUI_SC_FactionRecruit_Candidate",
+    say(group, candidate, "faction.recruit.candidate", "IGUI_SC_FactionRecruit_Candidate",
         "I can try one run with you. Then I decide.")
     if not group.oddball and SC.FactionLife and type(SC.FactionLife.noteEvent) == "function" then
         SC.FactionLife.noteEvent(group, "recruitment_discussed", name)
@@ -337,7 +353,7 @@ function Recruitment.startTrial(groupOrId, player, forced)
     local detached, origin = SC.Factions.detachMemberForRecruitment(group.id, candidate.key)
     if not detached then return false, origin end
     origin.factionId, origin.memberKey, origin.factionRole = group.id, candidate.key, candidate.role
-    local stableOrigin, originCopyReason = strictCopy(origin, copyLimits.origin,
+    local stableOrigin, originCopyReason = strictCopy(folkOrigin(group, candidate, origin), copyLimits.origin,
         "$.recruitment.origin")
     if not stableOrigin then
         local restored, restoreReason = SC.Factions.restoreMemberFromRecruitment(
@@ -379,7 +395,7 @@ function Recruitment.startTrial(groupOrId, player, forced)
     if not group.oddball and SC.FactionContracts and type(SC.FactionContracts.noteAction) == "function" then
         SC.FactionContracts.noteAction(group, "recruitment_trial", candidate.key)
     end
-    say(candidate, "faction.recruit.trial", "IGUI_SC_FactionRecruit_TrialStart",
+    say(group, candidate, "faction.recruit.trial", "IGUI_SC_FactionRecruit_TrialStart",
         "One run. I am still responsible for getting myself home.")
     return true, "trial_started"
 end
@@ -412,9 +428,9 @@ end
 local function returnToHousehold(group, state, record, reason)
     local member = memberFor(group, state.candidateKey)
     if not member or not record or not record.actor then return false, "candidate_unavailable" end
-    local origin = state.origin or {
+    local origin = folkOrigin(group, member, state.origin or {
         factionId = group.id, memberKey = member.key, factionRole = member.role,
-    }
+    })
     local transitioned, transitionReason = SC.Commands.returnFactionTrial(record.actor, origin)
     if not transitioned then return false, transitionReason end
     local restored, restoreReason = SC.Factions.restoreMemberFromRecruitment(
@@ -436,7 +452,7 @@ local function returnToHousehold(group, state, record, reason)
     if not group.oddball and SC.FactionLife and type(SC.FactionLife.noteEvent) == "function" then
         SC.FactionLife.noteEvent(group, "member_returned_from_trial", member.key)
     end
-    say(member, "faction.recruit.return", "IGUI_SC_FactionRecruit_Return",
+    say(group, member, "faction.recruit.return", "IGUI_SC_FactionRecruit_Return",
         "I am going home. This is where I belong.")
     return true, "returned_home"
 end
@@ -444,9 +460,9 @@ end
 local function joinPlayer(group, state, record, player)
     local member = memberFor(group, state.candidateKey)
     if not member or not record or not record.actor then return false, "candidate_unavailable" end
-    local origin = state.origin or {
+    local origin = folkOrigin(group, member, state.origin or {
         factionId = group.id, memberKey = member.key, factionRole = member.role,
-    }
+    })
     local transitioned, transitionReason = SC.Commands.completeFactionTrial(
         record.actor, origin, player)
     if not transitioned then return false, transitionReason end
@@ -478,8 +494,10 @@ local function joinPlayer(group, state, record, player)
         nicknameSpoken = ok and spoken == true
     end
     if not nicknameSpoken then
-        say(member, "faction.recruit.join", "IGUI_SC_FactionRecruit_Join",
-            "I have made my choice. I am staying with you.")
+        -- Completion clears member.actorId before the farewell to its old
+        -- faction. Keep the exact accepted actor for the spoken join line.
+        say(group, member, "faction.recruit.join", "IGUI_SC_FactionRecruit_Join",
+            "I have made my choice. I am staying with you.", origin.folk and record or nil)
     end
     return true, "joined_permanently"
 end
@@ -521,7 +539,7 @@ function Recruitment.decide(groupOrId, player, forcedOutcome, automatic)
     append(state.history, {
         hour = worldHour(), kind = "more_time", memberKey = member.key, score = score,
     }, 48)
-    say(member, "faction.recruit.more_time", "IGUI_SC_FactionRecruit_MoreTime",
+    say(group, member, "faction.recruit.more_time", "IGUI_SC_FactionRecruit_MoreTime",
         "I need more time before I make that choice.")
     return true, "more_time_requested"
 end
@@ -594,9 +612,9 @@ function Recruitment.pulseGroup(groupOrId, player, current)
     end
     state.missingSinceHour = nil
     if record.recruited ~= true or record.factionId ~= nil then
-        local origin = state.origin or {
+        local origin = folkOrigin(group, member, state.origin or {
             factionId = group.id, memberKey = member.key, factionRole = member.role,
-        }
+        })
         local repaired, reason = SC.Commands.beginFactionTrial(record.actor, origin, player)
         if not repaired then return false, "trial_reconciliation_failed:" .. tostring(reason) end
     end

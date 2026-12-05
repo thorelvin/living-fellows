@@ -18,7 +18,26 @@ local random=19430706
 function ZombRand(n) random=(random*1664525+1013904223)%4294967296 return math.floor(random%math.max(1,n)) end
 local player=T.player
 local records,commands={},{}
-for n,name in ipairs({"June","Sam","Nick"}) do
+local pilot = SC_VOICE_SOAK_FOLK == true
+local names = pilot and { "Clem", "Hollis", "Milli", "Sam", "Nick" } or { "June", "Sam", "Nick" }
+local folkIds = pilot and { "duelist_clem_sutter", "duchess_hollis_burkett", "milli_tea_and_trouble" } or {}
+local speakingByFolk, personalTopics, personalLines = {}, {}, {}
+if pilot then
+    -- Only the encounter definition contract is stubbed. The actual selector,
+    -- cache, fact policy and public Banter tick run unchanged.
+    SC.Oddballs = { definition = function(id)
+        if SC.FolkVoiceLines[id] then return { recruitment = true } end
+    end }
+    for _, id in ipairs(folkIds) do
+        speakingByFolk[id] = 0
+        for topic, lines in pairs(SC.FolkVoiceLines[id].topics) do
+            for _, line in ipairs(lines) do
+                personalLines[type(line) == "table" and line[1] or line] = { folk = id, topic = topic }
+            end
+        end
+    end
+end
+for n,name in ipairs(names) do
     local actor=T.actor("sc-soak-"..n,n+1,1,{recruited=true})
     actor.name=name
     function actor:getForename() return self.name end
@@ -27,6 +46,7 @@ for n,name in ipairs({"June","Sam","Nick"}) do
     function actor:isAsleep() return false end
     local state=SC.Commands.peek(actor)
     state.recruited=true state.order="hold" state.behavior="idle"
+    state.folk = folkIds[n]
     state.personality=n==1 and "caring" or n==2 and "cautious" or "brave"
     commands[actor]=state
     records[#records+1]={id=U.idOf(actor),actor=actor,recruited=true,identity={forename=name,surname=""},
@@ -40,9 +60,13 @@ SC.Registry.records=function() return records end
 -- A known camp boundary and a harmless reading action replace native world
 -- discovery. They never replace the dialogue chooser or the scene scheduler.
 SC.BaseLife.isInside=function() return true end
+local walking = false
 local nativeToken=SC.ActionSupervisor.current
 SC.ActionSupervisor.current=function(actor)
-    if commands[actor] then return {owner="downtime",action="read"} end
+    if commands[actor] then
+        if walking then return nil end
+        return {owner="downtime",action="read"}
+    end
     return nativeToken(actor)
 end
 SC.UserOptions={get=function(key) if key=="chatter" then return "normal" end end}
@@ -56,6 +80,8 @@ local deathAt
 local topicCounts={}
 local perCompanion={}
 local cadenceErrors,lastSceneStart=0,nil
+local lastBanterAt = {}
+local attributionErrors, banterCadenceErrors = 0, 0
 local function mix(text)
     for n=1,#text do hash=(hash*33+text:byte(n))%2147483647 end
 end
@@ -65,6 +91,25 @@ SC.Dialogue.emitResolved=function(actor,topic,line,options)
     local spoken,result,receipt=originalEmit(actor,topic,line,options)
     if not spoken then return spoken,result,receipt end
     local id=U.idOf(actor) total=total+1
+    if pilot then
+        local personal = personalLines[line]
+        if personal then
+            local folk = commands[actor] and commands[actor].folk
+            if folk ~= personal.folk or topic ~= personal.topic or not options or options.folkLine ~= folk then
+                attributionErrors = attributionErrors + 1
+            else
+                speakingByFolk[folk] = speakingByFolk[folk] + 1
+                personalTopics[topic] = (personalTopics[topic] or 0) + 1
+            end
+        end
+        local gap = topic == "banter.routine" and 90000 or topic == "banter.follow" and 120000 or nil
+        if gap then
+            if lastBanterAt[topic] and clock - lastBanterAt[topic] < gap then
+                banterCadenceErrors = banterCadenceErrors + 1
+            end
+            lastBanterAt[topic] = clock
+        end
+    end
     perCompanion[id]=perCompanion[id] or {lines=0,recall=0}
     perCompanion[id].lines=perCompanion[id].lines+1
     local day=math.floor(gameHours/24)
@@ -116,8 +161,8 @@ end
 local function observed(kind,day)
     local fields={day=day,hour=gameHours%24,place="the firehouse",
         participants={"sc-soak-1","sc-soak-2"},witnesses={"sc-soak-3"},
-        sourceId="sc-soak-1",sourceName="June",targetId="sc-soak-2",targetName="Sam",
-        count=3,kills=3,weapon="a hammer",outcome="all home",witnessNames="Nick"}
+        sourceId="sc-soak-1",sourceName=names[1],targetId="sc-soak-2",targetName=names[2],
+        count=3,kills=3,weapon="a hammer",outcome="all home",witnessNames=names[3]}
     if kind=="companion_death" then
         fields.sourceId,fields.targetId=fallen.id,fallen.id
         fields.sourceName,fields.targetName="Wade","Wade"
@@ -126,6 +171,11 @@ local function observed(kind,day)
         fields.outcome="died" fields.count=nil fields.kills=nil fields.weapon=nil
     elseif kind=="alarm_fought_off" then
         fields.outcome="all_clear"
+    end
+    if pilot then
+        fields.witnesses[#fields.witnesses + 1] = "sc-soak-4"
+        fields.witnesses[#fields.witnesses + 1] = "sc-soak-5"
+        fields.witnessNames = table.concat(names, ", ", 3)
     end
     local row=SC.LifeEvents.emit(kind,fields)
     eventRows[#eventRows+1]=row
@@ -171,6 +221,11 @@ for step=1,totalTicks do
         record.runtime.senses.current.threatCount=danger and 3 or 0
         record.runtime.senses.current.immediateCount=danger and 1 or 0
         record.runtime.senses.current.pressure=danger and 1 or 0
+    end
+    if pilot then
+        walking = day % 3 == 0 and gameHours % 24 >= 8 and gameHours % 24 < 12
+        player.worldX = walking and (step % 3) + 0.5 or 0.5
+        for _, state in pairs(commands) do state.order = walking and "follow" or "hold" end
     end
     tickLines={}
     local before=SC.Banter._partyForTests().exchange
@@ -229,6 +284,14 @@ local report={"VOICE_SOAK_METRIC days="..days.." ticks="..totalTicks.." game_to_
     "VOICE_SOAK_METRIC paused_speech="..pausedSpeech.." max_companion_bytes="..maxBytes.." voice_actors="..voiceActors,
     "VOICE_SOAK_HASH "..hash}
 for id,row in pairs(perCompanion) do report[#report+1]="VOICE_SOAK_COMPANION "..id.." lines="..row.lines.." recall="..row.recall end
+if pilot then
+    for _, folk in ipairs(folkIds) do
+        report[#report+1] = "FOLK_SOAK_SPEAKER " .. folk .. " lines=" .. speakingByFolk[folk]
+    end
+    report[#report+1] = string.format("FOLK_SOAK routine=%d travel=%d wrong_speaker=%d cadence=%d",
+        personalTopics["banter.routine"] or 0, personalTopics["banter.follow"] or 0,
+        attributionErrors, banterCadenceErrors)
+end
 report[#report+1]="VOICE_TRANSCRIPT_BEGIN"
 for _,row in ipairs(lines) do
     report[#report+1]=string.format("Day %02d %02d:%02d | %s | %s | %s",row.day,
@@ -240,6 +303,12 @@ report[#report+1]="VOICE_SOAK_REASONS "..table.concat(reasons,",")
 SC_TEST_REPORT=table.concat(report,"\n")
 assert(total>0,"soak produced no speech; "..table.concat(reasons,","))
 assert(falseClaims==0,"recall made unsupported claims")
+if pilot then
+    assert(attributionErrors == 0 and banterCadenceErrors == 0, "folk lines escaped attribution or cadence")
+    for _, folk in ipairs(folkIds) do assert(speakingByFolk[folk] > 0, "no natural speech from " .. folk) end
+    assert((personalTopics["banter.routine"] or 0) > 0 and (personalTopics["banter.follow"] or 0) > 0,
+        "pilot must speak in routine camp and moving Follow")
+end
 if SC_VOICE_SOAK_STRICT then
     local errors=SC_VOICE_GATES.failures({lines=total,recalls=recalls,companions=perCompanion,falseClaims=falseClaims,
         repeats=repeatCount,threePlus=threeBeat,twoBeat=twoBeat,overSix=overSix,oneSpeaker=oneSpeaker,

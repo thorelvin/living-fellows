@@ -4738,10 +4738,10 @@ local function commandState(actor, supplied)
     return {}
 end
 
-local function styleFor(state, options)
+local function styleFor(state, options, fallbackVoice)
     options = type(options) == "table" and options or {}
     local profile = type(state.personalityProfile) == "table" and state.personalityProfile or {}
-    local voice = tostring(options.voice or profile.archetype or state.personality or "practical")
+    local voice = tostring(options.voice or fallbackVoice or profile.archetype or state.personality or "practical")
     if voice ~= "brave" and voice ~= "cautious" and voice ~= "caring" and voice ~= "practical" then
         voice = "practical"
     end
@@ -4943,91 +4943,120 @@ function Dialogue.threatTopic(prefix, count)
     return tostring(prefix or "danger"), band, rank
 end
 
+local function eligibleLines(candidates, state, excluded, arguments, checkArguments)
+    local eligible = {}
+    excluded = type(excluded) == "table" and excluded or nil
+    for _, line in ipairs(candidates) do
+        local key = lineKey(line)
+        if key and (not SC.VoiceLayers or SC.VoiceLayers.allowed(line, state))
+            and (not excluded or excluded[key] ~= true)
+            and (not checkArguments or interpolate(lineText(line), arguments) ~= nil) then
+            eligible[#eligible + 1] = line
+        end
+    end
+    return eligible
+end
+
+local function freshLines(candidates, recent, last, sharedCommon, sharedRecent)
+    local fresh = {}
+    for _, line in ipairs(candidates) do
+        local key = lineKey(line)
+        if key ~= last and not recentlyUsed(key, recent)
+            and (not sharedCommon or sharedCommon[key] ~= true or sharedRecent[key] ~= true) then
+            fresh[#fresh + 1] = line
+        end
+    end
+    return fresh
+end
+
+local function personalPools(actor, state, topic, options, arguments, checkArguments)
+    if not SC.FolkVoice then return {}, nil end
+    local personal, folk, voice, blend = SC.FolkVoice.pools(actor, state, topic, options)
+    local eligible = personal and eligibleLines(personal, state, options.excludedLines,
+        arguments, checkArguments) or {}
+    return eligible, folk, voice, blend
+end
+
+local function savedFresh(memory, actor, topic, lines, arguments, poolSize, strict)
+    if not memory or #lines == 0 then return lines end
+    return memory.filter(actor, topic, lines, function(line)
+        return interpolate(lineText(line), arguments)
+    end, poolSize, strict)
+end
+
 function Dialogue.choose(actor, topic, specification, arguments, options)
     if type(topic) ~= "string" or topic == "" then return nil, "invalid_dialogue_topic" end
     options = type(options) == "table" and options or {}
     local runtime = runtimeFor(actor)
     local state = commandState(actor, options.state)
-    local voice, mood = styleFor(state, options)
+    local personal, folk, fallbackVoice, blend = personalPools(actor, state, topic, options, arguments, true)
+    local voice, mood = styleFor(state, options, fallbackVoice)
     local source = specification or pools[topic]
-    if SC.VoiceLayers then source=SC.VoiceLayers.extend(topic,source) end
-    local candidates = candidatesFor(source, voice, mood, options.includeRegisters)
+    if SC.VoiceLayers then source = SC.VoiceLayers.extend(topic, source) end
+    local ordinary = candidatesFor(source, voice, mood, options.includeRegisters)
     local sharedCommon, commonCount = commonLookup(source)
-    if #candidates == 0 then
-        if type(options.fallback) ~= "string" or options.fallback == "" then
-            return nil, "dialogue_pool_empty"
-        end
-        candidates[1] = options.fallback
-    end
-    local eligible = {}
     local excluded = type(options.excludedLines) == "table" and options.excludedLines or nil
-    for _, line in ipairs(candidates) do
-        local key = lineKey(line)
-        if key and (not SC.VoiceLayers or SC.VoiceLayers.allowed(line,state))
-            and (not excluded or excluded[key] ~= true)
-            and interpolate(lineText(line), arguments) ~= nil then
-            eligible[#eligible + 1] = line
+    local fallback = type(options.fallback) == "string" and options.fallback ~= "" and options.fallback
+    if #ordinary == 0 and #personal == 0 and not fallback then return nil, "dialogue_pool_empty" end
+    local candidates = eligibleLines(ordinary, state, excluded, arguments, true)
+    if #candidates == 0 and fallback and interpolate(fallback, arguments) ~= nil then candidates[1] = fallback end
+
+    local recent = runtime.recent[topic] or {}
+    local sharedRecent = partyExclusions(topic, actor)
+    local available = freshLines(candidates, recent, runtime.last, sharedCommon, sharedRecent)
+    local utility = U()
+    local current = utility and type(utility.nowMs) == "function" and utility.nowMs() or 0
+    local sequence = runtime.sequence + 1
+    local salt = actorId(actor) .. ":" .. topic .. ":" .. tostring(sequence)
+        .. ":" .. tostring(options.salt or "") .. ":" .. tostring(math.floor(current / 250))
+    local hash = utility and type(utility.stableHash) == "function" and utility.stableHash(salt) or #salt * 7919
+    local voiceMemory = SC.VoiceMemory
+    local ordinaryMemory = voiceMemory and voiceMemory.applies(topic) and voiceMemory or nil
+    local memoryPoolSize = #candidates
+    local selectedFolk, memoryFiltered
+    if #personal > 0 then
+        local combinedSize = #candidates + #personal
+        local personalFresh = savedFresh(voiceMemory, actor, topic,
+            freshLines(personal, recent, runtime.last), arguments, combinedSize, true)
+        local ordinaryFresh = savedFresh(ordinaryMemory, actor, topic, available,
+            arguments, combinedSize, true)
+        local share = blend and (tonumber(utility and utility.config and utility.config("folkVoiceBlendPercent")) or 50) or 100
+        local pickPersonal = (math.abs(hash) % 100 < share or #ordinaryFresh == 0)
+            and #personalFresh > 0
+        if pickPersonal then
+            candidates, available, selectedFolk = personal, personalFresh, folk
+            memoryPoolSize, memoryFiltered = combinedSize, true
+        elseif #ordinaryFresh > 0 then
+            available, memoryPoolSize, memoryFiltered = ordinaryFresh, combinedSize, true
         end
     end
-    if #eligible == 0 and type(options.fallback) == "string"
-        and options.fallback ~= ""
-        and interpolate(options.fallback, arguments) ~= nil then
-        eligible[1] = options.fallback
-    end
-    if #eligible == 0 and excluded then return nil, "dialogue_recent_exhausted" end
-    if #eligible == 0 then
-        if not missingArgumentWarnings[topic]
-            and missingArgumentWarningCount < 32 then
+    if #candidates == 0 then
+        if excluded then return nil, "dialogue_recent_exhausted" end
+        if #personal > 0 then return nil, "dialogue_saved_recent_exhausted" end
+        if not missingArgumentWarnings[topic] and missingArgumentWarningCount < 32 then
             missingArgumentWarnings[topic] = true
             missingArgumentWarningCount = missingArgumentWarningCount + 1
-            local utility = U()
             if utility and type(utility.diagnostic) == "function" then
-                utility.diagnostic("dialogue", actor,
-                    "argument_missing topic=" .. topic)
+                utility.diagnostic("dialogue", actor, "argument_missing topic=" .. topic)
             end
         end
         return nil, "dialogue_argument_missing"
     end
-    candidates = eligible
-    local recent = runtime.recent[topic] or {}
-    local sharedRecent = partyExclusions(topic, actor)
-    local available = {}
-    for _, line in ipairs(candidates) do
-        local key = lineKey(line)
-        if not recentlyUsed(key, recent) and key ~= runtime.last
-            and (sharedCommon[key] ~= true or sharedRecent[key] ~= true) then
-            available[#available + 1] = line
-        end
-    end
     if #available == 0 then
-        -- A party list may never starve a small pool. Fall back to the actor's
-        -- own bounded memory before allowing an immediate self-repeat.
-        for _, line in ipairs(candidates) do
-            local key = lineKey(line)
-            if not recentlyUsed(key, recent) and key ~= runtime.last then
-                available[#available + 1] = line
+        -- A party list must still leave ordinary speech available for small pools.
+        available = freshLines(candidates, recent, runtime.last)
+        if #available == 0 then
+            for _, line in ipairs(candidates) do
+                if lineKey(line) ~= runtime.last or #candidates == 1 then available[#available + 1] = line end
             end
         end
+        if #available == 0 then available = candidates end
     end
-    if #available == 0 then
-        for _, line in ipairs(candidates) do
-            if lineKey(line) ~= runtime.last or #candidates == 1 then
-                available[#available + 1] = line
-            end
-        end
+    if not memoryFiltered then
+        available = savedFresh(ordinaryMemory, actor, topic, available, arguments, memoryPoolSize)
+        if #available == 0 then return nil, "dialogue_saved_recent_exhausted" end
     end
-    if #available == 0 then available = candidates end
-    if SC.VoiceMemory and SC.VoiceMemory.applies(topic) then
-        available=SC.VoiceMemory.filter(actor,topic,available,function(value)
-            return interpolate(lineText(value),arguments)
-        end,#candidates)
-        if #available==0 then return nil,"dialogue_saved_recent_exhausted" end
-    end
-    runtime.sequence = runtime.sequence + 1
-    local current = U() and type(U().nowMs) == "function" and U().nowMs() or 0
-    local salt = actorId(actor) .. ":" .. topic .. ":" .. tostring(runtime.sequence)
-        .. ":" .. tostring(options.salt or "") .. ":" .. tostring(math.floor(current / 250))
-    local hash = U() and type(U().stableHash) == "function" and U().stableHash(salt) or #salt * 7919
+    runtime.sequence = sequence
     local selected = available[(math.abs(hash) % #available) + 1]
     local selectedKey = lineKey(selected)
     recent[#recent + 1] = selectedKey
@@ -5039,7 +5068,7 @@ function Dialogue.choose(actor, topic, specification, arguments, options)
     end
     return interpolate(lineText(selected), arguments), {
         topic = topic, voice = voice, mood = mood, poolSize = #candidates,
-        sequence = runtime.sequence, lineKey = selectedKey,
+        sequence = runtime.sequence, lineKey = selectedKey, folk = selectedFolk,
     }
 end
 
@@ -5073,7 +5102,10 @@ function Dialogue.emitResolved(actor, topic, line, options)
     runtime.lastSpokenAt = current
     runtime.lastSpokenTopic = topic
     runtime.lastDisplayUntil = overhead and current + duration or current
-    if SC.VoiceMemory and SC.VoiceMemory.applies(topic) then SC.VoiceMemory.note(actor,topic,line) end
+    if SC.VoiceMemory and (SC.VoiceMemory.applies(topic) or options.folkLine
+        or options.evidence and options.evidence.folk) then
+        SC.VoiceMemory.note(actor, topic, line)
+    end
     return true, line, {
         channel = overhead and "overhead" or "transcript",
         spokenAt = current, displayUntil = runtime.lastDisplayUntil,
@@ -5082,12 +5114,14 @@ end
 
 function Dialogue.say(actor, topic, specification, arguments, options)
     if speakerAsleep(actor) then return false, "speaker_asleep" end
+    options = type(options) == "table" and options or {}
     local line, detail = Dialogue.choose(actor, topic, specification, arguments, options)
     if not line then return false, detail end
-    if type(options)=="table" and type(options.packetReceipts)=="table" then
-        options.packetProof=options.packetReceipts[line]
-        if not options.packetProof then return false,"dialogue_packet_receipt_missing" end
+    if type(options.packetReceipts) == "table" then
+        options.packetProof = options.packetReceipts[line]
+        if not options.packetProof then return false, "dialogue_packet_receipt_missing" end
     end
+    options.folkLine = detail and detail.folk
     local spoken, result, receipt = Dialogue.emitResolved(actor, topic, line, options)
     if spoken and type(detail) == "table" then
         detail.channel = receipt.channel
@@ -5455,13 +5489,12 @@ end
 function Dialogue.poolSize(topic, actor, state, options)
     options = type(options) == "table" and options or {}
     state=commandState(actor,state)
-    local voice, mood = styleFor(state, options)
-    local source=SC.VoiceLayers and SC.VoiceLayers.extend(topic,pools[topic]) or pools[topic]
-    local count=0
-    for _,line in ipairs(candidatesFor(source,voice,mood,options.includeRegisters)) do
-        if not SC.VoiceLayers or SC.VoiceLayers.allowed(line,state) then count=count+1 end
-    end
-    return count
+    local checkArguments = options.arguments ~= nil
+    local personal, _, fallbackVoice = personalPools(actor, state, topic, options, options.arguments, checkArguments)
+    local voice, mood = styleFor(state, options, fallbackVoice)
+    local source = SC.VoiceLayers and SC.VoiceLayers.extend(topic, pools[topic]) or pools[topic]
+    local ordinary = candidatesFor(source, voice, mood, options.includeRegisters)
+    return #eligibleLines(ordinary, state, options.excludedLines, options.arguments, checkArguments) + #personal
 end
 
 function Dialogue.topics()

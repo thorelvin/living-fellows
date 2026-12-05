@@ -907,6 +907,7 @@ local valueData = {
     intrusiveReplyDistance = 6,
     intrusiveRecentLimit = 60,
     profanityEnabled = true,
+    folkVoiceBlendPercent = 50,
     -- Autonomous combat refusals only speak when overrun begins, then face a
     -- much longer actor cooldown than ordinary banter. The decision is always
     -- deterministic; chance governs speech only.

@@ -4392,6 +4392,7 @@ function Oddballs.pulse(player, current, remainingBudget)
     while pulse.phase == "recruited" and pulse.groupIndex <= #pulse.groups do
         if not backgroundAvailable(remainingBudget) then return backgroundPending() end
         local group = pulse.groups[pulse.groupIndex]
+        if group.oddball and SC.FolkIdentity then SC.FolkIdentity.observeRecruited(group, current) end
         if group.lifecycle ~= "destroyed" then
             local story = type(group.oddball) == "table" and group.oddball or nil
             local joinedId = story

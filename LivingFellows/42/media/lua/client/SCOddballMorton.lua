@@ -81,6 +81,25 @@ local function costumeNear(actor)
     end
     return false
 end
+-- The original doll's mod-owned token follows the exact item through cold
+-- restoration, unlike a native inventory ID or the replaceable item name.
+function Morton.busterVoiceStatus(group, actor)
+    local value = group and group.oddball
+    local token = value and value.busterToken
+    if type(token) ~= "string" or token == "" or not SC.PersonalItems
+        or not SC.PersonalItems.walkActorInventory or not U().itemStableId
+        or not U().inventory(actor) then return nil end
+    local found = false
+    local _, complete = SC.PersonalItems.walkActorInventory(actor, function(item)
+        if U().itemType(item) == "Base.Doll" and U().itemStableId(item, false) == token then
+            found = true
+            return false
+        end
+    end, { budget = 128 })
+    if found then return true end
+    if complete then return false end
+end
+
 function Morton.onSpawn(g,a)
     local v=story(g)
     if not v or not a then return false,"performer_unavailable" end
@@ -88,6 +107,7 @@ function Morton.onSpawn(g,a)
     local puppet=doll(a) or U().addItem(U().inventory(a),"Base.Doll")
     if not puppet then return false,"buster_doll_unavailable" end
     U().call(puppet,"setName","Buster")
+    v.busterToken = U().itemStableId and U().itemStableId(puppet, true) or nil
     U().call(a,"setPrimaryHandItem",puppet)
     v.dollSeeded=true
     return true,"buster_in_hand"

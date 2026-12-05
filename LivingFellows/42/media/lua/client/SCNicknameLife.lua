@@ -203,6 +203,8 @@ local function uniqueNickname(name, exceptId)
 end
 
 local function oddball(record)
+    if record and type(record.state) == "table" and SC.FolkIdentity
+        and SC.FolkIdentity.known(record.state.folk) then return true end
     if not record or not record.factionId or not SC.Factions
         or type(SC.Factions.group) ~= "function" then return false end
     local group = SC.Factions.group(record.factionId)

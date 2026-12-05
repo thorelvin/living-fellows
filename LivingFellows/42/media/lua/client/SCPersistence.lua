@@ -1705,6 +1705,8 @@ function persistence.captureRecord(record, vehicleState, options)
             and finite(anchorData.LF_LootReturnRetryAt, nil) or nil,
         id = record.id,
         recruited = record.recruited == true,
+        folk = SC.FolkIdentity and SC.FolkIdentity.savedId(state.folk) or nil,
+        folkFacts = SC.FolkIdentity and SC.FolkIdentity.savedFacts(state.folk, state.folkFacts) or nil,
         factionId = type(record.factionId) == "string" and text(record.factionId, "", 96) or nil,
         factionRole = type(record.factionRole) == "string" and text(record.factionRole, "", 32) or nil,
         factionLeader = record.factionLeader == true,
@@ -3498,7 +3500,7 @@ local function validateRecord(id, source)
     local sourceWithoutInventory = {}
     for key, value in pairs(source) do
         if key ~= "inventory" and key ~= "nickname" and key ~= "nicknameMeta" and key ~= "restoreCamp"
-            and key ~= "speechColorKey" then
+            and key ~= "speechColorKey" and key ~= "folk" and key ~= "folkFacts" then
             sourceWithoutInventory[key] = value
         end
     end
@@ -3526,6 +3528,10 @@ local function validateRecord(id, source)
         "$.records[" .. tostring(id) .. "]")
     if copyReason ~= nil then return nil, copyReason end
     clean.speechColorKey = SC.SpeechColors.normalize(source.speechColorKey)
+    if SC.FolkIdentity then
+        clean.folk = SC.FolkIdentity.savedId(source.folk)
+        clean.folkFacts = SC.FolkIdentity.savedFacts(clean.folk, source.folkFacts)
+    end
     local inventory, inventoryReason = normalizeInventorySnapshot(source.inventory)
     if inventory == nil then return nil, inventoryReason end
     clean.id = id
@@ -4707,6 +4713,8 @@ function persistence.restoreAt(saved, square)
         nicknameMeta = saved.nicknameMeta,
         speechColorKey = saved.speechColorKey,
         state = {
+            folk = saved.folk,
+            folkFacts = saved.folkFacts,
             order = saved.order,
             group = saved.group,
             personality = saved.personality,

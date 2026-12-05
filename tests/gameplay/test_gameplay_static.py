@@ -620,7 +620,8 @@ def main() -> int:
     require("local partyRecent = {}" in dialogue_source
             and "sharesPartyRecent" in dialogue_source
             and "commonLookup" in dialogue_source
-            and "A party list may never starve" in dialogue_source,
+            and "freshLines(candidates, recent, runtime.last, sharedCommon, sharedRecent)" in dialogue_source
+            and "available = freshLines(candidates, recent, runtime.last)" in dialogue_source,
             "bounded earshot-level recent memory for shared danger and combat barks is missing")
     require(dialogue_source.count('"combat.kill"') >= 1
             and "combatBarkRecentLimit" in sources["SCCombat.lua"]

@@ -127,12 +127,12 @@ function V.applies(topic)
         or topic:find("^ambient%.") or topic:find("^follow%.") or topic:find("^routine%.")
         or topic:find("^background%.") or topic:find("^memory%.")
 end
-function V.filter(actor,topic,source,render,poolSize)
+function V.filter(actor,topic,source,render,poolSize,strict)
     local value=load(actor)
     local candidates,least={},math.huge
     local today=math.floor(now()/1440)
     local topicKey=h(topic)%262144
-    local window=math.min(8,math.floor(poolSize/2))
+    local window=math.min(8,math.max(strict and 1 or 0,math.floor(poolSize/2)))
     local recent,found={},0
     for n=#value.entries,1,-1 do
         local entry=value.entries[n]
@@ -153,7 +153,7 @@ function V.filter(actor,topic,source,render,poolSize)
     end
     -- Small pools retain a widened window when possible, but cannot become
     -- permanently silent merely because every authored line was heard.
-    if #candidates==0 and poolSize<8 then
+    if not strict and #candidates==0 and poolSize<8 then
         for _,line in ipairs(source) do local text=render(line)
             local e=text and value.lookup[h(text)] local count=e and e.count or 0
             if count<least then candidates={} least=count end

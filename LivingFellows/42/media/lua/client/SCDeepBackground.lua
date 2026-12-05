@@ -68,6 +68,23 @@ local answers={
     comfort=pool("reply_comfort","Thank you for telling us. I like knowing the person behind the work."),
     deflect=pool("reply_deflect","I haven't much to add. I'd rather listen for a while."),
 }
+local function authoredStory(actor, state, index, kind)
+    if not SC.FolkVoice then return nil end
+    local lines, folk = SC.FolkVoice.deep(actor, state, index)
+    if not lines or #lines == 0 then return nil end
+    local topic = "background.folk_depth." .. folk .. "." .. kind
+    local variants = {}
+    for slot, line in ipairs(lines) do
+        variants[#variants + 1] = { id = tostring(slot),
+            text = type(line) == "table" and line[1] or line,
+            clean = type(line) == "table" and line.clean or line }
+    end
+    local packet = { id = topic, scene = topic, ideaId = topic, shape = "background",
+        voiceWeights = { common = 1 }, requires = { "background_known" },
+        asserts = { "authored_background" }, variants = variants }
+    return { topic = topic, packets = { packet } }, folk
+end
+
 function B.prepare(actor,state)
     if (tonumber((state.reveals or {}).background) or 0)<7 then return nil end
     local days=SC.VoiceMemory.daysTogether(actor)
@@ -75,11 +92,12 @@ function B.prepare(actor,state)
     local background=state.background or {}
     local _,profession=SC.Background.definition(background)
     local codes={profession=profession,fear=background.fear,value=background.value}
-    for _,rule in ipairs(rules) do
-        local key="depth_"..rule.kind
-        local chosen=pools[rule.kind..":"..tostring(codes[rule.kind])]
-        if chosen and not (state.reveals or {})[key] and days>=rule.day and rank[tier]>=rank[rule.tier] then
-            return chosen,{backgroundReveal=key,topic=chosen.topic}
+    for index, rule in ipairs(rules) do
+        local key = "depth_" .. rule.kind
+        if not (state.reveals or {})[key] and days >= rule.day and rank[tier] >= rank[rule.tier] then
+            local chosen, folk = authoredStory(actor, state, index, rule.kind)
+            chosen = chosen or pools[rule.kind .. ":" .. tostring(codes[rule.kind])]
+            if chosen then return chosen, { backgroundReveal = key, topic = chosen.topic, folk = folk } end
         end
     end
 end

@@ -98,8 +98,21 @@
     (Join-Path $Gameplay 'voice_memory_harness.lua')) }
 @{ Name = 'behaviour.truthful-recall'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'recall_harness.lua')) }
+@{ Name = 'behaviour.folk-voice'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Gameplay 'folk_voice_harness.lua')) }
+@{ Name = 'behaviour.folk-identity'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Client 'SCBedGeometry.lua'),
+    (Join-Path $Client 'SCOddballs.lua'),
+    (Join-Path $Client 'SCOddballMorton.lua'),
+    (Join-Path $Client 'SCNicknameLife.lua'),
+    (Join-Path $Core 'folk_identity_harness.lua')) }
 @{ Name = 'behaviour.sixty-day-voice-gates'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'voice_soak_config.lua'),
+    (Join-Path $Gameplay 'voice_soak_gates.lua'),
+    (Join-Path $Gameplay 'voice_soak_harness.lua')) }
+@{ Name = 'behaviour.sixty-day-folk-voice'; Extended = $true; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Gameplay 'voice_soak_config.lua'),
+    (Join-Path $Gameplay 'voice_folk_soak_config.lua'),
     (Join-Path $Gameplay 'voice_soak_gates.lua'),
     (Join-Path $Gameplay 'voice_soak_harness.lua')) }
 @{ Name = 'behaviour.combat-coordination'; Files = @(Get-ScGameplayFiles) + @(

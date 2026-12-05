@@ -889,7 +889,7 @@ local TABLE_TALKS = {
             "Milli says tea tastes better when nobody is shooting. Let's test that, %1.",
             "There's tea, if you don't mind it cold and a little suspicious.",
             "Milli calls this tea. The kettle declined to comment.",
-            "Bandit's circling the biscuits. Pour a cup before he makes his move, %1.",
+            "If tea came with a biscuit, %1, you'd pass it to me, wouldn't you?",
         },
         reply = {
             "Cold tea and company beat hot tea alone.",
@@ -897,7 +897,7 @@ local TABLE_TALKS = {
             "Pour me one. I'll drink while it's quiet.",
             "Suspicious or not, I'll take a cup.",
             "Then I'll judge the kettle after one sip.",
-            "Pour me one before Bandit gets all the biscuits.",
+            "I'd split it with you. I'd even let you pick the half.",
         },
         close = {
             "Put the kettle back by Milli. She'll want it tomorrow.",
@@ -905,7 +905,7 @@ local TABLE_TALKS = {
             "Best cup I've had today. Don't tell Milli it was the only one.",
             "Rinse the cups. Milli counts them every night.",
             "The kettle has nothing left to say now.",
-            "Bandit can have the crumbs. We keep the cups.",
+            "That's how you tell good company. Nobody argues over the crumbs.",
         },
     },
     meal = {
@@ -2177,7 +2177,8 @@ tableServesPair = function(first, second, object)
     return stillThere
 end
 
-local function sharedTable(first, second)
+local function conversationTable(first, second)
+    second = second or first
     if not seatedForConversation(first) or not seatedForConversation(second)
         then return nil end
     local ax, ay, az = U().position(first)
@@ -2278,7 +2279,7 @@ local function campConversationPulse(player, records, current)
                 and U().distance(firstActor, secondActor) <= radius
                 and U().canSee(firstActor, secondActor)
                 and current - prior >= chatterGap("campConversationPairCooldownMs", 600000) then
-                local tableObject = sharedTable(firstActor, secondActor)
+                local tableObject = conversationTable(firstActor, secondActor)
                 local openTopic = campPair and "banter.camp.open"
                     or "banter.shelter.open"
                 local replyTopic = campPair and "banter.camp.reply"
@@ -2298,14 +2299,8 @@ local function campConversationPulse(player, records, current)
                 if tableObject then
                     local salt = math.abs(tonumber(U().stableHash(key .. ":table:"
                         .. tostring(math.floor(current / 60000)))) or 0)
-                    local firstGroup = SC.Oddballs and SC.Oddballs.groupForActor
-                        and SC.Oddballs.groupForActor(firstActor)
-                    local secondGroup = SC.Oddballs and SC.Oddballs.groupForActor
-                        and SC.Oddballs.groupForActor(secondActor)
-                    local milliAtTable = firstGroup and firstGroup.oddball
-                        and firstGroup.oddball.id == "milli_tea_and_trouble"
-                        or secondGroup and secondGroup.oddball
-                            and secondGroup.oddball.id == "milli_tea_and_trouble"
+                    local milliAtTable = first.commands.folk == "milli_tea_and_trouble"
+                        or second.commands.folk == "milli_tea_and_trouble"
                     local theme
                     if milliAtTable and salt % 3 == 0 then
                         theme = "tea"
@@ -3170,8 +3165,10 @@ local function routinePulse(player, records, current)
     if best == nil then return false, "routine_no_speaker" end
     local intrusive, topic = intrusivePulse(best, bestCommands, records, current, "camp")
     if not intrusive then
+        local atTeaTable = bestCommands.folk == "milli_tea_and_trouble"
+            and conversationTable(best) ~= nil
         local spoken, _, detail = speak(best, "banter.routine", bestCommands, nil, {
-            excludedLines = party.routineRecentSet,
+            excludedLines = party.routineRecentSet, folkTable = atTeaTable,
         })
         if not spoken then return false, "routine_speech_rejected" end
         -- Rotation is by listener as well as speaker. A different companion

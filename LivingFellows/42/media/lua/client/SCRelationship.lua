@@ -79,10 +79,15 @@ local function varied(actor, topic, fallback, arguments, state, options)
     options = type(options) == "table" and options or {}
     options.state, options.fallback = state, fallback
     if SC.Dialogue and type(SC.Dialogue.choose) == "function" then
-        local line = SC.Dialogue.choose(actor, topic, nil, arguments, options)
-        if type(line) == "string" and line ~= "" then return line end
+        local line, detail = SC.Dialogue.choose(actor, topic, nil, arguments, options)
+        if type(line) == "string" and line ~= "" then return line, detail end
     end
     return replaceArguments(fallback, arguments)
+end
+
+local function voicedReply(actor, topic, fallback, state, emote, changed)
+    local line, detail = varied(actor, topic, fallback, nil, state)
+    return line, emote, changed, nil, detail and detail.folk and { topic = topic, folk = detail.folk } or nil
 end
 
 local function backgroundFor(actor, source)
@@ -671,6 +676,15 @@ local function keepsakeLine(state)
     return text("IGUI_SC_Keepsake_Reveal_" .. tostring(kind), fallbacks[kind] or fallbacks.memento)
 end
 
+local function folkBackgroundLine(actor, state, index)
+    if not SC.FolkVoice or not SC.Dialogue then return nil end
+    local lines, folk = SC.FolkVoice.background(actor, state, index)
+    if not lines or #lines == 0 then return nil end
+    local topic = "background.folk." .. tostring(index)
+    local line = SC.Dialogue.choose(actor, topic, lines, nil, { state = state })
+    if line then return line, { topic = topic, folk = folk } end
+end
+
 local function backgroundResponse(actor,state)
     local trust = clamp(state.trust, 0, 100)
     local allowed = trust >= 80 and 7 or trust >= 70 and 6 or trust >= 55 and 5
@@ -699,9 +713,11 @@ local function backgroundResponse(actor,state)
             if type(state.possessions) == "table" and type(state.possessions.keepsake) == "table" then
                 state.possessions.keepsake.revealed = true
             end
-            return keepsakeLine(state), "thankyou", true
+            local line, receipt = folkBackgroundLine(actor, state, revealed)
+            return line or keepsakeLine(state), "thankyou", true, nil, receipt
         end
-        return backgroundLine(details[revealed][1], details[revealed][2]), "yes", true
+        local line, receipt = folkBackgroundLine(actor, state, revealed)
+        return line or backgroundLine(details[revealed][1], details[revealed][2]), "yes", true, nil, receipt
     end
     if revealed < 7 then
         return text("IGUI_SC_Background_Reserved", "Maybe another time. Some things are still hard to talk about."), "undecided", false
@@ -710,7 +726,8 @@ local function backgroundResponse(actor,state)
         local line,receipt=SC.DeepBackground.line(actor,state)
         if line then return line,"yes",false,nil,receipt end
     end
-    return backgroundLine("Habit", state.background.habit), "shrug", false
+    local line, receipt = folkBackgroundLine(actor, state, 6)
+    return line or backgroundLine("Habit", state.background.habit), "shrug", false, nil, receipt
 end
 
 local doingLabels = {
@@ -1089,8 +1106,8 @@ function Relationship.respond(action, actor, player, state, description)
             caring = "I am all right. How are you holding up?",
             practical = "I am holding up. Our supplies and gear are in order for now.",
         }
-        return varied(actor, "status.ready", text("IGUI_SC_Status_Good_" .. tostring(voice),
-            fallbacks[voice] or fallbacks.practical), nil, state), "thumbsup", false
+        return voicedReply(actor, "status.ready", text("IGUI_SC_Status_Good_" .. tostring(voice),
+            fallbacks[voice] or fallbacks.practical), state, "thumbsup", false)
     elseif action == "needs" then
         local response = needResponses[needCode(description, state)]
         local need = needCode(description, state)
@@ -1128,8 +1145,8 @@ function Relationship.respond(action, actor, player, state, description)
         local resident = base and SC.BaseLife.resident and SC.BaseLife.resident(U().idOf(actor))
         if resident and resident.baseId == base.id and (state.order == "base_duty"
             or SC.BaseLife.isInside and SC.BaseLife.isInside(actor) == true) then
-            return varied(actor, "opinion.camp", text("IGUI_SC_Opinion_Camp",
-                "It's ours, for now. Let's keep it that way."), nil, state), "signalok", false
+            return voicedReply(actor, "opinion.camp", text("IGUI_SC_Opinion_Camp",
+                "It's ours, for now. Let's keep it that way."), state, "signalok", false)
         end
         if state.order == "guard" then
             return varied(actor, "opinion.guard", text("IGUI_SC_Opinion_Guard",
@@ -1149,8 +1166,8 @@ function Relationship.respond(action, actor, player, state, description)
             caring = "We stay together and avoid fights that put either of us at needless risk.",
             practical = "We conserve ammunition, keep our tools ready, and choose useful fights.",
         }
-        return varied(actor, "opinion.general", text("IGUI_SC_Opinion_" .. tostring(voice),
-            fallbacks[voice] or fallbacks.practical), nil, state), "yes", false
+        return voicedReply(actor, "opinion.general", text("IGUI_SC_Opinion_" .. tostring(voice),
+            fallbacks[voice] or fallbacks.practical), state, "yes", false)
     elseif action == "relationship" then
         local tier = Relationship.tier(state)
         local fallback = text("IGUI_SC_Relationship_" .. tier,
@@ -1159,8 +1176,8 @@ function Relationship.respond(action, actor, player, state, description)
             or tier == "trusted" and "We have been through enough that I know you will be there."
             or tier == "ally" and "We work well together. Trust takes time, but we are getting there."
             or "I am still getting to know you. Give me time.")
-        return varied(actor, "relationship." .. tostring(tier), fallback, nil, state),
-            tier == "cautious" and "undecided" or "thankyou", false
+        return voicedReply(actor, "relationship." .. tostring(tier), fallback, state,
+            tier == "cautious" and "undecided" or "thankyou", false)
     elseif action == "encourage" then
         local lastEncouragedAt = tonumber(state.lastEncouragedAt) or 0
         if lastEncouragedAt > 0 and now < lastEncouragedAt + 120000 then
@@ -1176,8 +1193,8 @@ function Relationship.respond(action, actor, player, state, description)
         state.stress = clamp((state.stress or 12) - 12, 0, 100)
         state.morale = clamp((state.morale or 55) + 8, 0, 100)
         state.bond = clamp((state.bond or 0) + 1, 0, 100)
-        return varied(actor, "encourage.accept", text("IGUI_SC_Encourage_Response",
-            "Thank you. I needed to hear that."), nil, state), "thankyou", true
+        return voicedReply(actor, "encourage.accept", text("IGUI_SC_Encourage_Response",
+            "Thank you. I needed to hear that."), state, "thankyou", true)
     elseif action == "praise" then
         local memory = latestMemory(state, function(candidate)
             return candidate.praised ~= true and (candidate.kind == "rescued_player"
@@ -1193,8 +1210,8 @@ function Relationship.respond(action, actor, player, state, description)
         state.bond = clamp((state.bond or 0) + 3, 0, 100)
         state.morale = clamp((state.morale or 55) + 6, 0, 100)
         state.care.praise = (tonumber(state.care.praise) or 0) + 1
-        return varied(actor, "praise.accept", text("IGUI_SC_Praise_Response",
-            "That means more than you know."), nil, state), "thankyou", true
+        return voicedReply(actor, "praise.accept", text("IGUI_SC_Praise_Response",
+            "That means more than you know."), state, "thankyou", true)
     end
     return nil, nil, false, "unsupported_conversation"
 end

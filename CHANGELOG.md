@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.141 - Strange Folk voices
+
+- Clem, Hollis, Hatcher, Milli, Morton and Buster, Doctor Pest, and the Bluegrass Bolt keep their own voices after joining.
+- The pilot adds personal Talk answers, trust-gated stories, and camp and travel remarks at the existing speech cadence. Older saves can recover known recruit identities.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.140 - Camp Follow orders
 
 - A blocked dressing wash can hand off to Follow while preserving the original supplies and unresolved receipt for review.

@@ -85,7 +85,7 @@ end
 local stableDataKeys = {
     "SC_Recruited", "SC_PlayerAttackProtected", "SC_FactionId", "SC_FactionRole", "SC_Order", "SC_FollowDistance", "SC_Scavenge", "SC_AllowOverload", "SC_MoveMode", "SC_MoveModeVersion",
     "SC_RideWithPlayer", "SC_CombatMode", "SC_CombatDoctrine", "SC_WeaponPriority", "SC_HoldFire",
-    "SC_Group", "SC_Trust",
+    "SC_Group", "SC_Trust", "SC_Folk", "SC_FolkFacts",
     "SC_Personality",
     "SC_Bond", "SC_Morale", "SC_Stress", "SC_TimeTogetherMs",
     "SC_CommandSerial", "SC_LastDowntime", "SC_AnchorX", "SC_AnchorY", "SC_AnchorZ", "SC_GuardSide",
@@ -254,8 +254,15 @@ local function snapshotState(actor, entry)
         recruited = valueFrom(data, { "SC_Recruited" }, false)
     end
     local defaultOrder = recruited and "follow" or "wander"
+    local folkService = SC.FolkIdentity
+    local folk = folkService and folkService.savedId(
+        valueFrom(data, { "SC_Folk" }, valueFrom(entry, { "folk" }, persisted.folk)))
+    local folkFacts = folkService and folkService.savedFacts(folk,
+        valueFrom(data, { "SC_FolkFacts" }, valueFrom(entry, { "folkFacts" }, persisted.folkFacts)))
     local state = {
         recruited = recruited == true,
+        folk = folk,
+        folkFacts = folkFacts,
         factionId = type(entry) == "table" and entry.factionId
             or type(data) == "table" and data.SC_FactionId or nil,
         factionRole = type(entry) == "table" and entry.factionRole
@@ -509,6 +516,8 @@ local function writeStable(actor, entry, state)
     local data = U().modData(actor)
     if data then
         data.SC_Recruited = state.recruited
+        data.SC_Folk = state.folk
+        data.SC_FolkFacts = SC.FolkIdentity and SC.FolkIdentity.savedFacts(state.folk, state.folkFacts) or nil
         data.SC_PlayerAttackProtected = playerAttackProtected(actor, state)
         data.SC_FactionId = state.factionId
         data.SC_FactionRole = state.factionRole
@@ -567,6 +576,8 @@ local function writeStable(actor, entry, state)
     end
     if type(entry) == "table" then
         entry.state = {
+            folk = state.folk,
+            folkFacts = SC.FolkIdentity and SC.FolkIdentity.savedFacts(state.folk, state.folkFacts) or nil,
             order = {
                 current = state.order,
                 commandSerial = state.commandSerial,
@@ -3401,6 +3412,15 @@ local function transitionFactionMembership(actor, specification, player)
         return false, "faction_transition_copy_failed:" .. tostring(stagedReason)
     end
     staged.recruited = specification.recruited == true
+    local folk = specification.folk
+    if folk and SC.FolkIdentity and SC.FolkIdentity.known(folk) then
+        if specification.clearFolk then
+            if staged.folk == folk then staged.folk, staged.folkFacts = nil, nil end
+        elseif staged.folk == nil or staged.folk == folk then
+            staged.folk = folk
+            staged.folkFacts = SC.FolkIdentity.savedFacts(folk, specification.folkFacts) or staged.folkFacts
+        end
+    end
     staged.factionId = type(specification.factionId) == "string"
         and specification.factionId or nil
     staged.factionRole = type(specification.factionRole) == "string"
@@ -3488,6 +3508,31 @@ function Commands.releaseOddballMember(actor, factionId, expectedRole, order)
     return true, "oddball_member_released"
 end
 
+-- The bounded Strange Folk pulse calls this once for an exact older recruit.
+-- Persist the same command serial and options as the previously saved actor.
+function Commands.rememberFolk(actor, folk, folkFacts)
+    local identity = SC.FolkIdentity
+    if not identity or not identity.known(folk) then return false, "unknown_folk" end
+    local id = U().idOf(actor)
+    local entry = id and SC.Registry and SC.Registry.byId(id)
+    local current = entry and stateFor(actor, entry)
+    if not current or current.recruited ~= true or current.factionId ~= nil then
+        return false, "folk_actor_not_recruited"
+    end
+    if current.folk ~= nil then return current.folk == folk end
+    local staged, reason = copyCommandState(current)
+    if not staged then return false, reason end
+    staged.folk, staged.folkFacts = folk, identity.savedFacts(folk, folkFacts)
+    local storage = snapshotStorage(actor, entry)
+    local saved, saveReason = pcall(writeStable, actor, entry, staged)
+    if not saved then
+        restoreStorage(actor, entry, storage)
+        return false, saveReason
+    end
+    states[actor] = staged
+    return true
+end
+
 function Commands.beginFactionTrial(actor, origin, player)
     if type(origin) ~= "table" or type(origin.factionId) ~= "string"
         or type(origin.memberKey) ~= "string" then
@@ -3497,6 +3542,8 @@ function Commands.beginFactionTrial(actor, origin, player)
         expectedFactionId = origin.factionId,
         expectedRecruited = false,
         recruited = true,
+        folk = origin.folk,
+        folkFacts = origin.folkFacts,
         factionId = nil,
         factionRole = nil,
         order = "follow",
@@ -3519,6 +3566,8 @@ function Commands.returnFactionTrial(actor, origin)
     local accepted, result = transitionFactionMembership(actor, {
         expectedRecruited = true,
         recruited = false,
+        clearFolk = true,
+        folk = origin.folk,
         factionId = origin.factionId,
         factionRole = origin.factionRole,
         order = "faction_duty",
@@ -3534,6 +3583,8 @@ function Commands.completeFactionTrial(actor, origin, player)
     local accepted, result = transitionFactionMembership(actor, {
         expectedRecruited = true,
         recruited = true,
+        folk = origin.folk,
+        folkFacts = origin.folkFacts,
         factionId = nil,
         factionRole = nil,
         order = "follow",
@@ -3619,6 +3670,8 @@ function Commands.export(actor)
     end
     return {
         recruited = detached.recruited,
+        folk = detached.folk,
+        folkFacts = detached.folkFacts,
         factionId = detached.factionId,
         factionRole = detached.factionRole,
         order = detached.order,
