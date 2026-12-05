@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.143 - Strange Folk camp scenes
+
+- Recruited Strange Folk can start their own camp conversations. Certain pairs have exchanges of their own, and Morton and Buster take separate turns.
+- These conversations use the existing camp speech schedule and stop when interrupted.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.142 - Strange Folk voice roster
 
 - The remaining Strange Folk who can join have their own recruitment lines, Talk answers, background stories, and camp and travel banter.

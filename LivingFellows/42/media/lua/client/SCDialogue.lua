@@ -5090,14 +5090,16 @@ function Dialogue.emitResolved(actor, topic, line, options)
     if speakerAsleep(actor) then return false, "speaker_asleep" end
     options = type(options) == "table" and options or {}
     local utility = U()
+    local requestedMillis = options.sceneKind == "folk_duet" and options.sceneBeat == 1
+        and options.displayMillis or nil
     local overhead = utility and type(utility.say) == "function"
-        and utility.say(actor, line) == true
+        and utility.say(actor, line, requestedMillis) == true
     local transcript = options.transcriptAccepted == true
     if not overhead and not transcript then return false, "speech_rejected" end
     local current = utility and type(utility.nowMs) == "function"
         and utility.nowMs() or 0
     local duration = utility and type(utility.speechDisplayMillis) == "function"
-        and utility.speechDisplayMillis(line) or 8000
+        and utility.speechDisplayMillis(line, requestedMillis) or 8000
     local runtime = runtimeFor(actor)
     runtime.lastSpokenAt = current
     runtime.lastSpokenTopic = topic

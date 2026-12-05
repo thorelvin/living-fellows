@@ -94,6 +94,8 @@
     (Join-Path $Gameplay 'shared_history_harness.lua')) }
 @{ Name = 'behaviour.companion-scenes'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'scene_harness.lua')) }
+@{ Name = 'behaviour.folk-scenes'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Gameplay 'folk_scene_harness.lua')) }
 @{ Name = 'behaviour.speech-variety'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'voice_memory_harness.lua')) }
 @{ Name = 'behaviour.truthful-recall'; Files = @(Get-ScGameplayFiles) + @(

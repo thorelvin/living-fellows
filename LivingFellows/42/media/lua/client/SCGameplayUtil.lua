@@ -2322,8 +2322,10 @@ function U.nameOf(actor)
     return "Survivor"
 end
 
-function U.speechDisplayMillis(textValue)
+function U.speechDisplayMillis(textValue, requestedMillis)
     local line = tostring(textValue)
+    -- The ventriloquist's very short opener yields to a reply on the same actor.
+    if requestedMillis == 3000 and #line <= 48 then return requestedMillis end
     local minimum = tonumber(U.config("dialogueDisplayMinMs")) or 8000
     local maximum = math.max(minimum, tonumber(U.config("dialogueDisplayMaxMs")) or 15000)
     local base = tonumber(U.config("dialogueDisplayBaseMs")) or 5000
@@ -2347,12 +2349,12 @@ function U.isSleeping(actor)
     return active ~= nil and active.kind == "rest_bed" and active.sleepStarted == true
 end
 
-function U.say(actor, textValue)
+function U.say(actor, textValue, requestedMillis)
     if actor == nil or textValue == nil then return false end
     if not U.isCompanion(actor) then return false end
     if U.isSleeping(actor) then return false end
     local line = tostring(textValue)
-    local duration = U.speechDisplayMillis(line)
+    local duration = U.speechDisplayMillis(line, requestedMillis)
     if U.hasMethod(actor, "emitCompanionSpeech") then
         local record = SC.Registry and SC.Registry.byId(SC.Registry.idOf(actor)) or nil
         local r, g, b = 1, 1, 1

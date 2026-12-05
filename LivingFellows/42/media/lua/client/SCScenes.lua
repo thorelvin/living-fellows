@@ -9,6 +9,7 @@ local clock = { active = 0 }
 local nextInspect, pending, pendingCalm = 0, {}, {}
 local lastSceneGame, lastSceneActive = -math.huge, -math.huge
 local serial, cursor, selection = 0, 0, 0
+local folkCards = setmetatable({}, { __mode = "k" })
 local allTags = { agree=true, tease=true, pushback=true, comfort=true, deflect=true }
 local function U() return SC.GameplayUtil end
 local function gameMs() return SC.LifeEvents.now() end
@@ -141,6 +142,30 @@ local function eventContext(row,family,first,player)
     evidence.all_clear=row.kind=="alarm_fought_off" and row.outcome=="all_clear"
     return {evidence=evidence,tokens=tokens}
 end
+local function matchesFolk(expected, actual)
+    return expected == actual or type(expected) == "table" and contains(expected, actual)
+end
+
+-- Slot names distinguish evidence from each person when both use the same fact.
+local function folkContext(data, first, second)
+    local actors = { first, second }
+    local evidence = {}
+    for slot, expected in ipairs(data.roles) do
+        local actor = actors[slot]
+        local commands = actor and state(actor)
+        if not commands or not matchesFolk(expected, commands.folk) then return nil end
+        local needed = data.needs and data.needs[slot]
+        if needed then
+            local facts = SC.FolkIdentity and SC.FolkIdentity.evidence(actor, commands) or {}
+            for _, fact in ipairs(needed) do
+                if facts[fact] ~= true then return nil end
+                evidence["role" .. slot .. "_" .. fact] = true
+            end
+        end
+    end
+    return { evidence = evidence, tokens = {} }
+end
+
 local function rolesReady(scene,records,host)
     if scene.ticket and scene.ticket.status=="cancelled" then return false,"request_cancelled" end
     if scene.event and not SC.Community.historyRow(scene.event.id) then return false,"event_unavailable" end
@@ -149,18 +174,26 @@ local function rolesReady(scene,records,host)
         local record=host.record(records,role.actor)
         local view=scene
         if n==3 then view={id=scene.id,kind="scene",faceToFace=false} end
-        if (tonumber(state(role.actor).commandSerial) or 0)~=role.commandSerial then return false,"new_order" end
+        local commands=state(role.actor)
+        if not commands or (tonumber(commands.commandSerial) or 0)~=role.commandSerial then return false,"new_order" end
         if not host.unchanged(role.actor,role.spokenAt,role.topic) then return false,"other_speech:"..tostring(SC.Dialogue.lastSpokenTopic(role.actor)) end
+        if scene.folk and (not host.atCamp(role.actor)
+            or select(1,U().call(role.actor,"isMoving"))==true) then return false,"folk_left_camp_or_moving" end
         if not host.ready(record,role.actor,other,view,true) then
             local token=SC.ActionSupervisor and SC.ActionSupervisor.current(role.actor)
             return false,token and "owned_action:"..tostring(token.owner)..":"..tostring(token.action) or "participant_not_ready"
         end
-        if state(role.actor).order=="guard" or state(role.actor).order=="work"
+        if commands.order=="guard" or commands.order=="work"
             or not U().sameFloor(scene.first,role.actor)
             or U().distance(scene.first,role.actor)>10
             or n>1 and not (U().canSee(scene.first,role.actor) or U().canSee(role.actor,scene.first))
             or SC.Factions and SC.Factions.isHostileBetween
                 and SC.Factions.isHostileBetween(scene.first,role.actor,scene.player) then return false,"separation_or_duty" end
+    end
+    if scene.folk then
+        local context=folkContext(scene.folk,scene.first,scene.second)
+        if not context then return false,"scene_evidence_missing" end
+        return true,nil,context
     end
     return true
 end
@@ -174,10 +207,10 @@ local function beat(scene,number)
     if number==3 then return scene.roles[1],scene.card["follow_"..scene.branch],"agree",{[scene.branch]=true} end
     return scene.roles[3] or scene.roles[2],scene.card.close,"agree",allTags
 end
-local function speakBeat(scene,current,host)
+local function speakBeat(scene,current,host,folkProof)
     local role,pool,tag,accepts=beat(scene,scene.step)
     if not pool or scene.lastTag and not accepts[scene.lastTag] then return false,"scene_tag_mismatch" end
-    local context=scene.context or {evidence={},tokens={}}
+    local context=folkProof or scene.context or {evidence={},tokens={}}
     if scene.card.kind=="shared_story" and pool.topic:find("^recall%.") and SC.Recall then
         context=SC.Recall.context(role.actor,scene.event)
         if not context then return false,"scene_evidence_missing" end
@@ -192,6 +225,7 @@ local function speakBeat(scene,current,host)
         tag=tag,accepts=accepts,eventId=scene.event and scene.event.id,
         tone=scene.card.kind=="joke" and "light" or "serious",aboutDead=scene.family=="death",
         packetReceipts=proofs,
+        displayMillis=scene.sceneKind=="folk_duet" and scene.step==1 and 3000 or nil,
         salt=scene.id..":"..scene.step}
     if scene.event and (scene.step==1 or pool.topic:find("^recall%.")) then
         options.recall=true options.evidence={known=context.evidence.known,eventId=scene.event.id,
@@ -204,7 +238,7 @@ local function speakBeat(scene,current,host)
     role.spokenAt,role.topic=SC.Dialogue.lastSpokenAt(role.actor),pool.topic
     role.displayUntil=SC.Dialogue.lastDisplayUntil(role.actor)
     scene.lastTag=tag scene.step=scene.step+1
-    scene.nextAt=clock.active+2800
+    scene.nextAt=clock.active+(scene.sceneKind=="folk_duet" and 3000 or 2800)
     host.spend(current)
     if scene.step==2 and scene.backgroundReceipt and SC.DeepBackground then SC.DeepBackground.commit(role.actor,scene.backgroundReceipt) end
     -- A spoken first-hand account teaches only those actually in this scene.
@@ -251,7 +285,7 @@ local function complete(scene)
 end
 
 function S.advance(scene,records,current,host)
-    local ready,why=rolesReady(scene,records,host)
+    local ready,why,folkProof=rolesReady(scene,records,host)
     if not ready or clock.active>=scene.expiresActive then
         scene.status="interrupted"
         scene.abortReason=why or "timeout"
@@ -262,7 +296,7 @@ function S.advance(scene,records,current,host)
     if clock.active<scene.nextAt then return false,"scene_waiting",true end
     local role=beat(scene,scene.step)
     if current<(role.displayUntil or 0) then return false,"scene_reading",true end
-    local spoken,reason=speakBeat(scene,current,host)
+    local spoken,reason=speakBeat(scene,current,host,folkProof)
     if not spoken then
         scene.status="interrupted"
         scene.abortReason=reason
@@ -280,15 +314,17 @@ local function start(first,second,third,card,player,current,host,settings)
     settings=settings or {}
     serial=serial+1
     local scene={id="scene:"..gameMs()..":"..serial,kind="scene",generalized=true,
-        sceneKind=settings.kind or card.kind,card=card,first=first.actor,second=second.actor,
+        sceneKind=settings.kind or card.kind,card=card,first=first.actor,second=second and second.actor,
         roles={},player=player,step=1,nextAt=clock.active,expiresActive=clock.active+75000,
         faceToFace=false,context=settings.context,event=settings.event,family=settings.family,
         reason=settings.reason,reasonEventId=settings.reasonEventId,ticket=settings.ticket,
         anniversaryKey=settings.anniversaryKey,recallTrigger=settings.recallTrigger,
         placeKey=settings.placeKey,similarKey=settings.similarKey,
-        backgroundReceipt=settings.backgroundReceipt}
-    local grief=S.griefAge()<3 or settings.family=="death"
-    scene.branch=S.branch(scene.first,scene.second,card,grief)
+        backgroundReceipt=settings.backgroundReceipt,folk=settings.folk}
+    if not settings.beats then
+        local grief=S.griefAge()<3 or settings.family=="death"
+        scene.branch=S.branch(scene.first,scene.second,card,grief)
+    end
     for _,candidate in ipairs({first,second,third}) do
         scene.roles[#scene.roles+1]={actor=candidate.actor,
             commandSerial=tonumber(state(candidate.actor).commandSerial) or 0,
@@ -300,18 +336,25 @@ local function start(first,second,third,card,player,current,host,settings)
         {role=1,phase="follow_"..scene.branch,tag="agree",accepts={[scene.branch]=true}},
         {role=scene.roles[3] and 3 or 2,phase="close",tag="agree",accepts=allTags},
     }
-    if #scene.beats<3 or #scene.beats>6 then return nil,"scene_beat_limit" end
+    local minimum,maximum=3,6
+    if scene.sceneKind=="folk_duet" then minimum,maximum=2,2 end
+    if #scene.beats<minimum or #scene.beats>maximum then return nil,"scene_beat_limit" end
     for _,entry in ipairs(scene.beats) do
         if not scene.roles[entry.role] or not card[entry.phase] or not allTags[entry.tag]
             or type(entry.accepts)~="table" then return nil,"scene_invalid_beat" end
     end
-    if first.freeToFace and second.freeToFace and host.face then
+    if first.freeToFace and second and second.freeToFace and host.face then
         scene.faceToFace=host.face(scene.first,scene.second,scene.id)==true
         if not scene.faceToFace then return nil,"scene_pose_unavailable" end
     end
-    if not rolesReady(scene,host.records,host) then host.release(scene,"scene_not_ready") return nil,"scene_not_ready" end
-    local spoken,reason=speakBeat(scene,current,host)
+    local ready,why,folkProof=rolesReady(scene,host.records,host)
+    if not ready then
+        host.release(scene,"scene_not_ready")
+        return nil,scene.folk and why or "scene_not_ready"
+    end
+    local spoken,reason=speakBeat(scene,current,host,folkProof)
     if not spoken then host.release(scene,reason) return nil,reason end
+    scene.status="running"
     if settings.ticket then settings.ticket.status="running" end
     lastSceneGame,lastSceneActive=gameMs(),clock.active
     SC.Community.voiceSceneTime(lastSceneGame)
@@ -339,6 +382,128 @@ local function together(a,b)
         and not (SC.Factions and SC.Factions.isHostileBetween
             and SC.Factions.isHostileBetween(a.actor,b.actor))
 end
+local function folkPool(card, phase, lines, requires, speaker)
+    local topic = "scene.folk." .. card.id .. "." .. phase
+    local variants = {}
+    local prefix = speaker and speaker .. ": " or ""
+    for n, line in ipairs(lines or {}) do
+        local authored = type(line) == "table"
+        local wording = authored and line[1] or line
+        local clean = authored and line.clean or wording
+        variants[#variants + 1] = { id = tostring(n), text = prefix .. wording, clean = prefix .. clean }
+    end
+    card[phase] = { topic = topic, packets = {{
+        id = topic, scene = topic, ideaId = topic, shape = phase,
+        voiceWeights = { common = 1 }, requires = requires, asserts = requires, variants = variants,
+    }} }
+end
+
+local function compileFolk(source, kind, owner)
+    local compiled = folkCards[source]
+    if compiled then return compiled.card, compiled.settings end
+    local roles = source.roles or { owner }
+    local requirements = {}
+    for slot = 1, #roles do
+        for _, fact in ipairs(source.needs and source.needs[slot] or {}) do
+            requirements[#requirements + 1] = "role" .. slot .. "_" .. fact
+        end
+    end
+    local card = { id = source.id, kind = kind }
+    local settings = { kind = kind, folk = { roles = roles, needs = source.needs } }
+    if source.beats then
+        settings.beats = {}
+        for n, row in ipairs(source.beats) do
+            local phase = "turn_" .. n
+            folkPool(card, phase, {{ row.text, clean = row.clean }}, requirements, row.speaker)
+            settings.beats[n] = { role = row.role, phase = phase, tag = "agree", accepts = allTags }
+        end
+    else
+        folkPool(card, "open", source.open, requirements)
+        for tag in pairs(allTags) do
+            folkPool(card, "reply_" .. tag, source.replies[tag], requirements)
+            folkPool(card, "follow_" .. tag, source.follows[tag], requirements)
+        end
+        folkPool(card, "close", source.close, requirements)
+    end
+    folkCards[source] = { card = card, settings = settings }
+    return card, settings
+end
+
+-- Each authored card belongs to a different speaker's persisted voice memory.
+local function leastHeard(options)
+    return SC.VoiceMemory and SC.VoiceMemory.chooseKey(nil, options, "folk:" .. selection) or options[1]
+end
+
+local function heardToday(actor, source)
+    return SC.VoiceMemory and SC.VoiceMemory.recentKey(actor, "card:" .. source.id, 1440)
+end
+
+local function tryFolk(player, rows, current, host)
+    local data = SC.FolkSceneLines
+    if not data then return nil end
+    local camp, byFolk, hasFolk = {}, {}, false
+    for _, row in ipairs(rows) do
+        if row.atCamp then
+            camp[#camp + 1] = row
+            local folk = row.commands.folk
+            if folk and not byFolk[folk] then byFolk[folk], hasFolk = row, true end
+        end
+    end
+    if not hasFolk or S.griefAge() < 3 then return nil end
+
+    local function find(expected)
+        if type(expected) ~= "table" then return byFolk[expected] end
+        for _, folk in ipairs(expected) do if byFolk[folk] then return byFolk[folk] end end
+    end
+    local paired = {}
+    for _, source in ipairs(data.pairs or {}) do
+        local first, second = find(source.roles[1]), find(source.roles[2])
+        if first and second and together(first, second)
+            and not heardToday(first.actor, source)
+            and folkContext(source, first.actor, second.actor) then
+            paired[#paired + 1] = {
+                id = source.id, memoryActor = first.actor, source = source, first = first, second = second,
+            }
+        end
+    end
+    local pair = leastHeard(paired)
+    if pair then
+        local card, settings = compileFolk(pair.source, "folk_pair")
+        local scene, reason = start(pair.first, pair.second, nil, card, player, current, host, settings)
+        if scene then return scene, reason end
+    end
+
+    if selection % 3 ~= 0 and #rows > 1 then return nil end
+    local personal = {}
+    for _, first in ipairs(camp) do
+        local folk = first.commands.folk
+        local source = data.cards and data.cards[folk]
+        if source then
+            for _, second in ipairs(camp) do
+                if together(first, second) then
+                    personal[#personal + 1] = {
+                        id = source.id, memoryActor = first.actor, source = source,
+                        first = first, second = second, kind = "folk_personal",
+                    }
+                    break
+                end
+            end
+        end
+        local duet = data.duet
+        if duet and matchesFolk(duet.roles[1], folk) and not heardToday(first.actor, duet)
+            and folkContext(duet, first.actor) then
+            personal[#personal + 1] = {
+                id = duet.id, memoryActor = first.actor, source = duet, first = first, kind = "folk_duet",
+            }
+        end
+    end
+    local choice = leastHeard(personal)
+    if choice then
+        local card, settings = compileFolk(choice.source, choice.kind, choice.first.commands.folk)
+        return start(choice.first, choice.second, nil, card, player, current, host, settings)
+    end
+end
+
 local function byActor(rows,actor)
     for _,row in ipairs(rows) do if row.actor==actor then return row end end
 end
@@ -373,7 +538,9 @@ function S.tryStart(player,records,current,host,priorityOnly)
         if host.calm and not host.calm(records[n]) then pendingCalm={} return nil,"scene_danger" end
     end
     local rows=candidates(player,records,current,host)
-    if #rows<2 then
+    local duet=SC.FolkSceneLines and SC.FolkSceneLines.duet
+    local solo=#rows==1 and duet and rows[1].atCamp and matchesFolk(duet.roles[1],rows[1].commands.folk)
+    if #rows<2 and not solo then
         pendingCalm={} return nil,"scene_no_pair"
     end
     if not host.budget(current) then return nil,"scene_budget" end
@@ -442,6 +609,8 @@ function S.tryStart(player,records,current,host,priorityOnly)
             end
         end
     end end
+    local folk,folkReason=tryFolk(player,rows,current,host)
+    if folk then return folk,folkReason end
     for firstIndex=1,#rows do
         local first=rows[firstIndex]
         for secondIndex=firstIndex+1,#rows do

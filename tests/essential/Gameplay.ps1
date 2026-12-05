@@ -80,6 +80,7 @@ function Get-ScGameplayFiles {
         'SCIntrusiveLines.lua',
         'SCBanter.lua',
         'SCSceneLines.lua',
+        'SCFolkSceneLines.lua',
         'SCScenes.lua',
         'SCRecallLines.lua',
         'SCRecall.lua',

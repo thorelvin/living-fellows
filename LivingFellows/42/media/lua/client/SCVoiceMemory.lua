@@ -9,6 +9,7 @@ local digits={} for n=1,#alphabet do digits[alphabet:sub(n,n)]=n-1 end
 local cache={}
 local together={}
 local WIDTH,LIMIT,BIN_WIDTH,BINS=13,96,68,4
+local MINUTE_PERIOD=262144
 V.MAX_BYTES=LIMIT*WIDTH+BIN_WIDTH*BINS
 local function encode(value,width)
     local out=""
@@ -90,7 +91,7 @@ local function note(actor,topic,text,bloom)
     local value,row=load(actor)
     local key=h(text) local old=value.lookup[key]
     for n=#value.entries,1,-1 do if value.entries[n].key==key then table.remove(value.entries,n) break end end
-    local e={key=key,minute=math.floor(now())%262144,count=math.min(63,(old and old.count or 0)+1),topic=h(topic)%262144}
+    local e={key=key,minute=math.floor(now())%MINUTE_PERIOD,count=math.min(63,(old and old.count or 0)+1),topic=h(topic)%262144}
     value.entries[#value.entries+1]=e value.lookup[key]=e
     while #value.entries>LIMIT do local dropped=table.remove(value.entries,1) value.lookup[dropped.key]=nil end
     if bloom then
@@ -104,6 +105,11 @@ local function note(actor,topic,text,bloom)
 end
 function V.count(actor,key)
     local value=load(actor) local e=value.lookup[h(key)] return e and e.count or 0
+end
+function V.recentKey(actor, key, minutes)
+    local value = load(actor)
+    local entry = value.lookup[h(key)]
+    return entry ~= nil and (math.floor(now()) - entry.minute) % MINUTE_PERIOD < minutes
 end
 function V.noteKey(actor,key) note(actor,"selection",key,false) end
 function V.note(actor,topic,text) note(actor,topic,text,true) end
@@ -165,7 +171,7 @@ end
 function V.chooseKey(actor,rows,seed)
     local least,choices=math.huge,{}
     for _,row in ipairs(rows) do
-        local count=V.count(actor,"card:"..row.id)
+        local count=V.count(row.memoryActor or actor,"card:"..row.id)
         if count<least then least=count choices={} end
         if count==least then choices[#choices+1]=row end
     end
