@@ -191,16 +191,37 @@ local function currentRecord(row, player)
     if player then safeMethod(player, "setHaloNote", text("UI_SC_Disabled_InvalidActor")) end
 end
 
+-- Use the same player-readable command reason across the world menu.
+local function reasonSentence(reason)
+    if SC.UI and type(SC.UI.baseFailureReason) == "function" then
+        return SC.UI.baseFailureReason(reason)
+    end
+    return tostring(reason)
+end
+
 local function executeFromContext(companionId, command, payload, player)
-    if payload == nil and SC.Interaction and SC.Interaction.descriptor(command)
+    local descriptor = payload == nil and SC.Interaction and SC.Interaction.descriptor(command)
+    if descriptor
         and SC.Registry and type(SC.Registry.byId) == "function" then
         local record = SC.Registry.byId(companionId)
         local row = record and SC.UI and SC.UI.describeEntry
             and SC.UI.describeEntry(record, player) or nil
         local accepted, reason = SC.Interaction.issue(row, command, player)
-        if player then safeMethod(player, "setHaloNote", accepted
-            and text(reason == "home_recall_staged" and "UI_SC_HomeTrip_CalledOff" or "UI_SC_CommandAccepted")
-            or SC.Interaction.reasonText(reason)) end
+        if player then
+            local notice
+            if accepted and reason == "base_order_pending" then
+                notice = text("UI_SC_CommandQueuedDetail", text(descriptor.key), reasonSentence(reason))
+            elseif accepted and reason == "base_order_cargo_retained" then
+                notice = text("UI_SC_CommandAcceptedResult", text(descriptor.key), reasonSentence(reason))
+            elseif accepted then
+                notice = text(reason == "home_recall_staged" and "UI_SC_HomeTrip_CalledOff" or "UI_SC_CommandAccepted")
+            elseif descriptor.kind == "order" and type(reason) == "string" and reason:sub(1, 6) ~= "UI_SC_" then
+                notice = text("UI_SC_CommandRejectedDetail", text(descriptor.key)) .. ": " .. reasonSentence(reason)
+            else
+                notice = SC.Interaction.reasonText(reason)
+            end
+            safeMethod(player, "setHaloNote", notice)
+        end
         if SC.UI and type(SC.UI.refresh) == "function" then SC.UI.refresh() end
         return
     end
@@ -1868,14 +1889,6 @@ local function addHotwireMenu(context, rows, vehicle, player)
     for _, row in ipairs(eligible) do
         root:addOption(row.name, nil, hotwireFromContext, row, vehicle, player)
     end
-end
-
--- A refusal is shown as a sentence, never as an internal reason code.
-local function reasonSentence(reason)
-    if SC.UI and type(SC.UI.baseFailureReason) == "function" then
-        return SC.UI.baseFailureReason(reason)
-    end
-    return tostring(reason)
 end
 
 local function disableWithReason(option, reason)

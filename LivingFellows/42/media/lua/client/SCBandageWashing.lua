@@ -6,6 +6,7 @@ local SC = LivingFellows
 SC.BandageWashing = SC.BandageWashing or {}
 local W = SC.BandageWashing
 local MARKER = 'LF_DressingWashJob'
+local MAX_REVIEW_JOBS = 4
 local runtime = setmetatable({}, { __mode = 'k' })
 local waterScans = setmetatable({}, { __mode = 'k' })
 local function U() return SC.GameplayUtil end
@@ -19,6 +20,9 @@ end
 local function receipt(job)
     return job and job.type == 'wash_dressings' and type(job.target) == 'table'
         and job.target.dressingBatch or nil
+end
+function W.needsReview(job)
+    return type(receipt(job)) == 'table' and job.target.dressingReview == true
 end
 local function changed()
     if SC.BaseLife.noteWorkOwnershipMutation then SC.BaseLife.noteWorkOwnershipMutation() end
@@ -188,8 +192,10 @@ function W.findWater(actor, state)
     end
     return choices[1].object
 end
-local function stockAllowed(item, actor, job)
-    if not item or not SC.BandageWash.cleanType(item) or not data(item) or not identity(item) then return false end
+local function stockAllowed(item, actor, job, reviewedIds)
+    if not item or not SC.BandageWash.cleanType(item) or not data(item) then return false end
+    local id = identity(item)
+    if not id or (reviewedIds and reviewedIds[id]) then return false end
     if SC.PersonalItems and SC.PersonalItems.personalRecord(item) then return false end
     if SC.WorkTransport and SC.WorkTransport.foreignProtected(item, actor, job and job.id) then return false end
     local fields = data(item)
@@ -202,12 +208,30 @@ local function stockAllowed(item, actor, job)
     end
     return true
 end
+local function reviewedDressingIds(base)
+    local ids = {}
+    for _, job in ipairs(base and base.jobs or {}) do
+        if W.needsReview(job) and type(receipt(job).ids) == 'table' then
+            local expected = receipt(job).ids
+            for index = 1, math.min(8, #expected) do
+                local id = expected[index]
+                if type(id) == 'number' and id == id and id ~= 0 then ids[id] = true end
+            end
+        end
+    end
+    return ids
+end
 -- At most 128 identities per pulse. Selection never withdraws from a pack.
 local function findStock(actor, state)
     local scan = state.stockScan
     if not scan then
         scan = { rows = SC.BaseLife.storageRows(nil, true), row = 1, index = 0 }
         state.stockScan = scan
+    end
+    local revision = SC.BaseLife.workConsistencyRevision and SC.BaseLife.workConsistencyRevision()
+    if not scan.reviewedIds or scan.reviewedRevision ~= revision then
+        scan.reviewedIds = reviewedDressingIds(SC.BaseLife.active())
+        scan.reviewedRevision = revision
     end
     local budget = 128
     while budget > 0 do
@@ -225,12 +249,12 @@ local function findStock(actor, state)
             else
                 local item = U().listGet(items, scan.index)
                 scan.index, budget = scan.index + 1, budget - 1
-                if stockAllowed(item, actor) then
+                if stockAllowed(item, actor, nil, scan.reviewedIds) then
                     local available = SC.BaseLife.availableCountExact or SC.BaseLife.availableCount
                     local count = available and available(storage, U().itemType(item)) or 0
                     if count > 0 then
                         state.stockScan = nil
-                        return storage, container, item, scan.index - 1
+                        return storage, container, item, scan.index - 1, scan.reviewedIds
                     end
                 end
             end
@@ -239,11 +263,16 @@ local function findStock(actor, state)
     return nil, 'dressing_stock_scanning'
 end
 function W.audit(base, _, scan)
+    local reviewCount = 0
     for _, job in ipairs(base.jobs or {}) do
         if job.type == 'wash_dressings' and job.state ~= 'completed' and job.state ~= 'cancelled' then
-            return false, 'dressing_wash_already_queued'
+            if not W.needsReview(job) then return false, 'dressing_wash_already_queued' end
+            reviewCount = reviewCount + 1
         end
     end
+    -- Leave room for other camp duties if several wash claims need review.
+    -- Existing assigned washes can still hand back and preserve their items.
+    if reviewCount >= MAX_REVIEW_JOBS then return false, 'dressing_wash_uncertain' end
     local source, reason = W.findWater(nil, scan)
     if not source then return false, reason, reason == 'dressing_water_scanning' end
     local storage, container = findStock(nil, scan)
@@ -254,7 +283,7 @@ function W.audit(base, _, scan)
 end
 
 local function beginBatch(actor, state, job)
-    local storage, container, first, start = findStock(actor, state)
+    local storage, container, first, start, reviewedIds = findStock(actor, state)
     if not storage then return false, container, container ~= 'dressing_stock_scanning' end
     local batch = { owner = U().idOf(actor), sourceId = storage.id,
         ids = {}, types = {}, washed = {}, phase = 'take', index = 1 }
@@ -264,7 +293,7 @@ local function beginBatch(actor, state, job)
     for i = start, math.min(U().listSize(items) - 1, start + 127) do
         local item = U().listGet(items, i)
         if #chosen >= 8 then break end
-        if stockAllowed(item, actor) then
+        if stockAllowed(item, actor, nil, reviewedIds) then
             local kind = U().itemType(item)
             if allowances[kind] == nil then
                 allowances[kind] = (SC.BaseLife.availableCountExact or SC.BaseLife.availableCount)(storage, kind)
@@ -303,7 +332,11 @@ local function beginBatch(actor, state, job)
     changed()
     return true
 end
-local function restoreItems(actor, state, job)
+local function resetRestoreScan(state)
+    state.found, state.restoreStore, state.restoreCursor, state.sourceCursor = nil, nil, nil, nil
+    state.restoreStoresReady, state.restoreStoreUnavailable, state.restoreAmbiguous = nil, nil, nil
+end
+local function restoreItems(actor, state, job, allowPartial)
     local batch = receipt(job)
     if type(batch) ~= 'table' or batch.owner ~= U().idOf(actor) or type(batch.ids) ~= 'table'
         or #batch.ids == 0 or #batch.ids > 8 or type(batch.types) ~= 'table'
@@ -332,19 +365,24 @@ local function restoreItems(actor, state, job)
     if state.items then
         for index, id in ipairs(batch.ids) do
             if index ~= uncertain and id ~= 0 and not marked(state.items[index], job, batch, index) then
-                return false, 'dressing_wash_uncertain'
+                if not allowPartial then return false, 'dressing_wash_uncertain' end
+                state.items = nil
+                resetRestoreScan(state)
+                break
             end
         end
-        return true
+        if state.items then return true end
     end
     if state.restoreAfter and U().nowMs() < state.restoreAfter then return nil, 'base_storage_unloaded' end
     state.found = state.found or {}
-    local ambiguous = false
+    state.restoreAmbiguous = state.restoreAmbiguous or {}
     local function remember(item)
         for index, id in ipairs(batch.ids) do
             local fields = index == uncertain and id == identity(item) and data(item)
             if id ~= 0 and (fields and fields[MARKER] == job.id or marked(item, job, batch, index)) then
-                if state.found[index] and state.found[index] ~= item then ambiguous = true end
+                if state.found[index] and state.found[index] ~= item then
+                    state.restoreAmbiguous[index] = true
+                end
                 state.found[index] = item
             end
         end
@@ -367,9 +405,10 @@ local function restoreItems(actor, state, job)
         local container = SC.BaseLife.storage(row.id) == row and SC.BaseLife.resolveContainer(row)
         if not container then state.restoreStoreUnavailable = true end
         if container then
-            local items = select(1, call(container, 'getItems'))
+            local items, readable = call(container, 'getItems')
+            if not readable or not items then state.restoreStoreUnavailable = true end
             local index = state.sourceCursor or 0
-            if index < U().listSize(items) then
+            if readable and items and index < U().listSize(items) then
                 remember(U().listGet(items, index))
                 state.sourceCursor, budget = index + 1, budget - 1
             else container = nil end
@@ -378,28 +417,29 @@ local function restoreItems(actor, state, job)
             state.restoreStore, state.sourceCursor, budget = (state.restoreStore or 1) + 1, 0, budget - 1
         end
     end
-    if ambiguous then return false, 'dressing_wash_uncertain' end
     if (state.restoreStore or 1) <= #state.restoreStores then return nil, 'dressing_stock_scanning' end
     if not SC.PersonalItems or not SC.PersonalItems.walkActorInventory then return false, 'dressing_wash_uncertain' end
     local _, complete = SC.PersonalItems.walkActorInventory(actor, remember,
         { budget = 256, skip = state.restoreCursor or 0 })
-    if ambiguous then return false, 'dressing_wash_uncertain' end
     if not complete then
         state.restoreCursor = (state.restoreCursor or 0) + 256; return nil, 'dressing_stock_scanning'
     end
     for index, id in ipairs(batch.ids) do
         local item = state.found[index]
-        if index == uncertain then state.found[index] = item or false
-        elseif id == 0 then state.found[index] = false
+        if id == 0 then state.found[index] = false
+        elseif state.restoreAmbiguous[index] then
+            if not allowPartial then return false, 'dressing_wash_uncertain' end
+            state.found[index] = false
+        elseif index == uncertain then state.found[index] = item or false
         elseif not item and state.restoreStoreUnavailable then
             -- A sibling may already be on a shelf whose square was unloaded.
             -- Revisit those stores on a later pulse before giving up its claim.
-            state.found, state.restoreStore, state.restoreCursor, state.sourceCursor = nil, nil, nil, nil
-            state.restoreStoresReady, state.restoreStoreUnavailable = nil, nil
+            resetRestoreScan(state)
             state.restoreAfter = U().nowMs() + 1000
             return nil, 'base_storage_unloaded'
         elseif not item or not marked(item, job, batch, index) then
-            return false, 'dressing_wash_uncertain'
+            if not allowPartial then return false, 'dressing_wash_uncertain' end
+            state.found[index] = false
         elseif not owned(actor, item) then
             local delivered = sourceContainer and U().inventoryContains(sourceContainer, item)
             if batch.washed[index] then
@@ -410,7 +450,10 @@ local function restoreItems(actor, state, job)
                         and SC.BaseLife.storageAcceptsDeposit(row, container) == true then delivered = true end
                 end
             end
-            if not delivered then return false, 'dressing_wash_uncertain' end
+            if not delivered then
+                if not allowPartial then return false, 'dressing_wash_uncertain' end
+                state.found[index] = false
+            end
         end
     end
     state.items = state.found
@@ -449,6 +492,17 @@ local function nativeOwner(actor, state)
         and native.ownsDowntimeAction(actor, state.activity) == true then return 'owned' end
     return 'foreign'
 end
+local function parkReview(actor, job, batch, state)
+    if nativeOwner(actor, state) ~= 'none' then return false, 'dressing_native_owner_busy' end
+    if job.reservedBy and job.reservedBy ~= batch.owner then return false, 'dressing_wash_uncertain' end
+    if job.state ~= 'blocked' or job.reservedBy or job.blocker ~= 'dressing_wash_uncertain' then
+        local okay, why = SC.BaseLife.blockJob(job.id, job.reservedBy, 'dressing_wash_uncertain')
+        if okay ~= true then return false, why end
+    end
+    job.assignedId, job.target.dressingReview, runtime[job] = batch.owner, true, nil
+    changed()
+    return true, 'dressing_wash_quarantined'
+end
 function W.update(actor, workState, job, context)
     local state = runtime[job] or {}; runtime[job] = state
     if not current(job, actor) then return false, 'dressing_wash_uncertain', true end
@@ -461,7 +515,7 @@ function W.update(actor, workState, job, context)
         if not ready then return terminal ~= true, why, terminal end
         batch = receipt(job)
     end
-    if batch.phase == 'washing' or batch.phase == 'returning' then
+    if W.needsReview(job) or batch.phase == 'washing' or batch.phase == 'returning' then
         if owner == 'owned' and SC.NativeActions.isWorkActive(actor) then return true, 'washing_bandages' end
         local done, why = W.cancel(actor, job)
         if done then return true, why, false, true end
@@ -552,21 +606,35 @@ function W.update(actor, workState, job, context)
     end
     return false, 'dressing_wash_uncertain', true
 end
-function W.cancel(actor, job)
+function W.cancel(actor, job, reason)
     local batch = receipt(job)
     if not batch then return true end
     if type(batch) ~= 'table' then return false, 'dressing_wash_uncertain' end
-    local state = runtime[job] or {}; runtime[job] = state
     if not actor or batch.owner ~= U().idOf(actor) then return false, 'dressing_wash_uncertain' end
+    local departing = SC.BaseWork.isDutyDeparture and SC.BaseWork.isDutyDeparture(reason)
+    if departing and W.needsReview(job) and job.state == 'blocked' and not job.reservedBy then
+        return true, 'dressing_wash_quarantined'
+    end
+    local state = runtime[job] or {}; runtime[job] = state
     local owner = nativeOwner(actor, state)
     if owner == 'foreign' then return false, 'dressing_native_owner_busy' end
     if owner == 'owned' and not SC.NativeActions.cancelWork(actor, 'dressing_wash_cancelled') then
         return false, 'dressing_wash_uncertain'
     end
-    local restored, why = restoreItems(actor, state, job)
-    if restored ~= true then return false, why end
+    if departing and nativeOwner(actor, state) ~= 'none' then return false, 'dressing_native_owner_busy' end
+    local restored, why = restoreItems(actor, state, job, departing)
+    if restored ~= true then
+        if departing and restored == false then return parkReview(actor, job, batch, state) end
+        if restored == false and W.needsReview(job) then
+            state.items = nil
+            resetRestoreScan(state)
+        end
+        return false, why
+    end
     state.activity = nil
-    if batch.phase == 'washing' then
+    local ambiguousAttempt = batch.phase == 'washing' and state.restoreAmbiguous
+        and state.restoreAmbiguous[batch.index]
+    if batch.phase == 'washing' and not ambiguousAttempt then
         local index = batch.index
         local input = state.items[index]
         -- Leave any remaining original where the game put it. Never infer
@@ -579,28 +647,38 @@ function W.cancel(actor, job)
             SC.Diagnostics.report('dressing_wash', batch.owner, 'unverified wash retired', job.id)
         end
     end
-    if batch.phase ~= 'returning' then batch.phase = 'returning'; changed() end
+    if batch.phase ~= 'returning' and not ambiguousAttempt then batch.phase = 'returning'; changed() end
     local source = SC.BaseLife.storage(batch.sourceId)
     local sourceContainer = source and SC.BaseLife.resolveContainer(source)
+    local unresolved = false
     for index, item in ipairs(state.items) do
-        if batch.ids[index] ~= 0 then
+        if batch.ids[index] ~= 0 and not item then
+            unresolved = true
+        elseif batch.ids[index] ~= 0 then
             local storage, container = source, sourceContainer
             if batch.washed[index] then storage, container = medicalDestination(actor, item) end
             if not storage or not container then return false, 'dressing_storage_missing' end
-            if not U().inventoryContains(container, item) then
-                if not owned(actor, item) then return false, 'dressing_wash_uncertain' end
-                local done, reason
-                if batch.washed[index] then
-                    if storage.category ~= 'medical' then return false, 'dressing_storage_missing' end
-                    done, reason = SC.BaseWork.restoreDepositToStorage(actor, storage, container, item)
-                else done, reason = SC.BaseWork.restoreToStorage(actor, storage, container, item) end
-                if not done then return false, reason end
+            if not U().inventoryContains(container, item) and not owned(actor, item) and departing then
+                -- The cached item changed hands since its last proof. Keep its
+                -- claim while returning the siblings still under our custody.
+                unresolved = true
+            else
+                if not U().inventoryContains(container, item) then
+                    if not owned(actor, item) then return false, 'dressing_wash_uncertain' end
+                    local done, reason
+                    if batch.washed[index] then
+                        if storage.category ~= 'medical' then return false, 'dressing_storage_missing' end
+                        done, reason = SC.BaseWork.restoreDepositToStorage(actor, storage, container, item)
+                    else done, reason = SC.BaseWork.restoreToStorage(actor, storage, container, item) end
+                    if not done then return false, reason end
+                end
+                if not U().inventoryContains(container, item) then return false, 'dressing_wash_uncertain' end
+                settled(item, job, batch, index)
             end
-            if not U().inventoryContains(container, item) then return false, 'dressing_wash_uncertain' end
-            settled(item, job, batch, index)
         end
     end
-    job.target.dressingBatch, runtime[job] = nil, nil
+    if unresolved then return parkReview(actor, job, batch, state) end
+    job.target.dressingBatch, job.target.dressingReview, runtime[job] = nil, nil, nil
     if job.assignedId == batch.owner then job.assignedId = nil end
     changed()
     return true, 'dressings_returned'
@@ -612,7 +690,7 @@ function W.reconcileExpiredJob(job, ownerId)
     if SC.BaseWork.workerUnregistered(ownerId) == true then
         -- Death/removal ends the worker affinity, not native item existence.
         -- Old markers become stale once this receipt no longer names them.
-        job.target.dressingBatch, job.assignedId, runtime[job] = nil, nil, nil
+        job.target.dressingBatch, job.target.dressingReview, job.assignedId, runtime[job] = nil, nil, nil, nil
         changed()
         return true, 'expired_job_worker_gone'
     end
@@ -623,12 +701,12 @@ function W.reconcileExpiredJob(job, ownerId)
     if route and route.goalSquare then return false, 'expired_job_navigation_active' end
     return W.cancel(actor, job)
 end
-function W.cancelActor(actor)
+function W.cancelActor(actor, reason)
     local base = SC.BaseLife.active()
     for _, job in ipairs(base and base.jobs or {}) do
         local batch = receipt(job)
         if type(batch) == 'table' and batch.owner == U().idOf(actor) then
-            local okay, why = W.cancel(actor, job)
+            local okay, why = W.cancel(actor, job, reason)
             if not okay then return false, why end
         end
     end

@@ -1584,8 +1584,8 @@ end
 -- matching selection; another companion's panel must not inherit its result.
 function UI.reportOrderResult(id, command, accepted, reason)
     local root = UI.instance
-    if not root or not root.detail or not root.selectedRow
-        or root.selectedRow.id ~= id then return false end
+    if not root or root.collapsed or (type(root.isVisible) == "function" and not root:isVisible())
+        or not root.detail or not root.selectedRow or root.selectedRow.id ~= id then return false end
     local descriptor = SC.Interaction and SC.Interaction.descriptor(command)
     local name = descriptor and UI.text(descriptor.key) or UI.humanize(command)
     local message = UI.text(accepted and "UI_SC_CommandAcceptedDetail"
@@ -1629,12 +1629,19 @@ function UI.confirmBaseAction(message, execute)
     return true
 end
 
+local function commandAvailable(target, button, row)
+    local available, reason, argument = UI.commandAvailability(row, button.scCommand, button.scPayload)
+    if not available then
+        local key = reason or "UI_SC_CommandRejected"
+        local message = argument ~= nil and UI.text(key, argument) or UI.text(key)
+        setButtonFeedback(target, message, false)
+    end
+    return available
+end
+
 local function issueCommandButton(target, button, requestedRow)
     local row = requestedRow or target.root and target.root.selectedRow or nil
-    local available = UI.commandAvailability(row, button.scCommand, button.scPayload)
-    if not available then
-        return false
-    end
+    if not commandAvailable(target, button, row) then return false end
     local player = playerForUI()
     local ok, accepted, reason, extra
     if SC.Interaction and SC.Interaction.descriptor(button.scCommand)
@@ -1695,14 +1702,13 @@ local function issueCommandButton(target, button, requestedRow)
     else
         UI.refresh()
     end
-    return ok and accepted == true
+    return ok and accepted == true, reason
 end
 
 local function onCommandButton(target, button)
-    local row = target.root and target.root.selectedRow or nil
-    local available = UI.commandAvailability(row, button.scCommand, button.scPayload)
-    if not available then return false end
     if button.scCommand == "dismiss" then
+        local row = target.root and target.root.selectedRow or nil
+        if not commandAvailable(target, button, row) then return false end
         UI.confirmDismiss(row.name, function()
             -- Bind the confirmation to the companion named in the prompt even
             -- if selection changes while the modal is open.
@@ -1751,12 +1757,12 @@ local function onCommandSelector(target, combo)
         for key, value in pairs(option.payload) do payload[key] = value end
     end
     if option.payloadKey then payload[option.payloadKey] = option.value end
-    local accepted = onCommandButton(target, {
+    local accepted, reason = onCommandButton(target, {
         scCommand = option.command,
         scPayload = tableHasEntries(payload) and payload or nil,
         scLabel = UI.text("UI_SC_Select_Command", combo.scLabel, option.label),
     })
-    if accepted == true then
+    if accepted == true and reason ~= "base_order_pending" then
         combo.scValue = option.value
     else
         selectComboValue(combo, previous)
@@ -3035,7 +3041,7 @@ function SCUIDetail:addCommandSelector(panel, y, labelKey, currentValue, options
             label = optionLabel,
             command = optionCommand,
             payload = optionPayload,
-            payloadKey = option.payloadKey or payloadKey,
+            payloadKey = option.payloadKey or (optionCommand == command and payloadKey) or nil,
         }, option.tooltipKey and UI.text(option.tooltipKey) or optionLabel)
         if option.id == currentValue then combo.selected, selected = index, true end
     end
@@ -3050,8 +3056,9 @@ function SCUIDetail:addCommandSelector(panel, y, labelKey, currentValue, options
     local first = options and options[1] or nil
     local availabilityCommand = first and (first.command or command) or command
     local availabilityPayload = {}
-    if first and (first.payloadKey or payloadKey) then
-        availabilityPayload[first.payloadKey or payloadKey] = first.id
+    local firstKey = first and (first.payloadKey or (availabilityCommand == command and payloadKey))
+    if firstKey then
+        availabilityPayload[firstKey] = first.id
     elseif first and type(first.payload) == "table" then
         availabilityPayload = first.payload
     end

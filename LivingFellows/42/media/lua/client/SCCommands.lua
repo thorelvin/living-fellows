@@ -2928,10 +2928,18 @@ function Commands.issue(companionId, command, payload, player)
 end
 
 function Commands.pendingBaseOrder(actor)
-    return pendingBaseOrders[actor] ~= nil
+    local request = pendingBaseOrders[actor]
+    if not request then return false end
+    return true, request.command, request.reason
 end
 
 local function reportBaseOrder(actor, request, accepted, reason)
+    if not accepted and reason ~= "base_order_superseded"
+        and SC.Diagnostics and type(SC.Diagnostics.report) == "function" then
+        local detail = type(reason) == "string" and string.match(reason, "^[%w_]+$")
+            and reason or "base_work_cancel_failed"
+        SC.Diagnostics.report("order-handback", request.id, request.command .. " blocked: " .. detail)
+    end
     local shown = false
     if SC.UI and type(SC.UI.reportOrderResult) == "function" then
         local okay, value = pcall(SC.UI.reportOrderResult,

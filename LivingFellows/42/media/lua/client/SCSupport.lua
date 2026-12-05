@@ -132,6 +132,11 @@ local function companionActionEvidence()
         local decision = safeCall(function()
             return SC.Decision and SC.Decision.peek and SC.Decision.peek(actor)
         end, {})
+        local pendingOrder = safeCall(function()
+            if not SC.Commands or type(SC.Commands.pendingBaseOrder) ~= "function" then return end
+            local pending, command, blocker = SC.Commands.pendingBaseOrder(actor)
+            if pending then return { command = command, blocker = blocker and redact(blocker) } end
+        end)
         saved = type(saved) == "table" and saved or {}
         resident = type(resident) == "table" and resident or {}
         decision = type(decision) == "table" and decision or {}
@@ -142,6 +147,7 @@ local function companionActionEvidence()
                 order = saved.SC_Order, commandSerial = saved.SC_CommandSerial,
                 duty = resident.duty, role = resident.role,
                 decision = decision.current, intent = decision.intent,
+                pendingOrder = pendingOrder,
                 seating = safeCall(function()
                     return SC.NativeActions and SC.NativeActions.seatingStatus
                         and SC.NativeActions.seatingStatus(actor)
@@ -455,6 +461,11 @@ function support.summary(force)
             .. ", seating " .. tostring(control.seating or "unavailable")
             .. ", native context " .. tostring(control.context or "unavailable")
             .. ", skill training " .. tostring(control.skillTraining or "unavailable")
+        if control.pendingOrder then
+            lines[#lines + 1] = "Pending camp order " .. tostring(actor.id)
+                .. ": " .. tostring(control.pendingOrder.command)
+                .. ", blocker " .. tostring(control.pendingOrder.blocker or "none")
+        end
         lines[#lines + 1] = "Companion rest " .. tostring(actor.id)
             .. ": " .. tostring(rest.kind or "unavailable") .. "/" .. tostring(rest.phase or "idle")
             .. ", elapsed " .. tostring(math.floor((tonumber(rest.elapsedMs) or 0)/1000)) .. "s"

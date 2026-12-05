@@ -216,6 +216,8 @@ local function text(key, name, value)
     if key == "UI_SC_Talk_To" then return "Talk to " .. name end
     if key == "UI_SC_Action_Watch" then return "Watch " .. name end
     if key == "UI_SC_Action_StopWatchingNamed" then return "Stop watching " .. name end
+    if key == "UI_SC_CommandQueuedDetail" then return "Queued " .. name .. ": " .. value end
+    if key == "UI_SC_CommandRejectedDetail" then return "Could not send " .. name end
     return key
 end
 local function actor(id, name, x, y, recruited)
@@ -345,6 +347,16 @@ SC.UI.instance.selectedId = c.id
 select(find(clicked, "leaf:" .. a.id .. ":follow", true))
 check(issued[#issued] and issued[#issued].id == a.id and issued[#issued].command == "follow",
     "an existing clicked-person callback still dispatches Alice after selection changes")
+local issue = SC.Commands.issue
+SC.Commands.issue = function(...) issue(...) return true, "base_order_pending" end
+select(find(clicked, "leaf:" .. a.id .. ":follow", true))
+check(T.doctor.note == "Queued UI_SC_Action_Follow: Readable: base_order_pending",
+    "context Follow shows that the camp hand-off is queued")
+SC.Commands.issue = function(...) issue(...) return false, "destination_full" end
+select(find(clicked, "leaf:" .. a.id .. ":follow", true))
+check(T.doctor.note == "Could not send UI_SC_Action_Follow: Readable: destination_full",
+    "context Follow reports the rejected hand-back cause")
+SC.Commands.issue = issue
 local issuedBefore = #issued
 records[a.id] = { id = a.id, name = "Replacement", actor = b, recruited = true }
 select(find(clicked, "leaf:" .. a.id .. ":stay", true))

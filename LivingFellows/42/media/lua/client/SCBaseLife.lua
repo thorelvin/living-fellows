@@ -5465,6 +5465,7 @@ function BaseLife.releaseJob(id, actorId, reason)
         or ((job.type == "trap" or job.type == "trap_supply") and job.reservedBy) then
         local stopped, why = SC.BaseWork.cancelJob(id, actorId or job.reservedBy, reason or "job_released")
         if stopped ~= true then return false, why end
+        if why == "dressing_wash_quarantined" then return true, job end
     end
     local fuelWork = job.type == "stack_logs" and SC.LogYard
                 or job.type == "unload_vehicle" and SC.VehicleUnload
@@ -5819,6 +5820,11 @@ function BaseLife.retryJob(id)
         return BaseLife.retryProductionOrder(job.target.orderId)
     end
     if job.state ~= "blocked" then return false, "job_not_blocked" end
+    if SC.BandageWashing and SC.BandageWashing.needsReview(job) then
+        -- Settle with the original owner even when they no longer work here.
+        -- An uncertain receipt must stay visible and cannot perform a wash.
+        return BaseLife.cancelJob(id)
+    end
     if job.type == "stack_logs" and SC.LogYard and SC.LogYard.retrySupplies then
         SC.LogYard.retrySupplies()
     end
@@ -5843,6 +5849,7 @@ function BaseLife.jobParked(job)
         and not orderOwnedJob(job)
         and not transientJobDelay(job, job.blocker)
         and ((SC.SortBatch and SC.SortBatch.waitingForOwner and SC.SortBatch.waitingForOwner(job))
+            or (SC.BandageWashing and SC.BandageWashing.needsReview(job))
             or (job.blocker == "haul_scan_changed" and (tonumber(job.haulScanChanges) or 0) >= 3)
             or (tonumber(job.attempts) or 0) >= (tonumber(U().config("baseJobParkAfterFailures")) or 6))
 end

@@ -64,6 +64,66 @@ UI.instance.selectedRow = bob
 assert(UI.reportOrderResult(bob.id, "follow", false, "destination_full") == true
     and detail.feedback:find("Destination storage is full.", 1, true),
     "timed-out hand-back reports its real reason on the matching panel")
+
+local oldCombo, oldLife = ISComboBox, SC.BaseLife
+ISComboBox = ISPanel:derive("ISComboBox")
+function ISComboBox:new(x, y, width, height, target, onChange)
+    local combo = ISPanel.new(self, x, y, width, height)
+    combo.target, combo.onChange, combo.options = target, onChange, {}
+    return combo
+end
+function ISComboBox:addOptionWithData(_, data) self.options[#self.options + 1] = data end
+function ISComboBox:getOptionData(index) return self.options[index] end
+function ISComboBox:setEnabled(enabled) self.enabled = enabled end
+bob.order = "base_duty"
+SC.BaseLife = {
+    active = function() return {} end,
+    resident = function() return {role = "farmer", duty = true} end,
+}
+local pending, followAttempts = true, 0
+SC.Interaction.issue = function(row, command)
+    assert(row.id == bob.id and command == "follow")
+    followAttempts = followAttempts + 1
+    return true, pending and "base_order_pending" or "follow"
+end
+local orders = ISPanel:new(0, 0, 240, 300)
+detail:buildOrders(orders)
+local main, job
+for _, control in ipairs(orders.childrenInOrder) do
+    if control.scLabel == "UI_SC_Select_MainOrder" then main = control end
+    if control.scLabel == "UI_SC_Base_JobRoleSelector" then job = control end
+end
+assert(main and job and main.scValue == "base_duty" and job.scValue == "farmer")
+local function choose(combo, value)
+    for index, option in ipairs(combo.options) do
+        if option.value == value then
+            combo.selected = index
+            combo.onChange(combo.target, combo)
+            return combo.options[combo.selected].value
+        end
+    end
+end
+local directIssues = #issued
+assert(choose(main, "follow") == "base_duty" and main.scValue == "base_duty",
+    "a queued Follow keeps the main selector on the committed Base duty order")
+assert(choose(job, "off") == "farmer" and job.scValue == "farmer" and job.scAvailabilityPayload == nil)
+assert(followAttempts == 2 and #issued == directIssues,
+    "Off duty uses the same payload-free Follow path and a queued order changes neither selector")
+assert(choose(main, "follow") == "base_duty" and followAttempts == 3,
+    "an unchanged selection can retry Follow after the failed queue")
+pending = false
+assert(choose(main, "follow") == "follow" and main.scValue == "follow")
+assert(choose(job, "off") == "off" and job.scValue == "off" and followAttempts == 5)
+assert(choose(job, "chef") == "chef" and issued[#issued].command == "set_base_role"
+    and issued[#issued].payload.role == "chef", "a named role continues to assign Base duty")
+assert(choose(main, "stay") == "stay" and issued[#issued].command == "stay"
+    and issued[#issued].payload == nil)
+assert(choose(main, "guard") == "guard" and issued[#issued].command == "guard"
+    and issued[#issued].payload == nil)
+SC.BaseLife, ISComboBox = oldLife, oldCombo
+UI.instance.collapsed = true
+assert(UI.reportOrderResult(bob.id, "follow", false, "destination_full") == false,
+    "a collapsed panel leaves late feedback available to the HUD")
 UI.instance = oldRoot
 SC.Commands, SC.Interaction, UI.refresh = saved.commands, saved.interaction, saved.refresh
 SC_TEST_REPORT = (SC_TEST_REPORT or "") .. "; Selected command PASS: exact actor, payload and player; stale selection guarded"

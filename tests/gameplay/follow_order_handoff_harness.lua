@@ -248,6 +248,9 @@ do
     local actor = guard(false)
     refused = actor
     check(C.issue(actor.id, "follow", nil, nil) and C.pendingBaseOrder(actor), "blocked order queues")
+    local pending, command, blocker = C.pendingBaseOrder(actor)
+    check(pending and command == "follow" and blocker == "exact_stock_return_pending",
+        "a support snapshot can distinguish the pending order from its hand-back blocker")
     local route = routes[actor]
     check(W.update(actor, nil, {}) == true and routes[actor] == route,
         "hand-back does not start another base job or guard route")

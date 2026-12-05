@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.140 - Camp Follow orders
+
+- A blocked dressing wash can hand off to Follow while preserving the original supplies and unresolved receipt for review.
+- Orders show when Follow is still waiting for camp work. The selector changes once the order takes effect, and you can retry a failed hand-back.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.137 - Expedition Notes
 
 - Expedition reports mark the places your crew actually worked or checked on the world map. A building search uses X for verified coverage and a slash for partial coverage.

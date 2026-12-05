@@ -503,6 +503,7 @@ do
 end
 
 -- Public transitions must settle a saved uncertain slot themselves.
+local washFixtureBase = SC.BaseLife
 SC.BaseLife = priorBase
 for _, route in ipairs({'cancel_work', 'release_job', 'leave_duty', 'abandon'}) do
     fresh(1, true)
@@ -527,6 +528,114 @@ for _, route in ipairs({'cancel_work', 'release_job', 'leave_duty', 'abandon'}) 
     check(priorBase.abandon() and priorBase.active() == nil and actor.inventory:contains(original)
         and not original:getModData().LF_DressingWashJob and not job.target.dressingBatch and attempts == 0,
         'abandon releases the exact remaining original without replay, including on direct abandon')
+end
+
+-- A blocked older receipt must not hold a worker who now has a different
+-- active job. The same custody check applies to a direct leased release.
+do
+    local overrides = { 'storage', 'storageRows', 'resolveContainer', 'depositStorageRows',
+        'storageAcceptsDeposit', 'withdrawable', 'availableCountExact' }
+    local originals = {}
+    for _, name in ipairs(overrides) do
+        originals[name], priorBase[name] = priorBase[name], washFixtureBase[name]
+    end
+    for _, leased in ipairs({ false, true }) do
+        quiet = fresh(2, true)
+        local unavailable, sibling = actor.inventory.items[1], actor.inventory.items[2]
+        local unavailableId = unavailable:getID()
+        actor.inventory:Remove(unavailable)
+        other.inventory:AddItem(unavailable)
+        local created, camp = priorBase.create(waterSquare, 'Blocked wash hand-back')
+        check(created and priorBase.assign(actor.id, 'generalist', true)
+            and priorBase.assign(other.id, 'generalist', true), 'create a base with two potential workers')
+        job.id, job.leaseUntil, job.retryAt = 'job:900', f.clock + 60000, 0
+        for _, value in ipairs({ unavailable, sibling }) do value:getModData().LF_DressingWashJob = job.id end
+        camp.jobs[1] = job
+        local filler = {}
+        if not leased then
+            local foreignAction = { kind = 'other_base_work' }
+            activity, active = foreignAction, true
+            local stopped, why = W.cancel(actor, job, 'left_base_duty')
+            check(not stopped and why == 'dressing_native_owner_busy' and activity == foreignAction
+                and not W.needsReview(job), 'an active unrelated native owner is not cancelled or quarantined')
+            activity, active = nil, false
+            local shelf = source.container
+            source.container = nil
+            stopped, why = W.cancel(actor, job, 'left_base_duty')
+            check(not stopped and why == 'base_storage_unloaded' and not W.needsReview(job),
+                'an unresolved exact item on an unloaded shelf still needs proof')
+            source.container = shelf
+            f.clock = f.clock + 2000
+            for index = 1, 140 do
+                filler[index] = item('Base.Hammer')
+                source.container:AddItem(filler[index])
+            end
+            stopped, why = W.cancel(actor, job, 'left_base_duty')
+            check(not stopped and why == 'dressing_stock_scanning' and not W.needsReview(job),
+                'an unfinished exact stock scan can defer but cannot quarantine a receipt')
+            job.state, job.blocker, job.reservedBy, job.leaseUntil =
+                'blocked', 'dressing_wash_uncertain', nil, 0
+            local otherJob = { id = 'job:901', type = 'sort_floor', state = 'active',
+                reservedBy = actor.id, leaseUntil = f.clock + 60000, target = {} }
+            camp.jobs[2] = otherJob
+            check(SC.BaseWork.cancel(actor, 'left_base_duty'),
+                'a historical dressing receipt cannot block departure from unrelated active base work')
+            check(priorBase.setDuty(actor.id, false) and otherJob.state == 'pending',
+                'the different active job is released and base duty can end')
+        else
+            check(priorBase.releaseJob(job.id, actor.id, 'left_base_duty'),
+                'direct leased wash release acknowledges a parked uncertain receipt')
+        end
+        for _, value in ipairs(filler) do source.container:Remove(value) end
+        check(job.state == 'blocked' and job.blocker == 'dressing_wash_uncertain'
+            and not job.reservedBy and job.target.dressingReview == true
+            and job.assignedId == actor.id and batch.ids[1] == unavailableId and batch.ids[2] == 0,
+            'only the unresolved exact dressing stays on the original owner ledger')
+        check(source.container:contains(sibling) and not sibling:getModData().LF_DressingWashJob
+            and other.inventory:contains(unavailable) and W.reserved(unavailable) and attempts == 0,
+            'recover the verified sibling without moving the missing input or replaying a wash')
+        check(priorBase.restore(priorBase.export()), 'the parked wash ledger survives a save round-trip')
+        camp, job = priorBase.active(), priorBase.job(job.id)
+        batch = job.target.dressingBatch
+        check(W.needsReview(job) and priorBase.jobParked(job) and job.assignedId == actor.id
+            and batch.ids[1] == unavailableId and batch.ids[2] == 0,
+            'restoration keeps the original owner, exact unresolved identity and parked status')
+        check(not priorBase.claimJob(other.id, function(candidate) return candidate == job end),
+            'a different resident cannot take the protected wash receipt')
+        local retried, retryReason = priorBase.retryJob(job.id)
+        check(not retried and retryReason == 'dressing_wash_uncertain' and priorBase.jobParked(job),
+            'an explicit retry cannot clear the visible blocker or reassign the unresolved receipt')
+        other.inventory:Remove(unavailable)
+        source.container:AddItem(unavailable)
+        unavailable:getModData().LF_DressingWashJob = nil
+        source.container:Remove(sibling)
+        local auditState = {}
+        local queued, auditReason, pending = W.audit(camp, nil, auditState)
+        for _ = 1, 40 do
+            if not pending then break end
+            queued, auditReason, pending = W.audit(camp, nil, auditState)
+        end
+        check(not queued and auditReason == 'dressing_stock_missing'
+            and #camp.jobs == (leased and 1 or 2),
+            'new washing cannot select the unresolved native ID even after the marker disappears: ' .. tostring(auditReason))
+        source.container:AddItem(sibling)
+        queued, auditReason = W.audit(camp, nil, auditState)
+        check(queued, 'unrelated dirty stock can generate another wash job: ' .. tostring(auditReason))
+        local cap = { jobs = { job } }
+        for index = 2, 4 do
+            cap.jobs[index] = { type = 'wash_dressings', state = 'blocked',
+                target = { dressingReview = true, dressingBatch = { ids = { 1000 + index } } } }
+        end
+        queued, auditReason = W.audit(cap, nil, {})
+        check(not queued and auditReason == 'dressing_wash_uncertain',
+            'several unresolved wash reviews leave the general camp job queue available')
+        -- Restore the marker after manual Retry exhausted its initial scan.
+        -- The next Retry must discover the exact item without a reload.
+        unavailable:getModData().LF_DressingWashJob = job.id
+        check(priorBase.retryJob(job.id) and not priorBase.job(job.id) and priorBase.abandon(),
+            'exact late evidence closes the review without replay')
+    end
+    for _, name in ipairs(overrides) do priorBase[name] = originals[name] end
 end
 
 SC.BaseWork.withdrawFromStorage, SC.BaseWork.depositToStorage = priorTake, priorDeposit

@@ -3646,7 +3646,7 @@ function BaseWork.cancel(actor, reason)
         if stopped ~= true then return false, why end
     end
     if SC.BandageWashing and SC.BandageWashing.cancelActor then
-        local stopped, why = SC.BandageWashing.cancelActor(actor)
+        local stopped, why = SC.BandageWashing.cancelActor(actor, reason)
         if stopped ~= true then return false, why end
     end
     if SC.LogYard and SC.LogYard.cancelActorUnstack then
@@ -3821,7 +3821,7 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
         if not SC.BandageWashing or type(SC.BandageWashing.cancel) ~= "function" then
             return false, "dressing_wash_unavailable"
         end
-        local stopped, why = SC.BandageWashing.cancel(actor, washJob)
+        local stopped, why = SC.BandageWashing.cancel(actor, washJob, reason)
         if stopped ~= true then return false, why or "dressing_wash_uncertain" end
         local state = actor and states[actor]
         if state and state.jobId == jobId then
