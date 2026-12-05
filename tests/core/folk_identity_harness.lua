@@ -84,6 +84,49 @@ check(identity.known("duelist_clem_sutter") and not identity.known("hostile_fake
     and identity.known("crabtree_sheep_farm/member-2"),
     "known encounter IDs bind the exact supported group member")
 
+local farm, lyle = newGroup("crabtree_sheep_farm", "lyle")
+local dewayneActor, dewayne = newActor("folk-actor-dewayne", farm.id)
+farm.members[2] = { key = "member-2", role = "resident", actorId = dewayne.id,
+    alive = true, identity = dewayne.identity }
+farm.oddball.stage, farm.oddball.side = "farm_settled", "dewayne"
+fixture.registry[dewayne.id] = nil
+local spokenBeforeFarm = #speech
+local offeredFarm, farmReason = SC.OddballCrabtree.action(farm, "recruit", fixture.player)
+check(not offeredFarm and farmReason == "candidate_not_loaded"
+    and farm.recruitment.status == "available" and #speech == spokenBeforeFarm,
+    "the Crabtree story cannot offer Lyle while the chosen Dewayne is unloaded")
+
+fixture.registry[dewayne.id] = dewayne
+farm.recruitment = { status = "candidate", candidateKey = lyle.key, actorId = lyle.actorId }
+local farmSummary = recruitment.summary(farm)
+check(farmSummary.canAsk and not farmSummary.canStartTrial and not farmSummary.candidateKey
+    and farm.recruitment.candidateKey == lyle.key,
+    "the recruitment panel offers a new conversation for a stale saved offer without mutating it")
+local staleStarted, staleReason = recruitment.startTrial(farm, fixture.player, false)
+check(not staleStarted and staleReason == "named_candidate_no_longer_eligible"
+    and farm.recruitment.status == "available" and lyle.away == nil,
+    "an old saved offer cannot directly start a trial with the unchosen brother")
+check(SC.OddballCrabtree.action(farm, "recruit", fixture.player)
+    and farm.recruitment.candidateKey == "member-2"
+    and commands.peek(dewayneActor).folk == "crabtree_sheep_farm/member-2",
+    "reloading Dewayne enables the story action with the exact recruit and voice")
+farm.oddball.side = "lyle"
+SC.OddballCrabtree.canRecruit(farm)
+local existingTrial = recruitment.summary(farm)
+check(existingTrial.status == "trial" and existingTrial.actorId == dewayne.id
+    and recruitment.decide(farm, fixture.player, "join")
+    and farm.recruitment.joinedActorId == dewayne.id,
+    "a previously started trial keeps its actual recruit through an authored-candidate mismatch")
+
+local household, leader = newGroup("duelist_clem_sutter", "ordinary")
+household.oddball = nil
+local _, resident = newActor("folk-actor-ordinary-resident", household.id)
+household.members[2] = { key = "member-2", role = "resident", actorId = resident.id,
+    alive = true, identity = resident.identity }
+check(leader.role == "leader" and recruitment.ask(household, fixture.player, true)
+    and household.recruitment.candidateKey == "member-2",
+    "ordinary household selection still chooses its eligible loaded resident")
+
 local group, member, actor, record = newGroup("duelist_clem_sutter", "clem")
 group.oddball.stage = "won"
 group.oddball.duelEnded, group.oddball.duelResult = true, "clem_wounded"
@@ -203,4 +246,39 @@ check(SC.OddballMorton.busterVoiceStatus(morton, performer) == nil,
     "a legacy item with no proof is unknown rather than invented")
 
 SC.Dialogue.say = oldDialogue
+local darlaKey = "sleeping_it_off/darla_jo"
+local kennyKey = "sleeping_it_off/kenny_hoskins"
+local darla, darlaMember, darlaActor = newGroup("sleeping_it_off", "darla")
+local kenny, kennyMember, kennyActor, kennyRecord = newGroup("sleeping_it_off", "kenny")
+darlaMember.identity = { forename = "Renamed", visualSeed = 3100212 }
+kennyMember.identity = { forename = "Darla Jo", visualSeed = 3100213 }
+check(identity.fromGroup(darla, darlaMember) == darlaKey and identity.fromGroup(kenny, kennyMember) == kennyKey,
+    "the stock visual seed distinguishes both Sleeper castings even after renaming")
+check(identity.fromGroup(darla, kennyMember) == nil and not identity.known("sleeping_it_off/another"),
+    "another group's member and an unrecognized casting cannot claim a profile")
+local unknown, unknownMember = newGroup("sleeping_it_off", "uncertain")
+unknownMember.identity = { forename = "Darla Jo", surname = "Simms" }
+check(identity.fromGroup(unknown, unknownMember) == "sleeping_it_off",
+    "a display name alone leaves a Sleeper identity unqualified")
+check(recruitment.ask(darla, fixture.player, true) and recruitment.startTrial(darla, fixture.player, true)
+    and commands.peek(darlaActor).folk == darlaKey,
+    "a fresh Sleeper trial receives its exact cast identity")
+commands.peek(darlaActor).folk = "sleeping_it_off"
+check(recruitment.returnNow(darla, fixture.player, true) and commands.peek(darlaActor).folk == nil,
+    "returning a pre-upgrade Sleeper trial also clears the old unqualified stamp")
+check(recruitment.ask(kenny, fixture.player, true) and recruitment.startTrial(kenny, fixture.player, true)
+    and recruitment.decide(kenny, fixture.player, "join"), "join the alternative Sleeper normally")
+kennyRecord.folk = "sleeping_it_off"
+kennyRecord.state.folk = "sleeping_it_off"
+kennyActor:getModData().SC_Folk = "sleeping_it_off"
+commands.reset(kennyActor)
+check(commands.restore(kennyActor, kennyRecord)
+    and commands.peek(kennyActor).folk == "sleeping_it_off", "pre-upgrade Sleeper save loads without guessing")
+local kennySerial = commands.peek(kennyActor).commandSerial
+identity.observeRecruited(kenny, fixture.clock)
+check(commands.peek(kennyActor).folk == kennyKey and commands.peek(kennyActor).commandSerial == kennySerial
+    and commands.export(kennyActor).folk == kennyKey, "exact older-save evidence upgrades the proper casting once")
+check(not commands.rememberFolk(kennyActor, darlaKey)
+    and commands.peek(kennyActor).folk == kennyKey, "the other casting cannot overwrite a proved identity")
+
 SC_TEST_REPORT = "FOLK_IDENTITY_PASS checks=" .. tostring(checks)

@@ -103,6 +103,8 @@
 @{ Name = 'behaviour.folk-identity'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCBedGeometry.lua'),
     (Join-Path $Client 'SCOddballs.lua'),
+    (Join-Path $Client 'SCOddballKit.lua'),
+    (Join-Path $Client 'SCOddballCrabtree.lua'),
     (Join-Path $Client 'SCOddballMorton.lua'),
     (Join-Path $Client 'SCNicknameLife.lua'),
     (Join-Path $Core 'folk_identity_harness.lua')) }

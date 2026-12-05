@@ -12,7 +12,13 @@ local ids = {
     "milli_tea_and_trouble", "morton_buster", "doctor_pest", "bluegrass_bolt",
 }
 local profiles = SC.FolkVoiceLines
-SC.Oddballs = { definition = function(id) return profiles[id] and { recruitment = true } end }
+local allIds, definitions = {}, {}
+for profile in pairs(profiles) do
+    allIds[#allIds + 1] = profile
+    definitions[profile:match("^[^/]+")] = { recruitment = true }
+end
+table.sort(allIds)
+SC.Oddballs = { definition = function(id) return definitions[id] end }
 local minimum = {
     ["faction.recruit.candidate"] = 1, ["faction.recruit.trial"] = 1,
     ["faction.recruit.return"] = 1, ["faction.recruit.join"] = 1,
@@ -30,13 +36,22 @@ local facts = {
     rival_alive = true, rival_joined = true, noon = true, four_pm = true,
 }
 local rough = { "bastard", "damn", "fuck", "hell", "shit" }
-local reserved = { "moodle", "moodles", "xp", "tile", "tiles", "unbroken", "usable", "working" }
+local reserved = { "moodle", "moodles", "xp", "player", "mod", "reload", "tile", "tiles",
+    "unbroken", "usable", "working" }
+local speechStyles = { brave = true, caring = true, cautious = true, practical = true }
+local heardBy, profileBeingChecked = {}, nil
 local function hasTerm(line, term) return line:lower():find("%f[%a]" .. term .. "%f[%A]") ~= nil end
 local function validate(line, limit)
     for _, rendering in ipairs(type(line) == "table" and { line[1], line.clean } or { line }) do
         local _, count = rendering:gsub("%S+", "")
         check(#rendering > 0 and not rendering:find("[^ -~]") and count <= limit, rendering)
         for _, word in ipairs(reserved) do check(not hasTerm(rendering, word), "reserved word " .. word) end
+        if profileBeingChecked then
+            check(not heardBy[rendering] or heardBy[rendering] == profileBeingChecked,
+                "copied dialogue between " .. tostring(heardBy[rendering]) .. " and " .. profileBeingChecked
+                    .. " (" .. rendering .. ")")
+            heardBy[rendering] = profileBeingChecked
+        end
     end
     local spoken = type(line) == "table" and line[1] or line
     for _, word in ipairs(rough) do
@@ -54,9 +69,11 @@ local function validate(line, limit)
         end
     end
 end
-for _, id in ipairs(ids) do
+for _, id in ipairs(allIds) do
     local kit = assert(profiles[id])
-    check(I.known(id) and #kit.background == 7 and #kit.deep == 3, "complete voice profile " .. id)
+    check(I.known(id) and speechStyles[kit.voice] and #kit.background == 7 and #kit.deep == 3,
+        "complete voice profile " .. id)
+    profileBeingChecked = id
     for topic, count in pairs(minimum) do
         local pool = assert(kit.topics[topic], topic)
         local neutral = 0
@@ -74,10 +91,10 @@ for _, id in ipairs(ids) do
         end
     end
 end
+profileBeingChecked = ids[4]
 for _, line in ipairs(profiles[ids[4]].tableTea) do validate(line, 18) end
-local profileCount = 0
-for _ in pairs(profiles) do profileCount = profileCount + 1 end
-check(profileCount == 7, "only the seven pilot voices are published")
+check(#allIds == 41 and not profiles.sleeping_it_off,
+    "all 40 planned people and the second Sleeper have distinct profiles")
 
 local actor = T.actor("folk-voice-clem", 2, 1, { recruited = true })
 local other = T.actor("folk-voice-neutral", 2, 2, { recruited = true })
@@ -97,6 +114,23 @@ local awayFromTable = D.poolSize("banter.routine", other, milliState)
 check(D.poolSize("banter.routine", other, milliState, { folkTable = true })
     == awayFromTable + #profiles[ids[4]].tableTea, "a verified table enables the tea variants on an existing turn")
 milliState.folk = nil
+local testActor = T.actor("folk-voice-full-roster", 3, 2, { recruited = true })
+local seenJoin, seenBackground = {}, {}
+local function primary(line) return type(line) == "table" and line[1] or line end
+for _, id in ipairs(allIds) do
+    D.reset(testActor)
+    local testState = SC.Commands.peek(testActor)
+    testState.folk, testState.reveals, testState.trust = id, { background = 0 }, 1
+    local join, detail = D.choose(testActor, "faction.recruit.join")
+    check(join == primary(profiles[id].topics["faction.recruit.join"][1])
+        and detail.folk == id and not seenJoin[join], "distinct authored join for " .. id)
+    seenJoin[join] = true
+    local answer = SC.Relationship.respond("background", testActor, nil, testState)
+    check(answer == primary(profiles[id].background[1][1]) and not seenBackground[answer],
+        "distinct first Background reveal for " .. id)
+    seenBackground[answer] = true
+end
+
 local line, result = D.choose(actor, "faction.recruit.join")
 check(line == profiles[ids[1]].topics["faction.recruit.join"][1] and result.folk == ids[1],
     "the true join line uses Clem's authored voice")

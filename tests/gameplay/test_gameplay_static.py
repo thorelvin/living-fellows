@@ -229,7 +229,44 @@ def dialogue_pools_reachable() -> None:
             "voice pools no code can speak: " + ", ".join(unreachable))
 
 
+def check_folk_voice_roster() -> None:
+    source = (CLIENT / "SCOddballs.lua").read_text(encoding="utf-8")
+    catalog = source.split("local definitions = {", 1)[1].split("local byId = {}", 1)[0]
+    headers = list(re.finditer(r'^    \{ id = "([^"]+)"', catalog, re.MULTILINE))
+    recruitable = set()
+    for index, header in enumerate(headers):
+        end = headers[index + 1].start() if index + 1 < len(headers) else len(catalog)
+        if re.search(r"\brecruitment\s*=\s*true\b", catalog[header.end():end]):
+            recruitable.add(header.group(1))
+    variants = {
+        "tupelo_boys": ("member-2",),
+        "rosewood_auxiliary": ("member-3",),
+        "crabtree_sheep_farm": ("member-1", "member-2"),
+        "sleeping_it_off": ("darla_jo", "kenny_hoskins"),
+    }
+    expected = set()
+    for definition in recruitable:
+        if definition in variants:
+            expected.update(f"{definition}/{member}" for member in variants[definition])
+        else:
+            expected.add(definition)
+    pilot = (CLIENT / "SCFolkVoiceLines.lua").read_text(encoding="ascii")
+    profiles = re.findall(r"^    ([a-z0-9_]+) = \{$", pilot, re.MULTILINE)
+    for chapter in ("Early", "Groups", "Late"):
+        path = CLIENT / f"SCFolkVoiceLines{chapter}.lua"
+        require(path.is_file(), f"missing Strange Folk voice chapter: {chapter}")
+        voice_source = path.read_text(encoding="ascii")
+        for plain, member in re.findall(r'^voices(?:\.([a-z0-9_]+)|\["([^"]+)"\])\s*=\s*\{',
+                                        voice_source, re.MULTILINE):
+            profiles.append(plain or member)
+    require(len(profiles) == len(set(profiles)), "Strange Folk voice profile is defined twice")
+    actual = set(profiles)
+    require(actual == expected, f"Strange Folk voice coverage gaps: {sorted(expected - actual)}. "
+                               f"Profiles without a recruitable actor: {sorted(actual - expected)}.")
+
+
 def main() -> int:
+    check_folk_voice_roster()
     sources: dict[str, str] = {}
     for name in OWNED:
         path = CLIENT / name

@@ -10,6 +10,16 @@ local memberProfiles = {
     crabtree_sheep_farm = { ["member-1"] = true, ["member-2"] = true },
 }
 
+local sleeperId = "sleeping_it_off"
+local sleeperVariants = {
+    [3100212] = "darla_jo",
+    [3100213] = "kenny_hoskins",
+}
+
+local function isSleeperVariant(folk)
+    return folk == sleeperId .. "/darla_jo" or folk == sleeperId .. "/kenny_hoskins"
+end
+
 local savedFacts = {
     duelist_clem_sutter = { "clem_lost_duel", "clem_gear_claimed" },
     doctor_pest = { "feud_settled" },
@@ -29,9 +39,15 @@ function Folk.known(folk)
     local definition = id and SC.Oddballs and SC.Oddballs.definition
         and SC.Oddballs.definition(id)
     if not definition or definition.recruitment ~= true then return false end
+    if id == sleeperId then return member == nil or isSleeperVariant(folk) end
     local members = memberProfiles[id]
     if members then return members[member] == true end
     return member == nil
+end
+
+-- Version 0.27.141 saved the encounter without distinguishing its two actors.
+function Folk.canUpgrade(previous, folk)
+    return previous == sleeperId and isSleeperVariant(folk)
 end
 
 -- Keep bounded opaque keys from newer saves. Only known() licenses their use.
@@ -69,6 +85,11 @@ function Folk.fromGroup(group, member)
         folk = folk .. "/" .. member.key
     elseif member.key ~= "member-1" then
         return nil
+    elseif folk == sleeperId then
+        -- Read the authored faction identity, independent of the display name.
+        local identity = member.identity
+        local variant = type(identity) == "table" and sleeperVariants[tonumber(identity.visualSeed)]
+        if variant then folk = folk .. "/" .. variant end
     end
     if not Folk.known(folk) then return nil end
     return folk
@@ -180,7 +201,8 @@ function Folk.observeRecruited(group, current)
     local folk = Folk.fromGroup(group, member)
     if not folk then return end
     local state = SC.Commands.peek(record.actor)
-    if state and state.folk == nil and SC.Commands.rememberFolk then
+    if state and (state.folk == nil or Folk.canUpgrade(state.folk, folk))
+        and SC.Commands.rememberFolk then
         if not SC.Commands.rememberFolk(record.actor, folk, Folk.snapshot(group, folk)) then return end
         state = SC.Commands.peek(record.actor)
     end

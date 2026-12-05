@@ -3413,10 +3413,12 @@ local function transitionFactionMembership(actor, specification, player)
     end
     staged.recruited = specification.recruited == true
     local folk = specification.folk
-    if folk and SC.FolkIdentity and SC.FolkIdentity.known(folk) then
+    local identity = SC.FolkIdentity
+    if folk and identity and identity.known(folk) then
+        local existingFolk = staged.folk == folk or identity.canUpgrade(staged.folk, folk)
         if specification.clearFolk then
-            if staged.folk == folk then staged.folk, staged.folkFacts = nil, nil end
-        elseif staged.folk == nil or staged.folk == folk then
+            if existingFolk then staged.folk, staged.folkFacts = nil, nil end
+        elseif staged.folk == nil or existingFolk then
             staged.folk = folk
             staged.folkFacts = SC.FolkIdentity.savedFacts(folk, specification.folkFacts) or staged.folkFacts
         end
@@ -3519,7 +3521,9 @@ function Commands.rememberFolk(actor, folk, folkFacts)
     if not current or current.recruited ~= true or current.factionId ~= nil then
         return false, "folk_actor_not_recruited"
     end
-    if current.folk ~= nil then return current.folk == folk end
+    if current.folk ~= nil and not identity.canUpgrade(current.folk, folk) then
+        return current.folk == folk
+    end
     local staged, reason = copyCommandState(current)
     if not staged then return false, reason end
     staged.folk, staged.folkFacts = folk, identity.savedFacts(folk, folkFacts)

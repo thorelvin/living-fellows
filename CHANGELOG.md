@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.142 - Strange Folk voice roster
+
+- The remaining Strange Folk who can join have their own recruitment lines, Talk answers, background stories, and camp and travel banter.
+- Darla Jo Simms and Kenny Hoskins have distinct voices. An older Sleeper recruit can recover the correct profile from the original encounter.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-40`.
+
 ## 0.27.141 - Strange Folk voices
 
 - Clem, Hollis, Hatcher, Milli, Morton and Buster, Doctor Pest, and the Bluegrass Bolt keep their own voices after joining.

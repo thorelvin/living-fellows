@@ -19,15 +19,17 @@ function ZombRand(n) random=(random*1664525+1013904223)%4294967296 return math.f
 local player=T.player
 local records,commands={},{}
 local pilot = SC_VOICE_SOAK_FOLK == true
-local names = pilot and { "Clem", "Hollis", "Milli", "Sam", "Nick" } or { "June", "Sam", "Nick" }
-local folkIds = pilot and { "duelist_clem_sutter", "duchess_hollis_burkett", "milli_tea_and_trouble" } or {}
+local names = pilot and { "Jerry Blue", "Kenny Hoskins", "Mara Voss", "Sam", "Nick" }
+    or { "June", "Sam", "Nick" }
+local folkIds = pilot and { "tupelo_boys/member-2", "sleeping_it_off/kenny_hoskins",
+    "window_smoker_mara_voss" } or {}
 local speakingByFolk, personalTopics, personalLines = {}, {}, {}
 if pilot then
     -- Only the encounter definition contract is stubbed. The actual selector,
     -- cache, fact policy and public Banter tick run unchanged.
-    SC.Oddballs = { definition = function(id)
-        if SC.FolkVoiceLines[id] then return { recruitment = true } end
-    end }
+    local definitions = {}
+    for _, id in ipairs(folkIds) do definitions[id:match("^[^/]+")] = { recruitment = true } end
+    SC.Oddballs = { definition = function(id) return definitions[id] end }
     for _, id in ipairs(folkIds) do
         speakingByFolk[id] = 0
         for topic, lines in pairs(SC.FolkVoiceLines[id].topics) do

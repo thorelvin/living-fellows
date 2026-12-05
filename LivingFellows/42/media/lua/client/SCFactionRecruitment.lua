@@ -123,16 +123,23 @@ local function candidateScore(group, member)
     return math.floor(score + 0.5)
 end
 
+local function authoredCandidateKey(group)
+    local story = group.oddball
+    local key = type(story) == "table" and story.recruitmentCandidateKey
+    if type(key) == "string" and key ~= "" then return key end
+end
+
 local function selectCandidate(group)
     if type(group.oddball) == "table" then
-        local preferred = group.oddball.recruitmentCandidateKey
-        if type(preferred) == "string" then
+        local preferred = authoredCandidateKey(group)
+        if preferred then
             local candidate = memberFor(group, preferred)
             if candidate and SC.Factions.memberIsPresent(candidate)
                 and activeRecord(candidate) then
                 return candidate, candidateScore(group, candidate),
                     "preferred_candidate_available"
             end
+            return nil, nil, "candidate_not_loaded"
         end
         for _, member in ipairs(group.members or {}) do
             if (group.oddball.captives ~= true or member.role == "leader")
@@ -222,8 +229,16 @@ local function eligibility(group, forced)
         end
     end
     if presentCount(group) <= 1 and not oddball then return false, "last_household_resident" end
+    local preferred = authoredCandidateKey(group)
+    -- Older offers could name a substitute while the authored recruit was
+    -- unavailable. A fresh conversation names the authored recruit.
+    if preferred and state.status == "candidate" and state.candidateKey ~= preferred then
+        state.status, state.candidateKey, state.actorId = "available", nil, nil
+        state.reason = nil
+    end
     local candidate = state.status == "candidate" and memberFor(group, state.candidateKey) or nil
-    if candidate and activeRecord(candidate) then return true, candidate end
+    if candidate and activeRecord(candidate)
+        and (not preferred or SC.Factions.memberIsPresent(candidate)) then return true, candidate end
     local ignoredScore, selectionReason
     candidate, ignoredScore, selectionReason = selectCandidate(group)
     if not candidate then return false, selectionReason end
@@ -657,7 +672,8 @@ function Recruitment.summary(groupOrId)
         contractsRequired = tonumber(SC.Config.get("factionRecruitmentContractsRequired")) or 2,
         presentResidents = presentCount(group),
         canAsk = ready == true and state.status == "available",
-        canStartTrial = state.status == "candidate" and activeRecord(member) ~= nil,
+        canStartTrial = state.status == "candidate" and activeRecord(member) ~= nil
+            and (not authoredCandidateKey(group) or ready == true),
         canDecide = state.status == "trial" and now >= (tonumber(state.readyHour) or math.huge),
         canReturn = state.status == "trial",
         hoursOnTrial = state.status == "trial"
