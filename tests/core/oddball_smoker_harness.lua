@@ -204,36 +204,24 @@ SC.FactionRecruitment = {
         return true, "trial_started"
     end,
 }
-local queue = { current = nil, queue = {} }
-local originalFlameLookup = function()
-    error("native local-player inventory pane is unavailable")
+local currentSmoke
+SC.NativeActions.startSmoke = function(value, tobacco, lighter)
+    assert(value == actor and tobacco.kind == "Base.CigaretteSingle"
+        and lighter.kind == "Base.Lighter" and currentSmoke == nil)
+    currentSmoke = { active = true }
+    return true, "smoke_started"
 end
-ISInventoryPaneContextMenu = { hasOpenFlame = originalFlameLookup }
-ISEatFoodAction = { new = function(_, value, item, portion)
-    assert(value == actor and item.kind == "Base.CigaretteSingle"
-        and portion == 1)
-    assert(ISInventoryPaneContextMenu.hasOpenFlame(actor) == nil,
-        "constructor uses safe fire lookup for this companion")
-    return {
-        isValidStart = function() return true end,
-        isValid = function() return true end,
-        forceCancel = function(self)
-            self.cancelled = true
-            queue.current = nil
-            queue.queue = {}
-        end,
-    }
-end }
-ISTimedActionQueue = {
-    getTimedActionQueue = function(value)
-        assert(value == actor)
-        return queue
-    end,
-    add = function(action)
-        queue.current = action
-        queue.queue[1] = action
-    end,
-}
+SC.NativeActions.smokeStatus = function(value)
+    assert(value == actor)
+    return currentSmoke
+end
+SC.NativeActions.cancelSmoke = function(value, reason)
+    assert(value == actor and reason == "smoker_scene_interrupted")
+    currentSmoke.cancelled = true
+    currentSmoke.active = false
+    currentSmoke = nil
+    return true
+end
 
 local ready, why = Smoker.onSpawn(group, actor)
 assert(ready, tostring(why))
@@ -271,11 +259,9 @@ assert(actor.seated and actor.seatObject == chair,
     "native furniture pose is used")
 local smoking, smokeReason = Smoker.update(actor, player, nil, intent, group)
 assert(smoking and smokeReason == "smoker_native_cigarette_started")
-assert(queue.current ~= nil and group.oddball.smokeCount == 1
+assert(currentSmoke ~= nil and group.oddball.smokeCount == 1
     and actor.seated and actor.primary == nil,
     "stock smoking action starts without leaving chair or drawing cleaver")
-assert(ISInventoryPaneContextMenu.hasOpenFlame == originalFlameLookup,
-    "local-player fire lookup is restored after action creation")
 assert(Smoker.update(actor, player, nil, intent, group))
 assert(group.oddball.smokeCount == 1,
     "active action is not stacked")
@@ -294,7 +280,7 @@ assert(#Smoker.menuOptions(group, player) == 4)
 assert(Smoker.action(group, "recruit", player) and trials == 1)
 assert(actor.primary == nil, "dialogue never arms the cleaver")
 
-local active = queue.current
+local active = currentSmoke
 assert(Smoker.action(group, "hurt", player))
 assert(active.cancelled and not actor.seated
     and actor.primary and actor.primary.kind == "Base.MeatCleaver"
@@ -331,16 +317,14 @@ assert(Smoker.update(actor, player, nil,
 assert(actor.seated and actor.seatObject == chair,
     "retry reaches the exact native chair")
 group.oddball.nextSmokeAt = 0
-ISEatFoodAction.new = function(_, value)
+SC.NativeActions.startSmoke = function(value)
     assert(value == actor)
-    assert(ISInventoryPaneContextMenu.hasOpenFlame(actor) == nil)
-    error("simulated_constructor_failure")
+    return false, "smoke_native_creation_failed"
 end
-local failed, failureReason = Smoker.update(actor, player, nil,
+local held, failureReason = Smoker.update(actor, player, nil,
     { mode = "smoker_chair" }, group)
-assert(not failed and string.find(failureReason,
-    "simulated_constructor_failure", 1, true)
-    and ISInventoryPaneContextMenu.hasOpenFlame == originalFlameLookup,
-    "fire lookup is restored even if vanilla action creation throws")
+assert(held and failureReason == "smoke_native_creation_failed"
+    and group.oddball.nextSmokeAt == clock + 5000 and actor.seated,
+    "a rejected native action keeps the chair and has a bounded retry delay")
 
 print("oddball smoker harness passed")

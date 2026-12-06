@@ -9,6 +9,8 @@ local Smoker = SC.OddballSmoker
 local ID = "window_smoker_mara_voss"
 local CLEAVER = "Base.MeatCleaver"
 local CIGARETTE = "Base.CigaretteSingle"
+local CIGARETTE_PACK = "Base.CigarettePack"
+local LIGHTER = "Base.Lighter"
 local STYLE = {
     "Base.Jacket_Black", "Base.Glasses_Sun", "Base.Necklace_Choker",
 }
@@ -45,7 +47,7 @@ local ATTACK_LINES = {
     "So much for the civilized part of our conversation.",
     "You chose violence. I still get to choose what comes next.",
 }
-local smokeActions = setmetatable({}, { __mode = "k" })
+local smokingActors = setmetatable({}, { __mode = "k" })
 
 local function U() return SC.GameplayUtil end
 local function story(group)
@@ -304,11 +306,10 @@ local function clearHands(actor)
             "getSecondaryHandItem")) == nil
 end
 local function cancelSmoke(actor)
-    local action = smokeActions[actor]
-    smokeActions[actor] = nil
-    if action and type(action.forceCancel) == "function" then
-        pcall(action.forceCancel, action)
+    if smokingActors[actor] and SC.NativeActions and SC.NativeActions.cancelSmoke then
+        SC.NativeActions.cancelSmoke(actor, "smoker_scene_interrupted")
     end
+    smokingActors[actor] = nil
 end
 local function arm(actor)
     local cleaver = itemFor(actor, CLEAVER)
@@ -336,96 +337,36 @@ local function maybeTrust(group, value)
         end
     end
 end
-local function createNativeSmokeAction(actor, cigarette)
-    -- B42's stock ISEatFoodAction constructor asks the *local player's*
-    -- inventory panes whether a smokable item has a nearby open flame.
-    -- Companion actors have no such UI, so getContainers() throws. Replace
-    -- only that synchronous lookup for this actor and restore it immediately,
-    -- including when the stock constructor raises an error. The returned
-    -- action remains vanilla: it animates, uses a carried lighter, and
-    -- consumes the cigarette through ISEatFoodAction:complete().
-    local pane = ISInventoryPaneContextMenu
-    if type(pane) ~= "table" then
-        return false, "smoker_fire_lookup_unavailable"
-    end
-    local original = pane.hasOpenFlame
-    local override = function(target)
-        if target ~= actor then
-            return type(original) == "function" and original(target) or nil
-        end
-        local square = U().squareOf(actor)
-        local fire = square and select(1,
-            U().call(square, "hasAdjacentFireObject")) or nil
-        return type(fire) == "boolean" and nil or fire
-    end
-    pane.hasOpenFlame = override
-    local okay, action = pcall(ISEatFoodAction.new,
-        ISEatFoodAction, actor, cigarette, 1)
-    if pane.hasOpenFlame == override then
-        pane.hasOpenFlame = original
-    end
-    return okay, action
-end
 local function queueSmoke(actor, value, current)
-    local prior = smokeActions[actor]
-    if prior then
-        local queue = type(ISTimedActionQueue) == "table"
-            and type(ISTimedActionQueue.getTimedActionQueue) == "function"
-            and ISTimedActionQueue.getTimedActionQueue(actor) or nil
-        if queue and queue.current == prior then
+    local native = SC.NativeActions
+    if not native or not native.startSmoke or not native.smokeStatus then
+        return false, "smoker_native_smoke_unavailable"
+    end
+    if smokingActors[actor] then
+        local status = native.smokeStatus(actor)
+        if status.active then
             value.smokeActionActive = true
             return true, "smoker_native_cigarette_active"
         end
-        smokeActions[actor] = nil
+        smokingActors[actor] = nil
         value.smokeActionActive = false
         value.nextSmokeAt = current + 45000
-        return true, "smoker_finished_cigarette"
+        return true, status.consumed and "smoker_finished_cigarette" or "smoker_cigarette_interrupted"
     end
+    value.smokeActionActive = false
     if current < (tonumber(value.nextSmokeAt) or 0) then
-        value.smokeActionActive = false
         return true, "smoker_between_cigarettes"
     end
-    if type(ISEatFoodAction) ~= "table"
-        or type(ISEatFoodAction.new) ~= "function"
-        or type(ISTimedActionQueue) ~= "table"
-        or type(ISTimedActionQueue.getTimedActionQueue) ~= "function"
-        or type(ISTimedActionQueue.add) ~= "function" then
-        return false, "smoker_native_smoke_unavailable"
+    local tobacco = itemFor(actor, CIGARETTE) or itemFor(actor, CIGARETTE_PACK)
+    if not tobacco then return true, "smoker_cigarettes_exhausted" end
+    local lighter = itemFor(actor, LIGHTER)
+    if not lighter then return true, "smoker_lighter_unavailable" end
+    local started, reason = native.startSmoke(actor, tobacco, lighter)
+    if not started then
+        value.nextSmokeAt = current + 5000
+        return true, reason
     end
-    local cigarette = itemFor(actor, CIGARETTE)
-    if not cigarette then return true, "smoker_cigarettes_exhausted" end
-    local queue = ISTimedActionQueue.getTimedActionQueue(actor)
-    if type(queue) ~= "table" or queue.current ~= nil
-        or type(queue.queue) ~= "table" or #queue.queue ~= 0 then
-        return true, "smoker_native_queue_busy"
-    end
-    local okay, action = createNativeSmokeAction(actor, cigarette)
-    if not okay or not action then
-        local reason = "smoker_smoke_action_failed:"
-            .. tostring(okay and "no_action" or action)
-        if type(U().diagnostic) == "function" then
-            U().diagnostic("oddball_smoker", actor, reason)
-        end
-        return false, reason
-    end
-    if type(action.isValidStart) == "function" then
-        local validOk, valid = pcall(action.isValidStart, action)
-        if not validOk or valid ~= true then
-            return false, "smoker_smoke_start_rejected"
-        end
-    end
-    if type(action.isValid) == "function" then
-        local validOk, valid = pcall(action.isValid, action)
-        if not validOk or valid ~= true then
-            return false, "smoker_cigarette_not_in_inventory"
-        end
-    end
-    local queued = pcall(ISTimedActionQueue.add, action)
-    queue = ISTimedActionQueue.getTimedActionQueue(actor)
-    if not queued or not queue or queue.current ~= action then
-        return false, "smoker_native_smoke_not_queued"
-    end
-    smokeActions[actor] = action
+    smokingActors[actor] = true
     value.smokeActionActive = true
     value.lastSmokeAt = current
     value.nextSmokeAt = current + 90000

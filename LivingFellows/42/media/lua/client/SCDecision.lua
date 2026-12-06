@@ -923,6 +923,11 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
                 add("follow", 22, false)
             elseif commands.expeditionMoving then
                 add("follow", 82, false)
+            elseif close and not bleeding and not selfMedicalNeed and snapshot.indoors ~= true
+                and SC.Habits and SC.Habits.canPauseInField(actor, snapshot, current)
+                and isLeaderSettled() then
+                add("downtime", 52, false, { desiredKind = "smoke_break" })
+                add("follow", 22, false)
             elseif close and snapshot.indoors == true and not bleeding
                 and isLeaderSettled() then
                 add("downtime", 52, false)
@@ -2479,7 +2484,8 @@ local function delegate(candidate, actor, player, rootRuntime, commands, snapsho
     elseif candidate.kind == "downtime" then
         if not SC.Downtime or type(SC.Downtime.update) ~= "function" then return false, "downtime_unavailable" end
         return callSubsystem("downtime", actor, function()
-            return SC.Downtime.update(actor, player, rootRuntime, nil, nil, nil, assessment)
+            return SC.Downtime.update(actor, player, rootRuntime,
+                candidate.detail and candidate.detail.desiredKind, nil, nil, assessment)
         end)
     elseif candidate.kind == "needs" then
         if not SC.Needs or type(SC.Needs.update) ~= "function" then return false, "needs_unavailable" end
@@ -3373,7 +3379,8 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
                         end))
                     end
                 end
-                if not job and canResumeWork and activity.kind == "sit"
+                if not job and canResumeWork and (activity.kind == "sit"
+                    or SC.Habits and SC.Habits.handles(activity))
                     and SC.BaseWork
                     and type(SC.BaseWork.claimDuringAmbientPause) == "function"
                     and U().isDue(actor, "ambient_sit_base_job", 1000, current) then
@@ -3764,6 +3771,7 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         end
         utility.safeSubsystem("combat-observe", actor, SC.Combat.observe, actor)
     end
+    if SC.Habits then SC.Habits.observe(actor, snapshot, current) end
     -- Carrying a light is not an activity, so it is upkeep rather than a
     -- behaviour candidate: a companion lights its torch and keeps walking.
     if SC.Lighting and type(SC.Lighting.observe) == "function" then

@@ -1822,6 +1822,8 @@ function persistence.captureRecord(record, vehicleState, options)
             mediaLines = mediaLines,
             nextPeeHour = finite(downtime.nextPeeHour, nil),
             lastShowerHour = finite(downtime.lastShowerHour, nil),
+            smokingHabit = downtime.smokingHabit,
+            nextSmokeHour = finite(downtime.nextSmokeHour, nil),
         },
         vehicle = vehicleCopy,
     }

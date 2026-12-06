@@ -580,6 +580,9 @@ local function transferFromStorage(actor, state, storage, container, item, optio
     if not object then return storageTransferFailure(actor, state, "base_storage_unloaded") end
     local atStorage, targets, accessReason = U().directInteractionAccess(actor, object)
     if atStorage ~= true then
+        if options and options.noApproach then
+            return storageTransferFailure(actor, state, accessReason or "base_storage_out_of_reach")
+        end
         if accessReason == "no_interaction_targets" then return false, accessReason end
         if not SC.Navigation or type(SC.Navigation.requestAny) ~= "function" then
             return false, "navigation_unavailable"
@@ -4282,6 +4285,11 @@ end
 -- (approach, loot pose, reserve re-check at commit, verified transfer).
 function BaseWork.withdrawFromStorage(actor, state, storage, container, item, options)
     return transferFromStorage(actor, state, storage, container, item, options)
+end
+
+function BaseWork.cancelHabitWithdrawal(actor, state, reason)
+    if not state then return true end
+    return cancelStorageVisual(actor, state, reason or "habit_withdrawal_cancelled")
 end
 
 -- Prefer a loan's source. A full Tools shelf may be repaid to another marked

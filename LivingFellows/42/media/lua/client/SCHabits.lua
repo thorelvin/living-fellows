@@ -1,0 +1,379 @@
+-- SPDX-License-Identifier: MIT
+
+LivingFellows = LivingFellows or {}
+local SC = LivingFellows
+local Habits = {}
+SC.Habits = Habits
+
+local fights = setmetatable({}, { __mode = "k" })
+local credited = setmetatable({}, { __mode = "k" })
+local campBreakAt, fieldBreakAt, lastLineAt = -math.huge, -math.huge, -math.huge
+local calmMs, ticketMs = 30000, 120000
+local smokeLines = {
+    camp = {
+        common = {
+            "I'll be on the back steps. Give me a minute.",
+            "Chair's wet. I'm sitting anyway.",
+            "Been carrying this one since Tuesday.",
+            "Before all this, I used to come out here to get away from the television.",
+            "Wind's coming around. Sit this side of me.",
+        },
+        practical = { "Put down 'sat on a bucket' in the duty book." },
+        cautious = { "Gate's in sight from here. I can finish it." },
+    },
+    fight = {
+        common = {
+            "Give me a second. I'm still gripping the handle.",
+            "I can still hear it. I know it's quiet.",
+            "I was fine till somebody asked if I was fine.",
+            "I can open my hand now. That's something.",
+        },
+        cautious = { "I'm gonna sit where I can see everybody." },
+        caring = { "Tell me everybody made it. Then tell me again." },
+        stressed = { "Could you strike it for me? My hands are still going." },
+    },
+    tobacco = {
+        common = {
+            "Blue pack. Had it before we crossed Dixie. Anybody pick it up?",
+            "Anybody got a spare? I can pay you in zucchini.",
+            "Half a pack by the sink. Anybody's?",
+        },
+    },
+    igniter = {
+        common = {
+            "I got a cigarette. You got a match that's dry?",
+            "I'll trade you this lighter for one that lights.",
+            "That matchbox feels awful light.",
+            "I used the last match on supper. Supper was worth it.",
+        },
+    },
+    reply = {
+        common = {
+            "Mind if I sit with you while you smoke?",
+            "Just stay a minute. I'll keep an eye on the gate.",
+            "Wind's coming around. I'll sit on this side.",
+        },
+    },
+    former = { common = { "I quit in February. You can still sit here." } },
+    interrupted = {
+        common = { "Already out. Hand me my gloves.", "I'll finish this some other time." },
+    },
+}
+
+local function U() return SC.GameplayUtil end
+
+local function recordFor(actor)
+    local id = actor and U().idOf(actor)
+    return id and SC.Registry and SC.Registry.byId(id) or nil
+end
+
+local function savedFor(record)
+    if not record or not record.state then return nil end
+    record.state.downtime = record.state.downtime or {}
+    return record.state.downtime
+end
+
+local function gameHours()
+    local clock = type(getGameTime) == "function" and getGameTime()
+    local hours = clock and U().call(clock, "getWorldAgeHours")
+    return tonumber(hours)
+end
+
+local function roll(record, salt, size)
+    return math.abs(U().stableHash(tostring(record.id) .. ":" .. salt)) % size
+end
+
+function Habits.smokingProfile(actor)
+    local record = recordFor(actor)
+    if not record or not record.recruited then return nil end
+    if CharacterTrait and CharacterTrait.SMOKER
+        and U().call(actor, "hasTrait", CharacterTrait.SMOKER) == true then
+        return "smoker"
+    end
+    local saved = savedFor(record)
+    if not saved then return nil end
+    if saved.smokingHabit == nil then
+        local choice = not record.restored and roll(record, "smoking-habit", 100)
+        saved.smokingHabit = choice == 0 and "social"
+            or choice == 1 and "former" or "none"
+    end
+    if saved.smokingHabit == "social" or saved.smokingHabit == "former" then
+        return saved.smokingHabit
+    end
+end
+
+function Habits.noteKill(actor, zombie, now)
+    if not actor or not zombie or credited[zombie] or not Habits.smokingProfile(actor) then return end
+    credited[zombie] = true
+    local fight = fights[actor]
+    if not fight or fight.readyAt then
+        fight = { kills = 0, health = U().nativeHealth(actor) }
+        fights[actor] = fight
+    end
+    fight.kills = fight.kills + 1
+    fight.lastDangerAt = now
+end
+
+local function freshCalm(snapshot, now)
+    local sight = snapshot and tonumber(snapshot.time)
+    local reflex = snapshot and tonumber(snapshot.reflexTime)
+    return sight and reflex and now - sight <= 2500 and now - reflex <= 1000
+        and (snapshot.threatCount or 0) == 0 and (snapshot.immediateCount or 0) == 0
+        and (snapshot.pressure or 0) <= 0 and not snapshot.humanThreat
+        and (not snapshot.player or (snapshot.player.danger or 0) == 0)
+end
+
+function Habits.observe(actor, snapshot, now)
+    local fight = fights[actor]
+    if not fight then return end
+    if fight.readyAt then
+        if now - fight.readyAt > ticketMs then fights[actor] = nil end
+        return
+    end
+    local health = U().nativeHealth(actor)
+    if (fight.health and health and fight.health - health >= 25)
+        or (snapshot.immediateCount or 0) >= 3 then
+        fight.closeCall = true
+    end
+    if not freshCalm(snapshot, now) then
+        -- Old observations do not start or advance a quiet window.
+        fight.lastDangerAt = now
+        return
+    end
+    if now - fight.lastDangerAt < calmMs then return end
+    if fight.kills >= 4 or fight.closeCall and fight.kills >= 1 then
+        fight.readyAt = now
+    else
+        fights[actor] = nil
+    end
+end
+
+local function eligible(actor, commands)
+    return commands and commands.recruited and not commands.temporaryStay
+        and not commands.expeditionMember and not commands.expeditionMoving
+        and (not SC.ExpeditionPrototype or not SC.ExpeditionPrototype.isMember
+            or not SC.ExpeditionPrototype.isMember(actor))
+        and (not SC.BaseWatch or not SC.BaseWatch.isLeader or not SC.BaseWatch.isLeader(actor))
+        and U().call(actor, "getVehicle") == nil
+end
+
+local function availableFight(actor, now, camp)
+    local fight = fights[actor]
+    if not fight or not fight.readyAt or fight.used or now - fight.readyAt > ticketMs then return nil end
+    local previous = camp and campBreakAt or fieldBreakAt
+    if fight.readyAt <= previous + calmMs then return nil end
+    return fight
+end
+
+function Habits.canPauseInField(actor, snapshot, now)
+    return availableFight(actor, now, false) ~= nil and freshCalm(snapshot, now) == true
+end
+
+local function say(actor, beat, now, always)
+    if not SC.Dialogue or now - lastLineAt < 18000 then return false end
+    local previous = SC.Dialogue.lastSpokenAt and SC.Dialogue.lastSpokenAt(actor)
+    if previous and now - previous < 20000 then return false end
+    local record = recordFor(actor)
+    if not record or (not always and roll(record, beat .. ":" .. tostring(math.floor(now / 1000)), 4) ~= 0) then
+        return false
+    end
+    if SC.Dialogue.say(actor, "habit.smoke." .. beat, smokeLines[beat]) then
+        lastLineAt = now
+        return true
+    end
+    return false
+end
+
+local function smokeCompany(actor, now)
+    local snapshot = SC.GameplayUtil.actorState(actor).snapshot
+    for _, ally in ipairs(snapshot and snapshot.allies or {}) do
+        local peer = ally.actor
+        if peer and peer ~= actor and U().distance(actor, peer) <= 3 then
+            local commands = SC.Commands and SC.Commands.peek(peer)
+            local busy = SC.ActionSupervisor and SC.ActionSupervisor.current(peer)
+            if not busy and commands and commands.order ~= "guard" and eligible(peer, commands) then
+                say(peer, Habits.smokingProfile(peer) == "former" and "former" or "reply", now)
+                return
+            end
+        end
+    end
+end
+
+function Habits.candidate(actor, commands, snapshot, now)
+    local saved = savedFor(recordFor(actor))
+    local profile = saved and Habits.smokingProfile(actor)
+    if not profile or not freshCalm(snapshot, now) or not eligible(actor, commands)
+        or U().characterStatValue(actor, "FATIGUE", 0) >= 0.70 then return nil end
+    local hour = gameHours()
+    if not hour or hour < (saved.nextSmokeHour or 0) then return nil end
+    local base = SC.BaseLife
+    local camp = base and base.isInside(actor) == true
+    local fight = availableFight(actor, now, camp)
+    if not camp and (not fight or commands.order ~= "follow"
+        or not base or not base.isOutdoorSquare(actor)) then return nil end
+    if commands.order ~= "base_duty" and commands.order ~= "stay" and commands.order ~= "follow" then return nil end
+
+    local craving = profile == "smoker" and SC.Vitals.nicotineWithdrawal(actor) or 0
+    local record = recordFor(actor)
+    local period = math.floor(hour / 4)
+    if profile == "former" and (not fight or roll(record, "former:" .. period, 4) ~= 0) then return nil end
+    local quietBreak = roll(record, "break:" .. period, profile == "social" and 9 or 4) == 0
+    if not fight and not quietBreak and (craving or 0) < 0.20 then return nil end
+    return { kind = "smoke_break", score = fight and 64 or (craving or 0) >= 0.20 and 58 or 35,
+        camp = camp, fight = fight, deadlines = { approaching = 25000, animating = 35000 },
+        fact = { activity = "smoke_break", afterFight = fight ~= nil } }
+end
+
+function Habits.handles(activity)
+    return activity and activity.kind == "smoke_break"
+end
+
+local function smokeSquare(actor, activity)
+    local base = SC.BaseLife
+    local current = U().squareOf(actor)
+    if base.isOutdoorSquare(current) and (not activity.camp or not base.isInside(actor, "parking")) then
+        return current
+    end
+    if not activity.camp then return nil end
+    local x, y, z = U().position(actor)
+    if not x then return nil end
+    for radius = 1, 2 do
+        for dx = -radius, radius do
+            for dy = -radius, radius do
+                if math.max(math.abs(dx), math.abs(dy)) == radius then
+                    local square = U().gridSquare(x + dx, y + dy, z)
+                    if square and base.isInside(square) and not base.isInside(square, "parking")
+                        and base.isOutdoorSquare(square) and U().isSquareFree(square) then return square end
+                end
+            end
+        end
+    end
+end
+
+local function settle(actor, activity, status, now)
+    local saved, hour = savedFor(recordFor(actor)), gameHours()
+    if not saved or not hour or not status then return end
+    if status.lit and not activity.lit then
+        activity.lit = true
+        saved.nextSmokeHour = hour + 0.5
+        if say(actor, activity.fight and "fight" or "camp", now) then
+            activity.spoken = true
+        end
+    end
+    if status.consumed and not activity.consumed then
+        activity.consumed = true
+        saved.nextSmokeHour = hour + 4
+        if not activity.spoken then smokeCompany(actor, now) end
+    end
+end
+
+local function miss(actor, kind, now)
+    local saved, hour = savedFor(recordFor(actor)), gameHours()
+    if saved and hour then saved.nextSmokeHour = hour + 1 end
+    if kind then say(actor, kind, now) end
+end
+
+local function withdraw(actor, activity, kind)
+    local logistics, work = SC.Logistics, SC.BaseWork
+    if not activity.camp or activity.supplyTrip and not activity.supply then return false, "no_habit_supply" end
+    if not activity.supply then
+        local supply, cursor, status = logistics.findHabitSupply(actor, kind, activity.cursor)
+        activity.cursor = cursor
+        if status == "searching" then return nil, "looking_for_smoking_supplies" end
+        if not supply then return false, "no_habit_supply" end
+        activity.supply, activity.supplyTrip, activity.transfer = supply, true, {}
+    end
+    local supply = activity.supply
+    local accepted, reason = work.withdrawFromStorage(actor, activity.transfer,
+        supply.storage, supply.container, supply.item, {
+            noApproach = true,
+            validate = function() return logistics.validateHabitSupply(actor, supply) end,
+        })
+    if not accepted then return false, reason end
+    if reason ~= "base_supply_taken" then return nil, reason end
+    activity.supply, activity.transfer = nil, nil
+    return true
+end
+
+-- A single visit owns search, optional transfer, local approach and the native
+-- action. It is advanced by the normal Downtime cadence and lease.
+function Habits.poll(actor, activity, commands, snapshot, now)
+    if not eligible(actor, commands) or not freshCalm(snapshot, now) then return false, "unsafe_break" end
+    local native, logistics = SC.NativeActions, SC.Logistics
+    if activity.nativeHabitStarted then
+        local status = native.smokeStatus(actor)
+        settle(actor, activity, status, now)
+        if status and status.active then return nil, "smoke_break" end
+        if activity.consumed then return true, "cigarette_consumed" end
+        return false, status and status.reason or "smoking_interrupted"
+    end
+    if not activity.item then
+        local tobacco, igniter = logistics.smokingSupplies(actor)
+        if not tobacco or not igniter then
+            local kind = not igniter and "igniter" or "tobacco"
+            local taken, reason = withdraw(actor, activity, kind)
+            if taken == nil then return nil, reason end
+            if taken then tobacco, igniter = logistics.smokingSupplies(actor) end
+            if not tobacco or not igniter then
+                miss(actor, not igniter and "igniter" or "tobacco", now)
+                return false, reason or "smoking_supplies_missing"
+            end
+        end
+        activity.item, activity.material = tobacco, igniter
+    end
+    activity.square = activity.square or smokeSquare(actor, activity)
+    if not activity.square then
+        miss(actor, nil, now)
+        return false, "no_safe_smoking_spot"
+    end
+    if U().squareOf(actor) ~= activity.square then
+        if not activity.camp then return false, "field_break_position_changed" end
+        local ok, reason = SC.Navigation.request(actor, activity.square, "walk", {
+            action = "smoke_break", requireSameSquare = true, supervisorToken = activity.supervisorToken,
+        })
+        activity.approaching = ok == true
+        if not ok then miss(actor, nil, now) end
+        if ok then return nil, reason end
+        return false, reason
+    end
+    activity.approaching = false
+    if activity.fight and not availableFight(actor, now, activity.camp) then
+        return false, "post_fight_break_already_taken"
+    end
+    local accepted, reason = native.startSmoke(actor, activity.item, activity.material)
+    if not accepted then
+        miss(actor, nil, now)
+        return false, reason
+    end
+    activity.nativeHabitStarted = true
+    if activity.fight then
+        activity.fight.used = true
+        if activity.camp then campBreakAt = now else fieldBreakAt = now end
+    end
+    return nil, "smoke_break"
+end
+
+function Habits.cancel(actor, activity, reason)
+    if activity.transfer and SC.BaseWork.cancelHabitWithdrawal then
+        local stopped, why = SC.BaseWork.cancelHabitWithdrawal(actor, activity.transfer, reason)
+        if stopped == false then return false, why end
+        activity.transfer = nil
+    end
+    if activity.nativeHabitStarted then
+        local stopped, why, receipt = SC.NativeActions.cancelSmoke(actor, reason)
+        settle(actor, activity, receipt or SC.NativeActions.smokeStatus(actor), U().nowMs())
+        if stopped == false then return false, why end
+        if activity.lit and not activity.consumed and reason ~= "unsafe_break" then
+            say(actor, "interrupted", U().nowMs())
+        end
+    end
+    return true
+end
+
+function Habits.reset()
+    fights = setmetatable({}, { __mode = "k" })
+    credited = setmetatable({}, { __mode = "k" })
+    campBreakAt, fieldBreakAt, lastLineAt = -math.huge, -math.huge, -math.huge
+end
+
+return Habits

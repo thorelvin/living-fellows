@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.156 - Companion smoke breaks
+
+- Smokers can take short outdoor breaks at camp and after a serious fight. Some companions can join, comment, or decline.
+- Companions use real cigarettes, packs, matches, and lighters from their own inventory or eligible nearby marked storage. Camp work keeps the last shared light.
+- Orders, threats, and urgent work interrupt the break. The game handles lighting, smoking, and nicotine effects.
+
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.155 - Camp logistics movement
 
 - Companions finish an active walk to marked storage before switching to another routine camp job. Emergencies, urgent animal care, and duties that need settling can still interrupt the trip.

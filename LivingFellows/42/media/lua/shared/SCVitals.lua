@@ -211,6 +211,8 @@ function vitals.capture(actor)
         thirst = captureStat(actor, "THIRST"),
         fatigue = captureStat(actor, "FATIGUE"),
         endurance = captureStat(actor, "ENDURANCE"),
+        nicotine_withdrawal = captureStat(actor, "NICOTINE_WITHDRAWAL"),
+        timeSinceLastSmoke = finite(invoke(actor, "getTimeSinceLastSmoke", nil), nil),
         parts = {},
     }
 
@@ -350,11 +352,12 @@ function vitals.apply(actor, saved)
     -- compatibility, while new saves preserve exhaustion instead of granting
     -- a fresh actor's default sleep and stamina on every reload.
     for _, entry in ipairs({ { "HUNGER", saved.hunger }, { "THIRST", saved.thirst },
-        { "FATIGUE", saved.fatigue }, { "ENDURANCE", saved.endurance } }) do
+        { "FATIGUE", saved.fatigue }, { "ENDURANCE", saved.endurance },
+        { "NICOTINE_WITHDRAWAL", saved.nicotine_withdrawal, 0.51 } }) do
         local stat = characterStat(entry[1])
         local amount = finite(entry[2], nil)
         if stats and stat ~= nil and amount ~= nil then
-            amount = math.max(0, math.min(1, amount))
+            amount = math.max(0, math.min(entry[3] or 1, amount))
             local ok, reason = setRequired(stats, "set", stat, amount)
             if not ok then return false, reason end
             restoredNeeds[#restoredNeeds + 1] = { name = entry[1], amount = amount,
@@ -362,8 +365,17 @@ function vitals.apply(actor, saved)
         end
     end
 
+    local smokeTime = finite(saved.timeSinceLastSmoke, nil)
+    if smokeTime ~= nil then
+        smokeTime = math.max(0, math.min(10, smokeTime))
+        local ok, reason = setRequired(actor, "setTimeSinceLastSmoke", smokeTime)
+        if not ok then return false, reason end
+    end
     local verified, verifyReason = vitals.capture(actor)
     if verified == nil then return false, verifyReason end
+    if smokeTime ~= nil and math.abs((verified.timeSinceLastSmoke or -1) - smokeTime) > 0.001 then
+        return false, "smoke_time_restore_mismatch"
+    end
     -- The survival clock is a double, but BodyDamage stores infection time as
     -- a 32-bit float on that same clock. Years into a game its rounding alone
     -- exceeds a thousandth of an hour, so allow a few float steps at this

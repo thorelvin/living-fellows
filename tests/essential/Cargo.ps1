@@ -60,6 +60,9 @@
 @{ Name = 'chef-cooking-and-retirement'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Gameplay 'chef_harness.lua')) }
 
+@{ Name = 'smoking-supply-stock'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Gameplay 'smoking_stock_harness.lua')) }
+
 @{ Name = 'logistics-storage-commit-policy'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Essential 'logistics_storage_commit_harness.lua')) }
 

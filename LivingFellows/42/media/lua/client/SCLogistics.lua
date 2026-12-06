@@ -48,6 +48,43 @@ local function walkContainer(container, limit, callback, visited)
     end)
 end
 
+local HabitStock = { looseLimit = 4, sourceBudget = 5, itemBudget = 16 }
+HabitStock.tobaccoTypes = {
+    ["Base.CigaretteSingle"] = "loose",
+    ["Base.CigarettePack"] = "pack",
+}
+-- Carried igniters named by the stock cigarette scripts. A lit candle and
+-- a vehicle lighter are handled as flames, not as pocket stock.
+HabitStock.igniterTypes = {
+    ["Base.Lighter"] = true, ["Base.LighterDisposable"] = true,
+    ["Base.LighterBBQ"] = true, ["Base.Lighter_Battery"] = true,
+    ["Base.Matchbox"] = true, ["Base.Matches"] = true,
+}
+HabitStock.carriedTypes = {
+    "CigaretteSingle", "CigarettePack", "Lighter", "LighterDisposable",
+    "LighterBBQ", "Lighter_Battery", "Matchbox", "Matches",
+}
+
+function HabitStock.profile(actor)
+    local habits = SC.Habits
+    return habits and type(habits.smokingProfile) == "function"
+        and habits.smokingProfile(actor) or nil
+end
+
+function HabitStock.kind(item)
+    local fullType = U().itemType(item)
+    if HabitStock.tobaccoTypes[fullType] then return "tobacco", HabitStock.tobaccoTypes[fullType] end
+    if HabitStock.igniterTypes[fullType] then return "igniter" end
+end
+
+function HabitStock.hasUse(item)
+    local count = tonumber((U().call(item, "getCurrentUses")))
+    if count ~= nil then return count >= 1 end
+    local amount = tonumber((U().call(item, "getCurrentUsesFloat")))
+    local use = tonumber((U().call(item, "getUseDelta")))
+    return amount ~= nil and use ~= nil and use > 0 and amount + 0.00001 >= use
+end
+
 local profiles = {
     generalist = {
         target = { food = 2, water = 2, medicine = 3, weapon = 2,
@@ -207,7 +244,9 @@ function Logistics.itemCategory(item)
             and (tonumber((select(1,utility.call(fluid,"getAmount")))) or 0)>0
             and select(1,utility.call(fluid,"isPureFluid",Fluid[name]))==true then return "food" end
     end
-    local itemType = lower(utility.itemType(item))
+    local fullType = utility.itemType(item)
+    if HabitStock.tobaccoTypes[fullType] or HabitStock.igniterTypes[fullType] then return "general" end
+    local itemType = lower(fullType)
     if itemType=="base.woolraw" then return "crafting" end
     local category, categoryOk = utility.call(item, "getCategory")
     category = categoryOk and lower(category) or ""
@@ -428,6 +467,172 @@ local function workCargo(actor, item, keptHarvestDeposit, baseReturnDeposit)
         return true
     end
     return false
+end
+
+-- A favorite, a loan, or another owner's reserved unit does not count as
+-- available stock for personal consumption.
+function HabitStock.available(actor, item)
+    if select(1, U().call(item, "isFavorite")) == true
+        or workCargo(actor, item)
+        or SC.PersonalItems and type(SC.PersonalItems.isProtected) == "function"
+            and SC.PersonalItems.isProtected(item, actor, "habit_consume") then return false end
+    local service = supervisor()
+    if service and type(service.isReserved) == "function" and service.isReserved(item) then
+        local token = type(service.current) == "function" and service.current(actor) or nil
+        for _, held in ipairs(token and token.reservations or {}) do
+            if held == item then return true end
+        end
+        return false
+    end
+    return true
+end
+
+function HabitStock.usable(actor, item, kind, predicate, storage)
+    if not item then return false end
+    if predicate then
+        if predicate(item, storage) ~= true then return false end
+    else
+        local itemKind, form = HabitStock.kind(item)
+        if itemKind ~= kind or (form ~= "loose" and not HabitStock.hasUse(item)) then return false end
+    end
+    return HabitStock.available(actor, item)
+end
+
+function Logistics.smokingSupplies(actor)
+    if not HabitStock.profile(actor) then return nil, nil end
+    local indexed = SC.InventoryIndex and SC.InventoryIndex.get and SC.InventoryIndex.get(actor)
+    if not indexed or type(indexed.itemsByType) ~= "table" then return nil, nil end
+    local tobacco, igniter
+    for _, shortType in ipairs(HabitStock.carriedTypes) do
+        for _, item in ipairs(indexed.itemsByType[shortType] or {}) do
+            local kind = HabitStock.kind(item)
+            local source = U().call(item, "getContainer")
+            if source and U().inventoryContains(source, item)
+                and (kind == "tobacco" and not tobacco or kind == "igniter" and not igniter)
+                and HabitStock.usable(actor, item, kind) then
+                if kind == "tobacco" then tobacco = item else igniter = item end
+            end
+            if tobacco and igniter then return tobacco, igniter end
+        end
+    end
+    return tobacco, igniter
+end
+
+function HabitStock.storageAccess(actor, base, storage)
+    if not storage or type(storage.x) ~= "number" or type(storage.y) ~= "number"
+        or not base.withdrawable(storage) then return nil end
+    local x, y, z = U().position(actor)
+    if x == nil or y == nil or math.floor(z or 0) ~= (tonumber(storage.z) or 0)
+        or math.abs(math.floor(x) - storage.x) > 1 or math.abs(math.floor(y) - storage.y) > 1 then return nil end
+    local object = base.resolveObject(storage)
+    if not object or U().directInteractionAccess(actor, object) ~= true then return nil end
+    return base.resolveContainer(storage)
+end
+
+function HabitStock.unreserved(base, storage, container, item)
+    local itemType = U().itemType(item)
+    local reserve = base.storageReserve(storage, itemType)
+    if reserve <= 0 then return true end
+    -- This optional chore must not fall back to a whole-container Lua scan.
+    local count, called = U().call(container, "getCountType", itemType)
+    return called and type(count) == "number" and count > reserve
+end
+
+function Logistics.validateHabitSupply(actor, candidate, predicate)
+    local base = SC.BaseLife
+    if not actor or not base or type(candidate) ~= "table" or not candidate.storage
+        or not candidate.item or not candidate.container
+        or base.storage(candidate.storage.id) ~= candidate.storage then return false end
+    if not predicate and not HabitStock.profile(actor) then return false end
+    local container = HabitStock.storageAccess(actor, base, candidate.storage)
+    return container ~= nil and container == candidate.container
+        and U().call(candidate.item, "getContainer") == container
+        and U().inventoryContains(container, candidate.item)
+        and HabitStock.usable(actor, candidate.item, candidate.kind, predicate, candidate.storage)
+        and HabitStock.unreserved(base, candidate.storage, container, candidate.item)
+        and U().canRemoveFromContainer(container, actor, candidate.item) == true
+end
+
+-- Resume a bounded walk of registered marks and their flat native containers.
+-- No search of world tiles, path requests or camp jobs.
+function Logistics.findHabitSupply(actor, kind, cursor, predicate)
+    local base = SC.BaseLife
+    local active = actor and base and base.active and base.active()
+    if not active or (not predicate and (kind ~= "tobacco" and kind ~= "igniter"
+        or not HabitStock.profile(actor))) then return nil, nil, "missing" end
+    local square = U().squareKey(actor)
+    if square == nil or type(active.storages) ~= "table" then return nil, nil, "missing" end
+    local revision = base.storageRevision and base.storageRevision() or 0
+    if type(cursor) ~= "table" or cursor.base ~= active or cursor.kind ~= kind
+        or cursor.square ~= square or cursor.revision ~= revision then
+        cursor = { base = active, kind = kind, square = square, revision = revision, row = 1, offset = 0 }
+    end
+    local sources, items = HabitStock.sourceBudget, HabitStock.itemBudget
+    while sources > 0 and items > 0 do
+        local storage = active.storages[cursor.row]
+        if not storage then return nil, nil, "missing" end
+        sources = sources - 1
+        local container = HabitStock.storageAccess(actor, base, storage)
+        local list = container and U().call(container, "getItems") or nil
+        local size = list and U().listSize(list) or 0
+        while cursor.offset < size and items > 0 do
+            local item = U().listGet(list, cursor.offset)
+            cursor.offset, items = cursor.offset + 1, items - 1
+            if HabitStock.usable(actor, item, kind, predicate, storage)
+                and U().call(item, "getContainer") == container
+                and HabitStock.unreserved(base, storage, container, item)
+                and U().canRemoveFromContainer(container, actor, item) == true then
+                return { storage = storage, container = container, item = item, kind = kind }, nil, "ready"
+            end
+        end
+        if cursor.offset >= size then cursor.row, cursor.offset = cursor.row + 1, 0 end
+    end
+    if not active.storages[cursor.row] then return nil, nil, "missing" end
+    return nil, cursor, "searching"
+end
+
+function HabitStock.index(kit, actor, item)
+    local kind, form = HabitStock.kind(item)
+    if not kind or not HabitStock.usable(actor, item, kind) then return end
+    if kind == "igniter" then
+        kit.igniter = kit.igniter or item
+    elseif form == "pack" then
+        kit.pack = kit.pack or item
+    elseif #kit.loose < HabitStock.looseLimit then
+        kit.loose[#kit.loose + 1] = item
+    end
+end
+
+function HabitStock.forAudit(actor, audit)
+    if audit.habitKit ~= nil then return audit.habitKit or nil end
+    local profile = HabitStock.profile(actor)
+    if not profile or profile == "former" then
+        audit.habitKit = false
+        return nil
+    end
+    local kit = { actor = actor, loose = {} }
+    for _, row in ipairs(audit.items) do HabitStock.index(kit, actor, row.item) end
+    audit.habitKit = kit
+    return kit
+end
+
+function HabitStock.retained(kit, item)
+    if not kit then return false end
+    if item == kit.igniter or item == kit.pack then return true end
+    if kit.pack then return false end
+    for _, cigarette in ipairs(kit.loose) do
+        if item == cigarette then return true end
+    end
+    return false
+end
+
+function HabitStock.want(actor, audit, item, kind, form)
+    local kit = HabitStock.forAudit(actor, audit)
+    if not kit or not HabitStock.usable(actor, item, kind) then return false end
+    if kind == "igniter" then return kit.igniter == nil end
+    if kit.pack then return false end
+    if form == "pack" then return #kit.loose == 0 end
+    return #kit.loose < HabitStock.looseLimit
 end
 
 -- Weight an item adds to the actor's own load. A worn bag's weight
@@ -1409,11 +1614,13 @@ end
 function Logistics.selectSurplus(actor, audit, skip)
     audit = audit or Logistics.audit(actor)
     local best, bestScore
+    local habitKit = HabitStock.forAudit(actor, audit)
     local usableWeapons = SC.Combat and SC.Combat.weaponOperational and SC.Combat.weaponAvailability
         and select(2, SC.Combat.weaponAvailability(actor)) or nil
     for _, record in ipairs(audit.items) do
         local item = record.item
         if item ~= audit.farmWaterCan and item~=(audit.medicKit and audit.medicKit.splintItem)
+            and not HabitStock.retained(habitKit, item)
             and not isProtected(actor, item) and not (skip and skip(item)) then
             local category = record.category or Logistics.itemCategory(item)
             local count = (audit.gearCounts or audit.counts)[category] or 0
@@ -1915,7 +2122,7 @@ function Logistics.lootProjection(actor, audit)
     for key, value in pairs(audit) do projected[key] = value end
     local nativeLimit, limitOk = U().call(actor, "getMaxWeight")
     if limitOk then projected.carryCapacity = math.max(0, tonumber(nativeLimit) or 0) end
-    projected.counts, projected.items = {}, {}
+    projected.counts, projected.items, projected.habitKit = {}, {}, nil
     for key, count in pairs(audit.counts) do projected.counts[key] = count end
     for _, row in ipairs(audit.items) do projected.items[#projected.items + 1] = row end
     local bags = Preparation.bags(actor, audit, { allowHeldBag = true })
@@ -2031,18 +2238,29 @@ function Logistics.lootChoice(actor, item, category, projection, commands, stora
         classifiedCategory = Logistics.itemCategory(item)
         category = classifiedCategory
     end
-    if fieldScavenge and (category == "tools" or category == "weapon")
-        and not Preparation.fieldAdmission(projection, item, category, vacancy)
-        and not (category == "weapon" and Preparation.fieldFirstWeapon(actor, projection, item)) then
-        return nil, "field_tool_duplicate", category
-    end
-    if category == "food" and SC.Needs and SC.Needs.isSafeFoodItem
-        and not SC.Needs.isSafeFoodItem(item) then return nil, "unsafe_food" end
-    if category == "water" and SC.Needs and SC.Needs.isSafeWaterItem
-        and not SC.Needs.isSafeWaterItem(item) then return nil, "unsafe_water" end
     local requestedCategory = commands and commands.scavengeRequestedCategory
-    local accepted, reason, difference, target = Logistics.canTake(
-        actor, item, category, audit, requestedCategory, storage)
+    local habitKind, habitForm
+    if fieldScavenge and category == "general" and requestedCategory == nil and not storage then
+        habitKind, habitForm = HabitStock.kind(item)
+    end
+    local habitLoot = habitKind and HabitStock.want(actor, audit, item, habitKind, habitForm)
+    if habitKind and not habitLoot then return nil, "habit_supply_not_needed", category end
+    local accepted, reason, difference, target
+    if habitLoot then
+        accepted, reason, category = true, "habit_supply", "general"
+    else
+        if fieldScavenge and (category == "tools" or category == "weapon")
+            and not Preparation.fieldAdmission(projection, item, category, vacancy)
+            and not (category == "weapon" and Preparation.fieldFirstWeapon(actor, projection, item)) then
+            return nil, "field_tool_duplicate", category
+        end
+        if category == "food" and SC.Needs and SC.Needs.isSafeFoodItem
+            and not SC.Needs.isSafeFoodItem(item) then return nil, "unsafe_food" end
+        if category == "water" and SC.Needs and SC.Needs.isSafeWaterItem
+            and not SC.Needs.isSafeWaterItem(item) then return nil, "unsafe_water" end
+        accepted, reason, difference, target = Logistics.canTake(
+            actor, item, category, audit, requestedCategory, storage)
+    end
     local needed = Logistics.lootBand(projection, category) == 2
         or reason == "clothing_upgrade" or reason == "bag_upgrade"
     local ritual = SC.Quirks and SC.Quirks.acceptsLoot and SC.Quirks.acceptsLoot(actor, item, commands)
@@ -2050,7 +2268,7 @@ function Logistics.lootChoice(actor, item, category, projection, commands, stora
         and (usefulSupplyCategories[category] or ritual)) then return nil, reason, category end
     -- A selected row already has a utility score. Committing still checks
     -- admission and real capacity, without repeating presentation scoring.
-    local score = planned and planned.score
+    local score = habitLoot and TIER.marginal or planned and planned.score
     if not score then
         local scoreCategory = classifiedCategory or Logistics.itemCategory(item)
         -- A quirk can assign a category for carrying the item. Its utility
@@ -2082,7 +2300,7 @@ function Logistics.lootChoice(actor, item, category, projection, commands, stora
             end
         end
     end
-    return nil, "loadout_too_heavy", category
+    return nil, habitLoot and "habit_supply_too_heavy" or "loadout_too_heavy", category
 end
 
 -- Compare against the same loadout with just the offered item removed. Native
@@ -2124,6 +2342,7 @@ function Preparation.scavengedSurplus(actor, projection, commands, plannedDrop)
     local ownerId, outing = U().idOf(actor), Logistics.scavengeOuting(actor)
     if not ownerId or not outing then return choices end
     local _, usable = armedState(actor)
+    local habitKit = HabitStock.forAudit(actor, audit)
     for _, record in ipairs(audit.items) do
         local factor, category = factors[record.source], record.category
         if factor ~= nil and (not plannedDrop or plannedDrop.item == record.item
@@ -2136,6 +2355,7 @@ function Preparation.scavengedSurplus(actor, projection, commands, plannedDrop)
                 and SC.Combat.weaponOperational(actor, record.item)
             if type(data) == "table" and data.LF_ScavengedBy == ownerId
                 and tonumber(data.LF_ScavengedOuting) == outing and count > keep and not lastUsableWeapon
+                and not HabitStock.retained(habitKit, record.item)
                 and not isProtected(actor, record.item)
                 and U().inventoryContains(record.source, record.item) then
                 local lower = Preparation.lootVacancy(projection, record, factor)
@@ -2213,6 +2433,7 @@ function Logistics.projectLoot(projection, row)
     audit.weight = audit.weight + row.delta
     audit.counts[row.category] = (audit.counts[row.category] or 0) + 1
     audit.items[#audit.items + 1] = { item = row.item, category = row.category, source = row.destination }
+    if audit.habitKit then HabitStock.index(audit.habitKit, audit.habitKit.actor, row.item) end
     local kit = projection.fieldKit
     if kit then
         Preparation.indexFieldDurable(kit, row.item, row.category)

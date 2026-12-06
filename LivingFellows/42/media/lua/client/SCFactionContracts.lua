@@ -1791,6 +1791,7 @@ function Contracts.onZombieDead(zombie)
         end
     end
     local attacker, attackerOk = U().call(zombie, "getAttackedBy")
+    if attackerOk and SC.Habits then SC.Habits.noteKill(attacker, zombie, U().nowMs()) end
     local player = localPlayer()
     -- Faction contracts already owns the zombie-death event. Share this
     -- callback with authored encounters so each death is observed once.

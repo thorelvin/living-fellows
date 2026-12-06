@@ -1370,6 +1370,7 @@
     "UI_SC_State_downed": "Downed",
     "UI_SC_State_vehicle": "In vehicle",
     "UI_SC_State_reading": "Reading",
+    "UI_SC_State_smoke_break": "Taking a smoke break",
     "UI_SC_State_repairing": "Repairing equipment",
     "UI_SC_State_crafting": "Making supplies",
     "UI_SC_State_resting": "Resting",

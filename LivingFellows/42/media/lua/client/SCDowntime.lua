@@ -686,7 +686,13 @@ orderAllowsIdle = function(commands, actor, player, snapshot)
             local room, roomOk = U().call(square, "getRoom")
             indoors = roomOk and room ~= nil
         end
-        if not indoors then return false end
+        if not indoors then
+            local active = states[actor] and states[actor].active
+            local habit = SC.Habits and SC.Habits.handles(active) and active.fight
+            if not habit and not (SC.Habits and SC.Habits.canPauseInField(actor, snapshot, U().nowMs())) then
+                return false
+            end
+        end
         local distance = U().distance(actor, player)
         return distance <= math.max(3, (commands.followDistance or 3) + 1.5)
     end
@@ -4150,6 +4156,10 @@ local function candidates(actor, commands, state, current, desiredKind, requeste
         local visit = leaderCheckInActivity(actor, commands, state, current)
         return visit and { visit } or {}
     end
+    if desiredKind == "smoke_break" then
+        local activity = SC.Habits and SC.Habits.candidate(actor, commands, state.washSnapshot, current)
+        return activity and { activity } or {}
+    end
     local ambient = desiredKind == nil
     local washing = desiredKind == "wash_bandage" or desiredKind == "wash_self"
         or desiredKind == "wash_equipment"
@@ -4165,6 +4175,10 @@ local function candidates(actor, commands, state, current, desiredKind, requeste
         if visit then filtered[#filtered + 1] = visit end
     end
     local activity
+    if ambient and not readOnly and SC.Habits then
+        activity = SC.Habits.candidate(actor, commands, state.washSnapshot, current)
+        if activity then filtered[#filtered + 1] = activity end
+    end
     if ambient or desiredKind == "replace_bandage" then
         activity = dirtyBandageActivity(actor, assessment)
         if activity then filtered[#filtered + 1] = activity end
@@ -4460,6 +4474,10 @@ end
 local function releaseDowntimeResources(actor, state, activity, reason)
     activity = activity or state and state.active
     if not activity then return true, reason or "no_activity" end
+    if SC.Habits and SC.Habits.handles(activity) then
+        local stopped, why = SC.Habits.cancel(actor, activity, reason)
+        if stopped ~= true then return false, why end
+    end
     if activity.nativeStarted and SC.NativeActions
         and SC.NativeActions.ownsDowntimeAction(actor, activity) then
         local okay, stopped, why = pcall(SC.NativeActions.cancelWork, actor, reason or "downtime_cancelled")
@@ -5151,7 +5169,14 @@ local function beginActivity(actor, state, activity, commands, now)
     local borrowedRead = activity.kind == "read" and activity.borrowedFrom ~= nil
     if activity.kind == "study_corpse" then Study.prepare(actor, activity, commands, state, now) end
     if activity.kind == "pay_respects" then Respect.prepare(actor, activity, commands, state, now) end
-    if activity.kind == "leader_check_in" then
+    if SC.Habits and SC.Habits.handles(activity) then
+        state.active = activity
+        activity.entryStartedAt = now
+        local started, reason = SC.Habits.poll(actor, activity, commands, state.washSnapshot, now)
+        if started == false then return failActivity(actor, state, reason) end
+        transitionActivity(activity, activity.approaching and "approaching" or "animating",
+            { action = activity.kind })
+    elseif activity.kind == "leader_check_in" then
         state.active = activity
         local accepted, status = approachLeaderCheckIn(actor, activity)
         if not accepted then return failActivity(actor, state,
@@ -5993,6 +6018,17 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
         if (commands.commandSerial or 0) ~= state.active.commandSerial then
             Downtime.cancel(actor, "new_order")
             return false, "cancelled_for_order"
+        end
+        if SC.Habits and SC.Habits.handles(state.active) then
+            local activity = state.active
+            local completed, reason = SC.Habits.poll(actor, activity, commands, snapshot, current)
+            if completed == true then return finishActivity(actor, state, current) end
+            if completed == false then return failActivity(actor, state, reason) end
+            if activity.nativeHabitStarted and not activity.habitAnimating then
+                transitionActivity(activity, "animating", { action = activity.kind })
+                activity.habitAnimating = true
+            end
+            return true, activity.kind
         end
         if state.active.washBatchWaiting then return continueWashBatch(actor, state, current) end
         if state.active.kind == "shower" and (state.active.showerPhase == "undressing"

@@ -75,6 +75,7 @@ SC.NativeActions = SC.NativeActions or {}
 local actions = SC.NativeActions
 local activeWork = setmetatable({}, { __mode = "k" })
 local activeNeeds = setmetatable({}, { __mode = "k" })
+local smoke = { records = setmetatable({}, { __mode = "k" }) }
 local activeFinal = setmetatable({}, { __mode = "k" })
 
 -- Keep the stock fluid consumption and drink animation. The completion mark
@@ -4022,6 +4023,332 @@ local function craftRecipe(name)
     return nil
 end
 
+-- A smoke owns its exact supplies across extraction, ignition and settlement.
+function smoke.ownsContainer(record, container)
+    for _ = 1, 12 do
+        if container == record.inventory then return true end
+        local _, bag = invoke(container, "getContainingItem")
+        local _, parent = invoke(bag, "getContainer")
+        if not parent or SC.GameplayUtil.containerContainsIdentity(parent, bag) ~= true then return false end
+        container = parent
+    end
+    return false
+end
+
+function smoke.ownsItem(record, item)
+    local _, source = invoke(item, "getContainer")
+    return source and smoke.ownsContainer(record, source)
+        and SC.GameplayUtil.containerContainsIdentity(source, item) == true
+end
+
+function smoke.stage(record, item)
+    if not smoke.ownsItem(record, item) then return false end
+    local _, source = invoke(item, "getContainer")
+    if source == record.inventory then return true end
+    local moved = SC.WorkTransport and SC.WorkTransport.transferVerified
+        and SC.WorkTransport.transferVerified(source, record.inventory, item, record.actor)
+    if not moved then return false end
+    record.staged[#record.staged + 1] = { item = item, originalContainer = source }
+    return true
+end
+
+function smoke.restore(record)
+    for index = #record.staged, 1, -1 do
+        local entry = record.staged[index]
+        local _, current = invoke(entry.item, "getContainer")
+        if current == record.inventory and smoke.ownsItem(record, entry.item)
+            and smoke.ownsContainer(record, entry.originalContainer) then
+            local returned = restoreNeedsItem(record.actor, entry)
+            if not returned then return false end
+        end
+        table.remove(record.staged, index)
+    end
+    return true
+end
+
+function smoke.queue(record)
+    local api = ISTimedActionQueue
+    if not api or type(api.getTimedActionQueue) ~= "function" then return nil end
+    return api.getTimedActionQueue(record.actor)
+end
+
+function smoke.enqueue(record, action)
+    local queue = smoke.queue(record)
+    if not queue or queue.current ~= nil or type(queue.queue) ~= "table" or #queue.queue ~= 0 then
+        return false, "smoke_queue_busy"
+    end
+    local valid, ready = pcall(function()
+        return (type(action.isValidStart) ~= "function" or action:isValidStart() == true)
+            and action:isValid() == true
+    end)
+    if not valid or not ready then return false, "smoke_inputs_changed" end
+    record.timedAction = action
+    local queued = pcall(ISTimedActionQueue.add, action)
+    if not queued or queue.current ~= action or queue.queue[1] ~= action then
+        cancelOwnedTimedAction(queue, action)
+        return false, "smoke_queue_rejected"
+    end
+    return true
+end
+
+function smoke.stopQueueAction(record, action)
+    local queue = smoke.queue(record)
+    if not queue then return end
+    local wasCurrent = queue.current == action
+    cancelOwnedTimedAction(queue, action)
+    -- A vanilla stop clears unrelated entries. Advance the remaining queue
+    -- the normal way once our own deferred or active native action is stopped.
+    if wasCurrent and queue.current == nil and queue.queue[1] and type(queue.onCompleted) == "function" then
+        queue:onCompleted(action)
+    end
+end
+
+function smoke.charge(item)
+    local _, value = invoke(item, "getCurrentUsesFloat")
+    return tonumber(value)
+end
+
+function smoke.igniterMatches(tobacco, igniter)
+    local _, required = invoke(tobacco, "getRequireInHandOrInventory")
+    local _, module = invoke(tobacco, "getModule")
+    local _, fullType = invoke(igniter, "getFullType")
+    for index = 0, nativeListSize(required) - 1 do
+        local name = nativeListGet(required, index)
+        if type(name) == "string" then
+            if not string.find(name, ".", 1, true) then name = (module or "Base") .. "." .. name end
+            if name == fullType then return true end
+        end
+    end
+    return false
+end
+
+function smoke.igniterReady(record, tobacco)
+    return smoke.ownsItem(record, record.igniter) and (smoke.charge(record.igniter) or 0) > 0
+        and smoke.igniterMatches(tobacco, record.igniter)
+end
+
+function smoke.cigaretteAction(record, cigarette)
+    local pane, stock = ISInventoryPaneContextMenu, ISEatFoodAction
+    if type(pane) ~= "table" or type(stock) ~= "table" or type(stock.new) ~= "function"
+        or type(stock.start) ~= "function" or type(stock.complete) ~= "function" then
+        return false, "smoke_native_unavailable"
+    end
+    if not smoke.igniterReady(record, cigarette) or not smoke.stage(record, cigarette) then
+        return false, "smoke_inputs_changed"
+    end
+    local prior = pane.hasOpenFlame
+    local forCompanion = function(actor, ...)
+        if actor == record.actor then return false end
+        if type(prior) == "function" then return prior(actor, ...) end
+    end
+    pane.hasOpenFlame = forCompanion
+    local created, action = pcall(stock.new, stock, record.actor, cigarette, 1)
+    if pane.hasOpenFlame == forCompanion then pane.hasOpenFlame = prior end
+    if not created or not action then return false, "smoke_native_creation_failed" end
+
+    local nativeValid = action.isValid
+    action.carLighter = false
+    action.getRequiredItem = function(self)
+        if not record.lit and smoke.igniterReady(record, self.item) then return record.igniter end
+    end
+    action.isValid = function(self)
+        if record.consumed then return true end
+        return record.reason == nil and (record.lit or self:getRequiredItem() ~= nil)
+            and self.item == cigarette and smoke.ownsItem(record, cigarette)
+            and (type(nativeValid) ~= "function" or nativeValid(self) == true)
+    end
+    action.start = function(self)
+        if record.lit then return end
+        if not self:isValid() then record.reason = "smoke_inputs_changed" return end
+        local before = smoke.charge(record.igniter)
+        local begun = pcall(stock.start, self)
+        local after = smoke.charge(record.igniter)
+        record.lit = before ~= nil and after ~= nil and before - after > 0.00001
+        if not begun or not record.lit then record.reason = "smoke_ignition_unverified" end
+    end
+    action.complete = function(self)
+        if record.consumed then return true end
+        if not record.lit or not self:isValid() then return false end
+        local called, completed = pcall(stock.complete, self)
+        local _, remaining = invoke(cigarette, "getContainer")
+        record.consumed = remaining == nil
+            and SC.GameplayUtil.containerContainsIdentity(record.inventory, cigarette) == false
+        if not record.consumed then record.reason = "smoke_consumption_unverified" end
+        return called and completed ~= false and record.consumed
+    end
+    action.stop = function(self)
+        -- Stock stop resets the whole queue. Settle this action alone.
+        for _, sound in ipairs({ self.eatAudio or 0, self.scrapeSound or 0 }) do
+            if sound ~= 0 then invoke(record.actor, "stopOrTriggerSound", sound) end
+        end
+        invoke(cigarette, "setJobDelta", 0)
+        if not record.consumed then record.reason = record.reason or "smoke_interrupted" end
+        smoke.stopQueueAction(record, self)
+    end
+    record.phase = "smoking"
+    return smoke.enqueue(record, action)
+end
+
+function smoke.packUses(pack)
+    local _, uses = invoke(pack, "getCurrentUses")
+    return tonumber(uses)
+end
+
+function smoke.extractAction(record, pack)
+    local recipe = craftRecipe("TakeACigarette")
+    local _, inputs = invoke(recipe, "getInputs")
+    local _, outputs = invoke(recipe, "getOutputs")
+    local input, output = nativeListGet(inputs, 0), nativeListGet(outputs, 0)
+    local _, accepted = invoke(input, "getPossibleInputItems")
+    local _, products = invoke(output, "getPossibleResultItems")
+    local _, inputType = invoke(nativeListGet(accepted, 0), "getFullName")
+    local product = nativeListGet(products, 0)
+    local _, outputType = invoke(product, "getFullName")
+    local _, inputCount = invoke(input, "getIntAmount")
+    local _, outputCount = invoke(output, "getIntAmount")
+    local keepRead, keep = invoke(input, "isKeep")
+    local destroyRead, destroy = invoke(input, "isDestroy")
+    local _, io = invoke(recipe, "getIndexForIO", input)
+    if nativeListSize(inputs) ~= 1 or nativeListSize(outputs) ~= 1
+        or nativeListSize(accepted) ~= 1 or nativeListSize(products) ~= 1
+        or inputType ~= "Base.CigarettePack" or outputType ~= "Base.CigaretteSingle"
+        or tonumber(inputCount) ~= 1 or tonumber(outputCount) ~= 1
+        or not keepRead or keep or not destroyRead or destroy or tonumber(io) == nil then
+        return false, "smoke_pack_recipe_unavailable"
+    end
+    local weightRead, weight = invoke(product, "getActualWeight")
+    if not weightRead then weightRead, weight = invoke(product, "getWeight") end
+    local function outputFits()
+        local capacityRead, free = invoke(record.inventory, "getFreeCapacity", record.actor)
+        return not (weightRead and capacityRead and type(weight) == "number" and type(free) == "number" and free < weight)
+    end
+    if not outputFits() then return false, "smoke_inventory_full" end
+    local before = smoke.packUses(pack)
+    local pinned, containers = newJavaList({ pack }), newJavaList({ record.inventory })
+    if not before or before < 1 or not pinned or not containers then return false, "smoke_pack_empty" end
+    local manual = { [io] = pinned }
+    local created, action = pcall(function()
+        local logic = HandcraftLogic.new(record.actor, nil, nil)
+        logic:setContainers(containers)
+        logic:setRecipe(recipe)
+        logic:setTargetVariableInputRatio(1)
+        logic:setManualSelectInputs(true)
+        logic:clearManualInputs()
+        if not logic:setManualInputsFor(input, pinned) or not logic:canPerformCurrentRecipe() then return nil end
+        return ISHandcraftAction:new(record.actor, recipe, containers, nil, nil, manual, nil, nil, 1, 0)
+    end)
+    if not created or not action or type(action.performRecipe) ~= "function" then
+        return false, "smoke_pack_recipe_rejected"
+    end
+    local nativeValid, nativeEffect = action.isValid, action.performRecipe
+    action.isValid = function(self)
+        if record.extracted then return true end
+        local actual = self.manualInputs and self.manualInputs[io]
+        return record.reason == nil and outputFits() and smoke.ownsItem(record, pack)
+            and smoke.packUses(pack) == before
+            and smoke.igniterReady(record, pack) and nativeListSize(actual) == 1
+            and nativeListGet(actual, 0) == pack and nativeValid(self) == true
+    end
+    action.performRecipe = function(self)
+        if record.extracted then return true end
+        if not self:isValid() then record.reason = "smoke_pack_inputs_changed" return false end
+        local called, performed = pcall(nativeEffect, self)
+        local items = newJavaList({})
+        local read = items and invoke(self.logic, "getCreatedOutputItems", items)
+        local result = read and nativeListSize(items) == 1 and nativeListGet(items, 0) or nil
+        local _, resultType = invoke(result, "getFullType")
+        local remained = SC.GameplayUtil.containerContainsIdentity(record.inventory, pack)
+        local after = remained == false and 0 or remained == true and smoke.packUses(pack) or nil
+        if not called or performed == false or after ~= before - 1
+            or resultType ~= "Base.CigaretteSingle" or not smoke.ownsItem(record, result) then
+            record.reason = "smoke_pack_extraction_unverified"
+            return false
+        end
+        record.extracted = result
+        return true
+    end
+    action.stop = function(self)
+        invoke(self, "clearItemsProgressBar", false)
+        invoke(self, "stopSound")
+        if not record.extracted then record.reason = record.reason or "smoke_pack_interrupted" end
+        smoke.stopQueueAction(record, self)
+    end
+    record.phase = "extracting"
+    return smoke.enqueue(record, action)
+end
+
+function smoke.snapshot(record)
+    return { active = record and record.active == true or false,
+        lit = record and record.lit == true or false, consumed = record and record.consumed == true or false,
+        reason = record and record.reason or nil }
+end
+
+function actions.startSmoke(actor, tobacco, igniter)
+    if not actor or not SC.Actor or not SC.Actor.isCompanion or SC.Actor.isCompanion(actor) ~= true
+        or type(ISTimedActionQueue) ~= "table" or type(ISTimedActionQueue.add) ~= "function" then
+        return false, "smoke_native_unavailable"
+    end
+    local prior = smoke.records[actor]
+    if prior and prior.active then return false, "smoke_already_active" end
+    local _, inventory = invoke(actor, "getInventory")
+    local _, kind = invoke(tobacco, "getFullType")
+    local _, tobaccoFavorite = invoke(tobacco, "isFavorite")
+    local _, igniterFavorite = invoke(igniter, "isFavorite")
+    if not inventory or tobaccoFavorite == true or igniterFavorite == true
+        or (kind ~= "Base.CigaretteSingle" and kind ~= "Base.CigaretteRolled" and kind ~= "Base.CigarettePack") then
+        return false, "smoke_supply_unavailable"
+    end
+    local record = { actor = actor, inventory = inventory, igniter = igniter, staged = {},
+        startedAt = nowMs(), active = true }
+    local queue = smoke.queue(record)
+    if not queue or queue.current ~= nil or type(queue.queue) ~= "table" or #queue.queue ~= 0 then
+        return false, "smoke_queue_busy"
+    end
+    smoke.records[actor] = record
+    local started, reason
+    if not smoke.igniterReady(record, tobacco) or not smoke.stage(record, igniter)
+        or not smoke.stage(record, tobacco) then
+        reason = "smoke_supply_unavailable"
+    elseif kind == "Base.CigarettePack" then
+        started, reason = smoke.extractAction(record, tobacco)
+    else
+        started, reason = smoke.cigaretteAction(record, tobacco)
+    end
+    if started then return true, "smoke_started" end
+    record.reason = reason
+    record.active = not smoke.restore(record)
+    return false, reason
+end
+
+function actions.smokeStatus(actor)
+    local record = actor and smoke.records[actor]
+    if not record or not record.active or trackedActionIsActive(actor, record) then return smoke.snapshot(record) end
+    if record.phase == "extracting" and record.extracted and record.reason == nil then
+        local started, reason = smoke.cigaretteAction(record, record.extracted)
+        if started then return smoke.snapshot(record) end
+        record.reason = reason
+    end
+    record.reason = record.reason or (record.consumed and "smoke_completed" or "smoke_interrupted")
+    record.active = not smoke.restore(record)
+    return smoke.snapshot(record)
+end
+
+function actions.cancelSmoke(actor, reason)
+    local record = actor and smoke.records[actor]
+    if not record then return true, reason or "no_smoke_action", smoke.snapshot() end
+    record.reason = record.reason or reason or "smoke_cancelled"
+    if trackedActionIsActive(actor, record) and record.timedAction then
+        local queue = smoke.queue(record)
+        if not queue then return false, "smoke_cancel_pending", smoke.snapshot(record) end
+        smoke.stopQueueAction(record, record.timedAction)
+        if trackedActionIsActive(actor, record) then return false, "smoke_cancel_pending", smoke.snapshot(record) end
+    end
+    if not smoke.restore(record) then return false, "smoke_restore_pending", smoke.snapshot(record) end
+    record.active = false
+    smoke.records[actor] = nil
+    return true, record.reason, smoke.snapshot(record)
+end
+
 local trapCraft = {
     outputs = {
         MakeStickTrap = "Base.TrapStick", MakeWoodenBoxTrap = "Base.TrapCrate",
@@ -6238,6 +6565,10 @@ function actions.activityStatus(actor)
         end
     end
 
+    local tobacco = smoke.records[actor]
+    if tobacco and tobacco.active and trackedActionIsActive(actor, tobacco) then
+        return "active", "smoke", "smoke", tobacco.startedAt
+    end
     local needs = activeNeeds[actor]
     if needs then
         if trackedActionIsActive(actor, needs) then
@@ -6373,6 +6704,7 @@ function actions.interruptOwnedActivity(actor, reason)
     if owner == "traversal" then return SC.NativeTraversalActions.cancel(actor, reason) end
     if owner == "visual" then return actions.cancelVisual(actor, reason) end
     if owner == "needs" then return actions.cancelNeeds(actor, reason) end
+    if owner == "smoke" then return actions.cancelSmoke(actor, reason) end
     if owner == "work" then return actions.cancelWork(actor, reason) end
     if owner == "crisis" then return actions.resetFinal(actor) end
     if owner == "downtime" then return leaveSeating(actor, reason) end
@@ -6676,6 +7008,8 @@ function actions.releaseActor(actor)
     -- the explicit nil assignments guarantee that Kahlua cannot retain the
     -- native actor if the timed-action adapter is already gone.
     pcall(actions.interruptOwnedActivity, actor, "actor_released")
+    pcall(actions.cancelSmoke, actor, "actor_released")
+    smoke.records[actor] = nil
     activeWork[actor] = nil
     activeNeeds[actor] = nil
     activeFinal[actor] = nil
