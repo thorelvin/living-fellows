@@ -26,7 +26,8 @@ TAKE THE OTHERS WITH YOU
   Companions occasionally learn recipes from magazines. Trappers prefer trap
   magazines and craft replacements from camp supplies when needed.
   Foragers pick the forage ground around camp in daylight and put the finds
-  away by shelf. Medicinal plants need the Herbalist recipe.
+  away by shelf. Medicinal plants need the Herbalist recipe: Park Rangers
+  know it, and the Herbalist magazine teaches it.
   Blocked jobs retry automatically, with manual Retry still available.
 - Chicken care: Farmers supply separate feed and water troughs, collect eggs,
   open hutches after dawn and clean them using real supplies.

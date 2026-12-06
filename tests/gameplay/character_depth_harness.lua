@@ -317,6 +317,18 @@ do
     check(not cowardly, "a profession never rolls a trait that contradicts it")
 
     local sheet = Background.sheet(nativeBackgroundActor, lumberjackJogger)
+    check(sheet.herbalist == nil, "the sheet shows Herbalist as unknown when the actor cannot be asked")
+    local recipeAsked
+    function nativeBackgroundActor:isRecipeActuallyKnown(name)
+        recipeAsked = name
+        return self.herbalist == true
+    end
+    check(Background.sheet(nativeBackgroundActor, lumberjackJogger).herbalist == false and recipeAsked == "Herbalist",
+        "the sheet asks the engine the stock forage question: is Herbalist known")
+    nativeBackgroundActor.herbalist = true
+    check(Background.sheet(nativeBackgroundActor, lumberjackJogger).herbalist == true,
+        "a companion who knows Herbalist shows it on the sheet")
+    nativeBackgroundActor.herbalist, nativeBackgroundActor.isRecipeActuallyKnown = nil, nil
     local sheetStrength
     for _, entry in ipairs(sheet.abilities) do
         if entry.name == "Strength" then sheetStrength = entry end

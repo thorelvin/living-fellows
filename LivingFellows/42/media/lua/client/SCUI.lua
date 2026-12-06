@@ -5418,6 +5418,9 @@ function SCUIDetail:buildSheet(panel, row)
         tostring(sheet.aptitude or UI.text("UI_SC_Value_Unknown")))
     y = self:addInformationLine(panel, y, "UI_SC_Sheet_Role",
         UI.humanize(sheet.role or "generalist"))
+    y = self:addInformationLine(panel, y, "UI_SC_Sheet_Herbalist",
+        UI.text(sheet.herbalist == true and "UI_SC_Sheet_Herbalist_Yes"
+            or sheet.herbalist == false and "UI_SC_Sheet_Herbalist_No" or "UI_SC_Value_Unknown"))
 
     y = self:addSection(panel, y + 4, "UI_SC_Sheet_Abilities")
     for _, ability in ipairs(sheet.abilities or {}) do

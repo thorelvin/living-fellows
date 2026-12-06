@@ -101,7 +101,8 @@ Trapping XP. [Set up a camp Trapper](https://thorelvin.github.io/living-fellows/
 **Foragers pick the ground around camp.** In daylight they walk the forage
 spots within the camp's work reach, the same spots your own search finds,
 and bring the finds home to the right shelves. Medicinal plants need the
-Herbalist recipe. From Foraging 5 they throw poisoned berries and mushrooms
+Herbalist recipe: Park Rangers know it, and the Herbalist magazine teaches
+it (the Character page shows who has it). From Foraging 5 they throw poisoned berries and mushrooms
 away; below that, as for you, those come home unmarked.
 
 ## Meet EMMA

@@ -958,6 +958,13 @@ function Background.sheet(actor, background)
             end
         end
     end
+    -- The stock forage search asks this exact question before it offers a
+    -- medicinal plant, so the sheet agrees with what a Forager can pick.
+    -- Park Rangers get it from their profession trait; anyone can learn it
+    -- from the Herbalist magazine.
+    local herbalist, herbalistOk = invoke(actor, "isRecipeActuallyKnown", "Herbalist")
+    local herbalistKnown
+    if herbalistOk then herbalistKnown = herbalist == true end
     return {
         profession = Background.professionLabel(background),
         aptitude = Background.aptitudeLabel(background),
@@ -965,6 +972,7 @@ function Background.sheet(actor, background)
         abilities = abilities,
         skills = learned,
         traits = traits,
+        herbalist = herbalistKnown,
     }
 end
 
