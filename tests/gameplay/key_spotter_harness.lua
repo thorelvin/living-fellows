@@ -87,9 +87,17 @@ LivingFellows.GameplayUtil = {
     nowMs = function() return clock end,
     inventoryItemsDeep = function() return {} end,
 }
-LivingFellows.Senses = { cached = function()
+-- Senses live on the roster record's runtime, as Decision.update stores them;
+-- a lookup by actor alone finds nothing in the real game.
+local runtimes = {}
+LivingFellows.Senses = { cached = function(actor, runtime)
+    if runtime == nil or runtime ~= runtimes[actor] or runtime.unsensed then return nil end
     return { threatCount = danger, immediateCount = 0, pressure = 0, player = { danger = 0 } }
 end }
+local function record(actor, recruited)
+    runtimes[actor] = runtimes[actor] or {}
+    return { actor = actor, recruited = recruited, runtime = runtimes[actor] }
+end
 LivingFellows.BaseLife = { isInside = function(at) return campSquares[at.x .. ":" .. at.y] == true end }
 LivingFellows.Vehicle = { loadedVehicles = function() return vehicles end }
 LivingFellows.ExpeditionCar = { displayName = function(vehicle) return vehicle.name end }
@@ -102,7 +110,7 @@ LivingFellows.Dialogue = {
     lastSpokenAt = function(actor) return lastSpoke[actor] or -math.huge end,
 }
 
-local roster = { { actor = companion, recruited = true } }
+local roster = { record(companion, true) }
 
 -- Run pulses until a line or the limit; each pulse advances past every gap.
 local function run(limit)
@@ -191,10 +199,14 @@ silent("nobody points out keys while threatened", function()
     danger = 1
     drop(squares["101:101:0"], item("Base.CarKey", 6005))
 end, function() danger = 0 end)
+silent("a companion whose senses have not run yet stays quiet", function()
+    runtimes[companion].unsensed = true
+    drop(squares["101:101:0"], item("Base.CarKey", 6009))
+end, function() runtimes[companion].unsensed = nil end)
 silent("strangers do not point out keys", function()
-    roster = { { actor = stranger, recruited = false } }
+    roster = { record(stranger, false) }
     drop(squares["101:101:0"], item("Base.CarKey", 6006))
-end, function() roster = { { actor = companion, recruited = true } } end)
+end, function() roster = { record(companion, true) } end)
 silent("a companion out of earshot stays quiet", function()
     player.x = 140.5
     drop(squares["101:101:0"], item("Base.CarKey", 6007))
@@ -207,7 +219,7 @@ end, function() end)
 -- companions who could each name one.
 clear()
 spotter.reset()
-roster = { { actor = companion, recruited = true }, { actor = stranger, recruited = true } }
+roster = { record(companion, true), record(stranger, true) }
 drop(squares["101:101:0"], item("Base.CarKey", 7001))
 drop(squares["99:101:0"], item("Base.CarKey", 7002))
 local before = #spoken
@@ -219,7 +231,7 @@ assert(#spoken == before + 1, "one key line per party gap: " .. (#spoken - befor
 clock = clock + 21000
 local after = run(4)
 assert(after and after.actor == stranger, "the second companion names the other key after the gap")
-roster = { { actor = companion, recruited = true } }
+roster = { record(companion, true) }
 
 -- A line that cannot be spoken is retried later and not remembered.
 clear()

@@ -48,10 +48,12 @@ local function get(list, index)
     return type(list) == "table" and list[index + 1] or nil
 end
 
-local function noDanger(actor)
+-- The decision loop keeps each companion's senses on its roster record's
+-- runtime, so the lookup must name that runtime. No snapshot reads as danger.
+local function noDanger(actor, runtime)
     local senses = SC.Senses
     local snapshot = senses and type(senses.cached) == "function"
-        and senses.cached(actor) or nil
+        and type(runtime) == "table" and senses.cached(actor, runtime) or nil
     if type(snapshot) ~= "table" then return false end
     if (tonumber(snapshot.threatCount) or 0) > 0
         or (tonumber(snapshot.immediateCount) or 0) > 0
@@ -72,7 +74,7 @@ local function eligible(record, player, current)
     if call(actor, "getVehicle") ~= nil or call(actor, "isAsleep") == true
         or call(actor, "isDead") == true then return nil end
     if not U().sameFloor(actor, player) or U().distance(actor, player) > HEAR_RANGE then return nil end
-    if not noDanger(actor) or not quiet(actor, current) then return nil end
+    if not noDanger(actor, record.runtime) or not quiet(actor, current) then return nil end
     return actor
 end
 
