@@ -5123,6 +5123,13 @@ function BaseLife.forgetGoneResident(id)
 end
 
 local function releaseExpiredJob(job)
+    -- A brief hotwire detour can outlast the camp lease. Keep the exact job
+    -- with its worker while the unavailable-storage return is deferred.
+    local hotwire = SC.VehicleHotwire
+    if job.reservedBy and hotwire and hotwire.defersCampWork
+        and hotwire.defersCampWork(U().resolveActor(job.reservedBy)) then
+        return false, "camp_return_deferred"
+    end
     if job.state == "reserved" then
         if BaseLife.releaseGoneWorkerJob(job) then return true end
         if SC.MedicalVisits and SC.MedicalVisits.isJob(job) then

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.149 - Companion hotwire orders
+
+- A companion can take a hotwire order when a marked camp container is unavailable. They keep any outstanding camp supplies or cargo for the normal return process.
+
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.148 - Handover startup safeguard
 
 - Handover stays idle when the Java bridge is unavailable. Saved transfers are kept for the next launch with a working bridge, and the startup diagnostic remains visible without repeated Handover errors.

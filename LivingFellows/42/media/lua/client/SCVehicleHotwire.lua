@@ -91,9 +91,14 @@ function Hotwire.request(actor, car, player)
         and SC.ExpeditionPrototype.isMember(actor) then
         return false, "expedition_leader_radio_required"
     end
+    local campReturnDeferred = false
     if SC.BaseWork and type(SC.BaseWork.cancel) == "function" then
         local cancelled, why = SC.BaseWork.cancel(actor, "player_hotwire_order")
-        if cancelled ~= true then return false, why or "base_work_busy" end
+        if cancelled ~= true then
+            -- The exact loan or cargo stays with its worker until camp work resumes.
+            if why ~= "base_storage_unloaded" then return false, why or "base_work_busy" end
+            campReturnDeferred = true
+        end
     end
     if SC.NativeActions and type(SC.NativeActions.interruptOwnedActivity) == "function" then
         local interrupted, why = SC.NativeActions.interruptOwnedActivity(
@@ -101,8 +106,13 @@ function Hotwire.request(actor, car, player)
         if interrupted ~= true then return false, why or "companion_busy" end
     end
     jobs[actor] = { car = car, player = player, phase = "boarding",
-        expires = nowMs() + 60000 }
+        campReturnDeferred = campReturnDeferred, expires = nowMs() + 60000 }
     return true, "hotwire_ordered"
+end
+
+function Hotwire.defersCampWork(actor)
+    local job = jobs[actor]
+    return job ~= nil and job.campReturnDeferred and nowMs() <= job.expires
 end
 
 function Hotwire.cancel(actor, reason)

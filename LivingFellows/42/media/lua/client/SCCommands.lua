@@ -2455,7 +2455,9 @@ local function issueOne(companionId, command, payload, player, retryPending)
         end
         return false, b
     end
-    if driveControlCommands[command] then pendingBaseOrders[actor] = nil end
+    if driveControlCommands[command] or command == "hotwire_vehicle" then
+        pendingBaseOrders[actor] = nil
+    end
     -- A faction-trial return commits a detached replacement state. Continue
     -- its accepted transaction, rather than persisting the old trial state.
     state = states[actor] or state

@@ -1568,6 +1568,46 @@ do
         "an expired job still approaching its target is not assigned twice")
 end
 
+-- A temporary hotwire detour leaves the camp lease and its exact loan with the worker.
+do
+    local ctx = setup("logs", 1, 2)
+    SC.BaseLife.cancelGatherOrder(ctx.order.id)
+    local firstId, secondId = ctx.actors[1].modData.SC_Id, ctx.actors[2].modData.SC_Id
+    local originalHotwire = SC.VehicleHotwire
+    local detour = true
+    SC.VehicleHotwire = { defersCampWork = function(actor)
+        return actor == ctx.actors[1] and detour
+    end }
+    for _, phase in ipairs({ "reserved", "active" }) do
+        local queued, job = SC.BaseLife.enqueueJob({
+            type = "clean", assignedId = firstId, target = { x = 1, y = 0, z = 0,
+                cleanLoans = { tool = { itemId = 47, sourceStorageId = ctx.storage.id } } },
+        })
+        check(queued == true, "cleaning loan job queues")
+        local loan = job.target.cleanLoans.tool
+        local expiredAt = SC_TEST_CLOCK - 1
+        job.state, job.reservedBy, job.leaseUntil = phase, firstId, expiredAt
+        detour = true
+        check(SC.BaseLife.claimJob(secondId) == nil and SC.BaseLife.jobFor(firstId) == job
+                and job.state == phase and job.reservedBy == firstId and job.leaseUntil == expiredAt
+                and job.target.cleanLoans.tool == loan and job.blocker == nil,
+            "hotwiring preserves the expired " .. phase .. " lease and exact cleaning loan")
+
+        detour = false
+        if phase == "active" then
+            check(SC.BaseLife.jobFor(firstId) == job and job.blocker == "expired_cleaning_loan_pending"
+                    and job.target.cleanLoans.tool == loan,
+                "normal expiry recovery waits on the active cleaning loan once hotwiring ends")
+            job.target.cleanLoans = nil -- The chore has returned the exact tool.
+        end
+        check(SC.BaseLife.jobFor(firstId) == nil and job.state == "pending"
+                and job.reservedBy == nil and job.leaseUntil == 0,
+            "the " .. phase .. " lease can expire normally after the detour and handback")
+        SC.BaseLife.cancelJob(job.id)
+    end
+    SC.VehicleHotwire = originalHotwire
+end
+
 -- LF-32: a real false guard-status result means off shift. Lua's `or`
 -- fallback must not turn the resident's guard role back into an active shift.
 do

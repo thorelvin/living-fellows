@@ -305,6 +305,31 @@ do
         "expired Follow cannot override Stay's existing join-base behaviour")
 end
 
+do
+    local actor = guard(false)
+    refused = actor
+    check(C.issue(actor.id, "follow", nil, nil) and C.pendingBaseOrder(actor),
+        "Follow queues while the camp hand-back is blocked")
+    local accepts, cancelled = false, false
+    SC.VehicleHotwire = {
+        request = function() return accepts, accepts and "hotwire_ordered" or "hotwire_skill_required" end,
+        cancel = function() cancelled = true end,
+    }
+    local okay, why = C.issue(actor.id, "hotwire_vehicle", { vehicle = car }, nil)
+    check(not okay and why == "hotwire_skill_required" and C.pendingBaseOrder(actor),
+        "refused hotwire keeps the earlier Follow request")
+    accepts = true
+    okay, why = C.issue(actor.id, "hotwire_vehicle", { vehicle = car }, nil)
+    refused = nil
+    check(okay and why == "hotwire_ordered" and not C.pendingBaseOrder(actor),
+        "accepted hotwire supersedes the queued Follow")
+    check(not C.updatePendingOrder(actor, nil, current + 500)
+        and not cancelled and C.peek(actor).order == "base_duty"
+        and residents[actor.id].duty and jobs[actor.id] ~= nil,
+        "older Follow cannot cancel hotwire when the camp hand-back becomes available")
+    SC.VehicleHotwire = nil
+end
+
 -- Neither special variant is groupable today. Preserve that boundary and
 -- verify ordinary group Follow still stages every command before release.
 local first, second = guard(false), guard(false)
