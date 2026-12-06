@@ -217,6 +217,7 @@ local BASE_JOB_ROLES = {
     { id = "chef", key = "UI_SC_Base_JobRole_chef" },
     { id = "angler", key = "UI_SC_Base_JobRole_angler" },
     { id = "trapper", key = "UI_SC_Base_JobRole_trapper" },
+    { id = "forager", key = "UI_SC_Base_JobRole_forager" },
     { id = "corpsekeeper", key = "UI_SC_Base_JobRole_corpsekeeper" },
     { id = "maintainer", key = "UI_SC_Base_JobRole_maintainer" },
     { id = "quartermaster", key = "UI_SC_Base_JobRole_quartermaster" },
@@ -3853,6 +3854,16 @@ function SCUIDetail:addBaseRoleSelector(panel, y, row, showAssignment)
     if assigned and resident.role == "corpsekeeper" then
         y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
             UI.text("UI_SC_Base_GravekeeperDisposalHint"))
+    end
+    if assigned and resident.role == "forager" then
+        local status = SC.ForagerWork and SC.ForagerWork.status and SC.ForagerWork.status(row.id)
+        y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
+            UI.text("UI_SC_Base_ForagerStatus_" .. tostring(status or "forager_starting")))
+    end
+    local forager = life and life.suggestedForager and life.suggestedForager() or nil
+    if forager then
+        y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
+            UI.text("UI_SC_Base_SuggestedForager", UI.displayName(forager, actorName(forager.actor))))
     end
     local suggestion = life and life.suggestedTrapper and life.suggestedTrapper() or nil
     if suggestion then

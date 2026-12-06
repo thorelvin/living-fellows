@@ -2822,6 +2822,98 @@ function actions.startTrapping(actor, intent)
     return queueTrackedWork(actor, action, record, "trapping_" .. operation)
 end
 
+-- The stock ISForageAction reads the player's search manager, so a companion
+-- gets the same 50-tick Forage pose and pickup sound from an action of its own.
+-- The pick (`intent.effect`) runs once, only when that action completes with
+-- its exact intent still valid; an interrupted pick takes nothing.
+local function forageActionClass()
+    if actions._forageActionClass then return actions._forageActionClass end
+    if type(ISBaseTimedAction) ~= "table" or type(ISBaseTimedAction.derive) ~= "function" then return nil end
+    local class = ISBaseTimedAction:derive("SCCompanionForageAction")
+    function class:isValid()
+        local ok, allowed = pcall(self.scOwns)
+        return not self.scProof.cancelled and ok and allowed == true
+    end
+    function class:waitToStart()
+        invoke(self.character, "faceLocation", self.spotX, self.spotY)
+        self.scWaitTicks = (self.scWaitTicks or 0) + 1
+        if self.scWaitTicks > 60 then return false end
+        local ok, turning = invoke(self.character, "shouldBeTurning")
+        return ok and turning == true
+    end
+    function class:update()
+        invoke(self.character, "faceLocation", self.spotX, self.spotY)
+        if Metabolics then invoke(self.character, "setMetabolicTarget", Metabolics.LightWork) end
+    end
+    function class:start()
+        self:setActionAnim("Forage")
+        self:setOverrideHandModels(nil, nil)
+        playActionSound(self.character, "ForagingPickup")
+    end
+    function class:stop()
+        self.scProof.cancelled = true
+        ISBaseTimedAction.stop(self)
+    end
+    function class:perform()
+        local proof = self.scProof
+        if not proof.attempted then
+            proof.attempted = true
+            if not self:isValid() then
+                proof.reason = "foraging_intent_changed"
+            else
+                local called, done, detail = pcall(self.scEffect)
+                proof.completed = called and done == true
+                proof.reason = proof.completed and "foraging_result_verified"
+                    or (called and type(detail) == "string" and detail or "foraging_effect_failed")
+            end
+        end
+        ISBaseTimedAction.perform(self)
+    end
+    function class:new(character, square, owns, effect, proof)
+        local value = ISBaseTimedAction.new(self, character)
+        value.spotX, value.spotY = square:getX(), square:getY()
+        value.scOwns, value.scEffect, value.scProof = owns, effect, proof
+        value.stopOnWalk, value.stopOnRun, value.stopOnAim = true, true, true
+        local _, instant = invoke(character, "isTimedActionInstant")
+        value.maxTime = instant == true and 1 or 50
+        return value
+    end
+    actions._forageActionClass = class
+    return class
+end
+
+function actions.startForaging(actor, intent)
+    if not actor or type(intent) ~= "table" or type(intent.jobId) ~= "string" or intent.square == nil
+        or type(intent.validate) ~= "function" or type(intent.effect) ~= "function" then
+        return false, "foraging_intent_invalid"
+    end
+    if (type(isClient) == "function" and isClient())
+        or (type(isServer) == "function" and isServer()) then
+        return false, "foraging_native_singleplayer_required"
+    end
+    if activeWork[actor] then return false, "work_action_pending" end
+    local validate = intent.validate
+    local function owns()
+        local ok, allowed = pcall(validate)
+        return ok and allowed == true
+    end
+    if not owns() then return false, "foraging_intent_changed" end
+    local class = forageActionClass()
+    if not class then return false, "foraging_native_action_unavailable" end
+    local record, reason = prepareWorkInventory(actor, {}, nil, nil)
+    if not record then return false, reason end
+    record.baseJobId, record.verifySurvivingItems = intent.jobId, true
+    local proof = {}
+    -- Work status reads this proof for every tracked camp work action.
+    record.trapping = proof
+    local created, action = pcall(class.new, class, actor, intent.square, owns, intent.effect, proof)
+    if not created or not action then
+        restoreWorkInventory(actor, record)
+        return false, "foraging_native_action_creation_failed"
+    end
+    return queueTrackedWork(actor, action, record, "foraging")
+end
+
 -- Fuel trips use the native actions without borrowing a camp job or changing
 -- global player/queue bindings. Every callback retains its exact mission guard.
 function actions.startExpeditionFuel(actor, intent)

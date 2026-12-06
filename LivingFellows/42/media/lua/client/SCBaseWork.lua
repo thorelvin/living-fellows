@@ -2991,6 +2991,12 @@ function BaseWork.update(actor, player, runtime)
         and not SC.BaseLife.outdoorNightRestricted() then
         SC.TrapperWork.ensureAutomaticJob(actor, resident)
     end
+    if not job and resident.role == "forager" and SC.ForagerWork
+        and type(SC.ForagerWork.ensureAutomaticJob) == "function"
+        and SC.BaseLife.restriction(id) == nil
+        and not (SC.BaseWatch and SC.BaseWatch.isLeader(actor)) then
+        SC.ForagerWork.ensureAutomaticJob(actor, resident)
+    end
     if not job and resident.role == "trapper" and SC.TrapCraftWork
         and SC.BaseLife.restriction(id) == nil
         and not (SC.BaseWatch and SC.BaseWatch.isLeader(actor)) then
@@ -3097,6 +3103,19 @@ function BaseWork.update(actor, player, runtime)
             handled, reason, terminal = false, "farm_work_unavailable", true
         else
             handled, reason, terminal = SC.FarmWork.update(actor, state, job, runtime)
+        end
+    elseif job.type == "forage" then
+        if not SC.ForagerWork or type(SC.ForagerWork.update) ~= "function" then
+            handled, reason, terminal = false, "forager_work_unavailable", true
+        else
+            local completed
+            handled, reason, terminal, completed = SC.ForagerWork.update(actor, state, job, player)
+            if completed then
+                SC.BaseLife.completeJob(job.id, id, reason)
+                state.jobId = nil
+                return true, reason
+            end
+            if not handled then terminal = true end
         end
     elseif job.type == "trap" or job.type == "trap_supply" then
         local work = job.type == "trap" and SC.TrapperWork or SC.TrapCraftWork
@@ -3251,7 +3270,7 @@ function BaseWork.update(actor, player, runtime)
             return true, why or reason
         end
         local blocked, blockReason = SC.BaseLife.blockJob(job.id, id, reason, retryMs)
-        if (job.type == "trap" or job.type == "trap_supply") and not blocked then
+        if (job.type == "trap" or job.type == "trap_supply" or job.type == "forage") and not blocked then
             SC.BaseLife.touchJob(job.id, id)
             return true, blockReason or "trap_cancel_pending"
         end
@@ -3790,11 +3809,14 @@ end
 -- report success while the exact accepted native action is still executable.
 function BaseWork.cancelJob(jobId, ownerId, reason)
     local visitJob = SC.BaseLife.job(jobId)
-    if visitJob and (visitJob.type == "trap" or visitJob.type == "trap_supply") then
+    if visitJob and (visitJob.type == "trap" or visitJob.type == "trap_supply"
+        or visitJob.type == "forage") then
         local worker = ownerId or visitJob.assignedId
         local actor = worker and U().resolveActor(worker) or nil
         if not actor then return true end
-        local work = visitJob.type == "trap" and SC.TrapperWork or SC.TrapCraftWork
+        local work = visitJob.type == "trap" and SC.TrapperWork
+            or visitJob.type == "forage" and SC.ForagerWork or SC.TrapCraftWork
+        if not work then return true end
         local stopped, why = work.cancel(actor, reason or "trap_job_cancelled", visitJob)
         if stopped ~= true then return false, why end
         local state = states[actor]
@@ -4013,7 +4035,7 @@ function BaseWork.reconcileExpiredJob(job, ownerId)
     if type(job) ~= "table" or type(ownerId) ~= "string" then
         return false, "expired_job_owner_missing"
     end
-    if job.type == "trap" or job.type == "trap_supply" then
+    if job.type == "trap" or job.type == "trap_supply" or job.type == "forage" then
         return BaseWork.cancelJob(job.id, ownerId, "trap_job_lease_expired")
     end
     if SC.MedicalVisits and SC.MedicalVisits.isJob(job) then

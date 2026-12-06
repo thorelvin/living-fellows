@@ -2426,6 +2426,30 @@ local pools = {
         "Somebody dropped their car keys. Worth hanging on to.",
         "Car keys on the ground. Whatever they start, it isn't parked here.",
     } },
+    -- SCForagerWork, only with the player close by. %1 is the find, e.g.
+    -- "some blackberries" or "a common plantain".
+    ["forage.found.herb"] = { common = {
+        "Got %1. Good for what ails you. Mostly.",
+        "Picked %1. Somebody's going to need it.",
+        "Found %1. The medicine shelf could use it.",
+        "Look at that, %1. My grandmother would be proud.",
+    } },
+    ["forage.found.food"] = { common = {
+        "Picked %1. Dinner, if nobody's picky.",
+        "Found %1. Free food. Nobody's charging anymore.",
+        "Got %1. Beats another can of beans.",
+        "There's %1 out here. Into the bag.",
+    } },
+    ["forage.found"] = { common = {
+        "Picked up %1. Might come in handy.",
+        "Found %1 out here. Into the bag it goes.",
+        "Got %1. The ground keeps giving.",
+    } },
+    ["forage.poison.discard"] = { common = {
+        "Threw that one out. Poison. Pretty doesn't mean safe.",
+        "Tossed a bad one. That would have killed somebody.",
+        "Poisonous. I'm leaving those on the ground.",
+    } },
     ["work.missing.axe"] = { common = {
         "I need an axe for chopping those trees you asked about.",
         "Let's make a salvage run for a good axe.",

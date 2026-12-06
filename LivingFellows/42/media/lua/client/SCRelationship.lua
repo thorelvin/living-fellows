@@ -734,6 +734,7 @@ local doingLabels = {
     approach_player_cautiously = "approaching someone cautiously",
     approach_trap = "checking the trap line",
     approach_trap_workbench = "getting ready to make a trap",
+    approach_forage = "foraging near camp",
     expedition_trap_line = "working the forest trap line",
     move_to_generator_service = "approaching a generator",
     generator_service = "servicing a generator",

@@ -365,7 +365,7 @@ function PersonalItems.reset(actor)
     else observations = setmetatable({}, { __mode = "k" }) end
 end
 
-local function heldByCampTrapper(item)
+local function heldByCampRole(item, role)
     local source, readable = U().call(item, "getContainer")
     if not readable then return true end
     if not source then return false end
@@ -376,8 +376,10 @@ local function heldByCampTrapper(item)
     local resident = id and SC.BaseLife and SC.BaseLife.resident(id)
     -- A temporary off-duty order can resume the exact loan. A new role no
     -- longer owns this chore, so ordinary inventory use can handle the item.
-    return type(resident) == "table" and resident.role == "trapper"
+    return type(resident) == "table" and resident.role == role
 end
+
+local function heldByCampTrapper(item) return heldByCampRole(item, "trapper") end
 
 function PersonalItems.isProtected(item, actorOrId, operation, exceptWashJobId)
     local data = U().modData and U().modData(item) or itemData(item)
@@ -387,6 +389,9 @@ function PersonalItems.isProtected(item, actorOrId, operation, exceptWashJobId)
         if SC.TrapperWork and type(SC.TrapperWork.reserved) == "function"
             and SC.TrapperWork.reserved(item, data) and heldByCampTrapper(item) then return true end
     end
+    -- A Forager's finds go to camp storage, not into the forager's own meals.
+    if data and data.LF_ForageFind and SC.ForagerWork and type(SC.ForagerWork.reserved) == "function"
+        and SC.ForagerWork.reserved(item, data) and heldByCampRole(item, "forager") then return true end
     if data and data.LF_TrapSupply and operation ~= "trap_craft"
         and SC.TrapCraftWork and type(SC.TrapCraftWork.reserved) == "function"
         and SC.TrapCraftWork.reserved(data.LF_TrapSupply) and heldByCampTrapper(item) then return true end

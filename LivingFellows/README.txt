@@ -1,4 +1,4 @@
-Living Fellows 0.27.151 - release
+Living Fellows 0.27.152 - release
 
 FIELD GUIDE
 https://thorelvin.github.io/living-fellows/
@@ -25,6 +25,8 @@ TAKE THE OTHERS WITH YOU
 - Living bases: assign jobs, sort loot, farm, cook, trap, build and collect wood.
   Companions occasionally learn recipes from magazines. Trappers prefer trap
   magazines and craft replacements from camp supplies when needed.
+  Foragers pick the forage ground around camp in daylight and put the finds
+  away by shelf. Medicinal plants need the Herbalist recipe.
   Blocked jobs retry automatically, with manual Retry still available.
 - Chicken care: Farmers supply separate feed and water troughs, collect eggs,
   open hutches after dawn and clean them using real supplies.

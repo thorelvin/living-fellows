@@ -233,6 +233,97 @@ end)()
         and actor.primary == held, "butchering returns previous held equipment")
 end)()
 
+-- The companion's own forage pick: the stock pose and sound, the effect once
+-- and only on completion with the exact intent, and exact cancellation.
+;(function()
+    local actions = SC.NativeActions
+    local square = { getX = function() return 44 end, getY = function() return 12 end,
+        getZ = function() return 0 end }
+    local inventory = { items = {} }
+    function inventory:contains(item) return self.items[item] == true end
+    local held = { getFullType = function() return "Base.Axe" end, getContainer = function() return inventory end }
+    inventory.items[held] = true
+    local actor = { primary = held, faced = {}, sounds = {} }
+    function actor:getInventory() return inventory end
+    function actor:getPrimaryHandItem() return self.primary end
+    function actor:getSecondaryHandItem() return self.secondary end
+    function actor:setPrimaryHandItem(value) self.primary = value end
+    function actor:setSecondaryHandItem(value) self.secondary = value end
+    function actor:isTimedActionInstant() return false end
+    function actor:faceLocation(x, y) self.faced[#self.faced + 1] = { x, y } end
+    function actor:shouldBeTurning() return false end
+    function actor:playSound(name) self.sounds[#self.sounds + 1] = name return 1 end
+    local queue = { queue = {} }
+    function queue:removeFromQueue(entry)
+        for index, candidate in ipairs(self.queue) do
+            if candidate == entry then table.remove(self.queue, index) return end
+        end
+    end
+    local previousQueue = ISTimedActionQueue
+    ISTimedActionQueue = {
+        getTimedActionQueue = function() return queue end,
+        add = function(entry) queue.current, queue.queue[1] = entry, entry end,
+    }
+    local current, effects, result, detail = true, 0, true, nil
+    local function start()
+        return actions.startForaging(actor, { jobId = "job:forage", square = square,
+            validate = function() return current end,
+            effect = function() effects = effects + 1 return result, detail end })
+    end
+    check(not actions.startForaging(actor, { jobId = "job:forage", square = square,
+        validate = function() return true end }), "a pick without an effect is refused")
+    current = false
+    local accepted, why = start()
+    check(not accepted and why == "foraging_intent_changed" and effects == 0, "a stale intent never queues")
+    current = true
+    check(start(), "queue the companion forage action")
+    local timed = queue.current
+    check(timed.maxTime == 50 and timed.stopOnWalk == true, "the stock 50-tick pick stops if the forager walks off")
+    check(actions.workActionStatus(actor, "job:forage") == "active"
+        and actions.workActionStatus(actor, "job:other") == "different", "status keeps exact job ownership")
+    check(timed:waitToStart() == false and actor.faced[1][1] == 44 and actor.faced[1][2] == 12,
+        "the forager turns to the spot")
+    timed:start()
+    check(actor.lastAnimation == "Forage" and actor.sounds[1] == "ForagingPickup",
+        "the stock Forage animation and pickup sound play")
+    timed:perform()
+    timed:perform()
+    check(effects == 1 and actions.workActionStatus(actor, "job:forage") == "completed",
+        "the pick runs exactly once, on completion")
+    check(actions.finishWork(actor) and actor.primary == held, "completion restores the held item")
+
+    check(start(), "queue a second pick")
+    timed = queue.current
+    current = false
+    timed:perform()
+    check(effects == 1 and actions.workActionStatus(actor, "job:forage") == "failed"
+        and actions.finishWork(actor), "a lost intent takes nothing and settles as failed")
+    current = true
+
+    check(start(), "queue a pick that will be interrupted")
+    timed = queue.current
+    timed:stop()
+    timed:perform()
+    check(effects == 1 and actions.workActionStatus(actor, "job:forage") == "failed"
+        and actions.finishWork(actor), "an interrupted pick cannot apply later")
+
+    result, detail = false, "forage_spot_gone"
+    check(start(), "queue a pick whose spot vanishes")
+    queue.current:perform()
+    local status, reason = actions.workActionStatus(actor, "job:forage")
+    check(effects == 2 and status == "failed" and reason == "forage_spot_gone" and actions.finishWork(actor),
+        "an effect that takes nothing reports its reason")
+
+    result, detail = true, nil
+    check(start(), "queue a pick to cancel")
+    local cancelled = queue.current
+    check(actions.cancelWork(actor, "danger") and queue.current == nil, "danger cancels the exact pick")
+    cancelled:perform()
+    check(effects == 2 and actions.workActionStatus(actor, "job:forage") == "none",
+        "a cancelled pick cannot apply a delayed effect")
+    ISTimedActionQueue = previousQueue
+end)()
+
 ;(function()
     local actions = SC.NativeActions
     local listMethods = {

@@ -6,7 +6,7 @@
 
 **[Read the Field Guide →](https://thorelvin.github.io/living-fellows/)** · [Quick reference](https://thorelvin.github.io/living-fellows/quick-reference.html) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339)
 
-[![Source version](https://img.shields.io/badge/release-0.27.151-blue.svg)](CHANGELOG.md) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
+[![Source version](https://img.shields.io/badge/release-0.27.152-blue.svg)](CHANGELOG.md) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
 
 Persistent NPC companions, working bases and survivor stories for Project Zomboid. Find your people, build a home and send a crew across town while you keep camp going. Your fellows carry real supplies, get hurt and remember what happens.
 
@@ -97,6 +97,12 @@ Tools storage, with spare fresh bait in food storage. They choose sites, bait
 and check traps, and bring food back. Trappers can make replacements from camp
 stock when they know the recipe and meet the skill requirements. Whoever collects the catch earns the game's
 Trapping XP. [Set up a camp Trapper](https://thorelvin.github.io/living-fellows/#ch15c)
+
+**Foragers pick the ground around camp.** In daylight they walk the forage
+spots within the camp's work reach, the same spots your own search finds,
+and bring the finds home to the right shelves. Medicinal plants need the
+Herbalist recipe. From Foraging 5 they throw poisoned berries and mushrooms
+away; below that, as for you, those come home unmarked.
 
 ## Meet EMMA
 
