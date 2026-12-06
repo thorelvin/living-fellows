@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.151 - Rope climbers enter a crowded window
+
+- A companion climbing a sheet rope no longer hangs at the top when someone is standing just inside the window, such as the companion who climbed first or you. They climb in beside them, as you can.
+
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.150 - Car key spotting
 
 - Companions with you point out car keys they see on the ground within about six metres, naming the car the keys fit and which way it is parked. Keys on a dropped key ring count too.

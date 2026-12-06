@@ -134,9 +134,12 @@ public final class SCNativeCompanion extends IsoPlayer {
                 || !(Math.abs(super.getZ() - climb.targetClimbHeight) <= 0.015f)
                 || !(Math.abs(climb.targetClimbHeight - from.getZ()) <= 0.015f)) return false;
         var to = from.getAdjacentSquare(getForwardIsoDirection());
+        // People standing on the landing don't block it: the stock climb lets a
+        // player in beside them, and a climber refused here hangs at the top of
+        // the rope with no way to cancel. Solid objects, fire and cars still do.
         if (!isLoadedClimbFloor(to) || from.getZ() != to.getZ()
                 || Math.abs(from.getX() - to.getX()) + Math.abs(from.getY() - to.getY()) != 1
-                || !to.isFree(true) || to.isSolid() || to.isSolidTrans() || to.haveFire()
+                || !to.isFree(false) || to.isSolid() || to.isSolidTrans() || to.haveFire()
                 || to.getVehicleContainer() != null) return false;
 
         // Only the stock ascent completion may exchange the rope for a

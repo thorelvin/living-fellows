@@ -1870,10 +1870,13 @@ public final class SCIsoCompanionControlTest {
             var context = actor.getActionContext();
             actor.climbThroughWindow((zombie.iso.IsoObject) window);
             require(!context.hasEventOccurred("EventClimbWindow"), "a raw callback borrowed the rope exit permission");
-            landing.getMovingObjects().add(actor);
+            setFlag.invoke(landing.getProperties(), flags.getField("solid").get(null));
+            require(landing.isSolid(), "headless landing did not become solid");
             finish.invoke(climbing, actor);
-            require(!context.hasEventOccurred("EventClimbWindow"), "a rope climber entered an occupied landing");
-            landing.getMovingObjects().remove(actor);
+            require(!context.hasEventOccurred("EventClimbWindow"), "a rope climber entered a solid landing");
+            landing.getProperties().getClass().getMethod("Clear").invoke(landing.getProperties());
+            setFlag.invoke(landing.getProperties(), flags.getField("solidfloor").get(null));
+            require(!landing.isSolid() && landing.TreatAsSolidFloor(), "headless landing did not return to a floor");
             open.setBoolean(window, false);
             finish.invoke(climbing, actor);
             require(!context.hasEventOccurred("EventClimbWindow"), "a rope climber entered a closed aperture");
@@ -1884,10 +1887,18 @@ public final class SCIsoCompanionControlTest {
             finish.invoke(climbing, actor);
             require(!context.hasEventOccurred("EventClimbWindow"), "a rope climber entered uncleared glass");
             destroyed.setBoolean(window, false);
+            // Another companion standing on the landing must not strand the
+            // climber at the top of the rope: the stock climb lets a player in.
+            var occupant = SCBridge.constructCompanion((SurvivorDesc) companionDescriptor(false, "Landing"),
+                    cell, 0, 1, 1);
+            if (!landing.getMovingObjects().contains(occupant)) landing.getMovingObjects().add(occupant);
+            require(!landing.isFree(true) && landing.isFree(false),
+                    "headless landing was not occupied by a character alone");
             finish.invoke(climbing, actor);
             require(context.hasEventOccurred("EventClimbWindow") && actor.isCompanionVerticalClimbProtected()
                             && !actor.cancelCompanionTraversal() && context.hasEventOccurred("EventClimbWindow"),
-                    "stock rope completion did not retain its exact queued window handoff");
+                    "stock rope completion did not retain its exact queued window handoff onto an occupied landing");
+            landing.getMovingObjects().remove(occupant);
 
             context.clearEvent("EventClimbWindow");
             current.set(machine, Class.forName("zombie.ai.states.ClimbThroughWindowState")
@@ -1908,8 +1919,8 @@ public final class SCIsoCompanionControlTest {
         } finally {
             currentCell.set(world, previousCell);
         }
-        System.out.println("NATIVE_ROPE_WINDOW_HANDOFF_PASS raw=false occupied=false closed=false"
-                + " broken_glass=false stock=true protected_exit=true");
+        System.out.println("NATIVE_ROPE_WINDOW_HANDOFF_PASS raw=false solid=false closed=false"
+                + " broken_glass=false occupied_stock=true protected_exit=true");
     }
 
     private static void testNativeWallClimbDispatch() throws Exception {
