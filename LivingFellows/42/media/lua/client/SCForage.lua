@@ -141,17 +141,38 @@ function Forage.markFailed(spotId, current)
     failed[spotId] = current + FAILED_MS
 end
 
+-- A queued stock pickup keeps its cached items even if its icon is removed.
+-- Let the primary player finish their exact pickup without consuming its spot.
+local function pendingPlayerPickups(zoneData)
+    local queues = type(ISTimedActionQueue) == "table" and ISTimedActionQueue.queues
+    local player = type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil
+    local actions = queues and player and queues[player]
+    local queue = actions and actions.queue
+    if not queue then return nil end
+
+    local pending
+    for _, action in ipairs(queue) do
+        if action.Type == "ISForageAction" and action.zoneData == zoneData and action.iconID ~= nil then
+            pending = pending or {}
+            pending[action.iconID] = true
+        end
+    end
+    return pending
+end
+
 -- One pure-Lua pass over a zone's spots: the nearest spot this companion may
--- take inside the allowed area that no other companion has claimed.
+-- take inside the allowed area that nobody else has claimed.
 function Forage.nearest(actor, zoneData, from, allow, current)
     if not zoneShape(zoneData) or type(from) ~= "table" then return nil end
     local ownerId = U().idOf(actor)
+    local playerPickups = pendingPlayerPickups(zoneData)
     local best, bestDistance, seen = nil, math.huge, 0
     for id, spot in pairs(zoneData.forageIcons) do
         seen = seen + 1
         if seen > MAX_SPOTS then break end
         if type(spot) == "table" and spot.id == id and type(spot.x) == "number" and type(spot.y) == "number"
             and (tonumber(spot.z) or 0) == 0 and (failed[id] or -math.huge) <= current
+            and not (playerPickups and playerPickups[id])
             and not Forage.claimedByOther(id, ownerId, current) then
             local dx, dy = spot.x - from.x, spot.y - from.y
             local distance = dx * dx + dy * dy
@@ -209,6 +230,10 @@ end
 -- `receipt` is written on every kept find until it reaches camp storage.
 function Forage.take(actor, zoneData, spot, receipt, walked)
     if not Forage.spotPresent(zoneData, spot) then return nil, "forage_spot_gone" end
+    -- Recheck at commit because the player may have queued a pickup while the
+    -- companion was walking or playing the pick animation.
+    local playerPickups = pendingPlayerPickups(zoneData)
+    if playerPickups and playerPickups[spot.id] then return nil, "forage_player_pickup_pending" end
     if not Forage.canTake(actor, zoneData, spot) then return nil, "forage_spot_not_allowed" end
     local def = Forage.definition(spot)
     local built, items = pcall(buildFinds, actor, spot, def)

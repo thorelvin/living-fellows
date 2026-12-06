@@ -2194,6 +2194,17 @@ function BaseLife.removeZone(id)
             base.autoFloorDisabled[tostring(zone.z)] = true
         end
         autoFloorScan, autoFloorLinks = nil, {}
+        if SC.ForagerWork and SC.ForagerWork.invalidateSurvey then
+            SC.ForagerWork.invalidateSurvey(base)
+        end
+        -- A pick outside the new reach can never be claimed. Use the job's
+        -- cancellation path to release it; BaseWork retries an in-flight stop.
+        for jobIndex = #base.jobs, 1, -1 do
+            local job = base.jobs[jobIndex]
+            if job.type == "forage" and not BaseLife.jobAllowsWorkReach(job) then
+                BaseLife.cancelJob(job.id)
+            end
+        end
     end
     if zone.kind == "farm" and SC.FarmWork
         and type(SC.FarmWork.zoneRemoved) == "function" then
@@ -4686,6 +4697,11 @@ function BaseLife.suggestedTrapper()
     return best
 end
 
+function BaseLife.foragerAvailable(id)
+    return type(id) == "string" and BaseLife.restriction(id) == nil
+        and not (SC.BaseWatch and SC.BaseWatch.isLeaderId and SC.BaseWatch.isLeaderId(id))
+end
+
 -- Park Rangers forage by trade; otherwise the best Foraging skill, from 3.
 function BaseLife.suggestedForager()
     local registry = SC.Registry
@@ -4694,7 +4710,8 @@ function BaseLife.suggestedForager()
     local best, bestScore = nil, 0
     for _, record in ipairs(registry.records()) do
         local actor = record.actor
-        if record.recruited == true and actor and not utility.isDead(actor) then
+        if record.recruited == true and actor and not utility.isDead(actor)
+            and BaseLife.foragerAvailable(record.id or utility.idOf(actor)) then
             local personality = record.state and record.state.personality
             local background = personality and personality.background or record.background or {}
             local descriptor = select(1, utility.call(actor, "getDescriptor"))
@@ -4752,7 +4769,8 @@ function BaseLife.enqueueJob(spec)
         end
         if BaseLife.foragerJobFor(spec.assignedId) then return false, "forage_job_already_queued" end
         local target = normalizePoint(spec.target)
-        if not target or target.z ~= 0 or not BaseLife.withinWorkReach(target) then
+        if not target or (spec.target.store ~= true and target.z ~= 0)
+            or not BaseLife.withinWorkReach(target) then
             return false, "invalid_forage_target"
         end
     end

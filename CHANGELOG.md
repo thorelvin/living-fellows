@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.153 - Camp Forager fixes
+
+- Foragers give way when the player has already queued a pickup for the same spot.
+- Foragers return finds carried in their own packs, try other suitable shelves when storage is blocked, and put away the rest of the bag when one find has nowhere to go.
+- Changing a camp boundary retires picks that are no longer in reach. Foragers can finish putting their finds away after dark before taking shelter. The suggested Forager is available for outdoor work.
+
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.152 - Camp Foragers
 
 - New camp role: Forager. In daylight a Forager walks the forage ground within the camp's work reach, picks the same spots your own search finds and brings the finds home by shelf: wild food to Fresh or Regular food, medicinal plants to Medical, dogbane, twigs and stones to Crafting, seeds to Farming supplies, a log to Construction, and anything without a marked shelf to General.

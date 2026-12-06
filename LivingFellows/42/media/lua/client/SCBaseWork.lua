@@ -2760,6 +2760,10 @@ end
 
 BaseWork._sleepBeforeNewJobForTests = sleepBeforeNewJob
 
+local function foragePutAway(job)
+    return job and job.type == "forage" and job.target.store == true
+end
+
 function BaseWork.update(actor, player, runtime)
     local id, state = actorId(actor), stateFor(actor)
     if SC.Commands and type(SC.Commands.pendingBaseOrder) == "function"
@@ -2830,9 +2834,27 @@ function BaseWork.update(actor, player, runtime)
         -- inside branch. Ordinary scoring and restrictions remain authoritative.
         job=select(1,SC.BaseLife.claimJob(id,SC.AnimalWork.doorJob))
     end
-    if SC.BaseLife.outdoorNightRestricted() then
+    local nightRestricted = SC.BaseLife.outdoorNightRestricted()
+    local canPlanForage = resident.role == "forager" and SC.BaseLife.foragerAvailable(id)
+        and SC.ForagerWork and type(SC.ForagerWork.ensureAutomaticJob) == "function"
+    if resident.role == "forager" and (not job or job.type == "forage") then
+        local visit = job or SC.BaseLife.foragerJobFor(id)
+        if visit and (not SC.BaseLife.jobAllowsWorkReach(visit)
+            or nightRestricted and not foragePutAway(visit)) then
+            local stopped, why = SC.BaseLife.cancelJob(visit.id)
+            if not stopped then return true, why or "forager_cancel_pending" end
+            job = nil
+        end
+    end
+    if nightRestricted then
         if SC.Fishing and SC.Fishing.active(actor) then
             SC.Fishing.cancel(actor, "outdoor_night")
+        end
+        -- Put away existing finds before shelter, even after a clock jump
+        -- past 20:00. This branch cannot start a new field visit.
+        if not job and canPlanForage then
+            SC.ForagerWork.ensureAutomaticJob(actor, resident, true)
+            job = select(1, SC.BaseLife.claimJob(id, foragePutAway))
         end
         if job and job.type ~= "farm" and SC.BaseLife.outdoorJob(job) then
             local cancelled, cancelReason = BaseWork.cancel(actor, "outdoor_night")
@@ -2845,7 +2867,7 @@ function BaseWork.update(actor, player, runtime)
         local tendingHeat = job and job.type == "cook" and SC.ChefWork
             and type(SC.ChefWork.mustTendHeat) == "function"
             and SC.ChefWork.mustTendHeat(actor, job) == true
-        if (not job or job.type ~= "farm") and not tendingHeat
+        if (not job or job.type ~= "farm") and not tendingHeat and not foragePutAway(job)
             and SC.BaseLife.isOutdoorSquare(actor) == true then
             return BaseWork.approachCampShelter(actor, state)
         end
@@ -2991,10 +3013,7 @@ function BaseWork.update(actor, player, runtime)
         and not SC.BaseLife.outdoorNightRestricted() then
         SC.TrapperWork.ensureAutomaticJob(actor, resident)
     end
-    if not job and resident.role == "forager" and SC.ForagerWork
-        and type(SC.ForagerWork.ensureAutomaticJob) == "function"
-        and SC.BaseLife.restriction(id) == nil
-        and not (SC.BaseWatch and SC.BaseWatch.isLeader(actor)) then
+    if not job and canPlanForage and not nightRestricted then
         SC.ForagerWork.ensureAutomaticJob(actor, resident)
     end
     if not job and resident.role == "trapper" and SC.TrapCraftWork

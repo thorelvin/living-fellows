@@ -21,6 +21,7 @@
     (Join-Path $Core 'forage_pick_harness.lua')) }
 @{ Name = 'forage-camp-job'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCPersonalItems.lua'),
     (Join-Path $Client 'SCForage.lua'),
     (Join-Path $Client 'SCForagerWork.lua'),
     (Join-Path $Core 'forager_work_harness.lua')) }
@@ -185,7 +186,10 @@
 @{ Name = 'behaviour.medical-liveness'; Files = @(Get-ScGameplayFiles) + (Join-Path $Gameplay 'medical_liveness_regression_harness.lua') }
 @{ Name = 'behaviour.camp-dressing-wash'; Files = @(Get-ScGameplayFiles) + (Join-Path $Essential 'dressing_job_harness.lua') }
 @{ Name = 'behaviour.camp-trapper-role'; Files = @(Get-ScGameplayFiles) + (Join-Path $Essential 'trapper_role_harness.lua') }
-@{ Name = 'behaviour.camp-forager-role'; Files = @(Get-ScGameplayFiles) + (Join-Path $Essential 'forager_role_harness.lua') }
+@{ Name = 'behaviour.camp-forager-role'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Client 'SCForage.lua'),
+    (Join-Path $Client 'SCForagerWork.lua'),
+    (Join-Path $Essential 'forager_role_harness.lua')) }
 @{ Name = 'behaviour.camp-resident-consumers'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Essential 'camp_resident_consumers_harness.lua'),
     (Join-Path $UI 'SCUIBasePolicyFixture.lua'), (Join-Path $Client 'SCUIFormat.lua'),

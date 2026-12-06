@@ -19,6 +19,8 @@ local PLAN_MS = 2500
 local IDLE_MS = 60000
 local VISIT_MS = 90000
 local STORE_MS = 300000
+local STORE_APPROACH_MS = 90000
+local STORE_CANDIDATES_PER_STEP = 12
 local CARRY_SCAN_LIMIT = 160
 -- The day ends an hour before the camp's outdoor night rule (21:00). From
 -- then on a worker outdoors is sent to shelter before any job planning, so
@@ -36,6 +38,8 @@ local SKIPPED = { Trash = true, Junk = true }
 
 local visits = setmetatable({}, { __mode = "k" })
 local nextPlanAt = setmetatable({}, { __mode = "k" })
+local planCargo = setmetatable({}, { __mode = "k" })
+local storeMode = setmetatable({}, { __mode = "k" })
 local lastPick = setmetatable({}, { __mode = "k" })
 local spokeAt = setmetatable({}, { __mode = "k" })
 local surveys = setmetatable({}, { __mode = "k" })
@@ -81,16 +85,25 @@ local function fieldOpen(actor)
 end
 Forager.fieldOpen = fieldOpen
 
-local function carriedFinds(actor, base)
-    local id, finds, weight = U().idOf(actor), {}, 0
-    for _, item in ipairs(U().inventoryItems(U().inventory(actor), CARRY_SCAN_LIMIT)) do
-        local receipt = F().receipt(item)
-        if receipt and receipt.owner == id and receipt.base == base.id then
-            finds[#finds + 1] = item
-            weight = weight + (tonumber(U().itemWeight(item)) or 0)
-        end
+local function belongsToCampFind(item, id, baseId)
+    local receipt = F().receipt(item)
+    return receipt ~= nil and receipt.owner == id and receipt.base == baseId
+end
+
+local function carriedFinds(actor, base, scan)
+    if not scan or scan.base ~= base then
+        scan = { base = base, finds = {}, seen = {}, weight = 0, cursor = 0 }
     end
-    return finds, weight
+    local id = U().idOf(actor)
+    local _, complete = SC.PersonalItems.walkActorInventory(actor, function(item)
+        if not scan.seen[item] and belongsToCampFind(item, id, base.id) then
+            scan.seen[item] = true
+            scan.finds[#scan.finds + 1] = item
+            scan.weight = scan.weight + (tonumber(U().itemWeight(item)) or 0)
+        end
+    end, { budget = CARRY_SCAN_LIMIT, skip = scan.cursor })
+    if not complete then scan.cursor = scan.cursor + CARRY_SCAN_LIMIT end
+    return scan, complete
 end
 
 local function reach()
@@ -114,6 +127,10 @@ local function newSurvey(base)
         end
     end
     return { cells = cells, index = 1, zones = {}, order = {} }
+end
+
+function Forager.invalidateSurvey(base)
+    if base then surveys[base] = nil end
 end
 
 local function survey(base, current)
@@ -176,26 +193,37 @@ local function schedule(actor, target)
     return Life().enqueueJob({ type = "forage", assignedId = U().idOf(actor), priority = 2, target = target })
 end
 
-local function scheduleStore(actor)
-    local x, y = U().position(U().squareOf(actor))
+local function scheduleStore(actor, base)
+    local x, y, z = U().position(base.core or U().squareOf(actor))
     if not x then return false end
     setStatus(U().idOf(actor), "forager_storing")
-    return schedule(actor, { x = math.floor(x), y = math.floor(y), z = 0, store = true })
+    return schedule(actor, { x = math.floor(x), y = math.floor(y), z = z, store = true })
 end
 
-function Forager.ensureAutomaticJob(actor, resident)
-    if not resident or resident.role ~= "forager" or not F() or not F().available() then return false end
+function Forager.ensureAutomaticJob(actor, resident, storeOnly)
+    if not resident or resident.role ~= "forager" or not F() then return false end
     local id = U().idOf(actor)
     if not id or Life().foragerJobFor(id) then return false end
+    if storeOnly == true and not storeMode[actor] then nextPlanAt[actor] = nil end
+    storeMode[actor] = storeOnly == true or nil
     local current = U().nowMs()
     if current < (nextPlanAt[actor] or 0) then return false end
     nextPlanAt[actor] = current + PLAN_MS
     local base = Life().active()
     if not base then return false end
-    local finds, weight = carriedFinds(actor, base)
+    local scan, complete = carriedFinds(actor, base, planCargo[actor])
+    if not complete then
+        planCargo[actor], nextPlanAt[actor] = scan, current + 250
+        return false, "forager_cargo_scanning"
+    end
+    planCargo[actor] = nil
+    local hasFinds = #scan.finds > 0
     local open, closed = fieldOpen(actor)
-    if #finds > 0 and (weight >= BAG_LIMIT_KG or not open) then return scheduleStore(actor) end
-    if not open then setStatus(id, closed); return false end
+    if hasFinds and (storeOnly or scan.weight >= BAG_LIMIT_KG or not open or not F().available()) then
+        return scheduleStore(actor, base)
+    end
+    if storeOnly or not open then setStatus(id, closed or "forager_needs_daylight"); return false end
+    if not F().available() then return false end
     local state, pending = survey(base, current)
     if pending then
         nextPlanAt[actor] = current + 250
@@ -209,7 +237,7 @@ function Forager.ensureAutomaticJob(actor, resident)
         if not queued then F().release(spot.id, id) end
         return queued, job
     end
-    if #finds > 0 then return scheduleStore(actor) end
+    if hasFinds then return scheduleStore(actor, base) end
     setStatus(id, #state.order == 0 and "forager_no_ground" or "forager_nothing_left")
     nextPlanAt[actor] = current + IDLE_MS
     return false
@@ -289,56 +317,133 @@ local function depositRows(item)
             if not seen[row] then seen[row], rows[#rows + 1] = true, row end
         end
     end
-    if category == "food" or category == "fresh_food" then add(Life().foodDepositRows(item))
-    else add(Life().depositStorageRows(category)) end
+    if category == "food" or category == "fresh_food" then
+        local preferred = Life().foodStorageCategory(item)
+        add(Life().depositStorageRows(preferred))
+        add(Life().depositStorageRows(preferred == "fresh_food" and "food" or "fresh_food"))
+    else
+        add(Life().depositStorageRows(category))
+    end
     add(Life().depositStorageRows("general"))
     return rows
 end
 
-local function storeOne(actor, state, item)
-    for _, row in ipairs(depositRows(item)) do
-        local container = Life().resolveContainer(row)
-        if container and Life().storageAcceptsDeposit(row, container) == true
-            and U().containerHasRoom(container, actor, item) == true then
-            local previous = state.deposit
-            if state.visualAt and previous and (previous.item ~= item
-                or previous.row ~= row or previous.container ~= container) then
-                if not state.storageVisual then return false, "forager_storage_visual_unverified" end
-                local cancelled, reason = SC.NativeActions.cancelVisualOwned(actor, state.storageVisual,
-                    "forager_cargo_changed")
-                if not cancelled then return false, reason end
-                state.visualAt, state.storageVisual, state.deposit = nil, nil, nil
-                return true, "forager_cargo_changed"
-            end
-            local owner = read(item, "getContainer")
-            local moved, why = SC.BaseWork.depositToStorage(actor, state, row, container, item,
-                { storageCategory = row.category, source = owner })
-            state.storageVisual = state.visualAt and SC.NativeActions.visualToken
-                and SC.NativeActions.visualToken(actor, "loot_container") or nil
-            state.deposit = state.visualAt and { item = item, row = row, container = container } or nil
-            if moved and U().inventoryContains(container, item) then
-                F().clearReceipt(item)
-                state.visualAt = nil
-            end
-            return moved, why
-        end
+local function cancelStorageVisual(actor, state, reason)
+    if state.storageVisual then
+        local cancelled, detail = SC.NativeActions.cancelVisualOwned(actor, state.storageVisual, reason)
+        if not cancelled then return false, detail end
+    elseif state.visualAt then
+        return false, "forager_storage_visual_unverified"
     end
-    return false, "forager_storage_full_or_unavailable"
+    state.visualAt, state.storageVisual = nil, nil
+    return true
 end
 
-local function updateStore(actor, state, base, job)
-    local finds = carriedFinds(actor, base)
-    if #finds == 0 then
-        setStatus(U().idOf(actor), "forager_stored")
-        return true, "forager_finds_stored", false, true
+local function nextFind(state)
+    state.findIndex = state.findIndex + 1
+    state.rows, state.deposit = nil, nil
+end
+
+local function findSource(actor, item, base)
+    if not belongsToCampFind(item, U().idOf(actor), base.id)
+        or SC.PersonalItems.ownedBy(item, actor) ~= true then return nil end
+    return read(item, "getContainer")
+end
+
+local function storageContainer(actor, row, item)
+    local container = Life().resolveContainer(row)
+    if container and Life().storageAcceptsDeposit(row, container) == true
+        and U().containerHasRoom(container, actor, item) == true then return container end
+end
+
+local function storeOne(actor, state, base, now)
+    local deposit = state.deposit
+    local item, row = deposit.item, deposit.row
+    local source = findSource(actor, item, base)
+    local reason
+    if source ~= deposit.source then
+        reason = "forager_cargo_changed"
+    elseif row.category ~= deposit.category or storageContainer(actor, row, item) ~= deposit.container then
+        reason = "base_storage_changed"
+    elseif not state.visualAt and now - deposit.startedAt > STORE_APPROACH_MS then
+        reason = "approach_timeout"
+    else
+        local working
+        working, reason = SC.BaseWork.depositToStorage(actor, state, row, deposit.container, item,
+            { storageCategory = deposit.category, source = source })
+        state.storageVisual = state.visualAt and SC.NativeActions.visualToken(actor, "loot_container") or nil
+        if working then
+            if U().inventoryContains(deposit.container, item) then
+                F().clearReceipt(item)
+                state.visualAt, state.storageVisual = nil, nil
+                nextFind(state)
+            end
+            return true, reason
+        end
     end
-    if U().nowMs() - state.startedAt > STORE_MS then return false, "forager_storage_unreachable", true end
-    local moved, why = storeOne(actor, state, finds[1])
-    if not moved then
-        setStatus(U().idOf(actor), "forager_storage_full")
-        return false, why, true
+
+    local cancelled, detail = cancelStorageVisual(actor, state, reason)
+    if not cancelled then return true, detail end
+    state.deposit = nil
+    if source == nil then
+        nextFind(state)
+    elseif source ~= deposit.source then
+        -- The player moved the find to a different carried bag. Re-select the
+        -- destination with the new exact source after cancelling the old pose.
+        state.rows = nil
+    elseif Life().navigationFailure(reason) then
+        -- The same route would fail for every other item headed to this shelf.
+        state.unreachable[row] = true
     end
-    return true, why
+    return true, reason or "forager_storage_reselecting"
+end
+
+local function updateStore(actor, state, base)
+    local current, id = U().nowMs(), U().idOf(actor)
+    if current - state.startedAt > STORE_MS then return false, "forager_storage_unreachable", true end
+    if not state.finds then
+        local scan, complete = carriedFinds(actor, base, state.scan)
+        if not complete then
+            state.scan = scan
+            return true, "forager_cargo_scanning"
+        end
+        state.finds, state.findIndex, state.unreachable, state.scan = scan.finds, 1, {}, nil
+    end
+    if state.deposit then return storeOne(actor, state, base, current) end
+
+    -- Keep the candidate cursor between updates. One inaccessible shelf or
+    -- unplaceable find must not hide other shelves and finds in this same bag.
+    for _ = 1, STORE_CANDIDATES_PER_STEP do
+        local item = state.finds[state.findIndex]
+        if not item then
+            if state.skippedFind then
+                setStatus(id, "forager_storage_full")
+                return false, "forager_storage_full_or_unavailable", true
+            end
+            setStatus(id, "forager_stored")
+            return true, "forager_finds_stored", false, true
+        end
+        local source = findSource(actor, item, base)
+        if not source then
+            nextFind(state)
+        else
+            if not state.rows then state.rows, state.rowIndex = depositRows(item), 1 end
+            local row = state.rows[state.rowIndex]
+            if not row then
+                state.skippedFind = true
+                nextFind(state)
+            else
+                state.rowIndex = state.rowIndex + 1
+                local container = not state.unreachable[row] and storageContainer(actor, row, item)
+                if container then
+                    state.deposit = { item = item, row = row, category = row.category,
+                        source = source, container = container, startedAt = current }
+                    return storeOne(actor, state, base, current)
+                end
+            end
+        end
+    end
+    return true, "forager_storage_selecting"
 end
 
 local function finishVisit(actor, job, id, reason, failedSpot)
@@ -357,6 +462,7 @@ local function updatePick(actor, state, base, job)
     end
     local open, closed = fieldOpen(actor)
     if not open then return finishVisit(actor, job, id, closed) end
+    if not Life().withinWorkReach(at) then return finishVisit(actor, job, id, "forager_spot_outside_reach") end
     if not F().claim(spot.id, id, current) then return finishVisit(actor, job, id, "forager_spot_claimed") end
     if current - state.startedAt > VISIT_MS then
         return finishVisit(actor, job, id, "forager_spot_unreachable", true)
@@ -377,7 +483,8 @@ local function updatePick(actor, state, base, job)
         validate = function()
             return Life().active() == base and Life().job(job.id) == job and job.reservedBy == id
                 and (job.state == "reserved" or job.state == "active")
-                and F().spotPresent(zoneData, spot) and besideSpot(actor, tile) and fieldOpen(actor) == true
+                and Life().withinWorkReach(at) and F().spotPresent(zoneData, spot)
+                and besideSpot(actor, tile) and fieldOpen(actor) == true
         end,
         effect = function()
             local report, failure = F().take(actor, zoneData, spot, { owner = id, base = base.id },
@@ -388,7 +495,9 @@ local function updatePick(actor, state, base, job)
             return true
         end,
     })
-    if not started then return finishVisit(actor, job, id, why or "forager_pick_refused", true) end
+    if not started then
+        return finishVisit(actor, job, id, why or "forager_pick_refused", why ~= "forage_player_pickup_pending")
+    end
     return true, "forager_picking"
 end
 
@@ -409,12 +518,14 @@ function Forager.update(actor, _, job, player)
     if status == "completed" or status == "failed" then
         local okay, detail = SC.NativeActions.finishWork(actor)
         if not okay then return false, detail end
-        if status == "failed" then return finishVisit(actor, job, id, reason or "forager_pick_failed", true) end
+        if status == "failed" then
+            return finishVisit(actor, job, id, reason or "forager_pick_failed", reason ~= "forage_player_pickup_pending")
+        end
         setStatus(id, "forager_foraging")
         speakFind(actor, player, state.report)
         return finishVisit(actor, job, id, "forager_found")
     end
-    if job.target.store then return updateStore(actor, state, base, job) end
+    if job.target.store then return updateStore(actor, state, base) end
     return updatePick(actor, state, base, job)
 end
 
@@ -427,13 +538,13 @@ function Forager.cancel(actor, reason, job)
         local cancelled, detail = SC.NativeActions.cancelWork(actor, reason)
         if not cancelled then return false, detail end
     end
-    if state and state.storageVisual then
-        local cancelled, detail = SC.NativeActions.cancelVisualOwned(actor, state.storageVisual, reason)
+    if state and state.job.id == jobId then
+        local cancelled, detail = cancelStorageVisual(actor, state, reason)
         if not cancelled then return false, detail end
+        visits[actor] = nil
     end
     local owned = job or state and state.job
     if owned then release(owned, U().idOf(actor)) end
-    if state and state.job.id == jobId then visits[actor] = nil end
     return true
 end
 
@@ -447,6 +558,8 @@ end
 function Forager._resetForTests()
     visits = setmetatable({}, { __mode = "k" })
     nextPlanAt = setmetatable({}, { __mode = "k" })
+    planCargo = setmetatable({}, { __mode = "k" })
+    storeMode = setmetatable({}, { __mode = "k" })
     lastPick = setmetatable({}, { __mode = "k" })
     spokeAt = setmetatable({}, { __mode = "k" })
     surveys = setmetatable({}, { __mode = "k" })

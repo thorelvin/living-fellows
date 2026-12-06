@@ -155,6 +155,29 @@ check(Forage.nearest(finder, zone, from, allowAll, clock + 1000) == zone.forageI
 check(Forage.nearest(finder, zone, from, allowAll, clock + 600000) == zone.forageIcons.near,
     "an unreachable spot is tried again after ten minutes")
 
+-- A queued player action can still pay out from its cached icon after removal.
+-- Yield only its exact zone and spot, including while the action is still queued.
+local player = {}
+getSpecificPlayer = function(index) return index == 0 and player or nil end
+local playerPick = { Type = "ISForageAction", zoneData = zone, iconID = "near" }
+local otherZonePick = { Type = "ISForageAction", zoneData = { id = "other" }, iconID = "near" }
+local walk = { Type = "ISWalkToTimedAction", zoneData = zone, iconID = "near" }
+local playerActions = { queue = { walk, otherZonePick }, current = walk }
+ISTimedActionQueue = { queues = { [player] = playerActions } }
+check(Forage.nearest(finder, zone, from, allowAll, clock + 600000) == zone.forageIcons.near,
+    "unrelated types and another zone do not reserve the exact spot")
+playerActions.queue[3] = playerPick
+check(Forage.nearest(finder, zone, from, allowAll, clock + 600000) == zone.forageIcons.berry,
+    "a queued player pickup makes the exact spot yield to another candidate")
+local exact = zone.forageIcons.near
+local denied, pendingReason = Forage.take(finder, zone, exact, { owner = finder.id, base = "camp" }, 1)
+check(denied == nil and pendingReason == "forage_player_pickup_pending" and zone.forageIcons.near == exact
+    and zone.itemsLeft == 9 and calls.take == 0 and made == 0 and #calls.xp == 0,
+    "the commit guard preserves stock, inventory and XP while the pickup is queued")
+playerActions.queue, playerActions.current = { playerPick }, playerPick
+check(Forage.take(finder, zone, exact, nil, 1) == nil and zone.forageIcons.near == exact,
+    "the active player action also keeps its spot")
+
 -- Take: below Foraging 5 a poisoned find comes home unmarked, as for the player.
 local berry = zone.forageIcons.berry
 local report = Forage.take(finder, zone, berry, { owner = finder.id, base = "camp" }, 7.5)
@@ -172,6 +195,9 @@ check(calls.fatigue == 1 and calls.endurance == 1, "the stock effort costs apply
 check(#calls.xp == 1 and calls.xp[1].character == finder and calls.xp[1].distance == 7.5,
     "the finder earns the stock Foraging XP for the walk")
 check(#rolls == 0, "a fixed stock count rolls nothing")
+playerActions.queue, playerActions.current = {}, nil
+check(Forage.nearest(finder, zone, from, allowAll, clock + 600000) == exact,
+    "a cancelled player pickup leaves its spot available")
 
 -- Foraging 5 and up: poisoned finds are thrown away; the spot is still used.
 level = 5

@@ -365,7 +365,7 @@ function PersonalItems.reset(actor)
     else observations = setmetatable({}, { __mode = "k" }) end
 end
 
-local function heldByCampRole(item, role)
+local function heldByCampRole(item, role, expectedOwner)
     local source, readable = U().call(item, "getContainer")
     if not readable then return true end
     if not source then return false end
@@ -373,6 +373,7 @@ local function heldByCampRole(item, role)
     local holder, readHolder = U().call(root, "getParent")
     if not readHolder then return true end
     local id = holder and U().idOf(holder)
+    if expectedOwner and id ~= expectedOwner then return false end
     local resident = id and SC.BaseLife and SC.BaseLife.resident(id)
     -- A temporary off-duty order can resume the exact loan. A new role no
     -- longer owns this chore, so ordinary inventory use can handle the item.
@@ -389,9 +390,12 @@ function PersonalItems.isProtected(item, actorOrId, operation, exceptWashJobId)
         if SC.TrapperWork and type(SC.TrapperWork.reserved) == "function"
             and SC.TrapperWork.reserved(item, data) and heldByCampTrapper(item) then return true end
     end
-    -- A Forager's finds go to camp storage, not into the forager's own meals.
-    if data and data.LF_ForageFind and SC.ForagerWork and type(SC.ForagerWork.reserved) == "function"
-        and SC.ForagerWork.reserved(item, data) and heldByCampRole(item, "forager") then return true end
+    -- Reserve the exact carrier's finds for camp storage, including in bags.
+    local forageFind = data and data.LF_ForageFind
+    if type(forageFind) == "table" and type(forageFind.owner) == "string"
+        and SC.ForagerWork and type(SC.ForagerWork.reserved) == "function"
+        and SC.ForagerWork.reserved(item, data)
+        and heldByCampRole(item, "forager", forageFind.owner) then return true end
     if data and data.LF_TrapSupply and operation ~= "trap_craft"
         and SC.TrapCraftWork and type(SC.TrapCraftWork.reserved) == "function"
         and SC.TrapCraftWork.reserved(data.LF_TrapSupply) and heldByCampTrapper(item) then return true end

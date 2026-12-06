@@ -84,6 +84,11 @@ SC.GameplayUtil = {
         for index = 1, math.min(#items, limit) do result[index] = items[index] end
         return result
     end,
+    each = function(items, limit, callback)
+        for index = 1, math.min(#items, limit) do
+            if callback(items[index]) == false then return end
+        end
+    end,
     inventoryContains = function(items, item) return contains(items, item) ~= nil end,
     containerHasRoom = function(container) return #container < (container.capacity or 99) end,
     itemType = function(item) return item and item.type end,
@@ -106,14 +111,18 @@ SC.GameplayUtil = {
         if method == "HasStairs" then return false, true end
         if method == "getPerkLevel" then return 0, true end
         if method == "getPoisonPower" then return object.poison, true end
-        if method == "getContainer" then return actor.items, true end
+        if method == "getContainer" then return object.source or actor.items, true end
+        if method == "getInventory" then return object.contents, true end
+        if method == "getContainingItem" then return object.bag, true end
+        if method == "getParent" then return object.holder, true end
         if type(object) == "table" and type(object[method]) == "function" then return object[method](object, value), true end
         return nil, false
     end,
 }
 
 local resident = { role = "forager", duty = true }
-local base = { id = "camp", zones = { { kind = "area", x1 = 20, y1 = 4, x2 = 36, y2 = 20, z = 0 } } }
+local base = { id = "camp", core = { x = 30, y = 12, z = 0 },
+    zones = { { kind = "area", x1 = 20, y1 = 4, x2 = 36, y2 = 20, z = 0 } } }
 local job
 local shelves = {
     food = { id = "food", category = "food", items = {} },
@@ -132,20 +141,29 @@ SC.BaseLife = {
         job.id, job.state, job.reservedBy = "job:" .. tostring(clock), "reserved", spec.assignedId
         return true, job
     end,
-    foodDepositRows = function() return { shelves.food } end,
+    foodStorageCategory = function() return "fresh_food" end,
+    navigationFailure = function(reason) return reason == "no_interaction_targets" or reason == "approach_timeout" end,
     depositStorageRows = function(category) return shelves[category] and { shelves[category] } or {} end,
     resolveContainer = function(row) return row.items end,
     storageAcceptsDeposit = function() return true end,
 }
 local categories = { ["Base.Dogbane"] = "crafting", ["Base.BerryBlack"] = "fresh_food",
     ["Base.Plantain"] = "medical", ["Base.Stone2"] = "farming" }
-local deposits = 0
+local visual, cancelledVisuals
+local attempts = {}
 SC.BaseWork = {
     classifyItem = function(item) return categories[item.type], true end,
-    depositToStorage = function(who, _, row, container, item)
-        deposits = deposits + 1
-        table.remove(who.items, assert(contains(who.items, item)))
+    depositToStorage = function(_, state, row, container, item, options)
+        attempts[row] = (attempts[row] or 0) + 1
+        if row.unreachable then return false, "no_interaction_targets" end
+        if row.pending then
+            state.visualAt = clock
+            visual = row.token or {}
+            return true, "base_storage_looting"
+        end
+        table.remove(options.source, assert(contains(options.source, item)))
         container[#container + 1] = item
+        item.source = container
         return true, "base_supply_returned"
     end,
 }
@@ -168,6 +186,13 @@ SC.NativeActions = {
         return work.done and "completed" or "failed", work.reason
     end,
     finishWork = function() work = nil; return true end,
+    visualToken = function() return visual end,
+    cancelVisualOwned = function(_, token)
+        if token == visual then
+            visual, cancelledVisuals = nil, (cancelledVisuals or 0) + 1
+        end
+        return true
+    end,
     cancelWork = function() work = nil; return true end,
     startForaging = function(_, intent)
         if work then return false, "work_action_pending" end
@@ -284,6 +309,11 @@ local queued = work
 hour = 22
 check(not queued.intent.validate(), "night cancels a queued pick's intent")
 hour = 12
+local originalWorkReach = SC.BaseLife.withinWorkReach
+SC.BaseLife.withinWorkReach = function() return false end
+check(not queued.intent.validate(), "a queued pick cannot finish after the tile leaves work reach")
+SC.BaseLife.withinWorkReach = originalWorkReach
+hour = 12
 local kept = wood.forageIcons.e
 wood.forageIcons.e = nil
 check(not queued.intent.validate(), "a vanished spot cancels a queued pick's intent")
@@ -363,6 +393,117 @@ wood.forageIcons.g = spot("g", 50, 14, "Base.Dogbane", "WildPlants")
 check(not plan() and not job, "an empty patch is not searched again within a minute")
 clock = clock + 60000
 check(plan() and job and job.target.spot == "g", "regrowth is picked up after the wait")
+complete()
+
+local function campFind(itemType, source, owner)
+    local item = instanceItem(itemType)
+    item.source = source
+    item.data.LF_ForageFind = { owner = owner or actor.id, base = base.id }
+    source[#source + 1] = item
+    return item
+end
+
+local function drainStore()
+    local handled, reason, terminal, completed
+    for _ = 1, 30 do
+        handled, reason, terminal, completed = Forager.update(actor, {}, job, player)
+        if terminal or completed then return handled, reason, terminal, completed end
+    end
+    error("storage visit did not settle")
+end
+
+-- Full Fresh Food, then a loaded but unreachable Fresh Food shelf. A spare
+-- production Food shelf must get the exact berries in both cases.
+Forager._resetForTests()
+hour = 20
+local fresh = { id = "fridge", category = "fresh_food", items = { capacity = 0 } }
+shelves.fresh_food = fresh
+local berry = campFind("Base.BerryBlack", actor.items)
+check(plan() and job.target.store, "evening bag starts put-away")
+local _, _, _, done = drainStore()
+check(done and contains(shelves.food.items, berry) and Forage.receipt(berry) == nil,
+    "a full refrigerator falls back to marked Regular Food")
+complete()
+fresh.items.capacity, fresh.unreachable = nil, true
+local blockedShelfA = campFind("Base.BerryBlack", actor.items)
+local blockedShelfB = campFind("Base.BerryBlack", actor.items)
+local before = attempts[fresh] or 0
+check(plan() and job.target.store, "next bag starts put-away")
+_, _, _, done = drainStore()
+check(done and contains(shelves.food.items, blockedShelfA) and contains(shelves.food.items, blockedShelfB)
+    and attempts[fresh] == before + 1, "unreachable shelf is skipped for the rest of the load")
+complete()
+
+-- A find with no accepting destination must not hide a later deliverable find.
+local general = shelves.general
+shelves.general = nil
+local unplaceable = campFind("Base.Stone2", actor.items)
+local deliverable = campFind("Base.BerryBlack", actor.items)
+check(plan() and job.target.store, "mixed finds start put-away")
+local _, blockedReason, blocked = drainStore()
+check(blocked and blockedReason == "forager_storage_full_or_unavailable"
+    and contains(actor.items, unplaceable) and Forage.receipt(unplaceable)
+    and contains(shelves.food.items, deliverable) and Forage.receipt(deliverable) == nil,
+    "one undeliverable find stays in custody without stalling other items")
+complete()
+table.remove(actor.items, assert(contains(actor.items, unplaceable)))
+shelves.general = general
+
+-- A preferred shelf can fill after its native pose starts. Cancel precisely
+-- that pose before trying a second shelf for the same item.
+fresh.unreachable, fresh.pending, fresh.token = nil, true, {}
+local poseBerry = campFind("Base.BerryBlack", actor.items)
+check(plan() and job.target.store and Forager.update(actor, {}, job, player)
+    and visual == fresh.token, "the first shelf owns a native storage pose")
+fresh.items.capacity, fresh.pending = 0, nil
+_, _, _, done = drainStore()
+check(done and cancelledVisuals == 1 and visual == nil
+    and contains(shelves.food.items, poseBerry), "changing shelves cancels only the original pose")
+complete()
+
+-- Deep findings must survive main-inventory budgets and keep their real
+-- source. Off-hours storage can start from outside the camp core location.
+Forager._resetForTests()
+hour = 12
+wood.forageIcons.g = nil
+planReady()
+check(not job and Forager.status(actor.id) == "forager_nothing_left", "daytime planning is waiting on regrowth")
+for _ = 1, 164 do actor.items[#actor.items + 1] = instanceItem("Base.Paperclip") end
+local backpack = { type = "Base.Bag", contents = {}, source = actor.items }
+backpack.contents.bag = backpack
+actor.items[#actor.items + 1] = backpack
+local pouch = { type = "Base.Pouch", contents = {}, source = backpack.contents }
+pouch.contents.bag = pouch
+backpack.contents[#backpack.contents + 1] = pouch
+local nestedBerry = campFind("Base.BerryBlack", pouch.contents)
+local foreign = campFind("Base.BerryBlack", pouch.contents, "sc-other")
+hour = 21
+local queued, looking = Forager.ensureAutomaticJob(actor, resident, true)
+check(not queued and looking == "forager_cargo_scanning", "entering the night pass bypasses the old idle delay and scans in slices")
+clock = clock + 250
+check(Forager.ensureAutomaticJob(actor, resident, true) and job.target.store
+    and job.target.x == base.core.x and job.target.y == base.core.y and job.target.z == base.core.z,
+    "the night store job is anchored to camp, not the worker's field tile")
+_, _, _, done = drainStore()
+check(done and not contains(pouch.contents, nestedBerry) and contains(shelves.food.items, nestedBerry)
+    and Forage.receipt(nestedBerry) == nil and contains(pouch.contents, foreign) and Forage.receipt(foreign),
+    "the exact nested find is moved from its pouch and a foreign owner's find is untouched")
+complete()
+while #actor.items > 0 do table.remove(actor.items) end
+
+-- A delayed player pickup may reserve a spot for a moment; it is not a bad
+-- route and will be eligible immediately after the player's action releases.
+Forager._resetForTests()
+hour = 12
+wood.forageIcons.g = spot("g", 50, 14, "Base.Dogbane", "WildPlants")
+check(planReady() and job and job.target.spot == "g", "spot available before an overlapping pickup")
+navigation.arrive = true
+check(Forager.update(actor, {}, job, player) and work, "native pick started")
+work.done, work.reason = false, "forage_player_pickup_pending"
+local _, pendingWhy, _, visitDone = Forager.update(actor, {}, job, player)
+check(visitDone and pendingWhy == "forage_player_pickup_pending", "player pickup contention releases the camp visit")
+complete()
+check(plan() and job and job.target.spot == "g", "contention does not mark the spot unreachable")
 complete()
 
 check(not Forager.ensureAutomaticJob(actor, { role = "trapper", duty = true }), "only Foragers forage")
