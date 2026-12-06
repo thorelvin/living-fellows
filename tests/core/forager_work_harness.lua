@@ -296,9 +296,12 @@ check(Forager.cancel(actor, "danger", { id = "job:other", target = {} }) and wor
 work = nil
 complete()
 
--- Dusk with finds in the bag: home first. Berries go to the kitchen shelf,
--- dogbane to Crafting, and every stored find loses its receipt.
-hour = 21
+-- Dusk with finds in the bag: home first, an hour before the camp's 21:00
+-- night rule. Berries go to the kitchen shelf, dogbane to Crafting, and
+-- every stored find loses its receipt.
+hour = 19.9
+check(Forager.fieldOpen(actor) == true, "the forager is still out just before 20:00")
+hour = 20
 plan()
 check(job and job.target.store and Forager.status(actor.id) == "forager_storing",
     "at dusk the forager carries the finds home")

@@ -20,7 +20,10 @@ local IDLE_MS = 60000
 local VISIT_MS = 90000
 local STORE_MS = 300000
 local CARRY_SCAN_LIMIT = 160
-local DAY_START, DAY_END = 6, 21
+-- The day ends an hour before the camp's outdoor night rule (21:00). From
+-- then on a worker outdoors is sent to shelter before any job planning, so
+-- the last bag must be put away while outdoor storage is still in reach.
+local DAY_START, DAY_END = 6, 20
 local HEAVY_RAIN = 0.3
 local TIRED = 0.5
 local SPEECH_MS = 180000

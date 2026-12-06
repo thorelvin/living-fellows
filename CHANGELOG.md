@@ -8,7 +8,7 @@
 - Finds come out of the same stock as yours, so a Forager near camp leaves less for your own search. A spot a companion picks also disappears from your search view.
 - What a Forager can find follows the game: Foraging skill, season and weather decide, and medicinal plants need the Herbalist recipe, which the Herbalist magazine teaches. Picks earn the game's own Foraging XP.
 - Below Foraging 5 a poisoned berry or mushroom comes home unmarked, exactly as it would for you. From Foraging 5 the Forager throws it away and says so.
-- Foragers stay home at night and in rain heavier than a drizzle, rest when worn out, leave town trash and junk alone, and carry the finds home once the bag holds 8 kg. With nothing left nearby they wait for the ground to grow back. The companion's Orders tab shows what the Forager is doing and suggests a Park Ranger or a companion with Foraging 3 or more for the job.
+- Foragers stop at 8 in the evening and put the day's finds away before the camp's night rule begins at 9. They stay home at night and in rain heavier than a drizzle, rest when worn out, leave town trash and junk alone, and carry the finds home once the bag holds 8 kg. With nothing left nearby they wait for the ground to grow back. The companion's Orders tab shows what the Forager is doing and suggests a Park Ranger or a companion with Foraging 3 or more for the job.
 
 - Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
 

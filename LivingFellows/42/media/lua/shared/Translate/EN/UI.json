@@ -939,7 +939,7 @@
     "UI_SC_Base_ForagerStatus_forager_stored": "Finds put away",
     "UI_SC_Base_ForagerStatus_forager_nothing_left": "Nothing left nearby; waits for regrowth",
     "UI_SC_Base_ForagerStatus_forager_no_ground": "No forage ground near camp",
-    "UI_SC_Base_ForagerStatus_forager_needs_daylight": "Needs daylight",
+    "UI_SC_Base_ForagerStatus_forager_needs_daylight": "Done for the day; out again at dawn",
     "UI_SC_Base_ForagerStatus_forager_rain": "Waiting out the rain",
     "UI_SC_Base_ForagerStatus_forager_tired": "Resting before going out again",
     "UI_SC_Base_ForagerStatus_forager_storage_full": "No room in camp storage for the finds",
