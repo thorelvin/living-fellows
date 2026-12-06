@@ -498,6 +498,18 @@ function HabitStock.usable(actor, item, kind, predicate, storage)
     return HabitStock.available(actor, item)
 end
 
+function Logistics.habitCarriedSupply(actor, itemTypes, predicate)
+    local indexed = SC.InventoryIndex and SC.InventoryIndex.get and SC.InventoryIndex.get(actor)
+    if not indexed then return nil end
+    for _, itemType in ipairs(itemTypes) do
+        for _, item in ipairs(indexed.itemsByType[itemType] or {}) do
+            local source = U().call(item, "getContainer")
+            if source and U().inventoryContains(source, item)
+                and HabitStock.usable(actor, item, nil, predicate) then return item end
+        end
+    end
+end
+
 function Logistics.smokingSupplies(actor)
     if not HabitStock.profile(actor) then return nil, nil end
     local indexed = SC.InventoryIndex and SC.InventoryIndex.get and SC.InventoryIndex.get(actor)

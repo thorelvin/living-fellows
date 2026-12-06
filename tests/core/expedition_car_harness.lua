@@ -61,6 +61,22 @@ T.cars[1].occupied[0] = nil
 second.occupied[0] = nil
 table.remove(T.cars)
 
+do
+    local previous = SC.Driving.isImpaired
+    local impaired = T.team[1].actor
+    SC.Driving.isImpaired = function(actor) return actor == impaired end
+    local plan, reason = Car.preflight(T.team, nil, nil, destination)
+    check(not plan and reason == "driver_impaired",
+        "automatic car selection cannot substitute a sober passenger for the selected leader")
+    check(select(2, Car.ensureDriverKey(T.team, T.cars[1])) == "driver_impaired",
+        "the final key handoff rejects an impaired leader before touching inventory")
+    impaired = T.team[2].actor
+    local soberLead = Car.preflight(T.team, T.zone.id, 44, destination)
+    check(soberLead and soberLead.seats.leader == 0 and soberLead.seats.mate == 1,
+        "an impaired passenger does not change a sober expedition leader")
+    SC.Driving.isImpaired = previous
+end
+
 local ready, reason = Car.preflight(T.team, T.zone.id, 44, destination)
 check(ready ~= nil and reason == nil, "usable car passes preflight")
 check(T.routeCalls[1].origin.x == 102 and T.routeCalls[1].origin.z == 0,

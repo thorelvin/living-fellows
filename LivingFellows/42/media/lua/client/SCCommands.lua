@@ -623,6 +623,8 @@ local function writeStable(actor, entry, state)
                 facts = stableDowntimeFacts,
                 smokingHabit = priorDowntime.smokingHabit,
                 nextSmokeHour = priorDowntime.nextSmokeHour,
+                drinkingHabit = priorDowntime.drinkingHabit,
+                nextDrinkHour = priorDowntime.nextDrinkHour,
             },
         }
         entry.recruited = state.recruited

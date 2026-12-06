@@ -4,7 +4,7 @@
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCHabits.lua'),
     (Join-Path $Core 'companion_habits_harness.lua')) }
-@{ Name = 'native-smoking-action'; Files = @(
+$nativeHabitActionFixtures = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCall.lua'),
@@ -14,8 +14,9 @@
     (Join-Path $Client 'SCNativeCombatActions.lua'),
     (Join-Path $Client 'SCNativeWorkActions.lua'),
     (Join-Path $Client 'SCNativeMovementActions.lua'),
-    (Join-Path $Client 'SCNativeActions.lua'),
-    (Join-Path $Core 'native_smoke_harness.lua')) }
+    (Join-Path $Client 'SCNativeActions.lua'))
+@{ Name = 'native-smoking-action'; Files = $nativeHabitActionFixtures + (Join-Path $Core 'native_smoke_harness.lua') }
+@{ Name = 'native-drink-action'; Files = $nativeHabitActionFixtures + (Join-Path $Core 'native_drink_harness.lua') }
 @{ Name = 'trapper-work'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCTrapperWork.lua'),

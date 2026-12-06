@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.157 - Companion drinking habits
+
+- A few companions share a drink at camp, go looking when their own stock runs low, or decline and stay for the company.
+- Drinks use real portions and the game's intoxication. Intoxicated companions cannot drive camp pickups or expeditions.
+
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.156 - Companion smoke breaks
 
 - Smokers can take short outdoor breaks at camp and after a serious fight. Some companions can join, comment, or decline.

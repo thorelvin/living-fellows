@@ -13,6 +13,7 @@ local reasons={pickup_no_radio_contact="No reply. Check both radios, their chann
     pickup_loading_camp="Contacting camp...",pickup_restoring_driver="Waiting for the driver to return...",
     pickup_no_available_driver_or_car="No available camp driver and parked car. Check camp duty, keys and parking.",
     too_few_seats="The car needs a seat for you and each nearby companion coming along.",
+    driver_impaired="The driver is too drunk to drive. Choose another driver or wait until they sober up.",
     driver_needs_key="The driver needs this car's key, or a car that can already be started.",
     driver_needs_key_from_player="Give the camp driver the car key before calling.",
     fuel_insufficient="There is not enough fuel for this journey and the return to camp.",
@@ -149,14 +150,15 @@ local function build()
         self.cancelTrip:setVisible(ctx~=nil and not preview)
         self.status:setVisible(ctx~=nil and not preview)
         self.endHere:setVisible(ctx~=nil and ctx.phase=="held")
-        if preview and preview.drivers~=self.rows then
-            self.rows=preview.drivers
+        if preview and preview.driverOptions~=self.rows then
+            self.rows=preview.driverOptions
             self.changing=true
             self.driver:clear() self.car:clear()
             self.driver:addOption("Automatic") self.car:addOption("Automatic")
             self.driverIds,self.carIds={},{}
-            for _,row in ipairs(preview.drivers or {}) do
-                self.driver:addOption(row.name) self.driverIds[#self.driver.options]=row.id
+            for _,row in ipairs(preview.driverOptions or {}) do
+                self.driver:addOption(row.impaired and row.name.." (too drunk to drive)" or row.name)
+                self.driverIds[#self.driver.options]=row.id
                 if row.id==preview.selectedDriver then self.driver.selected=#self.driver.options end
             end
             for _,row in ipairs(preview.cars or {}) do

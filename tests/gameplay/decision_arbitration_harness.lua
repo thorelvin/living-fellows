@@ -263,7 +263,7 @@ do
     local commands, runtime = order("stay"), { snapshot = quiet() }
     local encounter = { containerSearch = {} }
     local start, probes, visits, scavenges = clock, 0, 0, 0
-    local kind = "smoke_break"
+    local kind = "drink_break"
     SC.Commands = { effective = function() return commands end }
     SC.Encounter.peek = function(value) return value == resident and encounter end
     SC.Encounter.update = function()

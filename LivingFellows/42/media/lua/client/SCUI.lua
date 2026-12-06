@@ -497,6 +497,7 @@ function UI.baseFailureReason(reason, knownOnly)
         car_has_player = true,
         car_is_moving = true,
         driver_seat_occupied = true,
+        driver_impaired = true,
         car_not_driveable = true,
         car_has_no_fuel = true,
         car_needs_key_or_hotwire = true,

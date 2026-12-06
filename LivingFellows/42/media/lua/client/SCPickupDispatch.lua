@@ -25,7 +25,9 @@ function D.ids(baseId)
     return result
 end
 function D.drivers(ctx)
-    local result={}
+    local options={}
+    local driving=SC.Driving
+    local check=driving and driving.isImpaired
     for _,id in ipairs(ctx.candidateIds or {}) do
         local record=SC.Registry.byId(id)
         local actor=record and record.actor
@@ -38,15 +40,21 @@ function D.drivers(ctx)
             and call(actor,"isDead")==false and call(actor,"isBridgeHealthy")==true
             and call(actor,"getVehicle")==nil and SC.BaseLife.isInside(actor)
             and not (assessment and (assessment.downed or assessment.urgent)) then
-            result[#result+1]={id=id,actor=actor,name=SC.GameplayUtil.nameOf(actor)}
+            options[#options+1]={id=id,actor=actor,name=SC.GameplayUtil.nameOf(actor),
+                impaired=check and check(actor)==true}
         end
     end
-    table.sort(result,function(a,b)
+    table.sort(options,function(a,b)
         if a.id==ctx.preferredDriver then return true end
         if b.id==ctx.preferredDriver then return false end
         return a.id<b.id
     end)
-    return result
+    local result,impaired={},false
+    for _,row in ipairs(options) do
+        if not row.impaired then result[#result+1]=row
+        elseif not ctx.selectedDriver or ctx.selectedDriver==row.id then impaired=true end
+    end
+    return result,impaired,options
 end
 function D.party(player)
     local result={}

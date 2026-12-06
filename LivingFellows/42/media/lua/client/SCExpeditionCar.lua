@@ -357,9 +357,16 @@ local function findSquadKey(records, vehicle)
     return nil
 end
 
+function Car.driverImpaired(actor)
+    local driving = SC.Driving
+    return driving ~= nil and type(driving.isImpaired) == "function"
+        and driving.isImpaired(actor) == true
+end
+
 function Car.ensureDriverKey(records, vehicle)
     if type(records) ~= "table" or not records[1]
         or not records[1].actor then return false, "team_unavailable" end
+    if Car.driverImpaired(records[1].actor) then return false, "driver_impaired" end
     if equippedOrHeldKey(records[1].actor, vehicle) then return true end
     local found = findSquadKey(records, vehicle)
     if not found then return false, "driver_needs_key" end
@@ -501,6 +508,8 @@ local function preflightSpecific(records, zoneId, sqlId, destination)
 end
 
 function Car.preflight(records, zoneId, sqlId, destination)
+    local leader = type(records) == "table" and records[1]
+    if leader and Car.driverImpaired(leader.actor) then return nil, "driver_impaired" end
     if zoneId ~= nil and Car.areaById(zoneId) == nil then
         return nil, "parking_missing"
     end
@@ -1110,6 +1119,9 @@ local function pollBoardingDoors(mission, trip, car, age)
 end
 
 local function departReady(mission, trip, car)
+    if mission.leader and Car.driverImpaired(mission.leader.actor) then
+        return false, "driver_impaired"
+    end
     if not teamSeated(mission, trip, car) then return false, "team_not_seated" end
     local scriptOk, script = call(car, "getScriptName")
     if not scriptOk or script ~= trip.script then
@@ -2015,6 +2027,9 @@ local function targetBayClear(car, zone, target)
 end
 
 local function resumeReady(mission, trip, car)
+    if mission.leader and Car.driverImpaired(mission.leader.actor) then
+        return false, "driver_impaired"
+    end
     local at = point(car)
     if not at then return false, "car_position_unavailable" end
     if trip.position and math.sqrt((at.x - trip.position.x)^2
@@ -3026,6 +3041,8 @@ do
         end
         player=player or fieldPlayer()
         read(player,"getVehicle")
+        local leader=type(records)=="table" and records[1]
+        parts[#parts+1]=tostring(leader and Car.driverImpaired(leader.actor) or false)
         for _,record in ipairs(records or {}) do
             parts[#parts+1]=tostring(record.id) parts[#parts+1]=tostring(record.actor)
             read(record.actor,"getX") read(record.actor,"getY") read(record.actor,"getZ")
@@ -3044,6 +3061,7 @@ do
             if type(record)~="table" or type(record.id)~="string" or not record.actor or ids[record.id] or actors[record.actor] then return reject("team_unavailable") end
             ids[record.id],actors[record.actor]=true,record.id
         end
+        if Car.driverImpaired(records[1].actor) then return reject("driver_impaired") end
         local identity,sqlId=call(vehicle,"getSqlId")
         sqlId=identity and finite(sqlId) or nil
         if not sqlId or sqlId<1 or sqlId~=math.floor(sqlId) or not SC.Vehicle

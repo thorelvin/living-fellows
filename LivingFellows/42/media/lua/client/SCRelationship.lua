@@ -820,6 +820,7 @@ local doingLabels = {
     chop_tree = "chopping a tree",
     clean_base = "cleaning the camp",
     smoke_break = "taking a smoke break",
+    drink_break = "having a drink",
     move_to_cleaning_water = "fetching water for cleaning",
     climb_window = "climbing through a window",
     collision_recovery = "finding a clear step",

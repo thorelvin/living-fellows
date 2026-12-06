@@ -23,6 +23,56 @@ local function ready()
     local okay,reason=S.beginPreview(F.player,{radio=true}) check(okay,"preview opens: "..tostring(reason))
     F.tick() check(S.previewCurrent().ready,"real pair and stop ready")
 end
+do
+    SC.Driving.isImpaired = function(actor) return actor and actor.impaired == true end
+    F.driver.impaired = true
+    check(S.beginPreview(F.player,{radio=true}),"preview opens with an impaired camp driver")
+    F.tick()
+    local preview=S.previewCurrent()
+    check(not preview.ready and preview.reason=="driver_impaired" and #preview.drivers==0
+        and #preview.driverOptions==1 and preview.driverOptions[1].impaired,
+        "automatic pickup filters the impaired driver while preserving the reason and named option")
+    F.tick()
+    check(preview.reason=="driver_impaired","impaired refusal survives bounded scan cooldown")
+    F.driver.impaired=false
+    F.time=F.time+2001 F.tick()
+    check(preview.ready,"automatic pickup can select the driver again once sober")
+    F.driver.impaired=true
+    local accepted,reason=S.request(F.player,{radio=true})
+    check(not accepted and reason=="driver_impaired" and not F.claim,
+        "booking fails before reserving the vehicle when the driver became impaired since review")
+    F.driver.impaired=false
+    local deliver=SC.PickupRadio.deliver
+    SC.PickupRadio.deliver=function(...)
+        local okay,receipt=deliver(...)
+        F.driver.impaired=true
+        return okay,receipt
+    end
+    accepted,reason=S.request(F.player,{radio=true})
+    check(not accepted and reason=="driver_impaired" and not F.claim and not S.current(),
+        "the booking rechecks after radio and rolls back a provisional car claim")
+    SC.PickupRadio.deliver=deliver
+    check(S.closePreview(),"impaired pickup fixture releases its preview")
+    local resident=SC.BaseLife.resident
+    SC.BaseLife.resident=function(id)
+        if id==F.follower.id then return {baseId=F.camp.id,duty=true} end
+        return resident(id)
+    end
+    F.follower.x,followerState.order=110,"base_duty"
+    check(S.beginPreview(F.player,{radio=true}),"preview opens with an alternative sober driver")
+    F.tick()
+    preview=S.previewCurrent()
+    check(preview.ready and preview.driverId==F.follower.id,
+        "automatic camp pickup chooses the other sober resident")
+    check(S.select(F.driver.id,nil),"the named impaired resident can be reviewed")
+    F.tick() F.tick()
+    check(not preview.ready and preview.reason=="driver_impaired",
+        "explicitly selecting the impaired resident never dispatches the sober alternative")
+    F.driver.impaired=false
+    F.follower.x,followerState.order=151,"follow"
+    SC.BaseLife.resident=resident
+    check(S.closePreview(),"alternate pickup fixture releases its preview")
+end
 ready()
 F.deliver=false
 local okay,reason=S.request(F.player,{radio=true})
@@ -34,6 +84,14 @@ check(ctx.driverId=="sc-driver" and ctx.carSqlId==77 and ctx.seats["sc-follower"
 F.tick() check(ctx.phase=="board_driver","view acquired before driver boards")
 S.step(F.driver,F.player,{}) F.tick() F.tick()
 check(ctx.phase=="outbound" and F.drive~=nil and F.view=="pickup","empty outbound owns view")
+F.driver.impaired=true F.tick()
+check(ctx.phase=="held" and ctx.reason=="driver_impaired" and not F.drive,
+    "the driver holds and stops an active pickup on newly observed impairment")
+check(select(2,S.retry({radio=true}))=="driver_impaired","retry cannot resume the impaired driver")
+F.driver.impaired=false
+check(S.retry({radio=true}),"the original pickup resumes when the driver is sober")
+F.tick() F.tick()
+check(ctx.phase=="outbound" and F.drive~=nil,"sober retry reinstates the exact original driver")
 local old=ctx.pickup
 local roadside=SC.TaxiService.findRoadsideStop
 SC.TaxiService.findRoadsideStop=function(at,search,accepts)

@@ -188,15 +188,15 @@ function Habits.canPauseInField(actor, snapshot, now)
     return availableFight(actor, now) ~= nil and freshCalm(snapshot, now) == true
 end
 
-local function say(actor, beat, now, always)
+local function say(actor, beat, now, lines, subject)
     if not SC.Dialogue or now - lastLineAt < 18000 then return false end
     local previous = SC.Dialogue.lastSpokenAt and SC.Dialogue.lastSpokenAt(actor)
     if previous and now - previous < 20000 then return false end
     local record = recordFor(actor)
-    if not record or (not always and roll(record, beat .. ":" .. tostring(math.floor(now / 1000)), 4) ~= 0) then
+    if not record or roll(record, beat .. ":" .. tostring(math.floor(now / 1000)), 4) ~= 0 then
         return false
     end
-    if SC.Dialogue.say(actor, "habit.smoke." .. beat, smokeLines[beat]) then
+    if SC.Dialogue.say(actor, "habit." .. (subject or "smoke") .. "." .. beat, (lines or smokeLines)[beat]) then
         lastLineAt = now
         return true
     end
@@ -217,7 +217,7 @@ local function smokeCompany(actor, now, snapshot)
     end
 end
 
-function Habits.candidate(actor, commands, snapshot, now)
+local function smokingCandidate(actor, commands, snapshot, now)
     local saved = savedFor(recordFor(actor))
     local profile = saved and Habits.smokingProfile(actor)
     if not profile or not freshCalm(snapshot, now) or not eligible(actor, commands)
@@ -242,8 +242,99 @@ function Habits.candidate(actor, commands, snapshot, now)
         fact = { activity = "smoke_break", afterFight = fight ~= nil } }
 end
 
+local drinkCaps = { Beer = 0.25, Cider = 0.25, Wine = 0.10, Whiskey = 0.03 }
+local drinkTypes = {
+    "BeerCan", "BeerBottle", "BeerImported", "Cider", "Wine", "Wine2",
+    "WineOpen", "Wine2Open", "WineAged", "WineScrewtop", "Whiskey",
+}
+local drinkStockTypes = {}
+for _, itemType in ipairs(drinkTypes) do drinkStockTypes["Base." .. itemType] = true end
+
+local drinkLines = {
+    evening = {
+        common = {
+            "Two cups. We can wash 'em in the morning.",
+            "They sold this as a local beer. Reckon it's very local now.",
+            "A little bourbon after supper. Bottle's in the flour tin.",
+            "That one's for when the radio comes back.",
+        },
+        caring = { "I poured you a short one. You were there too." },
+        stressed = { "Used to drink this watching the ball game. I still reach for the volume when the room gets quiet." },
+    },
+    shortage = {
+        common = {
+            "I know which cupboard it's in. I was asking who moved it.",
+            "Put the bottle up. I keep finding reasons to walk past it.",
+            "I told myself after supper. Then I ate supper at four.",
+        },
+    },
+    recovery = {
+        common = {
+            "Coffee for me. I'm staying with coffee.",
+            "Leave my cup where it is. I just wanted to sit with y'all.",
+            "Can you walk down to the gate with me? I need something to do with my feet.",
+        },
+    },
+}
+
+function Habits.drinkingProfile(actor)
+    local record = recordFor(actor)
+    if not record or not record.recruited then return nil end
+    local saved = savedFor(record)
+    if not saved then return nil end
+    if saved.drinkingHabit == nil then
+        local choice = not record.restored and roll(record, "drinking-habit", 100)
+        saved.drinkingHabit = (choice == 0 or choice == 1) and "occasional"
+            or choice == 2 and "dependent" or choice == 3 and "recovery" or "none"
+    end
+    return saved.drinkingHabit ~= "none" and saved.drinkingHabit or nil
+end
+
+function Habits.isImpairedDriver(actor)
+    local record = recordFor(actor)
+    return record ~= nil and record.recruited
+        and U().characterStatValue(actor, "INTOXICATION", 0) >= 10 or false
+end
+
+local function beverageCap(actor, item, storage)
+    if not drinkStockTypes[U().itemType(item)] then return nil end
+    if storage and storage.category ~= "general" and storage.category ~= "food"
+        and storage.category ~= "fresh_food" then return nil end
+    local opened, fluidType = SC.NativeActions.canOpenHabitDrink(actor, item, storage ~= nil)
+    return opened and drinkCaps[fluidType] or nil
+end
+
+local function drinkCandidate(actor, commands, snapshot, now)
+    local profile = Habits.drinkingProfile(actor)
+    if profile ~= "occasional" and profile ~= "dependent" then return nil end
+    if not freshCalm(snapshot, now) or not eligible(actor, commands)
+        or (commands.order ~= "base_duty" and commands.order ~= "stay")
+        or not SC.BaseLife.isInside(actor) or Habits.isImpairedDriver(actor)
+        or U().characterStatValue(actor, "FATIGUE", 0) >= 0.70 then return nil end
+    local saved = savedFor(recordFor(actor))
+    local hour = gameHours()
+    if not hour or hour < cooldownHour(saved.nextDrinkHour) then return nil end
+    if profile == "occasional" then
+        local time = getGameTime()
+        local localHour = U().call(time, "getTimeOfDay")
+        if not localHour or localHour < 18 or localHour >= 23 then return nil end
+    end
+    return { kind = "drink_break", score = profile == "dependent" and 55 or 40,
+        camp = true, profile = profile, deadlines = { animating = 35000 },
+        fact = { activity = "drink_break" } }
+end
+
+function Habits.candidate(actor, commands, snapshot, now, desiredKind)
+    if desiredKind == "smoke_break" then return smokingCandidate(actor, commands, snapshot, now) end
+    if desiredKind == "drink_break" then return drinkCandidate(actor, commands, snapshot, now) end
+    local smoke = smokingCandidate(actor, commands, snapshot, now)
+    local drink = drinkCandidate(actor, commands, snapshot, now)
+    if drink and (not smoke or drink.score > smoke.score) then return drink end
+    return smoke
+end
+
 function Habits.handles(activity)
-    return activity and activity.kind == "smoke_break"
+    return activity and (activity.kind == "smoke_break" or activity.kind == "drink_break")
 end
 
 local function smokeSquare(actor, activity)
@@ -295,7 +386,7 @@ local function withdraw(actor, activity, kind)
     local logistics, work = SC.Logistics, SC.BaseWork
     if not activity.camp or activity.supplyTrip and not activity.supply then return false, "no_habit_supply" end
     if not activity.supply then
-        local supply, cursor, status = logistics.findHabitSupply(actor, kind, activity.cursor)
+        local supply, cursor, status = logistics.findHabitSupply(actor, kind, activity.cursor, activity.supplyPredicate)
         activity.cursor = cursor
         if status == "searching" then return nil, "looking_for_smoking_supplies" end
         if not supply then return false, "no_habit_supply" end
@@ -305,7 +396,7 @@ local function withdraw(actor, activity, kind)
     local accepted, reason = work.withdrawFromStorage(actor, activity.transfer,
         supply.storage, supply.container, supply.item, {
             noApproach = true,
-            validate = function() return logistics.validateHabitSupply(actor, supply) end,
+            validate = function() return logistics.validateHabitSupply(actor, supply, activity.supplyPredicate) end,
         })
     if not accepted then return false, reason end
     if reason ~= "base_supply_taken" then return nil, reason end
@@ -313,10 +404,77 @@ local function withdraw(actor, activity, kind)
     return true
 end
 
+local function drinkVoice(actor, beat, now, snapshot)
+    if say(actor, beat, now, drinkLines, "drink") then return end
+    if beat ~= "evening" then return end
+    for _, ally in ipairs(snapshot and snapshot.allies or {}) do
+        local peer = ally.actor
+        if peer and peer ~= actor and U().distance(actor, peer) <= 3
+            and Habits.drinkingProfile(peer) == "recovery"
+            and not (SC.ActionSupervisor and SC.ActionSupervisor.current(peer))
+            and eligible(peer, SC.Commands.peek(peer)) then
+            say(peer, "recovery", now, drinkLines, "drink")
+            return
+        end
+    end
+end
+
+local function settleDrink(actor, activity, status, now, snapshot)
+    local volume = status and tonumber(status.consumedLiters)
+    if not volume or volume <= 0 or activity.consumed then return end
+    local saved, hour = savedFor(recordFor(actor)), gameHours()
+    if saved and hour then
+        activity.consumed = true
+        saved.nextDrinkHour = hour + (activity.profile == "dependent" and 8 or 24)
+        if snapshot then drinkVoice(actor, "evening", now, snapshot) end
+    end
+end
+
+local function pollDrink(actor, activity, snapshot, now)
+    local native, logistics = SC.NativeActions, SC.Logistics
+    if activity.nativeHabitStarted then
+        local status = native.habitDrinkStatus(actor)
+        settleDrink(actor, activity, status, now, snapshot)
+        if status and status.active then return nil, activity.kind end
+        if activity.consumed then return true, "serving_consumed" end
+        return false, status and status.reason or "drinking_interrupted"
+    end
+
+    activity.supplyPredicate = activity.supplyPredicate or function(item, source)
+        return beverageCap(actor, item, source) ~= nil
+    end
+    local item = logistics.habitCarriedSupply(actor, drinkTypes, activity.supplyPredicate)
+    if not item then
+        local taken, reason = withdraw(actor, activity, "beverage")
+        if taken == nil then return nil, reason end
+        if taken then item = logistics.habitCarriedSupply(actor, drinkTypes, activity.supplyPredicate) end
+    end
+    if not item then
+        local saved, hour = savedFor(recordFor(actor)), gameHours()
+        if saved and hour then saved.nextDrinkHour = hour + 1 end
+        if activity.profile == "dependent" then drinkVoice(actor, "shortage", now, snapshot) end
+        return false, "no_potable_beverage"
+    end
+    local cap = beverageCap(actor, item)
+    local accepted, reason
+    if cap then accepted, reason = native.startHabitDrink(actor, item, cap) end
+    if not accepted then
+        local saved, hour = savedFor(recordFor(actor)), gameHours()
+        if saved and hour then saved.nextDrinkHour = hour + 1 end
+        return false, reason or "beverage_changed"
+    end
+    activity.nativeHabitStarted = true
+    return nil, activity.kind
+end
+
 -- A single visit owns search, optional transfer, local approach and the native
 -- action. It is advanced by the normal Downtime cadence and lease.
 function Habits.poll(actor, activity, commands, snapshot, now)
     if not eligible(actor, commands) or not freshCalm(snapshot, now) then return false, "unsafe_break" end
+    if activity.kind == "drink_break" then
+        if not SC.BaseLife.isInside(actor) then return false, "left_camp" end
+        return pollDrink(actor, activity, snapshot, now)
+    end
     local native, logistics = SC.NativeActions, SC.Logistics
     if activity.nativeHabitStarted then
         local status = native.smokeStatus(actor)
@@ -376,6 +534,11 @@ function Habits.cancel(actor, activity, reason)
         local stopped, why = SC.BaseWork.cancelHabitWithdrawal(actor, activity.transfer, reason)
         if stopped == false then return false, why end
         activity.transfer = nil
+    end
+    if activity.nativeHabitStarted and activity.kind == "drink_break" then
+        local stopped, why, receipt = SC.NativeActions.cancelHabitDrink(actor, reason)
+        settleDrink(actor, activity, receipt or SC.NativeActions.habitDrinkStatus(actor), U().nowMs())
+        return stopped, why
     end
     if activity.nativeHabitStarted then
         local stopped, why, receipt = SC.NativeActions.cancelSmoke(actor, reason)

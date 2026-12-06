@@ -212,6 +212,7 @@ function vitals.capture(actor)
         fatigue = captureStat(actor, "FATIGUE"),
         endurance = captureStat(actor, "ENDURANCE"),
         nicotine_withdrawal = captureStat(actor, "NICOTINE_WITHDRAWAL"),
+        intoxication = captureStat(actor, "INTOXICATION"),
         timeSinceLastSmoke = finite(invoke(actor, "getTimeSinceLastSmoke", nil), nil),
         parts = {},
     }
@@ -353,7 +354,8 @@ function vitals.apply(actor, saved)
     -- a fresh actor's default sleep and stamina on every reload.
     for _, entry in ipairs({ { "HUNGER", saved.hunger }, { "THIRST", saved.thirst },
         { "FATIGUE", saved.fatigue }, { "ENDURANCE", saved.endurance },
-        { "NICOTINE_WITHDRAWAL", saved.nicotine_withdrawal, 0.51 } }) do
+        { "NICOTINE_WITHDRAWAL", saved.nicotine_withdrawal, 0.51 },
+        { "INTOXICATION", saved.intoxication, 100 } }) do
         local stat = characterStat(entry[1])
         local amount = finite(entry[2], nil)
         if stats and stat ~= nil and amount ~= nil then

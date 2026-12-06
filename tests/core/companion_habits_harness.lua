@@ -110,4 +110,66 @@ status = { active = false, lit = true, consumed = true }
 assert(H.poll(north, regular, commands, calm(77001), 77001))
 assert(actors.north.state.downtime.nextSmokeHour == clock + 4, "consumption did not advance cooldown")
 assert(stockReads == 0, "with exact carried supplies the shelf was checked")
-print("COMPANION_HABITS_PASS")
+-- Drinking uses a real, pure stock beverage and preserves partial receipts.
+local saved = actors.north.state.downtime
+saved.drinkingHabit = "dependent"
+local drink = assert(H.candidate(north, commands, calm(78000), 78000))
+assert(drink.kind == "drink_break", "dependent companion had no safe downtime candidate")
+assert(not H.candidate(north, {recruited = true, order = "guard"}, calm(78000), 78000),
+    "watch duty allowed drinking")
+local soberStat = SC.GameplayUtil.characterStatValue
+local intoxication = 10
+SC.GameplayUtil.characterStatValue = function(value, stat)
+    return stat == "INTOXICATION" and intoxication or soberStat(value, stat)
+end
+assert(H.isImpairedDriver(north) and not H.isImpairedDriver({ id = "player" }))
+assert(not H.candidate(north, commands, calm(78000), 78000), "impaired companion took another drink")
+intoxication = 0
+assert(not H.isImpairedDriver(north))
+local function bottle(amount, pure, toxic, kind, typeName)
+    return {
+        typeName = typeName or "Base.Whiskey",
+        getFluidContainer = function()
+            return {
+                getAmount = function() return amount end,
+                getPrimaryFluidAmount = function() return pure end,
+                isPoisonous = function() return toxic end,
+                getPrimaryFluid = function()
+                    return { getFluidTypeString = function() return kind or "Whiskey" end }
+                end,
+            }
+        end,
+    }
+end
+SC.GameplayUtil.itemType = function(item) return item.typeName end
+SC.NativeActions.canOpenHabitDrink = function(_, item)
+    local fluid = item:getFluidContainer()
+    local fluidType = fluid:getPrimaryFluid():getFluidTypeString()
+    return not fluid:isPoisonous() and fluid:getAmount() == fluid:getPrimaryFluidAmount(), fluidType
+end
+local whiskey = bottle(0.46, 0.46, false)
+SC.Logistics.habitCarriedSupply = function(_, _, predicate)
+    assert(not predicate(bottle(1, 0.8, false)), "mixed bottle admitted")
+    assert(not predicate(bottle(1, 1, true)), "poisoned bottle admitted")
+    assert(not predicate(bottle(1, 1, false, "Grenadine")), "unsupported beverage admitted")
+    assert(not predicate(whiskey, { category = "medical" }), "medical whiskey selected")
+    assert(predicate(whiskey), "pure stock whiskey rejected")
+    return whiskey
+end
+local drinkStarts = 0
+SC.NativeActions.startHabitDrink = function(_, item, cap)
+    assert(item == whiskey and cap == 0.03, "wrong exact drink or serving")
+    drinkStarts = drinkStarts + 1
+    return true
+end
+SC.NativeActions.habitDrinkStatus = function()
+    return {active = true, consumedLiters = 0.015}
+end
+SC.NativeActions.cancelHabitDrink = function()
+    return true, "new_order", {active = false, consumedLiters = 0.015}
+end
+assert(H.poll(north, drink, commands, calm(78000), 78000) == nil and drinkStarts == 1)
+assert(H.cancel(north, drink, "new_order") and saved.nextDrinkHour == clock + 8,
+    "interrupted partial serving failed to settle")
+assert(not H.candidate(north, commands, calm(78001), 78001), "an interrupted serving could replay")
+print("COMPANION_HABITS_PASS smoking=true drinking=true")

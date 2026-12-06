@@ -66,6 +66,16 @@ do
         and near(fresh.stats.values.NICOTINE_WITHDRAWAL, 0.42)
         and near(fresh.smokeTime, 7.5), "legacy vitals leave existing nicotine state alone")
 end
+do
+    CharacterStat.INTOXICATION = {name = "INTOXICATION"}
+    local drinker = actor(0.3, 0.9)
+    drinker.stats.values.INTOXICATION = 38.5
+    local saved = SC.Vitals.capture(drinker)
+    local fresh = actor(0.2, 0.7)
+    fresh.stats.values.INTOXICATION = 0
+    check(SC.Vitals.apply(fresh, saved)
+        and near(fresh.stats.values.INTOXICATION, 38.5), "reload preserves native intoxication on its 100-point scale")
+end
 local rested=actor(0.91,0.12)
 rested.stats.values.FATIGUE=0.19 rested.stats.values.ENDURANCE=0.86
 local afterSleep=SC.Vitals.capture(rested)

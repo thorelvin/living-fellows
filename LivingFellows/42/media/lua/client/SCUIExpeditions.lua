@@ -473,6 +473,7 @@ local function woodReason(reason)
         return SC.ExpeditionMap.reason(reason)
     end
     local keys = {
+        driver_impaired = "UI_SC_Expedition_DriverImpaired",
         forest_scan_pending = "UI_SC_Expedition_WoodFindingForest",
         forest_not_found = "UI_SC_Expedition_WoodNoForest",
         forest_unavailable = "UI_SC_Expedition_WoodNoForest",
@@ -1290,6 +1291,7 @@ local function finishDispatch(detail, ok, reason)
     local draft = detail.expeditionDraft
     local failureLabels = {
         expedition_camp_required = "UI_SC_Expedition_RequiresCamp",
+        driver_impaired = "UI_SC_Expedition_DriverImpaired",
         local_view_restore_bridge_unavailable = "UI_SC_View_BridgeUpdateRequired",
         local_view_restore_event_unavailable = "UI_SC_View_RenderUnavailable",
     }

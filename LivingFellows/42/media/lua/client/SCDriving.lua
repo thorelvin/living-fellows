@@ -53,7 +53,14 @@ local function vehicleOf(actor)
     return ok and vehicle or nil
 end
 
-local function motionAllowed(actor)
+function Driving.isImpaired(actor)
+    local habits = SC.Habits
+    return habits ~= nil and type(habits.isImpairedDriver) == "function"
+        and habits.isImpairedDriver(actor) == true
+end
+
+local function motionAllowed(actor, stopping)
+    if not stopping and Driving.isImpaired(actor) then return false, "driver_impaired" end
     local job = jobs[actor]
     if job and job.managed == true then
         return false, job.parked == true and "drive_requires_release" or "drive_job_active"
@@ -104,6 +111,7 @@ end
 
 -- Gets into the driver's seat through SCVehicle's verified boarding.
 function Driving.takeWheel(actor, vehicle, intent)
+    if Driving.isImpaired(actor) then return false, "driver_impaired" end
     if SC.Vehicle == nil or type(SC.Vehicle.boardDriver) ~= "function" then
         return false, "vehicle boarding is unavailable"
     end
@@ -111,6 +119,10 @@ function Driving.takeWheel(actor, vehicle, intent)
 end
 
 local function startNative(job)
+    if Driving.isImpaired(job.actor) then
+        Driving.stop(job.actor, "driver_impaired")
+        return false, "driver_impaired"
+    end
     local accepted, reason
     if job.passenger then
         accepted, reason = call("driveStartWithPassenger", job.actor,
@@ -138,15 +150,15 @@ end
 -- where -1 is the player's left key. Obstacle braking stays on unless the
 -- caller passes false.
 function Driving.cruise(actor, kmh, steering, brakeForObstacles)
-    local allowed, why = motionAllowed(actor)
-    if not allowed then return false, why end
     local speed = tonumber(kmh) or 0
+    local allowed, why = motionAllowed(actor, speed == 0)
+    if not allowed then return false, why end
     local steer = tonumber(steering) or 0
     return call("driveSet", actor, steer, speed, brakeForObstacles ~= false)
 end
 
 function Driving.hold(actor)
-    local allowed, why = motionAllowed(actor)
+    local allowed, why = motionAllowed(actor, true)
     if not allowed then return false, why end
     return call("driveSet", actor, 0, 0, true)
 end
@@ -329,6 +341,7 @@ local function bookedPassengerAboard(vehicle, passenger)
 end
 
 function Driving.begin(actor, goal, passenger)
+    if Driving.isImpaired(actor) then return nil, "driver_impaired" end
     if not Driving.isDriver(actor) then return nil, "not_driver" end
     local vehicle = vehicleOf(actor)
     if passenger then
@@ -498,6 +511,7 @@ end
 -- Start a fresh native driver under that lease for one short, clear parking
 -- segment. The mission owner checks the entire footprint after arrival.
 function Driving.approach(actor, target, seconds, allowStoppedRoadFailure, allowAlignment)
+    if Driving.isImpaired(actor) then return false, "driver_impaired" end
     local job = jobs[actor]
     local recovered = job and allowStoppedRoadFailure == true
         and job.result == "failed" and job.precise ~= true
@@ -881,6 +895,8 @@ function Driving.tick(current)
                     job.parkingRetry = nil
                     Driving.approach(actor, job.goal, job.parkingDuration, false, false)
                 end
+            elseif not job.parked and Driving.isImpaired(actor) then
+                parkResult(job, "failed", "driver_impaired")
             elseif not job.parked then
                 local status = job.nativeStatus
                 -- The actual bumper scan can brake a car while the route

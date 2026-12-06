@@ -4156,7 +4156,7 @@ local function candidates(actor, commands, state, current, desiredKind, requeste
         local visit = leaderCheckInActivity(actor, commands, state, current)
         return visit and { visit } or {}
     end
-    if desiredKind == "smoke_break" then
+    if desiredKind == "smoke_break" or desiredKind == "drink_break" then
         local activity = SC.Habits and SC.Habits.candidate(actor, commands, state.washSnapshot, current, desiredKind)
         return activity and activity.kind == desiredKind and { activity } or {}
     end
@@ -6512,7 +6512,8 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
         return true, state.active.kind
     end
 
-    local settlingForHabit = fieldBreak or commands.order == "stay" and desiredKind == "smoke_break"
+    local settlingForHabit = fieldBreak
+        or commands.order == "stay" and (desiredKind == "smoke_break" or desiredKind == "drink_break")
     if current - state.safeSince < (utility.config("downtimeSafeMs") or 5000) then
         if not state.idleStopped then utility.stop(actor) state.idleStopped = true end
         return recoveryRequested or settlingForHabit, "settling"

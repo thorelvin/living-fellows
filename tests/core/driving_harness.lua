@@ -20,6 +20,37 @@ local function managed(id, options)
 end
 
 do
+    local actor = T.actor("impaired-driver")
+    SC.Habits = { isImpairedDriver = function(candidate)
+        return candidate == actor and candidate.impaired == true
+    end }
+    actor.impaired = true
+    check(select(2, Driving.drive(actor, goal)) == "driver_impaired"
+        and not Supervisor.current(actor) and T.native[actor] == nil,
+        "impairment refuses an owned route before a native start or lease")
+    check(select(2, Driving.takeWheel(actor, actor.vehicle)) == "driver_impaired",
+        "impairment refuses to take the wheel")
+    actor.impaired = false
+    check(Driving.drive(actor, goal), "the same sober driver can take the route")
+    actor.impaired = true
+    check(select(2, Driving.cruise(actor, 12, 0, true)) == "driver_impaired",
+        "impairment refuses propulsion on an existing lease")
+    Driving.tick()
+    local status = Driving.jobStatus(actor)
+    check(status and status.result == "failed" and status.reason == "driver_impaired",
+        "the driving tick safely parks a newly impaired driver with its own reason")
+    check(Driving.stop(actor, "test_done") and Supervisor.current(actor) == nil,
+        "impairment still allows normal wheel release")
+    actor.impaired = false
+    check(Driving.start(actor), "the sober driver can also enter manual wheel mode")
+    actor.impaired = true
+    check(Driving.hold(actor), "impairment still allows an existing manual driver to brake")
+    check(Driving.stop(actor, "test_done"), "an impaired manual driver can release the wheel")
+    SC.Habits = nil
+    T.records[actor.id] = nil
+end
+
+do
     local actor, other = T.actor("popup-driver"), T.actor("popup-other")
     local oldProtection = SC.Actor.setPlayerAttackProtected
     local oldLiving = SC.Registry.living

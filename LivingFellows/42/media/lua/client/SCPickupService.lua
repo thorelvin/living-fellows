@@ -8,6 +8,10 @@ SC.PickupService=S
 local active,preview,outcome,preferred
 local sequence=0
 local function U() return SC.GameplayUtil end
+local function driverImpaired(actor)
+    return SC.Driving and type(SC.Driving.isImpaired)=="function"
+        and SC.Driving.isImpaired(actor)==true
+end
 local function D() return SC.PickupDispatch end
 local function J() return SC.PickupJourney end
 local function R() return SC.PickupRadio end
@@ -140,6 +144,7 @@ function S.select(driverId,carSqlId)
     if preview.contacting then return false,"pickup_radio_busy" end
     preview.selectedDriver,preview.selectedCar=driverId,carSqlId
     preview.plan,preview.pickup,preview.ready,preview.search=nil,nil,nil,nil
+    preview.drivers,preview.driverOptions,preview.lastReason,preview.retryScanAt=nil,nil,nil,nil
     preview.scanDriver,preview.scanCar=1,1
     return true
 end
@@ -157,7 +162,9 @@ local function scan(ctx)
         ctx.drivers,ctx.cars,ctx.search,ctx.lastReason,ctx.retryScanAt=nil,nil,nil,nil,nil
     end
     if not ctx.drivers then
-        ctx.drivers=D().drivers(ctx)
+        local impaired
+        ctx.drivers,impaired,ctx.driverOptions=D().drivers(ctx)
+        if impaired and (ctx.selectedDriver or #ctx.drivers==0) then ctx.lastReason="driver_impaired" end
         ctx.cars=SC.ExpeditionCar.parkedCars(nil,true)
         table.sort(ctx.cars,function(a,b)
             if a.sqlId==ctx.preferredCar then return true end
@@ -204,6 +211,7 @@ function S.request(player,source)
     if active or not ctx or not ctx.ready or player~=human() then return false,"pickup_preview_not_ready" end
     if not SC.HomeTrip.campUnchanged(ctx.camp) then return false,"pickup_camp_changed" end
     local driver=actorFor(ctx)
+    if driverImpaired(driver) then return false,"driver_impaired" end
     local car=carFor(ctx)
     local eligible=false
     for _,record in ipairs(D().drivers(ctx)) do if record.actor==driver then eligible=true end end
@@ -218,6 +226,10 @@ function S.request(player,source)
     local commandSerial=SC.Commands.peek(driver).commandSerial or 0
     local delivered,receipt=contact(ctx,source or ctx.source,"request",false)
     if not delivered then SC.Vehicle.releaseService(ctx.requestId) return false,receipt end
+    if driverImpaired(driver) then
+        SC.Vehicle.releaseService(ctx.requestId)
+        return false,"driver_impaired"
+    end
     if preview~=ctx or active or SC.Commands.peek(driver).commandSerial~=commandSerial
         or call(driver,"getVehicle")~=nil or carFor(ctx)~=car then
         SC.Vehicle.releaseService(ctx.requestId) return false,"pickup_request_changed"
@@ -226,7 +238,7 @@ function S.request(player,source)
     ctx.actor=driver
     ctx.commandSerial=commandSerial
     ctx.ack=receipt
-    ctx.drivers,ctx.cars,ctx.source,ctx.search,ctx.ready=nil,nil,nil,nil,nil
+    ctx.drivers,ctx.driverOptions,ctx.cars,ctx.source,ctx.search,ctx.ready=nil,nil,nil,nil,nil,nil
     active,preview=ctx,nil
     phase(ctx,"acquire")
     durable()
@@ -292,6 +304,7 @@ function S.retry(source)
     end
     if ctx.relinquished and (not carFor(ctx) or call(actorFor(ctx),"getVehicle")~=nil
         and call(actorFor(ctx),"getVehicle")~=carFor(ctx)) then return false,"pickup_driver_changed" end
+    if not ctx.release and driverImpaired(actorFor(ctx)) then return false,"driver_impaired" end
     local delivered,why=contact(ctx,source,"retry",true)
     if not delivered then return false,why end
     if ctx.release then
@@ -314,6 +327,7 @@ end
 function S.depart(target,leaveMissing)
     local ctx=active
     if not ctx or ctx.phase~="waiting_board" then return false,"pickup_not_ready_to_depart" end
+    if driverImpaired(actorFor(ctx)) then return false,"driver_impaired" end
     local car=carFor(ctx)
     if not S.isBookedPassenger(human(),car) then return false,"pickup_board_first" end
     if not R().localContact(human(),actorFor(ctx)) then return false,"pickup_driver_unavailable" end
@@ -346,6 +360,7 @@ function S.step(actor,player,snapshot)
     if not ctx or actor~=actorFor(ctx) then return nil end
     if ctx.relinquished then return nil end
     if ctx.suspended then return nil end
+    if ctx.phase=="board_driver" and driverImpaired(actor) then return held(ctx,"driver_impaired") end
     if ctx.reason=="pickup_new_player_order" or ctx.reason=="pickup_driver_changed" then return nil end
     if SC.Logistics and SC.Logistics.busy(actor) then
         local released,reason=SC.Logistics.yieldToWork(actor)
@@ -420,6 +435,7 @@ function S.suspendForSurvival(actor,value)
     end
 end
 local function startDrive(ctx,car,target,passenger,returning)
+    if driverImpaired(ctx.actor) then return held(ctx,"driver_impaired") end
     local route,reason=D().route(ctx,car,target,passenger~=nil)
     if not route then return held(ctx,reason) end
     local needsExit=returning or (route.exit.x-target.x)^2+(route.exit.y-target.y)^2>.25
@@ -525,8 +541,16 @@ function S.tick(current)
         local ctx=preview
         if ctx.closing or current-ctx.phaseAt>180000 then return S.closePreview() end
         local warmed,reason=J().warm(ctx)
-        if warmed then ctx.reason=nil else ctx.reason=reason end
-        if warmed and not ctx.ready then scan(ctx) end
+        if not warmed then
+            ctx.reason,ctx.warmReason=reason,reason
+        else
+            if ctx.warmReason then ctx.reason,ctx.warmReason=nil,nil end
+            if ctx.ready and driverImpaired(actorFor(ctx)) then
+                S.select(ctx.selectedDriver,ctx.selectedCar)
+                ctx.reason="driver_impaired"
+            end
+            if not ctx.ready then scan(ctx) end
+        end
     end
     local ctx=active
     if not ctx then return true end
@@ -606,6 +630,11 @@ function S.tick(current)
     if call(car,"getDriver")~=nil and call(car,"getDriver")~=ctx.actor then return held(ctx,"pickup_driver_changed") end
     if ctx.phase=="held" then stop(ctx,car) return true end
     if ctx.suspended then return true end
+    local wantsDriver=ctx.phase=="acquire" or ctx.phase=="acquire_outbound"
+        or ctx.phase=="acquire_return" or ctx.phase=="board_driver"
+        or ctx.phase=="outbound" or ctx.phase=="ride_start"
+        or ctx.phase=="ride" or ctx.phase=="returning"
+    if wantsDriver and driverImpaired(ctx.actor) then return held(ctx,"driver_impaired") end
     local purposeful=ctx.phase=="waiting_board" or ctx.phase=="drop_wait"
     local travelling=ctx.phase=="outbound" or ctx.phase=="ride" or ctx.phase=="returning"
     if not purposeful and not travelling and current-(ctx.phaseAt or current)>180000 then
