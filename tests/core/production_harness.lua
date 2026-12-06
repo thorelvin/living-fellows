@@ -2765,6 +2765,30 @@ do
         "a reachable storage shovel keeps the job at the burial ground: " .. tostring(reason))
 end
 
+-- Seeking asks whether any belongings floor exists on every pulse. That check
+-- stops at the first usable tile; only a delivery compares every tile.
+do
+    local ctx = setup()
+    check(SC.BaseLife.beginZone("sorting_floor", sq(5, -10)), "a large sorting floor starts")
+    check(SC.BaseLife.finishZone(sq(10, -5), "Large belongings floor"), "a 36-tile sorting floor is marked")
+    local utility = SC.GameplayUtil
+    local original, lookups = utility.gridSquare, 0
+    utility.gridSquare = function(...)
+        lookups = lookups + 1
+        return original(...)
+    end
+    local disposal = SC.Production._voiceForTests()
+    local any = disposal.belongingsFloor(ctx.actor, nil, true)
+    local anyLookups = lookups
+    lookups = 0
+    local nearest = SC.FloorSort.corpseBelongingsDestination(ctx.actor, makeItem("Base.Hammer"))
+    utility.gridSquare = original
+    check(any ~= nil and anyLookups == 1,
+        "an existence check stops at the first usable floor tile: " .. tostring(anyLookups))
+    check(nearest ~= nil and nearest.square == sq(5, -5) and lookups == 36,
+        "a delivery still compares every tile and picks the nearest: " .. tostring(lookups))
+end
+
 -- A one-tile pyre: the hauler stops one tile past it, so the body it drags a
 -- third of a tile behind it comes to rest on the pyre, not short of it.
 do

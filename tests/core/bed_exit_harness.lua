@@ -430,6 +430,16 @@ do
     actions.alignSleepingBedModel(f.actor)
     check(attempts == 2, "timer still aligns an actor without animation reporting")
 
+    f = startSleep()
+    function f.actor:getCompanionActiveAnimationNames() return "Bob_Asleep|Bob_AwakeToAsleep" end
+    actions.alignSleepingBedModel(f.actor)
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 14999
+    actions.alignSleepingBedModel(f.actor)
+    check(attempts == 2, "a second track delays alignment until just short of its upper bound")
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 1
+    actions.alignSleepingBedModel(f.actor)
+    check(attempts == 3, "a track that never fades cannot keep the sleeping model unaligned")
+
     SCBridge, SeatingManager = previousBridge, previousSeating
     ISTimedActionQueue, ISPathFindAction = previousQueue, previousPath
     ISRestAction, ISGetOnBedAction = previousRest, previousGetOnBed

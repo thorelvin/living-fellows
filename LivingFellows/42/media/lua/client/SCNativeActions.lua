@@ -7678,7 +7678,9 @@ function actions.alignSleepingBedModel(actor)
     -- entry or awake clips. Older bridges can still use the settle timer.
     local observed, clips = invoke(actor, "getCompanionActiveAnimationNames")
     if observed and type(clips) == "string" and clips ~= "" then
-        if clips ~= "Bob_Asleep" then return end
+        -- Bound the wait. A second track that never fades must not leave
+        -- the sleeping model unaligned for the whole night.
+        if clips ~= "Bob_Asleep" and current - record.sleepModelStartedAt < 15000 then return end
     elseif current - record.sleepModelStartedAt < 4500 then
         return
     end

@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.158 - Review fixes for 0.27.155-0.27.157
+
+- A companion asleep in a bed no longer stays visibly off the mattress all night when a second animation keeps playing. The body is lined up within 15 seconds at most.
+- A Gravekeeper checking for a marked floor for corpse belongings now stops at the first usable tile. Large sorting floors no longer cost a full scan on every search step.
+
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.157 - Companion drinking habits
 
 - A few companions share a drink at camp, go looking when their own stock runs low, or decline and stay for the company.

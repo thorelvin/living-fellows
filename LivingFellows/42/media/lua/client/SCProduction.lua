@@ -3425,10 +3425,10 @@ function Disposal.recoversBelongings(order)
         and not order.settings.inferredCorpsekeeper
 end
 
-function Disposal.belongingsFloor(actor, item)
+function Disposal.belongingsFloor(actor, item, firstFit)
     local floor = SC.FloorSort
     if floor and floor.corpseBelongingsDestination then
-        return floor.corpseBelongingsDestination(actor, item)
+        return floor.corpseBelongingsDestination(actor, item, firstFit)
     end
 end
 
@@ -3535,7 +3535,7 @@ function Disposal.nextSource(actor, order, state, context, zone)
     end
     local burning = zone.kind == "pyre"
     local recover = burning and Disposal.recoversBelongings(order)
-        and Disposal.belongingsFloor(actor) ~= nil
+        and Disposal.belongingsFloor(actor, nil, true) ~= nil
     local budget = config("productionCorpseScanSquaresPerSlice", 48)
     local pendingReason
     for _ = 1, #sources do
@@ -4122,7 +4122,7 @@ function Disposal.takeBelongings(actor, order, state, context, target)
     end
     local moved, reason = 0, nil
     for _, item in ipairs(items) do
-        local destination, why = Disposal.belongingsFloor(actor, item)
+        local destination, why = Disposal.belongingsFloor(actor, item, true)
         if not destination then
             reason = why or "corpse_belongings_floor_missing"
             break
@@ -4428,7 +4428,7 @@ function Disposal.burnOnPyre(actor, order, state, context, zone, optional)
     end
     if not target then
         local carrying = 0
-        local recover = Disposal.recoversBelongings(order) and Disposal.belongingsFloor(actor) ~= nil
+        local recover = Disposal.recoversBelongings(order) and Disposal.belongingsFloor(actor, nil, true) ~= nil
         for y = zone.y1, zone.y2 do
             for x = zone.x1, zone.x2 do
                 local square = U().gridSquare(x, y, zone.z)

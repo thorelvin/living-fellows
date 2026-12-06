@@ -147,7 +147,10 @@ local function corpseBelongingsTile(actor, square, item, pyreClearance)
     return checked and fits == true
 end
 
-function Floor.corpseBelongingsDestination(actor, item)
+-- firstFit only asks whether a usable tile exists and stops at the first
+-- one. Only a delivery needs the nearest tile: existence checks run on every
+-- seeking pulse and must not rescan every tile of every marked floor.
+function Floor.corpseBelongingsDestination(actor, item, firstFit)
     if not actor then return nil, "corpse_belongings_floor_unavailable" end
     local logistics = SC.Logistics
     local trash = item and logistics and type(logistics.isTrash) == "function"
@@ -169,6 +172,7 @@ function Floor.corpseBelongingsDestination(actor, item)
                             and corpseBelongingsTile(actor, square, item, pyreClearance) then
                             best, bestPriority, bestDistance = { zoneId = zone.id, square = square },
                                 priority, distance
+                            if firstFit then return best end
                         end
                     end
                 end
