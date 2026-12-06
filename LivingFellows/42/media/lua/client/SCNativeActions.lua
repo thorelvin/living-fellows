@@ -104,7 +104,8 @@ local activeVisual = setmetatable({}, { __mode = "k" })
 local activeFurnitureActions = setmetatable({}, { __mode = "k" })
 local activeBedActions = setmetatable({}, { __mode = "k" })
 local BedExit = { pending = setmetatable({}, { __mode = "k" }),
-    probes = setmetatable({}, { __mode = "k" }) }
+    probes = setmetatable({}, { __mode = "k" }),
+    reports = setmetatable({}, { __mode = "k" }) }
 local leavingFurniture = setmetatable({}, { __mode = "k" })
 local activeGroundActions = setmetatable({}, { __mode = "k" })
 local pacingStates = setmetatable({}, { __mode = "k" })
@@ -786,7 +787,10 @@ function BedExit.leave(actor, record)
     return true, reason or "stood_from_bed"
 end
 
-local function leaveSeating(actor)
+local function leaveSeating(actor, bedExitReason)
+    if bedExitReason and SC.Downtime and type(SC.Downtime.noteNativeBedExit) == "function" then
+        SC.Downtime.noteNativeBedExit(actor, bedExitReason)
+    end
     local bedRecord = activeBedActions[actor]
     if bedRecord and cancelSeatingRecord then cancelSeatingRecord(actor, bedRecord, true) end
     activeBedActions[actor] = nil
@@ -808,6 +812,11 @@ local function leaveSeating(actor)
         -- requested gameplay action this tick so it is retried only after the
         -- native character is actually standing.
         return false, "standing_from_ground"
+    end
+    local report = BedExit.reports[actor]
+    if report then
+        BedExit.reports[actor] = nil
+        print(report)
     end
     return true, reason
 end
@@ -2278,24 +2287,6 @@ local function startFurnitureRest(actor, object, registry, actionName)
         SC.BedGeometry.configureEntryAction(restAction, bedEntry)
     end
     boundSeatingTurn(restAction)
-    if bedEntry then
-        local stockStart = restAction.start
-        restAction.start = function(self)
-            -- LocationF leaves a walking flag at its handoff. OnBed treats
-            -- that flag as a request to get straight back up.
-            actions.stopDirect(actor, { preservePosture = true })
-            if type(stockStart) == "function" then return stockStart(self) end
-        end
-        local stockWait = restAction.waitToStart
-        restAction.waitToStart = function(self)
-            local xOk, x = invoke(actor, "getX")
-            local yOk, y = invoke(actor, "getY")
-            local zOk, z = invoke(actor, "getZ")
-            if not xOk or not yOk or not zOk or math.floor(z) ~= math.floor(bedEntry.z)
-                or math.abs(x-bedEntry.x) > 0.45 or math.abs(y-bedEntry.y) > 0.45 then return true end
-            return type(stockWait) == "function" and stockWait(self) or false
-        end
-    end
     local record = {
         timedAction = pathAction,
         actions = { pathAction, restAction },
@@ -2306,6 +2297,29 @@ local function startFurnitureRest(actor, object, registry, actionName)
         bedEntry = bedEntry,
         startedAt = nowMs(),
     }
+    if actionName == "rest_bed" then
+        local stockStart = restAction.start
+        restAction.start = function(self)
+            record.entryStarted = true
+            if bedEntry then
+                -- LocationF leaves a walking flag at its handoff. OnBed treats
+                -- that flag as a request to get straight back up.
+                actions.stopDirect(actor, { preservePosture = true })
+            end
+            if type(stockStart) == "function" then return stockStart(self) end
+        end
+    end
+    if bedEntry then
+        local stockWait = restAction.waitToStart
+        restAction.waitToStart = function(self)
+            local xOk, x = invoke(actor, "getX")
+            local yOk, y = invoke(actor, "getY")
+            local zOk, z = invoke(actor, "getZ")
+            if not xOk or not yOk or not zOk or math.floor(z) ~= math.floor(bedEntry.z)
+                or math.abs(x-bedEntry.x) > 0.45 or math.abs(y-bedEntry.y) > 0.45 then return true end
+            return type(stockWait) == "function" and stockWait(self) or false
+        end
+    end
     if type(pathAction.setOnComplete) ~= "function"
         or type(pathAction.setOnFail) ~= "function" then
         return false, "native furniture path callbacks are unavailable"
@@ -6207,7 +6221,7 @@ function actions.activityStatus(actor)
         -- Keep ownership through the failure handoff. Dropping this record
         -- before downtime releases it leaves its native action classified
         -- as an unowned, indefinitely blocking "unfinished action".
-        leaveSeating(actor)
+        leaveSeating(actor, bed.failure or "native_bed_entry_failed")
         bed = nil
     end
     if bed then
@@ -6220,7 +6234,7 @@ function actions.activityStatus(actor)
         if not (onBedOk and onBed == true)
             and not (bed.pose == "furniture" and sittingOk and sitting == true)
             and not (asleepOk and asleep == true) then
-            leaveSeating(actor)
+            leaveSeating(actor, "native_bed_pose_lost")
         end
     end
 
@@ -6361,7 +6375,7 @@ function actions.interruptOwnedActivity(actor, reason)
     if owner == "needs" then return actions.cancelNeeds(actor, reason) end
     if owner == "work" then return actions.cancelWork(actor, reason) end
     if owner == "crisis" then return actions.resetFinal(actor) end
-    if owner == "downtime" then return leaveSeating(actor) end
+    if owner == "downtime" then return leaveSeating(actor, reason) end
     -- Never clear an unknown vanilla or third-party action. We did not acquire
     -- its resources and cannot safely invent its rollback contract.
     return false, "unowned_native_action_active"
@@ -6946,6 +6960,16 @@ function actions.leaveFurniture(actor)
     return leaveFurniture(actor)
 end
 
+function actions.bedEntryStarted(actor)
+    local record = activeBedActions[actor]
+    return record ~= nil and (record.entryStarted == true or record.poseStartedAt ~= nil)
+end
+
+-- Keep the first observed reason through the asynchronous native get-up.
+function actions.rememberBedExit(actor, report)
+    if BedExit.reports[actor] == nil then BedExit.reports[actor] = report end
+end
+
 function actions.leaveSeating(actor)
     return leaveSeating(actor)
 end
@@ -6980,13 +7004,22 @@ function actions.alignSleepingBedModel(actor)
     local record = activeBedActions[actor]
     if not record or record.pose ~= "bed" or record.modelAligned
         or not record.bedEntry or record.bedEntry.pillow then return end
-    record.sleepModelStartedAt = record.sleepModelStartedAt or nowMs()
-    if nowMs() - record.sleepModelStartedAt < 4500 then return end
-    if SCBridge and type(SCBridge.alignSleepingBedModel) == "function" then
-        local called, aligned = pcall(SCBridge.alignSleepingBedModel, actor, record.object)
-        record.modelAligned = called and aligned == true
-        if not record.modelAligned then record.alignmentFailure = SCBridge.getLastFailure() end
+    if not SCBridge or type(SCBridge.alignSleepingBedModel) ~= "function" then return end
+    local current = nowMs()
+    record.sleepModelStartedAt = record.sleepModelStartedAt or current
+
+    -- Sample the pelvis once the stock lying clip is no longer blending with
+    -- entry or awake clips. Older bridges can still use the settle timer.
+    local observed, clips = invoke(actor, "getCompanionActiveAnimationNames")
+    if observed and type(clips) == "string" and clips ~= "" then
+        if clips ~= "Bob_Asleep" then return end
+    elseif current - record.sleepModelStartedAt < 4500 then
+        return
     end
+
+    local called, aligned = pcall(SCBridge.alignSleepingBedModel, actor, record.object)
+    record.modelAligned = called and aligned == true
+    if not record.modelAligned then record.alignmentFailure = SCBridge.getLastFailure() end
 end
 actions._startBarricadeForTests = startBarricade
 actions._moveItemToRootForTests = moveItemToRoot

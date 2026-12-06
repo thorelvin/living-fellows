@@ -1462,7 +1462,8 @@ function Positioning.beginConversation(actor, partner, options)
         expires = current + (type(options) == "table" and tonumber(options.timeoutMs)
             or utility.config("conversationHoldMs") or 5000),
         posed = false,
-        allowSeatedReply = type(options) == "table" and options.allowSeatedReply == true,
+        allowInPlaceReply = type(options) == "table"
+            and (options.allowInPlaceReply == true or options.allowSeatedReply == true),
         onReady = type(options) == "table" and options.onReady or nil,
         onCancel = type(options) == "table" and options.onCancel or nil,
         exchangeId = type(options) == "table" and options.exchangeId or nil,
@@ -1497,12 +1498,13 @@ function Positioning.cancelConversation(actor, reason)
     return true
 end
 
-local function updateConversation(actor, snapshot, seated)
+local function updateConversation(actor, snapshot, posture)
     local utility = U()
     local conversation = Positioning.activeConversation(actor)
     if not conversation then return false, "no_conversation" end
-    if seated and (not conversation.allowSeatedReply or not conversation.onReady
-        or utility.call(actor, "isSittingOnFurniture") ~= true
+    local inPlace = posture ~= nil
+    if inPlace and (not conversation.allowInPlaceReply or not conversation.onReady
+        or posture == "seated" and utility.call(actor, "isSittingOnFurniture") ~= true
         or utility.isSleeping(actor) or utility.call(actor, "isMoving") == true) then
         return false, "conversation_waiting"
     end
@@ -1530,7 +1532,7 @@ local function updateConversation(actor, snapshot, seated)
     -- already beside the player can answer even when there is no room to step
     -- back, which is common near shelves, vehicles and other companions.
     if partnerDistance > maximum or accessBlocked then
-        if seated then return false, "conversation_waiting" end
+        if inPlace then return false, "conversation_waiting" end
         if not SC.Navigation or type(SC.Navigation.request) ~= "function"
             or type(SC.Navigation.conversationStandAccessible) ~= "function" then
             Positioning.cancelConversation(actor, "conversation_navigation_unavailable")
@@ -1561,9 +1563,9 @@ local function updateConversation(actor, snapshot, seated)
         return false, "conversation_access_blocked"
     end
 
-    -- A standing reply needs a native stop before it commits speech or
-    -- relationship changes. For seated replies, downtime still owns the pose.
-    if not seated and not utility.stop(actor) then return false, "conversation_stop_rejected" end
+    -- A reply after an approach needs a native stop. An in-place reply
+    -- leaves the current downtime controller in charge of the pose.
+    if not inPlace and not utility.stop(actor) then return false, "conversation_stop_rejected" end
     if conversation.onReady then
         local callback = conversation.onReady
         conversation.onReady = nil
@@ -1575,7 +1577,7 @@ local function updateConversation(actor, snapshot, seated)
         conversation.expires = utility.nowMs()
             + (utility.config("conversationHoldMs") or 5000)
         conversation.onCancel = nil
-        if seated then
+        if inPlace then
             local state = stateFor(actor)
             if state.conversation == conversation then state.conversation = nil end
             return true, "conversation_replied"
@@ -1602,11 +1604,15 @@ local function updateConversation(actor, snapshot, seated)
 end
 
 function Positioning.updateConversation(actor, snapshot)
-    return updateConversation(actor, snapshot, false)
+    return updateConversation(actor, snapshot)
 end
 
 function Positioning.replyWhileSeated(actor, snapshot)
-    return updateConversation(actor, snapshot, true)
+    return updateConversation(actor, snapshot, "seated")
+end
+
+function Positioning.replyWhileWatchingTV(actor, snapshot, seated)
+    return updateConversation(actor, snapshot, seated and "seated" or "standing")
 end
 
 function Positioning.debug(actor)

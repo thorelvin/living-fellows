@@ -275,12 +275,47 @@ local function returnBorrowedReadingItem(actor, activity)
     return false
 end
 
-local function releaseActivity(actor, activity)
+local function nativeBedPoseObserved(actor, activity)
+    local utility = U()
+    if utility.call(actor, "isOnBed") == true then return true end
+    return utility.call(actor, "isSittingOnFurniture") == true
+        and utility.call(actor, "getSitOnFurnitureObject") == activity.object
+end
+
+local function rememberBedExit(actor, activity, reason)
+    if not activity or activity.kind ~= "rest_bed" or activity.bedExitRecorded == true then return end
+    local native = SC.NativeActions
+    if not native or type(native.rememberBedExit) ~= "function" then return end
+    local started = type(native.bedEntryStarted) == "function" and native.bedEntryStarted(actor)
+    if not (activity.furnitureEntered or activity.bedPoseObserved or activity.sleepStarted or started
+        or activity.actionAccepted and nativeBedPoseObserved(actor, activity)) then return end
+
+    local utility = U()
+    local x, y, z = utility.position(utility.squareOf(activity.object) or activity.square)
+    local location = x and string.format("%d,%d,%d", math.floor(x), math.floor(y), math.floor(z or 0)) or "unknown"
+    local sprite = utility.call(activity.object, "getSprite")
+    local bed = utility.call(sprite, "getName") or "unknown"
+    local phase = activity.sleepStarted and "asleep" or activity.furnitureEntered and "awake" or "entering"
+    native.rememberBedExit(actor, string.format("[LivingFellows][bed_exit] actor=%s bed=%s at=%s phase=%s reason=%s",
+        tostring(utility.idOf(actor) or "unknown"), tostring(bed), location, phase,
+        (tostring(reason or "downtime_cancelled"):gsub("[%s]+", "_"))))
+    activity.bedExitRecorded = true
+end
+
+-- Native actions may observe a lost bed pose or start urgent get-up before
+-- the downtime supervisor reaches its cancellation callback.
+function Downtime.noteNativeBedExit(actor, reason)
+    local state = states[actor]
+    rememberBedExit(actor, state and state.active, reason)
+end
+
+local function releaseActivity(actor, activity, reason)
     if not activity then return end
     if activity.kind == "computer_use" and SC.ComputerUse then
         SC.ComputerUse.release(actor, activity)
     end
     if activity.kind == "rest_bed" then
+        rememberBedExit(actor, activity, reason)
         if activity.sleepStarted == true then
             local state = stateFor(actor)
             state.lastBedWakeHour = gameHours()
@@ -4456,7 +4491,7 @@ local function releaseDowntimeResources(actor, state, activity, reason)
     elseif activity.approaching and SC.Navigation and type(SC.Navigation.cancel) == "function" then
         pcall(SC.Navigation.cancel, actor, reason or "downtime_cancelled")
     end
-    releaseActivity(actor, activity)
+    releaseActivity(actor, activity, reason)
     -- An interrupted diary entry leaves no page behind.
     if activity.kind == "write_diary" and SC.Diary and type(SC.Diary.abandonWrite) == "function" then
         pcall(SC.Diary.abandonWrite, actor, activity.diary)
@@ -5643,7 +5678,7 @@ local function finishActivity(actor, state, now)
         U().call(actor, "setSneaking", activity.wasSneaking == true)
         activity.watchCrouched = nil
     end
-    releaseActivity(actor, activity)
+    releaseActivity(actor, activity, "sleep_completed")
     state.active = nil
     if activity.followPause and not activity.recoveryRest
         and not (activity.fact and activity.fact.seatingFor) then
@@ -6302,6 +6337,9 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
             if state.active.kind == "rest_bed" and SC.NativeActions
                 and type(SC.NativeActions.bedStatus) == "function" then
                 entryState, poseStartedAt = SC.NativeActions.bedStatus(actor)
+                if entryState == "entering" and not state.active.bedPoseObserved then
+                    state.active.bedPoseObserved = nativeBedPoseObserved(actor, state.active)
+                end
             elseif state.active.kind == "sit" and SC.NativeActions
                 and type(SC.NativeActions.furnitureStatus) == "function" then
                 entryState, poseStartedAt = SC.NativeActions.furnitureStatus(actor)

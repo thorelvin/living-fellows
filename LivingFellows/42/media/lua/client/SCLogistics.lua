@@ -4287,6 +4287,18 @@ function Logistics.progress(actor)
     }
 end
 
+-- An in-flight deposit keeps its exact item and shelf while the resident
+-- walks there. A fresh inventory audit can change without ending that trip.
+function Logistics.ownsCampDeposit(actor)
+    local state = actor and states[actor]
+    local transaction = state and state.transaction
+    if not transaction or transaction.kind ~= "deposit" or transaction.phase ~= "approach"
+        or transaction.preparationKey ~= nil then return false end
+    local service = supervisor()
+    return transaction.supervisorToken ~= nil and service ~= nil
+        and service.isCurrent(transaction.supervisorToken)
+end
+
 -- True while a pack, wear, deposit or drop holds this actor's action owner.
 function Logistics.busy(actor)
     if SC.MedicKit.busy(actor) then return true end

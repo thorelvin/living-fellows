@@ -822,11 +822,19 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
         end
     end
 
+    local campDeposit = commands.order == "base_duty" and SC.Logistics
+        and SC.Logistics.ownsCampDeposit and SC.Logistics.ownsCampDeposit(actor)
+
     -- A resident's carried planks and nails are household construction stock.
     -- Generic companion logistics sees that weight as overload and otherwise
     -- preempts the faction policy forever, repeatedly trying to pack/deposit the
     -- exact materials the resident needs for barricade jobs.
-    if threatCount == 0 and factionIntent == nil and not bleeding
+    if threatCount == 0 and immediate == 0 and humanThreat == nil
+        and factionIntent == nil and not bleeding
+        and commands.temporaryStay ~= true and commands.expeditionMember ~= true
+        and campDeposit then
+        add("logistics", 74, false)
+    elseif threatCount == 0 and factionIntent == nil and not bleeding
         and commands.expeditionMember ~= true
         and SC.Logistics and type(SC.Logistics.status) == "function" then
         local ok, load = pcall(SC.Logistics.status, actor)
@@ -970,7 +978,17 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
                     and SC.BaseWork.cleaningSettlement(actor)
                 -- Exact borrowed supplies must finish/return before optional
                 -- loadout searches.
-                add("base_work", (settlement or cleaningSettlement) and 86 or priorityWork and 77 or 58, false)
+                -- Pending jobs can win before the next deposit. Once the
+                -- resident reserved an item and started walking to its shelf,
+                -- keep that trip unless work already needs settling or an
+                -- animal needs immediate attention.
+                local urgentAnimalWork = campDeposit and priorityWork and SC.AnimalWork
+                    and (SC.AnimalWork.doorJob(priorityWork)
+                        or SC.AnimalWork.urgentMilkJob and SC.AnimalWork.urgentMilkJob(priorityWork))
+                if settlement or cleaningSettlement or urgentAnimalWork or not campDeposit then
+                    add("base_work", (settlement or cleaningSettlement) and 86
+                        or priorityWork and 77 or 58, false)
+                end
             end
         end
         if threatCount == 0 and not bleeding and humanThreat == nil and SC.ExpeditionPrototype then
@@ -3380,11 +3398,15 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
                     -- still needs its ordinary poll to finish that cleanup.
                 end
                 local positioning = SC.Positioning
-                if activity and (activity.kind == "sit" or activity.kind == "read")
-                    and positioning and type(positioning.replyWhileSeated) == "function"
-                    and positioning.activeConversation(actor) and activity.startedAt
-                    and (activity.kind ~= "sit" or activity.furnitureEntered == true) then
-                    U().safeSubsystem("conversation", actor, positioning.replyWhileSeated, actor, snapshot)
+                local watchingTV = activity and activity.kind == "tv_watch"
+                    and activity.actionAccepted == true and not activity.approaching
+                if positioning and activity and activity.startedAt and (watchingTV
+                    or activity.kind == "read"
+                    or activity.kind == "sit" and activity.furnitureEntered == true) then
+                    local reply = watchingTV and positioning.replyWhileWatchingTV or positioning.replyWhileSeated
+                    if type(reply) == "function" and positioning.activeConversation(actor) then
+                        U().safeSubsystem("conversation", actor, reply, actor, snapshot, activity.seated == true)
+                    end
                 end
                 -- Downtime owns a controller, not just an animation.  Poll it
                 -- while its supervisor token is live so approaches, bed entry,

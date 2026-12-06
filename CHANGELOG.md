@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.27.155 - Camp logistics movement
+
+- Companions finish an active walk to marked storage before switching to another routine camp job. Emergencies, urgent animal care, and duties that need settling can still interrupt the trip.
+- Cleaners keep their turn while waiting briefly to start a prepared job, preventing repeated switches between cleaning and hauling.
+- Storage approaches wait for a route before stepping. A companion gets time to make progress after a search, and steering off an old route starts a new search instead of reporting a blockage.
+- Camp workers retry an interrupted storage animation once when they still have the same job, item, and marked container.
+- Bed exits log the reason and whether the companion was entering the bed or already asleep.
+
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.154 - New forage ground and blocked car doors
 
 - A Forager waiting for the ground to grow back looks again as soon as you mark a new camp area, and finds forage ground in its reach right away instead of up to ten minutes later.

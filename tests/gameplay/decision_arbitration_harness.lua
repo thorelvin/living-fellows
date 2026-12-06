@@ -337,6 +337,121 @@ SC.Logistics.yieldToWork = function() return true end
 D._delegateForTests({ kind = "base_work" }, actor, player, {}, order("base_duty"), quiet(), {})
 check(delegated == "base_work", "base work starts after logistics releases ownership")
 
+-- A resident keeps an exact storage approach while ordinary camp work
+-- has nothing ready to do, even if the next load audit omits shelving.
+do
+    modules()
+    local cook = person("cook-shelving", 0)
+    local commands, runtime = order("base_duty"), { snapshot = quiet() }
+    commands.combatDoctrine = "weapons_free"
+    local oldCommands = SC.Commands
+    SC.Commands = { effective = function() return commands end }
+    SC.ExpeditionPrototype.isMember = function() return false end
+    local deposit, readyJob, cancelReason
+    local cleaningSettlement = false
+    local offerShelving = true
+    local starts, advances, workStarts = 0, 0, 0
+    local destination = { x = 6, y = 0, z = 0 }
+    local zombie = { actor = person("attacking-zombie", 1), distanceSq = 1 }
+
+    SC.BaseAlert.voiced = function() return true end
+    SC.BaseLife.priorityWorkFor = function() return readyJob end
+    SC.BaseWork.cleaningSettlement = function() return cleaningSettlement end
+    SC.BaseWork.update = function()
+        if not readyJob then return false, "no_base_job" end
+        workStarts = workStarts + 1
+        return true, "camp_job_started"
+    end
+    SC.Autonomy.intentFor = function()
+        return { kind = "purposeful_idle", priority = 35 }
+    end
+    SC.Logistics.status = function()
+        return { shouldManage = offerShelving, surplus = { shelveOnly = true } }
+    end
+    SC.Logistics.busy = function() return Supervisor.isCurrent(deposit) end
+    SC.Logistics.ownsCampDeposit = function(value)
+        return value == cook and Supervisor.isCurrent(deposit)
+            and deposit.action == "logistics_deposit" and deposit.phase == "approaching"
+    end
+    SC.Logistics.progress = function()
+        if not Supervisor.isCurrent(deposit) then return { phase = "idle" } end
+        return { phase = "approach", itemType = "Base.Hammer", category = "tools" }
+    end
+    SC.Logistics.update = function(value)
+        if not Supervisor.isCurrent(deposit) then
+            starts = starts + 1
+            deposit = assert(Supervisor.begin(value, {
+                owner = "logistics", action = "logistics_deposit", phase = "approaching",
+                targetKey = "Base.Hammer:camp-shelf", priority = Supervisor.Priority.WORK,
+                metadata = { kind = "deposit", item = "Base.Hammer" },
+                onCancel = function(_, reason) cancelReason = reason return true end,
+            }))
+        end
+        advances = advances + 1
+        return true, "moving_to_base_storage"
+    end
+    SC.Logistics.yieldToWork = function(value)
+        if not Supervisor.isCurrent(deposit) then return true end
+        return Supervisor.cancel(value, "priority_base_work")
+    end
+    SC.Navigation.peek = function()
+        if not Supervisor.isCurrent(deposit) then return nil end
+        return { goalSquare = destination, goalAction = "move_to_base_storage",
+            actionTokenSerial = deposit.serial }
+    end
+    SC.Navigation.sustainDecisionApproach = function()
+        advances = advances + 1
+        return true, "moving_to_base_storage"
+    end
+
+    local function tick(snapshot)
+        runtime.snapshot = snapshot
+        clock = clock + 1000
+        return D.update(cook, player, runtime, clock)
+    end
+    readyJob = { id = "assigned-cleaning", type = "clean", state = "pending", priority = 4 }
+    check(tick(quiet()) and workStarts == 1 and starts == 0,
+        "a ready assigned camp job still wins before routine shelving starts")
+    readyJob = nil
+    check(tick(quiet()) and Supervisor.isCurrent(deposit), "a calm cook starts shelving")
+    local firstDeposit = deposit
+    local attacked = quiet()
+    attacked.threatCount, attacked.closeThreatCount, attacked.immediateCount = 1, 1, 1
+    attacked.threats, attacked.immediateAttackers = { zombie }, { zombie }
+    check(tick(attacked) and not Supervisor.isCurrent(firstDeposit)
+        and D.peek(cook).current == "combat" and cancelReason == "survival_priority",
+        "an immediate attacker releases the ordinary storage approach for combat")
+
+    check(tick(quiet()) and Supervisor.isCurrent(deposit), "shelving can resume after the attack")
+    local secondDeposit = deposit
+    local beforeCleaning = advances
+    readyJob = { id = "new-cleaning", type = "clean", state = "pending", priority = 4 }
+    check(tick(quiet()) and workStarts == 1 and Supervisor.isCurrent(secondDeposit)
+        and advances > beforeCleaning,
+        "newly pending cleaning does not interrupt an exact storage approach")
+
+    readyJob = { id = "cleaning-with-loans", type = "clean", state = "reserved",
+        reservedBy = cook.id, priority = 4 }
+    cleaningSettlement = true
+    check(tick(quiet()) and workStarts == 2 and not Supervisor.isCurrent(secondDeposit)
+        and cancelReason == "priority_base_work",
+        "returning borrowed cleaning supplies still takes priority over an exact storage approach")
+    readyJob, cleaningSettlement = nil, false
+
+    check(tick(quiet()) and Supervisor.isCurrent(deposit), "calm starts the next exact deposit")
+    local activeDeposit, previousStarts, previousAdvances = deposit, starts, advances
+    offerShelving = false
+    local handled = tick(quiet())
+    local stillOwned = Supervisor.isCurrent(activeDeposit)
+    offerShelving = true
+    tick(quiet())
+    check(handled and stillOwned and Supervisor.isCurrent(activeDeposit)
+        and starts == previousStarts and advances >= previousAdvances + 2,
+        "without runnable camp work, keep moving the exact deposit across a quiet audit and avoid idle takeover")
+    Supervisor.cancel(cook, "fixture_reset")
+    SC.Commands = oldCommands
+end
+
 -- Missing gear keeps the mission leader on its preparation controller through
 -- cooldowns instead of yielding to chores; independent danger still preempts.
 modules()

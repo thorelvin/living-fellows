@@ -5,6 +5,7 @@ if type(require) == "function" then
     pcall(require, "SCBaseLife")
     pcall(require, "SCWorkTransport")
     pcall(require, "SCNativeList")
+    pcall(require, "TimedActions/ISTransferAction")
 end
 
 LivingFellows = LivingFellows or {}
@@ -96,6 +97,96 @@ function Floor.canDropOverflow(actor, zoneId, square)
     return square ~= nil and SC.BaseLife.isInside(actor) == true
         and Floor.sortingTile(zoneId, x, y, z) == square
         and U().directInteractionAccess(actor, square) == true
+end
+
+local corpseFloorContainer
+
+local function markedBelongingsFloor(zone)
+    return zone ~= nil and (zone.kind == "trash_pile"
+        or (zone.kind == "sorting_floor" and zone.lootOverflow ~= true))
+end
+
+local function pyreClearanceByFloor(base)
+    local config = U().config
+    local clearance = math.max(0, math.floor(tonumber(config and config("productionPyreClearance")) or 2))
+    local floors = {}
+    for _, zone in ipairs(base and base.zones or {}) do
+        if zone.kind == "pyre" then
+            local areas = floors[zone.z] or {}
+            areas[#areas + 1] = {
+                x1 = zone.x1 - clearance, y1 = zone.y1 - clearance,
+                x2 = zone.x2 + clearance, y2 = zone.y2 + clearance, z = zone.z,
+            }
+            floors[zone.z] = areas
+        end
+    end
+    return floors
+end
+
+local function corpseBelongingsTile(actor, square, item, pyreClearance)
+    if not Floor.clearOverflowTile(square) or call(square, "haveFire") == true then return false end
+    local x, y, z = U().position(square)
+    for _, area in ipairs(pyreClearance[z] or {}) do
+        if pointIn(area, x, y, z) then return false end
+    end
+    local solidFloor, checkedFloor = U().call(square, "TreatAsSolidFloor")
+    if checkedFloor and solidFloor ~= true then return false end
+
+    if not item then return true end
+    local transfer = ISTransferAction
+    if not transfer or type(transfer.floorHasRoomFor) ~= "function" or not ItemContainer then
+        return true
+    end
+    if not corpseFloorContainer then
+        local created, container = pcall(function() return ItemContainer.new("floor", nil, nil) end)
+        if not created or not container then return false end
+        corpseFloorContainer = container
+    end
+    local checked, fits = pcall(transfer.floorHasRoomFor, transfer,
+        square, actor, item, corpseFloorContainer)
+    return checked and fits == true
+end
+
+function Floor.corpseBelongingsDestination(actor, item)
+    if not actor then return nil, "corpse_belongings_floor_unavailable" end
+    local logistics = SC.Logistics
+    local trash = item and logistics and type(logistics.isTrash) == "function"
+        and logistics.isTrash(item)
+    local preferredKind = trash and "trash_pile" or "sorting_floor"
+    local base = SC.BaseLife.active()
+    local pyreClearance = pyreClearanceByFloor(base)
+    local marked, best, bestPriority, bestDistance
+    for _, zone in ipairs(base and base.zones or {}) do
+        if markedBelongingsFloor(zone) then
+            marked = true
+            local priority = zone.kind == preferredKind and 1 or 2
+            if not bestPriority or priority <= bestPriority then
+                for y = zone.y1, zone.y2 do
+                    for x = zone.x1, zone.x2 do
+                        local square = U().gridSquare(x, y, zone.z)
+                        local distance = U().distanceSq(actor, square)
+                        if (not best or priority < bestPriority or distance < bestDistance)
+                            and corpseBelongingsTile(actor, square, item, pyreClearance) then
+                            best, bestPriority, bestDistance = { zoneId = zone.id, square = square },
+                                priority, distance
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if best then return best end
+    return nil, marked and "corpse_belongings_floor_unavailable" or "corpse_belongings_floor_missing"
+end
+
+function Floor.canDropCorpseBelongings(actor, zoneId, square, item)
+    if not actor or not item then return false end
+    local zone = zoneById(zoneId)
+    local x, y, z = U().position(square)
+    return markedBelongingsFloor(zone) and x ~= nil and pointIn(zone, x, y, z)
+        and U().gridSquare(x, y, z) == square
+        and U().directInteractionAccess(actor, square) == true
+        and corpseBelongingsTile(actor, square, item, pyreClearanceByFloor(SC.BaseLife.active()))
 end
 
 local OVERFLOW_SURVEY_MS = 90000

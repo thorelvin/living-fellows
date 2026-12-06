@@ -26,6 +26,7 @@ local ownedLootPane = nil
 local transferOwners = setmetatable({}, { __mode = "kv" })
 local originalTransferItem, transferItemWrapper
 local originalQueuedTransfer, queuedTransferWrapper
+local originalQueuedNew, queuedNewWrapper
 local transferHookActive = false
 local inventoryMenuInstalled = false
 local nearbySignatures = setmetatable({}, { __mode = "k" })
@@ -60,38 +61,75 @@ local function arrivalFrozen(actor)
         and SC.HomeTrip.inventoryFrozen(actor) == true
 end
 
-function Bridge.transferAvailability(source, destination)
+local function bagTransferReceipts(source, destination)
+    local snap = ownedLootPane
+    if not snap or not snap.bagItem then return nil end
+    local receipts
+    local function capture(container, bag)
+        if bag and container and (source == container or destination == container) then
+            receipts = receipts or {}
+            receipts[#receipts + 1] = {
+                actor = snap.heldActor, player = snap.player, bag = bag, container = container,
+            }
+        end
+    end
+    capture(snap.ourContainer, snap.bagItem)
+    capture(Bridge.borrowedParentInventory(snap.page))
+    return receipts
+end
+
+function Bridge.transferAvailability(source, destination, bagReceipts)
     local home = SC.HomeTrip
     if home and home.inventoryContainerFrozen
         and (home.inventoryContainerFrozen(source) or home.inventoryContainerFrozen(destination)) then
         return false, "UI_SC_HomeTrip_FinishBusy"
     end
+    for _, receipt in ipairs(bagReceipts or bagTransferReceipts(source, destination) or {}) do
+        local container, reason = Bridge.validateBag(receipt.actor, receipt.bag, receipt.player)
+        if container ~= receipt.container then return false, reason or "UI_SC_BagUnavailable" end
+    end
     return true
 end
 
-local function frozenTransferNote(character)
-    local key = "UI_SC_HomeTrip_FinishBusy"
-    local message = SC.UI and SC.UI.text and SC.UI.text(key)
-        or type(getText) == "function" and getText(key) or key
+local function unavailableTransferNote(character, key)
+    local text = SC.UI and SC.UI.text or getText
+    local argument = key == "UI_SC_Disabled_TooFar" and Bridge.NEARBY_DISTANCE or nil
+    local message = type(text) == "function" and text(key, argument) or key
     safeMethod(character, "setHaloNote", message)
 end
 
 local function installQueuedTransferGuard()
-    if originalQueuedTransfer ~= nil then return end
     if type(ISInventoryTransferAction) ~= "table" and type(require) == "function" then
         pcall(require, "TimedActions/ISInventoryTransferAction")
     end
     if type(ISInventoryTransferAction) ~= "table"
         or type(ISInventoryTransferAction.transferItem) ~= "function" then return end
-    originalQueuedTransfer = ISInventoryTransferAction.transferItem
-    queuedTransferWrapper = function(self, item, ...)
-        if transferHookActive and not Bridge.transferAvailability(self.srcContainer, self.destContainer) then
-            frozenTransferNote(self.character)
-            return
+    if originalQueuedTransfer == nil then
+        originalQueuedTransfer = ISInventoryTransferAction.transferItem
+        queuedTransferWrapper = function(self, item, ...)
+            if transferHookActive then
+                local allowed, reason = Bridge.transferAvailability(
+                    self.srcContainer, self.destContainer, self.lfBagReceipts)
+                if not allowed then
+                    unavailableTransferNote(self.character, reason)
+                    return
+                end
+            end
+            return originalQueuedTransfer(self, item, ...)
         end
-        return originalQueuedTransfer(self, item, ...)
+        ISInventoryTransferAction.transferItem = queuedTransferWrapper
     end
-    ISInventoryTransferAction.transferItem = queuedTransferWrapper
+    if originalQueuedNew == nil and type(ISInventoryTransferAction.new) == "function" then
+        originalQueuedNew = ISInventoryTransferAction.new
+        queuedNewWrapper = function(self, character, item, source, destination, ...)
+            local action = originalQueuedNew(self, character, item, source, destination, ...)
+            if action and transferHookActive then
+                action.lfBagReceipts = bagTransferReceipts(source, destination)
+            end
+            return action
+        end
+        ISInventoryTransferAction.new = queuedNewWrapper
+    end
 end
 
 local function companionId(actor)
@@ -124,10 +162,17 @@ local function recruitedActor(actor)
     return false
 end
 
+local function holds(container, item)
+    if SC.GameplayUtil and type(SC.GameplayUtil.inventoryContains) == "function" then
+        return SC.GameplayUtil.inventoryContains(container, item) == true
+    end
+    return safeMethod(container, "contains", item) == true
+end
+
 -- InventoryItem:getContainer() points to its immediate bag. Walk containing
 -- items back to a recruited companion's root instead of treating bag gifts as
 -- world-container transfers. Only exact, currently owned roots are trusted.
-function Bridge.ownerOfContainer(container)
+function Bridge.ownerOfContainer(container, verifyMembership)
     local visited = {}
     local current = container
     for _ = 1, 12 do
@@ -144,6 +189,7 @@ function Bridge.ownerOfContainer(container)
             end
         end
         current = containingItem and safeMethod(containingItem, "getContainer") or nil
+        if verifyMembership and current and not holds(current, containingItem) then return nil end
     end
     if SC.Registry and type(SC.Registry.snapshot) == "function" then
         for _, record in ipairs(SC.Registry.snapshot()) do
@@ -209,12 +255,7 @@ function Bridge.inventoryMenuInstalled()
     return inventoryMenuInstalled
 end
 
-local function holds(container, item)
-    if SC.GameplayUtil and type(SC.GameplayUtil.inventoryContains) == "function" then
-        return SC.GameplayUtil.inventoryContains(container, item) == true
-    end
-    return safeMethod(container, "contains", item) == true
-end
+
 
 -- Vanilla hands a lit candle or hurricane lantern over as a new unlit item and
 -- removes the lit original from both containers, so the original is in
@@ -244,9 +285,12 @@ function Bridge.installTransferHook()
     end
     originalTransferItem = ISTransferAction.transferItem
     transferItemWrapper = function(self, character, item, source, destination, ...)
-        if transferHookActive and not Bridge.transferAvailability(source, destination) then
-            frozenTransferNote(character)
-            return nil
+        if transferHookActive then
+            local allowed, reason = Bridge.transferAvailability(source, destination)
+            if not allowed then
+                unavailableTransferNote(character, reason)
+                return nil
+            end
         end
         local result = originalTransferItem(self, character, item,
             source, destination, ...)
@@ -322,6 +366,11 @@ function Bridge.removeTransferHook()
         and ISInventoryTransferAction.transferItem == queuedTransferWrapper then
         ISInventoryTransferAction.transferItem = originalQueuedTransfer
         originalQueuedTransfer, queuedTransferWrapper = nil, nil
+    end
+    if originalQueuedNew ~= nil and type(ISInventoryTransferAction) == "table"
+        and ISInventoryTransferAction.new == queuedNewWrapper then
+        ISInventoryTransferAction.new = originalQueuedNew
+        originalQueuedNew, queuedNewWrapper = nil, nil
     end
     if inventoryMenuInstalled and Events and Events.OnFillInventoryObjectContextMenu then
         Events.OnFillInventoryObjectContextMenu.Remove(Bridge.fillInventoryContextMenu)
@@ -598,6 +647,24 @@ function Bridge.fillInventoryContextMenu(playerIndex, context, entries)
             "Equip on", name), item,
             onEquipmentOption, actor, player, "weapon")
     end
+    local single = type(entries) == "table" and #entries == 1
+    if single and type(ISInventoryPane) == "table" and type(ISInventoryPane.getActualItems) == "function" then
+        local actual = ISInventoryPane.getActualItems(entries)
+        single = #actual == 1
+        if single then item = actual[1] end
+    elseif single and type(entries[1]) == "table" and type(entries[1].items) == "table" then
+        local group = entries[1].items
+        single = #group <= 2
+        item = group[2] or group[1]
+    end
+    if single and Bridge.validateBag(actor, item, player) then
+        local key = "UI_SC_Action_OpenBag"
+        local label = type(getText) == "function" and getText(key) or key
+        context:addOption(label == key and "Open bag" or label, item, function(clicked, owner, viewer)
+            local opened, reason = Bridge.openBag(owner, clicked, viewer)
+            if not opened then unavailableTransferNote(viewer, reason or "UI_SC_BagUnavailable") end
+        end, actor, player)
+    end
     local clothing = safeMethod(item, "IsClothing") == true
         or tostring(category) == "Clothing"
     local bag = safeMethod(item, "getItemContainer")
@@ -611,19 +678,35 @@ function Bridge.fillInventoryContextMenu(playerIndex, context, entries)
     end
 end
 
-function Bridge.openInventory(actor, player)
+local function validateBagOwner(actor, player)
     if arrivalFrozen(actor) then return false, "UI_SC_HomeTrip_FinishBusy" end
     local valid, reason, argument = Bridge.validateNearbyActor(actor, player, Bridge.NEARBY_DISTANCE)
-    if not valid then
-        return false, reason, argument
+    if not valid then return false, reason, argument end
+    local actorSquare, playerSquare = safeMethod(actor, "getSquare"), safeMethod(player, "getSquare")
+    if not recruitedActor(actor) or not playerSquare
+        or safeMethod(actorSquare, "getZ") ~= safeMethod(playerSquare, "getZ") then
+        return false, "UI_SC_BagUnavailable"
     end
-    local inventory = safeMethod(actor, "getInventory")
-    if not inventory then
-        return failure("UI_SC_Disabled_NoInventory")
+    return true
+end
+
+function Bridge.validateBag(actor, item, player)
+    local valid, reason, argument = validateBagOwner(actor, player)
+    if not valid then return nil, reason, argument end
+    local inventory = safeMethod(item, "getItemContainer") or safeMethod(item, "getInventory")
+    local source = safeMethod(item, "getContainer")
+    if not inventory or not source or not holds(source, item)
+        or safeMethod(inventory, "getContainingItem") ~= item
+        or Bridge.ownerOfContainer(source, true) ~= actor then
+        return nil, "UI_SC_BagUnavailable"
     end
+    return inventory
+end
+
+local function showOwnedInventory(actor, player, inventory, bagItem)
     local hooked, hookReason = Bridge.installTransferHook()
     if not hooked then return false, "UI_SC_Disabled_NoInventoryUI", hookReason end
-    transferOwners[inventory] = actor
+    local priorBag = ownedLootPane and ownedLootPane.bagItem
     local playerNumValue = safeMethod(player, "getPlayerNum")
     local playerNum = tonumber(playerNumValue)
     if playerNum == nil or type(getPlayerLoot) ~= "function" then
@@ -659,6 +742,7 @@ function Bridge.openInventory(actor, player)
         ownedLootPane = {
             page = lootPage,
             playerNum = playerNum,
+            player = player,
             container = lootPage.inventoryPane and lootPage.inventoryPane.inventory or nil,
             visible = priorVisible,
             collapsed = lootPage.isCollapsed,
@@ -673,9 +757,10 @@ function Bridge.openInventory(actor, player)
         ownedLootPane.heldActor = actor
         ownedLootPane.stayToken = stayToken
     end
+    ownedLootPane.player, ownedLootPane.bagItem = player, bagItem
     local shown = pcall(function()
-        -- This mirrors vanilla B42 ISOpenContainerTimedAction on the existing
-        -- player loot page, keeping transfer behavior inside the normal UI.
+        -- Display an existing inventory directly; the stock open action can
+        -- generate loot for an unexplored container.
         lootPage:setNewContainer(inventory)
         lootPage:setVisible(true)
         lootPage.collapseCounter = 0
@@ -688,6 +773,9 @@ function Bridge.openInventory(actor, player)
         end
         if type(lootPage.bringToTop) == "function" then
             lootPage:bringToTop()
+        end
+        if (bagItem or priorBag) and type(lootPage.refreshBackpacks) == "function" then
+            lootPage:refreshBackpacks()
         end
     end)
     if not shown then
@@ -704,6 +792,56 @@ function Bridge.openInventory(actor, player)
         return failure("UI_SC_Disabled_NoInventoryUI")
     end
     return true
+end
+
+function Bridge.openInventory(actor, player)
+    if arrivalFrozen(actor) then return false, "UI_SC_HomeTrip_FinishBusy" end
+    local valid, reason, argument = Bridge.validateNearbyActor(actor, player, Bridge.NEARBY_DISTANCE)
+    if not valid then return false, reason, argument end
+    local inventory = safeMethod(actor, "getInventory")
+    if not inventory then return failure("UI_SC_Disabled_NoInventory") end
+    transferOwners[inventory] = actor
+    return showOwnedInventory(actor, player, inventory)
+end
+
+function Bridge.openBag(actor, item, player)
+    local inventory, reason, argument = Bridge.validateBag(actor, item, player)
+    if not inventory then return false, reason, argument end
+    return showOwnedInventory(actor, player, inventory, item)
+end
+
+function Bridge.borrowedParentInventory(page)
+    local snap = ownedLootPane
+    if not snap or snap.page ~= page or not snap.bagItem then return nil end
+    local parent = safeMethod(snap.bagItem, "getContainer")
+    if parent == safeMethod(snap.heldActor, "getInventory") then return nil end
+    local parentItem = safeMethod(parent, "getContainingItem")
+    if parentItem and Bridge.validateBag(snap.heldActor, parentItem, snap.player) == parent then
+        return parent, parentItem
+    end
+end
+
+function Bridge.selectBorrowedInventory(page, container)
+    local snap = ownedLootPane
+    if not snap or snap.page ~= page or not snap.bagItem then return false end
+    if container == safeMethod(snap.heldActor, "getInventory") then
+        if validateBagOwner(snap.heldActor, snap.player) then
+            Bridge.openInventory(snap.heldActor, snap.player)
+        else
+            Bridge.restoreInventory()
+        end
+        return true
+    end
+    if container == snap.ourContainer then
+        Bridge.maintainInventory()
+        return true
+    end
+    local parent, parentItem = Bridge.borrowedParentInventory(page)
+    if parent and container == parent then
+        Bridge.openBag(snap.heldActor, parentItem, snap.player)
+        return true
+    end
+    return false
 end
 
 -- The companion container this pane is showing on our behalf, and the companion
@@ -723,7 +861,7 @@ function Bridge.borrowedInventory(page)
     local snap = ownedLootPane
     if snap == nil then return nil end
     if page ~= nil and snap.page ~= page then return nil end
-    return snap.ourContainer, snap.heldActor
+    return snap.ourContainer, snap.heldActor, snap.bagItem
 end
 
 -- What to call the companion's container in the pane's button list.
@@ -798,7 +936,28 @@ function Bridge.maintainInventory()
     local current = lootPage.inventoryPane and lootPage.inventoryPane.inventory or nil
     local visible = safeMethod(lootPage, "getIsVisible")
     if visible == nil then visible = safeMethod(lootPage, "isVisible") end
-    if current ~= snap.ourContainer or visible == false or lootPage.isCollapsed == true then
+    if current ~= snap.ourContainer then return Bridge.restoreInventory() end
+    if visible == false or lootPage.isCollapsed == true then
+        if snap.bagItem then
+            -- Restore the previous container while respecting the player's
+            -- newer decision to close or collapse the pane.
+            snap.visible, snap.collapsed, snap.collapseCounter =
+                visible, lootPage.isCollapsed, lootPage.collapseCounter
+        end
+        return Bridge.restoreInventory()
+    end
+    if snap.bagItem and Bridge.validateBag(snap.heldActor, snap.bagItem, snap.player) ~= current then
+        if validateBagOwner(snap.heldActor, snap.player) then
+            return Bridge.openInventory(snap.heldActor, snap.player)
+        end
+        -- The original pane could have had this nearby root selected before
+        -- opening the bag. Do not restore a now out-of-range inventory.
+        if snap.container == safeMethod(snap.heldActor, "getInventory") then
+            snap.container = type(ISInventoryPage) == "table"
+                and type(ISInventoryPage.GetFloorContainer) == "function"
+                and ISInventoryPage.GetFloorContainer(snap.playerNum) or nil
+            if not snap.container then snap.visible = false end
+        end
         return Bridge.restoreInventory()
     end
     return true, "owned"

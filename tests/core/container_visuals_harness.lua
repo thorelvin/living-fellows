@@ -268,6 +268,123 @@ do
         "mixed native action state keeps the other action's pose")
     stack[1], queue.queue[1] = nil, nil
 
+    -- A recovery stop clears the native queue before a Base Work transfer
+    -- polls. The old exact visual cannot authorize a transfer or own a retry.
+    do
+        local sc = LivingFellows
+        local oldBase, oldSenses, oldAccess, oldMove = sc.BaseLife, sc.Senses, U.directInteractionAccess, U.move
+        local row = { category = "tools", id = "marked-shelf" }
+        local workerPack = container(searcher)
+        local withdrawable = true
+        function searcher:getInventory() return workerPack end
+        sc.BaseLife = {
+            storage = function(id) return id == row.id and row or nil end,
+            withdrawable = function(storage) return storage == row and withdrawable end,
+            storageReserve = function() return 0 end,
+            storageAcceptsDeposit = function(storage, bin) return storage == row and bin == source end,
+            resolveObject = function(storage) return storage == row and sourceShelf or nil end,
+            resolveContainer = function(storage) return storage == row and source or nil end,
+        }
+        U.directInteractionAccess = function() return true end
+        U.move = function(subject, mode, intent)
+            return Actions.dispatch(subject, mode, intent, { directNative = true })
+        end
+
+        local function begin(operation)
+            local item = { getFullType = function() return "Base.Nails" end }
+            function item:getContainer() return self.container end
+            local take = operation == "withdrawFromStorage"
+            local origin, destination = take and source or workerPack, take and workerPack or source
+            origin:AddItem(item)
+            local state = { jobId = "camp-job" }
+            local function poll()
+                return sc.BaseWork[operation](searcher, state, row, source, item)
+            end
+            local started, reason = poll()
+            check(started and reason == "base_storage_looting" and state.visualAt,
+                operation .. " starts with an exact native visual: " .. tostring(reason))
+            return poll, item, origin, destination
+        end
+
+        local function interrupt()
+            local child = assert(queue.current)
+            child.started, stack[1] = true, child.action
+            child:stop()
+            stack[1] = nil
+            check(Actions.visualStatus(searcher, "loot_container") == "stopped"
+                and Actions.activityStatus(searcher) == "none"
+                and not Actions.visualCompleted(searcher, child, "loot_container"),
+                "recovery retires the stopped visual without a completion receipt")
+            return child
+        end
+
+        local function retry(poll)
+            local waiting, reason = poll()
+            check(waiting and reason == "base_storage_animation_retry" and queue.current == nil,
+                "interrupted transfer holds its exact receipt through a neutral pulse: " .. tostring(reason))
+            waiting, reason = poll()
+            check(waiting and reason == "base_storage_looting" and queue.current,
+                "the next safe pulse queues one replacement visual: " .. tostring(reason))
+            return queue.current
+        end
+
+        for _, operation in ipairs({ "depositToStorage", "withdrawFromStorage" }) do
+            local poll, item, origin, destination = begin(operation)
+            local interrupted = interrupt()
+            local replacement = retry(poll)
+            check(replacement ~= interrupted and origin:contains(item) and not destination:contains(item),
+                operation .. " still has its item at the exact origin during the retry")
+            replacement:perform()
+            -- Retiring a completed visual record does not invalidate its exact token.
+            Actions.clearVisual(searcher)
+            local moved, reason = poll()
+            local expected = operation == "depositToStorage" and "base_supply_returned" or "base_supply_taken"
+            check(moved and reason == expected and destination:contains(item) and not origin:contains(item),
+                operation .. " commits using only the completed replacement token: " .. tostring(reason))
+            check(#destination:getItems() == 1, "the replacement moves one physical item")
+            destination:Remove(item)
+        end
+
+        local poll, item, origin = begin("depositToStorage")
+        interrupt()
+        retry(poll)
+        interrupt()
+        local moved, reason = poll()
+        check(not moved and reason == "base_storage_animation_none" and queue.current == nil
+            and origin:contains(item), "a second interruption cannot loop or fabricate a completion")
+        origin:Remove(item)
+
+        poll, item, origin = begin("depositToStorage")
+        interrupt()
+        local foreign = queueLoot(source)
+        moved, reason = poll()
+        check(not moved and reason == "base_storage_animation_replaced"
+            and Actions.visualToken(searcher, "loot_container") == foreign and origin:contains(item),
+            "a foreign loot pose is preserved and cannot prove this transfer")
+        Actions.cancelVisualOwned(searcher, foreign)
+        origin:Remove(item)
+
+        poll, item, origin = begin("withdrawFromStorage")
+        interrupt()
+        moved, reason = poll()
+        check(moved and reason == "base_storage_animation_retry", "withdrawal records the interrupted retry")
+        withdrawable = false
+        moved, reason = poll()
+        check(not moved and reason == "base_storage_withdrawals_disabled"
+            and queue.current == nil and origin:contains(item), "a disabled withdrawal never queues a retry")
+        withdrawable = true
+        origin:Remove(item)
+
+        poll, item, origin = begin("depositToStorage")
+        interrupt()
+        sc.Senses = { cached = function() return { immediateCount = 1 } end }
+        moved, reason = poll()
+        check(not moved and queue.current == nil and origin:contains(item),
+            "an immediate threat still prevents retrying an interrupted storage pose")
+        origin:Remove(item)
+
+        sc.BaseLife, sc.Senses, U.directInteractionAccess, U.move = oldBase, oldSenses, oldAccess, oldMove
+    end
     local savedTimestamp = getTimestampMs
     local timestamp = 10000
     getTimestampMs = function() return timestamp end

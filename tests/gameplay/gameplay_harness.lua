@@ -184,7 +184,7 @@ do
     local function ask()
         local accepted, why = SC.Commands.issue(sitter.id, "memory", nil, player)
         check(accepted and SC.Interaction.state(sitter.id).state == "approaching",
-            "Talk about memories is staged while seated: " .. tostring(why))
+            "Talk about memories is staged during downtime: " .. tostring(why))
     end
 
     ask()
@@ -211,6 +211,45 @@ do
     check(poll() and reply.state == "interrupted" and reply.action == nil
             and not SC.Positioning.activeConversation(sitter),
         "an unanswered Talk request expires while the companion keeps sitting")
+
+    SC.ActionSupervisor.reset(sitter)
+    token = assert(SC.ActionSupervisor.begin(sitter, {
+        owner = "downtime", action = "tv_watch", priority = SC.ActionSupervisor.Priority.WORK,
+        phase = "waiting", deadlines = { waiting = 60000 }, ignoreRetry = true,
+        onCancel = function() return true end,
+        metadata = { commandSerial = SC.Commands.peek(sitter).commandSerial or 0 },
+    }))
+    sitter.worldX = player:getX() + 2.5
+    function sitter:isSittingOnFurniture() return self.inChair end
+    function sitter:isMoving() return self.stillWalking end
+
+    for _, seated in ipairs({ true, false }) do
+        sitter.inChair = seated
+        activity = { kind = "tv_watch", seated = seated, approaching = true }
+        ask()
+        local lines = #reply.lines
+        check(poll() and reply.state == "approaching" and #reply.lines == lines,
+            "a companion approaching the TV waits to reply")
+        activity.approaching, activity.actionAccepted, activity.startedAt = nil, true, f.clock
+        sitter.stillWalking = true
+        check(poll() and reply.state == "approaching" and #reply.lines == lines,
+            "a moving TV viewer waits to reply")
+        sitter.stillWalking = false
+        check(poll() and reply.state == "replied" and #reply.lines == lines + 2
+                and reply.lines[#reply.lines].speaker == "companion",
+            (seated and "seated" or "standing") .. " companion replies from their TV viewing spot")
+        check(poll() and #reply.lines == lines + 2
+                and SC.ActionSupervisor.isCurrent(token) and stops == 0 and #f.movementLog == firstMove,
+            "replying leaves the TV watch owner, location and pose intact")
+    end
+
+    local doing, posture = SC.Relationship.respond("doing", sitter, player,
+        SC.Commands.peek(sitter), {
+            actionSummary = { active = true, action = "tv_watch", phase = "waiting",
+                targetLabel = "Television" },
+        })
+    check(posture == "yes" and string.find(doing:lower(), "watching television", 1, true),
+        "settled TV watch describes the program as in progress")
 
     downtime.peek, downtime.update = oldPeek, oldUpdate
     navigation.conversationAccess, actorService.stop = oldAccess, oldStop

@@ -96,6 +96,7 @@ BaseLife.PRODUCTION_OPERATIONS = {
             fromLumber = { kind = "boolean", default = true },
             withBelongings = { kind = "boolean", default = false },
             autoCorpsekeeper = { kind = "boolean", default = false },
+            inferredCorpsekeeper = { kind = "boolean", default = false },
             marker = { kind = "enum", values = { none = true, wood = true }, default = "none" },
             requireDry = { kind = "boolean", default = true },
         },
@@ -4263,6 +4264,7 @@ function BaseLife.auditRoleProduction()
                 if not cancelled then return false, reason end
             elseif legacyAuto then
                 settings.withBelongings, settings.autoCorpsekeeper = true, true
+                settings.inferredCorpsekeeper = true
                 order.updatedAt = now()
             end
         end
@@ -4356,6 +4358,34 @@ function BaseLife.reopenProductionOrder(id)
     order.state, order.blocker, order.updatedAt = "running", nil, now()
     bumpWorkConsistencyRevision()
     return true, order
+end
+
+-- Retarget the existing automatic collection and its job together. The
+-- production worker calls this after a confirmed digging-tool shortage.
+function BaseLife.redirectCorpsekeeperToPyre(id)
+    local base = activeBase()
+    local order = productionOrderIn(base, id)
+    if not order or order.operation ~= "collect_bodies"
+        or order.state ~= "blocked" or order.blocker ~= "missing_tool:diggrave"
+        or not order.settings.autoCorpsekeeper or order.settings.inferredCorpsekeeper
+        or order.settings.marker ~= "none" or #order.workers ~= 1 then return nil end
+    local resident = ensure().residents[order.workers[1]]
+    if not resident or resident.baseId ~= base.id or resident.role ~= "corpsekeeper"
+        or resident.duty ~= true then return nil end
+    local burial = findById(base.zones, order.zoneId)
+    if not burial or burial.kind ~= "burial" then return nil end
+
+    local schema = BaseLife.PRODUCTION_OPERATIONS.collect_bodies
+    for _, zone in ipairs(base.zones) do
+        if zone.kind == "pyre" and productionZone(base, schema, zone.id)
+            and SC.Production.validatePyreZone(zone) == true then
+            order.zoneId = zone.id
+            order.settings.withBelongings = false
+            order.settings.requireDry = true
+            BaseLife.reopenProductionOrder(id)
+            return zone
+        end
+    end
 end
 
 function BaseLife.pauseProductionOrder(id, reason)

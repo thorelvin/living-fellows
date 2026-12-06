@@ -322,4 +322,56 @@ do
     U.gridSquare, U.squareObjects, U.characterStatValue = oldGrid, oldObjects, oldStat
     U.config, U.moodleLevel, U.sortByScoreDescending = oldConfig, oldMoodle, oldSort
 end
+do
+    local previous, previousStarted = SC.NativeActions.rememberBedExit, SC.NativeActions.bedEntryStarted
+    local reports = {}
+    SC.NativeActions.rememberBedExit = function(actor, line)
+        reports[#reports + 1] = { actor = actor, line = line }
+    end
+    local bed = {x = 11, y = 10, z = 0,
+        getSprite = function() return {getName = function() return "fixture_bed" end} end}
+    local sleeper = SC_READING_ACTOR("seat:bed_exit")
+    local state = stateFor(sleeper)
+    local _, _, _, _, _, _, _, _, fail, _, _, _, _, _, _, release = D._furnitureForTests()
+    local function seen(reason, phase)
+        local report = reports[#reports]
+        return report and report.actor == sleeper
+            and report.line:find("actor=seat:bed_exit bed=fixture_bed at=11,10,0", 1, true)
+            and report.line:find("phase=" .. phase .. " reason=" .. reason, 1, true)
+    end
+
+    state.active = {kind = "rest_bed", object = bed, square = bed, approaching = true}
+    check(D.cancel(sleeper, "new_order") and #reports == 0,
+        "an interrupted approach never reports an exit from an unused bed")
+
+    SC.NativeActions.bedEntryStarted = function(actor) return actor == sleeper end
+    state.active = {kind = "rest_bed", object = bed, square = bed}
+    local accepted, reason = fail(sleeper, state, "bed_entry_failed")
+    check(not accepted and reason == "bed_entry_failed" and seen(reason, "entering"),
+        "a started native entry records the exact failure before the bed pose becomes observable")
+    SC.NativeActions.bedEntryStarted = previousStarted
+
+    state.active = {kind = "rest_bed", object = bed, square = bed, furnitureEntered = true}
+    accepted, reason = fail(sleeper, state, "not_tired_enough")
+    check(not accepted and reason == "not_tired_enough" and seen(reason, "awake"),
+        "a settled entry failing the sleep recheck retains the exact verdict")
+
+    state.active = {kind = "rest_bed", object = bed, square = bed,
+        furnitureEntered = true, sleepStarted = true}
+    check(D.wakeForAlarm(sleeper) and seen("woken_by_alarm", "asleep"),
+        "an alarm uses the ordinary cancellation cause for a sleeping actor")
+
+    state.active = {kind = "rest_bed", object = bed, square = bed, furnitureEntered = true}
+    D.noteNativeBedExit(sleeper, "native_bed_pose_lost")
+    D.cancel(sleeper, "new_order")
+    check(#reports == 4 and seen("native_bed_pose_lost", "awake"),
+        "supervisor cleanup preserves the first native exit diagnosis")
+
+    release(sleeper, {kind = "rest_bed", object = bed, square = bed, sleepStarted = true,
+        preserveSeating = true}, "sleep_completed")
+    check(#reports == 5 and seen("sleep_completed", "asleep"),
+        "natural wake retains its reason for the later exit even if the actor stays seated")
+    SC.NativeActions.rememberBedExit = previous
+end
+
 SC_TEST_REPORT = "DOWNTIME_SEAT_ROUTE_PASS checks="..checks

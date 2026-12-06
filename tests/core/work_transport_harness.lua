@@ -202,6 +202,9 @@ function getCell() return cell end
 
 SC.Actor._isRegistryActor = function() return true end
 SC.Actor.setMovement = function() return true, "visual_started" end
+-- This synthetic dispatcher completes visual work synchronously and creates
+-- no native action. Exact native storage receipt tests use container-visuals.
+SC.NativeActions.visualToken = nil
 SC.NativeActions.visualStatus = function() return "completed" end
 SC.NativeActions.clearVisual = function() return true end
 SC.NativeActions.cancelVisual = function() return true end

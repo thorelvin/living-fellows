@@ -1720,6 +1720,40 @@ do
             and (state.routeReuseCount or 0) > 0,
         "a drifted hauler rejoins a cardinal-adjacent suffix before dispatching movement")
     N.cancel(worker, "test_finished")
+
+    local storageIntent = { action = "move_to_base_storage", continuousApproach = true,
+        requireSameSquare = true, arrivalDistance = 0.35 }
+    worker.x, worker.y, worker.square = 300.5, 0.5, source
+    delay = true
+    N.request(worker, goal, "walk", storageIntent)
+    state = N._stateForTests(worker)
+    local previous, nextSquare = grid["301:0"], grid["302:0"]
+    state.path, state.pathIndex, state.pathGoalSquare =
+        { source, previous, nextSquare, grid["302:1"], goal }, 3, goal
+    state.pathSearch, state.pathSearchHolding = nil, nil
+    state.routeProjectionSegment = U.squareKey(previous) .. ">" .. U.squareKey(nextSquare)
+    state.crossTrackSince, state.nextRepathAt = current - 500, current + 10000
+    worker.x, worker.y, worker.square = 301.5, 1.5, drift
+    local stops = 0
+    SC.NativeActions.stopDirect = function(value)
+        if value == worker then stops = stops + 1 end
+        return true
+    end
+    local approachReason
+    accepted, approachReason = N.request(worker, goal, "walk", storageIntent)
+    check(accepted == true and approachReason == "path_deviation_replan"
+            and state.lastRouteRestartReason == "cross_track" and state.path == nil,
+        "a storage route discarded by projection requests a replan instead of reporting blocked static")
+    check(stops == 1 and state.pathSearchHolding == true,
+        "the projection replan stops the old steering vector immediately")
+    local replanned, replanReason = N.request(worker, goal, "walk", storageIntent)
+    check(replanned == true and (state.pathSearch
+            and state.pathSearch.anchorKey == U.squareKey(drift)
+        or state.path and state.path[1] == drift),
+        "the replacement route starts from the worker's actual square: "
+            .. tostring(replanReason))
+    N.cancel(worker, "test_finished")
+    delay = false
     for x = 300, 308 do
         for y = 0, 7 do grid[x .. ":" .. y] = square(x, y) end
     end
@@ -1913,6 +1947,25 @@ local tacticalAim = N._continuousFollowVectorForTests(mover, {
 }, fastGrid["0:0"], { action = "move_to_scavenge" })
 check(tacticalAim == nil,
     "a scavenging route must explicitly opt into continuous look-ahead steering")
+do
+    local start, side = fastGrid["0:0"], fastGrid["0:1"]
+    local fence = { isTallHoppable = function() return false end }
+    function start:getHoppableTo(other) return other == side and fence or nil end
+    function start:isHoppableTo(other) return other == side end
+    mover.square, mover.x, mover.y = start, 0.02, 0.98
+    local route = N._fastOpenRouteForTests(start, fastGrid["3:1"],
+        { actor = mover, now = current })
+    check(route and not N._actualOpenSegmentForTests(mover, 3.5, 1.5, 0,
+            { actor = mover, now = current, directWalkOnly = true }),
+        "the grid route is open but the off-center chord crosses a fence")
+    local _, _, chosen = N._continuousFollowVectorForTests(mover, {
+        path = route, pathIndex = 2, blockedEdges = {}, blockedSquares = {}, routeMemory = {},
+    }, start, { action = "move_to_base_storage", continuousApproach = true })
+    check(chosen == fastGrid["1:0"],
+        "continuous storage approach keeps the safe first step around the off-route fence")
+    mover.x, mover.y = 0.5, 0.5
+    start.getHoppableTo, start.isHoppableTo = nil, nil
+end
 U.move = oldMove
 -- No world scan is needed: only the existing bounded close-threat snapshot.
 U.gridSquare = function() return nil end

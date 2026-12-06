@@ -985,6 +985,7 @@ local targetlessDoingActions = {
     logistics_deposit = true,
     logistics_drop = true,
     logistics_wear = true,
+    tv_watch = true,
 }
 
 local function readableAction(value)
@@ -1040,7 +1041,9 @@ local function doingResponse(actor, state, description)
                 "That route failed. I'm finding another way. Still %1.", { action }, state),
                 "undecided", false
         end
-        if summary.phase == "waiting" or summary.phase == "cooling_down" then
+        -- Watching an active program uses the waiting phase for its duration.
+        if summary.phase == "cooling_down"
+            or summary.phase == "waiting" and actionKey ~= "tv_watch" then
             return varied(actor, "doing.waiting",
                 "I'm waiting before I can finish %1.", { action }, state),
                 "undecided", false

@@ -25,11 +25,11 @@ function companion:getSecondaryHandItem() return self.secondary end
 function companion:setPrimaryHandItem(item) self.primary = item end
 function companion:setSecondaryHandItem(item) self.secondary = item end
 function companion:removeAttachedItem(item) self.detached = item end
-function companion:isEquippedClothing() return false end
+function companion:isEquippedClothing(item) return self.wornBag ~= nil and self.wornBag == item end
 function companion:resetModelNextFrame() self.modelReset = true end
 
 local player = { inventory = playerInventory }
-function player:DistTo() return 1 end
+function player:DistTo() return self.distance or 1 end
 function player:getPlayerNum() return 0 end
 function player:getSquare() return square end
 function player:removeFromHands(item)
@@ -106,6 +106,15 @@ local function newItem(container)
     function item:getContainer() return self.container end
     if container then container.items[#container.items + 1] = item end
     return item
+end
+
+local function newBag(container, name)
+    local item = newItem(container)
+    local contents = { items = {}, containingItem = item }
+    function contents:getContainingItem() return self.containingItem end
+    function item:getItemContainer() return contents end
+    function item:getDisplayName() return name end
+    return item, contents
 end
 
 -- A lit lantern carried as the companion's light leaves no copy behind.
@@ -186,9 +195,9 @@ assert(gifts[#gifts] == crowbar and crowbar.container == companionInventory,
 assert(spokenTopics[#spokenTopics] == "gift.weapon.thanks"
     and crowbar:getModData().SC_GivenByPlayer == true,
     "verified player weapon gift earns one thank-you and is marked as player-given")
-local bag = newItem(companionInventory)
-local bagInventory = { items = {}, containingItem = bag }
-function bagInventory:getContainingItem() return self.containingItem end
+local bag, bagInventory = newBag(companionInventory, "School Bag")
+function bag:canBeEquipped() return "Back" end
+companion.wornBag = bag
 local shoulderPads = newItem(playerInventory)
 function shoulderPads:IsClothing() return true end
 function shoulderPads:getBodyLocation() return "TorsoExtra" end
@@ -217,9 +226,10 @@ ISInventoryPaneContextMenu = {
     onClothingItemExtra = vanillaClothingExtra,
 }
 local function menuWithVanilla(optionName, callback)
-    local menu = { options = { { name = optionName, onSelect = callback } } }
-    function menu:addOption(name, target, onSelect)
-        local option = { name = name, target = target, onSelect = onSelect }
+    local menu = { options = {} }
+    if optionName then menu.options[1] = { name = optionName, onSelect = callback } end
+    function menu:addOption(name, target, onSelect, ...)
+        local option = { name = name, target = target, onSelect = onSelect, args = { ... } }
         self.options[#self.options + 1] = option
         return option
     end
@@ -271,7 +281,10 @@ local originalQueued = function(self, item)
     queuedCalls = queuedCalls + 1
     return ISTransferAction:transferItem(self.character, item, self.srcContainer, self.destContainer)
 end
-ISInventoryTransferAction = { transferItem = originalQueued }
+local function originalQueuedNew(_, character, item, source, destination)
+    return { character = character, item = item, srcContainer = source, destContainer = destination }
+end
+ISInventoryTransferAction = { transferItem = originalQueued, new = originalQueuedNew }
 assert(bridge.installTransferHook())
 local held = newItem(bagInventory)
 local refused = ISTransferAction:transferItem(player, held, bagInventory, playerInventory)
@@ -298,10 +311,126 @@ frozen = false
 assert(ISTransferAction:transferItem(player, held, bagInventory, playerInventory) == held
     and held.container == playerInventory, "aborted handover immediately restores ordinary travel transfers")
 
+do
+    assert(bridge.restoreInventory() and lootPage.inventoryPane.inventory == otherInventory,
+        "ordinary companion inventory restores the original pane before opening bags")
+    local begins, ends, token = 0, 0, {}
+    LivingFellows.Commands = {
+        beginTemporaryStay = function(actor, reason)
+            assert(actor == companion and reason == "companion_inventory")
+            begins = begins + 1
+            return token
+        end,
+        endTemporaryStay = function(actor, received)
+            assert(actor == companion and received == token)
+            ends = ends + 1
+        end,
+    }
+
+    local function openOption(entries)
+        local menu = menuWithVanilla()
+        bridge.fillInventoryContextMenu(0, menu, entries)
+        for _, option in ipairs(menu.options) do
+            if string.find(string.lower(option.name), "open bag", 1, true) then return option end
+        end
+    end
+    local function clickBag(option, item)
+        assert(option and option.target == item and not option.notAvailable,
+            "the inventory context menu adds an enabled Open bag command for the exact item")
+        option.onSelect(option.target, unpack(option.args))
+    end
+    local function borrowedIs(inventory, item)
+        local selected, owner, selectedItem = bridge.borrowedInventory(lootPage)
+        return selected == inventory and owner == companion and selectedItem == item
+            and lootPage.inventoryPane.inventory == inventory and lootPage.visible
+    end
+
+    local pouch, pouchInventory = newBag(bagInventory, "Empty Pouch")
+    local playerBag = newBag(playerInventory, "Player Bag")
+    assert(not openOption({ bag, crowbar }) and not openOption({ { items = { bag, bag, crowbar } } }),
+        "Open bag refuses both multiple selections and a stock group with multiple real items")
+    assert(not openOption({ playerBag }) and not bridge.openBag(companion, playerBag, player),
+        "Open bag rejects a bag owned by someone other than the named companion")
+
+    clickBag(openOption({ { items = { bag, bag } } }), bag)
+    assert(borrowedIs(bagInventory, bag) and companion:isEquippedClothing(bag)
+            and begins == 1 and ends == 0,
+        "the stock single-row group opens the exact worn bag without unequipping it")
+    clickBag(openOption({ pouch }), pouch)
+    assert(borrowedIs(pouchInventory, pouch) and #pouchInventory.items == 0,
+        "an empty bag nested in the worn bag opens normally")
+    local parentInventory, parentItem = bridge.borrowedParentInventory(lootPage)
+    assert(parentInventory == bagInventory and parentItem == bag,
+        "the nested bag presents the exact containing bag as its parent")
+
+    local exact = newItem(playerInventory)
+    assert(ISTransferAction:transferItem(player, exact, playerInventory, pouchInventory) == exact
+            and contains(pouchInventory, exact) and gifts[#gifts] == exact,
+        "a stock drag into the open nested bag uses the exact container and companion owner")
+    assert(ISTransferAction:transferItem(player, exact, pouchInventory, playerInventory) == exact
+            and contains(playerInventory, exact) and not contains(pouchInventory, exact),
+        "a stock drag out of the nested bag removes only that exact item")
+    assert(bridge.selectBorrowedInventory(lootPage, bagInventory) and borrowedIs(bagInventory, bag)
+            and bridge.selectBorrowedInventory(lootPage, companionInventory)
+            and borrowedIs(companionInventory, nil) and begins == 1 and ends == 0,
+        "returning through the parent bag to companion inventory preserves the original Stay")
+
+    assert(bridge.openBag(companion, pouch, player) and borrowedIs(pouchInventory, pouch))
+    local stale = newItem(pouchInventory)
+    local queuedStale = ISInventoryTransferAction:new(player, stale, pouchInventory, playerInventory)
+    remove(bagInventory, pouch)
+    otherInventory.items[#otherInventory.items + 1] = pouch
+    pouch.container = otherInventory
+    assert(ISTransferAction:transferItem(player, stale, pouchInventory, playerInventory) == nil
+            and contains(pouchInventory, stale) and not contains(playerInventory, stale),
+        "a stale view cannot take items after its bag moves to another owner")
+    bridge.maintainInventory()
+    assert(borrowedIs(companionInventory, nil) and begins == 1 and ends == 0,
+        "a moved bag falls back to the nearby companion root without renewing Stay")
+    local queuedBefore = queuedCalls
+    ISInventoryTransferAction.transferItem(queuedStale, stale)
+    assert(queuedCalls == queuedBefore and contains(pouchInventory, stale),
+        "a transfer queued before the bag changed owners cannot run after fallback")
+
+    assert(bridge.openBag(companion, bag, player) and borrowedIs(bagInventory, bag))
+    local queuedGift = ISInventoryTransferAction:new(player, exact, playerInventory, bagInventory)
+    player.distance = 30
+    ISInventoryTransferAction.transferItem({ character = player, srcContainer = playerInventory,
+        destContainer = bagInventory }, exact)
+    assert(queuedCalls == queuedBefore and contains(playerInventory, exact)
+            and not contains(bagInventory, exact),
+        "an out-of-range bag refuses queued gifts before stock post-transfer callbacks")
+    bridge.maintainInventory()
+    assert(not bridge.openBag(companion, bag, player) and bridge.borrowedInventory(lootPage) == nil
+            and begins == 1 and ends == 1 and lootPage.inventoryPane.inventory == otherInventory,
+        "walking out of reach closes the borrowed bag and releases its companion once")
+    ISInventoryTransferAction.transferItem(queuedGift, exact)
+    assert(queuedCalls == queuedBefore and contains(playerInventory, exact),
+        "a queued gift remains refused after the out-of-range pane is restored")
+    player.distance = nil
+
+    lootPage.visible = true
+    assert(bridge.openBag(companion, bag, player))
+    lootPage.visible = false
+    bridge.maintainInventory()
+    assert(not lootPage.visible and lootPage.inventoryPane.inventory == otherInventory
+            and bridge.borrowedInventory(lootPage) == nil and begins == 2 and ends == 2,
+        "closing a bag keeps the pane closed and releases the companion")
+
+    lootPage.visible = true
+    assert(bridge.openBag(companion, bag, player))
+    lootPage.isCollapsed, lootPage.collapseCounter = true, -20
+    bridge.maintainInventory()
+    assert(lootPage.isCollapsed and lootPage.collapseCounter == -20
+            and bridge.borrowedInventory(lootPage) == nil and begins == 3 and ends == 3,
+        "collapsing the loot pane retains its collapsed state and releases the companion")
+end
+
 -- With the other mod gone, teardown restores the vanilla function.
 ISTransferAction.transferItem = ours
 removed = bridge.removeTransferHook()
 assert(removed == true and ISTransferAction.transferItem == original)
-assert(ISInventoryTransferAction.transferItem == originalQueued,
-    "teardown restores the exact queued-transfer callback")
-SC_TEST_REPORT = "Companion inventory transfer: equipped item removal, root/bag gifts, exact Equip/Wear and foreign wrapper chain"
+assert(ISInventoryTransferAction.transferItem == originalQueued
+        and ISInventoryTransferAction.new == originalQueuedNew,
+    "teardown restores the exact queued-transfer callback and constructor")
+SC_TEST_REPORT = "Companion inventory transfer: exact Equip/Wear, nested bag opening, transfer custody, and foreign wrapper chain"

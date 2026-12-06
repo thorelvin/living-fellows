@@ -475,6 +475,8 @@ SC.Actor.setMovement = function(actor, mode, intent)
     return true, "visual_started"
 end
 SC.NativeActions.visualStatus = function() return "completed" end
+-- The synthetic visual dispatcher completes synchronously without a native token.
+SC.NativeActions.visualToken = nil
 SC.NativeActions.clearVisual = function() return true end
 SC.NativeActions.cancelVisual = function() return true end
 SC.NativeActions.stopDirect = function() return true end
@@ -2563,18 +2565,40 @@ for _, fireType in ipairs({ "Base.Matchbox", "Base.Matches",
             .. fireType .. "/" .. tostring(reason))
 end
 
-do
+for _, fallback in ipairs({ false, true }) do
     local ctx = setup()
     local pyre = outsidePyre()
     local lighter = ctx.actor.inventory:AddItem(makeLighter())
     local petrol = ctx.actor.inventory:AddItem(makePetrol(1))
     makeBody(sq(4, 0))
-    local order = start(ctx, {
-        operation = "collect_bodies", zoneId = pyre.id, requested = 1,
-        settings = { fromLumber = false },
-    })
+    local order
+    if fallback then
+        makeBody(sq(3, -1), { items = { "Base.Hammer" } })
+        check(SC.BaseLife.assign(ctx.id, "corpsekeeper", true), "gravekeeper takes base duty")
+        local created
+        created, order = SC.BaseLife.auditRoleProduction()
+        check(created and order.zoneId == ctx.burial.id, "gravekeeper starts by preferring burial")
+        local originalId = order.id
+        local switched, reason = tickUntil(ctx, function(value)
+            return value == "production_pyre_fallback"
+        end, 12)
+        check(switched and SC.BaseLife.productionOrder(originalId).zoneId == pyre.id
+                and order.settings.withBelongings == false and order.settings.requireDry == true
+                and order.completed == 0,
+            "missing shovel retargets the same unfinished order to a safe pyre: " .. tostring(reason))
+    else
+        order = start(ctx, {
+            operation = "collect_bodies", zoneId = pyre.id, requested = 1,
+            settings = { fromLumber = false },
+        })
+    end
     local grabbing, reason = tickUntil(ctx, function(value) return value == "production_grabbing" end, 8)
     check(grabbing, "the collector takes hold of a body bound for the pyre: " .. tostring(reason))
+    if fallback then
+        check(#sq(3, -1).staticMoving == 1
+                and sq(3, -1).staticMoving[1].modData[SC.Production.HAUL_TAG] == nil,
+            "pyre search skips the earlier body with belongings and takes the empty corpse")
+    end
     current(ctx.actor):perform()
     tick(ctx)
     local _, placeReason = tick(ctx)
@@ -2618,6 +2642,127 @@ do
     check(counters.bodiesBurned == 1 and counters.bodiesCollected == 1, "burn counters are exact")
     local done = tickUntil(ctx, function(value) return value == "production_order_completed" end, 4)
     check(done, "the collection completes after the pyre ceremony")
+end
+
+do
+    local ctx = setup()
+    local pyre = outsidePyre()
+    check(SC.BaseLife.assign(ctx.id, "corpsekeeper", true), "gravekeeper takes base duty")
+    makeBody(sq(4, 0))
+    local order = start(ctx, { operation = "collect_bodies",
+        zoneId = ctx.burial.id, requested = 1 })
+    SC.BaseLife.auditRoleProduction()
+    local blocked = tickUntil(ctx, function(value) return value == "missing_tool:diggrave" end, 12)
+    check(blocked and order.zoneId == ctx.burial.id and pyre.id ~= order.zoneId,
+        "an explicitly queued burial stays put even if the legacy audit infers the worker role")
+end
+
+do
+    local ctx = setup()
+    outsidePyre()
+    check(SC.BaseLife.assign(ctx.id, "corpsekeeper", true), "gravekeeper takes base duty")
+    makeBody(sq(4, 0), { items = { "Base.Hammer" } })
+    local created, order = SC.BaseLife.auditRoleProduction()
+    check(created, "gravekeeper creates a burial for the body carrying an item")
+    ctx.actor.inventory:AddItem(makeLighter())
+    ctx.actor.inventory:AddItem(makePetrol(1))
+    local blocked = tickUntil(ctx, function(value)
+        return tostring(value):find("^bodies_carry_items:") ~= nil
+    end, 36)
+    check(blocked and order.zoneId ~= ctx.burial.id and #sq(4, 0).staticMoving == 1
+            and SC.BaseLife.productionCounters().pyresLit == 0,
+        "the marked pyre route applies its belongings rule even when no other corpse is available")
+end
+
+do
+    local ctx = setup()
+    local pyre = outsidePyre()
+    local floor = sq(6, 5)
+    local ashTile = sq(21, 1)
+    check(SC.BaseLife.beginZone("sorting_floor", floor), "the camp's sorting floor starts")
+    check(SC.BaseLife.finishZone(floor, "Belongings drop"), "the camp marks a sorting square")
+    check(SC.BaseLife.assign(ctx.id, "corpsekeeper", true), "the assigned Gravekeeper is on duty")
+
+    local victim = makeBody(sq(4, 0))
+    local hammer = victim.container:AddItem(makeItem("Base.Hammer"))
+    local bag = victim.container:AddItem(makeItem("Base.Bag_Schoolbag"))
+    local pocket = makeInventory("bag")
+    function bag:getInventory() return pocket end
+    local nestedPencil = pocket:AddItem(makeItem("Base.Pencil"))
+    local ownHammer = ctx.actor.inventory:AddItem(makeItem("Base.Hammer"))
+    ctx.actor.inventory:AddItem(makeLighter())
+    local petrol = ctx.actor.inventory:AddItem(makePetrol(1))
+
+    local created, order = SC.BaseLife.auditRoleProduction()
+    check(created and order.zoneId == ctx.burial.id and order.settings.autoCorpsekeeper == true,
+        "the role discovers the real corpse and issues an automatic burial order")
+    local orderId, burnCount = order.id, #SC_PRODUCTION_CALLS.burn
+    local switched = tickUntil(ctx, function(value) return value == "production_pyre_fallback" end, 12)
+    check(switched and SC.BaseLife.productionOrder(orderId).zoneId == pyre.id,
+        "missing shovel retargets the same order to the pyre")
+    local _, reason = tickUntil(ctx, function(value)
+        return value == "production_grabbing" or tostring(value):find("^bodies_carry_items:") ~= nil
+    end, 20)
+    check(reason == "production_grabbing" and current(ctx.actor).corpseBody == victim,
+        "the marked floor admits the stocked corpse: " .. tostring(reason))
+    current(ctx.actor):perform()
+    local placing, placeReason = tickUntil(ctx, function(value) return value == "production_placing" end, 8)
+    check(placing, "the worker carries the original body to the pyre: " .. tostring(placeReason))
+    SC_TEST_DROP_SQUARE = ashTile
+    current(ctx.actor):perform()
+    SC_TEST_DROP_SQUARE = nil
+    local landed = ashTile.staticMoving[1]
+    check(landed and landed.container == victim.container and landed.modData == victim.modData,
+        "the dropped corpse has the original inventory and haul identity")
+    local collected, collectReason = tickUntil(ctx, function(value)
+        return value == "production_corpse_belongings_collected"
+    end, 9)
+    local cargo = SC.Production.CARGO_MARKER
+    check(collected and #victim.container.items == 0 and onSquare(ashTile, landed)
+            and ctx.actor.inventory:contains(hammer) and ctx.actor.inventory:contains(bag)
+            and hammer.modData[cargo] == orderId and bag.modData[cargo] == orderId
+            and pocket:contains(nestedPencil) and #SC_PRODUCTION_CALLS.burn == burnCount,
+        "the exact loose item and intact bag move from the stationary corpse before ignition: "
+            .. tostring(collectReason))
+    check(SC.Production.reset(ctx.actor) and hammer.modData[cargo] == orderId
+            and bag.modData[cargo] == orderId,
+        "discarding transient worker state leaves the exact delivery receipts available")
+
+    for expected = 1, 2 do
+        local delivered, deliveryReason = tickUntil(ctx, function(value)
+            return value == "production_corpse_belongings_delivered"
+        end, 9)
+        check(delivered and #floor.worldItems == expected and #SC_PRODUCTION_CALLS.burn == burnCount,
+            "each resumed exact drop reaches the sorting floor before fire: " .. tostring(deliveryReason))
+    end
+    check(hammer:getWorldItem():getSquare() == floor and bag:getWorldItem():getSquare() == floor
+            and hammer.modData[cargo] == nil and bag.modData[cargo] == nil
+            and pocket:contains(nestedPencil) and ctx.actor.inventory:contains(ownHammer)
+            and #ashTile.worldItems == 0,
+        "both exact floor items, the bag's contents, and the worker's identical tool keep their custody")
+    local burning, burnReason = tickUntil(ctx, function(value) return value == "production_burning" end, 9)
+    local burn = current(ctx.actor)
+    check(burning and burn and burn.Type == "ISBurnCorpseAction" and burn.corpse == landed
+            and #SC_PRODUCTION_CALLS.burn == burnCount + 1,
+        "the next native-shaped burn is for the same emptied body: " .. tostring(burnReason))
+    burn:perform()
+    local _, litReason = tick(ctx)
+    check(litReason == "production_pyre_lit" and ashTile.fire == true and petrol.fluid.amount < 1
+            and #floor.worldItems == 2 and SC.BaseLife.productionCounters().pyresLit == 1,
+        "one verified fire consumes fuel and leaves both exact recovered items on the sorting floor")
+end
+
+do
+    local ctx = setup()
+    outsidePyre()
+    check(SC.BaseLife.assign(ctx.id, "corpsekeeper", true), "gravekeeper takes base duty")
+    ctx.toolsObject.container:AddItem(makeItem("Base.Shovel", { tags = { diggrave = true } }))
+    makeBody(sq(4, 0))
+    local created, order = SC.BaseLife.auditRoleProduction()
+    check(created, "gravekeeper starts a burial when the shovel is in camp storage")
+    local digging, reason = tickUntil(ctx, function(value) return value == "production_digging" end, 20)
+    check(digging and order.zoneId == ctx.burial.id,
+        "a reachable storage shovel keeps the job at the burial ground: " .. tostring(reason))
 end
 
 -- A one-tile pyre: the hauler stops one tile past it, so the body it drags a

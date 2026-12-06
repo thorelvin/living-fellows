@@ -130,6 +130,7 @@ check(echoPage.echoArgs ~= nil and echoPage.echoArgs[1] == "A"
 check(r1 == "r1" and r2 == "r2" and r3 == nil and r4 == 4,
     "wrapper preserves every return value, including a nil among trailing values")
 SC.Runtime.reset(true)
+ISInventoryPage.selectContainer = originalSelect
 
 -- A companion's inventory has to survive the loot pane rebuilding its own
 -- container list. That rebuild happens every time the player turns or steps
@@ -390,6 +391,73 @@ SC.Runtime.reset(true)
     SC_RUNTIME_FIXTURE.fireRefresh(secondary, "end")
     check(scans == 8 and #secondary.backpacks == 1,
         "a second player's loot page never scans for the primary player")
+
+    -- Browse an exact nested bag through the same native refresh and select hooks.
+    local savedIsCompanion, savedCommands = SC.Actor.isCompanion, SC.Commands
+    SC.Actor.isCompanion = function(actor) return actor == companion end
+    SC.TerminalDrawers = savedDrawers
+    primary.DistTo = function() return 4 end -- In reach, outside automatic loot-button range.
+    nativePage.setVisible = function(self, visible) self.hidden = not visible end
+    local stayBegins, stayEnds = 0, 0
+    SC.Commands = {
+        beginTemporaryStay = function() stayBegins = stayBegins + 1 return {} end,
+        endTemporaryStay = function() stayEnds = stayEnds + 1 end,
+    }
+    local function contains(container, item)
+        for _, value in ipairs(container.items) do
+            if value == item then return true end
+        end
+        return false
+    end
+    companionInventory.contains = contains
+    local function bag(name, source)
+        local icon = {}
+        local inventory = { items = {}, contains = contains }
+        local item = {
+            getContainer = function() return source end,
+            getInventory = function() return inventory end,
+            getName = function() return name end,
+            getTex = function() return icon end,
+        }
+        inventory.getContainingItem = function() return item end
+        source.items[#source.items + 1] = item
+        return item, inventory, icon
+    end
+    local _, outerInventory, outerIcon = bag("Hiking Bag", companionInventory)
+    local innerBag, innerInventory, innerIcon = bag("Lunch Bag", outerInventory)
+    local addNativeButton = nativePage.addContainerButton
+    local stockClick = ISInventoryPage.selectContainer
+    function nativePage:addContainerButton(...)
+        local button = addNativeButton(self, ...)
+        button.onclick = stockClick
+        return button
+    end
+    check(bridge.openBag(companion, innerBag, primary) == true
+            and nativePage.inventoryPane.inventory == innerInventory and #nativePage.backpacks == 4,
+        "an exact nested bag survives the vanilla Ground fallback and keeps its root outside the auto radius")
+    local rootButton, parentButton, bagButton = nativePage.backpacks[2], nativePage.backpacks[3], nativePage.backpacks[4]
+    check(rootButton.inventory == companionInventory and rootButton.texture == backpackIcon
+            and parentButton.inventory == outerInventory and parentButton.name == "Hiking Bag"
+            and parentButton.texture == outerIcon and bagButton.inventory == innerInventory
+            and bagButton.name == "Lunch Bag" and bagButton.texture == innerIcon,
+        "bag navigation shows the companion and the exact named bag textures")
+    check(rootButton.onclick == nil and parentButton.onclick == nil and bagButton.onclick == nil
+            and nativePage.backpacks[1].onclick == stockClick,
+        "only bag navigation suppresses the preliminary mouse callback before the stock final selection")
+    ISInventoryPage.selectContainer(nativePage, parentButton)
+    check(nativePage.inventoryPane.inventory == outerInventory and stayBegins == 1 and stayEnds == 0,
+        "the native parent button switches containers without renewing the stay")
+    local pooledRoot = nativePage.backpacks[2]
+    ISInventoryPage.selectContainer(nativePage, pooledRoot)
+    check(nativePage.inventoryPane.inventory == companionInventory and stayBegins == 1 and stayEnds == 0,
+        "the native root button returns to the same companion inventory and stay")
+    pooledRoot.onclick = stockClick -- Vanilla resets the callback on recycled buttons.
+    check(ISInventoryPage.selectContainer(nativePage, pooledRoot) == "selected",
+        "the marker is cleared when the same root button is recycled for ordinary selection")
+    check(bridge.restoreInventory() == true and nativePage.inventoryPane.inventory == otherInventory
+            and stayEnds == 1,
+        "closing bag navigation restores the original world pane and ends its one stay")
+    primary.DistTo, SC.Actor.isCompanion, SC.Commands = nil, savedIsCompanion, savedCommands
 
     bridge.removeTransferHook()
     bridge.nearbyInventories = nearbyInventories

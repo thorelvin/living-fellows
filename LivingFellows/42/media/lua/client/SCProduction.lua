@@ -2845,14 +2845,15 @@ local function bodyContentsStatus(body, actor)
     return "clear", count
 end
 
-local function bodyEligible(body, order, actor)
+local function bodyEligible(body, order, actor, recoverBelongings)
     if not U().instanceOf(body, "IsoDeadBody") then return false end
     local fake, fakeOk = invoke(body, "isFakeDead")
     if fakeOk and fake == true then return false, "fake_dead" end
     local animal, animalOk = invoke(body, "isAnimal")
     if animalOk and animal == true then return false, "animal" end
     local status, count = bodyContentsStatus(body, actor)
-    if count > 0 and (type(order.settings) ~= "table" or order.settings.withBelongings ~= true) then
+    if count > 0 and not recoverBelongings
+        and (type(order.settings) ~= "table" or order.settings.withBelongings ~= true) then
         return false, "carries_items"
     end
     if status == "pending" then return false, "belongings_scan_incomplete" end
@@ -3419,14 +3420,40 @@ function Disposal.identity(body)
     return "ordinary"
 end
 
+function Disposal.recoversBelongings(order)
+    return order.operation == "collect_bodies" and order.settings.autoCorpsekeeper == true
+        and not order.settings.inferredCorpsekeeper
+end
+
+function Disposal.belongingsFloor(actor, item)
+    local floor = SC.FloorSort
+    if floor and floor.corpseBelongingsDestination then
+        return floor.corpseBelongingsDestination(actor, item)
+    end
+end
+
+function Disposal.belongingsClaim(body, order, actor)
+    local data = Disposal.bodyData(body)
+    local receipt = data and data.LF_PyreBelongings
+    if type(receipt) ~= "table" then return true end
+    local owner = SC.BaseLife.productionOrder(receipt.orderId)
+    if owner and assigned(owner, receipt.workerId)
+        and SC.BaseLife.productionOrderLive(receipt.orderId) ~= false then
+        return receipt.orderId == order.id and receipt.workerId == actorId(actor)
+    end
+    data.LF_PyreBelongings = nil
+    return true
+end
+
 -- Returns the identity and the fallen record, or nil and a reason. Burning
 -- never takes a fallen companion; nothing ever takes an unmatched player.
-function Disposal.candidate(body, order, actor, burning)
+function Disposal.candidate(body, order, actor, burning, recoverBelongings)
     if not U().instanceOf(body, "IsoDeadBody") then return nil end
     local data = Disposal.bodyData(body)
     if data and data[Production.BURNED_TAG] ~= nil then return nil, "burned" end
     if Disposal.haulRefused(data) then return nil, "haul_refused" end
-    local eligible, why = bodyEligible(body, order, actor)
+    if not Disposal.belongingsClaim(body, order, actor) then return nil, "corpse_belongings_claimed" end
+    local eligible, why = bodyEligible(body, order, actor, recoverBelongings)
     if not eligible then return nil, why end
     local kind, fallen = Disposal.identity(body)
     if kind == "protected" then return nil, "protected_body" end
@@ -3507,6 +3534,8 @@ function Disposal.nextSource(actor, order, state, context, zone)
         state.collect = search
     end
     local burning = zone.kind == "pyre"
+    local recover = burning and Disposal.recoversBelongings(order)
+        and Disposal.belongingsFloor(actor) ~= nil
     local budget = config("productionCorpseScanSquaresPerSlice", 48)
     local pendingReason
     for _ = 1, #sources do
@@ -3519,7 +3548,7 @@ function Disposal.nextSource(actor, order, state, context, zone)
                     if source.kind ~= "burial" and Disposal.inDisposalArea(x, y, z) then return nil end
                     local found
                     U().squareStaticMovingObjects(square, function(object)
-                        local kind, detail = Disposal.candidate(object, order, actor, burning)
+                        local kind, detail = Disposal.candidate(object, order, actor, burning, recover)
                         if kind then
                             found = {
                                 key = bodyKey(object), body = object, square = square,
@@ -4066,6 +4095,134 @@ function Disposal.fireEmergency(actor, order, state, context)
     return blockOrder(order, "fire_spread")
 end
 
+-- Strip a stationary corpse at the pyre. Each batch uses normal inventory
+-- capacity and the existing exact production cargo marker. After a reload
+-- the marker tells the worker to deliver cargo before resuming the fire.
+function Disposal.takeBelongings(actor, order, state, context, target)
+    local body = target.body
+    if not Disposal.bodyAt(body, target.square)
+        or select(1, invoke(body, "getStaticMovingObjectIndex")) == -1 then
+        return false, "corpse_belongings_access_lost"
+    end
+    local eligible, why = Disposal.candidate(body, order, actor, true, true)
+    if not eligible then return false, why end
+    local bodyInventory = select(1, invoke(body, "getContainer"))
+    local items = U().inventoryItems(bodyInventory, 8)
+    if #items == 0 then
+        local data = Disposal.bodyData(body)
+        if data then data.LF_PyreBelongings = nil end
+        return nil
+    end
+    if not U().directInteractionAccess(actor, target.square) then
+        return false, "corpse_belongings_access_lost"
+    end
+    local data, inventory = Disposal.bodyData(body), U().inventory(actor)
+    if not data or not inventory or not SC.WorkTransport then
+        return false, "corpse_belongings_unavailable"
+    end
+    local moved, reason = 0, nil
+    for _, item in ipairs(items) do
+        local destination, why = Disposal.belongingsFloor(actor, item)
+        if not destination then
+            reason = why or "corpse_belongings_floor_missing"
+            break
+        end
+        if not markCargo(item, order.id) then
+            reason = "production_marker_failed"
+            break
+        end
+        local transferred, failure = SC.WorkTransport.transferVerified(bodyInventory, inventory, item, actor)
+        if not transferred then
+            if U().inventoryContains(bodyInventory, item) then clearCargo(item, order.id) end
+            reason = failure
+            break
+        end
+        data.LF_PyreBelongings = { orderId = order.id, workerId = context.actorId }
+        invoke(item, "setAttachedSlot", -1)
+        invoke(item, "setAttachedSlotType", nil)
+        invoke(item, "setAttachedToModel", nil)
+        moved = moved + 1
+    end
+    if moved == 0 then return blockOrder(order, reason or "corpse_belongings_unavailable") end
+    state.belongingsPending = true
+    state.phase = "sorting_belongings"
+    return true, "production_corpse_belongings_collected"
+end
+
+-- Finish sorting-floor cargo before taking the trash to a different mark.
+function Disposal.nextBelonging(inventory, orderId)
+    local isTrash = SC.Logistics and SC.Logistics.isTrash
+    if not isTrash then return markedCargo(inventory, orderId) end
+    local trash
+    for _, item in ipairs(U().inventoryItems(inventory, math.huge)) do
+        if cargoOrder(item) == orderId then
+            if not isTrash(item) then return item end
+            trash = trash or item
+        end
+    end
+    return trash
+end
+
+function Disposal.deliverBelongings(actor, order, state, context, zone)
+    if not Disposal.recoversBelongings(order) or state.belongingsPending == false then return nil end
+    local inventory = U().inventory(actor)
+    local pending = state.belongingsDrop
+    if pending then
+        if U().worldItemPresent(pending.square, pending.wrapper) == true
+            and not U().inventoryContains(inventory, pending.item) then
+            clearCargo(pending.item, order.id)
+        elseif not U().inventoryContains(inventory, pending.item) then
+            return blockOrder(order, "corpse_belongings_drop_unverified")
+        end
+        state.belongingsDrop = nil
+    end
+    local item = Disposal.nextBelonging(inventory, order.id)
+    if not item then
+        state.belongingsPending, state.belongingsDestination = false, nil
+        return nil
+    end
+    if threatNearby(actor, context.runtime) then return false, "unsafe_area" end
+    state.belongingsPending = true
+    local destination = state.belongingsDestination
+    if not destination or destination.item ~= item then
+        local reason
+        destination, reason = Disposal.belongingsFloor(actor, item)
+        if not destination then return blockOrder(order, reason or "corpse_belongings_floor_missing") end
+        destination.item = item
+        state.belongingsDestination = destination
+    end
+    local target = state.burnTarget
+    if target and zone then
+        claim("pyre:" .. tostring(zone.id), order.id, context.actorId)
+        claim(target.key, order.id, context.actorId)
+    end
+    state.phase = "sorting_belongings"
+    if not SC.FloorSort.canDropCorpseBelongings(actor, destination.zoneId, destination.square, item) then
+        local approach, reason = approachSquare(actor, destination.square,
+            "move_to_corpse_belongings_floor", nil, SC.BaseLife.isInside(actor) ~= true)
+        if approach == "failed" then
+            state.belongingsDestination = nil
+            return blockOrder(order, reason or "corpse_belongings_floor_unreachable")
+        end
+        if approach ~= "arrived" then return true, reason end
+        if not SC.FloorSort.canDropCorpseBelongings(actor, destination.zoneId, destination.square, item) then
+            state.belongingsDestination = nil
+            return blockOrder(order, "corpse_belongings_floor_unavailable")
+        end
+    end
+    local dropped, wrapper = U().dropItem(inventory, destination.square, item)
+    if not dropped or U().worldItemPresent(destination.square, wrapper) ~= true
+        or U().inventoryContains(inventory, item) then
+        if dropped then
+            state.belongingsDrop = { square = destination.square, wrapper = wrapper, item = item }
+        end
+        return blockOrder(order, "corpse_belongings_drop_unverified")
+    end
+    clearCargo(item, order.id)
+    state.belongingsDestination = nil
+    return true, "production_corpse_belongings_delivered"
+end
+
 -- One body, one fire. The igniter stands beside the body with the lighter and
 -- the petrol can in hand, then watches from a distance.
 function Disposal.ignite(actor, order, state, context, zone, target)
@@ -4101,6 +4258,15 @@ function Disposal.ignite(actor, order, state, context, zone, target)
     end
     if approach ~= "arrived" then return true, approachReason end
     if threatNearby(actor, context.runtime) then return false, "unsafe_area" end
+    if Disposal.recoversBelongings(order) then
+        local handled, reason, terminal = Disposal.takeBelongings(actor, order, state, context, target)
+        if handled == false then
+            if terminal ~= true then noteCandidateFailure(order, "pyre-body", target.key, reason, zone) end
+            Disposal.releaseBurnTarget(state, context)
+            releaseClaim(pyreKey, context.actorId)
+        end
+        if handled ~= nil then return handled, reason, terminal end
+    end
     if Disposal.bystanderNear(actor, target.square) then
         state.phase = "watching"
         return true, "pyre_bystander_near"
@@ -4262,12 +4428,13 @@ function Disposal.burnOnPyre(actor, order, state, context, zone, optional)
     end
     if not target then
         local carrying = 0
+        local recover = Disposal.recoversBelongings(order) and Disposal.belongingsFloor(actor) ~= nil
         for y = zone.y1, zone.y2 do
             for x = zone.x1, zone.x2 do
                 local square = U().gridSquare(x, y, zone.z)
                 U().squareStaticMovingObjects(square, function(object)
                     local key = bodyKey(object)
-                    local kind, why = Disposal.candidate(object, order, actor, true)
+                    local kind, why = Disposal.candidate(object, order, actor, true, recover)
                     if kind and not claimActive(key, context.actorId)
                         and not onCooldown(order, "pyre-body", key) then
                         target = { body = object, square = square, key = key }
@@ -4463,7 +4630,21 @@ function Disposal.reserveDestination(actor, order, state, context, zone, haul)
         return nil
     end
     -- The new grave is capacity for the collection, never order progress.
-    return digNext(actor, order, state, context, "capacity")
+    local handled, reason, terminal = digNext(actor, order, state, context, "capacity")
+    if reason == "missing_tool:diggrave" and order.settings.autoCorpsekeeper == true then
+        local pyre = SC.BaseLife.redirectCorpsekeeperToPyre(order.id)
+        if pyre then
+            -- Let the normal pyre pass recheck fire, supplies and the body
+            -- before claiming it. A burial candidate may have belongings.
+            Disposal.abandonHaul(state, context)
+            state.collect, state.phase = nil, "seeking"
+            Production.retryOrder(order.id)
+            print("[LivingFellows][production:" .. tostring(order.id)
+                .. "] no digging tool; switched to marked pyre " .. tostring(pyre.id))
+            return true, "production_pyre_fallback"
+        end
+    end
+    return handled, reason, terminal
 end
 
 -- The side of the body a drag leaves from. A hauler walks backwards facing
@@ -5517,6 +5698,8 @@ function Disposal.updateCollect(actor, order, state, context)
     end
     if state.burn then return Disposal.pollWatch(actor, order, state, context) end
     local zone = zoneFor(order)
+    local delivered, deliveryReason, terminal = Disposal.deliverBelongings(actor, order, state, context, zone)
+    if delivered ~= nil then return delivered, deliveryReason, terminal end
     if not zone then return blockOrder(order, "invalid_production_zone") end
     local haul = state.haul
     if haul and haul.stage == "dragging" then

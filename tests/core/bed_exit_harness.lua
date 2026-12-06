@@ -120,6 +120,22 @@ end
 do
     local f = scene()
     f.exit.blocked = false
+    local messages, previousPrint = {}, print
+    print = function(message) messages[#messages + 1] = message end
+    SC.NativeActions.rememberBedExit(f.actor, "initial alarm cause")
+    startExit(f)
+    check(#messages == 0, "bed get-up stays quiet while the native pose is active")
+    SC.NativeActions.rememberBedExit(f.actor, "later recovery retry")
+    check(SC.NativeActions.leaveSeating(f.actor), "native get-up eventually clears its bed")
+    check(SC.NativeActions.leaveSeating(f.actor), "a standing retry still succeeds")
+    print = previousPrint
+    check(#messages == 1 and messages[1] == "initial alarm cause",
+        "verified bed exit emits the first reason exactly once")
+end
+
+do
+    local f = scene()
+    f.exit.blocked = false
     check(f.tiles["10:10"]:testCollideAdjacent(f.actor, 0, 1, 0), "solid mattress seam reproduces the old adjacent-tile refusal")
     local targets, touching = SC.BedGeometry.exitTargets(f.pieces[1], f.actor)
     check(touching and #targets == 1 and targets[1] == f.exit, "the foot-side opening is found through this bed's own second segment")
@@ -348,5 +364,74 @@ do
     SC.BedGeometry.exitTargets = original
     check(okay and f.actor.square == f.exit,
         "the exit controller retains the entered bed when a different bed is now underfoot")
+end
+do
+    local actions = SC.NativeActions
+    local previousBridge, previousSeating = SCBridge, SeatingManager
+    local previousQueue, previousPath = ISTimedActionQueue, ISPathFindAction
+    local previousRest, previousGetOnBed = ISRestAction, ISGetOnBedAction
+    local queue
+    ISTimedActionQueue = {
+        getTimedActionQueue = function() return queue end,
+        add = function(action) queue.queue[#queue.queue + 1] = action end,
+    }
+    SeatingManager = { getInstance = function()
+        return { getFacingDirection = function() return "S" end }
+    end }
+    ISPathFindAction = {
+        pathToSitOnFurniture = function() end,
+        pathToLocationF = function()
+            return { setOnComplete = function() end, setOnFail = function() end }
+        end,
+    }
+    ISRestAction = { new = function() return {} end }
+    ISGetOnBedAction = ISRestAction
+
+    local function startSleep()
+        local f = scene()
+        f.exit.blocked = false
+        queue = { queue = {}, tick = function() end }
+        local okay, reason = actions.dispatch(f.actor, "walk",
+            { action = "rest_bed", object = f.pieces[1] }, { directNative = true })
+        check(okay, "native rest tracks the two-tile bed: " .. tostring(reason))
+        f.actor.onBed = true
+        return f
+    end
+
+    local f, attempts = startSleep(), 0
+    SCBridge = { alignSleepingBedModel = function(actor, bed)
+        check(actor == f.actor and bed == f.pieces[1], "alignment uses the tracked actor and mattress")
+        attempts = attempts + 1
+        return true
+    end }
+    function f.actor:getCompanionActiveAnimationNames() return self.clips end
+    f.actor.clips = "Bob_Asleep|Bob_AwakeToAsleep"
+    actions.alignSleepingBedModel(f.actor)
+    check(attempts == 0, "alignment waits for the lying blend to finish")
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 1200
+    f.actor.clips = "Bob_Asleep"
+    actions.alignSleepingBedModel(f.actor)
+    actions.alignSleepingBedModel(f.actor)
+    check(attempts == 1, "settled sleep aligns immediately and only once")
+
+    f = startSleep()
+    function f.actor:getCompanionActiveAnimationNames() return "Bob_Asleep|Bob_AwakeToAsleep" end
+    actions.alignSleepingBedModel(f.actor)
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 4500
+    actions.alignSleepingBedModel(f.actor)
+    check(attempts == 1, "a known blend still delays alignment past the fallback timer")
+
+    f = startSleep()
+    actions.alignSleepingBedModel(f.actor)
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 4499
+    actions.alignSleepingBedModel(f.actor)
+    check(attempts == 1, "without animation reporting, alignment waits for the old timer")
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 1
+    actions.alignSleepingBedModel(f.actor)
+    check(attempts == 2, "timer still aligns an actor without animation reporting")
+
+    SCBridge, SeatingManager = previousBridge, previousSeating
+    ISTimedActionQueue, ISPathFindAction = previousQueue, previousPath
+    ISRestAction, ISGetOnBedAction = previousRest, previousGetOnBed
 end
 SC_TEST_REPORT = "BED_EXIT_PASS checks=" .. checks .. " native-seam=true capsule=true ownership=true bounded=true"

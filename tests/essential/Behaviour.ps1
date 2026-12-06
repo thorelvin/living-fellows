@@ -671,6 +671,7 @@
     (Join-Path $Client 'SCWorkTransport.lua'),
     (Join-Path $Client 'SCGatherWork.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
+    (Join-Path $Client 'SCFloorSort.lua'),
     (Join-Path $Client 'SCDiaryItem.lua'),
     (Join-Path $Client 'SCProduction.lua'),
     (Join-Path $Client 'SCBaseFuel.lua'),

@@ -1571,18 +1571,39 @@ end
 -- in the list before the selection is resolved, so the pane keeps it, the
 -- button is clickable, and drag-and-drop behaves like any other container.
 local containerRefreshes = setmetatable({}, { __mode = "k" })
+local bagNavigationButtons = setmetatable({}, { __mode = "k" })
 
 function runtime.clearInventoryRefresh(page)
-    if type(page) == "table" then containerRefreshes[page] = nil end
+    if type(page) == "table" then
+        containerRefreshes[page], bagNavigationButtons[page] = nil, nil
+    end
 end
 
-local function addCompanionContainer(page, bridge, container, actor, icon)
+local function addCompanionContainer(page, bridge, container, actor, icon, bagItem)
     for _, button in ipairs(page.backpacks or {}) do
-        if button.inventory == container then return end
+        if button.inventory == container then return button end
     end
     local label = type(bridge.borrowedInventoryLabel) == "function"
         and bridge.borrowedInventoryLabel(actor) or "Companion"
-    page:addContainerButton(container, icon, label, label)
+    if bagItem then
+        local named, name = invoke(bagItem, "getName")
+        local textured, texture = invoke(bagItem, "getTex")
+        if named and type(name) == "string" and name ~= "" then label = name end
+        if textured and texture ~= nil then icon = texture end
+    end
+    return page:addContainerButton(container, icon, label, label)
+end
+
+local function addBagNavigationButton(page, bridge, buttons, container, actor, icon, bagItem)
+    if not container then return end
+    local button = addCompanionContainer(page, bridge, container, actor, icon, bagItem)
+    if button then
+        buttons[button] = container
+        -- The stock mouse-up handler invokes onclick before its drag/drop
+        -- check, then selects again. A bag switch can recycle that button.
+        -- Keep the stock final selection so one click only switches once.
+        button.onclick = nil
+    end
 end
 
 local function refreshInventoryContainers(page, phase)
@@ -1597,6 +1618,8 @@ local function refreshInventoryContainers(page, phase)
     end
 
     if phase == "begin" then
+        -- Native container buttons are recycled, including into world slots.
+        bagNavigationButtons[page] = nil
         -- Capture the selection before vanilla changes it. Classify it against
         -- the same companion rows used to build the buttons later in the refresh.
         containerRefreshes[page] = {
@@ -1624,7 +1647,7 @@ local function refreshInventoryContainers(page, phase)
     if type(page.addContainerButton) ~= "function" then return end
     local bridge = SC.UIBridge
     if type(bridge) ~= "table" or type(bridge.borrowedInventory) ~= "function" then return end
-    local container, actor = bridge.borrowedInventory(page)
+    local container, actor, bagItem = bridge.borrowedInventory(page)
     local selected = state and state.selected
     local selectedIsCompanion = selected ~= nil and selected == container
     local nearby
@@ -1658,7 +1681,21 @@ local function refreshInventoryContainers(page, phase)
             addCompanionContainer(page, bridge, row.container, row.actor, icon)
         end
     end
-    if container then addCompanionContainer(page, bridge, container, actor, icon) end
+    if container and bagItem then
+        local buttons = {}
+        local foundRoot, root = invoke(actor, "getInventory")
+        if foundRoot then addBagNavigationButton(page, bridge, buttons, root, actor, icon) end
+        if type(bridge.borrowedParentInventory) == "function" then
+            local parent, parentItem = bridge.borrowedParentInventory(page)
+            if parentItem and parent ~= container and parent ~= root then
+                addBagNavigationButton(page, bridge, buttons, parent, actor, icon, parentItem)
+            end
+        end
+        addBagNavigationButton(page, bridge, buttons, container, actor, icon, bagItem)
+        bagNavigationButtons[page] = buttons
+    elseif container then
+        addCompanionContainer(page, bridge, container, actor, icon)
+    end
     if selectedIsCompanion then
         state.retained = selected
         state.selected = nil
@@ -1704,6 +1741,17 @@ local function installContainerHook()
         local button = ...
         if self and self.onCharacter~=true and SC.TerminalDrawers and button
             and SC.TerminalDrawers.locked(button.inventory) then return end
+        local bagButtons = self and bagNavigationButtons[self]
+        local bagContainer = bagButtons and button and bagButtons[button]
+        if bagContainer and bagContainer == button.inventory then
+            -- Both mouse clicks and controller selection reach this method.
+            -- Stock selection can generate loot for an unexplored container.
+            local bridge = SC.UIBridge
+            if bridge and type(bridge.selectBorrowedInventory) == "function" then
+                bridge.selectBorrowedInventory(self, button.inventory)
+            end
+            return
+        end
         local result = packReturns(originalSelectContainer(self, ...))
         if self ~= nil and self.onCharacter ~= true and button ~= nil
             and self.inventoryPane ~= nil and self.inventoryPane.inventory == button.inventory then

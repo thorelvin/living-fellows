@@ -412,15 +412,172 @@ local function withdrawalAllowed(storage, expectedContainer, item)
     return true
 end
 
+local function storageVisualStatus(native, actor)
+    if native and type(native.visualStatus) == "function" then
+        local okay, status = pcall(native.visualStatus, actor, "loot_container")
+        if okay then return status end
+    end
+end
+
+local function cancelStorageVisual(actor, state, reason)
+    local native, visual = SC.NativeActions, state.storageTransferVisual
+    local stopped, why = true, nil
+    if visual and visual.actor ~= actor then return false, "base_storage_animation_owner_changed" end
+    if visual and visual.token and native and native.cancelVisualOwned then
+        stopped, why = native.cancelVisualOwned(actor, visual.token, reason)
+    elseif state.visualAt ~= nil and native and not native.visualToken
+        and (native.cancelVisual or native.clearVisual) then
+        local called
+        called, stopped, why = pcall(native.cancelVisual or native.clearVisual, actor, reason)
+        stopped = called and stopped ~= false
+    end
+    if stopped ~= true then return false, why or "base_storage_animation_cancel_failed" end
+    state.visualAt, state.storageTransferVisual = nil, nil
+    return true
+end
+
+local function storageTransferFailure(actor, state, reason)
+    local visual = state.storageTransferVisual
+    if visual then
+        if visual.actor ~= actor then return false, "base_storage_animation_owner_changed" end
+        local released, detail = cancelStorageVisual(actor, state, reason)
+        if released ~= true then return true, detail end
+    end
+    return false, reason
+end
+
+local function storageRetrySafe(actor, native, visual)
+    if native.activityStatus and native.activityStatus(actor) ~= "none" then return false end
+    if native.pacingStatus and native.pacingStatus(actor) == true then return false end
+    if SC.ActionSupervisor and SC.ActionSupervisor.peekOwner
+        and SC.ActionSupervisor.peekOwner(actor) ~= nil then return false end
+    local id = actorId(actor)
+    local job = visual.job
+    if job and (SC.BaseLife.job(visual.jobId) ~= job or job.reservedBy ~= id
+        or (job.state ~= "reserved" and job.state ~= "active")) then return false end
+    if SC.BaseAlert and SC.BaseAlert.preempts and SC.BaseAlert.preempts(actor, now()) then return false end
+    local record = SC.Registry and SC.Registry.byId and SC.Registry.byId(id)
+    local snapshot = SC.Senses and SC.Senses.cached and SC.Senses.cached(actor, record and record.runtime)
+    return not snapshot or ((tonumber(snapshot.threatCount) or 0) == 0
+        and (tonumber(snapshot.immediateCount) or 0) == 0
+        and (tonumber(snapshot.closeThreatCount) or 0) == 0
+        and (tonumber(snapshot.pressure) or 0) < 1 and not snapshot.humanThreat
+        and (tonumber(snapshot.player and snapshot.player.danger) or 0) == 0)
+end
+
+-- The two transfer directions share the same native pose, so the pose must be
+-- tied to the exact item, shelf and operation before either effect can commit.
+-- nil means the caller still owns its transfer and should poll on its next beat.
+local function storageVisualReady(actor, state, storage, object, source, destination, item, take)
+    local native = SC.NativeActions
+    local visual = state.storageTransferVisual
+    local data = U().modData(actor)
+    local commandSerial = data and data.SC_CommandSerial
+    if visual and visual.actor ~= actor then return false, "base_storage_animation_owner_changed" end
+    if visual and (state.visualAt == nil or visual.jobId ~= state.jobId
+        or visual.commandSerial ~= commandSerial or visual.storage ~= storage or visual.object ~= object
+        or visual.source ~= source or visual.destination ~= destination or visual.item ~= item
+        or visual.take ~= take) then
+        local reset = state.visualAt == nil
+        local stopped, reason = cancelStorageVisual(actor, state, "base_storage_changed")
+        if stopped ~= true then return nil, reason end
+        if not reset then return false, "base_storage_changed" end
+        visual = nil
+    end
+    local exact = native and type(native.visualToken) == "function"
+        and type(native.visualCompleted) == "function"
+        and type(native.cancelVisualOwned) == "function"
+    local current = exact and native.visualToken(actor) or nil
+    if visual and not (visual.retried and visual.token == nil) then
+        if exact and current and current ~= visual.token then
+            state.visualAt, state.storageTransferVisual = nil, nil
+            return false, "base_storage_animation_replaced"
+        end
+        local status = storageVisualStatus(native, actor)
+        if status == "active" then return nil, "base_storage_looting" end
+        if (exact and native.visualCompleted(actor, visual.token, "loot_container"))
+            or (not exact and (status == "completed" or status == nil)) then
+            if current ~= nil or not exact then
+                if native and native.clearVisual then native.clearVisual(actor) end
+            end
+            state.visualAt, state.storageTransferVisual = nil, nil
+            return true
+        end
+
+        local token = visual.token
+        local interrupted = exact and token and (token.scStopped == true or token.scCancelled == true
+            or status == "stopped" or status == "interrupted")
+        if exact and current then
+            local stopped, why = native.cancelVisualOwned(actor, token, "base_storage_animation_interrupted")
+            if stopped ~= true then return nil, why or "base_storage_animation_cancel_pending" end
+        end
+        local timeout = tonumber(U().config("actionAnimationTimeoutMs")) or 12000
+        if interrupted and not visual.retried and token.scLootFacingFailed ~= true
+            and now() - state.visualAt < timeout and storageRetrySafe(actor, native, visual) then
+            visual.token, visual.retried = nil, true
+            return nil, "base_storage_animation_retry"
+        end
+        state.visualAt, state.storageTransferVisual = nil, nil
+        return false, "base_storage_animation_" .. tostring(status or "unverified")
+    end
+
+    local container = take and source or destination
+    if visual then
+        if not storageRetrySafe(actor, native, visual) then
+            state.visualAt, state.storageTransferVisual = nil, nil
+            return false, "base_storage_animation_interrupted"
+        end
+        if take then
+            local allowed, reason = withdrawalAllowed(storage, container, item)
+            if allowed ~= true then
+                state.visualAt, state.storageTransferVisual = nil, nil
+                return false, reason
+            end
+        end
+    end
+    if current ~= nil then return false, "base_storage_animation_replaced" end
+    if SC.Navigation and type(SC.Navigation.cancel) == "function" then
+        pcall(SC.Navigation.cancel, actor, "base_storage_interaction")
+    end
+    if native and type(native.stopDirect) == "function" then pcall(native.stopDirect, actor)
+    else U().stop(actor) end
+    local accepted = U().move(actor, "walk", {
+        action = "loot_container", container = container, item = item, baseStorage = true,
+    })
+    if accepted ~= true then
+        state.visualAt, state.storageTransferVisual = nil, nil
+        return false, "base_storage_action_rejected"
+    end
+
+    local token = exact and native.visualToken(actor, "loot_container") or nil
+    local status = storageVisualStatus(native, actor)
+    if status == "active" and (token or not exact) then
+        local job = state.jobId and SC.BaseLife.job and SC.BaseLife.job(state.jobId)
+        visual = visual or {
+            actor = actor, jobId = state.jobId, job = job, commandSerial = commandSerial, storage = storage,
+            object = object, source = source, destination = destination, item = item, take = take,
+        }
+        visual.token = token
+        state.visualAt, state.storageTransferVisual = now(), visual
+        return nil, "base_storage_looting"
+    end
+    state.visualAt, state.storageTransferVisual = nil, nil
+    if (exact and token and native.visualCompleted(actor, token, "loot_container"))
+        or (not exact and (status == "completed" or status == nil)) then
+        if native and native.clearVisual and (token or status == "completed") then native.clearVisual(actor) end
+        return true
+    end
+    return false, "base_storage_animation_" .. tostring(status or "unverified")
+end
 local function transferFromStorage(actor, state, storage, container, item, options)
     if type(storage) ~= "table" or SC.BaseLife.storage(storage.id) ~= storage then
-        return false, "base_storage_changed"
+        return storageTransferFailure(actor, state, "base_storage_changed")
     end
     if not SC.BaseLife.withdrawable(storage) then
-        return false, "base_storage_withdrawals_disabled"
+        return storageTransferFailure(actor, state, "base_storage_withdrawals_disabled")
     end
     local object = SC.BaseLife.resolveObject(storage)
-    if not object then return false, "base_storage_unloaded" end
+    if not object then return storageTransferFailure(actor, state, "base_storage_unloaded") end
     local atStorage, targets, accessReason = U().directInteractionAccess(actor, object)
     if atStorage ~= true then
         if accessReason == "no_interaction_targets" then return false, accessReason end
@@ -436,55 +593,9 @@ local function transferFromStorage(actor, state, storage, container, item, optio
         }, true))
         return approached == true, approachReason
     end
-    if state.visualAt ~= nil then
-        local status = nil
-        if SC.NativeActions and type(SC.NativeActions.visualStatus) == "function" then
-            local ok, value = pcall(SC.NativeActions.visualStatus,
-                actor, "loot_container")
-            if ok then status = value end
-        end
-        if status == "active" then return true, "base_storage_looting" end
-        if status == "completed" then
-            if SC.NativeActions and type(SC.NativeActions.clearVisual) == "function" then
-                pcall(SC.NativeActions.clearVisual, actor)
-            end
-            state.visualAt = nil
-        elseif status ~= nil then
-            state.visualAt = nil
-            return false, "base_storage_animation_" .. tostring(status)
-        else
-            state.visualAt = nil
-        end
-    else
-        if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-            pcall(SC.Navigation.cancel, actor, "base_storage_interaction")
-        end
-        if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
-            pcall(SC.NativeActions.stopDirect, actor)
-        else
-            U().stop(actor)
-        end
-        local accepted = U().move(actor, "walk", {
-            action = "loot_container", container = container, item = item, baseStorage = true,
-        })
-        if accepted ~= true then return false, "base_storage_action_rejected" end
-        local status = nil
-        if SC.NativeActions and type(SC.NativeActions.visualStatus) == "function" then
-            local ok, value = pcall(SC.NativeActions.visualStatus,
-                actor, "loot_container")
-            if ok then status = value end
-        end
-        if status == "active" then
-            state.visualAt = now()
-            return true, "base_storage_looting"
-        elseif status == "completed" then
-            if SC.NativeActions and type(SC.NativeActions.clearVisual) == "function" then
-                pcall(SC.NativeActions.clearVisual, actor)
-            end
-        elseif status ~= nil then
-            return false, "base_storage_animation_" .. tostring(status)
-        end
-    end
+    local inventory = U().inventory(actor)
+    local ready, visualReason = storageVisualReady(actor, state, storage, object, container, inventory, item, true)
+    if ready ~= true then return ready == nil, visualReason end
     -- Selection is advisory. Re-read the registered source, its withdrawal
     -- setting and its live reserve immediately before the authoritative move.
     local allowed, withdrawalReason = withdrawalAllowed(storage, container, item)
@@ -552,16 +663,23 @@ local function transferToStorage(actor, state, storage, container, item, require
         end
         return dropped == true, dropped and "base_supply_returned" or reason
     end
-    if U().inventoryContains(container, item) then return true, "base_supply_returned" end
-    if type(storage) ~= "table" then return false, "base_storage_invalid" end
+    if U().inventoryContains(container, item) then
+        local visual = state.storageTransferVisual
+        if visual and visual.actor == actor and visual.item == item and visual.destination == container then
+            local released, reason = cancelStorageVisual(actor, state, "base_supply_already_stored")
+            if released ~= true then return true, reason end
+        end
+        return true, "base_supply_returned"
+    end
+    if type(storage) ~= "table" then return storageTransferFailure(actor, state, "base_storage_invalid") end
     if requireDeposits == true then
         local accepts, depositReason = depositStillAllowed(storage, container, options)
-        if accepts ~= true then return false, depositReason end
+        if accepts ~= true then return storageTransferFailure(actor, state, depositReason) end
     end
     local object = SC.BaseLife.resolveObject(storage)
     local currentContainer = SC.BaseLife.resolveContainer(storage)
-    if not object or not currentContainer then return false, "base_storage_unloaded" end
-    if currentContainer ~= container then return false, "base_storage_changed" end
+    if not object or not currentContainer then return storageTransferFailure(actor, state, "base_storage_unloaded") end
+    if currentContainer ~= container then return storageTransferFailure(actor, state, "base_storage_changed") end
     local inventory = U().inventory(actor)
     local exactSource = type(options) == "table" and options.source or nil
     local source = exactSource or inventory
@@ -573,11 +691,11 @@ local function transferToStorage(actor, state, storage, container, item, require
             and SC.PersonalItems.ownedBy and SC.PersonalItems.ownedBy(item, actor) == true)
     end
     if not sourceStillCarried() then
-        return false, "borrowed_supply_missing"
+        return storageTransferFailure(actor, state, "borrowed_supply_missing")
     end
     if requireDeposits == true then
         local accepts, depositReason = depositStillAllowed(storage, container, options)
-        if accepts ~= true then return false, depositReason end
+        if accepts ~= true then return storageTransferFailure(actor, state, depositReason) end
     end
     local atStorage, targets, accessReason = U().directInteractionAccess(actor, object)
     if atStorage ~= true then
@@ -597,49 +715,8 @@ local function transferToStorage(actor, state, storage, container, item, require
     -- A caller can briefly defer the effect while preserving approach and
     -- the exact native pose it still owns.
     if depositCommitDeferred(options) then return true, "base_storage_commit_wait" end
-    if state.visualAt ~= nil then
-        local status
-        if SC.NativeActions and type(SC.NativeActions.visualStatus) == "function" then
-            local ok, value = pcall(SC.NativeActions.visualStatus, actor, "loot_container")
-            if ok then status = value end
-        end
-        if status == "active" then return true, "base_storage_looting" end
-        if status == "completed" and SC.NativeActions
-            and type(SC.NativeActions.clearVisual) == "function" then
-            pcall(SC.NativeActions.clearVisual, actor)
-        elseif status ~= nil then
-            state.visualAt = nil
-            return false, "base_storage_animation_" .. tostring(status)
-        end
-        state.visualAt = nil
-    else
-        if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-            pcall(SC.Navigation.cancel, actor, "base_storage_interaction")
-        end
-        if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
-            pcall(SC.NativeActions.stopDirect, actor)
-        else
-            U().stop(actor)
-        end
-        local accepted = U().move(actor, "walk", {
-            action = "loot_container", container = container, item = item, baseStorage = true,
-        })
-        if accepted ~= true then return false, "base_storage_action_rejected" end
-        local status
-        if SC.NativeActions and type(SC.NativeActions.visualStatus) == "function" then
-            local ok, value = pcall(SC.NativeActions.visualStatus, actor, "loot_container")
-            if ok then status = value end
-        end
-        if status == "active" then
-            state.visualAt = now()
-            return true, "base_storage_looting"
-        elseif status == "completed" and SC.NativeActions
-            and type(SC.NativeActions.clearVisual) == "function" then
-            pcall(SC.NativeActions.clearVisual, actor)
-        elseif status ~= nil then
-            return false, "base_storage_animation_" .. tostring(status)
-        end
-    end
+    local ready, visualReason = storageVisualReady(actor, state, storage, object, source, container, item, false)
+    if ready ~= true then return ready == nil, visualReason end
     local room, roomReason = true, nil
     if SC.WorkTransport and type(SC.WorkTransport.hasRoom) == "function" then
         room, roomReason = SC.WorkTransport.hasRoom(container, actor, item)
@@ -2461,7 +2538,11 @@ local function updateCleaning(actor, state, job, player, runtime)
     local timedOut = now() - state.cleanStartedAt > 90000
         and not (quiet and quiet.active and quiet.active.kind == "clean_base")
     if timedOut then return abort(reason or "cleaning_timeout") end
-    return handled == true, reason or "cleaning_waiting", timedOut
+    -- The cleaning controller deliberately waits for a quiet, settled pose.
+    -- Starting a delivery in that window moves the cleaner, resets the wait
+    -- and leaves the next cleaning pulse to cancel the same delivery again.
+    return handled == true or reason == "settling" or reason == "cooldown",
+        reason or "cleaning_waiting", false
 end
 
 -- The square a companion was told to guard inside the base. Base duty from
@@ -3081,6 +3162,8 @@ function BaseWork.update(actor, player, runtime)
         end
     end
     if state.jobId ~= job.id then
+        local released, why = cancelStorageVisual(actor, state, "base_job_changed")
+        if released ~= true then return true, why end
         if SC.FloorSort and type(SC.FloorSort.pause) == "function" then
             local released, why = SC.FloorSort.pause(actor, nil, "base_job_changed")
             if released ~= true then
@@ -3260,6 +3343,11 @@ function BaseWork.update(actor, player, runtime)
         handled, reason, terminal = updateChore(actor, state, job, player, runtime)
     end
     if terminal then
+        local released, why = cancelStorageVisual(actor, state, "base_job_blocked")
+        if released ~= true then
+            SC.BaseLife.touchJob(job.id, id)
+            return true, why
+        end
         if job.type == "sort_floor" and SC.FloorSort
             and type(SC.FloorSort.pause) == "function" then
             local released, why = SC.FloorSort.pause(actor, job, "floor_job_blocked")
@@ -3732,6 +3820,8 @@ function BaseWork.cancel(actor, reason)
     -- Do this before releasing the job or cancelling another subsystem. A
     -- failed exact return leaves the receipt, worker and lease intact.
     if state then
+        local released, why = cancelStorageVisual(actor, state, reason or "base_work_cancelled")
+        if released ~= true then return false, why end
         local floorJob = state.jobId and SC.BaseLife.job(state.jobId) or nil
         if floorJob and floorJob.type == "sort_floor" then
             local okay, why = SC.FloorSort and SC.FloorSort.cancel(actor, floorJob)
@@ -3815,10 +3905,7 @@ function BaseWork.cancel(actor, reason)
             if released ~= true then return false, why or "base_duty_change_failed" end
         end
     end
-    if state.visualAt ~= nil and SC.NativeActions
-        and type(SC.NativeActions.cancelVisual) == "function" then
-        pcall(SC.NativeActions.cancelVisual, actor, reason or "base_work_cancelled")
-    end
+
     clearGuardPatrol(actor, state, reason or "base_work_cancelled")
     states[actor] = nil
     return true, retainedCargo and "base_cargo_retained" or nil
@@ -3867,9 +3954,8 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
         local state = actor and states[actor]
         if state and state.jobId == jobId then
             if SC.Navigation and SC.Navigation.cancel then SC.Navigation.cancel(actor, reason or "base_job_cancelled") end
-            if state.visualAt and SC.NativeActions and SC.NativeActions.cancelVisual then
-                SC.NativeActions.cancelVisual(actor, reason or "base_job_cancelled")
-            end
+            local released, detail = cancelStorageVisual(actor, state, reason or "base_job_cancelled")
+            if released ~= true then return false, detail end
             state.jobId, state.visualAt, state.phase = nil, nil, "idle"
         end
         return true, why
@@ -3924,6 +4010,10 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
         if not SC.FloorSort or type(SC.FloorSort.cancel) ~= "function" then
             return false, "floor_sort_cancel_unavailable"
         end
+        if state and state.jobId == jobId then
+            local released, why = cancelStorageVisual(actor, state, reason or "floor_sort_cancelled")
+            if released ~= true then return false, why end
+        end
         local cancelled, why = SC.FloorSort.cancel(actor, unloadJob)
         if cancelled ~= true then return false, why end
         if state and state.jobId == jobId then
@@ -3954,6 +4044,10 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
             if cancelled ~= true then return false, why or "cleaning_busy" end
         end
         local state = actor and states[actor] or nil
+        if state and state.jobId == jobId then
+            local released, why = cancelStorageVisual(actor, state, reason or "base_job_cancelled")
+            if released ~= true then return false, why end
+        end
         if actor then
             local returned, why = returnCleaningLoans(actor, state or {},
                 unloadJob, true)
@@ -4013,10 +4107,8 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
     local cancelled, cancelReason = cancelBuildAction(actor, state,
         reason or "base_job_cancelled")
     if cancelled ~= true then return false, cancelReason end
-    if state.visualAt ~= nil and SC.NativeActions
-        and type(SC.NativeActions.cancelVisual) == "function" then
-        pcall(SC.NativeActions.cancelVisual, actor, reason or "base_job_cancelled")
-    end
+    local released, why = cancelStorageVisual(actor, state, reason or "base_job_cancelled")
+    if released ~= true then return false, why end
     states[actor] = nil
     return true, "base_job_cancelled"
 end
@@ -4236,13 +4328,8 @@ function BaseWork.returnToStorage(actor, state, storage, container, item)
     local overflow = destination ~= storage
     local previous = state.toolReturnDestination
     if state.visualAt ~= nil and (not previous or previous.item ~= item or previous.container ~= target) then
-        local native = SC.NativeActions
-        local cancel = native and (native.cancelVisual or native.clearVisual)
-        if cancel then
-            local called, cleared = pcall(cancel, actor)
-            if not called or cleared == false then return false, "base_storage_animation_cancel_failed" end
-        end
-        state.visualAt = nil
+        local released, reason = cancelStorageVisual(actor, state, "base_storage_changed")
+        if released ~= true then return false, reason end
     end
     state.toolReturnDestination = { item = item, container = target }
     local handled, reason = transferToStorage(actor, state, destination, target, item,

@@ -738,19 +738,29 @@ do
             and shuffling.stuckAttempts == 0 and shuffling.recoveryAnchorX == nil,
         "walking clear of the anchor credits the ladder as it always did")
 
-    -- The remote return playtest accepted direct movement commands while the
-    -- actor stayed in IdleState and shuffled inside one tile. That must reach
-    -- the ordinary recovery ladder even if heading bookkeeping sees motion.
-    local direct = { path = { square(10, 10), square(9, 10) },
-        lastMovementReason = "moving", lastDirectMotionCommandAt = 2000 }
     actor.x, actor.y = 10.3, 10.2
+    local delayed = {}
+    check(N._directRouteNoNetMotionForTests(actor, delayed, 6900, 5000) == false,
+        "waiting for a route has no direct movement to watch")
+    delayed.path = { square(10, 10), square(9, 10) }
+    delayed.lastDirectMotionCommandAt = 25484
+    actor.x, actor.y = 10.5, 10.28
+    check(N._directRouteNoNetMotionForTests(actor, delayed, 25588, 5000) == false,
+        "18 seconds of search cannot turn 104 ms of steering into a stall")
+
+    -- Renewed commands without net motion still reach the existing recovery
+    -- ladder, even if heading bookkeeping keeps crediting small shuffles.
+    local direct = { path = delayed.path }
+    local dispatch = N._noteDirectMotionCommand
+    actor.x, actor.y = 10.3, 10.2
+    dispatch(direct, 2000, true, "moving")
     check(N._directRouteNoNetMotionForTests(actor, direct, 2000, 5000) == false,
-        "direct-route net-motion timer begins at the actual actor position")
+        "direct-route net-motion timer starts with accepted steering")
     actor.x, actor.y = 10.49, 10.21
-    direct.lastDirectMotionCommandAt = 7000
+    for pulse = 2250, 7000, 250 do dispatch(direct, pulse, true, "moving") end
     check(N._directRouteNoNetMotionForTests(actor, direct, 7000, 5000) == true,
         "five seconds of accepted commands and confined jitter is a direct-route stall")
-    direct.lastMovementReason = "path_started"
+    dispatch(direct, 7001, true, "path_started")
     check(N._directRouteNoNetMotionForTests(actor, direct, 7001, 5000) == true,
         "a native provider path acknowledgement still exposes direct-route no-motion")
     check(N.stalledLocalStep(square(10, 2), square(18, 6), square(18, 6))
@@ -772,12 +782,28 @@ do
             and N._directStallNeedsNativeEdgeForTests(direct, square(12, 5), 7001,
                 square(10, 2), square(11, 2)) == false,
         "the engine fallback is limited to the physically stalled edge")
+    dispatch(direct, 7100, true, "turning_for_movement")
+    check(direct.lastDirectMotionCommandAt == nil and direct.directMotionAnchorAt == nil,
+        "a turn-only acknowledgement ends the steering episode")
+    dispatch(direct, 7200, true, "moving")
+    N._directRouteNoNetMotionForTests(actor, direct, 7250, 5000)
+    dispatch(direct, 12800, true, "moving")
+    check(N._directRouteNoNetMotionForTests(actor, direct, 12900, 5000) == false
+            and direct.directMotionAnchorAt == 12800,
+        "a fresh command after a dispatch gap cannot inherit old steering time")
+    dispatch(direct, 13000, true, "activity_continues:loot_container")
+    check(direct.lastDirectMotionCommandAt == nil,
+        "an activity acknowledgement cannot renew steering")
+
+    dispatch(direct, 13100, true, "moving")
+    N._directRouteNoNetMotionForTests(actor, direct, 13100, 5000)
     actor.x, actor.y = 11.1, 10.2
-    direct.lastDirectMotionCommandAt = 7100
-    check(N._directRouteNoNetMotionForTests(actor, direct, 7100, 5000) == false,
+    dispatch(direct, 13200, true, "moving")
+    check(N._directRouteNoNetMotionForTests(actor, direct, 13200, 5000) == false
+            and direct.directMotionAnchorAt == 13200,
         "leaving the tile resets the direct-route stall anchor")
-    actor.x, actor.y = 11.11, 10.2
-    check(N._directRouteNoNetMotionForTests(actor, direct, 13000, 5000) == false,
+    check(N._directRouteNoNetMotionForTests(actor, direct, 14000, 5000) == false
+            and direct.lastDirectMotionCommandAt == nil,
         "an old movement command cannot trigger direct-route recovery")
     actor.x, actor.y = savedX, savedY
 end
@@ -1665,7 +1691,11 @@ do
         "the advance stays off until it is asked for")
 
     SC.Config._values.navigationProvisionalStepping = true
-    local dx, dy, aim = N._provisionalAdvance(actor, advanceState, square(8, 0), {}, 1000)
+    check(N._provisionalAdvance(actor, advanceState, square(8, 0),
+            { action = "move_to_base_storage", requireSameSquare = true }, 1000) == nil,
+        "an exact storage approach keeps its origin while the route is unproven")
+    local dx, dy, aim = N._provisionalAdvance(actor, advanceState, square(8, 0),
+        { action = "follow_formation" }, 1000)
     check(dx ~= nil and dx > 0 and math.abs(dy) < 0.001 and aim ~= nil,
         "an open bearing produces a vector toward the goal: "
             .. tostring(dx) .. "," .. tostring(dy))

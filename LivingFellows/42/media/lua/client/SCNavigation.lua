@@ -2077,6 +2077,9 @@ local function continuousFollowVector(actor, state, sourceSquare, intent)
         routeMemory = state.routeMemory,
         allowHazards = intent.urgent == true,
         allowOccupiedFinal = false,
+        -- The actor's position can send the chord across a different edge
+        -- than the grid route. Bare steering cannot cross that edge's portal.
+        directWalkOnly = true,
         now = U().nowMs(),
     }
     for index = openLast, first, -1 do
@@ -2121,6 +2124,9 @@ function Navigation._provisionalAdvance(actor, state, goalSquare, intent, now)
     -- the bearing would walk toward the danger the unfinished route exists to
     -- go around, which is worse than the pause it was meant to remove.
     if type(intent) == "table" and intent.stealthAvoidance == true then return nil end
+    -- A nearby shelf can be on the far side of a wall. Keep the search origin
+    -- stable until the route picks a reachable standing square and approach.
+    if type(intent) == "table" and intent.action == "move_to_base_storage" then return nil end
     if actor == nil or type(state) ~= "table" or goalSquare == nil then return nil end
     local limit = math.max(1, math.floor(
         tonumber(U().config("navigationProvisionalAdvanceLimit")) or 3))
@@ -4111,6 +4117,11 @@ end
 -- through its existing SC upvalue instead of capturing one more local helper.
 Navigation._resetRouteProjection = resetRouteProjection
 
+local function clearDirectMotion(state)
+    state.directMotionAnchorX, state.directMotionAnchorY, state.directMotionAnchorZ = nil, nil, nil
+    state.directMotionAnchorAt, state.lastDirectMotionCommandAt = nil, nil
+end
+
 local function clearMovementTransients(actor, state)
     if state.nativeLease then state.nativeLeaseEndReason = "route_transients_cleared" end
     resetRouteProjection(state)
@@ -4146,11 +4157,7 @@ local function clearMovementTransients(actor, state)
     state.pathSearchHolding = nil
     state.pathGoalSquare = nil
     state.nativeLease = nil
-    state.directMotionAnchorX = nil
-    state.directMotionAnchorY = nil
-    state.directMotionAnchorZ = nil
-    state.directMotionAnchorAt = nil
-    state.lastDirectMotionCommandAt = nil
+    clearDirectMotion(state)
     state.openDoorDirectKey = nil
     state.openDoorDirectUntil = nil
     state.openDoorRetryKey = nil
@@ -4174,7 +4181,10 @@ local function holdForPathSearch(actor, state)
         stopped = U().stop(actor) == true
     end
     state.pathSearchHolding = stopped
-    if stopped then state.provisionalMoving = nil end
+    if stopped then
+        clearDirectMotion(state)
+        state.provisionalMoving = nil
+    end
     return stopped
 end
 Navigation._holdForPathSearchForTests = holdForPathSearch
@@ -4879,6 +4889,7 @@ local function correctRouteProjection(actor, state, sourceSquare, context, now)
         state.pathIndex, state.nextRepathAt = 1, 0
         state.routeRestartCount = (state.routeRestartCount or 0) + 1
         state.lastRouteRestartAt, state.lastRouteRestartReason = now, reason
+        context.pathSearchReason = "path_deviation"
         resetRouteProjection(state)
         recordMovement(actor, "route_restarted", {
             status = reason, detail = "cross-track=" .. string.format("%.2f", crossTrack),
@@ -5139,6 +5150,7 @@ end
 
 local function beginNativeLease(state, targets, fromSquare, toSquare, ultimateGoal,
         now, reason, multiGoal, movingTarget, affordance, actor, intent)
+    clearDirectMotion(state)
     local list = nativeTargets(targets)
     local leaseMs = affordance == "multi_level"
         and (U().config("navigationMultiLevelLeaseMs") or 30000)
@@ -6272,17 +6284,37 @@ local function terminalEpisodeActive(actor, state, sourceSquare, goalSquare, int
     return true, state.terminalReason or "recovery_exhausted:unknown"
 end
 
--- A direct route may report successful MoveForward requests while its collision
--- capsule only shuffles inside one tile. Ordinary progress tracking accepts
--- that small motion for heading, so keep a separate net-translation anchor.
+local function hasRecentDirectMotion(state, now)
+    local age = now - (tonumber(state.lastDirectMotionCommandAt) or -math.huge)
+    return age >= 0 and age <= 750
+end
+
+function Navigation._noteDirectMotionCommand(state, now, accepted, reason)
+    if accepted ~= true or reason == "turning_for_movement" or reason == "already_at_target"
+        or type(reason) == "string" and string.find(reason, "activity_continues:", 1, true) == 1 then
+        clearDirectMotion(state)
+        return
+    end
+    -- A provider may acknowledge unleased steering as path_started or
+    -- path_continues. Keep that evidence, but start over after an input gap.
+    if not hasRecentDirectMotion(state, now) then clearDirectMotion(state) end
+    state.lastDirectMotionCommandAt = now
+end
+
+-- Accepted steering can keep a collision capsule shuffling in one spot.
+-- Measure net translation only while direct commands are being renewed.
 local function directRouteNoNetMotion(actor, state, now, delayMs)
+    if state.path == nil or not hasRecentDirectMotion(state, now) then
+        clearDirectMotion(state)
+        return false
+    end
     local x, y, z = U().position(actor)
     if x == nil or y == nil then return false end
     local anchorX, anchorY, anchorZ = state.directMotionAnchorX,
         state.directMotionAnchorY, state.directMotionAnchorZ
     if anchorX == nil or anchorY == nil then
         state.directMotionAnchorX, state.directMotionAnchorY = x, y
-        state.directMotionAnchorZ, state.directMotionAnchorAt = z, now
+        state.directMotionAnchorZ, state.directMotionAnchorAt = z, state.lastDirectMotionCommandAt
         return false
     end
     local dx, dy = x - anchorX, y - anchorY
@@ -6292,12 +6324,7 @@ local function directRouteNoNetMotion(actor, state, now, delayMs)
         state.directMotionAnchorZ, state.directMotionAnchorAt = z, now
         return false
     end
-    -- Some native providers acknowledge a direct request as path_started or
-    -- path_continues even when Navigation did not grant a native path lease.
-    -- The recent direct-command timestamp is the ownership evidence here.
-    return state.path ~= nil
-        and now - (tonumber(state.lastDirectMotionCommandAt) or -math.huge) <= 750
-        and now - (tonumber(state.directMotionAnchorAt) or now) >= delayMs
+    return now - (tonumber(state.directMotionAnchorAt) or now) >= delayMs
 end
 Navigation._directRouteNoNetMotionForTests = directRouteNoNetMotion
 
@@ -6475,6 +6502,7 @@ local function recoverFromStuck(actor, state, goalSquare, movementMode, intent, 
     -- A late next tick must get to dispatch the step before testing for a stall.
     if state.lastMovementReason == "turning_for_movement"
         or SC.Navigation._waitingForVisualResult(state.lastMovementReason) then
+        clearDirectMotion(state)
         state.lastMovementReason = nil
         state.lastProgressAt = now
         return false, nil, nil
@@ -8409,6 +8437,13 @@ function Navigation.request(actor, target, movementMode, intent)
 
     if not nextSquare then
         if requestIntent.stalledReturnReceipt then return false, "return_entry_proof_lost" end
+        if requestIntent.pathSearchReason == "path_deviation" then
+            state.pathIsPartial, state.pathFailure = nil, nil
+            if not holdForPathSearch(actor, state) then
+                return false, "path_deviation_stop_rejected"
+            end
+            return true, "path_deviation_replan"
+        end
         -- A partial route is a promise of more planning, not a destination.
         -- Walking to its end left the exhausted table in place, and the planning
         -- gate requires `not state.path`, so no new search could start and the
@@ -8428,9 +8463,6 @@ function Navigation.request(actor, target, movementMode, intent)
                 detail = state.pathReason,
             })
             return true, "partial_route_continues"
-        end
-        if requestIntent.pathSearchReason == "path_deviation" then
-            return true, "path_deviation_replan"
         end
         -- Native pathing is a deliberate fallback for an exhausted bounded
         -- search or an edge which specifically needs the engine. A proven
@@ -8845,6 +8877,9 @@ function Navigation.request(actor, target, movementMode, intent)
     if trace then trace:mark("nav.submit_step") end
     local moved, movementReason = utility.move(actor, requestIntent.mode, requestIntent)
     state.lastMovementReason = movementReason
+    if requestIntent.enginePath ~= true then
+        Navigation._noteDirectMotionCommand(state, now, moved, movementReason)
+    end
     if not moved then
         if SC.Navigation._waitingForVisualResult(movementReason) then return true, "waiting_for_visual_result" end
         if requestIntent.enginePath == true
@@ -8855,9 +8890,6 @@ function Navigation.request(actor, target, movementMode, intent)
         rememberFailure(actor, state, sourceSquare, nextSquare,
             movementReason or "movement_rejected", now, "direct_replan")
         return false, "movement_rejected"
-    end
-    if requestIntent.enginePath ~= true then
-        state.lastDirectMotionCommandAt = now
     end
     SC.WorkRoutes.noteFirstMotion(actor, state, now, state.pathReason or "route_step")
     if service and token then

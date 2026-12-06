@@ -267,6 +267,8 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCNativeWorkActions.lua'),
     (Join-Path $Client 'SCNativeMovementActions.lua'),
     (Join-Path $Client 'SCNativeActions.lua'),
+    (Join-Path $Core 'work_transport_fixture.lua'),
+    (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $Core 'container_visuals_harness.lua')) }
 @{ Name = 'bed-geometry-tight'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
