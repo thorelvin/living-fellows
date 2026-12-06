@@ -110,9 +110,13 @@ function Hotwire.request(actor, car, player)
     return true, "hotwire_ordered"
 end
 
+-- A blocked exit can outlast the job's own 15 s exit window. The receipt then
+-- keeps trying to leave the car until retryUntil, and the camp return stays
+-- deferred for exactly that window, never past it.
 function Hotwire.defersCampWork(actor)
-    local job = jobs[actor]
-    return job ~= nil and job.campReturnDeferred and nowMs() <= job.expires
+    local job, receipt, current = jobs[actor], receipts[actor], nowMs()
+    if job ~= nil and job.campReturnDeferred and current <= job.expires then return true end
+    return receipt ~= nil and receipt.campReturnDeferred == true and current < receipt.retryUntil
 end
 
 function Hotwire.cancel(actor, reason)
@@ -201,6 +205,7 @@ local function completeAttempt(actor, job, succeeded, message)
     job.expires = nowMs() + 15000
     receipts[actor] = { car = job.car, player = job.player,
         succeeded = job.succeeded, message = message,
+        campReturnDeferred = job.campReturnDeferred,
         retryUntil = nowMs() + 60000 }
     return exitAndReport(actor, job)
 end

@@ -43,6 +43,7 @@ local storeMode = setmetatable({}, { __mode = "k" })
 local lastPick = setmetatable({}, { __mode = "k" })
 local spokeAt = setmetatable({}, { __mode = "k" })
 local surveys = setmetatable({}, { __mode = "k" })
+local idleGround = setmetatable({}, { __mode = "k" })
 local statuses = {}
 
 local function U() return SC.GameplayUtil end
@@ -112,6 +113,22 @@ local function reach()
     return math.max(0, math.min(64, math.floor(value)))
 end
 
+-- A number that changes whenever the ground floor camp areas or the work
+-- reach change, so a survey and an idle wait can tell they are out of date.
+-- Allocation-free: the planner asks it on every pulse.
+local function groundFingerprint(base)
+    local hash = reach()
+    for _, zone in ipairs(base.zones) do
+        if zone.kind == "area" and zone.z == 0 then
+            hash = (hash * 131 + zone.x1) % 2147483629
+            hash = (hash * 131 + zone.y1) % 2147483629
+            hash = (hash * 131 + zone.x2) % 2147483629
+            hash = (hash * 131 + zone.y2) % 2147483629
+        end
+    end
+    return hash
+end
+
 -- The forage zones touching the camp's work reach, sampled on a coarse grid a
 -- few squares per pulse. Zones too small to hold stock are skipped: a 9x9
 -- Forest patch holds nothing (stock = size / 2000 x density).
@@ -126,16 +143,18 @@ local function newSurvey(base)
             end
         end
     end
-    return { cells = cells, index = 1, zones = {}, order = {} }
+    return { cells = cells, index = 1, zones = {}, order = {}, fingerprint = groundFingerprint(base) }
 end
 
 function Forager.invalidateSurvey(base)
     if base then surveys[base] = nil end
 end
 
+-- A changed ground floor camp area or work reach starts a new survey at once.
 local function survey(base, current)
     local state = surveys[base]
-    if state and state.doneAt and current - state.doneAt > SURVEY_REFRESH_MS then state = nil end
+    if state and (state.fingerprint ~= groundFingerprint(base)
+        or state.doneAt and current - state.doneAt > SURVEY_REFRESH_MS) then state = nil end
     if not state then state = newSurvey(base); surveys[base] = state end
     if state.doneAt then return state, false end
     for _ = 1, SURVEY_PER_PULSE do
@@ -206,11 +225,16 @@ function Forager.ensureAutomaticJob(actor, resident, storeOnly)
     if not id or Life().foragerJobFor(id) then return false end
     if storeOnly == true and not storeMode[actor] then nextPlanAt[actor] = nil end
     storeMode[actor] = storeOnly == true or nil
+    local base = Life().active()
+    if not base then return false end
+    -- New camp ground ends the wait for regrowth on the next pulse.
+    if idleGround[actor] ~= nil and idleGround[actor] ~= groundFingerprint(base) then
+        nextPlanAt[actor] = nil
+    end
     local current = U().nowMs()
     if current < (nextPlanAt[actor] or 0) then return false end
     nextPlanAt[actor] = current + PLAN_MS
-    local base = Life().active()
-    if not base then return false end
+    idleGround[actor] = nil
     local scan, complete = carriedFinds(actor, base, planCargo[actor])
     if not complete then
         planCargo[actor], nextPlanAt[actor] = scan, current + 250
@@ -239,7 +263,7 @@ function Forager.ensureAutomaticJob(actor, resident, storeOnly)
     end
     if hasFinds then return scheduleStore(actor, base) end
     setStatus(id, #state.order == 0 and "forager_no_ground" or "forager_nothing_left")
-    nextPlanAt[actor] = current + IDLE_MS
+    nextPlanAt[actor], idleGround[actor] = current + IDLE_MS, state.fingerprint
     return false
 end
 
@@ -563,6 +587,7 @@ function Forager._resetForTests()
     lastPick = setmetatable({}, { __mode = "k" })
     spokeAt = setmetatable({}, { __mode = "k" })
     surveys = setmetatable({}, { __mode = "k" })
+    idleGround = setmetatable({}, { __mode = "k" })
     statuses = {}
 end
 

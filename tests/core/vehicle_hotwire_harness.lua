@@ -167,6 +167,37 @@ check(Hotwire.step(actor, {}) and car.hotwired and actor.car == nil and car.driv
     "hotwire exits and reports success before camp cleanup can run")
 heldCampLoan("finishing the hotwire order leaves the exact camp loan entirely intact")
 
+-- A blocked exit outlasts the job's 15 s exit window. The receipt keeps
+-- trying to leave the car until a minute after the attempt; the camp return
+-- stays deferred for exactly that window and no longer.
+car.hotwired = false
+check(Hotwire.request(actor, car, player) and defersCampWork(),
+    "a fresh storage-blocked order defers camp cleanup")
+Hotwire.step(actor, {})
+Hotwire.step(actor, {})
+clock = clock + 4001
+Hotwire.step(actor, {})
+clock = clock + 1501
+exitBlocked = true
+local attemptAt = clock
+check(Hotwire.step(actor, {}) and car.hotwired and actor.car == car and defersCampWork(),
+    "the verified attempt waits at a blocked door with camp cleanup deferred")
+clock = clock + 15001
+local held, heldReason = Hotwire.step(actor, {})
+check(held and heldReason == "hotwire_exit_blocked" and Hotwire.active(actor) and actor.car == car
+    and defersCampWork(), "after the job's exit timeout the seated companion still defers camp cleanup")
+heldCampLoan("the exit timeout keeps the exact camp loan")
+clock = attemptAt + 59999
+check(Hotwire.active(actor) and defersCampWork(), "the deferral lasts until the receipt's exit window closes")
+clock = attemptAt + 60000
+check(not Hotwire.active(actor) and not defersCampWork(),
+    "the deferral ends with the receipt's exit window even while the door stays blocked")
+exitBlocked = false
+check(Hotwire.step(actor, {}) and actor.car == nil and events[#events] == "vehicle.hotwire.success"
+    and not Hotwire.active(actor) and not defersCampWork(),
+    "the later exit delivers the result and clears the receipt")
+heldCampLoan("the late exit leaves the exact camp loan for normal cleanup")
+
 local returned, returnReason = SC.BaseWork.cancel(actor, "base_work_cancelled")
 check(not returned and returnReason == "base_storage_unloaded",
     "camp cleanup can retry normally while storage is still unavailable")

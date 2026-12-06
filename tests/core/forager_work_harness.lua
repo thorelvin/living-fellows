@@ -506,5 +506,45 @@ complete()
 check(plan() and job and job.target.spot == "g", "contention does not mark the spot unreachable")
 complete()
 
+-- A camp area added while the foragers wait on regrowth widens their ground
+-- at once: both wake on the next pulse, survey again and find the new patch,
+-- without the minute's idle wait or the ten-minute survey refresh.
+Forager._resetForTests()
+hour = 12
+for id in pairs(wood.forageIcons) do wood.forageIcons[id] = nil end
+local reachOf = SC.BaseLife.withinWorkReach
+SC.BaseLife.withinWorkReach = function(at)
+    for _, area in ipairs(base.zones) do
+        if area.kind == "area" and area.z == at.z and at.x >= area.x1 - 30 and at.x <= area.x2 + 30
+            and at.y >= area.y1 - 30 and at.y <= area.y2 + 30 then return true end
+    end
+    return false
+end
+forageData.meadow = { id = "meadow", name = "Forest", itemsLeft = 8,
+    forageIcons = { m = spot("m", 112, 6, "Base.Dogbane", "WildPlants") } }
+local zoneAt = forageSystem.getForageZoneAt
+forageSystem.getForageZoneAt = function(x, y)
+    if x >= 104 and x <= 118 and y >= 0 and y <= 12 then return forageData.meadow end
+    return zoneAt(x, y)
+end
+local partner = { id = "sc-moss", items = {}, at = tile(30, 14, 0) }
+check(not planReady() and not job and Forager.status(actor.id) == "forager_nothing_left",
+    "the old ground is bare and the meadow lies beyond the camp's reach")
+check(not Forager.ensureAutomaticJob(partner, resident) and Forager.status(partner.id) == "forager_nothing_left",
+    "a second forager waits on regrowth too")
+base.zones[#base.zones + 1] = { kind = "area", x1 = 90, y1 = 0, x2 = 100, y2 = 10, z = 0 }
+local wokeAt = clock
+check(not plan() and Forager.status(actor.id) == "forager_surveying",
+    "a new camp area ends the wait and starts a new survey on the next pulse")
+check(not Forager.ensureAutomaticJob(partner, resident) and Forager.status(partner.id) == "forager_surveying",
+    "every waiting forager wakes for the new ground")
+planReady()
+check(job and job.target.spot == "m" and job.target.zone == "meadow" and clock - wokeAt < 60000,
+    "the patch in the new reach is scheduled within the minute: " .. tostring(job and job.target.spot))
+complete()
+table.remove(base.zones)
+forageSystem.getForageZoneAt, SC.BaseLife.withinWorkReach = zoneAt, reachOf
+forageData.meadow = nil
+
 check(not Forager.ensureAutomaticJob(actor, { role = "trapper", duty = true }), "only Foragers forage")
 SC_TEST_REPORT = "FORAGER_WORK_PASS checks=" .. tostring(checks)

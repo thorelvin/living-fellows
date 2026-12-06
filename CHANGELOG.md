@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.154 - New forage ground and blocked car doors
+
+- A Forager waiting for the ground to grow back looks again as soon as you mark a new camp area, and finds forage ground in its reach right away instead of up to ten minutes later.
+- A companion whose hotwire order ends at a blocked car door keeps their camp job and any borrowed camp item while they keep trying to get out, for up to a minute after the attempt.
+
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.153 - Camp Forager fixes
 
 - Foragers give way when the player has already queued a pickup for the same spot.
