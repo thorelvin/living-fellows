@@ -321,7 +321,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
   <p class="subtitle">A Complete Guide to Living with the Fellows of Knox County</p>
   <p class="divider">· · · ✚ · · ·</p>
   <p class="edition">Living Fellows — Project Zomboid Build 42.22.2 Edition</p>
-  <p class="version">Release 0.27.125 — First Edition, Thirty-Fifth Printing — You won't die... alone.</p>
+  <p class="version">Release 0.27.152 — First Edition, Thirty-Sixth Printing — You won't die... alone.</p>
 </div>
 
 <div class="callout callout-tip" style="margin-bottom:2rem;"><span class="callout-label">Note — </span>
@@ -338,7 +338,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
   <li><a href="#ch8_handover"><strong>Carry on after you die.</strong></a> The Handover starts a new survivor at camp or hands you a living recruit, and the camp keeps going.</li>
   <li><a href="#ch15_animals"><strong>Keep a working farm.</strong></a> Farmers tend chickens and cattle, collect eggs and deliver milk, leaving a reserve for calves.</li>
 </ul>
-<p style="margin:0.7rem 0 0;">The <strong>0.27.125</strong> printing covers the <a href="#ch15c">camp Trapper</a>, <a href="#ch17_traps">woodland trap lines on foot or by car</a>, the <a href="#ch17_plan">new expedition planner</a>, <a href="#ch17_fish">fishing crews returning by car</a>, <a href="#ch9c_learning">recipe magazines and XP from televised lessons</a>, and <a href="#ch18c_new125">Otto Bryant and three roadside encounters</a>. New here? Start with the <a href="#ch2_first">First steps card</a> or keep the <a href="#appF">quick reference</a> beside you.</p>
+<p style="margin:0.7rem 0 0;">The <strong>0.27.152</strong> printing covers the <a href="#ch15d">camp Forager</a>, <a href="#ch17_notes">expedition notes on your map</a>, <a href="#ch18c_voices">Strange Folk who keep their own voices after joining</a>, <a href="#ch5_keys">companions who point out car keys</a>, and <a href="#ch5">followers on sheet ropes</a>. New here? Start with the <a href="#ch2_first">First steps card</a> or keep the <a href="#appF">quick reference</a> beside you.</p>
 </div>
 
 <div class="callout callout-tip" style="margin-bottom:2rem;"><span class="callout-label">Note — </span>
@@ -395,6 +395,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
         <li><a href="#ch15_animals">Chickens, cattle and sheep</a></li>
         <li><a href="#ch15b">Ch 15b: The Kitchen and the Water</a></li>
         <li><a href="#ch15c">Ch 15c: The Camp Trapper</a></li>
+        <li><a href="#ch15d">Ch 15d: The Camp Forager</a></li>
         <li><a href="#ch16">Ch 16: Laying the Dead to Rest</a></li>
         <li><a href="#emma">Ch 16b: EMMA and Camp Computers</a></li>
       </ol>
@@ -455,8 +456,8 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <p>The mod targets <strong>Project Zomboid Build 42.22.2</strong> and is <strong>single-player only</strong>. Multiplayer and user-added split-screen players are refused. The exceptions are the mod's own: an expedition, Send Home, a camp pickup or Base Watch may put one companion in a second local view, to keep the area around it loaded.</p>
 
 <h3>Install on 42.22.2</h3>
-<p>This guide covers <strong>Living Fellows 0.27.125</strong>. If a menu choice is missing, check your installed version in <span class="menu">More &rarr; Support</span>.</p>
-<p><strong>The Windows standalone edition is recommended.</strong> It includes Living Fellows' native bridge and needs neither ZombieBuddy nor a Workshop subscription. Download the <a href="https://github.com/thorelvin/living-fellows/releases/latest">standalone Windows ZIP from GitHub Releases</a> that matches your game build. This printing matches the <a href="https://github.com/thorelvin/living-fellows/releases/tag/v0.27.125-pz42.22.2">0.27.125 release</a>.</p>
+<p>This guide covers <strong>Living Fellows 0.27.152</strong>. The newest download can be older than the guide. If a menu choice is missing, check your installed version in <span class="menu">More &rarr; Support</span>.</p>
+<p><strong>The Windows standalone edition is recommended.</strong> It includes Living Fellows' native bridge and needs neither ZombieBuddy nor a Workshop subscription. Download the <a href="https://github.com/thorelvin/living-fellows/releases/latest">standalone Windows ZIP from GitHub Releases</a> that matches your game build.</p>
 <ol class="steps">
   <li><span class="step-n">1</span>Extract the whole ZIP to a normal folder.</li>
   <li><span class="step-n">2</span>Close Project Zomboid. Open the extracted folder in File Explorer or Command Prompt and run <strong>Install.bat</strong>.</li>
@@ -703,10 +704,13 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
   <tr><td><strong>Rear guard</strong></td><td>Behind the group</td><td>A cautious survivor who watches the way you came</td></tr>
 </table>
 
-<p>On the move they check blind corners, climb fences and walls with the player's own actions, route around vehicles, furniture and crowds, and remember the way back outside. Near parked cars outdoors, a follower can take the game's own route round a blocked line of vehicles to reach its place. They take doors and stairs for ordinary travel, and prefer a nearby opening to a tall fence. A badly winded companion looks for a way round one, and after a failed climb it leaves tall fences alone for a while. A window latched on their side is opened, not smashed; they break glass only when something is attacking them or about to reach them. They climb out of an upper window only onto solid ground or a roof with a checked way on, and a companion that keeps going back and forth through the same window gives that route a two-minute rest. When danger closes in they back off or strafe on safe ground, and they turn and run when they are overrun.</p>
+<p>On the move they check blind corners, climb fences and walls with the player's own actions, route around vehicles, furniture and crowds, and remember the way back outside. Near parked cars outdoors, a follower can take the game's own route round a blocked line of vehicles to reach its place. They take doors and stairs for ordinary travel, and prefer a nearby opening to a tall fence. A badly winded companion looks for a way round one, and after a failed climb it leaves tall fences alone for a while. A window latched on their side is opened, not smashed; they break glass only when something is attacking them or about to reach them. They climb out of an upper window only onto solid ground or a roof with a checked way on, and a companion that keeps going back and forth through the same window gives that route a two-minute rest. A follower standing at a sheet rope climbs it as you do when its place is on the other floor. It puts heavy things in its hands away first; bags stay on, and light gear can stay in hand. At the top it climbs in beside anyone standing just inside the window. When danger closes in they back off or strafe on safe ground, and they turn and run when they are overrun.</p>
 
 <h3>What They Can See</h3>
 <p>In clear conditions a companion spots zombies up to <strong>24 tiles</strong> away, but each one has to see the target for itself. Walls, closed doors and other floors block sight. Noise behind a wall produces only an uncertain warning, never a confident callout.</p>
+
+<h3 id="ch5_keys"><img class="ico-sm" src="https://pzwiki.net/w/images/7/7f/KeyRing.png" alt="">Car Keys</h3>
+<p>A companion with you points out a car key lying on the ground within about six metres, a key on a dropped key ring included, and says which car it fits and which way that car is parked. Each key gets one mention per save. They keep quiet about keys at camp, keys you already carry a copy of, keys behind a wall, and while zombies are about.</p>
 
 <h3>Stairs</h3>
 <p>Stairs are the hardest ground a companion walks. If a follower can't cross floors by the direct path, it surveys the loaded stairs nearby, walks to a verified entrance and climbs from there. A staircase it can't reach, behind a wall or a locked door, is dropped after twenty seconds of trying without getting closer, and the next loaded staircase is tried. Time spent fighting or holding position doesn't count against those twenty seconds.</p>
@@ -1822,7 +1826,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 </figure>
 
 <h3>Jobs Are Roles</h3>
-<p>A resident's base job is its camp role. Each companion has a <strong>natural role</strong> from its profession (Generalist, Guard, Builder, Quartermaster, Medic or Farmer); that is an aptitude, not an assigned job. Off duty, the job selector in the Base tab reads <strong>No base job</strong>. Other jobs include Woodcutter, Gravekeeper, Maintainer, Chef, Angler and Trapper. The <strong>Carpenter</strong> job is the Builder role.</p>
+<p>A resident's base job is its camp role. Each companion has a <strong>natural role</strong> from its profession (Generalist, Guard, Builder, Quartermaster, Medic or Farmer); that is an aptitude, not an assigned job. Off duty, the job selector in the Base tab reads <strong>No base job</strong>. Other jobs include Woodcutter, Gravekeeper, Maintainer, Chef, Angler, Trapper and Forager. The <strong>Carpenter</strong> job is the Builder role.</p>
 
 <h3>Choosing a Base Job</h3>
 <p>Select a companion in <span class="menu">More → Base</span> and pick one job from the dropdown near the top. That puts them on base duty; <span class="menu">No base job (follow me)</span> brings them back. Hover over the job selector for its help text. The job survives a save and reload. You don't set quantities, areas, destinations or workers for each order: the marked areas and storage tell them where, and the scheduler gives them time between survival and other work.</p>
@@ -1837,6 +1841,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
   <tr><td class="icon-cell"><img class="ico-sm" src="https://pzwiki.net/w/images/5/54/Pot.png" alt=""></td><td><strong>Chef</strong></td><td>Food storage or a camp fridge, ingredients and cookware in camp storage</td><td>Keeps safe meals in the fridge, and cooks one for you on request (<a href="#ch15b">Chapter 15b</a>).</td></tr>
   <tr><td class="icon-cell"><img class="ico-sm" src="https://pzwiki.net/w/images/2/2f/FishingRod.png" alt=""></td><td><strong>Angler</strong></td><td>A fishing bank, a rod and bait</td><td>Fishes the bank and stores the catch in marked food storage (<a href="#ch15b">Chapter 15b</a>).</td></tr>
   <tr><td class="icon-cell"></td><td><strong>Trapper</strong></td><td>Traps and a knife in Tools, spare fresh bait and food storage</td><td>Picks nearby sites, sets and checks traps, and brings the catch back (<a href="#ch15c">Chapter 15c</a>).</td></tr>
+  <tr><td class="icon-cell"><img class="ico-sm" src="https://pzwiki.net/w/images/7/7d/Apple.png" alt=""></td><td><strong>Forager</strong></td><td>Forage ground within camp work reach; marked food, Medical, Crafting and Farming supplies storage</td><td>Picks wild food, herbs and materials from 06:00 to 20:00 and puts them away by shelf (<a href="#ch15d">Chapter 15d</a>).</td></tr>
 </table>
 <p>Each camp audit checks every production role, so one busy worker no longer holds up another, and body disposal no longer waits behind the woodpile.</p>
 
@@ -2148,6 +2153,24 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
   <li>If traps run short, the Trapper can make more from permitted camp stock using a learned recipe, the required skill and the right tools. Leave materials in marked storage and recipe magazines in <strong>Books &amp; magazines</strong>. Borrowed tools go back after use.</li>
   <li>Leave room in marked food storage. The Trapper processes rabbit and raccoon catches and brings back the meat. Whoever takes an animal from a camp-managed trap gets the game's Trapping XP, whether you open it or a companion does.</li>
 </ul>
+
+<!-- CH 15d -->
+<h2 class="chapter" id="ch15d"><img class="ico" src="https://pzwiki.net/w/images/7/7d/Apple.png" alt="">Chapter 15d: The Camp Forager<span class="stage stage-late">Camp Life</span> <a href="#toc" class="ch-top">&uarr; Contents</a></h2>
+
+<p>Assign a resident the <strong>Forager</strong> job in <span class="menu">More → Base</span>. Between 06:00 and 20:00 the Forager walks the forage ground within camp work reach, the same spots your own search turns up, and picks them one at a time with the game's own foraging pose. The Base tab suggests a Park Ranger, or a companion with Foraging 3 or more.</p>
+<ul>
+  <li>The ground is shared. Every pick comes out of the same stock your search draws on, so a Forager working near camp leaves less for you, and a spot a companion picks disappears from your search view too. The game grows a little back each day. When nothing is left nearby, the Forager waits for it.</li>
+  <li>What turns up follows the game: Foraging skill, the month and the weather decide. Medicinal plants need the Herbalist recipe. Park Rangers bring it from their trade. Anyone else can learn it from the Herbalist magazine: leave one in marked <strong>Books &amp; magazines</strong> storage and a resident reads it in spare time at camp (<a href="#ch9c_learning">Chapter 9c</a>). <span class="menu">More → Character</span> shows <strong>Herbalist: Yes</strong> or <strong>No</strong>.</li>
+  <li>Finds go home by shelf: berries, mushrooms and other wild food to <strong>Fresh food</strong> or <strong>Regular food</strong>, medicinal plants to <strong>Medical</strong>, dogbane, twigs and stones to <strong>Crafting</strong>, seeds to <strong>Farming supplies</strong>, and a log to <strong>Construction</strong>. Anything without its own marked shelf goes to <strong>General source</strong>. A Forager doesn't eat its finds on the way home.</li>
+  <li>The Forager carries the bag home once it holds 8 kg. A log weighs more than that on its own, so a log goes straight home.</li>
+  <li>At 20:00 it stops and puts the day's finds away, an hour before outdoor work pauses for the night. Rain heavier than a drizzle keeps it in, and a worn-out Forager rests before going out again.</li>
+  <li>Town trash and junk piles are left for you to sift. A spot the Forager can't reach is skipped for ten minutes.</li>
+  <li>Picks earn the game's Foraging XP, so a Forager gets better with every season.</li>
+</ul>
+<div class="callout callout-warn"><span class="callout-label">Take care — </span>Below Foraging 5 a poisonous berry or mushroom comes home looking like any other, just as it would in your own hands. From Foraging 5 the Forager throws those away and says so. Check what a beginner brings home before anyone eats it.</div>
+
+<div class="lore-pull"><span class="lore-label">Overheard — </span>Found some blackberries. Free food. Nobody's charging anymore.<span class="who">— a forager</span></div>
+<div class="lore-pull"><span class="lore-label">Overheard — </span>Tossed a bad one. That would have killed somebody.<span class="who">— a forager who knows the woods</span></div>
 
 <!-- CH 16 -->
 <h2 class="chapter" id="ch16"><img class="ico" src="https://pzwiki.net/w/images/7/77/Shovel.png" alt="">Chapter 16: Laying the Dead to Rest<span class="stage stage-late">Camp Life</span> <a href="#toc" class="ch-top">&uarr; Contents</a></h2>
@@ -2563,13 +2586,14 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 </figure>
 <p>For a driving trip, <strong>Hold keeps the chosen car and cargo while the crew stops safely</strong>; Push on resumes the journey. Come back instead stops the car, gets everyone out safely and brings the crew back on foot. The car and its trunk cargo stay at that stop.</p>
 <h3 id="ch17_plan">Planning a Trip</h3>
+<p>Expeditions start from an established camp (<a href="#ch11">Chapter 11</a>). Until you have one, the Expeditions tab explains how to set one up.</p>
 <ol class="steps">
   <li><span class="step-n">1</span>Assign companions to a group on <span class="menu">Squad</span>, then open <span class="menu">Expeditions</span>. Pick a <strong>Task</strong>: <strong>Scout an area</strong>, <strong>Search for supplies</strong>, <strong>Fish</strong>, <strong>Collect wood</strong> or <strong>Get fuel</strong>. For a <a href="#ch17_traps">trap line</a>, choose <strong>Set trap line</strong> or <strong>Check trap line</strong> when offered.</li>
   <li><span class="step-n">2</span>Choose the <strong>Squad</strong> and its <strong>Squad leader</strong>. A squad can have one to four companions.</li>
   <li><span class="step-n">3</span>Choose <strong>Travel</strong>. For <strong>Drive</strong>, choose the marked parking area and car, or let the planner choose an eligible one. Fuel trips drive.</li>
   <li><span class="step-n">4</span>Choose a <strong>Destination</strong>. For a building, shore or known gas station, use <span class="menu">Choose on map</span> and click the location. Choosing a point returns you to the setup. Wood and fuel can also find a destination automatically. Trap lines use the woodland picker or the camp's saved line.</li>
   <li><span class="step-n">5</span>In <strong>Trip settings</strong>, check the task's supplies or quantity, when they turn back, combat style and whether to restock and resume camp duty.</li>
-  <li><span class="step-n">6</span>Select <span class="menu">Review trip</span>. Check the destination, crew and route, then choose <span class="menu">Send squad</span>. Use <span class="menu">Edit trip</span> to change the plan before sending them.</li>
+  <li><span class="step-n">6</span>Select <span class="menu">Review trip</span>. Check the destination, crew and route, then choose <span class="menu">Send squad</span>. Use <span class="menu">Edit trip</span> to change the plan before sending them, and <span class="menu">Cancel launch</span> to call it off while they are still getting ready.</li>
 </ol>
 
 <div class="lore-pull"><span class="lore-label">Overheard — </span>Kentucky's still out there. Let's see what it kept.<span class="who">— a squad heading out</span></div>
@@ -2658,7 +2682,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 </div>
 
 <h4>Drive</h4>
-<p>Mark a ground-floor <strong>Parking area</strong> at camp or on a driveway within 20 tiles of its boundary, then park the car completely inside it. Choose <strong>Drive</strong> under Travel and select the area and car. The review checks physical seats, working engine and wheels, fuel for both car legs plus reserve, and a clear exit to the road. A straight driveway up to 100 tiles long counts as an exit, and its length is part of the fuel plan. The leader needs the car key, a squadmate who can pass it over, a key left in the ignition, or a car that is already hotwired. A key only in your pockets will not travel with them. Each member gets an installed passenger seat whose door they can reach, and the seats are checked again at departure. If parked cars block the nearest way onto the road, the planner tries up to six nearby road connections and checks each whole route; a refusal says whether the parking outline or the road access is the problem. The squad walks to its doors, each member to its own where it can, and boards. Zombies within reach pause boarding, and the squad radios a hold if it can reach you. It drives to a roadside stop, continues to the site on foot, then drives back to the marked area and gets out. When it is done with the car, it leaves the original key in the ignition, so a later trip or Send Home can use it. Driving uses normal 1x game speed. Six or more zombies ahead trigger an avoidance scan; if there is no safe way around, the car stops instead of ploughing into the horde. Squad members don't stop to shelve gear on an expedition; one caught shelving when the car leaves stops and boards.</p>
+<p>Mark a ground-floor <strong>Parking area</strong> at camp or on a driveway within 20 tiles of its boundary, then park the car completely inside it. Choose <strong>Drive</strong> under Travel and select the area and car. The review checks physical seats, working engine and wheels, fuel for both car legs plus reserve, and a clear exit to the road. A straight driveway up to 100 tiles long counts as an exit, and its length is part of the fuel plan. The leader needs the car key, a squadmate who can pass it over, a key left in the ignition, or a car that is already hotwired. A key only in your pockets will not travel with them. Each member gets an installed passenger seat whose door they can reach, and the seats are checked again at departure. If parked cars block the nearest way onto the road, the planner tries up to six nearby road connections and checks each whole route; a refusal says whether the parking outline or the road access is the problem. The squad walks to its doors, each member to its own where it can, and boards. Zombies within reach pause boarding, and the squad radios a hold if it can reach you. It drives to a roadside stop, continues to the site on foot, then drives back to the marked area and gets out. When it is done with the car, it leaves the original key in the ignition, so a later trip or Send Home can use it. Driving uses normal 1x game speed. On open roads the driver aims for 40 km/h and slows for bends. Six or more zombies ahead trigger an avoidance scan; if there is no safe way around, the car stops instead of ploughing into the horde. Squad members don't stop to shelve gear on an expedition; one caught shelving when the car leaves stops and boards.</p>
 <p><strong>Parking fit:</strong> The whole car, not just its centre, must fit within one marked Parking area. A car straddling two areas will not be listed, even when the two areas together cover it. You can mark several Parking areas and park several cars in each one. Choose a particular area and car in the expedition planner, or leave them on <span class="menu">Any marked parking area</span> and <span class="menu">Any usable parked car</span> to use an eligible vehicle. Leave room to reach the doors and for the squad to park when it returns.</p>
 
 <p>If a parked car needs hotwiring, bring a recruited companion with the Burglar trait or at least Electrical 1 and Mechanics 2. Right-click the car and choose <span class="menu">Command hotwire → <em>companion name</em></span>. They must be nearby and able to reach the driver door. They enter the driver's seat, try the game's hotwire action, get out, and report success or failure. A hotwired car needs no key for companion driving. Boarding first tries to open the door; a driver who cannot unlock it may break the driver window to reach the lock. The engine can reject a hotwire attempt, so check the result before planning the trip.</p>
@@ -2707,6 +2731,15 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <p>The squad keeps a ledger of what you asked for. Requested items found on its members, in their bags or in the car's trunk are carried to matching marked storage at camp, and unrelated gear stays where it is. If that storage is full or can't be reached, the items stay with their carrier and delivery tries again when room opens. The debrief counts every step, for example <em>Requested 8; collected 8; brought back 8; stored 6; pending 2.</em>, and names who found and who carried each item. In <strong>Last trip report</strong>, you can reopen the accepted plan, review it and confirm it again for another trip. Pending deliveries survive a save and reload, and the Expeditions tab lists earlier supplies still awaiting storage.</p>
 <p>For a wood trip, a verified stopped car left near camp can still be unloaded while it remains within camp work reach. A car farther away keeps its cargo pending. Heavy logs use short shuttles to nearby storage; a longer walk needs safe carrying capacity. If you take a log away yourself, it is no longer owed to storage and is not counted as stored. Tool returns and optional base duty can still finish.</p>
 <p>With <strong>Restock and resume base duty</strong> set to Yes, each member then tops up food, water, medicine and, if it holds a firearm, ammunition to its role's minimum from marked storage. A supply it can't find within about 30 seconds is reported, such as <em>Jill could not restock 2 medicine supplies.</em> Then the member goes back to its base job, unless you've given it a newer order.</p>
+
+<h3 id="ch17_notes"><img class="ico-sm" src="https://pzwiki.net/w/images/4/43/Map.png" alt="">Expedition Notes on the Map</h3>
+<p>Each report also goes on your world map, marking only the places the crew actually worked or checked: <strong>+</strong> a scouted area, <strong>X</strong> a building searched through, <strong>/</strong> a building only partly searched, <strong>~</strong> a fishing bank, <strong>W</strong> a logging site, <strong>F</strong> a fuel stop, <strong>T</strong> a trap line and <strong>!</strong> a site the crew couldn't work. <span class="menu">View on map</span> in the last trip report opens the map at that trip's first note.</p>
+<ul>
+  <li>Click a marker for its card: who reported it and on which day, how many visits, and what the crew counted there, such as containers searched, items taken, supplies left, threats seen, fish caught, litres of fuel or traps checked.</li>
+  <li>On the card, <span class="menu">Pin</span> keeps the note, <span class="menu">Add note</span> attaches a one-line comment of your own, and <span class="menu">Hide marker</span> takes it off the map. Where the trip can be repeated, <span class="menu">Plan revisit</span> opens the planner for that site; it needs an established camp and no expedition under way.</li>
+  <li>Right-click the map and open <span class="menu">Expedition notes</span> to hide or show the markers or to filter them: <span class="menu">All notes</span>, <span class="menu">Worth revisiting</span> (pinned notes, scouted and partly searched places, and sites with supplies left) or <span class="menu">Warnings</span> (blocked sites and places where the crew saw threats).</li>
+  <li>Notes stay with the save. When the map is full, the oldest unpinned note makes room for a new one, so pin the ones you mean to come back to.</li>
+</ul>
 
 <div class="lore-pull"><span class="lore-label">Overheard — </span>Kentucky tried its best. We came back anyway.<span class="who">— a squad back home</span></div>
 
@@ -2875,7 +2908,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <!-- CH 18c -->
 <h2 class="chapter" id="ch18c"><img class="ico" src="https://pzwiki.net/w/images/4/43/Map.png" alt="">Chapter 18c: Strange Folk<span class="stage stage-end">Strangers</span> <a href="#toc" class="ch-top">&uarr; Contents</a></h2>
 
-<div class="callout callout-tip"><span class="callout-label">Note — </span>Release 0.27.125 uses native bridge protocol <code>42.22-isocompanion-40</code>; <span class="menu">More → Support</span> reports an older or mismatched bridge.</div>
+<div class="callout callout-tip"><span class="callout-label">Note — </span>Release 0.27.152 uses native bridge protocol <code>42.22-isocompanion-41</code>; <span class="menu">More → Support</span> reports an older or mismatched bridge.</div>
 
 <p>Not every stranger is a household looking for supplies. More than eighty hand-made characters live in Knox County: a butcher with a back room, a deputy still running her checkpoint, a grandmother guarding a child's bedroom with a broken bottle, a man who smeared himself in the dead so they'd leave him alone. Each one is a one-off with their own rules, voice and ending. They use the same standing, trade, combat, navigation and recruitment rules as other survivors, and their animals are real Build 42 animals with names that survive saves.</p>
 
@@ -2900,6 +2933,9 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 
 <h3 id="ch18c_air">On the Air</h3>
 <p>Two more are heard before they are met. <strong>Dwayne Stidham</strong> reads the Gospel Hour on <strong>FM 103.4</strong> at 08:00, 13:00 and 19:00 from a station van, and any radio tuned and in range picks it up. He boards that van himself and can talk to you from his seat. <strong>Garland Hatcher</strong> sends sitreps on <strong>146.6 MHz</strong> at 06:00 and 20:00: the walkers he can count around his camp and tomorrow's weather from the game's own forecast. To talk back, hold or wear a powered two-way walkie-talkie set to 146.6 with the microphone on, within range of his set both ways, then right-click it in your inventory and choose a <span class="menu">146.6: …</span> call. Start by asking who is broadcasting. He trusts you one step more for each day you call, and more than three calls in an hour sends him quiet until 06:00 the next day.</p>
+
+<h3 id="ch18c_voices">After They Join</h3>
+<p>A stranger who joins you stays that person. Everyone marked <strong>✚</strong> keeps their own voice: their own Talk answers, stories they tell only as trust grows, and remarks at camp and on the road at the usual speaking pace. Some start camp conversations of their own, a few pairs have exchanges nobody else does, and Morton and Buster take separate turns. A recruit's own conversation waits a day before it comes round again, and the camp's deeper background stories still get their turn. They remember the day they joined, and where, when the place was recorded. The Journal shows their own trade, manner and the past they have told you, not a rolled profession. Each has final words and a memorial of their own; the camp grieves first, and from the seventh day it shares warmer memories.</p>
 
 <h3>The Cast</h3>
 <div class="callout callout-warn"><span class="callout-label">Take care — </span><strong>Spoilers.</strong> The tables below give away each stranger's hook. Skip them if you'd rather meet everyone cold. <strong>✚</strong> marks someone who can join you once the story and trust allow.</div>
@@ -3193,7 +3229,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <p><span class="menu">More → Support</span> is the first place to look when something is wrong, and the report it copies is the most useful thing to attach to a bug report.</p>
 <table>
   <tr><th>Line</th><th>What a healthy game shows</th></tr>
-  <tr><td>Living Fellows release</td><td>The version you installed, such as 0.27.125</td></tr>
+  <tr><td>Living Fellows release</td><td>The version you installed, such as 0.27.152</td></tr>
   <tr><td>Game build / supported build</td><td>42.22.2 on both sides</td></tr>
   <tr><td>Runtime active</td><td>Yes. If not, <strong>Runtime disabled reason</strong> says why.</td></tr>
   <tr><td>Native bridge status, actor provider, bridge protocol</td><td>The bridge is ready, and its protocol matches the expected one. A mismatch means an old or mixed install.</td></tr>
@@ -3374,13 +3410,14 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
   <tr><td class="k">Farmer</td><td>Crops; animals in a game animal zone within 30 tiles. Feed and shears in Farming supplies, milk containers there or in Water, Tools or Crafting; milk to barrels marked Milk, wool to Crafting, manure to composters</td></tr>
   <tr><td class="k">Medic</td><td>First aid kit, dressings, a splint, painkillers and a suture needle in Medical storage</td></tr>
   <tr><td class="k">Maintainer</td><td>Barricades marked for upkeep</td></tr>
-  <tr><td class="k">Chef</td><td>Food storage or a fridge, food and cookware in storage</td></tr>
+  <tr><td class="k">Chef</td><td>Food storage or a fridge, food and cookware</td></tr>
   <tr><td class="k">Angler</td><td>Fishing bank, rod and bait</td></tr>
   <tr><td class="k">Trapper</td><td>Traps and a butcher knife in Tools, spare bait in Food. Leave the area unloaded for catches.</td></tr>
+  <tr><td class="k">Forager</td><td>Forage ground near camp; out 06:00–20:00</td></tr>
 </table>
 <p>Outdoor work pauses 21:00–06:00 unless allowed. Tired residents sleep before the next job.</p>
 <p>Any available base-duty resident can refuel parked cars and camp generators, inflate tires and wash cars from marked supplies.</p>
-<p class="tbl-note">Ch 14, 15, 15b, 16</p>
+<p class="tbl-note">Ch 14, 15, 15b, 15c, 15d, 16</p>
 </div>
 
 <div class="card">
@@ -3446,7 +3483,7 @@ a.ch-top:hover { color: var(--rust); text-decoration: underline; }
 <!-- CARD END -->
 
 <div class="page-footer">
-  Field Manual — Living Fellows &nbsp;·&nbsp; Project Zomboid Build 42.22.2 Edition &nbsp;·&nbsp; Release 0.27.125 &nbsp;·&nbsp; First Edition, Thirty-Fifth Printing &nbsp;·&nbsp; ✚ You won't die... alone. ✚
+  Field Manual — Living Fellows &nbsp;·&nbsp; Project Zomboid Build 42.22.2 Edition &nbsp;·&nbsp; Release 0.27.152 &nbsp;·&nbsp; First Edition, Thirty-Sixth Printing &nbsp;·&nbsp; ✚ You won't die... alone. ✚
 </div>
 <script>
 (function () {
