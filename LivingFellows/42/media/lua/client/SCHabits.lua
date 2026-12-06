@@ -121,14 +121,21 @@ function Habits.noteKill(actor, zombie, now)
     fight.lastDangerAt = now
 end
 
-local function freshCalm(snapshot, now)
+local function freshSenses(snapshot, now)
     local sight = snapshot and tonumber(snapshot.time)
     local reflex = snapshot and tonumber(snapshot.reflexTime)
     local observed = sight and math.max(sight, reflex or sight)
     return observed and observed <= now and now - sight <= 2500 and now - observed <= 1000
-        and (snapshot.threatCount or 0) == 0 and (snapshot.immediateCount or 0) == 0
+end
+
+local function calm(snapshot)
+    return (snapshot.threatCount or 0) == 0 and (snapshot.immediateCount or 0) == 0
         and (snapshot.pressure or 0) <= 0 and not snapshot.humanThreat
         and (not snapshot.player or (snapshot.player.danger or 0) == 0)
+end
+
+local function freshCalm(snapshot, now)
+    return freshSenses(snapshot, now) and calm(snapshot)
 end
 
 function Habits.observe(actor, snapshot, now)
@@ -138,13 +145,13 @@ function Habits.observe(actor, snapshot, now)
         if now - fight.readyAt > ticketMs then fights[actor] = nil end
         return
     end
+    if not freshSenses(snapshot, now) then return end
     local health = U().nativeHealth(actor)
     if (fight.health and health and fight.health - health >= 25)
         or (snapshot.immediateCount or 0) >= 3 then
         fight.closeCall = true
     end
-    if not freshCalm(snapshot, now) then
-        -- Old observations do not start or advance a quiet window.
+    if not calm(snapshot) then
         fight.lastDangerAt = now
         return
     end

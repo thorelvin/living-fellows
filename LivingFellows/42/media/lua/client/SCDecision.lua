@@ -939,7 +939,9 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             elseif close and not bleeding and not selfMedicalNeed and snapshot.indoors ~= true
                 and SC.Habits and SC.Habits.canPauseInField(actor, snapshot, current)
                 and isLeaderSettled() then
-                add("downtime", 52, false, { desiredKind = "smoke_break" })
+                -- A confirmed post-fight break can precede an idle loot survey.
+                -- Exact loot work still has a higher score and keeps its lease.
+                add("downtime", 62, false, { desiredKind = "smoke_break" })
                 add("follow", 22, false)
             elseif close and snapshot.indoors == true and not bleeding
                 and isLeaderSettled() then

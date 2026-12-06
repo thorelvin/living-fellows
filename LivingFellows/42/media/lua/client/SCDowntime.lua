@@ -5970,6 +5970,11 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
     end
 
     local followReady = recovering or followPauseReady(actor, player, commands, state, current)
+    local fieldBreak = desiredKind == "smoke_break" and commands.order == "follow"
+    if not followReady and fieldBreak and state.followPauseReason == "leader_pause_too_short"
+        and SC.Habits and SC.Habits.canPauseInField(actor, snapshot, current) then
+        followReady = true
+    end
     if not followReady then
         state.safeSince = state.safeSince or current
         if state.followPauseReason == "leader_moving" then
@@ -6507,7 +6512,7 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
         return true, state.active.kind
     end
 
-    local settlingForHabit = commands.order == "stay" and (desiredKind == "smoke_break")
+    local settlingForHabit = fieldBreak or commands.order == "stay" and desiredKind == "smoke_break"
     if current - state.safeSince < (utility.config("downtimeSafeMs") or 5000) then
         if not state.idleStopped then utility.stop(actor) state.idleStopped = true end
         return recoveryRequested or settlingForHabit, "settling"
