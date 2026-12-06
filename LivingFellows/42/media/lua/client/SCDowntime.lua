@@ -4157,8 +4157,8 @@ local function candidates(actor, commands, state, current, desiredKind, requeste
         return visit and { visit } or {}
     end
     if desiredKind == "smoke_break" then
-        local activity = SC.Habits and SC.Habits.candidate(actor, commands, state.washSnapshot, current)
-        return activity and { activity } or {}
+        local activity = SC.Habits and SC.Habits.candidate(actor, commands, state.washSnapshot, current, desiredKind)
+        return activity and activity.kind == desiredKind and { activity } or {}
     end
     local ambient = desiredKind == nil
     local washing = desiredKind == "wash_bandage" or desiredKind == "wash_self"
@@ -4583,6 +4583,7 @@ local function beginSupervisedActivity(actor, state, activity)
             [activity.kind] = true,
             move_to_seat = true, move_to_water_source = true, move_to_corpse = true,
             move_to_base_storage = true, move_to_window = true,
+            loot_container = SC.Habits and SC.Habits.handles(activity) or nil,
             move_to_light_switch = true, face_alert = true,
             move_to_clean_stain = true, move_to_tv = true,
             move_to_radio = true,
@@ -6506,11 +6507,12 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
         return true, state.active.kind
     end
 
+    local settlingForHabit = commands.order == "stay" and (desiredKind == "smoke_break")
     if current - state.safeSince < (utility.config("downtimeSafeMs") or 5000) then
         if not state.idleStopped then utility.stop(actor) state.idleStopped = true end
-        return recoveryRequested, "settling"
+        return recoveryRequested or settlingForHabit, "settling"
     end
-    if current < state.nextEvaluationAt then return recoveryRequested, "cooldown" end
+    if current < state.nextEvaluationAt then return recoveryRequested or settlingForHabit, "cooldown" end
     state.nextEvaluationAt = current + (utility.config("downtimeIntervalMs") or 1500)
     if recoveryRequested then
         -- Native standing recovery can stop entirely under a heavy load.

@@ -107,6 +107,51 @@ selected, page, beverageStatus = logistics.findHabitSupply(nonsmoker, "beverage"
     return item == beverage and row == storage
 end)
 check(selected and selected.item == beverage and beverageStatus == "ready", "opt-in beverage predicate can select exact registered item")
+local function findIgniter()
+    local row, nextPage, result
+    for _ = 1, 8 do
+        row, nextPage, result = logistics.findHabitSupply(former, "igniter", nextPage)
+        if result ~= "searching" then return row, result end
+    end
+    error("igniter fixture did not finish its bounded pages")
+end
+local first = supply("Lighter", 3)
+local favoriteFire = supply("Lighter", 1, { favorite = true })
+container:AddItem(first)
+container:AddItem(favoriteFire)
+container:AddItem(supply("Matches", 0))
+for i = 1, 16 do container:AddItem(f.item("Base.Pencil", "Item")) end
+local nearby, nearbyObject = f.containerObject(f.makeSquare(20, 21, 0), { supply("Matches", 2) })
+nearbyObject.getObjectIndex = object.getObjectIndex
+nearby.getCountType = container.getCountType
+check(base.registerStorage(nearbyObject, "general"), "second adjacent storage is marked")
+check(select(2, findIgniter()) == "missing",
+    "a lone igniter stays in its marked container despite empty, favorite or separately stored igniters")
+local spare = supply("Matches", 4)
+container:AddItem(spare)
+local fireCandidate, fireStatus = findIgniter()
+check(fireCandidate and fireCandidate.item == first and fireCandidate.spare == spare
+        and fireStatus == "ready",
+    "a second exact igniter in a later page admits withdrawal from the same container")
+check(logistics.validateHabitSupply(former, fireCandidate), "the two exact usable handles validate")
+spare.currentUses = 0
+check(not logistics.validateHabitSupply(former, fireCandidate), "using up the spare before commit blocks withdrawal")
+spare.currentUses = 4
+container:Remove(spare)
+nearby:AddItem(spare)
+check(not logistics.validateHabitSupply(former, fireCandidate), "moving the exact spare before commit blocks withdrawal")
+local otherLighter = supply("Lighter", 2)
+container:AddItem(otherLighter)
+container:Remove(favoriteFire)
+fireCandidate = findIgniter()
+check(fireCandidate and fireCandidate.item == first and fireCandidate.spare == otherLighter,
+    "two distinct items of the same igniter type count when both are unreserved")
+check(base.setReserve(storage.id, "Base.Lighter", 1), "set a reserve on one of two lighters")
+check(not logistics.validateHabitSupply(former, fireCandidate)
+        and select(2, findIgniter()) == "ready",
+    "the reserve invalidates the original pair and allows the alternative shelf with two matches")
+local alternative = findIgniter()
+check(alternative and alternative.container == nearby, "a same-type reserve cannot be double-counted as a spare")
 check(SC.BaseWork.cancelHabitWithdrawal(former, {}, "fixture_cancel"), "idle transfer state cancels idempotently")
 SC.Navigation.requestAny = oldNav
 SC_TEST_REPORT = "Smoking stock: exact carried kit, projected limits, bounded source, live reserve and direct-only withdrawal"

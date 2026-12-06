@@ -621,6 +621,8 @@ local function writeStable(actor, entry, state)
             downtime = {
                 lastCompleted = stableLastDowntime,
                 facts = stableDowntimeFacts,
+                smokingHabit = priorDowntime.smokingHabit,
+                nextSmokeHour = priorDowntime.nextSmokeHour,
             },
         }
         entry.recruited = state.recruited

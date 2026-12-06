@@ -529,13 +529,19 @@ function HabitStock.storageAccess(actor, base, storage)
     return base.resolveContainer(storage)
 end
 
-function HabitStock.unreserved(base, storage, container, item)
+function HabitStock.canWithdraw(actor, storage, container, item, kind, predicate)
+    return HabitStock.usable(actor, item, kind, predicate, storage)
+        and U().call(item, "getContainer") == container
+        and U().canRemoveFromContainer(container, actor, item) == true
+end
+
+function HabitStock.unreserved(base, storage, container, item, units)
     local itemType = U().itemType(item)
     local reserve = base.storageReserve(storage, itemType)
     if reserve <= 0 then return true end
     -- This optional chore must not fall back to a whole-container Lua scan.
     local count, called = U().call(container, "getCountType", itemType)
-    return called and type(count) == "number" and count > reserve
+    return called and type(count) == "number" and count >= reserve + (units or 1)
 end
 
 function Logistics.validateHabitSupply(actor, candidate, predicate)
@@ -544,13 +550,22 @@ function Logistics.validateHabitSupply(actor, candidate, predicate)
         or not candidate.item or not candidate.container
         or base.storage(candidate.storage.id) ~= candidate.storage then return false end
     if not predicate and not HabitStock.profile(actor) then return false end
-    local container = HabitStock.storageAccess(actor, base, candidate.storage)
-    return container ~= nil and container == candidate.container
-        and U().call(candidate.item, "getContainer") == container
-        and U().inventoryContains(container, candidate.item)
-        and HabitStock.usable(actor, candidate.item, candidate.kind, predicate, candidate.storage)
-        and HabitStock.unreserved(base, candidate.storage, container, candidate.item)
-        and U().canRemoveFromContainer(container, actor, candidate.item) == true
+    local storage, item, kind = candidate.storage, candidate.item, candidate.kind
+    if kind == "igniter" then predicate = nil end
+    local container = HabitStock.storageAccess(actor, base, storage)
+    if not container or container ~= candidate.container
+        or not U().inventoryContains(container, item)
+        or not HabitStock.canWithdraw(actor, storage, container, item, kind, predicate) then return false end
+    if kind == "igniter" then
+        local spare = candidate.spare
+        if not spare or spare == item or not U().inventoryContains(container, spare)
+            or not HabitStock.canWithdraw(actor, storage, container, spare, kind) then return false end
+        if U().itemType(item) == U().itemType(spare) then
+            return HabitStock.unreserved(base, storage, container, item, 2)
+        end
+        if not HabitStock.unreserved(base, storage, container, spare) then return false end
+    end
+    return HabitStock.unreserved(base, storage, container, item)
 end
 
 -- Resume a bounded walk of registered marks and their flat native containers.
@@ -560,6 +575,7 @@ function Logistics.findHabitSupply(actor, kind, cursor, predicate)
     local active = actor and base and base.active and base.active()
     if not active or (not predicate and (kind ~= "tobacco" and kind ~= "igniter"
         or not HabitStock.profile(actor))) then return nil, nil, "missing" end
+    if kind == "igniter" then predicate = nil end
     local square = U().squareKey(actor)
     if square == nil or type(active.storages) ~= "table" then return nil, nil, "missing" end
     local revision = base.storageRevision and base.storageRevision() or 0
@@ -578,14 +594,25 @@ function Logistics.findHabitSupply(actor, kind, cursor, predicate)
         while cursor.offset < size and items > 0 do
             local item = U().listGet(list, cursor.offset)
             cursor.offset, items = cursor.offset + 1, items - 1
-            if HabitStock.usable(actor, item, kind, predicate, storage)
-                and U().call(item, "getContainer") == container
-                and HabitStock.unreserved(base, storage, container, item)
-                and U().canRemoveFromContainer(container, actor, item) == true then
-                return { storage = storage, container = container, item = item, kind = kind }, nil, "ready"
+            if HabitStock.canWithdraw(actor, storage, container, item, kind, predicate)
+                and HabitStock.unreserved(base, storage, container, item) then
+                if kind ~= "igniter" then
+                    return { storage = storage, container = container, item = item, kind = kind }, nil, "ready"
+                end
+                -- Keep the first exact igniter across pages of this source.
+                -- The second stays in the same shelf and is rechecked when taking the first.
+                local first = cursor.igniter
+                if not first or not HabitStock.canWithdraw(actor, storage, container, first, kind)
+                    or not HabitStock.unreserved(base, storage, container, first) then
+                    cursor.igniter = item
+                elseif first ~= item and (U().itemType(first) ~= U().itemType(item)
+                    or HabitStock.unreserved(base, storage, container, first, 2)) then
+                    return { storage = storage, container = container, item = first, kind = kind, spare = item },
+                        nil, "ready"
+                end
             end
         end
-        if cursor.offset >= size then cursor.row, cursor.offset = cursor.row + 1, 0 end
+        if cursor.offset >= size then cursor.row, cursor.offset, cursor.igniter = cursor.row + 1, 0, nil end
     end
     if not active.storages[cursor.row] then return nil, nil, "missing" end
     return nil, cursor, "searching"

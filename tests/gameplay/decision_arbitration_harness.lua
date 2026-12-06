@@ -256,6 +256,63 @@ do
     SC.Commands, SC.GameplayUtil.isDue = oldCommands, isDue
 end
 
+do
+    modules()
+    local oldCommands, oldHabits, oldDue = SC.Commands, SC.Habits, SC.GameplayUtil.isDue
+    local resident = person("stay-habit-resident", 0)
+    local commands, runtime = order("stay"), { snapshot = quiet() }
+    local encounter = { containerSearch = {} }
+    local start, probes, visits, scavenges = clock, 0, 0, 0
+    local kind = "smoke_break"
+    SC.Commands = { effective = function() return commands end }
+    SC.Encounter.peek = function(value) return value == resident and encounter end
+    SC.Encounter.update = function()
+        scavenges = scavenges + 1
+        return true, "searching_for_supplies"
+    end
+    SC.Habits = { observe = function() end, candidate = function()
+        probes = probes + 1
+        return { kind = kind }
+    end }
+    SC.GameplayUtil.isDue = function(_, slot, interval, current)
+        if slot == "decision_stay_habit" then
+            check(interval == 1500, "habit review uses ordinary downtime cadence")
+            return (current - start) % 1500 == 0
+        end
+        return true
+    end
+    SC.Downtime.update = function(_, _, _, desiredKind)
+        check(desiredKind == kind, "the cached preference dispatches only the actual habit kind")
+        visits = visits + 1
+        if visits < 3 then return true, visits == 1 and "settling" or "cooldown" end
+        return false, "no_habit_supply"
+    end
+    commands.scavenge = true
+    SC.ExpeditionPrototype.isMember = function() return false end
+    check(D.update(resident, player, runtime, clock) and visits == 1 and scavenges == 0 and probes == 1,
+        "an ordinary marked-free scavenging survey leaves time for an eligible Stay habit to settle")
+    clock = start + 200
+    check(D.update(resident, player, runtime, clock) and visits == 2 and scavenges == 0 and probes == 1,
+        "a non-due pulse preserves settling without another habit probe or Scavenge call")
+    clock = start + 1500
+    check(D.update(resident, player, runtime, clock) and visits == 3 and scavenges == 1 and probes == 2,
+        "real habit refusal releases ordinary Scavenge within the same decision")
+    clock = start + 1700
+    check(D.update(resident, player, runtime, clock) and visits == 3 and scavenges == 2 and probes == 2,
+        "the failed preference is cleared so the next pulse does not repeatedly pause Scavenge")
+    encounter.task = { phase = "animate" }
+    local candidates = D._evaluateForTests(resident, player, quiet(), commands, healthy(), {}, {}, clock)
+    check(candidates[1].kind == "scavenge" and probes == 2,
+        "an exact active loot task wins without probing for optional habits")
+    encounter.task, encounter.selectionJob = nil, { goal = "marked shelf" }
+    commands.scavengeSite = { buildingId = "explicit_site" }
+    candidates = D._evaluateForTests(resident, player, quiet(), commands, healthy(), {}, {}, clock)
+    check(candidates[1].kind == "scavenge" and probes == 2,
+        "an explicit site survey is never displaced by the ordinary Stay break")
+    SC.Commands, SC.Habits, SC.GameplayUtil.isDue = oldCommands, oldHabits, oldDue
+    clock = start
+end
+
 -- Assigned priority work beats optional packing/shelving. Actual overload,
 -- urgent needs and combat keep their established precedence.
 local alarmScores = { respond = 70, stand_to = 64, shake = 66, watch = 66 }
@@ -1171,6 +1228,33 @@ check(accepted and reason=='walking' and requests==1 and #streamResults==2
     and streamResults[2].target==shelterCommand.anchor and shelterCommand.order=='stay',
     'loading the saved shelter resumes the same tactical route')
 SC.GameplayUtil.loadedSquare=priorLoadedSquare
+
+do
+    modules()
+    local anchor = { x = 0, y = 0, z = 0 }
+    actor.x, actor.y = 0.5, 0.5
+    local sameTile, originalSquareOf = true, SC.GameplayUtil.squareOf
+    local originalDistance = SC.GameplayUtil.distance
+    SC.GameplayUtil.squareOf = function(value)
+        if value == actor and sameTile then return anchor end
+        return originalSquareOf(value)
+    end
+    SC.GameplayUtil.distance = function(first, second)
+        return math.sqrt((first.x - second.x)^2 + (first.y - second.y)^2)
+    end
+    local commands = order("stay")
+    commands.anchor = anchor
+    local function hasTactical()
+        local rows = D._evaluateForTests(actor, player, quiet(), commands, healthy(), {}, {}, clock)
+        for _, row in ipairs(rows) do if row.kind == "tactical" then return true end end
+        return false
+    end
+    check(not hasTactical(), "a centered Stay companion already on its exact anchor can idle")
+    sameTile = false
+    check(hasTactical(), "a Stay companion outside its anchor still gets a return candidate")
+    SC.GameplayUtil.squareOf, SC.GameplayUtil.distance = originalSquareOf, originalDistance
+    actor.x, actor.y = 0, 0
+end
 SC.HandoverRescue=priorRescue
 SC.Navigation=priorNavigation
 SC_TEST_REPORT = "DECISION_ARBITRATION_PASS checks=" .. checks .. " kinds=" .. #rows

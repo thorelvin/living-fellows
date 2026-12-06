@@ -7,6 +7,7 @@
 - Smokers can take short outdoor breaks at camp and after a serious fight. Some companions can join, comment, or decline.
 - Companions use real cigarettes, packs, matches, and lighters from their own inventory or eligible nearby marked storage. Camp work keeps the last shared light.
 - Orders, threats, and urgent work interrupt the break. The game handles lighting, smoking, and nicotine effects.
+- Companions already standing on their Stay tile can settle into downtime instead of repeatedly trying to return to it.
 
 - Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
 

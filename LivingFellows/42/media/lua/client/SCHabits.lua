@@ -7,7 +7,7 @@ SC.Habits = Habits
 
 local fights = setmetatable({}, { __mode = "k" })
 local credited = setmetatable({}, { __mode = "k" })
-local campBreakAt, fieldBreakAt, lastLineAt = -math.huge, -math.huge, -math.huge
+local usedFights, lastLineAt = {}, -math.huge
 local calmMs, ticketMs = 30000, 120000
 local smokeLines = {
     camp = {
@@ -69,7 +69,7 @@ end
 
 local function savedFor(record)
     if not record or not record.state then return nil end
-    record.state.downtime = record.state.downtime or {}
+    if type(record.state.downtime) ~= "table" then record.state.downtime = {} end
     return record.state.downtime
 end
 
@@ -77,6 +77,10 @@ local function gameHours()
     local clock = type(getGameTime) == "function" and getGameTime()
     local hours = clock and U().call(clock, "getWorldAgeHours")
     return tonumber(hours)
+end
+
+local function cooldownHour(value)
+    return type(value) == "number" and value == value and value < math.huge and value > 0 and value or 0
 end
 
 local function roll(record, salt, size)
@@ -107,7 +111,10 @@ function Habits.noteKill(actor, zombie, now)
     credited[zombie] = true
     local fight = fights[actor]
     if not fight or fight.readyAt then
-        fight = { kills = 0, health = U().nativeHealth(actor) }
+        local x, y, z = U().position(actor)
+        fight = { kills = 0, health = U().nativeHealth(actor), startedAt = now,
+            scope = SC.BaseLife and SC.BaseLife.isInside(actor) and "camp" or "field",
+            x = x, y = y, z = z }
         fights[actor] = fight
     end
     fight.kills = fight.kills + 1
@@ -117,7 +124,8 @@ end
 local function freshCalm(snapshot, now)
     local sight = snapshot and tonumber(snapshot.time)
     local reflex = snapshot and tonumber(snapshot.reflexTime)
-    return sight and reflex and now - sight <= 2500 and now - reflex <= 1000
+    local observed = sight and math.max(sight, reflex or sight)
+    return observed and observed <= now and now - sight <= 2500 and now - observed <= 1000
         and (snapshot.threatCount or 0) == 0 and (snapshot.immediateCount or 0) == 0
         and (snapshot.pressure or 0) <= 0 and not snapshot.humanThreat
         and (not snapshot.player or (snapshot.player.danger or 0) == 0)
@@ -157,16 +165,20 @@ local function eligible(actor, commands)
         and U().call(actor, "getVehicle") == nil
 end
 
-local function availableFight(actor, now, camp)
+local function availableFight(actor, now)
     local fight = fights[actor]
     if not fight or not fight.readyAt or fight.used or now - fight.readyAt > ticketMs then return nil end
-    local previous = camp and campBreakAt or fieldBreakAt
-    if fight.readyAt <= previous + calmMs then return nil end
+    local previous = usedFights[fight.scope]
+    if previous and fight.startedAt <= previous.lastDangerAt + calmMs
+        and previous.startedAt <= fight.lastDangerAt + calmMs
+        and fight.z == previous.z
+        and (not fight.x or not previous.x or
+            (fight.x - previous.x)^2 + (fight.y - previous.y)^2 <= 144) then return nil end
     return fight
 end
 
 function Habits.canPauseInField(actor, snapshot, now)
-    return availableFight(actor, now, false) ~= nil and freshCalm(snapshot, now) == true
+    return availableFight(actor, now) ~= nil and freshCalm(snapshot, now) == true
 end
 
 local function say(actor, beat, now, always)
@@ -184,8 +196,7 @@ local function say(actor, beat, now, always)
     return false
 end
 
-local function smokeCompany(actor, now)
-    local snapshot = SC.GameplayUtil.actorState(actor).snapshot
+local function smokeCompany(actor, now, snapshot)
     for _, ally in ipairs(snapshot and snapshot.allies or {}) do
         local peer = ally.actor
         if peer and peer ~= actor and U().distance(actor, peer) <= 3 then
@@ -205,10 +216,10 @@ function Habits.candidate(actor, commands, snapshot, now)
     if not profile or not freshCalm(snapshot, now) or not eligible(actor, commands)
         or U().characterStatValue(actor, "FATIGUE", 0) >= 0.70 then return nil end
     local hour = gameHours()
-    if not hour or hour < (saved.nextSmokeHour or 0) then return nil end
+    if not hour or hour < cooldownHour(saved.nextSmokeHour) then return nil end
     local base = SC.BaseLife
     local camp = base and base.isInside(actor) == true
-    local fight = availableFight(actor, now, camp)
+    local fight = availableFight(actor, now)
     if not camp and (not fight or commands.order ~= "follow"
         or not base or not base.isOutdoorSquare(actor)) then return nil end
     if commands.order ~= "base_duty" and commands.order ~= "stay" and commands.order ~= "follow" then return nil end
@@ -250,20 +261,20 @@ local function smokeSquare(actor, activity)
     end
 end
 
-local function settle(actor, activity, status, now)
+local function settle(actor, activity, status, now, snapshot)
     local saved, hour = savedFor(recordFor(actor)), gameHours()
     if not saved or not hour or not status then return end
     if status.lit and not activity.lit then
         activity.lit = true
         saved.nextSmokeHour = hour + 0.5
-        if say(actor, activity.fight and "fight" or "camp", now) then
+        if snapshot and say(actor, activity.fight and "fight" or "camp", now) then
             activity.spoken = true
         end
     end
     if status.consumed and not activity.consumed then
         activity.consumed = true
         saved.nextSmokeHour = hour + 4
-        if not activity.spoken then smokeCompany(actor, now) end
+        if snapshot and not activity.spoken then smokeCompany(actor, now, snapshot) end
     end
 end
 
@@ -302,7 +313,7 @@ function Habits.poll(actor, activity, commands, snapshot, now)
     local native, logistics = SC.NativeActions, SC.Logistics
     if activity.nativeHabitStarted then
         local status = native.smokeStatus(actor)
-        settle(actor, activity, status, now)
+        settle(actor, activity, status, now, snapshot)
         if status and status.active then return nil, "smoke_break" end
         if activity.consumed then return true, "cigarette_consumed" end
         return false, status and status.reason or "smoking_interrupted"
@@ -337,7 +348,7 @@ function Habits.poll(actor, activity, commands, snapshot, now)
         return false, reason
     end
     activity.approaching = false
-    if activity.fight and not availableFight(actor, now, activity.camp) then
+    if activity.fight and not availableFight(actor, now) then
         return false, "post_fight_break_already_taken"
     end
     local accepted, reason = native.startSmoke(actor, activity.item, activity.material)
@@ -348,7 +359,7 @@ function Habits.poll(actor, activity, commands, snapshot, now)
     activity.nativeHabitStarted = true
     if activity.fight then
         activity.fight.used = true
-        if activity.camp then campBreakAt = now else fieldBreakAt = now end
+        usedFights[activity.fight.scope] = activity.fight
     end
     return nil, "smoke_break"
 end
@@ -373,7 +384,7 @@ end
 function Habits.reset()
     fights = setmetatable({}, { __mode = "k" })
     credited = setmetatable({}, { __mode = "k" })
-    campBreakAt, fieldBreakAt, lastLineAt = -math.huge, -math.huge, -math.huge
+    usedFights, lastLineAt = {}, -math.huge
 end
 
 return Habits

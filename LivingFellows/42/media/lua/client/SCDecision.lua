@@ -553,9 +553,22 @@ end
 
 local nonMedicalSurvivalNeedsImmediateControl
 
+local function stayScavengeHabit(actor, commands, snapshot, state, current)
+    if not SC.Habits or type(SC.Habits.candidate) ~= "function" then return nil end
+    local serial = tonumber(commands.commandSerial) or 0
+    if state.stayHabitSerial ~= serial
+        or U().isDue(actor, "decision_stay_habit", U().config("downtimeIntervalMs") or 1500, current) then
+        local habit = SC.Habits.candidate(actor, commands, snapshot, current)
+        state.stayHabitSerial = serial
+        state.stayHabitKind = habit and habit.kind or nil
+    end
+    return state.stayHabitKind
+end
+
 local function evaluate(actor, player, snapshot, commands, assessment, needs, state, current)
     local candidates = {}
     local downtimeAdded = false
+    local stayMayRest, stayAtAnchor, stayHabit
     local settled
     local function isLeaderSettled()
         if settled == nil then settled = leaderSettled(actor, player, current) end
@@ -939,7 +952,8 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             local post = SC.GuardPost and SC.GuardPost.forActor(actor, state, commands, current)
             local anchor = type(commands.anchor) == "table" and U().loadedSquare(commands.anchor) or nil
             local allowed = commands.order == "guard" and (U().config("guardRadius") or 5) or 0.7
-            local outside = anchor and U().distance(actor, anchor) > allowed
+            local outside = anchor and U().squareOf(actor) ~= anchor
+                and U().distance(actor, anchor) > allowed
             local patrolDue = commands.order == "guard" and not post and (
                 state.guardPatrolTarget ~= nil or current >= (state.guardPatrolDue or 0))
             local combat = SC.Combat and SC.Combat.peek and SC.Combat.peek(actor)
@@ -949,7 +963,11 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             if commands.handoverShelter or post or stairReset or #(snapshot.stairIncoming or {}) > 0 or outside or patrolDue then add("tactical", 56, false) end
             if not post and not commands.handoverShelter and not bleeding and not commands.expeditionMoving
                 and #(snapshot.stairIncoming or {}) == 0 then
-                add("downtime", 30, false)
+                if commands.order == "stay" and commands.scavenge then
+                    stayMayRest, stayAtAnchor = true, not outside
+                else
+                    add("downtime", 30, false)
+                end
             end
         elseif commands.order == "move_to" or commands.order == "check_room"
             or commands.order == "interact" or commands.order == "work" then
@@ -1055,9 +1073,15 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
                 local ok, value = pcall(SC.Encounter.peek, actor)
                 if ok and type(value) == "table" then ongoing = value end
             end
-            if ongoing and (ongoing.task or ongoing.selectionJob or ongoing.containerSearch) then
-                -- Once a bounded search/loot transaction has begun, let it reach
-                -- its visual/verified conclusion unless a real need or danger wins.
+            if stayAtAnchor and not commands.temporaryStay and not selfMedicalNeed
+                and threatCount == 0 and immediate == 0 and humanThreat == nil
+                and not commands.scavengeMissionId and not commands.scavengeSite
+                and not commands.scavengeRequestedCategory and not (ongoing and ongoing.task) then
+                -- A routine survey holds no exact loot target. It can wait while a
+                -- ready habit settles. Scored transactions keep their existing lead.
+                stayHabit = stayScavengeHabit(actor, commands, snapshot, state, current)
+            end
+            if ongoing and (ongoing.task or not stayHabit and (ongoing.selectionJob or ongoing.containerSearch)) then
                 scavengeScore = 76
             elseif commands.order == "follow" and player then
                 local close = U().distance(actor, player)
@@ -1072,6 +1096,10 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
                 scavengeScore = 40
             end
             add("scavenge", scavengeScore, false)
+        end
+        if stayMayRest then
+            add("downtime", stayHabit and 52 or 30, false,
+                stayHabit and { desiredKind = stayHabit, stayHabit = true } or nil)
         end
         if threatCount == 0 and not downtimeAdded and not bleeding
             and not commands.expeditionMoving
@@ -2484,8 +2512,11 @@ local function delegate(candidate, actor, player, rootRuntime, commands, snapsho
     elseif candidate.kind == "downtime" then
         if not SC.Downtime or type(SC.Downtime.update) ~= "function" then return false, "downtime_unavailable" end
         return callSubsystem("downtime", actor, function()
-            return SC.Downtime.update(actor, player, rootRuntime,
-                candidate.detail and candidate.detail.desiredKind, nil, nil, assessment)
+            local detail = candidate.detail
+            local handled, reason = SC.Downtime.update(actor, player, rootRuntime,
+                detail and detail.desiredKind, nil, nil, assessment)
+            if not handled and detail and detail.stayHabit then state.stayHabitKind = nil end
+            return handled, reason
         end)
     elseif candidate.kind == "needs" then
         if not SC.Needs or type(SC.Needs.update) ~= "function" then return false, "needs_unavailable" end

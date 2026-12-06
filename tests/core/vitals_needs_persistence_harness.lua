@@ -46,6 +46,26 @@ for _,fatigue in ipairs({0,0.46,0.83,1}) do
             "fresh actor restores exact pre-load needs: "..tostring(why))
     end
 end
+do
+    CharacterStat.NICOTINE_WITHDRAWAL = {name = "NICOTINE_WITHDRAWAL"}
+    local function smoker(withdrawal, elapsed)
+        local value = actor(0.24, 0.73)
+        value.stats.values.NICOTINE_WITHDRAWAL = withdrawal
+        value.smokeTime = elapsed
+        function value:getTimeSinceLastSmoke() return self.smokeTime end
+        function value:setTimeSinceLastSmoke(time) self.smokeTime = time end
+        return value
+    end
+    local saved = SC.Vitals.capture(smoker(0.42, 7.5))
+    local fresh = smoker(0, 0)
+    check(SC.Vitals.apply(fresh, saved)
+        and near(fresh.stats.values.NICOTINE_WITHDRAWAL, 0.42)
+        and near(fresh.smokeTime, 7.5), "reload preserves withdrawal and elapsed native smoke time")
+    local legacy = SC.Vitals.capture(actor(0.2, 1))
+    check(SC.Vitals.apply(fresh, legacy)
+        and near(fresh.stats.values.NICOTINE_WITHDRAWAL, 0.42)
+        and near(fresh.smokeTime, 7.5), "legacy vitals leave existing nicotine state alone")
+end
 local rested=actor(0.91,0.12)
 rested.stats.values.FATIGUE=0.19 rested.stats.values.ENDURANCE=0.86
 local afterSleep=SC.Vitals.capture(rested)

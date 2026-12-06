@@ -16,6 +16,7 @@ SC.Registry = { byId = function(id) return actors[id] end }
 SC.GameplayUtil = {
     idOf = function(value) return value.id end,
     nativeHealth = function(value) return value.health or 100 end,
+    position = function(value) return value.x or 0, value.y or 0, 0 end,
     stableHash = function() return 113 end,
     characterStatValue = function() return 0 end,
     squareOf = function(value) return value.square end,
@@ -81,7 +82,10 @@ end
 H.observe(north, calm(1), 45000)
 assert(not H.canPauseInField(north, calm(45000), 45000), "stale senses earned calm")
 H.observe(north, calm(76000), 76000)
-H.observe(east, calm(76000), 76000)
+local fullScan = calm(76000)
+fullScan.reflexTime = nil
+H.observe(east, fullScan, 76000)
+assert(H.canPauseInField(east, fullScan, 76000), "fresh complete scan needed a redundant reflex pass")
 assert(H.canPauseInField(north, calm(76000), 76000), "actual fight did not qualify")
 assert(not H.canPauseInField(other, calm(76000), 76000), "uninvolved companion got a break")
 assert(not H.candidate(other, commands, calm(76000), 76000), "legacy non-smoker got habit")
