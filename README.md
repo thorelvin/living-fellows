@@ -6,7 +6,7 @@
 
 **[Read the Field Guide →](https://thorelvin.github.io/living-fellows/)** · [Quick reference](https://thorelvin.github.io/living-fellows/quick-reference.html) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339)
 
-[![Source version](https://img.shields.io/badge/release-0.27.149-blue.svg)](CHANGELOG.md) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
+[![Source version](https://img.shields.io/badge/release-0.27.150-blue.svg)](CHANGELOG.md) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
 
 Persistent NPC companions, working bases and survivor stories for Project Zomboid. Find your people, build a home and send a crew across town while you keep camp going. Your fellows carry real supplies, get hurt and remember what happens.
 
@@ -45,6 +45,8 @@ the empty car back to camp and resumes duty. For a held trip, choose
 **Retry journey**. Remote updates and cancellations wait for a radio reply.
 You can give instructions directly when you are with the driver.
 Radio-equipped EMMA computers can answer at camp even if the driver has no walkie.
+
+Companions near you also point out car keys lying on the ground and name the car they fit.
 
 ## Base Watch and Markus's taxi
 

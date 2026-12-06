@@ -2863,6 +2863,9 @@
 @{ Name = 'companion-gifts'; Extended = $true; Files = @(
     (Join-Path $Client 'SCCompanionGifts.lua'),
     (Join-Path $Gameplay 'companion_gifts_harness.lua')) }
+@{ Name = 'key-spotter'; Files = @(
+    (Join-Path $Client 'SCKeySpotter.lua'),
+    (Join-Path $Gameplay 'key_spotter_harness.lua')) }
 @{ Name = 'work-voice'; Extended = $true; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),

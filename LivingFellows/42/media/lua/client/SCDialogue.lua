@@ -2405,6 +2405,27 @@ local pools = {
             "Bring a saw before I start bargaining with the log.",
         }, steady = { "No saw. The log seems pleased.",
         "I need a saw with teeth. A surprisingly strict requirement." } },
+    -- SCKeySpotter: %1 is the car's name, %2 a compass direction from the speaker.
+    ["spot.carkey"] = { common = {
+        "Car keys down here. I'd bet on that %1 to the %2.",
+        "Somebody dropped their car keys. Try the %1 off to the %2.",
+        "Keys on the ground. Looks like they go with that %1 to the %2.",
+        "Hold on. Car keys here, and a %1 sitting %2 of us.",
+        "Found a set of keys. That %1 to the %2 might start for us.",
+        "Car keys. Somebody left in a hurry. The %1 to the %2, maybe.",
+    } },
+    ["spot.carkey.near"] = { common = {
+        "Keys on the ground, right by this %1.",
+        "Car keys down here. I'd bet they fit this %1.",
+        "Somebody dropped the keys to this %1. Lucky us.",
+        "Found keys. They should start this %1.",
+    } },
+    ["spot.carkey.unknown"] = { common = {
+        "Car keys down here. No car around I can match them to.",
+        "Found a set of car keys. The car must be somewhere else.",
+        "Somebody dropped their car keys. Worth hanging on to.",
+        "Car keys on the ground. Whatever they start, it isn't parked here.",
+    } },
     ["work.missing.axe"] = { common = {
         "I need an axe for chopping those trees you asked about.",
         "Let's make a salvage run for a good axe.",

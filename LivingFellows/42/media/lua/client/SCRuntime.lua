@@ -44,6 +44,7 @@ require "SCAutonomy"
 require "SCCommands"
 require "SCConvoy"
 require "SCCompanionGifts"
+require "SCKeySpotter"
 require "SCExpeditionRoute"
 require "SCExpeditionCar"
 require "SCVehicleHotwire"
@@ -1213,6 +1214,13 @@ local function companionGiftTask(current)
     end
 end
 
+-- Companions near the player point out car keys on the ground (SCKeySpotter).
+local function keySpottingTask(current)
+    if SC.KeySpotter and type(SC.KeySpotter.pulse) == "function" then
+        SC.KeySpotter.pulse(player(), serviceRoster(), current)
+    end
+end
+
 -- Body language: yawns, stretches, sneezes and workout chatter. Animation only.
 local function gesturesTask(current)
     if SC.Gestures ~= nil and type(SC.Gestures.update) == "function" then
@@ -1341,6 +1349,7 @@ local function registerTasks()
         { "banter", SC.Config.get("banterPulseIntervalMs"), 16,
             banterTask, "background", false, false, 5000 },
         { "companion-gifts", 5000, 15, companionGiftTask, "background" },
+        { "key-spotting", 1000, 15, keySpottingTask, "background" },
         { "gestures", SC.Config.get("gesturesPulseIntervalMs"), 15,
             gesturesTask, "background" },
         { "diary", SC.Config.get("diaryPulseIntervalMs"), 14,
@@ -2210,6 +2219,7 @@ function runtime.reset(detach)
     resetModule("building controls", SC.BuildingControls, "reset")
     resetModule("radio endpoints", SC.RadioEndpoints, "reset")
     resetModule("companion gifts", SC.CompanionGifts, "reset")
+    resetModule("key spotting", SC.KeySpotter, "reset")
     resetModule("view control", SC.ViewControl, "reset")
     resetModule("steering", SC.Steering, "reset")
     resetModule("base work", SC.BaseWork, "reset")

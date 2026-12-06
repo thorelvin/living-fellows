@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.150 - Car key spotting
+
+- Companions with you point out car keys they see on the ground within about six metres, naming the car the keys fit and which way it is parked. Keys on a dropped key ring count too.
+- Each key is mentioned once per save. Companions stay quiet about keys at camp, keys you already carry a copy of, keys behind a wall, and while zombies are about.
+- One companion looks around per second over a small area, so the search costs the same with any party size.
+
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.149 - Companion hotwire orders
 
 - A companion can take a hotwire order when a marked camp container is unavailable. They keep any outstanding camp supplies or cargo for the normal return process.
