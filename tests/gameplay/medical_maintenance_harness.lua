@@ -406,5 +406,122 @@ do
         "only the exact owner releases the native redress guard without replaying removal")
     SC.NativeActions = saved
 end
+do
+    local P, fixture = SC.MedicalProcedures, SC.TestMedicalProcedures
+    local function setup()
+        local part = fixture.part({bullet=true})
+        local patient = fixture.actor({part})
+        local fresh = fixture.item("Base.Bandage")
+        patient.inventory:AddItem(fresh)
+        return patient, part, {patient=patient, maintenanceKind="remove_bullet", bandage=fresh,
+            inventory=patient.inventory}, {part=part, index=0}
+    end
+
+    local patient, part, state, wound = setup()
+    local pending = Care.beginNativeProcedure(patient, state, wound)
+    check(pending and P.readCare(patient,"medicalRecovery").nativeAttempt,
+        "native intent is saved before the stock procedure can begin")
+    Care.reset()
+    check(Care.pending(patient)==nil and Care.held(Care.holds(patient),0,"remove_bullet")
+        and part.bullet and not part.bulletCalls,
+        "cold recovery of an attempted bullet extraction quarantines its exact wound without replay")
+
+    patient, part, state, wound = setup()
+    pending = Care.beginNativeProcedure(patient, state, wound)
+    local accepted, reason = Care.settleNativeProcedure(state, pending, false, "ownership_changed",
+        {invoked=false})
+    check(not accepted and reason=="ownership_changed" and not Care.pending(patient)
+        and P.readCare(patient,"medicalRecovery")==nil and part.bullet,
+        "a refusal before stock invocation leaves the original wound eligible")
+
+    patient, part, state, wound = setup()
+    pending = Care.beginNativeProcedure(patient, state, wound)
+    part.bullet, part.deep, part.deepTime = false, true, 20
+    check(Care.settleNativeProcedure(state, pending, true, "bullet_removed",
+        {invoked=true, clinical={xpRequested=20}}), "native effect proof becomes a redress receipt")
+    Care.reset()
+    local redress = Care.pending(patient)
+    check(redress and redress.native and not redress.nativeAttempt and redress.redress
+        and redress.procedure.debitDone and not part.bullet and not part.bulletCalls,
+        "cold recovery of a verified native effect retains only redress")
+    part.isBleeding = true
+    local urgentRedress = P.need(patient, M.assess(patient))
+    check(urgentRedress and urgentRedress.rank==1 and urgentRedress.pending
+        and urgentRedress.kind=="remove_bullet", "cold bleeding on the same part retains the verified redress job")
+    local owner = {}
+    check(Care.pinNativeRedress(patient, 0, owner)
+        and Care.releaseNativeRedress(patient, owner, "first_aid_native_effect_unverified"),
+        "uncertain redress persists a separate hold for the wound's dressing")
+    Care.reset()
+    part.isBleeding = true
+    local need = P.need(patient, M.assess(patient))
+    check(Care.nativeFirstAidHold(patient, 0, "bandage") == "first_aid_native_effect_unverified"
+        and (not need or need.kind ~= "bandage"),
+        "ordinary bleeding triage cannot replay an uncertain dressing after restart")
+end
+do
+    local fixture, clock = SC.TestMedicalProcedures, F.clock
+    local part = fixture.part({bullet=true})
+    local fresh, tool = fixture.item("Base.Bandage"), fixture.item("Base.Tweezers")
+    local patient = fixture.actor({part}, {fresh, tool})
+    local runtime = SC.GameplayUtil.actorState(patient)
+    local nativeAction
+    local function queue(kind, options)
+        nativeAction = {kind=kind, options=options, status="active", delta=0}
+        function nativeAction:getJobDelta() return self.delta end
+        return true, "first_aid_started", nativeAction
+    end
+    SC.ActionSupervisor = savedSupervisor
+    SC.NativeActions = {
+        visualStatus=function() return "none" end,
+        clearVisual=function() end,
+        startOwnedFirstAid=function() end,
+        startFirstAid=function(_, _, _, kind, _, options) return queue(kind, options) end,
+        firstAidSupplyOwned=function(_, item) return patient.inventory:contains(item) end,
+        firstAidStatus=function(_, token) return token.status, token.reason, token.proof end,
+    }
+    SC.NativeProcedures = {
+        start=function(_, _, _, kind, _, options) return queue(kind, options) end,
+    }
+    check(M.treat(patient, patient, runtime) and nativeAction.kind=="remove_bullet",
+        "normal care reserves the native clinical procedure")
+    local clinical = nativeAction
+    local function finish(action, mutate, reason)
+        local applied, result = action.options.commit(function()
+            mutate()
+            return true, reason, {invoked=true, achieved=true}
+        end, action)
+        action.status, action.reason = applied and "completed" or "failed", result
+        action.proof = {invoked=true, achieved=applied==true}
+        return applied, result
+    end
+    check(finish(clinical, function() part:setHaveBullet(false, 0) end, "bullet_removed"),
+        "the native effect settles the parent receipt before redressing")
+    check(M.treat(patient, patient, runtime) and nativeAction.kind=="bandage",
+        "the verified native procedure hands off to a separate dressing action")
+    local dressing = nativeAction
+    local owner = SC.ActionSupervisor.current(patient)
+    check(owner and owner==dressing.options.token and owner~=clinical.options.token
+        and owner.phase=="animating",
+        "redressing owns an animation deadline and a new exact reservation")
+    for step=1,7 do
+        F.clock = clock + step * 2000
+        runtime.snapshot.time = F.clock
+        dressing.delta = step / 10
+        check(M.treat(patient, patient, runtime), "real stock progress renews the dressing claim")
+    end
+    check(SC.ActionSupervisor.update(patient) and SC.ActionSupervisor.current(patient)==owner
+        and F.clock - clock > 12000,
+        "slow stock treatment may exceed the animation deadline while it continues progressing")
+    check(finish(dressing, function()
+        part:setBandaged(true, 5, false, "Base.Bandage")
+        patient.inventory:Remove(fresh)
+    end, "bandaged"), "the dressing commits through its own supervisor token")
+    local finished, result = M.treat(patient, patient, runtime)
+    check(finished and result=="bullet_removed" and part.removals==nil and part.bulletCalls==1
+        and part.isBandaged and not patient.inventory:contains(fresh) and not Care.pending(patient),
+        "the original procedure result completes with one extraction and one exact dressing")
+    SC.NativeProcedures, F.clock = nil, clock
+end
 SC.NativeActions,SC.ActionSupervisor,SC.GameplayUtil.move,SC.GameplayUtil.stop,ZombRand=savedNative,savedSupervisor,savedMove,savedStop,savedRand
 print('Medical maintenance PASS checks='..checks)

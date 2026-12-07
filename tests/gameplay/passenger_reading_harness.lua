@@ -118,3 +118,27 @@ for _, cause in ipairs({'danger','new_order','deadline'}) do
     cancelled(reader, book, cause)
 end
 SC_TEST_REPORT = 'PASSENGER_READING_PASS checks=' .. checks
+
+do
+    local reader, driver, car, book = trip("native_skill")
+    SkillBook = { Carpentry = { perk = "Carpentry" } }
+    function book:getSkillTrained() return "Carpentry" end
+    function book:getLvlSkillTrained() return 1 end
+    function book:getMaxLevelTrained() return 2 end
+    function reader:getPerkLevel() return 0 end
+    local token = start(reader, book)
+    reader.x, reader.y = reader.x + 8, reader.y + 2
+    driver.x, driver.y = reader.x - 1, reader.y
+    SC_READING_CLOCK = SC_READING_CLOCK + 3000
+    S.update(reader)
+    D.update(reader, driver, quiet, "read")
+    check(S.isCurrent(token) and SC_READING_SKILL_PAGES(reader, 13) and pages(reader, book) == 13,
+        "the same moving passenger seat keeps the exact stock skill-book action and actual progress")
+    car.seats[reader] = 2
+    SC_READING_CLOCK = SC_READING_CLOCK + 500
+    S.update(reader)
+    check(not S.isCurrent(token) and not reader.stockRead and D.peek(reader).active == nil
+        and pages(reader, book) == 13 and book.container == reader.inventory,
+        "a seat change cancels the exact native session and preserves the pages earned in the old seat")
+    SkillBook = nil
+end

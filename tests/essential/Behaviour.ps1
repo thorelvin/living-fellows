@@ -212,11 +212,18 @@ $nativeHabitActionFixtures = @(
     (Join-Path $UI 'SCUIBasePolicyFixture.lua'), (Join-Path $Client 'SCUIFormat.lua'),
     (Join-Path $Client 'SCUIBounds.lua'), (Join-Path $Client 'SCUIAttention.lua'),
     (Join-Path $Client 'SCUI.lua'), (Join-Path $Essential 'camp_roster_staffing_ui_harness.lua')) }
+@{ Name = 'behaviour.native-skill-book'; Files = @(Get-ScGameplayFiles) + @(
+    'SCNativeTraversalActions.lua', 'SCNativeVisualActions.lua', 'SCNativeCombatActions.lua',
+    'SCNativeWorkActions.lua', 'SCNativeMovementActions.lua', 'SCNativeActions.lua' |
+    ForEach-Object { Join-Path $Client $_ }) + @(
+    (Join-Path $GameRoot 'media\lua\shared\TimedActions\ISReadABook.lua'),
+    (Join-Path $Essential 'native_skill_book_harness.lua')) }
 @{ Name = 'behaviour.passenger-reading'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'), (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCConfig.lua'),
     (Join-Path $Gameplay 'reading_session_fixture.lua'),
-    (Join-Path $Client 'SCActionSupervisor.lua'), (Join-Path $Client 'SCDowntime.lua'),
+    (Join-Path $Client 'SCActionSupervisor.lua'), (Join-Path $Client 'SCLighting.lua'),
+    (Join-Path $Client 'SCDowntime.lua'),
     (Join-Path $Gameplay 'reading_session_harness.lua'),
     (Join-Path $Gameplay 'passenger_reading_harness.lua')) }
 @{ Name = 'behaviour.crowbar-entry'; Files = @(Get-ScGameplayFiles) + @(
@@ -228,6 +235,13 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Essential 'force_entry_harness.lua')) }
 @{ Name = 'behaviour.farm-storage-and-medic-kits'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCWorkTransport.lua'), (Join-Path $Essential 'farm_storage_medic_harness.lua')) }
+@{ Name = 'behaviour.native-clinical-procedures'; Files = @(Get-ScGameplayFiles) + @(
+    'SCNativeTraversalActions.lua', 'SCNativeVisualActions.lua', 'SCNativeCombatActions.lua',
+    'SCNativeWorkActions.lua', 'SCNativeMovementActions.lua', 'SCNativeActions.lua',
+    'SCNativeProcedures.lua' | ForEach-Object { Join-Path $Client $_ }) + @(
+    'ISStitch.lua', 'ISDisinfect.lua', 'ISRemoveBullet.lua', 'ISRemoveGlass.lua', 'ISCleanBurn.lua' |
+    ForEach-Object { Join-Path $GameRoot "media\lua\shared\TimedActions\$_" }) + @(
+    (Join-Path $Essential 'native_procedures_harness.lua')) }
 @{ Name = 'behaviour.native-first-aid'; Files = @(Get-ScGameplayFiles) + @(
     'SCNativeTraversalActions.lua', 'SCNativeVisualActions.lua', 'SCNativeCombatActions.lua',
     'SCNativeWorkActions.lua', 'SCNativeMovementActions.lua', 'SCNativeActions.lua' |
@@ -2847,7 +2861,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCConfig.lua'),
     (Join-Path $Gameplay 'reading_session_fixture.lua'),
-    (Join-Path $Client 'SCActionSupervisor.lua'),
+    (Join-Path $Client 'SCActionSupervisor.lua'), (Join-Path $Client 'SCLighting.lua'),
     (Join-Path $Client 'SCDowntime.lua'),
     (Join-Path $Gameplay 'reading_session_harness.lua')) }
 @{ Name = 'autonomy-ground'; Extended = $true; Files = @(

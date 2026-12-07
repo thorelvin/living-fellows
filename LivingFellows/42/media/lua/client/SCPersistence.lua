@@ -1499,6 +1499,46 @@ local function captureSkills(actor)
     return result
 end
 
+-- Skill books keep progress by reader and full item type. The held copy is
+-- transferable, so its native item pages cannot be used as a save receipt.
+function persistence.copyReadingPages(source)
+    if type(source) ~= "table" then return nil end
+    local result, count = {}, 0
+    for fullType, pages in pairs(source) do
+        if type(fullType) == "string" and #fullType > 2 and #fullType <= 128
+            and fullType:find(".", 1, true) and not fullType:find("%c")
+            and type(pages) == "number" and pages >= 1 and pages <= 1000000
+            and pages == math.floor(pages) then
+            count = count + 1
+            if count > 512 then return nil end
+            result[fullType] = pages
+        end
+    end
+    return count > 0 and result or nil
+end
+
+function persistence.applyReadingPages(actor, pages)
+    if not pages then return true end
+    local readable, data = invoke(actor, "getModData")
+    if not readable or type(data) ~= "table" then return false, "reading ledger is unavailable" end
+    local restored = {}
+    for fullType, saved in pairs(pages) do
+        local checked, current = invoke(actor, "getAlreadyReadPages", fullType)
+        if not checked or type(current) ~= "number" or current < 0 or current > 1000000
+            or current ~= math.floor(current) then return false, "native reading progress is unavailable" end
+        if current < saved then
+            local written = invoke(actor, "setAlreadyReadPages", fullType, saved)
+            checked, current = invoke(actor, "getAlreadyReadPages", fullType)
+            if not written or not checked or current ~= saved then
+                return false, "native reading progress could not be restored"
+            end
+        end
+        restored[fullType] = current
+    end
+    data.SC_ReadingPages = restored
+    return true
+end
+
 function persistence.captureKnownRecipes(actor)
     local ok, list = invoke(actor, "getKnownRecipes")
     if not ok then return nil end
@@ -1814,6 +1854,8 @@ function persistence.captureRecord(record, vehicleState, options)
         productionAction = productionAction,
         skills = captureSkills(actor),
         knownRecipes = persistence.captureKnownRecipes(actor),
+        readingPages = persistence.copyReadingPages(anchorDataOk
+            and type(anchorData) == "table" and anchorData.SC_ReadingPages),
         vitals = vitals,
         knox = vitals.infected == true,
         downtime = {
@@ -3574,9 +3616,13 @@ local function validateRecord(id, source)
                 "invalid saved nickname metadata dropped", nil)
         end
     end
+    -- Normalize this optional ledger independently so invalid book rows
+    -- cannot prevent the companion and their inventory from being restored.
+    sourceWithoutInventory.readingPages = nil
     local clean, copyReason = stableCopy(sourceWithoutInventory, 12, 65536,
         "$.records[" .. tostring(id) .. "]")
     if copyReason ~= nil then return nil, copyReason end
+    clean.readingPages = persistence.copyReadingPages(source.readingPages)
     clean.speechColorKey = SC.SpeechColors.normalize(source.speechColorKey)
     if SC.FolkIdentity then
         clean.folk = SC.FolkIdentity.savedId(source.folk)
@@ -4671,6 +4717,8 @@ local function initializeRestoredActor(actor, input, saved)
     if not skillsOk then return false, skillsReason end
     local recipesOk, recipesReason = persistence.applyKnownRecipes(actor, saved.knownRecipes)
     if not recipesOk then return false, recipesReason end
+    local readingOk, readingReason = persistence.applyReadingPages(actor, saved.readingPages)
+    if not readingOk then return false, readingReason end
     local vitalsOk, vitalsReason = SC.Vitals.apply(actor, saved.vitals)
     if not vitalsOk then return false, vitalsReason end
     local appearanceOk, appearanceReason = applyAppearance(actor,

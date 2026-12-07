@@ -53,6 +53,7 @@ local function receipt(pending)
     if not pending then return nil end
     local out={version=1,patientId=pending.patientId,index=pending.index,kind=pending.kind,
         redress=pending.redress==true,nativeRedress=pending.nativeRedress==true,
+        native=pending.native==true or nil, nativeAttempt=pending.nativeAttempt==true or nil,
         returned=pending.returned==true,ownerId=pending.ownerId,
         helperId=pending.helperId,quarantined=pending.quarantined==true,
         terminalQuarantine=pending.terminalQuarantine==true,quarantineReason=pending.quarantineReason,returns={}}
@@ -106,6 +107,8 @@ local function restore(patient)
         and allowedKinds[saved.kind] and knownIndex(saved.index) and type(saved.returns)=="table"
         and type(saved.redress)=="boolean" and type(saved.returned)=="boolean"
         and (saved.nativeRedress==nil or type(saved.nativeRedress)=="boolean")
+        and (saved.native==nil or saved.native==true)
+        and (saved.nativeAttempt==nil or saved.nativeAttempt==true and saved.native==true)
         and type(saved.quarantined)=="boolean" and type(saved.terminalQuarantine)=="boolean"
     if valid and P.handles(saved.kind) then
         local data=saved.procedure
@@ -114,9 +117,11 @@ local function restore(patient)
     end
     local pending={patientId=id,index=type(saved)=="table" and knownIndex(saved.index) and saved.index or nil,
         kind=type(saved)=="table" and allowedKinds[saved.kind] and saved.kind or nil,
-        returns={},redress=valid and saved.redress==true,nativeRedress=valid and saved.nativeRedress==true,
+        returns={},redress=valid and saved.redress==true and not saved.nativeAttempt,
+        nativeRedress=valid and saved.nativeRedress==true,native=valid and saved.native==true,
         returned=valid and saved.returned==true,
-        quarantined=not valid or saved.quarantined==true,terminalQuarantine=not valid or saved.terminalQuarantine==true,
+        quarantined=not valid or saved.quarantined==true or saved.nativeAttempt==true,
+        terminalQuarantine=not valid or saved.terminalQuarantine==true or saved.nativeAttempt==true,
         quarantineReason=valid and saved.quarantineReason or "medical_recovery_unreadable"}
     pending.wound={index=pending.index,seriousAfterProcedure=true}
     if valid then
@@ -185,7 +190,7 @@ local function resolved(part,kind)
     -- timers and the existing attachment until this wound episode has ended.
     if kind=="remove_stitches" then
         local time=verifiedNumber(part,"getStitchTime")
-        return time and (time>=40 or time==0 and knownFalse(part,"stitched"))
+        return time==0 and knownFalse(part,"stitched")
     end
     if kind=="stitch_wound" then
         return knownFalse(part,"stitched") and verifiedNumber(part,"getStitchTime")==0
@@ -345,11 +350,16 @@ function Care.releaseNativeRedress(patient, owner, uncertainReason)
     if not pending or owner == nil or pending.nativeRedressOwner ~= owner then
         return false, "medical_pending_owned"
     end
-    pending.nativeRedressOwner = nil
     if uncertainReason then
+        -- The dressing could have partly applied after the clinical effect
+        -- had already committed. Hold this bandage slot as well as the
+        -- procedure so normal bleeding triage cannot repeat an uncertain debit.
+        local held, why = Care.quarantineNativeFirstAid(patient, pending.index, "bandage", uncertainReason)
+        if not held then return false, why end
         pending.redress, pending.quarantined, pending.quarantineReason = false, true, uncertainReason
         if Care.save(patient) ~= true then return false, "medical_recovery_unreadable" end
     end
+    pending.nativeRedressOwner = nil
     return true
 end
 
@@ -550,12 +560,76 @@ function Care.publishProcedure(helper,state,wound,previous,data)
     state.removalCommitted=true
     return pending
 end
+-- The intent is durable before the stock callback can change the body or
+-- consume a supply. An interrupted save cannot authorize replay of this step.
+function Care.beginNativeProcedure(helper, state, wound)
+    local id = patientKey(state.patient)
+    if Care.pending(state.patient) then return nil, "medical_pending_owned" end
+    local count = 0
+    for _ in pairs(obligations) do count = count + 1 end
+    if count >= 128 then return nil, "medical_recovery_capacity" end
+    local plan = state.procedurePlan
+    local data = {
+        kind = state.maintenanceKind, ownerId = patientKey(helper),
+        consumable = plan and plan.consumable, debitAttempted = true,
+    }
+    local pending = {
+        part = wound.part, index = wound.index, wound = wound, patientId = id,
+        kind = data.kind, native = true, nativeAttempt = true, nativeRedress = true,
+        returns = {}, returned = true, procedure = data, fresh = state.bandage,
+        source = state.inventory, helperId = patientKey(helper),
+    }
+    obligations[id] = pending
+    if Care.save(state.patient) ~= true then
+        obligations[id] = nil
+        return nil, "medical_recovery_unreadable"
+    end
+    return pending
+end
+
+function Care.settleNativeProcedure(state, pending, applied, reason, proof)
+    local patient = state.patient
+    local id = patientKey(patient)
+    if obligations[id] ~= pending then return false, "medical_pending_owned" end
+    if not applied and proof and proof.invoked == false then
+        obligations[id] = nil
+        if Care.save(patient) == true then return false, reason end
+        obligations[id] = pending
+    end
+    local data = pending.procedure
+    local clinical = proof and proof.clinical
+    data.painVerified = applied == true
+    data.debitDone = applied == true
+    data.xpRequested = clinical and clinical.xpRequested
+    local verified = applied == true
+    if verified and pending.kind == "disinfect_wound"
+        and not SC.MedicalProcedures.recordDisinfection(patient, pending.index) then
+        verified, reason = false, "medical_recovery_unreadable"
+    end
+    pending.nativeAttempt = nil
+    pending.redress = verified and state.bandage ~= nil
+    pending.quarantined, pending.terminalQuarantine = not verified, not verified
+    pending.quarantineReason = not verified and (reason or "medical_native_procedure_unverified") or nil
+    state.removalCommitted = true
+    if Care.save(patient) ~= true then
+        pending.quarantined, pending.terminalQuarantine, pending.redress = true, true, false
+        pending.quarantineReason = "medical_recovery_unreadable"
+        return false, pending.quarantineReason
+    end
+    return verified, pending.quarantineReason or reason
+end
+
 function Care.recent() return recent end
 
 local function commit(helper,state,wound,applyDressing)
     local part=wound.part
     local pending=Care.pending(state.patient)
     if pending and pending.terminalQuarantine then return false,pending.quarantineReason or "medical_consumption_uncertain" end
+    if pending and pending.nativeAttempt then return false,"medical_native_effect_pending" end
+    if not pending and SC.NativeProcedures and SC.NativeActions and SC.NativeActions.startOwnedFirstAid
+        and (state.maintenanceKind=="remove_stitches" or SC.MedicalProcedures.handles(state.maintenanceKind)) then
+        return false,"medical_native_receipt_missing"
+    end
     if not pending and Care.held(Care.holds(state.patient),wound.index,state.maintenanceKind) then
         return false,"medical_consumption_uncertain"
     end
@@ -634,7 +708,7 @@ local function commit(helper,state,wound,applyDressing)
             sync(part,0x430000000)
         else return false,"medical_maintenance_unverified" end
     end
-    if pending.procedure then
+    if pending.procedure and not pending.native then
         local settled,reason=SC.MedicalProcedures.settle(helper,pending)
         if not settled and reason~="medical_consumption_uncertain" then return true,"medical_redress_pending" end
         if reason=="medical_consumption_uncertain" then pending.quarantined=true;pending.ownerId=nil end

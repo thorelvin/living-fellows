@@ -68,6 +68,7 @@ require "TimedActions/Animals/ISDropAnimalCorpseAndThen"
 require "TimedActions/Animals/ISButcherAnimal"
 require "Entity/TimedActions/ISHandcraftAction"
 require "TimedActions/ISReadABook"
+require "SCNativeProcedures"
 require "TimedActions/ISApplyBandage"
 require "TimedActions/ISSplint"
 
@@ -2533,6 +2534,7 @@ local function workActionIsActive(actor, record)
 end
 
 local function restoreWorkInventory(actor, record)
+    if record.noInventoryMutation then return true, "work_inventory_unchanged" end
     local inventoryOk, inventory = invoke(actor, "getInventory")
     if not inventoryOk or inventory == nil then return false, "actor inventory is unavailable" end
 
@@ -4268,8 +4270,8 @@ function firstAid.clearPresentation(record, action)
     if record.presentationCleared or not record.startAttempted then return end
     record.presentationCleared = true
     invoke(action, "stopSound")
-    if record.item then invoke(record.item, "setJobDelta", 0) end
-    if record.sheet then invoke(record.sheet, "setJobDelta", 0) end
+    for _, item in ipairs(record.inputs) do invoke(item, "setJobDelta", 0) end
+    if record.clearPresentation then pcall(record.clearPresentation, action) end
     if ISHealthPanel and type(ISHealthPanel.setBodyPartActionForPlayer) == "function" then
         pcall(ISHealthPanel.setBodyPartActionForPlayer, record.patient, record.part, nil, nil, nil)
     end
@@ -4284,8 +4286,15 @@ function firstAid.snapshot(record)
         invoked = record.invoked == true, achieved = record.achieved == true,
         uncertain = record.invoked == true and record.achieved ~= true,
         changed = record.changed == true, before = record.before, after = record.after,
-        returnedItems = record.returnedItems,
+        returnedItems = record.returnedItems, clinical = record.clinicalReceipt,
     }
+end
+
+function firstAid.keepsInputs(record)
+    for _, item in ipairs(record.inputs) do
+        if not firstAid.rootOwns(record, item) then return false end
+    end
+    return true
 end
 
 function firstAid.wrap(record, action, options)
@@ -4297,11 +4306,12 @@ function firstAid.wrap(record, action, options)
         if record.achieved then return true end
         if record.reason or self.character ~= record.actor
             or self.otherPlayer ~= record.patient or self.bodyPart ~= record.part
-            or self.doIt ~= record.apply
-            or not record.splint and self.item ~= record.item
-            or record.splint and (self.plank ~= record.item or self.rippedSheet ~= record.sheet)
-            or record.item and not firstAid.rootOwns(record, record.item)
-            or record.sheet and not firstAid.rootOwns(record, record.sheet) then return false end
+            or not firstAid.keepsInputs(record)
+            or not record.clinicalEffect and (self.doIt ~= record.apply
+                or not record.splint and self.item ~= record.item
+                or record.splint and (self.plank ~= record.item or self.rippedSheet ~= record.sheet)) then
+            return false
+        end
         local read, manipulating = invoke(record.part, "manipulatingUsername")
         if not read or manipulating ~= nil then
             record.reason = "first_aid_part_busy"
@@ -4337,6 +4347,22 @@ function firstAid.wrap(record, action, options)
             if record.invoked or not trackedActionIsActive(record.actor, record)
                 or not self:isValid() or not firstAid.partMatches(record) then
                 return false, record.reason or "first_aid_inputs_changed", firstAid.snapshot(record)
+            end
+            if record.clinicalEffect then
+                -- Latch at the native call boundary, even if the verifier
+                -- throws before returning physical proof.
+                local function completeStock(currentAction)
+                    if record.invoked then return false end
+                    record.invoked = true
+                    return stockComplete(currentAction)
+                end
+                local ok, verified, why, result = pcall(record.clinicalEffect, completeStock, self)
+                if ok then record.clinicalReceipt = result end
+                record.changed = record.clinicalReceipt and record.clinicalReceipt.changed == true
+                record.achieved = ok and verified == true and record.invoked == true
+                record.reason = ok and why or "medical_native_effect_unverified"
+                SC.GameplayUtil.touchInventoryIndex(record.inventory)
+                return record.achieved, record.reason, firstAid.snapshot(record)
             end
             local before = firstAid.observe(record)
             if not before or before.attached == record.apply
@@ -4409,14 +4435,7 @@ function actions.firstAidSupplyOwned(helper, item)
     return read and inventory ~= nil and habitAction.ownsItem({ inventory = inventory }, item) == true
 end
 
-function actions.startFirstAid(helper, patient, part, kind, item, options)
-    local apply = kind == "bandage" or kind == "splint"
-    local splint = kind == "splint" or kind == "remove_splint"
-    if not helper or not patient or not part or not (apply or kind == "remove_bandage" or splint)
-        or type(options) ~= "table" or type(options.valid) ~= "function"
-        or type(options.commit) ~= "function" or (item ~= nil) ~= apply then
-        return false, "first_aid_intent_invalid"
-    end
+function firstAid.canStart(helper, options)
     if (type(isClient) == "function" and isClient()) or (type(isServer) == "function" and isServer()) then
         return false, "first_aid_singleplayer_required"
     end
@@ -4428,6 +4447,77 @@ function actions.startFirstAid(helper, patient, part, kind, item, options)
     if prior and not prior.cleaned then return false, "first_aid_busy" end
     local occupied = actions.activityStatus(helper)
     if occupied ~= "none" then return false, "first_aid_busy" end
+    return true
+end
+
+function firstAid.launch(record, action, options)
+    if not action or not tonumber(action.maxTime) or tonumber(action.maxTime) <= 0
+        or type(action.complete) ~= "function" or type(action.isValid) ~= "function"
+        or type(action.start) ~= "function" or type(action.perform) ~= "function" then
+        return false, "first_aid_native_creation_failed"
+    end
+    local helper = record.actor
+    record.timedAction = action
+    firstAid.wrap(record, action, options)
+    firstAid.records[helper] = record
+    for _, item in ipairs(record.inputs) do
+        if not habitAction.stage(record, item) then
+            record.reason = "first_aid_inventory_stage_failed"
+            break
+        end
+    end
+    if not record.reason and options.afterStaging then
+        local ok, valid, why = pcall(options.afterStaging, action)
+        if not ok or valid ~= true then record.reason = why or "first_aid_inputs_invalid" end
+    end
+    if not record.reason then
+        local queued, reason = habitAction.enqueue(record, action)
+        if queued then return true, "first_aid_started", action end
+        record.reason = record.reason or reason
+    end
+    if trackedActionIsActive(helper, record) then
+        record.cancelled = true
+        return false, record.reason, action
+    end
+    firstAid.clearPresentation(record, action)
+    if habitAction.restore(record) then
+        if record.startAttempted then
+            record.cleaned = true
+            return false, record.reason, action
+        end
+        firstAid.records[helper] = nil
+        return false, record.reason
+    end
+    return false, "first_aid_inventory_restore_pending", action
+end
+
+function actions.startOwnedFirstAid(helper, patient, part, kind, action, inputs, options)
+    if not helper or not patient or not part or type(kind) ~= "string"
+        or type(action) ~= "table" or type(inputs) ~= "table" or type(options) ~= "table"
+        or type(options.valid) ~= "function" or type(options.commit) ~= "function"
+        or type(options.performEffect) ~= "function" then return false, "first_aid_intent_invalid" end
+    local ready, why = firstAid.canStart(helper, options)
+    if not ready then return false, why end
+    local read, inventory = invoke(helper, "getInventory")
+    if not read or not inventory then return false, "first_aid_doctor_unavailable" end
+    local record = { actor = helper, patient = patient, part = part, operation = kind,
+        kind = "first_aid", inputs = inputs, inventory = inventory, staged = {},
+        ownerToken = options.token, clinicalEffect = options.performEffect,
+        clearPresentation = options.clearPresentation, startedAt = nowMs() }
+    if not firstAid.partMatches(record) then return false, "first_aid_part_unavailable" end
+    return firstAid.launch(record, action, options)
+end
+
+function actions.startFirstAid(helper, patient, part, kind, item, options)
+    local apply = kind == "bandage" or kind == "splint"
+    local splint = kind == "splint" or kind == "remove_splint"
+    if not helper or not patient or not part or not (apply or kind == "remove_bandage" or splint)
+        or type(options) ~= "table" or type(options.valid) ~= "function"
+        or type(options.commit) ~= "function" or (item ~= nil) ~= apply then
+        return false, "first_aid_intent_invalid"
+    end
+    local ready, why = firstAid.canStart(helper, options)
+    if not ready then return false, why end
     local stock = splint and ISSplint or ISApplyBandage
     if type(stock) ~= "table" or type(stock.new) ~= "function"
         or not ISHealthPanel or not ISMedicalCheckAction or not Perks or not Perks.Doctor then
@@ -4442,7 +4532,7 @@ function actions.startFirstAid(helper, patient, part, kind, item, options)
     if sheet and (kind ~= "splint" or sheet == item) then return false, "first_aid_inputs_invalid" end
     local record = { actor = helper, patient = patient, part = part, operation = kind,
         kind = "first_aid", item = item, sheet = sheet, inventory = inventory,
-        apply = apply, splint = splint, staged = {}, ownerToken = options.token,
+        apply = apply, splint = splint, staged = {}, inputs = { item, sheet }, ownerToken = options.token,
         doctorLevel = tonumber(level), startedAt = nowMs() }
     local before = firstAid.partMatches(record) and firstAid.observe(record) or nil
     if not before or before.attached == apply then return false, "first_aid_part_unavailable" end
@@ -4480,35 +4570,8 @@ function actions.startFirstAid(helper, patient, part, kind, item, options)
     local created, action
     if splint then created, action = pcall(stock.new, stock, helper, patient, sheet, item, part, apply)
     else created, action = pcall(stock.new, stock, helper, patient, item, part, apply) end
-    if not created or not action or not tonumber(action.maxTime) or tonumber(action.maxTime) <= 0
-        or type(action.complete) ~= "function" or type(action.isValid) ~= "function"
-        or type(action.start) ~= "function" or type(action.perform) ~= "function" then
-        return false, "first_aid_native_creation_failed"
-    end
-    record.timedAction = action
-    firstAid.wrap(record, action, options)
-    firstAid.records[helper] = record
-    if item and not habitAction.stage(record, item) or sheet and not habitAction.stage(record, sheet) then
-        record.reason = "first_aid_inventory_stage_failed"
-    else
-        local queued, reason = habitAction.enqueue(record, action)
-        if queued then return true, "first_aid_started", action end
-        record.reason = record.reason or reason
-    end
-    if trackedActionIsActive(helper, record) then
-        record.cancelled = true
-        return false, record.reason, action
-    end
-    firstAid.clearPresentation(record, action)
-    if habitAction.restore(record) then
-        if record.startAttempted then
-            record.cleaned = true
-            return false, record.reason, action
-        end
-        firstAid.records[helper] = nil
-        return false, record.reason
-    end
-    return false, "first_aid_inventory_restore_pending", action
+    if not created then return false, "first_aid_native_creation_failed" end
+    return firstAid.launch(record, action, options)
 end
 
 function actions.firstAidStatus(helper, actionToken)
@@ -5431,6 +5494,141 @@ function actions.startRecipeReading(actor, intent)
     end
     local queued, why = trapCraft.track(actor, intent, record, action, "complete", exact, verify, "recipe_read")
     return queued, why, queued and tonumber(action.maxTime) or nil
+end
+
+function actions.startSkillBookReading(actor, intent)
+    if not trapCraft.validJob(actor, intent) or activeWork[actor] or intent.validate() ~= true then
+        return false, "skill_book_intent_invalid"
+    end
+    local queue = habitAction.queue({ actor = actor })
+    if not queue or queue.current ~= nil or type(queue.queue) ~= "table" or #queue.queue > 0 then
+        return false, "skill_book_queue_busy"
+    end
+    local item, utility = intent.item, SC.GameplayUtil
+    local _, inventory = invoke(actor, "getInventory")
+    local _, fullType = invoke(item, "getFullType")
+    local _, pages = invoke(item, "getNumberOfPages")
+    local _, skill = invoke(item, "getSkillTrained")
+    local data = type(SkillBook) == "table" and SkillBook[skill]
+    if not inventory or not item or type(fullType) ~= "string" or not data
+        or not tonumber(pages) or pages <= 0 or not ISReadABook
+        or utility.containerContainsIdentity(inventory, item) ~= true then
+        return false, "skill_book_unavailable"
+    end
+    local _, level = invoke(actor, "getPerkLevel", data.perk)
+    local _, low = invoke(item, "getLvlSkillTrained")
+    local _, high = invoke(item, "getMaxLevelTrained")
+    local _, prior = invoke(actor, "getAlreadyReadPages", fullType)
+    local _, illiterate = invoke(actor, "hasTrait", CharacterTrait and CharacterTrait.ILLITERATE)
+    if not tonumber(level) or not tonumber(low) or not tonumber(high) or not tonumber(prior)
+        or level + 1 < low or level + 1 > high or illiterate == true or prior >= pages then
+        return false, "skill_book_not_useful"
+    end
+    local record = { actor = actor, noInventoryMutation = true }
+    local created, action = pcall(ISReadABook.new, ISReadABook, actor, item)
+    if not created or not action or type(action.complete) ~= "function"
+        or not tonumber(action.maxTime) or action.maxTime <= 0 then
+        return false, "skill_book_native_action_unavailable"
+    end
+    local stockValid, stockStart, stockUpdate, stockComplete, stockPerform =
+        action.isValid, action.start, action.update, action.complete, action.perform
+    local proof, lastPages = {}, prior
+    record.trapping, record.baseJobId = proof, intent.jobId
+    record.downtimeActivity, record.verifySurvivingItems = intent.activity, true
+    -- Skill books can be modded print media. Keep the reading on its actor
+    -- without opening any local-player UI or reveal-map affordances.
+    action.displayPrintMedia = function() end
+    action.startLoadingPrintMediaTextures = function() end
+    action.revealPrintMediaLocationsOnMap = function() end
+
+    local function publish(phase)
+        local _, observed = invoke(actor, "getAlreadyReadPages", fullType)
+        if not tonumber(observed) then return false end
+        if phase == "active" and observed == lastPages then return true end
+        lastPages = observed
+        local ok, accepted = pcall(intent.observe, actor, item, phase)
+        return ok and accepted == true
+    end
+
+    local function close()
+        if proof.closed or not proof.started then return end
+        proof.closed = true
+        invoke(actor, "setReading", false)
+        invoke(item, "setJobDelta", 0)
+        local read, isBook = pcall(action.isBook, action, item)
+        invoke(actor, "playSound", read and isBook and "CloseBook" or "CloseMagazine")
+        if not proof.completed then publish("interrupted") end
+    end
+
+    action.isValid = function(self)
+        if proof.completed then return true end
+        if proof.cancelled or self.character ~= actor or self.item ~= item then return false end
+        local valid, reason = intent.validate()
+        if valid ~= true then
+            proof.reason = reason or "skill_book_intent_changed"
+            return false
+        end
+        if utility.containerContainsIdentity(inventory, item) ~= true then
+            proof.reason = "skill_book_missing"
+            return false
+        end
+        return stockValid(self) == true
+    end
+    action.start = function(self)
+        if not self:isValid() then return end
+        proof.started = true
+        if not pcall(stockStart, self) then
+            proof.cancelled, proof.reason = true, "skill_book_native_start_failed"
+            close()
+        end
+    end
+    action.update = function(self)
+        if not proof.started or not self:isValid() then return end
+        if not pcall(stockUpdate, self) then
+            proof.cancelled, proof.reason = true, "skill_book_native_update_failed"
+            close()
+            return
+        end
+        publish("active")
+    end
+    action.complete = function(self)
+        if proof.attempted then return proof.completed == true end
+        proof.attempted = true
+        if not proof.started or not self:isValid() then
+            proof.reason = proof.reason or "skill_book_intent_changed"
+            return false
+        end
+        local called, completed = pcall(stockComplete, self)
+        local _, finalPages = invoke(item, "getAlreadyReadPages")
+        if not called or completed ~= true or finalPages ~= pages then
+            proof.reason = "skill_book_completion_unverified"
+            return false
+        end
+        -- Vanilla's complete updates the physical book. Copy its proven final
+        -- page onto the same reader if their last update was one page short.
+        local _, nativePages = invoke(actor, "getAlreadyReadPages", fullType)
+        if nativePages ~= finalPages then invoke(actor, "setAlreadyReadPages", fullType, finalPages) end
+        proof.completed = publish("completed")
+        proof.reason = proof.completed and "skill_book_verified" or "skill_book_progress_unverified"
+        return proof.completed
+    end
+    action.perform = function(self)
+        if pcall(stockPerform, self) then
+            proof.closed = true
+        else
+            proof.cancelled, proof.reason = true, "skill_book_native_perform_failed"
+            close()
+            habitAction.stopQueueAction(record, self)
+        end
+    end
+    action.stop = function(self)
+        proof.cancelled = true
+        close()
+        habitAction.stopQueueAction(record, self)
+    end
+    record.closeSkillBook = close
+    local queued, reason = queueTrackedWork(actor, action, record, "skill_book")
+    return queued, reason, queued and tonumber(action.maxTime) or nil
 end
 
 -- Pin the exact receipt log and saw as manual inputs. Letting the recipe
@@ -7101,13 +7299,15 @@ function actions.workActionStatus(actor, expectedJobId)
     if workActionIsActive(actor, record) then return "active" end
     local proof = record.trapping
     if proof.completed then return "completed", proof.reason end
-    return "failed", proof.reason or "trapping_action_interrupted"
+    return "failed", proof.reason or (record.kind == "skill_book"
+        and "skill_book_interrupted" or "trapping_action_interrupted")
 end
 
 function actions.finishWork(actor)
     local record = actor and activeWork[actor] or nil
     if not record then return true, "no_tracked_work" end
     if workActionIsActive(actor, record) then return false, "work_action_still_active" end
+    if record.closeSkillBook then record.closeSkillBook() end
     local restored, reason = restoreWorkInventory(actor, record)
     if restored then
         activeWork[actor] = nil
@@ -7120,7 +7320,13 @@ end
 function actions.cancelWork(actor, reason)
     local record = actor and activeWork[actor] or nil
     if not record then return true, reason or "no_tracked_work" end
-    if record.trapping then record.trapping.cancelled = true end
+    local proof = record.trapping
+    if proof then
+        proof.cancelled = true
+        if record.closeSkillBook and not proof.completed and not proof.reason then
+            proof.reason = reason
+        end
+    end
     if workActionIsActive(actor, record) then
         -- Cancel only the Living Fellows work action, never the whole queue: a
         -- broad ISTimedActionQueue.clear(actor) would also drop an unrelated
@@ -7129,16 +7335,21 @@ function actions.cancelWork(actor, reason)
             or type(ISTimedActionQueue.getTimedActionQueue) ~= "function" then
             return false, "native timed-action cancellation is unavailable"
         end
-        local queue = ISTimedActionQueue.getTimedActionQueue(actor)
-        cancelOwnedTimedAction(queue, record.timedAction)
+        if record.closeSkillBook then
+            habitAction.stopQueueAction(record, record.timedAction)
+        else
+            local queue = ISTimedActionQueue.getTimedActionQueue(actor)
+            cancelOwnedTimedAction(queue, record.timedAction)
+        end
         if workActionIsActive(actor, record) then
             return false, "native work action remained queued after cancellation"
         end
     end
     local restored, restoreReason = restoreWorkInventory(actor, record)
     if not restored then return false, restoreReason end
+    if record.closeSkillBook then record.closeSkillBook() end
     activeWork[actor] = nil
-    return true, reason or "work_cancelled"
+    return true, reason or "work_cancelled", record.closeSkillBook and proof.reason or nil
 end
 
 function actions.resetWork(actor)

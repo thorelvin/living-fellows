@@ -43,7 +43,7 @@ local LEADER_CHECK_IN_REPLY = {
     practical = { "Supplies are fine. I will speak up if that changes." },
 }
 local restPostures = { sit = true, rest_bed = true, rest_floor = true }
-local RecipeReading = {}
+local RecipeReading, SkillReading = {}, {}
 local sleepInterruptible = { sit=true,rest_floor=true,read=true,write_diary=true,
     tv_watch=true,radio_listen=true,computer_use=true }
 
@@ -808,77 +808,50 @@ local function readingEligible(actor, item)
     return true, trained
 end
 
+local function readingLightAvailable(actor)
+    if SC.Lighting and SC.Lighting.canRead then return SC.Lighting.canRead(actor) end
+    return select(1, U().call(actor, "tooDarkToRead")) ~= true
+end
+
 local function literatureUseful(actor, item)
     if not readingEligible(actor, item) then return false end
-    local tooDark, checked = U().call(actor, "tooDarkToRead")
-    if checked and tooDark == true then return false end
     local read, pages = readingProgress(actor, item)
     return pages > 0 and read < pages
 end
 
-local function finishReadingPages(actor, activity)
+local function noteBookPages(actor, activity, before, after, total)
+    activity.fact.pagesBefore, activity.fact.pagesAfter = before, after
+    activity.fact.pagesTotal = total
+    activity.fact.finishedBook = after >= total
+    local data = select(1, U().call(activity.item, "getModData"))
+    local loan = type(data) == "table" and data.SC_BookLoan or nil
+    if type(loan) == "table" and loan.actorId == U().idOf(actor) and activity.fact.finishedBook then
+        loan.finished = true
+    end
+end
+
+-- Non-skill paged literature from older content retains its quiet chapter.
+-- Skill books only get pages and XP multipliers from the stock timed action.
+local function finishOtherLiterature(actor, activity)
     local utility, item = U(), activity.item
     local inventory = utility.inventory(actor)
     if item == nil or inventory == nil or not utility.inventoryContains(inventory, item) then
         return false
     end
     local eligible, trained = readingEligible(actor, item)
-    if not eligible then return false end
+    if not eligible or trained then return false end
     local before, pages = readingProgress(actor, item)
     if pages <= 0 or before >= pages then return false end
-    -- One verified Read pose covers a short chapter, rather than awarding an
-    -- entire book for one animation. The character's page ledger is
-    -- saved with the survivor; an unfinished book survives trips and reloads.
     local after = math.min(pages, before + math.max(1, math.floor(pages / 20)))
     local fullType = utility.itemType(item)
     local data = select(1, utility.call(actor, "getModData"))
     if type(data) ~= "table" then return false end
-    data.SC_ReadingPages = type(data.SC_ReadingPages) == "table"
-        and data.SC_ReadingPages or {}
+    data.SC_ReadingPages = type(data.SC_ReadingPages) == "table" and data.SC_ReadingPages or {}
     data.SC_ReadingPages[fullType] = after
     utility.call(actor, "setAlreadyReadPages", fullType, after)
     utility.call(item, "setAlreadyReadPages", after)
-    -- Skill books use the same ten-percent multiplier steps as vanilla
-    -- ISReadABook. The level gate above prevents progress on a book the
-    -- companion cannot currently use.
-    local skill = select(1, utility.call(item, "getSkillTrained"))
-    if trained and type(addXpMultiplier) == "function" then
-        local lowerValue = select(1, utility.call(item, "getLvlSkillTrained"))
-        local upperValue = select(1, utility.call(item, "getMaxLevelTrained"))
-        local levelValue = select(1, utility.call(actor, "getPerkLevel", trained.perk))
-        local lower, upper, level = tonumber(lowerValue), tonumber(upperValue),
-            tonumber(levelValue)
-        -- Vanilla ISReadABook numbers the multipliers by volume: a book that
-        -- starts at level 1, 3, 5, 7 or 9 uses maxMultiplier1..5. Indexing by
-        -- the level itself gave volumes 2 and 3 a later volume's multiplier and
-        -- volumes 4 and 5 none at all.
-        local volume = lower and ({ [1] = 1, [3] = 2, [5] = 3, [7] = 4, [9] = 5 })[
-            math.floor(lower)]
-        local maximum = volume and tonumber(trained["maxMultiplier" .. volume])
-        local xp = select(1, utility.call(actor, "getXp"))
-        local existingValue = select(1, utility.call(xp, "getMultiplier", trained.perk))
-        local existing = tonumber(existingValue) or 0
-        if lower and upper and level and maximum and lower <= level + 1
-            and upper >= level + 1 then
-            local multiplier = math.floor(after * 10 / pages) * maximum / 10
-            if multiplier > existing then
-                pcall(addXpMultiplier, actor, trained.perk, multiplier, lower, upper)
-            end
-        end
-    end
-    activity.fact.pagesBefore, activity.fact.pagesAfter = before, after
-    activity.fact.pagesTotal = pages
-    activity.fact.finishedBook = after >= pages
-    local itemData = select(1, utility.call(item, "getModData"))
-    if type(itemData) == "table" and type(itemData.SC_BookLoan) == "table" then
-        itemData.SC_BookLoan.finished = after >= pages
-    end
-    if after >= pages then
-        if skill == nil or skill == ""
-            or (type(SkillBook) == "table" and not trained) then
-            utility.call(actor, "ReadLiterature", item)
-        end
-    end
+    noteBookPages(actor, activity, before, after, pages)
+    if activity.fact.finishedBook then utility.call(actor, "ReadLiterature", item) end
     return true
 end
 
@@ -897,6 +870,7 @@ function RecipeReading.useful(actor, item, budget)
 end
 
 local function readActivity(actor, items, recipeBudget)
+    if not readingLightAvailable(actor) then return nil end
     local utility = U()
     local recipe, loaned, ordinary
     local offset = recipeBudget and recipeBudget.offset or 0
@@ -971,6 +945,7 @@ end
 -- and personal/work-cargo ownership are honoured before offering the exact
 -- book as a downtime resource.
 local function campReadingActivity(actor, recipeBudget, recipesOnly)
+    if not readingLightAvailable(actor) then return nil end
     local utility = U()
     local base = SC.BaseLife
     if not base or type(base.isInside) ~= "function"
@@ -1078,7 +1053,7 @@ function RecipeReading.budget(actor)
             + math.abs(tonumber(U().stableHash(seed)) or 0) % 360 / 60
     end
     if hours < state.nextRecipeReadingHour then return nil end
-    if select(1, U().call(actor, "tooDarkToRead")) == true then
+    if not readingLightAvailable(actor) then
         -- Retry after the light changes without spending today's bounded scan.
         state.nextRecipeReadingHour = hours + 0.25
         return nil
@@ -4702,6 +4677,7 @@ function RecipeReading.start(actor, activity, now)
         item = item,
         validate = function()
             return states[actor] == state and state.active == activity
+                and readingLightAvailable(actor)
                 and (commandState(actor).commandSerial or 0) == activity.commandSerial
                 and reservations[item] and reservations[item].actor == actor
                 and (not activity.borrowedOwner
@@ -4729,6 +4705,109 @@ function RecipeReading.start(actor, activity, now)
     activity.startedAt, activity.actionAccepted, activity.approaching = now, true, nil
     local transitioned, why = transitionActivity(activity, "animating", { action = "read", native = true })
     if transitioned ~= true then return false, why or "recipe_reading_phase_rejected" end
+    return true, "read"
+end
+
+function SkillReading.passenger(actor)
+    local utility = U()
+    local vehicle, readVehicle = utility.call(actor, "getVehicle")
+    if not readVehicle then return false end
+    if not vehicle then return true end
+    local seat, readSeat = utility.call(vehicle, "getSeat", actor)
+    local driving, readDriving = utility.call(vehicle, "isDriver", actor)
+    if not readSeat or type(seat) ~= "number" or seat < 0 or seat ~= math.floor(seat)
+        or not readDriving or driving ~= false then return false end
+    return true, vehicle, seat
+end
+
+function SkillReading.observe(actor, activity, item, phase)
+    local utility = U()
+    if item ~= activity.item then return false, "skill_reading_book_changed" end
+    if not utility.inventoryContains(utility.inventory(actor), item) then
+        return phase == "interrupted", "skill_reading_book_changed"
+    end
+    local fullType = activity.fact.itemType
+    local pages, readable = utility.call(actor, "getAlreadyReadPages", fullType)
+    local total = activity.fact.pagesTotal
+    if not readable or type(pages) ~= "number" or pages < 0 or pages > total
+        or pages ~= math.floor(pages) or phase == "completed" and pages ~= total then
+        return false, "skill_reading_progress_unverified"
+    end
+    local data = select(1, utility.call(actor, "getModData"))
+    if type(data) ~= "table" then return false, "skill_reading_ledger_unavailable" end
+    local before = activity.fact.pagesBefore
+    local after = math.max(activity.fact.pagesAfter, pages)
+    if after > 0 then
+        data.SC_ReadingPages = type(data.SC_ReadingPages) == "table" and data.SC_ReadingPages or {}
+        data.SC_ReadingPages[fullType] = after
+    end
+    if after ~= activity.fact.pagesAfter or phase == "completed" then
+        noteBookPages(actor, activity, before, after, total)
+    end
+    if phase == "completed" then activity.nativeCompleted = true end
+    return true
+end
+
+function SkillReading.start(actor, activity, now)
+    local native, utility = SC.NativeActions, U()
+    if not native or type(native.startSkillBookReading) ~= "function" then
+        return false, "skill_reading_unavailable"
+    end
+    local item, state = activity.item, stateFor(actor)
+    local eligible, trained = readingEligible(actor, item)
+    local allowed, vehicle, seat = SkillReading.passenger(actor)
+    if not eligible or not trained or not allowed then return false, "skill_reading_not_useful" end
+    local fullType = utility.itemType(item)
+    local before, total = readingProgress(actor, item)
+    local data = select(1, utility.call(actor, "getModData"))
+    local current, readable = utility.call(actor, "getAlreadyReadPages", fullType)
+    if not readable or type(current) ~= "number" or type(data) ~= "table"
+        or before >= total or before ~= math.floor(before) or total ~= math.floor(total)
+        or total > 1000000 then return false, "skill_reading_progress_unverified" end
+    if current ~= before then
+        local _, written = utility.call(actor, "setAlreadyReadPages", fullType, before)
+        local observed, known = utility.call(actor, "getAlreadyReadPages", fullType)
+        if not written or not known or observed ~= before then
+            return false, "skill_reading_progress_unverified"
+        end
+    end
+
+    local jobId = "downtime_skill_book:" .. tostring(now)
+    activity.fact.itemType = fullType
+    noteBookPages(actor, activity, before, before, total)
+    local accepted, reason = native.startSkillBookReading(actor, {
+        jobId = jobId,
+        activity = activity,
+        item = item,
+        validate = function()
+            if states[actor] ~= state or state.active ~= activity
+                or (commandState(actor).commandSerial or 0) ~= activity.commandSerial
+                or not reservations[item] or reservations[item].actor ~= actor then
+                return false, "skill_reading_intent_changed"
+            end
+            local validSeat, currentVehicle, currentSeat = SkillReading.passenger(actor)
+            if not validSeat or currentVehicle ~= vehicle or currentSeat ~= seat then
+                return false, "passenger_read_interrupted"
+            end
+            if activity.borrowedOwner
+                and utility.directInteractionAccess(actor, activity.borrowedOwner) ~= true then
+                return false, "skill_reading_shelf_out_of_reach"
+            end
+            if not readingLightAvailable(actor) then return false, "skill_reading_too_dark" end
+            if not readingEligible(actor, item) then return false, "skill_reading_level_changed" end
+            return true
+        end,
+        observe = function(reader, book, phase)
+            if reader ~= actor then return false, "skill_reading_reader_changed" end
+            return SkillReading.observe(actor, activity, book, phase)
+        end,
+    })
+    if accepted ~= true then return false, reason end
+    activity.nativeStarted, activity.nativeStartedAt = true, now
+    activity.skillReadingJobId = jobId
+    activity.startedAt, activity.actionAccepted, activity.approaching = now, true, nil
+    local transitioned, why = transitionActivity(activity, "animating", { action = "read", native = true })
+    if transitioned ~= true then return false, why or "skill_reading_phase_rejected" end
     return true, "read"
 end
 
@@ -4814,10 +4893,11 @@ local function startBorrowedReading(actor, activity, now)
             finished = false,
         }
     end
-    if activity.recipeReading then
-        local started, reason = RecipeReading.start(actor, activity, now)
+    if activity.recipeReading or activity.skillReading then
+        local reader = activity.recipeReading and RecipeReading or SkillReading
+        local started, reason = reader.start(actor, activity, now)
         if started ~= true then
-            if type(itemData) == "table" and type(itemData.SC_BookLoan) == "table" then
+            if not activity.nativeStarted and type(itemData) == "table" and type(itemData.SC_BookLoan) == "table" then
                 itemData.SC_BookLoan.finished = true
             end
             return false, reason
@@ -5108,6 +5188,10 @@ local function beginActivity(actor, state, activity, commands, now)
         end
         return SC.Medical.replaceDirtyBandage(actor)
     end
+    if activity.kind == "read" and not activity.recipeReading then
+        local _, trained = readingEligible(actor, activity.item)
+        activity.skillReading = trained ~= nil
+    end
     if SC.NativeCareActions and SC.NativeCareActions.handles(activity.kind, activity) then
         local prepared, reason = SC.NativeCareActions.prepare(actor, activity)
         if not prepared then return false, reason end
@@ -5301,9 +5385,10 @@ local function beginActivity(actor, state, activity, commands, now)
             end
             if not started then return failActivity(actor, state, startReason) end
         end
-    elseif activity.recipeReading then
+    elseif activity.recipeReading or activity.skillReading then
         state.active = activity
-        local started, reason = RecipeReading.start(actor, activity, now)
+        local reader = activity.recipeReading and RecipeReading or SkillReading
+        local started, reason = reader.start(actor, activity, now)
         if not started then return failActivity(actor, state, reason) end
     elseif furniture and activity.square then
         if not SC.Navigation or type(SC.Navigation.requestAny) ~= "function" then
@@ -5482,10 +5567,10 @@ local function finishActivity(actor, state, now)
     elseif activity.kind == "craft_supply" then
         success = completeCraft(actor, activity)
     elseif activity.kind == "read" then
-        if activity.recipeReading then
+        if activity.recipeReading or activity.skillReading then
             success = nativeCareFinished(activity)
         else
-            success = activity.actionAccepted == true and finishReadingPages(actor, activity)
+            success = activity.actionAccepted == true and finishOtherLiterature(actor, activity)
         end
     elseif activity.kind == "computer_use" then
         success = SC.ComputerUse and SC.ComputerUse.finish(actor, activity) == true
@@ -5719,6 +5804,51 @@ local function finishActivity(actor, state, now)
     end
     debugTrace(actor, "finish", activity, "completed")
     return true, "completed"
+end
+
+function SkillReading.update(actor, state, current)
+    local activity, native = state.active, SC.NativeActions
+    local chapterReason = "skill_reading_chapter_complete"
+    local owns = native and native.ownsDowntimeAction(actor, activity)
+    if not owns then
+        if native and activity.nativeCompleted and not native.workKind(actor) then
+            activity.nativeSettled = true
+            return finishActivity(actor, state, current)
+        end
+        return failActivity(actor, state, "skill_reading_ownership_lost")
+    end
+    if native.isWorkActive(actor) then
+        if current - activity.startedAt >= activity.durationMs then
+            activity.skillChapterClosing = true
+            local stopped, reason, terminalReason = native.cancelWork(actor, chapterReason)
+            if stopped ~= true then return true, reason or "skill_reading_release_pending" end
+            activity.nativeSettled = true
+            if terminalReason and terminalReason ~= chapterReason then
+                return failActivity(actor, state, terminalReason)
+            end
+            activity.nativeCompleted = true
+            return finishActivity(actor, state, current)
+        end
+        if not reserveActivity(actor, activity, current) then
+            return failActivity(actor, state, "skill_reading_reservation_lost")
+        end
+        local service = supervisor()
+        if service and activity.supervisorToken then
+            service.progress(activity.supervisorToken, "read:" .. tostring(activity.fact.pagesAfter),
+                { pages = activity.fact.pagesAfter })
+        end
+        return true, "read"
+    end
+    local status, reason = native.workActionStatus(actor, activity.skillReadingJobId)
+    local released, why = native.finishWork(actor)
+    if released ~= true then return true, why or "skill_reading_release_pending" end
+    activity.nativeSettled = true
+    if activity.skillChapterClosing and reason == chapterReason then
+        activity.nativeCompleted = true
+    elseif status ~= "completed" or activity.nativeCompleted ~= true then
+        return failActivity(actor, state, reason or "skill_reading_interrupted")
+    end
+    return finishActivity(actor, state, current)
 end
 
 -- A visit contains at most eight separate native transformations. Each item
@@ -6055,6 +6185,9 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
             local started, reason = startCareActivity(actor, state, activity, current)
             if not started then return failActivity(actor, state, reason) end
             return true, "shower"
+        end
+        if state.active.skillReading and state.active.nativeStarted then
+            return SkillReading.update(actor, state, current)
         end
         if state.active.nativeStarted then
             local activity, native = state.active, SC.NativeActions
@@ -6587,7 +6720,7 @@ end
 
 function Downtime._readingForTests()
     return readActivity, campReadingActivity, returnBorrowedReadingItem,
-        finishReadingPages, availableReadActivity
+        finishOtherLiterature, availableReadActivity
 end
 
 function Downtime._furnitureForTests()

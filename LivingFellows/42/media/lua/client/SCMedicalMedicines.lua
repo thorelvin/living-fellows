@@ -110,11 +110,13 @@ local function prohibited(actor,item,ancestor)
     end
     return false
 end
-function M.itemAllowed(actor,item)
+function M.itemAllowed(actor,item,asKitAncestor)
     if not item or not needsIdle(actor) then return false end
-    local okay,entry=P().itemAllowed(actor,item,false)
+    local okay,entry=P().itemAllowed(actor,item,false,asKitAncestor)
     if not okay then return false end
-    for _,candidate in ipairs({item,unpack(entry.ancestors or {})}) do if prohibited(actor,candidate,candidate~=item) then return false end end
+    for _,candidate in ipairs({item,unpack(entry.ancestors or {})}) do
+        if prohibited(actor,candidate,candidate~=item or asKitAncestor==true) then return false end
+    end
     return true,entry
 end
 function M.supplyDoses(item,kind)

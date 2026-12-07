@@ -40,6 +40,7 @@ function SC_READING_BOOK(id, pages)
     function result:getModData() return self.data end
     function result:getContainer() return self.container end
     function result:setAlreadyReadPages(pagesRead) self.pagesRead = pagesRead end
+    function result:getAlreadyReadPages() return self.pagesRead or 0 end
     function result:hasTag(tag) return self.tags and self.tags[tag] == true end
     return result
 end
@@ -55,9 +56,11 @@ function SC_READING_ACTOR(id, books)
     function result:isDead() return false end
     function result:isAsleep() return false end
     function result:hasTrait(trait) return self.traits and self.traits[trait] == true end
+    function result:tooDarkToRead() return self.dark == true end
+    function result:getAlreadyReadPages(itemType) return self.nativePages and self.nativePages[itemType] or 0 end
     function result:setAlreadyReadPages(itemType, pagesRead)
-        self.data.SC_ReadingPages = self.data.SC_ReadingPages or {}
-        self.data.SC_ReadingPages[itemType] = pagesRead
+        self.nativePages = self.nativePages or {}
+        self.nativePages[itemType] = pagesRead
     end
     function result:ReadLiterature(item) self.finishedTitle = item end
     return result
@@ -112,6 +115,41 @@ SC.Commands = {
 }
 SC.NativeActions = {
     activityStatus = function() return "none" end,
+    startSkillBookReading = function(actor, intent)
+        if actor.stockRead or not intent.validate() or actor:tooDarkToRead() then
+            return false, "stock_read_rejected"
+        end
+        local book = intent.item
+        local start = actor:getAlreadyReadPages(book:getFullType())
+        book:setAlreadyReadPages(start)
+        actor.stockRead = { intent = intent, startedAt = SC_READING_CLOCK, startPage=start, active=true }
+        return true, "stock_reading", 80000
+    end,
+    ownsDowntimeAction = function(actor, activity)
+        return actor.stockRead ~= nil and actor.stockRead.intent.activity == activity
+    end,
+    isWorkActive = function(actor) return actor.stockRead and actor.stockRead.active end,
+    workKind = function(actor) return actor.stockRead and "skill_book" end,
+    workActionStatus = function(actor, jobId)
+        local read = actor.stockRead
+        if read.intent.jobId ~= jobId then return "different" end
+        return read.active and "active" or read.phase, read.reason
+    end,
+    finishWork = function(actor)
+        assert(actor.stockRead.active == false)
+        actor.stockRead = nil
+        return true
+    end,
+    cancelWork = function(actor, reason)
+        local read = actor.stockRead
+        if actor.deferChapterStop and read and read.active and reason == "skill_reading_chapter_complete" then
+            read.stopReason = reason
+            return false, "native work action remained queued after cancellation"
+        end
+        if read then read.intent.observe(actor, read.intent.item, "interrupted") end
+        actor.stockRead = nil
+        return true, reason
+    end,
     visualStatus = function(actor)
         local visual = actor.visual
         if not visual then return "none" end
@@ -124,3 +162,16 @@ SC.NativeActions = {
     leaveSeating = function() return true end,
     noteResult = function() return true end,
 }
+function SC_READING_SKILL_PAGES(actor, pages, phase)
+    local read = assert(actor.stockRead)
+    phase = phase or "active"
+    if actor:tooDarkToRead() or not read.intent.validate() then
+        read.active, read.phase, read.reason = false, "failed", "stock_read_interrupted"
+        return read.intent.observe(actor, read.intent.item, "interrupted")
+    end
+    local book = read.intent.item
+    book:setAlreadyReadPages(pages)
+    actor:setAlreadyReadPages(book:getFullType(), pages)
+    if phase == "completed" then read.active, read.phase = false, "completed" end
+    return read.intent.observe(actor, book, phase)
+end

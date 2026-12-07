@@ -164,13 +164,18 @@ end
 function P.need(patient,assessment)
     local wounds=assessment.wounds or {}
     local Care=SC.MedicalMaintenance
-    -- Fresh undressed bleeding always outranks a new elective procedure.
+    local pending=Care and Care.pending(patient)
+    -- Bleeding keeps priority. If this exact wound is bleeding after a
+    -- verified procedure, treat it through the saved dressing obligation.
     for _,w in ipairs(wounds) do
         if w.bleeding and not w.bandaged and not nativeCareHeld(Care, patient, w, "bandage") then
+            if pending and pending.native and pending.redress and not pending.terminalQuarantine
+                and pending.index == w.index then
+                return descriptor(patient,w,pending.kind,1,true)
+            end
             return descriptor(patient,w,"bandage",1)
         end
     end
-    local pending=SC.MedicalMaintenance and SC.MedicalMaintenance.pending(patient)
     if pending and not pending.terminalQuarantine then
         local wound=pending.wound
         for _,w in ipairs(wounds) do if w.index==pending.index then wound=w break end end
@@ -216,14 +221,14 @@ local function loanMarked(item,allowKitContents)
     end
     return false
 end
-function P.itemAllowed(actor,item,spirits)
+function P.itemAllowed(actor,item,spirits,asKitAncestor)
     if not item or not SC.PersonalItems or type(SC.PersonalItems.isProtected)~="function" then return false end
     local root=U().inventory(actor)
     local current,seen,ancestors=item,{},{}
     for _=1,8 do
         if current==nil or seen[current] then return false end
         seen[current]=true
-        local ownKit=current~=item and SC.MedicKit and type(SC.MedicKit.mayUseContents)=="function"
+        local ownKit=(current~=item or asKitAncestor==true) and SC.MedicKit and type(SC.MedicKit.mayUseContents)=="function"
             and SC.MedicKit.mayUseContents(actor,current)==true
         if flag(current,"isFavorite")==true or SC.PersonalItems.isProtected(current,actor,"medical_consume")
             or loanMarked(current,ownKit) then return false end
@@ -459,6 +464,20 @@ function P.validatePlan(actor,plan)
     end
     return true
 end
+function P.recordDisinfection(patient, index)
+    local current = P.worldHours()
+    local latest = timeStore(patient, true)
+    local existing = P.readCare(patient, "medicalInfectionDisinfectHours")
+    if not current or type(latest) ~= "table" or P.firstDisinfectHours(patient, index) == false then
+        return false
+    end
+    local first = {}
+    for key, value in pairs(existing or {}) do first[key] = value end
+    latest[tostring(index)] = current
+    first[tostring(index)] = first[tostring(index)] or first[index] or current
+    return P.writeCare(patient, "medicalInfectionDisinfectHours", first, { medicalDisinfectHours = latest })
+end
+
 local function sync(part,mask) if type(syncBodyPart)=="function" then pcall(syncBodyPart,part,mask) end end
 function P.start(helper,state,wound)
     local plan=state.procedurePlan
@@ -542,23 +561,8 @@ function P.start(helper,state,wound)
             if type(syncPlayerStats)=="function" then pcall(syncPlayerStats,helper,0x00000100) end
         end
     end
-    if plan.kind=="disinfect_wound" then
-        local store=timeStore(state.patient,true)
-        if type(store)=="table" then
-            store[tostring(wound.index)]=P.worldHours() or false
-            if not P.writeCare(state.patient,"medicalDisinfectHours",store) then
-                pending.quarantined=true;pending.quarantineReason="medical_recovery_unreadable"
-            end
-        end
-        local existing=P.readCare(state.patient,"medicalInfectionDisinfectHours")
-        local first={}
-        if existing==nil or type(existing)=="table" and P.firstDisinfectHours(state.patient,wound.index)~=false then
-            for key,value in pairs(existing or {}) do first[key]=value end
-            first[tostring(wound.index)]=first[tostring(wound.index)] or first[wound.index] or P.worldHours()
-            if not P.writeCare(state.patient,"medicalInfectionDisinfectHours",first) then
-                pending.quarantined=true;pending.quarantineReason="medical_recovery_unreadable"
-            end
-        else pending.quarantined=true;pending.quarantineReason="medical_recovery_unreadable" end
+    if plan.kind=="disinfect_wound" and not P.recordDisinfection(state.patient, wound.index) then
+        pending.quarantined=true;pending.quarantineReason="medical_recovery_unreadable"
     end
     sync(part,data.mask)
     return pending

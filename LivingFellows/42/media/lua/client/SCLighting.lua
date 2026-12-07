@@ -129,6 +129,60 @@ function Lighting.darkness(actor)
     return value, source
 end
 
+local function readingViewIndex(actor)
+    local count = type(getNumActivePlayers) == "function" and finite(getNumActivePlayers(), 1) or 1
+    if count <= 1 or type(getSpecificPlayer) ~= "function" then return 0 end
+    local utility = U()
+    local nearest, index
+    for slot = 0, math.min(3, math.floor(count) - 1) do
+        local player = getSpecificPlayer(slot)
+        local distance = player and finite(utility.distance(actor, player), nil)
+        if distance and (not nearest or distance < nearest) then
+            local nativeIndex = finite(select(1, utility.call(player, "getIndex")), slot)
+            nearest, index = distance, nativeIndex >= 0 and nativeIndex <= 3 and nativeIndex or slot
+        end
+    end
+    return index or 0
+end
+
+local function emitsReadingLight(item)
+    return item ~= nil and select(1, U().call(item, "isEmittingLight")) == true
+end
+
+-- The stock IsoPlayer query is disabled on detached characters. Apply its
+-- light threshold using the nearest active view's square lighting, the
+-- reader's own equipment, and the same powered vehicle allowance.
+function Lighting.canRead(actor)
+    local utility = U()
+    local dark = select(1, utility.call(actor, "tooDarkToRead"))
+    if dark == true then return false end
+    local isLocal, readLocal = utility.call(actor, "isLocalPlayer")
+    if not readLocal or isLocal == true then return true end
+    local square = utility.squareOf(actor)
+    if not square then return false end
+    local light = finite(select(1, utility.call(square, "getLightLevel", readingViewIndex(actor))), nil)
+    if (light == nil or light == 0) and select(1, utility.call(square, "isOutside")) == true then
+        local darkness, source = ambientDarkness()
+        -- A streamed outdoor tile can lack its viewport light sample in broad
+        -- daylight. A low nonzero light or an interior remains authoritative.
+        if (source == "daylight" or source == "clock_day") and darkness <= 0.45 then
+            light = 1 - darkness
+        end
+    end
+    local visor = math.max(0.01, finite(select(1, utility.call(actor, "getWornItemsVisionModifier")), 1))
+    if light and (light / visor + light) / 2 >= 0.43 then return true end
+    local vehicle = select(1, utility.call(actor, "getVehicle"))
+    if vehicle and finite(select(1, utility.call(vehicle, "getBatteryCharge")), 0) > 0 then return true end
+    if emitsReadingLight(select(1, utility.call(actor, "getPrimaryHandItem")))
+        or emitsReadingLight(select(1, utility.call(actor, "getSecondaryHandItem"))) then return true end
+    local attached = select(1, utility.call(actor, "getAttachedItems"))
+    local count = attached and finite(select(1, utility.call(attached, "size")), 0) or 0
+    for index = 0, math.min(24, count) - 1 do
+        if emitsReadingLight(select(1, utility.call(attached, "getItemByIndex", index))) then return true end
+    end
+    return false
+end
+
 -- ------------------------------------------------------------- light sources
 
 -- A light is something the game will actually light up: it has to emit and it

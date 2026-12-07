@@ -310,6 +310,13 @@ local function makeActor(square, inventory)
         return false
     end
     function actor:getModData() return self.data end
+    function actor:getAlreadyReadPages(fullType)
+        return self.nativeReadingPages and self.nativeReadingPages[fullType] or 0
+    end
+    function actor:setAlreadyReadPages(fullType, pages)
+        self.nativeReadingPages = self.nativeReadingPages or {}
+        self.nativeReadingPages[fullType] = pages
+    end
     function actor:getCurrentSquare() return self.square end
     function actor:getSquare() return self.square end
     function actor:getX() return self.square:getX() + 0.5 end
@@ -557,6 +564,8 @@ original:setAttachedItem("Belt Left", knife)
 original.data.SC_ManualWeaponSerial = 7
 original.data.LF_LootReturnPending = true
 original.data.LF_LootReturnRetryAt = 180000
+original.data.SC_ReadingPages = { ["Base.BookCarpentry1"] = 27, ["Base.BookMechanic1"] = 8,
+    ["Base.BookInvalid"] = 4.5, ["unqualified"] = 11 }
 weapon:getModData().SC_ManualEquipFor = record.id
 weapon:getModData().SC_ManualEquipSerial = 7
 knife:getModData().SC_ManualEquipFor = record.id
@@ -568,6 +577,10 @@ check(captured.order.manualWeaponSerial == 7,
     "weapon choice generation is captured explicitly alongside the weapon priority")
 check(captured.lootReturnPending == true and captured.lootReturnRetryAt == 180000,
     "pending loot delivery is explicitly captured for a reconstructed companion")
+check(captured.readingPages["Base.BookCarpentry1"] == 27
+    and captured.readingPages["Base.BookMechanic1"] == 8
+    and captured.readingPages["Base.BookInvalid"] == nil and captured.readingPages.unqualified == nil,
+    "save captures exact qualified reading pages independently of malformed book entries")
 do
     SC.Persistence.finishRestoredActor(original,{id=record.id,restorePrimaryOnly=true,pickupNativeIds=true})
     check(record.runtime.restorePrimaryOnly==true,"restored dormant camp resident retains its primary-only policy")
@@ -1326,6 +1339,12 @@ end
 local restoredBag = findType(restored.inventory, "Base.Bag_Schoolbag")
 check(restored:getModData().LF_LootReturnPending == true and restored:getModData().LF_LootReturnRetryAt == 180000,
     "pending loot delivery survives reconstruction without persisting transient take-lists")
+local reading = restored:getModData().SC_ReadingPages
+check(reading and reading["Base.BookCarpentry1"] == 27
+    and restored:getAlreadyReadPages("Base.BookCarpentry1") == 27
+    and restored:getAlreadyReadPages("Base.BookMechanic1") == 8
+    and restored:getAlreadyReadPages("Base.BookInvalid") == 0,
+    "a reconstructed companion resumes the saved books on their exact stock pages")
 local restoredBottle = findType(restored.inventory, "Base.WaterBottleFull")
 local restoredWeapon = findType(restored.inventory, "Base.VarmintRifle")
 local restoredJacket = findType(restored.inventory, "Base.Jacket_Police")

@@ -160,6 +160,7 @@ local function capturePart(part)
         fractureTime = finite(invoke(part, "getFractureTime", 0), 0),
         burnTime = finite(invoke(part, "getBurnTime", 0), 0),
         stitchTime = finite(invoke(part, "getStitchTime", 0), 0),
+        stitchXp = invoke(part, "isGetStitchXp", nil),
         stitched = invoke(part, "stitched", false) == true,
         haveGlass = invoke(part, "haveGlass", false) == true,
         haveBullet = invoke(part, "haveBullet", false) == true,
@@ -289,6 +290,13 @@ local function applyPart(part, saved, bodyInfected)
         if not okay then return false, reason end
         if invoke(part, "isGetBandageXp", nil) ~= saved.bandageXp then
             return false, "bandage_xp_restore_mismatch"
+        end
+    end
+    if type(saved.stitchXp) == "boolean" then
+        local okay, reason = setRequired(part, "setGetStitchXp", saved.stitchXp)
+        if not okay then return false, reason end
+        if invoke(part, "isGetStitchXp", nil) ~= saved.stitchXp then
+            return false, "stitch_xp_restore_mismatch"
         end
     end
     if type(saved.splintXp) == "boolean" then

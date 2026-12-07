@@ -160,20 +160,95 @@ do
     function book:getLvlSkillTrained() return 1 end
     function book:getMaxLevelTrained() return 2 end
     local actor = SC_READING_ACTOR("reader:skill", { book })
+    local light = 0.8
+    actor.square = { x = actor.x, y = actor.y, z = actor.z }
+    function actor:isLocalPlayer() return false end
+    function actor.square:getLightLevel(slot)
+        assert(slot == 0)
+        return light
+    end
     function actor:getPerkLevel() return 0 end
-    function actor:getXp() return { getMultiplier = function() return self.multiplier or 0 end } end
-    function addXpMultiplier(reader, _, multiplier) reader.multiplier = multiplier end
+    function addXpMultiplier() error("downtime must not apply stock skill multipliers") end
+    actor.data.SC_ReadingPages = { [book:getFullType()] = 9 }
+    book:setAlreadyReadPages(60)
     local activity = candidate(actor, { book })
+    SC_READING_RANDOM.values = { 60000 }
     start(actor, activity)
-    at(actor, activity.durationMs)
-    check(pages(actor, book) == 5 and (actor.multiplier or 0) == 0,
-        "random reading time does not multiply skill-book page rewards")
+    local read = actor.stockRead
+    check(read and read.intent.item == book and read.startPage == 9 and not actor.visual,
+        "stock skill reading seeds the exact reader ledger instead of using another owner's book pages")
+    SC_READING_CLOCK = read.startedAt + 9000
+    check(SC_READING_SKILL_PAGES(actor, 12) and pages(actor, book) == 12,
+        "verified stock pages reach the ledger before the chapter ends")
+    D.update(actor, nil, quiet, "read")
+    check(actor.stockRead == read and D.peek(actor).active == activity,
+        "ordinary downtime polls leave the stock action in progress")
+    SC_READING_CLOCK = read.startedAt + activity.durationMs
+    actor.deferChapterStop = true
+    D.update(actor, nil, quiet, "read")
+    check(actor.stockRead == read and read.stopReason == "skill_reading_chapter_complete"
+        and D.peek(actor).active == activity, "the chapter waits for the game's deferred stop")
+    read.active, read.phase, read.reason = false, "failed", read.stopReason
+    read.intent.observe(actor, book, "interrupted")
+    actor.deferChapterStop = false
+    D.update(actor, nil, quiet, "read")
+    check(not actor.stockRead and D.peek(actor).active == nil and pages(actor, book) == 12
+        and actor.commands.lastDowntime and actor.commands.lastDowntime.pagesBefore == 9
+        and actor.commands.lastDowntime.pagesAfter == 12,
+        "the chapter deadline stops the exact stock action and awards no synthetic pages")
     SC_READING_CLOCK = SC_READING_CLOCK + 1
     activity = candidate(actor, { book })
     start(actor, activity)
-    at(actor, activity.durationMs)
-    check(pages(actor, book) == 10 and math.abs(actor.multiplier - 0.3) < 0.001,
-        "the second long chapter grants the existing ten-percent skill multiplier step")
+    check(actor.stockRead.startPage == 12 and SC_READING_SKILL_PAGES(actor, 17),
+        "the following stock action restarts from the actual interrupted page")
+    light = 0.1
+    check(not actor:tooDarkToRead() and SC_READING_SKILL_PAGES(actor, 25),
+        "detached light interruption captures the prior native page despite stock reporting clear")
+    D.update(actor, nil, quiet, "read")
+    check(not actor.stockRead and D.peek(actor).active == nil and pages(actor, book) == 17
+        and book.container == actor.inventory and candidate(actor, { book }) == nil,
+        "darkness stops reading and leaves the exact book and already-read progress intact")
+    light = 0.8
+    SC_READING_CLOCK = SC_READING_CLOCK + 120000
+    local source = SC_READING_INVENTORY({})
+    check(SC.GameplayUtil.transferItemVerified(actor.inventory, source, book), "move exact copy to shelf")
+    local shelf = { x = 10.5, y = 11.5, z = 0 }
+    activity = { kind = "read", item = book, fact = { activity = "read" },
+        borrowedFrom = source, borrowedOwner = shelf }
+    start(actor, activity)
+    check(actor.stockRead.startPage == 17 and book.container == actor.inventory
+        and SC_READING_SKILL_PAGES(actor, 100, "completed"),
+        "early stock completion is verified for the exact borrowed book")
+    D.update(actor, nil, quiet, "read")
+    check(not actor.stockRead and D.peek(actor).active == nil and pages(actor, book) == 100
+        and actor.commands.lastDowntime.finishedBook and book.container == source
+        and book.data.SC_BookLoan == nil and actor.finishedTitle == nil,
+        "natural completion ends the sitting early and returns the exact finished skill book")
+    light = 0.1
+    local lampLit, charge = false, 0
+    local lamp = { isEmittingLight = function() return lampLit end }
+    function actor:getSecondaryHandItem() return lamp end
+    check(not SC.Lighting.canRead(actor), "an unpowered carried lamp does not light the page")
+    lampLit = true
+    check(SC.Lighting.canRead(actor), "the exact emitting held lamp permits reading a dark square")
+    lampLit = false
+    actor.vehicle = { getBatteryCharge = function() return charge end }
+    check(not SC.Lighting.canRead(actor), "an unpowered vehicle leaves a dark page unreadable")
+    charge = 0.5
+    check(SC.Lighting.canRead(actor), "a passenger can read by stock vehicle power in the dark")
+    local savedClimate = getClimateManager
+    local daylight, outside = 0.8, true
+    function getClimateManager() return { getDayLightStrength = function() return daylight end } end
+    function actor.square:isOutside() return outside end
+    actor.vehicle, light = nil, 0
+    check(SC.Lighting.canRead(actor), "trusted outdoor daylight replaces an uncomputed zero sample")
+    daylight = 0
+    check(not SC.Lighting.canRead(actor), "a zero sample stays unreadable on a dark night outdoors")
+    daylight, outside = 0.8, false
+    check(not SC.Lighting.canRead(actor), "daylight cannot brighten a windowless interior for reading")
+    outside, light = true, 0.1
+    check(not SC.Lighting.canRead(actor), "a measured low outdoor value remains authoritative")
+    getClimateManager = savedClimate
     SkillBook, addXpMultiplier = nil, nil
 end
 do
@@ -238,6 +313,7 @@ end
 do
     local _, _, _, _, available = D._readingForTests()
     local native, utility, oldBase = SC.NativeActions, SC.GameplayUtil, SC.BaseLife
+    local originalNative = utility.copyShallow(native)
     local magazine = SC_READING_BOOK("Hunting", -1)
     local fishing = SC_READING_BOOK("Fishing", -1)
     local titles = { [magazine] = "MakeSnareTrap", [fishing] = "MakeFishingRod" }
@@ -358,6 +434,6 @@ do
     local laterStorage = available(reader, reader.inventory.items, true)
     check(laterStorage and laterStorage.item == otherMagazine,
         "the next daily pass rotates through the remaining marked shelf")
-    SC.BaseLife, getGameTime = oldBase, nil
+    SC.BaseLife, getGameTime, SC.NativeActions = oldBase, nil, originalNative
 end
 SC_TEST_REPORT = "READING_SESSION_PASS checks=" .. tostring(checks)

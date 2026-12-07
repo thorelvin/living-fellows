@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.161 - Native treatment and skill books
+
+- Companions use the game's timed actions to stitch wounds, disinfect them, remove bullets and glass, and clean burns. The game applies the treatment and the medic retains ownership of the patient's care.
+- Companions read skill books with the game's page timing and XP multipliers. A new sitting or save reload resumes from the same reader's page.
+
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.160 - Native first aid
 
 - Companions use the game's bandage and splint actions, including when treating themselves or another survivor. A medic treating the player shows progress in the health panel.
