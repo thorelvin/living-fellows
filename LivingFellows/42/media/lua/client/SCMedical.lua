@@ -266,7 +266,9 @@ local function inspectPart(part, index, factFlags, factName)
         bullet = booleanMethod(part, { "haveBullet" })
         glass = booleanMethod(part, { "haveGlass" })
     end
-    -- Native dressings hide injury booleans while preserving their timers.
+    -- A stock dressing stops bleeding but can preserve the timer for the
+    -- exposed wound. Keep the injury active for dressing changes and monitoring.
+    if bandaged then bleeding = false end
     local biteTime = verifiedTimer(part, "getBiteTime")
     local scratchTime = verifiedTimer(part, "getScratchTime")
     local cutTime = verifiedTimer(part, "getCutTime")
@@ -289,6 +291,7 @@ local function inspectPart(part, index, factFlags, factName)
     if bandaged and not active and not splinted then
         local bleedingTime = verifiedTimer(part, "getBleedingTime")
         local burnTime = verifiedTimer(part, "getBurnTime")
+        active = (bleedingTime or 0) > 0
         healed = biteTime ~= nil and biteTime <= 0
             and scratchTime ~= nil and scratchTime <= 0
             and cutTime ~= nil and cutTime <= 0 and deepTime ~= nil and deepTime <= 0
@@ -353,6 +356,8 @@ local function inspectPart(part, index, factFlags, factName)
         severity = severity,
     }
 end
+
+Medical.inspectWound = inspectPart
 
 function Medical.assess(character, runtime)
     local performance = SC.Performance
@@ -951,16 +956,21 @@ end
 
 -- Bleeding first; with care included, then a wound that stopped bleeding
 -- undressed, then a soiled dressing.
-local function chooseWound(assessment, includeCare)
+local function chooseWound(assessment, includeCare, patient)
+    local maintenance = SC.MedicalMaintenance
+    local function available(wound)
+        return not patient or not maintenance or not maintenance.nativeFirstAidHold
+            or not maintenance.nativeFirstAidHold(patient, wound.index, "bandage")
+    end
     for _, wound in ipairs(assessment.wounds) do
-        if wound.bleeding and not wound.bandaged then return wound end
+        if wound.bleeding and not wound.bandaged and available(wound) then return wound end
     end
     if includeCare then
         for _, wound in ipairs(assessment.wounds) do
-            if wound.openWound then return wound end
+            if wound.openWound and available(wound) then return wound end
         end
         for _, wound in ipairs(assessment.wounds) do
-            if wound.dirtyBandage and wound.active then return wound end
+            if wound.dirtyBandage and wound.active and available(wound) then return wound end
         end
     end
     return nil
@@ -1222,9 +1232,36 @@ local function treatmentWound(assessment, state)
     return chooseWound(assessment, true)
 end
 
+local FirstAid = {}
+
+function FirstAid.release(helper, state, reason)
+    if not state.firstAidToken then return true end
+    local native = SC.NativeActions
+    local status, why, receipt = native.firstAidStatus(helper, state.firstAidToken)
+    if status == "active" then
+        local stopped, stopReason, finalReceipt = native.cancelFirstAid(helper, state.firstAidToken, reason)
+        if not stopped then return false, stopReason end
+        receipt = finalReceipt or receipt
+        why = why or stopReason
+    end
+    local maintenance = SC.MedicalMaintenance
+    local uncertain = receipt and receipt.uncertain and (why or "native_first_aid_unverified")
+    if state.firstAidRedress then
+        maintenance.releaseNativeRedress(state.patient, state, uncertain or nil)
+        state.firstAidRedress = nil
+    elseif uncertain and maintenance and maintenance.quarantineNativeFirstAid then
+        maintenance.quarantineNativeFirstAid(state.patient, state.woundIndex,
+            state.firstAidKind == "remove_bandage" and "bandage" or state.firstAidKind, uncertain)
+    end
+    state.firstAidToken = nil
+    return true
+end
+
 local function releaseTreatmentResources(helper, state, reason)
     state = state or treatmentState[helper]
     if not state then return true, reason or "no_treatment" end
+    local stopped, stopReason = FirstAid.release(helper, state, reason or "medical_cancelled")
+    if not stopped then return false, stopReason or "medical_cancellation_pending" end
     local rolledBack = rollbackEmergencyBandage(state.inventory,
         state.emergencyTransaction)
     if SC.NativeActions and type(SC.NativeActions.cancelVisual) == "function" then
@@ -1261,6 +1298,14 @@ local function clearTreatment(helper, state, reason, detail)
         retries[state.patient] = U().nowMs() + 5000
     end
     local rolledBack, finalReason = releaseTreatmentResources(helper, state, reason)
+    if not rolledBack and state and state.firstAidToken then
+        -- A transient custody read must not abandon the stock queue owner.
+        local owner = supervisor()
+        if owner and state.supervisorToken and owner.isCurrent(state.supervisorToken) then
+            owner.cancel(helper, reason or "medical_cancelled", nil, true)
+        end
+        return true, finalReason or "medical_cancellation_pending"
+    end
     if not rolledBack then
         finalReason = "treatment_rollback_failed"
         if state then state.emergencyTransaction = nil end
@@ -1353,6 +1398,126 @@ local function verifiedThanks(helper,state,reason)
     if okay and spoken==true then treatmentSpeechAt[patient]=now end
 end
 
+function FirstAid.permitted(helper, state)
+    if treatmentState[helper] ~= state then return false, "stale_treatment" end
+    local owner = supervisor()
+    if owner and state.supervisorToken and not owner.isCurrent(state.supervisorToken) then
+        return false, "stale_token"
+    end
+    local patient = state.patient
+    if Medical.treatmentHolder(patient) ~= helper then return false, "patient_taken_over" end
+    if Medical.playerSelfCareActive(patient) then return false, "player_self_care_started" end
+    if not Medical.sameCareGroup(helper, patient) then return false, "different_expedition_group" end
+    return Medical.inContact(helper, patient)
+end
+
+function FirstAid.safe(helper, state)
+    local runtime = state.runtime
+    if state.maintenanceKind then
+        return Medical.electiveSafe(helper, state.patient, runtime, state.campVisit)
+    end
+    local snapshot = runtime.senses and runtime.senses.current or runtime.snapshot
+    if helper == state.patient then return Medical.canTreatNow(helper, snapshot) end
+    return Medical.canRescueNow(helper, snapshot)
+end
+
+function FirstAid.supplyAvailable(helper, state)
+    local item = state.bandage
+    if not item then return false, "bandage_missing" end
+    if SC.PersonalItems and SC.PersonalItems.isProtected
+        and SC.PersonalItems.isProtected(item, helper, "medical_consume") then
+        return false, "medical_supply_protected"
+    end
+    return true
+end
+
+function FirstAid.canStripDressing(helper, state)
+    local available, reason = FirstAid.supplyAvailable(helper, state)
+    if not available then return false, reason end
+    if not SC.NativeActions.firstAidSupplyOwned(helper, state.bandage) then
+        return false, "bandage_missing"
+    end
+    return true
+end
+
+function FirstAid.commit(helper, state, wound, kind, redress, effect)
+    local eligible, reason = FirstAid.permitted(helper, state)
+    if not eligible then return false, reason end
+    if not Medical.isLivingPatient(state.patient) then return false, "patient_no_longer_alive" end
+    local valid, why = Medical.careContextValid(helper, state.patient, state,
+        redress and "recovery" or "commit")
+    if not valid then return false, why end
+    if not FirstAid.safe(helper, state) then return false, "danger_preempted" end
+    if kind == "bandage" or kind == "splint" or kind == "remove_bandage" then
+        local usable, supplyReason = FirstAid.supplyAvailable(helper, state)
+        if not usable then return false, supplyReason end
+    end
+    if kind == "bandage" and (state.firstAidRemoved or redress) then
+        local current = inspectPart(wound.part, wound.index)
+        if current.bandaged or not current.active then return false, "wound_no_longer_treatable" end
+    elseif state.careKey then
+        local need = Medical.selectCareNeed(state.patient, Medical.assess(state.patient),
+            state.medicineContext)
+        if not need or need.key ~= state.careKey then return false, "medical_need_changed" end
+    end
+    if redress or kind == "remove_bandage" then
+        return effect()
+    end
+    local detail = { action = kind, woundIndex = wound.index, native = true }
+    local verified, verifyReason = supervisedVisualVerified(state, detail)
+    if not verified then return false, verifyReason end
+    local committing, commitReason = supervisedTransition(state, "committing", detail)
+    if not committing then return false, commitReason end
+    return supervisedCommit(state, effect, detail)
+end
+
+function FirstAid.queue(helper, state, wound, kind, redress)
+    local native = SC.NativeActions
+    if not native or not native.startFirstAid then return false, "native_first_aid_unavailable" end
+    local eligible, reason = FirstAid.permitted(helper, state)
+    if not eligible then return false, reason end
+    if not FirstAid.safe(helper, state) then return false, "danger_preempted" end
+    local maintenance = SC.MedicalMaintenance
+    if maintenance and maintenance.nativeFirstAidHold then
+        local why = maintenance.nativeFirstAidHold(state.patient, wound.index,
+            kind == "remove_bandage" and "bandage" or kind)
+        if why then return false, why end
+    end
+    local item = (kind == "bandage" or kind == "splint") and state.bandage or nil
+    local accepted, startReason, token = native.startFirstAid(helper, state.patient, wound.part, kind, item, {
+        token = state.supervisorToken,
+        valid = function()
+            local permitted, why = FirstAid.permitted(helper, state)
+            if not permitted then return false, why end
+            if kind == "remove_bandage" then return FirstAid.canStripDressing(helper, state) end
+            return true
+        end,
+        commit = function(effect) return FirstAid.commit(helper, state, wound, kind, redress, effect) end,
+    })
+    state.firstAidToken = token
+    state.firstAidKind = kind
+    if not accepted then return false, startReason or "native_first_aid_rejected" end
+    return true, startReason or "native_first_aid_started"
+end
+
+function FirstAid.start(helper, state, assessment, wound)
+    local kind = state.maintenanceKind == "remove_splint" and "remove_splint"
+        or state.splintOnly and "splint" or wound.bandaged and "remove_bandage" or "bandage"
+    local detail = { action = kind, woundIndex = wound.index, native = true }
+    local expected, expectedReason = supervisedVisualExpected(state, detail)
+    if not expected then return clearTreatment(helper, state, expectedReason or "visual_registration_failed") end
+    local transitioned, transitionReason = supervisedTransition(state, "animating", detail)
+    if not transitioned then return clearTreatment(helper, state, transitionReason or "animation_phase_rejected") end
+    state.phase = "native_first_aid"
+    state.startedAt = U().nowMs()
+    state.woundIndex = wound.index
+    state.firstAidWound = wound
+    local accepted, reason = FirstAid.queue(helper, state, wound, kind)
+    if not accepted then return clearTreatment(helper, state, reason) end
+    treatmentSpeech(helper, state, assessment, wound)
+    return true, reason
+end
+
 local function startBandageAnimation(helper, state)
     if Medical.playerSelfCareActive(state.patient) then
         return clearTreatment(helper, state, "player_self_care_started")
@@ -1367,6 +1532,12 @@ local function startBandageAnimation(helper, state)
         and not (state.maintenanceKind == "remove_stitches" and not wound.bandaged)
         and not inventoryContains(state.inventory, state.bandage) then
         return clearTreatment(helper, state, "bandage_missing")
+    end
+    if SC.NativeActions.startFirstAid and not state.medicineKind
+        and (not state.maintenanceKind or state.maintenanceKind == "remove_splint"
+            and not state.recovery and not state.returnOnly
+            and not SC.MedicalMaintenance.pending(state.patient)) then
+        return FirstAid.start(helper, state, assessment, wound)
     end
     local expected, expectedReason = supervisedVisualExpected(state, {
         action = state.visualAction or "kneel_treat", woundIndex = wound and wound.index,
@@ -1550,6 +1721,35 @@ local function commitSplint(helper, state, wound)
     return true, "splinted"
 end
 
+function FirstAid.redress(helper, state, pending, wound)
+    local maintenance = SC.MedicalMaintenance
+    if state.firstAidRedress then
+        local status, why, receipt = SC.NativeActions.firstAidStatus(helper, state.firstAidToken)
+        if status == "active" then return false end
+        local verified = status == "completed" and receipt and receipt.achieved
+        local _, releaseReason = FirstAid.release(helper, state, why)
+        if not verified then
+            state.firstAidRedressFailure = why or releaseReason or "native_redress_interrupted"
+        end
+        return verified == true
+    end
+    local pinned, why = maintenance.pinNativeRedress(state.patient, pending.index, state)
+    if not pinned then
+        state.firstAidRedressFailure = why or "native_redress_pin_rejected"
+        return false
+    end
+    state.firstAidRedress = true
+    local accepted, reason = FirstAid.queue(helper, state, wound, "bandage", true)
+    if not accepted then
+        if not state.firstAidToken then
+            maintenance.releaseNativeRedress(state.patient, state)
+            state.firstAidRedress = nil
+        end
+        state.firstAidRedressFailure = reason
+    end
+    return false
+end
+
 local function finishMaintenanceTreatment(helper, state)
     local runtime = state.runtime or U().actorState(helper)
     local snapshot = runtime.senses and runtime.senses.current or runtime.snapshot
@@ -1572,7 +1772,7 @@ local function finishMaintenanceTreatment(helper, state)
         return clearTreatment(helper, state, "medical_maintenance_unverified")
     end
     local continuing = state.phase == "redressing"
-    if state.maintenanceKind ~= "remove_splint"
+    if not state.firstAidRedress and state.maintenanceKind ~= "remove_splint"
         and not state.returnOnly
         and not (state.maintenanceKind and SC.MedicalMaintenance and SC.MedicalMaintenance.pending(state.patient)
             and not SC.MedicalMaintenance.pending(state.patient).redress)
@@ -1587,6 +1787,10 @@ local function finishMaintenanceTreatment(helper, state)
     end
     local operation = function()
         return SC.MedicalMaintenance.commit(helper, state, wound, function()
+            local current = SC.MedicalMaintenance.pending(state.patient)
+            if current and current.nativeRedress then
+                return FirstAid.redress(helper, state, current, wound)
+            end
             local fresh = Medical.assess(state.patient)
             for _, part in ipairs(fresh.wounds or {}) do
                 if part.index == wound.index then
@@ -1608,6 +1812,9 @@ local function finishMaintenanceTreatment(helper, state)
         })
     end
     Medical.invalidate(state.patient)
+    if state.firstAidRedressFailure then
+        return clearTreatment(helper, state, state.firstAidRedressFailure)
+    end
     if not accepted then return clearTreatment(helper, state, reason) end
     if not continuing then
         local okay, why = supervisedTransition(state, "verifying", { woundIndex=wound.index })
@@ -1635,6 +1842,100 @@ local function finishMaintenanceTreatment(helper, state)
     if reason=="bullet_removed" or reason=="glass_removed" or reason=="burn_cleaned"
         or reason=="wound_disinfected" or reason=="wound_stitched" or reason=="stitches_removed" or reason=="splint_removed" then verifiedThanks(helper,state,reason) end
     return true, reason
+end
+
+function FirstAid.finish(helper, state, wound)
+    state.emergencyTransaction = nil
+    local verifying, verifyReason = supervisedTransition(state, "verifying", {
+        woundIndex = wound.index, native = state.firstAidKind ~= nil,
+    })
+    if verifying ~= true then
+        Medical.releasePatient(helper)
+        treatmentState[helper] = nil
+        local service = supervisor()
+        if service and state.supervisorToken and service.isCurrent(state.supervisorToken) then
+            service.fail(state.supervisorToken, verifyReason or "verification_failed")
+        end
+        return false, verifyReason or "verification_failed"
+    end
+    local verifiedAssessment = Medical.assess(state.patient)
+    local verifiedWound
+    for _, candidate in ipairs(verifiedAssessment.wounds or {}) do
+        if candidate.index == wound.index then verifiedWound = candidate break end
+    end
+    if not verifiedWound or (state.splintOnly and not verifiedWound.splinted)
+        or (not state.splintOnly and (verifiedWound.bandaged ~= true
+            or (verifiedWound.dirtyBandage == true
+                and not dirtyDressing(state.bandage)))) then
+        Medical.releasePatient(helper)
+        treatmentState[helper] = nil
+        local service = supervisor()
+        if service and state.supervisorToken and service.isCurrent(state.supervisorToken) then
+            service.fail(state.supervisorToken, "verification_failed", {
+                woundIndex = wound.index,
+            })
+        end
+        return false, "verification_failed"
+    end
+    -- Record the actual patient result once per completed treatment. In
+    -- particular, a dressing on a fractured part does not replace a splint.
+    -- The old log recorded only failures, making that distinction invisible
+    -- after a live rescue.
+    if type(print) == "function" then
+        print("[LivingFellows/medical-treatment] helper=" .. tostring(U().idOf(helper))
+            .. " patient=" .. tostring(U().idOf(state.patient))
+            .. " action=" .. (state.splintOnly and "splint" or "bandage")
+            .. " native=" .. tostring(state.firstAidKind ~= nil)
+            .. " part=" .. tostring(verifiedWound.name)
+            .. " bleeding=" .. tostring(verifiedWound.bleeding == true)
+            .. " fractured=" .. tostring(verifiedWound.fractured == true)
+            .. " splinted=" .. tostring(verifiedWound.splinted == true)
+            .. " health=" .. tostring(math.floor(tonumber(verifiedAssessment.health) or 0)))
+    end
+    if helper ~= state.patient and SC.NicknameLife
+        and type(SC.NicknameLife.noteEvent) == "function"
+        and (tonumber(verifiedAssessment.health) or 100) < 25 then
+        local patientRuntime = U().actorState(state.patient)
+        if not patientRuntime.nicknameCrisisKey then
+            patientRuntime.nicknameCrisisKey = tostring(U().idOf(state.patient)
+                or "patient") .. ":" .. tostring(U().nowMs())
+        end
+        local crisisKey = patientRuntime.nicknameCrisisKey
+        pcall(SC.NicknameLife.noteEvent, state.patient, "rescued", {
+            crisisKey = crisisKey, helper = helper,
+            patientHealth = verifiedAssessment.health,
+        })
+        pcall(SC.NicknameLife.noteEvent, helper, "rescuer", {
+            crisisKey = crisisKey, patient = state.patient,
+            patientHealth = verifiedAssessment.health, verified = true,
+        })
+    end
+    Medical.releasePatient(helper)
+    treatmentState[helper] = nil
+    if SC.NativeActions and type(SC.NativeActions.noteResult) == "function" then
+        SC.NativeActions.noteResult(helper, "medical_treatment",
+            state.splintOnly and "splinted" or "bandaged", {
+            kind = "long",
+        })
+    end
+    local service = supervisor()
+    if service and state.supervisorToken and service.isCurrent(state.supervisorToken) then
+        service.complete(state.supervisorToken,
+            state.splintOnly and "splinted" or "bandaged", {
+            woundIndex = wound.index, patientId = U().idOf(state.patient), verified = true,
+            native = state.firstAidKind ~= nil,
+        })
+    end
+    -- Only a verified dressing reaches a private diary, with its real helper.
+    if not state.splintOnly and SC.Diary
+        and type(SC.Diary.noteBandage) == "function" then
+        local player = type(getPlayer) == "function" and getPlayer() or nil
+        pcall(SC.Diary.noteBandage, helper, state.patient, player, wound.name, {
+            bleeding = wound.bleeding == true, tornClothing = state.emergencyRag == true,
+        })
+    end
+    verifiedThanks(helper,state)
+    return true, state.splintOnly and "splinted" or "bandaged"
 end
 
 local function finishTreatment(helper, state)
@@ -1708,101 +2009,59 @@ local function finishTreatment(helper, state)
         }
     end)
     if not applied then return clearTreatment(helper, state, reason) end
-    state.emergencyTransaction = nil
-    local verifying, verifyReason = supervisedTransition(state, "verifying", {
-        woundIndex = wound.index,
-    })
-    if verifying ~= true then
+    return FirstAid.finish(helper, state, wound)
+end
+
+function FirstAid.poll(helper, state)
+    local kind = state.firstAidKind
+    local wound = state.firstAidWound
+    local status, reason, receipt = SC.NativeActions.firstAidStatus(helper, state.firstAidToken)
+    if status == "active" then
+        if not FirstAid.safe(helper, state) then
+            return clearTreatment(helper, state, "danger_preempted")
+        end
+        supervisedProgress(state, "native-first-aid:" .. kind, { native = true, action = kind })
+        return true, "treatment_animation_active"
+    end
+    if status ~= "completed" or not receipt or not receipt.achieved then
+        return clearTreatment(helper, state, reason or "native_first_aid_unverified")
+    end
+    state.firstAidToken = nil
+    Medical.invalidate(state.patient)
+    treatReadiness[helper] = nil
+    if kind == "splint" then splintPresence[helper] = nil end
+    if kind == "remove_bandage" then
+        state.firstAidRemoved = true
+        local accepted, why = FirstAid.queue(helper, state, wound, "bandage")
+        if not accepted then return clearTreatment(helper, state, why) end
+        return true, why
+    end
+    if kind == "remove_splint" then
+        local detail = { woundIndex = wound.index, patientId = U().idOf(state.patient),
+            native = true, verified = true, removalCommitted = true }
+        local verified, why = supervisedTransition(state, "verifying", detail)
+        if not verified then return clearTreatment(helper, state, why) end
+        local owner = supervisor()
+        if owner and state.supervisorToken then
+            local complete, completeReason = owner.complete(state.supervisorToken, "splint_removed", detail)
+            if not complete then return clearTreatment(helper, state, completeReason) end
+        end
         Medical.releasePatient(helper)
-    treatmentState[helper] = nil
-        local service = supervisor()
-        if service and state.supervisorToken and service.isCurrent(state.supervisorToken) then
-            service.fail(state.supervisorToken, verifyReason or "verification_failed")
+        treatmentState[helper] = nil
+        if SC.NativeActions.noteResult then
+            SC.NativeActions.noteResult(helper, "medical_treatment", "splint_removed", { kind = "long" })
         end
-        return false, verifyReason or "verification_failed"
+        verifiedThanks(helper, state, "splint_removed")
+        return true, "splint_removed"
     end
-    local verifiedAssessment = Medical.assess(state.patient)
-    local verifiedWound
-    for _, candidate in ipairs(verifiedAssessment.wounds or {}) do
-        if candidate.index == wound.index then verifiedWound = candidate break end
-    end
-    if not verifiedWound or (state.splintOnly and not verifiedWound.splinted)
-        or (not state.splintOnly and (verifiedWound.bandaged ~= true
-            or (verifiedWound.dirtyBandage == true
-                and not dirtyDressing(state.bandage)))) then
-        Medical.releasePatient(helper)
-    treatmentState[helper] = nil
-        local service = supervisor()
-        if service and state.supervisorToken and service.isCurrent(state.supervisorToken) then
-            service.fail(state.supervisorToken, "verification_failed", {
-                woundIndex = wound.index,
-            })
-        end
-        return false, "verification_failed"
-    end
-    -- Record the actual patient result once per completed treatment. In
-    -- particular, a dressing on a fractured part does not replace a splint.
-    -- The old log recorded only failures, making that distinction invisible
-    -- after a live rescue.
-    if type(print) == "function" then
-        print("[LivingFellows/medical-treatment] helper=" .. tostring(U().idOf(helper))
-            .. " patient=" .. tostring(U().idOf(state.patient))
-            .. " action=" .. (state.splintOnly and "splint" or "bandage")
-            .. " part=" .. tostring(verifiedWound.name)
-            .. " bleeding=" .. tostring(verifiedWound.bleeding == true)
-            .. " fractured=" .. tostring(verifiedWound.fractured == true)
-            .. " splinted=" .. tostring(verifiedWound.splinted == true)
-            .. " health=" .. tostring(math.floor(tonumber(verifiedAssessment.health) or 0)))
-    end
-    if helper ~= state.patient and SC.NicknameLife
-        and type(SC.NicknameLife.noteEvent) == "function"
-        and (tonumber(verifiedAssessment.health) or 100) < 25 then
-        local patientRuntime = U().actorState(state.patient)
-        if not patientRuntime.nicknameCrisisKey then
-            patientRuntime.nicknameCrisisKey = tostring(U().idOf(state.patient)
-                or "patient") .. ":" .. tostring(U().nowMs())
-        end
-        local crisisKey = patientRuntime.nicknameCrisisKey
-        pcall(SC.NicknameLife.noteEvent, state.patient, "rescued", {
-            crisisKey = crisisKey, helper = helper,
-            patientHealth = verifiedAssessment.health,
-        })
-        pcall(SC.NicknameLife.noteEvent, helper, "rescuer", {
-            crisisKey = crisisKey, patient = state.patient,
-            patientHealth = verifiedAssessment.health, verified = true,
-        })
-    end
-    Medical.releasePatient(helper)
-    treatmentState[helper] = nil
-    if SC.NativeActions and type(SC.NativeActions.noteResult) == "function" then
-        SC.NativeActions.noteResult(helper, "medical_treatment",
-            state.splintOnly and "splinted" or "bandaged", {
-            kind = "long",
-        })
-    end
-    local service = supervisor()
-    if service and state.supervisorToken and service.isCurrent(state.supervisorToken) then
-        service.complete(state.supervisorToken,
-            state.splintOnly and "splinted" or "bandaged", {
-            woundIndex = wound.index, patientId = U().idOf(state.patient), verified = true,
-        })
-    end
-    -- Only a verified dressing reaches a private diary, with its real helper.
-    if not state.splintOnly and SC.Diary
-        and type(SC.Diary.noteBandage) == "function" then
-        local player = type(getPlayer) == "function" and getPlayer() or nil
-        pcall(SC.Diary.noteBandage, helper, state.patient, player, wound.name, {
-            bleeding = wound.bleeding == true, tornClothing = state.emergencyRag == true,
-        })
-    end
-    verifiedThanks(helper,state)
-    return true, state.splintOnly and "splinted" or "bandaged"
+    return FirstAid.finish(helper, state, wound)
 end
 
 local continueTreatmentApproach
 
 local function advanceTreatment(helper, state, runtime)
     state.runtime = U().actorState(helper, runtime)
+    if state.phase == "native_first_aid" then return FirstAid.poll(helper, state) end
     if state.patient~=helper and (state.procedurePlan or state.medicineKind)
         and not state.removalCommitted and not state.recovery and Medical.assess(helper).needsBandage then
         return clearTreatment(helper,state,"helper_needs_urgent_care")
@@ -2672,7 +2931,7 @@ function Medical.playerBandagePreflight(companion, player)
     if not utility.isValidActor(player) then return false, "invalid_player" end
     local assessment = Medical.assess(companion)
     if not Medical.isLivingPatient(companion, assessment) then return false, "invalid_companion" end
-    local wound = chooseWound(assessment, true)
+    local wound = chooseWound(assessment, true, companion)
     if not wound then return false, "no_treatable_wound" end
     local bandage, inventory = findBandage(player,
         wound.bleeding == true and wound.bandaged ~= true)
@@ -2690,6 +2949,12 @@ end
 -- same transactional, verified bandage the companion's own care uses, consuming
 -- the item from the player's inventory.
 function Medical.applyPlayerBandage(companion, player)
+    if SC.PlayerCare and SC.PlayerCare.queueBandage then
+        return SC.PlayerCare.queueBandage(player, companion)
+    end
+    if SC.NativeActions and SC.NativeActions.startFirstAid then
+        return false, "player_care_unavailable"
+    end
     local ok, reason, context = Medical.playerBandagePreflight(companion, player)
     if not ok then return false, reason end
     local applied, applyReason = commitBandage(companion, context.assessment, context.wound,
@@ -3041,6 +3306,11 @@ function Medical.update(actor, player, runtime)
         -- The player is bandaging this companion: stand still for it.
         utility.stop(actor)
         return true, "receiving_care"
+    end
+    if active and (active.phase == "native_first_aid" or active.firstAidRedress) then
+        -- A stock effect can clear the need before selection runs again.
+        -- Continue polling the held patient until the exact action settles.
+        return Medical.treat(actor, active.patient, rootRuntime)
     end
     if (tonumber(assessment.bleedingCount) or 0) > 0 then
         local names = {}

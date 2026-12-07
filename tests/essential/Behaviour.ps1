@@ -228,6 +228,13 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Essential 'force_entry_harness.lua')) }
 @{ Name = 'behaviour.farm-storage-and-medic-kits'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCWorkTransport.lua'), (Join-Path $Essential 'farm_storage_medic_harness.lua')) }
+@{ Name = 'behaviour.native-first-aid'; Files = @(Get-ScGameplayFiles) + @(
+    'SCNativeTraversalActions.lua', 'SCNativeVisualActions.lua', 'SCNativeCombatActions.lua',
+    'SCNativeWorkActions.lua', 'SCNativeMovementActions.lua', 'SCNativeActions.lua' |
+    ForEach-Object { Join-Path $Client $_ }) + @(
+    (Join-Path $GameRoot 'media\lua\shared\TimedActions\ISApplyBandage.lua'),
+    (Join-Path $GameRoot 'media\lua\shared\TimedActions\ISSplint.lua'),
+    (Join-Path $Essential 'native_first_aid_harness.lua')) }
 @{ Name = 'behaviour.native-personal-care'; Files = @(Get-ScGameplayFiles) + @(
     'SCNativeTraversalActions.lua', 'SCNativeVisualActions.lua', 'SCNativeCombatActions.lua',
     'SCNativeWorkActions.lua', 'SCNativeMovementActions.lua', 'SCNativeActions.lua' |

@@ -5,6 +5,7 @@ local SC = LivingFellows
 SC.MedicalMaintenance = SC.MedicalMaintenance or {}
 local Care = SC.MedicalMaintenance
 local obligations = {}
+local firstAidHolds = setmetatable({}, { __mode = "k" })
 local recent = {}
 local function patientKey(patient)
     return SC.MedicalProcedures and SC.MedicalProcedures.actorId(patient)
@@ -44,10 +45,15 @@ local allowedKinds={remove_bullet=true,remove_glass=true,clean_burn=true,disinfe
 local function knownIndex(index)
     return type(index)=="number" and index>=0 and index<=31 and index==math.floor(index)
 end
+local function hasNativeRedress()
+    return SC.NativeActions ~= nil and type(SC.NativeActions.startFirstAid) == "function"
+        and type(SC.NativeActions.firstAidStatus) == "function"
+end
 local function receipt(pending)
     if not pending then return nil end
     local out={version=1,patientId=pending.patientId,index=pending.index,kind=pending.kind,
-        redress=pending.redress==true,returned=pending.returned==true,ownerId=pending.ownerId,
+        redress=pending.redress==true,nativeRedress=pending.nativeRedress==true,
+        returned=pending.returned==true,ownerId=pending.ownerId,
         helperId=pending.helperId,quarantined=pending.quarantined==true,
         terminalQuarantine=pending.terminalQuarantine==true,quarantineReason=pending.quarantineReason,returns={}}
     for i,entry in ipairs(pending.returns or {}) do
@@ -99,6 +105,7 @@ local function restore(patient)
     local valid=type(saved)=="table" and saved.version==1 and saved.patientId==id
         and allowedKinds[saved.kind] and knownIndex(saved.index) and type(saved.returns)=="table"
         and type(saved.redress)=="boolean" and type(saved.returned)=="boolean"
+        and (saved.nativeRedress==nil or type(saved.nativeRedress)=="boolean")
         and type(saved.quarantined)=="boolean" and type(saved.terminalQuarantine)=="boolean"
     if valid and P.handles(saved.kind) then
         local data=saved.procedure
@@ -107,7 +114,8 @@ local function restore(patient)
     end
     local pending={patientId=id,index=type(saved)=="table" and knownIndex(saved.index) and saved.index or nil,
         kind=type(saved)=="table" and allowedKinds[saved.kind] and saved.kind or nil,
-        returns={},redress=valid and saved.redress==true,returned=valid and saved.returned==true,
+        returns={},redress=valid and saved.redress==true,nativeRedress=valid and saved.nativeRedress==true,
+        returned=valid and saved.returned==true,
         quarantined=not valid or saved.quarantined==true,terminalQuarantine=not valid or saved.terminalQuarantine==true,
         quarantineReason=valid and saved.quarantineReason or "medical_recovery_unreadable"}
     pending.wound={index=pending.index,seriousAfterProcedure=true}
@@ -186,6 +194,65 @@ local function resolved(part,kind)
     return false
 end
 local function slot(index,kind) return tostring(index)..":"..kind end
+local nativeFirstAidKinds = { bandage = true, splint = true, remove_splint = true }
+local NATIVE_FIRST_AID_HOLDS = "medicalFirstAidQuarantines"
+
+local function firstAidHoldResolves(patient, index, kind)
+    local body = select(1, call(patient, "getBodyDamage"))
+    local parts = select(1, call(body, "getBodyParts"))
+    local part = SC.GameplayUtil.listGet(parts, index)
+    if not part then return false end
+    if kind == "bandage" then return Care.injuryFree(part) end
+    if kind == "splint" then return verifiedNumber(part, "getFractureTime") == 0 end
+    return knownFalse(part, "isSplint") and verifiedNumber(part, "getSplintFactor") == 0
+end
+
+local function withFirstAidHold(saved, key, reason)
+    local changed = {}
+    for existing, value in pairs(saved or {}) do changed[existing] = value end
+    changed[key] = reason
+    for _ in pairs(changed) do return changed end
+end
+
+function Care.nativeFirstAidHold(patient, index, kind)
+    if not patient or not knownIndex(index) or not nativeFirstAidKinds[kind] then
+        return "medical_recovery_unreadable"
+    end
+    local procedures = SC.MedicalProcedures
+    local saved = procedures and procedures.readCare(patient, NATIVE_FIRST_AID_HOLDS)
+    if saved ~= nil and type(saved) ~= "table" then return "medical_recovery_unreadable" end
+    local key = slot(index, kind)
+    local runtime = firstAidHolds[patient]
+    local reason = runtime and runtime[key] or saved and saved[key]
+    if reason == nil then return nil end
+    if type(reason) ~= "string" then return "medical_recovery_unreadable" end
+    if not firstAidHoldResolves(patient, index, kind) then return reason end
+    if saved and saved[key] ~= nil
+        and not procedures.writeCare(patient, NATIVE_FIRST_AID_HOLDS, withFirstAidHold(saved, key)) then
+        return "medical_recovery_unreadable"
+    end
+    if runtime then runtime[key] = nil end
+end
+
+function Care.quarantineNativeFirstAid(patient, index, kind, reason)
+    if not patient or not knownIndex(index) or not nativeFirstAidKinds[kind] then
+        return false, "medical_recovery_unreadable"
+    end
+    reason = type(reason) == "string" and reason:sub(1, 120) or "medical_native_first_aid_unverified"
+    local key = slot(index, kind)
+    local runtime = firstAidHolds[patient] or {}
+    firstAidHolds[patient] = runtime
+    runtime[key] = reason
+    local procedures = SC.MedicalProcedures
+    local saved = procedures and procedures.readCare(patient, NATIVE_FIRST_AID_HOLDS)
+    if not procedures or saved ~= nil and type(saved) ~= "table"
+        or not procedures.writeCare(patient, NATIVE_FIRST_AID_HOLDS, withFirstAidHold(saved, key, reason)) then
+        return false, "medical_recovery_unreadable"
+    end
+    runtime[key] = nil
+    return true
+end
+
 local function firstKey(rows)
     if type(rows)=="table" then for key in pairs(rows) do return key end end
 end
@@ -251,12 +318,41 @@ function Care.pending(patient)
         end)
         if pending.part then pending.patientUnavailable=false end
     end
-    if pending and pending.redress and (confirmedDead(patient) or flag(pending.part,"bandaged") or Care.injuryFree(pending.part)) then
+    if pending and pending.redress and pending.nativeRedressOwner == nil
+        and (confirmedDead(patient) or flag(pending.part,"bandaged") or Care.injuryFree(pending.part)) then
         pending.redress=false
         Care.save(patient)
     end
     return pending
 end
+-- A native redress can apply its stock effect before the owner's next poll.
+-- Keep the durable obligation live until that owner verifies the exact debit.
+function Care.pinNativeRedress(patient, index, owner)
+    if owner == nil then return false, "medical_pending_owned" end
+    local pending = Care.pending(patient)
+    if not pending or pending.index ~= index or not pending.redress or not pending.nativeRedress then
+        return false, "medical_maintenance_unverified"
+    end
+    if pending.nativeRedressOwner ~= nil and pending.nativeRedressOwner ~= owner then
+        return false, "medical_pending_owned"
+    end
+    pending.nativeRedressOwner = owner
+    return true
+end
+
+function Care.releaseNativeRedress(patient, owner, uncertainReason)
+    local pending = obligations[patientKey(patient)]
+    if not pending or owner == nil or pending.nativeRedressOwner ~= owner then
+        return false, "medical_pending_owned"
+    end
+    pending.nativeRedressOwner = nil
+    if uncertainReason then
+        pending.redress, pending.quarantined, pending.quarantineReason = false, true, uncertainReason
+        if Care.save(patient) ~= true then return false, "medical_recovery_unreadable" end
+    end
+    return true
+end
+
 function Care.choose(patient, assessment)
     local pending=Care.pending(patient)
     if pending then
@@ -333,6 +429,7 @@ end
 function Care.handoff(state)
     local pending=state and obligations[patientKey(state.patient)]
     if pending then
+        if pending.nativeRedressOwner ~= nil then return false, "medical_native_redress_pending" end
         pending.helper=nil
         local data=pending.procedure
         pending.ownerId=data and data.consumable and not data.debitDone and not data.quarantined and data.ownerId or nil
@@ -382,7 +479,9 @@ function Care.releaseActor(actor)
     end
 end
 function Care.reset()
-    obligations={};recent={}
+    obligations = {}
+    firstAidHolds = setmetatable({}, { __mode = "k" })
+    recent = {}
 end
 function Care.pendingView(patient)
     local pending=Care.pending(patient)
@@ -407,6 +506,7 @@ function Care.cancelOwned(helper,patient,key)
     local pending=Care.pending(patient)
     local view=Care.pendingView(patient)
     if not pending or not view or view.key~=key then return true,"no_active_treatment" end
+    if pending.nativeRedressOwner ~= nil then return false, "medical_native_redress_pending" end
     if pending.ownerId and pending.ownerId~=patientKey(helper) then return false,"medical_pending_owned" end
     local data=pending.procedure
     if data and data.consumable and not data.debitDone and not data.quarantined then return false,"medical_pending_owned" end
@@ -439,7 +539,8 @@ function Care.publishProcedure(helper,state,wound,previous,data)
         returns[1]={kind=previous.life<=0 and (dirtyTypes[previous.kind] or previous.kind) or previous.kind}
     end
     local pending={part=wound.part,index=wound.index,wound=wound,patientId=patientKey(state.patient),
-        kind=data.kind,redress=true,returns=returns,procedure=data,fresh=state.bandage,source=state.inventory,
+        kind=data.kind,redress=true,nativeRedress=hasNativeRedress(),returns=returns,procedure=data,
+        fresh=state.bandage,source=state.inventory,
         helperId=patientKey(helper),ownerId=data.consumable and patientKey(helper) or nil}
     obligations[patientKey(state.patient)]=pending
     if Care.save(state.patient)==false then
@@ -498,7 +599,8 @@ local function commit(helper,state,wound,applyDressing)
                 returns[#returns+1]={kind=oldLife<=0 and (dirtyTypes[oldType] or oldType) or oldType}
             end
             pending={part=part,index=wound.index,wound=wound,redress=covered or state.bandage~=nil,returns=returns,
-                kind="remove_stitches",patientId=patientKey(state.patient),helperId=patientKey(helper),fresh=state.bandage,source=state.inventory}
+                kind="remove_stitches",nativeRedress=hasNativeRedress(),patientId=patientKey(state.patient),
+                helperId=patientKey(helper),fresh=state.bandage,source=state.inventory}
             -- Publish proof immediately after the irreversible native removal.
             obligations[patientKey(state.patient)]=pending
             Care.save(state.patient)

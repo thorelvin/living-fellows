@@ -355,5 +355,56 @@ do
     wound.haveBullet=function() return false end
     check(not M.pendingCare(patient) and not wound.bulletCalls,'verified absent bullet retires the malformed hold without surgery')
 end
+do
+    local P, fixture = SC.MedicalProcedures, SC.TestMedicalProcedures
+    local first = fixture.part({isBleeding=true, scratchTime=9})
+    local second = fixture.part({isBleeding=true, scratchTime=6})
+    local patient = fixture.actor({first, second})
+    check(Care.quarantineNativeFirstAid(patient, 0, "bandage", "first_aid_attachment_unverified"),
+        "ambiguous native care records a durable exact-wound hold")
+    Care.reset()
+    local need = P.need(patient, M.assess(patient))
+    check(need and need.woundIndex == 1 and need.kind == "bandage",
+        "remaining bleeding wound keeps its priority while the ambiguous wound is held")
+    check(Care.nativeFirstAidHold(patient, 0, "bandage") == "first_aid_attachment_unverified"
+        and Care.nativeFirstAidHold(patient, 0, "splint") == nil,
+        "restored uncertainty remains scoped to the exact wound and kind")
+    first.isBleeding, first.scratchTime = false, 0
+    check(Care.nativeFirstAidHold(patient, 0, "bandage") == nil,
+        "affirmative healing retires an earlier native first-aid hold")
+end
+do
+    local procedures = SC.MedicalProcedures
+    local legacy = actor(part({scratchTime=3}))
+    procedures.writeCare(legacy, "medicalRecovery", {version=1,patientId=procedures.actorId(legacy),
+        index=0,kind="remove_stitches",redress=true,returned=true,quarantined=false,
+        terminalQuarantine=false,returns={}})
+    local old = Care.pending(legacy)
+    check(old and old.redress and not old.nativeRedress and not Care.pinNativeRedress(legacy, 0, {}),
+        "an existing unmarked receipt continues through legacy redress")
+    local saved = SC.NativeActions
+    SC.NativeActions = {startFirstAid=function() end,firstAidStatus=function() end}
+    local exact = part({stitchFlag=true,stitchTime=45})
+    local fresh = F.item("Base.Bandage","Medical")
+    local patient = actor(exact,{fresh})
+    local state = {patient=patient,maintenanceKind="remove_stitches",bandage=fresh,inventory=patient.inventory}
+    local wound = {part=exact,index=0}
+    local prepared, reason = Care.commit(patient,state,wound,function() return false end)
+    local receipt = procedures.readCare(patient, "medicalRecovery")
+    check(prepared and reason=="medical_redress_pending" and receipt and receipt.nativeRedress==true,
+        "new advanced receipts remember native redress across reload")
+    Care.reset()
+    local owner, other = {}, {}
+    check(Care.pinNativeRedress(patient, 0, owner) and not Care.pinNativeRedress(patient, 0, other),
+        "only one exact native action owner can pin the restored receipt")
+    exact:setBandaged(true,10,false,"Base.Bandage")
+    check(Care.pending(patient).redress and not Care.handoff(state)
+        and not Care.releaseNativeRedress(patient, other),
+        "an observed attachment or foreign owner cannot retire unverified native redress")
+    check(Care.releaseNativeRedress(patient, owner) and not Care.pending(patient).redress
+        and exact.removals==1 and patient.inventory:contains(fresh),
+        "only the exact owner releases the native redress guard without replaying removal")
+    SC.NativeActions = saved
+end
 SC.NativeActions,SC.ActionSupervisor,SC.GameplayUtil.move,SC.GameplayUtil.stop,ZombRand=savedNative,savedSupervisor,savedMove,savedStop,savedRand
 print('Medical maintenance PASS checks='..checks)

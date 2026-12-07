@@ -150,11 +150,25 @@ local function descriptor(patient,wound,kind,rank,pending)
     return {kind=kind,patient=patient,woundIndex=wound.index,key=P.key(patient,wound.index,kind),rank=rank or ranks[kind],
         visitEligible=visits[kind]==true,pending=pending==true,wound=wound}
 end
+local nativeCareKinds = {
+    bandage = "bandage", replace_bandage = "bandage",
+    apply_splint = "splint", remove_splint = "remove_splint",
+}
+
+local function nativeCareHeld(care, patient, wound, kind)
+    local scope = nativeCareKinds[kind]
+    return scope and care and care.nativeFirstAidHold
+        and care.nativeFirstAidHold(patient, wound.index, scope)
+end
+
 function P.need(patient,assessment)
     local wounds=assessment.wounds or {}
+    local Care=SC.MedicalMaintenance
     -- Fresh undressed bleeding always outranks a new elective procedure.
     for _,w in ipairs(wounds) do
-        if w.bleeding and not w.bandaged then return descriptor(patient,w,"bandage",1) end
+        if w.bleeding and not w.bandaged and not nativeCareHeld(Care, patient, w, "bandage") then
+            return descriptor(patient,w,"bandage",1)
+        end
     end
     local pending=SC.MedicalMaintenance and SC.MedicalMaintenance.pending(patient)
     if pending and not pending.terminalQuarantine then
@@ -162,7 +176,6 @@ function P.need(patient,assessment)
         for _,w in ipairs(wounds) do if w.index==pending.index then wound=w break end end
         if wound then return descriptor(patient,wound,pending.kind,0,true) end
     end
-    local Care=SC.MedicalMaintenance
     local holds=Care and Care.holds(patient)
     for _,kind in ipairs({"remove_bullet","remove_glass","apply_splint","clean_burn","disinfect_wound","stitch_wound",
         "bandage","replace_bandage","remove_stitches","remove_splint"}) do
@@ -179,7 +192,9 @@ function P.need(patient,assessment)
                 or kind=="replace_bandage" and w.dirtyBandage and w.active
                 or kind=="remove_stitches" and w.stitchReady
                 or kind=="remove_splint" and w.boneHealed)
-            if needed then return descriptor(patient,w,kind,kind=="bandage" and 7 or ranks[kind]) end
+            if needed and not nativeCareHeld(Care, patient, w, kind) then
+                return descriptor(patient,w,kind,kind=="bandage" and 7 or ranks[kind])
+            end
         end
     end
 end

@@ -149,6 +149,7 @@ local function capturePart(part)
         bleeding = invoke(part, "bleeding", false) == true,
         bandaged = invoke(part, "bandaged", false) == true,
         bandageDirty = invoke(part, "isBandageDirty", false) == true,
+        bandageXp = invoke(part, "isGetBandageXp", nil),
         bandageLife = finite(invoke(part, "getBandageLife", 0), 0),
         bandageType = invoke(part, "getBandageType", nil),
         biteTime = finite(invoke(part, "getBiteTime", 0), 0),
@@ -163,6 +164,7 @@ local function capturePart(part)
         haveGlass = invoke(part, "haveGlass", false) == true,
         haveBullet = invoke(part, "haveBullet", false) == true,
         splint = invoke(part, "isSplint", false) == true,
+        splintXp = invoke(part, "isGetSplintXp", nil),
         splintFactor = finite(invoke(part, "getSplintFactor", 0), 0),
         splintItem = invoke(part, "getSplintItem", nil),
         additionalPain = finite(invoke(part, "getAdditionalPain", 0), 0),
@@ -279,6 +281,22 @@ local function applyPart(part, saved, bodyInfected)
     for _, operation in ipairs(operations) do
         local ok, reason = setRequired(part, unpackFn(operation))
         if not ok then return false, reason end
+    end
+    -- Applying a cover can clear eligibility. Restore the saved flags after
+    -- all wound setters so exposing and re-covering a part cannot award XP again.
+    if type(saved.bandageXp) == "boolean" then
+        local okay, reason = setRequired(part, "setGetBandageXp", saved.bandageXp)
+        if not okay then return false, reason end
+        if invoke(part, "isGetBandageXp", nil) ~= saved.bandageXp then
+            return false, "bandage_xp_restore_mismatch"
+        end
+    end
+    if type(saved.splintXp) == "boolean" then
+        local okay, reason = setRequired(part, "setGetSplintXp", saved.splintXp)
+        if not okay then return false, reason end
+        if invoke(part, "isGetSplintXp", nil) ~= saved.splintXp then
+            return false, "splint_xp_restore_mismatch"
+        end
     end
     return true
 end

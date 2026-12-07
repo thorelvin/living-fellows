@@ -1472,6 +1472,10 @@ local function productionTickCore(current, tickStarted)
         and type(SC.MedicalUI.maintain) == "function" then
         pcall(SC.MedicalUI.maintain)
     end
+    if SC.PlayerCare and type(SC.PlayerCare.update) == "function" then
+        local ok, reason = pcall(SC.PlayerCare.update)
+        if not ok then SC.Diagnostics.report("player-care", nil, "care update failed", reason) end
+    end
     if now - campFloorSurveyAt >= 100
         and SC.BaseLife and type(SC.BaseLife.autoExtendFloors) == "function" then
         campFloorSurveyAt = now
@@ -2260,6 +2264,7 @@ function runtime.reset(detach)
     resetModule("faction behavior", SC.FactionBehavior, "reset")
     resetModule("faction contracts", SC.FactionContracts, "reset")
     resetModule("companion habits", SC.Habits, "reset")
+    resetModule("player care", SC.PlayerCare, "reset")
     resetModule("decision", SC.Decision, "resetAll")
     resetModule("ui", SC.UI, "reset")
     resetModule("computer terminal", SC.Terminal, "reset")

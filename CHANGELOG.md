@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.160 - Native first aid
+
+- Companions use the game's bandage and splint actions, including when treating themselves or another survivor. A medic treating the player shows progress in the health panel.
+- Replacing a dirty dressing removes it first, then uses the reserved clean one. Normal treatment timing, supplies and First Aid XP follow the game.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.159 - Gravekeeper belongings recovery
 
 - Gravekeepers recover when the exact item from an unfinished floor drop moved or was taken. They can finish sorting the remaining belongings and continue the pyre order.
