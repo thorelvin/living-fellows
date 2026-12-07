@@ -916,7 +916,7 @@ function Supervisor.begin(actor, spec)
     sequence = sequence + 1
     local currentTime = nowMs()
     local poseVehicle, poseSeat
-    if spec.passengerPose == true and action == "read" then
+    if spec.passengerPose == true and (action == "read" or action == "equip_weapon") then
         poseVehicle, poseSeat = passengerPose(actor)
     end
     local token = {
@@ -1183,7 +1183,8 @@ function Supervisor.update(actor)
     if token.protectedPose and token.posePassengerVehicle ~= nil then
         local vehicle, seat = passengerPose(actor)
         if vehicle ~= token.posePassengerVehicle or seat ~= token.posePassengerSeat then
-            return runCancel(token, "passenger_read_interrupted", true, true)
+            local reason = token.action == "read" and "passenger_read_interrupted" or "passenger_equip_interrupted"
+            return runCancel(token, reason, true, true)
         end
     elseif token.protectedPose and token.poseOrigin then
         local displacement = distanceFrom(actor, token.poseOrigin)

@@ -4222,10 +4222,17 @@ function Logistics.update(actor, player, runtime)
         local data, dataOk = U().call(actor, "getModData")
         local preference = dataOk and type(data) == "table"
             and data.SC_WeaponPriority or "best"
+        local function settleWeaponGifts()
+            local current = pendingGifts[actor]
+            if not current or current ~= gifts then return end
+            for item in pairs(current.items) do
+                if Logistics.itemCategory(item) == "weapon" then current.items[item] = nil end
+            end
+        end
         local equipped, reason = false, "combat_unavailable"
         if SC.Combat and type(SC.Combat.equipPreferred) == "function" then
             equipped, reason = SC.Combat.equipPreferred(actor, preference, {
-                immediateCommand = false,
+                immediateCommand = false, onEquipped = settleWeaponGifts,
             })
         end
         local state = states[actor]
@@ -4233,14 +4240,8 @@ function Logistics.update(actor, player, runtime)
             state.nextWeaponAt = U().nowMs() + (equipped and 0 or 1500)
             state.auditAt = -math.huge
         end
-        if equipped or reason == "no_usable_weapon" then
-            if gifts then
-                for item in pairs(gifts.items) do
-                    if Logistics.itemCategory(item) == "weapon" then
-                        gifts.items[item] = nil
-                    end
-                end
-            end
+        if equipped and reason ~= "weapon_equip_started" or reason == "no_usable_weapon" then
+            settleWeaponGifts()
         end
         return equipped, reason
     end

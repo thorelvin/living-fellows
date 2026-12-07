@@ -59,8 +59,16 @@ function Driving.isImpaired(actor)
         and habits.isImpairedDriver(actor) == true
 end
 
+local function seatsInMotion(vehicle)
+    return vehicle and SC.Vehicle and SC.Vehicle.seatAnimationPending
+        and SC.Vehicle.seatAnimationPending(vehicle) == true
+end
+
 local function motionAllowed(actor, stopping)
     if not stopping and Driving.isImpaired(actor) then return false, "driver_impaired" end
+    if not stopping and seatsInMotion(vehicleOf(actor)) then
+        return false, "deferred:vehicle_seat_animating"
+    end
     local job = jobs[actor]
     if job and job.managed == true then
         return false, job.parked == true and "drive_requires_release" or "drive_job_active"
@@ -119,6 +127,7 @@ function Driving.takeWheel(actor, vehicle, intent)
 end
 
 local function startNative(job)
+    if seatsInMotion(job.vehicle) then return false, "deferred:vehicle_seat_animating" end
     if Driving.isImpaired(job.actor) then
         Driving.stop(job.actor, "driver_impaired")
         return false, "driver_impaired"
@@ -431,6 +440,15 @@ function Driving._stopOwnedVehicle(actor, vehicle, reason)
     if not driverOkay or driver ~= actor or jobs[actor] ~= job
         or not supervisor.isCurrent(job.token) then return false, "drive_owner_mismatch" end
     return Driving.stop(actor, reason or "car_hold")
+end
+
+function Driving.releaseForEmergencyExit(actor, vehicle)
+    local job = jobs[actor]
+    if not job or job.vehicle ~= vehicle or vehicleOf(actor) ~= vehicle or not Driving.isDriver(actor)
+        or not SC.ActionSupervisor or not SC.ActionSupervisor.isCurrent(job.token) then
+        return false, "drive_exit_owner_mismatch"
+    end
+    return Driving.stop(actor, "emergency_vehicle_exit")
 end
 
 -- Kahlua keeps weak table keys. Retirement explicitly removes the outcome
@@ -870,6 +888,10 @@ function Driving.drive(actor, goal, options)
             job.circles[#job.circles + 1] = { x = x, y = y, radius = radius }
         end
     end
+    if seatsInMotion(job.vehicle) then
+        job.waitingForSeats, job.phase, job.reason = true, "waiting", "vehicle_seat_animating"
+        return true, job.reason
+    end
     local started, startReason = startNative(job)
     if not started then return false, startReason end
     planJob(job)
@@ -890,6 +912,11 @@ function Driving.tick(current)
         if job and Driving.isDriving(actor) then
             if job.releaseReason then
                 Driving.stop(actor, job.releaseReason)
+            elseif job.waitingForSeats then
+                if not seatsInMotion(job.vehicle) then
+                    job.waitingForSeats, job.phase, job.reason = nil, "planning", nil
+                    if startNative(job) then planJob(job) end
+                end
             elseif job.pendingResult then
                 if parkResult(job, job.pendingResult, job.pendingReason) and job.parkingRetry then
                     job.parkingRetry = nil
@@ -897,7 +924,7 @@ function Driving.tick(current)
                 end
             elseif not job.parked and Driving.isImpaired(actor) then
                 parkResult(job, "failed", "driver_impaired")
-            elseif not job.parked then
+            elseif not job.parked and job.nativeStatus.state ~= "seat_animation_wait" then
                 local status = job.nativeStatus
                 -- The actual bumper scan can brake a car while the route
                 -- follower still sees a clear lane and reports FOLLOW.

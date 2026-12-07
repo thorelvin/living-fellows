@@ -34,6 +34,7 @@ require "Fluids/ISFluidContainer"
 require "Fluids/ISFluidTransferAction"
 require "TimedActions/ISWearClothing"
 require "TimedActions/ISUnequipAction"
+require "TimedActions/ISEquipWeaponAction"
 require "TimedActions/ISDryMyself"
 require "Vehicles/TimedActions/ISPathFindAction"
 require "Vehicles/TimedActions/ISAddGasolineToVehicle"
@@ -2116,7 +2117,7 @@ local function trackedActionIsActive(actor, record)
             local nativeOk, nativeActions = invoke(actor, "getCharacterActions")
             local containedOk, contained = invoke(nativeActions, "contains", timedAction.action)
             if nativeOk and containedOk and contained == true then return true end
-            if (record.actionName == "loot_container" or record.kind == "first_aid")
+            if (record.actionName == "loot_container" or record.kind == "first_aid" or record.kind == "weapon_equip")
                 and timedAction.action ~= nil then
                 local pendingOk, pending = invoke(actor, "isCompanionActionStartPending", timedAction.action)
                 if pendingOk and pending == true then return true end
@@ -6448,49 +6449,277 @@ local function startBarricade(actor, intent, provider)
     return true, "barricade_timed_action_started"
 end
 
-local function equip(actor, intent, provider)
-    if intent.item == nil then
-        return false, "equip intent has no item"
+local equip = { records = setmetatable({}, { __mode = "k" }) }
+
+function equip.hands(actor)
+    local primaryRead, primary = invoke(actor, "getPrimaryHandItem")
+    local secondaryRead, secondary = invoke(actor, "getSecondaryHandItem")
+    return primaryRead and secondaryRead, primary, secondary
+end
+
+function equip.attachment(actor, item)
+    local read, slots = invoke(actor, "getAttachedItems")
+    if not read or not slots then return false end
+    return invoke(slots, "getLocation", item)
+end
+
+function equip.knownHands(actor, primary, secondary)
+    local read, held, offhand = equip.hands(actor)
+    return read and held == primary and offhand == secondary
+end
+
+function equip.safeTarget(record)
+    local actor, item = record.actor, record.item
+    local read, location = equip.attachment(actor, item)
+    local wornRead, worn = invoke(actor, "isEquippedClothing", item)
+    local _, broken = invoke(item, "isBroken")
+    local _, back = invoke(actor, "getClothingItem_Back")
+    local _, replacing = invoke(back, "hasTag", ItemTag and ItemTag.REPLACE_PRIMARY)
+    return read and location == record.location and wornRead and worn ~= true
+        and broken ~= true and replacing ~= true
+        and equip.knownHands(actor, record.primary, record.secondary)
+        and select(2, invoke(record.primary, "isForceDropHeavyItem")) ~= true
+        and select(2, invoke(record.secondary, "isForceDropHeavyItem")) ~= true
+        and (not location or select(2, invoke(actor, "getAttachedItem", location)) == item)
+end
+
+function equip.clearPresentation(record)
+    if record.presentationCleared or not record.started then return end
+    record.presentationCleared = true
+    invoke(record.item, "setJobDelta", 0)
+    invoke(record.timedAction, "restoreWeaponType")
+end
+
+function equip.snapshot(record)
+    return { actionToken = record.timedAction, ownerToken = record.ownerToken,
+        item = record.item, started = record.started == true, invoked = record.invoked == true,
+        achieved = record.achieved == true, uncertain = record.uncertain == true,
+        fromAttachment = record.location, durationTicks = record.timedAction and record.timedAction.maxTime }
+end
+
+function equip.apply(record)
+    local actor, item = record.actor, record.item
+    local location = record.location
+    record.invoked = true
+    local detached = not location or invoke(actor, "removeAttachedItem", item)
+        and select(2, invoke(actor, "getAttachedItem", location)) == nil
+    local assigned = detached and invoke(actor, "setPrimaryHandItem", item)
+    if assigned and select(2, invoke(actor, "getSecondaryHandItem")) ~= record.nextSecondary then
+        assigned = invoke(actor, "setSecondaryHandItem", record.nextSecondary)
     end
+    if assigned and equip.knownHands(actor, item, record.nextSecondary)
+        and firstAid.rootOwns(record, item) then
+        local read, attached = equip.attachment(actor, item)
+        if read and attached == nil then
+            record.staged = {}
+            SC.GameplayUtil.touchInventoryIndex(record.inventory)
+            return true, "weapon_equipped"
+        end
+    end
+
+    -- Restore only hands/slots still reachable from this exact change.
+    -- A manual change or another mod may already own a different value.
+    local read, primary, secondary = equip.hands(actor)
+    if read and (primary == item or primary == record.primary or primary == nil)
+        and (secondary == item or secondary == record.secondary or secondary == nil) then
+        if primary ~= record.primary and (not record.primary or firstAid.rootOwns(record, record.primary)) then
+            invoke(actor, "setPrimaryHandItem", record.primary)
+        end
+        if secondary ~= record.secondary and (not record.secondary or firstAid.rootOwns(record, record.secondary)) then
+            invoke(actor, "setSecondaryHandItem", record.secondary)
+        end
+    end
+    if location and select(2, invoke(actor, "getAttachedItem", location)) == nil
+        and equip.knownHands(actor, record.primary, record.secondary) and firstAid.rootOwns(record, item) then
+        invoke(actor, "setAttachedItem", location, item)
+    end
+    record.uncertain = not equip.safeTarget(record)
+    return false, record.uncertain and "weapon_equip_unverified" or "weapon_equip_refused"
+end
+
+function equip.wrap(record, action, options)
+    local stockStart = action.start
+    action.animEvent = function() end -- Stock detachConnect is owned by the local hotbar.
+    -- Exact already-held requests finish before creating this action. A stale
+    -- attachment on an otherwise held item still needs its timed handoff.
+    action.isAlreadyEquipped = function() return false end
+    action.isValid = function(self)
+        if record.achieved then return true end
+        if record.cancelled or record.reason or self.item ~= record.item or self.character ~= record.actor
+            or not firstAid.rootOwns(record, record.item) or not equip.safeTarget(record) then return false end
+        local checked, valid, why = pcall(options.valid, self)
+        if not checked or valid ~= true then record.reason = checked and why or "weapon_equip_context_changed" end
+        return checked and valid == true
+    end
+    action.start = function(self)
+        if record.started or not self:isValid() then return end
+        record.started = true
+        if not pcall(stockStart, self) then record.reason = "weapon_equip_start_failed" end
+    end
+    action.complete = function(self)
+        if record.attempted then return record.achieved == true end
+        record.attempted = true
+        if not record.started or not trackedActionIsActive(record.actor, record) or not self:isValid() then
+            record.reason = record.reason or "weapon_equip_context_changed"
+            return false
+        end
+        local verified, reason
+        local function effect()
+            if record.invoked or not trackedActionIsActive(record.actor, record) or not self:isValid() then
+                return false, "weapon_equip_context_changed", equip.snapshot(record)
+            end
+            verified, reason = equip.apply(record)
+            local proof = equip.snapshot(record)
+            proof.achieved = verified
+            return verified, reason, proof
+        end
+        local called, accepted, why = pcall(options.commit, effect, self)
+        record.achieved = called and accepted == true and verified == true
+        if record.invoked and (verified == nil or verified and not record.achieved) then record.uncertain = true end
+        record.reason = record.achieved and "weapon_equipped" or reason and reason ~= "weapon_equipped" and reason
+            or called and why or "weapon_equip_commit_failed"
+        return record.achieved
+    end
+    action.stop = function(self)
+        record.cancelled = true
+        record.reason = record.reason or "weapon_equip_interrupted"
+        equip.clearPresentation(record)
+        habitAction.stopQueueAction(record, self)
+    end
+    action.perform = function(self)
+        equip.clearPresentation(record)
+        if record.achieved then
+            local _, emitter = invoke(record.actor, "getEmitter")
+            local _, sound = invoke(record.item, "getEquipSound")
+            if sound then invoke(emitter, "playSound", sound) end
+            invoke(record.inventory, "setDrawDirty", true)
+        end
+        if not pcall(ISBaseTimedAction.perform, self) then habitAction.stopQueueAction(record, self) end
+    end
+end
+
+function equip.release(record)
+    equip.clearPresentation(record)
+    if record.cleaned then return true end
+    if record.uncertain then
+        -- A partially applied hand change keeps the exact item safely in the
+        -- actor's inventory. Do not move an item that may now be equipped.
+        record.staged = {}
+    elseif not habitAction.restore(record) then
+        if not firstAid.rootOwns(record, record.item) then return false end
+        record.staged = {}
+        record.reason = "weapon_equip_item_retained"
+    end
+    record.cleaned = true
+    return true
+end
+
+function actions.startWeaponEquip(actor, item, options)
+    if not actor or not SC.GameplayUtil.instanceOf(item, "HandWeapon")
+        or type(options) ~= "table" or type(options.valid) ~= "function"
+        or type(options.commit) ~= "function" then return false, "weapon_equip_intent_invalid" end
+    if (type(isClient) == "function" and isClient()) or (type(isServer) == "function" and isServer()) then
+        return false, "weapon_equip_singleplayer_required"
+    end
+    local read, localPlayer = invoke(actor, "isLocalPlayer")
+    if not read or localPlayer ~= false then return false, "weapon_equip_companion_required" end
+    local hands, primary, secondary = equip.hands(actor)
+    local twoRead, twoHand = invoke(item, "isTwoHandWeapon")
+    local requiresRead, requiresBoth = invoke(item, "isRequiresEquippedBothHands")
+    local attached, location = equip.attachment(actor, item)
+    local _, inventory = invoke(actor, "getInventory")
+    if not hands or not twoRead or not requiresRead or not attached or not inventory then
+        return false, "weapon_equip_inventory_unavailable"
+    end
+    local record = { actor = actor, item = item, inventory = inventory, kind = "weapon_equip",
+        staged = {}, ownerToken = options.token, startedAt = nowMs(),
+        primary = primary, secondary = secondary, location = location }
+    if not habitAction.ownsItem(record, item) or not equip.safeTarget(record) then
+        return false, "weapon_equip_target_unavailable"
+    end
+    local twoHands = twoHand == true or requiresBoth == true
+    if primary == item and not location and ((secondary == item) == twoHands) then
+        return true, "weapon_already_equipped"
+    end
+    local prior = equip.records[actor]
+    if prior and not prior.cleaned then return false, "weapon_equip_busy" end
+    if actions.activityStatus(actor) ~= "none" or select(2, invoke(actor, "isAttackStarted")) == true then
+        return false, "weapon_equip_busy"
+    end
+    local standing, why = leaveSeating(actor)
+    if standing ~= true then return false, why end
+
+    if type(ISEquipWeaponAction) ~= "table" or not ISBaseTimedAction then
+        return false, "weapon_equip_native_unavailable"
+    end
+    local _, swing = invoke(item, "getSwingAnim")
+    local _, secondaryBoth = invoke(secondary, "isRequiresEquippedBothHands")
+    if twoHands then record.nextSecondary = item
+    elseif secondary ~= item and secondary ~= primary and secondaryBoth ~= true
+        and (swing ~= "Handgun" or not SC.GameplayUtil.instanceOf(secondary, "HandWeapon")) then
+        record.nextSecondary = secondary
+    end
+    -- Construct a stock equip action using its non-hotbar fields.
+    -- The native pose and timer remain vanilla. Only this action's hand effect
+    -- avoids local inventory UI, clothing conversions and heavy item drops.
+    local action = ISBaseTimedAction.new(ISEquipWeaponAction, actor)
+    action.item, action.primary, action.twoHands = item, true, twoHands
+    action.maxTimeInit = location and 20 or 50
+    action.maxTime = select(2, invoke(actor, "isTimedActionInstant")) == true and 1 or action.maxTimeInit
+    action.stopOnAim, action.stopOnWalk, action.stopOnRun = false, false, true
+    action.ignoreHandsWounds, action.useProgressBar, action.fromHotbar = true, location == nil, false
+    record.timedAction = action
+    equip.wrap(record, action, options)
+    equip.records[actor] = record
+    local staged = habitAction.stage(record, item)
+    local accepted, reason
+    if staged then accepted, reason = habitAction.enqueue(record, action) end
+    if accepted then return true, "weapon_equip_started", action end
+    record.cancelled, record.reason = true, record.reason or reason or "weapon_equip_stage_failed"
+    if trackedActionIsActive(actor, record) or not equip.release(record) or record.started then
+        return false, record.reason, action
+    end
+    equip.records[actor] = nil
+    return false, record.reason
+end
+
+function actions.weaponEquipStatus(actor, actionToken)
+    local record = actor and equip.records[actor]
+    if not record then return "none" end
+    if actionToken and record.timedAction ~= actionToken then return "different" end
+    if trackedActionIsActive(actor, record) then return "active", record.reason, equip.snapshot(record) end
+    if not equip.release(record) then return "active", "weapon_equip_inventory_pending", equip.snapshot(record) end
+    return record.achieved and "completed" or "failed",
+        record.reason or "weapon_equip_interrupted", equip.snapshot(record)
+end
+
+function actions.cancelWeaponEquip(actor, actionToken, reason)
+    local record = actor and equip.records[actor]
+    if not record or actionToken and record.timedAction ~= actionToken then
+        return true, "weapon_equip_no_longer_owned"
+    end
+    record.cancelled, record.reason = true, record.reason or reason or "weapon_equip_cancelled"
+    if trackedActionIsActive(actor, record) then
+        habitAction.stopQueueAction(record, record.timedAction)
+        if trackedActionIsActive(actor, record) then return false, "weapon_equip_cancel_pending" end
+    end
+    if not equip.release(record) then return false, "weapon_equip_inventory_pending" end
+    if reason == "runtime_reset" or reason == "actor_released" then equip.records[actor] = nil end
+    return true, record.reason, equip.snapshot(record)
+end
+
+function equip.dispatch(actor, intent, provider)
+    if not intent.item then return false, "equip intent has no item" end
     local handled, reason = useProvider(provider, "equip", actor, intent.item, intent)
-    if handled ~= nil then
-        return handled, reason
-    end
-    if not provider.directNative then
-        return false, reason
-    end
-    local oldPrimaryOk, oldPrimary = invoke(actor, "getPrimaryHandItem")
-    local oldSecondaryOk, oldSecondary = invoke(actor, "getSecondaryHandItem")
-    local assigned, assignReason = invoke(actor, "setPrimaryHandItem", intent.item)
-    if not assigned then
-        return false, assignReason
-    end
-    local twoHandedOk, twoHanded = invoke(intent.item, "isTwoHandWeapon")
-    if twoHandedOk and twoHanded == true then
-        local secondaryAssigned, secondaryReason = invoke(actor, "setSecondaryHandItem", intent.item)
-        if not secondaryAssigned then
-            if oldPrimaryOk then invoke(actor, "setPrimaryHandItem", oldPrimary) end
-            if oldSecondaryOk then invoke(actor, "setSecondaryHandItem", oldSecondary) end
-            return false, secondaryReason
-        end
-    elseif oldSecondaryOk and oldSecondary == intent.item then
-        invoke(actor, "setSecondaryHandItem", nil)
-    end
-    local verified, equipped = invoke(actor, "getPrimaryHandItem")
-    if not verified or equipped ~= intent.item then
-        if oldPrimaryOk then invoke(actor, "setPrimaryHandItem", oldPrimary) end
-        if oldSecondaryOk then invoke(actor, "setSecondaryHandItem", oldSecondary) end
-        return false, "native equip did not retain the requested item"
-    end
-    if twoHandedOk and twoHanded == true then
-        local secondaryVerified, secondary = invoke(actor, "getSecondaryHandItem")
-        if not secondaryVerified or secondary ~= intent.item then
-            if oldPrimaryOk then invoke(actor, "setPrimaryHandItem", oldPrimary) end
-            if oldSecondaryOk then invoke(actor, "setSecondaryHandItem", oldSecondary) end
-            return false, "native two-handed equip did not retain the secondary hand"
-        end
-    end
-    return true, "equipped"
+    if handled ~= nil then return handled, reason end
+    if not provider.directNative then return false, reason end
+    return actions.startWeaponEquip(actor, intent.item, {
+        token = intent.supervisorToken,
+        valid = intent.validate or function()
+            return not intent.supervisorToken or SC.ActionSupervisor.isCurrent(intent.supervisorToken)
+        end,
+        commit = intent.commit or function(effect) return effect() end,
+    })
 end
 
 local function stompClamp(value, minimum, maximum)
@@ -6884,6 +7113,10 @@ local function attack(actor, action, intent, provider)
         return false, reason
     end
 
+    if intent.weapon ~= nil then
+        local read, primary = invoke(actor, "getPrimaryHandItem")
+        if not read or primary ~= intent.weapon then return false, "attack_weapon_not_equipped" end
+    end
     local floorAttack = action == "stomp" or intent.floorAttack == true
     if (action == "stomp" or action == "shove" or action == "attack_melee")
         and not actions.combatCollisionAvailable(actor) then
@@ -6973,12 +7206,7 @@ local function attack(actor, action, intent, provider)
         if restoreActionState then restoreActionState() end
         return false, reason
     end
-    if intent.weapon ~= nil then
-        local equipped, equipReason = equip(actor, { item = intent.weapon }, provider)
-        if not equipped then
-            return fail(equipReason)
-        end
-    end
+
     -- Use the player's explicit floor-attack input contract. CombatManager
     -- recalculates and overwrites aimAtFloor/doShove during DoAttack; setting
     -- those output flags alone can silently select a harmless standing shove.
@@ -7539,6 +7767,11 @@ function actions.activityStatus(actor)
         end
     end
 
+    local drawing = equip.records[actor]
+    if drawing and not drawing.cleaned then
+        local status = actions.weaponEquipStatus(actor, drawing.timedAction)
+        if status == "active" then return "active", "weapon_equip", "equip_weapon", drawing.startedAt end
+    end
     local aid = firstAid.records[actor]
     if aid and not aid.cleaned then
         return trackedActionIsActive(actor, aid) and "active" or "result_pending",
@@ -7687,6 +7920,7 @@ function actions.interruptOwnedActivity(actor, reason)
     if owner == "traversal" then return SC.NativeTraversalActions.cancel(actor, reason) end
     if owner == "visual" then return actions.cancelVisual(actor, reason) end
     if owner == "needs" then return actions.cancelNeeds(actor, reason) end
+    if owner == "weapon_equip" then return actions.cancelWeaponEquip(actor, nil, reason) end
     if owner == "first_aid" then return actions.cancelFirstAid(actor, nil, reason) end
     if owner == "smoke" then return actions.cancelSmoke(actor, reason) end
     if owner == "drink_habit" then return actions.cancelHabitDrink(actor, reason) end
@@ -7813,10 +8047,12 @@ function actions.resetActivity(actor)
         SC.NativeTraversalActions.reset(actor)
     end
     if actor ~= nil then
+        actions.cancelWeaponEquip(actor, nil, "runtime_reset")
         actions.cancelFirstAid(actor, nil, "runtime_reset")
         pacingStates[actor] = nil
         resultHistory[actor] = nil
     else
+        for actor in pairs(equip.records) do actions.cancelWeaponEquip(actor, nil, "runtime_reset") end
         for helper in pairs(firstAid.records) do actions.cancelFirstAid(helper, nil, "runtime_reset") end
         pacingStates = setmetatable({}, { __mode = "k" })
         resultHistory = setmetatable({}, { __mode = "k" })
@@ -7995,6 +8231,8 @@ function actions.releaseActor(actor)
     -- the explicit nil assignments guarantee that Kahlua cannot retain the
     -- native actor if the timed-action adapter is already gone.
     pcall(actions.interruptOwnedActivity, actor, "actor_released")
+    pcall(actions.cancelWeaponEquip, actor, nil, "actor_released")
+    equip.records[actor] = nil
     pcall(actions.cancelFirstAid, actor, nil, "actor_released")
     firstAid.records[actor] = nil
     pcall(actions.cancelSmoke, actor, "actor_released")
@@ -8165,7 +8403,7 @@ function actions.dispatch(actor, mode, intent, provider)
     elseif action == "stand_ground" then
         return requestGroundSeat(actor, false)
     elseif action == "equip_weapon" or action == "equip" then
-        return equip(actor, intent, provider)
+        return equip.dispatch(actor, intent, provider)
     elseif SC.NativeCombatActions.handles(action) then
         return SC.NativeCombatActions.dispatch(actor, action, intent, provider)
     elseif action == "backstep" or action == "lateral_kite" then

@@ -268,6 +268,7 @@ function Probe.step(H, current, check, result, setPhase)
     if H.phase == "six_seat_exit" then
         local actor = state.exitQueue[state.index]
         local exited, why = SC.Vehicle.exit(actor, vehicle)
+        if why == SC.Vehicle.EXIT_ANIMATING then return end
         if not check("six_seat_exit_" .. state.index,
             exited == true and actor:getVehicle() == nil,
             tostring(why)) then setPhase("finish", current) return end

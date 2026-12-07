@@ -20,6 +20,40 @@ local function managed(id, options)
 end
 
 do
+    local actor = T.actor("seat-animation-departure")
+    local oldPending = SC.Vehicle.seatAnimationPending
+    local pending = true
+    SC.Vehicle.seatAnimationPending = function(vehicle) return pending and vehicle == actor.vehicle end
+    local started, reason = Driving.drive(actor, goal)
+    check(started and reason == "vehicle_seat_animating" and not T.native[actor],
+        "managed route accepts the lease without starting the native wheel during exact seat animation")
+    Driving.tick()
+    check(not T.native[actor] and Driving.jobStatus(actor).phase == "waiting",
+        "repeated powertrain polling cannot pull away during a seat transition")
+    pending = false
+    Driving.tick()
+    check(T.native[actor] and T.native[actor].active,
+        "the original drive lease starts automatically after all exact seats finish")
+    check(Driving.stop(actor, "test_done"), "the settled drive releases normally")
+    SC.Vehicle.seatAnimationPending = oldPending
+    T.records[actor.id] = nil
+end
+
+do
+    local actor = managed("emergency-seat-exit")
+    local vehicle, token = actor.vehicle, Supervisor.current(actor)
+    check(not Driving.releaseForEmergencyExit(actor, {}) and Supervisor.isCurrent(token)
+        and T.native[actor].active, "emergency exit cannot release a different car's driving job")
+    vehicle.driver = {}
+    check(not Driving.releaseForEmergencyExit(actor, vehicle) and Supervisor.isCurrent(token),
+        "emergency exit requires that same actor still physically owns the driver's seat")
+    vehicle.driver = actor
+    check(Driving.releaseForEmergencyExit(actor, vehicle) and not Supervisor.isCurrent(token)
+        and not T.native[actor].active, "the parked exact driver lease releases before emergency exit")
+    T.records[actor.id] = nil
+end
+
+do
     local actor = T.actor("impaired-driver")
     SC.Habits = { isImpairedDriver = function(candidate)
         return candidate == actor and candidate.impaired == true

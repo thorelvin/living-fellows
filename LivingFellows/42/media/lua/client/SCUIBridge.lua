@@ -527,7 +527,8 @@ function Bridge.equipOnCompanion(actor, item, player, kind)
     else
         return false, "equip_action_unavailable"
     end
-    if equipped and SC.InventoryIndex and type(SC.InventoryIndex.touch) == "function" then
+    if equipped and equipReason ~= "weapon_equip_started" and SC.InventoryIndex
+        and type(SC.InventoryIndex.touch) == "function" then
         SC.InventoryIndex.touch(actor)
     end
     return equipped == true, equipReason
@@ -549,7 +550,8 @@ local function onEquipmentOption(item, actor, player, kind)
     local ok, equipped, reason = pcall(Bridge.equipOnCompanion,
         actor, item, player, kind)
     local message = ok and equipped
-        and (Bridge.borrowedInventoryLabel(actor) .. " equipped "
+        and (Bridge.borrowedInventoryLabel(actor)
+            .. (reason == "weapon_equip_started" and " is drawing " or " equipped ")
             .. tostring(safeMethod(item, "getDisplayName") or "the item"))
         or ("Could not equip item: " .. tostring(ok and reason or equipped))
     safeMethod(player, "setHaloNote", message)

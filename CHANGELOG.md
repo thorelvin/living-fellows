@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.162 - Vehicle entry and weapon swaps
+
+- Companions play seat animations when getting into and out of vehicles. Drivers wait for everyone to finish, and emergency exits stay immediate.
+- Companions draw from a belt or back slot faster than from a bag. They draw as a threat approaches and keep a working weapon in hand once a zombie is within reach. If the weapon breaks or runs dry, they make room before switching.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.161 - Native treatment and skill books
 
 - Companions use the game's timed actions to stitch wounds, disinfect them, remove bullets and glass, and clean burns. The game applies the treatment and the medic retains ownership of the patient's care.

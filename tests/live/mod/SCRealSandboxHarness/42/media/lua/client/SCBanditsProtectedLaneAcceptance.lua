@@ -220,7 +220,15 @@ function Probe.step(H, current, check, result, setPhase)
             local okay, failure = SC.Commands.issue(f.id, order[1], order[2], f.primary.player)
             if not okay then finish(H, current, check, result, setPhase, false, tostring(failure)) return end
         end
-        if not SC.Combat.equipPreferred(actor, "firearm") then finish(H, current, check, result, setPhase, false, "real gun equip failed") return end
+        f.stage, f.equipAt = "equip", current
+        return
+    end
+    if f.stage == "equip" then
+        local ready, reason = Shared.awaitEquip(SC, f, f.gun, current, "firearm")
+        if ready ~= true then
+            if ready == false then finish(H, current, check, result, setPhase, false, "lane equip: " .. tostring(reason)) end
+            return
+        end
         for index, kind in ipairs({ "neutral", "loyal" }) do
             local distance = index * 2 + 2
             local point = { x = f.site.fellow:getX() + f.site.direction[1] * distance,

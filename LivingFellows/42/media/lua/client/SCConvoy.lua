@@ -457,6 +457,7 @@ local function disembark(actor, player, session, car)
         session.parkingSince, session.parkingLastMove = nil, nil
     else
         session.exitPending = true
+        if SC.Vehicle.EXIT_ANIMATING and why == SC.Vehicle.EXIT_ANIMATING then return true end
         if now() - (session.lastExitNotice or 0) >= 10000 then
             notify(player, actor, why or "no_safe_exit")
             session.lastExitNotice = now()
@@ -521,7 +522,10 @@ function Convoy.tick(current)
             local car = SC.Vehicle.loadedBySqlId(id)
             local lead = playerCar(player)
             observeLead(session, lead, current)
-            if car and value(actor, "getVehicle") == car and not session.survivalSuspended then
+            if car and session.exitPending and SC.Vehicle.recentExitFor
+                and SC.Vehicle.recentExitFor(actor) == car then
+                disembark(actor, player, session, car)
+            elseif car and value(actor, "getVehicle") == car and not session.survivalSuspended then
                 if not lead and (session.lead or session.requested ~= true) then
                     parkBehind(actor, player, session, car, current)
                 elseif lead and SC.Driving.isDriving(actor) then

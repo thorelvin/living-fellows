@@ -265,19 +265,17 @@ function Probe.step(H, current, check, result, setPhase)
         end
         local okay, dropped = emptyWeapons(SC, f.actor, f.site.observer)
         if not okay then finish(H, current, check, result, setPhase, false, tostring(dropped)) return end
-        if f.mode == "melee" then
-            f.weapon = f.actor:getInventory():AddItem("Base.RollingPin")
-            if not f.weapon then finish(H, current, check, result, setPhase, false, "native rolling pin absent") return end
-            SC.InventoryIndex.touch(f.actor)
-            local equipped, why = SC.Combat.equipExactWeapon(f.actor, f.weapon)
-            if not equipped then finish(H, current, check, result, setPhase, false, "equip: " .. tostring(why)) return end
-        end
         if SC.Commands.peek(f.actor).recruited then
             for _, order in ipairs({ { "stay" }, { "set_scavenge", false }, { "set_weapon_priority", "melee" },
                 { "set_combat_doctrine", "weapons_free" } }) do
                 local accepted, why = SC.Commands.issue(f.id, order[1], order[2], f.primary.player)
                 if not accepted then finish(H, current, check, result, setPhase, false, "order: " .. tostring(why)) return end
             end
+        end
+        if f.mode == "melee" then
+            f.weapon = f.actor:getInventory():AddItem("Base.RollingPin")
+            if not f.weapon then finish(H, current, check, result, setPhase, false, "native rolling pin absent") return end
+            SC.InventoryIndex.touch(f.actor)
         end
         f.hitObserver = function(target, attacker, bodyPart, weapon)
             if attacker ~= f.actor or not f.bandits[target] or f.retired[target] then return end
@@ -294,21 +292,26 @@ function Probe.step(H, current, check, result, setPhase)
         Events.OnHitZombie.Add(f.hitObserver)
         local installed, why = observeActions(f)
         if not installed then finish(H, current, check, result, setPhase, false, why) return end
-        f.equippedAt, f.stage = current, "ready"
-        result("PASS", "close_equipment", "LF=" .. f.id .. "; real prior weapons dropped with identities preserved=" .. dropped
+        f.equipAt, f.stage, f.droppedWeapons = current, "ready", dropped
+        return
+    end
+    if f.stage == "ready" then
+        if f.weapon then
+            local ready, reason = Shared.awaitEquip(SC, f, f.weapon, current)
+            if ready ~= true then
+                if ready == false then finish(H, current, check, result, setPhase, false, "equip: " .. tostring(reason)) end
+                return
+            end
+        elseif f.actor:getPrimaryHandItem() ~= nil then
+            finish(H, current, check, result, setPhase, false, "empty hands were not retained") return
+        end
+        if current - f.equipAt < 2000 then return end
+        result("PASS", "close_equipment", "LF=" .. f.id .. "; real prior weapons dropped with identities preserved=" .. f.droppedWeapons
             .. "; test weapon=" .. tostring(f.weapon and f.weapon:getFullType() or "empty hands")
             .. "; affiliation=" .. tostring(SC.Registry.byId(f.id).factionId) .. "; role=" .. f.role
             .. "; recruited=" .. tostring(SC.Commands.peek(f.actor).recruited)
             .. "; resident_duty_before=" .. tostring(f.residentDutyBefore)
             .. "; resident_duty_now=" .. tostring(SC.BaseLife.resident(f.id) and SC.BaseLife.resident(f.id).duty))
-        return
-    end
-    if f.stage == "ready" then
-        if current - f.equippedAt < 2000 then return end
-        if f.weapon and f.actor:getPrimaryHandItem() ~= f.weapon
-            or not f.weapon and f.actor:getPrimaryHandItem() ~= nil then
-            finish(H, current, check, result, setPhase, false, "staged equipment not retained") return
-        end
         if f.role ~= "recruited" then
             local site, why = localSite(SC, f.actor, f.primary.player)
             if not site then finish(H, current, check, result, setPhase, false, "ready approach: " .. tostring(why)) return end

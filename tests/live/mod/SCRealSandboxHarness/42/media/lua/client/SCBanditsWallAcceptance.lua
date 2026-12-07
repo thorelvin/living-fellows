@@ -124,7 +124,15 @@ function Probe.step(H, current, check, result, setPhase)
             local accepted, why = SC.Commands.issue(f.id, order[1], order[2], f.primary.player)
             if not accepted then finish(H, current, check, result, setPhase, false, tostring(why)) return end
         end
-        if not SC.Combat.equipPreferred(actor, "firearm") then finish(H, current, check, result, setPhase, false, "native gun equip rejected") return end
+        f.stage, f.equipAt = "equip", current
+        return
+    end
+    if f.stage == "equip" then
+        local ready, reason = Shared.awaitEquip(SC, f, f.gun, current, "firearm")
+        if ready ~= true then
+            if ready == false then finish(H, current, check, result, setPhase, false, "wall equip: " .. tostring(reason)) end
+            return
+        end
         for id in pairs(BanditZombie.Cache) do f.before[id] = true end
         local enemy = f.site.enemy
         BanditServer.Spawner.Clan(f.primary.player, { cid = "d7ba1cc0-de47-4162-b5bd-6295c47b890d", size = 1,

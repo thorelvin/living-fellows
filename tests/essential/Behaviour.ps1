@@ -212,6 +212,12 @@ $nativeHabitActionFixtures = @(
     (Join-Path $UI 'SCUIBasePolicyFixture.lua'), (Join-Path $Client 'SCUIFormat.lua'),
     (Join-Path $Client 'SCUIBounds.lua'), (Join-Path $Client 'SCUIAttention.lua'),
     (Join-Path $Client 'SCUI.lua'), (Join-Path $Essential 'camp_roster_staffing_ui_harness.lua')) }
+@{ Name = 'behaviour.native-weapon-equip'; Files = @(Get-ScGameplayFiles) + @(
+    'SCNativeTraversalActions.lua', 'SCNativeVisualActions.lua', 'SCNativeCombatActions.lua',
+    'SCNativeWorkActions.lua', 'SCNativeMovementActions.lua', 'SCNativeActions.lua' |
+    ForEach-Object { Join-Path $Client $_ }) + @(
+    (Join-Path $GameRoot 'media\lua\shared\TimedActions\ISEquipWeaponAction.lua'),
+    (Join-Path $Essential 'native_weapon_equip_harness.lua')) }
 @{ Name = 'behaviour.native-skill-book'; Files = @(Get-ScGameplayFiles) + @(
     'SCNativeTraversalActions.lua', 'SCNativeVisualActions.lua', 'SCNativeCombatActions.lua',
     'SCNativeWorkActions.lua', 'SCNativeMovementActions.lua', 'SCNativeActions.lua' |

@@ -19,6 +19,7 @@ end
 SC.Combat = SC.Combat or {}
 local Combat = SC.Combat
 local states = setmetatable({}, { __mode = "k" })
+local weaponEquips = setmetatable({}, { __mode = "k" })
 local targetClaims = setmetatable({}, { __mode = "k" })
 local actorClaims = setmetatable({}, { __mode = "k" })
 local groundedLaneClaims = setmetatable({}, { __mode = "k" })
@@ -65,95 +66,200 @@ local function inventoryOwns(inventory, item)
     return false
 end
 
-local function equipWeapon(actor, item, options)
-    options = type(options) == "table" and options or {}
-    if item == nil then return false, "equip_weapon_missing" end
-    local primary, primaryOk = U().call(actor, "getPrimaryHandItem")
-    local root = U().inventory(actor)
-    if not root then return false, "equip_inventory_missing" end
-    if not U().inventoryContains(root, item) then
-        local source = select(1, U().call(item, "getContainer"))
-        local owned = false
-        for _, candidate in ipairs(U().inventoryItemsDeep(root,
-            U().config("combatInventoryScanLimit") or 240)) do
-            if candidate == item then owned = true break end
-        end
-        if not owned or not source then return false, "equip_item_not_owned" end
-        local moved, moveReason = U().transferItemVerified(source, root, item)
-        if not moved then return false, moveReason or "equip_root_transfer_failed" end
-    end
-    if primaryOk and primary == item then return true, "weapon_already_equipped" end
-    local service = actionSupervisor()
-    if service == nil or type(service.begin) ~= "function" then
-        local accepted, reason = U().move(actor, "walk", {
-            action = "equip_weapon", item = item, nextAction = options.nextAction,
-            immediateCommand = options.immediateCommand == true,
-        })
-        if accepted ~= true then return false, reason or "equip_rejected" end
-        if select(1, U().call(actor, "getPrimaryHandItem")) ~= item then
-            return false, "equip_not_verified"
-        end
-        if SC.InventoryIndex then SC.InventoryIndex.touch(actor) end
-        return true, "weapon_equipped"
-    end
-    local token, beginReason, retry = service.begin(actor, {
-        owner = "combat-loadout",
-        action = "equip_weapon",
-        priority = options.immediateCommand == true and service.Priority.PLAYER
-            or service.Priority.COMBAT_RESCUE,
-        targetKey = weaponKey(item),
-        targetLabel = U().itemName(item),
-        phase = "selected",
-        allowedActions = { equip_weapon = true },
-        metadata = { preference = options.preference, nextAction = options.nextAction },
-    })
-    if token == nil then
-        if service.containsDeferredStatus and service.containsDeferredStatus(beginReason) then
-            -- Urgent survival work was dispatched for this actor during begin(); the
-    -- companion is committed to it this cycle.  That is the urgent succeeding,
-    -- not this action failing, so report a deferral the decision layer can
-    -- recognise instead of a refusal that would cool the target down.
-            return false, "deferred:" .. tostring(beginReason)
-        end
-        return false, beginReason or "equip_owner_rejected", retry
-    end
-    local reserved, reserveReason = service.reserve(token, item, "weapon")
-    if reserved ~= true then
-        service.fail(token, "equip_weapon_reservation_failed", { reason = reserveReason })
-        return false, reserveReason
-    end
-    service.transition(token, "committing", { weapon = U().itemName(item) })
-    local accepted, reason = U().move(actor, "walk", {
-        action = "equip_weapon", item = item, nextAction = options.nextAction,
-        immediateCommand = options.immediateCommand == true,
-        supervisorToken = token,
-    })
-    if accepted ~= true then
-        service.fail(token, "equip_weapon_rejected", { reason = reason })
-        return false, reason or "equip_rejected"
-    end
-    service.transition(token, "verifying", { nativeReason = reason })
-    primary, primaryOk = U().call(actor, "getPrimaryHandItem")
-    if not primaryOk or primary ~= item then
-        service.fail(token, "equip_weapon_not_verified", { nativeReason = reason })
-        return false, "equip_not_verified"
-    end
-    local twoHanded, twoHandedOk = U().call(item, "isTwoHandWeapon")
-    if twoHandedOk and twoHanded == true then
-        local secondary, secondaryOk = U().call(actor, "getSecondaryHandItem")
-        if not secondaryOk or secondary ~= item then
-            service.fail(token, "equip_two_handed_not_verified", { nativeReason = reason })
-            return false, "equip_two_handed_not_verified"
-        end
-    end
-    service.complete(token, "weapon_equipped", {
-        weapon = U().itemName(item), preference = options.preference,
-    })
-    if SC.InventoryIndex then SC.InventoryIndex.touch(actor) end
-    return true, "weapon_equipped"
+local function hasWeaponInHands(actor, item)
+    local primary, known = U().call(actor, "getPrimaryHandItem")
+    if not known or primary ~= item then return false end
+    local secondary = select(1, U().call(actor, "getSecondaryHandItem"))
+    local twoHands = select(1, U().call(item, "isTwoHandWeapon")) == true
+        or select(1, U().call(item, "isRequiresEquippedBothHands")) == true
+    return not twoHands and secondary ~= item or twoHands and secondary == item
 end
 
-Combat.equipWeapon = equipWeapon
+function Combat.weaponInReach(actor, snapshot, target)
+    local utility = U()
+    if select(1, utility.call(actor, "getVehicle")) then return false end
+    local reach = tonumber(utility.config("combatMeleeDistance")) or 1.7
+    local reachSq, sampleSq = reach * reach, (reach + 2) * (reach + 2)
+    local function close(threat)
+        local other = threat and threat.actor
+        return other and threat.safeBarrier ~= true and threat.obstructed ~= true
+            and threat.visible ~= false and (threat.posture ~= "downed" or threat.gettingUp == true)
+            and (tonumber(threat.distanceSq) or 0) <= sampleSq
+            and utility.sameFloor(actor, other)
+            and utility.distanceSq(actor, other) <= reachSq and not utility.isGoneTarget(other)
+    end
+    if close(target) then return true end
+    if type(snapshot) ~= "table" then return false end
+    if close(snapshot.nearestThreat) or close(snapshot.humanThreat) then return true end
+    for _, threat in ipairs(snapshot.threats or {}) do
+        if close(threat) then return true end
+    end
+    return false
+end
+
+function Combat.hasWeaponEquip(actor)
+    return weaponEquips[actor] ~= nil
+end
+
+function Combat.releaseWeaponEquip(actor, record, reason)
+    if weaponEquips[actor] ~= record then return true, "equip_released" end
+    if record.action then
+        local released, why = SC.NativeActions.cancelWeaponEquip(actor, record.action, reason)
+        if not released then return false, why end
+    end
+    weaponEquips[actor] = nil
+    return true, reason
+end
+
+local function equipSnapshot(actor, runtime)
+    local root = U().actorState(actor, runtime)
+    return root.senses and root.senses.current or root.snapshot
+end
+
+function Combat.updateWeaponEquip(actor, runtime)
+    local record = weaponEquips[actor]
+    if not record then return false, "equip_released" end
+    local service, native = actionSupervisor(), SC.NativeActions
+    record.runtime = runtime or record.runtime
+    if service then
+        service.update(actor)
+        if weaponEquips[actor] ~= record then return false, "equip_released" end
+    end
+    local status, reason, receipt = native.weaponEquipStatus(actor, record.action)
+    if status == "active" then
+        if Combat.weaponInReach(actor, equipSnapshot(actor, record.runtime) or record.options.snapshot,
+            record.options.threat) then
+            local released, why
+            if service then released, why = service.cancel(actor, "weapon_contact", nil, true)
+            else released, why = Combat.releaseWeaponEquip(actor, record, "weapon_contact") end
+            return released ~= true, why or "weapon_contact"
+        end
+        if service and record.token then
+            local progress = select(1, U().call(record.action, "getJobDelta"))
+            local step = type(progress) == "number" and progress >= 0 and progress <= 1
+                and math.floor(progress * 10) or 0
+            service.progress(record.token, "equip:" .. tostring(step), { progress = progress })
+        end
+        return true, "weapon_equip_started"
+    end
+    weaponEquips[actor] = nil
+    local verified = status == "completed" and receipt and hasWeaponInHands(actor, record.item)
+    if verified and service and record.token then
+        verified, reason = service.transition(record.token, "verifying", { weapon = U().itemName(record.item) })
+        if verified then
+            verified, reason = service.complete(record.token, "weapon_equipped", {
+                weapon = U().itemName(record.item), preference = record.options.preference, native = true,
+            })
+        end
+    end
+    if not verified then
+        if service and record.token and service.isCurrent(record.token) then
+            service.fail(record.token, reason or "equip_not_verified")
+        end
+        return false, reason or "equip_not_verified"
+    end
+    if SC.InventoryIndex then SC.InventoryIndex.touch(actor) end
+    if states[actor] then states[actor].weaponCache = nil end
+    if record.options.onEquipped then pcall(record.options.onEquipped, actor, record.item) end
+    return false, "weapon_equipped"
+end
+
+function Combat.startWeaponEquip(actor, item, options)
+    options = type(options) == "table" and options or {}
+    local utility, native, service = U(), SC.NativeActions, actionSupervisor()
+    if not utility.isValidActor(actor) then return false, "invalid_actor" end
+    if not item then return false, "equip_weapon_missing" end
+    if not native or not native.startWeaponEquip then return false, "weapon_equip_native_unavailable" end
+    local commands = SC.Commands and SC.Commands.peek and SC.Commands.peek(actor)
+    local serial = commands and commands.commandSerial
+    local existing = weaponEquips[actor]
+    if existing then
+        if existing.item == item and existing.options.preference == options.preference
+            and existing.commandSerial == serial then
+            return true, "weapon_equip_started"
+        end
+        if options.immediateCommand ~= true then return false, "weapon_equip_busy" end
+        local cancelled, why
+        if service then cancelled, why = service.cancel(actor, "weapon_equip_replaced", nil, true)
+        else cancelled, why = Combat.releaseWeaponEquip(actor, existing, "weapon_equip_replaced") end
+        if not cancelled then return false, why end
+    end
+    if hasWeaponInHands(actor, item) then return true, "weapon_already_equipped" end
+    if not inventoryOwns(utility.inventory(actor), item) then return false, "equip_item_not_owned" end
+    if Combat.weaponInReach(actor, equipSnapshot(actor) or options.snapshot, options.threat) then
+        return false, "weapon_contact"
+    end
+    local record = { actor = actor, item = item, options = options, commandSerial = serial }
+    if service then
+        local token, reason = service.begin(actor, {
+            owner = "combat-loadout", action = "equip_weapon", targetKey = weaponKey(item),
+            targetLabel = utility.itemName(item),
+            priority = options.immediateCommand == true and service.Priority.PLAYER
+                or service.Priority.COMBAT_RESCUE,
+            allowedActions = { equip_weapon = true }, passengerPose = true,
+            metadata = { preference = options.preference, nextAction = options.nextAction },
+            onCancel = function(_, why) return Combat.releaseWeaponEquip(actor, record, why) end,
+        })
+        if not token then
+            if service.containsDeferredStatus and service.containsDeferredStatus(reason) then
+                return false, "deferred:" .. tostring(reason)
+            end
+            return false, reason or "equip_owner_rejected"
+        end
+        record.token = token
+        local reserved, why = service.reserve(token, item, "weapon")
+        if not reserved then service.fail(token, why); return false, why end
+    end
+    if not utility.stop(actor) then
+        if service and record.token then service.fail(record.token, "weapon_equip_stop_refused") end
+        return false, "weapon_equip_stop_refused"
+    end
+    weaponEquips[actor] = record
+    if service and record.token then
+        local expected, why = service.expectVisual(record.token, { action = "equip_weapon" })
+        if expected then expected, why = service.transition(record.token, "animating") end
+        if not expected then
+            weaponEquips[actor] = nil
+            service.fail(record.token, why)
+            return false, why
+        end
+    end
+    local function valid()
+        if weaponEquips[actor] ~= record or service and not service.isCurrent(record.token) then
+            return false, "equip_owner_replaced"
+        end
+        local current = SC.Commands and SC.Commands.peek and SC.Commands.peek(actor)
+        if (current and current.commandSerial) ~= serial then return false, "command_changed" end
+        if Combat.weaponInReach(actor, equipSnapshot(actor, record.runtime) or options.snapshot, options.threat) then
+            return false, "weapon_contact"
+        end
+        if options.valid and options.valid() ~= true then return false, "equip_context_changed" end
+        return true
+    end
+    local accepted, reason, action = native.startWeaponEquip(actor, item, {
+        token = record.token, valid = valid,
+        commit = function(effect)
+            local eligible, why = valid()
+            if not eligible then return false, why end
+            if not service then return effect() end
+            local verified, why = service.markVisualVerified(record.token, { action = "equip_weapon" })
+            if not verified then return false, why end
+            local committing, why = service.transition(record.token, "committing")
+            if not committing then return false, why end
+            return service.commit(record.token, effect, { weapon = utility.itemName(item), native = true })
+        end,
+    })
+    record.action = action
+    if accepted then return true, "weapon_equip_started" end
+    local released = Combat.releaseWeaponEquip(actor, record, reason)
+    if service and record.token and service.isCurrent(record.token) then
+        if released then service.fail(record.token, reason)
+        else service.cancel(actor, reason or "equip_rejected", nil, true) end
+    end
+    return false, reason or "equip_rejected"
+end
+
+Combat.equipWeapon = Combat.startWeaponEquip
 
 local function stateFor(actor)
     local state = states[actor]
@@ -1515,10 +1621,7 @@ function Combat.equipExactWeapon(actor, item)
     if not weapon or not weaponUsableNow(U().inventory(actor), weapon) then
         return false, "no_usable_weapon"
     end
-    local equipped, reason = equipWeapon(actor, item, {
-        preference = "manual", immediateCommand = true,
-    })
-    if equipped then
+    local function pin()
         local id = U().idOf(actor)
         Combat.clearManualWeapon(actor, previousPrimary)
         local data = select(1, U().call(item, "getModData"))
@@ -1531,6 +1634,10 @@ function Combat.equipExactWeapon(actor, item)
         if states[actor] then states[actor].weaponCache = nil end
         U().call(actor, "resetModelNextFrame")
     end
+    local equipped, reason = Combat.startWeaponEquip(actor, item, {
+        preference = "manual", immediateCommand = true, onEquipped = pin,
+    })
+    if equipped and reason ~= "weapon_equip_started" then pin() end
     return equipped, reason
 end
 
@@ -1668,7 +1775,17 @@ local function weaponDistanceBand(distance)
     return distance <= 2 and 1 or (distance < firearmMinimum and 2 or 3)
 end
 
-local function responsiveWeapon(actor, state, preference, distance, pressure, snapshot, now)
+local function responsiveWeapon(actor, state, preference, distance, pressure, snapshot, now, target)
+    local primary = select(1, U().call(actor, "getPrimaryHandItem"))
+    if primary and Combat.weaponInReach(actor, snapshot, target) then
+        local held = weaponRecord(primary)
+        local inventory = U().inventory(actor)
+        if held and held.condition > 0 and inventoryOwns(inventory, primary)
+            and (not held.ranged or held.ammo > 0 and not held.jammed and not held.needsRack) then
+            held.equipped = true
+            return held, inventory
+        end
+    end
     local index = SC.InventoryIndex
     local indexEntry = index and index.get(actor) or nil
     local snapshotTime = tonumber(snapshot and snapshot.reflexTime)
@@ -1676,7 +1793,6 @@ local function responsiveWeapon(actor, state, preference, distance, pressure, sn
     if indexEntry == nil and snapshotTime == nil then
         return chooseWeapon(actor, preference, distance, pressure)
     end
-    local primary = select(1, U().call(actor, "getPrimaryHandItem"))
     local distanceBand = weaponDistanceBand(distance)
     local pressureBand = pressure >= 3 and 3 or (pressure >= 2 and 2 or 1)
     local enduranceBand = math.floor(U().characterStatValue(actor, "ENDURANCE", 1) * 5)
@@ -1741,15 +1857,17 @@ function Combat.equipPreferred(actor, preference, options)
         return false, "no_usable_weapon"
     end
     local weaponName = U().itemName(weapon.item)
-    local accepted, reason = equipWeapon(actor, weapon.item, {
+    local accepted, reason = Combat.startWeaponEquip(actor, weapon.item, {
         preference = preference or "best",
-        immediateCommand = type(options) ~= "table"
-            or options.immediateCommand ~= false,
+        immediateCommand = type(options) ~= "table" or options.immediateCommand ~= false,
+        onEquipped = type(options) == "table" and options.onEquipped or nil,
+        snapshot = type(options) == "table" and options.snapshot or nil,
+        threat = type(options) == "table" and options.threat or nil,
     })
     if not accepted then
         return false, reason or "equip_rejected", { weaponName = weaponName }
     end
-    return true, reason == "weapon_already_equipped" and reason or "weapon_equipped", { weaponName = weaponName }
+    return true, reason or "weapon_equipped", { weaponName = weaponName }
 end
 
 local function threatBearing(actor, threat)
@@ -3672,7 +3790,7 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
         -- contact, shove first; beyond it, step back to the new weapon's band.
         local drawDistance = math.max(2.2,
             math.min(3.1, (tonumber(weapon.range) or 1.5) + 0.7))
-        if distance <= 0.9 and target.attacking == true then
+        if distance <= (utility.config("combatShoveDistance") or 1.35) then
             actions[#actions + 1] = {
                 kind = "shove", drawSpacing = true,
                 score = 154 + pressure * 2,
@@ -3869,6 +3987,19 @@ local function closeDefenseMayFight(actor, target, player, snapshot)
     for _, ally in ipairs(snapshot.allies or {}) do
         if ally.actor and U().sameFloor(ally.actor, target.actor)
             and U().distanceSq(ally.actor, target.actor) <= radiusSq then return true end
+    end
+    return false
+end
+
+function Combat.alertWeaponContact(actor, snapshot)
+    local utility = U()
+    local radius = tonumber(utility.config("combatCloseDefenseRadius")) or 5
+    for _, threat in ipairs(snapshot.threats or {}) do
+        if threat.actor and threat.visible == true and threat.safeBarrier ~= true
+            and threat.obstructed ~= true and threat.posture ~= "downed"
+            and (tonumber(threat.distanceSq) or math.huge) <= radius * radius
+            and (threat.targeting or threat.attacking or (tonumber(threat.closingSpeed) or 0) > 0)
+            and utility.sameFloor(actor, threat.actor) then return true end
     end
     return false
 end
@@ -4131,7 +4262,7 @@ local function selectViablePair(actor, player, snapshot, scored, commands, state
             if selection == nil then
                 local phaseStarted = performance and performance.preciseNowMs()
                 local selected, items = responsiveWeapon(actor, state, preference, distance,
-                    Combat._engagementPressure(snapshot), snapshot, now)
+                    Combat._engagementPressure(snapshot), snapshot, now, target)
                 if phaseStarted then weaponMs = weaponMs
                     + performance.preciseNowMs() - phaseStarted end
                 selection = { weapon = selected, inventory = items }
@@ -5120,11 +5251,13 @@ local function execute(actor, player, snapshot, target, weapon, action, commands
         -- zombies too. A posture-aware clearance must not then be vetoed by it.
         postureChecked = true
     end
-    if weapon and not weapon.equipped and action.kind ~= "shove"
-        and action.kind ~= "stomp" and action.drawSpacing ~= true then
-        if not equipWeapon(actor, weapon.item, { nextAction = action.kind }) then
-            return false, "equip_rejected"
-        end
+    if weapon and not weapon.equipped and action.drawSpacing ~= true
+        and (action.kind == "approach" or action.kind == "hold_range" or action.kind == "melee"
+            or action.kind == "shoot" or action.kind == "reload" or action.kind == "unjam") then
+        local ready, reason = Combat.startWeaponEquip(actor, weapon.item, {
+            nextAction = action.kind, threat = target, snapshot = snapshot,
+        })
+        if not ready then return false, reason or "equip_rejected" end
         return true, "equip"
     end
     local accepted, nativeReason
@@ -5370,8 +5503,10 @@ local function vehicleCombat(actor, player, snapshot, target, weapon, inventory,
         return true, "vehicle_no_firearm"
     end
     if not weapon.equipped then
-        local accepted = equipWeapon(actor, weapon.item, { nextAction = "shoot" })
-        return accepted == true, accepted and "equip" or "equip_rejected"
+        local accepted, reason = Combat.startWeaponEquip(actor, weapon.item, {
+            nextAction = "shoot", threat = target, snapshot = snapshot,
+        })
+        return accepted == true, accepted and "equip" or reason or "equip_rejected"
     end
     if weapon.jammed or weapon.needsRack then
         local accepted = utility.move(actor, "walk", {
@@ -5483,6 +5618,10 @@ function Combat.update(actor, player, runtime)
     -- different zombie must not redirect the current swing or revive old input.
     local swingHeld, swingReason = Combat.holdNativeAttack(actor, rootRuntime)
     if swingHeld ~= nil then return swingHeld, swingReason end
+    if Combat.hasWeaponEquip(actor) then
+        local drawing, why = Combat.updateWeaponEquip(actor, rootRuntime)
+        if drawing then return true, why end
+    end
     state.squadPlan = SC.CombatSquad and SC.CombatSquad.forActor(
         actor, player, snapshot, state.cohortKey, now) or nil
     snapshot.squadPlan = state.squadPlan
@@ -5612,7 +5751,7 @@ function Combat.update(actor, player, runtime)
     end
     phaseStarted = performance and performance.preciseNowMs()
     local weapon, inventory = responsiveWeapon(actor, state, preference, distance,
-        Combat._engagementPressure(snapshot), snapshot, now)
+        Combat._engagementPressure(snapshot), snapshot, now, target)
     if phaseStarted then performance.record("combat.responsive-weapon", nil,
         performance.preciseNowMs() - phaseStarted) end
     if seated then
@@ -6072,6 +6211,7 @@ function Combat.reset(actor)
     if actor then
         return Combat.releaseActor(actor)
     else
+        for owner in pairs(weaponEquips) do Combat.cancelWeaponDraw(owner, "runtime_reset") end
         if SC.InventoryIndex then SC.InventoryIndex.reset() end
         if SC.NativeActions and type(SC.NativeActions.resetCombatEvents) == "function" then
             SC.NativeActions.resetCombatEvents(nil)
@@ -6099,11 +6239,23 @@ local function releaseGroundedClaims(actor)
     end
 end
 
+function Combat.cancelWeaponDraw(actor, reason)
+    local record = weaponEquips[actor]
+    if not record then return true end
+    local service = actionSupervisor()
+    if service and record.token and service.isCurrent(record.token) then
+        return service.cancel(actor, reason or "equip_cancelled", nil, true)
+    end
+    return Combat.releaseWeaponEquip(actor, record, reason)
+end
+
 -- Withdrawal ends only this actor's engagement. Unlike despawn, it must not
 -- erase an opponent's target or interrupt a swing whose native hit is pending.
 function Combat.disengage(actor, runtime, reason)
     if not actor then return false,"invalid_actor" end
     if attackInProgress(actor) then return false,"native_attack_in_progress" end
+    local released, why = Combat.cancelWeaponDraw(actor, reason or "combat_withdrawal")
+    if not released then return false, why end
     local state = states[actor]
     local utility = U()
     if not state and select(1,utility.call(actor,"getCompanionAimTarget")) == nil then
@@ -6132,6 +6284,7 @@ end
 
 function Combat.releaseActor(actor)
     if actor == nil then return false end
+    Combat.cancelWeaponDraw(actor, "actor_released")
     if SC.CombatSquad then SC.CombatSquad.releaseActor(actor) end
     releaseGroundedClaims(actor)
     if SC.InventoryIndex then SC.InventoryIndex.release(actor) end

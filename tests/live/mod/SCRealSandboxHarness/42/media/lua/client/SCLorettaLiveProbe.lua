@@ -559,7 +559,7 @@ function Probe.step(H, current, check, result, setPhase)
             H.lorettaDecisionTicks=0
             setPhase("loretta_decision_hold",current) return
         end
-        local stood, exitReason = SC.Vehicle.exit(actor, H.lorettaCar)
+        local stood, exitReason = SC.Vehicle.exit(actor, H.lorettaCar, nil, { immediateExit = true })
         if not check("loretta_photo_outside_car", stood == true,
             tostring(exitReason)) then
             setPhase("finish", current) return
@@ -634,7 +634,7 @@ function Probe.step(H, current, check, result, setPhase)
                 and SC.GameplayUtil.canSee(H.player,square)==true then target=square end
         end end
         if not target then return fail(H,result,setPhase,current,"loretta_recovery_site","no clear visible pavement near her own door") end
-        local exited,why=SC.Vehicle.exit(actor,car)
+        local exited,why=SC.Vehicle.exit(actor,car,nil,{immediateExit=true})
         if exited~=true then return fail(H,result,setPhase,current,"loretta_exit_fault_setup",tostring(why)) end
         local part=call(car,"getPassengerDoor",H.lorettaSite.seat or H.lorettaSite.vehicle.seat)
         local door=call(part,"getDoor"); call(door,"setOpen",false); call(door,"setLocked",true)

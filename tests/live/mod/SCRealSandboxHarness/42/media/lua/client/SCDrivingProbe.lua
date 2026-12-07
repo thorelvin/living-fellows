@@ -1314,7 +1314,7 @@ local function board(H, SC, check, result, setPhase, current, test)
         return
     end
     local boarded, status = SC.Driving.takeWheel(test.actor, test.vehicle,
-        { preflight = prepared })
+        { preflight = prepared, immediateSeat = true })
     if boarded ~= true and status == "vehicle is moving" then
         test.settledSince = nil
         if current - H.phaseStartedAt > 15000 then
@@ -2768,7 +2768,7 @@ local function taxiStep(H, SC, current, check, result, setPhase, test)
         local door = outside and call(car, "getPassengerPositionWorldPos",
             outside, Vector3f.new()) or nil
         if door then pcall(player.teleportTo, player, door:x(), door:y(), 0) end
-        local driverExited, reason = SC.Vehicle.exit(actor, car)
+        local driverExited, reason = SC.Vehicle.exit(actor, car, nil, { immediateExit = true })
         if not check("taxi_driver_can_exit", driverExited == true,
             tostring(reason)) then
             setPhase("finish", current) return
@@ -4310,9 +4310,10 @@ function Probe.step(H, current, check, result, setPhase)
         if test.turnReceipt and math.abs(vehicle:getCurrentSpeedKmHour())>0.3 then return end
         local released = SC.Driving.release(actor)
         local status = SC.Driving.status(actor) or {}
+        local exited, why = SC.Vehicle.exit(actor, vehicle)
+        if why == SC.Vehicle.EXIT_ANIMATING then return end
         check("drive_release_wheel", released == true and status.active == false,
             "active=" .. tostring(status.active) .. " reason=" .. tostring(status.reason))
-        local exited, why = SC.Vehicle.exit(actor, vehicle)
         check("drive_driver_gets_out", exited == true and actor:getVehicle() == nil,
             tostring(why))
         if H.config.driving_screenshots == "true" then

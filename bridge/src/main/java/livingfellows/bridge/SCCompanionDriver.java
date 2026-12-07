@@ -613,6 +613,19 @@ final class SCCompanionDriver {
         controller.park();
     }
 
+    private static boolean hasSeatTransition(BaseVehicle vehicle) {
+        int seats = Math.min(vehicle.getMaxPassengers(), 32);
+        for (int seat = 0; seat < seats; seat++) {
+            IsoGameCharacter occupant = vehicle.getCharacter(seat);
+            if (occupant != null && occupant.getVehicle() == vehicle
+                    && (occupant.getVariableBoolean("bEnteringVehicle")
+                        || occupant.getVariableBoolean("bExitingVehicle"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Called by the seated companion just before the vanilla in-vehicle update. */
     void beforeVehicleUpdate(IsoGameCharacter actor, BaseVehicle current) {
         if (!active) return;
@@ -645,6 +658,12 @@ final class SCCompanionDriver {
         BaseVehicle.engineStateTypes engine = current.getEngineState();
         engineState = engine == null ? "" : engine.name();
         CarController.ClientControls controls = controller.getClientControls();
+        if (hasSeatTransition(current)) {
+            speedBrake.reset();
+            write(controls, new SCDriveControl.Input(0.0f, false, false, true));
+            state = "seat_animation_wait";
+            return;
+        }
         if (!roadside) ramZombies(actor, current);
         // A native crash can shut down the engine on the same update that
         // damages the car. Observe damage before any engine-start retries.

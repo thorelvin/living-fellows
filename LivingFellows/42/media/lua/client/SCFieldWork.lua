@@ -786,7 +786,8 @@ function Field.unlockTrunkFor(actor, vehicle, state, snapshot)
         end
         local exited, reason = SC.Vehicle.exit(actor, vehicle, state.seat,
             { playerCommand = true })
-        return exited == true, exited and "field_trunk_exiting"
+        local pending = SC.Vehicle.EXIT_ANIMATING and reason == SC.Vehicle.EXIT_ANIMATING
+        return exited == true or pending == true, exited and "field_trunk_exiting"
             or reason or "car_exit_blocked"
     end
     if now - state.startedAt > 75000 then return false, "car_entry_timeout" end
@@ -1062,7 +1063,7 @@ function Field.stop(reason)
             if vehicle and call(unlocker, "getVehicle") == vehicle
                 and SC.Vehicle.exit then
                 SC.Vehicle.exit(unlocker, vehicle, order.unlock.seat,
-                    { playerCommand = true })
+                    { playerCommand = true, immediateExit = true })
             end
         end
     end

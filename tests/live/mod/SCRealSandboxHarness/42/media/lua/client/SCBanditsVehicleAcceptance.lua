@@ -288,14 +288,23 @@ function Probe.step(H, current, check, result, setPhase)
             if not gun then finish(H, current, check, result, setPhase, false, tostring(why)) return end
             f.gun, f.lastAmmo = gun, gun:getCurrentAmmoCount()
             SC.InventoryIndex.touch(actor)
-            local equipped, reason = SC.Combat.equipPreferred(actor, "firearm")
-            if not equipped then finish(H, current, check, result, setPhase, false, tostring(reason)) return end
             local held, reason = SC.Commands.issue(f.id, "set_hold_fire", true, f.primary.player)
             if not held then finish(H, current, check, result, setPhase, false, tostring(reason)) return end
             SC.Commands.issue(f.id, "set_scavenge", false, f.primary.player)
         end
         local accepted, why = SC.Commands.issue(f.id, "stay", nil, f.primary.player)
         if not accepted then finish(H, current, check, result, setPhase, false, tostring(why)) return end
+        f.stage, f.equipAt = "equip", current
+        return
+    end
+    if f.stage == "equip" then
+        if f.guns then
+            local ready, reason = Shared.awaitEquip(SC, f, f.gun, current, "firearm")
+            if ready ~= true then
+                if ready == false then finish(H, current, check, result, setPhase, false, "passenger equip: " .. tostring(reason)) end
+                return
+            end
+        end
         local boarded, boardWhy = SC.Commands.issue(f.id, "board_vehicle", { vehicle = f.car, seat = 1 }, f.primary.player)
         if not boarded then finish(H, current, check, result, setPhase, false, tostring(boardWhy)) return end
         f.stage, f.boardAt = "boarding", current

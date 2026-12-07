@@ -1338,6 +1338,7 @@
     "UI_SC_CommandRejectedDetail": "Could not send: %1",
     "UI_SC_CommandQueuedDetail": "Queued %1: %2",
     "UI_SC_Result_WeaponEquipped": "equipped %1",
+    "UI_SC_Result_WeaponDrawing": "drawing %1",
     "UI_SC_Result_WeaponDeferred": "preference saved; equipment change was deferred",
     "UI_SC_Info_WeaponPriority": "Weapon preference: %1",
     "UI_SC_Info_EquippedWeapon": "Equipped: %1",

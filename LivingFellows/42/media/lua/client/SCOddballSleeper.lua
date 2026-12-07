@@ -222,6 +222,20 @@ function Sleeper.update(actor, player, runtime, intent, group)
         if not bottle then
             value.stage = "bag_quest"
             return false, "startled_bottle_unavailable" end
+        if SC.NativeActions and SC.NativeActions.startWeaponEquip and SC.Combat
+            and select(1, U().call(actor, "getPrimaryHandItem")) ~= bottle then
+            local drawing, why = SC.Combat.equipWeapon(actor, bottle, {
+                nextAction = "melee",
+                valid = function()
+                    return value.stage == "startled" and U().nowMs() < value.roughWakeUntil
+                        and U().distance(actor, player) <= 1.35
+                end,
+            })
+            if drawing and why == "weapon_equip_started" then
+                value.roughWakeUntil = math.max(value.roughWakeUntil, U().nowMs() + 3000)
+            end
+            return drawing, why or "startled_bottle_unavailable"
+        end
         local swung, reason = U().move(actor, "walk", {
             action = "attack_melee", weapon = bottle, target = player,
             factionCombat = true })

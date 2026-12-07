@@ -510,10 +510,14 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
         and type(SC.Combat.primaryWeaponUsable) == "function"
         and not SC.Combat.primaryWeaponUsable(actor)
     if (not primaryOk or primary == nil or unusable) and SC.Combat
+        and (not visible or distance > shoveDistance)
         and type(SC.Combat.equipPreferred) == "function"
         and U().nowMs() >= (state.nextEquipAt or 0) then
         state.nextEquipAt = U().nowMs() + 2500
-        local equipped, equipReason = SC.Combat.equipPreferred(actor, "best")
+        local equipped, equipReason = SC.Combat.equipPreferred(actor, "best", {
+            immediateCommand = false, snapshot = snapshot,
+            threat = { actor = target, visible = visible },
+        })
         if equipped then return true, equipReason or "equipping_for_faction_combat" end
         primary, primaryOk = U().call(actor, "getPrimaryHandItem")
     end

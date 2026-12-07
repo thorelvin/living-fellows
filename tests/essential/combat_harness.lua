@@ -201,4 +201,88 @@ do
     SC.Combat.reset(pinned)
     navigation.request, navigation.retreatTarget = request, remembered
 end
+do
+    local combat, utility, supervisor = SC.Combat, SC.GameplayUtil, SC.ActionSupervisor
+    local oldNative = SC.NativeActions
+    local active, starts, cancellations = nil, 0, 0
+    SC.NativeActions = {
+        startWeaponEquip = function(actor, item, options)
+            if not options.valid() then return false, "equip_inputs_changed" end
+            starts = starts + 1
+            active = {actor=actor,item=item,options=options,status="active"}
+            function active:getJobDelta() return 0.25 end
+            return true, "weapon_equip_started", active
+        end,
+        weaponEquipStatus = function(actor, action)
+            assert(action == active and action.actor == actor)
+            return action.status, action.reason, action.proof
+        end,
+        cancelWeaponEquip = function(actor, action, reason)
+            assert(action == active and action.actor == actor)
+            cancellations = cancellations + 1
+            action.status, action.reason = "failed", reason
+            return true, reason
+        end,
+    }
+    local function scene(id, x, distance, broken)
+        LosUtil.openGround(x, 50, 5)
+        local actor = f.actor(id, x, 50, {forwardX=1,forwardY=0})
+        f.registry[actor.id] = actor
+        local weak = f.item("Base.Broom", "Weapon", {damage=0.25, range=1.55})
+        local strong = f.item("Base.Crowbar", "Weapon", {damage=3, range=1.65})
+        if broken then function weak:getCondition() return 0 end end
+        actor.inventory:AddItem(weak)
+        actor.inventory:AddItem(strong)
+        actor.primary = weak
+        local enemy = f.zombie(x+distance,50,{})
+        enemy.target = actor
+        local contact = {actor=enemy, x=x+distance, y=50, z=0, visible=true, obstructed=false,
+            distanceSq=distance^2, bearing="front", posture="upright", targeting=true}
+        local snap = {threats={contact},nearestThreat=contact,allies={},escapeSquares={},
+            closeThreatCount=1,reachabilityKnown=true,reachableThreatSectors=1,
+            immediateCount=0,reachableImmediateCount=0,reachableCloseCount=1}
+        return actor, weak, strong, enemy, contact, {senses={current=snap}}
+    end
+    f.clock = f.clock + 1000
+    local actor, weak, strong, enemy, contact, runtime = scene("draw-on-approach", 7, 4, false)
+    check(combat.alertWeaponContact(actor, runtime.senses.current), "the approaching zombie enters the draw alert band")
+    local handled, why = combat.update(actor,nil,runtime)
+    check(handled and starts==1 and active.item==strong and actor.primary==weak
+        and supervisor.current(actor) and supervisor.current(actor).phase=="animating",
+        "approach queues an exact draw while the hands still hold the previous weapon: "..tostring(why))
+    function enemy:getX() return actor:getX() + 1.1 end
+    contact.distanceSq = 1.21
+    check(not combat.updateWeaponEquip(actor,runtime) and cancellations==1 and actor.primary==weak
+        and not combat.hasWeaponEquip(actor), "closing contact interrupts an in-flight draw and preserves the old weapon")
+    combat.reset(actor)
+
+    f.clock = f.clock + 1000
+    local guarded, guardedWeak, guardedStrong, _, _, atContact = scene("held-at-contact", 24, 1.1, false)
+    check(combat.update(guarded,nil,atContact) and starts==1 and guarded.primary==guardedWeak
+        and not combat.hasWeaponEquip(guarded), "contact keeps the usable held weapon over a stronger bag weapon")
+    combat.reset(guarded)
+
+    f.clock = f.clock + 1000
+    local backing, broken, backup, _, _, afterBreak = scene("broken-at-contact", 43, 1.1, true)
+    local fought, response = combat.update(backing,nil,afterBreak)
+    check(fought and backing.lastIntent and backing.lastIntent.action=="shove" and starts==1
+        and backing.primary==broken, "a broken weapon prompts a shove before the backup draw: "..tostring(response))
+    combat.reset(backing)
+    f.clock = f.clock + 1000
+    check(combat.equipExactWeapon(backing, backup) and starts==2
+        and not backup:getModData().SC_ManualEquipFor,
+        "manual weapon choice is reserved during the animation and pinned only after equipment proof")
+    local action = active
+    check(action.options.commit(function()
+        backing.primary = backup
+        return true, "weapon_equipped", { native=true }
+    end), "the verified stock completion commits under the draw's own token")
+    action.status, action.proof = "completed", { native=true }
+    local holding, result = combat.updateWeaponEquip(backing)
+    check(not holding and result=="weapon_equipped" and backing.primary==backup
+        and backup:getModData().SC_ManualEquipFor==backing.id and not supervisor.current(backing),
+        "terminal proof settles the exact manual equipment and clears the draw")
+    combat.reset(backing)
+    SC.NativeActions = oldNative
+end
 print("BEHAVIOUR_COMBAT_PASS checks=" .. tostring(f.checks()))

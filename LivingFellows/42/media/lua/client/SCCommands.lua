@@ -1570,14 +1570,18 @@ local function vehicleAction(actor, entry, state, payload, player, action)
         local stopped, stopReason = SC.Vehicle.isStationary(vehicle)
         if stopped ~= true then return false, stopReason or "vehicle_moving" end
     end
-    if not U().move(actor, "walk", {
+    local accepted, reason = U().move(actor, "walk", {
         action = action,
         vehicle = vehicle,
         seat = type(payload) == "table" and payload.seat or nil,
         transactional = true,
         immediateCommand = true,
         playerCommand = true,
-    }) then return false, action .. "_rejected" end
+    })
+    if not accepted and not (action == "exit_vehicle" and SC.Vehicle
+        and SC.Vehicle.EXIT_ANIMATING and reason == SC.Vehicle.EXIT_ANIMATING) then
+        return false, action .. "_rejected"
+    end
     markCommand(actor, entry, state)
     return true, action
 end

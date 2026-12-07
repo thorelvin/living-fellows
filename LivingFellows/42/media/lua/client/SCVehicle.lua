@@ -21,6 +21,9 @@ local lastVehicleShotAt = setmetatable({}, { __mode = "k" })
 local transactions = setmetatable({}, { __mode = "k" })
 local boardingAttempts = setmetatable({}, { __mode = "k" })
 local recentExits = setmetatable({}, { __mode = "k" })
+local SeatAnimation = { active = {}, timeoutReported = setmetatable({}, { __mode = "k" }) }
+local SEAT_ANIMATION_MS = 4000
+vehicleService.EXIT_ANIMATING = "vehicle_exit_animating"
 vehicleService.BOARDING_RETRY_PAUSE_MS=180000
 local seatResources = {}
 local driverKeyRecoveries = {}
@@ -180,6 +183,8 @@ end
 local function cancelTransactionState(actor, reason, token)
     local transaction = transactions[actor]
     if transaction == nil or transaction.supervisorToken ~= token then return true end
+    local animation = SeatAnimation.active[actor]
+    if animation and animation.transaction == transaction then SeatAnimation.cancel(animation, true) end
     if transaction.moduleReservationClaimed == true and actorIsOnFoot(actor)
         and reservations[transaction.reservation] == transaction.actorId then
         reservations[transaction.reservation] = nil
@@ -718,6 +723,7 @@ local function openInteriorSeat(manifest, waitingActor, targetSeat)
             if not seen[fromSeat] and donor ~= nil and donor ~= waitingActor
                 and actorOk and current == donor
                 and eligibleFollower(donor, vehicle)
+                and not SeatAnimation.active[donor]
                 and not transactionIsCurrent(transactions[donor])
                 and switchOk and canSwitch == true then
                 local direct = directEntryAvailable(vehicle, fromSeat, waitingActor)
@@ -1082,7 +1088,103 @@ local function preparePassengerDoor(actor, vehicle, seat)
     return true, part
 end
 
-local function nativeBoard(actor, vehicle, seat)
+function SeatAnimation.now()
+    if SC.GameplayUtil and SC.GameplayUtil.nowMs then return SC.GameplayUtil.nowMs() end
+    return type(getTimestampMs) == "function" and getTimestampMs() or 0
+end
+
+function SeatAnimation.exact(actor, vehicle, seat)
+    local valid, current = invoke(actor, "getVehicle")
+    if not valid or current ~= vehicle then return false end
+    local read, actual = invoke(vehicle, "getSeat", actor)
+    local occupied, occupant = invoke(vehicle, "getCharacter", seat)
+    return read and tonumber(actual) == seat and occupied and occupant == actor
+end
+
+function SeatAnimation.emergency(actor, vehicle, intent)
+    if type(intent) == "table" and intent.immediateExit == true then return true end
+    local utility = SC.GameplayUtil
+    local actorState = utility and utility.actorState and utility.actorState(actor)
+    local snapshot = type(intent) == "table" and intent.snapshot
+        or actorState and ((actorState.senses or {}).current or actorState.snapshot)
+    local age = snapshot and tonumber(snapshot.time)
+    if snapshot and snapshot.valid ~= false
+        and (age == nil or SeatAnimation.now() - age <= 2000)
+        and ((tonumber(snapshot.immediateCount) or 0) > 0
+            or (tonumber(snapshot.closeThreatCount) or 0) > 0) then return true end
+    local _, fire = invoke(actor, "isOnFire")
+    local _, burnt = invoke(vehicle, "isBurnt")
+    if fire == true or burnt == true then return true end
+    local _, square = invoke(vehicle, "getSquare")
+    local _, burning = invoke(square, "haveFire")
+    if burning == true then return true end
+    -- This build has no vehicle sinking state. The actual flooded tile
+    -- is native evidence that a stopped vehicle needs an immediate exit.
+    if IsoFlagType and IsoFlagType.water then
+        local _, water = invoke(square, "has", IsoFlagType.water)
+        if water == true then return true end
+    end
+    local _, body = invoke(actor, "getBodyDamage")
+    local _, health = invoke(body, "getHealth")
+    return finite(health, math.huge) <= finite(SC.Config.get("downedHealth"), 18)
+end
+
+function SeatAnimation.start(actor, vehicle, seat, action, data)
+    local variable = action == "enter" and "bEnteringVehicle" or "bExitingVehicle"
+    local finished = action == "enter" and "EnterAnimationFinished" or "ExitAnimationFinished"
+    if SeatAnimation.active[actor] or not method(actor, "clearVariable")
+        or not method(actor, "setVariable") or not method(actor, "getVariableString")
+        or not method(vehicle, "playPassengerAnim") then return false end
+    if not invoke(actor, "clearVariable", finished) or not invoke(actor, "setVariable", variable, "true") then
+        return false
+    end
+    data.actor, data.vehicle, data.seat, data.action = actor, vehicle, seat, action
+    data.variable, data.finished = variable, finished
+    data.deadline = SeatAnimation.now() + SEAT_ANIMATION_MS
+    SeatAnimation.active[actor] = data
+    invoke(vehicle, "playPassengerSound", seat, action)
+    return true
+end
+
+function SeatAnimation.cancel(animation, idle)
+    if not animation or SeatAnimation.active[animation.actor] ~= animation then return end
+    SeatAnimation.active[animation.actor] = nil
+    invoke(animation.actor, "clearVariable", animation.variable)
+    invoke(animation.actor, "clearVariable", animation.finished)
+    if idle and SeatAnimation.exact(animation.actor, animation.vehicle, animation.seat) then
+        invoke(animation.vehicle, "playPassengerAnim", animation.seat, "idle")
+    end
+end
+
+local function closeEntryDoor(vehicle, part)
+    local doorOk, door = invoke(part, "getDoor")
+    if doorOk and door ~= nil then
+        invoke(door, "setOpen", false)
+        invoke(vehicle, "transmitPartDoor", part)
+    end
+end
+
+function SeatAnimation.finishEntry(animation)
+    SeatAnimation.cancel(animation)
+    local actor, vehicle, seat = animation.actor, animation.vehicle, animation.seat
+    if not SeatAnimation.exact(actor, vehicle, seat) then return false end
+    local settled, reason = settleNativeSeat(actor, vehicle, seat)
+    closeEntryDoor(vehicle, animation.door)
+    if settled then return true end
+    traceBoarding(actor, "seat_animation_settle_failed", reason)
+    if rollbackNativeEntry(actor, vehicle) then
+        local id = SC.Registry.idOf(actor)
+        local identity = vehicleIdentity(vehicle)
+        local key = identity and seatKey(identity, seat)
+        if key and reservations[key] == id then reservations[key] = nil end
+        local record = SC.Registry.byId(id)
+        if record and record.runtime then record.runtime.vehicle = nil end
+        vehicleService.invalidateManifests(vehicle)
+    end
+    return false
+end
+
+local function nativeBoard(actor, vehicle, seat, immediate)
     local positionOk, inside = invoke(vehicle, "getPassengerPosition", seat, "inside")
     if not positionOk or inside == nil then
         return false, "native vehicle inside passenger position is unavailable", true
@@ -1106,6 +1208,9 @@ local function nativeBoard(actor, vehicle, seat)
         end
         return false, "native vehicle entry and rollback could not be verified", false
     end
+    if not immediate and SeatAnimation.start(actor, vehicle, seat, "enter", { door = doorPart }) then
+        return true, "native_seat", false
+    end
     local settled, settleReason = settleNativeSeat(actor, vehicle, seat)
     if not settled then
         if rollbackNativeEntry(actor, vehicle) then
@@ -1113,13 +1218,7 @@ local function nativeBoard(actor, vehicle, seat)
         end
         return false, settleReason .. "; rollback was not verified", false
     end
-    if doorPart ~= nil then
-        local doorOk, door = invoke(doorPart, "getDoor")
-        if doorOk and door ~= nil then
-            invoke(door, "setOpen", false)
-            invoke(vehicle, "transmitPartDoor", doorPart)
-        end
-    end
+    closeEntryDoor(vehicle, doorPart)
     return true, "native_seat", false
 end
 
@@ -1776,8 +1875,10 @@ function vehicleService.releaseUnloadedSeat(actor)
     invoke(actor, "ensureUnscheduled")
     if identity ~= nil then reservations[seatKey(identity, seat)] = nil end
     vehicleService.invalidateManifests(vehicle)
+    local animation = SeatAnimation.active[actor]
+    if animation then SeatAnimation.cancel(animation) end
     local transaction = transactions[actor]
-    if transaction ~= nil then clearTransaction(actor, transaction) end
+    if transaction ~= nil then vehicleService.cancelTransaction(actor, "unloaded_vehicle_seat") end
     local record = SC.Registry.byId(SC.Registry.idOf(actor))
     if record ~= nil and type(record.runtime) == "table" then record.runtime.vehicle = nil end
     return true, {
@@ -1957,13 +2058,19 @@ function vehicleService.board(actor, vehicle, requestedSeat, intent)
             commitReason or "vehicle_board_commit_rejected")
     end
 
-    local entered, nativeReason, safeFallback = nativeBoard(actor, vehicle, prepared.seat)
+    local entered, nativeReason, safeFallback = nativeBoard(actor, vehicle, prepared.seat,
+        intent.immediateSeat == true)
     if entered then
         local verifying, verifyReason = service.transition(
             transaction.supervisorToken, "verifying", {
                 result = nativeReason, seat = prepared.seat,
             })
         if verifying ~= true then
+            local animation = SeatAnimation.active[actor]
+            if animation then
+                SeatAnimation.cancel(animation)
+                closeEntryDoor(vehicle, animation.door)
+            end
             local rolledBack = rollbackNativeEntry(actor, vehicle)
             return finishTransaction(transaction, false,
                 verifyReason or "vehicle_board_verification_rejected",
@@ -2043,39 +2150,8 @@ function vehicleService.preflightDriver(actor, vehicle, permittedPassenger)
         permittedPassenger)
 end
 
-function vehicleService.exit(actor, vehicle, requestedSeat, intent)
-    intent = type(intent) == "table" and intent or {}
-    if not SC.Actor.isCompanion(actor) then
-        return false, "actor is not an active companion"
-    end
-    local currentOk, current = invoke(actor, "getVehicle")
-    vehicle = vehicle or (currentOk and current or nil)
-    if vehicle == nil then return false, "actor is not in a native vehicle seat" end
-    local stopped, stopReason = stationary(vehicle)
-    if stopped ~= true then return false, stopReason or "vehicle is moving" end
-    local seatOk, seat = invoke(vehicle, "getSeat", actor)
-    local identity = vehicleIdentity(vehicle)
-    if not seatOk or finite(seat, -1) < 0 then return false, "native vehicle seat is invalid" end
-    seat = math.floor(seat)
-    local exteriorSeat, exteriorReason = moveToExteriorExitSeat(actor, vehicle, seat, identity)
-    if exteriorSeat == nil then return false, exteriorReason end
-    seat = exteriorSeat
-    local transaction = transactions[actor]
-    if not transactionIsCurrent(transaction) or transaction.action ~= "exit_vehicle"
-        or transaction.vehicle ~= vehicle or transaction.seat ~= seat then
-        transaction, stopReason = beginTransaction(actor, vehicle, seat,
-            "exit_vehicle", intent)
-        if transaction == nil then return false, stopReason end
-    end
-    intent.supervisorToken = transaction.supervisorToken
-    local square, squareReason = exitSquare(vehicle, nil, seat)
-    if square == nil then
-        return finishTransaction(transaction, false, squareReason)
-    end
-    if SC.Actor.stop(actor) ~= true then
-        finishTransaction(transaction, false, "vehicle_exit_stop_failed")
-        return false, "companion could not stop before vehicle exit"
-    end
+local function completeNativeExit(transaction, square)
+    local actor, vehicle, seat = transaction.actor, transaction.vehicle, transaction.seat
     local service = supervisor()
     local committing, commitReason = service.transition(
         transaction.supervisorToken, "committing", { seat = seat })
@@ -2102,10 +2178,12 @@ function vehicleService.exit(actor, vehicle, requestedSeat, intent)
             { preserveReservation = true, rollbackVerified = restored })
     end
     local verifyOk, after = invoke(actor, "getVehicle")
-    if not verifyOk or after ~= nil then
+    local occupantOk, occupant = invoke(vehicle, "getCharacter", seat)
+    if not verifyOk or after ~= nil or not occupantOk or occupant ~= nil then
         return finishTransaction(transaction, false,
             "native vehicle exit could not be verified", { preserveReservation = true })
     end
+    invoke(vehicle, "updateHasExtendOffsetForExitEnd", actor)
     local recovered, recoverReason = SC.Actor.recover(actor, square)
     if recovered ~= true then
         local rollbackOk, rollbackEntered = invoke(vehicle, "enter", seat, actor)
@@ -2122,9 +2200,11 @@ function vehicleService.exit(actor, vehicle, requestedSeat, intent)
             "native vehicle exit placement and rollback failed: " .. tostring(recoverReason),
             { preserveReservation = true })
     end
-    if seatOk and identity ~= nil then reservations[seatKey(identity, seat)] = nil end
+    if reservations[transaction.reservation] == transaction.actorId then
+        reservations[transaction.reservation] = nil
+    end
     local record = SC.Registry.byId(SC.Registry.idOf(actor))
-    if record ~= nil then record.runtime.vehicle = nil end
+    if record and record.runtime then record.runtime.vehicle = nil end
     vehicleService.invalidateManifests(vehicle)
     -- A previous on-foot hold/slot does not describe this passenger door.
     -- Release it only after native exit and exact placement were verified.
@@ -2133,11 +2213,148 @@ function vehicleService.exit(actor, vehicle, requestedSeat, intent)
     end
     local utility = SC.GameplayUtil
     if utility and type(utility.nowMs) == "function" then
-        recentExits[actor] = { vehicle = vehicle, at = utility.nowMs() }
+        recentExits[actor] = { vehicle = vehicle, at = utility.nowMs(), seat = seat,
+            requestSeat = transaction.exitRequestSeat, animated = transaction.animatedExit }
     end
     return finishTransaction(transaction, true, "native_exit", {
-        vehicleKey = keyFor(identity), seat = seat,
+        vehicleKey = transaction.vehicleKey, seat = seat,
     })
+end
+
+function SeatAnimation.finishExit(animation)
+    SeatAnimation.cancel(animation)
+    local actor, vehicle, seat = animation.actor, animation.vehicle, animation.seat
+    local transaction = animation.transaction
+    if not transactionIsCurrent(transaction) or transactions[actor] ~= transaction then
+        if SeatAnimation.exact(actor, vehicle, seat) then invoke(vehicle, "playPassengerAnim", seat, "idle") end
+        return false
+    end
+    if not SeatAnimation.exact(actor, vehicle, seat) then
+        return finishTransaction(transaction, false, "vehicle_exit_seat_changed")
+    end
+    local stopped, stopReason = stationary(vehicle)
+    if not stopped then
+        invoke(vehicle, "playPassengerAnim", seat, "idle")
+        return finishTransaction(transaction, false, stopReason or "vehicle_exit_vehicle_moved")
+    end
+    local square, reason = exitSquare(vehicle, nil, seat)
+    if not square then
+        invoke(vehicle, "playPassengerAnim", seat, "idle")
+        return finishTransaction(transaction, false, reason or "vehicle_exit_access_wait")
+    end
+    return completeNativeExit(transaction, square)
+end
+
+function vehicleService.seatAnimationPending(vehicle)
+    for _, animation in pairs(SeatAnimation.active) do
+        if animation.vehicle == vehicle then return true end
+    end
+    return false
+end
+
+function vehicleService.tickSeatAnimations()
+    local now
+    for actor, animation in pairs(SeatAnimation.active) do
+        now = now or SeatAnimation.now()
+        local vehicle, seat = animation.vehicle, animation.seat
+        local exact = SeatAnimation.exact(actor, vehicle, seat)
+        local stationaryNow = exact and stationary(vehicle) == true
+        local emergency = exact and SeatAnimation.emergency(actor, vehicle)
+        local _, finished = invoke(actor, "getVariableString", animation.finished)
+        local timedOut = now >= animation.deadline
+        if timedOut and finished ~= "true" and stationaryNow and not emergency
+            and not SeatAnimation.timeoutReported[vehicle] then
+            SeatAnimation.timeoutReported[vehicle] = true
+            traceBoarding(actor, "seat_animation_timeout", animation.action .. " seat=" .. tostring(seat))
+        end
+        if not exact or not stationaryNow or emergency or finished == "true" or timedOut then
+            if animation.action == "enter" then SeatAnimation.finishEntry(animation)
+            else SeatAnimation.finishExit(animation) end
+        else
+            invoke(vehicle, "playPassengerAnim", seat, animation.action)
+        end
+    end
+end
+
+function vehicleService.finishEmergencyExit(actor, snapshot)
+    local animation = SeatAnimation.active[actor]
+    if animation and animation.action == "exit"
+        and SeatAnimation.emergency(actor, animation.vehicle, { snapshot = snapshot }) then
+        return SeatAnimation.finishExit(animation)
+    end
+end
+
+function vehicleService.exit(actor, vehicle, requestedSeat, intent)
+    intent = type(intent) == "table" and intent or {}
+    if not SC.Actor.isCompanion(actor) then return false, "actor is not an active companion" end
+    local currentOk, current = invoke(actor, "getVehicle")
+    local recent = currentOk and current == nil and vehicle and recentExits[actor]
+    if recent and recent.animated and vehicle == vehicleService.recentExitFor(actor)
+        and (requestedSeat == nil or requestedSeat == recent.seat or requestedSeat == recent.requestSeat) then
+        recent.animated = nil
+        return true, "native_exit"
+    end
+    vehicle = vehicle or (currentOk and current or nil)
+    if vehicle == nil or not currentOk or vehicle ~= current then
+        return false, "actor is not in a native vehicle seat"
+    end
+    local stopped, stopReason = stationary(vehicle)
+    if stopped ~= true then return false, stopReason or "vehicle is moving" end
+    local immediate = SeatAnimation.emergency(actor, vehicle, intent)
+    local service = immediate and supervisor()
+    local owner = service and type(service.current) == "function" and service.current(actor)
+    if owner and owner.owner == "drive" then
+        local driving = SC.Driving
+        if not driving or type(driving.releaseForEmergencyExit) ~= "function" then
+            return false, "drive_exit_release_unavailable"
+        end
+        local released, reason = driving.releaseForEmergencyExit(actor, vehicle)
+        if not released then return false, reason or "drive_exit_release_pending" end
+    end
+    local animation = SeatAnimation.active[actor]
+    if animation then
+        if animation.vehicle ~= vehicle then SeatAnimation.cancel(animation)
+        elseif animation.action == "enter" then
+            if not SeatAnimation.finishEntry(animation) then return false, "vehicle_entry_unsettled" end
+        elseif immediate then
+            return SeatAnimation.finishExit(animation)
+        else
+            return false, vehicleService.EXIT_ANIMATING
+        end
+    end
+    local seatOk, seat = invoke(vehicle, "getSeat", actor)
+    local identity = vehicleIdentity(vehicle)
+    if not seatOk or finite(seat, -1) < 0 then return false, "native vehicle seat is invalid" end
+    seat = math.floor(seat)
+    if not SeatAnimation.exact(actor, vehicle, seat) then return false, "native vehicle seat is invalid" end
+    local exteriorSeat, exteriorReason = moveToExteriorExitSeat(actor, vehicle, seat, identity)
+    if exteriorSeat == nil then return false, exteriorReason end
+    seat = exteriorSeat
+    local transaction = transactions[actor]
+    if not transactionIsCurrent(transaction) or transaction.action ~= "exit_vehicle"
+        or transaction.vehicle ~= vehicle or transaction.seat ~= seat then
+        transaction, stopReason = beginTransaction(actor, vehicle, seat, "exit_vehicle", intent)
+        if transaction == nil then return false, stopReason end
+    end
+    intent.supervisorToken = transaction.supervisorToken
+    local square, squareReason = exitSquare(vehicle, nil, seat)
+    if square == nil then return finishTransaction(transaction, false, squareReason) end
+    if SC.Actor.stop(actor) ~= true then
+        finishTransaction(transaction, false, "vehicle_exit_stop_failed")
+        return false, "companion could not stop before vehicle exit"
+    end
+
+    if not immediate and SeatAnimation.start(actor, vehicle, seat, "exit", { transaction = transaction }) then
+        local service = supervisor()
+        local waiting, reason = service.transition(transaction.supervisorToken, "waiting", { seat = seat })
+        if waiting then
+            transaction.animatedExit, transaction.exitRequestSeat = true, requestedSeat
+            return false, vehicleService.EXIT_ANIMATING
+        end
+        SeatAnimation.cancel(SeatAnimation.active[actor], true)
+        return finishTransaction(transaction, false, reason or "vehicle_exit_wait_rejected")
+    end
+    return completeNativeExit(transaction, square)
 end
 
 -- An on-demand hint for the first few steps away from a verified passenger
@@ -2318,6 +2535,11 @@ end
 
 function vehicleService.releaseActor(actor)
     if actor == nil then return false end
+    local animation = SeatAnimation.active[actor]
+    if animation then
+        if animation.action == "enter" then SeatAnimation.finishEntry(animation)
+        else SeatAnimation.cancel(animation, true) end
+    end
     local settled, keyReason = vehicleService.prepareDriverKeyReset(actor)
     if not settled then return false, keyReason end
     if SC.Driving and type(SC.Driving.releaseActor) == "function" then
@@ -2351,6 +2573,11 @@ function vehicleService.reset()
         local called, released = pcall(SC.Driving.reset)
         if not called or released ~= true then return false, "drive_release_failed" end
     end
+    for _, animation in pairs(SeatAnimation.active) do
+        if animation.action == "enter" then SeatAnimation.finishEntry(animation)
+        else SeatAnimation.cancel(animation, true) end
+    end
+    SeatAnimation.timeoutReported = setmetatable({}, { __mode = "k" })
     local activeActors = {}
     for actor in pairs(transactions) do activeActors[#activeActors + 1] = actor end
     for _, actor in ipairs(activeActors) do

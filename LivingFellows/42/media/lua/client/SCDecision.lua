@@ -762,11 +762,14 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             or (commands.combatMode == "aggressive" and "weapons_free")
             or (commands.combatMode == "passive" and "stealth")
             or "close_defense"
+        local drawAlert = doctrine == "close_defense" and noCloseDanger
+            and SC.Combat and SC.Combat.alertWeaponContact
+            and SC.Combat.alertWeaponContact(actor, snapshot)
         if doctrine == "weapons_free" then combatScore = combatScore + 14 end
         if doctrine == "stealth" and immediate == 0
             and (snapshot.player and snapshot.player.danger or 0) == 0 then
             combatScore = 30
-        elseif doctrine == "close_defense" and noCloseDanger then
+        elseif doctrine == "close_defense" and noCloseDanger and not drawAlert then
             combatScore = 28
         end
         if preferHuman then
@@ -785,7 +788,7 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
         local ownTask = ownTaskOrders[commands.order] == true
         if commands.recruited
             and (commands.order == "follow" or commands.order == "regroup" or ownTask)
-            and noCloseDanger and not humanThreat and snapshot.encircled ~= true
+            and noCloseDanger and not drawAlert and not humanThreat and snapshot.encircled ~= true
             and not assessment.critical
             and combatRecentlyTargetless(actor, current) then
             combatScore = math.min(combatScore, ownTask and 20 or 28)
@@ -1147,6 +1150,12 @@ local function selectWithHysteresis(state, candidates, now)
 end
 Decision._selectWithHysteresisForTests = selectWithHysteresis
 
+local function vehicleExitRequested(actor, intent)
+    local accepted, reason = U().move(actor, "walk", intent)
+    return accepted or SC.Vehicle and SC.Vehicle.EXIT_ANIMATING
+        and reason == SC.Vehicle.EXIT_ANIMATING
+end
+
 local function enforceVehicleExitPolicy(actor, player, commands, snapshot)
     -- Only the player's party follows the player's vehicle policy. Authored
     -- residents such as Loretta own their seat independently of the observer.
@@ -1189,11 +1198,13 @@ local function enforceVehicleExitPolicy(actor, player, commands, snapshot)
         return true, stopReason == "vehicle is moving"
             and "waiting_for_safe_exit" or "vehicle_speed_unavailable"
     end
-    if type(SC.Vehicle.cancelTransaction) == "function" then
+    local transaction = SC.Vehicle.transactionStatus and SC.Vehicle.transactionStatus(actor)
+    if transaction and transaction.action ~= "exit_vehicle" and type(SC.Vehicle.cancelTransaction) == "function" then
         SC.Vehicle.cancelTransaction(actor, "vehicle_exit_policy_changed")
     end
-    if not utility.move(actor, "walk", {
+    if not vehicleExitRequested(actor, {
         action = "exit_vehicle",
+        snapshot = snapshot,
         vehicle = actorVehicle,
         policyDisabled = commands.rideWithPlayer == false,
         followPlayer = playerVehicle ~= actorVehicle,
@@ -1221,8 +1232,9 @@ local function doFollow(actor, player, rootRuntime, commands, snapshot, boarding
             return true, stopReason == "vehicle is moving"
                 and "waiting_for_safe_exit" or "vehicle_speed_unavailable"
         end
-        if not utility.move(actor, "walk", {
+        if not vehicleExitRequested(actor, {
             action = "exit_vehicle",
+            snapshot = snapshot,
             vehicle = actorVehicle,
             policyDisabled = true,
             transactional = true,
@@ -1241,8 +1253,9 @@ local function doFollow(actor, player, rootRuntime, commands, snapshot, boarding
             return true, stopReason == "vehicle is moving"
                 and "waiting_for_safe_exit" or "vehicle_speed_unavailable"
         end
-        if not utility.move(actor, "walk", {
+        if not vehicleExitRequested(actor, {
             action = "exit_vehicle",
+            snapshot = snapshot,
             vehicle = actorVehicle,
             followPlayer = true,
             transactional = true,
@@ -1368,8 +1381,9 @@ local function doFollow(actor, player, rootRuntime, commands, snapshot, boarding
             return true, stopReason == "vehicle is moving"
                 and "waiting_for_safe_exit" or "vehicle_speed_unavailable"
         end
-        if not utility.move(actor, "walk", {
+        if not vehicleExitRequested(actor, {
             action = "exit_vehicle",
+            snapshot = snapshot,
             vehicle = actorVehicle,
             followPlayer = true,
             transactional = true,
@@ -3168,6 +3182,15 @@ local function ownerNeedsImmediatePreemption(owner, snapshot, assessment, needs,
         -- combat pressure. Fresh contact or urgent care still interrupts above.
         if owner == "vehicle" then return false end
     end
+    if owner == "combat-loadout" or owner == "weapon_equip" then
+        return (SC.Combat and SC.Combat.weaponInReach
+                and SC.Combat.weaponInReach(actor, snapshot)) == true
+            or assessment.downed == true or assessment.critical == true
+            or (tonumber(assessment.bleedingCount) or 0) > 0
+            or type(needs) == "table" and needs.emergency == true
+            or commands.order == "retreat"
+            or withdrawingToPlayerVehicle(actor, player, commands, snapshot, assessment, needs)
+    end
     if owner == "drive" then
         -- Foot combat contacts do not transfer control from a seated driver.
         -- Medical, needs and explicit control emergencies still park the car;
@@ -3306,6 +3329,11 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
         end
         return true
     end
+    if SC.Vehicle and SC.Vehicle.finishEmergencyExit then
+        if SC.Vehicle.finishEmergencyExit(actor, snapshot) == true then
+            return true, "emergency_vehicle_exit"
+        end
+    end
     local supervisedOwner
     if SC.ActionSupervisor and type(SC.ActionSupervisor.current) == "function" then
         local token = SC.ActionSupervisor.current(actor)
@@ -3339,6 +3367,15 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
                     return true, state.intent
                 end
                 supervisedOwner = nil
+            elseif token.owner == "combat-loadout" and SC.Combat
+                and type(SC.Combat.updateWeaponEquip) == "function" then
+                local safe, drawing, why = U().safeSubsystem("combat-loadout", actor,
+                    SC.Combat.updateWeaponEquip, actor, rootRuntime)
+                if safe and drawing ~= true then return false end
+                state.current, state.currentKey = "activity", "combat-loadout"
+                state.intent = safe and why or "equip_update_failed"
+                state.lastHandledAt = current
+                return true, state.intent
             elseif token.owner == "medical" and SC.Medical
                 and type(SC.Medical.peek)=="function" and SC.Medical.peek(actor)
                 and type(SC.Medical.update)=="function" then

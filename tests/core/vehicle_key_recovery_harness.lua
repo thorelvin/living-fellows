@@ -713,4 +713,170 @@ do
     SC.Actor.isCompanion, SC.Registry.idOf, SC.Navigation = oldCompanion, oldIdOf, oldNavigation
 end
 
+do
+    local Vehicle, Supervisor = SC.Vehicle, SC.ActionSupervisor
+    local oldCompanion, oldId = SC.Actor.isCompanion, SC.Registry.idOf
+    local oldStop, oldRecover, oldReport = SC.Actor.stop, SC.Actor.recover, SC.Diagnostics.report
+    local outside = { x = 12, y = 13, z = 0 }
+    function outside:getX() return self.x end
+    function outside:getY() return self.y end
+    function outside:getZ() return self.z end
+    function outside:isSolid() return false end
+    function outside:isSolidTrans() return false end
+    function outside:TreatAsSolidFloor() return true end
+    function outside:isFree() return true end
+    function outside:getVehicleContainer() return nil end
+    function outside:haveFire() return self.fire == true end
+    function outside:has(flag) return self.water == true and flag == IsoFlagType.water end
+    local car = { occupants = {}, animation = {}, inside = 0, exitCalls = 0, speed = 0, sounds = 0 }
+    function car:getId() return 27 end
+    function car:getSqlId() return 891 end
+    function car:getScriptName() return "Base.CarNormal" end
+    function car:getX() return 12 end
+    function car:getY() return 12 end
+    function car:getZ() return 0 end
+    function car:getSquare() return outside end
+    function car:getCell() return { getGridSquare = function() return outside end } end
+    function car:getCurrentSpeedKmHour() return self.speed end
+    function car:getMaxPassengers() return 2 end
+    function car:isSeatInstalled(seat) return seat >= 0 and seat < 2 end
+    function car:isSeatOccupied(seat) return self.occupants[seat] ~= nil end
+    function car:getCharacter(seat) return self.occupants[seat] end
+    function car:getSeat(who) return self.occupants[0] == who and 0 or self.occupants[1] == who and 1 or -1 end
+    function car:getEnterSeatDistance() return 1 end
+    function car:getPassengerPosition() return {} end
+    function car:setCharacterPosition(_, _, position)
+        assert(position == "inside")
+        self.inside = self.inside + 1
+    end
+    function car:transmitCharacterPosition() end
+    function car:playPassengerSound() self.sounds = self.sounds + 1 end
+    function car:playPassengerAnim(seat, name) self.animation[seat] = name end
+    function car:enter(seat, who) self.occupants[seat], who.vehicle = who, self; return true end
+    function car:exit(who)
+        local seat = self:getSeat(who)
+        if seat < 0 then return false end
+        self.occupants[seat], who.vehicle = nil, nil
+        self.exitCalls = self.exitCalls + 1
+        return true
+    end
+    local function newRider(name)
+        local rider = setmetatable({ id = "sc-seat-" .. name, nativeSeatFixture = true, data = {}, vars = {},
+            px = 12.5, py = 12.5, square = outside }, { __index = actor })
+        function rider:setVariable(name, value) self.vars[name] = value end
+        function rider:getVariableString(name) return self.vars[name] end
+        function rider:clearVariable(name) self.vars[name] = nil end
+        return rider
+    end
+    SC.Actor.isCompanion = function(who) return who and who.nativeSeatFixture or oldCompanion(who) end
+    SC.Registry.idOf = function(who) return who and who.nativeSeatFixture and who.id or oldId(who) end
+    SC.Actor.stop = function(who) if who.nativeSeatFixture then return true end; return oldStop(who) end
+    SC.Actor.recover = function(who, target)
+        if who.nativeSeatFixture then who.square = target; return true end
+        return oldRecover(who, target)
+    end
+    local timeouts = 0
+    SC.Diagnostics.report = function(category, ...)
+        if category == "vehicle-boarding-seat_animation_timeout" then timeouts = timeouts + 1 end
+        return oldReport(category, ...)
+    end
+    local rider = newRider("passenger")
+    local success, why = Vehicle.board(rider, car, 1)
+    check(success and why == "native_seat" and car:getCharacter(1) == rider
+        and rider.vars.bEnteringVehicle == "true" and car.inside == 0 and Vehicle.seatAnimationPending(car),
+        "board returns verified native occupancy while stock enter still owns presentation")
+    Vehicle.tickSeatAnimations()
+    check(car.animation[1] == "enter" and car.inside == 0 and car.sounds == 1,
+        "a stock enter pulse does not finalize position or replay sound early")
+    rider.vars.EnterAnimationFinished = "true"
+    Vehicle.tickSeatAnimations()
+    check(not Vehicle.seatAnimationPending(car) and not rider.vars.bEnteringVehicle
+        and not rider.vars.EnterAnimationFinished and car.animation[1] == "idle" and car.inside == 1,
+        "exact stock completion settles the same occupied seat once")
+    success, why = Vehicle.exit(rider, car, 1)
+    check(not success and why == Vehicle.EXIT_ANIMATING and rider.vehicle == car and car.exitCalls == 0
+        and rider.vars.bExitingVehicle == "true" and Supervisor.current(rider),
+        "ordinary exit leaves the exact seat occupied for the stock clip")
+    Vehicle.tickSeatAnimations()
+    check(car.animation[1] == "exit" and car.exitCalls == 0 and car.sounds == 2,
+        "an incomplete exit cannot physically exit early")
+    rider.vars.ExitAnimationFinished = "true"
+    Vehicle.tickSeatAnimations()
+    check(not rider.vehicle and car:getCharacter(1) == nil and car.exitCalls == 1
+        and not Vehicle.seatAnimationPending(car) and not Supervisor.current(rider),
+        "stock completion physically clears the native seat and supervisor once")
+    check(Vehicle.exit(rider, car, 1) and not Vehicle.exit(rider, car, 1) and car.exitCalls == 1,
+        "a polling caller can acknowledge only the exact completed exit once")
+    local fallback = newRider("deadline")
+    check(Vehicle.boardDriver(fallback, car), "the driver seat also starts native get-in")
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 3999
+    Vehicle.tickSeatAnimations()
+    check(Vehicle.seatAnimationPending(car) and timeouts == 0, "fallback waits for the full four seconds")
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 1
+    Vehicle.tickSeatAnimations()
+    check(not Vehicle.seatAnimationPending(car) and timeouts == 1 and car:getCharacter(0) == fallback,
+        "missing native completion settles the exact driver at the deadline")
+    check(select(2, Vehicle.exit(fallback, car, 0)) == Vehicle.EXIT_ANIMATING, "driver begins an ordinary stock exit")
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 4000
+    Vehicle.tickSeatAnimations()
+    check(not fallback.vehicle and timeouts == 1 and car.exitCalls == 2,
+        "the exit fallback finishes at its deadline and logs only once for this car")
+    local urgent = newRider("emergency")
+    check(Vehicle.board(urgent, car, 1, { immediateSeat = true }), "fixture can use verified immediate entry")
+    local audio = car.sounds
+    check(Vehicle.exit(urgent, car, 1, { snapshot = { immediateCount = 1 } })
+        and not urgent.vehicle and not Vehicle.seatAnimationPending(car) and car.sounds == audio,
+        "an immediate threat skips the animation and verifies physical exit")
+    local escalated = newRider("escalated")
+    check(Vehicle.board(escalated, car, 1, { immediateSeat = true })
+        and select(2, Vehicle.exit(escalated, car, 1)) == Vehicle.EXIT_ANIMATING,
+        "an ordinary exit can be owned when danger appears")
+    check(Vehicle.finishEmergencyExit(escalated, { closeThreatCount = 1 })
+        and not escalated.vehicle and not escalated.vars.bExitingVehicle,
+        "a new threat settles the previously pending exit immediately")
+    local oldFlags = IsoFlagType
+    IsoFlagType = { water = "native_water" }
+    for _, hazard in ipairs({ "fire", "water", "medical" }) do
+        local who = newRider(hazard)
+        if hazard == "medical" then
+            function who:getBodyDamage() return { getHealth = function() return 3 end } end
+        else
+            outside[hazard] = true
+        end
+        check(Vehicle.board(who, car, 1, { immediateSeat = true })
+            and Vehicle.exit(who, car, 1) and not who.vehicle,
+            "fire, a flooded tile, and critical medical injury each keep safe verified exit immediate")
+        outside[hazard] = nil
+    end
+    IsoFlagType = oldFlags
+    local driver = newRider("urgent-driver")
+    check(Vehicle.boardDriver(driver, car, { immediateSeat = true }), "the emergency driver is physically in seat zero")
+    local drive = assert(Supervisor.begin(driver, { owner = "drive", action = "drive_route",
+        priority = Supervisor.Priority.TRAVEL }))
+    local previousRelease = SC.Driving.releaseForEmergencyExit
+    local calls = 0
+    SC.Driving.releaseForEmergencyExit = function(who, exact)
+        check(who == driver and exact == car and Supervisor.isCurrent(drive),
+            "emergency exit requests teardown only for its exact current drive lease")
+        calls = calls + 1
+        return Supervisor.cancel(who, "fixture_driver_emergency", nil, true)
+    end
+    check(not Vehicle.exit(driver, car, 0) and calls == 0 and driver.vehicle == car,
+        "ordinary exit never releases a current driving lease on its own")
+    check(Vehicle.exit(driver, car, 0, { immediateExit = true }) and calls == 1
+        and not driver.vehicle and not Supervisor.current(driver),
+        "the parked emergency driver releases and physically exits in the same call")
+    SC.Driving.releaseForEmergencyExit = previousRelease
+    local moving = newRider("moving")
+    check(Vehicle.board(moving, car, 1, { immediateSeat = true }), "moving fixture first takes the passenger seat")
+    check(select(2, Vehicle.exit(moving, car, 1)) == Vehicle.EXIT_ANIMATING,
+        "parked car starts a passenger exit")
+    car.speed = 8
+    Vehicle.tickSeatAnimations()
+    check(moving.vehicle == car and not moving.vars.bExitingVehicle and car.animation[1] == "idle"
+        and not Vehicle.seatAnimationPending(car), "a moving car cancels exit and retains exact occupancy")
+    SC.Actor.isCompanion, SC.Registry.idOf = oldCompanion, oldId
+    SC.Actor.stop, SC.Actor.recover, SC.Diagnostics.report = oldStop, oldRecover, oldReport
+end
+
 print("VEHICLE_KEY_RECOVERY_PASS checks=" .. tostring(checks))

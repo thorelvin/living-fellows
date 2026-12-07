@@ -1476,6 +1476,10 @@ local function productionTickCore(current, tickStarted)
         local ok, reason = pcall(SC.PlayerCare.update)
         if not ok then SC.Diagnostics.report("player-care", nil, "care update failed", reason) end
     end
+    if SC.Vehicle and type(SC.Vehicle.tickSeatAnimations) == "function" then
+        local ok, reason = pcall(SC.Vehicle.tickSeatAnimations)
+        if not ok then SC.Diagnostics.report("vehicle-animation", nil, "seat update failed", reason) end
+    end
     if now - campFloorSurveyAt >= 100
         and SC.BaseLife and type(SC.BaseLife.autoExtendFloors) == "function" then
         campFloorSurveyAt = now

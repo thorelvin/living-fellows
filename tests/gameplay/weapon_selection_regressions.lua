@@ -2,6 +2,36 @@
 -- Uses the gameplay world's inventory, command, logistics and combat services.
 function SC_WEAPON_SELECTION_REGRESSIONS(f)
     local SC, checks, actors = LivingFellows, 0, {}
+    local native, draws = SC.NativeActions, {}
+    SC.NativeActions = {
+        startWeaponEquip = function(actor, item, options)
+            if not options.valid() then return false, "draw_refused" end
+            local draw = { item = item, options = options, status = "active" }
+            draws[actor] = draw
+            return true, "weapon_equip_started", draw
+        end,
+        weaponEquipStatus = function(actor, draw)
+            assert(draw == draws[actor])
+            return draw.status, draw.reason, draw.proof
+        end,
+        cancelWeaponEquip = function(actor, draw, reason)
+            assert(draw == draws[actor])
+            draw.status, draw.reason = "failed", reason
+            draws[actor] = nil
+            return true, reason
+        end,
+    }
+    local function finishDraw(actor)
+        local draw = assert(draws[actor])
+        local completed = draw.options.commit(function()
+            actor:setPrimaryHandItem(draw.item)
+            return true, "weapon_equipped", { native = true }
+        end)
+        assert(completed)
+        draw.status, draw.proof = "completed", { native = true }
+        SC.Combat.updateWeaponEquip(actor)
+        draws[actor] = nil
+    end
     local function check(ok, message)
         checks = checks + 1
         f.check(ok, "weapon selection: " .. message)
@@ -170,10 +200,17 @@ function SC_WEAPON_SELECTION_REGRESSIONS(f)
         local axe = f.item("Base.Axe", "Weapon", { damage = 2 })
         local value = fighter({ spade, axe })
         check(SC.Combat.equipExactWeapon(value, spade), "an explicit exact equip is accepted")
+        finishDraw(value)
         check(choose(value, "melee") == spade, "an explicit usable tool choice is preserved")
         check(SC.Commands.issue(value.id, "set_combat_doctrine", { doctrine = "weapons_free" }, f.player), "combat doctrine command is accepted")
         check(choose(value, "melee") == spade, "changing doctrine preserves the player's exact equipment choice")
         check(SC.Commands.issue(value.id, "set_weapon_priority", { priority = "melee" }, f.player), "a fresh weapon priority command is accepted")
+        local first = draws[value]
+        check(first and value.primary == spade, "the initial weapon priority queues a draw")
+        check(SC.Commands.issue(value.id, "set_weapon_priority", { priority = "melee" }, f.player), "the same priority can be reissued during its draw")
+        check(draws[value] and draws[value] ~= first and first.status == "failed",
+            "the renewed command replaces the draw owned by the expired command serial")
+        finishDraw(value)
         check(value.primary == axe and spade:getModData().SC_ManualEquipFor == nil,
             "changing weapon priority clears the old exact pin and equips the preferred weapon")
         local outsider = f.item("Base.ForeignPin", "Weapon", { damage = 0.5 })
@@ -215,6 +252,7 @@ function SC_WEAPON_SELECTION_REGRESSIONS(f)
             members[index].modData.SC_Group = "weapon-tests"
             check(SC.Commands.issue(members[index].id, "stay", nil, f.player), "group member's persisted command state is initialized")
             check(SC.Combat.equipExactWeapon(members[index], pins[index]), "group member's manual choice is established")
+            finishDraw(members[index])
         end
         local oldLiving = SC.GameplayUtil.registryLiving
         SC.GameplayUtil.registryLiving = function() return members end
@@ -232,6 +270,11 @@ function SC_WEAPON_SELECTION_REGRESSIONS(f)
         SC.GameplayUtil.registryLiving = function() return members end
         accepted = SC.Commands.issueGroup("weapon-tests", "set_weapon_priority", { priority = "melee" }, f.player)
         SC.GameplayUtil.registryLiving = oldLiving
+        check(accepted and draws[members[1]] and draws[members[2]]
+            and members[1].primary == pins[1] and members[2].primary == pins[2],
+            "a successful group priority queues both upgrades without equipping early")
+        finishDraw(members[1])
+        finishDraw(members[2])
         check(accepted and members[1].primary == upgrades[1] and members[2].primary == upgrades[2]
             and pins[1]:getModData().SC_ManualEquipFor == nil and pins[2]:getModData().SC_ManualEquipFor == nil,
             "a successful group priority command clears both old pins and equips both upgrades")
@@ -256,10 +299,12 @@ function SC_WEAPON_SELECTION_REGRESSIONS(f)
         pistol.condition = 5
         SC.Combat.update(value, f.player, runtime)
         check(state.weaponCacheMisses > misses, "live wear invalidates the cached weapon choice")
+        if draws[value] then finishDraw(value) end
         misses = state.weaponCacheMisses
         value.endurance = 0.1
         SC.Combat.update(value, f.player, runtime)
         check(state.weaponCacheMisses > misses, "a stamina-band change invalidates the tactical choice")
+        if draws[value] then finishDraw(value) end
         pistol.ammo = 0
         SC.Combat.update(value, f.player, runtime)
         check(state.weaponCache.item == knife, "an emptied gun falls back even before the inventory cache expires")
@@ -314,6 +359,7 @@ function SC_WEAPON_SELECTION_REGRESSIONS(f)
             if value.square.moving[index] == value then table.remove(value.square.moving, index) end
         end
     end
+    SC.NativeActions = native
     print("WEAPON_SELECTION_PASS checks=" .. tostring(checks))
     SC_WEAPON_SELECTION_CHECKS = checks
 end

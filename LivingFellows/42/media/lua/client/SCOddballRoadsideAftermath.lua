@@ -59,7 +59,7 @@ local function exitDriver(actor, car, now)
     call(actor, "clearVariable", "bExitingVehicle")
     call(actor, "clearVariable", "ExitAnimationFinished")
     exits[actor] = nil
-    if SC.Vehicle.exit(actor, car, 0) == true
+    if SC.Vehicle.exit(actor, car, 0, { immediateExit = true }) == true
         and call(actor, "getVehicle") == nil then return true end
     -- An obstructed native exit leaves the driver seated. Retry from a
     -- closed door once the game can supply a safe square.

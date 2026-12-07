@@ -1683,6 +1683,8 @@ local function issueCommandButton(target, button, requestedRow)
             local weaponName = type(extra) == "table" and extra.weaponName or nil
             if (reason == "weapon_equipped" or reason == "weapon_already_equipped") and weaponName then
                 resultText = UI.text("UI_SC_Result_WeaponEquipped", weaponName)
+            elseif reason == "weapon_equip_started" and weaponName then
+                resultText = UI.text("UI_SC_Result_WeaponDrawing", weaponName)
             elseif reason == "weapon_priority_equip_deferred" then
                 resultText = UI.text("UI_SC_Result_WeaponDeferred")
             end

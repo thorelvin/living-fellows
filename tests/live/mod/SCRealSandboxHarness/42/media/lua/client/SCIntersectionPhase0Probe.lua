@@ -383,7 +383,7 @@ function Probe.step(H,current,check,result,setPhase)
         if current-s.actorAt<1200 then return end
         local prepared,why=SC.Vehicle.preflightDriver(s.actor,s.car)
         if not prepared then return fail("board_preflight",why) end
-        local okay,reason=SC.Driving.takeWheel(s.actor,s.car,{preflight=prepared})
+        local okay,reason=SC.Driving.takeWheel(s.actor,s.car,{preflight=prepared,immediateSeat=true})
         if not okay then return fail("board",reason) end
         if not SC.Driving.start(s.actor) then return fail("drive_start",s.trial) end
         s.initialDamage=damage(s.car);s.initialBody=condition(s.car);s.trialAt=current;s.rotation=0

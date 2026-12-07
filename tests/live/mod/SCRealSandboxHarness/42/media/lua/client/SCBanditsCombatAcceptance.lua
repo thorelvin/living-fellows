@@ -181,6 +181,27 @@ local function equip(actor)
     gun:setJammed(false)
     return gun
 end
+local function awaitEquip(SC, fixture, item, current, preference)
+    local actor = fixture.actor
+    if current - fixture.equipAt > 10000 then return false, "native equip deadline" end
+    if SC.Combat.hasWeaponEquip and SC.Combat.hasWeaponEquip(actor) then return nil end
+    local twoHands = call(item, "isTwoHandWeapon") == true or call(item, "isRequiresEquippedBothHands") == true
+    if actor:getPrimaryHandItem() == item and (not twoHands or actor:getSecondaryHandItem() == item) then
+        return true
+    end
+    if fixture.equipRequested then
+        local status, reason
+        if SC.NativeActions and SC.NativeActions.weaponEquipStatus then
+            status, reason = SC.NativeActions.weaponEquipStatus(actor)
+        end
+        return false, status == "failed" and reason or "the exact weapon did not reach the companion's hands"
+    end
+    local accepted, reason
+    if preference then accepted, reason = SC.Combat.equipPreferred(actor, preference)
+    else accepted, reason = SC.Combat.equipExactWeapon(actor, item) end
+    if not accepted then return false, reason end
+    fixture.equipRequested = true
+end
 local function banditRounds(bandit)
     if type(BanditBrain) ~= "table" then return nil end
     local brain = BanditBrain.Get(bandit)
@@ -298,8 +319,6 @@ function Probe.step(H, current, check, result, setPhase)
             local ordered, why = SC.Commands.issue(f.id, command[1], command[2], f.primary.player)
             if not ordered then finish(H, current, check, result, setPhase, false, "production order: " .. tostring(why)) return end
         end
-        local equipped, why = SC.Combat.equipPreferred(actor, "firearm")
-        if not equipped then finish(H, current, check, result, setPhase, false, "production equip: " .. tostring(why)) return end
         if H.config.bandits_combat_scenario == "firearms" then
             -- Give stock shooters time to prepare through their own AI.
             local held, holdWhy = SC.Commands.issue(f.id, "set_hold_fire", true, f.primary.player)
@@ -344,6 +363,11 @@ function Probe.step(H, current, check, result, setPhase)
         return
     end
     if f.stage == "equip" then
+        local ready, reason = awaitEquip(SC, f, f.gun, current, "firearm")
+        if ready ~= true then
+            if ready == false then finish(H, current, check, result, setPhase, false, "production equip: " .. tostring(reason)) end
+            return
+        end
         -- isPrimaryHandModelReady is protected in 42.21 and is not exposed to
         -- Lua. The bridge diagnostic probes that exact native method.
         local readiness = tostring(call(f.actor, "getCompanionRangedReadiness"))
@@ -528,7 +552,7 @@ end
 SCRealSandboxHarnessProbes = SCRealSandboxHarnessProbes or {}
 SCRealSandboxHarnessProbes.SCBanditsCombatAcceptance = Probe
 Probe.shared = { call = call, partsHealth = partsHealth, playerState = playerState,
-    samePlayers = samePlayers, field = field, targetID = targetID, equip = equip,
+    samePlayers = samePlayers, field = field, targetID = targetID, equip = equip, awaitEquip = awaitEquip,
     claimImpact = claimImpact, consumeImpact = consumeImpact }
 Probe.observeFirearms, Probe.cleanup = observeFirearms, cleanup
 return Probe
