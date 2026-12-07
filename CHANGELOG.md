@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.163 - Human combat test for timed weapon draws
+
+- No gameplay change. The full release test again checks that a companion with an empty gun switches to a carried melee weapon when fighting a hostile survivor. It now expects the timed draw from 0.27.162 and keeps the old weapon in hand until the draw completes.
+
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.162 - Vehicle entry and weapon swaps
 
 - Companions play seat animations when getting into and out of vehicles. Drivers wait for everyone to finish, and emergency exits stay immediate.

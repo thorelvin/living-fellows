@@ -267,8 +267,40 @@ function SC_HUMAN_COMBAT_REGRESSIONS(f)
     gun.ammo, magazine.ammo = 0, 0
     actor.inventory:AddItem(f.item("Base.45Clip", "Magazine", { ammo = 15 }))
     SC.InventoryIndex.touch(actor)
-    check(fight() and intent.action == "equip_weapon" and actor.primary == bat,
-        "empty and incompatible magazines cannot prevent a real carried melee fallback")
+    -- Weapon swaps are timed stock draws since 0.27.162. The fallback queues
+    -- the bat's draw, and the hands change only after its verified completion.
+    local drawNative, draw, draws = SC.NativeActions, nil, 0
+    SC.NativeActions = {
+        startWeaponEquip = function(value, item, options)
+            if value ~= actor or not options.valid() then return false, "draw_refused" end
+            draws = draws + 1
+            draw = { item = item, options = options, status = "active" }
+            return true, "weapon_equip_started", draw
+        end,
+        weaponEquipStatus = function(value, action)
+            if value ~= actor or action ~= draw then return "different" end
+            return draw.status, draw.reason, draw.proof
+        end,
+        cancelWeaponEquip = function(value, action, reason)
+            if value ~= actor or action ~= draw then return true, "weapon_equip_no_longer_owned" end
+            draw.status, draw.reason = "failed", reason
+            return true, reason
+        end,
+    }
+    local drawing, drawReason = fight()
+    check(drawing and drawReason == "weapon_equip_started" and draws == 1 and draw and draw.item == bat
+            and intent == nil and actor.primary == gun,
+        "empty and incompatible magazines cannot prevent a real carried melee fallback: " .. tostring(drawReason))
+    check(draw and draw.options.commit(function()
+            actor:setPrimaryHandItem(bat)
+            return true, "weapon_equipped", { native = true }
+        end), "the bat's stock draw commits under the fallback's own owner")
+    if draw then draw.status, draw.proof = "completed", { native = true } end
+    local stillDrawing, settled = SC.Combat.updateWeaponEquip(actor)
+    check(not stillDrawing and settled == "weapon_equipped" and actor.primary == bat
+            and not SC.Combat.hasWeaponEquip(actor),
+        "the verified draw leaves the bat in hand and releases its owner: " .. tostring(settled))
+    SC.NativeActions = drawNative
     actor.primary, reject = gun, true
     magazine.ammo = 12
     local accepted, failure = fight()
