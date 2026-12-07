@@ -7,7 +7,7 @@ local Response = {}
 SC.CampFireResponse = Response
 
 local MAX_RESPONDERS, MAX_REPORTS = 3, 96
-local RESPONSE_MS, RETRY_MS = 120000, 10000
+local RESPONSE_MS, RETRY_MS, DEFER_MS = 120000, 10000, 3000
 local FAR_REACH, NEAR_REACH = 10, 5
 local campaign
 local responders = setmetatable({}, { __mode = "k" })
@@ -24,7 +24,7 @@ local voice = {
     } },
     clear = { common = {
         "The fire is out. Keep an eye on those embers.",
-        "It's out. Check the next room for smoke.",
+        "It's out. Watch for smoke a while.",
         "Fire's down. Let that spot cool.",
     } },
     back_off = { common = {
@@ -130,6 +130,9 @@ function Response.observeFire(fire)
 end
 
 function Response.observeLoadedSquare(square)
+    -- Every loaded map square passes through here. Without a camp there is
+    -- nothing to protect, so skip the native burning check entirely.
+    if not (SC.BaseLife and SC.BaseLife.active()) then return end
     if realFire(square) then observe(square) end
 end
 
@@ -139,8 +142,8 @@ local function resolve(report, camp)
     local fire = realFire(square)
     if not fire or intentional(square) then return nil end
     if report.fire ~= fire then
-        report.fire, report.blocked, report.uncertain =
-            fire, setmetatable({}, { __mode = "k" }), nil
+        report.fire, report.blocked, report.uncertain, report.deferredAt =
+            fire, setmetatable({}, { __mode = "k" }), nil, nil
     end
     return square, fire
 end
@@ -305,6 +308,44 @@ local function blockedSignature(actor)
         .. ":" .. tostring(square and U().squareKey(square))
 end
 
+local function eligible(actor, commands, snapshot, assessment, needs)
+    if not commands or not commands.recruited or commands.order ~= "base_duty"
+        or commands.expeditionMember or commands.expeditionMoving or restrictedDuty(actor)
+        or call(actor, "getVehicle") ~= nil or call(actor, "isAsleep") == true
+        or call(actor, "isOnFire") == true
+        or assessment and (assessment.critical or assessment.downed or (tonumber(assessment.bleedingCount) or 0) > 0)
+        or needs and needs.emergency then return false end
+    if not snapshot then return true end
+    return (tonumber(snapshot.immediateCount) or 0) == 0 and not snapshot.humanThreat
+        and (not SC.Combat or not SC.Combat.weaponInReach or not SC.Combat.weaponInReach(actor, snapshot))
+end
+
+local function busyWithMore(actor)
+    local service = SC.ActionSupervisor
+    local owner = service and service.current and service.current(actor)
+    return owner ~= nil and (owner.priority >= service.Priority.NEEDS - 1
+        or owner.phase == "committing" or owner.phase == "verifying")
+end
+
+-- A companion nearer the fire gets the first chance at it, but only if it
+-- could take it now. Hurt, threatened or busier companions hold nobody back,
+-- and the short grace period ends any wait these checks cannot foresee.
+local function nearerResponder(actor, report)
+    for _, candidate in ipairs(U().registryLiving(16)) do
+        if candidate ~= actor and U().distanceSq(candidate, report) <= NEAR_REACH * NEAR_REACH
+            and U().sameFloor(candidate, report) and not responders[candidate]
+            and not report.blocked[candidate] and not busyWithMore(candidate) then
+            local medical = SC.Medical and (SC.Medical.assessCached or SC.Medical.assess)
+            local okay, assessment = false, nil
+            if medical then okay, assessment = pcall(medical, candidate) end
+            local snapshot = SC.Senses and SC.Senses.cached and SC.Senses.cached(candidate)
+            if eligible(candidate, ordersFor(candidate), snapshot, okay and assessment or nil) then
+                return candidate
+            end
+        end
+    end
+end
+
 local function pickReport(active, camp, actor)
     local selected, best
     for _, report in ipairs(active.reports) do
@@ -320,21 +361,11 @@ local function pickReport(active, camp, actor)
         end
     end
     if selected and best > NEAR_REACH * NEAR_REACH then
-        for _, candidate in ipairs(U().registryLiving(16)) do
-            if candidate ~= actor and U().distanceSq(candidate, selected.report) <= NEAR_REACH * NEAR_REACH
-                and U().sameFloor(candidate, selected.report) and not responders[candidate]
-                and not selected.report.blocked[candidate] then
-                local commands = ordersFor(candidate)
-                if commands and commands.recruited and commands.order == "base_duty"
-                    and not commands.expeditionMember and not commands.expeditionMoving
-                    and not restrictedDuty(candidate)
-                    and call(candidate, "getVehicle") == nil
-                    and call(candidate, "isAsleep") ~= true and call(candidate, "isOnFire") ~= true then
-                    local cached = SC.Senses and SC.Senses.cached and SC.Senses.cached(candidate)
-                    if not cached or not SC.Combat or not SC.Combat.weaponInReach
-                        or not SC.Combat.weaponInReach(candidate, cached) then return nil end
-                end
-            end
+        local report, time = selected.report, now()
+        if (not report.deferredAt or time - report.deferredAt < DEFER_MS)
+            and nearerResponder(actor, report) then
+            report.deferredAt = report.deferredAt or time
+            return nil
         end
     end
     return selected
@@ -485,18 +516,6 @@ local function cancel(actor, response, reason, remember)
     local service = SC.ActionSupervisor
     if service.isCurrent(response.token) then return service.cancel(actor, reason, nil, true) end
     return release(actor, response, reason)
-end
-
-local function eligible(actor, commands, snapshot, assessment, needs)
-    if not commands or not commands.recruited or commands.order ~= "base_duty"
-        or commands.expeditionMember or commands.expeditionMoving or restrictedDuty(actor)
-        or call(actor, "getVehicle") ~= nil or call(actor, "isAsleep") == true
-        or call(actor, "isOnFire") == true
-        or assessment and (assessment.critical or assessment.downed or (tonumber(assessment.bleedingCount) or 0) > 0)
-        or needs and needs.emergency then return false end
-    if not snapshot then return true end
-    return (tonumber(snapshot.immediateCount) or 0) == 0 and not snapshot.humanThreat
-        and (not SC.Combat or not SC.Combat.weaponInReach or not SC.Combat.weaponInReach(actor, snapshot))
 end
 
 local function pollNative(actor, response, phase, reason, receipt)
@@ -654,11 +673,8 @@ function Response.update(actor, commands, snapshot, assessment, needs, settleWor
         or not eligible(actor, commands, snapshot, assessment, needs) then return false end
     local service, natives = SC.ActionSupervisor, SC.NativeActions
     if not service or not natives or not natives.startCampFireAction or not SC.Topology then return false end
-    local owner = service.current(actor)
     local priority = service.Priority.NEEDS - 1
-    if owner and (owner.priority >= priority or owner.phase == "committing" or owner.phase == "verifying") then
-        return false
-    end
+    if busyWithMore(actor) then return false end
     local candidate = pickReport(active, camp, actor)
     if not candidate then return false end
     noteIncident(active, actor, candidate.report)

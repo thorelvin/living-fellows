@@ -119,7 +119,8 @@ wording = feedback.split("local wording = {", 1)[1].split("\n}", 1)[0]
 work_lines = [("Work notice", text) for text in STRING.findall(wording)]
 
 translations = json.loads((ROOT.parent / "shared/Translate/EN/UI.json").read_text(encoding="utf-8"))
-work_keys = ("UI_SC_Feedback_", "UI_SC_Map_Wood", "UI_SC_Map_Reason_wood_", "UI_SC_Expedition_Wood")
+work_keys = ("UI_SC_Feedback_", "UI_SC_Map_Wood", "UI_SC_Map_Reason_wood_", "UI_SC_Expedition_Wood",
+             "UI_SC_Base_Cook")
 work_lines.extend((key, text) for key, text in translations.items() if key.startswith(work_keys))
 
 services = (ROOT / "SCTerminalServices.lua").read_text(encoding="utf-8")

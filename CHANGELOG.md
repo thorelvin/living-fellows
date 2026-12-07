@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.165 - Camp firefighting fixes
+
+- Camp residents no longer hold back from a fire while a downed, hurt or busy companion lies or stands nearer to it. A nearer companion who can help still gets the first chance, for 3 seconds at most.
+- Cooking spot messages give distances in meters, and the all-clear after a camp fire no longer mentions a next room.
+- Living Fellows shuts down cleanly on game versions that lack the new-fire event.
+- Tests now cover leaving pyres alone, extinguishing without a spent dose and the Chef's night rule.
+
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.164 - Chef fires and camp firefighting
 
 - Chefs use outdoor cookers when the camp stove loses power. Mark a spot with Cook here, or let the Chef find a cooker or build a campfire on safe ground.

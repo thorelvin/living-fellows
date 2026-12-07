@@ -1018,6 +1018,20 @@ do
         and shelf:contains(pot) and shelf:contains(tomato) and not fire.isLit,
         "rain defers new outdoor heating before the cook borrows or spends anything: " .. tostring(reason))
 
+    -- The camp's outdoor night rule applies to the cooking fire as it does to
+    -- other outdoor work: after curfew the Chef starts no new outdoor heat.
+    local nightRule = baseLife.outdoorNightRestricted
+    SC.ChefHeat.raining = function() return false end
+    baseLife.outdoorNightRestricted = function() return true end
+    chef.reset()
+    local nightJob = { id = "job:soup:night", type = "cook", assignedId = actor.id, target = {} }
+    handled, reason = chef.update(actor, {}, nightJob, player)
+    baseLife.outdoorNightRestricted = nightRule
+    assert(not handled and reason == "chef_outdoor_night" and starts == 0
+        and actorInventory:contains(lighter) and actorInventory:contains(paper) and actorInventory:contains(wood)
+        and shelf:contains(pot) and shelf:contains(tomato) and not fire.isLit,
+        "after curfew the Chef starts no outdoor heat and borrows or spends nothing: " .. tostring(reason))
+
     local emptyGas = {
         getContainer = function() return fireContainer end,
         getSquare = function() return square end,

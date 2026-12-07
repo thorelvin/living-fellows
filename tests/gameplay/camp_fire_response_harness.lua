@@ -175,4 +175,56 @@ leaderActor = leader
 check(not live[leader].spec.valid() and not pulse(leader)
     and not SC.ActionSupervisor.current(leader) and leaderSupply.currentUses == 3,
     "taking responsibility for Base Watch cancels active suppression without spending a dose")
+response.reset()
+
+-- A burning pyre is meant to burn. A resident standing right beside it, with
+-- an extinguisher in hand, leaves it alone.
+local keeper, keeperSupply = worker(9, 26, 32)
+local pyre = tile(27, 32)
+ignite(pyre, true)
+check(not pulse(keeper) and not live[keeper] and not SC.ActionSupervisor.current(keeper)
+        and keeperSupply.currentUses == 3 and pyre.fire ~= nil,
+    "a lone intentional pyre beside a resident draws no response")
+clear(pyre)
+response.reset()
+
+-- Only the residents below are on base duty from here on.
+for actor in pairs(orders) do orders[actor] = nil end
+SC.Medical = SC.Medical or {}
+local assessCached = SC.Medical.assessCached
+local assessments = {}
+SC.Medical.assessCached = function(actor) return assessments[actor] or assessment end
+
+-- A downed resident beside a fire cannot respond, so it must not hold back a
+-- healthy resident 7 meters away.
+local helper = worker(10, 23, 28)
+local fallen = worker(11, 31, 28)
+assessments[fallen] = { critical = true, downed = true, bleedingCount = 1 }
+local beside = tile(30, 28)
+ignite(beside)
+check(not response.update(fallen, orders[fallen], snapshot, assessments[fallen])
+        and not SC.ActionSupervisor.current(fallen),
+    "a downed resident beside the fire does not respond")
+local helping, helpWhy = pulse(helper)
+check(helping == true and SC.ActionSupervisor.current(helper) ~= nil,
+    "a healthy resident responds at once instead of waiting for a downed neighbour: " .. tostring(helpWhy))
+clear(beside)
+response.reset()
+
+-- A healthy resident nearer the fire gets the first chance, but only briefly.
+local second = worker(12, 23, 32)
+local nearer = worker(13, 31, 32)
+local ahead = tile(30, 32)
+ignite(ahead)
+check(not pulse(second) and not SC.ActionSupervisor.current(second),
+    "a farther resident first leaves the fire to a capable nearer one")
+f.clock = f.clock + 1000
+check(not pulse(second), "the nearer resident keeps its first chance within the grace period")
+f.clock = f.clock + 2100
+local stepping, stepWhy = pulse(second)
+check(stepping == true and SC.ActionSupervisor.current(second) ~= nil,
+    "the farther resident responds once the nearer one has let the grace period pass: " .. tostring(stepWhy))
+clear(ahead)
+response.reset()
+SC.Medical.assessCached = assessCached
 print("CAMP_FIRE_RESPONSE_PASS checks=" .. tostring(f.checks()))

@@ -178,6 +178,20 @@ check(square.fire == differentFire and extinguisher.uses == 3 and not receipt.in
     "a newly protected or unreachable tile cannot consume a dose")
 square.fire = nil
 
+-- The stock action can put a fire out without the dose registering, for
+-- example when another mod patches it. That result is not proven: hold it as
+-- uncertain and never report it as a verified suppression.
+square.fire = terrainFire()
+local stockUse = extinguisher.UseAndSync
+function extinguisher:UseAndSync() end
+handle = start("suppress_fire", { item = extinguisher })
+receipt = finish(handle, "failed")
+extinguisher.UseAndSync = stockUse
+check(square.fire == nil and extinguisher.uses == 3 and receipt.invoked and receipt.uncertain
+        and not receipt.achieved and receipt.verified == false,
+    "a suppression that spends no dose is held as uncertain, never verified")
+square.fire = nil
+
 local fuel = add("Base.Plank", root, { fuel = 15 })
 handle = start("fuel_campfire", { object = object, campfire = client, item = fuel, fuelAmt = 15 })
 check(handle.Type == "ISAddFuelAction" and actor.lastFireEvent == "EventLootItem",

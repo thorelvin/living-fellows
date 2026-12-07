@@ -122,6 +122,23 @@ check(not SC.TerminalLamp.isInstalled() and Events.OnPlayerGetDamage.count()==0,
 check(not SC.TrappingXP.isInstalled() and STrapGlobalObject.removeAnimal == nativeTrapRemoval,
     "bootstrap teardown restores the original trap handler")
 
+do
+    -- A game without the optional native fire event installs without it, and
+    -- teardown must not try to remove a hook that was never added.
+    local fireEvent = Events.OnNewFire
+    Events.OnNewFire = nil
+    local withoutFire, withoutFireReason = SC.Bootstrap.install()
+    check(withoutFire == true and Events.OnGameStart.count() == 1 and Events.LoadGridsquare.count() == 1,
+        "bootstrap installs when the optional fire event is missing: " .. tostring(withoutFireReason))
+    local released, releasedReason = SC.Bootstrap.remove()
+    check(released == true and releasedReason == "" and not SC.Bootstrap.isInstalled()
+            and Events.OnGameStart.count() == 0 and Events.LoadGridsquare.count() == 0
+            and Events.OnSave.count() == 0 and not SC.Factions.installed,
+        "bootstrap teardown skips the missing optional fire event and releases every other hook: "
+            .. tostring(releasedReason))
+    Events.OnNewFire = fireEvent
+end
+
 local optionLoad = SC.UserOptions.load
 SC.UserOptions.load = nil
 local optionsInstalled, optionsReason = SC.Bootstrap.install()

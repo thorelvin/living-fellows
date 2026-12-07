@@ -843,16 +843,20 @@ function bootstrap.remove()
 
     for index = #lifecycleDefinitions, 1, -1 do
         local entry = lifecycleDefinitions[index]
-        local event = entry.event()
-        local called, reason = pcall(event.Remove, entry.callback)
-        if not called then
-            local restored, restoreReason = restoreRemovedLifecycle()
-            return false, entry.name .. " removal failed: " .. tostring(reason)
-                .. (restored and "" or "; lifecycle rollback failed: "
-                    .. tostring(restoreReason))
+        -- Install skips an optional event the game does not provide, so there
+        -- is no hook of ours to remove from it.
+        if not entry.optional or lifecycleOwned[entry.name] == true then
+            local event = entry.event()
+            local called, reason = pcall(event.Remove, entry.callback)
+            if not called then
+                local restored, restoreReason = restoreRemovedLifecycle()
+                return false, entry.name .. " removal failed: " .. tostring(reason)
+                    .. (restored and "" or "; lifecycle rollback failed: "
+                        .. tostring(restoreReason))
+            end
+            removed[#removed + 1] = entry
+            lifecycleOwned[entry.name] = nil
         end
-        removed[#removed + 1] = entry
-        lifecycleOwned[entry.name] = nil
     end
 
     local contractsOk, contractsReason = removeContracts()
