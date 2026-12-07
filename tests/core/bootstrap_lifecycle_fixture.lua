@@ -33,7 +33,7 @@ end
 Events = {
     OnInitGlobalModData = event(), OnGameStart = event(), OnSave = event(),
     OnMainMenuEnter = event(),
-    LoadGridsquare = event(), OnObjectAdded = event(),
+    LoadGridsquare = event(), OnObjectAdded = event(), OnNewFire = event(),
     OnWeaponHitCharacter = event(), OnZombieDead = event(),
     OnZombieUpdate = event(),
     OnPlayerGetDamage = event(),

@@ -2918,6 +2918,14 @@ function BaseWork.update(actor, player, runtime)
         -- inside branch. Ordinary scoring and restrictions remain authoritative.
         job=select(1,SC.BaseLife.claimJob(id,SC.AnimalWork.doorJob))
     end
+    local campForFire = not job and SC.BaseLife.active()
+    if campForFire and campForFire.chefOwnedHeat and SC.ChefWork and SC.ChefWork.ensureFireCleanup
+        and SC.BaseLife.restriction(id) == nil then
+        SC.ChefWork.ensureFireCleanup(actor, resident)
+        job = select(1, SC.BaseLife.claimJob(id, function(candidate)
+            return candidate.type == "cook" and candidate.target and candidate.target.outdoorCleanup == true
+        end))
+    end
     local nightRestricted = SC.BaseLife.outdoorNightRestricted()
     local canPlanForage = resident.role == "forager" and SC.BaseLife.foragerAvailable(id)
         and SC.ForagerWork and type(SC.ForagerWork.ensureAutomaticJob) == "function"
@@ -3360,6 +3368,7 @@ function BaseWork.update(actor, player, runtime)
             end
         end
         local uncertainChef = job.type == "cook" and (reason == "chef_restart_needs_recovery"
+            or reason == "chef_fire_recovery_required"
             or string.find(tostring(reason or ""), "receipt", 1, true) ~= nil
             or string.find(tostring(reason or ""), "outcome_unknown", 1, true) ~= nil
             or string.find(tostring(reason or ""), "chef_native", 1, true) ~= nil

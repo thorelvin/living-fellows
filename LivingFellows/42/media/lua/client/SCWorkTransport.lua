@@ -317,7 +317,24 @@ local function quarantine(receipt, reason, owner, preserveDetachedProof)
     return false, receipt.blocker
 end
 
-function Transport.isCargoProtected(item, actorOrId, operation, exceptWashJobId)
+local function ownsChefFireSupply(item, data, actor, jobId)
+    if type(jobId) ~= "string" or not actor or type(actor) == "string"
+        or not SC.BaseLife or not SC.BaseLife.job then return false end
+    local job = SC.BaseLife.job(jobId)
+    local owner = U().idOf(actor)
+    if not job or job.type ~= "cook" or not owner or (job.reservedBy or job.assignedId) ~= owner
+        or job.state == "completed" or job.state == "cancelled"
+        or itemOwner(item) ~= U().inventory(actor) then return false end
+    local id = itemNativeId(item)
+    if id == nil then return false end
+    for _, receipt in ipairs(job.target and job.target.chefSupplies or {}) do
+        if receipt.heatSupply == true and receipt.token == data.SC_ChefSupplyReceipt
+            and receipt.oldId ~= nil and tostring(receipt.oldId) == tostring(id) then return true end
+    end
+    return false
+end
+
+function Transport.isCargoProtected(item, actorOrId, operation, exceptWashJobId, chefFireJobId)
     if SC.BandageWashing and SC.BandageWashing.reserved(item, exceptWashJobId) then
         return true, "dressing_wash_owned"
     end
@@ -328,8 +345,9 @@ function Transport.isCargoProtected(item, actorOrId, operation, exceptWashJobId)
         and SC.FarmWork.isItemProtected(item, actorOrId, operation) then return true end
     local data = itemData(item)
     if not data then return false end
-    if data.SC_ChefSupplyReceipt ~= nil and (not SC.BaseLife or not SC.BaseLife.chefSupplyReserved
-        or SC.BaseLife.chefSupplyReserved(data)) then return true, "chef_supply_owned" end
+    if data.SC_ChefSupplyReceipt ~= nil and not ownsChefFireSupply(item, data, actorOrId, chefFireJobId)
+        and (not SC.BaseLife or not SC.BaseLife.chefSupplyReserved
+            or SC.BaseLife.chefSupplyReserved(data)) then return true, "chef_supply_owned" end
     if data.LF_BaseReturnOwner ~= nil
         and (actorOrId == nil or data.LF_BaseReturnOwner == tostring(type(actorOrId) == "string"
             and actorOrId or U().idOf(actorOrId) or ""))
@@ -396,7 +414,7 @@ function Transport.marker(item)
     return markerOf(item), markerState(item)
 end
 
-function Transport.foreignProtected(item, actor, exceptWashJobId)
+function Transport.foreignProtected(item, actor, exceptWashJobId, chefFireJobId)
     if SC.BandageWashing and SC.BandageWashing.reserved(item, exceptWashJobId) then
         return true, "dressing_wash_owned"
     end
@@ -414,8 +432,9 @@ function Transport.foreignProtected(item, actor, exceptWashJobId)
     end
     local data = itemData(item)
     if not data then return true, "item_mod_data_unavailable" end
-    if data.SC_ChefSupplyReceipt ~= nil and (not SC.BaseLife or not SC.BaseLife.chefSupplyReserved
-        or SC.BaseLife.chefSupplyReserved(data)) then return true, "chef_supply_owned" end
+    if data.SC_ChefSupplyReceipt ~= nil and not ownsChefFireSupply(item, data, actor, chefFireJobId)
+        and (not SC.BaseLife or not SC.BaseLife.chefSupplyReserved
+            or SC.BaseLife.chefSupplyReserved(data)) then return true, "chef_supply_owned" end
     if data.LF_LogYardSplit ~= nil and (not SC.LogYard or not SC.LogYard.splitReserved
         or SC.LogYard.splitReserved(item)) then return true, "log_yard_split_pending" end
     if data.LF_LogYardBundle ~= nil and SC.LogYard and SC.LogYard.reserved
@@ -476,7 +495,7 @@ function Transport.foreignProtected(item, actor, exceptWashJobId)
     local favorite, favoriteOk = invoke(item, "isFavorite")
     if favoriteOk and favorite == true then return true, "favorite_item" end
     if SC.PersonalItems and type(SC.PersonalItems.isProtected) == "function"
-        and SC.PersonalItems.isProtected(item, actor, "work_gather", exceptWashJobId) then
+        and SC.PersonalItems.isProtected(item, actor, "work_gather", exceptWashJobId, chefFireJobId) then
         return true, "personal_item_owned"
     end
     return false

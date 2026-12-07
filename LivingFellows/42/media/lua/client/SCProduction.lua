@@ -3856,6 +3856,15 @@ function Disposal.squareOnFire(square)
     return ok and fire == true
 end
 
+-- IsoFire saves its own IsoObject mod data. Tag that exact native fire rather
+-- than the whole zone or tile, so a later accidental ignition stays eligible.
+function Production.isIntentionalPyre(square)
+    local fire = square and select(1, invoke(square, "getFire"))
+    if not fire or select(1, invoke(fire, "hasModData")) ~= true then return false end
+    local data = U().modData(fire)
+    return type(data) == "table" and type(data.LF_IntentionalPyreOrder) == "string"
+end
+
 function Disposal.pyreBurning(zone)
     for y = zone.y1, zone.y2 do
         for x = zone.x1, zone.x2 do
@@ -4337,6 +4346,11 @@ function Disposal.ignite(actor, order, state, context, zone, target)
         action = "burn_body", body = target.body,
         lighter = Disposal.inventorySupply(actor, "lighter"),
         petrol = Disposal.inventorySupply(actor, "petrol"), targetSquare = target.square,
+        onPyreIgnited = function(square, fire)
+            if square ~= target.square or not fire then return end
+            local data = U().modData(fire)
+            if type(data) == "table" then data.LF_IntentionalPyreOrder = order.id end
+        end,
     })
     if accepted ~= true and transientRejection(reason) then return true, reason end
     if accepted ~= true or not workActive(actor, "burn_body") then

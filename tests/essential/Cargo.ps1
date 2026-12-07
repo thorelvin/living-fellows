@@ -992,3 +992,18 @@
     (Join-Path $Client 'SCZombieFacts.lua'),
     (Join-Path $Client 'SCSenses.lua'),
     (Join-Path $Gameplay 'perception_topology_regression_harness.lua')) }
+
+@{ Name = 'cargo.native-fire-actions'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Client 'SCNativeTraversalActions.lua'),
+    (Join-Path $Client 'SCNativeVisualActions.lua'),
+    (Join-Path $Client 'SCNativeCombatActions.lua'),
+    (Join-Path $Client 'SCNativeWorkActions.lua'),
+    (Join-Path $Client 'SCNativeMovementActions.lua'),
+    (Join-Path $Client 'SCNativeFireActions.lua'),
+    (Join-Path $Client 'SCNativeActions.lua'),
+    (Join-Path $GameRoot 'media\lua\server\FireFighting\FireFighting.lua'),
+    (Join-Path $GameRoot 'media\lua\shared\TimedActions\ISPutOutFire.lua'),
+    (Join-Path $GameRoot 'media\lua\shared\Camping\TimedActions\ISAddFuelAction.lua'),
+    (Join-Path $GameRoot 'media\lua\shared\Camping\TimedActions\ISLightFromKindle.lua'),
+    (Join-Path $GameRoot 'media\lua\shared\Camping\TimedActions\ISPutOutCampfireAction.lua'),
+    (Join-Path $Essential 'native_fire_actions_harness.lua')) }

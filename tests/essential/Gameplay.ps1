@@ -104,6 +104,7 @@ function Get-ScGameplayFiles {
         'SCAnimalWork.lua',
         'SCAnimalShearing.lua',
         'SCFishing.lua',
+        'SCChefHeat.lua',
         'SCChefWork.lua',
         'SCQuirks.lua',
         'SCFactions.lua',

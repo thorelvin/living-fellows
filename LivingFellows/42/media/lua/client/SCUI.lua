@@ -377,6 +377,26 @@ function UI.baseFailureReason(reason, knownOnly)
     if string.sub(homeReason, 1, 5) == "home_" and SC.HomeTrip and SC.HomeTrip.reasonText then
         return SC.HomeTrip.reasonText(homeReason)
     end
+    local cookReasons = {
+        chef_cooker_outside_camp = "UI_SC_Base_CookOutside",
+        chef_cooker_unsafe = "UI_SC_Base_CookUnsafe",
+        chef_cook_ground_occupied = "UI_SC_Base_CookGround",
+        chef_cooker_not_ground_level = "UI_SC_Base_CookGroundLevel",
+        chef_fire_shutdown_pending = "UI_SC_Base_CookShutdownPending",
+        chef_cook_clearance = "UI_SC_Base_CookClearance",
+        chef_cook_clearance_unloaded = "UI_SC_Base_CookUnloaded",
+        chef_cook_spot_unloaded = "UI_SC_Base_CookUnloaded",
+        chef_cook_spot_has_other_fire = "UI_SC_Base_CookAlreadyBuilt",
+        chef_cook_site_unavailable = "UI_SC_Base_CookSiteUnavailable",
+        chef_fire_stones_missing = "UI_SC_Base_CookStones",
+        chef_fire_fuel_missing = "UI_SC_Base_CookFuel",
+        chef_fire_ignition_missing = "UI_SC_Base_CookIgnition",
+        chef_propane_needed = "UI_SC_Base_CookPropane",
+        chef_outdoor_night = "UI_SC_Base_CookNight",
+        chef_outdoor_rain = "UI_SC_Base_CookRain",
+        chef_fire_recovery_required = "UI_SC_Base_CookRecovery",
+    }
+    if cookReasons[reason] then return UI.text(cookReasons[reason]) end
     local workReasons = {
         floor_pickup_animation_replaced = "work_pickup_interrupted",
         haul_scan_changed = "work_storage_changed",

@@ -10,6 +10,7 @@ require "SCNativeVisualActions"
 require "SCNativeCombatActions"
 require "SCNativeWorkActions"
 require "SCNativeCareActions"
+require "SCNativeFireActions"
 require "SCNativeMovementActions"
 require "TimedActions/ISBaseTimedAction"
 require "TimedActions/ISTimedActionQueue"
@@ -2117,7 +2118,8 @@ local function trackedActionIsActive(actor, record)
             local nativeOk, nativeActions = invoke(actor, "getCharacterActions")
             local containedOk, contained = invoke(nativeActions, "contains", timedAction.action)
             if nativeOk and containedOk and contained == true then return true end
-            if (record.actionName == "loot_container" or record.kind == "first_aid" or record.kind == "weapon_equip")
+            if (record.actionName == "loot_container" or record.kind == "first_aid" or record.kind == "weapon_equip"
+                or record.kind == "camp_fire_action")
                 and timedAction.action ~= nil then
                 local pendingOk, pending = invoke(actor, "isCompanionActionStartPending", timedAction.action)
                 if pendingOk and pending == true then return true end
@@ -6270,6 +6272,19 @@ local function startBurnBody(actor, intent, provider)
         restoreWorkInventory(actor, record)
         return false, tostring(timedAction)
     end
+    if type(intent.onPyreIgnited) == "function" then
+        local complete = timedAction.complete
+        timedAction.complete = function(self)
+            local known, square = invoke(self.corpse, "getSquare")
+            local read, before = invoke(square, "getFire")
+            local result = complete(self)
+            if result == true and known and square == intent.targetSquare and read and before == nil then
+                local _, fire = invoke(square, "getFire")
+                if fire then pcall(intent.onPyreIgnited, square, fire) end
+            end
+            return result
+        end
+    end
     return queueTrackedWork(actor, timedAction, record, "burn_body")
 end
 
@@ -7767,6 +7782,10 @@ function actions.activityStatus(actor)
         end
     end
 
+    if SC.NativeFireActions then
+        local phase, owner, name, at, record = SC.NativeFireActions.activity(actor)
+        if phase ~= "none" then return phase, owner, name, at, record end
+    end
     local drawing = equip.records[actor]
     if drawing and not drawing.cleaned then
         local status = actions.weaponEquipStatus(actor, drawing.timedAction)
@@ -7921,6 +7940,7 @@ function actions.interruptOwnedActivity(actor, reason)
     if owner == "visual" then return actions.cancelVisual(actor, reason) end
     if owner == "needs" then return actions.cancelNeeds(actor, reason) end
     if owner == "weapon_equip" then return actions.cancelWeaponEquip(actor, nil, reason) end
+    if owner == "camp_fire_action" then return actions.cancelCampFireAction(actor, nil, reason) end
     if owner == "first_aid" then return actions.cancelFirstAid(actor, nil, reason) end
     if owner == "smoke" then return actions.cancelSmoke(actor, reason) end
     if owner == "drink_habit" then return actions.cancelHabitDrink(actor, reason) end
@@ -8043,6 +8063,7 @@ function actions.resetNeeds(actor)
 end
 
 function actions.resetActivity(actor)
+    if SC.NativeFireActions then SC.NativeFireActions.reset(actor, "runtime_reset") end
     if SC.NativeTraversalActions and type(SC.NativeTraversalActions.reset) == "function" then
         SC.NativeTraversalActions.reset(actor)
     end
@@ -8231,6 +8252,7 @@ function actions.releaseActor(actor)
     -- the explicit nil assignments guarantee that Kahlua cannot retain the
     -- native actor if the timed-action adapter is already gone.
     pcall(actions.interruptOwnedActivity, actor, "actor_released")
+    if SC.NativeFireActions then SC.NativeFireActions.reset(actor, "actor_released") end
     pcall(actions.cancelWeaponEquip, actor, nil, "actor_released")
     equip.records[actor] = nil
     pcall(actions.cancelFirstAid, actor, nil, "actor_released")
@@ -8264,6 +8286,15 @@ SC.NativeCombatActions.configure({
     reload = reload,
     unjam = unjam,
 })
+
+if SC.NativeFireActions then
+    SC.NativeFireActions.configure(actions, {
+        invoke = invoke, now = nowMs, activity = actions.activityStatus, leaveSeating = leaveSeating,
+        rootOwns = firstAid.rootOwns, consumed = firstAid.consumed,
+        stage = habitAction.stage, restore = habitAction.restore, enqueue = habitAction.enqueue,
+        stopQueue = habitAction.stopQueueAction, tracked = trackedActionIsActive,
+    })
+end
 
 SC.NativeWorkActions.configure({
     barricade = startBarricade,

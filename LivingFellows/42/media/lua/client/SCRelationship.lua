@@ -777,6 +777,14 @@ local doingLabels = {
     loot_container = "searching a container",
     wear_clothing = "changing equipment",
     equip_weapon = "equipping a weapon",
+    camp_fire_move = "finding a safe way to the fire",
+    suppress_fire = "putting out a camp fire",
+    build_campfire = "building a cooking fire",
+    fuel_campfire = "feeding the cooking fire",
+    fuel_bbq = "adding fuel to the grill",
+    extinguish_campfire = "putting out the cooking fire",
+    extinguish_bbq = "putting out the grill",
+    toggle_propane = "tending the propane grill",
     board_vehicle = "getting into the vehicle",
     drive_route = "driving or waiting with the car",
     expedition_enter_site = "finding a way into the search site",
@@ -972,6 +980,8 @@ local doingLabels = {
 }
 
 local doingPrefixes = {
+    light_campfire_ = "lighting a cooking fire",
+    light_bbq_ = "lighting the grill",
     farm_ = "tending the farm",
     field_ = "working nearby",
     logistics_ = "organizing supplies",

@@ -3,6 +3,7 @@
 -- conversion; exact-item transfers and the job receipt own the surrounding work.
 if type(require) == "function" then
     pcall(require, "SCBaseLife")
+    pcall(require, "SCChefHeat")
     pcall(require, "TimedActions/ISTimedActionQueue")
     pcall(require, "TimedActions/ISAddItemInRecipe")
     pcall(require, "TimedActions/ISTakeWaterAction")
@@ -14,6 +15,7 @@ LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 SC.ChefWork = SC.ChefWork or {}
 local Chef = SC.ChefWork
+local Heat = SC.ChefHeat
 local states = setmetatable({}, { __mode = "k" })
 local scans = setmetatable({}, { __mode = "k" })
 local autoChecks = setmetatable({}, { __mode = "k" })
@@ -183,7 +185,7 @@ local function campScan(base, retainCompleted)
     end
     if not scan or (scan.done and now() - scan.finishedAt >= 12000) then
         scan = { zones = {}, zoneIndex = 1, seen = {}, containers = {},
-            fridges = {}, ovens = {}, fires = {}, water = {},
+            fridges = {}, ovens = {}, fires = {}, fireGround = {}, water = {},
             craftSurfaces = {}, done = false }
         for _, zone in ipairs(base.zones or {}) do
             if zone.kind == "area" then
@@ -226,17 +228,12 @@ local function campScan(base, retainCompleted)
                     scan.water[#scan.water + 1] = object
                 end
             end, 48)
-            if CCampfireSystem and CCampfireSystem.instance then
-                local fire = select(1, call(CCampfireSystem.instance,
-                    "getLuaObjectOnSquare", square))
-                if fire and fire.isLit == true and (fire.fuelAmt or 0) > 5 then
-                    local object = select(1, call(fire, "getIsoObject"))
-                    local container = object and select(1, call(object, "getContainer"))
-                    if object and container then
-                        scan.fires[#scan.fires + 1] = {
-                            fire = fire, object = object, container = container,
-                        }
-                    end
+            if Heat and select(1, call(square, "isOutside")) == true then
+                local existing = Heat.onSquare(square)
+                if existing then
+                    scan.fires[#scan.fires + 1] = existing
+                elseif point.z == 0 and Heat.bareGround(square) then
+                    scan.fireGround[#scan.fireGround + 1] = square
                 end
             end
         end
@@ -412,6 +409,21 @@ local function approach(actor, object, action)
         handled ~= true
 end
 
+local function approachOutdoor(actor, cooker, action)
+    local at, targets = Heat.access(cooker, actor)
+    if at then return true end
+    if #targets == 0 then return false, "chef_fire_stand_unavailable", true end
+    if not SC.Navigation or type(SC.Navigation.requestAny) ~= "function" then
+        return false, "navigation_unavailable", true
+    end
+    local handled, why = SC.Navigation.requestAny(actor, targets, "walk", {
+        action = action, targetSquare = cooker.square, object = cooker.object,
+        arrivalDistance = 0.35, requireSameSquare = true,
+        continuousApproach = true, workCampOnly = true, workReach = true,
+    })
+    return false, why or "chef_fire_approach_failed", handled ~= true
+end
+
 local function approachCraftSurface(actor, scan)
     if not HandcraftLogic then return false, "chef_craft_logic_missing", true end
     local logic = HandcraftLogic.new(actor, nil, nil)
@@ -464,8 +476,9 @@ local function recordSupply(state, row, item)
     for _, receipt in ipairs(job.target.chefSupplies) do
         if receipt.token == data.SC_ChefSupplyReceipt then return true end
     end
-    local token = tostring(job.id) .. ":"
-        .. tostring(#job.target.chefSupplies + 1)
+    local serial = math.max(tonumber(job.target.chefSupplySerial) or 0, #job.target.chefSupplies) + 1
+    job.target.chefSupplySerial = serial
+    local token = tostring(job.id) .. ":" .. tostring(serial)
     local source = supplySource(row)
     if not source.carried and source.storageId == nil
         and (source.x == nil or source.index == nil) then return false end
@@ -875,6 +888,29 @@ local function countPrepared(scan)
     return count
 end
 
+function Chef.ensureFireCleanup(actor, resident)
+    if not resident or resident.duty ~= true then return false end
+    local base = SC.BaseLife.active()
+    if base and base.chefOwnedHeat then
+        local owned = base.chefOwnedHeat
+        local current = owned.jobId and SC.BaseLife.job(owned.jobId)
+        local minute = Heat and Heat.gameMinute()
+        local overdue = owned.deadline and minute and minute >= owned.deadline
+        if not current or owned.retired or overdue then
+            for _, job in ipairs(base.jobs) do
+                if job.type == "cook" and job.target and job.target.outdoorCleanup
+                    and job.state ~= "completed" and job.state ~= "cancelled" then
+                    return false, "chef_fire_cleanup_pending"
+                end
+            end
+            local owner = U().idOf(actor)
+            return SC.BaseLife.enqueueJob({ type = "cook", priority = 5,
+                assignedId = owner, target = { outdoorCleanup = true } })
+        end
+    end
+    return false
+end
+
 function Chef.ensureAutomaticJob(actor, resident)
     if resident.role ~= "chef" or resident.duty ~= true then return false, "not_chef" end
     local base = SC.BaseLife.active()
@@ -982,6 +1018,30 @@ local function findInventoryItem(container, predicate)
     return nil
 end
 
+local function rebindSource(rows, origin)
+    if not origin then return nil end
+    if origin.carried then return { carried = true } end
+    if origin.storageId ~= nil and SC.BaseLife.storage then
+        local storage = SC.BaseLife.storage(origin.storageId)
+        local container = storage and SC.BaseLife.resolveContainer(storage)
+        local object = storage and SC.BaseLife.resolveObject(storage)
+        if container and object then return { storage = storage, container = container, object = object } end
+    end
+    local source
+    for _, row in ipairs(rows) do
+        local x, y, z = U().position(row.object)
+        local index = select(1, call(row.object, "getObjectIndex"))
+        if origin.storageId ~= nil and row.storage and row.storage.id == origin.storageId then
+            source = source or row
+        elseif origin.storageId == nil and not row.carried and x == origin.x and y == origin.y and z == origin.z
+            and (origin.index == nil or index == origin.index) then
+            if source then return nil, "chef_supply_source_ambiguous" end
+            source = row
+        end
+    end
+    return source
+end
+
 local function rebindSupplies(actor, state, job, rows)
     local receipts = job.target.chefSupplies
     if type(receipts) ~= "table" then return true end
@@ -1004,6 +1064,15 @@ local function rebindSupplies(actor, state, job, rows)
     state.borrowed = {}
     for _, receipt in ipairs(receipts) do
         local item = byToken[receipt.token]
+        local source, problem
+        if item or receipt.oldId ~= nil and receipt.oldId == job.target.baseItemId then
+            source, problem = rebindSource(rows, receipt.source)
+        end
+        if receipt.oldId ~= nil and receipt.oldId == job.target.baseItemId then
+            -- The recipe can replace the vessel, so its original item need not
+            -- survive in hand for the source receipt to rebind on reload.
+            state.baseRow = source
+        end
         if item then
             local id = itemId(item)
             if not id then return false, "chef_supply_identity_missing" end
@@ -1016,32 +1085,9 @@ local function rebindSupplies(actor, state, job, rows)
             end
             receipt.oldId = id
             if receipt.source and not receipt.source.carried then
-                local source
-                if receipt.source.storageId ~= nil and SC.BaseLife.storage then
-                    local storage = SC.BaseLife.storage(receipt.source.storageId)
-                    local container = storage and SC.BaseLife.resolveContainer(storage)
-                    local object = storage and SC.BaseLife.resolveObject(storage)
-                    if container and object then
-                        source = { storage = storage, container = container,
-                            object = object }
-                    end
-                end
-                for _, row in ipairs(rows) do
-                    local origin = receipt.source
-                    local x, y, z = U().position(row.object)
-                    local index = select(1, call(row.object, "getObjectIndex"))
-                    if origin.storageId ~= nil and row.storage
-                        and row.storage.id == origin.storageId then
-                        if not source then source = row end
-                    elseif origin.storageId == nil and not row.carried
-                        and x == origin.x and y == origin.y and z == origin.z
-                        and (origin.index == nil or index == origin.index) then
-                        if source then
-                            state.unresolvedSupplies[item] = true
-                            return false, "chef_supply_source_ambiguous"
-                        end
-                        source = row
-                    end
+                if problem then
+                    state.unresolvedSupplies[item] = true
+                    return false, problem
                 end
                 if source then
                     state.borrowed[#state.borrowed + 1] = {
@@ -1055,6 +1101,22 @@ local function rebindSupplies(actor, state, job, rows)
                 end
             end
         end
+    end
+    return true
+end
+
+local function restoredOutdoor(job, state, predicate)
+    if not Heat or not job.target.outdoorCooker then return nil end
+    local cooker, reason = Heat.resolve(job.target.outdoorCooker)
+    if not cooker then return false, reason end
+    local item = findInventoryItem(cooker.container, predicate)
+    if item then
+        state.resultItem, state.cooker, state.phase = item, cooker, "wait_heat"
+    else
+        -- The same loaded cooker has already lost the exact dish. Never substitute.
+        state.mealTaken, state.phase = true, "switch_off"
+        job.target.mealTakenCleanup = true
+        job.target.cookPhase = "meal_taken_cleanup"
     end
     return true
 end
@@ -1178,6 +1240,8 @@ local function restoreReceipt(actor, player, state, job, scan, marked)
             state.phase = "heat"
             return true
         end
+        local outdoor, reason = restoredOutdoor(job, state, preparedVenison)
+        if outdoor ~= nil then return outdoor, reason, not outdoor end
         for _, oven in ipairs(scan.ovens) do
             local container = select(1, call(oven, "getContainer"))
             ingredient = findInventoryItem(container, preparedVenison)
@@ -1312,9 +1376,14 @@ local function restoreReceipt(actor, player, state, job, scan, marked)
                 state.phase = "switch_off"
             end
         end
+        if job.target.ownsOutdoorHeat == true and state.phase ~= "heat" then
+            state.phase = "switch_off"
+        end
         return true
     end
     if phase == "heating" then
+        local outdoor, reason = restoredOutdoor(job, state, function(item) return itemTagged(item, job) end)
+        if outdoor ~= nil then return outdoor, reason, not outdoor end
         for _, oven in ipairs(scan.ovens) do
             local container = select(1, call(oven, "getContainer"))
             local found = findInventoryItem(container, function(item)
@@ -1348,6 +1417,476 @@ local function restoreReceipt(actor, player, state, job, scan, marked)
     return false, "chef_restart_needs_recovery", true
 end
 
+-- Outdoor heating shares the cooking job, exact stock sources and meal receipts.
+local function poweredCooker(scan)
+    for _, oven in ipairs(scan.ovens) do
+        local container = select(1, call(oven, "getContainer"))
+        if container and select(1, call(container, "isPowered")) == true then
+            return { object = oven, container = container }
+        end
+    end
+end
+
+local function heatSupplies(actor, job)
+    local rows = { { container = U().inventory(actor), object = actor, carried = true } }
+    for _, storage in ipairs(SC.BaseLife.storageRows(nil, true)) do
+        local container, object = SC.BaseLife.resolveContainer(storage), SC.BaseLife.resolveObject(storage)
+        if container and object then rows[#rows + 1] = { container = container, object = object, storage = storage } end
+    end
+    local matches = { stones = {}, fuels = {} }
+    local names = { "stone", "fuel", "plank", "stick", "igniter", "tinder", "petrol" }
+    local seen, stoneStock = {}, {}
+    for _, row in ipairs(rows) do
+        for _, item in ipairs(U().inventoryItems(row.container, 500)) do
+            if not seen[item] and withdrawalAllowed(row, item, job) then
+                seen[item] = true
+                local protected
+                if SC.WorkTransport and SC.WorkTransport.foreignProtected then
+                    protected = SC.WorkTransport.foreignProtected(item, actor, nil, job.id)
+                elseif SC.PersonalItems and SC.PersonalItems.isProtected then
+                    protected = SC.PersonalItems.isProtected(item, actor, "chef_fire", nil, job.id)
+                end
+                if not protected then
+                    for _, kind in ipairs(names) do
+                        if Heat.supplyKind(item, kind) then
+                            local candidate = { item = item, row = row }
+                            if kind == "stone" and #matches.stones < 3 then
+                                local used = stoneStock[row] or 0
+                                if not row.storage or used < SC.BaseLife.availableCountExact(row.storage, U().itemType(item)) then
+                                    matches.stones[#matches.stones + 1] = candidate
+                                    stoneStock[row] = used + 1
+                                end
+                            elseif kind == "fuel" and #matches.fuels < 32 then
+                                local minutes = Heat.duration(item)
+                                if minutes > 0 then
+                                    candidate.minutes = minutes
+                                    matches.fuels[#matches.fuels + 1] = candidate
+                                end
+                            elseif not matches[kind] then
+                                matches[kind] = candidate
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return matches
+end
+
+local function starter(supplies, state, needsFuel)
+    if supplies.plank and supplies.stick and not (state.failedFireStarts or {}).kindling then
+        local reusable = needsFuel and supplies.fuels[1] and supplies.fuels[1].item == supplies.stick.item
+        if not reusable or #supplies.fuels > 1 then
+            return { method = "kindling", supplies.plank, supplies.stick }
+        end
+    end
+    if supplies.igniter and supplies.tinder and not (state.failedFireStarts or {}).tinder then
+        return { method = "tinder", supplies.igniter, supplies.tinder }
+    end
+    if supplies.igniter and supplies.petrol and not (state.failedFireStarts or {}).petrol then
+        return { method = "petrol", supplies.igniter, supplies.petrol }
+    end
+end
+
+local function heaterFeasible(cooker, supplies, state)
+    if Heat.propane(cooker) then
+        return select(1, call(cooker.object, "hasFuel")) == true, "chef_propane_needed"
+    end
+    local needFuel = Heat.fuel(cooker) <= 0
+    if needFuel and #supplies.fuels == 0 then return false, "chef_fire_fuel_missing" end
+    if not Heat.lit(cooker) and not starter(supplies, state, needFuel) then
+        return false, "chef_fire_ignition_missing"
+    end
+    return true
+end
+
+local function outdoorPlan(actor, state, job, scan)
+    if not Heat then return nil end
+    local nativeReady = SC.NativeActions and SC.NativeActions.startCampFireAction
+    if SC.BaseLife.outdoorNightRestricted() then return nil, "chef_outdoor_night" end
+    if Heat.raining() then return nil, "chef_outdoor_rain" end
+    local base = SC.BaseLife.active()
+    if state.fireSurvey ~= scan or state.fireSpot ~= base.cookSpot then
+        state.fireSurvey, state.fireSpot = scan, base.cookSpot
+        state.fireGround, state.fireGroundIndex, state.fireSkipped = nil, nil, {}
+    end
+    local current = now()
+    if not state.fireSupplyAt or current - state.fireSupplyAt >= 1500 then
+        state.fireSupply, state.fireSupplyAt = heatSupplies(actor, job), current
+    end
+    local supplies = state.fireSupply
+    local function inspect(cooker)
+        local safe, why = Heat.safeFixture(cooker.square)
+        if not safe then return nil, why end
+        if state.fireSkipped[cooker.object] or not Heat.current(cooker) then return nil, "chef_cooker_unreachable" end
+        if not nativeReady and not Heat.working(cooker) then return nil end
+        local ready, message = heaterFeasible(cooker, supplies, state)
+        if not ready then return nil, message end
+        return { cooker = cooker, square = cooker.square, supplies = supplies }
+    end
+    local function build(square)
+        if not nativeReady then return nil end
+        local safe, why = Heat.safeBuild(square)
+        if not safe then return nil, why end
+        if #supplies.stones < 3 then return nil, "chef_fire_stones_missing" end
+        if #supplies.fuels == 0 then return nil, "chef_fire_fuel_missing" end
+        if not starter(supplies, state, true) then return nil, "chef_fire_ignition_missing" end
+        return { square = square, supplies = supplies }
+    end
+    local built, builtReason = Heat.resolve(base.chefBuiltHeat)
+    if base.chefBuiltHeat and not built and builtReason == "chef_cooker_replaced" then
+        base.chefBuiltHeat = nil
+    end
+    if base.cookSpot then
+        local square = Heat.square(base.cookSpot)
+        if not square then return nil, "chef_cook_spot_unloaded" end
+        local placed = Heat.onSquare(square)
+        if placed then return inspect(placed) end
+        if base.chefBuiltHeat then return nil, "chef_cook_spot_has_other_fire" end
+        return build(square)
+    end
+    local blocker
+    if not state.fireFixtures then state.fireFixtures = setmetatable({}, { __mode = "k" }) end
+    if not state.fireFixtures[scan] then
+        state.fireFixtures[scan] = Heat.sorted(actor, scan.fires, function(row) return row.square end)
+    end
+    for _, candidate in ipairs(state.fireFixtures[scan]) do
+        local row = candidate.row
+        if not built or row.object ~= built.object then
+            local plan, why = inspect(row)
+            if plan then return plan end
+            blocker = blocker or why
+        end
+    end
+    if built then return inspect(built) end
+    if base.chefBuiltHeat then return nil, builtReason end
+    if not nativeReady then return nil end
+    if #supplies.stones < 3 then return nil, blocker or "chef_fire_stones_missing" end
+    if #supplies.fuels == 0 then return nil, blocker or "chef_fire_fuel_missing" end
+    if not starter(supplies, state, true) then return nil, blocker or "chef_fire_ignition_missing" end
+    if not state.fireGround then
+        state.fireGround = Heat.sorted(actor, scan.fireGround, function(square) return square end)
+        state.fireGroundIndex = 1
+    end
+    local candidate = state.fireGround[state.fireGroundIndex]
+    if not candidate then return nil, blocker or "chef_cook_site_unavailable" end
+    local valid, why = build(candidate.row)
+    if valid then return valid end
+    state.fireGroundIndex = state.fireGroundIndex + 1
+    return nil, "chef_cook_site_survey", why
+end
+
+local function retainFireEffect(state, operation, proof)
+    if operation.adopted then return true end
+    local job, base = state.job, SC.BaseLife.active()
+    if not base or base ~= operation.base then return false end
+    local exact = operation.reference
+    if operation.action == "build_campfire" then
+        exact = proof.object and Heat.identify({ kind = "campfire", object = proof.object })
+        if not exact then return false end
+        base.chefBuiltHeat = exact
+        state.firePlan = nil
+    elseif operation.willLight and exact then
+        exact.jobId = job.id
+        base.chefOwnedHeat = exact
+        job.target.ownsOutdoorHeat = true
+    elseif operation.willPutOut and exact and base.chefOwnedHeat
+        and base.chefOwnedHeat.objectId == exact.objectId then
+        base.chefOwnedHeat = nil
+        job.target.ownsOutdoorHeat = nil
+    end
+    operation.adopted = true
+    return true
+end
+
+local function releaseFireOperation(actor, state, reason)
+    local operation = state.fireOperation
+    if not operation then return true end
+    local proof
+    if operation.handle then
+        local ok, why
+        ok, why, proof = SC.NativeActions.cancelCampFireAction(actor, operation.handle, reason)
+        if not ok then return false, why end
+    end
+    if proof and proof.achieved then
+        Chef.pollOutdoorHeat(actor, true)
+    else
+        if not proof or not proof.uncertain then state.job.target.fireOp = nil end
+        state.fireOperation = nil
+    end
+    return true
+end
+
+function Chef.pollOutdoorHeat(actor, alreadyCancelled)
+    local state = states[actor]
+    local operation = state and state.fireOperation
+    if not operation then return false end
+    local native, supervisor = SC.NativeActions, SC.ActionSupervisor
+    local phase, reason, proof = native.campFireActionStatus(actor, operation.handle)
+    if phase == "active" then return true, reason or "chef_fire_action_active" end
+    local job = state.job
+    local fulfilled = phase == "completed" and proof and proof.achieved == true
+    if fulfilled then fulfilled = retainFireEffect(state, operation, proof) end
+    if not alreadyCancelled and supervisor.isCurrent(operation.token) then
+        if fulfilled then
+            supervisor.transition(operation.token, "verifying")
+            supervisor.complete(operation.token, reason or "chef_fire_action_complete", proof)
+        else
+            supervisor.fail(operation.token, reason or "chef_fire_action_failed", proof)
+        end
+    end
+    state.fireOperation = nil
+    state.fireOutcome = { action = operation.action, fulfilled = fulfilled == true,
+        uncertain = (phase == "completed" and not fulfilled) or (proof and proof.uncertain == true),
+        method = operation.method, reason = reason }
+    if state.fireOutcome.uncertain then
+        job.target.fireRecoveryRequired = true
+        local base = SC.BaseLife.active()
+        local owned = base and base.chefOwnedHeat
+        if owned and owned.jobId == job.id then owned.retired = true end
+    else
+        job.target.fireOp = nil
+    end
+    if fulfilled then
+        local inventory = U().inventory(actor)
+        for _, item in ipairs(operation.items or {}) do
+            if not contains(inventory, item) then
+                local data = U().modData(item)
+                local token = data and data.SC_ChefSupplyReceipt
+                local receipts = job.target.chefSupplies or {}
+                for index = #receipts, 1, -1 do
+                    if token == receipts[index].token and receipts[index].heatSupply then
+                        table.remove(receipts, index)
+                        break
+                    end
+                end
+                for index = #(state.borrowed or {}), 1, -1 do
+                    if state.borrowed[index].item == item then table.remove(state.borrowed, index) end
+                end
+            end
+        end
+    end
+    return false, reason
+end
+
+local function startFireOperation(actor, state, job, plan, spec)
+    local base, supervisor, native = SC.BaseLife.active(), SC.ActionSupervisor, SC.NativeActions
+    if not base or not supervisor or not native or not native.startCampFireAction then
+        return false, "chef_outdoor_heat_unavailable", true
+    end
+    local reference = plan.cooker and Heat.identify(plan.cooker)
+    if plan.cooker and not reference then return false, "chef_cooker_unidentified", true end
+    local operation = {
+        action = spec.action, square = plan.square, base = base, reference = reference,
+        method = spec.method, willLight = spec.willLight, willPutOut = spec.willPutOut,
+        items = spec.items,
+    }
+    local target = reference or Heat.point(plan.square)
+    if not target then return false, "chef_cooker_unidentified", true end
+    local token, denied = supervisor.begin(actor, {
+        owner = "chef-heat", action = spec.action, priority = supervisor.Priority.WORK,
+        targetKey = target.objectId or ("campfire:" .. target.x .. ":" .. target.y .. ":" .. target.z),
+        targetLabel = "camp cooking fire", allowedActions = { [spec.action] = true },
+        onCancel = function(_, reason) return releaseFireOperation(actor, state, reason) end,
+    })
+    if not token then return false, denied, false end
+    operation.token = token
+    if plan.cooker then
+        local reserved, reason = supervisor.reserve(token, plan.cooker.object, "chef_cooker")
+        if not reserved then supervisor.fail(token, reason); return false, reason, false end
+    end
+    if not plan.cooker or spec.willLight or spec.willPutOut then
+        local reserved, reason = supervisor.reserve(token, base, "camp_cooking_fire")
+        if not reserved then supervisor.fail(token, reason); return false, reason, false end
+    end
+    for _, item in ipairs(spec.items or {}) do
+        local reserved, reason = supervisor.reserve(token, item, "chef_fire_supply")
+        if not reserved then supervisor.fail(token, reason); return false, reason, false end
+    end
+    if not U().stop(actor) then supervisor.fail(token, "chef_fire_stop_failed"); return false, "chef_fire_stop_failed", false end
+    local expected, why = supervisor.expectVisual(token, { action = spec.action })
+    if expected then expected, why = supervisor.transition(token, "animating") end
+    if not expected then supervisor.fail(token, why); return false, why, false end
+    state.fireOperation = operation
+    job.target.fireOp = spec.action
+    job.target.fireX, job.target.fireY, job.target.fireZ = target.x, target.y, target.z
+    spec.token, spec.square = token, plan.square
+    spec.object, spec.campfire = plan.cooker and plan.cooker.object, plan.cooker and plan.cooker.fire
+    local function valid(commitCheck)
+        if state.fireOperation ~= operation or not supervisor.isCurrent(token)
+            or SC.BaseLife.active() ~= base then return false, "chef_heat_owner_changed" end
+        local actual = plan.cooker and Heat.current(plan.cooker)
+        if plan.cooker and not actual then return false, "chef_cooker_replaced" end
+        if not Heat.exactAt(plan.cooker or plan, actor) then return false, "chef_cooker_out_of_range" end
+        if spec.willPutOut then
+            return actual and base.chefOwnedHeat and base.chefOwnedHeat.objectId == reference.objectId,
+                "chef_heat_owner_changed"
+        end
+        if base.cookSpot ~= state.fireSpot or SC.BaseLife.outdoorNightRestricted() or Heat.raining() then
+            return false, "chef_heat_conditions_changed"
+        end
+        if plan.cooker then
+            if spec.willLight and base.chefOwnedHeat and base.chefOwnedHeat.objectId ~= reference.objectId then
+                return false, "chef_other_fire_owned"
+            end
+            return Heat.safeFixture(plan.square)
+        end
+        if base.chefBuiltHeat then return false, "chef_campfire_already_managed" end
+        if commitCheck == true then return Heat.safeBuild(plan.square) end
+        return Heat.safeFixture(plan.square)
+    end
+    spec.valid = valid
+    spec.commit = function(effect)
+        local eligible, reason = valid(true)
+        if not eligible then return false, reason end
+        local okay, issue = supervisor.markVisualVerified(token, { action = spec.action })
+        if okay then okay, issue = supervisor.transition(token, "committing") end
+        if not okay then return false, issue end
+        local nativeProof
+        local function observeEffect()
+            local good, result, proof = effect()
+            nativeProof = proof
+            return good, result, proof
+        end
+        local committed, message, receipt = supervisor.commit(token, observeEffect, { action = spec.action })
+        if committed and nativeProof and retainFireEffect(state, operation, nativeProof) then
+            job.target.fireOp = nil
+        end
+        return committed, message, receipt
+    end
+    local accepted, reason, handle = native.startCampFireAction(actor, spec)
+    operation.handle = handle
+    if not accepted then
+        if handle and not releaseFireOperation(actor, state, reason) then
+            return true, "chef_fire_action_settling"
+        end
+        state.fireOperation = nil
+        job.target.fireOp = nil
+        supervisor.fail(token, reason)
+        return false, reason or "chef_fire_action_refused", true
+    end
+    return true, reason or "chef_fire_action_started"
+end
+
+local function stageOutdoorSupply(actor, state, job, candidate)
+    local taken, reason, terminal = take(actor, state, candidate.row, candidate.item)
+    if not taken or not contains(U().inventory(actor), candidate.item) then
+        return false, reason, terminal, taken
+    end
+    local data = U().modData(candidate.item)
+    local token = data and data.SC_ChefSupplyReceipt
+    for _, receipt in ipairs(job.target.chefSupplies or {}) do
+        if token == receipt.token then receipt.heatSupply = true break end
+    end
+    return true
+end
+
+local function prepareOutdoor(actor, state, job, scan)
+    if state.fireOperation then
+        local active, reason = Chef.pollOutdoorHeat(actor)
+        if active then return nil, true, reason end
+    end
+    local outcome = state.fireOutcome
+    state.fireOutcome = nil
+    if outcome and not outcome.fulfilled then
+        if outcome.uncertain then return nil, false, "chef_fire_recovery_required", true end
+        if outcome.method then
+            state.failedFireStarts = state.failedFireStarts or {}
+            state.failedFireStarts[outcome.method] = true
+        else return nil, false, outcome.reason or "chef_fire_action_failed", true end
+    end
+    local plan = state.firePlan
+    if plan and plan.cooker and not Heat.current(plan.cooker) then plan = nil end
+    if not plan or state.fireSpot ~= SC.BaseLife.active().cookSpot then
+        local reason
+        plan, reason = outdoorPlan(actor, state, job, scan)
+        if not plan then return nil, reason == "chef_cook_site_survey", reason, reason ~= "chef_cook_site_survey" end
+        state.firePlan = plan
+    end
+    local cooker = plan.cooker
+    if cooker and Heat.working(cooker) and (not SC.NativeActions or not SC.NativeActions.startCampFireAction) then
+        return cooker
+    end
+    local setup = state.fireSetup
+    if setup and setup.plan ~= plan then setup = nil end
+    if not setup then
+        local supplies = heatSupplies(actor, job)
+        local task, materials, spec
+        if not cooker then
+            if #supplies.stones < 3 then return nil, false, "chef_fire_stones_missing", true end
+            task, materials = "build_campfire", supplies.stones
+            spec = { stones = { materials[1].item, materials[2].item, materials[3].item } }
+        elseif Heat.propane(cooker) then
+            if select(1, call(cooker.object, "hasFuel")) ~= true then return nil, false, "chef_propane_needed", true end
+            if Heat.lit(cooker) then return cooker end
+            task, materials, spec = "toggle_propane", {}, { willLight = true, desiredLit = true }
+        else
+            local fuel = Heat.fuel(cooker)
+            local raw = numeric(call(state.resultItem, "getMinutesToCook")) or 15
+            local needed = math.max(5, raw - (numeric(call(state.resultItem, "getCookingTime")) or 0) + 2)
+            local selected
+            if fuel < needed then
+                local min, large
+                for _, candidate in ipairs(supplies.fuels) do
+                    local reservedForKindling = not Heat.lit(cooker) and supplies.plank and supplies.stick
+                        and candidate.item == supplies.stick.item and #(supplies.fuels) > 1
+                    if not reservedForKindling then
+                        if fuel + candidate.minutes >= needed then
+                            if not min or candidate.minutes < min.minutes then min = candidate end
+                        elseif not large or candidate.minutes > large.minutes then large = candidate end
+                    end
+                end
+                selected = min or large
+            end
+            if selected then
+                task, materials = Heat.operation(cooker, "fuel"), { selected }
+                spec = { item = selected.item, fuelAmt = selected.minutes }
+            elseif fuel <= 0 then return nil, false, "chef_fire_fuel_missing", true
+            elseif Heat.lit(cooker) then return cooker
+            else
+                materials = starter(supplies, state, false)
+                if not materials then return nil, false, "chef_fire_ignition_missing", true end
+                local first, second = materials[1].item, materials[2].item
+                task = Heat.operation(cooker, materials.method)
+                spec = { method = materials.method, willLight = true }
+                if materials.method == "kindling" then
+                    spec.plank, spec.stick = first, second
+                else
+                    spec.lighter, spec.item = first, second
+                    if materials.method == "tinder" then spec.fuelAmt = Heat.duration(second) end
+                end
+            end
+        end
+        spec.action, spec.items = task, {}
+        for _, candidate in ipairs(materials) do spec.items[#spec.items + 1] = candidate.item end
+        setup = { plan = plan, materials = materials, spec = spec, next = 1 }
+        state.fireSetup = setup
+    end
+    for index = setup.next, #setup.materials do
+        local candidate = setup.materials[index]
+        local carried, reason, terminal, handled = stageOutdoorSupply(actor, state, job, candidate)
+        if not carried then
+            if terminal then state.fireSetup, state.fireSupplyAt = nil, nil end
+            return nil, handled == true, reason, terminal
+        end
+        setup.next = index + 1
+    end
+    local at, reason, terminal = approachOutdoor(actor, cooker or plan, "chef_tend_fire")
+    if not at then
+        if terminal and not state.fireSpot then
+            if cooker then state.fireSkipped[cooker.object] = true
+            else state.fireGroundIndex = (state.fireGroundIndex or 1) + 1 end
+            state.firePlan, state.fireSetup = nil, nil
+            return nil, true, "chef_cook_site_survey"
+        end
+        return nil, not terminal, reason, terminal
+    end
+    local accepted, why, failed = startFireOperation(actor, state, job, plan, setup.spec)
+    if accepted or failed then state.fireSetup, state.fireSupplyAt = nil, nil end
+    return nil, accepted, why, failed
+end
+
 local function chooseRecipe(actor, state, job, scan, marked)
     local allSources = sources(scan, marked, nil, actor, job)
     local fridgeReady = #storageDestinations(scan) > 0
@@ -1373,19 +1912,14 @@ local function chooseRecipe(actor, state, job, scan, marked)
         end
         first = (cooked % #recipes) + 1
     end
+    local poweredOven, availableOutdoor, outdoorReason = poweredCooker(scan)
+    if not poweredOven and fridgeReady and Heat then
+        availableOutdoor, outdoorReason = outdoorPlan(actor, state, job, scan)
+    end
+    local heaterReady = poweredOven ~= nil or availableOutdoor ~= nil
     for offset = 0, #recipes - 1 do
         local index = ((first + offset - 1) % #recipes) + 1
         local spec = recipes[index]
-        local poweredOven = false
-        for _, oven in ipairs(scan.ovens) do
-            local ovenContainer = select(1, call(oven, "getContainer"))
-            if select(1, call(ovenContainer, "isPowered")) == true then
-                poweredOven = true
-                break
-            end
-        end
-        local heaterReady = poweredOven or (not SC.BaseLife.outdoorNightRestricted()
-            and #scan.fires > 0)
         local heatReady = not spec.hot or ((not spec.portioned or availableBowls >= 2)
             and fridgeReady and heaterReady)
         -- When a meal cannot start, still inspect its safe ingredients. That
@@ -1410,16 +1944,13 @@ local function chooseRecipe(actor, state, job, scan, marked)
                     end)
                     local cooked = frozen and select(1, call(frozen, "isCooked")) == true
                     if frozen and (spec.id ~= "venison_sandwich" or cooked
-                        or poweredOven or (not SC.BaseLife.outdoorNightRestricted()
-                            and #scan.fires > 0)) then
+                        or heaterReady) then
                         filling, needsThawIngredient = true, true
                         needsCookIngredient = spec.id == "venison_sandwich"
                             and not cooked
                     end
                 end
-                if not filling and spec.id == "venison_sandwich"
-                    and (poweredOven or (not SC.BaseLife.outdoorNightRestricted()
-                        and #scan.fires > 0)) then
+                if not filling and spec.id == "venison_sandwich" and heaterReady then
                     local _, raw = bestItem(allSources, function(candidate)
                         return U().itemType(candidate) == "Base.Venison"
                             and safeFood(candidate, true)
@@ -1535,6 +2066,7 @@ local function chooseRecipe(actor, state, job, scan, marked)
                 state.dryRow, state.dryItem = dryRow, dryItem
                 state.prepBreadRow, state.prepBread = breadRow, bread
                 state.prepKnifeRow, state.prepKnife = knifeRow, knife
+                state.firePlan = (spec.hot or needsCookIngredient) and availableOutdoor or nil
                 state.phase = item and "take_base" or "take_bread"
                 job.target.recipe = spec.id or spec.name
                 job.target.portioned = spec.portioned == true
@@ -1544,6 +2076,9 @@ local function chooseRecipe(actor, state, job, scan, marked)
                 return true
             end
         end
+    end
+    if missingTool == "heat_source" and outdoorReason then
+        return false, outdoorReason, outdoorReason ~= "chef_cook_site_survey"
     end
     return false, missingTool and "chef_tool_missing:" .. missingTool
         or "chef_recipe_supplies_missing", true
@@ -1651,12 +2186,113 @@ local function returnPot(actor, state, job, scan)
     return moved == true, moveReason, moved ~= true
 end
 
+local function ownedOutdoorHeat(job)
+    local base = SC.BaseLife.active()
+    local owned = base and base.chefOwnedHeat
+    return owned and (owned.jobId == job.id or job.target.outdoorCleanup == true) and owned or nil
+end
+
+local function switchOffOutdoor(actor, state, job)
+    if not Heat then return true end
+    if state.fireOperation then
+        local active, reason = Chef.pollOutdoorHeat(actor)
+        if active then return false, true, reason end
+    end
+    local outcome = state.fireOutcome
+    state.fireOutcome = nil
+    if outcome and not outcome.fulfilled then
+        return false, false, outcome.reason or "chef_fire_shutdown_failed", true
+    end
+    local owned = ownedOutdoorHeat(job)
+    if not owned then return true end
+    local base = SC.BaseLife.active()
+    local cooker, reason = Heat.resolve(owned)
+    if not cooker and reason ~= "chef_cooker_replaced" then
+        return false, false, reason, true
+    end
+    if job.target.outdoorCleanup == true and cooker then
+        local at, why, terminal = approachOutdoor(actor, cooker, "chef_recover_outdoor_heat")
+        if not at then return false, not terminal, why, terminal end
+        if owned.jobId then
+            local meal = findInventoryItem(cooker.container, function(item)
+                local data = U().modData(item)
+                return data and (data.SC_ChefJobId == owned.jobId or data.SC_ChefPrepJobId == owned.jobId)
+            end)
+            if meal then
+                local moved, issue = U().transferItemVerified(cooker.container, U().inventory(actor), meal)
+                if not moved then return false, false, issue or "chef_outdoor_meal_recovery_failed", true end
+                local data = U().modData(meal)
+                if data then
+                    data.SC_ChefJobId, data.SC_ChefPrepJobId = nil, nil
+                end
+            end
+        end
+    end
+    if not cooker or not Heat.lit(cooker) then
+        base.chefOwnedHeat = nil
+        job.target.ownsOutdoorHeat = nil
+        return true
+    end
+    if job.target.outdoorCleanup ~= true then
+        for _, nextJob in ipairs(base.jobs) do
+            local target = nextJob.target
+            if nextJob ~= job and nextJob.type == "cook" and target and nextJob.state ~= "completed"
+                and nextJob.state ~= "cancelled" and target.outdoorCooker
+                and target.outdoorCooker.objectId == owned.objectId
+                and (target.cookPhase == "heating" or target.cookPhase == "prep_venison_heating") then
+                owned.jobId, owned.deadline = nextJob.id, nil
+                target.ownsOutdoorHeat = true
+                job.target.ownsOutdoorHeat = nil
+                return true
+            end
+        end
+    end
+    if not state.mealTaken and not state.burnt and not state.heatInterrupted and not owned.deadline
+        and job.target.outdoorCleanup ~= true then
+        local minute = Heat.gameMinute()
+        for _, nextJob in ipairs(base.jobs) do
+            local target = nextJob.target
+            if minute and nextJob ~= job and nextJob.state == "pending" and nextJob.type == "cook"
+                and target and (target.cookPhase == "needs_heat" or target.cookPhase == "prep_venison_needs_heat")
+                and target.outdoorCooker and target.outdoorCooker.objectId == owned.objectId then
+                owned.jobId, owned.deadline = nextJob.id, minute + 30
+                target.ownsOutdoorHeat = true
+                job.target.ownsOutdoorHeat = nil
+                return true
+            end
+        end
+    end
+    local at, why, terminal = approachOutdoor(actor, cooker, "chef_put_out_cooking_fire")
+    if not at then return false, not terminal, why, terminal end
+    local accepted, issue, failed = startFireOperation(actor, state, job,
+        { cooker = cooker, square = cooker.square },
+        { action = Heat.operation(cooker, "off"), willPutOut = true, desiredLit = false })
+    return false, accepted, issue, failed
+end
+
 local function updateCook(actor, baseState, job, player)
     if not job or job.type ~= "cook" then return false, "not_cook_job", true end
     if not SC.BaseLife.isInside(actor) then return false, "chef_outside_camp", true end
     job.target = type(job.target) == "table" and job.target or {}
     local state = stateFor(actor, job)
     state.player = player
+    if job.target.outdoorCleanup == true then
+        local settled, handled, reason, terminal = switchOffOutdoor(actor, state, job)
+        if settled then return true, "chef_outdoor_fire_out", false, true end
+        return handled, reason, terminal
+    end
+    if job.target.fireRecoveryRequired then return false, "chef_fire_recovery_required", true end
+    if job.target.fireOp and not state.fireOperation and not state.fireOutcome then
+        -- Cold launch cannot replay an already attempted stock mutation. Read the
+        -- actual fixture on its exact square and let the normal meal recovery run.
+        local point = { x = job.target.fireX, y = job.target.fireY, z = job.target.fireZ }
+        local square = point.x and point.y and point.z and Heat and Heat.square(point)
+        if not square then return false, "chef_fire_recovery_unloaded", true end
+        if job.target.fireOp == "build_campfire" and not Heat.onSquare(square) then
+            return false, "chef_fire_recovery_required", true
+        end
+        job.target.fireOp = nil
+    end
     -- An active recipe keeps its discovered stations until completion. A
     -- large camp must not pause cooking for a fresh floor survey every 12s.
     local scan = campScan(SC.BaseLife.active(), true)
@@ -1677,7 +2313,7 @@ local function updateCook(actor, baseState, job, player)
     end
     if state.phase == "select" then
         local chosen, reason, terminal = chooseRecipe(actor, state, job, scan, marked)
-        if not chosen then return false, reason, terminal end
+        if not chosen then return reason == "chef_cook_site_survey", reason, terminal end
         job.target.cookPhase = "selected"
     end
     if state.phase == "take_bread" then
@@ -1977,26 +2613,17 @@ local function updateCook(actor, baseState, job, player)
             local finished, reason, terminal = finishHeat(state, job)
             if not finished then return false, reason, terminal end
         else
-            local cooker
-            for _, oven in ipairs(scan.ovens) do
-                local container = select(1, call(oven, "getContainer"))
-                if container and select(1, call(container, "isPowered")) == true then
-                    cooker = { object = oven, container = container }
-                    break
-                end
+            local cooker = poweredCooker(scan)
+            if not cooker then
+                local handled, reason, terminal
+                cooker, handled, reason, terminal = prepareOutdoor(actor, state, job, scan)
+                if not cooker then return handled, reason, terminal end
             end
-            if not cooker and not SC.BaseLife.outdoorNightRestricted() then
-                for _, fire in ipairs(scan.fires) do
-                    if fire.fire.isLit == true and (fire.fire.fuelAmt or 0) > 5 then
-                        cooker = fire
-                        break
-                    end
-                end
-            end
-            if not cooker then return false, "chef_heat_source_missing", true end
-            local at, reason, terminal = approach(actor, cooker.object, "chef_cook_meal")
+            local at, reason, terminal
+            if cooker.kind then at, reason, terminal = approachOutdoor(actor, cooker, "chef_cook_meal")
+            else at, reason, terminal = approach(actor, cooker.object, "chef_cook_meal") end
             if not at then return not terminal, reason, terminal end
-            if cooker.fire == nil and select(1, call(cooker.object, "Activated")) ~= true then
+            if cooker.kind == nil and select(1, call(cooker.object, "Activated")) ~= true then
                 if not ISToggleStoveAction then return false, "chef_oven_action_missing", true end
                 local actionName = state.heatPurpose == "ingredient"
                     and "prep_venison_oven_on" or "oven_on"
@@ -2009,9 +2636,23 @@ local function updateCook(actor, baseState, job, player)
                 end
                 return queued, queueReason, failed
             end
+            local reference
+            if cooker.kind then
+                if not Heat.working(cooker) then return false, "chef_fire_went_out", false end
+                reference = Heat.identify(cooker)
+                if not reference then return false, "chef_cooker_unidentified", true end
+            end
             local moved, moveReason = U().transferItemVerified(U().inventory(actor),
                 cooker.container, state.resultItem)
             if not moved then return false, moveReason, true end
+            if reference then
+                job.target.outdoorCooker = reference
+                local owned = SC.BaseLife.active().chefOwnedHeat
+                if owned and owned.objectId == reference.objectId then
+                    owned.jobId, owned.deadline = job.id, nil
+                    job.target.ownsOutdoorHeat = true
+                end
+            end
             state.cooker, state.phase = cooker, "wait_heat"
             job.target.cookPhase = state.heatPurpose == "ingredient"
                 and "prep_venison_heating" or "heating"
@@ -2041,15 +2682,21 @@ local function updateCook(actor, baseState, job, player)
     if state.phase == "wait_heat" then
         state.burnt = select(1, call(state.resultItem, "isBurnt")) == true
         local cooked = select(1, call(state.resultItem, "isCooked")) == true
-        local heatStopped = state.cooker.fire
-            and state.cooker.fire.isLit ~= true
-            or not state.cooker.fire
-                and select(1, call(state.cooker.container, "isPowered")) ~= true
+        local heatStopped
+        if state.cooker.kind then
+            heatStopped = not Heat.working(state.cooker)
+        else
+            heatStopped = select(1, call(state.cooker.container, "isPowered")) ~= true
+        end
         if not state.burnt and not cooked and heatStopped then
             -- Take the unfinished food back out. Keeping it in an unpowered
             -- cooker makes both the job and its cancellation permanently wait.
-            local at, reason, terminal = approach(actor, state.cooker.object,
-                "chef_recover_unheated_meal")
+            local at, reason, terminal
+            if state.cooker.kind then
+                at, reason, terminal = approachOutdoor(actor, state.cooker, "chef_recover_unheated_meal")
+            else
+                at, reason, terminal = approach(actor, state.cooker.object, "chef_recover_unheated_meal")
+            end
             if not at then return not terminal, reason, terminal end
             local moved, moveReason = U().transferItemVerified(state.cooker.container,
                 U().inventory(actor), state.resultItem)
@@ -2057,12 +2704,13 @@ local function updateCook(actor, baseState, job, player)
             job.target.cookPhase = state.heatPurpose == "ingredient"
                 and "prep_venison_needs_heat" or "needs_heat"
             state.heatInterrupted = true
-            state.phase = state.ownOven and "switch_off" or "heat"
+            state.phase = (state.ownOven or job.target.ownsOutdoorHeat) and "switch_off" or "heat"
             return true, "chef_heat_interrupted"
         end
         if not state.burnt and not cooked then return true, "chef_meal_heating" end
-        local at, reason, terminal = approach(actor, state.cooker.object,
-            "chef_collect_meal")
+        local at, reason, terminal
+        if state.cooker.kind then at, reason, terminal = approachOutdoor(actor, state.cooker, "chef_collect_meal")
+        else at, reason, terminal = approach(actor, state.cooker.object, "chef_collect_meal") end
         if not at then return not terminal, reason, terminal end
         local moved, moveReason = U().transferItemVerified(state.cooker.container,
             U().inventory(actor), state.resultItem)
@@ -2073,6 +2721,8 @@ local function updateCook(actor, baseState, job, player)
             or (state.burnt and "burnt_recovery" or "ready")
     end
     if state.phase == "switch_off" then
+        local settled, handled, outdoorReason, outdoorTerminal = switchOffOutdoor(actor, state, job)
+        if not settled then return handled, outdoorReason, outdoorTerminal end
         if state.ownOven and select(1, call(state.ownOven, "Activated")) == true then
             local at, reason, terminal = approach(actor, state.ownOven, "chef_turn_off_oven")
             if not at then return not terminal, reason, terminal end
@@ -2363,12 +3013,17 @@ function Chef.prepareActorRetirement(actor)
     for _, job in ipairs(base and base.jobs or {}) do
         if job.type == "cook" and (job.assignedId or job.reservedBy) == id then
             local state = states[actor]
+            local heater = base.chefOwnedHeat
+            if heater and heater.jobId == job.id then heater.retired = true end
             releaseSupplyTokens(actor, state and state.jobId == job.id and state or nil, job)
         end
     end
 end
 
 function Chef.forgetGoneJob(job)
+    local camp = SC.BaseLife.active()
+    local heater = camp and camp.chefOwnedHeat
+    if heater and heater.jobId == job.id then heater.retired = true end
     for actor, state in pairs(states) do
         if state.jobId == job.id then
             releaseSupplyTokens(actor, state, job)
@@ -2380,14 +3035,53 @@ function Chef.forgetGoneJob(job)
     if job.target then job.target.chefSupplies = nil end
 end
 
+local function returnHeatSupplies(actor, job)
+    local inventory = U().inventory(actor)
+    for _, receipt in ipairs(job.target and job.target.chefSupplies or {}) do
+        if receipt.heatSupply == true and not receipt.returned and receipt.source and receipt.source.storageId then
+            local item = findInventoryItem(inventory, function(candidate)
+                local data = U().modData(candidate)
+                return data and data.SC_ChefSupplyReceipt == receipt.token
+            end)
+            if item then
+                local storage = SC.BaseLife.storage(receipt.source.storageId)
+                if storage then
+                    local source, object = SC.BaseLife.resolveContainer(storage), SC.BaseLife.resolveObject(storage)
+                    if not source or not object then return false, "chef_fire_supply_home_unloaded" end
+                    local at, reason, terminal = approach(actor, object, "chef_return_fire_supply")
+                    if not at then
+                        if not terminal then return false, reason end
+                    else
+                        local moved, why = U().transferItemVerified(inventory, source, item)
+                        if not moved or not contains(source, item) then return false, why or "chef_fire_supply_return_failed" end
+                        receipt.returned = true
+                    end
+                end
+            end
+        end
+    end
+    return true
+end
+
 function Chef.update(actor, baseState, job, player)
     local before = states[actor]
-    local handled, reason, terminal, completed = updateCook(actor, baseState,
-        job, player)
+    local handled, reason, terminal, completed
+    if before and before.jobId == job.id and before.finishedCooking then
+        handled, reason, completed = true, before.finishedCooking, true
+    else
+        handled, reason, terminal, completed = updateCook(actor, baseState, job, player)
+    end
     if completed == true then
         local state = states[actor] or before
-        releaseSupplyTokens(actor, state and state.jobId == (job and job.id)
-            and state or nil, job)
+        local returned, returnReason = returnHeatSupplies(actor, job)
+        if not returned then
+            state = state or stateFor(actor, job)
+            state.finishedCooking = reason
+            states[actor] = state
+            return true, returnReason
+        end
+        releaseSupplyTokens(actor, state and state.jobId == job.id and state or nil, job)
+        if state and state.finishedCooking then states[actor] = nil end
     end
     return handled, reason, terminal, completed
 end
@@ -2395,6 +3089,7 @@ end
 function Chef.mustTendHeat(actor, job)
     if not job or job.type ~= "cook" then return false end
     local state = states[actor]
+    if job.target and (job.target.ownsOutdoorHeat or job.target.outdoorCleanup) then return true end
     if state and state.jobId == job.id then
         return state.phase == "wait_heat" and state.cooker ~= nil
             and contains(state.cooker.container, state.resultItem)
@@ -2413,7 +3108,7 @@ function Chef.canCancelActor(actor, reason)
         -- for every Build 42 action. Leave its job owned until outcome known.
         return false, "chef_native_action_pending"
     end
-    if state.phase == "wait_heat" or (state.ownOven
+    if state.phase == "wait_heat" or state.fireOperation or ownedOutdoorHeat(state.job) or (state.ownOven
         and select(1, call(state.ownOven, "Activated")) == true) then
         return false, "chef_hot_cook_in_progress"
     end

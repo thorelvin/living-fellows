@@ -731,18 +731,87 @@ handled, progress, _, completed = chef.update(actor, {}, soupJob, player)
 assert(handled == true and completed == true and progress == "stored",
     "a completed two-bowl delivery stays complete after the first bowl was eaten")
 
+do
+    local oldSquare = util.gridSquare
+    local map, floor = {}, {}
+    function floor:getSprite() return { getName = function() return "blends_natural_01_2" end } end
+    for y = -3, 3 do
+        for x = -3, 3 do
+            map[x .. ":" .. y] = {
+                x = x, y = y, z = 0, objects = { floor }, getFloor = function() return floor end,
+                isOutside = function() return true end, getObjects = function(self) return self.objects end,
+            }
+        end
+    end
+    util.gridSquare = function(x, y) return map[x .. ":" .. y] end
+    local unmarkedFuel = container("crate", { food("Base.Log") })
+    local crate = { getContainer = function() return unmarkedFuel end }
+    assert(SC.ChefHeat.safeBuild(map["0:0"]), "loaded clear natural ground admits native build")
+    map["2:0"].objects[2] = crate
+    assert(not SC.ChefHeat.safeBuild(map["0:0"]),
+        "fuel in an unmarked neighboring container blocks new campfire construction")
+    map["2:0"].objects[2], map["3:0"].objects[2] = nil, crate
+    assert(SC.ChefHeat.safeBuild(map["0:0"]), "the documented three-tile clearance is usable")
+    util.gridSquare = oldSquare
+end
+
+do
 -- A campfire meal has no owned oven to switch off, but it is still unsafe to
 -- erase its job while the exact pot sits in the fire.
 local oldCampfire = CCampfireSystem
 local fireContainer = container("campfire", {})
 local fireObject = {}
 function fireObject:getContainer() return fireContainer end
+function fireObject:getSquare() return square end
+local oldDescribe = baseLife.describeObject
+local oldResolve = baseLife.resolveObject
+local function cookerRef()
+    return { x = 0, y = 0, z = 0, objectId = "object:3", objectIndex = 2, kind = "campfire" }
+end
+baseLife.describeObject = function(value, ...)
+    if value == fireObject then return cookerRef() end
+    return oldDescribe(value, ...)
+end
+baseLife.resolveObject = function(ref, ...)
+    if ref.objectId == "object:3" then return fireObject end
+    return oldResolve(ref, ...)
+end
+square.x, square.y, square.z = 0, 0, 0
+actor.x, actor.y, actor.z = 1, 0, 0
+local oldFireAccess = util.directInteractionAccess
+local adjacentFireStand = { x = 1, y = 0, z = 0 }
+util.directInteractionAccess = function(current, target, ...)
+    if target == fireObject then return true, { adjacentFireStand } end
+    return oldFireAccess(current, target, ...)
+end
+function square:isOutside() return true end
 local fire = { isLit = true, fuelAmt = 20 }
 function fire:getIsoObject() return fireObject end
 CCampfireSystem = { instance = {
     getLuaObjectOnSquare = function() return fire end,
 } }
 function square:getObjects() return { supplyObject, object } end
+do
+    local baseInside, fixtureInstanceof = baseLife.isInside, instanceof
+    local stockFlame, accidental = {}, {}
+    function stockFlame:isPermanent() return true end
+    function accidental:isPermanent() return false end
+    baseLife.isInside = function(value, kind) return kind == nil and baseInside(value) end
+    instanceof = function(item, class)
+        if class == "IsoFire" and (item == stockFlame or item == accidental) then return true end
+        return fixtureInstanceof(item, class)
+    end
+    function square:haveFire() return true end
+    function square:getObjects() return { supplyObject, object, stockFlame } end
+    assert(SC.ChefHeat.safeFixture(square),
+        "the game's permanent cookfire flame does not make its own fixture unsafe")
+    function square:getObjects() return { supplyObject, object, stockFlame, accidental } end
+    assert(not SC.ChefHeat.safeFixture(square),
+        "a separate accidental fire on a lit campfire tile is still unsafe")
+    square.haveFire = nil
+    function square:getObjects() return { supplyObject, object } end
+    baseLife.isInside, instanceof = baseInside, fixtureInstanceof
+end
 shelf.items, actorInventory.items, fridge.items =
     { pot, bowl1, bowl2, tomato }, {}, {}
 ovenContainer.items = {}
@@ -769,6 +838,7 @@ assert(fireCancelled == false and fireReason == "chef_hot_cook_in_progress",
 assert(chef.mustTendHeat(actor, fireJob),
     "night shelter cannot move a Chef away from food still in a campfire")
 fire.isLit = false
+chef.reset()
 handled, progress = chef.update(actor, {}, fireJob, player)
 assert(handled == true and progress == "chef_heat_interrupted"
     and actorInventory:contains(hotSoup)
@@ -802,9 +872,190 @@ assert(handled == true and cookedFireJob.target.cookPhase == "portion_queued"
     "cooked food is retrieved and divided even when the fire goes out: "
         .. tostring(handled) .. "/" .. tostring(progress) .. "/"
         .. tostring(cookedFireJob.target.cookPhase))
+assert(world.chefOwnedHeat == nil, "using a lit player fire never takes shutdown ownership")
+
+-- A chef-owned fire releases its exact dish first, then takes the native shutdown
+-- lease. The same dish goes forward only after the exact fixture reports out.
+shelf.items, actorInventory.items, fridge.items = { pot, bowl1, bowl2, tomato }, {}, {}
+soupFlags.cooked, fire.isLit, queuedAction = false, true, nil
+chef.reset()
+local ownNative, finishAction, actionReceipt = SC.NativeActions
+SC.NativeActions = {
+    startCampFireAction = function(_, spec)
+        assert(spec.action == "extinguish_campfire" and spec.object == fireObject and spec.campfire == fire)
+        assert(spec.valid())
+        assert(actorInventory:contains(hotSoup), "recover the exact food before putting its fire out")
+        finishAction = spec
+        return true, "camp_fire_action_started", spec
+    end,
+    campFireActionStatus = function(_, handle)
+        assert(handle == finishAction)
+        if not actionReceipt then return "active", "camp_fire_pending" end
+        return "completed", "camp_fire_action_verified", actionReceipt
+    end,
+    cancelCampFireAction = function() return true end,
+}
+local oldStop = util.stop
+util.stop = function() return true end
+local shutdownJob = { id = "job:soup:owned-fire", type = "cook", assignedId = actor.id, target = {} }
+for _ = 1, 5 do
+    chef.update(actor, {}, shutdownJob, player)
+    if shutdownJob.target.cookPhase == "combine_queued" then break end
+end
+assert(shutdownJob.target.cookPhase == "combine_queued")
+queuedAction:complete()
+chef.update(actor, {}, shutdownJob, player)
+assert(fireContainer:contains(hotSoup))
+world.chefOwnedHeat = cookerRef()
+world.chefOwnedHeat.jobId = shutdownJob.id
+shutdownJob.target.ownsOutdoorHeat = true
+soupFlags.cooked = true
+handled, progress = chef.update(actor, {}, shutdownJob, player)
+assert(handled == true and finishAction and fire.isLit
+    and progress == "camp_fire_action_started" and chef.mustTendHeat(actor, shutdownJob),
+    "the exact fire is protected until its verified shutdown")
+assert(finishAction.commit(function()
+    fire.isLit = false
+    return true, "camp_fire_action_verified"
+end))
+actionReceipt = { achieved = true, invoked = true, lit = false, object = fireObject }
+assert(chef.pollOutdoorHeat(actor) == false and not world.chefOwnedHeat and not SC.ActionSupervisor.current(actor),
+    "the exact shutdown clears the saved lease and native supervisor")
+handled, progress = chef.update(actor, {}, shutdownJob, player)
+assert(handled == true and progress == "chef_dividing_pot_meal",
+    "the original dish continues to portioning after the fire is out")
+SC.NativeActions, util.stop = ownNative, oldStop
+
+do
+    local previousJob, previousSupply, previousCamping = baseLife.job, baseLife.chefSupplyReserved, ISCampingMenu
+    local lighter = food("Base.Lighter")
+    local paper1, paper2 = food("Base.SheetPaper2"), food("Base.SheetPaper2")
+    local uses = 4
+    function lighter:getCurrentUses() return uses end
+    ISCampingMenu = {
+        isValidTinder = function(item) return item == paper1 or item == paper2 end,
+        getFuelDurationForItem = function() return 2 end,
+    }
+    local relight = { id = "job:soup:relight", type = "cook", state = "active",
+        assignedId = actor.id, reservedBy = actor.id, target = {} }
+    baseLife.job = function(id) if id == relight.id then return relight end return previousJob(id) end
+    baseLife.chefSupplyReserved = function(data)
+        for _, receipt in ipairs(relight.target.chefSupplies or {}) do
+            if receipt.token == data.SC_ChefSupplyReceipt then return true end
+        end
+        return false
+    end
+    local fireAction, proven
+    SC.NativeActions = {
+        startCampFireAction = function(_, spec)
+            assert(spec.action == "light_campfire_tinder" and spec.lighter == lighter and spec.valid())
+            fireAction = spec
+            return true, "camp_fire_action_started", spec
+        end,
+        campFireActionStatus = function()
+            if proven then return "completed", "camp_fire_action_verified", proven end
+            return "active", "camp_fire_pending"
+        end,
+        cancelCampFireAction = function() return true end,
+    }
+    util.stop = function() return true end
+    shelf.items, actorInventory.items, fridge.items = { pot, bowl1, bowl2, tomato }, { lighter, paper1, paper2 }, {}
+    soupFlags.cooked, fire.isLit, queuedAction = false, false, nil
+    chef.reset()
+    for _ = 1, 5 do
+        chef.update(actor, {}, relight, player)
+        if relight.target.cookPhase == "combine_queued" then break end
+    end
+    assert(relight.target.cookPhase == "combine_queued")
+    queuedAction:complete()
+    handled, progress = chef.update(actor, {}, relight, player)
+    assert(handled and fireAction and fireAction.item == paper1)
+    proven = { achieved = true, lit = true, object = fireObject }
+    assert(fireAction.commit(function()
+        fire.isLit, uses = true, uses - 1
+        actorInventory:Remove(paper1)
+        return true, "camp_fire_action_verified", proven
+    end))
+    assert(chef.pollOutdoorHeat(actor) == false)
+    chef.update(actor, {}, relight, player)
+    assert(fireContainer:contains(hotSoup))
+    fireAction, proven, fire.isLit = nil, nil, false
+    for _ = 1, 4 do
+        handled, progress = chef.update(actor, {}, relight, player)
+        if fireAction then break end
+    end
+    assert(fireAction and fireAction.lighter == lighter and fireAction.item == paper2 and uses == 3,
+        "a recovered dish can relight with the same exact borrowed lighter and next available paper: "
+            .. tostring(progress))
+    assert(SC.WorkTransport.foreignProtected(lighter, player, nil, relight.id),
+        "the same receipt does not release the ignition tool to a different actor")
+    function lighter:isFavorite() return true end
+    local protected, reason = SC.WorkTransport.foreignProtected(lighter, actor, nil, relight.id)
+    assert(protected and reason == "favorite_item", "the Chef exception does not bypass newly protected equipment")
+    assert(SC.ActionSupervisor.cancel(actor, "test_complete", nil, true))
+    SC.NativeActions, util.stop = ownNative, oldStop
+    baseLife.job, baseLife.chefSupplyReserved, ISCampingMenu = previousJob, previousSupply, previousCamping
+end
+
+do
+    local native, isRaining, originalInstanceof, campfireSystem, originalObjects =
+        SC.NativeActions, SC.ChefHeat.raining, instanceof, CCampfireSystem, square.getObjects
+    local starts = 0
+    SC.NativeActions = { startCampFireAction = function()
+        starts = starts + 1
+        return false, "unexpected_fire_action"
+    end }
+    local lighter, paper, wood = food("Base.Lighter"), food("Base.SheetPaper2"), food("Base.Plank")
+    function lighter:getCurrentUses() return 4 end
+    shelf.items, actorInventory.items, fridge.items = { pot, bowl1, bowl2, tomato }, { lighter, paper, wood }, {}
+    fire.isLit = false
+    SC.ChefHeat.raining = function() return true end
+    chef.reset()
+    local rainJob = { id = "job:soup:rain", type = "cook", assignedId = actor.id, target = {} }
+    local handled, reason = chef.update(actor, {}, rainJob, player)
+    assert(not handled and reason == "chef_outdoor_rain" and starts == 0
+        and actorInventory:contains(lighter) and actorInventory:contains(paper) and actorInventory:contains(wood)
+        and shelf:contains(pot) and shelf:contains(tomato) and not fire.isLit,
+        "rain defers new outdoor heating before the cook borrows or spends anything: " .. tostring(reason))
+
+    local emptyGas = {
+        getContainer = function() return fireContainer end,
+        getSquare = function() return square end,
+        isPropaneBBQ = function() return true end,
+        isLit = function() return false end,
+        hasFuel = function() return false end,
+    }
+    function square:getObjects() return { supplyObject, object, emptyGas } end
+    instanceof = function(value, class)
+        if value == emptyGas and class == "IsoBarbecue" then return true end
+        return originalInstanceof(value, class)
+    end
+    CCampfireSystem = nil
+    SC.ChefHeat.raining = function() return false end
+    chef.reset()
+    local gasJob = { id = "job:soup:propane", type = "cook", assignedId = actor.id,
+        target = { cookPhase = "needs_heat", recipe = "Soup" } }
+    local previousMealJob = hotSoupData.SC_ChefJobId
+    hotSoupData.SC_ChefJobId = gasJob.id
+    soupFlags.cooked = false
+    actorInventory:AddItem(hotSoup)
+    handled, reason = chef.update(actor, {}, gasJob, player)
+    assert(not handled and reason == "chef_propane_needed" and starts == 0
+        and actorInventory:contains(hotSoup) and actorInventory:contains(lighter)
+        and actorInventory:contains(paper) and actorInventory:contains(wood) and not fireContainer:contains(hotSoup),
+        "an empty propane BBQ keeps the exact waiting meal and does not turn to wood or ignition: " .. tostring(reason))
+    hotSoupData.SC_ChefJobId = previousMealJob
+    SC.NativeActions, SC.ChefHeat.raining, instanceof, CCampfireSystem, square.getObjects =
+        native, isRaining, originalInstanceof, campfireSystem, originalObjects
+end
+
 CCampfireSystem = oldCampfire
+baseLife.describeObject, baseLife.resolveObject = oldDescribe, oldResolve
+util.directInteractionAccess = oldFireAccess
+square.isOutside = nil
 function square:getObjects() return { supplyObject, object, oven } end
 chef.reset()
+end
 -- The same recovery applies to a stove that loses electricity mid-cook.
 shelf.items, actorInventory.items, fridge.items =
     { pot, bowl1, bowl2, tomato }, {}, {}

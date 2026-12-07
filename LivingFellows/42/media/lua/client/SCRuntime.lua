@@ -31,6 +31,7 @@ require "SCGatherWork"
 require "SCFarmWork"
 require "SCChefWork"
 require "SCBaseWork"
+require "SCCampFireResponse"
 require "SCVehicleUnload"
 require "SCBaseFuel"
 require "SCVehicleRefuel"
@@ -1172,6 +1173,7 @@ local function bridgeGenerationTask()
 end
 
 local function baseMaintenanceTask(current, remaining)
+    if SC.CampFireResponse then SC.CampFireResponse.pulse(backgroundBudget(remaining)) end
     if SC.BaseWork ~= nil and type(SC.BaseWork.auditMaintenance) == "function" then
         return SC.BaseWork.auditMaintenance(player(), backgroundBudget(remaining))
     end
@@ -2077,6 +2079,7 @@ end
 
 function runtime.releaseActor(actor)
     if actor == nil then return false end
+    if SC.CampFireResponse and SC.CampFireResponse.releaseActor(actor) ~= true then return false end
     if SC.Driving and type(SC.Driving.releaseActor) == "function" then
         local stopped = SC.Driving.releaseActor(actor, "actor_released")
         if stopped ~= true then return false end
@@ -2280,6 +2283,7 @@ function runtime.reset(detach)
     resetModule("key spotting", SC.KeySpotter, "reset")
     resetModule("view control", SC.ViewControl, "reset")
     resetModule("steering", SC.Steering, "reset")
+    resetModule("camp firefighting", SC.CampFireResponse, "reset")
     resetModule("base work", SC.BaseWork, "reset")
     resetModule("fishing", SC.Fishing, "reset")
     resetModule("base life", SC.BaseLife, "reset")

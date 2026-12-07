@@ -989,6 +989,8 @@ local function baseAction(target, action, payload, player)
     elseif action == "zone_cancel" then ok, result = SC.BaseLife.cancelZone()
     elseif action == "zone_remove" then ok, result = SC.BaseLife.removeZone(payload.id)
     elseif action == "room_mark" then ok, result = SC.BaseLife.markRoom(payload.square, payload.kind)
+    elseif action == "cook_spot" then ok, result = SC.BaseLife.setCookSpot(payload.square)
+    elseif action == "cook_spot_clear" then ok, result = SC.BaseLife.setCookSpot(nil)
     elseif action == "abandon" then
         ok, result = SC.BaseLife.abandon()
         if ok and SC.Commands and type(SC.Commands.leaveAbandonedBase) == "function" then
@@ -1028,6 +1030,8 @@ local function baseAction(target, action, payload, player)
                 and text("UI_SC_Base_ZonePickEnd")
             or ok and action == "clean"
                 and text("UI_SC_Base_CleaningQueued")
+            or ok and action == "cook_spot" and text("UI_SC_Base_CookSpotMarked")
+            or ok and action == "cook_spot_clear" and text("UI_SC_Base_CookSpotCleared")
             or ok and action == "room_mark"
                 and text("UI_SC_Base_RoomMarked", text(payload.kind == "area"
                     and "UI_SC_Base_RoomZone_area" or "UI_SC_Base_Zone_" .. payload.kind))
@@ -1505,6 +1509,19 @@ local function addBaseMenu(context, square, containerTarget, barricadeTarget, pl
         for _, kind in ipairs(kinds) do
             zoneMenu:addOption(text("UI_SC_Base_Zone_" .. kind), nil, baseAction, "zone_begin",
                 { square = square, kind = kind }, player)
+        end
+    end
+    if inside and SC.ChefHeat and type(SC.BaseLife.setCookSpot) == "function" then
+        local base = SC.BaseLife.active()
+        local point = SC.ChefHeat.point(square)
+        if point and safeMethod(square, "isOutside") == true
+            and (point.z == 0 or SC.ChefHeat.onSquare(square))
+            and not SC.ChefHeat.samePlace(point, base and base.cookSpot) then
+            menu:addOption(text("UI_SC_Base_CookSpot"), nil, baseAction, "cook_spot",
+                { square = square }, player)
+        end
+        if base and base.cookSpot then
+            menu:addOption(text("UI_SC_Base_CookSpotClear"), nil, baseAction, "cook_spot_clear", {}, player)
         end
     end
     local construction = Menus.group(menu, "camp.construction", text("UI_SC_Context_Construction"))

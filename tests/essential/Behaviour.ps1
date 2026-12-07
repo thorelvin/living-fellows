@@ -2949,3 +2949,9 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCTopology.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Gameplay 'strike_barrier_regression_harness.lua')) }
+
+@{ Name = 'behaviour.camp-fire-response'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Client 'SCProduction.lua'),
+    (Join-Path $GameRoot 'media\lua\server\FireFighting\FireFighting.lua'),
+    (Join-Path $Client 'SCCampFireResponse.lua'),
+    (Join-Path $Gameplay 'camp_fire_response_harness.lua')) }

@@ -47,15 +47,20 @@ check(SC.TerminalLockPhone.isInstalled() and SC.TerminalLockRadio.isInstalled()
         and Events.OnDeviceText.count()==1 and Events.OnFillWorldObjectContextMenu.count()==1,
     "callback and escrow listeners are installed once through bootstrap")
 do
-    local previous=SC.TerminalHardware
-    local loaded,placed
-    SC.TerminalHardware={observeSquare=function(value) loaded=value end,
-        observeObject=function(value) placed=value end}
-    local square,object={},{}
+    local previous, priorFire = SC.TerminalHardware, SC.CampFireResponse
+    local loaded, placed, fireDiscovered, fireSquare
+    SC.TerminalHardware = { observeSquare = function(value) loaded = value end,
+        observeObject = function(value) placed = value end }
+    SC.CampFireResponse = { observeFire = function(value) fireDiscovered = value end,
+        observeLoadedSquare = function(value) fireSquare = value end }
+    local square, object, fire = {}, {}, {}
     Events.LoadGridsquare.fire(square)
     Events.OnObjectAdded.fire(object)
-    check(loaded==square and placed==object,"world load/place events dispatch their exact native radio candidates")
-    SC.TerminalHardware=previous
+    Events.OnNewFire.fire(fire)
+    check(loaded == square and placed == object, "world load/place events dispatch their exact native radio candidates")
+    check(fireSquare == square and fireDiscovered == fire and Events.OnNewFire.count() == 1,
+        "the bootstrap owns one native fire observation hook and dispatches exact fire and square hints")
+    SC.TerminalHardware, SC.CampFireResponse = previous, priorFire
 end
 check(SC.Factions.installs == 1 and SC.FactionContracts.installs == 1
         and SC.OddballRoomGuard.installs == 1
@@ -107,7 +112,7 @@ check(removed and removeReason == "" and Events.OnInitGlobalModData.count() == 0
         and not SC.CompanionMap.installed and not SC.BaseVisuals.installed
         and not SC.DiaryUI.installed and not SC.GridRadio.installed,
     "bootstrap removal releases every lifecycle and contract hook")
-check(Events.LoadGridsquare.count()==0 and Events.OnObjectAdded.count()==0,
+check(Events.LoadGridsquare.count()==0 and Events.OnObjectAdded.count()==0 and Events.OnNewFire.count()==0,
     "radio load/place callbacks are removed with the bootstrap")
 check(not SC.TerminalLockPhone.isInstalled() and not SC.TerminalLockRadio.isInstalled()
         and Events.OnDeviceText.count()==0 and Events.OnFillWorldObjectContextMenu.count()==0,

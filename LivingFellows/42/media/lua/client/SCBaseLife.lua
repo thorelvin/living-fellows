@@ -637,7 +637,7 @@ local function normalizeJob(source)
             and #stages < 2 then stages[#stages + 1] = recipeId end
     end
     local stageIndex = integer(source.stageIndex, 1, 1, math.max(1, #stages))
-    local targetLimit=64
+    local targetLimit = source.type == "cook" and 192 or 64
     local batch=type(source.target)=="table" and (source.target.stockBatch or source.target.floorStack)
     if (source.type=="sort" or source.type=="sort_floor") and type(batch)=="table"
         and type(batch.ids)=="table" and #batch.ids<=20 then targetLimit=96 end
@@ -1131,6 +1131,24 @@ function BaseLife.normalizeVoiceDay(source)
     return result
 end
 
+local function normalizeChefHeater(source)
+    if type(source) ~= "table" or (source.kind ~= "campfire" and source.kind ~= "bbq") then return nil end
+    local reference = R() and R().normalize(source)
+    if not reference or not reference.objectId then return nil end
+    reference.kind = source.kind
+    return reference
+end
+
+local function normalizeChefHeat(source)
+    if type(source) ~= "table" then return nil end
+    local reference = normalizeChefHeater(source)
+    if not reference then return nil end
+    reference.jobId = validId(source.jobId, "job:") and source.jobId or nil
+    reference.deadline = finite(source.deadline, nil)
+    reference.retired = source.retired == true
+    return reference
+end
+
 local function normalizeBase(source)
     if type(source) ~= "table" or not validId(source.id, "base:") then return nil end
     local core = normalizePoint(source.core)
@@ -1145,6 +1163,8 @@ local function normalizeBase(source)
         id = source.id, name = cleanText(source.name, "Main Camp", 48), core = core,
         zones = {}, storages = {}, maintenanceTargets = {}, jobs = {}, completed = {},
         autoFloorDisabled = {},
+        cookSpot = normalizePoint(source.cookSpot), chefBuiltHeat = normalizeChefHeater(source.chefBuiltHeat),
+        chefOwnedHeat = normalizeChefHeat(source.chefOwnedHeat),
         work = emptyWork(), production = emptyProduction(), farm = emptyFarm(), trapSites = {},
         settings = {
             defense = DEFENSE_POLICIES[settings.defense] and settings.defense or "rotation",
@@ -1733,6 +1753,27 @@ end
 
 function BaseLife.active()
     return activeBase()
+end
+
+function BaseLife.setCookSpot(square)
+    local base = activeBase()
+    if not base then return false, "base_missing" end
+    if square == nil then
+        base.cookSpot = nil
+        return true
+    end
+    local heat = SC.ChefHeat
+    if not heat then return false, "chef_outdoor_heat_unavailable" end
+    local safe, reason = heat.safeFixture(square)
+    if not safe then return false, reason end
+    if not heat.onSquare(square) then
+        safe, reason = heat.safeBuild(square)
+        if not safe then return false, reason end
+    end
+    local point = heat.point(square)
+    if not point then return false, "chef_cooker_unloaded" end
+    base.cookSpot = point
+    return true, point
 end
 
 function BaseLife.voiceDay(day)
@@ -5365,7 +5406,8 @@ local function jobScore(actorId, job, settlementId)
     if SC.BaseWatch and SC.BaseWatch.isLeaderId
         and SC.BaseWatch.isLeaderId(actorId)
         and BaseLife.outdoorJob(job) then return -math.huge end
-    if job.type == "cook" and (ensure().residents[actorId] or {}).role ~= "chef" then
+    if job.type == "cook" and not (job.target and job.target.outdoorCleanup == true)
+        and (ensure().residents[actorId] or {}).role ~= "chef" then
         return -math.huge
     end
     if job.type == "trap" and ((ensure().residents[actorId] or {}).role ~= "trapper"
@@ -5849,6 +5891,13 @@ function BaseLife.abandon()
     if not base then return false, "base_missing" end
     if SC.BaseWatch and SC.BaseWatch.current and SC.BaseWatch.current() then
         return false, "base_watch_active"
+    end
+    if base.chefOwnedHeat and SC.ChefHeat then
+        local cooker, reason = SC.ChefHeat.resolve(base.chefOwnedHeat)
+        if cooker and SC.ChefHeat.lit(cooker) or not cooker and reason ~= "chef_cooker_replaced" then
+            return false, "chef_fire_shutdown_pending"
+        end
+        base.chefOwnedHeat = nil
     end
     for _, job in ipairs(base.jobs) do
         if job.state == "manual" then return false, "player_build_in_progress" end

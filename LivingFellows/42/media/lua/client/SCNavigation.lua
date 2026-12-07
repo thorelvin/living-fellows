@@ -9965,6 +9965,48 @@ function Navigation.status(actor)
     }
 end
 
+-- A fire route may open an ordinary unlocked door, but may not climb barriers
+-- or ask the engine to find a detour through an unverified square.
+function Navigation.campFireEdge(actor, from, to)
+    if not from or not to or not adjacentStep(from, to, false) then return false end
+    local utility = U()
+    local x, y, z = utility.position(to)
+    if not x or utility.gridSquare(x, y, z) ~= to or not utility.sameFloor(from, to) then
+        return false
+    end
+    local edge = SC.Topology.classifyEdge(actor, from, to, { allowHazards = false })
+    if not edge or edge.traversable ~= true then return false end
+    local affordance = edge.affordance
+    if affordance ~= "open" and affordance ~= "diagonal_open" and affordance ~= "door" then
+        return false
+    end
+    return true, edge
+end
+
+function Navigation.campFireStep(actor, from, to, token)
+    local allowed, edge = Navigation.campFireEdge(actor, from, to)
+    local utility = U()
+    if not allowed then return false, "fire_route_cut_off" end
+    if utility.movingBlocker(to, actor, { swept = true }) then
+        utility.stop(actor)
+        return true, "fire_waiting_for_clearance"
+    end
+    if edge.affordance == "door" and not objectOpen(edge.object) then
+        utility.stop(actor)
+        return Navigation.interact(actor, edge.object, "open_door")
+    end
+    local x, y, z = utility.position(to)
+    local ax, ay = utility.position(actor)
+    if not ax then return false, "fire_route_actor_unloaded" end
+    return utility.move(actor, "walk", {
+        action = "camp_fire_move", supervisorToken = token,
+        dx = x + 0.5 - ax, dy = y + 0.5 - ay,
+        targetPosition = { x = x + 0.5, y = y + 0.5, z = z },
+        movementTarget = true, movementArrivalTolerance = 0.15,
+        movementTargetTtlMs = 300, collisionValidated = true, continuousFollow = true,
+    })
+end
+
 function Navigation.findPath(sourceSquare, destinationSquare, options)
     return boundedPath(sourceSquare, destinationSquare, options)
 end

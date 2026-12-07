@@ -3367,6 +3367,13 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
                     return true, state.intent
                 end
                 supervisedOwner = nil
+            elseif token.owner == "chef-heat" and SC.ChefWork and SC.ChefWork.pollOutdoorHeat then
+                local safe, working, why = U().safeSubsystem("chef-heat", actor, SC.ChefWork.pollOutdoorHeat, actor)
+                if safe and working ~= true then return false end
+                state.current, state.currentKey = "activity", "chef-heat"
+                state.intent = safe and why or "chef_heat_update_failed"
+                state.lastHandledAt = current
+                return true, state.intent
             elseif token.owner == "combat-loadout" and SC.Combat
                 and type(SC.Combat.updateWeaponEquip) == "function" then
                 local safe, drawing, why = U().safeSubsystem("combat-loadout", actor,
@@ -4168,6 +4175,26 @@ function Decision.update(actor, player, runtime, roundTimestamp)
             state.current, state.currentKey = "generator_service", "generator_service"
             state.intent, state.lastHandledAt = serviceReason or "generator_service", current
             return serviceHandled == true, state.intent
+        end
+    end
+    if SC.CampFireResponse then
+        local safe, responding, why = utility.safeSubsystem("camp-fire", actor, SC.CampFireResponse.update,
+            actor, commands, snapshot, assessment, needs, function()
+                if (state.current == "base_work" or state.current == "chef-heat")
+                    and SC.BaseWork and SC.BaseWork.cancel
+                    and SC.BaseWork.cancel(actor, "camp_fire_priority") ~= true then
+                    return false
+                end
+                if state.current == "downtime" and SC.Downtime and SC.Downtime.cancel
+                    and SC.Downtime.cancel(actor, "camp_fire_priority") ~= true then
+                    return false
+                end
+                return true
+            end)
+        if safe and responding == true then
+            state.current, state.currentKey = "base_work", "camp_fire"
+            state.intent, state.lastHandledAt = why or "fire_extinguishing", current
+            return true, state.intent
         end
     end
     local held, heldReason = holdOwnedActivityOrPacing(

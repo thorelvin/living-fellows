@@ -183,6 +183,7 @@ require "SCChefWork"
 require "SCBandageWashing"
 require "SCMedicalVisits"
 require "SCBaseWork"
+require "SCCampFireResponse"
 require "SCVehicleUnload"
 require "SCBaseFuel"
 require "SCVehicleRefuel"
@@ -678,6 +679,7 @@ local function onMainMenuEnter()
 end
 
 local function onSquareLoaded(square)
+    if SC.CampFireResponse then SC.CampFireResponse.observeLoadedSquare(square) end
     if SC.TerminalHardware then
         local ok,reason=pcall(SC.TerminalHardware.observeSquare,square)
         if not ok then SC.Diagnostics.report("terminal-load",nil,"radio restore failed",reason) end
@@ -711,6 +713,10 @@ local lifecycleDefinitions = {
         callback = onMainMenuEnter, name = "OnMainMenuEnter" },
     { event = function() return Events and Events.LoadGridsquare end,
         callback = onSquareLoaded, name = "LoadGridsquare" },
+    { event = function() return Events and Events.OnNewFire end,
+        callback = function(fire)
+            if SC.CampFireResponse then SC.CampFireResponse.observeFire(fire) end
+        end, name = "OnNewFire", optional = true },
     { event = function() return Events and Events.OnObjectAdded end,
         callback = onObjectAdded, name = "OnObjectAdded" },
 }
@@ -754,10 +760,13 @@ function bootstrap.install()
     end
     local valid, reason = validateModules()
     if not valid then return false, reason end
-    for _,entry in ipairs(lifecycleDefinitions) do
-        local event=entry.event()
-        if not event or type(event.Add)~="function" or type(event.Remove)~="function" then
-            return false, "required Project Zomboid lifecycle events are unavailable: "..entry.name
+    local available = {}
+    for _, entry in ipairs(lifecycleDefinitions) do
+        local event = entry.event()
+        if event and type(event.Add) == "function" and type(event.Remove) == "function" then
+            available[#available + 1] = entry
+        elseif not entry.optional then
+            return false, "required Project Zomboid lifecycle events are unavailable: " .. entry.name
         end
     end
     local contractsOk, contractsReason = installContracts()
@@ -770,7 +779,7 @@ function bootstrap.install()
         return false, contractsReason
     end
     local added = {}
-    for _, entry in ipairs(lifecycleDefinitions) do
+    for _, entry in ipairs(available) do
         local event = entry.event()
         local ok, addReason = pcall(event.Add, entry.callback)
         if not ok then

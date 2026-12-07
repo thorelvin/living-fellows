@@ -382,7 +382,7 @@ end
 
 local function heldByCampTrapper(item) return heldByCampRole(item, "trapper") end
 
-function PersonalItems.isProtected(item, actorOrId, operation, exceptWashJobId)
+function PersonalItems.isProtected(item, actorOrId, operation, exceptWashJobId, chefFireJobId)
     local data = U().modData and U().modData(item) or itemData(item)
     if data and data.LF_TrapperCarry then
         if SC.TrapLineWork and type(SC.TrapLineWork.reserved) == "function"
@@ -404,7 +404,7 @@ function PersonalItems.isProtected(item, actorOrId, operation, exceptWashJobId)
         return true
     end
     if SC.WorkTransport and type(SC.WorkTransport.isCargoProtected) == "function"
-        and SC.WorkTransport.isCargoProtected(item, actorOrId, operation, exceptWashJobId) then
+        and SC.WorkTransport.isCargoProtected(item, actorOrId, operation, exceptWashJobId, chefFireJobId) then
         return true
     end
     local personal = personalRecordFromData(data)
