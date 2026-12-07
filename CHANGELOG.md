@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.159 - Gravekeeper belongings recovery
+
+- Gravekeepers recover when the exact item from an unfinished floor drop moved or was taken. They can finish sorting the remaining belongings and continue the pyre order.
+
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.158 - Review fixes for 0.27.155-0.27.157
 
 - A companion asleep in a bed no longer stays visibly off the mattress all night when a second animation keeps playing. The body is lined up within 15 seconds at most.

@@ -2765,6 +2765,124 @@ do
         "a reachable storage shovel keeps the job at the burial ground: " .. tostring(reason))
 end
 
+-- A provisional drop retains the exact item while native ownership settles.
+do
+    local ctx = setup()
+    local pyre = outsidePyre()
+    local floor, otherFloor = sq(6, 5), sq(7, 5)
+    check(SC.BaseLife.beginZone("sorting_floor", floor), "the retry sorting floor starts")
+    check(SC.BaseLife.finishZone(floor, "Belongings retry"), "the retry sorting floor is marked")
+    check(SC.BaseLife.assign(ctx.id, "corpsekeeper", true), "the retry Gravekeeper is on duty")
+    ctx.actor.square, ctx.actor.x, ctx.actor.y = floor, floor.x, floor.y
+    local order = start(ctx, { operation = "collect_bodies", zoneId = pyre.id, requested = 1,
+        settings = { autoCorpsekeeper = true } })
+    local cargo = SC.Production.CARGO_MARKER
+    local utility, disposal = SC.GameplayUtil, SC.Production._voiceForTests()
+    local context = { runtime = {}, actorId = ctx.id }
+    local function provision()
+        local item = floor:AddWorldInventoryItem(makeItem("Base.Hammer"))
+        item.modData[cargo] = order.id
+        local wrapper = item:getWorldItem()
+        local state = { belongingsPending = true,
+            belongingsDrop = { item = item, wrapper = wrapper, square = floor } }
+        return item, wrapper, state
+    end
+    local function detach(wrapper)
+        wrapper:removeFromWorld()
+        wrapper:removeFromSquare()
+    end
+
+    local item, original, state = provision()
+    detach(original)
+    -- Stock removal can leave this exact wrapper linked while it owns no square entry.
+    local originalPresence = utility.worldItemPresent
+    utility.worldItemPresent = function(square, wrapper)
+        if wrapper == original then return nil end
+        return originalPresence(square, wrapper)
+    end
+    local handled, reason = disposal.deliverBelongings(ctx.actor, order, state, context, pyre)
+    check(handled == false and reason == "corpse_belongings_drop_unverified"
+        and order.state == "blocked" and state.belongingsDrop and item.modData[cargo] == order.id,
+        "an unreadable marked floor keeps the receipt and blocks disposal")
+    utility.worldItemPresent = originalPresence
+    check(SC.BaseLife.retryProductionOrder(order.id), "the blocked order accepts an ordinary Retry")
+    handled = disposal.deliverBelongings(ctx.actor, order, state, context, pyre)
+    check(handled == nil and order.state == "running" and state.belongingsDrop == nil
+        and item.modData[cargo] == nil and #floor.worldItems == 0 and not ctx.actor.inventory:contains(item),
+        "confirmed absence with a detached original wrapper retires the claim without replacing the lost item or reporting a delivery")
+
+    item, original, state = provision()
+    detach(original)
+    local replacement = floor:AddWorldInventoryItem(item):getWorldItem()
+    handled = disposal.deliverBelongings(ctx.actor, order, state, context, pyre)
+    check(handled == nil and state.belongingsDrop == nil and item.modData[cargo] == nil
+        and #floor.worldItems == 1 and floor.worldItems[1] == replacement,
+        "a replacement wrapper on the marked floor settles the original exact receipt")
+    detach(replacement)
+
+    local external = makeInventory("crate")
+    item, original, state = provision()
+    detach(original)
+    external:AddItem(item)
+    local another = ctx.actor.inventory:AddItem(makeItem("Base.Hammer"))
+    another.modData[cargo] = order.id
+    handled, reason = disposal.deliverBelongings(ctx.actor, order, state, context, pyre)
+    check(handled and reason == "production_corpse_belongings_delivered"
+        and state.belongingsDrop == nil and item.modData[cargo] == nil
+        and external:contains(item) and #floor.worldItems == 1
+        and floor.worldItems[1]:getItem() == another and another.modData[cargo] == nil,
+        "the external exact item stays where it was taken and the next belonging is delivered")
+    detach(another:getWorldItem())
+
+    item, original, state = provision()
+    detach(original)
+    local elsewhere = otherFloor:AddWorldInventoryItem(item):getWorldItem()
+    handled = disposal.deliverBelongings(ctx.actor, order, state, context, pyre)
+    check(handled == nil and state.belongingsDrop == nil and item.modData[cargo] == nil
+        and #floor.worldItems == 0 and otherFloor.worldItems[1] == elsewhere,
+        "an exact world item moved outside the marked floor is released in place")
+    detach(elsewhere)
+
+    item, original, state = provision()
+    detach(original)
+    ctx.actor.inventory:AddItem(item)
+    local originalDrop, sameCarried = utility.dropItem, false
+    utility.dropItem = function(inventory, square, exact)
+        sameCarried = inventory == ctx.actor.inventory and exact == item and exact.modData[cargo] == order.id
+        return originalDrop(inventory, square, exact)
+    end
+    handled, reason = disposal.deliverBelongings(ctx.actor, order, state, context, pyre)
+    utility.dropItem = originalDrop
+    check(handled and reason == "production_corpse_belongings_delivered" and sameCarried
+        and #floor.worldItems == 1 and floor.worldItems[1]:getItem() == item and item.modData[cargo] == nil,
+        "a returned exact item retains its claim until the normal verified retry drops it")
+    detach(item:getWorldItem())
+
+    item = ctx.actor.inventory:AddItem(makeItem("Base.Hammer"))
+    item.modData[cargo] = order.id
+    another = ctx.actor.inventory:AddItem(makeItem("Base.Hammer"))
+    another.modData[cargo] = order.id
+    state = { belongingsPending = true }
+    utility.dropItem = function(inventory, square, exact)
+        local dropped, wrapper = originalDrop(inventory, square, exact)
+        if dropped and exact == item then
+            detach(wrapper)
+            external:AddItem(item)
+        end
+        return dropped, wrapper
+    end
+    handled, reason = disposal.deliverBelongings(ctx.actor, order, state, context, pyre)
+    utility.dropItem = originalDrop
+    check(handled == true and reason == "production_corpse_belongings_reconciled"
+        and order.state == "running" and state.belongingsDrop == nil
+        and external:contains(item) and item.modData[cargo] == nil and #floor.worldItems == 0,
+        "an interleaved pickup resolves the first inspection without blocking or claiming a delivery")
+    handled, reason = disposal.deliverBelongings(ctx.actor, order, state, context, pyre)
+    check(handled and reason == "production_corpse_belongings_delivered"
+        and external:contains(item) and #floor.worldItems == 1 and floor.worldItems[1]:getItem() == another,
+        "the next exact belonging reaches the floor automatically after an interleaved pickup")
+end
+
 -- Seeking asks whether any belongings floor exists on every pulse. That check
 -- stops at the first usable tile; only a delivery compares every tile.
 do

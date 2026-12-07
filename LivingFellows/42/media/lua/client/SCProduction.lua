@@ -4163,18 +4163,73 @@ function Disposal.nextBelonging(inventory, orderId)
     return trash
 end
 
+-- Keep unreadable links distinct from confirmed absence. A native item can
+-- reacquire a different wrapper, or a player can take it before the next poll.
+function Disposal.belongingsDropOutcome(inventory, pending)
+    local utility, item = U(), pending.item
+    local carried = utility.containerContainsIdentity(inventory, item)
+    local owner, ownerRead = invoke(item, "getContainer")
+    local wrapper, wrapperRead = invoke(item, "getWorldItem")
+    if carried == nil or not ownerRead or not wrapperRead then return nil end
+
+    local x, y, z = utility.position(pending.square)
+    local destination = x ~= nil and utility.gridSquare(x, y, z) or nil
+    local previous
+    if destination == pending.square then
+        previous = utility.worldItemPresent(destination, pending.wrapper)
+    end
+    if previous == true and wrapper ~= pending.wrapper then
+        local oldItem, read = invoke(pending.wrapper, "getItem")
+        if not read or oldItem == item then return nil end
+        previous = false
+    end
+    -- Stock removal can leave the old object's back-pointer on the item
+    -- after both square lists have stopped owning the wrapper.
+    if wrapper ~= nil and wrapper == pending.wrapper and previous == false then
+        local wrapped, itemRead = invoke(wrapper, "getItem")
+        local square, squareRead = invoke(wrapper, "getSquare")
+        if itemRead and wrapped == item and squareRead
+            and (square == nil or square == pending.square) then wrapper = nil end
+    end
+
+    if carried then
+        if owner == inventory and wrapper == nil then return "carried" end
+        return nil
+    end
+    if owner ~= nil then
+        if owner ~= inventory and wrapper == nil
+            and utility.containerContainsIdentity(owner, item) == true then return "external" end
+        return nil
+    end
+    if wrapper ~= nil then
+        local wrapped, itemRead = invoke(wrapper, "getItem")
+        local square, squareRead = invoke(wrapper, "getSquare")
+        if not itemRead or wrapped ~= item or not squareRead or not square then return nil end
+        local wx, wy, wz = utility.position(square)
+        if wx == nil or utility.gridSquare(wx, wy, wz) ~= square then return nil end
+        local present
+        if wrapper == pending.wrapper and square == pending.square then present = previous
+        else present = utility.worldItemPresent(square, wrapper) end
+        if present ~= true then return nil end
+        return square == destination and "floor" or "external"
+    end
+    if previous == false then return "missing" end
+end
+
+function Disposal.reconcileBelongingsDrop(inventory, order, state)
+    local pending = state.belongingsDrop
+    local outcome = Disposal.belongingsDropOutcome(inventory, pending)
+    if not outcome then return nil end
+    if outcome ~= "carried" then clearCargo(pending.item, order.id) end
+    state.belongingsDrop, state.belongingsDestination = nil, nil
+    return outcome
+end
+
 function Disposal.deliverBelongings(actor, order, state, context, zone)
     if not Disposal.recoversBelongings(order) or state.belongingsPending == false then return nil end
     local inventory = U().inventory(actor)
-    local pending = state.belongingsDrop
-    if pending then
-        if U().worldItemPresent(pending.square, pending.wrapper) == true
-            and not U().inventoryContains(inventory, pending.item) then
-            clearCargo(pending.item, order.id)
-        elseif not U().inventoryContains(inventory, pending.item) then
-            return blockOrder(order, "corpse_belongings_drop_unverified")
-        end
-        state.belongingsDrop = nil
+    if state.belongingsDrop and not Disposal.reconcileBelongingsDrop(inventory, order, state) then
+        return blockOrder(order, "corpse_belongings_drop_unverified")
     end
     local item = Disposal.nextBelonging(inventory, order.id)
     if not item then
@@ -4211,16 +4266,13 @@ function Disposal.deliverBelongings(actor, order, state, context, zone)
         end
     end
     local dropped, wrapper = U().dropItem(inventory, destination.square, item)
-    if not dropped or U().worldItemPresent(destination.square, wrapper) ~= true
-        or U().inventoryContains(inventory, item) then
-        if dropped then
-            state.belongingsDrop = { square = destination.square, wrapper = wrapper, item = item }
-        end
-        return blockOrder(order, "corpse_belongings_drop_unverified")
-    end
-    clearCargo(item, order.id)
-    state.belongingsDestination = nil
-    return true, "production_corpse_belongings_delivered"
+    if not dropped then return blockOrder(order, "corpse_belongings_drop_unverified") end
+    state.belongingsDrop = { square = destination.square, wrapper = wrapper, item = item }
+    local outcome = Disposal.reconcileBelongingsDrop(inventory, order, state)
+    if not outcome then return blockOrder(order, "corpse_belongings_drop_unverified") end
+    if outcome == "floor" then return true, "production_corpse_belongings_delivered" end
+    if outcome == "carried" then return true, "production_corpse_belongings_retry" end
+    return true, "production_corpse_belongings_reconciled"
 end
 
 -- One body, one fire. The igniter stands beside the body with the lighter and
