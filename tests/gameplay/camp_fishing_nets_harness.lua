@@ -166,4 +166,75 @@ base.fishingNets[1] = row
 row.returner, water.net = nil, object()
 check(not nets.update(spare, {}, false) and #base.fishingNets == 0 and water.net ~= nil,
     "lost managed identity never adopts the replacement")
+
+-- With no Tools or General shelf to take a pulled net, the carrier gives up
+-- custody after 30 s and keeps the net instead of waiting for good.
+do
+    local kept = {id="base:fish:net:35:34:kept", zoneId="zone:fish", x=35, y=34, z=0, bx=35, by=35,
+        returner=spare.id}
+    base.fishingNets, water.net = {kept}, nil
+    local broken = item(spare, "Base.BrokenFishingNet")
+    broken:getModData().LF_FishingNetReturn = kept.id
+    local priorRows = SC.BaseLife.storageRows
+    SC.BaseLife.storageRows = function() return {} end
+    local handled, why = nets.update(spare, {}, false)
+    check(handled and why == "fishing_net_storage_wait", "a carrier first waits for a shelf")
+    wallClock = wallClock + 29000
+    handled, why = nets.update(spare, {}, false)
+    check(handled and why == "fishing_net_storage_wait" and #base.fishingNets == 1, "the wait lasts 30 s")
+    wallClock = wallClock + 1000
+    handled, why = nets.update(spare, {}, false)
+    check(handled and why == "fishing_net_kept" and #base.fishingNets == 0
+        and spare:getInventory():contains(broken) and broken:getModData().LF_FishingNetReturn == nil,
+        "after 30 s the carrier keeps the net and the camp stops counting it")
+    check(not nets.update(spare, {}, false) and not nets.needsRecovery(spare),
+        "the carrier is free for other work")
+    SC.BaseLife.storageRows = priorRows
+
+    -- A deposit walk that never finishes is also bounded, at 3 minutes.
+    local walking = {id="base:fish:net:35:34:walk", zoneId="zone:fish", x=35, y=34, z=0, bx=35, by=35,
+        returner=spare.id}
+    base.fishingNets = {walking}
+    local slow = item(spare, "Base.FishingNet")
+    slow:getModData().LF_FishingNetReturn = walking.id
+    local priorDeposit, priorCancel = SC.BaseWork.depositToStorage, SC.BaseWork.cancelHabitWithdrawal
+    local cancels = 0
+    SC.BaseWork.depositToStorage = function() return true, "move_to_base_storage" end
+    SC.BaseWork.cancelHabitWithdrawal = function() cancels = cancels + 1; return true end
+    for _ = 1, 17 do
+        handled, why = nets.update(spare, {}, false)
+        check(handled and why == "move_to_base_storage", "a carrier making progress keeps walking")
+        wallClock = wallClock + 10000
+    end
+    wallClock = wallClock + 10000
+    handled, why = nets.update(spare, {}, false)
+    check(handled and why == "fishing_net_kept" and cancels == 1 and #base.fishingNets == 0
+        and slow:getModData().LF_FishingNetReturn == nil,
+        "a return that is still walking after 3 minutes stops and keeps the net")
+    SC.BaseWork.depositToStorage, SC.BaseWork.cancelHabitWithdrawal = priorDeposit, priorCancel
+end
+
+-- The camp holds two nets. A third is never set while both are out.
+local function deployed(x)
+    local row = {id="base:fish:net:" .. x .. ":34", zoneId="zone:fish", x=x, y=34, z=0, bx=x, by=35}
+    local net = object()
+    net:getModData().LF_FishingNetId = row.id
+    tile(x, 34).net = net
+    return row
+end
+dutyAngler, base.zones, water.net = true, {fishZone}, nil
+supplies[first] = {net_item={item=item(first, "Base.FishingNet")}}
+base.fishingNets = {deployed(40), deployed(41)}
+local before = stockStarts
+check(not nets.update(first, {}, true) and stockStarts == before, "two nets out: no third net")
+
+-- Carriers who died or left camp no longer hold the camp's two places.
+base.fishingNets = {
+    {id="base:fish:net:40:34:gone", zoneId="zone:fish", x=40, y=34, z=0, bx=40, by=35, returner="gone-1"},
+    {id="base:fish:net:41:34:gone", zoneId="zone:fish", x=41, y=34, z=0, bx=41, by=35, returner=spare.id},
+}
+residents[spare.id].duty = false
+check(nets.update(first, {}, true) and state[first].spec.operation == "place" and stockStarts == before + 1
+    and #base.fishingNets == 0, "rows of gone or off-duty carriers are pruned and the Angler sets a net")
+residents[spare.id].duty = true
 print("CAMP_FISHING_NETS_PASS checks=" .. tostring(checks))

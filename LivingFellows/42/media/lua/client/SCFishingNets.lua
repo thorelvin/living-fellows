@@ -9,6 +9,10 @@ local RETURN_TAG = "LF_FishingNetReturn"
 local CAPACITY = 2
 local SCAN_RETRY_MS = 15000
 local WORK_TIMEOUT_MS = 45000
+-- A pulled net goes to Tools or General storage. With no room there the
+-- carrier keeps it rather than standing by the shelves for good.
+local STORE_WAIT_MS = 30000
+local STORE_LIMIT_MS = 180000
 local searches = setmetatable({}, { __mode = "k" })
 local returns = setmetatable({}, { __mode = "k" })
 local retryAt = setmetatable({}, { __mode = "k" })
@@ -72,6 +76,18 @@ local function owned(row, square)
     return nil, "fishing_net_replaced"
 end
 
+-- A pulled net's carrier who died, left camp or went off duty can't finish
+-- the return. The net stays with them; the camp stops counting it.
+local function carrierGone(base, row)
+    local id = row.returner
+    local resident = life().resident(id)
+    if not resident or resident.baseId ~= base.id or resident.duty ~= true then return true end
+    local work = SC.BaseWork
+    if work and work.workerUnregistered and work.workerUnregistered(id) then return true end
+    local record = SC.Registry and SC.Registry.byId and SC.Registry.byId(id)
+    return record ~= nil and record.actor ~= nil and U().isDead(record.actor) == true
+end
+
 local function needsRecovery(base, row, dutyAngler)
     return row.retiring == true or not zoneFor(base, row.zoneId) or not dutyAngler
 end
@@ -130,11 +146,30 @@ local function returnDestination(actor, item)
     end
 end
 
+local function keepNet(actor, base, row, state, item)
+    if state.depositing then
+        local stopped = SC.BaseWork.cancelHabitWithdrawal(actor, state, "fishing_net_kept")
+        if stopped ~= true then return true, "fishing_net_storage_wait" end
+    end
+    local data = item and read(item, "getModData")
+    if data then data[RETURN_TAG] = nil end
+    removeRow(base, row)
+    returns[actor] = nil
+    return true, "fishing_net_kept"
+end
+
 local function deliverReturned(actor, base, row)
     local state = returns[actor]
     if not state or state.row ~= row then
-        state = { row = row }
+        state = { row = row, since = now() }
         returns[actor] = state
+    end
+    local function waiting()
+        state.waitingSince = state.waitingSince or now()
+        if now() - state.waitingSince >= STORE_WAIT_MS then
+            return keepNet(actor, base, row, state, state.item)
+        end
+        return true, "fishing_net_storage_wait"
     end
     local item = state.item
     if not item then
@@ -149,6 +184,7 @@ local function deliverReturned(actor, base, row)
         return nil
     end
     state.item = item
+    if now() - state.since >= STORE_LIMIT_MS then return keepNet(actor, base, row, state, item) end
     local inventory = U().inventory(actor)
     local source = read(item, "getContainer")
     if source ~= inventory then
@@ -157,12 +193,10 @@ local function deliverReturned(actor, base, row)
             returns[actor] = nil
             return true, "fishing_net_storage_wait"
         end
-        if U().transferItemVerified(source, inventory, item) ~= true then
-            return true, "fishing_net_storage_wait"
-        end
+        if U().transferItemVerified(source, inventory, item) ~= true then return waiting() end
     end
     local storage, container = returnDestination(actor, item)
-    if not storage then return true, "fishing_net_storage_wait" end
+    if not storage then return waiting() end
     local handled, why = SC.BaseWork.depositToStorage(actor, state, storage, container, item,
         { storageCategory = storage.category })
     if handled and why == "base_supply_returned" then
@@ -171,7 +205,9 @@ local function deliverReturned(actor, base, row)
         returns[actor] = nil
         return true, "fishing_net_stored"
     end
-    return true, handled and why or "fishing_net_storage_wait"
+    if not handled then return waiting() end
+    state.waitingSince, state.depositing = nil, true
+    return true, why
 end
 
 local function release(plan, reason)
@@ -383,6 +419,8 @@ local function choose(actor, base, regular)
             elseif not object and reason == "fishing_net_replaced" then
                 table.remove(base.fishingNets, index)
             end
+        elseif carrierGone(base, row) then
+            table.remove(base.fishingNets, index)
         end
     end
     if not regular then return nil end

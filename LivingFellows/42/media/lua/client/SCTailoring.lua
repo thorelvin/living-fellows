@@ -24,12 +24,32 @@ local function ownsToken(actor, item)
     return false
 end
 
+-- Whether the registered borrower carries the item (worn bags included), and
+-- whether that is known. An unregistered borrower, dead or not restored yet,
+-- neither holds the item nor makes the receipt stale.
+local function borrowerHolds(item, receipt)
+    local registry = SC.Registry
+    local record = registry and registry.byId and registry.byId(receipt.actorId)
+    local root = record and record.actor and U().inventory(record.actor)
+    local outer = value(item, "getOutermostContainer")
+    if not root or not outer then return false, false end
+    return outer == root, true
+end
+
+-- A loan binds only while its borrower carries the item. On a shelf, a body
+-- or in someone else's pack it is stale, and a stale receipt is dropped so it
+-- can never lock the item.
 local function loan(item)
     if value(item, "hasModData") == false then return nil end
     local data = U().modData(item)
     local receipt = data and data[markerKey]
     if type(receipt) ~= "table" or type(receipt.actorId) ~= "string"
         or type(receipt.baseId) ~= "string" or type(receipt.storageId) ~= "string" then return nil end
+    local holds, known = borrowerHolds(item, receipt)
+    if not holds then
+        if known then data[markerKey] = nil end
+        return nil
+    end
     return receipt
 end
 
@@ -143,14 +163,17 @@ end
 
 local function stockInputs(actor, state, base, active, now)
     local signature = base.storageRevision()
-    local origin = U().squareKey(actor)
     local search = state.patchStock
-    if not search or search.base ~= active or search.signature ~= signature or search.origin ~= origin
-        or now >= search.expiresAt then
-        search = { base = active, signature = signature, origin = origin, expiresAt = now + 30000,
+    -- A big camp takes many calls to read. Keep the place across calls and
+    -- moves; every pick is checked again before use. Start over only when
+    -- storage is re-marked or the search has sat unused for five minutes.
+    if not search or search.base ~= active or search.signature ~= signature
+        or now - search.touchedAt > 300000 then
+        search = { base = active, signature = signature,
             rows = base.storageRows(nil, true), row = 1, offset = 0, choices = {} }
         state.patchStock = search
     end
+    search.touchedAt = now
     local steps = 0
     while search.row <= #search.rows and steps < 16 do
         local storage = search.rows[search.row]
@@ -232,12 +255,16 @@ end
 local function returnLoan(actor, item)
     local receipt = loan(item)
     local source = carried(actor, item)
+    if not receipt or receipt.actorId ~= U().idOf(actor) or not source then return false end
     local base = SC.BaseLife
     local active = base and base.active()
-    if not receipt or receipt.actorId ~= U().idOf(actor) or not source or not active
-        or receipt.baseId ~= active.id then return false end
-    local storage = base.storage(receipt.storageId)
-    local container = storage and base.resolveContainer(storage)
+    local storage = active and receipt.baseId == active.id and base.storage(receipt.storageId)
+    if not storage then
+        -- The camp or the shelf it came from is gone. The borrower keeps it.
+        U().modData(item)[markerKey] = nil
+        return true
+    end
+    local container = base.resolveContainer(storage)
     if not container then return false end
     local moved = SC.BaseWork.restoreDepositToStorage(actor, storage, container, item, source)
     if moved == true then U().modData(item)[markerKey] = nil end

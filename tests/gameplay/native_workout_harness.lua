@@ -236,4 +236,24 @@ assert(Workout.start(actor, activity))
 alarm = true
 stock:animEvent("ActiveAnimLooped")
 assert(changes == 0 and Workout.cancel(actor, activity, "alarm"), "an alarm must cancel without a late repetition")
+-- A borrowed camp weight is locked only while its registered borrower carries it.
+do
+    local priorRegistry = SC.Registry
+    SC.Registry = { byId = function(id) if id == "actor:f166" then return { actor = actor } end end }
+    local function loanOf(container, borrower)
+        local value = item("Base.DumbBell", container)
+        function value:getOutermostContainer() return self.container end
+        value.modData.LF_WorkoutLoan = { actorId = borrower, baseId = "base:1", storageId = "crate" }
+        return value
+    end
+    local held = loanOf(carry, "actor:f166")
+    assert(Workout.borrowedWeight(held), "a weight in the borrower's pack is locked")
+    local shelved = loanOf(crate, "actor:f166")
+    assert(not Workout.borrowedWeight(shelved) and shelved.modData.LF_WorkoutLoan == nil,
+        "a receipt on a shelved weight is stale and dropped")
+    local orphan = loanOf(crate, "actor:gone")
+    assert(not Workout.borrowedWeight(orphan) and orphan.modData.LF_WorkoutLoan ~= nil,
+        "an unregistered borrower locks nothing and keeps the receipt for a cold restore")
+    SC.Registry = priorRegistry
+end
 print("NATIVE_WORKOUT_PASS")

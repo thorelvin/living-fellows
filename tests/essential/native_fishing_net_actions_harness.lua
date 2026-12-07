@@ -66,6 +66,7 @@ ISCheckFishingNetAction = stock("check", function(action)
         item("Base.BrokenFishingNet")
     else
         if cooldown == "fish" then item("Base.Mussels"); item("Base.Crayfish") end
+        if cooldown == "stray" then item("Base.Crayfish"); item("Base.Pencil") end
         tileData.fishingNetTS = nowAt
     end
 end)
@@ -141,6 +142,10 @@ complete(overdue)
 check(effect.hours == 16 and #effect.catches == 2 and effect.object == placed,
     "actual completion age and exact multiple gains survive the adapter")
 
+nowAt, cooldown = nowAt + 9*3600000, "stray"
+complete(begin("check", placed))
+check(#effect.catches == 1 and effect.catches[1]:getFullType() == "Base.Crayfish",
+    "an item that is not a net catch type is never delivered as one")
 nowAt, cooldown = nowAt + 16*3600000, "break"
 complete(begin("check", placed))
 check(effect.broken:getFullType() == "Base.BrokenFishingNet" and net.find(water) == nil,

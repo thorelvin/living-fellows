@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.27.167 - Fixes for mending, fishing nets, and workouts
+
+- A companion carrying a pulled or broken fishing net no longer stands idle for good when no Tools or General storage has room. After 30 seconds without a shelf, or 3 minutes in all, they keep the net and go back to work, and the Angler can set it again.
+- Nets whose carrier died, left camp or went off duty no longer count toward the camp's two nets.
+- Companions find sewing supplies in well-stocked camps. The search used to start over every 30 seconds and never finished past about 300 stored items.
+- A borrowed needle, thread or workout weight no longer stays locked when its shelf is unmarked, the camp is abandoned or the borrower dies. The borrower keeps supplies whose shelf is gone, and a stale loan on any other item is dropped.
+- A companion's saved soreness and exercise habit survive a game update.
+- Tests now cover a patch that leaves the hole open or spends no thread, the two-net limit, items that are not net catches, and malformed fitness saves.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.166 - Mending, fishing nets, and workouts
 
 - Companions mend holes in their own clothes during downtime using stock sewing actions and earn Tailoring XP.

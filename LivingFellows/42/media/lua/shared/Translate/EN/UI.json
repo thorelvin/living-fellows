@@ -1383,6 +1383,7 @@
     "UI_SC_State_fishing_net_collecting_supplies": "Collecting net supplies",
     "UI_SC_State_fishing_net_supply_pending": "Returning net supplies",
     "UI_SC_State_fishing_net_stored": "Stored the fishing net",
+    "UI_SC_State_fishing_net_kept": "Keeping the fishing net: no room in Tools or General storage",
     "UI_SC_State_fishing_net_broke": "The fishing net broke",
     "UI_SC_State_move_to_fishing_net": "Heading to a fishing net",
     "UI_SC_State_cleaning_supplies_scanning": "Finding cleaning supplies",

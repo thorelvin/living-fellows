@@ -45,7 +45,7 @@ $native = @{
     Lifecycle = @('SCIsoPlayerControlTest', 'SCIsoCompanionControlTest',
         'SCBootstrapLifecycleTest', 'SCLightingSlotRetirementTest', 'SCLightingSlotLifecycleTest',
         'SCNativeCleanupTransactionTest', 'SCRemoteArrivalTest', 'SCVehicleSaveBarrierTest')
-    Behaviour = @('SCCompanionFatigueTest', 'SCCompanionComfortTest')
+    Behaviour = @('SCCompanionFatigueTest', 'SCCompanionComfortTest', 'SCCompanionFitnessTest')
     Cargo = @('SCMovementClearanceTest', 'SCCompanionDrivingTest', 'SCRoadFollowerTest', 'SCIntersectionTurnsTest')
     Interface = @('SCTerminalLogoRendererTest', 'SCBugReportDraftTest')
 }
@@ -62,7 +62,7 @@ if ($runExtended) {
         $native[$domain] = @($native[$domain]) + @($nativeExtended[$domain])
     }
 }
-$stubTests = @('SCBootstrapLifecycleTest', 'SCCompanionFatigueTest', 'SCCompanionComfortTest',
+$stubTests = @('SCBootstrapLifecycleTest', 'SCCompanionFatigueTest', 'SCCompanionComfortTest', 'SCCompanionFitnessTest',
     'SCMovementClearanceTest', 'SCCompanionDrivingTest', 'SCRoadFollowerTest', 'SCIntersectionTurnsTest', 'SCTerminalLogoRendererTest',
     'SCDeferredMainThreadQueueTest', 'SCViewpointCompatibilityTest', 'SCStreetLookupTest', 'SCFishingMapTest',
     'SCRoadRouterTest', 'SCSpeechNameplateLiftTest', 'SCConstructionHideTest')

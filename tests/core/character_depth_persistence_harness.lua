@@ -1593,6 +1593,16 @@ end
 
 SC.Commands.reset(restored)
 SC.Registry.unregister(restored)
+do
+    local priorBridge, fitnessCalls = SCBridge, 0
+    SCBridge = { restoreCompanionFitness = function() fitnessCalls = fitnessCalls + 1; return true end }
+    captured.fitnessSnapshot = "LF1:42:not base64!"
+    local malformed, malformedReason = SC.Persistence.restoreAt(captured, square)
+    check(malformed ~= nil and fitnessCalls == 0,
+        "a malformed fitness snapshot is never handed to the bridge: " .. tostring(malformedReason))
+    captured.fitnessSnapshot, SCBridge = nil, priorBridge
+    if malformed then SC.Commands.reset(malformed) SC.Registry.unregister(malformed) end
+end
 local compatibilityLocation = captured.inventory.equipment.worn[1].location
 captured.inventory.equipment.worn[1].location = "eartop"
 provider.rejectWornLocation = "eartop"

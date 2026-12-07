@@ -919,6 +919,7 @@ local doingLabels = {
     fishing_net_collecting_supplies = "getting net supplies",
     fishing_net_supply_pending = "returning net supplies",
     fishing_net_stored = "putting the net away",
+    fishing_net_kept = "keeping the net, there is no shelf for it",
     fishing_net_broke = "checking a broken net",
     move_to_fishing_net = "heading to a fishing net",
     fishing_net_storage_wait = "waiting to put the net away",

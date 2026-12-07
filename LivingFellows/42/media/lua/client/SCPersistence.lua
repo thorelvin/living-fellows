@@ -1516,7 +1516,14 @@ local function captureFitness(actor)
 end
 
 local function restoreFitness(actor, value)
-    if not value then return end
+    if value == nil then return end
+    -- Every restore path checks the format; the bridge decodes it again.
+    if not normalizeFitnessSnapshot(value) then
+        if SC.Diagnostics then
+            SC.Diagnostics.report("fitness", SC.Registry.idOf(actor), "malformed native fitness snapshot ignored")
+        end
+        return
+    end
     local bridge = type(_G) == "table" and rawget(_G, "SCBridge") or nil
     local called, restored = staticInvoke(bridge, "restoreCompanionFitness", actor, value)
     if (not called or restored ~= true) and SC.Diagnostics then

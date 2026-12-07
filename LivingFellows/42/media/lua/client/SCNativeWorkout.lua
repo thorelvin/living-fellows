@@ -127,9 +127,21 @@ function Workout.pendingLoan(actor)
     return loans[actor] ~= nil
 end
 
+-- A camp weight stays locked only while its registered borrower carries it.
+-- Anywhere else (a shelf, a body, another pack) the receipt is stale and is
+-- dropped. An unregistered borrower (dead, or not restored yet) locks nothing
+-- and keeps the receipt for its cold restore.
 function Workout.borrowedWeight(item)
-    local receipt = itemLoan(item)
-    return receipt ~= nil
+    local receipt, data = itemLoan(item)
+    if not receipt then return false end
+    local registry = SC.Registry
+    local record = registry and registry.byId and registry.byId(receipt.actorId)
+    local root = record and record.actor and U().inventory(record.actor)
+    local outer = call(item, "getOutermostContainer")
+    if not root or not outer then return false end
+    if outer == root then return true end
+    data.LF_WorkoutLoan = nil
+    return false
 end
 
 function Workout.returnLoan(actor)

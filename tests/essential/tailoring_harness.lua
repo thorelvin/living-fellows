@@ -2,7 +2,7 @@
 local SC = LivingFellows
 local Tailoring, Care = assert(SC.Tailoring), assert(SC.NativeCareActions)
 local keys = { "GameplayUtil", "BaseLife", "BaseWatch", "PersonalItems", "MedicKit",
-    "ActionSupervisor", "InventoryIndex", "BaseWork" }
+    "ActionSupervisor", "InventoryIndex", "BaseWork", "Registry" }
 local saved = {}
 for _, key in ipairs(keys) do saved[key] = SC[key] end
 local oldGarmentUI, oldPerks, oldXp, oldRemove, oldSync =
@@ -141,6 +141,7 @@ SC.BaseLife = {
     availableCountExact = function(storage) return storage.reserve and 0 or 1 end,
 }
 SC.BaseWatch = { isLeader = function() return false end }
+SC.Registry = { byId = function(id) if id == actor.id then return { actor = actor } end end }
 SC.PersonalItems = {
     isProtected = function(value, who, purpose) return Tailoring.isLoanProtected(value, who, purpose) end,
 }
@@ -210,6 +211,21 @@ local function selectPatch(level)
         and not Tailoring.isLoanProtected(stockNeedle, actor, "tailoring"))
     return activity
 end
+-- A well-stocked camp takes many calls to read. The search keeps its place
+-- (it used to restart every 30 s and never finished past ~320 items).
+do
+    actor.level = 0
+    local general = box()
+    for _ = 1, 800 do item("Base.Junk", general) end
+    table.insert(camp.storages, 3, { id = "general", category = "general", box = general, distance = 4 })
+    local state, clock, found = {}, 100000, nil
+    for call = 1, 120 do
+        if Tailoring.candidate(actor, commands, state, clock) then found = call; break end
+        clock = clock + 1500
+    end
+    table.remove(camp.storages, 3)
+    assert(found and found > 20, "800 stored items still lead to the sewing shelf: " .. tostring(found))
+end
 local activity = selectPatch(0)
 assert(activity.fabric == scrap1, "ordinary mend prefers cheap cotton to carried denim and leather")
 actor.worn = { torso, hands }
@@ -268,6 +284,49 @@ assert(not Tailoring.candidate(actor, commands, sitting, 101000) and sitting.pat
 assert(not Tailoring.eligible(actor, { recruited = true, order = "guard" })
     and not Tailoring.eligible(actor, { recruited = true, order = "follow", expeditionMember = true }))
 assert(cancelledTransfers == 0, "settled stock loans don't leave a dangling transfer pose")
+
+-- Verification: an open hole or an unpaid thread is not a finished patch.
+do
+    local garment = cloth(root, "cotton", "UpperLeg_L")
+    actor.worn = { garment }
+    local used = item("Base.RippedSheets", box(), { fabric = "cotton" })
+    local thread, needle = item("Base.Thread", root, { uses = 3 }), item("Base.Needle", root)
+    local check = { item = garment, part = "UpperLeg_L", fabric = used, thread = thread, needle = needle,
+        threadBefore = 3, fullRestore = false, needleCondition = 10, xpBefore = actor.xp }
+    actor.xp, garment.patches.UpperLeg_L, thread.uses = actor.xp + 1, "cotton", 2
+    assert(not Tailoring.after(actor, check), "a hole that is still open is not a finished patch")
+    garment.holes.UpperLeg_L, thread.uses = 0, 3
+    assert(not Tailoring.after(actor, check), "a patch that spent no thread is not verified")
+    thread.uses = 2
+    assert(Tailoring.after(actor, check), "a closed, patched and paid hole is verified")
+end
+
+-- A loan whose shelf was unmarked goes to the borrower instead of locking the
+-- item forever; a receipt on an item nobody borrowed it for locks nothing.
+do
+    local shelf = box()
+    local needle, thread = item("Base.Needle", root), item("Base.Thread", root, { uses = 4 })
+    camp.storages[#camp.storages + 1] = { id = "spare", category = "crafting", box = shelf, distance = 2 }
+    for _, borrowed in ipairs({ needle, thread }) do
+        borrowed.modData.SC_TailoringLoan = { actorId = actor.id, baseId = camp.id, storageId = "spare" }
+    end
+    assert(Tailoring.isLoanProtected(needle, other, "medical_consume"), "a live loan is protected")
+    table.remove(camp.storages)
+    Tailoring.repayDeferred(actor, {}, 500000)
+    Tailoring.repayDeferred(actor, {}, 520000)
+    assert(root:contains(needle) and root:contains(thread)
+        and needle.modData.SC_TailoringLoan == nil and thread.modData.SC_TailoringLoan == nil
+        and not Tailoring.isLoanProtected(needle, actor, "medical_consume"),
+        "an unmarked shelf leaves the supplies with the borrower, unlocked")
+    local shelved = item("Base.Needle", stock)
+    shelved.modData.SC_TailoringLoan = { actorId = actor.id, baseId = camp.id, storageId = "stash" }
+    assert(not Tailoring.isLoanProtected(shelved, other, "medical_consume")
+        and shelved.modData.SC_TailoringLoan == nil, "a receipt on a shelf item is stale and dropped")
+    local looted = item("Base.Needle", stock)
+    looted.modData.SC_TailoringLoan = { actorId = "actor:gone", baseId = camp.id, storageId = "stash" }
+    assert(not Tailoring.isLoanProtected(looted, actor, "base_haul"),
+        "a dead borrower's receipt locks nothing")
+end
 
 for _, key in ipairs(keys) do SC[key] = saved[key] end
 ISGarmentUI, Perks, addXp, sendRemoveItemFromContainer, syncItemFields =
