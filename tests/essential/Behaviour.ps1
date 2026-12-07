@@ -259,12 +259,13 @@ $nativeHabitActionFixtures = @(
     'SCNativeTraversalActions.lua', 'SCNativeVisualActions.lua', 'SCNativeCombatActions.lua',
     'SCNativeWorkActions.lua', 'SCNativeMovementActions.lua', 'SCNativeActions.lua' |
     ForEach-Object { Join-Path $Client $_ }) + @(
-    'TimedActions\ISFixAction.lua', 'TimedActions\ISCleanBandage.lua',
+    'TimedActions\ISFixAction.lua', 'TimedActions\ISCleanBandage.lua', 'TimedActions\ISRepairClothing.lua',
     'TimedActions\ISWashYourself.lua', 'TimedActions\ISWashClothing.lua', 'TimedActions\ISDryMyself.lua',
     'TimedActions\ISTakeWaterAction.lua', 'TimedActions\Animals\ISPetAnimal.lua',
     'Entity\TimedActions\ISHandcraftAction.lua' |
     ForEach-Object { Join-Path (Join-Path $GameRoot 'media\lua\shared') $_ }) + @(
     (Join-Path $Essential 'native_care_harness.lua'),
+    (Join-Path $Essential 'tailoring_harness.lua'),
     (Join-Path $GameRoot 'media\lua\shared\TimedActions\ISWearClothing.lua'),
     (Join-Path $GameRoot 'media\lua\shared\TimedActions\ISUnequipAction.lua'),
     (Join-Path $Essential 'native_clothing_harness.lua')) }
@@ -2949,6 +2950,14 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCTopology.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Gameplay 'strike_barrier_regression_harness.lua')) }
+
+@{ Name = 'behaviour.camp-fishing-nets'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Gameplay 'camp_fishing_nets_harness.lua')) }
+
+@{ Name = 'behaviour.native-workout'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCNativeWorkout.lua'),
+    (Join-Path $Gameplay 'native_workout_harness.lua')) }
 
 @{ Name = 'behaviour.camp-fire-response'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCProduction.lua'),

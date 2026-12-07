@@ -1325,6 +1325,36 @@ public final class SCBridge {
         return SCNativeCompanion.skillTrainingFailure().isEmpty();
     }
 
+    /** The paired bridge can advance and persist a detached companion's native fitness. */
+    public static boolean isCompanionFitnessReady() {
+        return onGameThread() && !GameClient.client && !GameServer.server && isSkillTrainingReady();
+    }
+
+    public static boolean trackCompanionFitness(SCNativeCompanion actor) {
+        if (!isCompanionFitnessReady() || !isOwned(actor) || actor.isDead()) return false;
+        actor.trackBridgeFitness();
+        return true;
+    }
+
+    public static String captureCompanionFitness(SCNativeCompanion actor) {
+        if (!onGameThread() || !isOwned(actor) || GameClient.client || GameServer.server) return null;
+        try {
+            return SCCompanionFitness.capture(actor);
+        } catch (RuntimeException | LinkageError failure) {
+            lastFailure = "native fitness capture failed: " + failure.getClass().getSimpleName();
+            return null;
+        }
+    }
+
+    public static boolean restoreCompanionFitness(SCNativeCompanion actor, String snapshot) {
+        if (!onGameThread() || !isOwned(actor) || GameClient.client || GameServer.server) return false;
+        try {
+            return SCCompanionFitness.restore(actor, snapshot);
+        } catch (RuntimeException | LinkageError failure) {
+            return failBoolean("native fitness restore failed: " + failure.getClass().getSimpleName());
+        }
+    }
+
     /** "" when companions train from native work, else why not. */
     public static String getSkillTrainingFailure() {
         String failure = SCNativeCompanion.skillTrainingFailure();

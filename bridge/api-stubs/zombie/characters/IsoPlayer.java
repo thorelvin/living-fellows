@@ -6,6 +6,7 @@ import zombie.iso.IsoDirections;
 
 /** Compile-only API surface for the version-pinned companion prototype. */
 public class IsoPlayer extends IsoLivingCharacter {
+    public zombie.characters.BodyDamage.Fitness getFitness() { return null; }
     public static IsoPlayer[] players = new IsoPlayer[4];
     public static int numPlayers = 1;
     public int playerIndex;

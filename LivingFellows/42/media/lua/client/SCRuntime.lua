@@ -2080,6 +2080,7 @@ end
 function runtime.releaseActor(actor)
     if actor == nil then return false end
     if SC.CampFireResponse and SC.CampFireResponse.releaseActor(actor) ~= true then return false end
+    if SC.FishingNets and SC.FishingNets.cancel(actor, "actor_released") ~= true then return false end
     if SC.Driving and type(SC.Driving.releaseActor) == "function" then
         local stopped = SC.Driving.releaseActor(actor, "actor_released")
         if stopped ~= true then return false end

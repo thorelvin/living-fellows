@@ -11,6 +11,7 @@ require "SCNativeCombatActions"
 require "SCNativeWorkActions"
 require "SCNativeCareActions"
 require "SCNativeFireActions"
+require "SCNativeFishingNets"
 require "SCNativeMovementActions"
 require "TimedActions/ISBaseTimedAction"
 require "TimedActions/ISTimedActionQueue"
@@ -2119,7 +2120,7 @@ local function trackedActionIsActive(actor, record)
             local containedOk, contained = invoke(nativeActions, "contains", timedAction.action)
             if nativeOk and containedOk and contained == true then return true end
             if (record.actionName == "loot_container" or record.kind == "first_aid" or record.kind == "weapon_equip"
-                or record.kind == "camp_fire_action")
+                or record.kind == "camp_fire_action" or record.kind == "fishing_net")
                 and timedAction.action ~= nil then
                 local pendingOk, pending = invoke(actor, "isCompanionActionStartPending", timedAction.action)
                 if pendingOk and pending == true then return true end
@@ -7786,6 +7787,13 @@ function actions.activityStatus(actor)
         local phase, owner, name, at, record = SC.NativeFireActions.activity(actor)
         if phase ~= "none" then return phase, owner, name, at, record end
     end
+    if SC.NativeFishingNets then
+        local phase, owner, name, at, record = SC.NativeFishingNets.activity(actor)
+        if phase ~= "none" then return phase, owner, name, at, record end
+    end
+    if SC.NativeWorkout and SC.NativeWorkout.isActive and SC.NativeWorkout.isActive(actor) then
+        return "active", "workout", "workout"
+    end
     local drawing = equip.records[actor]
     if drawing and not drawing.cleaned then
         local status = actions.weaponEquipStatus(actor, drawing.timedAction)
@@ -7939,8 +7947,10 @@ function actions.interruptOwnedActivity(actor, reason)
     if owner == "traversal" then return SC.NativeTraversalActions.cancel(actor, reason) end
     if owner == "visual" then return actions.cancelVisual(actor, reason) end
     if owner == "needs" then return actions.cancelNeeds(actor, reason) end
+    if owner == "workout" then return SC.NativeWorkout.interrupt(actor, reason) end
     if owner == "weapon_equip" then return actions.cancelWeaponEquip(actor, nil, reason) end
     if owner == "camp_fire_action" then return actions.cancelCampFireAction(actor, nil, reason) end
+    if owner == "fishing_net" then return actions.cancelFishingNetAction(actor, nil, reason) end
     if owner == "first_aid" then return actions.cancelFirstAid(actor, nil, reason) end
     if owner == "smoke" then return actions.cancelSmoke(actor, reason) end
     if owner == "drink_habit" then return actions.cancelHabitDrink(actor, reason) end
@@ -8063,7 +8073,11 @@ function actions.resetNeeds(actor)
 end
 
 function actions.resetActivity(actor)
+    if actor and SC.NativeWorkout and SC.NativeWorkout.interrupt then
+        SC.NativeWorkout.interrupt(actor, "runtime_reset")
+    end
     if SC.NativeFireActions then SC.NativeFireActions.reset(actor, "runtime_reset") end
+    if SC.NativeFishingNets then SC.NativeFishingNets.reset(actor, "runtime_reset") end
     if SC.NativeTraversalActions and type(SC.NativeTraversalActions.reset) == "function" then
         SC.NativeTraversalActions.reset(actor)
     end
@@ -8253,6 +8267,7 @@ function actions.releaseActor(actor)
     -- native actor if the timed-action adapter is already gone.
     pcall(actions.interruptOwnedActivity, actor, "actor_released")
     if SC.NativeFireActions then SC.NativeFireActions.reset(actor, "actor_released") end
+    if SC.NativeFishingNets then SC.NativeFishingNets.reset(actor, "actor_released") end
     pcall(actions.cancelWeaponEquip, actor, nil, "actor_released")
     equip.records[actor] = nil
     pcall(actions.cancelFirstAid, actor, nil, "actor_released")
@@ -8287,13 +8302,15 @@ SC.NativeCombatActions.configure({
     unjam = unjam,
 })
 
-if SC.NativeFireActions then
-    SC.NativeFireActions.configure(actions, {
+do
+    local dependencies = {
         invoke = invoke, now = nowMs, activity = actions.activityStatus, leaveSeating = leaveSeating,
         rootOwns = firstAid.rootOwns, consumed = firstAid.consumed,
         stage = habitAction.stage, restore = habitAction.restore, enqueue = habitAction.enqueue,
         stopQueue = habitAction.stopQueueAction, tracked = trackedActionIsActive,
-    })
+    }
+    if SC.NativeFireActions then SC.NativeFireActions.configure(actions, dependencies) end
+    if SC.NativeFishingNets then SC.NativeFishingNets.configure(actions, dependencies) end
 end
 
 SC.NativeWorkActions.configure({

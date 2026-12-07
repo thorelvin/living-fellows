@@ -2964,6 +2964,17 @@ function BaseWork.update(actor, player, runtime)
             return BaseWork.approachCampShelter(actor, state)
         end
     end
+    local nets = SC.FishingNets
+    if not job and resident.role ~= "angler" and nets and nets.needsRecovery(actor)
+        and SC.BaseLife.restriction(id) == nil then
+        local sleeping, sleepReason = sleepBeforeNewJob(actor, player, runtime, nil)
+        if sleeping ~= nil then
+            nets.cancel(actor, "angler_resting")
+            return sleeping, sleepReason
+        end
+        local handled, reason = nets.update(actor, type(runtime) == "table" and runtime.snapshot or nil, false)
+        if handled then return handled, reason end
+    end
     if not job and SC.BaseLife.restriction(id) == nil and resident.role == "angler" and SC.Fishing
         and type(SC.Fishing.update) == "function"
         and not SC.BaseLife.outdoorNightRestricted() then
@@ -3882,6 +3893,10 @@ function BaseWork.cancel(actor, reason)
             reason or "base_work_cancelled")
         if cancelled ~= true then return false, cancelReason end
     end
+    if SC.FishingNets then
+        local stopped, why = SC.FishingNets.cancel(actor, reason or "base_work_cancelled")
+        if not stopped then return false, why end
+    end
     if SC.Fishing and type(SC.Fishing.cancel) == "function" then
         SC.Fishing.cancel(actor, reason or "base_work_cancelled")
     end
@@ -4250,6 +4265,7 @@ function BaseWork.reconcileExpiredJob(job, ownerId)
 end
 
 function BaseWork.reset(actor)
+    if SC.FishingNets then SC.FishingNets.reset(actor) end
     if actor then
         local cancelled, reason = BaseWork.cancel(actor, "base_work_reset")
         if cancelled ~= true then return false, reason end

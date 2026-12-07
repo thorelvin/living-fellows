@@ -2,11 +2,9 @@
 
 -- Body language. Short Build 42 "Ext" animations -- a yawn that spreads, a
 -- stretch after sitting or first thing in the morning at base, a sneeze in a
--- dusty storeroom or a cough in the cold -- and visual-only morning workouts,
--- run as a downtime activity (SCDowntime kind "workout"). Nothing here makes
--- world noise, changes a stat or moves anyone. Every gesture needs a calm,
--- idle, recruited companion, and per-companion and party cooldowns keep it
--- rare.
+-- dusty storeroom or a cough in the cold -- and downtime workout invitations.
+-- Every gesture needs a calm, idle, recruited companion, and per-companion
+-- and party cooldowns keep it rare. SCNativeWorkout runs accepted exercises.
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
@@ -213,7 +211,7 @@ local ATHLETIC = { fitnessinstructor = true, veteran = true, policeofficer = tru
     fireofficer = true }
 -- Floor exercises only. Burpees may carry the body past the supervisor's
 -- 0.25-tile pose limit; they wait for the live probe.
-local EXERCISES = { "pushups", "situp" }
+local EXERCISES = { "pushups", "situp", "squats", "burpees" }
 local PENDING_LIMIT = 8
 local PENDING_PATIENCE_MS = 10000
 
@@ -738,13 +736,14 @@ function Gestures.workoutActivity(actor, commands, state, current)
     local utility = U()
     local id = tostring(utility.idOf(actor))
     local day = today()
+    local flavor = flavorOf(commands)
+    if type(flavor) ~= "table" or flavor.lastWorkoutDay == day then return nil end
+    if not SC.NativeWorkout then return nil end
     local mode, score
     local request = party.idleRequest
     if type(request) == "table" and request.actor == actor and current <= request.untilAt then
         mode, score = "idle", 50
     elseif atBase(actor) then
-        local flavor = flavorOf(commands)
-        if type(flavor) == "table" and flavor.lastWorkoutDay == day then return nil end
         local session = party.session
         if type(session) == "table" and session.day == day and current <= session.untilAt
             and not session.rolled[id] and nearLeader(actor, session) then
@@ -759,19 +758,13 @@ function Gestures.workoutActivity(actor, commands, state, current)
             mode, score = "lead", 36
         end
     end
-    if mode == nil then return nil end
-    local minimum = math.max(1000, math.floor(config("workoutMinMs", 20000)))
-    local maximum = math.max(minimum, math.floor(config("workoutMaxMs", 40000)))
+    if mode == nil or not SC.NativeWorkout.eligible(actor, commands) then return nil end
     local seed = id .. ":" .. tostring(day) .. ":" .. mode
     local exercise = EXERCISES[(hash(seed .. ":exercise") % #EXERCISES) + 1]
-    local duration = minimum + hash(seed .. ":duration") % (maximum - minimum + 1)
-    -- The supervisor's default animation and settle deadlines are far shorter
-    -- than a workout; this one gets its own, with room to get up again.
-    local deadline = duration + 15000
     return {
-        kind = "workout", score = score, workout = mode, exercise = exercise,
-        struggle = struggling(actor), durationMs = duration,
-        deadlines = { animating = deadline, settling = deadline },
+        kind = "workout", score = score, workout = mode, exercise = exercise, workoutDay = day,
+        struggle = struggling(actor), gameDurationHours = 10 / 60,
+        deadlines = { animating = 0 },
         fact = { activity = "workout", exercise = exercise },
     }
 end
@@ -807,14 +800,18 @@ function Gestures.workoutStarted(actor, activity, current)
     return true
 end
 
--- A finished workout counts for the day and is saved with the companion.
-function Gestures.workoutFinished(actor, activity, current)
-    actorState(actor).workout = nil
+-- First earned native repetition consumes the single daily session, including interrupted sets.
+function Gestures.workoutRep(actor, activity)
     local flavor = flavorOf(commandsOf(actor))
-    if type(flavor) ~= "table" then return false end
-    flavor.lastWorkoutDay = today()
+    if type(flavor) ~= "table" or type(activity.workoutDay) ~= "number" then return false end
+    flavor.lastWorkoutDay = activity.workoutDay
     persist(actor)
     return true
+end
+
+function Gestures.workoutEnded(actor)
+    local state = actors[actor]
+    if state then state.workout = nil end
 end
 
 function Gestures.reset(actor)

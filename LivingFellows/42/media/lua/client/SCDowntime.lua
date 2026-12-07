@@ -15,7 +15,7 @@ local reservations = setmetatable({}, { __mode = "k" })
 local visualActivities = {
     read = true,
     study_corpse = true, pay_respects = true,
-    workout = true, write_diary = true, gear_check = true,
+    write_diary = true, gear_check = true,
     radio_check = true, tidy_camp = true, weather_recovery = true,
     computer_use = true,
 }
@@ -4172,6 +4172,11 @@ local function candidates(actor, commands, state, current, desiredKind, requeste
         activity = repairActivity(actor, items)
         if activity then filtered[#filtered + 1] = activity end
     end
+    if ambient and not readOnly and SC.Tailoring then
+        SC.Tailoring.repayDeferred(actor, state, current)
+        activity = SC.Tailoring.candidate(actor, commands, state, current)
+        if activity then filtered[#filtered + 1] = activity end
+    end
     if reading then
         -- Sitting can prepare for a carried book. A shelf loan needs an approach.
         if desiredKind == "sit" then
@@ -4449,6 +4454,10 @@ end
 local function releaseDowntimeResources(actor, state, activity, reason)
     activity = activity or state and state.active
     if not activity then return true, reason or "no_activity" end
+    if activity.kind == "workout" and SC.NativeWorkout then
+        local stopped, why = SC.NativeWorkout.cancel(actor, activity, reason)
+        if not stopped then return false, why end
+    end
     if SC.Habits and SC.Habits.handles(activity) then
         local stopped, why = SC.Habits.cancel(actor, activity, reason)
         if stopped ~= true then return false, why end
@@ -4457,6 +4466,11 @@ local function releaseDowntimeResources(actor, state, activity, reason)
         and SC.NativeActions.ownsDowntimeAction(actor, activity) then
         local okay, stopped, why = pcall(SC.NativeActions.cancelWork, actor, reason or "downtime_cancelled")
         if not okay or stopped ~= true then return false, why or "native_care_release_pending" end
+    end
+    if activity.kind == "patch" then
+        local returned, why = SC.Tailoring.release(actor, activity, reason)
+        if returned ~= true then return false, why end
+        state.patchProbeAt = U().nowMs() + 15000
     end
     if activity.kind == "shower" then
         local restored, why = restoreShowerClothes(actor, activity, true)
@@ -4558,7 +4572,7 @@ local function beginSupervisedActivity(actor, state, activity)
             [activity.kind] = true,
             move_to_seat = true, move_to_water_source = true, move_to_corpse = true,
             move_to_base_storage = true, move_to_window = true,
-            loot_container = SC.Habits and SC.Habits.handles(activity) or nil,
+            loot_container = activity.kind == "patch" or SC.Habits and SC.Habits.handles(activity) or nil,
             move_to_light_switch = true, face_alert = true,
             move_to_clean_stain = true, move_to_tv = true,
             move_to_radio = true,
@@ -4592,6 +4606,9 @@ local function beginSupervisedActivity(actor, state, activity)
     if activity.item then resources[#resources + 1] = activity.item end
     if activity.material then resources[#resources + 1] = activity.material end
     for _, value in ipairs(activity.scraps or {}) do resources[#resources + 1] = value end
+    if activity.kind == "patch" then
+        for _, entry in ipairs(activity.entries) do resources[#resources + 1] = entry.item end
+    end
     for _, value in ipairs(resources) do
         if value then
             local reserved, reserveReason = service.reserve(token, value, "downtime_resource")
@@ -4628,6 +4645,7 @@ local function startNativeCare(actor, state, activity, current)
     local accepted, reason = SC.NativeActions.startDowntimeAction(actor, activity, function()
         if states[actor] ~= state or state.active ~= activity
             or (commandState(actor).commandSerial or 0) ~= activity.commandSerial then return false end
+        if activity.kind == "patch" and not SC.Tailoring.eligible(actor, commandState(actor)) then return false end
         if activity.object and (not washSourceValid(activity.object)
             or not washSourceInReach(actor, activity)) then return false end
         if activity.craftSurface and (not reservations[activity.craftSurface]
@@ -5176,6 +5194,20 @@ local function recoverBedSleep(actor, activity, current)
     return elapsed
 end
 
+function Downtime.startMending(actor, state, activity, commands, now)
+    if not reserveActivity(actor, activity, now) then return failActivity(actor, state, "reserved") end
+    local ready, reason = SC.Tailoring.withdraw(actor, activity, commands)
+    if ready == false then return failActivity(actor, state, reason) end
+    if ready ~= true then
+        activity.approaching = true
+        transitionActivity(activity, "approaching", { action = activity.kind })
+        return true, "getting_mending_supplies"
+    end
+    local started, why = startNativeCare(actor, state, activity, now)
+    if not started then return failActivity(actor, state, why) end
+    return true, "patch"
+end
+
 local function beginActivity(actor, state, activity, commands, now)
     if activity.kind=="shower" then
         local square=U().squareOf(activity.object)
@@ -5196,6 +5228,7 @@ local function beginActivity(actor, state, activity, commands, now)
         local prepared, reason = SC.NativeCareActions.prepare(actor, activity)
         if not prepared then return false, reason end
         activity.deadlines = { animating = activity.kind == "shower" and 360000 or 180000 }
+        if activity.kind == "patch" then activity.deadlines.approaching = 45000 end
     end
     if not reserveActivity(actor, activity, now) then return false, "reserved" end
     if restPostures[activity.kind] then
@@ -5449,6 +5482,17 @@ local function beginActivity(actor, state, activity, commands, now)
             state.active = activity
             return failActivity(actor, state, "navigation_unavailable")
         end
+    elseif activity.kind == "patch" then
+        state.active, activity.entryStartedAt = activity, now
+        return Downtime.startMending(actor, state, activity, commands, now)
+    elseif activity.kind == "workout" then
+        state.active = activity
+        if not SC.NativeWorkout then return failActivity(actor, state, "workout_unavailable") end
+        local started, reason = SC.NativeWorkout.start(actor, activity)
+        if not started then return failActivity(actor, state, reason) end
+        activity.actionAccepted, activity.startedAt, activity.startedGameHour = true, now, gameHours()
+        local advanced, why = transitionActivity(activity, "animating", { action = "workout", native = true })
+        if not advanced then return failActivity(actor, state, why) end
     elseif SC.NativeCareActions and SC.NativeCareActions.handles(activity.kind, activity) then
         local started, reason = startCareActivity(actor, state, activity, now)
         if not started then return failActivity(actor, state, reason) end
@@ -5485,10 +5529,6 @@ local function beginActivity(actor, state, activity, commands, now)
         end
         activity.actionAccepted = true
         if study then Study.speakNext(actor, activity, now) end
-        if activity.kind == "workout" and SC.Gestures
-            and type(SC.Gestures.workoutStarted) == "function" then
-            pcall(SC.Gestures.workoutStarted, actor, activity, now)
-        end
         -- The stock furniture actions may still make a short, precise move to
         -- a SeatingManager position. Keep movement legal until the native pose
         -- is actually entered; protecting the pose here falsely cancelled that
@@ -5629,8 +5669,11 @@ local function finishActivity(actor, state, now)
         success = completeWashEquipment(actor, activity)
     elseif activity.kind == "wash_bandage" then
         success = completeWashBandage(actor, activity)
-    elseif activity.kind == "study_corpse" or activity.kind == "pay_respects"
-        or activity.kind == "workout" then
+    elseif activity.kind == "patch" then
+        success = nativeCareFinished(activity)
+    elseif activity.kind == "workout" then
+        success = activity.nativeCompleted == true
+    elseif activity.kind == "study_corpse" or activity.kind == "pay_respects" then
         success = activity.actionAccepted == true
     elseif activity.kind == "write_diary" then
         -- The page is committed only now, after the verified writing pose
@@ -5661,6 +5704,7 @@ local function finishActivity(actor, state, now)
         shower = "shower_commit_failed",
         wash_equipment = "wash_equipment_commit_failed",
         wash_bandage = "wash_bandage_commit_failed",
+        patch = "mending_verification_failed",
         study_corpse = "study_verification_failed",
         pay_respects = "respects_verification_failed",
         workout = "workout_verification_failed",
@@ -5701,12 +5745,12 @@ local function finishActivity(actor, state, now)
         state.passiveFollowSeat = nil
     end
     if success then
+        if activity.kind == "patch" then
+            SC.Tailoring.release(actor, activity, "mending_completed")
+            SC.Tailoring.afterSittingPiece(state, now)
+        end
         if activity.kind == "study_corpse" then Study.finish(actor, activity, now) end
         if activity.kind == "pay_respects" then Respect.finish(actor, activity, now) end
-        if activity.kind == "workout" and SC.Gestures
-            and type(SC.Gestures.workoutFinished) == "function" then
-            pcall(SC.Gestures.workoutFinished, actor, activity, now)
-        end
         if SC.Diary and type(SC.Diary.noteDowntime) == "function" then
             local memento = activity.kind == "pay_respects" and activity.object ~= nil
                 and Respect.memento(activity.object) or nil
@@ -6086,6 +6130,8 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
         return false, "unsafe_or_busy"
     end
 
+    if SC.NativeWorkout then SC.NativeWorkout.returnLoan(actor) end
+
     -- Downtime may propose a dirty-bandage change, but Medical owns and
     -- advances the entire transaction once accepted.
     if medicalState and medicalState.dirtyOnly
@@ -6185,6 +6231,9 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
             local started, reason = startCareActivity(actor, state, activity, current)
             if not started then return failActivity(actor, state, reason) end
             return true, "shower"
+        end
+        if state.active.kind == "patch" and not state.active.nativeStarted then
+            return Downtime.startMending(actor, state, state.active, commands, current)
         end
         if state.active.skillReading and state.active.nativeStarted then
             return SkillReading.update(actor, state, current)
@@ -6372,6 +6421,14 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
             local started, reason = startTidyCamp(actor, state.active, current)
             if not started then return failActivity(actor, state, reason) end
             return true, "tidy_camp"
+        end
+        if state.active.kind == "workout" then
+            local workout = state.active
+            local status, reason = SC.NativeWorkout.status(actor, workout)
+            if status == "active" then return true, "workout" end
+            if status ~= "done" then return failActivity(actor, state, reason) end
+            workout.nativeCompleted = true
+            return finishActivity(actor, state, current)
         end
         if state.active.kind == "clean_base" then
             local cleaning = state.active

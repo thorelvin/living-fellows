@@ -993,6 +993,9 @@
     (Join-Path $Client 'SCSenses.lua'),
     (Join-Path $Gameplay 'perception_topology_regression_harness.lua')) }
 
+@{ Name = 'cargo.native-fishing-net-actions'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Essential 'native_fishing_net_actions_harness.lua')) }
+
 @{ Name = 'cargo.native-fire-actions'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCNativeTraversalActions.lua'),
     (Join-Path $Client 'SCNativeVisualActions.lua'),

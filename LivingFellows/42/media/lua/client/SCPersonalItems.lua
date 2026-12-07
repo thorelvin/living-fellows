@@ -384,6 +384,9 @@ local function heldByCampTrapper(item) return heldByCampRole(item, "trapper") en
 
 function PersonalItems.isProtected(item, actorOrId, operation, exceptWashJobId, chefFireJobId)
     local data = U().modData and U().modData(item) or itemData(item)
+    if data and data.SC_TailoringLoan and SC.Tailoring
+        and SC.Tailoring.isLoanProtected(item, actorOrId, operation) then return true end
+    if data and data.LF_WorkoutLoan and SC.NativeWorkout and SC.NativeWorkout.borrowedWeight(item) then return true end
     if data and data.LF_TrapperCarry then
         if SC.TrapLineWork and type(SC.TrapLineWork.reserved) == "function"
             and SC.TrapLineWork.reserved(item, data) then return true end

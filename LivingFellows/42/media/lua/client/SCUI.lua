@@ -365,6 +365,12 @@ function UI.text(key, ...)
     return key
 end
 
+function UI.baseActionSuccess(result)
+    local left = type(result) == "table" and tonumber(result.fishingNetsLeftBehind) or 0
+    if left and left > 0 then return UI.text("UI_SC_Base_FishingNetsLeftBehind", left) end
+    return UI.text("UI_SC_Base_ActionAccepted")
+end
+
 -- Terminal advice requests known sentences only. General menu feedback keeps
 -- its existing fallback; internal reason codes remain available in logs.
 function UI.baseFailureReason(reason, knownOnly)
@@ -2035,7 +2041,7 @@ local function runBaseManagementAction(target, action, payload)
     end
     local ok, accepted, reason = pcall(method, unpack(arguments))
     setButtonFeedback(target, ok and accepted == true
-        and UI.text("UI_SC_Base_ActionAccepted")
+        and UI.baseActionSuccess(reason)
         or UI.text("UI_SC_Base_ActionFailed",
             UI.baseFailureReason(reason or accepted)),
         ok and accepted == true)

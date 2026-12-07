@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.166 - Mending, fishing nets, and workouts
+
+- Companions mend holes in their own clothes during downtime using stock sewing actions and earn Tailoring XP.
+- Camp Anglers can set and check up to two nets in marked Fishing areas and deliver their catches to camp storage.
+- Companion workouts now use stock repetitions with experience, endurance loss, and delayed stiffness.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.165 - Camp firefighting fixes
 
 - Camp residents no longer hold back from a fire while a downed, hurt or busy companion lies or stands nearer to it. A nearer companion who can help still gets the first chance, for 3 seconds at most.

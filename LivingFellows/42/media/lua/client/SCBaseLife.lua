@@ -1149,6 +1149,19 @@ local function normalizeChefHeat(source)
     return reference
 end
 
+local function normalizeFishingNet(source)
+    if type(source) ~= "table" or type(source.id) ~= "string" or #source.id < 1 or #source.id > 96
+        or not validId(source.zoneId, "zone:") then return nil end
+    local net, bank = normalizePoint(source), normalizePoint({ x = source.bx, y = source.by, z = 0 })
+    if not net or not bank or net.z ~= 0 then return nil end
+    local dx, dy = net.x - bank.x, net.y - bank.y
+    if dx * dx + dy * dy == 0 or dx * dx + dy * dy > 4 then return nil end
+    if source.returner ~= nil and (type(source.returner) ~= "string"
+        or #source.returner < 1 or #source.returner > 96) then return nil end
+    return { id = source.id, zoneId = source.zoneId, x = net.x, y = net.y, z = 0,
+        bx = bank.x, by = bank.y, returner = source.returner, retiring = source.retiring == true }
+end
+
 local function normalizeBase(source)
     if type(source) ~= "table" or not validId(source.id, "base:") then return nil end
     local core = normalizePoint(source.core)
@@ -1165,7 +1178,7 @@ local function normalizeBase(source)
         autoFloorDisabled = {},
         cookSpot = normalizePoint(source.cookSpot), chefBuiltHeat = normalizeChefHeater(source.chefBuiltHeat),
         chefOwnedHeat = normalizeChefHeat(source.chefOwnedHeat),
-        work = emptyWork(), production = emptyProduction(), farm = emptyFarm(), trapSites = {},
+        work = emptyWork(), production = emptyProduction(), farm = emptyFarm(), trapSites = {}, fishingNets = {},
         settings = {
             defense = DEFENSE_POLICIES[settings.defense] and settings.defense or "rotation",
             workload = WORKLOAD_POLICIES[settings.workload] and settings.workload or "balanced",
@@ -1227,6 +1240,11 @@ local function normalizeBase(source)
         if target and #result.maintenanceTargets < maximumTargets then
             result.maintenanceTargets[#result.maintenanceTargets + 1] = target
         end
+    end
+    for _, candidate in ipairs(type(source.fishingNets) == "table" and source.fishingNets or {}) do
+        local net = normalizeFishingNet(candidate)
+        if net then result.fishingNets[#result.fishingNets + 1] = net end
+        if #result.fishingNets >= 2 then break end
     end
     for _, candidate in ipairs(type(source.trapSites) == "table" and source.trapSites or {}) do
         local site = operations.trapSite(candidate)
@@ -3943,6 +3961,16 @@ local function residentPresent(id, needRecord)
     return true
 end
 
+function BaseLife.hasDutyAngler()
+    local base = activeBase()
+    if not base then return false end
+    for id, resident in pairs(ensure().residents) do
+        if resident.baseId == base.id and resident.role == "angler" and resident.duty == true
+            and residentPresent(id) then return true end
+    end
+    return false
+end
+
 function BaseLife.dutyResidentIds()
     local base, result = activeBase(), {}
     if not base then return result end
@@ -5946,6 +5974,10 @@ function BaseLife.abandon()
             if okay ~= true then return false, reason or "base_abandon_cancel_failed" end
         end
     end
+    if SC.FishingNets then
+        local settled, reason = SC.FishingNets.abandon(base)
+        if not settled then return false, reason end
+    end
     local leaving = {}
     for id, resident in pairs(state.residents) do
         if resident.baseId == base.id then leaving[#leaving + 1] = id end
@@ -7211,6 +7243,20 @@ local function validBaseSource(source, id, path)
         end
     end
 
+    if source.fishingNets ~= nil then
+        local netsPath = path .. ".fishingNets"
+        local valid, count = denseArray(source.fishingNets, netsPath, 2)
+        if not valid then return false, count end
+        local coordinates, ids = {}, {}
+        for index = 1, count do
+            local net = normalizeFishingNet(source.fishingNets[index])
+            local key = net and tostring(net.x) .. ":" .. tostring(net.y) or ""
+            if not net or coordinates[key] or ids[net.id] then
+                return restoreFailure(netsPath .. "[" .. tostring(index) .. "]", "invalid camp fishing net")
+            end
+            coordinates[key], ids[net.id] = true, true
+        end
+    end
     if source.trapSites ~= nil then
         local sitesPath = path .. ".trapSites"
         local valid, count = denseArray(source.trapSites, sitesPath, 4)

@@ -1318,7 +1318,39 @@ end
 
 SC.Commands.reset(original)
 SC.Registry.unregister(original)
-local restored, restoreReason = SC.Persistence.restoreAt(captured, square)
+local restored, restoreReason
+do
+    local priorBridge, priorWorkout = SCBridge, SC.NativeWorkout
+    local nativeActor, loanActor, loanWasPublished, loanCalls
+    captured.fitnessSnapshot = "LF1:42:QUJD"
+    SCBridge = {
+        restoreCompanionFitness = function(actor, payload)
+            check(payload == captured.fitnessSnapshot and SC.Registry.idOf(actor) == nil,
+                "native fitness is applied before the provisional actor is published")
+            nativeActor = actor
+            return true
+        end,
+    }
+    SC.NativeWorkout = {
+        restoreLoan = function(actor)
+            loanWasPublished = actor == nativeActor and SC.Registry.isActive(actor, captured.id)
+            loanCalls = (loanCalls or 0) + 1
+            loanActor = actor
+        end,
+    }
+    restored, restoreReason = SC.Persistence.restoreAt(captured, square)
+    check(restored ~= nil and restored == nativeActor, restoreReason or "missing restored native fitness")
+    check(loanCalls == nil, "a fitness snapshot by itself does not identify a carried weight")
+    captured.fitnessSnapshot = nil
+    SC.Persistence.finishRestoredActor(restored, {
+        id = captured.id,
+        inventory = { preserveNativeIds = true },
+    })
+    SCBridge, SC.NativeWorkout = priorBridge, priorWorkout
+    check(restored == loanActor and loanWasPublished,
+        "borrowed workout equipment binds after registration even without a fitness snapshot")
+    check(loanCalls == 1, "workout loan binds only once on restore")
+end
 check(restored ~= nil, restoreReason)
 local restoredState = SC.Commands.peek(restored)
 local restoredKeepsake, restoredDepth = SC.PersonalItems.find(restored, initialKeepsakeKey)

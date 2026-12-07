@@ -245,6 +245,16 @@ public final class SCNativeCompanion extends IsoPlayer {
     }
     private static final Method GENERIC_CHARACTER_UPDATE = resolveGenericCharacterUpdate();
     private static final Method PLAYER_VEHICLE_UPDATE = resolvePlayerVehicleUpdate();
+    private boolean bridgeFitnessTracked;
+
+    void trackBridgeFitness() {
+        bridgeFitnessTracked = true;
+    }
+
+    boolean isBridgeFitnessTracked() {
+        return bridgeFitnessTracked;
+    }
+
     private static final Method PLAYER_ENDURANCE_UPDATE = resolveDeclaredNoArg(IsoPlayer.class, "updateEndurance");
     private static final Method PLAYER_ACTION_GROUP_CHECK = resolvePlayerActionGroupCheck();
     private static final Method PLAYER_EMITTER_UPDATE = resolvePlayerEmitterUpdate();
@@ -3387,6 +3397,8 @@ public final class SCNativeCompanion extends IsoPlayer {
             // Advance this non-local actor's fatigue once, without running the
             // full player awake/input update or duplicating hunger/thirst.
             SCCompanionFatigue.update(this);
+            // IsoPlayer's local input update normally advances delayed soreness.
+            if (bridgeFitnessTracked && !GameClient.client && !GameServer.server) getFitness().update();
             // The on-foot player update owns both standing and seated recovery.
             // Keep that tick separate from vehicle and sleep recovery on exits.
             if (sleepingAtStart && isAsleep()) updateCompanionSleepEndurance();

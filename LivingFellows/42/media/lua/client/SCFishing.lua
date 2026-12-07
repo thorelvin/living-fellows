@@ -24,6 +24,7 @@ local SCRIPTED_HOOK_DELAY = 6000
 local SCRIPTED_CAST_TIMEOUT = 4000
 local ENGINE_RETRY_DELAY = 60000
 local CAMP_CATCH_TAG = "SC_CampFishingCatch"
+local NET_CATCH_TAG = "SC_CampFishingNetCatch"
 local CAMP_DELIVERY_COUNT = 3
 local CAMP_DELIVERY_LOAD_RATIO = 0.70
 local BANK_GROUP_SIZE = 24
@@ -296,7 +297,7 @@ local function eligibleSite(site, rect)
     return dx * dx + dy * dy <= rect.catchRadius * rect.catchRadius
 end
 
-local function scanRects(actor, state, rects)
+local function scanRects(actor, state, rects, accepts)
     local count = 0
     while state.scanRectIndex <= #rects and count < SCAN_BUDGET do
         local rect = rects[state.scanRectIndex]
@@ -311,11 +312,13 @@ local function scanRects(actor, state, rects)
             local square = U().loadedSquare({ x = x, y = y, z = 0 })
             local site = usableBank(square)
             if eligibleSite(site, rect) and not reserved(actor, site)
+                and (not accepts or accepts(site, rect))
                 and (not U().movingBlocker
                     or U().movingBlocker(square, actor) == nil) then
                 local score = U().distanceSq(actor, site.bank)
                 if not state.bestScore or score < state.bestScore then
                     state.bestCandidate, state.bestScore = site, score
+                    if accepts then site.zoneId = rect.id end
                 end
             end
         end
@@ -546,7 +549,7 @@ local function expeditionSite(actor, state, rect, snapshot)
     return nil, "no_fishing_water"
 end
 
-local function siteFor(actor, state, mode, request, snapshot)
+local function siteFor(actor, state, mode, request, snapshot, accepts)
     if state.site and not state.resurvey then return state.site, "bank_found" end
     if state.nextScanAt and now() < state.nextScanAt then
         return nil, "waiting_for_bank"
@@ -569,7 +572,7 @@ local function siteFor(actor, state, mode, request, snapshot)
     local signatureParts = { mode }
     for _, rect in ipairs(rects) do
         signatureParts[#signatureParts + 1] = table.concat({ rect.x1, rect.y1,
-            rect.x2, rect.y2, rect.catchX or "", rect.catchY or "",
+            rect.x2, rect.y2, accepts and rect.id or "", rect.catchX or "", rect.catchY or "",
             rect.catchRadius or "" }, ":")
     end
     local signature = table.concat(signatureParts, "|")
@@ -579,7 +582,14 @@ local function siteFor(actor, state, mode, request, snapshot)
         state.castSurvey = nil
     end
     if mode == "expedition" then return expeditionSite(actor, state, rects[1], snapshot) end
-    return scanRects(actor, state, rects)
+    return scanRects(actor, state, rects, accepts)
+end
+
+function Angling.surveyNetBank(actor, survey, accepts)
+    if survey.site and not accepts(survey.site) then
+        survey.site, survey.scanSignature = nil, nil
+    end
+    return siteFor(actor, survey, "camp", nil, nil, accepts)
 end
 
 local function gear(actor, state)
@@ -709,6 +719,17 @@ end
 
 -- Scan finite slices and retain the cursor. A rod beyond the first eighty
 -- entries remains discoverable, and an already baited rod wins over a bare one.
+local function netSupplyMatches(actor, item, kind)
+    local fullType = U().itemType(item)
+    return (kind == "net_item" and fullType == "Base.FishingNet"
+            or kind == "net_bait" and fullType == "Base.BaitFish"
+                and select(1, U().call(item, "isRotten")) ~= true
+                and (tonumber((U().call(item, "getHungChange"))) or 0) < 0)
+        and select(1, U().call(item, "isFavorite")) ~= true
+        and not (SC.ActionSupervisor and SC.ActionSupervisor.isReserved(item))
+        and not (SC.PersonalItems and SC.PersonalItems.isProtected(item, actor, "camp_supply"))
+end
+
 local function preparationSource(actor, state, kind)
     local scan = state.scan
     if not scan or scan.kind ~= kind then
@@ -735,10 +756,11 @@ local function preparationSource(actor, state, kind)
             scan.index, examined = scan.index + 1, examined + 1
             local matches = kind == "rod" and U().itemHasTag(item, "FISHING_ROD")
                 or kind == "bait" and baitItem(item)
+                or (kind == "net_item" or kind == "net_bait") and netSupplyMatches(actor, item, kind)
             if matches then
                 local source = { storage = storage, container = container, item = item }
                 if permittedGearSource(actor, source) then
-                    if kind == "bait" or item:getModData().fishing_Lure then
+                    if kind ~= "rod" or item:getModData().fishing_Lure then
                         state.scan = nil
                         return source, true
                     end
@@ -754,6 +776,15 @@ local function preparationSource(actor, state, kind)
         return scan.fallback, true
     end
     return nil, true, scan.blocker
+end
+
+function Angling.netSupply(actor, state, kind)
+    if not state.scan or state.scan.kind ~= kind then
+        for _, item in ipairs(U().inventoryItemsDeep(U().inventory(actor), 256, 12)) do
+            if netSupplyMatches(actor, item, kind) then return { item = item }, true end
+        end
+    end
+    return preparationSource(actor, state, kind)
 end
 
 local function blockPreparationSource(actor, state, source, reason)
@@ -886,6 +917,11 @@ local function cleanFishing(actor, state, reason)
 end
 
 function Angling.cancel(actor, reason)
+    local nets = SC.FishingNets
+    if nets and nets.active(actor) then
+        local cancelled, why = nets.cancel(actor, reason)
+        if not cancelled then return false, why end
+    end
     local state = states[actor]
     if not state then return false end
     if state.scriptToken then
@@ -929,7 +965,9 @@ local function missingGearFailure(actor, mode, reason, player, snapshot)
     return failed, explanation
 end
 
-function Angling.active(actor) return states[actor] ~= nil end
+function Angling.active(actor)
+    return states[actor] ~= nil or (SC.FishingNets and SC.FishingNets.active(actor)) == true
+end
 function Angling._stateForTests(actor) return states[actor] end
 
 local function speak(actor, topic, chance, gap)
@@ -1286,6 +1324,7 @@ local function deliverCampCatches(actor, state, items)
         { storageCategory = state.deliveryCategory })
     if handled == true and reason == "base_supply_returned" then
         item:getModData()[CAMP_CATCH_TAG] = nil
+        item:getModData()[NET_CATCH_TAG] = nil
         state.deliveryItem, state.deliveryStorage = nil, nil
         state.deliveryContainer, state.visualAt = nil, nil
         for index, pending in ipairs(items) do
@@ -1371,17 +1410,54 @@ local function finishCatch(actor, state)
     return true, "fish_caught"
 end
 
+function Angling.acceptNetCatch(actor, item)
+    local data = item:getModData()
+    data[CAMP_CATCH_TAG], data[NET_CATCH_TAG] = true, true
+    local state = states[actor]
+    if state and state.mode == "camp" then campCatches(actor, state, true) end
+end
+
+local function campWork(actor, state, snapshot)
+    local nets = SC.FishingNets
+    if nets and nets.active(actor) then return nets.update(actor, snapshot, true) end
+    local catches = campCatches(actor, state)
+    local count = #catches
+    local activeCast = state.phase == "casting" or state.phase == "waiting"
+        or state.phase == "pickup" or state.phase == "baiting"
+    if count == 0 then
+        state.delivering = nil
+    elseif not activeCast or not nets then
+        local needsDelivery = state.delivering or count >= CAMP_DELIVERY_COUNT
+        for _, item in ipairs(catches) do
+            if item:getModData()[NET_CATCH_TAG] then needsDelivery = true break end
+        end
+        if not needsDelivery then
+            local _, _, loadRatio = U().inventoryLoad(actor)
+            needsDelivery = loadRatio >= CAMP_DELIVERY_LOAD_RATIO
+        end
+        if needsDelivery then return deliverCampCatches(actor, state, catches) end
+    end
+    if nets and not activeCast then
+        local handled, reason = nets.update(actor, snapshot, true, count > 0)
+        if reason == "fishing_net_delivery_first" then return deliverCampCatches(actor, state, catches) end
+        if handled then
+            if state.rodSim or state.rod then cleanFishing(actor, state, "fishing_net_work") end
+            return handled, reason
+        end
+    end
+end
+
 function Angling.update(actor, mode, request, player, snapshot)
     if mode ~= "camp" and mode ~= "expedition" then return false, "invalid_fishing_mode" end
     if type(isClient) == "function" and isClient() then
         return false, "fishing_singleplayer_only"
     end
-    if engineRetryAt[actor] then
-        if now() < engineRetryAt[actor] then
-            return false, "fishing_engine_cooldown"
-        end
-        engineRetryAt[actor] = nil
+    local retryAt = engineRetryAt[actor]
+    local cooling = retryAt and now() < retryAt
+    if cooling and (mode ~= "camp" or not SC.FishingNets) then
+        return false, "fishing_engine_cooldown"
     end
+    if retryAt and not cooling then engineRetryAt[actor] = nil end
     local state = states[actor]
     if state and state.scriptToken then return false, "fishing_script_busy" end
     if state and state.mode ~= mode then Angling.cancel(actor, "fishing_mode_changed") state = nil end
@@ -1390,19 +1466,10 @@ function Angling.update(actor, mode, request, player, snapshot)
         states[actor] = state
     end
     if mode == "camp" then
-        local catches = campCatches(actor, state)
-        if #catches == 0 then
-            state.delivering = nil
-        else
-            local needsDelivery = state.delivering
-                or #catches >= CAMP_DELIVERY_COUNT
-            if not needsDelivery then
-                local _, _, loadRatio = U().inventoryLoad(actor)
-                needsDelivery = loadRatio >= CAMP_DELIVERY_LOAD_RATIO
-            end
-            if needsDelivery then return deliverCampCatches(actor, state, catches) end
-        end
+        local handled, reason = campWork(actor, state, snapshot)
+        if handled ~= nil then return handled, reason end
     end
+    if cooling then return false, "fishing_engine_cooldown" end
     local rod, lure = gear(actor, state)
     if not rod then
         return missingGearFailure(actor, mode, "fishing_rod_missing", player,
@@ -1539,6 +1606,7 @@ function Angling.update(actor, mode, request, player, snapshot)
 end
 
 function Angling.reset()
+    if SC.FishingNets then SC.FishingNets.reset() end
     local actors = {}
     for actor in pairs(states) do actors[#actors + 1] = actor end
     for _, actor in ipairs(actors) do Angling.cancel(actor, "reset") end

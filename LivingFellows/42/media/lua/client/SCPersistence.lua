@@ -1300,6 +1300,11 @@ local function captureInventory(actor, captureContext)
             if equipment[side] == nil then equipment[side] = context.itemIds[shower[side]] end
         end
     end
+    local workoutHands = SC.NativeWorkout and SC.NativeWorkout.handsForSave(actor)
+    if workoutHands then
+        equipment.primary = context.itemIds[workoutHands.primary]
+        equipment.secondary = context.itemIds[workoutHands.secondary]
+    end
     local attachedOk, attached = invoke(actor, "getAttachedItems")
     if attachedOk and attached ~= nil then
         for index = 0, math.min(listSize(attached), 64) - 1 do
@@ -1499,6 +1504,26 @@ local function captureSkills(actor)
     return result
 end
 
+local function normalizeFitnessSnapshot(value)
+    return type(value) == "string" and #value <= 4096
+        and string.match(value, "^LF1:%d+:[A-Za-z0-9+/=]+$") and value or nil
+end
+
+local function captureFitness(actor)
+    local bridge = type(_G) == "table" and rawget(_G, "SCBridge") or nil
+    local called, value = staticInvoke(bridge, "captureCompanionFitness", actor)
+    return called and normalizeFitnessSnapshot(value) or nil
+end
+
+local function restoreFitness(actor, value)
+    if not value then return end
+    local bridge = type(_G) == "table" and rawget(_G, "SCBridge") or nil
+    local called, restored = staticInvoke(bridge, "restoreCompanionFitness", actor, value)
+    if (not called or restored ~= true) and SC.Diagnostics then
+        SC.Diagnostics.report("fitness", SC.Registry.idOf(actor), "optional native fitness snapshot could not be restored")
+    end
+end
+
 -- Skill books keep progress by reader and full item type. The held copy is
 -- transferable, so its native item pages cannot be used as a save receipt.
 function persistence.copyReadingPages(source)
@@ -1661,6 +1686,7 @@ function persistence.captureRecord(record, vehicleState, options)
     if vitals == nil then
         return nil, vitalsReason
     end
+    if SC.NativeWorkout and SC.NativeWorkout.pendingLoan(actor) then context.preserveNativeIds = true end
     local inventorySnapshot, inventoryReason = captureInventory(actor, context)
     if inventorySnapshot == nil then return nil, inventoryReason end
     local workTarget
@@ -1853,6 +1879,7 @@ function persistence.captureRecord(record, vehicleState, options)
         inventory = inventorySnapshot,
         productionAction = productionAction,
         skills = captureSkills(actor),
+        fitnessSnapshot = captureFitness(actor),
         knownRecipes = persistence.captureKnownRecipes(actor),
         readingPages = persistence.copyReadingPages(anchorDataOk
             and type(anchorData) == "table" and anchorData.SC_ReadingPages),
@@ -3619,10 +3646,12 @@ local function validateRecord(id, source)
     -- Normalize this optional ledger independently so invalid book rows
     -- cannot prevent the companion and their inventory from being restored.
     sourceWithoutInventory.readingPages = nil
+    sourceWithoutInventory.fitnessSnapshot = nil
     local clean, copyReason = stableCopy(sourceWithoutInventory, 12, 65536,
         "$.records[" .. tostring(id) .. "]")
     if copyReason ~= nil then return nil, copyReason end
     clean.readingPages = persistence.copyReadingPages(source.readingPages)
+    clean.fitnessSnapshot = normalizeFitnessSnapshot(source.fitnessSnapshot)
     clean.speechColorKey = SC.SpeechColors.normalize(source.speechColorKey)
     if SC.FolkIdentity then
         clean.folk = SC.FolkIdentity.savedId(source.folk)
@@ -4721,6 +4750,7 @@ local function initializeRestoredActor(actor, input, saved)
     if not readingOk then return false, readingReason end
     local vitalsOk, vitalsReason = SC.Vitals.apply(actor, saved.vitals)
     if not vitalsOk then return false, vitalsReason end
+    restoreFitness(actor, saved.fitnessSnapshot)
     local appearanceOk, appearanceReason = applyAppearance(actor,
         type(saved.identity) == "table" and saved.identity.appearance or nil)
     if not appearanceOk then return false, appearanceReason end
@@ -4773,6 +4803,9 @@ local function postCommittedRestore(actor, saved)
     end
     local record = actor and SC.Registry.byId(saved.id)
     if record and record.actor == actor and SC.Registry.isActive(actor, saved.id) then
+        if saved.inventory and saved.inventory.preserveNativeIds and SC.NativeWorkout then
+            SC.NativeWorkout.restoreLoan(actor)
+        end
         record.runtime = type(record.runtime) == "table" and record.runtime or {}
         local pickupIds = saved.pickupNativeIds == true or saved.restorePrimaryOnly == true
             and persistence.pickupDepartureAllowed(saved.id,saved.position)

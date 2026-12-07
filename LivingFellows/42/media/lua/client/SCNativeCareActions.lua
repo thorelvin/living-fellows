@@ -5,6 +5,7 @@
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 if not SC.BandageWash and type(require) == "function" then pcall(require, "SCBandageWash") end
+if not SC.Tailoring and type(require) == "function" then pcall(require, "SCTailoring") end
 SC.NativeCareActions = SC.NativeCareActions or {}
 local Care = SC.NativeCareActions
 local function U() return SC.GameplayUtil end
@@ -195,7 +196,7 @@ function Care.craftCandidate(actor, items)
         scraps = scraps, score = score, fact = { activity = "craft_supply", itemType = output } } end
 end
 
-local handled = { repair = true, craft_supply = true, wash_self = true,
+local handled = { repair = true, patch = true, craft_supply = true, wash_self = true,
     shower = true, wash_equipment = true, wash_bandage = true }
 function Care.handles(kind, activity)
     return handled[kind] == true or kind == "weather_recovery" and activity and activity.item ~= nil
@@ -208,6 +209,8 @@ function Care.prepare(actor, activity)
     if activity.item then inputs[#inputs + 1] = activity.item end
     if activity.kind == "repair" then
         for _, item in ipairs(activity.materials or {}) do inputs[#inputs + 1] = item end
+    elseif activity.kind == "patch" then
+        for _, entry in ipairs(activity.entries) do inputs[#inputs + 1] = entry.item end
     elseif activity.kind == "craft_supply" then
         for _, item in ipairs(activity.scraps or {}) do inputs[#inputs + 1] = item end
     elseif activity.kind == "wash_bandage" then
@@ -244,6 +247,7 @@ end
 
 function Care.valid(actor, activity)
     if not U().isValidActor(actor) or U().isDead(actor) then return false end
+    if activity.kind == "patch" then return SC.Tailoring and SC.Tailoring.valid(actor, activity) == true end
     if activity.craftSurface then
         local index = select(1, call(activity.craftSurface, "getObjectIndex"))
         if tonumber(index) == nil or index < 0 or not U().sameFloor(actor, activity.craftSurface)
@@ -333,7 +337,11 @@ end
 function Care.create(actor, activity, context)
     local action, effect = nil, "complete"
     if activity.kind == "repair" then activity.conditionBefore = select(1, call(activity.item, "getCondition")) end
-    if activity.kind == "repair" and not activity.recipeName then
+    if activity.kind == "patch" then
+        load("TimedActions/ISRepairClothing")
+        if not ISRepairClothing or not ISGarmentUI then return nil, "native_mending_unavailable" end
+        action = ISRepairClothing:new(actor, activity.item, activity.part, activity.fabric, activity.thread, activity.needle)
+    elseif activity.kind == "repair" and not activity.recipeName then
         load("TimedActions/ISFixAction")
         if not ISFixAction then return nil, "native_repair_unavailable" end
         action = ISFixAction:new(actor, activity.item, activity.fixingNum, activity.fixerNum)
@@ -417,6 +425,7 @@ function Care.create(actor, activity, context)
 end
 
 function Care.before(actor, activity)
+    if activity.kind == "patch" then return SC.Tailoring.before(actor, activity) end
     if activity.kind ~= "wash_bandage" then return true end
     if activity.waterItem then
         if not SC.BandageWash.waterPlanValid(actor, activity.washWaterPlan) then return false end
@@ -430,6 +439,7 @@ function Care.before(actor, activity)
 end
 
 function Care.after(actor, activity, action, context)
+    if activity.kind == "patch" then return SC.Tailoring.after(actor, activity) end
     if activity.kind == "repair" then
         activity.fact.repairImproved = (tonumber((select(1, call(activity.item, "getCondition")))) or 0)
             > (tonumber(activity.conditionBefore) or 0)

@@ -1035,6 +1035,8 @@ local function baseAction(target, action, payload, player)
             or ok and action == "room_mark"
                 and text("UI_SC_Base_RoomMarked", text(payload.kind == "area"
                     and "UI_SC_Base_RoomZone_area" or "UI_SC_Base_Zone_" .. payload.kind))
+            or ok and action == "abandon" and SC.UI and SC.UI.baseActionSuccess
+                and SC.UI.baseActionSuccess(result)
             or ok and text("UI_SC_Base_ActionAccepted")
             or text("UI_SC_Base_ActionFailed", failure))
     end
