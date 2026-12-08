@@ -304,6 +304,7 @@ local function inspectPart(part, index, factFlags, factName)
     local needBurnWash = burned and booleanMethod(part, { "isNeedBurnWash" })
     local alcoholLevel = verifiedTimer(part, "getAlcoholLevel")
     local woundInfectionLevel = verifiedTimer(part, "getWoundInfectionLevel")
+    active = active or (woundInfectionLevel or 0) > 0
     local bodyPartName = string.lower(tostring(factName or partName(part, index)))
     local splintable = bodyPartName ~= "head"
         and bodyPartName ~= "torso_upper" and bodyPartName ~= "torso_lower"
@@ -1549,6 +1550,11 @@ function FirstAid.queueProcedure(helper, state, wound)
                     return false, "medical_need_changed"
                 end
                 return FirstAid.supervisedEffect(state, wound, kind, function()
+                    if state.poultice then
+                        local applied, result, receipt = effect()
+                        return applied, result, { action = kind, native = true, woundIndex = wound.index,
+                            invoked = receipt and receipt.invoked or false }
+                    end
                     local pending, issue = maintenance.beginNativeProcedure(helper, state, wound)
                     if not pending then return false, issue end
                     local applied, result, receipt = effect()
@@ -1566,7 +1572,7 @@ function FirstAid.queueProcedure(helper, state, wound)
 end
 
 function FirstAid.start(helper, state, assessment, wound, clinical)
-    local kind = clinical and (wound.bandaged and "remove_bandage" or state.maintenanceKind)
+    local kind = clinical and (wound.bandaged and not state.poultice and "remove_bandage" or state.maintenanceKind)
         or state.maintenanceKind == "remove_splint" and "remove_splint"
         or state.splintOnly and "splint" or wound.bandaged and "remove_bandage" or "bandage"
     local detail = { action = kind, woundIndex = wound.index, native = true }
@@ -1598,7 +1604,7 @@ local function startBandageAnimation(helper, state)
     local wound = treatmentWound(assessment, state)
     if not wound and not state.medicineKind then return clearTreatment(helper, state, "wound_no_longer_treatable") end
     if not state.medicineKind and state.maintenanceKind ~= "remove_splint"
-        and not state.returnOnly
+        and not state.returnOnly and not state.poultice
         and not (state.maintenanceKind and SC.MedicalMaintenance and SC.MedicalMaintenance.pending(state.patient)
             and not SC.MedicalMaintenance.pending(state.patient).redress)
         and not (state.maintenanceKind == "remove_stitches" and not wound.bandaged)
@@ -1607,6 +1613,9 @@ local function startBandageAnimation(helper, state)
     end
     local clinical = state.maintenanceKind and not state.recovery and not state.returnOnly
         and (state.maintenanceKind == "remove_stitches" or state.procedurePlan ~= nil)
+    if state.poultice and not SC.NativeActions.startOwnedFirstAid then
+        return clearTreatment(helper, state, "medical_native_procedure_unavailable")
+    end
     if clinical and SC.NativeActions.startOwnedFirstAid then
         if not SC.NativeProcedures or not SC.NativeProcedures.start then
             return clearTreatment(helper, state, "medical_native_procedure_unavailable")
@@ -2169,7 +2178,7 @@ function FirstAid.poll(helper, state)
         if not accepted then return clearTreatment(helper, state, why) end
         return true, why
     end
-    if state.nativeProcedure then
+    if state.nativeProcedure and not state.poultice then
         local verified, why = supervisedTransition(state, "verifying", {
             action = kind, woundIndex = wound.index, native = true,
         })
@@ -2178,23 +2187,28 @@ function FirstAid.poll(helper, state)
         state.startedAt = U().nowMs()
         return finishMaintenanceTreatment(helper, state)
     end
-    if kind == "remove_splint" then
+    if kind == "remove_splint" or state.poultice then
+        local result = state.poultice and reason or "splint_removed"
         local detail = { woundIndex = wound.index, patientId = U().idOf(state.patient),
-            native = true, verified = true, removalCommitted = true }
+            native = true, verified = true, removalCommitted = kind == "remove_splint" }
         local verified, why = supervisedTransition(state, "verifying", detail)
         if not verified then return clearTreatment(helper, state, why) end
         local owner = supervisor()
         if owner and state.supervisorToken then
-            local complete, completeReason = owner.complete(state.supervisorToken, "splint_removed", detail)
+            local complete, completeReason = owner.complete(state.supervisorToken, result, detail)
             if not complete then return clearTreatment(helper, state, completeReason) end
         end
         Medical.releasePatient(helper)
         treatmentState[helper] = nil
         if SC.NativeActions.noteResult then
-            SC.NativeActions.noteResult(helper, "medical_treatment", "splint_removed", { kind = "long" })
+            SC.NativeActions.noteResult(helper, "medical_treatment", result, { kind = "long" })
         end
-        verifiedThanks(helper, state, "splint_removed")
-        return true, "splint_removed"
+        if state.poultice then
+            U().diagnostic("medic.poultice.apply", helper, result .. " part=" .. tostring(wound.name))
+        else
+            verifiedThanks(helper, state, result)
+        end
+        return true, result
     end
     return FirstAid.finish(helper, state, wound)
 end
@@ -2364,9 +2378,25 @@ function Medical.selectCareNeed(patient,assessment,context)
     local wound=P.need(patient,assessment)
     -- Fresh bleeding retains absolute priority, including ahead of recovery.
     if wound and wound.rank==1 then return wound end
-    local medicine=SC.MedicalMedicines and SC.MedicalMedicines.need(patient,assessment,context)
-    if medicine and (not wound or medicine.pending and not wound.pending
-        or medicine.kind=="take_antibiotics" and wound.kind=="disinfect_wound") then return medicine end
+    local medicines=SC.MedicalMedicines
+    local medicine=medicines and medicines.need(patient,assessment,context)
+    if medicine and medicine.pending and (not wound or not wound.pending) then return medicine end
+    local prefersAntibiotic = wound and medicine and medicine.kind=="take_antibiotics"
+        and wound.kind=="disinfect_wound"
+    if P.poulticeNeed and (not wound or wound.kind=="disinfect_wound" or wound.kind=="stitch_wound") then
+        local poultice = P.poulticeNeed(patient,assessment,context,wound)
+        if poultice then
+            if not wound and not (medicine and medicine.kind=="take_antibiotics"
+                and (medicines.carriedDoses(poultice.helper,"take_antibiotics") or 0)>0) then return poultice end
+            if wound then
+                local _, reason = P.prepare(poultice.helper,wound,bandageRank)
+                local missing = reason=="no_clean_bandage" or reason=="no_disinfectant" or reason=="no_stitching_kit"
+                if missing and not (prefersAntibiotic
+                    and (medicines.carriedDoses(poultice.helper,"take_antibiotics") or 0)>0) then return poultice end
+            end
+        end
+    end
+    if prefersAntibiotic then return medicine end
     return wound or medicine
 end
 function Medical.careNeed(patient, assessment, context)
@@ -2509,7 +2539,11 @@ local function treatmentCapability(helper,patient,options,assessment,exactStock,
         local plan,reason=P.prepare(helper,need,bandageRank)
         if not plan then return nil,reason end
         common.maintenanceKind,common.procedurePlan=need.kind,plan
-        common.bandage,common.inventory=plan.fresh.item,plan.fresh.source
+        if P.poultices and P.poultices[need.kind] then
+            common.poultice,common.medicineContext,common.inventory=true,context,U().inventory(helper)
+        else
+            common.bandage,common.inventory=plan.fresh.item,plan.fresh.source
+        end
         common.resources=plan.resources
         return common
     end
@@ -2821,7 +2855,7 @@ local function beginTreatmentState(helper, patient, capability)
         medicineKind = capability.medicineKind, medicinePlan = capability.medicinePlan,
         medicineContext = capability.medicineContext, wholeBody = capability.wholeBody,
         returnOnly = capability.returnOnly == true,
-        procedurePlan = capability.procedurePlan,
+        procedurePlan = capability.procedurePlan, poultice = capability.poultice,
         careKind = capability.careKind, careKey = capability.careKey,
         campVisit = capability.campVisit, validateContext = capability.validateContext,
         recovery = capability.recovery,
@@ -2964,7 +2998,7 @@ continueTreatmentApproach = function(helper, state, runtime)
             local finished, finishReason = finishEmergencyRip(helper, state, false)
             if finished ~= true then return false, finishReason end
         end
-        if supportsVisualLifecycle() then return startBandageAnimation(helper, state) end
+        if state.poultice or supportsVisualLifecycle() then return startBandageAnimation(helper, state) end
         return immediateTreatment(helper, state.patient, Medical.assess(state.patient),
             treatmentWound(Medical.assess(state.patient), state), state.bandage,
             state.inventory, state.emergencyTransaction, state.visualAction, state)

@@ -263,6 +263,9 @@ function Forager.ensureAutomaticJob(actor, resident, storeOnly)
     end
     if hasFinds then return scheduleStore(actor, base) end
     setStatus(id, #state.order == 0 and "forager_no_ground" or "forager_nothing_left")
+    if #state.order > 0 and SC.Dialogue and SC.Dialogue.sayNearPlayer then
+        pcall(SC.Dialogue.sayNearPlayer, actor, "forage.empty")
+    end
     nextPlanAt[actor], idleGround[actor] = current + IDLE_MS, state.fingerprint
     return false
 end

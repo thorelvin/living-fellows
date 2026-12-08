@@ -466,6 +466,71 @@ end)()
         and not actions.recipeLiterature(actor, reading) and effects == 2 and observations == 2,
         "the stock reading effect is proved once and a known title is skipped")
     settle("read:camp")
+
+    local herbRecipe, fullType = "MakePlantainPoultice", "Base.PlantainCataplasm"
+    local ingredients, worktop = { {}, {} }, {}
+    local preparation = { getName = function() return herbRecipe end,
+        getInputs = function() return ingredients end,
+        getOutputs = function() return { {
+            getIntAmount = function() return 1 end,
+            getPossibleResultItems = function() return { { getFullName = function() return fullType end } } end,
+        } } end,
+        getRequiredSkillCount = function() return 0 end,
+        getIndexForIO = function(_, input) return input == ingredients[1] and 0 or 1 end,
+        getIOForIndex = function(_, index) return ingredients[index + 1] end,
+    }
+    recipes[herbRecipe], actor.known[herbRecipe] = preparation, true
+    local mortar, leaves = item("Base.MortarPestle"), {}
+    for index = 1, 5 do leaves[index] = item("Base.Plantain") end
+    local reachable, passedToLogic, crafted = true, nil, nil
+    LivingFellows.CampCraft.validSurface = function(worker, surface)
+        return worker == actor and surface == worktop and reachable
+    end
+    HandcraftLogic.new = function(_, _, surface)
+        passedToLogic = surface
+        local logic = { selected = {} }
+        function logic:setContainers() end
+        function logic:setRecipe() end
+        function logic:setTargetVariableInputRatio() end
+        function logic:setManualSelectInputs() end
+        function logic:clearManualInputs() end
+        function logic:setManualInputsFor(entry, values) self.selected[entry] = values return true end
+        function logic:canPerformCurrentRecipe()
+            return passedToLogic == worktop and self.selected[ingredients[1]][1] == mortar
+                and self.selected[ingredients[2]][5] == leaves[5]
+        end
+        return logic
+    end
+    ISHandcraftAction.new = function(_, worker, exactRecipe, _, surface, _, manual)
+        local native = { character = worker, craftRecipe = exactRecipe, manualInputs = manual, isoObject = surface }
+        function native:performRecipe()
+            for _, leaf in ipairs(leaves) do inventory.items[leaf] = nil end
+            crafted = item(fullType)
+            self.logic = { getCreatedOutputItems = function(_, result) result:add(crafted) end }
+        end
+        return native
+    end
+    intent = { jobId = "camp:poultice", recipe = herbRecipe, output = fullType,
+        inputs = { { mortar }, leaves },
+        validate = function() return reachable end,
+        observe = function(result) return result == crafted and inventory:contains(result) end,
+    }
+    check(not actions.startCampCraft(actor, intent) and not queue.current,
+        "surface recipes refuse an otherwise valid input set with no worktop")
+    intent.surface = worktop
+    check(actions.startCampCraft(actor, intent) and queue.current.isoObject == worktop and passedToLogic == worktop,
+        "both exact native surfaces receive the worktop")
+    reachable = false
+    check(not queue.current:performRecipe() and inventory:contains(leaves[1]),
+        "lost worktop access before commit does not spend exact herbs")
+    queue.current, queue.queue = nil, {}
+    check(actions.workActionStatus(actor, intent.jobId) == "failed" and actions.finishWork(actor),
+        "the rejected action settles before retry")
+    reachable = true
+    check(actions.startCampCraft(actor, intent) and queue.current:performRecipe() and crafted
+        and inventory:contains(mortar) and not inventory:contains(leaves[5]),
+        "one verified poultice and the exact retained mortar")
+    settle(intent.jobId)
 end)()
 
 print("NATIVE_ACTION_CONTRACT_PASS checks=" .. tostring(checks))

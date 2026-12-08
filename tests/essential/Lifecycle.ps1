@@ -245,6 +245,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCCombatSquad.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Client 'SCSupport.lua'),
+    (Join-Path $Client 'SCCampCraft.lua'),
     (Join-Path $Core 'native_action_contract_harness.lua')) }
 @{ Name = 'vitals-needs-persistence'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),

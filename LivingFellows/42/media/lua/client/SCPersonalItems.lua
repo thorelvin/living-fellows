@@ -399,9 +399,12 @@ function PersonalItems.isProtected(item, actorOrId, operation, exceptWashJobId, 
         and SC.ForagerWork and type(SC.ForagerWork.reserved) == "function"
         and SC.ForagerWork.reserved(item, data)
         and heldByCampRole(item, "forager", forageFind.owner) then return true end
-    if data and data.LF_TrapSupply and operation ~= "trap_craft"
+    local craftLoan = data and data.LF_TrapSupply
+    if type(craftLoan) == "table" and operation ~= "trap_craft"
         and SC.TrapCraftWork and type(SC.TrapCraftWork.reserved) == "function"
-        and SC.TrapCraftWork.reserved(data.LF_TrapSupply) and heldByCampTrapper(item) then return true end
+        and SC.TrapCraftWork.reserved(craftLoan)
+        and (craftLoan.camp == true and heldByCampRole(item, craftLoan.role, craftLoan.owner)
+            or craftLoan.camp ~= true and heldByCampTrapper(item)) then return true end
     if SC.ExpeditionWood and type(SC.ExpeditionWood.reserved) == "function"
         and SC.ExpeditionWood.reserved(item, actorOrId, operation) then
         return true

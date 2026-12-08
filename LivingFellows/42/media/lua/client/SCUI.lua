@@ -854,7 +854,7 @@ local function baseDetailSignature()
         residentRows = summary.residentRows,
         chickenBlocker = summary.farm and summary.farm.chickenBlocker,
         operations = {
-            readiness = operations.readiness, stock = operations.stock,
+            readiness = operations.readiness, stock = operations.stock, craftStock = operations.craftStock,
             alerts = operations.alerts, policies = operations.policies,
             activeGuard = operations.activeGuard,
             unloadedStores = operations.unloadedStores,
@@ -4318,6 +4318,14 @@ function SCUIDetail:buildBase(panel, row)
                 UI.text("UI_SC_Base_StockValue", UI.humanize(stock.category),
                     stock.count, stock.target, stock.status))
             y = y + 3
+        end
+        local craftStock = operations.craftStock
+        if craftStock then
+            y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
+                UI.text("UI_SC_Base_CraftStock", craftStock["Base.Twine"] or 0))
+            y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
+                UI.text("UI_SC_Base_CraftPoultices", craftStock["Base.PlantainCataplasm"] or 0,
+                    craftStock["Base.ComfreyCataplasm"] or 0, craftStock["Base.WildGarlicCataplasm"] or 0))
         end
         for alertIndex = 1, math.min(5, #(operations.alerts or {})) do
             y = self:addInformationLine(panel, y, "UI_SC_Base_Alert",

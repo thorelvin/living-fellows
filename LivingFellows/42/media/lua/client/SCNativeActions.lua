@@ -5324,7 +5324,8 @@ function trapCraft.track(actor, intent, record, action, effect, exact, verify, k
     record.trapping, record.baseJobId, record.verifySurvivingItems = proof, intent.jobId, true
     record.downtimeActivity = intent.activity
     local validate, observe = intent.validate, intent.observe
-    local reasonPrefix = kind == "recipe_read" and "recipe_read_" or "trap_craft_"
+    local reasonPrefix = kind == "recipe_read" and "recipe_read_"
+        or kind == "camp_crafting" and "camp_craft_" or "trap_craft_"
     action.isValid = function(self)
         if proof.attempted then return proof.completed == true end
         return self.character == actor and not proof.cancelled and validate() == true and exact(self)
@@ -5363,13 +5364,12 @@ end
 
 -- Input groups use the recipe's stock order, e.g. saw, plank, twine for a
 -- snare. A spool can cover multiple uses. The native logic checks quantities.
-function actions.startTrapCraft(actor, intent)
+function trapCraft.startCraft(actor, intent, readyCheck, outputType, kind, surface)
     if not trapCraft.validJob(actor, intent) or activeWork[actor] or intent.validate() ~= true then
         return false, "trap_craft_intent_invalid"
     end
-    local ready, why, recipe = actions.trapRecipeStatus(actor, intent.recipe)
+    local ready, why, recipe = readyCheck(actor, intent.recipe)
     if not ready then return false, why end
-    local outputType = trapCraft.outputs[trapCraft.recipeName(intent.recipe)]
     if intent.output ~= outputType or type(intent.inputs) ~= "table"
         or not HandcraftLogic or not ISHandcraftAction then return false, "trap_craft_recipe_changed" end
     local _, outputs = invoke(recipe, "getOutputs")
@@ -5413,7 +5413,7 @@ function actions.startTrapCraft(actor, intent)
     local containers = newJavaList({ inventory })
     local created, action = pcall(function()
         if not containers then return nil end
-        local logic = HandcraftLogic.new(actor, nil, nil)
+        local logic = HandcraftLogic.new(actor, nil, surface)
         logic:setContainers(containers)
         logic:setRecipe(recipe)
         logic:setTargetVariableInputRatio(1)
@@ -5423,14 +5423,14 @@ function actions.startTrapCraft(actor, intent)
             if not logic:setManualInputsFor(recipe:getIOForIndex(io), list) then return nil end
         end
         if logic:canPerformCurrentRecipe() ~= true then return nil end
-        return ISHandcraftAction:new(actor, recipe, containers, nil, nil, manual, nil, nil, 1, 0)
+        return ISHandcraftAction:new(actor, recipe, containers, surface, nil, manual, nil, nil, 1, 0)
     end)
     if not created or not action or type(action.performRecipe) ~= "function" then
         restoreWorkInventory(actor, record)
         return false, "trap_craft_native_requirements_unmet"
     end
     local function exact(self)
-        if self.craftRecipe ~= recipe or not trapCraft.known(actor, recipe)
+        if self.craftRecipe ~= recipe or self.isoObject ~= surface or not trapCraft.known(actor, recipe)
             or not trapCraft.skillMet(actor, recipe) then return false end
         for _, item in ipairs(carried) do
             if not utility.inventoryContains(inventory, item) then return false end
@@ -5452,7 +5452,32 @@ function actions.startTrapCraft(actor, intent)
         if seen[item] or utility.itemType(item) ~= outputType then return nil, "trap_craft_output_invalid" end
         return item
     end
-    return trapCraft.track(actor, intent, record, action, "performRecipe", exact, verified, "trapping_craft")
+    return trapCraft.track(actor, intent, record, action, "performRecipe", exact, verified, kind)
+end
+
+
+function actions.startTrapCraft(actor, intent)
+    local name = type(intent) == "table" and trapCraft.recipeName(intent.recipe)
+    return trapCraft.startCraft(actor, intent, actions.trapRecipeStatus, trapCraft.outputs[name], "trapping_craft")
+end
+
+function actions.campRecipeStatus(actor, name)
+    local definition = SC.CampCraft and SC.CampCraft.recipe(name)
+    local recipe = definition and craftRecipe(name)
+    if not actor or not recipe then return false, "camp_recipe_unavailable" end
+    if not trapCraft.known(actor, recipe) then return false, "camp_recipe_unknown" end
+    if not trapCraft.skillMet(actor, recipe) then return false, "camp_recipe_skill_required" end
+    return true, nil, recipe
+end
+
+function actions.startCampCraft(actor, intent)
+    local definition = SC.CampCraft and type(intent) == "table" and SC.CampCraft.recipe(intent.recipe)
+    if not definition then return false, "camp_recipe_unavailable" end
+    local surface = intent.surface
+    if definition.surface and not SC.CampCraft.validSurface(actor, surface) then
+        return false, "camp_craft_surface_unavailable"
+    end
+    return trapCraft.startCraft(actor, intent, actions.campRecipeStatus, definition.output, "camp_crafting", surface)
 end
 
 function actions.startRecipeReading(actor, intent)

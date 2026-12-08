@@ -253,5 +253,39 @@ for _,mode in ipairs({'favorite','manual','held'}) do
         'late '..mode..' carried medicine is refused at native packing commit without transfer')
     check(K.cancel(actor,'late_protected_fixture_cleanup'),'late-protected native packing owner cancels cleanly')
 end
+do
+    local actor = setup()
+    local plantain = item("Base.PlantainCataplasm")
+    local comfrey = item("Base.ComfreyCataplasm")
+    local garlic = item("Base.WildGarlicCataplasm")
+    local favorite = item("Base.WildGarlicCataplasm")
+    favorite:setFavorite(true)
+    local source = shelf("medical", {plantain, comfrey, favorite, garlic})
+    local facts = run(actor, function(_, _, why) return why == "medic_kit_unavailable" end)
+    check(not facts.kit and facts.apply_plantainItem == plantain and facts.apply_comfreyItem == comfrey
+        and facts.apply_garlicItem == garlic, "missing first aid kit still allows the medic to fetch each useful poultice")
+    check(source:contains(favorite) and not source:contains(garlic)
+        and K.retained(actor,garlic) and K.retained(actor,plantain), "verified exact herbal stock is available loose and protected stock stays put")
+    check(not K.needsWork(actor,audit(actor)), "missing supplies still use a bounded pause after the herbal shopping cycle")
+end
+do
+    local actor = setup()
+    local medicalPlantain, generalPlantain = item("Base.PlantainCataplasm"), item("Base.PlantainCataplasm")
+    local generalComfrey, reservedComfrey = item("Base.ComfreyCataplasm"), item("Base.ComfreyCataplasm")
+    local protectedGarlic, depositOnlyGarlic = item("Base.WildGarlicCataplasm"), item("Base.WildGarlicCataplasm")
+    protectedGarlic:setFavorite(true)
+    local medical = shelf("medical", {medicalPlantain}, 0)
+    local general, generalRow = shelf("general", {generalPlantain, generalComfrey, reservedComfrey, protectedGarlic}, 1)
+    local depositOnly, depositOnlyRow = shelf("general", {depositOnlyGarlic}, -1)
+    depositOnlyRow.withdrawals = false
+    check(B.setReserve(generalRow.id, "Base.ComfreyCataplasm", 1), "General comfrey reserve is configured")
+    local facts = run(actor, function(_, _, why) return why == "medic_kit_unavailable" end)
+    check(facts.apply_plantainItem == medicalPlantain and not medical:contains(medicalPlantain)
+        and general:contains(generalPlantain), "Medical storage retains priority over General fallback")
+    check(facts.apply_comfreyItem == generalComfrey and not general:contains(generalComfrey)
+        and general:contains(reservedComfrey), "General fallback supplies exact comfrey only above the marked reserve")
+    check(not facts.apply_garlicItem and general:contains(protectedGarlic) and depositOnly:contains(depositOnlyGarlic),
+        "General fallback never withdraws protected or deposit-only herbal stock")
+end
 SC_TEST_REPORT='MEDICAL_KIT_PHASE3_PASS checks='..checks..' native_fixture_transfers='..transfers
 print(SC_TEST_REPORT)

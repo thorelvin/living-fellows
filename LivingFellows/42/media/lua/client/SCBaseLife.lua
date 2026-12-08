@@ -38,7 +38,7 @@ BaseLife.JOB_TYPES = {
     inflate_tires = true, wash_vehicle = true,
     repair = true, replace_bandage = true, wash_dressings = true, clean = true,
     craft_supply = true, barricade = true, maintain = true, build = true,
-    gather_materials = true, production = true, farm = true, trap = true, trap_supply = true,
+    gather_materials = true, production = true, farm = true, trap = true, trap_supply = true, camp_craft = true,
     forage = true,
     cook = true, radio_work = true,
 }
@@ -230,7 +230,7 @@ local function transientJobDelay(job, reason)
         or reason == "base_storage_unloaded") then return 180000 end
     if job.type == "farm" then return TRANSIENT_FARM_BLOCKERS[reason] end
     if job.type == "trap" then return BaseLife.trapJobRetryMs(reason) end
-    if job.type == "trap_supply" then return 60000 end
+    if job.type == "trap_supply" or job.type == "camp_craft" then return 60000 end
     if job.type == "forage" then return 60000 end
     if job.type == "sort" or job.type == "sort_floor" then
         return TRANSIENT_SORT_BLOCKERS[reason]
@@ -243,17 +243,17 @@ local roleAffinity = {
         clean = 3,
         repair = 3, replace_bandage = 2, wash_dressings = 2,
         craft_supply = 3, barricade = 2, maintain = 2, build = 2, production = 5 },
-    guard = { barricade = 4, maintain = 2, haul = 1, fetch = 1, gather_materials = 1,
+    guard = { camp_craft = 4, barricade = 4, maintain = 2, haul = 1, fetch = 1, gather_materials = 1,
         production = 1 },
     builder = { build = 10, barricade = 9, maintain = 8, repair = 5,
         gather_materials = 6, fetch = 3, production = 7 },
     quartermaster = { stack_logs = 10, haul = 10, sort = 10, sort_floor = 10, fetch = 9, unload_vehicle = 12,
         gather_materials = 8,
         craft_supply = 4, production = 4 },
-    medic = { replace_bandage = 10, wash_dressings = 12, fetch = 5, haul = 1, production = 2 },
+    medic = { camp_craft = 3, replace_bandage = 10, wash_dressings = 12, fetch = 5, haul = 1, production = 2 },
     farmer = { farm = 30, haul = 3, sort = 2, sort_floor = 2, fetch = 3, production = 2 },
-    trapper = { trap = 30, trap_supply = 28, haul = 2, sort = 2, sort_floor = 2, fetch = 2 },
-    forager = { forage = 30, haul = 3, sort = 2, sort_floor = 2, fetch = 2 },
+    trapper = { trap = 30, trap_supply = 28, camp_craft = 20, haul = 2, sort = 2, sort_floor = 2, fetch = 2 },
+    forager = { forage = 30, camp_craft = 6, haul = 3, sort = 2, sort_floor = 2, fetch = 2 },
     chef = { cook = 30, haul = 2, sort = 2, sort_floor = 2, fetch = 2 },
     angler = { haul = 3, sort = 2, sort_floor = 2, fetch = 3, production = 1 },
     woodcutter = { stack_logs = 30, production = 30, gather_materials = 8, haul = 3 },
@@ -313,6 +313,15 @@ local defaultStockTargets = {
 function operations.stockCategory(storage)
     local category = storage.category == "fresh_food" and "food" or storage.category
     if defaultStockTargets[category] ~= nil then return category end
+end
+
+operations.craftStockTypes = {
+    "Base.Twine", "Base.PlantainCataplasm", "Base.ComfreyCataplasm", "Base.WildGarlicCataplasm",
+}
+
+function operations.auditedStorage(storage)
+    return operations.stockCategory(storage)
+        or SC.CampCraft and SC.CampCraft.stockCategory(storage.category)
 end
 
 function operations.trackContainer(storage, container)
@@ -623,7 +632,7 @@ end
 local function normalizeJob(source)
     if type(source) ~= "table" or not validId(source.id, "job:")
         or not BaseLife.JOB_TYPES[source.type] then return nil end
-    if source.type == "trap_supply" and (type(source.assignedId) ~= "string"
+    if (source.type == "trap_supply" or source.type == "camp_craft") and (type(source.assignedId) ~= "string"
         or type(source.recipeId) ~= "string" or not normalizePoint(source.target)) then return nil end
     if source.type == "forage" and (type(source.assignedId) ~= "string"
         or not normalizePoint(source.target)) then return nil end
@@ -2820,7 +2829,7 @@ end
 
 function BaseLife.resolveContainer(storage)
     if storage and storage.category=="milk" then return nil,nil,"fluid_storage" end
-    local tracked = storage and operations.rows[storage] and operations.stockCategory(storage)
+    local tracked = storage and operations.rows[storage] and operations.auditedStorage(storage)
     local object, reason = BaseLife.resolveObject(storage)
     if not object then
         if tracked then operations.trackContainer(storage, nil) end
@@ -2862,23 +2871,24 @@ end
 -- Authoritative withdrawal checks cannot use the AI scan budget: an eligible
 -- item at position 81 must not become permanently unwithdrawable merely
 -- because selection was spread over multiple frames.
-function BaseLife.availableCountExact(storage, itemType)
-    local container = BaseLife.resolveContainer(storage)
+function BaseLife.availableCountExact(storage, itemType, includeReserve, resolved)
+    local container = resolved or BaseLife.resolveContainer(storage)
     if not container then return 0 end
+    local reserve = includeReserve == true and 0 or BaseLife.storageReserve(storage, itemType)
     -- Flat native counts have the same full-type semantics as this fallback,
     -- without one Lua/Java boundary call per stored item for each stack member.
     if type(itemType)=="string" and itemType:find(".",1,true)
         and not itemType:find("/",1,true) then
         local native,called=U().call(container,"getCountType",itemType)
         if called and type(native)=="number" and native>=0 and native<math.huge then
-            return math.max(0,native-BaseLife.storageReserve(storage,itemType))
+            return math.max(0, native - reserve)
         end
     end
     local count = 0
     for _, item in ipairs(U().inventoryItems(container, math.huge)) do
         if itemType == nil or U().itemType(item) == itemType then count = count + 1 end
     end
-    return math.max(0, count - BaseLife.storageReserve(storage, itemType))
+    return math.max(0, count - reserve)
 end
 
 function BaseLife.registerMaintenanceTarget(object, kind)
@@ -4751,6 +4761,16 @@ function BaseLife.foragerJobFor(actorId)
     return nil
 end
 
+function BaseLife.campCraftJob(actorId, recipeId)
+    local base = activeBase()
+    for _, job in ipairs(base and base.jobs or {}) do
+        if job.type == "camp_craft" and job.state ~= "completed" and job.state ~= "cancelled"
+            and (actorId and job.assignedId == actorId or recipeId and job.recipeId == recipeId) then
+            return job
+        end
+    end
+end
+
 function BaseLife.trapSupplyJob()
     local base = activeBase()
     for _, job in ipairs(base and base.jobs or {}) do
@@ -4858,7 +4878,21 @@ function BaseLife.enqueueJob(spec)
         else
             if not BaseLife.isInside(spec.target) or not SC.TrapCraftWork
                 or not SC.TrapCraftWork.isRecipe(spec.recipeId) then return false, "invalid_trap_supply" end
-            if BaseLife.trapSupplyJob() then return false, "trap_job_already_queued" end
+            if BaseLife.trapSupplyJob() or BaseLife.campCraftJob(spec.assignedId) then
+                return false, "trap_job_already_queued"
+            end
+        end
+    end
+    if spec.type == "camp_craft" then
+        local resident = BaseLife.resident(spec.assignedId)
+        if not resident or resident.duty ~= true or not SC.CampCraft
+            or not SC.CampCraft.allows(resident.role, spec.recipeId) or not BaseLife.isInside(spec.target) then
+            return false, "invalid_camp_craft"
+        end
+        local trapJob = BaseLife.trapSupplyJob()
+        if BaseLife.campCraftJob(spec.assignedId, spec.recipeId)
+            or trapJob and trapJob.assignedId == spec.assignedId then
+            return false, "camp_craft_already_queued"
         end
     end
     if spec.type == "forage" then
@@ -5183,7 +5217,7 @@ end
 -- A queued assignment has no lease. The same retirement handles it and an
 -- occupied lease without ever restarting the dead worker's native action.
 local workerJobs = { cook = true, production = true, gather_materials = true, farm = true,
-    trap = true, trap_supply = true, forage = true }
+    trap = true, trap_supply = true, camp_craft = true, forage = true }
 function BaseLife.releaseGoneWorkerJob(job, index, base)
     if not workerJobs[job.type] then return false end
     local owner = job.assignedId or job.reservedBy
@@ -5444,6 +5478,10 @@ local function jobScore(actorId, job, settlementId)
     end
     if job.type == "trap_supply" and ((ensure().residents[actorId] or {}).role ~= "trapper"
         or job.assignedId ~= actorId) then return -math.huge end
+    if job.type == "camp_craft" and (job.assignedId ~= actorId or not SC.CampCraft
+        or not SC.CampCraft.allows((ensure().residents[actorId] or {}).role, job.recipeId)) then
+        return -math.huge
+    end
     if job.type == "forage" and ((ensure().residents[actorId] or {}).role ~= "forager"
         or job.assignedId ~= actorId or not BaseLife.jobAllowsWorkReach(job)) then return -math.huge end
     if BaseLife.outdoorNightRestricted() and BaseLife.outdoorJob(job)
@@ -5647,7 +5685,7 @@ function BaseLife.releaseJob(id, actorId, reason)
     if not job or (actorId ~= nil and job.reservedBy ~= actorId) then return false, "job_not_owned" end
     if (SC.MedicalVisits and SC.MedicalVisits.isJob(job))
         or (job.type == "wash_dressings" and job.target and job.target.dressingBatch)
-        or ((job.type == "trap" or job.type == "trap_supply" or job.type == "forage") and job.reservedBy) then
+        or ((job.type == "trap" or job.type == "trap_supply" or job.type == "camp_craft" or job.type == "forage") and job.reservedBy) then
         local stopped, why = SC.BaseWork.cancelJob(id, actorId or job.reservedBy, reason or "job_released")
         if stopped ~= true then return false, why end
         if why == "dressing_wash_quarantined" then return true, job end
@@ -5697,7 +5735,7 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
     local job = BaseLife.job(id)
     if not job or (actorId ~= nil and job.reservedBy ~= actorId) then return false, "job_not_owned" end
     if (SC.MedicalVisits and SC.MedicalVisits.isJob(job))
-        or ((job.type == "trap" or job.type == "trap_supply" or job.type == "forage") and job.reservedBy) then
+        or ((job.type == "trap" or job.type == "trap_supply" or job.type == "camp_craft" or job.type == "forage") and job.reservedBy) then
         local stopped, why = SC.BaseWork.cancelJob(id, actorId or job.reservedBy, reason or "job_blocked")
         if stopped ~= true then return false, why end
     end
@@ -5863,7 +5901,7 @@ function BaseLife.cancelJob(id)
         or job.type == "wash_dressings"
         or (SC.MedicalVisits and SC.MedicalVisits.isJob(job))
         or job.type == "clean" or job.type == "radio_work" or job.type == "trap" or job.type == "trap_supply"
-        or job.type == "forage"
+        or job.type == "camp_craft" or job.type == "forage"
         or job.type == "fetch" or job.type == "unload_vehicle"
         or job.type == "refuel_vehicle" or job.type == "generator_service" or job.type == "refuel_generator"
         or job.type == "inflate_tires" or job.type == "wash_vehicle"
@@ -5893,10 +5931,10 @@ local function cancelRoleJobsFor(actorId, role)
     local base = activeBase()
     local jobType = role == "chef" and "cook" or role == "trapper" and "trap"
         or role == "forager" and "forage"
-    if not base or not jobType then return true end
+    if not base then return true end
     local ids = {}
     for _, job in ipairs(base.jobs or {}) do
-        if (job.type == jobType or role == "trapper" and job.type == "trap_supply")
+        if (job.type == jobType or job.type == "camp_craft" or role == "trapper" and job.type == "trap_supply")
             and job.assignedId == actorId then
             ids[#ids + 1] = job.id
         end
@@ -6509,6 +6547,7 @@ function BaseLife.auditOperations(force, remainingBudget, includeReport)
         or not scan or scan.base ~= base or scan.document ~= document then
         scan = { base = base, document = document, residentIndex = 1, storageIndex = 1,
             residents = 0, roles = {}, counts = {}, stores = {}, unloaded = 0, ids = {},
+            craftStock = {}, craftStockIndex = 1,
             revision = operations.stockRevision }
         for id in pairs(ensure().residents) do scan.ids[#scan.ids + 1] = id end
         operations.scan = scan
@@ -6534,6 +6573,26 @@ function BaseLife.auditOperations(force, remainingBudget, includeReport)
         if not available() then return pending() end
         local storage = base.storages[scan.storageIndex]
         local stockCategory = operations.stockCategory(storage)
+        local craftStorage = SC.CampCraft and SC.CampCraft.stockCategory(storage.category)
+        if craftStorage and scan.craftStockIndex <= #operations.craftStockTypes then
+            local container = BaseLife.resolveContainer(storage)
+            operations.trackContainer(storage, container)
+            if scan.craftContainer ~= container then
+                scan.craftContainer, scan.craftStockIndex, scan.craftRow = container, 1, {}
+            end
+            if container then
+                while scan.craftStockIndex <= #operations.craftStockTypes do
+                    if not available() then return pending() end
+                    local itemType = operations.craftStockTypes[scan.craftStockIndex]
+                    local count = select(1, U().call(container, "getCountType", itemType))
+                    scan.craftRow[itemType] = math.max(0, tonumber(count) or 0)
+                    scan.craftStockIndex = scan.craftStockIndex + 1
+                end
+                for itemType, count in pairs(scan.craftRow) do
+                    scan.craftStock[itemType] = (scan.craftStock[itemType] or 0) + count
+                end
+            end
+        end
         if stockCategory then
             -- Native container lists can be emptied or replaced when their
             -- chunks unload between budget slices. Re-resolve once per slice,
@@ -6573,6 +6632,7 @@ function BaseLife.auditOperations(force, remainingBudget, includeReport)
             scan.stores[stockCategory] = (scan.stores[stockCategory] or 0) + 1
         end
         scan.storageIndex, scan.storage, scan.container, scan.items = scan.storageIndex + 1, nil, nil, nil
+        scan.craftContainer, scan.craftStockIndex, scan.craftRow = nil, 1, nil
     end
     if operations.scan ~= scan or not available() then return pending() end
     local residents, roles, counts, stores, unloaded = scan.residents, scan.roles,
@@ -6634,7 +6694,8 @@ function BaseLife.auditOperations(force, remainingBudget, includeReport)
     operations.cache = {
         baseId = base.id, auditedAt = current,
         readiness = metrics > 0 and math.floor((readiness / metrics) * 100 + 0.5) or 0,
-        stock = stockRows, coverage = coverage, alerts = alerts, zones = zones,
+        stock = stockRows, craftStock = SC.CampCraft and scan.craftStock or nil,
+        coverage = coverage, alerts = alerts, zones = zones,
         unloadedStores = unloaded, activeGuard = selectedGuard,
         guardCandidates = guardCandidates, policies = stableCopy(base.settings, 3, { count = 64 }),
     }

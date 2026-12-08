@@ -47,6 +47,10 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCPersonalItems.lua'),
     (Join-Path $Client 'SCTrapCraftWork.lua'),
     (Join-Path $Core 'trap_craft_work_harness.lua')) }
+@{ Name = 'camp-craft-demand'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCCampCraft.lua'),
+    (Join-Path $Core 'camp_craft_demand_harness.lua')) }
 @{ Name = 'behaviour.power-night'; Files = @(
     (Join-Path $Essential 'power_night_fixture.lua'),
     (Join-Path $Shared 'SCEmmaAccess.lua'),
@@ -245,7 +249,8 @@ $nativeHabitActionFixtures = @(
     'SCNativeTraversalActions.lua', 'SCNativeVisualActions.lua', 'SCNativeCombatActions.lua',
     'SCNativeWorkActions.lua', 'SCNativeMovementActions.lua', 'SCNativeActions.lua',
     'SCNativeProcedures.lua' | ForEach-Object { Join-Path $Client $_ }) + @(
-    'ISStitch.lua', 'ISDisinfect.lua', 'ISRemoveBullet.lua', 'ISRemoveGlass.lua', 'ISCleanBurn.lua' |
+    'ISStitch.lua', 'ISDisinfect.lua', 'ISRemoveBullet.lua', 'ISRemoveGlass.lua', 'ISCleanBurn.lua',
+    'ISPlantainCataplasm.lua', 'ISComfreyCataplasm.lua', 'ISGarlicCataplasm.lua' |
     ForEach-Object { Join-Path $GameRoot "media\lua\shared\TimedActions\$_" }) + @(
     (Join-Path $Essential 'native_procedures_harness.lua')) }
 @{ Name = 'behaviour.native-first-aid'; Files = @(Get-ScGameplayFiles) + @(

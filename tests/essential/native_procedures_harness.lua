@@ -47,7 +47,12 @@ local function newActor(id, x)
     function actor:isLocalPlayer() return self.localPlayer == true end
     function actor:isTimedActionInstant() return false end
     function actor:getPerkLevel() return 2 end
-    function actor:getXp() return { getXP = function() return self.doctorXp end } end
+    function actor:getXp()
+        return {
+            getXP = function() return self.doctorXp end,
+            AddXP = function(_, perk, amount) assert(perk == Perks.Doctor); self.doctorXp = self.doctorXp + amount end,
+        }
+    end
     function actor:hasTrait() return false end
     function actor:SetVariable(key, value) self[key] = value end
     function actor:reportEvent(event) self.lastEvent = event end
@@ -158,7 +163,10 @@ local options = {
     commit = function(effect) return effect() end,
 }
 local function start(kind, data)
-    if data then data.kind, data.fresh = kind, fromPocket(fresh) end
+    if data then
+        data.kind = kind
+        if not SC.MedicalProcedures.poultices[kind] then data.fresh = fromPocket(fresh) end
+    end
     local okay, why, action = adapter.start(helper, patient, part, kind, data, options)
     check(okay and action, kind .. " enters stock queue: " .. tostring(why))
     return action
@@ -268,4 +276,57 @@ local stopped, _, cancellation = owner.cancelFirstAid(helper, action, "survival_
 check(stopped and cancellation.uncertain and cancellation.clinical.invoked and cancellation.clinical.changed
     and suture:getContainer() == nil and part.stitch and not action:complete() and stockEffects == 8,
     "partial native effect keeps exact one mutation and a retained uncertain receipt")
+-- The genuine stock actions keep old dressings/splints, set one matching
+-- factor and remove the exact staged item without relying on drainable uses.
+local poultices = {
+    { kind = "apply_plantain", item = "Base.PlantainCataplasm", class = "ISPlantainCataplasm",
+        factor = "PlantainFactor", result = "plantain_applied" },
+    { kind = "apply_comfrey", item = "Base.ComfreyCataplasm", class = "ISComfreyCataplasm",
+        factor = "ComfreyFactor", result = "comfrey_applied" },
+    { kind = "apply_garlic", item = "Base.WildGarlicCataplasm", class = "ISGarlicCataplasm",
+        factor = "GarlicFactor", result = "garlic_applied" },
+}
+part.bleedTime, part.deepTime = 0, 0
+part.stitch, part.infected, part.bandage, part.splint, part.infectionLevel = false, false, false, 0, 0
+function part:getFractureTime() return self.fracture or 0 end
+function part:getSplintFactor() return self.splint end
+function part:getScratchTime() return self.scratch or 0 end
+function part:getWoundInfectionLevel() return self.infectionLevel end
+function part:isBandageDirty() return self.dirtyBandage == true end
+for _, sample in ipairs(poultices) do
+    local factor = sample.factor
+    part["get" .. factor] = function(self) return self[factor] or 0 end
+    part["set" .. factor] = function(self, value) self[factor] = value end
+end
+local medical = SC.MedicalProcedures
+local harmlessWound = { part = part, bitten = true, woundInfectionLevel = 0 }
+check(not medical.poulticeNeeded(harmlessWound, "apply_garlic"), "a Knox bite alone is excluded")
+for index, sample in ipairs(poultices) do
+    local item = supply(sample.item, pocket, { uses = 1 })
+    local backup = supply(sample.item, pocket, { uses = 1, favorite = true })
+    local plan = { kind = sample.kind, consumable = fromPocket(item, "whole_item") }
+    check(not adapter.start(helper, patient, part, sample.kind, plan, options),
+        "herbal action with no matching stabilized wound refuses before stock admission")
+    check(pocket:contains(item), "failed preflight restores the exact staged supply")
+    if index == 1 then part.scratch, part.bandage = 21, true
+    elseif index == 2 then part.fracture, part.splint = 24, 1
+    else part.infected, part.infectionLevel = true, 4 end
+    action = start(sample.kind, plan)
+    local beforeXp = helper.doctorXp
+    item.favorite = true
+    proof = finish(action, "failed")
+    check(not proof.invoked and pocket:contains(item) and helper.doctorXp == beforeXp,
+        "late protection restores the exact item and pays no medical XP")
+    item.favorite = false
+    action = start(sample.kind, plan)
+    check(action.Type == sample.class and inventory:contains(item), "native animation stages exactly the selected poultice")
+    proof = finish(action, "completed")
+    check(proof.clinical.bodyVerified and proof.clinical.debitVerified and proof.clinical.itemRemoved
+        and proof.clinical.xpRequested == 1 and helper.doctorXp == beforeXp + 1
+        and part[sample.factor] == 12.25 and part.bandage and pocket:contains(backup),
+        "real herbal verification preserves covering and spare while rewarding only one exact poultice")
+    action:complete()
+    check(helper.doctorXp == beforeXp + 1 and not adapter.start(helper, patient, part, sample.kind, plan, options),
+        "an active native factor and duplicate completion cannot repay XP")
+end
 SC_TEST_REPORT = "Stock clinical procedure ownership: " .. checks .. " checks"

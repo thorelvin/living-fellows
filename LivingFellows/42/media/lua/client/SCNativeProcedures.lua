@@ -5,6 +5,9 @@ require "TimedActions/ISDisinfect"
 require "TimedActions/ISRemoveBullet"
 require "TimedActions/ISRemoveGlass"
 require "TimedActions/ISCleanBurn"
+require "TimedActions/ISPlantainCataplasm"
+require "TimedActions/ISComfreyCataplasm"
+require "TimedActions/ISGarlicCataplasm"
 
 local SC = LivingFellows
 local procedures = {}
@@ -17,6 +20,9 @@ local stock = {
     clean_burn = function() return ISCleanBurn end,
     remove_bullet = function() return ISRemoveBullet end,
     remove_glass = function() return ISRemoveGlass end,
+    apply_plantain = function() return ISPlantainCataplasm end,
+    apply_comfrey = function() return ISComfreyCataplasm end,
+    apply_garlic = function() return ISGarlicCataplasm end,
 }
 local results = {
     stitch_wound = "wound_stitched",
@@ -64,6 +70,11 @@ local function close(a, b)
     return a ~= nil and b ~= nil and math.abs(a - b) < 0.001
 end
 
+local function poultice(kind)
+    local clinical = SC.MedicalProcedures
+    return clinical and clinical.poultices and clinical.poultices[kind]
+end
+
 local function examine(helper, part, kind)
     local xp = call(helper, "getXp")
     local sample = {
@@ -72,6 +83,13 @@ local function examine(helper, part, kind)
         bandaged = flag(part, "bandaged"),
     }
     if sample.pain == nil or sample.xp == nil or sample.bandaged == nil then return nil end
+    local herbal = poultice(kind)
+    if herbal then
+        sample.factor = number(part, herbal.factor)
+        sample.splintFactor = number(part, "getSplintFactor")
+        if sample.factor == nil or sample.splintFactor == nil then return nil end
+        return sample
+    end
     for field, method in pairs(partNumbers[kind]) do
         sample[field] = number(part, method)
         if sample[field] == nil then return nil end
@@ -84,6 +102,11 @@ local function examine(helper, part, kind)
 end
 
 local function needRemains(patient, part, kind, before)
+    if poultice(kind) then
+        local index = number(part, "getIndex")
+        local wound = index and SC.Medical.inspectWound(part, index)
+        return wound ~= nil and SC.MedicalProcedures.poulticeNeeded(wound, kind)
+    end
     if before.bandaged then return false end
     if kind == "stitch_wound" then return not before.stitched and not before.glass and before.deepTime > 0 end
     if kind == "remove_stitches" then return before.stitched and before.stitchTime >= 40 end
@@ -102,7 +125,7 @@ local function supplyAllowed(helper, kind, plan)
             tool = plan.tool, needle = plan.needle, holder = plan.holder }) do
         local function allowed(item, ancestor)
             if not owner.firstAidSupplyOwned(helper, item) then return false end
-            if kind == "stitch_wound" and label ~= "fresh" then
+            if (kind == "stitch_wound" or poultice(kind)) and label ~= "fresh" then
                 return SC.MedicalMedicines.itemAllowed(helper, item, ancestor)
             end
             return clinical.itemAllowed(helper, item, entry.rank == 4, ancestor)
@@ -155,6 +178,7 @@ local function stockInputs(action, kind, item)
     end
     if kind == "clean_burn" then return action.bandage == item end
     if kind == "disinfect_wound" then return action.alcohol == item end
+    if poultice(kind) then return action.item == item end
     return kind ~= "remove_glass" or action.handPain == false
 end
 
@@ -169,6 +193,13 @@ local function effectExpectation(helper, action, kind, plan, before)
         local item = entry.item
         expected.item = item
         if call(item, "getContainer") ~= root then return nil end
+        if poultice(kind) then
+            if not SC.MedicalProcedures.poulticeItem(item, kind) then return nil end
+            expected.items = itemsIn(root)
+            if not expected.items or not expected.items[item] then return nil end
+            expected.wholeItem = true
+            return expected
+        end
         if entry.kind == "fluid" then
             local fluid = call(item, "getFluidContainer")
             local amount = number(fluid, "getAmount")
@@ -234,6 +265,14 @@ local function verifyDebit(expected, receipt)
         if not expected.items[added] then additions[#additions + 1] = added end
     end
     receipt.returnedItems = additions
+    if expected.wholeItem then
+        receipt.itemRemoved = ownerRead and owner ~= root and not after[item]
+        if not receipt.itemRemoved or #additions > 0 then return false end
+        for original in pairs(expected.items) do
+            if original ~= item and not after[original] then return false end
+        end
+        return true
+    end
     receipt.usesBefore, receipt.usesAfter = expected.uses, number(item, "getCurrentUses")
     if not ownerRead or receipt.usesAfter ~= expected.uses - 1 then return false end
     if receipt.usesAfter == 0 then
@@ -246,6 +285,13 @@ local function verifyDebit(expected, receipt)
 end
 
 local function verifyBody(kind, before, after, expected)
+    if expected.wholeItem then
+        local strength = expected.doctor + 1
+        return before.factor == 0 and after.factor >= 10 + strength * 0.5 - 0.001
+            and after.factor <= 10 + strength + 0.001
+            and before.bandaged == after.bandaged and close(after.splintFactor, before.splintFactor)
+            and close(after.xp, before.xp) and close(after.pain, before.pain)
+    end
     if not close(after.pain, before.pain + expected.pain) or after.bandaged then return false end
     local gain = after.xp - before.xp
     if gain < 0 or expected.xp == 0 and not close(gain, 0)
@@ -286,7 +332,7 @@ local function perform(helper, patient, part, kind, plan, stockComplete, action)
     receipt.bodyVerified = receipt.after ~= nil and verifyBody(kind, receipt.before, receipt.after, expected)
     receipt.item = expected.item
     receipt.changed = receipt.usesAfter ~= receipt.usesBefore or receipt.amountAfter ~= receipt.amountBefore
-        or #(receipt.returnedItems or {}) > 0
+        or #(receipt.returnedItems or {}) > 0 or receipt.itemRemoved == true
     if receipt.after then
         for field, value in pairs(receipt.before) do
             if receipt.after[field] ~= value then receipt.changed = true; break end
@@ -294,6 +340,18 @@ local function perform(helper, patient, part, kind, plan, stockComplete, action)
     end
     if not ran or complete ~= true or not receipt.bodyVerified or not receipt.debitVerified then
         return false, "medical_native_procedure_unverified", receipt
+    end
+    local herbal = poultice(kind)
+    if herbal then
+        -- The stock actions grant no XP. Reward this verified medic procedure
+        -- once, after the engine has removed the exact item and set its factor.
+        local xp = call(helper, "getXp")
+        receipt.xpRequested = 1
+        call(xp, "AddXP", Perks.Doctor, receipt.xpRequested, true, true, false, false)
+        if SC.Dialogue and SC.Dialogue.sayNearPlayer then
+            pcall(SC.Dialogue.sayNearPlayer, helper, "medic.poultice.apply")
+        end
+        return true, herbal.result, receipt
     end
     return true, results[kind], receipt
 end
@@ -306,13 +364,14 @@ function procedures.start(helper, patient, part, kind, plan, options)
         or not helper or not patient or not part or not Perks or not Perks.Doctor or not ISHealthPanel
         or type(options) ~= "table" or type(options.valid) ~= "function" or type(options.commit) ~= "function"
         or plan ~= nil and type(plan) ~= "table"
-        or kind ~= "remove_stitches" and (not plan or plan.kind ~= kind or not plan.fresh) then
+        or kind ~= "remove_stitches" and (not plan or plan.kind ~= kind or not (plan.fresh or poultice(kind))) then
         return false, "medical_native_procedure_unavailable"
     end
     plan = plan or {}
     local item = plan.consumable and plan.consumable.item
     if ((kind == "remove_glass" or kind == "remove_bullet") and not plan.tool)
-        or ((kind == "stitch_wound" or kind == "disinfect_wound" or kind == "clean_burn") and not item)
+        or ((kind == "stitch_wound" or kind == "disinfect_wound" or kind == "clean_burn"
+            or poultice(kind)) and not item)
         or kind == "stitch_wound" and not plan.suture and not plan.needle
         or kind == "remove_stitches" and item or item and plan.fresh and plan.fresh.item == item then
         return false, "medical_native_procedure_supply_unavailable"
@@ -321,7 +380,7 @@ function procedures.start(helper, patient, part, kind, plan, options)
     local created, action
     if kind == "stitch_wound" or kind == "remove_stitches" then
         created, action = pcall(class.new, class, helper, patient, item, part, kind == "stitch_wound")
-    elseif kind == "clean_burn" or kind == "disinfect_wound" then
+    elseif kind == "clean_burn" or kind == "disinfect_wound" or poultice(kind) then
         created, action = pcall(class.new, class, helper, patient, item, part)
     elseif kind == "remove_glass" then
         created, action = pcall(class.new, class, helper, patient, part, false)

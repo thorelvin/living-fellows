@@ -276,7 +276,8 @@ function V.update(helper, _, job, helperRuntime)
     if active and not ownedPeek(helper,patient,entry) then return true,'medical_visit_owner_busy' end
     if debt and entry.careKey==nil then return true,'medical_visit_owner_busy' end
     visitOwners[helper] = job
-    local need = M().campCareNeed(patient)
+    local careContext = { helper = helper }
+    local need = M().campCareNeed(patient,nil,careContext)
     if need and need.pending and not debt then need=nil end
     if not need and not active and not debt then
         V.cancel(helper,job,'medical_visit_resolved')
@@ -307,7 +308,7 @@ function V.update(helper, _, job, helperRuntime)
         if not active and not pending(patient) then clearPin(job); return true,result end
     end
     if okay and not active and not pending(patient) then
-        if not M().campCareNeed(patient) then
+        if not M().campCareNeed(patient,nil,careContext) then
             V.cancel(helper,job,'medical_visit_resolved')
             return true,result,false,true
         end
@@ -341,9 +342,16 @@ function V.audit(base, budget, scan)
         local id=scan.visitRows[scan.visitIndex]; scan.visitIndex=scan.visitIndex+1
         local patient=resolve(id)
         if residentValid(patient,base) and not openFor(base,id) then
-            local need=M().campCareNeed(patient)
+            local medic, looked
+            local function findMedic()
+                if not looked then
+                    medic, looked = medicFor(base,patient), true
+                end
+                return medic or patient
+            end
+            local need=M().campCareNeed(patient,nil,{findMedic=findMedic})
             if need and need.visitEligible==true and not need.pending then
-                local medic=medicFor(base,patient)
+                findMedic()
                 local x,y,z=U().position(patient)
                 return SC.BaseLife.enqueueJob({type='replace_bandage',priority=5,
                     assignedId=U().idOf(medic or patient),target={patientId=id,x=x,y=y,z=z,

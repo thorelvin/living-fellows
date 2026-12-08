@@ -206,10 +206,13 @@ local function campScan(base, retainCompleted)
         local square = U().gridSquare(point.x, point.y, point.z)
         if square and SC.BaseLife.isInside(point) then
             U().squareObjects(square, function(object)
-                local sprite = select(1, call(object, "getSprite"))
-                local props = sprite and select(1, call(sprite, "getProperties"))
-                if props and select(1, call(props, "has", "IsTable")) == true
-                    and select(1, call(props, "has", "Surface")) == true then
+                local stockSurface, checked = call(object, "isGenericCraftingSurface")
+                if stockSurface == true or not checked and (function()
+                    local sprite = select(1, call(object, "getSprite"))
+                    local props = sprite and select(1, call(sprite, "getProperties"))
+                    return props and select(1, call(props, "has", "IsTable")) == true
+                        and select(1, call(props, "has", "Surface")) == true
+                end)() then
                     scan.craftSurfaces[#scan.craftSurfaces + 1] = object
                 end
                 local container, kind = containerFor(object)
@@ -239,6 +242,11 @@ local function campScan(base, retainCompleted)
         end
     end
     return scan
+end
+
+function Chef.craftSurfaces(base)
+    local scan = campScan(base)
+    return scan.craftSurfaces, scan.done
 end
 
 local function markedContainerMap()

@@ -16,7 +16,12 @@ for _, recipe in ipairs(recipes) do outputs[recipe[1]] = recipe[2] end
 local visits = setmetatable({}, { __mode = "k" })
 local nextPlan = setmetatable({}, { __mode = "k" })
 local searches = setmetatable({}, { __mode = "k" })
+local campPlans = setmetatable({}, { __mode = "k" })
 local supplyCategories = { construction = true, crafting = true, tools = true, general = true, weapons = true }
+local function stockCategory(category, camp)
+    if camp then return SC.CampCraft.stockCategory(category) end
+    return supplyCategories[category] == true
+end
 local SCAN_SLICE, SLICES_PER_PASS = 32, 4
 
 local function U() return SC.GameplayUtil end
@@ -29,7 +34,8 @@ function Work.isRecipe(name) return outputs[name] ~= nil end
 
 function Work.noteRecipeLearned(actor, names)
     for _, name in ipairs(names) do
-        if Work.isRecipe(name) then nextPlan[actor] = nil; return end
+        if Work.isRecipe(name) then nextPlan[actor] = nil end
+        if SC.CampCraft and SC.CampCraft.recipe(name) then campPlans[actor] = nil end
     end
 end
 
@@ -38,11 +44,15 @@ local function receipt(item)
     return data and data[RECEIPT], data
 end
 
-local function hold(item, base, job, source)
+local function hold(item, base, job, source, category)
     local _, data = receipt(item)
     if not data then return false end
+    local isCamp = job.type == "camp_craft"
+    local resident = isCamp and Life().resident(job.assignedId)
     data[RECEIPT] = { base = base.id, job = job.id,
-        source = source and source.id, category = source and source.category }
+        source = source and source.id, category = source and source.category or category,
+        camp = isCamp or nil, owner = resident and job.assignedId,
+        role = resident and resident.role }
     return true
 end
 
@@ -51,11 +61,13 @@ function Work.reserved(marker)
     return base ~= nil and type(marker) == "table" and marker.base == base.id
 end
 
-local function carried(actor, base, job)
+local function carried(actor, base, job, camp)
     local result = {}
     for _, item in ipairs(U().inventoryItemsDeep(inventory(actor), 256)) do
         local row = receipt(item)
-        if type(row) == "table" and row.base == base.id and (not job or row.job == job.id) then
+        if type(row) == "table" and row.base == base.id and (not job or row.job == job.id)
+            and (row.camp == true) == (camp == true)
+            and (not camp or row.owner == U().idOf(actor)) then
             result[#result + 1] = { item = item, loan = row }
         end
     end
@@ -68,34 +80,50 @@ local function usable(actor, item)
         and SC.PersonalItems.isProtected(item, actor, "trap_craft") == true)
 end
 
-local function beginSearch(actor, base, job)
-    local search = { base = base, recipes = {}, limits = {}, uses = {}, stock = {}, byType = {},
-        sources = { { container = inventory(actor) } }, index = 1, offset = 0 }
-    for _, recipe in ipairs(recipes) do
-        if not job or job.recipeId == recipe[1] then
-            local ready, reason, native = SC.NativeActions.trapRecipeStatus(actor, recipe[1])
-            search.reason = reason or search.reason
-            local requirements = ready and SC.BaseWork.craftRequirements(native)
-            if requirements and #requirements > 0 then
-                search.recipes[#search.recipes + 1] = { name = recipe[1], requirements = requirements }
-                for _, requirement in ipairs(requirements) do
-                    for _, fullType in ipairs(requirement.types) do
-                        search.limits[fullType] = math.max(search.limits[fullType] or 0, requirement.count)
-                        search.uses[fullType] = search.uses[fullType] ~= false and requirement.uses == true
-                    end
-                end
+local function addRecipe(actor, search, name)
+    local camp = search.camp and SC.CampCraft.recipe(name)
+    local check = camp and SC.NativeActions.campRecipeStatus or SC.NativeActions.trapRecipeStatus
+    local ready, reason, native = check(actor, name)
+    search.reason = reason or search.reason
+    local requirements = ready and SC.BaseWork.craftRequirements(native)
+    if not requirements or #requirements == 0 then return end
+    search.recipes[#search.recipes + 1] = { name = name, requirements = requirements }
+    for _, requirement in ipairs(requirements) do
+        if camp and camp.materials and not requirement.keep and not requirement.tool then
+            local allowed = {}
+            for _, fullType in ipairs(requirement.types) do
+                if camp.materials[fullType] then allowed[#allowed + 1] = fullType end
             end
+            requirement.types = allowed
+        end
+        for _, fullType in ipairs(requirement.types) do
+            search.limits[fullType] = math.max(search.limits[fullType] or 0, requirement.count)
+            search.uses[fullType] = search.uses[fullType] ~= false and requirement.uses == true
+        end
+    end
+end
+
+local function beginSearch(actor, base, job, campNames)
+    local camp = campNames ~= nil or job and job.type == "camp_craft"
+    local search = { base = base, camp = camp, recipes = {}, limits = {}, uses = {}, stock = {}, byType = {},
+        sources = {}, index = 1, offset = 0 }
+    if camp then
+        for _, name in ipairs(campNames or { job.recipeId }) do addRecipe(actor, search, name) end
+    else
+        search.sources[1] = { container = inventory(actor) }
+        for _, recipe in ipairs(recipes) do
+            if not job or job.recipeId == recipe[1] then addRecipe(actor, search, recipe[1]) end
         end
     end
     if #search.recipes > 0 then
         for _, row in ipairs(Life().storageRows(nil, true)) do
-            if supplyCategories[row.category] then search.sources[#search.sources + 1] = { row = row } end
+            if stockCategory(row.category, camp) then search.sources[#search.sources + 1] = { row = row } end
         end
     end
     return search
 end
 
-local function craftPlan(actor, requirements, stock)
+local function craftPlan(actor, requirements, stock, camp)
     local groups, picked, reserved = {}, {}, {}
     for index, requirement in ipairs(requirements) do
         local matches = {}
@@ -108,12 +136,14 @@ local function craftPlan(actor, requirements, stock)
                 local countKey = row and row.id .. "/" .. fullType
                 if countKey and reserved[countKey] == nil then
                     reserved[countKey] = Life().storage(row.id) == row and Life().withdrawable(row)
-                        and supplyCategories[row.category]
+                        and stockCategory(row.category, camp)
                         and Life().resolveContainer(row) == entry.container
                         and (Life().storageReserve(row, fullType) == 0 and math.huge
                             or Life().availableCountExact(row, fullType)) or 0
                 end
-                if not countKey or reserved[countKey] > 0 then
+                if (not countKey or reserved[countKey] > 0)
+                    and (not camp or not requirement.keep
+                        or Life().storageAcceptsDeposit(row, entry.container) == true) then
                     local amount = requirement.uses and (tonumber(read(item, "getCurrentUses")) or 0) or 1
                     if amount > 0 then
                         group[#group + 1], picked[item] = entry, true
@@ -171,7 +201,7 @@ local function searchStock(actor, search, job)
         if search.offset >= size then search.index, search.offset = search.index + 1, 0 end
     end
     for _, recipe in ipairs(search.recipes) do
-        local groups = craftPlan(actor, recipe.requirements, search.stock)
+        local groups = craftPlan(actor, recipe.requirements, search.stock, search.camp)
         if groups then return groups, recipe.name end
     end
     if search.sources[search.index] then return nil, "trap_craft_surveying", true end
@@ -180,16 +210,17 @@ end
 
 local function storageOptions(item, loan)
     local source = loan.source and Life().storage(loan.source)
+    if loan.camp == true and not loan.source then return SC.CampCraft.depositRows(loan.category) end
     local classified = loan.source and SC.BaseWork.classifyItem(item) or "tools"
     local category = loan.category or (source and source.category) or classified
     local preferred = source and source.category == category and source
     local rows = preferred and { preferred } or {}
-    if supplyCategories[category] then
+    if stockCategory(category, loan.camp) then
         for _, row in ipairs(Life().depositStorageRows(category)) do
             if row ~= preferred then rows[#rows + 1] = row end
         end
     end
-    if classified ~= category and supplyCategories[classified] then
+    if classified ~= category and stockCategory(classified, loan.camp) then
         for _, row in ipairs(Life().depositStorageRows(classified)) do rows[#rows + 1] = row end
     end
     return rows
@@ -236,7 +267,7 @@ local function workSquare(actor, base)
     end
 end
 
-local function needsTrap()
+function Work.needsTrap()
     local sites, set = #Life().trapSites(), SC.TrapperWork.summary().set
     -- With fewer than four surveyed sites, one spare lets the normal outdoor
     -- survey find the next site. Existing stock prevents further crafting.
@@ -259,7 +290,8 @@ end
 function Work.ensureAutomaticJob(actor, resident)
     local id, base = U().idOf(actor), Life().active()
     if not base or not resident or resident.role ~= "trapper" or resident.duty ~= true
-        or Life().trapJobFor(id) or Life().trapSupplyJob() then return false end
+        or Life().trapJobFor(id) or Life().trapSupplyJob()
+        or Life().campCraftJob and Life().campCraftJob(id) then return false end
     local now = U().nowMs()
     if now < (nextPlan[actor] or 0) then return false end
     nextPlan[actor] = now + 60000
@@ -274,14 +306,14 @@ function Work.ensureAutomaticJob(actor, resident)
             return Life().enqueueJob({ type = "trap_supply", assignedId = id, target = target,
                 recipeId = recipes[1][1], priority = 2 })
         end
-        if not needsTrap() then return false end
+        if not Work.needsTrap() then return false end
         SC.NativeActions.refreshTrapRecipeUnlocks(actor)
         search = beginSearch(actor, base)
     end
     local plan, recipe, pending = searchStock(actor, search)
     searches[actor] = pending and search or nil
     if pending then nextPlan[actor] = now + 1500 end
-    if plan and needsTrap() then
+    if plan and Work.needsTrap() then
         local accepted, job = Life().enqueueJob({ type = "trap_supply", assignedId = id,
             target = target, recipeId = recipe, priority = 2 })
         if accepted then visits[actor] = { job = job, groups = plan } end
@@ -290,11 +322,83 @@ function Work.ensureAutomaticJob(actor, resident)
     return false
 end
 
+function Work.ensureCampJob(actor, resident)
+    local camp = SC.CampCraft
+    local names = camp and resident and camp.recipesFor(resident.role)
+    if not names or resident.duty ~= true then return false end
+    local id, base = U().idOf(actor), Life().active()
+    if not id or not base or Life().campCraftJob(id) then return false end
+    local trapJob = resident.role == "trapper" and Life().trapJobFor(id)
+    if trapJob and trapJob.type == "trap_supply" then return false end
+    local now, plan = U().nowMs(), campPlans[actor]
+    if not plan or plan.base ~= base or plan.role ~= resident.role then
+        plan = { base = base, role = resident.role, next = now }
+        campPlans[actor] = plan
+    end
+    if now < plan.next then return false end
+    plan.next = now + 60000
+    local place = workSquare(actor, base)
+    if not place then return false end
+    local x, y, z = U().position(place)
+    if not plan.search and not plan.groups then
+        if not plan.demand then
+            local possible = {}
+            for _, name in ipairs(names) do
+                local needsSurface = camp.recipe(name).surface
+                if (not needsSurface or now >= (plan.worktopRetryAt or 0))
+                    and not Life().campCraftJob(nil, name) then
+                    possible[#possible + 1] = name
+                end
+            end
+            if #possible == 0 then return false end
+            if #carried(actor, base, nil, true) > 0 then
+                return Life().enqueueJob({ type = "camp_craft", assignedId = id, recipeId = possible[1],
+                    priority = 2, target = { x = x, y = y, z = z, settle = true } })
+            end
+            plan.possible, plan.demand = possible, camp.beginDemand(possible)
+        end
+        if not camp.advanceDemand(plan.demand) then plan.next = now + 1500; return false end
+        local needed = {}
+        for _, name in ipairs(plan.possible) do
+            if camp.isNeeded(actor, resident.role, name, plan.demand) then needed[#needed + 1] = name end
+        end
+        plan.possible, plan.demand = nil, nil
+        if #needed == 0 then return false end
+        plan.search = beginSearch(actor, base, nil, needed)
+    end
+    if not plan.groups then
+        local groups, recipe, pending = searchStock(actor, plan.search)
+        if pending then plan.next = now + 1500; return false end
+        plan.search, plan.groups, plan.recipe = nil, groups, groups and recipe
+    end
+    local recipe, groups = plan.recipe, plan.groups
+    if not groups then return false end
+    local definition = camp.recipe(recipe)
+    local surface, pending
+    if definition.surface then
+        surface, pending = camp.findSurface(actor, base)
+        if pending then plan.next = now + 1500; return false end
+    end
+    plan.groups, plan.recipe = nil, nil
+    if definition.surface and not surface then
+        -- A camp without a worktop can still make its in-hand splint.
+        plan.worktopRetryAt, plan.next = now + 60000, now + 1500
+        return false
+    end
+    if surface then x, y, z = U().position(U().squareOf(surface)) end
+    local accepted, job = Life().enqueueJob({ type = "camp_craft", assignedId = id,
+        target = { x = x, y = y, z = z }, recipeId = recipe, priority = 2 })
+    if accepted then visits[actor] = { job = job, groups = groups, surface = surface } end
+    return accepted, job
+end
+
 local function validWorker(actor, base, job)
     local id = U().idOf(actor)
     local resident = Life().resident(id)
     return Life().active() == base and Life().job(job.id) == job and job.reservedBy == id
-        and resident and resident.role == "trapper" and resident.duty == true
+        and resident and resident.duty == true
+        and (job.type == "camp_craft" and SC.CampCraft.allows(resident.role, job.recipeId)
+            or job.type == "trap_supply" and resident.role == "trapper")
         and Life().restriction(id) == nil
 end
 
@@ -304,8 +408,10 @@ function Work.update(actor, _, job)
     local state = visits[actor]
     if not state or state.job ~= job then state = { job = job }; visits[actor] = state end
     local native = SC.NativeActions
+    local camp = job.type == "camp_craft" and SC.CampCraft
+    local definition = camp and camp.recipe(job.recipeId)
     local status, reason = native.workActionStatus(actor, job.id)
-    if status == "active" then return true, "trap_crafting" end
+    if status == "active" then return true, camp and "camp_crafting" or "trap_crafting" end
     if status == "different" then return true, "trap_craft_worker_busy" end
     if status == "completed" or status == "failed" then
         local done, why = native.finishWork(actor)
@@ -313,9 +419,15 @@ function Work.update(actor, _, job)
         target.settle = true
     end
     if target.settle or target.started then
+        -- finishWork starts the stock-action pause. A loot request during it
+        -- is rejected by the movement dispatcher, so keep this exact job
+        -- and its loans owned until it can approach storage.
+        if native.pacingStatus and native.pacingStatus(actor) then
+            return true, camp and "camp_craft_settling" or "trap_craft_settling"
+        end
         -- On reload an accepted action may have spent the inputs. Settle any
         -- surviving exact cargo before considering a fresh production job.
-        local cargo = carried(actor, base, target.started and job or nil)
+        local cargo = carried(actor, base, target.started and job or nil, camp ~= nil and camp ~= false)
         for _, entry in ipairs(cargo) do
             local row, container = destination(actor, entry.item, entry.loan)
             if row then
@@ -325,10 +437,17 @@ function Work.update(actor, _, job)
         end
         if #cargo > 0 then return false, "trap_craft_storage_unavailable", true end
         visits[actor] = nil
-        local outcome = target.crafted and "trap_craft_restocked" or target.outputDropped and "trap_craft_output_on_ground"
+        if camp and target.crafted and SC.Dialogue and SC.Dialogue.sayNearPlayer then
+            local topic = job.recipeId == "CraftTwine" and "craft.twine.done"
+                or job.recipeId:match("Poultice$") and "craft.poultice.done"
+            if topic then pcall(SC.Dialogue.sayNearPlayer, actor, topic) end
+        end
+        local outcome = target.crafted and (camp and "camp_craft_restocked" or "trap_craft_restocked")
+            or target.outputDropped and (camp and "camp_craft_output_on_ground" or "trap_craft_output_on_ground")
         return true, outcome or reason or "trap_craft_supplies_settled", nil, true
     end
     if not Life().isInside(target) then
+        if definition and definition.surface then return false, "camp_craft_surface_unavailable", true end
         local replacement = workSquare(actor, base)
         if not replacement or not Life().isInside(replacement) then
             return false, "trap_craft_place_unavailable", true
@@ -352,7 +471,7 @@ function Work.update(actor, _, job)
                 if not entry.row then return false, "trap_craft_materials_changed", true end
                 local taken, why = SC.BaseWork.withdrawFromStorage(actor, state, entry.row, entry.container, item, {
                     validate = function()
-                        return validWorker(actor, base, job) and supplyCategories[entry.row.category] == true
+                        return validWorker(actor, base, job) and stockCategory(entry.row.category, camp)
                             and usable(actor, item)
                     end,
                 })
@@ -367,24 +486,74 @@ function Work.update(actor, _, job)
     end
     local square = load(target)
     if not square then return false, "trap_craft_place_unavailable", true end
-    if square ~= U().squareOf(actor) then
+    local surface = state.surface
+    if definition and definition.surface then
+        if not surface or U().squareOf(surface) ~= square then
+            U().squareObjects(square, function(object)
+                if not surface and read(object, "isGenericCraftingSurface") == true then surface = object end
+            end)
+            state.surface = surface
+        end
+        if not surface or read(surface, "isGenericCraftingSurface") ~= true then
+            return false, "camp_craft_surface_unavailable", true
+        end
+        if not camp.validSurface(actor, surface) then
+            local _, candidates = U().directInteractionAccess(actor, surface)
+            local stands = {}
+            for _, candidate in ipairs(candidates) do
+                if Life().isInside(candidate) then stands[#stands + 1] = candidate end
+            end
+            if #stands == 0 then return false, "camp_craft_surface_unreachable", true end
+            local moved, why = SC.Navigation.requestAny(actor, stands, "walk", {
+                action = "approach_camp_craft_surface", object = surface, targetSquare = square,
+                workCampOnly = true, requireSameSquare = true, arrivalDistance = 0.35,
+            })
+            return moved, why, not moved
+        end
+    elseif square ~= U().squareOf(actor) then
         local moved, why = SC.Navigation.requestAny(actor, { square }, "walk", {
             action = "approach_trap_workbench", workCampOnly = true, arrivalDistance = 0.45,
         })
         return moved, why, not moved
     end
-    if not needsTrap() then
-        target.settle = true
-        return true, "trap_craft_stock_replenished"
+    local function placeValid()
+        if not validWorker(actor, base, job) or not Life().isInside(target)
+            or Life().outdoorNightRestricted() and Life().isOutdoorSquare(square) ~= false then return false end
+        if surface then return camp.validSurface(actor, surface) == true end
+        return square == U().squareOf(actor)
     end
-    local accepted, why = native.startTrapCraft(actor, {
-        jobId = job.id, recipe = job.recipeId, output = outputs[job.recipeId], inputs = groups,
+    local borrowed, role = 0, Life().resident(job.assignedId).role
+    if definition and definition.minimum then
+        for _, group in ipairs(groups) do
+            for _, item in ipairs(group) do
+                if U().itemType(item) == definition.minimum then borrowed = borrowed + 1 end
+            end
+        end
+    end
+    if camp then
+        state.demand = state.demand or camp.beginDemand({ job.recipeId })
+        if not camp.advanceDemand(state.demand) then return true, "camp_craft_checking_stock" end
+    end
+    if (camp and not camp.isNeeded(actor, role, job.recipeId, state.demand, borrowed))
+        or (not camp and not Work.needsTrap()) then
+        target.settle = true
+        return true, camp and "camp_craft_stock_replenished" or "trap_craft_stock_replenished"
+    end
+    local start = camp and native.startCampCraft or native.startTrapCraft
+    local accepted, why = start(actor, {
+        jobId = job.id, recipe = job.recipeId, output = definition and definition.output or outputs[job.recipeId],
+        inputs = groups, surface = surface,
         validate = function()
-            if not validWorker(actor, base, job) or not Life().isInside(target) or square ~= U().squareOf(actor)
-                or Life().outdoorNightRestricted() and Life().isOutdoorSquare(square) ~= false then return false end
+            if not placeValid() then return false end
             for _, group in ipairs(groups) do
                 for _, item in ipairs(group) do
                     if not usable(actor, item) then return false end
+                    if camp then
+                        local loan = receipt(item)
+                        if type(loan) ~= "table" or loan.camp ~= true or loan.job ~= job.id or not loan.source then
+                            return false
+                        end
+                    end
                 end
             end
             return true
@@ -398,7 +567,8 @@ function Work.update(actor, _, job)
                 target.outputDropped, target.settle = true, true
                 return true
             end
-            if not hold(item, base, job) then return false end
+            if job.recipeId ~= "CarveSpear"
+                and not hold(item, base, job, nil, definition and definition.category) then return false end
             target.crafted, target.settle = true, true
             return true
         end,
@@ -409,7 +579,9 @@ end
 
 function Work.cancel(actor, reason, job)
     local native, state = SC.NativeActions, visits[actor]
-    if native.workKind(actor) == "trapping_craft" and native.workActionStatus(actor, job.id) ~= "different" then
+    local camp = job.type == "camp_craft"
+    local kind = camp and "camp_crafting" or "trapping_craft"
+    if native.workKind(actor) == kind and native.workActionStatus(actor, job.id) ~= "different" then
         local cancelled, why = native.cancelWork(actor, reason)
         if not cancelled then return false, why end
     end
@@ -419,7 +591,7 @@ function Work.cancel(actor, reason, job)
     end
     local base = Life().active()
     if base then
-        for _, entry in ipairs(carried(actor, base, job.target.started and job or nil)) do
+        for _, entry in ipairs(carried(actor, base, job.target.started and job or nil, camp)) do
             if entry.loan.job == job.id or job.target.settle and not job.target.started then
                 local row, container = destination(actor, entry.item, entry.loan)
                 if row then settle(actor, {}, entry.item, row, container, true) end

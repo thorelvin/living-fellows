@@ -27,7 +27,15 @@ end
 local function carriedSupplyAllowed(actor,item)
     return SC.MedicalMedicines and SC.MedicalMedicines.itemAllowed(actor,item)==true
 end
+local basicSupplies = { "painkiller", "suture", "needle", "thread" }
+local optionalSupplies = { "tweezers", "disinfectant", "antibiotic" }
+local procedures = SC.MedicalProcedures
+local herbalSupplies = procedures and procedures.poulticeOrder or {}
+for _, kind in ipairs(herbalSupplies) do optionalSupplies[#optionalSupplies + 1] = kind end
 local function resource(item,purpose)
+    if procedures and procedures.poultices and procedures.poultices[purpose] then
+        return procedures.poulticeItem(item, purpose)
+    end
     local kind=U().itemType(item)
     local condition=tonumber((v(item,"getCondition")))
     local uses=tonumber((v(item,"getCurrentUses")))
@@ -120,7 +128,10 @@ function K.view(actor,audit)
             result.splints=result.splints+1 result.splintItem=result.splintItem or item
         end
         if allowed then
-            for _,purpose in ipairs({"painkiller","suture","needle","thread","tweezers","antibiotic","disinfectant"}) do
+            for _,purpose in ipairs(basicSupplies) do
+                if not result[purpose.."Item"] and resource(item,purpose) then result[purpose.."Item"]=item end
+            end
+            for _, purpose in ipairs(optionalSupplies) do
                 if not result[purpose.."Item"] and resource(item,purpose) then result[purpose.."Item"]=item end
             end
         end
@@ -133,7 +144,8 @@ function K.view(actor,audit)
         end
     end
     result.stitchingKit=result.sutureItem~=nil or result.needleItem~=nil and result.threadItem~=nil
-    for _,purpose in ipairs({"painkiller","tweezers","antibiotic","disinfectant"}) do
+    if result.painkillerItem then result.retained[result.painkillerItem]=true end
+    for _,purpose in ipairs(optionalSupplies) do
         if result[purpose.."Item"] then result.retained[result[purpose.."Item"]]=true end
     end
     if result.sutureItem then result.retained[result.sutureItem]=true
@@ -142,6 +154,11 @@ function K.view(actor,audit)
         if result.threadItem then result.retained[result.threadItem]=true end
     end
     local state=states[actor] or {};states[actor]=state;state.retained=result.retained
+    local medic = role(actor)
+    if state.medic ~= medic then
+        state.medic, state.retryAt, state.requiredMissing = medic, nil, nil
+        state.optionalMissing = nil
+    end
     return result
 end
 local function atCamp(actor)
@@ -171,7 +188,10 @@ function K.needsWork(actor,audit,facts)
     end
     -- Optional tools/medicines are sought between jobs, with the ordinary
     -- bounded retry if the camp has none. Loose selected supplies stay kept.
-    return not facts.tweezersItem or not facts.disinfectantItem or not facts.antibioticItem
+    for _, purpose in ipairs(optionalSupplies) do
+        if not facts[purpose.."Item"] then return true end
+    end
+    return false
 end
 function K.summary(actor,audit)
     local facts=K.view(actor,audit or SC.Logistics.audit(actor))
@@ -179,6 +199,7 @@ function K.summary(actor,audit)
 end
 local function wait(state,message)
     state.retryAt=now()+180000 state.search=nil state.pending=nil state.message=message state.stitchChoice=nil state.optionalMissing=nil
+    state.requiredMissing = nil
     return false,message
 end
 local function current(actor,state)
@@ -199,7 +220,9 @@ local function search(actor,state,purpose)
                 for _,storage in ipairs(SC.BaseLife.storageRows(category,true)) do rows[#rows+1]=storage end
             end
         end
-        if purpose~="kit" and purpose~="dressing" and purpose~="splint" then
+        if procedures and procedures.poultices and procedures.poultices[purpose] then
+            for _, storage in ipairs(SC.BaseLife.storageRows("general", true)) do rows[#rows + 1] = storage end
+        elseif purpose~="kit" and purpose~="dressing" and purpose~="splint" then
             local seen={};for _,storage in ipairs(rows) do seen[storage.id]=true end
             for _,storage in ipairs(SC.BaseLife.storageRows(nil,true)) do
                 if not seen[storage.id] then rows[#rows+1]=storage;seen[storage.id]=true end
@@ -363,9 +386,11 @@ function K.step(actor,audit)
     local purpose=not facts.kit and "kit" or facts.dressings<2 and "dressing" or facts.splints<1 and "splint"
         or not facts.painkillerItem and "painkiller"
         or not facts.stitchingKit and (facts.needleItem and "thread" or state.stitchChoice or "suture")
-    if not purpose then
+    local blocked = purpose and state.requiredMissing == purpose and purpose
+    if not purpose or blocked then
+        purpose = nil
         state.optionalMissing=state.optionalMissing or {}
-        for _,optional in ipairs({"tweezers","disinfectant","antibiotic"}) do
+        for _,optional in ipairs(blocked and herbalSupplies or optionalSupplies) do
             if not facts[optional.."Item"] and not state.optionalMissing[optional] then purpose=optional;break end
         end
     end
@@ -378,12 +403,20 @@ function K.step(actor,audit)
         end
         if found==false then
             local optional=purpose=="tweezers" or purpose=="disinfectant" or purpose=="antibiotic"
-            if optional then state.optionalMissing[purpose]=true;return true,"medic_kit_finding_supplies" end
-            return wait(state,purpose=="kit" and "medic_kit_unavailable" or "medic_kit_supplies_missing")
+                or procedures and procedures.poultices and procedures.poultices[purpose]
+            if optional then
+                state.optionalMissing[purpose]=true
+            else
+                -- Missing basics keep first choice, but a medic can still
+                -- carry useful poultices loose if the camp has no first aid kit.
+                state.requiredMissing = purpose
+            end
+            return true,"medic_kit_finding_supplies"
         end
         state.pending=found or nil
         return true,"medic_kit_finding_supplies"
     end
-    return wait(state,"medic_kit_ready")
+    return wait(state,blocked == "kit" and "medic_kit_unavailable"
+        or blocked and "medic_kit_supplies_missing" or "medic_kit_ready")
 end
 return K

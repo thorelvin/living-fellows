@@ -7,6 +7,7 @@ local tools = { category = "tools", id = "storage:tools", items = {}, reserves =
 local supplies = { category = "construction", id = "storage:supplies", items = {}, reserves = {} }
 local known, status, now, job, pending, tried = false, nil, 100000, nil, nil, 0
 local checks = 0
+local pacing = false
 local function check(value, why)
     checks = checks + 1
     assert(value, "trap craft check " .. checks .. ": " .. why)
@@ -122,6 +123,7 @@ SC.NativeActions = {
     refreshTrapRecipeUnlocks = function() end,
     trapRecipeStatus = function(_, name) return known and name == "MakeSnareTrap", nil, {} end,
     workActionStatus = function() return status end,
+    pacingStatus = function() return pacing end,
     finishWork = function() status = nil; return true end,
     workKind = function() return status and "trapping_craft" end,
     cancelWork = function() status = nil; return true end,
@@ -154,7 +156,11 @@ local output = item("Base.TrapSnare")
 move(actor, { items = {} }, plank)
 actor.items[#actor.items + 1], twine.uses = output, 3
 check(pending.observe(output), "stock native result is marked for delivery")
-status = "completed"
+status, pacing = "completed", true
+local waiting, waitReason = Work.update(actor, nil, job)
+check(waiting and waitReason == "trap_craft_settling" and contains(actor, saw)
+    and not contains(tools, output), "native completion pacing retains exact tools and output without a rejected loot request")
+pacing = false
 for _ = 1, 3 do check(Work.update(actor, nil, job), "deliver the exact loan or output") end
 local finished, reason, _, completed = Work.update(actor, nil, job)
 check(finished and reason == "trap_craft_restocked" and completed, "settled exact native output completes the job")

@@ -2450,6 +2450,26 @@ local pools = {
         "Tossed a bad one. That would have killed somebody.",
         "Poisonous. I'm leaving those on the ground.",
     } },
+    ["forage.empty"] = { common = {
+        "This patch could use a little rain and a few days to itself.",
+        "Nothing else worth picking here today.",
+        "Kentucky's picked clean right here. Give it time.",
+    } },
+    ["craft.twine.done"] = { common = {
+        "Twine's on the shelf. Tell the rabbits we ran out.",
+        "Wound up some twine for the next snare.",
+        "Fresh twine in the supplies. Good dogbane, this batch.",
+    } },
+    ["craft.poultice.done"] = { common = {
+        "Ground up a poultice. It's with the first aid supplies.",
+        "Left a fresh poultice on the shelf. Use it if you need it.",
+        "That's one more poultice put away. I hope it gets old there.",
+    } },
+    ["medic.poultice.apply"] = { common = {
+        "There. Give the poultice time to work.",
+        "Poultice is on. Leave that be a while.",
+        "That's the medicine on. Take it easy if you can.",
+    } },
     ["work.missing.axe"] = { common = {
         "I need an axe for chopping those trees you asked about.",
         "Let's make a salvage run for a good axe.",
@@ -5175,6 +5195,22 @@ function Dialogue.say(actor, topic, specification, arguments, options)
         detail.displayUntil = receipt.displayUntil
     end
     return spoken, result, detail
+end
+
+local nearbyWorkSpeechAt = setmetatable({}, { __mode = "k" })
+
+function Dialogue.sayNearPlayer(actor, topic, arguments, player)
+    local utility = U()
+    if not utility or not actor then return false end
+    local current = utility.nowMs()
+    if current < (nearbyWorkSpeechAt[actor] or 0) then return false end
+    player = player or type(getSpecificPlayer) == "function" and getSpecificPlayer(0)
+    if not player then return false end
+    local distance = utility.distance(actor, player)
+    if not distance or distance > 8 or not utility.canSee(player, actor) then return false end
+    local spoken = Dialogue.say(actor, topic, nil, arguments)
+    if spoken then nearbyWorkSpeechAt[actor] = current + 180000 end
+    return spoken
 end
 
 local toolRequestNext = setmetatable({}, { __mode = "k" })

@@ -6,7 +6,7 @@
 
 **[Read the Field Guide →](https://thorelvin.github.io/living-fellows/)** · [Quick reference](https://thorelvin.github.io/living-fellows/quick-reference.html) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339)
 
-[![Source version](https://img.shields.io/badge/release-0.27.167-blue.svg)](CHANGELOG.md) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
+[![Source version](https://img.shields.io/badge/release-0.27.168-blue.svg)](CHANGELOG.md) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
 
 Persistent NPC companions, working bases and survivor stories for Project Zomboid. Find your people, build a home and send a crew across town while you keep camp going. Your fellows carry real supplies, get hurt and remember what happens.
 
@@ -104,6 +104,11 @@ and bring the finds home to the right shelves. Medicinal plants need the
 Herbalist recipe: Park Rangers know it, and the Herbalist magazine teaches
 it (the Character page shows who has it). From Foraging 5 they throw poisoned berries and mushrooms
 away; below that, as for you, those come home unmarked.
+
+**Camp crews craft what they're short of.** Put ingredients and tools in marked storage
+and keep a work surface clear. The right companion can make twine, rope,
+splints, spears, or herbal poultices. Camp Medics use the game's own
+plantain, comfrey, and wild garlic treatments.
 
 ## Meet EMMA
 

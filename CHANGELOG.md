@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.168 - Camp crafting and medicinal poultices
+
+- Camp companions craft twine, rope, splints and spears when supplies and camp demand allow.
+- Camp medics can make medicinal poultices and apply them to eligible wounds using the native treatment actions.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.167 - Fixes for mending, fishing nets, and workouts
 
 - A companion carrying a pulled or broken fishing net no longer stands idle for good when no Tools or General storage has room. After 30 seconds without a shelf, or 3 minutes in all, they keep the net and go back to work, and the Angler can set it again.

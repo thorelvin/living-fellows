@@ -13,6 +13,15 @@ local visits={remove_bullet=true,remove_glass=true,clean_burn=true,disinfect_wou
     stitch_wound=true,replace_bandage=true,remove_stitches=true,remove_splint=true}
 local ranks={bandage=1,remove_bullet=2,remove_glass=3,apply_splint=4,clean_burn=5,
     disinfect_wound=6,stitch_wound=6.5,replace_bandage=8,remove_stitches=9,remove_splint=10}
+P.poulticeOrder = { "apply_garlic", "apply_comfrey", "apply_plantain" }
+P.poultices = {
+    apply_garlic = { item = "WildGarlicCataplasm", factor = "getGarlicFactor", result = "garlic_applied" },
+    apply_comfrey = { item = "ComfreyCataplasm", factor = "getComfreyFactor", result = "comfrey_applied" },
+    apply_plantain = { item = "PlantainCataplasm", factor = "getPlantainFactor", result = "plantain_applied" },
+}
+for _, kind in ipairs(P.poulticeOrder) do
+    kinds[kind], visits[kind], ranks[kind] = true, true, 10.5
+end
 local function U() return SC.GameplayUtil end
 local function call(value,name,...) return U().call(value,name,...) end
 local function number(value,name)
@@ -203,6 +212,67 @@ function P.need(patient,assessment)
         end
     end
 end
+function P.poulticeNeeded(wound, kind)
+    if wound.bleeding or wound.lodged or wound.dirtyBandage then return false end
+    local suitable = kind == "apply_plantain" and wound.bandaged
+            and (wound.scratched or wound.cut or wound.deepWound)
+        or kind == "apply_comfrey" and wound.splinted and wound.fractured
+        or kind == "apply_garlic" and (wound.infected or (wound.woundInfectionLevel or 0) > 0)
+    return suitable and number(wound.part, P.poultices[kind].factor) == 0
+end
+
+function P.poulticeItem(item, kind)
+    local food = P.poultices[kind]
+    return food and U().itemType(item) == "Base." .. food.item
+        and (number(item, "getCurrentUses") or 0) > 0
+end
+
+local function poulticeSupply(actor, kind)
+    local index = SC.InventoryIndex and SC.InventoryIndex.get(actor)
+    local items = index and (index.itemsByType[P.poultices[kind].item] or {})
+        or U().inventoryItemsDeep(U().inventory(actor), 400, 16)
+    for _, item in ipairs(items) do
+        if P.poulticeItem(item, kind) then
+            local medical = SC.MedicalMedicines
+            local allowed, entry
+            if medical then allowed, entry = medical.itemAllowed(actor, item) end
+            if allowed then
+                entry.kind = "whole_item"
+                return entry
+            end
+        end
+    end
+end
+
+function P.poulticeNeed(patient, assessment, context, untreated)
+    local care = SC.MedicalMaintenance
+    if care and care.pending(patient) then return nil end
+    local checked, helper
+    local holds = care and care.holds(patient)
+    local alternative = untreated and (untreated.kind == "disinfect_wound" and "apply_garlic" or "apply_plantain")
+    for _, kind in ipairs(P.poulticeOrder) do
+        if not untreated or kind == alternative then
+            for _, wound in ipairs(assessment.wounds or {}) do
+                if (not untreated or wound.index == untreated.woundIndex) and P.poulticeNeeded(wound, kind)
+                    and (not care or not care.held(holds, wound.index, kind)) then
+                    if not checked then
+                        checked = true
+                        helper = context and (context.helper or context.findMedic and context.findMedic()) or patient
+                        if not helper or not SC.Logistics or SC.Logistics.roleOf(helper) ~= "medic" then return nil end
+                    end
+                    local supply = poulticeSupply(helper, kind)
+                    if supply then
+                        local need = descriptor(patient, wound, kind)
+                        need.supply, need.helper = supply, helper
+                        return need
+                    end
+                    break
+                end
+            end
+        end
+    end
+end
+
 function P.publicNeed(need)
     if not need then return nil end
     return {kind=need.kind,woundIndex=need.woundIndex,key=need.key,rank=need.rank,
@@ -376,6 +446,14 @@ function P.prepare(actor,need,rankFunction)
         local _,tracked=SC.NativeActions.needsStatus(actor)
         if tracked~=nil then return nil,"medical_needs_active" end
     end
+    if P.poultices[need.kind] then
+        local supply = need.supply
+        if not supply then return nil, "no_matching_poultice" end
+        local resources = { supply.item }
+        for _, bag in ipairs(supply.ancestors or {}) do resources[#resources + 1] = bag end
+        return { kind = need.kind, woundIndex = need.woundIndex, key = need.key,
+            consumable = supply, resources = resources }
+    end
     local items=allItems(actor)
     local serious={}
     for key,value in pairs(need.wound) do serious[key]=value end
@@ -420,6 +498,15 @@ function P.prepare(actor,need,rankFunction)
 end
 function P.validatePlan(actor,plan)
     if type(plan)~="table" or not P.handles(plan.kind) then return false,"medical_need_changed" end
+    if P.poultices[plan.kind] then
+        local entry = plan.consumable
+        if not entry or not P.poulticeItem(entry.item, plan.kind)
+            or call(entry.item, "getContainer") ~= entry.source
+            or not SC.MedicalMedicines.itemAllowed(actor, entry.item) then
+            return false, "no_matching_poultice"
+        end
+        return true
+    end
     for label,entry in pairs({fresh=plan.fresh,tool=plan.tool,consumable=plan.consumable,needle=plan.needle,holder=plan.holder}) do
         local allowed=true
         if entry then
