@@ -194,6 +194,7 @@ local windowActions = {
 }
 local fenceActions = { climb_fence = true, climb_wall = true }
 local ropeActions = { climb_sheet_rope = true, climb_down_sheet_rope = true }
+local ladderActions = { climb_ladder = true, climb_down_ladder = true }
 
 -- These are effect-free, human animation adapters.  The gameplay subsystem owns
 -- the associated inventory/body mutation and performs it only after this native
@@ -8377,8 +8378,9 @@ function actions.dispatch(actor, mode, intent, provider)
         return false, "intent action is too long"
     end
     -- Other requests can reach this entry point independently of the decision
-    -- scheduler. Admit the existing rope receipt and incoming downed state only.
-    if not ropeActions[action] and action ~= "downed" and verticalClimbProtected(actor) then
+    -- scheduler. Continue existing climb receipts and incoming downed state.
+    if not ropeActions[action] and not ladderActions[action]
+        and action ~= "downed" and verticalClimbProtected(actor) then
         return false, "native_climb_in_progress"
     end
     local urgent = isUrgentAction(action, intent)
@@ -8489,6 +8491,8 @@ function actions.dispatch(actor, mode, intent, provider)
         return SC.NativeTraversalActions.fence(actor, action, intent, provider)
     elseif ropeActions[action] then
         return SC.NativeTraversalActions.sheetRope(actor, action, intent, provider)
+    elseif ladderActions[action] then
+        return SC.NativeTraversalActions.ladder(actor, action, intent, provider)
     elseif action == "board_vehicle" or action == "exit_vehicle" then
         if SC.Vehicle == nil then
             return false, "vehicle persistence adapter is unavailable"

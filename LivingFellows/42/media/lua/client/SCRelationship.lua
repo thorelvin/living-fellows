@@ -740,6 +740,11 @@ local doingLabels = {
     apply_comfrey = "applying a comfrey poultice",
     apply_garlic = "applying a wild garlic poultice",
     approach_forage = "foraging near camp",
+    approach_ladder = "walking to a ladder",
+    clearing_ladder = "clearing a ladder landing",
+    climb_ladder = "climbing a ladder",
+    climb_down_ladder = "climbing down a ladder",
+    retreat_ladder = "withdrawing up a ladder",
     approach_forage_expedition = "looking for something to pick",
     expedition_trap_line = "working the forest trap line",
     move_to_generator_service = "approaching a generator",
@@ -1046,6 +1051,11 @@ local function idleAction(state)
 end
 
 local function doingResponse(actor, state, description)
+    local activity = description.activity
+    if activity == "climb_ladder" or activity == "climb_down_ladder" or activity == "clearing_ladder" then
+        return varied(actor, "doing.active", "I'm %1 right now.",
+            { readableAction(activity) }, state), "yes", false
+    end
     local summary = type(description.actionSummary) == "table"
         and description.actionSummary or {}
     local actionKey = tostring(summary.action or "idle")

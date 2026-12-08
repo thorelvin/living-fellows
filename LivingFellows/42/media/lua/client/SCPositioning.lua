@@ -449,7 +449,54 @@ local function hardPortalEdge(edge)
     if type(edge) ~= "table" then return false end
     return edge.kind == "door" or edge.kind == "window"
         or edge.kind == "window_frame" or edge.kind == "fence"
-        or edge.kind == "stairs" or edge.kind == "slope"
+        or edge.kind == "stairs" or edge.kind == "slope" or edge.kind == "ladder"
+end
+
+local LADDER_MEMORY_MS = 105000
+
+local function ladderCrossing(leader, state, square, current)
+    local traffic, topology = SC.NavTraffic, SC.Topology
+    if not (traffic and traffic.ladderDirection and topology and topology.ladderLink) then return false end
+    local direction = traffic.ladderDirection(leader)
+    if direction then
+        if not state.ladderWitness then
+            local down = direction == "down"
+            local from = state.leaderSquare or square
+            local link = topology.ladderLink(from, leader)
+            if not link and not U().sameSquare(from, square) then
+                from = square
+                link = topology.ladderLink(from, leader)
+            end
+            local entry = link and (down and link.top or link.bottom)
+            local exit = link and (down and link.bottom or link.top)
+            local edge
+            if entry and U().sameSquare(from, entry) then
+                edge = { kind = "ladder", key = link.key, fromSquare = entry,
+                    toSquare = exit, ladder = link, down = down }
+            end
+            -- Even an unconfirmed stock ladder animation must stay out of the
+            -- breadcrumb stair classifier. Only a proven landing adds an edge.
+            state.ladderWitness = { edge = edge }
+        end
+        local edge = state.ladderWitness.edge
+        if edge then traffic.observeLadder(edge.ladder, leader, edge.fromSquare, edge.toSquare, current) end
+        return true
+    end
+    local witness = state.ladderWitness
+    if not witness then return false end
+    local _, _, z = U().position(leader)
+    local _, _, floor = U().position(square)
+    if z == nil or floor == nil or math.abs(z - floor) > 0.1
+        or U().call(square, "TreatAsSolidFloor") ~= true then return true end
+    state.ladderWitness = nil
+    local edge = witness.edge
+    if not edge or not U().sameSquare(square, edge.toSquare) then return false, nil, true end
+    local currentLink = topology.ladderLink(square, leader)
+    if not currentLink or currentLink.key ~= edge.key
+        or currentLink.upObject ~= edge.ladder.upObject or currentLink.downObject ~= edge.ladder.downObject
+        then return false, nil, true end
+    edge.ladder = currentLink
+    return false, edge
 end
 
 local function sampleLeader(leader, current, roster, cohort)
@@ -460,12 +507,14 @@ local function sampleLeader(leader, current, roster, cohort)
     if not x or not square then return state end
     local _, _, z = utility.position(square)
     local vehicle = select(1, utility.call(leader, "getVehicle"))
+    local climbing, ladderEdge, abandonedLadder = ladderCrossing(leader, state, square, current)
+    if climbing then return state end
 
     if state.leaderX ~= nil then
         local elapsed = current - (state.leaderSampleAt or current)
         local deltaX, deltaY = x - state.leaderX, y - state.leaderY
         local jumpSq = deltaX * deltaX + deltaY * deltaY
-        local discontinuity = jumpSq > 36 or vehicle ~= state.vehicle
+        local discontinuity = abandonedLadder or not ladderEdge and (jumpSq > 36 or vehicle ~= state.vehicle)
         if discontinuity then
             state.trail = {}
             state.lineOrders = nil
@@ -473,6 +522,8 @@ local function sampleLeader(leader, current, roster, cohort)
             state.totalDistance = 0
             state.latestPortal = nil
             state.latestPortalAt = nil
+            state.latestLadder = nil
+            state.latestLadderAt = nil
             state.portalPassageActive = false
             state.portalReflowUntil = nil
             state.velocityX, state.velocityY = 0, 0
@@ -498,14 +549,23 @@ local function sampleLeader(leader, current, roster, cohort)
         end
     end
     local last = state.trail[#state.trail]
-    local shouldSample = not last
-    if last then
+    if ladderEdge and (not last or not utility.sameSquare(last.square, ladderEdge.fromSquare)) then
+        local entryX, entryY, entryZ = utility.position(ladderEdge.fromSquare)
+        entryX, entryY = entryX + 0.5, entryY + 0.5
+        local distance = last and math.sqrt((entryX - last.x)^2 + (entryY - last.y)^2) or 0
+        state.totalDistance = (state.totalDistance or 0) + distance
+        last = { x = entryX, y = entryY, z = entryZ, square = ladderEdge.fromSquare,
+            at = current, distance = state.totalDistance }
+        state.trail[#state.trail + 1] = last
+    end
+    local shouldSample = ladderEdge ~= nil or not last
+    if last and not ladderEdge then
         local dx, dy = x - last.x, y - last.y
         shouldSample = current - (last.at or 0) >= 100
             and (dx * dx + dy * dy >= 0.35 * 0.35
                 or math.floor(z or 0) ~= math.floor(last.z or 0))
     end
-    if shouldSample and last then
+    if shouldSample and last and not ladderEdge then
         -- Erase a completed open-ground loop when the leader returns to a
         -- retained square. A follower can then take the safe chord instead of
         -- marching around the player's ten-metre circle. Never erase across a
@@ -543,11 +603,11 @@ local function sampleLeader(leader, current, roster, cohort)
     end
     if shouldSample then
         local distance = 0
-        local edge
+        local edge = ladderEdge
         if last then
             local dx, dy = x - last.x, y - last.y
             distance = math.sqrt(dx * dx + dy * dy)
-            if SC.Navigation and type(SC.Navigation.edgeAffordance) == "function" then
+            if not edge and SC.Navigation and type(SC.Navigation.edgeAffordance) == "function" then
                 edge = SC.Navigation.edgeAffordance(last.square, square)
             end
         end
@@ -563,6 +623,9 @@ local function sampleLeader(leader, current, roster, cohort)
         if hardPortalEdge(edge) then
             state.latestPortal = edge
             state.latestPortalAt = current
+            if edge.kind == "ladder" then
+                state.latestLadder, state.latestLadderAt = edge, current
+            end
             if SC.Navigation and type(SC.Navigation.observeGroupPassage) == "function" then
                 pcall(SC.Navigation.observeGroupPassage, leader, edge, cohort, roster, current)
             end
@@ -723,6 +786,32 @@ local function followTrackTo(leaderState, selectedIndex)
     return #result > 0 and result or nil
 end
 
+local function ladderFormation(actor, leader, commands, state, roster, slot, cohort, now)
+    local utility = U()
+    local edge = state.latestLadder
+    local target, mode, portal
+    if state.ladderWitness then
+        edge = state.ladderWitness.edge
+        local endpoint = edge and (utility.sameFloor(actor, edge.fromSquare) and edge.fromSquare
+            or utility.sameFloor(actor, edge.toSquare) and edge.toSquare)
+        target = endpoint and SC.NavTraffic.ladderWaitingSquare(edge.ladder, actor, endpoint, now, slot)
+            or utility.squareOf(actor)
+        mode = "ladder_wait"
+    elseif edge and now - state.latestLadderAt <= LADDER_MEMORY_MS
+        and utility.sameFloor(actor, edge.fromSquare)
+        and utility.sameFloor(leader, edge.toSquare)
+        and utility.distance(actor, edge.fromSquare) <= 24 then
+        target, mode, portal = edge.toSquare, "ladder_crossing", edge
+    end
+    if not target then return nil end
+    return target, {
+        mode = mode, shape = "column", portal = portal,
+        portalKey = portal and portal.key or nil, trailRevision = state.revision,
+        columnIndex = slot, participants = roster, cohortKey = cohort,
+        desiredDistance = tonumber(commands.followDistance) or 3,
+    }
+end
+
 function Positioning.formationTarget(actor, leader, commands, snapshot)
     local utility = U()
     local px, py, pz = utility.position(leader)
@@ -731,6 +820,9 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
     local slot, roster, fireteamMember, denseSlot = followerSlot(actor, leader, current)
     local cohort = cohortKey(actor, leader)
     local leaderState = sampleLeader(leader, current, roster, cohort)
+    local ladderTarget, ladderFormationState = ladderFormation(
+        actor, leader, commands, leaderState, roster, slot, cohort, current)
+    if ladderTarget then return ladderTarget, ladderFormationState end
     local forwardX, forwardY = leaderState.headingX or 0, leaderState.headingY or -1
     local velocityX, velocityY = leaderState.velocityX or 0, leaderState.velocityY or 0
     local rightX, rightY = -forwardY, forwardX
@@ -1100,6 +1192,10 @@ end
 function Positioning.shouldHold(actor, target, formation)
     if not actor or not target then return false end
     local state = stateFor(actor)
+    if type(formation) == "table" and formation.mode == "ladder_crossing" then
+        state.holdingFormation = false
+        return false
+    end
     if type(formation) == "table" and formation.mode == "stair_rejoin" then
         local _, _, actorZ = U().position(actor)
         local _, _, targetZ = U().position(target)

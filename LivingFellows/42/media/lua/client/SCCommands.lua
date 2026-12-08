@@ -1438,6 +1438,7 @@ local function handleMoveTo(actor, entry, state, payload, player)
         resolvedMoveMode(state, player), {
         action = "ordered_move",
         targetSquare = square,
+        ladderOrder = true,
     })
     if not accepted then return false, status or "movement_rejected" end
     clearWorkState(state)
@@ -2068,6 +2069,13 @@ function Commands.describe(companionId, player)
         local ok, value = pcall(SC.ActionSupervisor.summary, actor, true)
         if ok and type(value) == "table" then actionSummary = value end
     end
+    local ladder = SC.LadderNavigation and SC.LadderNavigation.status(actor)
+    local ladderActivity
+    if ladder and ladder.phase == "climbing" then
+        ladderActivity = ladder.down and "climb_down_ladder" or "climb_ladder"
+    elseif ladder and ladder.phase == "exit" then
+        ladderActivity = "clearing_ladder"
+    end
     local nativeSeated = vehicleStatus and (vehicleStatus.status == "in_vehicle"
         or vehicleStatus.status == "waiting_safe_exit") or false
     local result = {
@@ -2081,7 +2089,7 @@ function Commands.describe(companionId, player)
         fatigue = U().characterStatValue(actor, "FATIGUE", nil),
         distance = player and U().distance(actor, player) or math.huge,
         order = state.order,
-        activity = actionSummary and actionSummary.active == true
+        activity = ladderActivity or actionSummary and actionSummary.active == true
             and actionSummary.action or currentActivity(actor, state),
         actionSummary = actionSummary,
         intent = currentIntent(actor),

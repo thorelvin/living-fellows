@@ -31,6 +31,7 @@ local interactionActions = {
     climb_window_emergency = true, open_curtain = true, close_curtain = true,
     climb_fence = true, climb_wall = true,
     climb_sheet_rope = true, climb_down_sheet_rope = true,
+    climb_ladder = true, climb_down_ladder = true,
     board_vehicle = true, exit_vehicle = true,
     downed = true, recover_from_downed = true,
 }

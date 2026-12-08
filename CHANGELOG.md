@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.171 - Automatic ladder routing
+
+- Followers can use a verified ladder their leader crossed and take turns climbing. Move orders, camp work and walking expeditions can use nearby ladder links to reach another floor.
+- Companions check the landing and keep the exact gear they carry. A companion who has to withdraw can climb a known ladder to escape.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.170 - Forage and camp crafting fixes
 
 - Forage expeditions leave only between 06:00 and 18:00, and not in heavy rain. A night, late or rainy start used to walk the crew out to the woods only to turn straight back. The planner now says why and when to send them.

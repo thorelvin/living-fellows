@@ -10,6 +10,9 @@ local Traffic = SC.NavTraffic
 local chokeReservations = {}
 local chokeWaiters = setmetatable({}, { __mode = "k" })
 local groupPassages = {}
+local ladders = {}
+local ladderOwners = setmetatable({}, { __mode = "k" })
+local nextLadderSweepAt = 0
 local actorPassages = setmetatable({}, { __mode = "k" })
 local trafficSequence = 0
 local nextChokeSweepAt = 0
@@ -34,11 +37,14 @@ end
 
 local function groupPassageKey(edge, cohort)
     if type(edge) ~= "table" or not edge.key or not cohort then return nil end
-    return tostring(cohort) .. "|" .. tostring(edge.key)
+    local side = edge.kind == "ladder" and U().squareKey(edge.fromSquare) or nil
+    return tostring(cohort) .. "|" .. tostring(edge.key) .. (side and ("|" .. side) or "")
 end
 
-local function passageTimeout(count)
-    return math.min(16000, 4000 + math.max(1, tonumber(count) or 1) * 1500)
+local function passageTimeout(count, kind)
+    count = math.max(1, tonumber(count) or 1)
+    if kind == "ladder" then return math.min(105000, 6000 + count * 6000) end
+    return math.min(16000, 4000 + count * 1500)
 end
 
 local function passageActor(value)
@@ -52,7 +58,8 @@ local function passageCrossed(passage, actor, context)
         local progress = call(context, "doorGeometry", passage, actor)
         return progress ~= nil and progress >= (U().config("doorClearanceDistance") or 0.38)
     end
-    if passage.kind == "stairs" then
+    if passage.kind == "ladder" and Traffic.ladderDirection(actor) ~= nil then return false end
+    if passage.kind == "stairs" or passage.kind == "ladder" then
         return call(context, "sameSquare", U().squareOf(actor), passage.toSquare) == true
             or (call(context, "differentFloor", actor, passage.fromSquare) == true
                 and call(context, "differentFloor", actor, passage.toSquare) ~= true)
@@ -84,7 +91,7 @@ local function refreshGroupPassage(passage, now, context)
     end
     if changed then
         passage.lastProgressAt = now
-        passage.expires = now + passageTimeout(#passage.participants)
+        passage.expires = now + passageTimeout(#passage.participants, passage.kind)
     end
     passage.complete = complete
     if complete then passage.completedAt = passage.completedAt or now end
@@ -103,7 +110,7 @@ end
 
 local groupPassageKinds = {
     door = true, window = true, window_frame = true, fence = true,
-    stairs = true, slope = true,
+    stairs = true, slope = true, ladder = true,
 }
 
 function Traffic.observeGroupPassage(leader, edge, cohort, roster, current, context)
@@ -135,11 +142,295 @@ function Traffic.observeGroupPassage(leader, edge, cohort, roster, current, cont
             roles = roles,
             yieldUntil = setmetatable({}, { __mode = "k" }),
             startedAt = now, lastProgressAt = now,
-            expires = now + passageTimeout(#participants),
+            expires = now + passageTimeout(#participants, edge.kind),
         }
         groupPassages[key] = passage
     end
     return refreshGroupPassage(passage, now, context)
+end
+
+local LADDER_LEASE_MS = 1500
+local LADDER_QUEUE_TTL_MS = 2200
+local LADDER_WAIT_OFFSETS = {
+    { 2, 0 }, { 2, -1 }, { 2, 1 }, { 1, -2 }, { 1, 2 },
+    { 0, -2 }, { 0, 2 }, { -1, -2 }, { -1, 2 },
+    { -2, -1 }, { -2, 1 }, { -2, 0 },
+    { 3, 0 }, { 3, -1 }, { 3, 1 }, { 0, -3 }, { 0, 3 }, { -3, 0 },
+    { 4, 0 }, { 0, -4 }, { 0, 4 }, { -4, 0 },
+}
+
+function Traffic.ladderDirection(actor)
+    if not actor then return nil end
+    if U().call(actor, "isClimbingLadder") == true then return "up" end
+    if U().call(actor, "isClimbingDownLadder") == true then return "down" end
+end
+
+local function ladderOccupies(link, actor)
+    if not Traffic.ladderDirection(actor) then return false end
+    local x, y, z = U().position(actor)
+    local _, _, low = U().position(link.bottom)
+    local _, _, high = U().position(link.top)
+    if x == nil or low == nil or high == nil or z < low - 0.12 or z > high + 0.12 then return false end
+    local square = U().squareOf(actor)
+    return U().sameSquare(square, link.bottom) or U().sameSquare(square, link.top)
+        or (x - (link.x + 0.5)) ^ 2 + (y - (link.y + 0.5)) ^ 2 <= 1.15 ^ 2
+end
+
+function Traffic.ladderCleared(link, actor)
+    if Traffic.ladderDirection(actor) then return false end
+    local square = U().squareOf(actor)
+    local x, y, z = U().position(actor)
+    local tx, ty, floor = U().position(square)
+    -- The square reference can change before the actor has stepped across
+    -- the edge. Keep the shaft owned until both readings agree.
+    return x ~= nil and y ~= nil and z ~= nil and floor ~= nil
+        and math.floor(x) == tx and math.floor(y) == ty and math.abs(z - floor) <= 0.1
+        and U().call(square, "TreatAsSolidFloor") == true
+        and not U().sameSquare(square, link.bottom) and not U().sameSquare(square, link.top)
+end
+
+local function freeLadder(slot)
+    if slot and slot.owner then
+        local actor = slot.owner.actor
+        if ladderOwners[actor] == slot then ladderOwners[actor] = nil end
+        slot.owner = nil
+    end
+end
+
+local function reconcileLadder(slot, now)
+    local owner = slot and slot.owner
+    if not owner then return end
+    local actor = owner.actor
+    if U().isDead(actor) then freeLadder(slot) return end
+    if ladderOccupies(slot.link, actor) then
+        owner.committed = true
+        return
+    end
+    if owner.committed then
+        -- Once dispatched, time cannot clear a climber or a grounded actor
+        -- still on the landing. An unloaded actor has no physical square.
+        if U().squareOf(actor) == nil or Traffic.ladderCleared(slot.link, actor) then freeLadder(slot) end
+    elseif now >= owner.expires then
+        freeLadder(slot)
+    end
+end
+
+local function ladderSlot(link, now)
+    if type(link) ~= "table" or type(link.key) ~= "string" or not link.bottom or not link.top
+        or type(link.x) ~= "number" or type(link.y) ~= "number" then return nil end
+    if now >= nextLadderSweepAt then
+        nextLadderSweepAt = now + 2000
+        for key, slot in pairs(ladders) do
+            reconcileLadder(slot, now)
+            local waiting = false
+            for actor, waiter in pairs(slot.waiters) do
+                if waiter.expires <= now or not U().isValidActor(actor) then
+                    slot.waiters[actor] = nil
+                else waiting = true end
+            end
+            if not slot.owner and not waiting then ladders[key] = nil end
+        end
+    end
+    local slot = ladders[link.key]
+    if not slot then
+        slot = { link = link, waiters = setmetatable({}, { __mode = "k" }) }
+        ladders[link.key] = slot
+    end
+    reconcileLadder(slot, now)
+    -- Prefer the latest exact square references from the topology read.
+    slot.link = link
+    return slot
+end
+
+local function setLadderOwner(slot, actor, entry, exit, now, committed)
+    local other = ladderOwners[actor]
+    if other and other ~= slot then
+        reconcileLadder(other, now)
+        if other.owner and other.owner.committed then return false end
+        freeLadder(other)
+    end
+    slot.owner = { actor = actor, entry = entry, exit = exit,
+        expires = now + LADDER_LEASE_MS, committed = committed == true }
+    slot.waiters[actor] = nil
+    ladderOwners[actor] = slot
+    return true
+end
+
+function Traffic.observeLadder(link, actor, entry, exit, current)
+    local now = tonumber(current) or U().nowMs()
+    local slot = ladderSlot(link, now)
+    if not slot or not ladderOccupies(link, actor) then return false end
+    if slot.owner and slot.owner.actor == actor then
+        slot.owner.committed = true
+        return true
+    end
+    if slot.owner and slot.owner.committed then return false end
+    freeLadder(slot)
+    return setLadderOwner(slot, actor, entry, exit, now, true)
+end
+
+local function ladderEntry(link, actor, intent)
+    local down = intent and intent.ladderDown
+    if down == nil then down = U().sameFloor(actor, link.top) end
+    return down and link.top or link.bottom, down and link.bottom or link.top
+end
+
+local function ladderWaitSquare(slot, actor, entry, now, index)
+    local utility = U()
+    local x, y, z = utility.position(entry)
+    local link = slot.link
+    if x == nil then return nil end
+    -- Queue outwards from the standing end, away from the suspended shaft.
+    -- Rotating the same bounded candidate ring preserves roster order.
+    local dx, dy = link.dx or 0, link.dy or -1
+    if utility.sameSquare(entry, link.bottom) then dx, dy = -dx, -dy end
+    local navigation = SC.Navigation
+    local openRoute = navigation and navigation._fastOpenRouteForRequest
+    local source = utility.squareOf(actor)
+    local options = { actor = actor, ignoreLivingCrowds = true, maximumSteps = 8 }
+    local fallback, connected
+    for offset = 0, #LADDER_WAIT_OFFSETS - 1 do
+        local delta = LADDER_WAIT_OFFSETS[(offset + math.max(1, index or 1) - 1) % #LADDER_WAIT_OFFSETS + 1]
+        local tx, ty = x + delta[1] * dx - delta[2] * dy,
+            y + delta[1] * dy + delta[2] * dx
+        local square = utility.gridSquare(tx, ty, z)
+        if square and utility.call(square, "TreatAsSolidFloor") == true
+            and utility.isSquareFree(square)
+            and (not utility.movingBlocker or not utility.movingBlocker(square, actor)) then
+            local key = utility.squareKey(square)
+            local reserved = false
+            for other, waiter in pairs(slot.waiters) do
+                if other ~= actor and waiter.waitKey == key and waiter.expires > now then
+                    reserved = true
+                    break
+                end
+            end
+            if not reserved then
+                if not openRoute or not source then return square, key end
+                fallback = fallback or square
+                -- Keep the queue on the entry side of a wall or fence when
+                -- possible. An occupied ladder does not invalidate the route
+                -- to it, since waiters stop at their own standing squares.
+                if openRoute(square, entry, options) then
+                    if openRoute(source, square, options) then return square, key end
+                    connected = connected or square
+                end
+            end
+        end
+    end
+    local square = connected or fallback
+    return square, square and utility.squareKey(square)
+end
+
+function Traffic.ladderWaitingSquare(link, actor, entry, current, index)
+    local now = tonumber(current) or U().nowMs()
+    local slot = ladderSlot(link, now)
+    if not slot or not entry then return nil end
+    local waiter = slot.waiters[actor]
+    if not waiter then
+        trafficSequence = trafficSequence + 1
+        waiter = { sequence = trafficSequence }
+        slot.waiters[actor] = waiter
+    end
+    waiter.expires = now + LADDER_QUEUE_TTL_MS
+    -- A player being followed has not finished crossing yet. A staging
+    -- position is not eligible for the actual climb lease.
+    local utility = U()
+    local square = waiter.square
+    if square and utility.sameSquare(entry, waiter.waitEntry)
+        and utility.call(square, "TreatAsSolidFloor") == true and utility.isSquareFree(square)
+        and (not utility.movingBlocker or not utility.movingBlocker(square, actor)) then
+        return square
+    end
+    local key
+    local topology = SC.Topology
+    if topology and topology.withReadBatch then
+        square, key = topology.withReadBatch(ladderWaitSquare, slot, actor, entry, now, index)
+    else
+        square, key = ladderWaitSquare(slot, actor, entry, now, index)
+    end
+    waiter.square, waiter.waitKey, waiter.waitEntry = square, key, entry
+    return square
+end
+
+function Traffic.reserveLadder(link, actor, intent, current)
+    local now = tonumber(current) or U().nowMs()
+    local slot = ladderSlot(link, now)
+    if not slot or not actor then return false, "ladder_unavailable" end
+    local entry, exit = ladderEntry(link, actor, intent)
+    local primary = type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil
+    local direction = primary and primary ~= actor and Traffic.ladderDirection(primary) or nil
+    if direction then
+        local down = direction == "down"
+        Traffic.observeLadder(link, primary,
+            down and link.top or link.bottom, down and link.bottom or link.top, now)
+    end
+    local owner = slot.owner
+    if owner and owner.actor == actor then
+        owner.expires = now + LADDER_LEASE_MS
+        return true
+    end
+    local rank, roster = math.huge, intent and intent.groupParticipants or nil
+    for index, value in ipairs(roster or {}) do
+        if passageActor(value) == actor then rank = index break end
+    end
+    local waiting = slot.waiters[actor]
+    if not waiting then
+        trafficSequence = trafficSequence + 1
+        waiting = { sequence = trafficSequence }
+        slot.waiters[actor] = waiting
+    end
+    waiting.expires, waiting.requested, waiting.rank = now + LADDER_QUEUE_TTL_MS, true, rank
+    waiting.cohort, waiting.entry = intent and intent.cohortKey or nil, entry
+    local first, ready = waiting, { waiting }
+    for other, waiter in pairs(slot.waiters) do
+        if other ~= actor and waiter.requested and waiter.expires > now
+            and U().isValidActor(other) and U().distance(other, waiter.entry) <= 5 then
+            ready[#ready + 1] = waiter
+            if waiter.sequence < first.sequence then first = waiter end
+        end
+    end
+    local cohort = first.cohort
+    if cohort then
+        for _, waiter in ipairs(ready) do
+            if waiter.cohort == cohort and waiter.entry == first.entry
+                and (waiter.rank < first.rank or waiter.rank == first.rank and waiter.sequence < first.sequence)
+                then first = waiter end
+        end
+    end
+    if not owner and first == waiting and setLadderOwner(slot, actor, entry, exit, now, false) then
+        return true
+    end
+    local square = Traffic.ladderWaitingSquare(link, actor, entry, now, rank < math.huge and rank or 1)
+    return false, "ladder_waiting", square
+end
+
+function Traffic.markLadderStarted(link, actor, entry, exit)
+    local slot = link and ladders[link.key]
+    local owner = slot and slot.owner
+    if not owner or owner.actor ~= actor then return false end
+    owner.entry, owner.exit = entry, exit
+    owner.committed = true
+    return true
+end
+
+function Traffic.releaseLadder(link, actor, confirmedPreEntry)
+    local slot = link and ladders[link.key]
+    if not slot then return true end
+    slot.waiters[actor] = nil
+    local owner = slot.owner
+    if not owner or owner.actor ~= actor then return true end
+    if ladderOccupies(slot.link, actor) or owner.committed and confirmedPreEntry ~= true
+        and not Traffic.ladderCleared(slot.link, actor) then return false end
+    freeLadder(slot)
+    return true
+end
+
+function Traffic.pulseLadder(actor, current)
+    local slot = actor and ladderOwners[actor]
+    if not slot then return false end
+    reconcileLadder(slot, tonumber(current) or U().nowMs())
+    return slot.owner ~= nil and slot.owner.actor == actor
 end
 
 local passageRoleOrder = {
@@ -310,7 +601,7 @@ function Traffic.markActorPassage(actor, state, now, context)
     if passageCrossed(passage, actor, context) then
         passage.crossed[actor] = true
         passage.lastProgressAt = now
-        passage.expires = now + passageTimeout(#passage.participants)
+        passage.expires = now + passageTimeout(#passage.participants, passage.kind)
         refreshGroupPassage(passage, now, context)
         if passage.complete then
             if state then state.currentPassageKey = nil end
@@ -651,6 +942,8 @@ end
 
 function Traffic.releaseActor(actor)
     if actor == nil then return false end
+    local ladder = ladderOwners[actor]
+    if ladder then freeLadder(ladder) end
     Traffic.cancelYield(actor, "actor_removed")
     chokeWaiters[actor] = nil
     actorPassages[actor] = nil
@@ -694,6 +987,9 @@ function Traffic.reset()
     chokeReservations = {}
     chokeWaiters = setmetatable({}, { __mode = "k" })
     groupPassages = {}
+    ladders = {}
+    ladderOwners = setmetatable({}, { __mode = "k" })
+    nextLadderSweepAt = 0
     actorPassages = setmetatable({}, { __mode = "k" })
     trafficSequence = 0
     nextChokeSweepAt = 0

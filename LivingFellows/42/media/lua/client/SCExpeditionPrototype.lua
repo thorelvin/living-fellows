@@ -829,6 +829,13 @@ local function distanceToPoint(actor, point)
     return math.sqrt((x - point.x)^2 + (y - point.y)^2)
 end
 
+function Expedition._departureDistance(actor, destination, travelMode)
+    if travelMode ~= "straight" then return distanceToPoint(actor, destination) end
+    local x, y = SC.GameplayUtil.position(actor)
+    if x == nil or y == nil then return math.huge end
+    return math.sqrt((x - destination.x)^2 + (y - destination.y)^2)
+end
+
 -- Legs are accepted local waypoints, not failed path searches. A short
 -- straight-line trip can take a much longer road/connector route. Give each
 -- direction its own finite allowance, estimated from that actual itinerary;
@@ -1552,7 +1559,7 @@ function Expedition.start(records, plan)
         local returnCamp = plan.kind ~= "home" and Expedition._captureReturnCamp(homeBase) or nil
         if returnCamp then
             returnPoint = copyPoint(returnCamp.core)
-            if validPoint(plan.destination) then returnPoint.z = plan.destination.z end
+            if travelMode ~= "straight" and validPoint(plan.destination) then returnPoint.z = plan.destination.z end
         elseif not (searchPlan or woodPlan or fuelPlan or plan.kind == "home" or plan.restockBaseDuty == true) then
             homeBase = nil
         elseif homeBase and validPoint(homeBase.core)
@@ -1635,16 +1642,16 @@ function Expedition.start(records, plan)
                 and plan.request.category == "trap_line" or false))
             or not validPoint(plan.destination)
             or not validPoint(returnPoint)
-            or plan.destination.z ~= returnPoint.z
+            or (travelMode ~= "straight" and plan.destination.z ~= returnPoint.z)
             or (travelMode == "drive" and math.sqrt(
                 (carPlan.departure.x - plan.destination.x)^2
                 + (carPlan.departure.y - plan.destination.y)^2)
-                or distanceToPoint(roster[1].actor, plan.destination))
+                or Expedition._departureDistance(roster[1].actor, plan.destination, travelMode))
                 < (plan.kind == "home" and 0 or (searchPlan or woodPlan) and 8 or 20)
             or (not mapTarget and (travelMode == "drive" and math.sqrt(
                 (carPlan.departure.x - plan.destination.x)^2
                 + (carPlan.departure.y - plan.destination.y)^2)
-                or distanceToPoint(roster[1].actor, plan.destination))
+                or Expedition._departureDistance(roster[1].actor, plan.destination, travelMode))
                 > destinationRadius)
             or (plan.site ~= nil and not validSite(plan.site))
             or (searchPlan and (not validRequest(plan.request)
@@ -3266,7 +3273,7 @@ function Expedition.restore(saved)
                     and scout.returnPoint.x or scout.destination.x)
                 or scout.road.goal.y ~= (scout.road.phase == "inbound"
                     and scout.returnPoint.y or scout.destination.y)))
-            or scout.destination.z ~= scout.returnPoint.z
+            or (scout.travelMode ~= "straight" and scout.destination.z ~= scout.returnPoint.z)
             or (scout.travelBudget ~= nil
                 and not validTravelBudget(scout.travelBudget,
                     travelBudgetPhase(scout)))
@@ -3320,7 +3327,7 @@ function Expedition.restore(saved)
         local trail = {}
         for index, point in ipairs(scout.trail) do
             if not validPoint(point)
-                or point.z ~= scout.returnPoint.z then
+                or (scout.travelMode ~= "straight" and point.z ~= scout.returnPoint.z) then
                 return false, "saved scout itinerary is invalid"
             end
             trail[index] = copyPoint(point)
@@ -7855,6 +7862,11 @@ local function pulseScout()
     end
     if mission.testWaypoint ~= nil then
         local leader = mission.leader.actor
+        local ladder = SC.LadderNavigation and SC.LadderNavigation.status(leader)
+        if ladder and ladder.phase ~= "approach" then
+            scout.lastProgressAt = now
+            return
+        end
         local shelterProof = scout.stalledReturnReceipt
         if shelterProof and shelterProof.shelterPause == pause and pause ~= nil then
             local navigation = SC.Navigation and SC.Navigation.peek and SC.Navigation.peek(leader)
@@ -7881,7 +7893,11 @@ local function pulseScout()
             scout.lastProgressAt, scout.waypointStagedAt = now, now
             return
         end
-        local remaining = distanceToPoint(leader, mission.testWaypoint)
+        -- The expedition waypoint is on the far floor. Watch the walk to
+        -- the near end until the native climb takes over.
+        local movementGoal = ladder and ladder.intent.ladderExpedition and ladder.entry
+            or mission.testWaypoint
+        local remaining = distanceToPoint(leader, movementGoal)
         if (scout.bestDistanceToWaypoint or math.huge) - remaining >= 0.75 then
             scout.bestDistanceToWaypoint = remaining
             scout.lastProgressAt = now
@@ -8242,6 +8258,10 @@ local function pulseScout()
         if player ~= nil then Expedition.finishAtPlayer(player) end
         return
     end
+    return Expedition._routeScoutLeg(scout, pause, now)
+end
+
+function Expedition._routeScoutLeg(scout, pause, now)
     local target = pause and pause.mode == "seeking_shelter"
             and pause.shelterTarget
         or scout.phase == "outbound" and scout.destination
@@ -8285,9 +8305,16 @@ local function pulseScout()
         end
     end
     local routeTarget = target
+    local ladderWaypoint, ladderPending
+    local ladder = pause == nil and scout.roadRoute == nil
+        and scout.travelMode == "straight" and SC.LadderNavigation
+    local wantsFloorChange = ladder and not settledOnFloor(mission.leader.actor, target.z)
+    if wantsFloorChange then
+        ladderWaypoint = ladder.expeditionWaypoint(mission.leader.actor, routeTarget, scout, false, now)
+    end
     -- Packing can finish upstairs. Use the same adjacent stair transitions
     -- as a return from a search or logging site, keeping the trip destination.
-    if pause == nil and scout.roadRoute == nil
+    if not ladderWaypoint and pause == nil and scout.roadRoute == nil
         and (scout.phase == "outbound" and scout.travelMode == "straight"
             and (scout.descent ~= nil or not settledOnFloor(mission.leader.actor, target.z))
             or scout.phase == "inbound" and (scout.search ~= nil or scout.wood ~= nil)) then
@@ -8310,6 +8337,12 @@ local function pulseScout()
             end
         end
     end
+    if wantsFloorChange and not ladderWaypoint and target == routeTarget then
+        ladderWaypoint, ladderPending = ladder.expeditionWaypoint(mission.leader.actor,
+            routeTarget, scout, true, now)
+        if ladderPending then return end
+    end
+    if ladderWaypoint then target = ladderWaypoint end
     local stairLeg = target ~= routeTarget
     local close = distanceToPoint(mission.leader.actor, target)
     if pause and pause.mode == "seeking_shelter" and close <= 2 then
@@ -8444,7 +8477,9 @@ local function pulseScout()
         and scout.kind ~= "home" then
         walkingReturn = Expedition._walkingReturnLeg(scout, routeTarget, now)
     end
-    local leg, reason = nextScoutLeg(mission.leader.actor, target,
+    local leg, reason = ladderWaypoint, nil
+    if not leg then
+        leg, reason = nextScoutLeg(mission.leader.actor, target,
         scout.lastStalledTarget,
         stairLeg or pause ~= nil or SC.ExpeditionRoute.allowInteriorAccess(scout.roadRoute,
             scout.kind, scout.phase, leaderInRoom),
@@ -8453,6 +8488,7 @@ local function pulseScout()
                 avoidance = scout.road.avoidance,
                 allowEscapeFromAvoidance = true }) or nil, scout, walkingReturn,
         walkingReturn and camp or nil)
+    end
     if reason == "planning" then return end
     if leg == nil then
         if scout.roadRoute ~= nil

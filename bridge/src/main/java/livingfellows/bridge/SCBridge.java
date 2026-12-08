@@ -1155,6 +1155,64 @@ public final class SCBridge {
         }
     }
 
+    /** Read a loaded air edge without creating the square that stock climb will create later. */
+    public static String ladderAirExitStatus(IsoGridSquare top, int shaftX, int shaftY) {
+        if (!onGameThread() || top == null || top.getChunk() == null) return "unknown";
+        int dx = shaftX - top.getX(), dy = shaftY - top.getY(), z = top.getZ();
+        if (Math.abs(dx) + Math.abs(dy) != 1) return "unknown";
+        IsoCell cell = top.getCell();
+        if (cell == null || cell.getGridSquare(top.getX(), top.getY(), z) != top
+                || cell.getChunkForGridSquare(shaftX, shaftY, z) == null) return "unknown";
+        IsoGridSquare shaft = cell.getGridSquare(shaftX, shaftY, z);
+        if (shaft != null) {
+            return !shaft.isWallTo(top) || shaft.isHoppableTo(top) ? "clear" : "blocked";
+        }
+        GridSquareEdge edge = dx > 0 ? GridSquareEdge.EAST : dx < 0 ? GridSquareEdge.WEST
+                : dy > 0 ? GridSquareEdge.SOUTH : GridSquareEdge.NORTH;
+        return !top.isWall(edge) || top.isHoppable(edge) ? "clear" : "blocked";
+    }
+
+    /**
+     * Read the actual landing floor, including across a level change. An
+     * unstreamed tile or truncated occupant list cannot prove absence of danger.
+     * This query never writes to a zombie or asks its pathfinder to do anything.
+     */
+    public static String ladderLandingStatus(IsoGridSquare landing, int radius) {
+        if (!onGameThread() || landing == null || landing.getChunk() == null
+                || radius < 0 || radius > 8) return "unknown";
+        IsoCell cell = landing.getCell();
+        int x = landing.getX(), y = landing.getY(), z = landing.getZ();
+        if (cell == null || cell.getGridSquare(x, y, z) != landing) return "unknown";
+        int radiusSquared = radius * radius;
+        boolean complete = true;
+        for (int dy = -radius; dy <= radius; dy++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                // Include every tile which intersects the query circle.
+                float px = Math.max(0f, Math.abs(dx) - .5f);
+                float py = Math.max(0f, Math.abs(dy) - .5f);
+                if (px * px + py * py > radiusSquared) continue;
+                IsoGridSquare square = cell.getGridSquare(x + dx, y + dy, z);
+                if (square == null) {
+                    if (cell.getChunkForGridSquare(x + dx, y + dy, z) == null) complete = false;
+                    continue;
+                }
+                if (square.getChunk() == null || square.getMovingObjects() == null
+                        || square.getMovingObjects().size() > 32) {
+                    complete = false;
+                    continue;
+                }
+                for (int index = 0; index < square.getMovingObjects().size(); index++) {
+                    if (!(square.getMovingObjects().get(index) instanceof IsoZombie zombie)
+                            || zombie.isDead() || (int)Math.floor(zombie.getZ()) != z) continue;
+                    float zx = zombie.getX() - x - .5f, zy = zombie.getY() - y - .5f;
+                    if (radius == 0 || zx * zx + zy * zy <= radiusSquared) return "danger";
+                }
+            }
+        }
+        return complete ? "clear" : "unknown";
+    }
+
+
     /** Issue one short-lived permission after Lua has verified the route. */
     public static boolean approveWindowAction(SCNativeCompanion actor, IsoObject object,
             String operation, IsoGridSquare from, IsoGridSquare to) {

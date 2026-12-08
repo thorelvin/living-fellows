@@ -4845,11 +4845,15 @@ local function executeRetreat(actor, player, snapshot, target, survivalCritical,
         end
     end
     local tether = retreatTether(actor, player, snapshot, commands)
-    local shared, sharedPlan = sharedRetreatSquare(
-        actor, currentState, snapshot, target, now, player, commands)
     -- A door guard never retreats through its own door into the queue.
     local doorPost = currentState.guardPost and currentState.guardPost.post
     if not (doorPost and doorPost.kind == "door" and SC.GuardPost) then doorPost = nil end
+    if not doorPost and SC.Decision and SC.Decision.requestLadderRetreat then
+        local fled, reason = SC.Decision.requestLadderRetreat(actor, snapshot)
+        if fled then return true, reason end
+    end
+    local shared, sharedPlan = sharedRetreatSquare(
+        actor, currentState, snapshot, target, now, player, commands)
     local function outsideDoor(square)
         local x, y = utility.position(square)
         return doorPost ~= nil and x ~= nil and SC.GuardPost.beyondDoor(doorPost, x + 0.5, y + 0.5)

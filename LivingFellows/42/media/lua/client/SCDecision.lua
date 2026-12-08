@@ -1452,6 +1452,7 @@ local function doFollow(actor, player, rootRuntime, commands, snapshot, boarding
         player = player,
         snapshot = snapshot,
         followRecovery = true,
+        ladderExpedition = commands.expeditionMember == true,
         followExitVehicle = SC.Vehicle and type(SC.Vehicle.recentExitFor) == "function"
             and SC.Vehicle.recentExitFor(actor) or nil,
         preferVerifiedPath = commands.expeditionCohesionHold == true,
@@ -2209,6 +2210,7 @@ local function doTactical(actor, player, rootRuntime, commands, snapshot, state)
             local accepted, reason = SC.Navigation.requestAny(actor,
                 commands.expeditionEntryTargets, "walk", {
                     action = "expedition_enter_site", snapshot = snapshot,
+                    ladderExpedition = true,
                     preferVerifiedPath = commands.expeditionEntryPortal == true,
                     expeditionEntryPortal = commands.expeditionEntryPortal == true,
                     expeditionEntryFrom = commands.expeditionEntryFrom,
@@ -2234,6 +2236,8 @@ local function doTactical(actor, player, rootRuntime, commands, snapshot, state)
         local exactApproach = commands.expeditionHomeApproach == true or type(returnReceipt) == "table"
         local ok, status = SC.Navigation.request(actor, target, commandMoveMode(commands, player), {
             action = "ordered_move", snapshot = snapshot,
+            ladderOrder = commands.recruited == true and commands.expeditionMember ~= true,
+            ladderExpedition = commands.expeditionMember == true,
             arrivalDistance = exactApproach and 0.35 or nil,
             requireSameSquare = exactApproach,
             stalledReturnReceipt = returnReceipt,
@@ -2337,7 +2341,22 @@ end
 
 Decision._doTacticalForTests = doTactical
 
+-- Both an ordered withdrawal and a combat retreat can use the same verified
+-- upward route. The ordinary retreat owns fallback when no ladder is safe.
+function Decision.requestLadderRetreat(actor, snapshot)
+    local navigation = SC.Navigation
+    if not (navigation and navigation.ladderRetreatTarget and navigation.request) then return false end
+    local target, link = navigation.ladderRetreatTarget(actor, snapshot)
+    if not target or not link then return false end
+    return navigation.request(actor, target, "walk", {
+        action = "retreat_ladder", snapshot = snapshot, urgent = true,
+        ladderRetreat = true, ladderLink = link,
+    })
+end
+
 local function doRetreat(actor, player, snapshot, commands)
+    local fled, ladderReason = Decision.requestLadderRetreat(actor, snapshot)
+    if fled then return true, ladderReason end
     if SC.Combat and type(SC.Combat.sharedRetreatTarget) == "function"
         and type(SC.Navigation) == "table" and type(SC.Navigation.request) == "function" then
         local shared, plan = SC.Combat.sharedRetreatTarget(actor, player, snapshot)
@@ -3799,6 +3818,14 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         if safe and type(value) == "table" then snapshot = value end
     end
     rootRuntime.snapshot = snapshot
+    if SC.LadderNavigation and type(SC.LadderNavigation.pulse) == "function" then
+        local ok, held, reason = utility.safeSubsystem("ladder-route", actor,
+            SC.LadderNavigation.pulse, actor, snapshot)
+        if ok and held == true then
+            state.intent, state.lastHandledAt = reason or "native_climb_in_progress", current
+            return true, state.intent
+        end
+    end
     -- Keep collecting contacts while the native climb owns movement. The
     -- runtime still resolves incoming attacks using this observation.
     if climbProtected then

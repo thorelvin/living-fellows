@@ -1454,7 +1454,7 @@ end
 -- Native stairs own the geometry. Explicit reach work may cross floors while
 -- both endpoints stay within the bounded work band around designated areas.
 -- Native lease maintenance checks every newly occupied square along the route.
-function BaseLife.allowsFloorTransit(source, destination, intent)
+function BaseLife.allowsFloorTransit(source, destination, intent, ladder)
     local first, last = position(source), position(destination)
     if first == nil or last == nil or first.z == last.z then return false end
     local firstInside, lastInside = BaseLife.isInside(first) == true,
@@ -1463,6 +1463,11 @@ function BaseLife.allowsFloorTransit(source, destination, intent)
         if type(intent) ~= "table" or intent.workReach ~= true
             or not BaseLife.admitsWork(first, intent)
             or not BaseLife.admitsWork(last, intent) then return false end
+    end
+    if ladder and firstInside and lastInside
+        and ((U().sameSquare(source, ladder.bottom) and U().sameSquare(destination, ladder.top))
+            or (U().sameSquare(source, ladder.top) and U().sameSquare(destination, ladder.bottom))) then
+        return true
     end
     if sameMapBuilding(first, last) then return true end
     -- Player-built stairs can lack a metagrid building identity. A verified

@@ -2450,6 +2450,22 @@ local pools = {
         "Tossed a bad one. That would have killed somebody.",
         "Poisonous. I'm leaving those on the ground.",
     } },
+    ["ladder.up"] = { common = {
+        "Going up. Don't shake it.",
+        "Give me a second to clear the top.",
+    } },
+    ["ladder.down"] = { common = {
+        "Coming down. Give me some room.",
+        "I'll go first. Leave space at the bottom.",
+    } },
+    ["ladder.hands"] = { common = {
+        "I need a free hand for that ladder.",
+        "Not with this in my hands. One second.",
+    } },
+    ["ladder.danger"] = { common = {
+        "There's something waiting down there. I'm staying put.",
+        "I'll wait until the bottom is clear.",
+    } },
     ["forage.empty"] = { common = {
         "This patch could use a little rain and a few days to itself.",
         "Nothing else worth picking here today.",

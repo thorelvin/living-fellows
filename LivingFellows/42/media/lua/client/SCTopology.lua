@@ -1468,4 +1468,184 @@ function Topology.validateEscapeNode(actor, node, options)
     return true, "traversable", checked
 end
 
+local ladderFacings = {
+    { "N", "ladderN", "LADDER_N", 0, -1 },
+    { "S", "ladderS", "LADDER_S", 0, 1 },
+    { "W", "ladderW", "LADDER_W", -1, 0 },
+    { "E", "ladderE", "LADDER_E", 1, 0 },
+}
+
+local LADDER_MAX_LEVELS = 32
+
+-- Discovery can reject the overwhelming majority of floor squares before it
+-- reads any vertical geometry or asks a companion to validate a stock leg.
+function Topology.ladderCandidate(square)
+    return square ~= nil and (U().call(square, "getLadder") ~= nil
+        or U().call(square, "getLadderUnder") ~= nil)
+end
+
+local function ladderFacing(object)
+    local properties = U().call(object, "getProperties")
+    if not properties then return nil end
+    local match
+    for _, row in ipairs(ladderFacings) do
+        local property = enumValue("IsoPropertyType", row[3])
+        if callBoolean(properties, "has", row[2])
+            or property and callBoolean(properties, "has", property) then
+            if match then return nil end
+            match = row
+        end
+    end
+    return match
+end
+
+local function ladderFloorUsable(square, actor)
+    if not square or not callBoolean(square, "TreatAsSolidFloor") then return false end
+    if U().squareStaticBlocker(square) or occupyingFurniture(square)
+        or U().safehouseBlocker(square, actor) then return false end
+    local hazards = Topology.squareHazards(square)
+    return not hazards.fire and not hazards.explosiveTrap and not Topology.squareIsWater(square)
+end
+
+local function ladderRung(square, facing)
+    if not square or callBoolean(square, "isSolidTrans")
+        or callBoolean(square, "isSolid") then return nil end
+    local rung = U().call(square, "getLadder")
+    return rung and ladderFacing(rung) == facing and rung or nil
+end
+
+local function ladderTopEdgeClear(shaft, top, x, y)
+    -- The engine may have no square object in loaded open air. Its climb state
+    -- creates the air square on entry; planning must never do that itself.
+    if not shaft then
+        local bridge = rawget(_G, "SCBridge")
+        if not bridge or not SC.Call then return false, "ladder_shaft_unavailable" end
+        local called, status = SC.Call.static(bridge, "ladderAirExitStatus", top, x, y)
+        if not called or status == "unknown" then return false, "ladder_shaft_unavailable" end
+        return status == "clear", "ladder_landing_blocked"
+    end
+    if callBoolean(shaft, "isSolid") or callBoolean(shaft, "isSolidTrans") then
+        return false, "ladder_landing_blocked"
+    end
+    local wall, observed = U().call(shaft, "isWallTo", top)
+    if not observed then return false, "ladder_shaft_unavailable" end
+    return wall ~= true or callBoolean(shaft, "isHoppableTo", top), "ladder_landing_blocked"
+end
+
+local function ladderHasWalkOff(top, actor, x, y, z)
+    for _, offset in ipairs(ladderFacings) do
+        local square = U().gridSquare(x + offset[4], y + offset[5], z)
+        if ladderFloorUsable(square, actor) then
+            local edge = Topology.classifyEdge(actor, top, square, { mode = "walk" })
+            if edge.traversable == true then return true end
+        end
+    end
+    return false
+end
+
+local function readLadderLink(square, actor)
+    if not square or not actor then return nil, "ladder_endpoint_unavailable" end
+    local sx, sy, sz = floorPosition(square)
+    if sx == nil or U().gridSquare(sx, sy, sz) ~= square then
+        return nil, "ladder_endpoint_unavailable"
+    end
+    local here = U().call(square, "getLadder")
+    local fromTop = here == nil
+    local rung = here or U().call(square, "getLadderUnder")
+    if not rung then return nil, "ladder_not_found" end
+    local facing = ladderFacing(rung)
+    local rungSquare = U().call(rung, "getSquare")
+    local x, y, z = floorPosition(rungSquare)
+    if not facing or x == nil or U().gridSquare(x, y, z) ~= rungSquare then
+        return nil, "ladder_shaft_unavailable"
+    end
+    local dx, dy = facing[4], facing[5]
+    if fromTop and (sx ~= x + dx or sy ~= y + dy or sz ~= z + 1) then
+        return nil, "ladder_shaft_changed"
+    end
+
+    local bottom, upObject, bottomZ
+    for level = z, z - LADDER_MAX_LEVELS + 1, -1 do
+        local candidate = U().gridSquare(x, y, level)
+        local piece = ladderRung(candidate, facing)
+        if not piece then return nil, "ladder_shaft_unavailable" end
+        if callBoolean(candidate, "TreatAsSolidFloor") then
+            bottom, upObject, bottomZ = candidate, piece, level
+            break
+        end
+        if not fromTop then return nil, "ladder_endpoint_unavailable" end
+    end
+    if not bottom then return nil, "ladder_shaft_unavailable" end
+    if not ladderFloorUsable(bottom, actor) then return nil, "ladder_landing_blocked" end
+    if U().call(actor, "getClimbLadder", bottom) ~= upObject then
+        return nil, "ladder_shaft_changed"
+    end
+
+    local top, downObject, topZ
+    local previous = upObject
+    for level = bottomZ + 1, bottomZ + LADDER_MAX_LEVELS do
+        local shaft = U().gridSquare(x, y, level)
+        if callBoolean(shaft, "isSolidFloor") or callBoolean(shaft, "TreatAsSolidFloor") then
+            return nil, "ladder_ceiling_blocked"
+        end
+        if U().call(shaft, "getLadder") ~= nil then
+            previous = ladderRung(shaft, facing)
+            if not previous then return nil, "ladder_shaft_changed" end
+        else
+            local landing = U().gridSquare(x + dx, y + dy, level)
+            if not landing then return nil, "ladder_landing_unavailable" end
+            if not ladderFloorUsable(landing, actor) then return nil, "ladder_landing_blocked" end
+            if U().call(landing, "getLadder") ~= nil
+                or U().call(actor, "getClimbLadderDown", landing) ~= previous then
+                return nil, "ladder_shaft_changed"
+            end
+            local clear, why = ladderTopEdgeClear(shaft, landing, x, y)
+            if not clear then return nil, why end
+            if not ladderHasWalkOff(landing, actor, x + dx, y + dy, level) then
+                return nil, "ladder_landing_blocked"
+            end
+            top, downObject, topZ = landing, previous, level
+            break
+        end
+    end
+    if not top or (fromTop and top ~= square) or (not fromTop and bottom ~= square) then
+        return nil, "ladder_shaft_changed"
+    end
+    return {
+        key = table.concat({ "ladder", x, y, bottomZ, topZ, facing[1] }, ":"),
+        bottom = bottom, top = top, x = x, y = y, dx = dx, dy = dy,
+        bottomZ = bottomZ, topZ = topZ, facing = facing[1],
+        upObject = upObject, downObject = downObject,
+    }
+end
+
+function Topology.ladderLink(square, actor)
+    return Topology.withReadBatch(readLadderLink, square, actor)
+end
+
+local function ladderReturnClear(link, actor)
+    local x, y, z = floorPosition(actor)
+    if x ~= link.x or y ~= link.y or z < link.bottomZ or z >= link.topZ then return false end
+    if U().gridSquare(x, y, link.bottomZ) ~= link.bottom
+        or not ladderFloorUsable(link.bottom, actor) then return false end
+    for level = z, link.bottomZ, -1 do
+        local square = U().gridSquare(x, y, level)
+        local rung = U().call(square, "getLadder")
+        local facing = ladderFacing(rung)
+        if not facing or facing[1] ~= link.facing or not ladderRung(square, facing)
+            or (level > link.bottomZ and callBoolean(square, "TreatAsSolidFloor"))
+            or (level == link.bottomZ and rung ~= link.upObject) then
+            return false
+        end
+    end
+    return true
+end
+
+-- Return only along the unchanged shaft beneath an active ascent. A failed
+-- top check does not by itself prove the original departure is still safe.
+function Topology.ladderRetreatClear(link, actor)
+    return type(link) == "table" and Topology.withReadBatch(ladderReturnClear, link, actor)
+end
+
+
 return Topology

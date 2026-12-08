@@ -736,6 +736,19 @@ end
 
 function Navigation.edgeAffordance(fromSquare, toSquare)
     if not fromSquare or not toSquare or sameSquare(fromSquare, toSquare) then return nil end
+    if differentFloor(fromSquare, toSquare) and SC.Topology.ladderCandidate
+        and SC.Topology.ladderCandidate(fromSquare) then
+        local player = type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil
+        local link = SC.Topology.ladderLink(fromSquare, player)
+        if link then
+            local down = sameSquare(fromSquare, link.top) and sameSquare(toSquare, link.bottom)
+            if down or sameSquare(fromSquare, link.bottom) and sameSquare(toSquare, link.top) then
+                return { key = link.key, kind = "ladder", ladder = link, down = down,
+                    object = down and link.downObject or link.upObject,
+                    fromSquare = fromSquare, toSquare = toSquare }
+            end
+        end
+    end
     local object, kind = barrierBetween(fromSquare, toSquare)
     if kind == "open" and (squareHasStairs(fromSquare) or squareHasStairs(toSquare)
         or differentFloor(fromSquare, toSquare)) then kind = "stairs"
@@ -3453,6 +3466,9 @@ trafficContext = {
 }
 
 function Navigation.observeGroupPassage(leader, edge, cohort, roster, current)
+    if edge and edge.kind == "ladder" and edge.ladder and SC.LadderNavigation then
+        SC.LadderNavigation.remember(edge.ladder)
+    end
     return T().observeGroupPassage(
         leader, edge, cohort, roster, current, trafficContext)
 end
@@ -6864,6 +6880,7 @@ local function requestMultiLevelPath(actor, state, sourceSquare, goalSquare,
         if scheduleNativeRetry(state, goalSquare, movementReason, now) then
             return true, true, "native_verification_retry"
         end
+        Navigation.noteMultiLevelFailure(state, goalSquare, movementReason)
         rememberFailure(actor, state, sourceSquare, goalSquare,
             movementReason or "multi_level_path_rejected", now,
             "native_multi_level_replan")
@@ -7407,7 +7424,43 @@ function Navigation._advanceShelterCursor(state, sourceSquare)
     return true
 end
 
+function Navigation._ladderRequest(actor, target, intent)
+    local ladder = SC.LadderNavigation
+    if not ladder or not actor or intent and intent.ladderApproach then return end
+    if ladder.status(actor) then
+        local handled, reason = ladder.pulse(actor)
+        if handled then return true, reason end
+    end
+    if not ladder.allowsIntent(intent) then return end
+    local utility = U()
+    if not utility or not utility.isValidActor(actor) then return end
+    local source, wanted = utility.squareOf(actor), targetSquare(target)
+    if not source or not wanted then return end
+    local state = states[actor]
+    if not differentFloor(source, wanted) then
+        if state and state.ladderLeg then ladder.cancel(actor, "ladder_goal_changed") end
+        return
+    end
+    if SC.BaseLife and SC.BaseLife.restriction
+        and SC.BaseLife.restriction(utility.idOf(actor)) == "watch" and not intent.urgent then return end
+    local goal = resolveFollowGoal(source, wanted, intent)
+    if not goal or navigationOwnershipPermission(actor, intent) ~= true then return end
+    if SC.BaseLife and SC.BaseLife.watchMovementPermitted
+        and not SC.BaseLife.watchMovementPermitted(actor, goal, intent) then return end
+    state = state or stateFor(actor)
+    local accepted, reason = ladder.request(actor, state, source, goal,
+        intent, utility.nowMs(), clearMovementTransients)
+    if accepted ~= nil then state.lastMovementReason = reason end
+    return accepted, reason
+end
+
 function Navigation.request(actor, target, movementMode, intent)
+    local accepted, reason = Navigation._ladderRequest(actor, target, intent)
+    if accepted ~= nil then return accepted, reason end
+    return Navigation._requestOrdinary(actor, target, movementMode, intent)
+end
+
+function Navigation._requestOrdinary(actor, target, movementMode, intent)
     local utility = U()
     local trace = SC.Performance and SC.Performance.slowFollowTraceFor
         and SC.Performance.slowFollowTraceFor(actor)
@@ -7459,11 +7512,13 @@ function Navigation.request(actor, target, movementMode, intent)
         SC.Navigation._retainStairCrossingForRequest(
             actor, state, goalSquare, movementMode, intent, now)
     if crossingAccepted ~= nil then return crossingAccepted, crossingReason end
-    local stairGoal, stairAdjusted, stairReason =
-        SC.Navigation.stairFallbackGoal(actor, state, goalSquare, now, intent)
-    if stairGoal == nil then return true, stairReason or "planning_stair_transition" end
-    goalSquare = stairGoal
-    goalAdjusted = goalAdjusted == true or stairAdjusted == true
+    if not (intent and intent.ladderApproach) then
+        local stairGoal, stairAdjusted, stairReason =
+            SC.Navigation.stairFallbackGoal(actor, state, goalSquare, now, intent)
+        if stairGoal == nil then return true, stairReason or "planning_stair_transition" end
+        goalSquare = stairGoal
+        goalAdjusted = goalAdjusted == true or stairAdjusted == true
+    end
     local previousApproach = state.lastApproachRequest
     state.approachRequestSerial = (state.approachRequestSerial or 0) + 1
     state.lastApproachRequest = {
@@ -9890,8 +9945,15 @@ function Navigation.shouldRefreshExpeditionRegroup(actor, leader)
     return not (intent and intent.action == "regroup" and intent.player == leader)
 end
 
+function Navigation.ladderRetreatTarget(actor, snapshot)
+    if SC.LadderNavigation then return SC.LadderNavigation.retreatTarget(actor, snapshot) end
+end
+
 function Navigation.cancel(actor, reason)
     local utility = U()
+    if SC.LadderNavigation and SC.LadderNavigation.cancel(actor, reason) then
+        return true, "ladder_finishing"
+    end
     local state = actor and states[actor]
     T().cancel(actor, state, trafficContext)
     if not state then return false end
@@ -9924,15 +9986,17 @@ function Navigation.status(actor)
     if not state then return { active = false, phase = "idle" } end
     local blocker = state.lastBlocker
     local current = U().nowMs()
+    local ladder = state.ladderLeg
     return {
-        active = state.goalSquare ~= nil,
-        phase = state.terminalGoalKey and "failed"
+        active = ladder ~= nil or state.goalSquare ~= nil,
+        phase = ladder and ladder.phase or state.terminalGoalKey and "failed"
             or (state.actorStateName and "waiting")
             or (state.stuckAttempts or 0) > 0 and "recovering"
             or state.nativeLease and "native_path"
             or state.pathSearch and "planning" or "moving",
-        action = state.goalAction,
-        target = squareKey(state.goalSquare),
+        action = ladder and ladder.intent.action or state.goalAction,
+        target = ladder and squareKey(ladder.goal) or squareKey(state.goalSquare),
+        ladder = ladder and ladder.link.key or nil,
         actionTokenSerial = state.actionTokenSerial,
         stuckAttempts = state.stuckAttempts or 0,
         terminalReason = state.terminalReason,
@@ -10130,6 +10194,7 @@ function Navigation.reset(actor)
         SC.WorkRoutes.reset()
         T().reset()
         V().reset()
+        if SC.LadderNavigation then SC.LadderNavigation.reset() end
     end
 end
 

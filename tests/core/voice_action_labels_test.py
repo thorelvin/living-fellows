@@ -1,5 +1,6 @@
 """Guard status speech against raw supervisor action keys."""
 
+import json
 from pathlib import Path
 import re
 
@@ -31,6 +32,12 @@ def main() -> None:
         # Approach helpers take the action name as an argument and set
         # `action = action` themselves, which the pattern above cannot see.
         actions.update(re.findall(r"\"(move_to_[a-z_]+)\"", source))
+    # The native dispatcher names both climb directions in one expression.
+    ladder_activities = {"climb_ladder", "climb_down_ladder", "clearing_ladder"}
+    actions.update(ladder_activities)
+    ui = json.loads((CLIENT.parent / "shared/Translate/EN/UI.json").read_text(encoding="utf-8"))
+    for activity in ladder_activities:
+        assert ui.get(f"UI_SC_State_{activity}"), f"missing ladder activity translation: {activity}"
     assert actions and labels, "action or label inventory is empty"
     missing = missing_labels(actions, labels, prefixes)
     assert not missing, f"unlabelled supervisor actions: {', '.join(sorted(missing))}"

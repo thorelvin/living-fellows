@@ -231,6 +231,19 @@ navigationStatus.phase, navigationStatus.action = "planning", "move_to_base_stor
 E.pulse()
 check(active.testWaypoint == nil and routeCancels == 3,
     "an unrelated planner cannot retain the expedition waypoint")
+stageRouteProbe(210000, 9000)
+active.testWaypoint.z = 2
+routeProbe.bestDistanceToWaypoint = math.huge
+local originalLadder = SC.LadderNavigation
+SC.LadderNavigation = { status = function()
+    return { phase = "approach", intent = { ladderExpedition = true },
+        entry = { x = leader.x + 5, y = leader.y, z = leader.z } }
+end }
+E.pulse()
+check(active.testWaypoint ~= nil and routeCancels == 3
+    and routeProbe.bestDistanceToWaypoint == 5 and routeProbe.lastProgressAt == SC_TEST_CLOCK,
+    "walking closer to the ladder remains progress before the expedition reaches the other floor")
+SC.LadderNavigation = originalLadder
 active.scout, SC.Navigation, SC_TEST_CLOCK = normalScout, normalNavigation, normalClock
 active.testWaypoint, active.cohesionHold = nil, nil
 leader.x, follower.x = 140, 141

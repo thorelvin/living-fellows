@@ -199,6 +199,8 @@ local traversalAcceptingStates = {
     climb_window = { idle = true, movement = true, climbrope = true,
         openwindow = true, smashwindow = true },
     open_window = { idle = true },
+    climb_ladder = { idle = true },
+    climb_down_ladder = { idle = true },
 }
 
 -- Returns the current action state when it cannot consume the event,
@@ -248,12 +250,197 @@ local function submitDeferred(actor, record, current)
         record.reason = tostring(failure or ("native " .. record.action .. " submission failed"))
         return record.phase, record.reason
     end
-    record.wallClimbOutcome = outcome
+    if record.kind == "ladder" then record.ladderRollback = outcome
+    else record.wallClimbOutcome = outcome end
     record.x, record.y, record.z = position(actor)
     record.startDeadline = current + startTimeoutMs(record.effectOnly)
     record.finishDeadline = current + finishTimeoutMs(record.rope)
     record.reason = "traversal_starting:" .. record.action
     return nil
+end
+
+local ladderDescentOffsets = {
+    N = { .5, .7 }, S = { .5, .2 }, E = { .2, .5 }, W = { .8, .5 },
+}
+
+function Traversal.ladderPose(link, down)
+    if type(link) ~= "table" then return nil end
+    local x, y, z = position(down and link.top or link.bottom)
+    local offset = down and ladderDescentOffsets[link.facing] or { .5, .5 }
+    if not x or not offset then return nil end
+    return math.floor(x) + offset[1], math.floor(y) + offset[2], math.floor(z)
+end
+
+local function ladderLandingStatus(square, radius)
+    local bridge = rawget(_G, "SCBridge")
+    if not bridge or not SC.Call then return "unknown" end
+    local called, status = SC.Call.static(bridge, "ladderLandingStatus", square, radius)
+    return called and status or "unknown"
+end
+
+local function ladderLandingClear(square, radius, dangerReason)
+    local status = ladderLandingStatus(square, radius)
+    if status == "clear" then return true end
+    return false, status == "danger" and dangerReason or "ladder_danger_unassessed"
+end
+
+local function ladderGeometry(actor, link, down)
+    local topology = SC.Topology
+    if not topology or not topology.ladderLink or type(link) ~= "table" then
+        return false, "ladder_unavailable"
+    end
+    local result, reason = topology.ladderLink(down and link.top or link.bottom, actor)
+    if not result then return false, reason end
+    if result.key ~= link.key or result.bottom ~= link.bottom or result.top ~= link.top
+        or result.upObject ~= link.upObject or result.downObject ~= link.downObject then
+        return false, "ladder_shaft_changed"
+    end
+    return true
+end
+
+function Traversal.ladderSafety(actor, link, down, intent)
+    local valid, reason = ladderGeometry(actor, link, down)
+    if not valid then return false, reason end
+    local utility = SC.GameplayUtil
+    local _, vehicle = invoke(actor, "getVehicle")
+    local _, animals = invoke(actor, "getAttachedAnimals")
+    if vehicle ~= nil or select(2, invoke(actor, "isDraggingCorpse")) == true
+        or select(2, invoke(actor, "isBeingGrappled")) == true
+        or select(2, invoke(actor, "isPerformingGrappleAnimation")) == true
+        or select(2, invoke(actor, "isCompanionExclusiveGrappleActive")) == true
+        or select(2, invoke(actor, "isCompanionNativeReactionActive")) == true
+        or (animals ~= nil and utility.listSize(animals) > 0) then
+        return false, "ladder_actor_busy"
+    end
+    local escaping = not down and type(intent) == "table" and intent.ladderEscape == true
+    if not escaping then
+        local clear, why = ladderLandingClear(link.bottom, down and 8 or 2, "ladder_danger_below")
+        if not clear then return false, why end
+    end
+    if not down then
+        return ladderLandingClear(link.top, escaping and 4 or 0, "ladder_danger_above")
+    end
+    return true
+end
+
+local function ladderAtFooting(actor, square)
+    local utility = SC.GameplayUtil
+    local x, y, z = position(actor)
+    if x == nil or z == nil or math.abs(z - math.floor(z + .5)) > .04 then return false end
+    local current = utility.gridSquare(x, y, z + .04)
+    if current == nil or (square ~= nil and current ~= square) then return false end
+    return select(2, invoke(current, "TreatAsSolidFloor")) == true
+        and select(2, invoke(actor, "isFalling")) ~= true
+        and select(2, invoke(actor, "isbFalling")) ~= true
+end
+
+local function ladderRollback(record)
+    local rollback = record.ladderRollback
+    record.ladderRollback = nil
+    if rollback then rollback() end
+end
+
+local function finishLadder(record, phase, reason, current)
+    record.phase, record.reason, record.finishedAt = phase, reason, current
+    return phase, reason, record
+end
+
+local function ladderState(actor)
+    -- The isClimbingLadder getters contain queued swing data too. Require the
+    -- corresponding native action graph to be running before treating it as entry.
+    local _, action = invoke(actor, "getCompanionActionStateName")
+    local _, state = invoke(actor, "getCurrentState")
+    local actionName = string.lower(tostring(action or ""))
+    local stateName = string.lower(tostring(state or ""))
+    if select(2, invoke(actor, "isClimbingLadder")) == true
+        and (actionName == "climbladder" or string.find(stateName, "climbstate", 1, true)) then
+        return "up"
+    end
+    if select(2, invoke(actor, "isClimbingDownLadder")) == true
+        and (actionName == "climbladderdown" or string.find(stateName, "climbdownstate", 1, true)) then
+        return "down"
+    end
+end
+
+local function pollLadder(actor, record, current)
+    local state = ladderState(actor)
+    local _, protected = invoke(actor, "isCompanionVerticalClimbProtected")
+    local link = record.ladderLink
+    if record.phase == "starting" and not state then
+        if not record.ladderCheckAt or current >= record.ladderCheckAt then
+            record.ladderCheckAt = current + 250
+            local valid, why = Traversal.ladderSafety(actor, link, record.ladderDown, record.ladderIntent)
+            if not valid then record.ladderPreEntryFailure = why end
+        end
+        local failure = record.ladderPreEntryFailure
+            or current >= record.startDeadline and "ladder_start_timeout"
+        if failure then
+            if cancelNative(actor, record, current) then
+                ladderRollback(record)
+                return finishLadder(record, "failed", failure, current)
+            end
+            record.reason = "ladder_recovery_pending"
+        end
+        return record.phase, record.reason, record
+    end
+
+    if state then
+        record.phase, record.observedAt = "active", record.observedAt or current
+        record.ladderRollback = nil
+        local _, _, height = position(actor)
+        if height and (not record.ladderProgressZ or math.abs(height - record.ladderProgressZ) >= .03) then
+            record.ladderProgressZ, record.ladderProgressAt = height, current
+        end
+        if not record.ladderCheckAt or current >= record.ladderCheckAt then
+            record.ladderCheckAt = current + 250
+            if not record.ladderRetreat then
+                local valid, why = ladderGeometry(actor, link, record.ladderDown)
+                if valid then
+                    if record.ladderDown then
+                        valid, why = ladderLandingClear(link.bottom, 8, "ladder_danger_below")
+                    else
+                        valid, why = ladderLandingClear(link.top,
+                            record.ladderIntent.ladderEscape and 4 or 0, "ladder_danger_above")
+                    end
+                end
+                record.ladderObstruction = not valid and why or nil
+                local _, travel = invoke(actor, "getVariableString", "ladderDirection")
+                local idle = string.upper(tostring(travel or "")) == "IDLE"
+                local stalled = current - (record.ladderProgressAt or record.observedAt) >= 2500
+                if (record.ladderObstruction or (idle and stalled)) and not record.ladderDown
+                    and state == "up" and select(2, invoke(actor, "getVariableBoolean", "climbLadderLoop")) == true
+                    and select(2, invoke(actor, "getVariableBoolean", "climbLadderEnd")) ~= true
+                    and SC.Topology.ladderRetreatClear(link, actor)
+                    and ladderLandingStatus(link.bottom, 2) == "clear" then
+                    -- The exercised stock reverse transition reacquires the exact
+                    -- rung on the current square. Never change the state machine,
+                    -- actor coordinates or collision flags to recover a climb.
+                    local sent, value = invoke(actor, "reportEvent", "EventClimbDown")
+                    if sent and value ~= false then record.ladderRetreat = true end
+                end
+                record.ladderStalled = stalled
+            end
+        end
+        record.reason = record.ladderRetreat and "ladder_retreating"
+            or (record.ladderObstruction or record.ladderStalled
+                or current >= record.finishDeadline) and "ladder_recovery_pending"
+            or "ladder_climbing"
+    elseif protected == true or not ladderAtFooting(actor) then
+        -- Closing the action graph is not proof of safe ground. The bridge
+        -- guard retains the native owner until two updates confirm footing.
+        record.reason = "ladder_recovery_pending"
+    elseif ladderAtFooting(actor, record.toSquare) then
+        if record.ladderObstruction then
+            return finishLadder(record, "failed", record.ladderObstruction, current)
+        end
+        return finishLadder(record, "completed", "ladder_destination_verified", current)
+    elseif ladderAtFooting(actor, record.fromSquare) then
+        return finishLadder(record, "failed",
+            record.ladderRetreat and "ladder_retreated" or "ladder_no_crossing", current)
+    else
+        return finishLadder(record, "failed", "ladder_wrong_landing", current)
+    end
+    return record.phase, record.reason, record
 end
 
 -- Native traversal requests queue action events. A false isClimbing result in
@@ -272,6 +459,7 @@ function Traversal.poll(actor, current)
         local deferredPhase, deferredReason = submitDeferred(actor, record, current)
         if deferredPhase ~= nil then return deferredPhase, deferredReason, record end
     end
+    if record.kind == "ladder" then return pollLadder(actor, record, current) end
     local active = climbing(actor)
     if not active and record.rope and record.observedAt then
         -- The native state can end a frame before support settles. A protected
@@ -417,8 +605,9 @@ function Traversal.cancel(actor, reason)
             return false, "traversal_active"
         end
     end
-    if phase == "starting" and not cancelNative(actor, record, nowMs()) then
-        return false, "traversal_starting"
+    if phase == "starting" then
+        if not cancelNative(actor, record, nowMs()) then return false, "traversal_starting" end
+        if record.kind == "ladder" then ladderRollback(record) end
     end
     pending[actor] = nil
     return true, reason or "traversal_cleared"
@@ -452,8 +641,13 @@ local function retainRequest(actor, action, intent, startedReason, effectOnly)
     local current = nowMs()
     local x, y, z = position(actor)
     local rope = action == "climb_sheet_rope" or action == "climb_down_sheet_rope"
-    local active = effectOnly and windowAnimationActive(actor, action) or not effectOnly and climbing(actor)
+    local ladder = intent.ladderLink ~= nil
+    local active = not ladder and (effectOnly and windowAnimationActive(actor, action)
+        or not effectOnly and climbing(actor))
     pending[actor] = {
+        kind = ladder and "ladder" or nil,
+        ladderLink = intent.ladderLink, ladderDown = intent.ladderDown,
+        ladderIntent = ladder and { ladderEscape = intent.ladderEscape == true } or nil,
         actor = actor,
         action = action, object = intent.object, fromSquare = intent.fromSquare,
         toSquare = intent.toSquare or intent.nextSquare or intent.targetSquare,
@@ -499,7 +693,10 @@ local function submitOrDefer(actor, action, intent, submit, startedReason, effec
         return false, failure
     end
     local retained, retainReason = retainRequest(actor, action, intent, startedReason, effectOnly)
-    if retained and pending[actor] then pending[actor].wallClimbOutcome = outcome end
+    if retained and pending[actor] then
+        if pending[actor].kind == "ladder" then pending[actor].ladderRollback = outcome
+        else pending[actor].wallClimbOutcome = outcome end
+    end
     return retained, retainReason
 end
 
@@ -779,6 +976,58 @@ function Traversal.sheetRope(actor, action, intent, provider)
     end
     return retainRequest(actor, action, intent,
         down and "sheet_rope_descent_started" or "sheet_rope_climb_started")
+end
+
+function Traversal.ladder(actor, action, intent, provider)
+    local down = action == "climb_down_ladder"
+    local link = intent.ladderLink
+    if type(link) ~= "table" then return false, "ladder_unavailable" end
+    local fromSquare, toSquare = link.bottom, link.top
+    if down then fromSquare, toSquare = toSquare, fromSquare end
+    local object = down and link.downObject or link.upObject
+    local existing, existingReason = existingRequest(actor, action, object)
+    if existing ~= nil then return existing, existingReason end
+    local observed, protected = invoke(actor, "isCompanionVerticalClimbProtected")
+    if observed and protected == true then return false, "traversal_owned" end
+    if not observed or type(protected) ~= "boolean" then return false, "native_ladder_unavailable" end
+    local valid, reason = Traversal.ladderSafety(actor, link, down, intent)
+    if not valid then return false, reason end
+    local handled, why = useProvider(provider, "ladder", actor, action, link, intent)
+    if handled ~= nil then return handled, why end
+    if not provider.directNative then return false, why end
+    if context.stopDirect(actor) ~= true then return false, "ladder_actor_busy" end
+
+    local request = {
+        object = object, fromSquare = fromSquare, toSquare = toSquare,
+        mode = intent.mode, supervisorToken = intent.supervisorToken,
+        ladderLink = link, ladderDown = down, ladderEscape = intent.ladderEscape == true,
+    }
+    return submitOrDefer(actor, action, request, function()
+        local okay, failure = Traversal.ladderSafety(actor, link, down, request)
+        if not okay then return false, failure end
+        if not ladderAtFooting(actor, fromSquare) then return false, "ladder_not_at_entrance" end
+        if down then
+            local x, y = position(actor)
+            local tx, ty = Traversal.ladderPose(link, true)
+            if not x or not tx or (x - tx)^2 + (y - ty)^2 > .18^2 then
+                return false, "ladder_not_at_entrance"
+            end
+        end
+        local prepared = prepareWalkingFenceCrossing(actor)
+        if not prepared then return false, "ladder_actor_busy" end
+        local ropeMethod = down and "canClimbDownSheetRope" or "canClimbSheetRope"
+        local checked, rope = invoke(actor, ropeMethod, fromSquare)
+        if not checked or rope ~= false then return false, "ladder_rope_conflict" end
+        local stowed, rollback = Traversal.stowHeavyClimbHands(actor)
+        if not stowed then return false, "ladder_hands_full" end
+        local called, climbed = invoke(actor, down and "climbDown" or "climb")
+        if not called or climbed == false
+            or select(2, invoke(actor, "isCompanionVerticalClimbProtected")) ~= true then
+            if rollback then rollback() end
+            return false, "native_ladder_start_refused"
+        end
+        return true, nil, rollback
+    end, "ladder_climbing")
 end
 
 function Traversal.setDowned(actor, downed, provider)

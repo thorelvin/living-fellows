@@ -1,5 +1,20 @@
 # SPDX-License-Identifier: MIT
 # Group boundaries are fresh Lua environments in the shared serial runner.
+@{ Name = 'behaviour.ladder-native'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Client 'SCTopology.lua'),
+    (Join-Path $Client 'SCNativeTraversalActions.lua'),
+    (Join-Path $Core 'ladder_native_harness.lua')) }
+@{ Name = 'behaviour.ladder-follow'; Files = @(
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCNavTraffic.lua'),
+    (Join-Path $Client 'SCPositioning.lua'),
+    (Join-Path $Core 'ladder_follow_harness.lua')) }
+@{ Name = 'behaviour.ladder-route'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCLadderNavigation.lua'),
+    (Join-Path $Core 'ladder_route_harness.lua')) }
 @{ Name = 'companion-habits'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCHabits.lua'),
