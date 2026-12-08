@@ -35,6 +35,7 @@ $nativeHabitActionFixtures = @(
 @{ Name = 'forage-pick'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCForage.lua'),
+    (Join-Path $Client 'SCForageExpedition.lua'),
     (Join-Path $Core 'forage_pick_harness.lua')) }
 @{ Name = 'forage-camp-job'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),

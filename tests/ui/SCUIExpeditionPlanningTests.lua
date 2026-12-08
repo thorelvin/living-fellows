@@ -202,6 +202,37 @@ check("camp is required before planning or direct dispatch", function()
     assert(counters.claims == 0)
 end)
 
+check("forage review preserves focus and the reviewed forest at dispatch", function()
+    local draft = detail.expeditionDraft
+    draft.kind, draft.travelMode, draft.forageFocus, draft.placeId = "forage", "straight", "medicinal", nil
+    local previews, dispatches = 0, 0
+    local oldPreview, oldStart = expedition.previewForage, expedition.startForage
+    expedition.previewForage = function(team, options)
+        assert(team[1] == leader and options.focus == "medicinal")
+        previews = previews + 1
+        if previews == 1 then return nil, "forest_scan_pending" end
+        return { site = { id = "woods", label = "Birch forest" }, mode = "straight" }
+    end
+    expedition.startForage = function(team, options)
+        assert(team[1] == leader and options.focus == "medicinal" and options.expectedSiteId == "woods")
+        dispatches = dispatches + 1
+        return true
+    end
+    local ok, reason = pcall(function()
+        assert(planner.refreshForagePreview(detail) and not draft.foragePreviewComplete)
+        assert(planner.refreshForagePreview(detail) and draft.forageSite.id == "woods")
+        click("review")
+        finish()
+        click("launch")
+        finish()
+        assert(previews == 2 and dispatches == 1)
+        local repeated = planner.repeatDraft({ kind = "forage", request = { focus = "food" }, intent = "automatic" })
+        assert(repeated.kind == "forage" and repeated.forageFocus == "food" and not repeated.browsePlaces)
+    end)
+    expedition.previewForage, expedition.startForage = oldPreview, oldStart
+    assert(ok, reason)
+end)
+
 check("camp removal cancels an in-flight preparation once", function()
     graphPending = true
     click("review")

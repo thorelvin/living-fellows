@@ -290,6 +290,9 @@ local function standSquares(tile)
     return result
 end
 
+Forager.besideSpot = besideSpot
+Forager.standSquares = standSquares
+
 local function walkedSince(actor, at)
     local previous = lastPick[actor]
     if not previous then return 1 end
@@ -313,7 +316,9 @@ local function speakFind(actor, player, report)
     local current = U().nowMs()
     if current < (spokeAt[actor] or -math.huge) then return false end
     local topic, argument
-    if report.discarded > 0 then
+    if report.empty == true then
+        topic = "forage.empty"
+    elseif report.discarded > 0 then
         topic = "forage.poison.discard"
     elseif report.kept > 0 then
         topic = HERB[report.catName] and "forage.found.herb" or FOOD[report.catName] and "forage.found.food"
@@ -324,6 +329,8 @@ local function speakFind(actor, player, report)
     spokeAt[actor] = current + SPEECH_MS
     return pcall(dialogue.say, actor, topic, nil, argument and { argument } or nil)
 end
+
+Forager.speakFind = speakFind
 
 local function release(job, id)
     if type(job.target) == "table" and job.target.spot then F().release(job.target.spot, id) end
@@ -354,6 +361,8 @@ local function depositRows(item)
     add(Life().depositStorageRows("general"))
     return rows
 end
+
+Forager.depositRows = depositRows
 
 local function cancelStorageVisual(actor, state, reason)
     if state.storageVisual then

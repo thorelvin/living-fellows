@@ -22,7 +22,7 @@ local SEARCH_HOURS = 0.75
 local startReturnFromSite
 local retryInboundRoute
 local SUPPLY_CATEGORIES = {
-    useful = true, fish = true, trap_line = true,
+    useful = true, fish = true, trap_line = true, forage = true,
     food = true, water = true, medicine = true, ammunition = true,
     weapon = true, tools = true, construction = true, crafting = true,
     farming = true, clothing = true, container = true, literature = true,
@@ -256,14 +256,17 @@ end
 local function validRequest(value)
     return type(value) == "table"
         and SUPPLY_CATEGORIES[value.category] == true
-        and type(value.quantity) == "number"
-        and value.quantity >= 1 and value.quantity <= 8
-        and value.quantity == math.floor(value.quantity)
+        and (value.category == "forage" and SC.ForageExpedition
+            and SC.ForageExpedition.focus(value.focus) ~= nil
+            and value.quantity == SC.ForageExpedition.MAX_CARGO
+            or value.category ~= "forage" and value.focus == nil and type(value.quantity) == "number"
+            and value.quantity >= 1 and value.quantity <= 8
+            and value.quantity == math.floor(value.quantity))
 end
 
 local function copyRequest(value)
     if value == nil then return nil end
-    return { category = value.category, quantity = value.quantity }
+    return { category = value.category, quantity = value.quantity, focus = value.focus }
 end
 
 local function validReceipt(value)
@@ -309,7 +312,8 @@ end
 
 local function validSearch(value)
     return type(value) == "table" and validRequest(value.request)
-        and validReceipts(value.acquisitions)
+        and validReceipts(value.acquisitions,
+            value.request.category == "forage" and value.request.quantity or nil)
         and type(value.radius) == "number"
         and value.radius >= 2 and value.radius <= 8
         and value.radius == math.floor(value.radius)
@@ -343,6 +347,7 @@ local function unstartedSearchReturn(itinerary)
         or reason == "straight_path_unreachable"
         or itinerary.trapLine ~= nil and (reason == "trap_line_preparation_failed" or reason == "trap_line_camp_changed")
         or reason == "scout_leg_limit"
+        or itinerary.forage ~= nil and (reason == "forage_dark" or reason == "forage_heavy_rain")
 end
 
 function Expedition._copyFishingBycatch(value)
@@ -489,8 +494,9 @@ function Expedition.copyRepeatPlan(value, tripId)
     end
     for index = 1, #value.crew do if not crew[index] then return nil end end
     local kind, request = value.kind, value.request
-    if kind == "search" or kind == "fish" then
-        if not validRequest(request) or (request.category == "fish") ~= (kind == "fish") then return nil end
+    if kind == "search" or kind == "fish" or kind == "forage" then
+        if not validRequest(request) or (request.category == "fish") ~= (kind == "fish")
+            or (request.category == "forage") ~= (kind == "forage") then return nil end
         request = copyRequest(request)
     elseif kind == "wood" then
         if not validWoodRequest(request) then return nil end
@@ -508,10 +514,10 @@ function Expedition.copyRepeatPlan(value, tripId)
         if not target or target.kind ~= kind then return nil end
     elseif value.intent == "place" then
         placeId = value.placeId
-        if kind == "wood" or kind == "fuel" or type(placeId) ~= "string"
+        if kind == "wood" or kind == "fuel" or kind == "forage" or type(placeId) ~= "string"
             or #placeId == 0 or #placeId > 64 then return nil end
         label = type(value.label) == "string" and value.label:sub(1, 80) or nil
-    elseif value.intent ~= "automatic" or (kind ~= "wood" and kind ~= "fuel") then
+    elseif value.intent ~= "automatic" or (kind ~= "wood" and kind ~= "fuel" and kind ~= "forage") then
         return nil
     end
     local zone, sqlId = value.parkingZoneId, value.vehicleSqlId
@@ -536,12 +542,12 @@ function Expedition._acceptRepeatPlan(active, plan)
     for _, member in ipairs(active.roster) do crew[#crew + 1] = member.id end
     local request = scout.search and scout.search.request or scout.wood and scout.wood.request
         or scout.fuel and scout.fuel.request
-    local kind = scout.search and scout.search.request.category == "fish" and "fish" or scout.kind
+    local kind = scout.forage and "forage" or scout.search and scout.search.request.category == "fish" and "fish" or scout.kind
     local car = scout.vehicle
     return Expedition.copyRepeatPlan({
         version = 1, tripId = active.radioSession, kind = kind, group = selection.group,
         crew = crew, leaderId = active.leader.id, travelMode = scout.travelMode,
-        intent = scout.mapTarget and "map" or (scout.wood or scout.fuel) and "automatic" or "place",
+        intent = scout.mapTarget and "map" or (scout.wood or scout.fuel or scout.forage) and "automatic" or "place",
         target = scout.mapTarget, placeId = scout.site and scout.site.id or selection.placeId,
         label = scout.site and scout.site.label or selection.label,
         request = request, hours = plan.turnHomeAfterHours, doctrine = active.doctrine,
@@ -565,6 +571,7 @@ function Expedition._copyDebriefFields(value)
             returnedIds = returned, endReason = value.endReason,
             inventoryComplete = value.inventoryComplete,
             trapLine = Expedition._copyTrapLine(value.trapLine),
+            forage = value.forage and SC.ForageExpedition.copy(value.forage) or nil,
             fishingBycatch = value.kind == "search" and value.request
                 and value.request.category == "fish"
                 and Expedition._copyFishingBycatch(value.fishingBycatch) or nil,
@@ -629,7 +636,11 @@ local function validDebrief(value)
             or not validPoint(value.returnPoint)
             or (value.kind == "wood" and not validWoodRequest(value.request)
                 or value.kind ~= "wood" and not validRequest(value.request))
-            or not validReceipts(value.acquisitions, value.kind == "wood" and 256 or 16)
+            or not validReceipts(value.acquisitions, value.kind == "wood" and 256
+                or value.request.category == "forage" and value.request.quantity or 16)
+            or (value.forage ~= nil) ~= (value.request.category == "forage")
+            or (value.forage and (not SC.ForageExpedition.copy(value.forage)
+                or (value.forage.focus or "anything") ~= (value.request.focus or "anything")))
             or type(value.returnedIds) ~= "table"
             or #value.returnedIds > #value.acquisitions
             or type(value.endReason) ~= "string"
@@ -758,6 +769,14 @@ end
 
 local function validProgressReport(value)
     if type(value)=="table" and value.kind=="fuel" then return SC.ExpeditionFuel and SC.ExpeditionFuel.validReport(value) end
+    if type(value) == "table" and value.kind == "forage" then
+        return SC.ForageExpedition and validWorldHour(value.at) and type(value.phase) == "string"
+            and #value.phase <= 32 and type(value.collected) == "number"
+            and value.collected >= 0 and value.collected <= SC.ForageExpedition.MAX_CARGO
+            and value.collected == math.floor(value.collected)
+            and type(value.discarded) == "number" and value.discarded >= 0
+            and value.discarded <= 100000 and value.discarded == math.floor(value.discarded)
+    end
     if type(value) == "table" and value.kind == "trap_line" then
         return validWorldHour(value.at) and (value.mode == "set" or value.mode == "check")
             and (value.phase == "preparing" or value.phase == "outbound" or value.phase == "working"
@@ -789,6 +808,10 @@ local function copyProgressReport(value)
         return {kind="fuel",at=value.at,phase=value.phase,requested=value.requested,collected=value.collected,
             carFuelAdded=value.carFuelAdded,generatorFuelUsed=value.generatorFuelUsed,carriedLitres=value.carriedLitres,
             storedLitres=value.storedLitres,filled=value.filled,cans=value.cans,reason=value.reason,source="radio"}
+    end
+    if value.kind == "forage" then
+        return { kind = "forage", at = value.at, phase = value.phase, collected = value.collected,
+            discarded = value.discarded, source = "radio" }
     end
     if value.kind == "trap_line" then
         return { kind = "trap_line", at = value.at, mode = value.mode,
@@ -1423,7 +1446,7 @@ function Expedition.start(records, plan)
         and SC.ViewSession.blockedFor("expedition") then return false,"pickup_uses_companion_view" end
     if plan ~= nil and type(plan) ~= "table" then return false, "invalid_scout_plan" end
     pruneCompletedDeliveries()
-    if plan and plan.trapLine and #pendingDeliveries >= DELIVERY_LIMIT then
+    if plan and (plan.trapLine or plan.forage) and #pendingDeliveries >= DELIVERY_LIMIT then
         return false, "return_delivery_queue_full"
     end
     if plan and plan.kind == "home" then
@@ -1499,6 +1522,20 @@ function Expedition.start(records, plan)
             return false, "invalid_return_time"
         end
         local searchPlan = type(plan) == "table" and plan.kind == "search"
+        local foragePlan = searchPlan and type(plan.request) == "table" and plan.request.category == "forage"
+        if foragePlan then
+            local work = SC.ForageExpedition
+            local forage = work and work.copy(plan.forage)
+            if not forage or not SC.Forage or not SC.Forage.available() then return false, "forage_unavailable" end
+            local focus = work.focus(plan.request.focus)
+            if focus ~= forage.focus or plan.site or plan.mapTarget or plan.trapLine
+                or not validPoint(plan.destination) or not SC.GameplayUtil.sameSquare(plan.destination, forage.site.anchor)
+                or not SC.ExpeditionForests.forageOutsideCamp(camp, plan.destination.x, plan.destination.y) then
+                return false, "invalid_forage_plan"
+            end
+            plan.request = { category = "forage", quantity = work.MAX_CARGO, focus = focus }
+            plan.forage = forage
+        elseif plan.forage then return false, "invalid_forage_plan" end
         local woodPlan = type(plan) == "table" and plan.kind == "wood"
         local fuelPlan = type(plan) == "table" and plan.kind == "fuel"
         -- Home validation lives in its own module to keep this file below
@@ -1534,6 +1571,9 @@ function Expedition.start(records, plan)
                     woodPlan and plan.wood and plan.wood.roadGoal or plan.destination)
             end
             if not carPlan then return false, carReason end
+            if foragePlan and not SC.ForageExpedition.inRange(carPlan.exit, plan.destination) then
+                return false, "forage_too_far_from_road"
+            end
             if plan.trapLine and not Expedition._trapLineStopFits(plan.destination, carPlan.exit) then
                 return false, "trap_line_too_far_from_road"
             end
@@ -1575,7 +1615,7 @@ function Expedition.start(records, plan)
         local destinationRadius = mapTarget and SC.ExpeditionTargets.limit(travelMode)
             or fuelPlan and 5000
             or plan.kind == "home" and (travelMode == "drive" and 5000 or 1000)
-            or (woodPlan or plan.trapLine ~= nil) and 1000 or SC.Config and SC.Config.get(fishingPlan
+            or (woodPlan or plan.trapLine ~= nil or foragePlan) and 1000 or SC.Config and SC.Config.get(fishingPlan
             and "expeditionFishingRadius" or "expeditionDestinationRadius")
             or (fishingPlan and 1000 or 200)
         if type(plan) ~= "table"
@@ -1657,6 +1697,7 @@ function Expedition.start(records, plan)
             } or nil,
             wood = woodPlan and copyWood(plan.wood) or nil,
             trapLine = plan.trapLine and Expedition._copyTrapLine(plan.trapLine) or nil,
+            forage = foragePlan and plan.forage or nil,
             fuel = fuelPlan and SC.ExpeditionFuel.copy(plan.fuel) or nil,
             homeBaseId = homeBase and homeBase.id or nil,
             returnCamp = returnCamp,
@@ -2651,6 +2692,73 @@ function Expedition.previewWoodCollection(records, options)
     return preview
 end
 
+function Expedition.previewForage(records, options)
+    options = type(options) == "table" and options or {}
+    local camp, reason = departureCamp()
+    if not camp then return nil, reason end
+    local leader = type(records) == "table" and records[1]
+    if not leader or not leader.actor then return nil, "expedition_member_unavailable" end
+    if not SC.ForageExpedition or not SC.Forage or not SC.Forage.available() or not SC.ExpeditionForests then
+        return nil, "forage_unavailable"
+    end
+    local focus = SC.ForageExpedition.focus(options.focus)
+    if not focus then return nil, "invalid_forage_plan" end
+    local mode = options.travelMode or "straight"
+    if mode == "drive" and not SC.ExpeditionCar then return nil, "driving_unavailable" end
+    local key = mode == "drive" and woodDiscoveryKey(records, options) or camp.id
+    local found
+    found, reason = SC.ExpeditionForests.preview(leader.actor, mode, {
+        forageCamp = camp, radius = 1000, limit = 1, cacheKey = key, refresh = options.refresh == true,
+    })
+    if not found then return nil, reason end
+    local site = found.candidates[1]
+    local preview, trip, failure
+    if mode == "drive" then
+        trip, failure = SC.ExpeditionCar.preflight(records, options.parkingZoneId, options.vehicleSqlId, site.anchor)
+        if trip and not SC.ForageExpedition.inRange(trip.exit, site.anchor) then
+            trip, failure = nil, "forage_too_far_from_road"
+        end
+        if trip then
+            preview = { mode = "road", distance = math.floor((trip.route and trip.route.roadLength or site.distance) + 0.5),
+                streets = {}, carSqlId = trip.sqlId, carName = SC.ExpeditionCar.displayName(trip.vehicle),
+                fuel = string.format("%.1f", trip.fuel or 0), fuelRequired = string.format("%.1f", trip.fuelRequired or 0),
+                offRoadStart = math.floor((trip.access or 0) + 0.5),
+                offRoadEnd = math.floor(math.sqrt((trip.exit.x - site.anchor.x)^2 + (trip.exit.y - site.anchor.y)^2) + 0.5),
+                workStop = trip.exit }
+        end
+    else
+        preview, failure = previewToPoint(leader, site.anchor, mode)
+    end
+    if not preview then
+        local siteFailure = failure == "forage_too_far_from_road"
+            or mode == "drive" and type(failure) == "string" and failure:match("^[A-Z_]+$") and failure ~= "DATA_NOT_READY"
+            or mode == "road" and (failure == "road_route_unavailable" or failure == "route_entry_unreachable")
+        if siteFailure and SC.ExpeditionForests.reject(leader.actor, "forage_" .. mode, site.id, key) then
+            return nil, "forest_scan_pending"
+        end
+        return nil, failure or "no_reachable_forest"
+    end
+    preview.site, preview.focus, preview.provisional = site, focus, true
+    return preview
+end
+
+function Expedition.startForage(records, options)
+    options = type(options) == "table" and options or {}
+    local preview, reason = Expedition.previewForage(records, options)
+    if not preview then return false, reason end
+    if options.expectedSiteId and preview.site.id ~= options.expectedSiteId then return false, "forage_site_changed" end
+    return Expedition.start(records, {
+        kind = "search", destination = preview.site.anchor,
+        request = { category = "forage", quantity = SC.ForageExpedition.MAX_CARGO, focus = preview.focus },
+        forage = { site = preview.site, focus = preview.focus },
+        travelMode = options.travelMode or "straight", doctrine = options.doctrine,
+        turnHomeAfterHours = options.turnHomeAfterHours or (not options.arriveByHour and 4 or nil),
+        arriveByHour = options.arriveByHour, restockBaseDuty = options.restockBaseDuty == true,
+        parkingZoneId = options.parkingZoneId, vehicleSqlId = options.vehicleSqlId,
+        repeatSelection = options.repeatSelection,
+    })
+end
+
 function Expedition.previewTrapLine(records, mode, targetId, options)
     local line, reason, site = Expedition._resolveTrapLine(records, mode, targetId)
     if not line then return nil, reason end
@@ -2771,6 +2879,7 @@ function Expedition.export()
             search = copySearch(mission.scout.search),
             wood = copyWood(mission.scout.wood),
             trapLine = Expedition._copyTrapLine(mission.scout.trapLine),
+            forage = mission.scout.forage and SC.ForageExpedition.copy(mission.scout.forage) or nil,
             site = copySite(mission.scout.site),
             forceEntry = SC.ForceEntry.copyTrip(mission.scout.forceEntry),
             turnHomeAtHour = mission.scout.turnHomeAtHour,
@@ -3096,6 +3205,11 @@ function Expedition.restore(saved)
                 or scout.trapLine.phase == "working" and scout.phase ~= "searching"
                 or scout.trapLine.phase == "returning" and scout.phase ~= "inbound" and scout.phase ~= "awaiting_player"
                 or scout.trapLine.phase == "delivered" and scout.phase ~= "awaiting_player"))
+            or (scout.forage and (not SC.ForageExpedition or not SC.ForageExpedition.copy(scout.forage)
+                or scout.kind ~= "search" or scout.site or scout.mapTarget or not validPoint(scout.destination)
+                or not SC.GameplayUtil.sameSquare(scout.destination, scout.forage.site.anchor)))
+            or ((scout.forage ~= nil) ~= (type(scout.search) == "table" and type(scout.search.request) == "table"
+                and scout.search.request.category == "forage" or false))
             or ((scout.trapLine ~= nil) ~= (type(scout.search) == "table" and type(scout.search.request) == "table"
                 and scout.search.request.category == "trap_line" or false))
             or (scout.departurePreparation ~= nil and (
@@ -3219,6 +3333,7 @@ function Expedition.restore(saved)
             mapObservations = SC.ExpeditionNotes and SC.ExpeditionNotes.copyObservations(scout.mapObservations),
             search = copySearch(scout.search),
             trapLine = Expedition._copyTrapLine(scout.trapLine),
+            forage = scout.forage and SC.ForageExpedition.copy(scout.forage) or nil,
             site = copySite(scout.site),
             forceEntry = SC.ForceEntry.copyTrip(scout.forceEntry),
             turnHomeAtHour = scout.turnHomeAtHour,
@@ -3527,6 +3642,8 @@ function Expedition.prepareReset()
     if mission == nil then return true end
     if mission.suspended then return true end
     cancelFishingPreparation()
+    local forageStopped, forageReason = Expedition._stopForageWork(mission, "expedition_world_exit")
+    if forageStopped ~= true then return false, forageReason or "forage_action_settling" end
     local trapStopped, trapReason = Expedition._stopTrapLineWork(mission, "expedition_world_exit")
     if trapStopped ~= true then return false, trapReason or "trap_line_action_settling" end
     local prepared, preparationReason = Expedition._cancelDeparturePreparation(mission, "expedition_world_exit", true)
@@ -3853,7 +3970,7 @@ function Expedition.describeForPlayer(viewer)
         preparationMemberId = leaderVisible and itinerary
             and itinerary.fishingPreparation and leader.id or nil,
         departurePreparation = leaderVisible and Expedition._departurePreparationSummary(mission) or nil,
-        kind = itinerary and itinerary.kind or nil,
+        kind = itinerary and (itinerary.forage and "forage" or itinerary.kind) or nil,
         trapLineStatus = trapVisible and {
             mode = line.mode, phase = line.phase, sites = #line.sites,
             reason = mission.trapLineStatus,
@@ -3861,7 +3978,12 @@ function Expedition.describeForPlayer(viewer)
             and copyProgressReport(mission.lastProgressReport) or nil,
         fuelProgress = leaderVisible and itinerary and itinerary.fuel and SC.ExpeditionFuel.progress(mission)
             or mission.lastProgressReport and mission.lastProgressReport.kind=="fuel" and copyProgressReport(mission.lastProgressReport) or nil,
-        plannedSite = itinerary and (itinerary.trapLine and ("Trap line " .. itinerary.destination.x .. ", " .. itinerary.destination.y)
+        forageStatus = leaderVisible and itinerary and itinerary.forage and {
+            focus = itinerary.forage.focus, discarded = itinerary.forage.discarded,
+            site = itinerary.forage.site.label,
+        } or mission.lastProgressReport and mission.lastProgressReport.kind == "forage"
+            and copyProgressReport(mission.lastProgressReport) or nil,
+        plannedSite = itinerary and (itinerary.forage and itinerary.forage.site.label or itinerary.trapLine and ("Trap line " .. itinerary.destination.x .. ", " .. itinerary.destination.y)
             or itinerary.mapTarget and itinerary.mapTarget.label or itinerary.site
             and itinerary.site.label or itinerary.search
             and itinerary.search.request.category == "fish"
@@ -4119,6 +4241,19 @@ end
 
 -- Private vertical slice: send one real native radio message, accept only its
 -- exact receiver-side text event, then use the existing Commands owner.
+function Expedition._sendForageReport(player, endpoint, sequence)
+    local scout = mission.scout
+    local report = { kind = "forage", at = scoutWorldHour() or 0, phase = scout.phase,
+        collected = #scout.search.acquisitions, discarded = scout.forage.discarded }
+    local message = string.format("%s: %d forage finds so far.", mission.leader.name or "Squad leader", report.collected)
+    if report.discarded > 0 then message = message .. " Poisoned finds left behind: " .. report.discarded .. "." end
+    if not stationAcknowledgement(player, endpoint, message, "REPORT-" .. sequence) then
+        return false, "radio_no_return_ack"
+    end
+    mission.lastProgressReport = report
+    return true, "progress_acknowledged"
+end
+
 function Expedition.sendRadioOrder(player, command, payload, endpoint)
     if mission == nil or mission.terminal then return false, "no_active_expedition" end
     if mission.scout and mission.scout.kind == "home" then
@@ -4220,6 +4355,9 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint)
             if not stationAcknowledgement(player,endpoint,message,"REPORT-"..sequence) then return false,"radio_no_return_ack" end
             mission.lastProgressReport=report
             return true,"progress_acknowledged"
+        end
+        if mission.scout and mission.scout.forage then
+            return Expedition._sendForageReport(player, endpoint, sequence)
         end
         local search = mission.scout and (mission.scout.search or mission.scout.wood)
         local scouting=not search and mission.scout and mission.scout.kind=="scout"
@@ -4579,7 +4717,7 @@ function Expedition.testSearchFor(actor)
     local search = itinerary and itinerary.search
     if itinerary == nil or itinerary.phase ~= "searching" or search == nil
         or #search.acquisitions >= search.request.quantity then return false end
-    if search.request.category == "fish" or itinerary.trapLine then return false end
+    if search.request.category == "fish" or itinerary.trapLine or itinerary.forage then return false end
     -- Give every squad member a first chance at the supplies when the request
     -- is large enough. If a member cannot find a usable container, the others
     -- resume after a short quiet interval rather than waiting until deadline.
@@ -5743,6 +5881,18 @@ startReturnFromSite = function(itinerary, reason)
         end
         return okay,why
     end
+    if itinerary.forage then
+        itinerary.forageReturn = reason
+        local stopped, why = Expedition._stopForageWork(mission, "forage_returning")
+        if stopped ~= true then return false, why or "forage_action_settling" end
+        if itinerary.vehicle and itinerary.vehicle.state ~= "abandoned"
+            and itinerary.vehicle.state ~= "home_wait" and itinerary.vehicle.leg ~= "home" then
+            local accepted, reason = SC.ExpeditionCar.requestReturn(mission, SC.GameplayUtil.nowMs(), reason)
+            if accepted then itinerary.forageReturn = nil end
+            return accepted, reason
+        end
+        itinerary.forageReturn = nil
+    end
     if itinerary.trapLine and itinerary.vehicle and itinerary.vehicle.state ~= "abandoned" then
         if itinerary.vehicle.leg == "home" or itinerary.vehicle.state == "home_wait" then
             itinerary.trapLine.pendingReturn = nil
@@ -6599,7 +6749,7 @@ local function zombiesBlockingWork(scout, work, now)
     local senses = SC.Senses
     if not senses or type(senses.cached) ~= "function" then return false end
     local fishing = work == "searching" and scout.search.request.category == "fish"
-    local supplySearch = work == "searching" and not fishing and not scout.trapLine
+    local supplySearch = work == "searching" and not fishing and not scout.trapLine and not scout.forage
     for _, record in ipairs(mission.roster) do
         if alive(record) and (not fishing or record == mission.leader)
             and (work ~= "fuel_working" or record.id == scout.fuel.workerId) then
@@ -6713,6 +6863,74 @@ function Expedition.updateTrapLine(actor, player, runtime)
     return true, reason or (handled and "trap_line_working" or "trap_line_waiting")
 end
 
+function Expedition.forageRequestFor(actor)
+    local scout = mission and mission.scout
+    if not scout or not scout.forage or scout.phase ~= "searching" or scout.pause
+        or scout.returnRequested or scout.forageReturn or mission.restoring or mission.suspended
+        or mission.terminal or mission.technicalIssue or not SC.ForageExpedition
+        or scout.workSafetyHold and scout.workSafetyHold.blocked or Expedition.supportActiveFor(actor) then
+        return nil
+    end
+    local member = missionRecordForActor(actor)
+    if member and alive(member) and (not mission.survivors or mission.survivors[member.id]) then return scout end
+end
+
+function Expedition._stopForageWork(active, reason)
+    local scout = active and active.scout
+    if not scout or not scout.forage then return true end
+    for _, member in ipairs(active.roster) do
+        if member.actor then
+            local stopped, why = SC.ForageExpedition.stop(scout, member.actor, reason)
+            if stopped ~= true then return false, why end
+        end
+    end
+    return true
+end
+
+function Expedition._noteForage(scout, status, gains)
+    local site = scout.forage.site
+    Expedition.noteMapVisit(scout, {
+        task = "forage", siteId = site.id, at = site.anchor, label = site.label,
+        status = status, facts = { focus = scout.forage.focus },
+    }, gains)
+end
+
+function Expedition._recordForage(actor, report, at)
+    local scout = Expedition.forageRequestFor(actor)
+    local member = scout and missionRecordForActor(actor)
+    if not member then return false end
+    local inventory = SC.GameplayUtil.inventory(actor)
+    local kept = 0
+    for _, item in ipairs(report.items) do
+        if SC.GameplayUtil.inventoryContains(inventory, item) then
+            local id = SC.GameplayUtil.itemStableId(item, false)
+            scout.search.acquisitions[#scout.search.acquisitions + 1] = {
+                id = id, itemType = SC.GameplayUtil.itemType(item), memberId = member.id, source = copyPoint(at),
+            }
+            kept = kept + 1
+        end
+    end
+    scout.forage.discarded = scout.forage.discarded + report.discarded
+    scout.search.lastAcquisitionAt = SC.GameplayUtil.nowMs()
+    Expedition._noteForage(scout, "worked", { itemsTaken = kept, poisonDiscarded = report.discarded })
+    SC.GameplayUtil.diagnostic("expedition-forage", actor,
+        "action=picked trip=" .. mission.radioSession .. " kept=" .. kept .. " discarded=" .. report.discarded)
+    return true
+end
+
+function Expedition.cancelForage(actor, reason)
+    local scout = mission and mission.scout
+    if not scout or not scout.forage then return true end
+    return SC.ForageExpedition.stop(scout, actor, reason)
+end
+
+function Expedition.updateForage(actor, player)
+    local scout = Expedition.forageRequestFor(actor)
+    if not scout then return false, "forage_work_inactive" end
+    return SC.ForageExpedition.update(actor, scout, mission.radioSession, player,
+        Expedition.forageRequestFor, Expedition._recordForage)
+end
+
 local function beginSearchAtSite(scout, now)
     local worldHour = scoutWorldHour()
     if worldHour == nil then
@@ -6723,7 +6941,7 @@ local function beginSearchAtSite(scout, now)
     local carriersNeeded = math.min(#mission.roster,
         scout.search.request.quantity)
     scout.search.deadlineHour = worldHour
-        + ((scout.search.request.category == "fish" or scout.trapLine) and 2 or SEARCH_HOURS)
+        + ((scout.search.request.category == "fish" or scout.trapLine or scout.forage) and 2 or SEARCH_HOURS)
         + 0.25 * math.max(0, carriersNeeded - 1)
     if scout.search.request.category ~= "fish" and scout.site
         and SC.Encounter and type(SC.Encounter.siteDiscoverySeconds) == "function" then
@@ -6741,6 +6959,7 @@ local function beginSearchAtSite(scout, now)
         scout.search.deadlineHour = math.min(scout.search.deadlineHour, scout.turnHomeAtHour)
     end
     scout.phase = "searching"
+    if scout.forage then Expedition._noteForage(scout, "observed") end
     if scout.trapLine then scout.trapLine.phase = "working" end
     scout.siteEntryTarget = nil
     scout.siteEntryCandidates = nil
@@ -7113,6 +7332,25 @@ function Expedition._reconcileTrapLineCamp(scout, now)
     return true
 end
 
+function Expedition._resumeForageReturn(scout, now)
+    local accepted = startReturnFromSite(scout, scout.forageReturn)
+    if not accepted and scout.vehicle and SC.ExpeditionCar then
+        SC.ExpeditionCar.pulse(mission, now, scoutWorldHour())
+    end
+end
+
+function Expedition._pulseForage(scout, worldHour)
+    local crew = {}
+    for _, member in ipairs(mission.roster) do if alive(member) then crew[#crew + 1] = member end end
+    local reason = SC.ForageExpedition.weatherReason(mission.leader.actor)
+        or (worldHour >= scout.search.deadlineHour and "search_deadline")
+        or SC.ForageExpedition.completion(scout, crew)
+    if reason == "forage_site_empty" and type(getSpecificPlayer) == "function" then
+        SC.ForagerWork.speakFind(mission.leader.actor, getSpecificPlayer(0), { empty = true })
+    end
+    if reason then startReturnFromSite(scout, reason) end
+end
+
 local function pulseScout()
     local scout = mission and mission.scout
     if scout == nil or mission.restoring or not alive(mission.leader) then return end
@@ -7184,6 +7422,7 @@ local function pulseScout()
         startReturnFromSite(scout, scout.wood.pendingReturnReason)
         return
     end
+    if scout.forageReturn then return Expedition._resumeForageReturn(scout, now) end
     if scout.fishingPreparation or scout.wood and scout.wood.preparation
         or scout.trapLine and scout.trapLine.phase == "preparing" then return end
     if scout.fuel and scout.vehicle and scout.vehicle.state=="parked_at_site" and scout.phase=="outbound" then
@@ -7834,7 +8073,7 @@ local function pulseScout()
     if scout.phase == "searching" then
         local search = scout.search
         if #search.acquisitions >= search.request.quantity then
-            startReturnFromSite(scout, "quantity_met")
+            startReturnFromSite(scout, scout.forage and "forage_cargo_limit" or "quantity_met")
             return
         end
         local worldHour = scoutWorldHour()
@@ -7842,6 +8081,7 @@ local function pulseScout()
             mission.technicalIssue = { reason = "search_clock_unavailable" }
             return
         end
+        if scout.forage then return Expedition._pulseForage(scout, worldHour) end
         local workHold = scout.workSafetyHold
         if workBlocked then
             local blockedHours = math.max(0, worldHour - (workHold.lastSearchHour or worldHour))
@@ -8459,6 +8699,7 @@ local function searchDebrief(itinerary)
         request = itinerary.wood and copyWoodRequest(search.request) or copyRequest(search.request),
         acquisitions = copyReceipts(search.acquisitions),
         trapLine = Expedition._copyTrapLine(itinerary.trapLine),
+        forage = itinerary.forage and SC.ForageExpedition.copy(itinerary.forage) or nil,
         fishingBycatch = search.request.category == "fish"
             and Expedition._copyFishingBycatch(search.fishingBycatch) or nil,
         returnedIds = returned, inventoryComplete = complete,
@@ -9238,6 +9479,8 @@ function Expedition.pulse()
             or "leader_alive"
     end
     cancelFishingPreparation()
+    local forageStopped, forageReason = Expedition._stopForageWork(mission, "expedition_leader_dead")
+    if forageStopped ~= true then return false, forageReason or "forage_action_settling" end
     local trapStopped, trapReason = Expedition._stopTrapLineWork(mission, "expedition_leader_dead")
     if trapStopped ~= true then return false, trapReason or "trap_line_action_settling" end
     if mission.scout and mission.scout.wood then

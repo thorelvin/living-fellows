@@ -15,6 +15,7 @@ local TASKS = {
     { value = "scout", key = "UI_SC_Expedition_Scout" },
     { value = "search", key = "UI_SC_Expedition_Search" },
     { value = "fish", key = "UI_SC_Expedition_Fish" },
+    { value = "forage", key = "UI_SC_Expedition_Forage" },
     { value = "wood", key = "UI_SC_Expedition_Wood" },
     { value = "fuel", key = "UI_SC_Expedition_Fuel" },
 }
@@ -53,6 +54,12 @@ local CATEGORIES = {
     { value = "ammunition", key = "UI_SC_Expedition_Ammunition" },
     { value = "tools", key = "UI_SC_Expedition_Tools" },
     { value = "clothing", key = "UI_SC_Expedition_Clothing" },
+}
+local FORAGE_FOCUS = {
+    { value = "anything", key = "UI_SC_Expedition_ForageAnything" },
+    { value = "medicinal", key = "UI_SC_Expedition_ForageMedicinal" },
+    { value = "food", key = "UI_SC_Expedition_Food" },
+    { value = "materials", key = "UI_SC_Expedition_ForageMaterials" },
 }
 local QUANTITIES = {
     { value = 1, label = "1" }, { value = 2, label = "2" },
@@ -308,6 +315,7 @@ function Planner.viewStructureSignature()
             and view.supplyProgress.collected or ""),
         tostring(view and view.supplyProgress
             and view.supplyProgress.at or ""),
+        tostring(view and view.forageStatus and view.forageStatus.discarded or ""),
         tostring(view and view.woodProgress and view.woodProgress.collected or ""),
         tostring(view and view.woodProgress and view.woodProgress.carried or ""),
         tostring(view and view.woodProgress and view.woodProgress.stored or ""),
@@ -336,6 +344,8 @@ function Planner.refreshZoom(detail)
         and Planner.refreshFuelPreview(detail) then return false end
     if detail and detail.tab ~= "groups" and draft and draft.kind == "wood" and Planner.refreshForestPreview
         and Planner.refreshForestPreview(detail) then return false end
+    if detail and detail.tab == "expeditions" and draft and draft.kind == "forage"
+        and Planner.refreshForagePreview(detail) then return false end
     local slider = detail and detail.expeditionZoomSlider
     local expedition = SC.ExpeditionPrototype
     local mission = expedition and type(expedition.current) == "function"
@@ -441,6 +451,7 @@ end
 local function selectedPlace(draft)
     if draft.mapTarget and draft.kind ~= "wood" then return draft.mapPlace end
     if draft.kind == "wood" then return draft.forestSite end
+    if draft.kind == "forage" then return draft.forageSite end
     if draft.kind == "fuel" then return draft.fuelSite end
     if draft.repeatPlace and draft.repeatPlace.id == draft.placeId then return draft.repeatPlace end
     for _, place in ipairs(draft.places or {}) do
@@ -456,6 +467,13 @@ local function woodOptions(draft)
         parkingZoneId = draft.parkingZoneId, vehicleSqlId = draft.vehicleSqlId,
         request = draft.woodQuantity == "full" and { mode = "full" }
             or { mode = "count", quantity = tonumber(draft.woodQuantity) or 12 } }
+end
+
+local function forageOptions(draft)
+    return { turnHomeAfterHours = draft.hours, doctrine = draft.style,
+        travelMode = draft.travelMode, restockBaseDuty = draft.restockBaseDuty == true,
+        parkingZoneId = draft.parkingZoneId, vehicleSqlId = draft.vehicleSqlId,
+        focus = draft.forageFocus or "anything" }
 end
 
 local function trapOptions(draft)
@@ -480,6 +498,18 @@ local function woodReason(reason)
         no_suitable_forest = "UI_SC_Expedition_WoodNoForest",
         no_reachable_forest = "UI_SC_Expedition_WoodNoForest",
         wood_forest_too_far_from_road = "UI_SC_Expedition_WoodForestRoadAccess",
+        forage_unavailable = "UI_SC_Expedition_Unavailable",
+        no_suitable_forest = "UI_SC_Expedition_ForageNoForest",
+        no_reachable_forest = "UI_SC_Expedition_ForageNoRoute",
+        forage_too_far_from_road = "UI_SC_Expedition_ForageRoadAccess",
+        forage_site_changed = "UI_SC_Expedition_ForageSiteChanged",
+        forage_site_empty = "UI_SC_Expedition_ForageEmpty",
+        forage_dark = "UI_SC_Expedition_ForageDark",
+        forage_heavy_rain = "UI_SC_Expedition_ForageHeavyRain",
+        forage_team_full = "UI_SC_Expedition_ForageFull",
+        forage_cargo_limit = "UI_SC_Expedition_ForageFull",
+        invalid_forage_plan = "UI_SC_Expedition_ForageSiteChanged",
+        forage_action_settling = "UI_SC_Expedition_ForageSettling",
         wood_axe_missing = "UI_SC_Expedition_WoodAxeWaiting",
         axe_missing = "UI_SC_Expedition_WoodAxeWaiting",
         wood_no_carry_capacity = "UI_SC_Expedition_WoodCarrySpace",
@@ -560,6 +590,27 @@ function Planner.refreshForestPreview(detail)
     draft.forestSite = preview and preview.site or nil
     draft.woodPreviewComplete = preview ~= nil or (reason ~= "forest_scan_pending" and reason ~= "wood_area_route_pending")
     return previous ~= tostring(reason) .. ":" .. tostring(draft.forestSite and draft.forestSite.id)
+end
+
+function Planner.refreshForagePreview(detail)
+    local draft, expedition = detail and detail.expeditionDraft, SC.ExpeditionPrototype
+    if not draft or draft.kind ~= "forage" or draft.foragePreviewComplete
+        or draft.repeatTripId and draft.review or not expedition or expedition.current()
+        or type(expedition.previewForage) ~= "function" then return false end
+    local team, reason = currentTeam(detail)
+    local previousReason, previousSite = draft.previewError, draft.forageSite
+    local preview
+    if team then
+        local options = forageOptions(draft)
+        options.refresh = draft.forageRefreshRequested
+        draft.forageRefreshRequested = nil
+        preview, reason = expedition.previewForage(team, options)
+    end
+    draft.preview, draft.previewError = preview, reason
+    draft.forageSite = preview and preview.site or nil
+    draft.foragePreviewComplete = preview ~= nil or (reason ~= "forest_scan_pending"
+        and reason ~= "DATA_NOT_READY")
+    return previousReason ~= reason or (previousSite and previousSite.id) ~= (draft.forageSite and draft.forageSite.id)
 end
 
 function Planner.refreshTrapLinePreview(detail)
@@ -664,6 +715,7 @@ local function onSelect(detail, combo)
     draft.trapDrivePreviewDone, draft.trapDrivePreviewAt = nil, nil
     draft.preview, draft.previewError = nil, nil
     draft.woodPreviewComplete, draft.forestSite = nil, nil
+    draft.foragePreviewComplete, draft.forageSite = nil, nil
     draft.fuelPreviewComplete,draft.fuelSite=nil,nil
     if combo.scField == "kind" then
         setTripKind(draft, option.value, before)
@@ -1032,6 +1084,7 @@ end
 local function tripOptions(draft)
     if draft.kind=="wood" then return woodOptions(draft) end
     if draft.kind=="fuel" then return fuelOptions(draft) end
+    if draft.kind == "forage" then return forageOptions(draft) end
     return {mapTarget=draft.mapTarget,turnHomeAfterHours=draft.hours,doctrine=draft.style,
         travelMode=draft.travelMode,restockBaseDuty=draft.restockBaseDuty==true,
         parkingZoneId=draft.parkingZoneId,vehicleSqlId=draft.vehicleSqlId,
@@ -1067,6 +1120,9 @@ function Planner.reviewRepeat(detail, team, teamIssue)
         elseif draft.kind == "wood" then
             preview, reason = expedition.previewWoodCollection(team, options)
             draft.forestSite = preview and preview.site
+        elseif draft.kind == "forage" then
+            preview, reason = expedition.previewForage(team, options)
+            draft.forageSite = preview and preview.site
         elseif draft.kind == "fuel" then
             preview, reason = expedition.previewFuelCollection(team, options)
             draft.fuelSite = preview and preview.site
@@ -1100,6 +1156,7 @@ function Planner.repeatDraft(plan)
         quantity = (plan.kind == "search" or plan.kind == "fish") and request.quantity or 4,
         woodQuantity = plan.kind == "wood" and (request.quantity or request.mode) or nil,
         fuelQuantity = plan.kind == "fuel" and (request.quantity or request.mode) or nil,
+        forageFocus = plan.kind == "forage" and request.focus or nil,
         places = {}, placePage = 1, browsePlaces = plan.intent == "place", review = true }
 end
 
@@ -1240,6 +1297,11 @@ local function dispatchPlan(detail)
         local called, accepted, failure = pcall(expedition.startWoodCollection, records, options)
         return called and accepted == true, called and woodReason(failure) or tostring(accepted)
     end
+    if draft.kind == "forage" then
+        options.expectedSiteId = draft.forageSite and draft.forageSite.id
+        local called, accepted, failure = pcall(expedition.startForage, records, options)
+        return called and accepted == true, called and woodReason(failure) or tostring(accepted)
+    end
     if draft.kind=="fuel" then
         local called,accepted,failure=pcall(expedition.startFuelCollection,records,options)
         return called and accepted==true,called and woodReason(failure) or tostring(accepted)
@@ -1351,6 +1413,8 @@ local function reviewPlan(detail)
     elseif draft.kind=="fuel" and team then
         draft.fuelPreviewComplete=nil
         Planner.refreshFuelPreview(detail)
+    elseif draft.kind == "forage" and team then
+        Planner.refreshForagePreview(detail)
     elseif draft.kind == "wood" and team then
         Planner.refreshForestPreview(detail)
         draft.review = true
@@ -1553,8 +1617,13 @@ function Planner.onButton(detail, button)
         draft.woodPreviewComplete, draft.forestSite = nil, nil
         Planner.refreshForestPreview(detail)
         draft.review = false
+    elseif action == "refresh" and draft.kind == "forage" then
+        draft.foragePreviewComplete, draft.forageSite = nil, nil
+        draft.forageRefreshRequested = true
+        draft.review = false
+        Planner.refreshForagePreview(detail)
     elseif action == "refresh_cars" then
-        draft.woodPreviewComplete = nil
+        draft.woodPreviewComplete, draft.foragePreviewComplete = nil, nil
         if trapMode(draft) then
             draft.preview, draft.previewError = nil, nil
             draft.trapDrivePreviewDone, draft.trapDrivePreviewAt = nil, nil
@@ -1595,6 +1664,11 @@ function Planner.onButton(detail, button)
     detail:rebuild(action ~= "review" and action ~= "edit" and action ~= "launch")
 end
 
+local function forageDeliveryText(report)
+    return tr("UI_SC_Expedition_ForageDeliveryCounts", report.collected or 0,
+        report.broughtBack or 0, report.stored or 0, report.pending or 0)
+end
+
 local function addDeliveryItems(detail, panel, y, report)
     if report.kind == "trap_line" then
         local status = report.trapLinePending and "UI_SC_Expedition_TrapLineDeliveryPending"
@@ -1608,6 +1682,8 @@ local function addDeliveryItems(detail, panel, y, report)
         if report.trapLinePending then
             y = addButton(detail, panel, y, "UI_SC_Expedition_TrapLineRetryDelivery", "retry_delivery", report.tripId)
         end
+    elseif report.kind == "forage" then
+        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", forageDeliveryText(report))
     elseif report.kind == "scout" then
         y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
             tr(report.deliveryPending and "UI_SC_Expedition_ScoutRestockPending"
@@ -1657,7 +1733,8 @@ local function addDeliveryItems(detail, panel, y, report)
     for index, row in ipairs(report.items) do
         if index > maximum then
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
-                tr("UI_SC_Expedition_WoodMoreLogs", #report.items - maximum))
+                tr(report.kind == "forage" and "UI_SC_Expedition_ForageMoreFinds"
+                    or "UI_SC_Expedition_WoodMoreLogs", #report.items - maximum))
             break
         end
         y = detail:addInformationLine(panel, y,
@@ -1702,6 +1779,29 @@ local function addReturnReports(detail, panel, y, expedition)
         local pulled, kept = bycatch.pulled or 0, bycatch.kept or 0
         y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
             tr("UI_SC_Expedition_FishingBycatch", pulled, kept, pulled - kept))
+    end
+    if debrief and debrief.forage then
+        local forage = debrief.forage
+        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+            tr("UI_SC_Expedition_ForageDebrief", forage.site and forage.site.label or "?",
+                selectedLabel(FORAGE_FOCUS, forage.focus or "anything")))
+        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+            tr("UI_SC_Expedition_ForageDiscarded", forage.discarded or 0))
+        local counts, types = {}, {}
+        for _, row in ipairs(debrief.acquisitions or {}) do
+            local kind = row.itemType
+            if kind and not counts[kind] then types[#types + 1] = kind end
+            if kind then counts[kind] = (counts[kind] or 0) + 1 end
+        end
+        table.sort(types)
+        for _, kind in ipairs(types) do
+            local name = type(getItemNameFromFullType) == "function" and getItemNameFromFullType(kind) or kind
+            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+                tr("UI_SC_Expedition_ForageFind", name, counts[kind]))
+        end
+        if debrief.endReason then
+            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", woodReason(debrief.endReason))
+        end
     end
     if debrief and debrief.trapLine then
         y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
@@ -1764,6 +1864,9 @@ local function buildTripSettings(detail, panel, y, draft)
     if draft.kind == "search" then
         y = addSelector(detail, panel, y, "UI_SC_Expedition_Supplies",
             "category", CATEGORIES)
+    end
+    if draft.kind == "forage" then
+        y = addSelector(detail, panel, y, "UI_SC_Expedition_ForageFocus", "forageFocus", FORAGE_FOCUS)
     end
     if draft.kind == "wood" then
         y = addSelector(detail, panel, y, "UI_SC_Expedition_WoodQuantity",
@@ -1889,6 +1992,13 @@ end
 
 local function buildDestination(detail, panel, y, draft)
     y = detail:addSection(panel, y + 4, "UI_SC_Expedition_Destination")
+    if draft.kind == "forage" then
+        local status = draft.forageSite and draft.forageSite.label
+            or draft.foragePreviewComplete and woodReason(draft.previewError)
+            or tr("UI_SC_Expedition_ForageScanning")
+        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", status)
+        return addButton(detail, panel, y, "UI_SC_Expedition_WoodRefreshForest", "refresh")
+    end
     if SC.ExpeditionMap then
         if draft.mapTarget then
             local distance=SC.ExpeditionTargets.distance(draft.mapTarget.anchor,mapContext(detail))
@@ -2028,7 +2138,7 @@ function Planner.build(detail, panel)
                 return carRecoveryText(observed and observed.vehicleRecoveryRemainingSeconds) or ""
             end)
         end
-        if view and view.supplyProgress then
+        if view and view.supplyProgress and view.kind ~= "forage" then
             local progress = view.supplyProgress
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                 tr(progress.source == "radio"
@@ -2047,8 +2157,21 @@ function Planner.build(detail, panel)
                 (report.kind == "wood" or report.version == 2)
                     and tr("UI_SC_Expedition_WoodDeliveryCounts", report.collected or 0,
                         report.carried or 0, report.stored or 0, report.pending or 0)
+                    or report.kind == "forage" and forageDeliveryText(report)
                     or tr("UI_SC_Expedition_DeliveryCounts", report.requested,
                         report.collected, report.broughtBack, report.stored, report.pending))
+        end
+        if view and view.forageStatus then
+            local status = view.forageStatus
+            local collected = status.collected or view.supplyProgress and view.supplyProgress.collected
+            if collected ~= nil then
+                y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+                    tr("UI_SC_Expedition_ForageCollected", collected))
+            end
+            if (status.discarded or 0) > 0 then
+                y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+                    tr("UI_SC_Expedition_ForageDiscarded", status.discarded))
+            end
         end
         if view and view.woodProgress then
             local progress = view.woodProgress
@@ -2114,6 +2237,7 @@ function Planner.build(detail, panel)
     if campRequired() then
         draft.review, draft.preview, draft.previewError = false, nil, nil
         draft.woodPreviewComplete, draft.forestSite = nil, nil
+        draft.foragePreviewComplete, draft.forageSite = nil, nil
         draft.fuelPreviewComplete, draft.fuelSite = nil, nil
         draft.trapDrivePreviewDone, draft.trapDrivePreviewAt = nil, nil
         y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
@@ -2145,7 +2269,8 @@ function Planner.build(detail, panel)
         if not found and not draft.repeatCrew then draft.leaderId = initialMembers[1].id end
     end
     local trapLine = SC.BaseLife and SC.BaseLife.trapLine and SC.BaseLife.trapLine() or nil
-    if not SC.ExpeditionMap and draft.kind ~= "wood" and draft.kind ~= "fuel" and not trapMode(draft) then
+    if not SC.ExpeditionMap and draft.kind ~= "wood" and draft.kind ~= "fuel"
+        and draft.kind ~= "forage" and not trapMode(draft) then
         draft.browsePlaces = true
     end
     if trapMode(draft) then
@@ -2164,6 +2289,9 @@ function Planner.build(detail, panel)
     elseif draft.kind=="fuel" then
         draft.travelMode="drive"
         Planner.refreshFuelPreview(detail)
+    elseif draft.kind == "forage" then
+        draft.forageFocus = draft.forageFocus or "anything"
+        Planner.refreshForagePreview(detail)
     elseif draft.kind == "wood" and not draft.mapTarget then
         if draft.woodQuantity == nil then draft.woodQuantity = 12 end
         Planner.refreshForestPreview(detail)
@@ -2209,6 +2337,9 @@ function Planner.build(detail, panel)
                     or tr("UI_SC_Expedition_WoodCountPlan", tonumber(draft.woodQuantity) or 12))
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                 tr("UI_SC_Expedition_WoodEquipmentPlan"))
+        elseif draft.kind == "forage" then
+            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+                tr("UI_SC_Expedition_ForagePlan", selectedLabel(FORAGE_FOCUS, draft.forageFocus or "anything")))
         elseif draft.kind == "fish" then
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                 tr("UI_SC_Expedition_FishRequest", draft.quantity))
@@ -2353,7 +2484,8 @@ function Planner.build(detail, panel)
         y = buildTripSettings(detail, panel, y, draft)
         if draft.mapTarget or selectedPlace(draft) or draft.preview then
             y = addButton(detail, panel, y + 4, "UI_SC_Expedition_Review", "review")
-        elseif draft.kind ~= "wood" and draft.kind ~= "fuel" and not draft.browsePlaces then
+        elseif draft.kind ~= "wood" and draft.kind ~= "fuel" and draft.kind ~= "forage"
+            and not draft.browsePlaces then
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                 tr("UI_SC_Expedition_DestinationRequired"))
         end

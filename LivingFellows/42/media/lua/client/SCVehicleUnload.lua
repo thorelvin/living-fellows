@@ -223,6 +223,45 @@ local function cancelOwnedVisual(actor, state)
         "car_unload_cancelled")
 end
 
+-- The expedition stops its exact native driver and engine before asking to
+-- unlock cargo. Failed or unsupported locks simply leave finds on the crew.
+function Unload.unlockExpeditionCargo(actor, vehicle)
+    local seated, current, seat = SC.Vehicle.isNativeSeated(actor)
+    if not seated or current ~= vehicle or seat ~= 0 then return false end
+    local locked, checked = U().call(vehicle, "isTrunkLocked")
+    if not checked or locked ~= true then return checked and locked == false end
+    local _, changed = U().call(vehicle, "setTrunkLocked", false)
+    local after, verified = U().call(vehicle, "isTrunkLocked")
+    return changed == true and verified == true and after == false
+end
+
+-- Stow the selected receipt during a return leg. This uses the same
+-- native trunk access points as camp unloading and respects the lock.
+function Unload.stashExact(actor, vehicle, item)
+    if not vehicle or call(actor, "getVehicle")
+        or SC.Vehicle.isStationary(vehicle) ~= true
+        or (U().call(vehicle, "isEngineRunning")) ~= false
+        or not SC.PersonalItems.ownedBy(item, actor) then return false, "car_trunk_item_changed" end
+    local locked, checked = U().call(vehicle, "isTrunkLocked")
+    if not checked or locked ~= false then return false, "car_trunk_locked" end
+    local part, trunk, reason = trunkFor(vehicle)
+    if not trunk then return false, reason end
+    if not SC.WorkTransport.hasRoom(trunk, actor, item) then return false, "car_trunk_full" end
+    local squares = trunkSquares(actor, vehicle, part)
+    if #squares == 0 then return false, "car_trunk_unreachable" end
+    if not atAnySquare(actor, squares) then
+        local moving, why = SC.Navigation.requestAny(actor, squares, "walk", {
+            action = "move_to_car_trunk", vehicle = vehicle, arrivalDistance = 0.35,
+            requireSameSquare = true,
+        })
+        return moving == true, why or "approaching_car_trunk"
+    end
+    local source = call(item, "getContainer")
+    local moved, why = SC.WorkTransport.transferVerified(source, trunk, item, actor)
+    if moved == true and call(item, "getContainer") == trunk then return true, "car_item_stowed" end
+    return false, why or "car_trunk_transfer_unverified"
+end
+
 -- Extract only a receipt's exact native item. Unlike the general parked-car
 -- job this never selects a different trunk item or a fallback destination.
 function Unload.takeExact(actor, vehicleId, item, state, source)

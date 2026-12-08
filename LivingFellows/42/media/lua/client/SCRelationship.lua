@@ -740,6 +740,7 @@ local doingLabels = {
     apply_comfrey = "applying a comfrey poultice",
     apply_garlic = "applying a wild garlic poultice",
     approach_forage = "foraging near camp",
+    approach_forage_expedition = "looking for something to pick",
     expedition_trap_line = "working the forest trap line",
     move_to_generator_service = "approaching a generator",
     generator_service = "servicing a generator",

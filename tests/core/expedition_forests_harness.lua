@@ -159,4 +159,24 @@ for _ = 1, 150 do
     if ordinary or reason ~= "forest_scan_pending" then break end
 end
 check(ordinary and ordinary.candidates[1].type == "Forest", "trapper scan does not affect timber planning")
+F.reset()
+forageSystem = { zoneDensityMulti = 20, zoneDefs = {
+    Forest = { densityMax = 10 }, DeepForest = { densityMax = 10 },
+    Vegitation = { densityMax = 8 }, BirchMixForest = { densityMax = 8 },
+} }
+zones = { zone("Forest", 204, 205, 90, 90), zone("DeepForest", 360, 199, 6, 6),
+    zone("Vegitation", 370, 195, 20, 20), zone("BirchMixForest", 408, 195, 55, 55) }
+SC.GameplayUtil.gridSquare = function() error("forage preview must not scan actual trees") end
+local forage
+for _ = 1, 150 do
+    forage, reason = F.preview(actor, "straight", { radius = 1000, forageCamp = camp, limit = 1 })
+    if forage or reason ~= "forest_scan_pending" then break end
+end
+check(forage and forage.candidates[1].type == "Vegitation"
+    and F.validSite(forage.candidates[1], true) and not F.validSite(forage.candidates[1]),
+    "forage skips too-close ground and sites too small for stock, then accepts native vegetation")
+check(F.forageOutsideCamp(camp, 358, 198) and not F.forageOutsideCamp(camp, 357, 198),
+    "forage sites stay at least 160 tiles from any ground-floor camp edge")
+check(F.reject(actor, "forage_straight", forage.candidates[1].id, nil),
+    "an unusable forage site can be rejected from its own bounded scan")
 print("EXPEDITION_FORESTS_KAHLUA_PASS checks=" .. checks)

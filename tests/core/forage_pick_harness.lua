@@ -248,7 +248,27 @@ check(report and zone.forageIcons.plain == nil and #events == 1 and events[1].na
     and events[1].id == "plain" and events[1].icon == nil, "without the client helper the stock event removes the spot")
 forageClient = client
 
+-- Expedition capacity rejection happens before the shared spot/XPs change.
+local capacitySpot = spot("capacity", 19, 10, "Base.Dogbane")
+zone.forageIcons.capacity = capacitySpot
+local stock, takeCount, xpCount, inventoryCount = zone.itemsLeft, calls.take, #calls.xp, #finder.items
+local blocked, reason = Forage.take(finder, zone, capacitySpot, nil, 1, function(items)
+    check(#items == 1 and items[1].type == "Base.Dogbane", "the capacity gate sees exact built items")
+    return false, "forage_bag_full"
+end)
+check(not blocked and reason == "forage_bag_full" and Forage.spotPresent(zone, capacitySpot)
+    and zone.itemsLeft == stock and calls.take == takeCount and #calls.xp == xpCount
+    and #finder.items == inventoryCount, "full bags leave the exact shared spot and award no XP")
+
 local item = finder.items[1]
 Forage.clearReceipt(item)
 check(Forage.receipt(item) == nil, "a stored find loses its receipt")
+local focus = SC.ForageExpedition.matchesFocus
+check(focus("materials", "WildPlants", "Base.Dogbane")
+    and not focus("materials", "WildPlants", "Base.Marigold"),
+    "Materials includes native Dogbane without pulling in unrelated wild plants")
+check(focus("materials", "CraftingMaterials", "Base.Rope")
+    and focus("medicinal", "MedicinalPlants", "Base.Plantain")
+    and focus("food", "Berries", "Base.BerryGeneric3"),
+    "normal native categories still narrow the other focus choices")
 SC_TEST_REPORT = "FORAGE_PICK_PASS checks=" .. tostring(checks)

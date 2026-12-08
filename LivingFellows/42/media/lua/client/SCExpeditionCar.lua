@@ -819,6 +819,10 @@ function Car.boardMember(actor, order, snapshot)
             end
         end
         if rally.hold then return boardingResult(actor, order, true, "boarding_zombies_nearby") end
+        if trip.state == "boarding_home" and squad.scout.forage and SC.ForageExpedition then
+            local working, why = SC.ForageExpedition.loadCar(actor, squad.scout, car)
+            if working then return boardingResult(actor, order, true, why) end
+        end
         layout = rallyLayout(squad, trip, car, now)
         entry = layout.byActor[actor]
     end
@@ -1434,6 +1438,9 @@ local function stopAndUnload(mission, trip, car, now)
     if not engineStopped then return false, engineReason end
     local finalStop = trip.state == "unloading_home" or trip.state == "fallback_unloading"
     local driver = leader and trip.seats[mission.leader.id] == 0 and leader or nil
+    if trip.state == "unloading_site" and mission.scout.forage and driver and SC.VehicleUnload then
+        SC.VehicleUnload.unlockExpeditionCargo(driver, car)
+    end
     if finalStop and driver and SC.Vehicle.leaveDriverKeyInIgnition then
         local _, keyReason = SC.Vehicle.leaveDriverKeyInIgnition(driver, car)
         if keyReason == "key_left_in_ignition" or keyReason == "ignition_key_insert_failed"
@@ -1759,6 +1766,7 @@ end
 local function recordReturnIntent(scout, reason)
     reason = reason or "radio_return"
     scout.returnRequested = true
+    scout.forageReturn = nil
     if scout.trapLine then scout.trapLine.pendingReturn, scout.trapLine.phase = nil, "returning" end
     if scout.wood then
         scout.wood.endReason = reason
@@ -1792,6 +1800,11 @@ function Car.requestReturn(mission, now, reason)
     end
     local neverBoarded = reason == "called_off_nearby" and preparingSupplies(scout)
         and trip.state == "walking_to_car" and wholeTeamOnFoot(mission)
+    if scout.forage then
+        scout.forageReturn = reason or "radio_return"
+        local stopped, why = SC.ExpeditionPrototype._stopForageWork(mission, "forage_returning")
+        if stopped ~= true then return false, why or "forage_action_settling" end
+    end
     if scout.trapLine then
         scout.trapLine.pendingReturn = reason or "radio_return"
         local stopped, why = SC.ExpeditionPrototype._stopTrapLineWork(mission, "trap_line_returning")

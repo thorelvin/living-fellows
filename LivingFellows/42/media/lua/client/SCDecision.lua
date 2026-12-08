@@ -1028,6 +1028,9 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             local trapLine = SC.ExpeditionPrototype.trapLineRequestFor
                 and SC.ExpeditionPrototype.trapLineRequestFor(actor)
             if trapLine then add("expedition_trap_line", 86, false, trapLine) end
+            local forage = SC.ExpeditionPrototype.forageRequestFor
+                and SC.ExpeditionPrototype.forageRequestFor(actor)
+            if forage then add("expedition_forage", 86, false, forage) end
             local departure = type(SC.ExpeditionPrototype.departurePreparationFor) == "function"
                 and SC.ExpeditionPrototype.departurePreparationFor(actor) or nil
             local woodPreparation = type(SC.ExpeditionPrototype.woodPreparationFor) == "function"
@@ -1044,7 +1047,7 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
                 local request = SC.ExpeditionPrototype.fishingRequestFor(actor)
                 if request then add("fishing", 86, false, request) end
             end
-            if departure and not woodPreparation and not preparation and not fuel and not trapLine then
+            if departure and not woodPreparation and not preparation and not fuel and not trapLine and not forage then
                 add("departure_preparation", 86, false, departure)
             end
         end
@@ -2599,6 +2602,10 @@ local function delegate(candidate, actor, player, rootRuntime, commands, snapsho
         return callSubsystem("departure-preparation", actor, function()
             return SC.ExpeditionPrototype.updateDeparturePreparation(actor, rootRuntime)
         end)
+    elseif candidate.kind == "expedition_forage" then
+        return callSubsystem("expedition-forage", actor, function()
+            return SC.ExpeditionPrototype.updateForage(actor, player)
+        end)
     elseif candidate.kind == "expedition_trap_line" then
         return callSubsystem("expedition-trap-line", actor, function()
             return SC.ExpeditionPrototype.updateTrapLine(actor, player, rootRuntime)
@@ -2904,6 +2911,8 @@ local function candidateInterval(candidate)
         or candidate.kind == "fishing" or candidate.kind == "fishing_preparation"
         or candidate.kind == "wood" or candidate.kind == "wood_preparation" then
         return 250
+    elseif candidate.kind == "expedition_forage" then
+        return 1000
     elseif candidate.kind == "logistics" then
         return U().config("logisticsUpdateIntervalMs") or 750
     elseif candidate.kind == "infection_crisis" then
@@ -2923,7 +2932,7 @@ local retainedApproachKinds = {
     logistics = true, infection_crisis = true, encounter = true,
     scavenge = true, downtime = true, needs = true, water_refill = true,
     base_work = true, expedition_delivery = true, fishing = true,
-    expedition_trap_line = true,
+    expedition_trap_line = true, expedition_forage = true,
     fishing_preparation = true, wood = true, wood_preparation = true,
     departure_preparation = true,
     faction = true, purposeful_idle = true,
@@ -3569,6 +3578,17 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
         -- lease, fallback events and completion proof cannot expire behind this
         -- otherwise-correct activity hold. This also avoids the heavier generic
         -- candidate pass while a single known owner is active.
+        if not urgent and owner == "work" and name == "foraging"
+            and (phase == "active" or phase == "result_pending")
+            and SC.ExpeditionPrototype and SC.ExpeditionPrototype.forageRequestFor
+            and SC.ExpeditionPrototype.forageRequestFor(actor) then
+            local safe, _, why = U().safeSubsystem("expedition-forage", actor,
+                SC.ExpeditionPrototype.updateForage, actor, player)
+            state.current, state.currentKey = "expedition_forage", "expedition_forage"
+            state.intent = safe and why or "owned_forage_work_poll_failed"
+            state.lastHandledAt = current
+            return true, state.intent
+        end
         if not urgent and owner == "work"
             and (phase == "active" or phase == "result_pending")
             and SC.ExpeditionPrototype
@@ -4350,6 +4370,11 @@ function Decision.update(actor, player, runtime, roundTimestamp)
     if previous == "fishing" and selected.kind ~= "fishing" and not recheck
         and SC.Fishing and type(SC.Fishing.cancel) == "function" then
         SC.Fishing.cancel(actor, "fishing_preempted")
+    end
+    if previous == "expedition_forage" and selected.kind ~= "expedition_forage"
+        and not recheck and SC.ExpeditionPrototype.cancelForage then
+        local stopped, why = SC.ExpeditionPrototype.cancelForage(actor, "forage_preempted")
+        if stopped ~= true then return false, why end
     end
     if previous == "expedition_trap_line" and selected.kind ~= "expedition_trap_line"
         and not recheck and SC.TrapLineWork then

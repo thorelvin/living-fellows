@@ -10,6 +10,12 @@ local checks = setmetatable({}, { __mode = "k" })
 local CELL, ZONE_BUDGET, MAX_ZONES = 200, 48, 4096
 local PATCH_RADIUS, MIN_TREES, MAX_CANDIDATES, MAX_REJECTED = 8, 1, 256, 4096
 local TRAP_LINE_GAP = 160
+local FORAGE_TYPES = {
+    Forest = true, DeepForest = true, Vegitation = true, Vegetation = true,
+    PHForest = true, PHMixForest = true, PRForest = true, PRMixForest = true,
+    FarmForest = true, FarmMixForest = true, BirchForest = true, BirchMixForest = true,
+    OrganicForest = true, OrganicMixForest = true,
+}
 
 local function call(object, method, ...)
     if object == nil then return nil end
@@ -55,6 +61,24 @@ function Forests.trapLineOutsideCamp(base, x, y)
     return found
 end
 
+function Forests.forageType(kind)
+    return FORAGE_TYPES[kind] == true
+end
+
+function Forests.forageOutsideCamp(base, x, y)
+    if not base or type(base.zones) ~= "table" then return false end
+    local found = false
+    for _, zone in ipairs(base.zones) do
+        if zone.kind == "area" and zone.z == 0 then
+            found = true
+            local dx = math.max(zone.x1 - x, x - zone.x2, 0)
+            local dy = math.max(zone.y1 - y, y - zone.y2, 0)
+            if dx * dx + dy * dy < 160^2 then return false end
+        end
+    end
+    return found
+end
+
 local function label(x, y, ox, oy)
     local dx, dy = x - ox, y - oy
     local direction = (math.abs(dy) > math.abs(dx) * 0.4 and (dy < 0 and "north" or "south") or "")
@@ -74,13 +98,13 @@ local function copySite(site)
         distance = site.distance, knowledge = site.type == "LoggingArea" and "trees_unconfirmed" or "forest_metadata_unconfirmed" }
 end
 
-function Forests.validSite(site)
-    if type(site)=="table" and site.type=="LoggingArea" then
+function Forests.validSite(site, forage)
+    if not forage and type(site)=="table" and site.type=="LoggingArea" then
         return SC.ExpeditionTargets and SC.ExpeditionTargets.validWoodAreaSite(site) == true
     end
     return type(site) == "table" and type(site.id) == "string" and #site.id <= 128
         and #site.id > 0 and type(site.label) == "string" and #site.label > 0 and #site.label <= 80
-        and (site.type == "Forest" or site.type == "DeepForest")
+        and (forage and Forests.forageType(site.type) or not forage and (site.type == "Forest" or site.type == "DeepForest"))
         and type(site.anchor) == "table" and integer(site.anchor.x, 0, 30000)
         and integer(site.anchor.y, 0, 30000) and site.anchor.z == 0
         and type(site.bounds) == "table"
@@ -94,8 +118,8 @@ function Forests.validSite(site)
         and site.bounds.z == 0 and integer(site.distance, 0, 5100)
 end
 
-function Forests.copySite(site)
-    return Forests.validSite(site) and copySite(site) or nil
+function Forests.copySite(site, forage)
+    return Forests.validSite(site, forage) and copySite(site) or nil
 end
 
 local function cells(x, y, radius)
@@ -124,15 +148,26 @@ end
 
 local function candidate(scan, zone)
     local kind = call(zone, "getType")
-    if kind ~= "Forest" and kind ~= "DeepForest" then return end
+    local foraging = scan.forageCamp ~= nil
+    if foraging then
+        if not Forests.forageType(kind) then return end
+    elseif kind ~= "Forest" and kind ~= "DeepForest" then return end
     local x, y = tonumber(call(zone, "getX")), tonumber(call(zone, "getY"))
     local width, height = tonumber(call(zone, "getWidth")), tonumber(call(zone, "getHeight"))
     if not x or not y or not width or not height or width < 1 or height < 1 then return end
+    if foraging then
+        local area = tonumber(call(zone, "getTotalArea"))
+        if not area or area <= 0 then area = width * height end
+        local def = forageSystem and forageSystem.zoneDefs and forageSystem.zoneDefs[kind]
+        local density = def and tonumber(def.densityMax)
+        if not density or density <= 0 or area * density < (tonumber(forageSystem.zoneDensityMulti) or 20) * 100 then return end
+    end
     local x2, y2 = math.min(30000, x + width - 1), math.min(30000, y + height - 1)
     local centerX = math.max(x, math.min(x2, scan.x))
     local centerY = math.max(y, math.min(y2, scan.y))
     local choices = { { centerX, centerY } }
-    for _, distance in ipairs(scan.trapCamp and { 64, 128, 192, 256, 384, 512 } or { 16, 32, 64 }) do
+    for _, distance in ipairs(foraging and { 64, 128, 160, 192, 256, 384, 512 }
+        or scan.trapCamp and { 64, 128, 192, 256, 384, 512 } or { 16, 32, 64 }) do
         for _, direction in ipairs({ { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 },
                 { 1, 1 }, { -1, 1 }, { -1, -1 }, { 1, -1 } }) do
             choices[#choices + 1] = { math.max(x, math.min(x2, centerX + direction[1] * distance)),
@@ -147,6 +182,7 @@ local function candidate(scan, zone)
         local apartFromSeed = not seed or (px - seed.x)^2 + (py - seed.y)^2 >= 24^2
         if originGap >= 8^2 and originGap <= 1000^2 and gap <= scan.radius^2 and apartFromSeed and outsideCamp(px, py)
             and (not scan.trapCamp or Forests.trapLineOutsideCamp(scan.trapCamp, px, py))
+            and (not foraging or Forests.forageOutsideCamp(scan.forageCamp, px, py))
             and call(zone, "contains", px, py, 0) == true then
             local id = table.concat({ "forest", px, py, kind }, ":")
             if not scan.rejected[id] and not scan.seen[id] then
@@ -181,7 +217,7 @@ end
 
 local function rejectSite(scan, siteId)
     if not scan.rejected[siteId] then
-        if scan.rejectedCount >= MAX_REJECTED then return false end
+        if scan.rejectedCount >= (scan.forageCamp and 24 or MAX_REJECTED) then return false end
         scan.rejected[siteId], scan.rejectedCount = true, scan.rejectedCount + 1
     end
     for index = #scan.candidates, 1, -1 do
@@ -259,18 +295,20 @@ function Forests.preview(actor, travelMode, options)
         end
         x, y = center.x, center.y
     end
-    local slot = options.trapCamp and "trap_line" or center and "drive_near_car" or travelMode
+    local slot = options.forageCamp and ("forage_" .. travelMode)
+        or options.trapCamp and "trap_line" or center and "drive_near_car" or travelMode
     local bucket = scans[actor]
     if not bucket then bucket = {}; scans[actor] = bucket end
     local scan = bucket[slot]
     if options.refresh == true or not scan or scan.radius ~= radius
         or scan.cacheKey ~= options.cacheKey or scan.trapCamp ~= options.trapCamp
+        or scan.forageCamp ~= options.forageCamp
         or scan.limit ~= limit or (center ~= nil and (scan.x ~= x or scan.y ~= y))
         or (scan.originX - originX)^2 + (scan.originY - originY)^2 > 16^2 then
         scan = { x = x, y = y, radius = radius, cells = cells(x, y, radius), cell = 1,
             candidates = {}, seen = {}, examined = 0, rejected = {}, rejectedCount = 0,
             cacheKey = options.cacheKey, limit = limit, originX = originX, originY = originY,
-            trapCamp = options.trapCamp,
+            trapCamp = options.trapCamp, forageCamp = options.forageCamp,
             seed = center and options.seed and { x = options.seed.anchor.x, y = options.seed.anchor.y } or nil }
         bucket[slot] = scan
     end
@@ -308,7 +346,7 @@ function Forests.preview(actor, travelMode, options)
     local treeBudget = 48
     for index = 1, math.min(limit, #scan.candidates) do
         local site = scan.candidates[index]
-        if not scan.trapCamp then
+        if not scan.trapCamp and not scan.forageCamp then
             local timber
             timber, treeBudget = loadedTimber(scan, site, treeBudget)
             if timber == "pending" then return nil, "forest_scan_pending" end

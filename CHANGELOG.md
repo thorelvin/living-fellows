@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.169 - Forage expeditions
+
+- Send a squad on foot or by car to forage in woodland away from camp. Choose food, medicinal plants, crafting materials, or anything useful.
+- Crew members pick from the game's actual forage spots and return their finds to marked storage. Drivers can bring the finds back in the trunk.
+- The return report lists the finds by item and counts recognized poison left behind. The crew records the site on the map.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.168 - Camp crafting and medicinal poultices
 
 - Camp companions craft twine, rope, splints and spears when supplies and camp demand allow.

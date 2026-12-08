@@ -514,4 +514,44 @@ check(scoutStatus and scoutStatus.kind == "scout" and scoutStatus.requested == 0
     "a scout restock survives a save copy without inventing cargo")
 check(I.wants(scout, a) and not I.settle(scout),
     "the empty scout receipt still runs the existing restock and base duty work")
+do
+    -- Forage uses the normal physical delivery worker with its larger ledger
+    -- and never drains the unrelated item sharing the expedition's trunk.
+    SC.ForageExpedition = { MAX_CARGO = 64 }
+    local items, acquisitions = {}, {}
+    T.storage("forage-medical", "medical", {}, 20)
+    local unrelatedTrunk = T.item("forage-unrelated", "tools")
+    for index = 1, 18 do
+        local find = T.item("forage-plant-" .. index, "medical", "Base.Plantain")
+        items[#items + 1] = find
+        acquisitions[index] = { id = find.id, itemType = find.fullType,
+            memberId = index <= 9 and "a" or "b" }
+    end
+    items[#items + 1] = unrelatedTrunk
+    T.car = { id = 89, trunk = T.container(items) }
+    local outing = I.create({ radioSession = "trip:forage", homeBaseId = "camp:1", returnCamp = {},
+        restockBaseDuty = false, roster = mission.roster,
+        scout = { kind = "search", forage = { focus = "medicinal" }, vehicle = { sqlId = 89 },
+            search = { request = { category = "forage", quantity = 64 }, acquisitions = acquisitions } } })
+    check(I.valid(outing) and I.copy(outing).kind == "forage",
+        "a two-person forage ledger with more than 16 exact finds survives a save copy")
+    I.refresh(outing)
+    check(I.summary(outing).trunkPending == 18 and I.summary(outing).broughtBack == 18,
+        "forage report credits only actual camp receipts in the exact parked trunk")
+    for index = 1, 18 do
+        local actor = index <= 9 and a or b
+        check(select(2, I.update(outing, actor)) == "car_item_carried"
+            and select(2, I.update(outing, actor)) == "expedition_supply_stored",
+            "the ordinary trunk worker deposits the next exact find")
+    end
+    local exactStored = 0
+    for _, shelf in ipairs(SC.BaseLife.depositStorageRows("medical")) do
+        for _, item in ipairs(shelf.container.items) do
+            if item.id:find("forage-plant-", 1, true) == 1 then exactStored = exactStored + 1 end
+        end
+    end
+    check(I.summary(outing).stored == 18 and exactStored == 18
+        and unrelatedTrunk.container == T.car.trunk,
+        "all medicinal finds reach medical storage and the unrelated item stays in the trunk")
+end
 print("EXPEDITION_INTEGRATION_PASS checks=" .. checks)

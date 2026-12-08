@@ -14,6 +14,7 @@ local taskStyle = {
     search = { "Searched", "X", .98, .76, .43 },
     fish = { "Fishing", "~", .61, .85, .98 },
     wood = { "Wood", "W", .67, .88, .64 },
+    forage = { "Forage", "*", .77, .91, .54 },
     fuel = { "Fuel", "F", .94, .78, .55 },
     trap_set = { "Trap", "T", .86, .76, .97 },
     trap_check = { "Trap", "T", .86, .76, .97 },
@@ -21,6 +22,7 @@ local taskStyle = {
 
 local factLabels = {
     { "containersSearched", "Containers" }, { "itemsTaken", "Items" },
+    { "poisonDiscarded", "PoisonDiscarded" },
     { "remaining", "Remaining" }, { "visibleSquares", "Observed" },
     { "visibleThreats", "Threats" }, { "catches", "Catches" },
     { "casts", "Casts" }, { "logsCut", "LogsCut" }, { "logsTaken", "LogsTaken" },

@@ -9,7 +9,7 @@ local MAX_PINNED, MAX_TRIP_SITES, MAX_RECENT_TRIPS = 512, 24, 64
 -- Keep a whole trip's worth of room even when every pin slot is occupied.
 local MAX_SITES = MAX_PINNED + MAX_TRIP_SITES
 local CELL = 64
-local TASKS = { scout = true, search = true, fish = true, wood = true, fuel = true,
+local TASKS = { scout = true, search = true, fish = true, wood = true, fuel = true, forage = true,
     trap_set = true, trap_check = true }
 local COVERAGE = { blocked = 1, observed = 2, partial = 3, worked = 4, searched = 5 }
 local rows, buckets, recentTrips, appliedTrips = {}, {}, {}, {}

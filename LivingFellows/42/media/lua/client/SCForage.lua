@@ -162,14 +162,15 @@ end
 
 -- One pure-Lua pass over a zone's spots: the nearest spot this companion may
 -- take inside the allowed area that nobody else has claimed.
-function Forage.nearest(actor, zoneData, from, allow, current)
+function Forage.nearest(actor, zoneData, from, allow, current, budget)
     if not zoneShape(zoneData) or type(from) ~= "table" then return nil end
     local ownerId = U().idOf(actor)
     local playerPickups = pendingPlayerPickups(zoneData)
     local best, bestDistance, seen = nil, math.huge, 0
+    local limit = math.min(MAX_SPOTS, budget or MAX_SPOTS)
     for id, spot in pairs(zoneData.forageIcons) do
+        if seen >= limit then break end
         seen = seen + 1
-        if seen > MAX_SPOTS then break end
         if type(spot) == "table" and spot.id == id and type(spot.x) == "number" and type(spot.y) == "number"
             and (tonumber(spot.z) or 0) == 0 and (failed[id] or -math.huge) <= current
             and not (playerPickups and playerPickups[id])
@@ -181,7 +182,7 @@ function Forage.nearest(actor, zoneData, from, allow, current)
             end
         end
     end
-    return best, best and math.sqrt(bestDistance) or nil
+    return best, best and math.sqrt(bestDistance) or nil, seen
 end
 
 function Forage.level(actor)
@@ -228,7 +229,7 @@ end
 -- Take one spot. Call only after the companion's verified pick action has
 -- completed beside it. Returns nil and a reason when nothing was taken.
 -- `receipt` is written on every kept find until it reaches camp storage.
-function Forage.take(actor, zoneData, spot, receipt, walked)
+function Forage.take(actor, zoneData, spot, receipt, walked, validateCargo)
     if not Forage.spotPresent(zoneData, spot) then return nil, "forage_spot_gone" end
     -- Recheck at commit because the player may have queued a pickup while the
     -- companion was walking or playing the pick animation.
@@ -258,6 +259,10 @@ function Forage.take(actor, zoneData, spot, receipt, walked)
                 if fullType then report.types[fullType] = (report.types[fullType] or 0) + 1 end
             end
         end
+    end
+    if validateCargo then
+        local accepted, reason = validateCargo(report.items)
+        if accepted ~= true then return nil, reason end
     end
     -- The spot leaves the world before the finds reach the companion, so a
     -- failure below can never leave a spot that can be taken twice.

@@ -134,6 +134,7 @@ end
 function Integration.valid(value)
     if type(value)=="table" and value.kind=="fuel" then return SC.ExpeditionFuel and SC.ExpeditionFuel.validDelivery(value) or false end
     local wood = woodRecord(value)
+    local forage = type(value) == "table" and value.kind == "forage" and SC.ForageExpedition
     if type(value) ~= "table" or (value.version ~= 1 and not wood)
         or not validId(value.tripId, 128)
         or (value.baseId ~= nil and not validId(value.baseId, 128))
@@ -142,7 +143,7 @@ function Integration.valid(value)
             or value.carId ~= math.floor(value.carId)))
         or type(value.restock) ~= "boolean"
         or type(value.requested) ~= "number" or value.requested < (value.kind == "scout" and 0 or 1)
-        or value.requested > (wood and WOOD_LIMIT or 8) or value.requested ~= math.floor(value.requested)
+        or value.requested > (wood and WOOD_LIMIT or forage and forage.MAX_CARGO or 8) or value.requested ~= math.floor(value.requested)
         or (wood and value.requestedMode ~= "count" and value.requestedMode ~= "full")
         or (wood and (type(value.retryRemainingMs) ~= "number"
             or value.retryRemainingMs < 0 or value.retryRemainingMs > WOOD_RETRY_MS
@@ -151,8 +152,10 @@ function Integration.valid(value)
         or (wood and value.toolReason ~= nil and (type(value.toolReason) ~= "string" or #value.toolReason > 96))
         or (wood and value.woodWork ~= nil and (not SC.ExpeditionWood
             or not SC.ExpeditionWood.valid(value.woodWork)))
-        or type(value.items) ~= "table" or #value.items > ((wood or value.kind=="home") and WOOD_LIMIT or 16)
+        or type(value.items) ~= "table" or #value.items > ((wood or value.kind=="home") and WOOD_LIMIT or forage and forage.MAX_CARGO or 16)
         or type(value.members) ~= "table" or #value.members > 4 then return false end
+    if value.kind == "forage" and (not forage or not value.campHandoff or value.baseId == nil
+        or value.requested ~= forage.MAX_CARGO or #value.members < 1) then return false end
     if value.campHandoff ~= nil and type(value.campHandoff) ~= "boolean" then return false end
     if value.kind == "trap_line" then
         if value.version ~= 1 or value.baseId == nil or value.requested ~= 4
@@ -305,7 +308,7 @@ function Integration.create(mission)
         or mission.returnCamp and car and car.campSaveReceipt or nil
     local record = { version = wood and 2 or 1,
         kind = wood and "wood" or scout.trapLine and "trap_line"
-            or scoutCampReturn and "scout" or scout.kind == "home" and "home" or nil,
+            or scout.forage and "forage" or scoutCampReturn and "scout" or scout.kind == "home" and "home" or nil,
         campHandoff = mission.returnCamp ~= nil or nil,
         requestedMode = wood and request.mode or nil, tripId = mission.radioSession,
         retryRemainingMs = wood and 0 or nil,
@@ -1022,13 +1025,14 @@ local function approachTimedOut(state, actor, storage, row)
     return now - watch.at >= 180000
 end
 
-local function selectStorage(actor, item, state, homeReceipt)
+local function selectStorage(actor, item, state, homeReceipt, forage)
     if not SC.BaseWork or not SC.BaseLife then return nil, nil, "base_unavailable" end
     local category = SC.BaseWork.classifyItem(item)
     if category == "food" or category == "fresh_food" then
         category = SC.BaseLife.foodDepositCategory(item)
     end
-    local rows = SC.BaseLife.depositStorageRows(category)
+    local rows = forage and SC.ForagerWork and SC.ForagerWork.depositRows(item)
+        or SC.BaseLife.depositStorageRows(category)
     if #rows == 0 then rows = SC.BaseLife.depositStorageRows("general") end
     if #rows == 0 then return nil, nil, "matching_storage_missing" end
     local unavailable = "matching_storage_full"
@@ -1810,7 +1814,8 @@ function Integration.update(record, actor)
             end
         end
     else
-        storage, container, why = selectStorage(actor, item, state, record.kind == "home" and row or nil)
+        storage, container, why = selectStorage(actor, item, state, record.kind == "home" and row or nil,
+            record.kind == "forage")
     end
     if not storage and not (woodRecord(record) and kind == "trunk") then
         if why == "storage_route_pending" then return true, why end
