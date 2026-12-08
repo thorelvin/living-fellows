@@ -286,4 +286,24 @@ advance(noCamp, 48)
 check(noCamp.lifecycle == "departed" and noCamp.departure.destination == nil,
     "no camp means no shelter offer")
 
+-- A lone resident who walks out sick leaves an empty house. Its open
+-- contract and map marker close with it, as an abandonment does.
+local lone = house("lone")
+lone.members[2].alive, lone.history = false, {}
+check(Contracts.debugOffer("lone", "supply"), "the lone resident offers a supply job")
+local loneSocial = lone.social
+local loneJob = loneSocial.contract.offer
+loneJob.status, loneSocial.contract.active, loneSocial.contract.offer = "active", loneJob, nil
+loneSocial.promises = { { id = loneJob.id, status = "active" } }
+local loneIllness = crisis(lone, { kind = "illness", target = "leader", severity = 75 })
+advance(lone, 36)
+advance(lone, loneIllness.laidUpUntilHour - hour + .01)
+check(lone.members[1].householdLeaving and Factions.isActiveGroup(lone)
+    and loneSocial.contract.active == loneJob, "the untreated lone resident sets out")
+Factions.finishHouseholdMemberDeparture(lone, lone.members[1], "household_resident_left")
+check(lone.lifecycle == "departed" and loneSocial.contract.active == nil
+    and loneSocial.promises[1].status == "household_departed"
+    and loneSocial.access.state == "denied",
+    "the empty house closes its contract without blame")
+
 print("household crises checks=" .. checks)

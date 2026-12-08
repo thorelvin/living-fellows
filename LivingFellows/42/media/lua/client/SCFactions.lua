@@ -1560,6 +1560,18 @@ local function discardUnspawnedOddball(group, entry, reason)
     return true
 end
 
+-- A dispersed camp has nothing left to show. Neither does a household that
+-- moved away with nobody still on the road and no trade owed on its shelf.
+local function reclaimableRecord(group)
+    if group.lifecycle == "dispersed" then return true end
+    if group.lifecycle ~= "departed" then return false end
+    for _, member in ipairs(group.members or {}) do
+        if member.householdLeaving or member.spawnQueued or member.waking then return false end
+    end
+    return not (SC.Trade and type(SC.Trade.hasPendingFaction) == "function"
+        and SC.Trade.hasPendingFaction(group.id))
+end
+
 local function createGroup(house, size, debugCreated, archetype, loadoutOverride, oddballSpec)
     archetype = archetypeProfiles[archetype] and archetype or "barricaded_household"
     local isOddball = type(oddballSpec) == "table"
@@ -1572,7 +1584,7 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
     local expiredIndex, expiredId
     if #groupOrder >= MAX_SAVED_GROUPS then
         for index, id in ipairs(groupOrder) do
-            if groups[id].lifecycle == "dispersed" then
+            if reclaimableRecord(groups[id]) then
                 expiredIndex, expiredId = index, id
                 break
             end
@@ -3594,6 +3606,11 @@ function Factions.finishHouseholdMemberDeparture(group, member, kind)
     appendBounded(group.history, { day = worldDay(), kind = kind, member = member.key, actorId = actorId }, 256)
     if Factions.isActiveGroup(group) and householdLivingCount(group) == 0 then
         group.departure, group.lifecycle = {}, "departed"
+        -- The last resident walked out after an illness. Close the house's
+        -- contract and its map marker, as an abandonment does.
+        if SC.FactionContracts and SC.FactionContracts.onHouseholdDeparture then
+            SC.FactionContracts.onHouseholdDeparture(group)
+        end
         if SC.FactionWorld and SC.FactionWorld.onGroupRemoved then SC.FactionWorld.onGroupRemoved(group.id) end
     end
 end

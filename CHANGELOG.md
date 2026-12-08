@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.176 - Household fixes
+
+- When the last resident of a house walks out sick, the house's job closes without blame and its map marker goes, as when a household moves away.
+- A household with no water nearby and no house to point you to now says it has no lead. It no longer asks for another minute each time you ask.
+- Households that have moved away for good no longer use up room in the save, so new households, camps and Strange Folk keep arriving in long games.
+- The household limit setting now gives its range in meters.
+- Project Zomboid 42.22.2 and bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.175 - Households worth visiting
 
 - Households keep supplies in a real cupboard, crate or shelf and replenish them when the house loads. What they stock reflects their personality. You can barter for goods beyond their reserves.

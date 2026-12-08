@@ -713,6 +713,44 @@ do
     receipts[#receipts + 1] = "BANDIT_CAMP_RECLAIM_PASS limit=128 reclaimed=1"
 end
 
+do
+    -- Households that moved away fill the save too. One with nobody left on
+    -- the road is reclaimed; one with a resident still walking is kept.
+    reset()
+    local document = assert(Factions.export())
+    local function household(index, leaving)
+        local id, x = "fixture-departed-" .. index, 5000 + index * 10
+        return id, {
+            id = id, name = "Departed Fixture " .. index, lifecycle = "departed",
+            standing = "Tolerated", archetype = "barricaded_household", discovered = true,
+            createdDay = 1, departure = {},
+            house = {
+                id = "house:" .. id, bounds = { x1 = x - 1, x2 = x + 1, y1 = 0, y2 = 3 },
+                anchor = { x = x, y = 1, z = 0 }, interior = {{ x = x, y = 1, z = 0 }},
+                openings = {{ x = x, y = 0, z = 0, objectIndex = 0, kind = "door" }},
+            },
+            members = {{ key = "member-1", role = "leader", alive = true,
+                departed = (not leaving) or nil, householdLeaving = leaving or nil,
+                identity = { forename = "Test", surname = "Resident", gender = "male" } }},
+            request = { kind = "food", status = "available", required = {}, reward = {} },
+            jobs = {}, offenses = {}, history = {},
+        }
+    end
+    for index = 1, 128 do
+        local id, record = household(index, index == 1)
+        document.groups[id] = record
+        document.order[#document.order + 1] = id
+    end
+    local restored, reason = Factions.restore(document)
+    check(restored and #document.order == 128, "a full save of departed households restores: " .. tostring(reason))
+    local created, newId = Factions.banditProductionPulse(player)
+    check(created and Factions.group("fixture-departed-1") ~= nil
+            and Factions.group("fixture-departed-2") == nil
+            and Factions.group("fixture-departed-3") ~= nil and Factions.group(newId) ~= nil,
+        "a new camp reclaims the oldest empty household, not one still on the road: " .. tostring(newId))
+    receipts[#receipts + 1] = "BANDIT_CAMP_DEPARTED_RECLAIM_PASS limit=128 kept_on_road=1"
+end
+
 
 receipts[#receipts + 1] = "BANDIT_CAMP_PROOF_PASS checks=" .. checks
 SC_TEST_REPORT = table.concat(receipts, "\n")

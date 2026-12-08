@@ -13,6 +13,7 @@ local SIGHTING_RADIUS = 24
 local MIN_HORDE = 8
 local MAX_OBSERVATIONS = 24
 local SIGHTING_HOURS = 48
+local EMPTY_SEARCH_HOURS = 6
 local results = setmetatable({}, { __mode = "k" })
 local sources = { legacy = true, camp = true, household = true, house = true,
     water = true, sighting = true }
@@ -162,7 +163,11 @@ function Rumours.next(group, player, hour)
     local cacheDone = receipt and receipt.state ~= "pending"
     local row = state(group)
     local current = U().nowMs()
-    if player and (not cacheDone or not group.life.rumourWater) and current >= (row.retryAt or 0) then
+    -- Promise a lookup only while one can still turn something up. Water is
+    -- looked for once a session; an empty house search rests for a few hours.
+    local cacheOpen = not cacheDone and hour >= (row.cacheQuietUntilHour or -math.huge)
+    local waterOpen = not group.life.rumourWater and not row.waterSearched
+    if player and (cacheOpen or waterOpen) and current >= (row.retryAt or 0) then
         row.requested = true
         return nil, "rumour_search_pending"
     end
@@ -223,9 +228,10 @@ function Rumours.pulseGroup(group, player, hour, current)
     row.nextLookup = current + LOOKUP_SLICE_MS
     local contracts = SC.FactionContracts
     if not contracts or not contracts.prepareRumourCache then return end
-    if nearHousehold and row.requested and not row.waterChecked and not life.rumourWater then
-        row.waterChecked = true
-        lookForWater(group, anchor, hour or worldHour())
+    hour = hour or worldHour()
+    if nearHousehold and row.requested and not row.waterSearched and not life.rumourWater then
+        row.waterSearched = true
+        lookForWater(group, anchor, hour)
     end
     if not cache then
         cache = { id = group.id .. ":rumour_cache", kind = "retrieve_item", preparation = "pending",
@@ -235,7 +241,8 @@ function Rumours.pulseGroup(group, player, hour, current)
     local ready, reason = contracts.prepareRumourCache(group, cache, player, cacheClaims(group))
     if ready or reason ~= "house_searching" and reason ~= "house_search_deferred"
         and reason ~= "quest_target_searching" then
-        row.requested, row.waterChecked, row.retryAt = false, nil, current + RETRY_MS
+        row.requested, row.retryAt = false, current + RETRY_MS
+        if not ready then row.cacheQuietUntilHour = hour + EMPTY_SEARCH_HOURS end
     end
 end
 

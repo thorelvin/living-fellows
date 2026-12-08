@@ -216,4 +216,23 @@ local confirmed = SC.Fishing.bankNearPoint({ x = 1000, y = 955 }, { x = 1000, y 
 check(possible and possible.knowledge == "map_water_unconfirmed" and not confirmed,
     "rumours omit fishing map leads without loaded native water")
 
+-- A house with no water in reach and no free house to point at says so once
+-- its lookups come back empty, instead of promising another minute forever.
+local dry = addGroup("Dry household", 5000, 5000, "Trusted")
+local dryPlayer = { x = 5000, y = 5001, z = 0 }
+local _, dryReason = L.shareRumour(dry, dryPlayer)
+check(dryReason == "rumour_search_pending", "the first ask starts the lookups")
+R.pulseGroup(dry, dryPlayer, hour, now)
+R.pulseGroup(dry, dryPlayer, hour, now + 350)
+check(not dry.life.rumourWater and dry.life.rumourCache.preparation == "pending",
+    "no water in reach and the only house is already reported")
+now = now + 61000
+_, dryReason = L.shareRumour(dry, dryPlayer)
+check(dryReason == "no_unshared_rumours" and R.pendingCount(dry, hour) == 0,
+    "an empty lookup is not promised again a minute later")
+hour = hour + 6
+now = now + 61000
+_, dryReason = L.shareRumour(dry, dryPlayer)
+check(dryReason == "rumour_search_pending", "a fresh house search runs a few hours later")
+
 print("HOUSEHOLD_RUMOURS_PASS checks=" .. tostring(checks))
