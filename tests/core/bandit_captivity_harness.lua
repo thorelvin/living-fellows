@@ -250,4 +250,91 @@ b.surrendered, b.banditLeaving = true, nil
 Captivity.onSurrenderedKilled(player,group,b)
 check(heard[#heard].topic == "faction.bandit.prisoner_killed", "nearby companion notices a surrendered bandit's death")
 
+
+-- A household's refugee waits at camp, then says goodbye and walks off three
+-- days after arriving, and is retired once out of the player's sight.
+do
+    local Refugee = SC.HouseholdRefugee
+    local guest, far = actor("guest", 2), actor("far-guest", 60)
+    register(guest, false)
+    register(far, false)
+    local guestRecord, farRecord = records[guest.id], records[far.id]
+    guestRecord.householdRefugee, farRecord.householdRefugee = true, true
+    local stamps = 0
+    SC.Commands = {
+        setRefugeeLeaveHour = function(target, value)
+            stamps = stamps + 1
+            records[target.id].refugeeLeaveHour = value
+            return true
+        end,
+        peek = function(target) return records[target.id] end,
+    }
+    hour = 300
+    local waiting, waitReason = Refugee.update(guest, player, guestRecord)
+    check(waiting and waitReason == "household_waiting_at_camp" and guest.stopped
+        and stamps == 1 and guestRecord.refugeeLeaveHour == 372,
+        "a refugee from an older save waits and gets three days from now")
+    Refugee.update(guest, player, guestRecord)
+    check(stamps == 1, "the leaving hour is set once")
+    hour = 371.9
+    local walks = #navigation
+    check(select(2, Refugee.update(guest, player, guestRecord)) == "household_waiting_at_camp"
+        and #navigation == walks, "the refugee still waits a moment before the third day is up")
+    hour = 372
+    local spoken = #heard
+    Refugee.update(guest, player, guestRecord)
+    check(#heard == spoken + 1 and heard[#heard].subject == guest
+        and heard[#heard].topic == "faction.household.refugee_leaving"
+        and navigation[#navigation].target == guest
+        and navigation[#navigation].intent.action == "household_refugee_leave"
+        and navigation[#navigation].square.x < guest.x and not guest.removed,
+        "after three days the refugee says goodbye and walks away from the player")
+    Refugee.update(guest, player, guestRecord)
+    check(#heard == spoken + 1, "the goodbye is said once")
+    guest.x, guest.hidden, deferRemoval = 30, true, true
+    local attempts = removalAttempts
+    check(not Refugee.update(guest, player, guestRecord) and removalAttempts == attempts + 1
+        and guestRecord.runtime.refugeeDepartureActor == guest
+        and guestRecord.runtime.inactive and guestRecord.runtime.removalPending
+        and guestRecord.runtime.lastStableSnapshot and guestRecord.runtime.lastStableSnapshot.id == guest.id,
+        "out of sight the refugee is retired; unfinished cleanup keeps its owner and a save snapshot")
+    deferRemoval = false
+    local priorRows, gone = rows, removals
+    rows = { guestRecord }
+    SC.Runtime._vitalsTaskForTests(now + 2000)
+    rows = priorRows
+    check(removals == gone + 1 and records[guest.id] == nil,
+        "the ordinary inactive vitals lane finishes the refugee's removal")
+
+    local joined = { id = "joined", actor = actor("joined", 50), recruited = true,
+        householdRefugee = true, refugeeLeaveHour = 1, runtime = {} }
+    records.joined = joined
+    check(not Refugee.finishDeparture(joined) and records.joined == joined,
+        "someone who joined the camp is never retired as a refugee")
+
+    -- A leaving refugee whose area unloads is retired, not brought back.
+    farRecord.refugeeLeaveHour = 372
+    local priorCall = SC.Call
+    SC.Call = SC.Call or { method = function(target, name, ...)
+        local method = type(target) == "table" and target[name]
+        if type(method) ~= "function" then return false end
+        return true, method(target, ...)
+    end }
+    local priorValidate = SC.Actor.validateNative
+    SC.Actor.validateNative = function(target)
+        if target == far then return false, "living native companion has no current world square" end
+        return true
+    end
+    rows = { farRecord }
+    gone = removals
+    SC.Runtime._vitalsTaskForTests(now + 5000)
+    check(records[far.id] == farRecord, "one missing look waits for the square to settle")
+    SC.Runtime._vitalsTaskForTests(now + 7000)
+    rows = priorRows
+    SC.Actor.validateNative = priorValidate
+    SC.Call = priorCall
+    check(removals == gone + 1 and records[far.id] == nil,
+        "a leaving refugee in an unloaded area is retired")
+    SC.Commands = nil
+end
 SC_TEST_REPORT = "BANDIT_CAPTIVITY_PASS checks=" .. checks

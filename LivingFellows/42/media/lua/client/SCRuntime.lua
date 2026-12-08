@@ -715,6 +715,8 @@ local function vitalsTask(current)
             finishNativeDeath(record)
         elseif record.runtime.banditDepartureActor == record.actor and SC.BanditCaptivity then
             SC.BanditCaptivity.finishPrisonerDeparture(record)
+        elseif record.runtime.refugeeDepartureActor == record.actor and SC.HouseholdRefugee then
+            SC.HouseholdRefugee.finishDeparture(record)
         end
         return
     end
@@ -862,6 +864,9 @@ local function vitalsTask(current)
             return
         elseif not healthy and prisoner and SC.BanditCaptivity.isExpired(state.formerBandit) then
             SC.BanditCaptivity.finishPrisonerDeparture(record)
+            return
+        elseif not healthy and SC.HouseholdRefugee and SC.HouseholdRefugee.isLeaving(state) then
+            SC.HouseholdRefugee.finishDeparture(record)
             return
         elseif not healthy and (state.recruited == true or prisoner or state.householdRefugee == true) then
             local currentPlayer = player()

@@ -48,6 +48,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCAllegiance.lua'),
     (Join-Path $Client 'SCBanditCaptivity.lua'),
+    (Join-Path $Client 'SCHouseholdRefugee.lua'),
     (Join-Path $Client 'SCRuntime.lua'),
     (Join-Path $Core 'bandit_captivity_harness.lua')) }
 @{ Name = 'bandit-toll'; Files = @(

@@ -2192,17 +2192,31 @@ function Factions.noteTradedContainerItem(factionId, player, container, item)
     observation.backgroundScan = nil
 end
 
-function Factions.noteTradedContainerDeposit(factionId, player, container, item)
-    local observation = observedContainers[container]
-    local fingerprint = observation and observation.fingerprint
-    if not fingerprint or observation.factionId ~= factionId or observation.player ~= player
-        or fingerprint.items[item] ~= nil then return end
+local function addObservedItem(observation, item)
+    local fingerprint = observation.fingerprint
+    if fingerprint.items[item] ~= nil then return end
     local okay, itemType = invoke(item, "getFullType")
     if not okay or type(itemType) ~= "string" then return end
     fingerprint.items[item] = itemType
     fingerprint.types[itemType] = (fingerprint.types[itemType] or 0) + 1
     fingerprint.total = fingerprint.total + 1
     observation.backgroundScan = nil
+end
+
+function Factions.noteTradedContainerDeposit(factionId, player, container, item)
+    local observation = observedContainers[container]
+    if not observation or not observation.fingerprint or observation.factionId ~= factionId
+        or observation.player ~= player then return end
+    addObservedItem(observation, item)
+end
+
+-- A household restocking its shelf while the player has it open did not take
+-- anything. Count each new item as already there, so taking it is noticed
+-- like taking anything else on the shelf.
+function Factions.noteRestockedItem(factionId, container, item)
+    local observation = observedContainers[container]
+    if not observation or not observation.fingerprint or observation.factionId ~= factionId then return end
+    addObservedItem(observation, item)
 end
 
 function Factions.observeContainerOpened(container, player)
@@ -4143,7 +4157,9 @@ function Factions.restockHousehold(group, player, current)
     if not U().gridSquare(house.anchor.x, house.anchor.y, house.anchor.z or 0) then return end
     local scan = legacyStashScans[group]
     if scan and current < (scan.retryAt or 0) then return end
-    if not group.stash then
+    local lost = scan and scan.lost
+    if lost and lost ~= group.stash then scan, lost = nil, nil end
+    if not group.stash or lost then
         scan = scan or { index = 0 }
         legacyStashScans[group] = scan
         local home = house.bounds
@@ -4151,7 +4167,7 @@ function Factions.restockHousehold(group, player, current)
         local area = height * width
         for _ = 1, 12 do
             if scan.index >= 3 * area then
-                if not stash.choose(group, scan.best) then
+                if not stash.choose(group, scan.best, lost) then
                     scan.index, scan.best, scan.preference, scan.retryAt = 0, nil, nil, current + 30000
                     return
                 end
@@ -4178,13 +4194,24 @@ function Factions.restockHousehold(group, player, current)
             end
         end
     end
-    if group.stash then
-        local okay, reason = stash.restock(group, worldDay(), player)
-        if not okay and reason ~= "household_stock_current" then
-            legacyStashScans[group] = { retryAt = current + 30000 }
+    -- Still looking for the replacement.
+    if not group.stash or group.stash == lost then return end
+    local okay, reason = stash.restock(group, worldDay(), player)
+    if reason == "household_stash_missing" then
+        -- The furniture is gone: picked up, moved or broken. Make sure on a
+        -- second look half a minute later, then search the house for another
+        -- shelf. A stash trade still under way settles on the old record first.
+        local pending = SC.Trade and type(SC.Trade.hasPendingFaction) == "function"
+            and SC.Trade.hasPendingFaction(group.id)
+        if scan and scan.missingSince and not pending then
+            legacyStashScans[group] = { index = 0, lost = group.stash }
         else
-            legacyStashScans[group] = nil
+            legacyStashScans[group] = { retryAt = current + 30000, missingSince = scan and scan.missingSince or current }
         end
+    elseif not okay and reason ~= "household_stock_current" then
+        legacyStashScans[group] = { retryAt = current + 30000 }
+    else
+        legacyStashScans[group] = nil
     end
 end
 

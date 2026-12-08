@@ -63,8 +63,12 @@ function Stash.container(group)
     return found
 end
 
-function Stash.choose(group, locator)
-    if group.stash or not locator or locator.objectIndex >= 64 then return false end
+-- replacing is the record of a stash whose furniture is gone. The new
+-- container takes its place and restocking carries on from the same day.
+function Stash.choose(group, locator, replacing)
+    if (group.stash and group.stash ~= replacing) or not locator or locator.objectIndex >= 64 then
+        return false
+    end
     local point = U().gridSquare(locator.x, locator.y, locator.z)
     if not point then return false end
     local marker = group.id .. ":household-stash"
@@ -80,7 +84,8 @@ function Stash.choose(group, locator)
     end, 64)
     if not matched then return false end
     group.stash = { identity = marker, locator = locator,
-        lastRestockDay = math.max(-1, (tonumber(group.createdDay) or 0) - 1) }
+        lastRestockDay = replacing and replacing.lastRestockDay
+            or math.max(-1, (tonumber(group.createdDay) or 0) - 1) }
     return true
 end
 
@@ -120,6 +125,7 @@ function Stash.restock(group, day, player)
             if not U().addItem(container, item) or not U().containerContainsIdentity(container, item) then
                 return false, "household_stock_add_failed"
             end
+            if SC.Factions.noteRestockedItem then SC.Factions.noteRestockedItem(group.id, container, item) end
             size, added = size + 1, added + 1
         end
     end

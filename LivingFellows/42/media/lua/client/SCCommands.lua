@@ -86,6 +86,7 @@ local stableDataKeys = {
     "SC_Recruited", "SC_PlayerAttackProtected", "SC_FactionId", "SC_FactionRole", "SC_Order", "SC_FollowDistance", "SC_Scavenge", "SC_AllowOverload", "SC_MoveMode", "SC_MoveModeVersion",
     "SC_RideWithPlayer", "SC_CombatMode", "SC_CombatDoctrine", "SC_WeaponPriority", "SC_HoldFire",
     "SC_Group", "SC_Trust", "SC_Folk", "SC_FolkFacts", "SC_FormerBandit", "SC_HouseholdRefugee",
+    "SC_RefugeeLeaveHour",
     "SC_Personality",
     "SC_Bond", "SC_Morale", "SC_Stress", "SC_TimeTogetherMs",
     "SC_CommandSerial", "SC_LastDowntime", "SC_AnchorX", "SC_AnchorY", "SC_AnchorZ", "SC_GuardSide",
@@ -100,7 +101,7 @@ local stableEntryKeys = {
     "recruited", "factionId", "factionRole", "factionLeader", "order", "followDistance", "scavenge", "allowOverload", "rideWithPlayer",
     "moveMode", "moveModeVersion", "combatMode", "combatDoctrine", "holdFire", "weaponPriority", "group", "trust", "bond", "morale", "stress",
     "timeTogetherMs", "memories", "background", "care", "reveals", "ritual", "tales", "flavor", "lastDowntime", "state",
-    "personalityProfile", "objectives", "possessions", "formerBandit", "householdRefugee",
+    "personalityProfile", "objectives", "possessions", "formerBandit", "householdRefugee", "refugeeLeaveHour",
     "workMode", "workTarget", "returnOrder", "returnWorkMode", "guardSide",
 }
 
@@ -199,6 +200,11 @@ local function valueFrom(source, names, fallback)
     return fallback
 end
 
+-- A saved world hour: finite and not negative.
+local function refugeeHour(value)
+    if type(value) == "number" and value == value and value >= 0 and value < math.huge then return value end
+end
+
 local function snapshotState(actor, entry)
     local utility = U()
     local data = rawModData(actor)
@@ -268,6 +274,8 @@ local function snapshotState(actor, entry)
                 valueFrom(data, { "SC_FormerBandit" }, persisted.formerBandit))),
         householdRefugee = recruited ~= true and valueFrom(entry, { "householdRefugee" },
             valueFrom(data, { "SC_HouseholdRefugee" }, persisted.householdRefugee)) == true or nil,
+        refugeeLeaveHour = recruited ~= true and refugeeHour(valueFrom(entry, { "refugeeLeaveHour" },
+            valueFrom(data, { "SC_RefugeeLeaveHour" }, persisted.refugeeLeaveHour))) or nil,
         factionId = type(entry) == "table" and entry.factionId
             or type(data) == "table" and data.SC_FactionId or nil,
         factionRole = type(entry) == "table" and entry.factionRole
@@ -525,6 +533,7 @@ local function writeStable(actor, entry, state)
         data.SC_FolkFacts = SC.FolkIdentity and SC.FolkIdentity.savedFacts(state.folk, state.folkFacts) or nil
         data.SC_FormerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(state.formerBandit) or nil
         data.SC_HouseholdRefugee = state.householdRefugee
+        data.SC_RefugeeLeaveHour = state.householdRefugee and state.refugeeLeaveHour or nil
         data.SC_PlayerAttackProtected = playerAttackProtected(actor, state)
         data.SC_FactionId = state.factionId
         data.SC_FactionRole = state.factionRole
@@ -587,6 +596,7 @@ local function writeStable(actor, entry, state)
             folkFacts = SC.FolkIdentity and SC.FolkIdentity.savedFacts(state.folk, state.folkFacts) or nil,
             formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(state.formerBandit) or nil,
             householdRefugee = state.householdRefugee,
+            refugeeLeaveHour = state.householdRefugee and state.refugeeLeaveHour or nil,
             order = {
                 current = state.order,
                 commandSerial = state.commandSerial,
@@ -639,6 +649,7 @@ local function writeStable(actor, entry, state)
         entry.recruited = state.recruited
         entry.formerBandit = entry.state.formerBandit
         entry.householdRefugee = entry.state.householdRefugee
+        entry.refugeeLeaveHour = entry.state.refugeeLeaveHour
         entry.factionId = state.factionId
         entry.factionRole = state.factionRole
         entry.factionLeader = state.factionId ~= nil and state.factionRole == "leader"
@@ -1636,7 +1647,7 @@ local function handleRecruit(actor, entry, state, payload, player)
         if not ready then return false, reason end
         state.formerBandit = { takenHour = state.formerBandit.takenHour, joined = true }
     end
-    state.householdRefugee = nil
+    state.householdRefugee, state.refugeeLeaveHour = nil, nil
     state.recruited = true
     state.order = "follow"
     state.rideWithPlayer = true
@@ -1740,6 +1751,20 @@ local function handleDismiss(actor, entry, state, payload, player)
     return true, "dismissed"
 end
 
+-- The player asks a refugee waiting at camp to move on. They leave at once,
+-- the same way as when their three days are up.
+local function handleSendAway(actor, entry, state)
+    if state.recruited == true or state.householdRefugee ~= true then return false, "not_a_household_refugee" end
+    local hour = SC.HouseholdRefugee and SC.HouseholdRefugee.currentHour()
+    if not hour then return false, "household_refugee_time_unavailable" end
+    if refugeeHour(state.refugeeLeaveHour) and state.refugeeLeaveHour <= hour then
+        return true, "household_refugee_already_leaving"
+    end
+    state.refugeeLeaveHour = hour
+    markCommand(actor, entry, state)
+    return true, "household_refugee_sent_away"
+end
+
 local function handleSetGroup(actor, entry, state, payload)
     local group = type(payload) == "table" and payload.group or payload
     if group ~= nil and type(group) ~= "string" then return false, "invalid_group" end
@@ -1771,6 +1796,7 @@ end
 
 local handlers = {
     bandage = handleBandage,
+    send_away = handleSendAway,
     follow = handleFollow,
     assign_follow_car = handleAssignFollowCar,
     cancel_follow_car = handleCancelFollowCar,
@@ -2455,7 +2481,7 @@ local function issueOne(companionId, command, payload, player, retryPending)
     local handler = handlers[command]
     if not handler then return false, "unsupported_command" end
     if not state.recruited and command ~= "recruit" and command ~= "dismiss"
-        and command ~= "open_health" then return false, "not_recruited" end
+        and command ~= "open_health" and command ~= "send_away" then return false, "not_recruited" end
     local before, copyReason = copyCommandState(state)
     if not before then return false, "command_state_copy_failed:" .. tostring(copyReason) end
     local storageBefore = snapshotStorage(actor, entry)
@@ -3449,6 +3475,7 @@ local function transitionFactionMembership(actor, specification, player)
     end
     staged.recruited = specification.recruited == true
     staged.householdRefugee = specification.householdRefugee == true and true or nil
+    staged.refugeeLeaveHour = staged.householdRefugee and specification.refugeeLeaveHour or nil
     if specification.formerBandit then
         staged.formerBandit = specification.formerBandit
     end
@@ -3518,16 +3545,45 @@ function Commands.releaseHouseholdRefugee(actor, factionId, role)
     if type(factionId) ~= "string" or type(role) ~= "string" then
         return false, "invalid_household_refugee"
     end
+    local refugees = SC.HouseholdRefugee
+    local leaveHour = refugees and refugees.arrivalLeaveHour() or nil
+    if refugees and not leaveHour then return false, "household_refugee_time_unavailable" end
     local accepted, result = transitionFactionMembership(actor, {
         expectedFactionId = factionId,
         expectedFactionRole = role,
         expectedRecruited = false,
         recruited = false,
         householdRefugee = true,
+        refugeeLeaveHour = leaveHour,
         order = "stay",
     })
     if not accepted then return false, result end
     return true, "household_refugee_arrived"
+end
+
+-- A refugee who waits at camp unasked leaves at this world hour. Sending
+-- them away sets it to now; an older save's refugee gets its three days
+-- from the first time it is seen. Persist a staged copy so a failed write
+-- leaves the old hour in place.
+function Commands.setRefugeeLeaveHour(actor, hour)
+    if not refugeeHour(hour) then return false, "invalid_refugee_leave_hour" end
+    local id = U().idOf(actor)
+    local entry = id and SC.Registry and SC.Registry.byId(id)
+    local current = entry and entry.actor == actor and stateFor(actor, entry)
+    if not current or current.householdRefugee ~= true or current.recruited == true then
+        return false, "not_a_household_refugee"
+    end
+    local staged, reason = copyCommandState(current)
+    if not staged then return false, reason end
+    staged.refugeeLeaveHour = hour
+    local storage = snapshotStorage(actor, entry)
+    local saved, saveReason = pcall(writeStable, actor, entry, staged)
+    if not saved then
+        restoreStorage(actor, entry, storage)
+        return false, saveReason
+    end
+    states[actor] = staged
+    return true, "refugee_leave_hour_set"
 end
 
 function Commands.releaseFactionCaptive(actor, factionId)

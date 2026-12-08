@@ -102,6 +102,53 @@ do
     SC.Commands,SC.Interaction,UI.refresh,SC.UISocial.message=commands,interaction,refresh,message
     SC.GameplayUtil.call=nil; detail.root=nil
 end
+do
+    -- Someone sheltering at camp can be sent away from the same card that
+    -- invites them; the button asks first, and a refugee already leaving
+    -- cannot be sent twice.
+    local commands, interaction, refresh, registry, refugees, confirm =
+        SC.Commands, SC.Interaction, UI.refresh, SC.Registry, SC.HouseholdRefugee, UI.confirmDismiss
+    local sent, asked = {}, nil
+    SC.Interaction=nil; UI.refresh=function() end
+    SC.GameplayUtil.call=function() end
+    local records = { shelter = { id = "shelter", householdRefugee = true, refugeeLeaveHour = 120 } }
+    SC.Registry = { byId = function(id) return records[id] end }
+    SC.HouseholdRefugee = { currentHour = function() return 100 end,
+        isLeaving = function(record) return record.refugeeLeaveHour <= 100 end }
+    SC.Commands = { issue = function(id, command) sent[#sent + 1] = id .. ":" .. command; return true, "ok" end }
+    UI.confirmDismiss = function(name, execute, key) asked = { name = name, key = key }; execute(); return true end
+    local guest = { id = "shelter", name = "Ruth", recruited = false, available = true, alive = true,
+        distance = 3, hunger = .2, thirst = .2, wounds = {}, relationshipProgress = row.relationshipProgress }
+    detail.root = { selectedRow = guest }; detail.metrics = UI.layoutMetrics()
+    local function build(subject)
+        local panel = ISPanel:new(0, 0, 420, 700)
+        SC.UISocial.addJoiningLink(detail, panel, 8, subject)
+        local button, hours
+        for _, child in ipairs(panel.childrenInOrder) do
+            if child.scCommand == "send_away" then button = child end
+            -- This fixture shows text keys with their values.
+            if string.find(tostring(child.tooltip), "UI_SC_Refugee_Staying:20", 1, true) then hours = true end
+        end
+        return button, hours
+    end
+    local button, hours = build(guest)
+    assert(button and button.enable and hours, "a refugee's card offers Send away and says when they will move on")
+    button.onClick(button.target, button)
+    assert(asked and asked.name == "Ruth" and asked.key == "UI_SC_SendAway_Confirm"
+        and #sent == 1 and sent[1] == "shelter:send_away",
+        "Send away asks first, then sends exactly that refugee away")
+    records.shelter.refugeeLeaveHour = 100
+    button = build(guest)
+    assert(button and not button.enable and button.tooltip == "UI_SC_Refugee_Leaving",
+        "a refugee already leaving cannot be sent away again")
+    local stranger = { id = "stranger", name = "Lou", recruited = false, available = true, alive = true,
+        distance = 3, hunger = .2, thirst = .2, wounds = {}, relationshipProgress = row.relationshipProgress }
+    detail.root.selectedRow = stranger
+    assert(build(stranger) == nil, "an ordinary stranger has no Send away button")
+    SC.Commands, SC.Interaction, UI.refresh, SC.Registry, SC.HouseholdRefugee, UI.confirmDismiss =
+        commands, interaction, refresh, registry, refugees, confirm
+    SC.GameplayUtil.call=nil; detail.root=nil
+end
 local help,commands,interaction,refresh,combo=SC.RelationshipHelp,SC.Commands,SC.Interaction,UI.refresh,ISComboBox
 local methods={}
 for _,key in ipairs({"instantiate","addToUIManager","removeFromUIManager","setAlwaysOnTop","setHeight"}) do

@@ -352,6 +352,9 @@ local function defaultState(source, recruited)
         folkFacts = folk and folkIdentity.savedFacts(folk, source.folkFacts) or nil,
         formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(source.formerBandit) or nil,
         householdRefugee = source.householdRefugee == true and true or nil,
+        refugeeLeaveHour = source.householdRefugee == true and type(source.refugeeLeaveHour) == "number"
+            and source.refugeeLeaveHour == source.refugeeLeaveHour and source.refugeeLeaveHour >= 0
+            and source.refugeeLeaveHour < math.huge and source.refugeeLeaveHour or nil,
         order = {
             current = currentOrder,
             commandSerial = boundedNumber(order.commandSerial,0,0,10000000,true),
@@ -515,6 +518,7 @@ function registry.register(actor, record)
         lastDowntime = state.downtime.lastCompleted,
         formerBandit = state.formerBandit,
         householdRefugee = state.householdRefugee,
+        refugeeLeaveHour = state.refugeeLeaveHour,
         runtime = {},
         restored = record.restored == true,
         factionId = factionId,

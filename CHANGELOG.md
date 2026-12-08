@@ -8,6 +8,9 @@
 - A household with no water nearby and no house to point you to now says it has no lead. It no longer asks for another minute each time you ask.
 - Households that have moved away for good no longer use up room in the save, so new households, camps and Strange Folk keep arriving in long games.
 - The household limit setting now gives its range in meters.
+- A household that came to your camp for shelter no longer waits there forever. Anyone you have not asked to join says goodbye after three days and walks off, which frees their place under the companion limit. Their card in the talk panel says how long they will stay and offers Send away, so you can ask them to go sooner.
+- If a household's trade cupboard or crate is picked up or broken, they choose another container in the house and keep restocking from where they left off.
+- Taking supplies a household has just put on its shelf while you had it open now counts as theft, like taking anything else there.
 - Project Zomboid 42.22.2 and bridge protocol `42.22-isocompanion-41`.
 
 ## 0.27.175 - Households worth visiting

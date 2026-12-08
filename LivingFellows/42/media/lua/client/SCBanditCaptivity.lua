@@ -247,7 +247,7 @@ local function departureSquare(actor, player, rejected)
     end
 end
 
-local function walkAway(actor, player)
+local function walkAway(actor, player, action)
     local state = stateFor(actor)
     local nav = SC.Navigation
     if not player or not nav or not nav.request then return false, "bandit_departure_unavailable" end
@@ -263,7 +263,7 @@ local function walkAway(actor, player)
     end
     if not square then return false, "bandit_departure_waiting" end
     local ok, reason = nav.request(actor, square, "walk", {
-        action = "bandit_leave", targetSquare = square, seekOpenEscape = true,
+        action = action or "bandit_leave", targetSquare = square, seekOpenEscape = true,
     })
     if routeBlocked(ok, reason) then
         state.departureRejected = U().squareKey(square)
@@ -271,6 +271,9 @@ local function walkAway(actor, player)
     end
     return ok, reason
 end
+
+-- Household refugees leave camp the same way.
+Captivity.walkAway = walkAway
 
 function Captivity.update(actor, group, member, player, intent, fight)
     if intent.mode == "bandit_surrender" then return surrender(actor, member) end

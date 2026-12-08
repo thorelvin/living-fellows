@@ -3903,6 +3903,7 @@ function Encounter.update(actor, player, runtime)
             return seekCover(actor, snapshot, (snapshot.immediateCount or 0) > 0
                 and "retreat" or "seek_cover")
         end
+        if SC.HouseholdRefugee then return SC.HouseholdRefugee.update(actor, player, commands) end
         utility.stop(actor)
         return true, "household_waiting_at_camp"
     end

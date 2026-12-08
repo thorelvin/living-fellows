@@ -1840,6 +1840,7 @@ function persistence.captureRecord(record, vehicleState, options)
         folkFacts = SC.FolkIdentity and SC.FolkIdentity.savedFacts(state.folk, state.folkFacts) or nil,
         formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(record.formerBandit) or nil,
         householdRefugee = record.householdRefugee == true and true or nil,
+        refugeeLeaveHour = record.householdRefugee == true and finite(record.refugeeLeaveHour, nil) or nil,
         factionId = type(record.factionId) == "string" and text(record.factionId, "", 96) or nil,
         factionRole = type(record.factionRole) == "string" and text(record.factionRole, "", 32) or nil,
         factionLeader = record.factionLeader == true,
@@ -2410,6 +2411,7 @@ local function scheduledActor(job, record)
         banditTakenHour = record.formerBandit and record.formerBandit.takenHour,
         banditJoined = record.formerBandit and record.formerBandit.joined,
         householdRefugee = record.householdRefugee,
+        refugeeLeaveHour = record.refugeeLeaveHour,
         inactive = type(record.runtime) == "table" and record.runtime.inactive == true,
     }
     job.actorProofs[record] = proof
@@ -2523,7 +2525,8 @@ local function verifyScheduledOwnership(job)
             or current.factionId ~= proof.factionId
             or (current.formerBandit and current.formerBandit.takenHour) ~= proof.banditTakenHour
             or (current.formerBandit and current.formerBandit.joined) ~= proof.banditJoined
-            or current.householdRefugee ~= proof.householdRefugee then
+            or current.householdRefugee ~= proof.householdRefugee
+            or current.refugeeLeaveHour ~= proof.refugeeLeaveHour then
             return false, "registry lifecycle changed during scheduled capture"
         end
         local inactive = type(current.runtime) == "table" and current.runtime.inactive == true
@@ -3679,6 +3682,9 @@ local function validateRecord(id, source)
     -- cannot prevent the companion and their inventory from being restored.
     sourceWithoutInventory.readingPages = nil
     sourceWithoutInventory.fitnessSnapshot = nil
+    -- A refugee's leaving hour is optional. A bad one is dropped, and the
+    -- refugee gets a fresh three days when next seen.
+    sourceWithoutInventory.refugeeLeaveHour = nil
     local clean, copyReason = stableCopy(sourceWithoutInventory, 12, 65536,
         "$.records[" .. tostring(id) .. "]")
     if copyReason ~= nil then return nil, copyReason end
@@ -3686,6 +3692,8 @@ local function validateRecord(id, source)
     clean.fitnessSnapshot = normalizeFitnessSnapshot(source.fitnessSnapshot)
     clean.speechColorKey = SC.SpeechColors.normalize(source.speechColorKey)
     clean.formerBandit = formerBandit
+    local leaveHour = finite(source.refugeeLeaveHour, nil)
+    clean.refugeeLeaveHour = source.householdRefugee == true and leaveHour and leaveHour >= 0 and leaveHour or nil
     if SC.FolkIdentity then
         clean.folk = SC.FolkIdentity.savedId(source.folk)
         clean.folkFacts = SC.FolkIdentity.savedFacts(clean.folk, source.folkFacts)
@@ -4900,6 +4908,7 @@ function persistence.restoreAt(saved, square)
             folkFacts = saved.folkFacts,
             formerBandit = saved.formerBandit,
             householdRefugee = saved.householdRefugee,
+            refugeeLeaveHour = saved.refugeeLeaveHour,
             order = saved.order,
             group = saved.group,
             personality = saved.personality,
@@ -5002,6 +5011,7 @@ local function nearbyRestoreSquare(origin, accepts)
     return sameContext or fallback or origin
 end
 persistence._nearbyRestoreSquareForTests = nearbyRestoreSquare
+persistence._validateRecordForTests = validateRecord
 
 -- A posted recruit keeps its native actor while the player is away. When the
 -- old chunk returns, choose a freshly loaded square at the last position that

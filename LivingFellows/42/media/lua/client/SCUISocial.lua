@@ -217,7 +217,18 @@ function Social.addJoiningLink(detail, panel, y, row)
         return addButton(detail, panel, y, text("review_joining", "Review joining conditions..."),
             function() SC.UI.open("talk", id) end)
     end
-    return detail:addCommand(panel, y, "UI_SC_Social_ask", "recruit", nil)
+    y = detail:addCommand(panel, y, "UI_SC_Social_ask", "recruit", nil)
+    -- Someone sheltering at camp can be asked to move on instead.
+    local record = SC.Registry and SC.Registry.byId and SC.Registry.byId(id)
+    if record and record.householdRefugee == true and record.recruited ~= true then
+        local hour = SC.HouseholdRefugee and SC.HouseholdRefugee.currentHour()
+        if hour and type(record.refugeeLeaveHour) == "number" and record.refugeeLeaveHour > hour then
+            y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
+                SC.UI.text("UI_SC_Refugee_Staying", math.max(1, math.ceil(record.refugeeLeaveHour - hour))))
+        end
+        y = detail:addCommand(panel, y, "UI_SC_Social_SendAway", "send_away", nil)
+    end
+    return y
 end
 
 function Social.signature(row)

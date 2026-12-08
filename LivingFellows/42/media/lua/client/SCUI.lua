@@ -1464,6 +1464,15 @@ function UI.commandAvailability(row, command, payload)
     if command == "recruit" and row.recruited == true then
         return false, "UI_SC_Disabled_AlreadyRecruited"
     end
+    if command == "send_away" then
+        local record = SC.Registry and SC.Registry.byId and SC.Registry.byId(row.id)
+        if not record or record.householdRefugee ~= true or row.recruited == true then
+            return false, "UI_SC_Refugee_NotSheltering"
+        end
+        if SC.HouseholdRefugee and SC.HouseholdRefugee.isLeaving(record) then
+            return false, "UI_SC_Refugee_Leaving"
+        end
+    end
     if command == "recruit" and SC.BanditCaptivity and SC.Registry and SC.Registry.byId then
         local record = SC.Registry.byId(row.id)
         if record and record.formerBandit then
@@ -1642,11 +1651,11 @@ local function dismissDialogAnswer(request, answer)
     end
 end
 
-function UI.confirmDismiss(companionName, execute)
+function UI.confirmDismiss(companionName, execute, messageKey)
     if type(execute) ~= "function" or not ISModalDialog then return false end
     local request = { execute = execute }
     local modal = ISModalDialog:new(0, 0, 350, 150,
-        UI.text("UI_SC_Dismiss_Confirm", companionName or unknownValue()),
+        UI.text(messageKey or "UI_SC_Dismiss_Confirm", companionName or unknownValue()),
         true, request, dismissDialogAnswer, nil)
     modal:initialise()
     modal.moveWithMouse = true
@@ -1746,14 +1755,14 @@ local function issueCommandButton(target, button, requestedRow)
 end
 
 local function onCommandButton(target, button)
-    if button.scCommand == "dismiss" then
+    if button.scCommand == "dismiss" or button.scCommand == "send_away" then
         local row = target.root and target.root.selectedRow or nil
         if not commandAvailable(target, button, row) then return false end
         UI.confirmDismiss(row.name, function()
             -- Bind the confirmation to the companion named in the prompt even
             -- if selection changes while the modal is open.
             issueCommandButton(target, button, row)
-        end)
+        end, button.scCommand == "send_away" and "UI_SC_SendAway_Confirm" or nil)
         return false
     end
     return issueCommandButton(target, button)

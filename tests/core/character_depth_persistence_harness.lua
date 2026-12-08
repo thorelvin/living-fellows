@@ -2110,6 +2110,9 @@ end
 
 
 do
+    local previousTime = getGameTime
+    local worldHour = 500
+    getGameTime = function() return { getWorldAgeHours = function() return worldHour end } end
     local refugee, ordinary = makeActor(square), makeActor(square)
     local id, groupId = "sc-household-refugee-persistence", "faction-household-7-1"
     local ordinaryId = "sc-ordinary-neutral-persistence"
@@ -2128,6 +2131,8 @@ do
         and record.householdRefugee == true and refugee:getModData().SC_HouseholdRefugee == true
         and record.factionId == nil and record.recruited == false and record.order == "stay",
         "gate transition persists neutral shelter provenance without recruiting the actor")
+    check(record.refugeeLeaveHour == 572 and refugee:getModData().SC_RefugeeLeaveHour == 572,
+        "a refugee arriving at hour 500 is due to move on three days later")
     check(not SC.Persistence.isPersistentRecord(ordinaryRecord),
         "an ordinary neutral does not get the refugee's save eligibility")
     local store = SC_TEST_SET_WORLD_STORE({})
@@ -2135,7 +2140,7 @@ do
     local savedOkay, saveWhy = SC.Persistence.save(savePlayer)
     check(savedOkay, "refugee is saved on the normal entry point: " .. tostring(saveWhy))
     local saved = store.document.companions[id]
-    check(saved and saved.householdRefugee == true and saved.order.current == "stay"
+    check(saved and saved.householdRefugee == true and saved.refugeeLeaveHour == 572 and saved.order.current == "stay"
         and not store.document.companions[ordinaryId] and not store.document.factionActors[id],
         "only the refugee is saved as an exact neutral in the companion bucket")
 
@@ -2159,9 +2164,57 @@ do
         and commands.householdRefugee == true and commands.order == "stay"
         and same.factionId == nil and same.recruited == false,
         "cold restore preserves exact refugee ID, neutral commands and saved gate anchor")
+    check(same.refugeeLeaveHour == 572 and commands.refugeeLeaveHour == 572,
+        "the leaving hour survives a save and reload")
+    worldHour = 530
+    local sent, sentReason = SC.Commands.issue(id, "send_away", nil)
+    check(sent and sentReason == "household_refugee_sent_away" and same.refugeeLeaveHour == 530
+        and SC.Commands.peek(restored).refugeeLeaveHour == 530
+        and restored:getModData().SC_RefugeeLeaveHour == 530,
+        "sending a refugee away makes them leave now, and that is saved")
+    local again, againReason = SC.Commands.issue(id, "send_away", nil)
+    check(again and againReason == "household_refugee_already_leaving" and same.refugeeLeaveHour == 530,
+        "sending away twice changes nothing")
+    local refused, refusedReason = SC.Commands.issue(id, "follow", nil)
+    check(not refused and refusedReason == "not_recruited", "a refugee still takes no companion orders")
     check(SC.Commands.conversation(id, "recruit", nil) and same.recruited
         and not same.householdRefugee and not restored:getModData().SC_HouseholdRefugee,
         "ordinary recruitment succeeds immediately and clears temporary refugee eligibility")
+    check(not same.refugeeLeaveHour and not SC.Commands.peek(restored).refugeeLeaveHour
+        and not restored:getModData().SC_RefugeeLeaveHour,
+        "someone who joins no longer has a day to leave")
+    local sentRecruit = SC.Commands.issue(id, "send_away", nil)
+    check(not sentRecruit and same.recruited, "a companion cannot be sent away as a refugee")
+
+    -- Each layer drops a bad leaving hour on its own: the save validator
+    -- and the registry.
+    local probe = {}
+    for key, value in pairs(saved) do probe[key] = value end
+    probe.id, probe.refugeeLeaveHour = "sc-household-refugee-validator", -3
+    local cleaned = SC.Persistence._validateRecordForTests(probe.id, probe)
+    check(cleaned and cleaned.householdRefugee == true and cleaned.refugeeLeaveHour == nil,
+        "the save validator drops a negative leaving hour and keeps the refugee")
+    probe.refugeeLeaveHour = 610
+    cleaned = SC.Persistence._validateRecordForTests(probe.id, probe)
+    check(cleaned and cleaned.refugeeLeaveHour == 610, "the save validator keeps a good leaving hour")
+    local registered = assert(SC.Registry.register(makeActor(square), {
+        id = "sc-household-refugee-registry", recruited = false, householdRefugee = true,
+        refugeeLeaveHour = -3, identity = { forename = "Ada", surname = "Byers", gender = "female" },
+    }))
+    check(registered.householdRefugee == true and registered.refugeeLeaveHour == nil,
+        "registration drops a negative leaving hour")
+
+    -- A bad saved leaving hour is dropped; the refugee itself still loads.
+    local badId = "sc-household-refugee-bad-hour"
+    local bad = {}
+    for key, value in pairs(saved) do bad[key] = value end
+    bad.id, bad.refugeeLeaveHour = badId, -3
+    SC.Persistence.reset()
+    local badActor, badReason = SC.Persistence.restoreAt(bad, square)
+    local badRecord = SC.Registry.byId(badId)
+    check(badActor and badRecord and badRecord.householdRefugee == true and badRecord.refugeeLeaveHour == nil,
+        "a bad saved leaving hour is dropped and the refugee still loads: " .. tostring(badReason))
+    getGameTime = previousTime
 end
 
 print("CHARACTER_DEPTH_PERSISTENCE_PASS checks=" .. tostring(checks))
