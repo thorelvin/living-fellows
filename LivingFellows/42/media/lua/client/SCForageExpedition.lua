@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- An expedition works the same saved forage spots as the player and camp forager.
 local SC = LivingFellows
-local Work = { RADIUS = 40, MAX_CARGO = 64 }
+local Work = { RADIUS = 40, MAX_CARGO = 64, LAUNCH_DAYLIGHT_HOURS = 2 }
 SC.ForageExpedition = Work
 
 local FOCUS = { anything = true, medicinal = true, food = true, materials = true }
@@ -58,6 +58,18 @@ function Work.weatherReason(actor)
     local _, reason = SC.ForagerWork.fieldOpen(actor)
     if reason == "forager_needs_daylight" then return "forage_dark" end
     if reason == "forager_rain" then return "forage_heavy_rain" end
+end
+
+-- A trip has to reach the woods and still work there in daylight. A walk of
+-- up to a kilometre takes most of a game hour, so late starts are refused.
+function Work.launchReason(actor)
+    local _, reason = SC.ForagerWork.fieldOpen(actor)
+    if reason == "forager_needs_daylight" then return "forage_launch_dark" end
+    if reason == "forager_rain" then return "forage_launch_rain" end
+    local hour = SC.ForagerWork.gameHour and SC.ForagerWork.gameHour()
+    if hour and hour % 24 >= SC.ForagerWork.DAY_END - Work.LAUNCH_DAYLIGHT_HOURS then
+        return "forage_launch_late"
+    end
 end
 
 local function stateFor(actor, scout)
@@ -127,7 +139,7 @@ function Work.completion(scout, roster)
             workers = workers + 1
             local state = visits[member.actor]
             if state and state.trip == scout.forage then
-                if state.full then full = full + 1 end
+                if state.full or state.outOfRoom then full = full + 1 end
                 if state.exhausted then exhausted = exhausted + 1 end
             end
         end
@@ -173,11 +185,16 @@ local function choose(actor, scout, state, center, now)
         state.emptySince = state.emptySince or now
         -- A friend could be using the only remaining spot. Allow that action
         -- (or a newly loaded square) to settle before calling the site empty.
-        state.exhausted = now - state.emptySince >= 8000
+        if now - state.emptySince >= 8000 then
+            -- Spots refused for lack of room still hold stock: this member
+            -- is out of carrying room, not out of forage.
+            state.outOfRoom = (state.refusedCount or 0) > 0
+            state.exhausted = not state.outOfRoom
+        end
         return "forage_no_matching_spots"
     end
     if not SC.Forage.claim(best.id, U().idOf(actor), now) then return "forage_spot_claimed" end
-    state.emptySince, state.exhausted = nil, nil
+    state.emptySince, state.exhausted, state.outOfRoom = nil, nil, nil
     state.spot, state.zone, state.startedAt = best, bestZone, now
     return "forage_spot_selected"
 end
@@ -220,6 +237,7 @@ function Work.update(actor, scout, tripId, player, active, record)
         state.report = nil
         if state.refusedCurrent then
             state.refused = state.refused or {}
+            if not state.refused[state.spot.id] then state.refusedCount = (state.refusedCount or 0) + 1 end
             state.refused[state.spot.id], state.refusedCurrent = true, nil
         end
         clearVisit(actor, state, status == "failed" and reason ~= "forage_bag_full"

@@ -97,6 +97,30 @@ assert(baseLife.blockJob(restock.id, ranger.id, "trap_craft_storage_unavailable"
 assert(baseLife.trapSupplyJob() == restock and queue(ranger, inside),
     "retained material delivery stays queued without blocking a visit to a live trap")
 
+-- Camp crafting: one queued job per recipe and one per worker, and never
+-- alongside the same worker's trap restock.
+SC.CampCraft = { allows = function(_, name) return name == "CraftTwine" or name == "CraftRope" end }
+local function craft(record, recipe)
+    return baseLife.enqueueJob({ type = "camp_craft", assignedId = record.id, recipeId = recipe,
+        target = inside, priority = 2 })
+end
+local twineQueued, twineJob = craft(hunter, "CraftTwine")
+assert(twineQueued and baseLife.campCraftJob(hunter.id) == twineJob
+    and baseLife.campCraftJob(nil, "CraftTwine") == twineJob, "a camp craft job is queued for its worker")
+local duplicate, duplicateReason = craft(angler, "CraftTwine")
+assert(not duplicate and duplicateReason == "camp_craft_already_queued",
+    "a second worker cannot queue the same recipe")
+assert(not craft(hunter, "CraftRope"), "one camp craft job at a time per worker")
+assert(not craft(ranger, "CraftRope"), "a worker with a trap restock queued does not also craft for camp")
+local ropeQueued, ropeJob = craft(angler, "CraftRope")
+assert(ropeQueued and baseLife.campCraftJob(angler.id) == ropeJob, "another recipe for another worker is fine")
+local trapCancel = SC.TrapCraftWork.cancel
+SC.TrapCraftWork.cancel = function() return true end
+assert(baseLife.cancelJob(twineJob.id) and baseLife.cancelJob(ropeJob.id)
+    and not baseLife.campCraftJob(nil, "CraftTwine"), "cancelled camp craft jobs free their recipes")
+SC.TrapCraftWork.cancel = trapCancel
+SC.CampCraft = nil
+
 assert(queue(hunter, outside))
 local line = { id = "base:1:trapline:500:600", anchor = { x = 500, y = 600, z = 0 },
     sites = { { x = 501, y = 600, z = 0, trapType = "Base.TrapSnare" } } }

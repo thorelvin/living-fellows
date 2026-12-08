@@ -209,6 +209,39 @@ T.base.jobs = {}
 check(select(2, Unload.queue(T.car.id)) == "car_trunk_empty_or_reserved",
     "manual general unload cannot claim a trunk of only expedition receipts")
 
+-- A forage crew stows its exact finds during boarding, never into a locked
+-- trunk, a running car or a trunk without room.
+SC.TaxiCab, SC.ExpeditionPrototype = nil, nil
+SC.PersonalItems = { ownedBy = function(item, owner) return owner == T.actor and item.container == T.inventory end }
+local lockedTrunk, engineRunning = true, false
+function T.car:isTrunkLocked() return lockedTrunk end
+function T.car:isEngineRunning() return engineRunning end
+T.trunk.items, T.inventory.items = {}, {}
+local find = T.item("forage-find")
+find.container, T.inventory.items[1] = T.inventory, find
+local stowed, stowReason = Unload.stashExact(T.actor, T.car, find)
+check(not stowed and stowReason == "car_trunk_locked" and find.container == T.inventory,
+    "a locked trunk leaves the find with its carrier")
+T.car.isTrunkLocked = nil
+stowed, stowReason = Unload.stashExact(T.actor, T.car, find)
+check(not stowed and stowReason == "car_trunk_locked" and find.container == T.inventory,
+    "a trunk whose lock cannot be read is treated as locked")
+function T.car:isTrunkLocked() return lockedTrunk end
+lockedTrunk, engineRunning = false, true
+stowed, stowReason = Unload.stashExact(T.actor, T.car, find)
+check(not stowed and find.container == T.inventory, "nothing is stowed while the engine runs")
+engineRunning = false
+T.trunk.capacity = 0
+stowed, stowReason = Unload.stashExact(T.actor, T.car, find)
+check(not stowed and stowReason == "car_trunk_full" and find.container == T.inventory,
+    "a full trunk leaves the find with its carrier")
+T.trunk.capacity = nil
+stowed, stowReason = Unload.stashExact(T.actor, T.car, find)
+check(stowed and stowReason == "car_item_stowed" and find.container == T.trunk,
+    "an open trunk takes the exact find")
+function T.car:isTrunkLocked() return false end
+function T.car:isEngineRunning() return false end
+
 SC.TaxiCab = { isOwned = function(value) return value == T.car end }
 check(select(2, Unload.eligible(T.car)) == "service_cab_reserved"
         and #Unload.rows() == 0,

@@ -926,6 +926,17 @@
     (Join-Path $Client 'SCScavengeLoot.lua'),
     (Join-Path $Client 'SCEncounter.lua'),
     (Join-Path $Gameplay 'expedition_container_search_harness.lua')) }
+@{ Name = 'expedition-forage-trip'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Client 'SCScavengeLoot.lua'),
+    (Join-Path $Client 'SCEncounter.lua'),
+    (Join-Path $Client 'SCExpeditionPrototype.lua'),
+    (Join-Path $Client 'SCExpeditionIntegration.lua'),
+    (Join-Path $Client 'SCExpeditionCar.lua'),
+    (Join-Path $Client 'SCForageExpedition.lua'),
+    (Join-Path $Gameplay 'expedition_forage_trip_harness.lua')) }
 @{ Name = 'expedition-search-deadline'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

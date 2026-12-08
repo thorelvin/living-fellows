@@ -2386,8 +2386,10 @@ function Medical.selectCareNeed(patient,assessment,context)
     if P.poulticeNeed and (not wound or wound.kind=="disinfect_wound" or wound.kind=="stitch_wound") then
         local poultice = P.poulticeNeed(patient,assessment,context,wound)
         if poultice then
-            if not wound and not (medicine and medicine.kind=="take_antibiotics"
-                and (medicines.carriedDoses(poultice.helper,"take_antibiotics") or 0)>0) then return poultice end
+            -- Pills already in hand (painkillers or antibiotics) go first; a
+            -- poultice only leads while the medicine still has to be fetched.
+            if not wound and not (medicine
+                and (medicines.carriedDoses(poultice.helper,medicine.kind) or 0)>0) then return poultice end
             if wound then
                 local _, reason = P.prepare(poultice.helper,wound,bandageRank)
                 local missing = reason=="no_clean_bandage" or reason=="no_disinfectant" or reason=="no_stitching_kit"

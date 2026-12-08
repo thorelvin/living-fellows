@@ -2,6 +2,17 @@
 
 # Changelog
 
+## 0.27.170 - Forage and camp crafting fixes
+
+- Forage expeditions leave only between 06:00 and 18:00, and not in heavy rain. A night, late or rainy start used to walk the crew out to the woods only to turn straight back. The planner now says why and when to send them.
+- Time spent waiting out zombies at a forage site no longer counts against the crew's working time.
+- A forage crew that runs out of carrying room now says so, instead of reporting that nothing else was worth picking.
+- A medic with painkillers or antibiotics already in hand gives those before applying a poultice.
+- Hauling into Tools, General, Crafting or Weapons storage no longer restarts the camp's stock checks each time. The Base page's twine and poultice counts refresh within ten seconds.
+- A medic's line after making a poultice no longer says it went to the first aid supplies when it was stored in General.
+- New tests cover the camp craft worker from plan to put-away, a guard keeping a carved spear, the medic's choice between wounds, medicine and poultices, forage picking, carrying limits, empty sites, dusk and zombie holds, a forage trip's cold restore, and never stowing finds in a locked trunk.
+- Project Zomboid 42.22.2 and native bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.169 - Forage expeditions
 
 - Send a squad on foot or by car to forage in woodland away from camp. Choose food, medicinal plants, crafting materials, or anything useful.

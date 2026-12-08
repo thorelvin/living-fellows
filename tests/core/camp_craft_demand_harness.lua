@@ -26,7 +26,7 @@ SC.BaseLife = {
         assert(row == container, "demand resolves once per endpoint")
         return math.max(0, (row.stock[itemType] or 0) - (includeReserve and 0 or row.reserve[itemType] or 0))
     end,
-    storageAcceptsDeposit = function() return true end,
+    storageAcceptsDeposit = function(row) return not row.full end,
     dutyResidentIds = function() return { "trapper" } end,
     resident = function(id) assert(id == "trapper"); return resident end,
 }
@@ -54,6 +54,23 @@ assert(camp.advanceDemand(demand) and demand.available[dogbane] == 6
 assert(camp.isNeeded(actor, "forager", "CraftRope", demand), "six Dogbane opens the rope recipe")
 assert(camp.isNeeded(actor, "medic", "MakePlantainPoultice", demand), "five herbs opens the craft")
 assert(not camp.isNeeded(actor, "guard", "MakePlantainPoultice", demand), "wrong role refused")
+-- A finished craft needs a marked shelf with room: its own category first,
+-- General as the fallback, and never an unrelated category.
+for _, row in ipairs(rows) do if row.category == "medical" or row.category == "general" then row.full = true end end
+assert(not camp.isNeeded(actor, "medic", "MakePlantainPoultice", observed("MakePlantainPoultice")),
+    "no Medical or General room means no poultice")
+for _, row in ipairs(rows) do if row.category == "general" then row.full = nil end end
+assert(camp.isNeeded(actor, "medic", "MakePlantainPoultice", observed("MakePlantainPoultice")),
+    "General room takes a poultice when Medical is full")
+for _, row in ipairs(rows) do if row.category == "general" then row.full = true end end
+herbs.full = nil
+assert(camp.isNeeded(actor, "medic", "MakePlantainPoultice", observed("MakePlantainPoultice")),
+    "Medical room alone is enough")
+herbs.full = true
+for _, row in ipairs(rows) do if row.category == "crafting" or row.category == "tools" then row.full = nil end end
+assert(not camp.isNeeded(actor, "medic", "MakePlantainPoultice", observed("MakePlantainPoultice")),
+    "Crafting or Tools room does not count for a poultice")
+for _, row in ipairs(rows) do row.full = nil end
 herbs.stock[plantainWrap], herbs.reserve[plantainWrap] = 2, 2
 craft.stock[rope] = 2
 assert(not camp.isNeeded(actor, "medic", "MakePlantainPoultice", observed("MakePlantainPoultice")),

@@ -85,6 +85,7 @@ local function fieldOpen(actor)
     return true
 end
 Forager.fieldOpen = fieldOpen
+Forager.DAY_START, Forager.DAY_END, Forager.gameHour = DAY_START, DAY_END, gameHour
 
 local function belongsToCampFind(item, id, baseId)
     local receipt = F().receipt(item)

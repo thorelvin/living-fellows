@@ -37,6 +37,10 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCForage.lua'),
     (Join-Path $Client 'SCForageExpedition.lua'),
     (Join-Path $Core 'forage_pick_harness.lua')) }
+@{ Name = 'forage-expedition-work'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCForageExpedition.lua'),
+    (Join-Path $Core 'forage_expedition_work_harness.lua')) }
 @{ Name = 'forage-camp-job'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCPersonalItems.lua'),
@@ -48,6 +52,12 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCPersonalItems.lua'),
     (Join-Path $Client 'SCTrapCraftWork.lua'),
     (Join-Path $Core 'trap_craft_work_harness.lua')) }
+@{ Name = 'camp-craft-runner'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCPersonalItems.lua'),
+    (Join-Path $Client 'SCCampCraft.lua'),
+    (Join-Path $Client 'SCTrapCraftWork.lua'),
+    (Join-Path $Core 'camp_craft_runner_harness.lua')) }
 @{ Name = 'camp-craft-demand'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCCampCraft.lua'),
@@ -246,6 +256,8 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Essential 'force_entry_harness.lua')) }
 @{ Name = 'behaviour.farm-storage-and-medic-kits'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCWorkTransport.lua'), (Join-Path $Essential 'farm_storage_medic_harness.lua')) }
+@{ Name = 'medical-poultice-priority'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Gameplay 'medical_poultice_priority_harness.lua')) }
 @{ Name = 'behaviour.native-clinical-procedures'; Files = @(Get-ScGameplayFiles) + @(
     'SCNativeTraversalActions.lua', 'SCNativeVisualActions.lua', 'SCNativeCombatActions.lua',
     'SCNativeWorkActions.lua', 'SCNativeMovementActions.lua', 'SCNativeActions.lua',

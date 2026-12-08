@@ -319,11 +319,6 @@ operations.craftStockTypes = {
     "Base.Twine", "Base.PlantainCataplasm", "Base.ComfreyCataplasm", "Base.WildGarlicCataplasm",
 }
 
-function operations.auditedStorage(storage)
-    return operations.stockCategory(storage)
-        or SC.CampCraft and SC.CampCraft.stockCategory(storage.category)
-end
-
 function operations.trackContainer(storage, container)
     local prior = operations.containers[storage]
     if prior == container then return end
@@ -2829,7 +2824,10 @@ end
 
 function BaseLife.resolveContainer(storage)
     if storage and storage.category=="milk" then return nil,nil,"fluid_storage" end
-    local tracked = storage and operations.rows[storage] and operations.auditedStorage(storage)
+    -- Only readiness stock shelves bump the audit revision. Craft stock on
+    -- Tools/General/Crafting/Weapons shelves refreshes on the audit timer,
+    -- so ordinary hauls there do not restart every stock-keyed cache.
+    local tracked = storage and operations.rows[storage] and operations.stockCategory(storage)
     local object, reason = BaseLife.resolveObject(storage)
     if not object then
         if tracked then operations.trackContainer(storage, nil) end
@@ -6576,7 +6574,6 @@ function BaseLife.auditOperations(force, remainingBudget, includeReport)
         local craftStorage = SC.CampCraft and SC.CampCraft.stockCategory(storage.category)
         if craftStorage and scan.craftStockIndex <= #operations.craftStockTypes then
             local container = BaseLife.resolveContainer(storage)
-            operations.trackContainer(storage, container)
             if scan.craftContainer ~= container then
                 scan.craftContainer, scan.craftStockIndex, scan.craftRow = container, 1, {}
             end

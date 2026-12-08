@@ -1527,6 +1527,8 @@ function Expedition.start(records, plan)
             local work = SC.ForageExpedition
             local forage = work and work.copy(plan.forage)
             if not forage or not SC.Forage or not SC.Forage.available() then return false, "forage_unavailable" end
+            local launch = work.launchReason(roster[1].actor)
+            if launch then return false, launch end
             local focus = work.focus(plan.request.focus)
             if focus ~= forage.focus or plan.site or plan.mapTarget or plan.trapLine
                 or not validPoint(plan.destination) or not SC.GameplayUtil.sameSquare(plan.destination, forage.site.anchor)
@@ -2701,6 +2703,10 @@ function Expedition.previewForage(records, options)
     if not SC.ForageExpedition or not SC.Forage or not SC.Forage.available() or not SC.ExpeditionForests then
         return nil, "forage_unavailable"
     end
+    -- Refuse before the forest scan: a night or late start only walks the
+    -- crew out to turn straight back at dusk.
+    local launch = SC.ForageExpedition.launchReason(leader.actor)
+    if launch then return nil, launch end
     local focus = SC.ForageExpedition.focus(options.focus)
     if not focus then return nil, "invalid_forage_plan" end
     local mode = options.travelMode or "straight"
@@ -8081,9 +8087,10 @@ local function pulseScout()
             mission.technicalIssue = { reason = "search_clock_unavailable" }
             return
         end
-        if scout.forage then return Expedition._pulseForage(scout, worldHour) end
         local workHold = scout.workSafetyHold
         if workBlocked then
+            -- Work waits for nearby zombies (forage pickers too), so the wait
+            -- does not use up the working time.
             local blockedHours = math.max(0, worldHour - (workHold.lastSearchHour or worldHour))
             search.deadlineHour = math.min(search.deadlineHour + blockedHours,
                 scout.turnHomeAtHour or math.huge)
@@ -8092,6 +8099,7 @@ local function pulseScout()
         elseif workHold then
             workHold.lastSearchHour = nil
         end
+        if scout.forage then return Expedition._pulseForage(scout, worldHour) end
         if worldHour >= search.deadlineHour then
             startReturnFromSite(scout, "search_deadline")
             return

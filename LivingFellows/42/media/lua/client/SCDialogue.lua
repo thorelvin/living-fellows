@@ -2461,7 +2461,7 @@ local pools = {
         "Fresh twine in the supplies. Good dogbane, this batch.",
     } },
     ["craft.poultice.done"] = { common = {
-        "Ground up a poultice. It's with the first aid supplies.",
+        "Ground up a poultice and put it away with the supplies.",
         "Left a fresh poultice on the shelf. Use it if you need it.",
         "That's one more poultice put away. I hope it gets old there.",
     } },

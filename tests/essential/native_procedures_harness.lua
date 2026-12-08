@@ -301,6 +301,16 @@ end
 local medical = SC.MedicalProcedures
 local harmlessWound = { part = part, bitten = true, woundInfectionLevel = 0 }
 check(not medical.poulticeNeeded(harmlessWound, "apply_garlic"), "a Knox bite alone is excluded")
+local dressed = { part = part, bandaged = true, scratched = true }
+check(medical.poulticeNeeded(dressed, "apply_plantain"), "a clean dressed scratch takes plantain")
+for _, blocker in ipairs({ "bleeding", "lodged", "dirtyBandage" }) do
+    dressed[blocker] = true
+    check(not medical.poulticeNeeded(dressed, "apply_plantain"), "plantain waits while the wound is " .. blocker)
+    dressed[blocker] = nil
+end
+part.PlantainFactor = 3
+check(not medical.poulticeNeeded(dressed, "apply_plantain"), "an active plantain poultice is not repeated")
+part.PlantainFactor = nil
 for index, sample in ipairs(poultices) do
     local item = supply(sample.item, pocket, { uses = 1 })
     local backup = supply(sample.item, pocket, { uses = 1, favorite = true })
@@ -329,4 +339,18 @@ for index, sample in ipairs(poultices) do
     check(helper.doctorXp == beforeXp + 1 and not adapter.start(helper, patient, part, sample.kind, plan, options),
         "an active native factor and duplicate completion cannot repay XP")
 end
+-- A stock roll outside 10 + (Doctor + 1) * [0.5, 1] is not the poultice the
+-- medic applied: it stays unverified and pays no XP.
+part.PlantainFactor = 0
+local weak = supply("Base.PlantainCataplasm", pocket, { uses = 1 })
+local roll = ZombRandFloat
+ZombRandFloat = function(lower) return lower - 1 end
+action = start("apply_plantain", { consumable = fromPocket(weak, "whole_item") })
+local weakXp = helper.doctorXp
+action:complete()
+action:perform()
+ZombRandFloat = roll
+local _, _, weakReceipt = owner.firstAidStatus(helper, action)
+check(weakReceipt and weakReceipt.clinical and not weakReceipt.clinical.bodyVerified
+    and helper.doctorXp == weakXp, "a factor below the stock band is not verified and pays no XP")
 SC_TEST_REPORT = "Stock clinical procedure ownership: " .. checks .. " checks"

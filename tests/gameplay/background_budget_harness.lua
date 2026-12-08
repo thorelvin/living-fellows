@@ -175,6 +175,36 @@ do
     check(B.auditOperations(false) == nil, "a new camp never exposes the previous stock report")
 end
 
+-- Craft stock on Tools shelves is shown on the Base page, but those shelves
+-- do not dirty the readiness audit: a haul there refreshes on the ordinary
+-- timer instead of restarting every stock-keyed cache in camp.
+do
+    SC.CampCraft = { stockCategory = function(category) return category == "tools" or category == "medical" end }
+    local camp = B.active()
+    local function counted(items)
+        local value = inventory(items)
+        function value:getCountType(fullType)
+            local total = 0
+            for _, entry in ipairs(self.items) do if entry.getFullType() == fullType then total = total + 1 end end
+            return total
+        end
+        return value
+    end
+    local twine = { id = "twine", getFullType = function() return "Base.Twine" end,
+        getCategory = function() return "Item" end, getInventory = function() return nil end }
+    local tools, medicine = counted({ twine }), counted({})
+    camp.storages = { { id = "craft-tools", category = "tools", container = tools },
+        { id = "craft-medicine", category = "medical", container = medicine } }
+    local first = B.auditOperations(true)
+    check(first.craftStock and first.craftStock["Base.Twine"] == 1, "twine on a Tools shelf is counted")
+    local revision = B.stockRevision()
+    check(U.addItem(tools, item(201)) ~= nil and B.stockRevision() == revision,
+        "a haul onto a Tools shelf does not dirty the camp stock revision")
+    check(U.addItem(medicine, item(202)) ~= nil and B.stockRevision() == revision + 1,
+        "Medical stays a tracked readiness shelf")
+    SC.CampCraft = nil
+end
+
 -- Real userdata follows the native-list branch. Its contents can disappear
 -- between two bounded calls just as an ItemContainer's Java ArrayList does
 -- when a secondary chunk unloads. An invalid get is a test failure, even if
