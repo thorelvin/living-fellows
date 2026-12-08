@@ -1021,3 +1021,14 @@
     (Join-Path $GameRoot 'media\lua\shared\Camping\TimedActions\ISLightFromKindle.lua'),
     (Join-Path $GameRoot 'media\lua\shared\Camping\TimedActions\ISPutOutCampfireAction.lua'),
     (Join-Path $Essential 'native_fire_actions_harness.lua')) }
+@{ Name = 'household-stash'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Core 'faction_lifecycle_fixture.lua'),
+    (Join-Path $Client 'SCFactions.lua'),
+    (Join-Path $Client 'SCHouseholdStash.lua'),
+    (Join-Path $Core 'household_stash_harness.lua')) }

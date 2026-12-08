@@ -28,7 +28,9 @@ local function makeItem(itemType, options)
         end
         return self.nativeId
     end
+    function value:setID(id) self.nativeId = id end
     function value:getFullType() return self.itemType end
+    function value:getActualWeight() return 1 end
     function value:getCondition() return self.condition end
     function value:setCondition(amount) self.condition = amount end
     function value:isFavorite() return self.favorite == true end
@@ -72,6 +74,9 @@ InventoryItemFactory = {
 local function makeInventory()
     local value = { items = {} }
     function value:getItems() return self.items end
+    function value:getCapacityWeight() return #self.items end
+    function value:getEffectiveCapacity() return self.capacity or 64 end
+    function value:hasRoomFor() return #self.items < self:getEffectiveCapacity() end
     function value:AddItem(candidate)
         if type(candidate) ~= "table" then
             candidate = makeItem(candidate, {
@@ -398,6 +403,304 @@ for _, rebuiltIdentity in ipairs({ false, true }) do
         "R2 unknown partial location cannot authorize reconstruction for " .. suffix)
     owner:Remove(partial)
     Trade.reset()
+end
+
+-- Exercise the ordinary barter entry point with a real-holder lookalike
+-- and validate the cold journal using the same persistence code as actors.
+do
+    local U = SC.GameplayUtil
+    local original = { factions = SC.Factions, registry = SC.Registry, stash = SC.HouseholdStash,
+        senses = SC.Senses, life = SC.FactionLife, distance = U.distance, canSee = U.canSee,
+        getSpecificPlayer = getSpecificPlayer }
+    local group = { id = "household-trade-fixture", archetype = "barricaded_household",
+        standing = "Trusted", barterUnlocked = true, members = {
+            { role = "leader", actorId = resident.id },
+        }, jobs = {} }
+    local stash, exactIdentity, loaded = makeInventory(), "holder-1", true
+    local openReceipts, depositReceipts = {}, {}
+    SC.Registry = { byId = function(id) return { actor = actors[id] } end }
+    SC.HouseholdStash = {
+        identity = function(candidate)
+            if candidate == group then return exactIdentity end
+        end,
+        container = function(candidate)
+            if candidate ~= group then return nil, "household_stash_unavailable" end
+            if not loaded then return nil, "household_stash_unloaded" end
+            return stash
+        end,
+    }
+    SC.Factions = {
+        group = function(id) if id == group.id then return group end end,
+        noteTradedContainerItem = function(id, owner, source, item)
+            openReceipts[#openReceipts + 1] = { id, owner, source, item }
+        end,
+        noteTradedContainerDeposit = function(id, owner, source, item)
+            depositReceipts[#depositReceipts + 1] = { id, owner, source, item }
+        end,
+    }
+    SC.Senses, SC.FactionLife = nil, nil
+    U.distance, U.canSee = function() return 1 end, function() return true end
+    getSpecificPlayer = function() return player end
+
+    local function catalogRow(catalog, exact, kind)
+        for _, row in ipairs(catalog or {}) do
+            if row.item == exact and (kind == nil or row.source == kind) then return row end
+        end
+        return nil
+    end
+
+    local function put(inventory, itemType, options)
+        return inventory:AddItem(makeItem(itemType, options))
+    end
+
+    local function selectTrade(stock)
+        return catalogRow(Trade.catalog(group.id), stock, "stash")
+    end
+
+    local payment = put(player.inventory, "Base.Axe")
+    local paymentRow = catalogRow(Trade.playerCatalog(player), payment)
+    local carried = put(resident.inventory, "Base.Hammer")
+    local stock = put(stash, "Base.Saw", { condition = 3, modData = { origin = "house" } })
+    local protected = put(stash, "Base.Keepsake", { modData = { LF_QuestItem = true } })
+    local food = {}
+    for index = 1, 5 do
+        food[index] = put(stash, "Base.CannedCornedBeef")
+        food[index].getCategory = function() return "Food" end
+    end
+    local traderRows = Trade.catalog(group.id)
+    local stockRow = catalogRow(traderRows, stock, "stash")
+    check(stockRow and stockRow.stashId == exactIdentity and stockRow.container == stash
+        and traderRows[1] == stockRow and catalogRow(traderRows, carried, "trader"),
+        "barter shows real stash and carried goods together, with the small stash listed first")
+    check(not catalogRow(traderRows, food[1]) and not catalogRow(traderRows, food[4])
+        and catalogRow(traderRows, food[5]) and not catalogRow(traderRows, protected),
+        "stash stock respects shared food reserves and quest protection")
+    resident.getPrimaryHandItem = function() return carried end
+    check(not catalogRow(Trade.catalog(group.id), carried), "barter still protects equipped gear")
+    resident.getPrimaryHandItem = nil
+    SC.FactionLife = { canTrade = function() return false end }
+    check(not Trade.canOpen(group.id, player) and not Trade.catalog(group.id),
+        "the sole laid-up resident cannot open barter")
+    SC.FactionLife = nil
+    local good, why = Trade.barter(group.id, player, { paymentRow }, { stockRow })
+    check(good and stock.container == player.inventory and payment.container == resident.inventory
+            and stock.condition == 3 and stock.modData.origin == "house"
+            and stock.modData.LF_TradeRecoveryId == nil,
+        "successful native-style barter swaps the exact live objects: " .. tostring(why))
+    check(#openReceipts == 1 and openReceipts[1][1] == group.id
+        and openReceipts[1][2] == player and openReceipts[1][3] == stash
+        and openReceipts[1][4] == stock, "only the exact sold item is removed from theft evidence")
+    check(Trade.pendingRecoveryCount() == 0, "ordinary stash barter needs no durable recovery")
+    player.inventory:Remove(stock)
+    resident.inventory:Remove(payment)
+    resident.inventory:Remove(carried)
+
+    payment = put(player.inventory, "Base.Axe")
+    paymentRow = catalogRow(Trade.playerCatalog(player), payment)
+    stock = put(stash, "Base.Screwdriver")
+    stockRow = selectTrade(stock)
+    local originalHolder = stash
+    exactIdentity, stash = "holder-2", makeInventory()
+    local lookalike = put(stash, "Base.Screwdriver")
+    good, why = Trade.barter(group.id, player, { paymentRow }, { stockRow })
+    check(not good and why == "household_stash_changed" and lookalike.container == stash
+        and stock.container == originalHolder and payment.container == player.inventory,
+        "same-type replacement furniture and stock do not satisfy a stale request")
+    stockRow = selectTrade(lookalike)
+    player.inventory.capacity = 0
+    good, why = Trade.barter(group.id, player, { paymentRow }, { stockRow })
+    check(not good and why == "player_inventory_full" and lookalike.container == stash
+        and payment.container == player.inventory and #openReceipts == 1,
+        "capacity failure rolls both exact items back without granting a theft receipt")
+    player.inventory.capacity = nil
+    lookalike.failIdOnce = true
+    good, why = Trade.barter(group.id, player, { paymentRow }, { stockRow })
+    check(not good and why == "household_stash_item_unavailable"
+        and lookalike.container == stash and payment.container == player.inventory,
+        "stash recovery evidence has to be capturable before either item moves")
+
+    local remove = stash.Remove
+    function stash:Remove(item)
+        remove(self, item)
+        if item == lookalike then loaded = false end
+    end
+    good, why = Trade.barter(group.id, player, { paymentRow }, { stockRow })
+    check(not good and why == "transaction_rollback_failed" and lookalike.container == nil
+        and payment.container == player.inventory and #openReceipts == 1,
+        "unload after native detachment preserves the offered payment and journals the stash item")
+    local journal = Trade.export()
+    local entry = journal and journal.entries[1]
+    check(entry and entry.detachedProof and entry.sourceOwner.kind == "stash"
+        and entry.sourceOwner.stashId == exactIdentity
+        and entry.itemState.roots[1].nativeId == lookalike.nativeId,
+        "the durable journal contains the exact furniture, item identity and detachment proof")
+    Trade.reset()
+    check(Trade.restore(journal), "the cold stash journal restores before the room streams")
+    local clock = SC_TEST_CLOCK
+    SC_TEST_CLOCK = clock + 86400000
+    Trade.recoverPending(player, 1, true)
+    local pending = Trade.export().entries[1]
+    check(pending and pending.phase == "recovery_pending" and pending.attempts == 0,
+        "an unloaded room cannot consume retries or expire detached stock")
+    loaded = true
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 10000
+    local untouched = Trade.export().entries[1]
+    check(untouched and untouched.attempts == 0 and #stash.items == 0,
+        "save export is passive even when a pending holder becomes available")
+    local getItems = stash.getItems
+    function stash:getItems()
+        return { size = function() error("injected unreadable native list") end }
+    end
+    check(not Trade.recoverPending(player, 1, true) and #stash.items == 0,
+        "a failed native item-list read cannot prove that the stock is absent")
+    stash.getItems = getItems
+    check(Trade.recoverPending(player, 1, true), "the journal restores when the exact room returns")
+    SC_TEST_CLOCK = clock
+    local count, recovered = countType(stash, "Base.Screwdriver")
+    check(count == 1 and recovered.nativeId == lookalike.nativeId
+        and recovered.container == stash and recovered.modData.LF_TradeRecoveryId == nil
+        and Trade.pendingRecoveryCount() == 0 and payment.container == player.inventory,
+        "a cold resume restores one item with the same native ID, clears its marker and keeps payment")
+    Trade.recoverPending(player, 1, true)
+    check(select(1, countType(stash, "Base.Screwdriver")) == 1,
+        "repeated recovery cannot produce additional stock")
+    stash.Remove = remove
+    stash:Remove(recovered)
+
+    -- The native item can survive a marker loss. Never mint a second item
+    -- over that stable identity, even with durable detachment evidence.
+    local idCollision = put(stash, "Base.Screwdriver", { nativeId = lookalike.nativeId })
+    check(Trade.restore(journal), "same-ID collision fixture restores")
+    check(not Trade.recoverPending(player, 1, true)
+        and select(1, countType(stash, "Base.Screwdriver")) == 1
+        and idCollision.container == stash, "an unmarked matching ID prevents reconstruction")
+    Trade.reset()
+    stash:Remove(idCollision)
+
+    exactIdentity, stash = "replaced-holder", makeInventory()
+    check(Trade.restore(journal), "removed-holder fixture restores")
+    check(Trade.recoverPending(player, 1, true), "proven detached stock can go back to the resident")
+    local returnedCount, returned = countType(resident.inventory, "Base.Screwdriver")
+    check(#stash.items == 0 and returnedCount == 1 and returned.nativeId == lookalike.nativeId
+        and Trade.pendingRecoveryCount() == 0, "compensation never fills replacement furniture")
+    resident.inventory:Remove(returned)
+
+    local tradedThenMoved = put(stash, "Base.Screwdriver")
+    local tradedThenMovedRow = selectTrade(tradedThenMoved)
+    local oldStash = stash
+    local add = player.inventory.AddItem
+    function player.inventory:AddItem(item)
+        local result = add(self, item)
+        if item == tradedThenMoved then
+            exactIdentity, stash = "replaced-mid-attach", makeInventory()
+        end
+        return result
+    end
+    good, why = Trade.barter(group.id, player, { paymentRow }, { tradedThenMovedRow })
+    player.inventory.AddItem = add
+    check(not good and why == "transaction_rollback_failed"
+        and payment.container == player.inventory and tradedThenMoved.container == player.inventory
+        and openReceipts[2][4] == tradedThenMoved,
+        "a late holder change keeps the verified player-side item and pending compensation")
+    local unsettled = Trade.export().entries[1]
+    check(unsettled and not unsettled.detachedProof and unsettled.sourceOwner.stashId
+        == "replaced-holder", "a placed item cannot claim detachment during compensation")
+    check(Trade.recoverPending(player, 1, true) and tradedThenMoved.container == resident.inventory
+        and #stash.items == 0 and #oldStash.items == 0 and payment.container == player.inventory,
+        "the exact player-side item compensates the resident when the old shelf disappears")
+    resident.inventory:Remove(tradedThenMoved)
+    resident.inventory.capacity = 0
+    local shelfStock = put(stash, "Base.Saw")
+    local shelfRow = selectTrade(shelfStock)
+    stash.capacity = 0
+    local receiptCount = #openReceipts
+    good, why = Trade.barter(group.id, player, { paymentRow }, { shelfRow })
+    check(not good and why == "household_stash_full" and shelfStock.container == stash
+        and payment.container == player.inventory and #openReceipts == receiptCount
+        and Trade.pendingRecoveryCount() == 0,
+        "a full resident and shelf reject the whole sale with both exact items restored")
+    stash.capacity = 1
+    good, why = Trade.barter(group.id, player, { paymentRow }, { shelfRow })
+    check(good and why == "trade_paid_to_stash" and payment.container == stash
+        and shelfStock.container == player.inventory and #openReceipts == receiptCount + 1
+        and openReceipts[#openReceipts][4] == shelfStock,
+        "a safe swap uses the exact space freed from the full resident's loaded shelf")
+    check(#resident.inventory.items == 0 and Trade.pendingRecoveryCount() == 0,
+        "routine barter deliberately leaves neither a journal nor overloaded carrier")
+    check(#depositReceipts == 1 and depositReceipts[1][1] == group.id
+        and depositReceipts[1][2] == player and depositReceipts[1][3] == stash
+        and depositReceipts[1][4] == payment,
+        "the exact newly deposited payment immediately enters the stash theft baseline")
+    player.inventory:Remove(shelfStock)
+    stash:Remove(payment)
+    player.inventory:AddItem(payment)
+    shelfStock = put(stash, "Base.Saw")
+    shelfRow = selectTrade(shelfStock)
+
+    -- Insertion into the shelf succeeded immediately before the room unloaded.
+    -- Hold both receipts until the exact shelf and actor can be inspected.
+    local addToShelf = stash.AddItem
+    function stash:AddItem(item)
+        local result = addToShelf(self, item)
+        if item == payment then loaded = false end
+        return result
+    end
+    good, why = Trade.barter(group.id, player, { paymentRow }, { shelfRow })
+    stash.AddItem = addToShelf
+    check(not good and why == "transaction_rollback_failed" and payment.container == stash
+        and shelfStock.container == nil and Trade.pendingRecoveryCount() == 2,
+        "a failed native shelf payment retains both original owners in the journal")
+    local mixedJournal = Trade.export()
+    local paymentReceipt, stockReceipt = mixedJournal.entries[1], mixedJournal.entries[2]
+    check(paymentReceipt.sourceOwner.kind == "player"
+        and paymentReceipt.destinationOwner.kind == "stash"
+        and paymentReceipt.destinationOwner.stashId == exactIdentity
+        and paymentReceipt.itemState.roots[1].nativeId == payment.nativeId
+        and not paymentReceipt.detachedProof and stockReceipt.detachedProof,
+        "world-destination and world-source proofs remain distinct in the same save")
+    Trade.reset()
+    check(Trade.restore(mixedJournal) and not Trade.recoverPending(player, 2, true)
+        and payment.container == stash and #player.inventory.items == 0,
+        "cold replay waits for the exact unloaded native payment destination")
+    local originalShelf, originalIdentity = stash, exactIdentity
+    stash, exactIdentity, loaded = makeInventory(), "same-type-lookalike", true
+    check(not Trade.recoverPending(player, 1, true) and #stash.items == 0
+        and #player.inventory.items == 0 and payment.container == originalShelf,
+        "a different holder never authorizes recreating a payment")
+    stash, exactIdentity = originalShelf, originalIdentity
+
+    -- Reject the refund to the payer immediately after removing it from the
+    -- shelf, then restart again with the new, proven detached item state.
+    add = player.inventory.AddItem
+    function player.inventory:AddItem(item)
+        if item == payment then return false end
+        return add(self, item)
+    end
+    check(not Trade.recoverPending(player, 2, true) and payment.container == nil,
+        "compensation can fail after the exact payment leaves the shelf")
+    player.inventory.AddItem = add
+    local refundJournal = Trade.export()
+    check(#refundJournal.entries == 1 and refundJournal.entries[1].detachedProof
+        and refundJournal.entries[1].destinationOwner.kind == "stash",
+        "a second save retains fresh detachment proof before retrying the refund")
+    Trade.reset()
+    check(Trade.restore(refundJournal) and Trade.recoverPending(player, 1, true),
+        "the detached refund replays after a second cold restart")
+    local amount, refunded = countType(player.inventory, "Base.Axe")
+    local stockCount, returnedStock = countType(stash, "Base.Saw")
+    check(amount == 1 and stockCount == 1 and returnedStock.nativeId == shelfStock.nativeId
+        and refunded.nativeId == payment.nativeId and refunded.container == player.inventory
+        and refunded.modData.LF_TradeRecoveryId == nil and #openReceipts == receiptCount + 2
+        and #depositReceipts == 1,
+        "both original IDs return once and only the exact refund is removed from theft evidence")
+    player.inventory:Remove(refunded)
+    resident.inventory.capacity = nil
+    Trade.reset()
+
+    SC.Factions, SC.Registry, SC.HouseholdStash = original.factions, original.registry, original.stash
+    SC.Senses, SC.FactionLife = original.senses, original.life
+    U.distance, U.canSee = original.distance, original.canSee
+    getSpecificPlayer = original.getSpecificPlayer
 end
 
 SC.GameplayUtil.resolveActor, SC.GameplayUtil.idOf = originalResolve, originalIdOf

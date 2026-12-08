@@ -3971,7 +3971,7 @@ local function waitForFaction(current)
         and type(life.personalityPrimary) == "string"
         and type(life.members) == "table" and #life.members == 2
         and type(life.relations) == "table" and #life.relations == 1
-        and life.rumoursTotal == 3,
+        and life.rumoursTotal >= life.rumoursShared,
         life and (tostring(life.personality) .. " rumours=" .. tostring(life.rumoursTotal))
             or "life summary unavailable")
     probeFactionSocialContracts(SC, group)
@@ -4017,9 +4017,11 @@ local function waitForFaction(current)
     local rumourShared, rumourDetail = SC.FactionLife.debugShareRumour(
         Harness.factionId, Harness.player)
     local afterRumour = SC.Factions.summary(Harness.factionId).life
-    check("real_world_map_rumour", rumourShared == true
-        and afterRumour.rumoursShared == 1
-        and (tonumber(afterRumour.lastRumourUncertainty) or 0) >= 4,
+    local verifiedLead = rumourShared == true and afterRumour.rumoursShared > 0
+        and (tonumber(afterRumour.lastRumourUncertainty) or 0) >= 8
+    local noLead = rumourShared ~= true and afterRumour.rumoursShared == 0
+        and (rumourDetail == "rumour_search_pending" or rumourDetail == "no_unshared_rumours")
+    check("real_world_map_rumour", verifiedLead or noLead,
         "result=" .. tostring(rumourDetail) .. " shared="
             .. tostring(afterRumour.rumoursShared) .. " uncertainty="
             .. tostring(afterRumour.lastRumourUncertainty))

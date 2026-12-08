@@ -144,7 +144,7 @@ ZombRand = function(minimum, maximum)
     if maximum == nil then return minimum - 1 end
     return minimum
 end
-local created, groupId = SC.Factions.debugSpawnHousehold({}, 3)
+local created, groupId = SC.Factions.debugSpawnHousehold({x = 10, y = 10, z = 0}, 3)
 check(created == true, "debug household must be created")
 local group = SC.Factions.group(groupId)
 check(group.members[1].identity.surname == group.members[2].identity.surname
@@ -168,7 +168,7 @@ ZombRand = function(minimum, maximum)
     end
     return 0
 end
-created, groupId = SC.Factions.debugSpawnHousehold({}, 3)
+created, groupId = SC.Factions.debugSpawnHousehold({x = 10, y = 10, z = 0}, 3)
 check(created == true, "second debug household must be created")
 group = SC.Factions.group(groupId)
 check(group.members[1].identity.surname ~= group.members[2].identity.surname

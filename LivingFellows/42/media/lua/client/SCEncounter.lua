@@ -3898,6 +3898,14 @@ function Encounter.update(actor, player, runtime)
         end
         return SC.BanditCaptivity.updatePrisoner(actor, player, commands.formerBandit)
     end
+    if commands.householdRefugee == true then
+        if snapshot and (snapshot.threatCount or 0) > 0 then
+            return seekCover(actor, snapshot, (snapshot.immediateCount or 0) > 0
+                and "retreat" or "seek_cover")
+        end
+        utility.stop(actor)
+        return true, "household_waiting_at_camp"
+    end
     return neutralUpdate(actor, player, rootRuntime, snapshot, state)
 end
 

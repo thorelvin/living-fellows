@@ -863,7 +863,7 @@ local function vitalsTask(current)
         elseif not healthy and prisoner and SC.BanditCaptivity.isExpired(state.formerBandit) then
             SC.BanditCaptivity.finishPrisonerDeparture(record)
             return
-        elseif not healthy and (state.recruited == true or prisoner) then
+        elseif not healthy and (state.recruited == true or prisoner or state.householdRefugee == true) then
             local currentPlayer = player()
             -- Only a following companion catches up to the player. Posted
             -- companions stay at their last verified position while the player
@@ -1017,7 +1017,7 @@ local function vitalsTask(current)
         -- it is still mostly intact, so a later retirement can recover it even if
         -- the native instance degrades further before the grace window elapses.
         local recruitState = commandState(record)
-        local recoverable = recruitState.recruited == true
+        local recoverable = recruitState.recruited == true or recruitState.householdRefugee == true
             or (SC.BanditCaptivity and SC.BanditCaptivity.isPrisoner(recruitState.formerBandit)) == true
             or (SC.Factions and type(SC.Factions.isFactionRecord) == "function"
                 and SC.Factions.isFactionRecord(record) == true)

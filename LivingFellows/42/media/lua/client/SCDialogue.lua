@@ -4709,6 +4709,17 @@ local pools = {
         caring = { "We need %1. Pride isn't worth anybody suffering for." },
         practical = { "Short on %1. No amount of counting improves it." },
     },
+    ["faction.life.shelter_request"] = {
+        common = {
+            "We're leaving this house. Is there room at your camp?",
+            "We can take a watch. We just need somewhere to take it.",
+            "The bags are packed. Think we could set them down at your camp?",
+            "We made this house last longer than anybody figured. Can we come with you?",
+        },
+        cautious = { "We can wait outside your fence. Could you spare the space?" },
+        caring = { "Some of us need a decent night. Is there room at your camp?" },
+        practical = { "I can put everybody to work. Have you got room for us?" },
+    },
     ["faction.life.illness"] = {
         common = {
             "Someone inside is sick. Keep your distance.", "We have illness in the house. Do not come closer.",

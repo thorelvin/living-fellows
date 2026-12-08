@@ -105,6 +105,10 @@ end
 
 local home = group("Foster household", "barricaded_household", 1000, 1000, "Wary")
 local player = { x = 1000, y = 1000 }
+home.life = { rumours = {
+    { id = "historic", x = 998, y = 998, shared = true },
+    { id = "unverified", x = 1058, y = 1058, shared = false },
+} }
 local expired = camp("dispersed", 1002, 1000, "dispersed")
 camp("destroyed", 1003, 1000, "destroyed")
 camp("dead", 1004, 1000, "hostile", { alive = false })
@@ -115,13 +119,13 @@ local old = symbol("[LF] Old note (day 5)", 998, 998)
 markers[1] = old
 
 local summary = Life.summary(home)
-check(summary.rumoursTotal == 3 and summary.rumoursShared == 0
+check(summary.rumoursTotal == 1 and summary.rumoursShared == 1
     and #markers == 1 and saves == 0, "inactive or distant camps create no lead")
 
 local first = camp("living-boundary", 1400, 1000, "hostile", { hibernated = true })
 summary = Life.summary(home)
-check(summary.rumoursTotal == 4 and summary.rumoursShared == 0
-    and #home.life.rumours == 3 and #markers == 1 and not first.discovered,
+check(summary.rumoursTotal == 2 and summary.rumoursShared == 1
+    and #home.life.rumours == 2 and #markers == 1 and not first.discovered,
     "living hibernated camp at 400 tiles exposes only a pending count")
 check(not Life.shareRumour(home.id, player) and #attempts == 0, "trust gates the map write")
 home.standing = "Tolerated"
@@ -134,14 +138,14 @@ canSee = true
 allowWrite = false
 local shared, detail = Life.shareRumour(home, player)
 check(not shared and detail == "world_map_symbol_add_failed" and first.life == nil
-    and #home.life.rumours == 3 and #home.life.events == 0, "failed write leaves no receipt")
+    and #home.life.rumours == 2 and #home.life.events == 0, "failed write leaves no receipt")
 local failed = attempts[1]
 allowWrite = true
 shared, detail = Life.shareRumour(home, player)
 local firstNote = markers[2]
 local firstError = distance(firstNote.x, firstNote.y, 1400, 1000)
 check(shared and detail == "Bandit camp reported"
-    and home.life.rumours[1].shared == false, "living tip beats all legacy rumors")
+    and home.life.rumours[2].shared == false, "living tip beats all legacy rumors")
 check(firstNote.x == failed.x and firstNote.y == failed.y and firstNote.text == failed.text,
     "retry uses the same marker and wording")
 check(firstError >= 8 and firstError <= 20 and firstNote.userDefined == true
@@ -155,12 +159,12 @@ check(markers[1] == old and old.x == 998 and old.y == 998
 
 local secondHome = group("Fields household", "barricaded_household", 999, 1000, "Trusted")
 first.house.anchor.x = 1200
-check(Life.summary(secondHome).rumoursTotal == 3, "a second household cannot duplicate the camp note")
+check(Life.summary(secondHome).rumoursTotal == 1, "a second household cannot duplicate the camp note")
 check(Life.shareRumour(home, player) and #markers == 3
-    and home.life.rumours[1].source ~= "camp", "after sharing the camp other leads remain available")
-check(Life.shareRumour(home, player) and Life.shareRumour(home, player)
+    and home.life.rumours[4].source == "household", "after sharing the camp a real household is reportable")
+check(not Life.shareRumour(home, player)
     and Life.summary(home).rumoursShared == Life.summary(home).rumoursTotal,
-    "older reports can all be completed")
+    "old unverified rumours cannot be shared")
 
 hour = 11 * 24
 local retiring = camp("retiring", 1010, 1000, "hostile")
@@ -189,7 +193,7 @@ for index = 1, 5 do
     check(Life.shareRumour(home, player) and extra.life.banditTipShared, "fresh camp is reported")
 end
 check(#home.life.rumours == 8 and Life.validate(home)
-    and home.life.rumours[1].shared and home.life.rumours[3].shared,
+    and home.life.rumours[1].shared and home.life.rumours[2].source == "legacy",
     "receipt history stays bounded and keeps legacy reports")
 check(markers[2] == firstNote and first.life.banditTipShared and not Life.shareRumour(home, player),
     "trimmed history does not permit a duplicate or move the existing map note")

@@ -2543,6 +2543,13 @@ local function onFactionButton(target, button)
     if string.sub(tostring(action), 1, 5) == "talk_" then
         ok, accepted, reason = pcall(SC.FactionContracts.talk, factionId,
             playerForUI(), string.sub(action, 6), false)
+    elseif action == "accept_shelter" or action == "decline_shelter" then
+        ok, accepted, reason = pcall(SC.FactionLife.replyToShelterOffer,
+            factionId, playerForUI(), action == "accept_shelter")
+        if accepted == true then
+            reason = UI.text(action == "accept_shelter" and "UI_SC_Faction_ShelterAccepted"
+                or "UI_SC_Faction_ShelterDeclined")
+        end
     elseif action == "recruitment_ask" then
         ok, accepted, reason = pcall(SC.FactionRecruitment.ask,
             factionId, playerForUI(), false)
@@ -3592,6 +3599,7 @@ function SCUIDetail:addTradeChoice(panel, y, side, factionId, row, selected)
     local width = math.max(100, panel:getWidth() - 28)
     local name = SC.GameplayUtil and SC.GameplayUtil.itemName
         and SC.GameplayUtil.itemName(row.item) or UI.humanize(row.type)
+    if row.source == "stash" then name = UI.text("UI_SC_Faction_StashRow", name) end
     local tick = ISTickBox:new(12, y, width, math.max(18, metrics.fontHeight), "",
         self, onTradeChoice, side, factionId)
     tick.keepOnScreen = false
@@ -4798,6 +4806,15 @@ function SCUIDetail:buildFactions(panel)
             local canTalk, talkReason = SC.FactionContracts.canTalk(
                 summary.id, playerForUI())
             if canTalk then
+                if SC.FactionLife and SC.FactionLife.shelterOffer
+                    and SC.FactionLife.shelterOffer(summary.id, playerForUI()) then
+                    y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
+                        UI.text("UI_SC_Faction_ShelterRequest"))
+                    y = self:addFactionAction(panel, y, "UI_SC_Faction_AcceptShelter",
+                        "accept_shelter", summary.id)
+                    y = self:addFactionAction(panel, y, "UI_SC_Faction_DeclineShelter",
+                        "decline_shelter", summary.id)
+                end
                 y = self:addFactionAction(panel, y, "UI_SC_Faction_AskStatus",
                     "talk_status", summary.id)
                 y = self:addFactionAction(panel, y, "UI_SC_Faction_AskNeeds",
@@ -5115,7 +5132,8 @@ function SCUIDetail:buildFactions(panel)
                     UI.text("UI_SC_Faction_BarterUnavailable", UI.stateText(unavailable)))
             else
                 local playerRows = SC.Trade.playerCatalog(playerForUI()) or {}
-                local factionRows = SC.Trade.catalog(summary.id) or {}
+                local factionRows, stockReason, stashReason = SC.Trade.catalog(summary.id)
+                factionRows = factionRows or {}
                 local selection = self.tradeSelections and self.tradeSelections[summary.id]
                     or { offer = {}, request = {} }
                 y = self:addSection(panel, y + 4, "UI_SC_Faction_YourOffer")
@@ -5129,6 +5147,10 @@ function SCUIDetail:buildFactions(panel)
                         UI.text("UI_SC_Faction_NoOfferItems"))
                 end
                 y = self:addSection(panel, y + 4, "UI_SC_Faction_TheirGoods")
+                if stockReason or stashReason then
+                    y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
+                        UI.stateText(stockReason or stashReason))
+                end
                 for itemIndex = 1, math.min(#factionRows, 48) do
                     local tradeRow = factionRows[itemIndex]
                     y = self:addTradeChoice(panel, y, "request", summary.id, tradeRow,

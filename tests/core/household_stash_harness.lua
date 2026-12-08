@@ -1,0 +1,116 @@
+-- SPDX-License-Identifier: MIT
+
+local SC = LivingFellows
+local Factions, Stash = SC.Factions, SC.HouseholdStash
+local checks = 0
+local function check(condition, detail)
+    checks = checks + 1
+    assert(condition, "household stash check " .. checks .. ": " .. detail)
+end
+
+local document = { schema = 2, sequence = 12, order = {}, groups = {} }
+for index = 1, 12 do
+    local x = 100 + (index - 1) * 150
+    local id = "household-test-" .. index
+    document.order[index] = id
+    document.groups[id] = {
+        id = id, name = "Household " .. index, lifecycle = "settled",
+        standing = "Tolerated", archetype = "barricaded_household", discovered = true,
+        createdDay = 4,
+        house = {
+            id = "house:" .. index, bounds = { x1 = x - 1, x2 = x + 1, y1 = 0, y2 = 3 },
+            anchor = { x = x, y = 1, z = 0 }, interior = {{ x = x, y = 1, z = 0 }},
+            openings = {{ x = x, y = 0, z = 0, objectIndex = 0, kind = "door" }},
+        },
+        members = {{ key = "member-1", role = "leader", alive = true,
+            identity = { forename = "Test", surname = "Resident", gender = "male" } }},
+        request = { kind = "food", status = "available", required = {}, reward = {} },
+        jobs = {}, offenses = {}, history = {},
+    }
+end
+check(Factions.restore(document), "existing twelve groups restore")
+check(Factions.count("barricaded_household") == 12, "twelve active houses")
+check(Factions.count("barricaded_household", {x = 100, y = 1}) == 3, "300 tile boundary is included")
+check(Factions.count("barricaded_household", {x = 99, y = 1}) == 2, "301 tile house is excluded")
+SC.Config = { get = function(key) if key == "factionEnabled" then return true end end }
+SC.Actor = { checkBridge = function() return true end }
+SC.GameplayUtil.position = function(subject) return subject.x, subject.y, subject.z end
+local player = { x = 100, y = 1, z = 0 }
+local okay, reason = Factions.productionPulse(player)
+check(not okay and reason == "faction_world_cap_reached", "twelve prevent another production spawn")
+local group = Factions.group(document.order[1])
+check(Factions.beginHouseholdDeparture(group), "ignored supply collapse frees a claim")
+check(Factions.count("barricaded_household") == 11 and Factions.atPosition(player) == nil,
+    "abandoned site no longer counts or owns the house")
+check(Factions.restore(Factions.export()), "pending physical departure survives save")
+SC.Config.get = function(key)
+    if key == "factionEnabled" then return true end
+    if key == "factionMaxHouseholds" then return 2 end
+end
+okay, reason = Factions.productionPulse(player)
+check(not okay and reason == "faction_cap_reached", "two nearby houses prevent a third under sandbox cap")
+group = Factions.group(document.order[2])
+local locator = { x = 250, y = 1, z = 0, objectIndex = 0, containerType = "crate" }
+local loaded, failing, additions, refreshed = true, false, 0, 0
+local contents = {}
+local container = { getType = function() return "crate" end }
+local data = {}
+local holder = { getContainer = function() return container end,
+    hasModData = function() return data.LF_HouseholdStash ~= nil end, getModData = function() return data end }
+local objects = { holder }
+SC.GameplayUtil = {
+    squareObjects = function(_, visit) for index, object in ipairs(objects) do visit(object, index - 1) end end,
+    gridSquare = function() if loaded then return {} end end,
+    call = function(object, method)
+        if object and type(object[method]) == "function" then return object[method](object), true end
+    end,
+    modData = function(object) return object:getModData() end,
+    inventoryItems = function(_, limit)
+        local result = {}
+        for index = 1, math.min(limit, #contents) do result[index] = contents[index] end
+        return result
+    end,
+    stableHash = function() return 1 end,
+    containerHasRoom = function() return true end,
+    containerContainsIdentity = function(_, item)
+        for _, entry in ipairs(contents) do if entry == item then return true end end
+        return false
+    end,
+    addItem = function(_, item)
+        if failing and additions == 1 then return false end
+        additions = additions + 1
+        contents[#contents + 1] = item
+        return true
+    end,
+    refreshContainerVisuals = function() refreshed = refreshed + 1 end,
+}
+function instanceItem(kind)
+    local modData = {}
+    return { kind = kind, hasModData = function() return modData.LF_HouseholdStock ~= nil end,
+        getModData = function() return modData end }
+end
+check(Stash.choose(group, locator) and Stash.validate(group), "real furniture binding is schema-valid")
+check(Stash.container(group) == container, "resolves the tagged native furniture")
+local unrelated = { getContainer = function() return { getType = function() return "crate" end } end }
+objects = { unrelated }
+local missing, missingReason = Stash.container(group)
+check(not missing and missingReason == "household_stash_missing", "same tile and furniture type cannot impersonate holder")
+objects = { unrelated, holder }
+check(Stash.container(group) == container, "same furniture survives changed native list index")
+loaded = false
+local closed, closedReason = Stash.restock(group, 5, player)
+check(not closed and closedReason == "household_stash_unloaded" and additions == 0
+    and group.stash.lastRestockDay == 3, "unloaded house consumes no restock budget")
+loaded = true
+group.life = { personality = { primary = "Resourceful" } }
+failing = true
+check(not Stash.restock(group, 5, player) and additions == 1 and group.stash.lastRestockDay == 3,
+    "failed addition leaves same day's work pending")
+failing = false
+check(Stash.restock(group, 6, player) and #contents == 9 and refreshed == 1 and group.stash.lastRestockDay == 6,
+    "next-day retry adds nine items for three Resourceful days without counting interrupted work twice")
+check(not Stash.restock(group, 6, player) and #contents == 9, "same day never refills twice")
+check(Stash.restock(group, 12, player) and #contents == 10, "catches up within one-member capacity")
+group.members[1].alive = false
+check(not Stash.restock(group, 14, player), "no stock generated by a household without residents")
+print("HOUSEHOLD_STASH_PASS checks=" .. checks)

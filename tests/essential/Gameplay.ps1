@@ -113,6 +113,8 @@ function Get-ScGameplayFiles {
         'SCQuirks.lua',
         'SCFactions.lua',
         'SCTrade.lua',
+        'SCHouseholdStash.lua',
+        'SCFactionRumours.lua',
         'SCFactionLife.lua',
         'SCFactionContracts.lua',
         'SCFactionWorld.lua',

@@ -85,7 +85,7 @@ end
 local stableDataKeys = {
     "SC_Recruited", "SC_PlayerAttackProtected", "SC_FactionId", "SC_FactionRole", "SC_Order", "SC_FollowDistance", "SC_Scavenge", "SC_AllowOverload", "SC_MoveMode", "SC_MoveModeVersion",
     "SC_RideWithPlayer", "SC_CombatMode", "SC_CombatDoctrine", "SC_WeaponPriority", "SC_HoldFire",
-    "SC_Group", "SC_Trust", "SC_Folk", "SC_FolkFacts", "SC_FormerBandit",
+    "SC_Group", "SC_Trust", "SC_Folk", "SC_FolkFacts", "SC_FormerBandit", "SC_HouseholdRefugee",
     "SC_Personality",
     "SC_Bond", "SC_Morale", "SC_Stress", "SC_TimeTogetherMs",
     "SC_CommandSerial", "SC_LastDowntime", "SC_AnchorX", "SC_AnchorY", "SC_AnchorZ", "SC_GuardSide",
@@ -100,7 +100,7 @@ local stableEntryKeys = {
     "recruited", "factionId", "factionRole", "factionLeader", "order", "followDistance", "scavenge", "allowOverload", "rideWithPlayer",
     "moveMode", "moveModeVersion", "combatMode", "combatDoctrine", "holdFire", "weaponPriority", "group", "trust", "bond", "morale", "stress",
     "timeTogetherMs", "memories", "background", "care", "reveals", "ritual", "tales", "flavor", "lastDowntime", "state",
-    "personalityProfile", "objectives", "possessions", "formerBandit",
+    "personalityProfile", "objectives", "possessions", "formerBandit", "householdRefugee",
     "workMode", "workTarget", "returnOrder", "returnWorkMode", "guardSide",
 }
 
@@ -266,6 +266,8 @@ local function snapshotState(actor, entry)
         formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(
             valueFrom(entry, { "formerBandit" },
                 valueFrom(data, { "SC_FormerBandit" }, persisted.formerBandit))),
+        householdRefugee = recruited ~= true and valueFrom(entry, { "householdRefugee" },
+            valueFrom(data, { "SC_HouseholdRefugee" }, persisted.householdRefugee)) == true or nil,
         factionId = type(entry) == "table" and entry.factionId
             or type(data) == "table" and data.SC_FactionId or nil,
         factionRole = type(entry) == "table" and entry.factionRole
@@ -522,6 +524,7 @@ local function writeStable(actor, entry, state)
         data.SC_Folk = state.folk
         data.SC_FolkFacts = SC.FolkIdentity and SC.FolkIdentity.savedFacts(state.folk, state.folkFacts) or nil
         data.SC_FormerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(state.formerBandit) or nil
+        data.SC_HouseholdRefugee = state.householdRefugee
         data.SC_PlayerAttackProtected = playerAttackProtected(actor, state)
         data.SC_FactionId = state.factionId
         data.SC_FactionRole = state.factionRole
@@ -583,6 +586,7 @@ local function writeStable(actor, entry, state)
             folk = state.folk,
             folkFacts = SC.FolkIdentity and SC.FolkIdentity.savedFacts(state.folk, state.folkFacts) or nil,
             formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(state.formerBandit) or nil,
+            householdRefugee = state.householdRefugee,
             order = {
                 current = state.order,
                 commandSerial = state.commandSerial,
@@ -634,6 +638,7 @@ local function writeStable(actor, entry, state)
         }
         entry.recruited = state.recruited
         entry.formerBandit = entry.state.formerBandit
+        entry.householdRefugee = entry.state.householdRefugee
         entry.factionId = state.factionId
         entry.factionRole = state.factionRole
         entry.factionLeader = state.factionId ~= nil and state.factionRole == "leader"
@@ -1631,6 +1636,7 @@ local function handleRecruit(actor, entry, state, payload, player)
         if not ready then return false, reason end
         state.formerBandit = { takenHour = state.formerBandit.takenHour, joined = true }
     end
+    state.householdRefugee = nil
     state.recruited = true
     state.order = "follow"
     state.rideWithPlayer = true
@@ -3442,6 +3448,7 @@ local function transitionFactionMembership(actor, specification, player)
         return false, "faction_transition_copy_failed:" .. tostring(stagedReason)
     end
     staged.recruited = specification.recruited == true
+    staged.householdRefugee = specification.householdRefugee == true and true or nil
     if specification.formerBandit then
         staged.formerBandit = specification.formerBandit
     end
@@ -3505,6 +3512,22 @@ local function transitionFactionMembership(actor, specification, player)
         SC.Vehicle.invalidateManifests()
     end
     return true, staged
+end
+
+function Commands.releaseHouseholdRefugee(actor, factionId, role)
+    if type(factionId) ~= "string" or type(role) ~= "string" then
+        return false, "invalid_household_refugee"
+    end
+    local accepted, result = transitionFactionMembership(actor, {
+        expectedFactionId = factionId,
+        expectedFactionRole = role,
+        expectedRecruited = false,
+        recruited = false,
+        householdRefugee = true,
+        order = "stay",
+    })
+    if not accepted then return false, result end
+    return true, "household_refugee_arrived"
 end
 
 function Commands.releaseFactionCaptive(actor, factionId)

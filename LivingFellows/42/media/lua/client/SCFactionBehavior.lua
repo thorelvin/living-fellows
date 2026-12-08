@@ -1007,8 +1007,11 @@ function Behavior.intentFor(actor, player, snapshot)
         local custody = captivityIntent(actor, group, member, player, nil)
         if custody then return custody end
     end
-    ensureEmergencyJobs(group, threatCount)
+    if group.lifecycle ~= "departed" then ensureEmergencyJobs(group, threatCount) end
     if threatCount > 0 then
+        if not bandit and SC.FactionRumours then
+            SC.FactionRumours.observe(group, actor, snapshot)
+        end
         -- A camp fighting walkers holds its challenge and toll clocks, so the
         -- fight does not use up the player's time to decide.
         if bandit and SC.BanditEncounter and type(SC.BanditEncounter.pause) == "function" then
@@ -1060,6 +1063,13 @@ function Behavior.intentFor(actor, player, snapshot)
         return { priority = 28, kind = "faction", mode = "guard", factionId = group.id }
     end
 
+    local urgent = SC.FactionLife and SC.FactionLife.urgentIntent
+        and SC.FactionLife.urgentIntent(actor, group)
+    if urgent then
+        return { priority = urgent.priority, kind = "faction", mode = urgent.mode,
+            factionId = group.id, life = urgent }
+    end
+    if group.lifecycle == "departed" then return nil end
     updateTerritory(group, player)
     if group.lifecycle == "hostile" or group.standing == "Hostile" then
         local canReconcile = group.permanentHostility ~= true

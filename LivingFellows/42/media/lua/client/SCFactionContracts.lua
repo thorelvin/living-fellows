@@ -289,7 +289,7 @@ local function questTargetReady(contract)
         and contract.preparation == "ready" and type(contract.target) == "table"
 end
 
-local function prepareQuestTarget(group, contract, player)
+local function prepareQuestTarget(group, contract, player, cacheClaims)
     if not contract or not questKinds[contract.kind] then return true, "target_not_required" end
     if questTargetReady(contract) then return true, "quest_target_ready" end
     if U().nowMs() < (tonumber(targetRetryAt[contract.id]) or 0) then
@@ -304,7 +304,8 @@ local function prepareQuestTarget(group, contract, player)
         minimumDistance = tonumber(SC.Config.get("factionQuestTargetMinDistance")) or 28,
         maximumDistance = tonumber(SC.Config.get("factionQuestTargetMaxDistance")) or 85,
         sampleBudget = tonumber(SC.Config.get("factionQuestHouseSampleBudget")) or 112,
-        allowSeen = true, purpose = "quest", sourceFactionId = group.id,
+        allowSeen = cacheClaims == nil, purpose = "quest", sourceFactionId = group.id,
+        excludeHouseIds = cacheClaims,
     }, targetSearchJobs[contract.id])
     targetSearchJobs[contract.id] = nextJob
     if status == "pending" then
@@ -353,6 +354,18 @@ local function questItemInContainer(container, contractId)
     return nil
 end
 
+local function addPreparedItem(container, fullType, metadata)
+    local item, addReason = U().addItem(container, fullType)
+    if not item then return nil, "quest_item_add_failed:" .. tostring(addReason) end
+    local data = U().modData(item)
+    if type(data) ~= "table" then
+        U().call(container, "Remove", item)
+        return nil, "quest_item_metadata_unavailable"
+    end
+    for key, value in pairs(metadata) do data[key] = value end
+    return item
+end
+
 local function materializeQuestItem(group, contract)
     if contract.kind ~= "retrieve_item" then return true, "quest_item_not_required" end
     contract.progress.spawn = type(contract.progress.spawn) == "table" and contract.progress.spawn
@@ -370,21 +383,134 @@ local function materializeQuestItem(group, contract)
         contract.progress.spawn.state = "spawned"
         return true, "quest_item_already_present"
     end
-    local item, addReason = U().addItem(container, contract.questItem.type)
-    if not item then return false, "quest_item_add_failed:" .. tostring(addReason) end
-    local data = U().modData(item)
-    if type(data) ~= "table" then
-        U().call(container, "Remove", item)
-        return false, "quest_item_metadata_unavailable"
-    end
-    data.LF_QuestItem, data.LF_QuestId = true, contract.id
-    data.LF_QuestFactionId = group.id
-    data.LF_QuestInstanceId = contract.id .. ":objective:1"
+    local instanceId = contract.id .. ":objective:1"
+    local item, reason = addPreparedItem(container, contract.questItem.type, {
+        LF_QuestItem = true, LF_QuestId = contract.id, LF_QuestFactionId = group.id,
+        LF_QuestInstanceId = instanceId,
+    })
+    if not item then return false, reason end
     contract.progress.spawn = {
         state = "spawned", hour = worldHour(), attempts = contract.progress.spawn.attempts,
-        itemType = contract.questItem.type, instanceId = data.LF_QuestInstanceId,
+        itemType = contract.questItem.type, instanceId = instanceId,
     }
     return true, "quest_item_spawned"
+end
+
+-- A lead reuses the same real-house search and loaded-container materializer.
+-- It stocks ordinary loot. A slot receipt survives transfer and save, so
+-- emptying the cupboard never restocks it.
+local rumourSupplies = { "Base.CannedSardines", "Base.WaterBottle", "Base.Bandage" }
+
+local function abandonRumourCache(cache, reason)
+    cache.preparation = "pending"
+    cache.houseId, cache.target, cache.targetBounds = nil, nil, nil
+    cache.container, cache.location, cache.objective = nil, nil, nil
+    cache.progress.spawn = nil
+    targetSearchJobs[cache.id], targetRetryAt[cache.id] = nil, nil
+    return false, reason
+end
+
+function Contracts.prepareRumourCache(group, cache, player, cacheClaims)
+    cacheClaims = cacheClaims or {}
+    local receipt = cache.progress.spawn
+    if receipt and receipt.state == "spawned" then return true, "rumour_cache_seeded" end
+    if receipt and receipt.state == "closed" then return false, "rumour_cache_lost" end
+    local prepared, status = prepareQuestTarget(group, cache, player, cacheClaims)
+    if not prepared then return false, status end
+    if cacheClaims[cache.houseId] and not receipt then
+        return abandonRumourCache(cache, "rumour_house_claimed")
+    end
+    local locator, bounds = cache.container, cache.targetBounds
+    local container, reason = SC.Factions.resolveQuestContainer(locator, bounds, cache.target)
+    if reason == "container_square_unloaded" then return false, reason end
+    if not container or reason == "quest_container_relocated" then
+        if receipt and #receipt.slots > 0 then
+            receipt.state = "closed"
+            return false, "rumour_cache_lost"
+        end
+        return abandonRumourCache(cache, reason or "rumour_container_missing")
+    end
+    local square = U().gridSquare(locator.x, locator.y, locator.z)
+    local seen = select(1, U().call(square, "isSeen", 0))
+    local room = select(1, U().call(square, "getRoom"))
+    local definition = select(1, U().call(room, "getRoomDef"))
+    local explored = select(1, U().call(definition, "isExplored"))
+    local px, py = U().position(player)
+    local playerInside = px and py and px >= bounds.x1 and px < bounds.x2 + 1
+        and py >= bounds.y1 and py < bounds.y2 + 1
+    if not square then return false, "container_square_unloaded" end
+    if seen == true or explored == true or playerInside then
+        if receipt and #receipt.slots > 0 then
+            receipt.state = "spawned"
+            return true, "rumour_cache_seeded"
+        end
+        return abandonRumourCache(cache, "rumour_house_seen")
+    end
+    receipt = receipt or { state = "pending", slots = {} }
+    cache.progress.spawn = receipt
+    local existing = {}
+    if #receipt.slots < #rumourSupplies then
+        for _, item in ipairs(U().inventoryItems(container,
+            tonumber(SC.Config.get("factionQuestInventoryScanLimit")) or 4096)) do
+            local data = existingModData(item)
+            if type(data) == "table" and data.LF_RumourCacheId == cache.id
+                and rumourSupplies[data.LF_RumourCacheSlot] == U().itemType(item) then
+                existing[data.LF_RumourCacheSlot] = true
+            end
+        end
+    end
+    for index = #receipt.slots + 1, #rumourSupplies do
+        if not existing[index] then
+            local item, addReason = addPreparedItem(container, rumourSupplies[index], {
+                LF_RumourCacheId = cache.id, LF_RumourCacheSlot = index,
+            })
+            if not item then return false, addReason end
+        end
+        receipt.slots[index] = true
+    end
+    receipt.state = "spawned"
+    return true, "rumour_cache_seeded"
+end
+
+local function coordinate(value)
+    return type(value) == "number" and value % 1 == 0
+end
+
+function Contracts.validateRumourCache(cache)
+    if type(cache) ~= "table" or type(cache.id) ~= "string" or #cache.id > 128
+        or cache.kind ~= "retrieve_item" or type(cache.progress) ~= "table"
+        or type(cache.questItem) ~= "table" or cache.questItem.label ~= "supplies" then return false end
+    if cache.preparation == "pending" or cache.preparation == "searching" then
+        return cache.target == nil and cache.houseId == nil and cache.container == nil
+            and cache.targetBounds == nil and cache.progress.spawn == nil
+    end
+    local target, locator, bounds, receipt =
+        cache.target, cache.container, cache.targetBounds, cache.progress.spawn
+    if cache.preparation ~= "ready" or type(cache.houseId) ~= "string"
+        or type(target) ~= "table" or type(locator) ~= "table" or type(bounds) ~= "table"
+        or not coordinate(target.x) or not coordinate(target.y) or target.z ~= 0
+        or not coordinate(locator.x) or not coordinate(locator.y)
+        or not coordinate(locator.z) or locator.z < 0 or locator.z > 2
+        or not coordinate(locator.objectIndex) or locator.objectIndex < 0
+        or type(locator.containerType) ~= "string"
+        or not coordinate(bounds.x1) or not coordinate(bounds.x2)
+        or not coordinate(bounds.y1) or not coordinate(bounds.y2)
+        or target.x < bounds.x1 or target.x > bounds.x2
+        or target.y < bounds.y1 or target.y > bounds.y2
+        or locator.x < bounds.x1 or locator.x > bounds.x2
+        or locator.y < bounds.y1 or locator.y > bounds.y2 then return false end
+    if receipt == nil then return true end
+    if type(receipt) ~= "table" or type(receipt.slots) ~= "table"
+        or (receipt.state ~= "pending" and receipt.state ~= "spawned"
+            and receipt.state ~= "closed") then return false end
+    for index, delivered in pairs(receipt.slots) do
+        if not coordinate(index) or index < 1 or index > #receipt.slots
+            or index > #rumourSupplies or delivered ~= true then return false end
+    end
+    for index = 1, #receipt.slots do
+        if receipt.slots[index] ~= true then return false end
+    end
+    return receipt.state == "pending" or #receipt.slots >= 1
 end
 
 local function validateRetrievalTarget(contract)
@@ -528,8 +654,10 @@ local function makeContract(group, forcedKind, forcedComplication)
         contract.progress.delivered = false
     elseif kind == "medical" then
         local members = livingMembers(group)
-        local target = members[(hash(group.id .. ":patient:" .. tostring(serial))
-            % math.max(1, #members)) + 1]
+        local crisis = group.life and group.life.crisis and group.life.crisis.active
+        local target = crisis and crisis.kind == "illness" and memberByKey(group, crisis.target)
+            or members[(hash(group.id .. ":patient:" .. tostring(serial))
+                % math.max(1, #members)) + 1]
         contract.title = "Medical help"
         contract.targetMemberKey = target and target.key or nil
         contract.requirements = {
@@ -594,15 +722,16 @@ local function ensureOffer(group, forcedKind, forcedComplication, bypassCooldown
     end
     if social.contract.active then return social.contract.active end
     local offer = social.contract.offer
-    if offer == nil and bypassCooldown ~= true
+    local crisis = group.life and group.life.crisis and group.life.crisis.active
+    local crisisKind = crisis and (crisis.kind == "illness" and "medical"
+        or crisis.kind == "supply_collapse" and "supply" or nil)
+    if offer == nil and bypassCooldown ~= true and not crisisKind
         and worldHour() < (tonumber(social.contract.cooldownUntilHour) or 0) then
         return nil, "contract_cooldown"
     end
-    local crisis = group.life and group.life.crisis and group.life.crisis.active or nil
-    local crisisKind = crisis and (crisis.kind == "illness" and "medical"
-        or crisis.kind == "supply_collapse" and "supply" or nil) or nil
     if forcedKind or forcedComplication or offer == nil
-        or (crisisKind and offer.kind ~= crisisKind and offer.status == "offered") then
+        or (crisisKind and offer.status == "offered" and (offer.kind ~= crisisKind
+            or crisisKind == "medical" and offer.targetMemberKey ~= crisis.target)) then
         local candidate, candidateReason = makeContract(group,
             forcedKind or crisisKind, forcedComplication)
         if not candidate then return nil, candidateReason end
@@ -646,8 +775,10 @@ function Contracts.initialize(group)
     local contract = social.contract
     local cooldownComplete = worldHour()
         >= (tonumber(contract.cooldownUntilHour) or 0)
-    if group.lifecycle ~= "destroyed" and #livingMembers(group) > 0
-        and (contract.active ~= nil or contract.offer ~= nil or cooldownComplete) then
+    local crisis = group.life and group.life.crisis and group.life.crisis.active
+    if group.lifecycle ~= "destroyed" and group.lifecycle ~= "departed" and #livingMembers(group) > 0
+        and (contract.active ~= nil or contract.offer ~= nil or cooldownComplete
+            or crisis and crisis.kind == "illness") then
         local ignored
         ignored, offerReason = ensureOffer(group)
     end
@@ -655,6 +786,7 @@ function Contracts.initialize(group)
 end
 
 local function canTalk(group, player, forced)
+    if group.lifecycle == "departed" then return false, "faction_unavailable" end
     if forced == true then return true, nil end
     if group.standing == "Hostile" or group.lifecycle == "hostile" then
         return false, "faction_hostile"
@@ -770,11 +902,11 @@ local function dangerResponse(group, offer)
     local crisis = group.life and group.life.crisis and group.life.crisis.active or nil
     if crisis then return "Our immediate danger is the " .. tostring(crisis.kind)
         .. " inside this house." end
-    for _, rumour in ipairs(group.life and group.life.rumours or {}) do
-        if rumour.kind == "horde" then
-            return "We heard about a horde near " .. tostring(rumour.x) .. ", "
-                .. tostring(rumour.y) .. ", but the report may be wrong."
-        end
+    local sighting = SC.FactionRumours and SC.FactionRumours.recentSighting(group, worldHour())
+    if sighting then
+        return U().text("UI_SC_Faction_HordeSeen",
+            "We saw at least " .. tostring(sighting.count) .. " walkers near the house.",
+            sighting.count)
     end
     return "Nothing specific. That does not mean the roads are safe."
 end
@@ -811,8 +943,14 @@ function Contracts.talk(groupOrId, player, topic, forced)
         if SC.FactionLife and type(SC.FactionLife.shareRumour) == "function" then
             shared, detail = SC.FactionLife.shareRumour(group, player, forced == true)
         end
-        response = shared and ("I marked it on your map: " .. tostring(detail) .. ".")
-            or ("No useful map lead right now: " .. tostring(detail) .. ".")
+        if shared then
+            response = U().text("UI_SC_Faction_RumourMarked",
+                "I marked it on your map. " .. tostring(detail) .. ".", detail)
+        elseif detail == "rumour_search_pending" then
+            response = U().text("UI_SC_Faction_RumourChecking", "Give me a minute to think.")
+        else
+            response = U().text("UI_SC_Faction_RumourNone", "I don't have a lead right now.")
+        end
     elseif topic == "access" then
         local record = recordForMember(memberByKey(group, speakerKey))
         if record and record.actor and SC.Dialogue and type(SC.Dialogue.choose) == "function" then
@@ -1109,11 +1247,15 @@ function Contracts.progress(groupOrId, player, scanThreat)
     return result
 end
 
-local function resolveLifeCrisis(group, kind)
-    if SC.FactionLife and type(SC.FactionLife.resolveCrisis) == "function" then
-        local expected = kind == "medical" and "illness"
-            or kind == "supply" and "supply_collapse" or nil
-        if expected then pcall(SC.FactionLife.resolveCrisis, group, "player_help", expected) end
+local function resolveLifeCrisis(group, contract)
+    if not SC.FactionLife or not SC.FactionLife.resolveCrisis then return end
+    local crisis = group.life and group.life.crisis and group.life.crisis.active
+    if not crisis then return end
+    if contract.kind == "medical" and crisis.kind == "illness"
+        and contract.targetMemberKey == crisis.target then
+        SC.FactionLife.resolveCrisis(group, "player_help", "illness")
+    elseif contract.kind == "supply" and crisis.kind == "supply_collapse" then
+        SC.FactionLife.resolveCrisis(group, "player_help", "supply_collapse")
     end
 end
 
@@ -1184,7 +1326,7 @@ local function completeContract(group, contract, forced)
         pcall(SC.Factions.adjustStanding, group.id, complication == "broken_reward" and 18 or 28,
             "social_contract_completed")
     end
-    resolveLifeCrisis(group, contract.kind)
+    resolveLifeCrisis(group, contract)
     addMemory(group, "contract_completed", contract.kind)
     closeContractMarker(contract, "completed")
     notify(group, nil, "completed", "Contract completed: " .. tostring(contract.title) .. ".",
@@ -1530,6 +1672,47 @@ local function closeContractWithoutBlame(group, contract, outcome, message)
     group.social.contract.cooldownUntilHour = worldHour() + 12
     addMemory(group, outcome, message)
     notify(group, nil, "closed", message, contract.id .. ":" .. outcome)
+    return true
+end
+
+function Contracts.onHouseholdDeparture(group)
+    local social = group and group.social
+    if not social or not social.contract then return true end
+    local active = social.contract.active
+    local closed, reason = closeContractWithoutBlame(group, active,
+        "household_departed", "The household has moved on. Its contract has ended.")
+    if not closed then return false, reason end
+    if active and questKinds[active.kind] and SC.Trade and SC.Trade.releaseQuestRewards then
+        SC.Trade.releaseQuestRewards(group, active)
+    end
+    social.contract.offer, social.privateContact = nil, nil
+    social.access.state, social.access.reason, social.access.safeRest = "denied", "household_departed", false
+    social.access.hostMemberKey, social.access.objectorMemberKey = nil, nil
+    social.access.invitedUntilHour = 0
+    return true
+end
+
+function Contracts.onResidentDeparture(group, memberKey)
+    local social = group and group.social
+    if not social or not social.contract then return true end
+    local active, offer = social.contract.active, social.contract.offer
+    if active and active.kind == "medical" and active.targetMemberKey == memberKey then
+        local closed, reason = closeContractWithoutBlame(group, active,
+            "patient_departed", "The patient has moved on. They no longer expect medical help.")
+        if not closed then return false, reason end
+    end
+    if offer and offer.kind == "medical" and offer.targetMemberKey == memberKey then
+        social.contract.offer = nil
+    end
+    if social.privateContact and social.privateContact.memberKey == memberKey then
+        social.privateContact = nil
+    end
+    if social.access.hostMemberKey == memberKey or social.access.objectorMemberKey == memberKey then
+        social.access.state, social.access.reason, social.access.safeRest =
+            "threshold", "household_membership_changed", false
+        social.access.hostMemberKey, social.access.objectorMemberKey = nil, nil
+        social.access.invitedUntilHour = 0
+    end
     return true
 end
 

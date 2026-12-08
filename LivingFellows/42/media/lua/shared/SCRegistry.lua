@@ -351,6 +351,7 @@ local function defaultState(source, recruited)
         folk = folk,
         folkFacts = folk and folkIdentity.savedFacts(folk, source.folkFacts) or nil,
         formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(source.formerBandit) or nil,
+        householdRefugee = source.householdRefugee == true and true or nil,
         order = {
             current = currentOrder,
             commandSerial = boundedNumber(order.commandSerial,0,0,10000000,true),
@@ -460,6 +461,9 @@ function registry.register(actor, record)
         or boundedText(identitySnapshot.SC_FactionRole, 32)
     local state, stateReason = defaultState(record.state or record, recruited)
     if state == nil then return nil, "invalid registry state: " .. tostring(stateReason) end
+    if state.householdRefugee and (recruited or factionId ~= nil or state.formerBandit ~= nil) then
+        return nil, "invalid household refugee registration"
+    end
     local identity, identityReason = ownedCopy(record.identity,
         "identity", 5, 128, {})
     if identity == nil then return nil, "invalid companion identity: " .. tostring(identityReason) end
@@ -510,6 +514,7 @@ function registry.register(actor, record)
         possessions = state.possessions,
         lastDowntime = state.downtime.lastCompleted,
         formerBandit = state.formerBandit,
+        householdRefugee = state.householdRefugee,
         runtime = {},
         restored = record.restored == true,
         factionId = factionId,

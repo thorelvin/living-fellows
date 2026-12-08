@@ -114,23 +114,39 @@ local function itemCategory(item)
     return category
 end
 
-local function collect(container, rows, depth, budget)
+local function readableItems(container)
+    local ok, items = invoke(container, "getItems")
+    if not ok or items == nil then return nil end
+    if type(items) == "table" and type(items.size) ~= "function" then return items, #items end
+    local sizeOk, count = invoke(items, "size")
+    count = tonumber(count)
+    if sizeOk and count and count >= 0 and count <= 8192 and count % 1 == 0 then
+        return items, count
+    end
+    return nil
+end
+
+local function collect(container, rows, depth, budget, flat)
     if container == nil then return end
     if depth > 4 or budget.count <= 0 then
         budget.complete = false
         return
     end
-    local ok, items = invoke(container, "getItems")
-    if not ok or items == nil then
+    local items, count = readableItems(container)
+    if not items then
         budget.complete = false
         return
     end
-    for index = 0, listSize(items) - 1 do
+    for index = 0, count - 1 do
         if budget.count <= 0 then budget.complete = false break end
         budget.count = budget.count - 1
-        local item = listGet(items, index)
-        if item ~= nil then
-            rows[#rows + 1] = { item = item, container = container }
+        local item, available = listGet(items, index)
+        if not available or not item then
+            budget.complete = false
+            return
+        end
+        rows[#rows + 1] = { item = item, container = container }
+        if not flat then
             local nestedOk, nested = invoke(item, "getInventory")
             if nestedOk and nested ~= nil and nested ~= container then
                 collect(nested, rows, depth + 1, budget)
@@ -144,20 +160,28 @@ local function actorInventory(actor)
     return ok and inventory or nil
 end
 
-local function actorForGroup(group)
+local function actorForGroup(group, forBarter)
     if type(group) ~= "table" then return nil end
-    local fallback
+    local fallback, unavailable
     for _, member in ipairs(group.members or {}) do
         if member.alive ~= false and member.away == nil and member.departed ~= true
             and member.actorId then
             local record = SC.Registry and SC.Registry.byId(member.actorId) or nil
             if record and record.actor then
-                if member.role == "leader" then return record.actor end
-                fallback = fallback or record.actor
+                local allowed, reason = true, nil
+                if forBarter and SC.FactionLife and SC.FactionLife.canTrade then
+                    allowed, reason = SC.FactionLife.canTrade(group, record.actor)
+                end
+                if allowed then
+                    if member.role == "leader" then return record.actor end
+                    fallback = fallback or record.actor
+                else
+                    unavailable = unavailable or reason
+                end
             end
         end
     end
-    return fallback
+    return fallback, unavailable
 end
 
 local function actorForGroupExcluding(group, excludedActorId)
@@ -244,7 +268,9 @@ local function containerBelongsTo(container, root, depth)
     return containerBelongsTo(parent, root, (depth or 0) + 1)
 end
 
-local function validateRows(rows, actor, root, allowProtected)
+local containerMembership
+
+local function validateRows(rows, actor, root, allowProtected, stash, stashId)
     local seen = {}
     for _, row in ipairs(rows or {}) do
         if type(row) ~= "table" or row.item == nil or row.container == nil then
@@ -253,8 +279,13 @@ local function validateRows(rows, actor, root, allowProtected)
         if seen[row.item] then return false, "duplicate_trade_selection" end
         seen[row.item] = true
         local currentOk, current = invoke(row.item, "getContainer")
+        local fromStash = stash ~= nil and row.container == stash
+        if row.stashId ~= nil and (not fromStash or row.stashId ~= stashId) then
+            return false, "household_stash_changed"
+        end
         if not currentOk or current ~= row.container
-            or not containerBelongsTo(row.container, root, 0) then
+            or (not fromStash and not containerBelongsTo(row.container, root, 0))
+            or containerMembership(row.container, row.item) ~= true then
             return false, "trade_selection_changed"
         end
         if hasContents(row.item) then return false, "container_must_be_empty" end
@@ -454,7 +485,9 @@ local function destinationAcceptsAll(container, owner, rows)
     end
     local incoming = 0
     for _, row in ipairs(rows or {}) do
-        local itemWeightOk, itemWeight = invoke(row.item, "getActualWeight")
+        -- The native single-item room check uses incoming unequipped weight.
+        local itemWeightOk, itemWeight = invoke(row.item, "getUnequippedWeight")
+        if not itemWeightOk then itemWeightOk, itemWeight = invoke(row.item, "getActualWeight") end
         if not itemWeightOk or tonumber(itemWeight) == nil then
             return false, "capacity_check_unavailable"
         end
@@ -472,19 +505,10 @@ end
 
 -- Membership in getItems() is authoritative. getContainer() is checked as a
 -- second invariant because native fault paths can update only one side.
-local function containerMembership(container, item)
+containerMembership = function(container, item)
     if container == nil or item == nil then return nil end
-    local itemsOk, items = invoke(container, "getItems")
-    if not itemsOk or items == nil then return nil end
-    local count
-    if type(items) == "table" then
-        count = #items
-    else
-        local sizeOk, size = invoke(items, "size")
-        if not sizeOk or tonumber(size) == nil then return nil end
-        count = math.max(0, math.floor(tonumber(size)))
-    end
-    if count > 8192 then return nil end
+    local items, count = readableItems(container)
+    if not items or count > 8192 then return nil end
     for index = 0, count - 1 do
         local candidate, available = listGet(items, index)
         if not available then return nil end
@@ -501,14 +525,17 @@ local function verifiedOwner(item, expected, other)
         and ownerOk and owner == expected
 end
 
-local function detachedIdentityVerified(transfer)
-    local item = transfer and transfer.item or nil
+local function detachedItemVerified(item, source, destination)
     if item == nil then return false end
-    if containerMembership(transfer.source, item) ~= false
-        or containerMembership(transfer.destination, item) ~= false then return false end
+    if containerMembership(source, item) ~= false
+        or containerMembership(destination, item) ~= false then return false end
     local ownerOk, owner = invoke(item, "getContainer")
     local worldOk, worldItem = invoke(item, "getWorldItem")
     return ownerOk and owner == nil and worldOk and worldItem == nil
+end
+
+local function detachedIdentityVerified(transfer)
+    return detachedItemVerified(transfer.item, transfer.source, transfer.destination)
 end
 
 local function removeIdentity(container, item)
@@ -537,11 +564,47 @@ local function addIdentity(container, item)
         and afterOk and after == container
 end
 
+local function householdStash(group)
+    local stash = SC.HouseholdStash
+    if not group or not stash or not stash.container or not stash.identity then return nil end
+    local identity = stash.identity(group)
+    if type(identity) ~= "string" or identity == "" then return nil end
+    local container, reason = stash.container(group)
+    return container, reason, identity
+end
+
+local function resolveStash(descriptor)
+    local group = SC.Factions and SC.Factions.group(descriptor.id) or nil
+    if not group then return nil, "household_stash_group_unavailable" end
+    local container, reason, identity = householdStash(group)
+    if identity ~= descriptor.stashId then return nil, "household_stash_missing", group end
+    return container, reason, group
+end
+
+local function stashHolderPresent(transfer)
+    return (not transfer.stashOwner or resolveStash(transfer.stashOwner) == transfer.source)
+        and (not transfer.stashDestination
+            or resolveStash(transfer.stashDestination) == transfer.destination)
+end
+
+local function noteStashRemoval(descriptor, player, container, item)
+    if SC.Factions and SC.Factions.noteTradedContainerItem then
+        pcall(SC.Factions.noteTradedContainerItem, descriptor.id, player, container, item)
+    end
+end
+
 local function rollback(transfers)
     local complete, failures = true, {}
     for index = #transfers, 1, -1 do
         local transfer = transfers[index]
-        if transfer.resolved ~= true then
+        if transfer.phase == "planned" then
+            transfer.resolved = true
+        elseif transfer.resolved ~= true and not stashHolderPresent(transfer) then
+            -- After an insertion attempt, the exact world holder may still
+            -- own the goods. An unavailable holder must be checked on retry.
+            complete = false
+            failures[#failures + 1] = "transaction_stash_unavailable"
+        elseif transfer.resolved ~= true then
             local destinationMember = containerMembership(transfer.destination, transfer.item)
             local destinationCleared = destinationMember == false
             if destinationMember == true then
@@ -625,21 +688,27 @@ local function recoveryStateReady(item, recoveryId)
     return state == "original" or state == "verified"
 end
 
-local function scanRecovery(actor, recoveryId, partialNativeId)
-    local inventory = actorInventory(actor)
+local function scanRecovery(inventory, recoveryId, partialNativeId, exactNativeId)
     if inventory == nil then return nil, 0, false, nil, {}, {} end
     local rows, budget = {}, { count = 8192, complete = true }
     collect(inventory, rows, 0, budget)
     local found, count, container, matches, artifacts = nil, 0, nil, {}, {}
     for _, row in ipairs(rows) do
-        if markerOf(row.item) == recoveryId then
+        local marked = markerOf(row.item) == recoveryId
+        local itemId = (partialNativeId ~= nil or exactNativeId ~= nil)
+            and nativeItemId(row.item) or nil
+        if marked then
             found, container, count = found or row.item, container or row.container, count + 1
             matches[#matches + 1] = row.item
         end
-        if recoveryBuildOf(row.item) == recoveryId
-            or (partialNativeId ~= nil
-                and nativeItemId(row.item) == tostring(partialNativeId)) then
+        local artifact = recoveryBuildOf(row.item) == recoveryId
+            or (partialNativeId ~= nil and itemId == tostring(partialNativeId))
+        if artifact then
             artifacts[#artifacts + 1] = { item = row.item, container = row.container }
+        elseif exactNativeId ~= nil and (marked ~= (itemId == tostring(exactNativeId))
+            or itemId == nil) then
+            -- A missing marker does not prove that the original item vanished.
+            budget.complete = false
         end
     end
     return found, count, budget.complete ~= false, container, matches, artifacts
@@ -753,8 +822,9 @@ local function rememberRecovery(transfers, group, reason, rollbackReason, player
             transfer.phase = "recovery_pending"
             transfer.reconstructionPartial, transfer.partialNativeId = nil, nil
             transfer.detachedProof = detachedIdentityVerified(transfer)
-            transfer.sourceOwner = ownerDescriptor(transfer.sourceActor, player)
-            transfer.destinationOwner = ownerDescriptor(transfer.destinationActor, player)
+            transfer.sourceOwner = transfer.stashOwner or ownerDescriptor(transfer.sourceActor, player)
+            transfer.destinationOwner = transfer.stashDestination
+                or ownerDescriptor(transfer.destinationActor, player)
             local data = U().modData(transfer.item)
             if type(data) ~= "table" or transfer.sourceOwner == nil
                 or transfer.destinationOwner == nil then
@@ -771,7 +841,13 @@ local function rememberRecovery(transfers, group, reason, rollbackReason, player
                     and type(SC.Persistence.captureDetachedItem) == "function"
                     and SC.Persistence.captureDetachedItem or nil
                 local snapshot, snapshotReason
-                if capture then
+                if transfer.stashSnapshot and (transfer.stashOwner or transfer.stashDestination) then
+                    snapshot = transfer.stashSnapshot
+                    local item = snapshot.roots[1]
+                    item.modData = item.modData or {}
+                    item.modData[recoveryMarker] = transfer.recoveryId
+                    item.modData[recoveryStateMarker] = "original"
+                elseif capture then
                     snapshot, snapshotReason = capture(transfer.item)
                 else
                     snapshotReason = "detached item persistence is unavailable"
@@ -793,25 +869,58 @@ local function rememberRecovery(transfers, group, reason, rollbackReason, player
     return retained > 0 and captureFailure == nil, captureFailure
 end
 
+local function worldTransfer(transfer)
+    return transfer.sourceOwner.kind == "stash" or transfer.destinationOwner.kind == "stash"
+end
+
 local function recoverTransfer(transfer, player)
     local sourceActor = resolveOwner(transfer.sourceOwner, player) or transfer.sourceActor
-    local destinationActor = resolveOwner(transfer.destinationOwner, player)
-        or transfer.destinationActor
-    if sourceActor == nil or destinationActor == nil then return false, "owner_unavailable" end
-    local sourceInventory = actorInventory(sourceActor)
+    local sourceInventory, destinationInventory, exactNativeId, returningToResident
+    local stashSource = transfer.sourceOwner.kind == "stash"
+    local stashDestination = transfer.destinationOwner.kind == "stash"
+    if stashSource or stashDestination then
+        exactNativeId = transfer.itemState and transfer.itemState.roots[1].nativeId
+    end
+    if stashSource then
+        local reason, group
+        sourceInventory, reason, group = resolveStash(transfer.sourceOwner)
+        if not sourceInventory then
+            if reason ~= "household_stash_missing" then return false, reason end
+            sourceActor = actorForGroup(group)
+            sourceInventory = actorInventory(sourceActor)
+            if sourceInventory == nil then return false, "household_stash_missing" end
+            returningToResident = true
+        end
+    else
+        if sourceActor == nil then return false, "owner_unavailable" end
+        sourceInventory = actorInventory(sourceActor)
+    end
     if sourceInventory == nil then return false, "source_inventory_unavailable" end
+    if stashDestination then
+        local reason
+        destinationInventory, reason = resolveStash(transfer.destinationOwner)
+        if not destinationInventory then return false, reason end
+    else
+        local destinationActor = resolveOwner(transfer.destinationOwner, player)
+            or transfer.destinationActor
+        if destinationActor == nil then return false, "owner_unavailable" end
+        destinationInventory = actorInventory(destinationActor)
+    end
+    if destinationInventory == nil then return false, "destination_inventory_unavailable" end
+    local function scan(inventory, partialNativeId)
+        return scanRecovery(inventory, transfer.recoveryId, partialNativeId, exactNativeId)
+    end
     local sourceItem, sourceCount, sourceComplete, sourceContainer, sourceMatches,
-        sourceArtifacts = scanRecovery(sourceActor, transfer.recoveryId,
-            transfer.partialNativeId)
+        sourceArtifacts = scan(sourceInventory, transfer.partialNativeId)
     local destinationItem, destinationCount, destinationComplete, destinationContainer,
         destinationMatches, destinationArtifacts
-    if destinationActor == sourceActor then
+    if destinationInventory == sourceInventory then
         destinationItem, destinationCount, destinationComplete, destinationContainer,
             destinationMatches, destinationArtifacts = nil, 0, sourceComplete, nil, {}, {}
     else
         destinationItem, destinationCount, destinationComplete, destinationContainer,
-            destinationMatches, destinationArtifacts = scanRecovery(
-                destinationActor, transfer.recoveryId, transfer.partialNativeId)
+            destinationMatches, destinationArtifacts = scan(destinationInventory,
+                transfer.partialNativeId)
     end
     if not sourceComplete or not destinationComplete then return false, "inventory_scan_pending" end
     if sourceCount + destinationCount > 1 then return false, "duplicate_recovery_identity" end
@@ -825,12 +934,22 @@ local function recoverTransfer(transfer, player)
                 -- uncompensated half trade. Move the same identity back to the
                 -- original source before closing its recovery record.
                 if not addIdentity(sourceInventory, item)
-                    or not placementVerifiedIn(sourceInventory, item,
-                        transfer.recoveryId) then
+                    or not placementVerifiedIn(sourceInventory, item, transfer.recoveryId)
+                    or containerMembership(container, item) ~= false then
+                    if exactNativeId then
+                        transfer.item = item
+                        transfer.detachedProof = detachedItemVerified(item, container, sourceInventory)
+                    end
                     return false, "source_compensation_unverified"
+                end
+                if exactNativeId and type(U().refreshContainerVisuals) == "function" then
+                    pcall(U().refreshContainerVisuals, container, sourceInventory)
                 end
                 container, sourceMatches, sourceArtifacts = sourceInventory,
                     destinationMatches, destinationArtifacts
+            end
+            if stashDestination then
+                noteStashRemoval(transfer.destinationOwner, sourceActor, destinationInventory, item)
             end
             finishRecovery(transfer, item,
                 sourceCount == 1 and sourceMatches or destinationMatches,
@@ -852,13 +971,12 @@ local function recoverTransfer(transfer, player)
         local discarded, discardReason, discardedCount =
             discardBuildArtifacts(transfer, artifacts)
         if not discarded then return false, discardReason end
-        sourceItem, sourceCount, sourceComplete = scanRecovery(
-            sourceActor, transfer.recoveryId, expectedPartialNativeId)
-        if destinationActor == sourceActor then
+        sourceItem, sourceCount, sourceComplete = scan(sourceInventory, expectedPartialNativeId)
+        if destinationInventory == sourceInventory then
             destinationItem, destinationCount, destinationComplete = nil, 0, sourceComplete
         else
-            destinationItem, destinationCount, destinationComplete = scanRecovery(
-                destinationActor, transfer.recoveryId, expectedPartialNativeId)
+            destinationItem, destinationCount, destinationComplete =
+                scan(destinationInventory, expectedPartialNativeId)
         end
         if not sourceComplete or not destinationComplete
             or sourceCount + destinationCount ~= 0 then
@@ -873,6 +991,9 @@ local function recoverTransfer(transfer, player)
 
     local candidate = transfer.item
     if candidate ~= nil and markerOf(candidate) ~= transfer.recoveryId then candidate = nil end
+    if exactNativeId and candidate ~= nil and nativeItemId(candidate) ~= tostring(exactNativeId) then
+        return false, "household_stash_item_changed"
+    end
     if candidate ~= nil then
         local placed, placementReason = currentPlacementVerified(
             candidate, transfer.recoveryId)
@@ -882,15 +1003,26 @@ local function recoverTransfer(transfer, player)
         if not placed and transfer.detachedProof ~= true then
             return false, "current_item_placement_unverified"
         end
-        if not addIdentity(sourceInventory, candidate) then return false, "source_restore_unverified" end
+        if returningToResident and placed then
+            -- A moved piece of furniture can still hold the original item.
+            -- Leave it wherever it was moved rather than taking it twice.
+            return false, "household_stash_item_placed_elsewhere"
+        end
+        if not addIdentity(sourceInventory, candidate) then
+            if exactNativeId then
+                transfer.detachedProof = detachedItemVerified(candidate, sourceInventory, destinationInventory)
+            end
+            return false, "source_restore_unverified"
+        end
     else
         if transfer.detachedProof ~= true then return false, "detached_absence_unproven" end
-        local restore = SC.Persistence
-            and type(SC.Persistence.restoreDetachedItem) == "function"
-            and SC.Persistence.restoreDetachedItem or nil
+        local persistence = SC.Persistence
+        local restore = persistence and (stashSource and not returningToResident
+            and persistence.restoreDetachedItemIn or persistence.restoreDetachedItem) or nil
         if restore == nil then return false, "detached_item_restore_unavailable" end
+        local owner = stashSource and not returningToResident and sourceInventory or sourceActor
         local restored, restoreReason, partial, partialNativeId, cleanupVerified = restore(
-            sourceActor, transfer.itemState, transfer.recoveryId)
+            owner, transfer.itemState, transfer.recoveryId)
         if restored == nil then
             if partial ~= nil then
                 transfer.item = partial
@@ -906,18 +1038,24 @@ local function recoverTransfer(transfer, player)
     end
 
     sourceItem, sourceCount, sourceComplete, sourceContainer, sourceMatches,
-        sourceArtifacts = scanRecovery(sourceActor, transfer.recoveryId,
-            transfer.partialNativeId)
-    if destinationActor == sourceActor then
+        sourceArtifacts = scan(sourceInventory, transfer.partialNativeId)
+    if destinationInventory == sourceInventory then
         destinationItem, destinationCount, destinationComplete = nil, 0, sourceComplete
     else
-        destinationItem, destinationCount, destinationComplete = scanRecovery(
-            destinationActor, transfer.recoveryId, transfer.partialNativeId)
+        destinationItem, destinationCount, destinationComplete =
+            scan(destinationInventory, transfer.partialNativeId)
     end
     if sourceComplete and destinationComplete and sourceCount == 1
         and destinationCount == 0 and recoveryStateReady(sourceItem, transfer.recoveryId)
         and placementVerifiedIn(sourceContainer, sourceItem, transfer.recoveryId) then
+        if stashDestination then
+            noteStashRemoval(transfer.destinationOwner, sourceActor,
+                destinationInventory, sourceItem or candidate)
+        end
         finishRecovery(transfer, sourceItem or candidate, sourceMatches, sourceArtifacts)
+        if exactNativeId and type(U().refreshContainerVisuals) == "function" then
+            pcall(U().refreshContainerVisuals, sourceInventory, destinationInventory)
+        end
         return true
     end
     return false, "source_restore_unverified"
@@ -949,7 +1087,7 @@ local function pruneQuarantined(current)
     local maximum = recoverySetting("tradeRecoveryMaxQuarantinedEntries", 64, 1, 1024)
     local rows = {}
     for id, transfer in pairs(pendingRecoveries) do
-        if transfer.phase == "recovery_quarantined" then
+        if transfer.phase == "recovery_quarantined" and not worldTransfer(transfer) then
             rows[#rows + 1] = { id = id, transfer = transfer,
                 at = tonumber(transfer.quarantinedAt) or current }
         end
@@ -1006,7 +1144,8 @@ function Trade.recoverPending(player, maximum, force)
         visited = visited + 1
         recoveryCursorSerial = math.max(0, math.floor(tonumber(record.serial) or 0))
         local age = math.max(0, now - (tonumber(record.recordedAt) or now))
-        if force == true or age >= maximumAge
+        local stash = worldTransfer(record)
+        if force == true or (not stash and age >= maximumAge)
             or now >= (tonumber(record.nextAttemptAt) or 0) then
             processed = processed + 1
             record.attempts = math.max(0, math.floor(tonumber(record.attempts) or 0)) + 1
@@ -1017,14 +1156,17 @@ function Trade.recoverPending(player, maximum, force)
                 local unavailable = reason == "owner_unavailable"
                     or reason == "source_inventory_unavailable"
                     or reason == "destination_inventory_unavailable"
-                if unavailable and force ~= true and age < maximumAge then
+                local stashWaiting = stash and (unavailable or reason == "household_stash_unloaded"
+                    or reason == "household_stash_missing" or reason == "household_stash_group_unavailable"
+                    or reason == "household_stash_unavailable")
+                if stashWaiting or (unavailable and force ~= true and age < maximumAge) then
                     -- Dormant companions commonly spawn after persistence is
                     -- restored. Missing runtime owners are not failed item
                     -- reconstruction attempts while the restored bounded
                     -- availability window is still open.
                     record.attempts = math.max(0, record.attempts - 1)
                     record.nextAttemptAt = now + retryMaximum
-                elseif record.attempts >= maximumAttempts or age >= maximumAge then
+                elseif record.attempts >= maximumAttempts or (not stash and age >= maximumAge) then
                     quarantineRecovery(record, reason or "recovery_limit_reached")
                 else
                     local delay = math.min(retryMaximum,
@@ -1070,6 +1212,7 @@ function Trade.hasPendingActor(actor)
 end
 
 function Trade.prepareActorLifecycle(actor, player)
+    if not Trade.hasPendingActor(actor) then return true end
     Trade.recoverPending(player, 32, true)
     if Trade.hasPendingActor(actor) then return false, "trade_recovery_pending" end
     return true
@@ -1124,14 +1267,91 @@ local function journalRows(rows, sourceActor, destination, destinationActor, jou
     end
 end
 
+local function captureStashItem(item)
+    local persistence = SC.Persistence
+    if not persistence or type(persistence.captureDetachedItem) ~= "function" then return nil end
+    local snapshot = persistence.captureDetachedItem(item, { preserveNativeIds = true })
+    if snapshot and type(U().modData(item)) == "table" then return snapshot end
+    return nil
+end
+
+local function prepareStashJournal(journal, group, stash, stashId, paymentCount)
+    local descriptor
+    for index = paymentCount + 1, #journal do
+        local transfer = journal[index]
+        if transfer.source == stash then
+            descriptor = descriptor or { kind = "stash", id = group.id, stashId = stashId }
+            transfer.stashSnapshot = captureStashItem(transfer.item)
+            if not transfer.stashSnapshot then return false, "household_stash_item_unavailable" end
+            transfer.stashOwner = descriptor
+        end
+    end
+    if descriptor then
+        -- The payment can still go to the actor if one item cannot supply
+        -- the stricter snapshot required for a world destination.
+        for index = 1, paymentCount do
+            local transfer = journal[index]
+            transfer.stashSnapshot = captureStashItem(transfer.item)
+        end
+    end
+    return true, nil, descriptor
+end
+
+local function routePaymentToStash(journal, paymentRows, stash, descriptor, trader)
+    if resolveStash(descriptor) ~= stash then return false, "household_stash_changed" end
+    local allowed, reason = destinationAcceptsAll(stash, trader, paymentRows)
+    if not allowed then
+        return false, reason == "destination_full" and "household_stash_full"
+            or "household_stash_unavailable"
+    end
+    for index = 1, #paymentRows do
+        local transfer = journal[index]
+        if not transfer.stashSnapshot or not detachedIdentityVerified(transfer)
+            or containerMembership(stash, transfer.item) ~= false then
+            return false, "household_stash_item_unavailable"
+        end
+    end
+    for index = 1, #paymentRows do
+        local transfer = journal[index]
+        transfer.destination, transfer.stashDestination = stash, descriptor
+    end
+    return true
+end
+
+local function noteStashChanges(journal, player, completed)
+    local refreshed = {}
+    for _, transfer in ipairs(journal) do
+        if transfer.phase ~= "planned" and (transfer.stashOwner or transfer.stashDestination) then
+            local container = transfer.stashOwner and transfer.source or transfer.destination
+            if transfer.stashOwner and verifiedOwner(transfer.item, transfer.destination, transfer.source) then
+                noteStashRemoval(transfer.stashOwner, player, container, transfer.item)
+            elseif transfer.stashDestination then
+                if completed and SC.Factions and SC.Factions.noteTradedContainerDeposit
+                    and verifiedOwner(transfer.item, transfer.destination, transfer.source) then
+                    pcall(SC.Factions.noteTradedContainerDeposit, transfer.stashDestination.id,
+                        player, container, transfer.item)
+                elseif not completed and verifiedOwner(transfer.item, transfer.source, transfer.destination) then
+                    noteStashRemoval(transfer.stashDestination, player, container, transfer.item)
+                end
+            end
+            if not refreshed[container] and type(U().refreshContainerVisuals) == "function" then
+                refreshed[container] = true
+                pcall(U().refreshContainerVisuals, transfer.source, transfer.destination)
+            end
+        end
+    end
+end
+
 local function detachJournal(journal)
     for _, transfer in ipairs(journal) do
-        local removedOk, removed = invoke(transfer.source, "Remove", transfer.item)
+        if not stashHolderPresent(transfer) then return false, "household_stash_changed" end
         transfer.phase = "detach_attempted"
+        local removedOk, removed = invoke(transfer.source, "Remove", transfer.item)
         local member = containerMembership(transfer.source, transfer.item)
         local ownerOk, owner = invoke(transfer.item, "getContainer")
         if not removedOk or removed == false or member ~= false
-            or not ownerOk or owner == transfer.source then
+            or not ownerOk or owner == transfer.source
+            or (transfer.stashOwner and not detachedIdentityVerified(transfer)) then
             return false, "source_remove_failed"
         end
         transfer.phase = "detached"
@@ -1141,15 +1361,17 @@ end
 
 local function attachJournal(journal)
     for _, transfer in ipairs(journal) do
+        if not stashHolderPresent(transfer) then return false, "household_stash_changed" end
         local accepted, reason = destinationAccepts(
             transfer.destination, transfer.destinationActor, transfer.item)
         if not accepted then return false, reason end
-        local addedOk, added = invoke(transfer.destination, "AddItem", transfer.item)
         transfer.phase = "attach_attempted"
+        local addedOk, added = invoke(transfer.destination, "AddItem", transfer.item)
         if not addedOk or added == false
             or not verifiedOwner(transfer.item, transfer.destination, transfer.source) then
             return false, "destination_add_failed"
         end
+        if not stashHolderPresent(transfer) then return false, "household_stash_changed" end
         transfer.phase = "attached"
     end
     return true
@@ -1199,13 +1421,14 @@ end
 
 local function transaction(group, player, playerRows, factionRows, options)
     options = type(options) == "table" and options or {}
-    Trade.recoverPending(player)
+    Trade.recoverPending(player, tonumber(SC.Config.get("tradeRecoveryPerPulse")) or 8)
     if Trade.hasPendingFaction(group.id) then return false, "trade_recovery_pending" end
     local possibleRecoveries = #(playerRows or {}) + #(factionRows or {})
     if pendingRecoveryCount() + possibleRecoveries > recoveryEntryLimit() then
         return false, "trade_recovery_capacity_exhausted"
     end
-    local trader = actorForGroup(group)
+    local trader, unavailable = actorForGroup(group, options.allowStash)
+    if not trader and unavailable then return false, unavailable end
     local ready, reason = proximityOkay(group, player, trader, options.allowHostile == true,
         options.maximumDistance)
     if not ready then return false, reason end
@@ -1214,8 +1437,10 @@ local function transaction(group, player, playerRows, factionRows, options)
     local valid, validationReason = validateRows(playerRows, player, playerInventory,
         options.allowProtectedPlayer == true)
     if not valid then return false, validationReason end
+    local stash, _, stashId
+    if options.allowStash then stash, _, stashId = householdStash(group) end
     valid, validationReason = validateRows(factionRows, trader, factionInventory,
-        options.allowProtectedFaction == true)
+        options.allowProtectedFaction == true, stash, stashId)
     if not valid then return false, validationReason end
     if type(options.validate) == "function" then
         local called, accepted, currentReason = pcall(options.validate,
@@ -1233,6 +1458,13 @@ local function transaction(group, player, playerRows, factionRows, options)
     local journal = {}
     journalRows(playerRows, player, factionInventory, trader, journal)
     journalRows(factionRows, trader, playerInventory, player, journal)
+    local stashTrade
+    if stash then
+        local prepared, stashReason
+        prepared, stashReason, stashTrade = prepareStashJournal(
+            journal, group, stash, stashId, #(playerRows or {}))
+        if not prepared then return false, stashReason end
+    end
     authorizationSerial = authorizationSerial + 1
     authorized = { serial = authorizationSerial, factionId = group.id }
     local finalizeStarted = false
@@ -1241,9 +1473,15 @@ local function transaction(group, player, playerRows, factionRows, options)
         if not ok then return false, transferReason end
         local accepted, capacityReason = destinationAcceptsAll(
             factionInventory, trader, playerRows)
+        local paidToStash = false
         if not accepted then
-            return false, capacityReason == "capacity_check_unavailable"
-                and "faction_capacity_check_unavailable" or "faction_inventory_full"
+            if not stashTrade or capacityReason ~= "destination_full" then
+                return false, capacityReason == "capacity_check_unavailable"
+                    and "faction_capacity_check_unavailable" or "faction_inventory_full"
+            end
+            local routed, routingReason = routePaymentToStash(journal, playerRows, stash, stashTrade, trader)
+            if not routed then return false, routingReason end
+            paidToStash = true
         end
         accepted, capacityReason = destinationAcceptsAll(
             playerInventory, player, factionRows)
@@ -1253,6 +1491,7 @@ local function transaction(group, player, playerRows, factionRows, options)
         end
         ok, transferReason = attachJournal(journal)
         if not ok then return false, transferReason end
+        if paidToStash then transferReason = "trade_paid_to_stash" end
         if type(options.finalize) == "function" then
             finalizeStarted = true
             local finalized, finalReason = options.finalize()
@@ -1269,7 +1508,10 @@ local function transaction(group, player, playerRows, factionRows, options)
     if not called then
         ok, transferReason = false, "transaction_exception:" .. tostring(ok)
     end
-    if ok == true then return true, transferReason or "transaction_complete" end
+    if ok == true then
+        if stash then noteStashChanges(journal, player, true) end
+        return true, transferReason or "transaction_complete"
+    end
 
     local finalizeRestored = true
     if finalizeStarted then
@@ -1280,6 +1522,7 @@ local function transaction(group, player, playerRows, factionRows, options)
         end
     end
     local restored, rollbackReason = rollback(journal)
+    if stash then noteStashChanges(journal, player) end
     if not restored then
         local retained, retainReason = rememberRecovery(
             journal, group, transferReason, rollbackReason, player)
@@ -1750,33 +1993,43 @@ local function currentFactionReserve(group, trader)
         complete = true,
     }
     collect(inventory, rows, 0, budget)
+    local stash, stashReason, stashId = householdStash(group)
+    if stash then
+        local firstStashRow = #rows + 1
+        -- Only items directly in the named shelf have that durable holder.
+        collect(stash, rows, 0, budget, true)
+        for index = firstStashRow, #rows do rows[index].stashId = stashId end
+    end
     if budget.complete == false then return nil, "household_reserve_scan_incomplete" end
     local policy = SC.FactionContracts
         and type(SC.FactionContracts.tradePolicy) == "function"
         and SC.FactionContracts.tradePolicy(group) or nil
-    return factionReserveItems(group, trader, rows, policy), nil, rows, policy
+    return factionReserveItems(group, trader, rows, policy), nil, rows, stashReason
 end
 
 function Trade.catalog(groupId)
     local group = SC.Factions and SC.Factions.group(groupId) or nil
     if not group then return nil, "faction_unavailable" end
     if group.barterUnlocked ~= true then return nil, "barter_locked" end
-    local trader = actorForGroup(group)
-    if not trader then return nil, "trader_unavailable" end
-    local reserved, reserveReason, rows = currentFactionReserve(group, trader)
+    local trader, unavailable = actorForGroup(group, true)
+    if not trader then return nil, unavailable or "trader_unavailable" end
+    local reserved, reserveReason, rows, stashReason = currentFactionReserve(group, trader)
     if not reserved then return nil, reserveReason end
-    local result = {}
+    local result, carried = {}, {}
     for _, row in ipairs(rows) do
         local category = itemCategory(row.item)
         if reserved[row.item] == nil and not protected(trader, row.item)
             and not hasContents(row.item) then
-            result[#result + 1] = {
+            local stock = row.stashId and result or carried
+            stock[#stock + 1] = {
                 item = row.item, container = row.container, type = fullType(row.item),
-                category = category, value = baseValue(row.item),
+                category = category, value = baseValue(row.item), stashId = row.stashId,
+                source = row.stashId and "stash" or "trader",
             }
         end
     end
-    return result
+    for _, row in ipairs(carried) do result[#result + 1] = row end
+    return result, nil, stashReason
 end
 
 function Trade.playerCatalog(player)
@@ -1818,7 +2071,9 @@ function Trade.canOpen(groupId, player)
     local group = SC.Factions and SC.Factions.group(groupId) or nil
     if not group then return false, "faction_unavailable" end
     if group.barterUnlocked ~= true then return false, "barter_locked" end
-    return proximityOkay(group, player, actorForGroup(group))
+    local trader, unavailable = actorForGroup(group, true)
+    if not trader and unavailable then return false, unavailable end
+    return proximityOkay(group, player, trader)
 end
 
 function Trade.canOfferRestitution(groupId, player)
@@ -1883,8 +2138,8 @@ function Trade.barter(groupId, player, offeredRows, requestedRows)
     end
     local quote = Trade.quote(groupId, offeredRows, requestedRows)
     if not quote or quote.accepted ~= true then return false, "offer_too_low" end
-    local trader = actorForGroup(group)
-    if not trader then return false, "trader_unavailable" end
+    local trader, unavailable = actorForGroup(group, true)
+    if not trader then return false, unavailable or "trader_unavailable" end
     local policy = SC.FactionContracts
         and type(SC.FactionContracts.tradePolicy) == "function"
         and SC.FactionContracts.tradePolicy(group) or nil
@@ -1894,18 +2149,16 @@ function Trade.barter(groupId, player, offeredRows, requestedRows)
         end
         if protected(trader, row.item) then return false, "protected_faction_item" end
     end
-    local function reserveStillAvailable()
-        local reserved, reserveReason = currentFactionReserve(group, trader)
+    local function reserveStillAvailable(_, _, verifiedTrader)
+        local reserved, reserveReason = currentFactionReserve(group, verifiedTrader or trader)
         if not reserved then return false, reserveReason end
         for _, row in ipairs(requestedRows or {}) do
             if reserved[row.item] ~= nil then return false, "household_reserve_changed" end
         end
         return true
     end
-    local available, reserveReason = reserveStillAvailable()
-    if not available then return false, reserveReason end
     local traded, reason = transaction(group, player, offeredRows, requestedRows, {
-        validate = reserveStillAvailable,
+        allowStash = true, validate = reserveStillAvailable,
     })
     if traded and SC.FactionContracts and type(SC.FactionContracts.noteAction) == "function" then
         pcall(SC.FactionContracts.noteAction, group, "fair_trade", "A fair barter was completed.")
@@ -1919,6 +2172,11 @@ end
 local function copyOwnerDescriptor(source)
     if type(source) ~= "table" then return nil end
     if source.kind == "player" then return { kind = "player" } end
+    if source.kind == "stash" and type(source.id) == "string"
+        and source.id ~= "" and #source.id <= 96 and type(source.stashId) == "string"
+        and source.stashId ~= "" and #source.stashId <= 128 then
+        return { kind = "stash", id = source.id, stashId = source.stashId }
+    end
     if (source.kind == "actor" or source.kind == "retired")
         and type(source.id) == "string"
         and source.id ~= "" and #source.id <= 96 then
@@ -1928,9 +2186,8 @@ local function copyOwnerDescriptor(source)
 end
 
 function Trade.export()
-    -- Opportunistically close live cases first; anything still unresolved is a
-    -- durable ownership record and is saved independently of both inventories.
-    Trade.recoverPending(primaryPlayer(), 32)
+    -- Saving may call export again after checking the actor inventories.
+    -- Runtime recovery owns mutations, so export must leave ownership as it was.
     local entries = {}
     for _, transfer in pairs(pendingRecoveries) do
         if type(transfer.itemState) ~= "table" then
@@ -2005,6 +2262,16 @@ function Trade.restore(source)
         local root = itemState.roots[1]
         if type(root.modData) ~= "table" or root.modData[recoveryMarker] ~= recoveryId then
             return false, "detached trade item identity does not match its recovery"
+        end
+        local stashSource = sourceOwner.kind == "stash"
+        local stashDestination = destinationOwner.kind == "stash"
+        if stashSource or stashDestination then
+            local stash = stashSource and sourceOwner or destinationOwner
+            local payer = stashSource and destinationOwner or sourceOwner
+            if stash.id ~= entry.factionId or payer.kind ~= "player"
+                or itemState.preserveNativeIds ~= true or root.nativeId == nil then
+                return false, "invalid household stash trade recovery identity"
+            end
         end
         seen[recoveryId] = true
         candidate[recoveryId] = {

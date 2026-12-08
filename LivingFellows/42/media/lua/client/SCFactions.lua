@@ -45,12 +45,13 @@ end
 
 local lifecycleValues = {
     forming = true, fortifying = true, settled = true,
-    alert = true, hostile = true, destroyed = true, dispersed = true,
+    alert = true, hostile = true, destroyed = true, dispersed = true, departed = true,
 }
 
 function Factions.isActiveGroup(groupOrId)
     local group = type(groupOrId) == "table" and groupOrId or groups[groupOrId]
     return group ~= nil and group.lifecycle ~= "destroyed" and group.lifecycle ~= "dispersed"
+        and group.lifecycle ~= "departed"
 end
 
 local standingValues = {
@@ -709,7 +710,7 @@ local function sortQuestContainers(choices)
     return selected
 end
 
-local function descriptorFor(building, bounds, allowSeen, collectQuestContainer)
+local function descriptorFor(building, bounds, allowSeen, collectQuestContainer, stashOnly)
     local openings, interior, seen, burned = {}, {}, false, false
     local questContainers = {}
     local budget = 0
@@ -770,11 +771,14 @@ local function descriptorFor(building, bounds, allowSeen, collectQuestContainer)
                                 local container, called = U().call(object, "getContainer")
                                 if called and container ~= nil then
                                     local containerKind = string.lower(containerType(container))
-                                    questContainers[#questContainers + 1] = {
-                                        x = x, y = y, z = z,
-                                        objectIndex = index, containerType = containerKind,
-                                        preference = questContainerPreference[containerKind] or 20,
-                                    }
+                                    if not stashOnly or (not stashExcludedContainers[containerKind]
+                                        and index < 64 and x <= bounds.x2 and y <= bounds.y2) then
+                                        questContainers[#questContainers + 1] = {
+                                            x = x, y = y, z = z,
+                                            objectIndex = index, containerType = containerKind,
+                                            preference = questContainerPreference[containerKind] or 20,
+                                        }
+                                    end
                                 end
                             end
                         end
@@ -973,8 +977,11 @@ local function candidateAt(square, player, allowSeen, options)
     local bounds = boundsFor(building)
     if bounds == nil then return nil, "house_bounds_unavailable" end
     if overlapsPlayerBase(bounds) then return nil, "player_base_house" end
+    local houseId = table.concat({ bounds.x1, bounds.y1, bounds.x2, bounds.y2 }, ":")
+    if options.excludeHouseIds and options.excludeHouseIds[houseId] then return nil, "house_already_reported" end
+    local stashOnly = options.purpose == nil
     local descriptor, reason = descriptorFor(building, bounds, allowSeen,
-        options.purpose == "quest" or options.archetype == "bandit_camp")
+        options.purpose == "quest" or stashOnly, stashOnly and options.archetype ~= "bandit_camp")
     if descriptor == nil then return nil, reason end
     if safehouseAt(descriptor.anchor) then return nil, "safehouse_reserved" end
     local spacing = options.factionSpacing
@@ -1019,6 +1026,7 @@ local function newHouseSearch(player, options)
         purpose = options.purpose,
         archetype = options.archetype,
         sourceFactionId = options.sourceFactionId,
+        excludeHouseIds = options.excludeHouseIds,
         factionSpacing = tonumber(options.factionSpacing),
         attempt = 1,
         visited = {},
@@ -1515,6 +1523,7 @@ local function queueMemberSpawn(group, member, square, snapshot, debugCreated)
 end
 
 local function advanceSpawnSquare(entry, group)
+    if entry.householdRefugee then return false end
     local _, position = chooseMemberSquare(group, entry.memberIndex, entry, entry.attempts)
     if position == nil then return false end
     entry.square = { x = position.x, y = position.y, z = position.z or 0 }
@@ -1729,6 +1738,9 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
         end
     end
     group.lifecycle = archetype == "barricaded_household" and "fortifying" or "settled"
+    if archetype == "barricaded_household" and SC.HouseholdStash then
+        SC.HouseholdStash.choose(group, group.house.questContainer)
+    end
     -- Older undiscovered camps have no actors or visible history. Reclaim
     -- their records only if needed to keep the save document reloadable.
     if expiredIndex then
@@ -1868,7 +1880,8 @@ local function beginNextSpawn(player)
     if spawnTicket ~= nil or #spawnQueue == 0 then return false, "spawn_queue_idle" end
     local entry = table.remove(spawnQueue, 1)
     local group = groups[entry.groupId]
-    if not Factions.isActiveGroup(group) then return false, "group_unavailable" end
+    if not Factions.isActiveGroup(group) and not (group and group.departure
+        and group.departure.destination and entry.householdRefugee) then return false, "group_unavailable" end
     local member
     for _, candidate in ipairs(group.members or {}) do
         if candidate.key == entry.memberKey then member = candidate break end
@@ -2048,7 +2061,7 @@ local function pollSpawn(player)
         membersByActorId[actorId] = { groupId = group.id, member = member }
     end
     if group then
-        group.lifecycle = hasOpenJobs(group) and "fortifying" or "settled"
+        if group.lifecycle ~= "departed" then group.lifecycle = hasOpenJobs(group) and "fortifying" or "settled" end
         if type(group.oddball) == "table" then
             group.oddball.spawned = true
             if SC.Oddballs and type(SC.Oddballs.spawned) == "function" then
@@ -2100,19 +2113,20 @@ local function activeCount(group)
     return count
 end
 
-local function livingGroupCount(archetype)
+local function livingGroupCount(archetype, origin)
     local count = 0
     for _, id in ipairs(groupOrder) do
         local group = groups[id]
-        if Factions.isActiveGroup(group) and (archetype == nil or group.archetype == archetype) then
+        if Factions.isActiveGroup(group) and (archetype == nil or group.archetype == archetype)
+            and (not origin or distanceSqPosition(origin, group.house.anchor) <= 300 * 300) then
             count = count + 1
         end
     end
     return count
 end
 
-function Factions.count(archetype)
-    return livingGroupCount(archetype)
+function Factions.count(archetype, origin)
+    return livingGroupCount(archetype, origin)
 end
 
 local function groupAtPosition(position)
@@ -2153,6 +2167,30 @@ local function belongsToInventory(container, root, depth)
     local parentOk, parent = invoke(containingItem, "getContainer")
     if not parentOk or parent == container then return false end
     return belongsToInventory(parent, root, (depth or 0) + 1)
+end
+
+function Factions.noteTradedContainerItem(factionId, player, container, item)
+    local observation = observedContainers[container]
+    local fingerprint = observation and observation.fingerprint
+    local itemType = fingerprint and fingerprint.items[item]
+    if not itemType or observation.factionId ~= factionId or observation.player ~= player then return end
+    fingerprint.items[item] = nil
+    fingerprint.total = fingerprint.total - 1
+    fingerprint.types[itemType] = (fingerprint.types[itemType] or 1) - 1
+    observation.backgroundScan = nil
+end
+
+function Factions.noteTradedContainerDeposit(factionId, player, container, item)
+    local observation = observedContainers[container]
+    local fingerprint = observation and observation.fingerprint
+    if not fingerprint or observation.factionId ~= factionId or observation.player ~= player
+        or fingerprint.items[item] ~= nil then return end
+    local okay, itemType = invoke(item, "getFullType")
+    if not okay or type(itemType) ~= "string" then return end
+    fingerprint.items[item] = itemType
+    fingerprint.types[itemType] = (fingerprint.types[itemType] or 0) + 1
+    fingerprint.total = fingerprint.total + 1
+    observation.backgroundScan = nil
 end
 
 function Factions.observeContainerOpened(container, player)
@@ -2719,8 +2757,9 @@ end
 function Factions.retainsActor(id)
     local entry = membersByActorId[id]
     local group = entry and groups[entry.groupId]
-    if not Factions.isActiveGroup(group) or authoredMemberDeparted(group, true) then return false end
+    if not group or authoredMemberDeparted(group, true) then return false end
     local member = entry.member
+    if not Factions.isActiveGroup(group) and not member.householdLeaving then return false end
     return Factions.memberIsPresent(member) and member.hibernated == true
         and member.actorId == id and type(member.snapshot) == "table"
         and member.snapshot.id == id
@@ -2995,7 +3034,8 @@ function Factions.list(discoveredOnly)
     local result = {}
     for _, id in ipairs(groupOrder) do
         local group = groups[id]
-        if group and group.lifecycle ~= "dispersed" and (not discoveredOnly or group.discovered == true) then
+        if group and group.lifecycle ~= "dispersed" and group.lifecycle ~= "departed"
+            and (not discoveredOnly or group.discovered == true) then
             result[#result + 1] = group
         end
     end
@@ -3058,7 +3098,9 @@ end
 
 function Factions.markDiscovered(id)
     local group = groups[id]
-    if not group or group.lifecycle == "dispersed" then return false, "faction_unavailable" end
+    if not group or group.lifecycle == "dispersed" or group.lifecycle == "departed" then
+        return false, "faction_unavailable"
+    end
     group.discovered = true
     group.lastInteractionDay = worldDay()
     ensureNearestStreet(group)
@@ -3084,7 +3126,9 @@ end
 
 function Factions.forceStanding(id, standing)
     local group = groups[id]
-    if not group or not standingValues[standing] then return false, "invalid_standing" end
+    if not group or group.lifecycle == "departed" or not standingValues[standing] then
+        return false, "invalid_standing"
+    end
     if group.permanentHostility == true and standing ~= "Hostile" then
         return false, "permanent_hostility"
     end
@@ -3098,7 +3142,7 @@ end
 
 function Factions.noteOffense(id, kind, severity)
     local group = groups[id]
-    if not group then return false, "faction_unavailable" end
+    if not Factions.isActiveGroup(group) then return false, "faction_unavailable" end
     if Factions.supports(group, "social") and SC.FactionContracts
         and type(SC.FactionContracts.noteAction) == "function" then
         pcall(SC.FactionContracts.noteAction, group, kind, tostring(severity or 1))
@@ -3137,7 +3181,7 @@ end
 
 function Factions.canReconcile(id)
     local group = groups[id]
-    if not group then return false, "faction_unavailable" end
+    if not Factions.isActiveGroup(group) then return false, "faction_unavailable" end
     if group.permanentHostility then return false, "murder_is_not_forgiven" end
     local waiting, unresolved = 0, 0
     for _, offense in ipairs(group.offenses or {}) do
@@ -3252,6 +3296,7 @@ function Factions.memberDied(record)
                 SC.BanditCaptivity.onSurrenderedKilled(localPlayer(), group, member)
             end
             member.surrendered, member.banditLeaving, member.leavingRemoval = nil, nil, nil
+            member.householdLeaving = nil
             member.alive, member.hibernated, member.snapshot = false, false, nil
             member.away = nil
             member.actorId = nil
@@ -3268,7 +3313,7 @@ function Factions.memberDied(record)
     local keptAfterDeath = storyHook(group.oddball, "keepsAfterDeath", group.oddball) == true
     if group.archetype == "bandit_camp" then
         finishBanditCamp(group, playerCaused)
-    elseif householdLivingCount(group) == 0 then
+    elseif group.lifecycle ~= "departed" and householdLivingCount(group) == 0 then
         group.lifecycle = keptAfterDeath and "settled" or "destroyed"
     end
     if type(group.oddball) == "table" and group.lifecycle == "destroyed"
@@ -3506,6 +3551,126 @@ local function retireLeavingBandit(group, member, player, detached)
 end
 
 
+function Factions.beginResidentDeparture(group, member)
+    if not Factions.isActiveGroup(group) or group.archetype ~= "barricaded_household"
+        or not Factions.memberIsPresent(member) then return false, "household_resident_unavailable" end
+    if member.spawnQueued or member.waking then return false, "household_resident_waking" end
+    member.householdLeaving = true
+    releaseMemberJobs(group, member.actorId)
+    return true
+end
+
+function Factions.beginHouseholdDeparture(group, destination)
+    if not Factions.isActiveGroup(group) or group.archetype ~= "barricaded_household" then
+        return false, "household_unavailable"
+    end
+    if spawnEntry and spawnEntry.groupId == group.id then return false, "household_resident_waking" end
+    local gate
+    if destination then
+        if not SC.StableValue.isFinite(destination.x) or not SC.StableValue.isFinite(destination.y)
+            or not SC.StableValue.isFinite(destination.z or 0) then return false, "household_gate_unavailable" end
+        gate = { x = math.floor(destination.x), y = math.floor(destination.y), z = math.floor(destination.z or 0) }
+    end
+    clearGroupSpawnQueue(group)
+    for _, member in ipairs(group.members) do
+        if Factions.memberIsPresent(member) then
+            member.householdLeaving, member.waking = true, false
+        end
+    end
+    for _, job in ipairs(group.jobs) do
+        if job.status == "open" or job.status == "active" then job.status, job.assignedId = "cancelled", nil end
+    end
+    group.departure, group.lifecycle = { destination = gate }, "departed"
+    if SC.FactionWorld and SC.FactionWorld.onGroupRemoved then SC.FactionWorld.onGroupRemoved(group.id) end
+    return true
+end
+
+function Factions.finishHouseholdMemberDeparture(group, member, kind)
+    local actorId = member.actorId
+    if actorId then membersByActorId[actorId] = nil end
+    member.actorId, member.snapshot, member.hibernated = nil, nil, false
+    member.householdLeaving, member.waking, member.spawnQueued = nil, nil, nil
+    member.departed, member.departedActorId, member.departedDay = true, actorId, worldDay()
+    appendBounded(group.history, { day = worldDay(), kind = kind, member = member.key, actorId = actorId }, 256)
+    if Factions.isActiveGroup(group) and householdLivingCount(group) == 0 then
+        group.departure, group.lifecycle = {}, "departed"
+        if SC.FactionWorld and SC.FactionWorld.onGroupRemoved then SC.FactionWorld.onGroupRemoved(group.id) end
+    end
+end
+
+function Factions.releaseHouseholdRecruit(group, member)
+    local gate = group.departure and group.departure.destination
+    local record = member and member.actorId and SC.Registry.byId(member.actorId)
+    if not gate or not Factions.memberIsPresent(member) or not member.householdLeaving
+        or not record or not record.actor or not SC.Commands or not SC.Commands.releaseHouseholdRefugee then
+        return false, "household_refugee_unavailable"
+    end
+    local _, _, z = U().position(record.actor)
+    if math.floor(z or -1) ~= gate.z or U().distance(record.actor, gate) > 2 then
+        return false, "household_refugee_approaching"
+    end
+    local ok, reason = SC.Commands.releaseHouseholdRefugee(record.actor, group.id, record.factionRole)
+    if not ok then return false, reason end
+    Factions.finishHouseholdMemberDeparture(group, member, "household_refugee_arrived")
+    return true, "household_refugee_arrived"
+end
+
+function Factions.retireHouseholdMember(group, member, player, detached)
+    if not member.householdLeaving or not Factions.memberIsPresent(member) then
+        return false, "household_resident_unavailable"
+    end
+    local gate = group.departure and group.departure.destination
+    local record = member.actorId and SC.Registry.byId(member.actorId)
+    if record and record.actor then
+        if gate and U().distance(record.actor, gate) <= 2 then return Factions.releaseHouseholdRecruit(group, member) end
+        local actor = record.actor
+        local home = group.house.bounds
+        local x, y = U().position(actor)
+        local inside = x and y and x >= home.x1 and x < home.x2 + 1 and y >= home.y1 and y < home.y2 + 1
+        local wakeDistance = tonumber(SC.Config.get("factionWakeDistance")) or 100
+        if not detached and (U().distance(player, actor) < 12
+            or (inside and U().distance(player, actor) <= wakeDistance)
+            or (gate and U().distance(player, gate) <= 24 and U().distance(actor, gate) < wakeDistance)) then
+            return false, "household_resident_still_nearby"
+        end
+        local stored, reason = hibernateMember(group, member, player, detached)
+        if not stored then return false, reason end
+    elseif member.actorId and not member.hibernated then
+        if SC.Persistence and SC.Persistence.isPending and SC.Persistence.isPending(member.actorId) then
+            return false, "household_resident_restoring"
+        end
+        -- A missing active record has no native snapshot to move to camp.
+    end
+    if gate and (member.hibernated or not member.actorId) then return false, "household_refugee_pending" end
+    Factions.finishHouseholdMemberDeparture(group, member, "household_resident_left")
+    return true, "household_resident_left"
+end
+
+function Factions.stageHouseholdRefugee(group, member, player, gate)
+    if member.waking or member.spawnQueued or nowMs() < (member.spawnRetryAt or 0) then return end
+    if U().distance(player, gate) > 48 or not U().gridSquare(gate.x, gate.y, gate.z) then return end
+    local active = #SC.Registry.living()
+    local stored = SC.Vehicle and SC.Vehicle.storedCount and SC.Vehicle.storedCount() or 0
+    if active + stored + #spawnQueue + (spawnEntry and 1 or 0)
+        >= (tonumber(SC.Config.get("maxCompanions")) or 16) then return end
+    local index, called = U().call(player, "getPlayerNum")
+    local reserved = reservedSpawnPositions(group)
+    for _, offset in ipairs({ { 4, 0 }, { -4, 0 }, { 0, 4 }, { 0, -4 },
+        { 5, 5 }, { -5, 5 }, { -5, -5 }, { 5, -5 } }) do
+        local x, y = gate.x + offset[1], gate.y + offset[2]
+        local square = U().gridSquare(x, y, gate.z)
+        if square and U().call(square, "isOutside") == true and U().isClearActorSpawnSquare(square)
+            and not reserved[spawnPositionKey({ x = x, y = y, z = gate.z })]
+            and U().canSee(player, square) == false
+            and (not called or U().call(square, "isCanSee", index) ~= true) then
+            if queueMemberSpawn(group, member, square, member.snapshot, group.debugCreated) then
+                spawnQueue[#spawnQueue].householdRefugee, member.waking = true, true
+                return
+            end
+        end
+    end
+end
+
 function Factions.handleMissingSquare(record, player)
     local affiliation = Factions.affiliation(record)
     if not affiliation then return false, "not_a_faction_member" end
@@ -3518,6 +3683,7 @@ function Factions.handleMissingSquare(record, player)
     for index, member in ipairs(group.members or {}) do
         if member.actorId == record.id then
             if member.banditLeaving then return retireLeavingBandit(group, member, player, true) end
+            if member.householdLeaving then return Factions.retireHouseholdMember(group, member, player, true) end
             if type(group.oddball) == "table" and group.oddball.site
                 and group.oddball.site.kind == "roamer" then
                 return hibernateMember(group, member, player, true)
@@ -3569,7 +3735,25 @@ local function disperseExpiredBanditCamp(group)
 end
 
 local function lifecyclePulse(group, player, remainingBudget, cursor)
-    if not Factions.isActiveGroup(group) or player == nil or not group.house then return end
+    if player == nil or not group.house then return end
+    cursor = cursor or {}
+    if group.archetype == "barricaded_household" then
+        local gate = group.departure and group.departure.destination
+        cursor.departureIndex = cursor.departureIndex or 1
+        while cursor.departureIndex <= #group.members do
+            if not budgetAvailable(remainingBudget) then return false, "faction_lifecycle_pending", true end
+            local member = group.members[cursor.departureIndex]
+            cursor.departureIndex = cursor.departureIndex + 1
+            if member.householdLeaving and Factions.memberIsPresent(member) then
+                if gate and (member.hibernated or not member.actorId) then
+                    Factions.stageHouseholdRefugee(group, member, player, gate)
+                else
+                    Factions.retireHouseholdMember(group, member, player)
+                end
+            end
+        end
+    end
+    if not Factions.isActiveGroup(group) then return end
     if group.archetype == "bandit_camp" then
         for _, member in ipairs(group.members) do
             if member.banditLeaving == true then retireLeavingBandit(group, member, player) end
@@ -3581,7 +3765,6 @@ local function lifecyclePulse(group, player, remainingBudget, cursor)
     local departed = authoredMemberDeparted(group)
     -- Old saves already in the body scene have no departure flag. Keep their
     -- story pulsing, but never recreate the living passenger beside her body.
-    cursor = cursor or {}
     local reference = group.house.anchor
     if type(group.oddball) == "table" and group.oddball.site
         and group.oddball.site.kind == "roamer" then
@@ -3604,7 +3787,7 @@ local function lifecyclePulse(group, player, remainingBudget, cursor)
             if not budgetAvailable(remainingBudget) then return false, "faction_lifecycle_pending", true end
             local member = group.members[cursor.memberIndex]
             cursor.memberIndex = cursor.memberIndex + 1
-            if Factions.memberIsPresent(member) and not member.banditLeaving and member.actorId
+            if Factions.memberIsPresent(member) and not member.banditLeaving and not member.householdLeaving and member.actorId
                 and SC.Registry.byId(member.actorId) then
                 hibernateMember(group, member, player)
             end
@@ -3619,7 +3802,7 @@ local function lifecyclePulse(group, player, remainingBudget, cursor)
             local index = cursor.memberIndex
             local member = group.members[index]
             cursor.memberIndex = cursor.memberIndex + 1
-            local present = Factions.memberIsPresent(member) and not member.leavingRemoval
+            local present = Factions.memberIsPresent(member) and not member.leavingRemoval and not member.householdLeaving
             if present and member.hibernated then
                 wakeMember(group, member, player)
             elseif present and member.actorId ~= nil
@@ -3655,7 +3838,17 @@ function Factions.productionPulse(player)
     end
     local ready, providerReason = SC.Actor.checkBridge(false)
     if ready ~= true then return false, providerReason or "actor_provider_unavailable" end
-    if livingGroupCount("barricaded_household")
+    local origin = productionHouseSearch and productionHouseSearch.origin or productionCampOrigin(player)
+    if not origin then
+        local x, y, z = U().position(player)
+        if not x then return false, "player_position_unavailable" end
+        origin = { x = x, y = y, z = z or 0 }
+    end
+    if livingGroupCount("barricaded_household") >= 12 then
+        productionHouseSearch = nil
+        return false, "faction_world_cap_reached"
+    end
+    if livingGroupCount("barricaded_household", origin)
         >= (tonumber(SC.Config.get("factionMaxHouseholds")) or 3) then
         productionHouseSearch = nil
         return false, "faction_cap_reached"
@@ -3689,10 +3882,10 @@ function Factions.productionPulse(player)
     local maximum = tonumber(SC.Config.get("factionMemberMax")) or 3
     local memberCount = minimum + random(maximum - minimum + 1)
     local status, house, reason, job = Factions.pollHouseSearch(player, {
-        allowSeen = false, origin = productionCampOrigin(player),
+        allowSeen = false, origin = origin,
     }, nil)
     if status == "pending" then
-        productionHouseSearch = { job = job, day = day, memberCount = memberCount }
+        productionHouseSearch = { job = job, day = day, memberCount = memberCount, origin = origin }
         return false, reason or "house_searching", true
     end
     if status ~= "complete" or not house then return false, reason end
@@ -3778,7 +3971,13 @@ function Factions.debugSpawnHousehold(player, size)
     end
     local ready, providerReason = SC.Actor.checkBridge(false)
     if ready ~= true then return false, providerReason or "actor_provider_unavailable" end
-    if livingGroupCount("barricaded_household")
+    local x, y, z = U().position(player)
+    if not x then return false, "player_position_unavailable" end
+    local origin = { x = x, y = y, z = z or 0 }
+    if livingGroupCount("barricaded_household") >= 12 then
+        return false, "faction_world_cap_reached"
+    end
+    if livingGroupCount("barricaded_household", origin)
         >= (tonumber(SC.Config.get("factionMaxHouseholds")) or 3) then
         return false, "faction_cap_reached"
     end
@@ -3920,6 +4119,58 @@ end
 
 local legacyStashScans = setmetatable({}, { __mode = "k" })
 
+function Factions.restockHousehold(group, player, current)
+    local stash = SC.HouseholdStash
+    if not stash or not Factions.isActiveGroup(group) or group.archetype ~= "barricaded_household" then return end
+    local house = group.house
+    if not U().gridSquare(house.anchor.x, house.anchor.y, house.anchor.z or 0) then return end
+    local scan = legacyStashScans[group]
+    if scan and current < (scan.retryAt or 0) then return end
+    if not group.stash then
+        scan = scan or { index = 0 }
+        legacyStashScans[group] = scan
+        local home = house.bounds
+        local height, width = home.y2 - home.y1 + 1, home.x2 - home.x1 + 1
+        local area = height * width
+        for _ = 1, 12 do
+            if scan.index >= 3 * area then
+                if not stash.choose(group, scan.best) then
+                    scan.index, scan.best, scan.preference, scan.retryAt = 0, nil, nil, current + 30000
+                    return
+                end
+                break
+            end
+            local offset = scan.index % area
+            local x, y, z = home.x1 + math.floor(offset / height), home.y1 + offset % height,
+                math.floor(scan.index / area)
+            scan.index = scan.index + 1
+            local square = U().gridSquare(x, y, z)
+            local actual = square and boundsFor(buildingAt(square))
+            if actual and actual.x1 == home.x1 and actual.x2 == home.x2
+                and actual.y1 == home.y1 and actual.y2 == home.y2 then
+                U().squareObjects(square, function(object, index)
+                    local container, called = U().call(object, "getContainer")
+                    if not called or not container then return end
+                    local kind = string.lower(containerType(container))
+                    local preference = questContainerPreference[kind] or 20
+                    if not stashExcludedContainers[kind] and (not scan.best or preference < scan.preference) then
+                        scan.best, scan.preference = { x = x, y = y, z = z, objectIndex = index,
+                            containerType = kind }, preference
+                    end
+                end, 64)
+            end
+        end
+    end
+    if group.stash then
+        local okay, reason = stash.restock(group, worldDay(), player)
+        if not okay and reason ~= "household_stock_current" then
+            legacyStashScans[group] = { retryAt = current + 30000 }
+        else
+            legacyStashScans[group] = nil
+        end
+    end
+end
+
 local function seedBanditStash(group)
     if group.archetype ~= "bandit_camp" or not SC.BanditToll then return end
     local bandit = group.bandit
@@ -4027,6 +4278,8 @@ local function pulseBackground(player, current, remainingBudget)
                     local holder = group.bandit.refund and group.bandit or group.bandit.demand
                     if holder and holder.refund then toll.resumeRefund(player, holder) end
                 end
+            elseif pulse.groupPhase == 5 and live and group.archetype == "barricaded_household" then
+                Factions.restockHousehold(group, player, current)
             elseif pulse.groupPhase == 5 and live and type(group.oddball) == "table"
                 and SC.Oddballs and SC.Oddballs.pulseGroup then
                 local _, _, more = SC.Oddballs.pulseGroup(group, player, current, remainingBudget)
@@ -4273,6 +4526,20 @@ local function validGroup(source, id, path)
     if source.lifecycle == "dispersed"
         and (source.archetype ~= "bandit_camp" or source.discovered == true) then
         return restoreFailure(path .. ".lifecycle", "invalid dispersed camp")
+    end
+    if source.lifecycle == "departed" then
+        if source.archetype ~= "barricaded_household" or type(source.departure) ~= "table" then
+            return restoreFailure(path .. ".departure", "invalid departed household")
+        end
+        if source.departure.destination ~= nil then
+            local okay, reason = validPosition(source.departure.destination, path .. ".departure.destination", false)
+            if not okay then return false, reason end
+        end
+    elseif source.departure ~= nil then
+        return restoreFailure(path .. ".departure", "departure outside a departed household")
+    end
+    if source.stash ~= nil and (not SC.HouseholdStash or not SC.HouseholdStash.validate(source)) then
+        return restoreFailure(path .. ".stash", "invalid household stash")
     end
     local isOddball = type(source.archetype) == "string"
         and source.archetype:match("^oddball_") ~= nil
@@ -4560,11 +4827,16 @@ local function validGroup(source, id, path)
                 and type(member.oddballSetupStopped) ~= "boolean")
             or (member.oddballSetupModuleReady ~= nil
                 and type(member.oddballSetupModuleReady) ~= "boolean")
+            or (member.householdLeaving ~= nil and (source.archetype ~= "barricaded_household"
+                or member.householdLeaving ~= true or not Factions.memberIsPresent(member)))
             or (member.leavingRemoval ~= nil and (source.archetype ~= "bandit_camp"
                 or type(member.leavingRemoval) ~= "boolean"
                 or (member.leavingRemoval == true and member.banditLeaving ~= true)))
             or (member.hibernated == true and type(member.snapshot) ~= "table") then
             return restoreFailure(memberPath, "invalid or duplicate member")
+        end
+        if source.lifecycle == "departed" and Factions.memberIsPresent(member) and not member.householdLeaving then
+            return restoreFailure(memberPath, "departed household retains a resident")
         end
         if source.lifecycle == "dispersed" and (Factions.memberIsPresent(member)
             or member.actorId ~= nil or member.snapshot ~= nil or member.hibernated == true) then

@@ -538,6 +538,13 @@ local function factionConversationAction(target, factionId, action, topic, playe
             end
             ok, accepted, detail = true, false, "no_active_contract"
         end
+    elseif action == "accept_shelter" or action == "decline_shelter" then
+        ok, accepted, detail = pcall(SC.FactionLife.replyToShelterOffer,
+            factionId, player, action == "accept_shelter")
+        if accepted == true then
+            detail = text(action == "accept_shelter" and "UI_SC_Faction_ShelterAccepted"
+                or "UI_SC_Faction_ShelterDeclined")
+        end
     elseif action == "recruitment_ask" then
         ok, accepted, detail = pcall(
             SC.FactionRecruitment.ask, factionId, player, false)
@@ -811,6 +818,13 @@ local function addFactionConversations(context, factions, player)
         }) do
             menu:addOption(text(row.key), nil, factionConversationAction,
                 group.id, "talk", row.topic, player)
+        end
+        if SC.FactionLife and SC.FactionLife.shelterOffer
+            and SC.FactionLife.shelterOffer(group, player) then
+            menu:addOption(text("UI_SC_Faction_AcceptShelter"), nil,
+                factionConversationAction, group.id, "accept_shelter", nil, player)
+            menu:addOption(text("UI_SC_Faction_DeclineShelter"), nil,
+                factionConversationAction, group.id, "decline_shelter", nil, player)
         end
         menu:addOption(text("UI_SC_Faction_RequestAccess"), nil,
             factionConversationAction, group.id, "access", nil, player)

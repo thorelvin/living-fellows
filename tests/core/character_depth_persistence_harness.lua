@@ -2109,4 +2109,59 @@ do
 end
 
 
+do
+    local refugee, ordinary = makeActor(square), makeActor(square)
+    local id, groupId = "sc-household-refugee-persistence", "faction-household-7-1"
+    local ordinaryId = "sc-ordinary-neutral-persistence"
+    local record = assert(SC.Registry.register(refugee, {
+        id = id, recruited = false, factionId = groupId, factionRole = "watch",
+        identity = { forename = "Martha", surname = "Byers", gender = "female" },
+    }))
+    local ordinaryRecord = assert(SC.Registry.register(ordinary, {
+        id = ordinaryId, recruited = false,
+        identity = { forename = "Jan", surname = "Ellis", gender = "male" },
+    }))
+    check(SC.Commands.restore(refugee, record), "household member loads as an ordinary faction resident")
+    check(not SC.Commands.releaseHouseholdRefugee(refugee, "wrong-household", "watch")
+        and not record.householdRefugee, "rejected gate transition does not stamp a refugee")
+    check(SC.Commands.releaseHouseholdRefugee(refugee, groupId, "watch")
+        and record.householdRefugee == true and refugee:getModData().SC_HouseholdRefugee == true
+        and record.factionId == nil and record.recruited == false and record.order == "stay",
+        "gate transition persists neutral shelter provenance without recruiting the actor")
+    check(not SC.Persistence.isPersistentRecord(ordinaryRecord),
+        "an ordinary neutral does not get the refugee's save eligibility")
+    local store = SC_TEST_SET_WORLD_STORE({})
+    local savePlayer = { getModData = function() return store end }
+    local savedOkay, saveWhy = SC.Persistence.save(savePlayer)
+    check(savedOkay, "refugee is saved on the normal entry point: " .. tostring(saveWhy))
+    local saved = store.document.companions[id]
+    check(saved and saved.householdRefugee == true and saved.order.current == "stay"
+        and not store.document.companions[ordinaryId] and not store.document.factionActors[id],
+        "only the refugee is saved as an exact neutral in the companion bucket")
+
+    check(SC.Actor.remove(refugee), "pre-reload refugee actor cleanup verified")
+    store.document.companions = { [id] = saved }
+    store.document.factionActors = {}
+    local imported, importReason = SC.Persistence.restore(savePlayer)
+    local nativeRestored = SC.Registry.byId(id)
+    check(imported and (nativeRestored or SC.Persistence.isPending(id)),
+        "normal import accepts the house refugee without an active household: " .. tostring(importReason))
+    local restored, reason
+    if nativeRestored then restored = nativeRestored.actor
+    else
+        SC.Persistence.reset()
+        restored, reason = SC.Persistence.restoreAt(saved, square)
+    end
+    check(restored and restored ~= refugee, "native refugee restore: " .. tostring(reason))
+    local same = assert(SC.Registry.byId(id))
+    local commands = SC.Commands.peek(restored)
+    check(same.actor == restored and same.householdRefugee == true
+        and commands.householdRefugee == true and commands.order == "stay"
+        and same.factionId == nil and same.recruited == false,
+        "cold restore preserves exact refugee ID, neutral commands and saved gate anchor")
+    check(SC.Commands.conversation(id, "recruit", nil) and same.recruited
+        and not same.householdRefugee and not restored:getModData().SC_HouseholdRefugee,
+        "ordinary recruitment succeeds immediately and clears temporary refugee eligibility")
+end
+
 print("CHARACTER_DEPTH_PERSISTENCE_PASS checks=" .. tostring(checks))

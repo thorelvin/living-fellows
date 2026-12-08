@@ -1342,9 +1342,11 @@ end
 -- Trade recovery may temporarily own an item that is in neither actor
 -- inventory. Capture it with the same state schema as ordinary inventories so
 -- a save during recovery never degrades to an unpersisted native reference.
-function persistence.captureDetachedItem(item)
+function persistence.captureDetachedItem(item, options)
     if item == nil then return nil, "detached inventory item is required" end
-    local entry, reason = captureItem(item)
+    local exact = type(options) == "table" and options.preserveNativeIds == true
+    local context = exact and { preserveNativeIds = true, nativeIds = {} } or nil
+    local entry, reason = captureItem(item, context)
     if entry == nil then return nil, reason or "detached item has no stable type" end
     entry.id, entry.children, entry.weaponParts = "recovery-item", {}, {}
     local count = 1
@@ -1361,7 +1363,7 @@ function persistence.captureDetachedItem(item)
     local partsOk, parts = invoke(item, "getAllWeaponParts")
     if partsOk and parts ~= nil then
         for index = 0, listSize(parts) - 1 do
-            local partEntry, partReason = captureItem(listGet(parts, index))
+            local partEntry, partReason = captureItem(listGet(parts, index), context)
             if partEntry == nil then
                 return nil, partReason or "detached weapon part has no stable type"
             end
@@ -1374,6 +1376,7 @@ function persistence.captureDetachedItem(item)
     return {
         schema = 2, complete = true, count = count, roots = { entry },
         equipment = { worn = {}, attached = {} },
+        preserveNativeIds = exact and true or nil,
     }
 end
 
@@ -1630,7 +1633,7 @@ local function captureLastDowntime(value)
 end
 
 function persistence.isPersistentRecord(record)
-    return record.recruited == true or type(record.factionId) == "string"
+    return record.recruited == true or type(record.factionId) == "string" or record.householdRefugee == true
         or (SC.BanditCaptivity and SC.BanditCaptivity.isPrisoner(record.formerBandit)) == true
 end
 
@@ -1836,6 +1839,7 @@ function persistence.captureRecord(record, vehicleState, options)
         folk = SC.FolkIdentity and SC.FolkIdentity.savedId(state.folk) or nil,
         folkFacts = SC.FolkIdentity and SC.FolkIdentity.savedFacts(state.folk, state.folkFacts) or nil,
         formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(record.formerBandit) or nil,
+        householdRefugee = record.householdRefugee == true and true or nil,
         factionId = type(record.factionId) == "string" and text(record.factionId, "", 96) or nil,
         factionRole = type(record.factionRole) == "string" and text(record.factionRole, "", 32) or nil,
         factionLeader = record.factionLeader == true,
@@ -2405,6 +2409,7 @@ local function scheduledActor(job, record)
         eligible = persistence.isPersistentRecord(record),
         banditTakenHour = record.formerBandit and record.formerBandit.takenHour,
         banditJoined = record.formerBandit and record.formerBandit.joined,
+        householdRefugee = record.householdRefugee,
         inactive = type(record.runtime) == "table" and record.runtime.inactive == true,
     }
     job.actorProofs[record] = proof
@@ -2517,7 +2522,8 @@ local function verifyScheduledOwnership(job)
             or (current.recruited == true) ~= proof.recruited
             or current.factionId ~= proof.factionId
             or (current.formerBandit and current.formerBandit.takenHour) ~= proof.banditTakenHour
-            or (current.formerBandit and current.formerBandit.joined) ~= proof.banditJoined then
+            or (current.formerBandit and current.formerBandit.joined) ~= proof.banditJoined
+            or current.householdRefugee ~= proof.householdRefugee then
             return false, "registry lifecycle changed during scheduled capture"
         end
         local inactive = type(current.runtime) == "table" and current.runtime.inactive == true
@@ -3571,7 +3577,7 @@ local function verifyDetachedItem(item, source, markerKeys, reconstructed)
         end
         return true
     end
-    local actual, actualReason = persistence.captureDetachedItem(item)
+    local actual, actualReason = persistence.captureDetachedItem(item, expected)
     if actual == nil then return false, actualReason end
     actual, actualReason = persistence.validateDetachedItem(actual)
     if actual == nil then return false, actualReason end
@@ -3592,7 +3598,9 @@ local function validateRecord(id, source)
     end
     local formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(source.formerBandit)
     if (source.formerBandit ~= nil and (not formerBandit or source.factionId ~= nil))
-        or (source.recruited ~= true and type(source.factionId) ~= "string"
+        or (source.householdRefugee ~= nil and (source.householdRefugee ~= true
+            or source.recruited == true or source.factionId ~= nil or formerBandit ~= nil))
+        or (source.recruited ~= true and type(source.factionId) ~= "string" and source.householdRefugee ~= true
             and (not formerBandit or formerBandit.joined == true)) then
         return nil, "invalid companion save record"
     end
@@ -4310,7 +4318,7 @@ end
 
 local function addCreatedItem(parentInventory, entry, context, root)
     local itemType, nativeId = entry.type, entry.nativeId
-    if not entry.nativeAnimal and context.preserveNativeIds then
+    if not entry.nativeAnimal and context.preserveNativeIds and context.recoveryId == nil then
         local created,item = createRecoveryItem(itemType)
         if not created then return false,item end
         local assigned = invoke(item,"setID",nativeId)
@@ -4343,6 +4351,13 @@ local function addCreatedItem(parentInventory, entry, context, root)
         if createdOk then item = result else reason = result end
     end
     if item == nil then return false, reason end
+    if not entry.nativeAnimal and context.preserveNativeIds then
+        local assigned = invoke(item, "setID", nativeId)
+        local readOkay, actual = invoke(item, "getID")
+        if not assigned or not readOkay or actual ~= nativeId then
+            return false, "native item identity assignment failed"
+        end
+    end
     local created = journalCreatedItem(item, context, parentInventory, root)
     local addedOk, added = invoke(parentInventory, "AddItem", item)
     -- Even when AddItem threw after mutation, attach all identity evidence to
@@ -4351,6 +4366,12 @@ local function addCreatedItem(parentInventory, entry, context, root)
     if not marked then return false, markReason end
     if not addedOk or added ~= item then
         return false, "inventory item insertion was not acknowledged: " .. tostring(itemType)
+    end
+    if context.preserveNativeIds then
+        local idOkay, restoredId = invoke(item, "getID")
+        if not idOkay or restoredId ~= nativeId then
+            return false, "native item identity insertion was not verified"
+        end
     end
     local member = inventoryContainsIdentity(parentInventory, item)
     local ownerOk, owner = invoke(item, "getContainer")
@@ -4406,14 +4427,10 @@ local function addInventoryNode(parentInventory, entry, context, depth)
     return true, item
 end
 
-function persistence.restoreDetachedItem(actor, source, recoveryId, markerContract)
-    if actor == nil then return nil, "detached item owner is unavailable" end
+function persistence.restoreDetachedItemIn(inventory, source, recoveryId, markerContract)
+    if inventory == nil then return nil, "detached item owner inventory is unavailable" end
     local snapshot, reason = persistence.validateDetachedItem(source)
     if snapshot == nil then return nil, reason end
-    local inventoryOk, inventory = invoke(actor, "getInventory")
-    if not inventoryOk or inventory == nil then
-        return nil, "detached item owner inventory is unavailable"
-    end
     local beforeOk, beforeItems = invoke(inventory, "getItems")
     if not beforeOk or beforeItems == nil then
         return nil, "detached item owner inventory list is unavailable"
@@ -4428,6 +4445,7 @@ function persistence.restoreDetachedItem(actor, source, recoveryId, markerContra
     local context = {
         rootInventory = inventory, byId = {}, restoredKeys = {}, created = {},
         recoveryId = recoveryId, markerKeys = markers, ignoredKeys = ignored,
+        preserveNativeIds = snapshot.preserveNativeIds == true,
     }
     local applied, item = addInventoryNode(inventory, snapshot.roots[1], context, 1)
     if applied then
@@ -4446,6 +4464,15 @@ function persistence.restoreDetachedItem(actor, source, recoveryId, markerContra
         return nil, item, context.rootItem, context.rootNativeId, false
     end
     return nil, item, nil, nil, true
+end
+
+function persistence.restoreDetachedItem(actor, source, recoveryId, markerContract)
+    if actor == nil then return nil, "detached item owner is unavailable" end
+    local inventoryOk, inventory = invoke(actor, "getInventory")
+    if not inventoryOk or inventory == nil then
+        return nil, "detached item owner inventory is unavailable"
+    end
+    return persistence.restoreDetachedItemIn(inventory, source, recoveryId, markerContract)
 end
 
 local function reportEquipmentFallback(companionId, kind, location, reason)
@@ -4872,6 +4899,7 @@ function persistence.restoreAt(saved, square)
             folk = saved.folk,
             folkFacts = saved.folkFacts,
             formerBandit = saved.formerBandit,
+            householdRefugee = saved.householdRefugee,
             order = saved.order,
             group = saved.group,
             personality = saved.personality,

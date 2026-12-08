@@ -80,7 +80,7 @@ local function bankRow(site, originX, originY)
     local distance = math.floor(math.sqrt((bank.x - originX)^2
         + (bank.y - originY)^2) + 0.5)
     return { id = "bank:" .. bank.x .. ":" .. bank.y,
-        anchor = bank, kind = "fishing_bank",
+        anchor = bank, water = site.water, kind = "fishing_bank",
         label = "Fishing bank " .. bank.x .. ", " .. bank.y,
         distance = distance, distanceSq = (bank.x - originX)^2
             + (bank.y - originY)^2,
@@ -135,7 +135,7 @@ local function addMapBanks(world, ox, oy, radius, groups)
     return true
 end
 
-function Angling.bankById(actor, id, radius, selectedMap)
+function Angling.bankById(actor, id, radius, selectedMap, confirmedOnly)
     local sx, sy
     if type(id) == "string" then
         sx, sy = id:match("^bank:(%d+):(%d+)$")
@@ -155,6 +155,7 @@ function Angling.bankById(actor, id, radius, selectedMap)
         if not site then return nil, "fishing_bank_unavailable" end
         return bankRow(site, ox, oy)
     end
+    if confirmedOnly then return nil, "fishing_bank_unavailable" end
     local ok, plausible = pcall(function()
         local world = selectedMap or mapWorld()
         return world and SCBridge.mappedFishingBankPlausible
@@ -165,21 +166,22 @@ function Angling.bankById(actor, id, radius, selectedMap)
 end
 
 -- A distant trip uses a small query around the click, not a larger global scan.
-function Angling.bankNearPoint(actor, at, range, selectedMap)
+function Angling.bankNearPoint(actor, at, range, selectedMap, confirmedOnly)
     local world = selectedMap or mapWorld()
     local candidates, seen = {}, {}
+    local mapRadius = confirmedOnly and math.min(tonumber(range) or 32, MAX_BANK_RADIUS) or 32
     local function add(x, y)
         if x < 0 or y < 0 or x > 30000 or y > 30000 then return end
         local id = "bank:" .. x .. ":" .. y
         if not seen[id] and #candidates < 512 then
             seen[id] = true
             local gap = (x-at.x)^2 + (y-at.y)^2
-            if gap <= 32^2 then candidates[#candidates+1] = {id=id,gap=gap} end
+            if gap <= mapRadius^2 then candidates[#candidates+1] = {id=id,gap=gap} end
         end
     end
     add(at.x, at.y)
     if world and SCBridge and SCBridge.mappedFishingBanks then
-        local encoded = SCBridge.mappedFishingBanks(world, at.x, at.y, 32)
+        local encoded = SCBridge.mappedFishingBanks(world, at.x, at.y, mapRadius)
         if type(encoded) == "string" then
             for x,y in encoded:gmatch("(%d+):(%d+)") do add(tonumber(x),tonumber(y)) end
         end
@@ -192,7 +194,7 @@ function Angling.bankNearPoint(actor, at, range, selectedMap)
     end
     table.sort(candidates,function(a,b) if a.gap~=b.gap then return a.gap<b.gap end return a.id<b.id end)
     for _,candidate in ipairs(candidates) do
-        local bank = Angling.bankById(actor,candidate.id,range,world)
+        local bank = Angling.bankById(actor, candidate.id, range, world, confirmedOnly)
         if bank then return bank end
     end
     return nil,"fishing_bank_unavailable"

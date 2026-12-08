@@ -183,6 +183,8 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCTerminalLamp.lua'),
     (Join-Path $Client 'SCHandover.lua'),
     (Join-Path $Client 'SCTrappingXP.lua'),
+    (Join-Path $Client 'SCHouseholdStash.lua'),
+    (Join-Path $Client 'SCFactionRumours.lua'),
     (Join-Path $Client 'SCBootstrap.lua'),
     (Join-Path $Core 'bootstrap_lifecycle_harness.lua')
 ) }
@@ -694,8 +696,19 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCRuntime.lua'),
     (Join-Path $Client 'SCTerminalLamp.lua'),
     (Join-Path $Client 'SCTrappingXP.lua'),
+    (Join-Path $Client 'SCHouseholdStash.lua'),
+    (Join-Path $Client 'SCFactionRumours.lua'),
     (Join-Path $Client 'SCBootstrap.lua'),
     (Join-Path $Core 'faction_lifecycle_harness.lua')) }
+@{ Name = 'household-crises'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Client 'SCFactions.lua'),
+    (Join-Path $Client 'SCFactionLife.lua'),
+    (Join-Path $Client 'SCFactionContracts.lua'),
+    (Join-Path $Core 'household_crises_harness.lua')) }
 @{ Name = 'evacuation-faction-lifecycle'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

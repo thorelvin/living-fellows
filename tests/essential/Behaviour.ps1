@@ -62,8 +62,17 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'bandit_toll_harness.lua')) }
 @{ Name = 'bandit-tipoffs'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCFactionRumours.lua'),
     (Join-Path $Client 'SCFactionLife.lua'),
     (Join-Path $Core 'bandit_tipoffs_harness.lua')) }
+@{ Name = 'household-rumours'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Client 'SCFishing.lua'),
+    (Join-Path $Client 'SCFactionRumours.lua'),
+    (Join-Path $Client 'SCFactionLife.lua'),
+    (Join-Path $Client 'SCFactionContracts.lua'),
+    (Join-Path $Core 'household_rumours_harness.lua')) }
 @{ Name = 'bandit-rescue-news'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),

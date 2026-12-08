@@ -7,6 +7,8 @@ local Life = SC.FactionLife
 local LIFE_SCHEMA = 1
 local MAX_RUMOURS = 8
 local BANDIT_REPORT_RANGE = 400
+local SHELTER_REPLY_HOURS = 24
+local ILLNESS_REST_DELAY_HOURS = 36
 local actorStates = setmetatable({}, { __mode = "k" })
 local resourceAudits = setmetatable({}, { __mode = "k" })
 local groupPulses = setmetatable({}, { __mode = "k" })
@@ -31,7 +33,6 @@ local personalityDefinitions = {
 }
 
 local relationKinds = { "Family", "Friends", "Partners", "Strangers", "Rivals" }
-local rumourKinds = { "supply_cache", "horde", "water_source", "shelter" }
 local crisisKinds = { supply_collapse = true, illness = true, internal_dispute = true }
 local resourceKinds = { "food", "water", "medicine", "construction", "ammunition", "tools" }
 
@@ -151,40 +152,6 @@ local function relationFor(group, left, right)
     }
 end
 
-local rumourLabels = {
-    supply_cache = "Reported supply cache",
-    horde = "Reported horde",
-    water_source = "Reported water source",
-    shelter = "Possible shelter",
-}
-
-local function makeRumours(group)
-    local result, anchor = {}, group.house and group.house.anchor or { x = 0, y = 0, z = 0 }
-    local minimum = tonumber(SC.Config.get("factionRumourMinDistance")) or 45
-    local maximum = tonumber(SC.Config.get("factionRumourMaxDistance")) or 120
-    for index = 1, 3 do
-        local seed = stringHash(group.id .. ":rumour:" .. tostring(index))
-        local kind = rumourKinds[(seed % #rumourKinds) + 1]
-        local angle = (seed % 6283) / 1000
-        local distance = minimum + (math.floor(seed / 7) % math.max(1, maximum - minimum + 1))
-        local sourceX = math.floor(anchor.x + math.cos(angle) * distance)
-        local sourceY = math.floor(anchor.y + math.sin(angle) * distance)
-        local uncertainty = 8 + (seed % 28)
-        local errorAngle = (math.floor(seed / 31) % 6283) / 1000
-        result[#result + 1] = {
-            id = group.id .. ":rumour:" .. tostring(index), kind = kind,
-            label = rumourLabels[kind],
-            sourceX = sourceX, sourceY = sourceY,
-            x = math.floor(sourceX + math.cos(errorAngle) * uncertainty),
-            y = math.floor(sourceY + math.sin(errorAngle) * uncertainty), z = 0,
-            reportedDay = math.floor(worldHour() / 24),
-            accuracy = uncertainty, uncertaintyRadius = uncertainty,
-            shared = false, mapSymbolAdded = false,
-        }
-    end
-    return result
-end
-
 local function initialResources(group)
     local size = math.max(1, #livingMembers(group))
     local counts = {
@@ -241,7 +208,8 @@ function Life.initialize(group)
         or { active = nil, history = {}, nextEligibleHour = worldHour() + 24,
             nextCheckHour = worldHour() + 6 }
     life.crisis.history = type(life.crisis.history) == "table" and life.crisis.history or {}
-    life.rumours = type(life.rumours) == "table" and life.rumours or makeRumours(group)
+    life.rumours = type(life.rumours) == "table" and life.rumours or {}
+    if SC.FactionRumours then SC.FactionRumours.initialize(life) end
     life.events = type(life.events) == "table" and life.events or {}
     if type(life.mourning) == "table" then
         life.mourning.subjectKey = tostring(life.mourning.subjectKey or "")
@@ -335,18 +303,20 @@ function Life.auditResources(group, force, remainingBudget)
     local signature = {}
     for _, member in ipairs(members) do signature[#signature + 1] = tostring(member.key) .. ":" .. tostring(member.actorId) end
     signature = table.concat(signature, "|")
+    local stash = SC.HouseholdStash and SC.HouseholdStash.container(group)
     local audit = resourceAudits[group]
     if force == true and type(remainingBudget) ~= "function"
-        or not audit or audit.life ~= life or audit.signature ~= signature then
-        audit = { life = life, signature = signature, memberIndex = 1,
+        or not audit or audit.life ~= life or audit.signature ~= signature or audit.stash ~= stash then
+        audit = { life = life, signature = signature, memberIndex = 1, stash = stash,
             counts = { food = 0, water = 0, medicine = 0, construction = 0, ammunition = 0, tools = 0 } }
         resourceAudits[group] = audit
     end
-    while audit.memberIndex <= #members do
+    while audit.memberIndex <= #members + (stash and 1 or 0) do
         if not budgetAvailable(remainingBudget) then countPhase("faction_resources_yield") return false, "faction_resources_pending", true end
         if not audit.stack then
             local record = recordForMember(members[audit.memberIndex])
             local root = record and U().inventory(record.actor)
+                or (audit.memberIndex > #members and stash or nil)
             audit.stack, audit.seen, audit.remaining = {}, {}, 512
             if root then
                 audit.stack[1], audit.seen[root] = { container = root, depth = 0, index = 0 }, true
@@ -396,7 +366,8 @@ function Life.auditResources(group, force, remainingBudget)
     local prior = life.resources.level
     life.resources = {
         counts = counts, thresholds = thresholds, levels = levels,
-        level = worstLevel, shortage = worstKind, lastAuditHour = hour, source = "inventory",
+        level = worstLevel, shortage = worstKind, lastAuditHour = hour,
+        source = stash and "inventory_and_stash" or "inventory",
     }
     if prior ~= nil and prior ~= "Unknown" and prior ~= worstLevel then
         boundedAppend(life.events, {
@@ -409,8 +380,19 @@ function Life.auditResources(group, force, remainingBudget)
     return true, life.resources
 end
 
+local function isLaidUp(group, member)
+    local illness = group.life and group.life.crisis and group.life.crisis.active
+    return illness ~= nil and illness.kind == "illness" and illness.state == "laid_up"
+        and member ~= nil and illness.target == member.key
+end
+
 local function watchMemberKey(group, hour)
-    local members = livingMembers(group)
+    local members = {}
+    for _, member in ipairs(livingMembers(group)) do
+        if not member.householdLeaving and not isLaidUp(group, member) then
+            members[#members + 1] = member
+        end
+    end
     if #members == 0 then return nil end
     local day = math.floor(hour / 24)
     return members[(day % #members) + 1].key
@@ -434,7 +416,8 @@ local function routineFor(group, member, memberIndex, hour)
     local griefBlock = mourning and hour < (tonumber(mourning.untilHour) or 0)
         and (hour - (tonumber(mourning.startedHour) or hour) < 6
             or (math.floor(hour * 2) + stringHash(member.key .. ":mourning")) % 8 == 0)
-    if griefBlock and member.key ~= watchKey then phase = "mourning"
+    if isLaidUp(group, member) then phase = "laid_up"
+    elseif griefBlock and member.key ~= watchKey then phase = "mourning"
     elseif tod < 5.5 then phase = member.key == watchKey and "watch" or "sleep"
     elseif tod < 8.5 then phase = member.role == "watch" and "watch" or "meal"
     elseif tod < 17 then
@@ -496,6 +479,7 @@ local function resolveCrisis(group, outcome)
         outcome = active.outcome,
     }, 128)
     crisisState.active = nil
+    group.life.lastRoutineBlock = nil
     crisisState.nextEligibleHour = worldHour()
         + (tonumber(SC.Config.get("factionCrisisCooldownHours")) or 72)
     return true, active.outcome
@@ -547,6 +531,74 @@ local function triggerCrisis(group, kind, forced)
     return true, kind
 end
 
+local function householdCamp(group)
+    if group.standing ~= "Tolerated" and group.standing ~= "Trusted" then return nil end
+    local base = SC.BaseLife and SC.BaseLife.active and SC.BaseLife.active()
+    return base and base.core and base or nil
+end
+
+-- A candidate may be across town. The departure queue validates it as it streams in.
+local function campArrival(group, base)
+    local anchor = group.house.anchor
+    local best, bestDistance, alternate, alternateDistance, unloaded, unloadedDistance
+    local function consider(x, y, nx, ny)
+        local destination = { x = x, y = y, z = 0 }
+        if SC.BaseLife.isInside and SC.BaseLife.isInside(destination) then return end
+        local distance = U().distance(anchor, destination)
+        local square = U().gridSquare(x, y, 0)
+        if not square then
+            if not unloadedDistance or distance < unloadedDistance then
+                unloaded, unloadedDistance = destination, distance
+            end
+            return
+        end
+        if bestDistance and distance >= bestDistance then return end
+        if U().roomName(square) or not U().isSquareFree(square) then return end
+        local inside = U().gridSquare(nx, ny, 0)
+        if inside and U().edgeBlocked and U().edgeBlocked(square, inside) then
+            -- Residents wait on the public side even when the camp is locked.
+            if not alternateDistance or distance < alternateDistance then
+                alternate, alternateDistance = destination, distance
+            end
+            return
+        end
+        best, bestDistance = destination, distance
+    end
+    local hasGroundArea = false
+    for _, zone in ipairs(base.zones or {}) do
+        if zone.kind == "area" and (zone.z or 0) == 0 then hasGroundArea = true break end
+    end
+    for _, zone in ipairs(base.zones or {}) do
+        if zone.kind == "area" and ((zone.z or 0) == 0 or not hasGroundArea) then
+            local x, y = math.floor(clamp(anchor.x, zone.x1, zone.x2)),
+                math.floor(clamp(anchor.y, zone.y1, zone.y2))
+            for _, offset in ipairs({ 0, -1, 1, -2, 2, -3, 3 }) do
+                local row, column = y + offset, x + offset
+                if row >= zone.y1 and row <= zone.y2 then
+                    consider(zone.x1 - 1, row, zone.x1, row)
+                    consider(zone.x2 + 1, row, zone.x2, row)
+                end
+                if column >= zone.x1 and column <= zone.x2 then
+                    consider(column, zone.y1 - 1, column, zone.y1)
+                    consider(column, zone.y2 + 1, column, zone.y2)
+                end
+            end
+        end
+    end
+    return best or alternate or unloaded
+end
+
+local function beginAbandonment(group, destination, outcome)
+    local depart = SC.Factions and SC.Factions.beginHouseholdDeparture
+    if not depart then return false, "household_departure_unavailable" end
+    local started, reason = depart(group, destination)
+    if not started then return false, reason end
+    if SC.FactionContracts and SC.FactionContracts.onHouseholdDeparture then
+        SC.FactionContracts.onHouseholdDeparture(group)
+    end
+    return resolveCrisis(group, outcome)
+end
+
 local function updateCrisis(group, hour)
     local active = group.life.crisis.active
     if not active then return end
@@ -555,12 +607,46 @@ local function updateCrisis(group, hour)
         if age >= 6 and group.life.resources.level ~= "Critical"
             and group.life.resources.level ~= "Low" then
             resolveCrisis(group, "supplies_recovered")
-        elseif age >= 48 then resolveCrisis(group, "household_adapted") end
+        elseif age >= 48 then
+            if not householdCamp(group) then
+                beginAbandonment(group, nil, "household_left")
+            elseif active.state ~= "awaiting_shelter" then
+                active.state, active.replyUntilHour = "awaiting_shelter", hour + SHELTER_REPLY_HOURS
+            elseif hour >= active.replyUntilHour then
+                beginAbandonment(group, nil, "shelter_offer_expired")
+            end
+        end
     elseif active.kind == "illness" then
-        local medicine = group.life.resources.levels
-            and group.life.resources.levels.medicine or "Critical"
-        if age >= 12 and medicine ~= "Critical" then resolveCrisis(group, "resident_recovered")
-        elseif age >= 36 then resolveCrisis(group, "illness_stabilized") end
+        local target
+        for _, member in ipairs(livingMembers(group)) do
+            if member.key == active.target and not member.householdLeaving then target = member break end
+        end
+        if not target then resolveCrisis(group, "patient_unavailable") return end
+        local levels = group.life.resources.levels
+        local medicine = levels and levels.medicine
+        if age >= 12 and medicine and medicine ~= "Critical" then
+            resolveCrisis(group, "resident_recovered")
+        elseif age >= ILLNESS_REST_DELAY_HOURS and (tonumber(active.severity) or 0) < 60 then
+            resolveCrisis(group, "illness_stabilized")
+        elseif age >= ILLNESS_REST_DELAY_HOURS then
+            if active.state ~= "laid_up" then
+                local days = 2 + stringHash(group.id .. ":rest:" .. active.target
+                    .. ":" .. tostring(active.startedHour)) % 3
+                active.state = "laid_up"
+                active.laidUpUntilHour = active.startedHour + ILLNESS_REST_DELAY_HOURS + days * 24
+                group.life.lastRoutineBlock = nil
+                boundedAppend(group.life.events, {
+                    hour = hour, kind = "resident_laid_up", member = target.key,
+                }, 128)
+            end
+            if hour >= active.laidUpUntilHour and SC.Factions and SC.Factions.beginResidentDeparture
+                and SC.Factions.beginResidentDeparture(group, target) == true then
+                if SC.FactionContracts and SC.FactionContracts.onResidentDeparture then
+                    SC.FactionContracts.onResidentDeparture(group, target.key)
+                end
+                resolveCrisis(group, "patient_left")
+            end
+        end
     elseif active.kind == "internal_dispute" and age >= 2 then
         local relation = group.life.relationships[memberPairKey(active.left, active.right)]
         local discipline = tonumber(group.life.personality.values.discipline) or 50
@@ -575,7 +661,8 @@ end
 
 local function maybeStartCrisis(group, hour)
     local crisisState = group.life.crisis
-    if crisisState.active or hour < (tonumber(crisisState.nextEligibleHour) or 0)
+    if group.lifecycle == "departed" or crisisState.active
+        or hour < (tonumber(crisisState.nextEligibleHour) or 0)
         or hour < (tonumber(crisisState.nextCheckHour) or 0) then return end
     local interval = tonumber(SC.Config.get("factionCrisisCheckHours")) or 6
     crisisState.nextCheckHour = hour + interval
@@ -596,14 +683,20 @@ local function maybeStartCrisis(group, hour)
 end
 
 local function representativeMember(group)
-    local fallback
+    local fallback, patient
     for _, member in ipairs(livingMembers(group)) do
-        if member.actorId then
-            if member.role == "leader" then return member end
-            fallback = fallback or member
+        local record = recordForMember(member)
+        if record and record.actor and not member.householdLeaving then
+            if isLaidUp(group, member) then
+                patient = patient or member
+            else
+                if member.role == "leader" then return member end
+                fallback = fallback or member
+            end
         end
     end
-    return fallback
+    -- A lone sick resident can still receive help from the bedside.
+    return fallback or patient
 end
 
 local function territoryDistance(group, value)
@@ -635,6 +728,7 @@ local function updateRepresentative(group, player)
         and not (aimingOk and aiming == true)
     if canMeet and distance <= outer then
         local member = representativeMember(group)
+        if isLaidUp(group, member) then member = nil end
         state.memberKey = member and member.key or nil
         state.requested, state.state = member ~= nil, member and "approaching" or "unavailable"
     elseif distance > outer + 12 or not canMeet then
@@ -648,7 +742,12 @@ function Life.pulseGroup(group, player, current, remainingBudget)
     if not life then return false, "faction_unavailable" end
     current = tonumber(current) or U().nowMs()
     local pulse = groupPulses[group]
-    if not pulse and current < (tonumber(life.nextPulseAt) or 0) then return true, "life_pulse_throttled" end
+    if not pulse and current < (tonumber(life.nextPulseAt) or 0) then
+        if SC.FactionRumours and budgetAvailable(remainingBudget) then
+            SC.FactionRumours.pulseGroup(group, player, nil, current)
+        end
+        return true, "life_pulse_throttled"
+    end
     if not pulse or pulse.life ~= life then
         pulse = { life = life, phase = 1 }
         groupPulses[group] = pulse
@@ -658,14 +757,17 @@ function Life.pulseGroup(group, player, current, remainingBudget)
         if pulse.phase == 1 then
             local _, _, pending = Life.auditResources(group, false, remainingBudget)
             if pending then return false, "faction_resources_pending", true end
-        elseif pulse.phase == 2 then updateRoutines(group, worldHour())
-        elseif pulse.phase == 3 then updateRepresentative(group, player)
-        elseif pulse.phase == 4 then updateCrisis(group, worldHour())
+        elseif pulse.phase == 2 then updateCrisis(group, worldHour())
+        elseif pulse.phase == 3 then updateRoutines(group, worldHour())
+        elseif pulse.phase == 4 then updateRepresentative(group, player)
         else maybeStartCrisis(group, worldHour()) end
         countPhase("faction_life_phase_" .. pulse.phase)
         pulse.phase = pulse.phase + 1
     end
     groupPulses[group] = nil
+    if group.lifecycle ~= "departed" and SC.FactionRumours and budgetAvailable(remainingBudget) then
+        SC.FactionRumours.pulseGroup(group, player, nil, current)
+    end
     life.nextPulseAt = current + (tonumber(SC.Config.get("factionLifePulseIntervalMs")) or 2500)
     return true, "faction_life_updated"
 end
@@ -831,6 +933,7 @@ local function crisisSignature(group)
         and type(group.life.crisis) == "table" and group.life.crisis.active or nil
     if type(active) ~= "table" or active.kind == nil then return nil end
     if active.kind == "supply_collapse" then
+        if active.state == "awaiting_shelter" then return "shelter_request" end
         return "supply_collapse:" .. tostring(active.resource or "supplies")
     end
     return tostring(active.kind)
@@ -886,8 +989,13 @@ local function announceAtEntry(group, player, now, snapshot, speak)
     if signature ~= nil and visit.announced ~= signature then
         local active = group.life.crisis.active
         if active.kind == "supply_collapse" then
-            topic, line, arguments = "faction.life.supply_crisis",
-                "We are running out of %1.", { resourceLabel(active.resource) }
+            if active.state == "awaiting_shelter" then
+                topic, line = "faction.life.shelter_request",
+                    "We're leaving this house. Is there room at your camp?"
+            else
+                topic, line, arguments = "faction.life.supply_crisis",
+                    "We are running out of %1.", { resourceLabel(active.resource) }
+            end
         elseif active.kind == "illness" then
             topic, line = "faction.life.illness",
                 "Someone inside is sick. Keep your distance."
@@ -979,9 +1087,180 @@ local function updateRoutine(actor, group, member, routine, state)
     return true, "routine_idle"
 end
 
+local function routeBlocked(ok, reason)
+    return not ok and type(reason) == "string"
+        and (reason:find("path_blocked:", 1, true) == 1
+            or reason:find("recovery_exhausted:", 1, true) == 1)
+end
+
+local function departureStep(actor, reference, toward, rejected)
+    local x, y = U().position(actor)
+    local rx, ry, rz = U().position(reference)
+    local exitFloor = toward and (rz or 0) or 0
+    if x == nil or rx == nil then return nil end
+    local dx, dy = rx - x, ry - y
+    if not toward then dx, dy = -dx, -dy end
+    local angle = (dx ~= 0 or dy ~= 0) and math.atan2(dy, dx) or 0
+    for _, turn in ipairs({ 0, -0.7, 0.7, -1.3, 1.3 }) do
+        local stepX, stepY = math.cos(angle + turn), math.sin(angle + turn)
+        local square = U().gridSquare(math.floor(x + 11 * stepX), math.floor(y + 11 * stepY), exitFloor)
+        if square and U().squareKey(square) ~= rejected and U().isSquareFree(square) then
+            return square
+        end
+    end
+end
+
+local function updateDeparture(actor, player, group, state)
+    local navigation = SC.Navigation
+    local destination = group.departure and group.departure.destination
+    if destination and U().sameFloor(actor, destination) and U().distance(actor, destination) <= 1.6 then
+        U().stop(actor)
+        return true, "household_at_camp_gate"
+    end
+    if not navigation or not player then return false, "household_departure_unavailable" end
+    local square = state.departureGoal
+    if square and U().distance(actor, square) <= 1.2 then
+        square, state.departureGoal = nil, nil
+    end
+    local now = U().nowMs()
+    if not square and now >= (state.departureRetryAt or 0) then
+        state.departureRetryAt = now + 1000
+        square = destination and U().loadedSquare(destination)
+        if not square or not U().isSquareFree(square) or U().squareKey(square) == state.departureRejected then
+            square = departureStep(actor, destination or player, destination ~= nil, state.departureRejected)
+        end
+        state.departureGoal = square
+    end
+    if not square then U().stop(actor) return true, "household_departure_waiting" end
+    local request = { action = "faction_leave_household", targetSquare = square, seekOpenEscape = true }
+    if SC.FactionBehavior and SC.FactionBehavior.navigationIntent then
+        request = SC.FactionBehavior.navigationIntent(group, request)
+    end
+    local moved, reason = navigation.request(actor, square, "walk", request)
+    if routeBlocked(moved, reason) then
+        state.departureRejected, state.departureGoal = U().squareKey(square), nil
+    end
+    return moved, reason
+end
+
+local function findIllnessBed(actor, group, state)
+    local house, downtime, geometry = group.house, SC.Downtime, SC.BedGeometry
+    local bounds = house and house.bounds
+    if not bounds or not downtime or not downtime.sleepPriority then return nil end
+    local anchor = U().loadedSquare(house.anchor)
+    local building = U().call(anchor, "getBuilding")
+    if building == nil then state.bedScan = nil return nil end
+    local scan = state.bedScan
+    if not scan or scan.building ~= building then
+        local definition = U().call(building, "getDef")
+        local firstFloor = math.floor(clamp(U().call(definition, "getMinLevel") or 0, -2, 0))
+        local lastFloor = math.floor(clamp(U().call(definition, "getMaxLevel") or 2, 0, 7))
+        scan = {
+            building = building, x = bounds.x1, y = bounds.y1,
+            z = firstFloor, lastFloor = lastFloor,
+        }
+        state.bedScan = scan
+    end
+
+    -- The saved interior contains spawnable floor tiles. Beds occupy tiles
+    -- outside that list, and native bedrooms can be on another floor entirely.
+    for _ = 1, 24 do
+        local square = U().gridSquare(scan.x, scan.y, scan.z)
+        if square and U().call(square, "getBuilding") == building then
+            local distance = U().distance(actor, square)
+            U().squareObjects(square, function(object)
+                if state.rejectedBeds and state.rejectedBeds[object] then return end
+                local rank = downtime.sleepPriority(object)
+                if rank and rank < 3 and (not scan.rank or rank < scan.rank
+                    or rank == scan.rank and distance < scan.distance)
+                    and not (geometry and geometry.occupant and geometry.occupant(object, actor)) then
+                    scan.object, scan.rank, scan.distance = object, rank, distance
+                end
+            end, 20)
+        end
+        scan.y = scan.y + 1
+        if scan.y > bounds.y2 then
+            scan.y, scan.x = bounds.y1, scan.x + 1
+            if scan.x > bounds.x2 then
+                scan.x, scan.z = bounds.x1, scan.z + 1
+                if scan.z > scan.lastFloor then
+                    state.bedScan = nil
+                    return scan.object
+                end
+            end
+        end
+    end
+    return nil, true
+end
+
+local function rejectIllnessBed(state, object)
+    local geometry = SC.BedGeometry
+    state.rejectedBeds = state.rejectedBeds or {}
+    state.rejectedBeds[object] = true
+    for _, segment in ipairs(geometry and geometry.segments and geometry.segments(object) or {}) do
+        state.rejectedBeds[segment] = true
+    end
+end
+
+local function updateLaidUp(actor, group, member, state)
+    local native = SC.NativeActions
+    if not native or not native.bedStatus then return false, "illness_bed_unavailable" end
+    local now = U().nowMs()
+    if state.illnessBed then
+        local status = native.bedStatus(actor)
+        if status == "entering" then return true, "illness_getting_into_bed" end
+        if status == "entered" and U().call(actor, "isSitOnGround") ~= true then
+            if U().call(actor, "isOnBed") == true then
+                -- Render the stock sleep pose while keeping the resident awake
+                -- for world time and emergency combat.
+                U().call(actor, "setVariable", "OnBedAnim", "Asleep")
+                if native.alignSleepingBedModel then native.alignSleepingBedModel(actor) end
+            end
+            return true, "resident_laid_up"
+        end
+        rejectIllnessBed(state, state.illnessBed)
+        state.illnessBed = nil
+        state.nextBedAt = now + 1000
+    end
+    if now >= (state.nextBedAt or 0) then
+        local bed, pending = findIllnessBed(actor, group, state)
+        if pending then return true, "illness_bed_searching" end
+        if bed then
+            local entered, reason = U().move(actor, "walk", { action = "rest_bed", object = bed })
+            if entered then state.illnessBed = bed return true, reason end
+            if reason ~= "standing_from_ground" and reason ~= "standing_from_bed" then
+                rejectIllnessBed(state, bed)
+            end
+            state.nextBedAt = now + 1000
+        else
+            state.rejectedBeds = nil
+            state.nextBedAt = now + 20000
+        end
+    end
+    local routine = group.life.routines[member.key]
+    local reached, reason = approach(actor, routine and routine.target,
+        "faction_illness_shelter", "walk", group)
+    if reason ~= "life_target_reached" then return reached, reason end
+    return visual(actor, "sit_ground", state, 24000)
+end
+
+function Life.urgentIntent(actor, group)
+    local member = memberForActor(group, actor)
+    if not member then return nil end
+    if member.householdLeaving then
+        return { priority = 70, mode = "life_departure", memberKey = member.key }
+    end
+    if isLaidUp(group, member) then
+        return { priority = 65, mode = "life_laid_up", memberKey = member.key }
+    end
+end
+
 function Life.intentFor(actor, group, player, snapshot)
     if not actor or type(group) ~= "table" then return nil end
-    Life.pulseGroup(group, player, U().nowMs())
+    if group.lifecycle ~= "departed" then Life.pulseGroup(group, player, U().nowMs()) end
+    local urgent = Life.urgentIntent(actor, group)
+    if urgent then return urgent end
+    if group.lifecycle == "departed" then return nil end
     local member = memberForActor(group, actor)
     if not member then return nil end
     local representative = group.life.representative
@@ -1010,7 +1289,18 @@ function Life.updateActor(actor, player, runtime, intent, group, affiliation)
     local state = actorState(actor)
     local mode = type(intent) == "table" and intent.mode or "life_routine"
     state.lastMode = mode
-    if mode == "life_representative" then
+    if mode ~= "life_laid_up" and state.illnessBed then
+        local native = SC.NativeActions
+        if native and native.leaveSeating and native.leaveSeating(actor) ~= true then
+            return true, "illness_leaving_bed"
+        end
+        state.illnessBed, state.bedScan, state.rejectedBeds = nil, nil, nil
+    end
+    if mode == "life_departure" then
+        return updateDeparture(actor, player, group, state)
+    elseif mode == "life_laid_up" then
+        return updateLaidUp(actor, group, member, state)
+    elseif mode == "life_representative" then
         return updateRepresentativeActor(actor, player, group, state, intent)
     elseif mode == "life_dispute" then
         return updateDispute(actor, group, member, group.life.crisis.active, state)
@@ -1228,8 +1518,20 @@ local function confirmRumour(group, rumour, forced)
     return true, rumour.label
 end
 
+function Life.canTrade(group, actor)
+    if type(group) ~= "table" or group.lifecycle == "departed" then
+        return false, "household_departed"
+    end
+    local member = memberForActor(group, actor)
+    if member and member.householdLeaving then return false, "resident_leaving_household" end
+    if isLaidUp(group, member) then return false, "resident_laid_up" end
+    return true
+end
+
 function Life.canTalk(group, player)
-    if type(group) ~= "table" or player == nil then return false, "faction_unavailable" end
+    if type(group) ~= "table" or player == nil or group.lifecycle == "departed" then
+        return false, "faction_unavailable"
+    end
     if group.standing == "Hostile" or group.lifecycle == "hostile" then
         return false, "faction_hostile"
     end
@@ -1240,6 +1542,27 @@ function Life.canTalk(group, player)
     if U().distance(player, record.actor) > maximum then return false, "too_far_to_talk" end
     if U().canSee and U().canSee(player, record.actor) ~= true then return false, "line_of_sight_lost" end
     return true, record.actor
+end
+
+function Life.shelterOffer(groupOrId, player)
+    local group = type(groupOrId) == "table" and groupOrId
+        or SC.Factions and SC.Factions.group(groupOrId) or nil
+    local crisis = group and group.life and group.life.crisis and group.life.crisis.active
+    if not crisis or crisis.kind ~= "supply_collapse" or crisis.state ~= "awaiting_shelter"
+        or not householdCamp(group) or worldHour() >= crisis.replyUntilHour then
+        return false, "shelter_offer_unavailable"
+    end
+    return Life.canTalk(group, player)
+end
+
+function Life.replyToShelterOffer(groupId, player, accepted)
+    local ready, reason = Life.shelterOffer(groupId, player)
+    if not ready then return false, reason end
+    local group = SC.Factions.group(groupId)
+    if accepted ~= true then return beginAbandonment(group, nil, "shelter_declined") end
+    local destination = campArrival(group, householdCamp(group))
+    if destination == nil then return false, "camp_gate_unavailable" end
+    return beginAbandonment(group, destination, "shelter_accepted")
 end
 
 function Life.shareRumour(groupOrId, player, forced)
@@ -1277,43 +1600,12 @@ function Life.shareRumour(groupOrId, player, forced)
         if #rumours < MAX_RUMOURS then rumours[#rumours + 1] = tip end
         return true, detail
     end
-    local selected, selectedIndex
-    for index, rumour in ipairs(group.life.rumours) do
-        if rumour.shared ~= true and rumour.source ~= "camp" then
-            selected, selectedIndex = shallowCopy(rumour), index
-            break
-        end
-    end
-    if not selected then return false, "no_unshared_rumours" end
-    -- Trust and a relevant representative background improve a report, but
-    -- never turn hearsay into exact coordinates. Existing 0.17 rumours are
-    -- migrated lazily without moving a marker that was already shared.
-    local seed = stringHash(selected.id)
-    selected.sourceX = tonumber(selected.sourceX) or tonumber(selected.x)
-        + ((seed % 13) - 6)
-    selected.sourceY = tonumber(selected.sourceY) or tonumber(selected.y)
-        + ((math.floor(seed / 13) % 13) - 6)
-    local uncertainty = tonumber(selected.uncertaintyRadius or selected.accuracy) or 24
-    local improvement = group.standing == "Trusted" and 12
-        or group.standing == "Tolerated" and 6 or 2
-    local representative = representativeMember(group)
-    local record = recordForMember(representative)
-    local background = record and record.state and record.state.personality
-        and record.state.personality.background or nil
-    local profession = type(background) == "table"
-        and tostring(background.profession or background.occupation or "") or ""
-    local informed = profession == "park_ranger" or profession == "police_officer"
-        or profession == "fire_officer" or profession == "security_guard"
-        or profession == "veteran" or profession == "farmer"
-    if informed then improvement = improvement + 5 end
-    uncertainty = math.max(4, uncertainty - improvement)
-    local errorAngle = (math.floor(seed / 97) % 6283) / 1000
-    selected.x = math.floor(selected.sourceX + math.cos(errorAngle) * uncertainty)
-    selected.y = math.floor(selected.sourceY + math.sin(errorAngle) * uncertainty)
-    selected.accuracy, selected.uncertaintyRadius = uncertainty, uncertainty
-    selected.precisionSource = informed and "trust_and_background" or "trust"
+    local rumours = SC.FactionRumours
+    if not rumours then return false, "no_unshared_rumours" end
+    local selected, reason = rumours.next(group, player, worldHour())
+    if not selected then return false, reason end
     local shared, detail = confirmRumour(group, selected, forced)
-    if shared then group.life.rumours[selectedIndex] = selected end
+    if shared then rumours.remember(group.life, selected, MAX_RUMOURS) end
     return shared, detail
 end
 
@@ -1384,6 +1676,9 @@ function Life.summary(groupOrId)
     local routines = {}
     for key, routine in pairs(life.routines or {}) do routines[key] = routine.phase end
     local shared, total = 0, pendingBanditCamp(group) and 1 or 0
+    if SC.FactionRumours then
+        total = total + SC.FactionRumours.pendingCount(group, worldHour())
+    end
     local lastUncertainty, lastSharedHour = nil, -math.huge
     for _, rumour in ipairs(life.rumours) do
         if rumour.shared == true then
@@ -1394,8 +1689,6 @@ function Life.summary(groupOrId)
                 lastUncertainty = tonumber(rumour.uncertaintyRadius or rumour.accuracy)
                     or lastUncertainty
             end
-        elseif rumour.source ~= "camp" then
-            total = total + 1
         end
     end
     local mourning
@@ -1506,6 +1799,7 @@ function Life.validate(group)
         or type(life.crisis) ~= "table" or type(life.rumours) ~= "table"
         or #life.rumours > MAX_RUMOURS or #(life.crisis.history or {}) > 32
         or #(life.events or {}) > 128 then return false end
+    if SC.FactionRumours and not SC.FactionRumours.validate(life, group.id) then return false end
     local note = life.banditTipNote
     if (life.banditTipHour ~= nil and type(life.banditTipHour) ~= "number")
         or (note ~= nil and (type(note) ~= "table" or type(note.text) ~= "string"
@@ -1516,12 +1810,23 @@ function Life.validate(group)
         if relationCount > 12 or type(relation) ~= "table"
             or type(relation.left) ~= "string" or type(relation.right) ~= "string" then return false end
     end
-    if life.crisis.active and not crisisKinds[life.crisis.active.kind] then return false end
+    local active = life.crisis.active
+    if active ~= nil then
+        if type(active) ~= "table" or not crisisKinds[active.kind] then return false end
+        if active.state == "laid_up" and (active.kind ~= "illness"
+            or type(active.target) ~= "string" or type(active.laidUpUntilHour) ~= "number"
+            or type(active.startedHour) ~= "number"
+            or active.laidUpUntilHour < active.startedHour + 84
+            or active.laidUpUntilHour > active.startedHour + 132) then return false end
+        if active.state == "awaiting_shelter" and (active.kind ~= "supply_collapse"
+            or type(active.replyUntilHour) ~= "number") then return false end
+    end
     return true
 end
 
 function Life.reset(actor)
     if actor == nil then
+        if SC.FactionRumours then SC.FactionRumours.reset() end
         entryVisits = {}
         resourceAudits, groupPulses = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
     end

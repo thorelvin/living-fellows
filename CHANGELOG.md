@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.175 - Households worth visiting
+
+- Households keep supplies in a real cupboard, crate or shelf and replenish them when the house loads. What they stock reflects their personality. You can barter for goods beyond their reserves.
+- Household rumours point to real neighbours, stocked houses, water or a recorded horde. New map notes show when you heard the rumour and how far away it was.
+- Serious untreated illness can put a resident to bed. They may leave if nobody helps. Households that run out of supplies can abandon their homes or ask for shelter at your camp.
+- The household spawn setting applies within 300 tiles of you or your nearby camp. Up to 12 households can live across the map.
+- Project Zomboid 42.22.2 and bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.174 - Bandit toll fixes
 
 - Picking a paid toll back up before the bandits collect it now counts as refusing. A floor the game has not loaded never counts against you.
