@@ -2,6 +2,17 @@
 
 # Changelog
 
+## 0.27.174 - Bandit toll fixes
+
+- Picking a paid toll back up before the bandits collect it now counts as refusing. A floor the game has not loaded never counts against you.
+- If you are already running when bandits first see you, you get two seconds to stop. Running after that is still a refusal.
+- Fighting zombies pauses the challenge and the toll clock, so the fight does not use up your time to decide.
+- Only the bandit you hit says it hurt. If that bandit is down, the leader calls the fight.
+- A camp marked by a household tip-off stays for seven days after the tip. If it leaves before you visit, its map note goes too.
+- Camps never keep their supplies in a stove, fridge, bin or other appliance. Older camps pick the best storage in the house.
+- Bandits name the toll in plain words, such as "the chips and the water bottle". The menu still shows the counts.
+- Project Zomboid 42.22.2 and bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.173 - Stand and deliver
 
 - Bandits can stop you and name a toll from what you carry. Calmly back away during the first challenge, pay the demand, or refuse and fight. Your companions hold fire while you decide.

@@ -230,9 +230,10 @@ end
 do
     local group, leader, watch = newCamp()
     offerAtEight(group, leader, watch)
-    check(Encounter.onHit(group, { id = "companion" }, player)
-        and group.bandit.engagement == "attacking" and lastSpeech[#lastSpeech].topic == "faction.bandit.hurt",
-        "a companion hit starts the fight immediately")
+    check(Encounter.onHit(group, { id = "companion" }, player, watch)
+        and group.bandit.engagement == "attacking" and lastSpeech[#lastSpeech].topic == "faction.bandit.hurt"
+        and lastSpeech[#lastSpeech].actor == watch,
+        "a companion hit starts the fight, and only the struck bandit says it hurt")
     check(not Encounter.onHit(group, player, player) and #lastSpeech == 3,
         "an active fight does not repeat the first-hit line")
 end
@@ -310,6 +311,107 @@ do
     local fresh = offerAtEight(group, leader, watch)
     check(fresh.serial == 2 and not Encounter.respond(group, player, "pay", fresh.serial) and payments == 0,
         "an outstanding earlier rollback prevents another payment")
+end
+
+do
+    -- A struck bandit who cannot speak leaves the leader to call the fight.
+    local group, leader, watch = newCamp()
+    offerAtEight(group, leader, watch)
+    watch.dead = true
+    check(Encounter.onHit(group, player, player, watch)
+        and lastSpeech[#lastSpeech].actor == leader and lastSpeech[#lastSpeech].topic == "faction.bandit.attack",
+        "nobody else claims the wound of a bandit who fell")
+end
+
+do
+    -- A player already running when first seen gets time to stop.
+    local group, leader = newCamp()
+    player.x, player.running = 20, true
+    check(tick(group, leader, 1, 0) == "challenging" and #lastSpeech == 1
+        and lastSpeech[1].topic == "faction.bandit.challenge", "a running player is challenged, not attacked on sight")
+    check(tick(group, leader, 1, 1999) == "challenging", "the runner has two seconds to stop")
+    check(tick(group, leader, 1, 1) == "attacking", "still running after the warning starts the fight")
+    group, leader = newCamp()
+    player.x, player.running = 20, true
+    tick(group, leader, 1, 0)
+    player.running = false
+    check(tick(group, leader, 1, 1500) == "challenging", "stopping within the grace keeps the talk going")
+    player.running = true
+    check(tick(group, leader, 1, 500) == "attacking", "breaking into a run again after the grace is a refusal")
+
+    group, leader = newCamp()
+    local watch = roster.watch.actor
+    player.x = 20
+    check(tick(group, leader, 1, 0) == "challenging", "a first meeting at a walk is a challenge")
+    player.hidden = true
+    tick(group, leader, 1, 5999)
+    check(tick(group, watch, 2, 2) == "unaware", "the player slips away before any demand")
+    now = now + 600000
+    player.hidden, player.running = false, true
+    check(tick(group, leader, 1, 0) == "challenging",
+        "a runner seen again ten minutes later gets a fresh two seconds")
+end
+
+do
+    -- Paying is refused when the player steps in or runs at the same moment.
+    local group, leader, watch = newCamp()
+    local demand = offerAtEight(group, leader, watch)
+    player.x = 3.5
+    check(tick(group, leader, 1, 1) == "demanding", "standing just outside three metres keeps the offer")
+    player.x = 2.9
+    check(not Encounter.respond(group, player, "pay", demand.serial) and payments == 0
+        and group.bandit.engagement == "attacking", "stepping in while paying counts as an advance")
+    group, leader, watch = newCamp()
+    demand = offerAtEight(group, leader, watch)
+    player.running = true
+    check(not Encounter.respond(group, player, "pay", demand.serial) and payments == 0
+        and group.bandit.engagement == "attacking", "running at the moment of paying is a refusal")
+end
+
+do
+    -- Picking the toll back up before walking off is a refusal.
+    local group, leader, watch = newCamp()
+    local demand = offerAtEight(group, leader, watch)
+    local takenBack
+    SC.BanditToll.dropTakenBack = function() return takenBack end
+    check(Encounter.respond(group, player, "pay", demand.serial), "the fixture pays the toll")
+    check(tick(group, leader, 1, 1) == "paid", "an unreadable floor is no evidence")
+    takenBack = false
+    check(tick(group, leader, 1, 1000) == "paid", "an intact toll keeps the truce")
+    takenBack = true
+    check(tick(group, leader, 1, 999) == "paid", "the floor is checked at most once a second")
+    check(tick(group, leader, 1, 1) == "attacking" and not group.bandit.drop
+        and lastSpeech[#lastSpeech].topic == "faction.bandit.refused",
+        "taking the toll back before the bandits collect it starts the fight")
+    SC.BanditToll.dropTakenBack = nil
+end
+
+do
+    -- Walkers pause the toll clock.
+    local group, leader, watch = newCamp()
+    local demand = offerAtEight(group, leader, watch)
+    for _ = 1, 5 do
+        now = now + 10000
+        check(Encounter.pause(group), "the camp holds its clock while fighting walkers")
+    end
+    check(Encounter.tollOffer(group, player) == demand, "the toll stays open through a walker fight")
+    check(tick(group, leader, 1, 100) == "demanding" and demand.remainingMs == 19900,
+        "only time outside the walker fight counts")
+end
+
+do
+    -- The spoken demand uses words; the menu keeps its count.
+    local group, leader = newCamp()
+    local quote = SC.BanditToll.quote
+    SC.BanditToll.quote = function()
+        quotes = quotes + 1
+        return { label = "2 Chips", speech = "the chips", items = { { id = "chips-1" } } }
+    end
+    player.x = 8
+    tick(group, leader, 1, 0)
+    check(tick(group, leader, 1, 3000) == "demanding" and lastSpeech[#lastSpeech].arguments[1] == "the chips",
+        "the bandit says the items in words")
+    SC.BanditToll.quote = quote
 end
 
 SC_TEST_REPORT = "BANDIT_ENCOUNTER_PASS checks=" .. checks

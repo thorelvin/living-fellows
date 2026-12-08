@@ -11,6 +11,9 @@ local LOST_SIGHT_MS = 6000
 local TALK_RANGE = 8
 local BACK_OFF_RANGE = 12
 local ADVANCE_RANGE = 3
+-- A player already running when first seen gets this long to stop.
+local RUN_GRACE_MS = 2000
+local DROP_CHECK_MS = 1000
 local phases = {
     unaware = true, challenging = true, demanding = true,
     paid = true, attacking = true, grudge = true,
@@ -187,11 +190,16 @@ local function beginAttack(group, actor, topic, line)
     return true
 end
 
-function Encounter.onHit(group, attacker, player)
+function Encounter.onHit(group, attacker, player, target)
     if not available(group) or not attacker then return false end
     Encounter.normalize(group)
-    local speaker = Encounter.speaker(group, player)
-    local started = beginAttack(group, speaker, "hurt", "That was your last warning.")
+    -- Only the bandit who was struck says it hurt. If it cannot speak, the
+    -- leader calls the fight instead.
+    local speaker, topic, line = Encounter.speaker(group, player), "attack", nil
+    if target and U().isValidActor(target) then
+        speaker, topic, line = target, "hurt", "That was your last warning."
+    end
+    local started = beginAttack(group, speaker, topic, line)
     group.bandit.lastContactHour = worldHour()
     return started
 end
@@ -205,6 +213,8 @@ local function contactDistance(actor, player)
 end
 
 local function escalates(actor, player, distance, scene)
+    local now = U().nowMs()
+    scene.challengedAt = scene.challengedAt or now
     local x, y = U().position(player)
     local previous = scene.approaches[actor]
     scene.approaches[actor] = { x = x, y = y, distance = distance }
@@ -213,7 +223,8 @@ local function escalates(actor, player, distance, scene)
         if item and (U().instanceOf(item, "HandWeapon")
             or U().instanceOf(item, "zombie.inventory.types.HandWeapon")) then return true end
     end
-    if U().call(player, "isRunning") == true or U().call(player, "isSprinting") == true then return true end
+    if (U().call(player, "isRunning") == true or U().call(player, "isSprinting") == true)
+        and now - scene.challengedAt >= RUN_GRACE_MS then return true end
     return distance <= ADVANCE_RANGE and previous ~= nil and distance < previous.distance
         and x ~= nil and previous.x ~= nil
         and ((x - previous.x) ^ 2 + (y - previous.y) ^ 2) > 0.000001
@@ -244,10 +255,10 @@ local function demandToll(group, player, actor, key, scene)
     bandit.challengeRemainingMs, bandit.demand = nil, offer
     bandit.engagement = "demanding"
     scene.updatedAt = U().nowMs()
-    say(group, actor, "demand", "Set it down. %1.", { offer.label })
+    say(group, actor, "demand", "Set down %1.", { offer.speech or offer.label })
 end
 
-local function updatePayment(group, player, actor)
+local function updatePayment(group, player, actor, scene)
     local bandit = group.bandit
     local drop = bandit.drop
     if player and drop and drop.square and drop.settled ~= true then
@@ -258,6 +269,17 @@ local function updatePayment(group, player, actor)
             and U().sameFloor(player, drop.square) then
             beginAttack(group, actor, "refused", "You came back for it. That's a refusal.")
             return
+        end
+        -- Picking the toll back up before the collector has it is a refusal
+        -- too. An unreadable or unloaded floor proves nothing either way.
+        local toll = SC.BanditToll
+        local now = U().nowMs()
+        if toll and type(toll.dropTakenBack) == "function" and now >= (scene.dropCheckAt or 0) then
+            scene.dropCheckAt = now + DROP_CHECK_MS
+            if toll.dropTakenBack(drop) == true then
+                beginAttack(group, actor, "refused", "Put it back? Too late for that.")
+                return
+            end
         end
     end
     if worldHour() >= bandit.paidUntilHour then reset(bandit) end
@@ -287,7 +309,7 @@ function Encounter.advance(group, actor, member, player, humanThreat, inPursuitR
     end
 
     if bandit.engagement == "paid" then
-        updatePayment(group, player, Encounter.speaker(group, player) or actor)
+        updatePayment(group, player, Encounter.speaker(group, player) or actor, scene)
     elseif bandit.engagement == "grudge" then
         if worldHour() >= bandit.grudgeUntilHour then
             reset(bandit)
@@ -308,6 +330,7 @@ function Encounter.advance(group, actor, member, player, humanThreat, inPursuitR
     if bandit.engagement == "unaware" and distance then
         local speaker = Encounter.speaker(group, player) or actor
         bandit.engagement = "challenging"
+        scene.challengedAt = now
         bandit.challengeRemainingMs = math.max(0, math.min(CHALLENGE_MS,
             tonumber(SC.Config.get("banditFactionChallengeMs")) or CHALLENGE_MS))
         SC.Factions.markDiscovered(group.id)
@@ -336,6 +359,13 @@ function Encounter.advance(group, actor, member, player, humanThreat, inPursuitR
         end
     end
     return bandit.engagement, distance ~= nil
+end
+
+-- A camp busy with walkers is not counting down a challenge or a toll.
+function Encounter.pause(group)
+    if not available(group) then return false end
+    clock(group).updatedAt = U().nowMs()
+    return true
 end
 
 function Encounter.tollOffer(group, player)

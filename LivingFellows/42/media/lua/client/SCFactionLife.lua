@@ -1124,12 +1124,12 @@ function Life.addMapAnnotation(text, x, y, color, matchPosition)
     return true, text
 end
 
-function Life.removeMapAnnotation(text)
+function Life.removeMapAnnotation(text, x, y)
     text = tostring(text or "")
     if text == "" then return false, "world_map_symbol_text_missing" end
     local mapType, symbols, failure, bridge = mapSymbols()
     if not symbols then return false, failure end
-    local symbol, index = findSymbol(symbols, text)
+    local symbol, index = findSymbol(symbols, text, x, y)
     if not symbol then return true, "world_map_symbol_absent" end
     local _, removed = U().call(symbols, "removeSymbol", symbol)
     if not removed then _, removed = U().call(symbols, "removeSymbolByIndex", index) end
@@ -1187,7 +1187,7 @@ local function makeBanditRumour(group, camp)
     }
 end
 
-local function writeRumourSymbol(group, rumour)
+local function rumourNoteText(group, rumour)
     local anchor = group.house and group.house.anchor
     local dx, dy = rumour.x - (anchor and anchor.x or rumour.x),
         rumour.y - (anchor and anchor.y or rumour.y)
@@ -1196,9 +1196,23 @@ local function writeRumourSymbol(group, rumour)
     local day = tonumber(rumour.reportedDay) or 0
     local fallback = tostring(rumour.label) .. " (day " .. tostring(day)
         .. ", about " .. tostring(distance) .. " meters from " .. household .. ")"
-    local text = U().text("UI_SC_Faction_RumourMapNote", fallback,
+    return U().text("UI_SC_Faction_RumourMapNote", fallback,
         rumour.label, day, distance, household)
-    return Life.addMapAnnotation(text, rumour.x, rumour.y, { 0.95, 0.78, 0.25, 1.0 }, true)
+end
+
+local function writeRumourSymbol(group, rumour)
+    return Life.addMapAnnotation(rumourNoteText(group, rumour), rumour.x, rumour.y,
+        { 0.95, 0.78, 0.25, 1.0 }, true)
+end
+
+-- A camp that leaves before anyone finds it takes its tip-off note with it.
+function Life.forgetBanditTip(camp)
+    local life = type(camp) == "table" and camp.life or nil
+    local note = type(life) == "table" and life.banditTipNote or nil
+    if type(note) ~= "table" then return true, "bandit_tip_note_absent" end
+    local removed, reason = Life.removeMapAnnotation(note.text, note.x, note.y)
+    if removed then life.banditTipNote = nil end
+    return removed, reason
 end
 
 local function confirmRumour(group, rumour, forced)
@@ -1245,8 +1259,12 @@ function Life.shareRumour(groupOrId, player, forced)
         local tip = makeBanditRumour(group, camp)
         local shared, detail = confirmRumour(group, tip, forced)
         if not shared then return false, detail end
-        -- Keep a single receipt on the camp so another household cannot mark it again.
-        Life.initialize(camp).banditTipShared = true
+        -- Keep a single receipt on the camp so another household cannot mark it
+        -- again, and remember the note so it can go if the camp leaves.
+        local campLife = Life.initialize(camp)
+        campLife.banditTipShared = true
+        campLife.banditTipHour = tip.sharedHour
+        campLife.banditTipNote = { text = rumourNoteText(group, tip), x = tip.x, y = tip.y }
         local rumours = group.life.rumours
         if #rumours >= MAX_RUMOURS then
             for index, previous in ipairs(rumours) do
@@ -1488,6 +1506,10 @@ function Life.validate(group)
         or type(life.crisis) ~= "table" or type(life.rumours) ~= "table"
         or #life.rumours > MAX_RUMOURS or #(life.crisis.history or {}) > 32
         or #(life.events or {}) > 128 then return false end
+    local note = life.banditTipNote
+    if (life.banditTipHour ~= nil and type(life.banditTipHour) ~= "number")
+        or (note ~= nil and (type(note) ~= "table" or type(note.text) ~= "string"
+            or type(note.x) ~= "number" or type(note.y) ~= "number")) then return false end
     local relationCount = 0
     for _, relation in pairs(life.relationships) do
         relationCount = relationCount + 1

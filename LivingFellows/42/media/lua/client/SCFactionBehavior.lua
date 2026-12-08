@@ -1009,6 +1009,11 @@ function Behavior.intentFor(actor, player, snapshot)
     end
     ensureEmergencyJobs(group, threatCount)
     if threatCount > 0 then
+        -- A camp fighting walkers holds its challenge and toll clocks, so the
+        -- fight does not use up the player's time to decide.
+        if bandit and SC.BanditEncounter and type(SC.BanditEncounter.pause) == "function" then
+            SC.BanditEncounter.pause(group)
+        end
         -- Leave zombie combat to the natural companion combat candidate.
         return { priority = 18, kind = "faction", mode = "zombie_defense",
             factionId = group.id }

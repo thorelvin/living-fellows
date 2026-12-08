@@ -77,6 +77,7 @@ end
 
 function Toll.validateDemand(demand)
     return type(demand) == "table" and validText(demand.label, 640)
+        and (demand.speech == nil or validText(demand.speech, 640))
         and optionalBoolean(demand.heldWeapon)
         and validRows(demand.items, MAX_TOLL_ITEMS, false, function(row) return true end)
         and (demand.heldWeapon ~= true or #demand.items == 1)
@@ -136,6 +137,21 @@ local function labelFor(selected)
     return table.concat(labels, ", ")
 end
 
+-- Spoken list: "the chips, the canned beans and the water bottle". Saying
+-- "the" covers any count, so speech needs no number or symbol.
+local function speechFor(selected)
+    local names, seen = {}, {}
+    for _, row in ipairs(selected) do
+        local name = "the " .. string.lower(nameFor(row.item, row.type))
+        if not seen[name] then
+            seen[name] = true
+            names[#names + 1] = name
+        end
+    end
+    if #names < 2 then return names[1] end
+    return table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
+end
+
 local function heldWeapon(player, expected)
     for _, getter in ipairs({ "getPrimaryHandItem", "getSecondaryHandItem" }) do
         local item = U().call(player, getter)
@@ -186,7 +202,8 @@ function Toll.quote(group, player)
         if not weapon then return nil, "bandit_toll_nothing_to_take" end
         selected[1] = weapon
     end
-    local demand = { items = {}, label = labelFor(selected), heldWeapon = fallback or nil }
+    local demand = { items = {}, label = labelFor(selected), speech = speechFor(selected),
+        heldWeapon = fallback or nil }
     for _, row in ipairs(selected) do
         demand.items[#demand.items + 1] = { id = U().itemStableId(row.item, true), type = row.type }
     end
@@ -237,6 +254,23 @@ end
 local function recoveryEntry(owner, id)
     local entry = runtime(owner)[id]
     return entry and U().pendingWorldRecovery(entry.item) and entry or nil
+end
+
+-- True once an exact toll item has left the drop square without the collector
+-- taking it. Nil while the floor cannot be read, so an unloaded or crowded
+-- square never counts as a refusal.
+function Toll.dropTakenBack(drop)
+    if type(drop) ~= "table" or drop.settled == true or not Toll.validateDrop(drop) then return nil end
+    local square = U().loadedSquare(drop.square)
+    if not square then return nil end
+    local found = worldMatches(square, drop.items)
+    if not found then return nil end
+    for _, row in ipairs(drop.items) do
+        if not row.resolved and found[row.id] == nil and not recoveryEntry(drop, row.id) then
+            return true
+        end
+    end
+    return false
 end
 
 function Toll.resumeRefund(player, holder)

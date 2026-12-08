@@ -684,6 +684,14 @@ local questContainerPreference = {
     desk = 4, filingcabinet = 4, metal_shelves = 5, shelves = 5,
 }
 
+-- Appliances and bins never hold a bandit stash.
+local stashExcludedContainers = {
+    stove = true, fridge = true, freezer = true, microwave = true, toaster = true,
+    coffeemaker = true, clothingwasher = true, clothingdryer = true, barbecue = true,
+    fireplace = true, woodstove = true, bin = true, garbage = true, dumpster = true,
+    toilet = true,
+}
+
 local function containerType(container)
     local value, called = U().call(container, "getType")
     return called and tostring(value or "") or ""
@@ -1605,7 +1613,8 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
             patrolSerial = 0, engagement = "unaware",
         }
         if armed then group.bandit.firearmMemberKey = "member-1" end
-        if group.house.questContainer then
+        local questKind = group.house.questContainer and group.house.questContainer.containerType
+        if group.house.questContainer and not stashExcludedContainers[questKind or ""] then
             local locator = stableCopy(group.house.questContainer, 3)
             if locator.containerType == "" then locator.containerType = nil end
             group.bandit.stash = { locator = locator }
@@ -2386,7 +2395,7 @@ function Factions.onWeaponHitCharacter(attacker, target, weapon, damage)
             local record = attackerId and SC.Registry.byId(attackerId) or nil
             if attacker == currentPlayer or (record and record.recruited == true
                 and record.factionId == nil) then
-                SC.BanditEncounter.onHit(camp, attacker, currentPlayer)
+                SC.BanditEncounter.onHit(camp, attacker, currentPlayer, target)
                 if attacker ~= currentPlayer then recentPlayerAttacks[targetId] = nowMs() end
             end
         end
@@ -3527,6 +3536,9 @@ local function disperseExpiredBanditCamp(group)
     if group.archetype ~= "bandit_camp" or group.discovered == true then return false end
     local createdDay = tonumber(group.createdDay)
     local createdHour = (group.bandit and group.bandit.createdHour) or (createdDay and createdDay * 24)
+    -- A household's tip-off gives the player a full week to follow it up.
+    local tipHour = group.life and tonumber(group.life.banditTipHour)
+    if createdHour and tipHour and tipHour > createdHour then createdHour = tipHour end
     if not createdHour or worldAgeHours() - createdHour < 7 * 24 then return false end
 
     local hasLiving = false
@@ -3546,6 +3558,10 @@ local function disperseExpiredBanditCamp(group)
         if Factions.memberIsPresent(member) then member.departed = true end
     end
     group.lifecycle = "dispersed"
+    -- The camp has gone, so the tip-off's map note would now point at nothing.
+    if SC.FactionLife and type(SC.FactionLife.forgetBanditTip) == "function" then
+        SC.FactionLife.forgetBanditTip(group)
+    end
     if SC.FactionWorld and type(SC.FactionWorld.onGroupRemoved) == "function" then
         SC.FactionWorld.onGroupRemoved(group.id)
     end
@@ -3917,7 +3933,9 @@ local function seedBanditStash(group)
     if not actor then return end
     if not (bandit.stash and bandit.stash.locator) then
         -- Older camps never chose a container. Check a few loaded interior
-        -- squares per pass. Preserve the cursor when a room is still streaming.
+        -- squares per pass and keep the best storage seen, ranked like a new
+        -- camp's choice. Appliances and bins never qualify. At the end of the
+        -- house take the best one, or look again later.
         local scan = legacyStashScans[group] or {index = 1}
         legacyStashScans[group] = scan
         if nowMs() < (scan.retryAt or 0) then return end
@@ -3925,8 +3943,14 @@ local function seedBanditStash(group)
         for _ = 1, 12 do
             local point = interior[scan.index]
             if not point then
-                scan.index, scan.retryAt = 1, nowMs() + 30000
-                return
+                if scan.best then
+                    bandit.stash = bandit.stash or {}
+                    bandit.stash.locator = scan.best.locator
+                    legacyStashScans[group] = nil
+                else
+                    scan.index, scan.retryAt = 1, nowMs() + 30000
+                end
+                break
             end
             scan.index = scan.index + 1
             local square = U().gridSquare(point.x, point.y, point.z)
@@ -3939,18 +3963,18 @@ local function seedBanditStash(group)
                 if okay and objects then
                     for index = 0, math.min(63, listSize(objects) - 1) do
                         local container = U().call(listGet(objects, index), "getContainer")
-                        if container then
-                            local kind = string.lower(containerType(container))
-                            bandit.stash = bandit.stash or {}
-                            bandit.stash.locator = { x = point.x, y = point.y, z = point.z,
-                                objectIndex = index, containerType = kind ~= "" and kind or nil }
-                            legacyStashScans[group] = nil
-                            break
+                        local kind = container and string.lower(containerType(container)) or ""
+                        if container and not stashExcludedContainers[kind] then
+                            local preference = questContainerPreference[kind] or 20
+                            if not scan.best or preference < scan.best.preference then
+                                scan.best = { preference = preference, locator = {
+                                    x = point.x, y = point.y, z = point.z, objectIndex = index,
+                                    containerType = kind ~= "" and kind or nil } }
+                            end
                         end
                     end
                 end
             end
-            if bandit.stash and bandit.stash.locator then break end
         end
     end
     if bandit.stash and bandit.stash.locator then SC.BanditToll.seedStash(group, actor) end

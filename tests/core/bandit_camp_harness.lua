@@ -487,6 +487,17 @@ do
     reset()
     local group, leader, watch = camp()
     local member = group.members[1]
+    member.banditLeaving = true
+    Factions.pulse(player)
+    check(not member.departed and member.leavingRemoval == nil and records[leader.id],
+        "a released bandit is not removed while the player can still see them")
+    local playerX, playerY = player.x, player.y
+    leader.hidden = true
+    player.x, player.y = leader.x + 5, leader.y
+    Factions.pulse(player)
+    check(not member.departed and member.leavingRemoval == nil and records[leader.id],
+        "a released bandit is not removed within twelve metres of the player")
+    player.x, player.y = playerX, playerY
     member.banditLeaving, leader.hidden = true, true
     local normalRemove = SC.Actor.remove
     local attempts = 0
@@ -531,11 +542,175 @@ do
     check(Factions.isActiveGroup(group) and group.members[2].leavingRemoval,
         "a pending actor restore owns the departing identity")
     restoring = false
+    local rescues, removed = {}, {}
+    SC.FactionWorld = {
+        notePlayerAction = function(id, kind)
+            rescues[#rescues + 1] = { id = id, kind = kind, lifecycle = Factions.group(id).lifecycle }
+            return true
+        end,
+        onGroupRemoved = function(id) removed[#removed + 1] = id return true end,
+    }
     Factions.pulse(player)
+    SC.FactionWorld = nil
+    check(#rescues == 1 and rescues[1].id == group.id and rescues[1].kind == "rescue"
+            and rescues[1].lifecycle == "destroyed" and removed[1] == group.id,
+        "ending the camp by release counts as clearing it for the households")
     SC.Persistence.isPending = nil
     check(group.lifecycle == "destroyed" and group.members[2].departed
             and group.members[2].actorId == nil and Factions.presentCount(group) == 0,
         "a verified completed retirement frees the camp without regenerating the bandit")
+end
+
+local function deepCopy(value)
+    if type(value) ~= "table" then return value end
+    local copy = {}
+    for key, field in pairs(value) do copy[key] = deepCopy(field) end
+    return copy
+end
+
+do
+    -- Walkers pause the toll clock, and a stale fight order cannot skip the talk.
+    reset()
+    local group, leader = camp()
+    local previousToll = SC.BanditToll
+    SC.BanditToll = {
+        quote = function() return { label = "canned beans", items = { { id = "beans" } } } end,
+        intent = function() return nil end,
+    }
+    player.x, player.y = leader.x + 8, leader.y
+    SC_TEST_CLOCK = 1000
+    Behavior.intentFor(leader, player, calm)
+    SC_TEST_CLOCK = 4100
+    Behavior.intentFor(leader, player, calm)
+    check(group.bandit.engagement == "demanding" and group.bandit.demand.remainingMs == 20000,
+        "the fixture reaches a fresh toll demand")
+    for step = 1, 6 do
+        SC_TEST_CLOCK = 4100 + step * 5000
+        check(Behavior.intentFor(leader, player, { threatCount = 1 }).mode == "zombie_defense",
+            "walkers take the camp's attention")
+    end
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 100
+    check(Behavior.intentFor(leader, player, calm).mode == "bandit_parley"
+            and group.bandit.engagement == "demanding" and group.bandit.demand.remainingMs == 19900,
+        "a thirty-second walker fight does not use up the player's time to decide")
+    local stale = { kind = "faction", mode = "bandit_human", factionId = group.id,
+        humanThreat = { actor = player, id = player.id, x = player.x, y = player.y, z = 0, visible = true } }
+    check(Behavior.update(leader, player, {}, stale) and moves[#moves].action == "face_alert"
+            and group.bandit.engagement == "demanding",
+        "a stale fight order keeps the bandit talking during a demand")
+    SC.BanditToll = previousToll
+    receipts[#receipts + 1] = "BANDIT_CAMP_PAUSE_PASS walker_ms=30000 remaining_ms=19900 stale_fight=parley"
+end
+
+do
+    -- A companion's blow is a refusal; a stranger's is not.
+    reset()
+    local group, leader = camp()
+    assert(SC.BanditEncounter.debugSet(group, "challenging"))
+    local stranger = { id = "stranger-fixture", x = leader.x + 3, y = leader.y, z = 0 }
+    records[stranger.id] = { actor = stranger, id = stranger.id, recruited = false }
+    Factions.onWeaponHitCharacter(stranger, leader, {}, 1)
+    check(group.bandit.engagement == "challenging", "a neutral stranger's blow does not start the camp's fight")
+    local companion = { id = "companion-fixture", x = leader.x + 3, y = leader.y, z = 0 }
+    records[companion.id] = { actor = companion, id = companion.id, recruited = true }
+    Factions.onWeaponHitCharacter(companion, leader, {}, 1)
+    check(group.bandit.engagement == "attacking" and barks[#barks] == "faction.bandit.hurt",
+        "a companion's blow ends the parley, and the struck bandit says so")
+    records[stranger.id], records[companion.id] = nil, nil
+end
+
+do
+    -- A tip-off gives the player a week from the report, then the note goes.
+    reset()
+    local group, leader, watch = camp()
+    local forgotten = {}
+    SC.FactionLife = { forgetBanditTip = function(camp) forgotten[#forgotten + 1] = camp.id return true end }
+    group.life = { banditTipHour = group.bandit.createdHour + 3 * 24 }
+    player.x, leader.hidden, watch.hidden = 300, true, true
+    worldHour = group.bandit.createdHour + 7 * 24
+    Factions.pulse(player)
+    Factions.pulse(player)
+    check(Factions.isActiveGroup(group) and Factions.retainsActor(leader.id) and #forgotten == 0,
+        "a camp reported on day three is still there on day seven")
+    worldHour = group.bandit.createdHour + 10 * 24 - 0.01
+    Factions.pulse(player)
+    check(Factions.isActiveGroup(group), "the reported camp stays for seven full days after the tip")
+    worldHour = group.bandit.createdHour + 10 * 24
+    Factions.pulse(player)
+    check(group.lifecycle == "dispersed" and #forgotten == 1 and forgotten[1] == group.id,
+        "an unvisited reported camp leaves a week after the tip and takes its map note")
+    SC.FactionLife = nil
+    receipts[#receipts + 1] = "BANDIT_CAMP_TIP_EXPIRY_PASS tip_day=3 dispersed_day=10 note_removed=true"
+end
+
+do
+    -- Stash choice: storage over appliances, for new and older camps alike.
+    local function box(kind)
+        return { getContainer = function() return { getType = function() return kind end } end }
+    end
+    local function fill(kind)
+        for x = 58, 60 do
+            for y = 136, 138 do
+                local objects = tile(x, y, 0).objects
+                objects[#objects + 1] = box(kind)
+            end
+        end
+    end
+    reset()
+    fill("stove")
+    local group = camp()
+    check(group.bandit.stash == nil, "a new camp never keeps its stash in a stove")
+
+    local previousToll = SC.BanditToll
+    local seeded = {}
+    SC.BanditToll = {
+        seedStash = function(camp) seeded[#seeded + 1] = camp.bandit.stash.locator return true end,
+        intent = function() return nil end,
+    }
+    for _ = 1, 12 do Factions.pulse(player) end
+    check(group.bandit.stash == nil and #seeded == 0, "an older camp with only appliances keeps looking")
+    fill("dresser")
+    local crate = tile(60, 138, 0).objects
+    crate[#crate + 1] = box("crate")
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 31000
+    for _ = 1, 12 do Factions.pulse(player) end
+    local locator = group.bandit.stash and group.bandit.stash.locator
+    check(locator and locator.x == 60 and locator.y == 138 and locator.containerType == "crate"
+            and locator.objectIndex == #crate - 1 and #seeded > 0,
+        "an older camp picks the crate over the stoves and dressers it finds first")
+    SC.BanditToll = previousToll
+    receipts[#receipts + 1] = "BANDIT_CAMP_STASH_CHOICE_PASS appliances=never legacy=crate"
+end
+
+do
+    -- At the 128-record save limit, a new camp reuses a dispersed record.
+    reset()
+    local group, leader, watch = camp()
+    player.x, leader.hidden, watch.hidden = 300, true, true
+    worldHour = group.bandit.createdHour + 7 * 24
+    Factions.pulse(player)
+    Factions.pulse(player)
+    check(group.lifecycle == "dispersed", "the fixture camp disperses before the save fills")
+    local document = assert(Factions.export())
+    local template = document.groups[group.id]
+    for index = 2, 128 do
+        local id = "fixture-dispersed-" .. index
+        local copy = deepCopy(template)
+        copy.id, copy.name = id, "Dispersed Fixture " .. index
+        document.groups[id] = copy
+        document.order[#document.order + 1] = id
+    end
+    local restored, reason = Factions.restore(document)
+    check(restored and #document.order == 128, "a full save of dispersed camps restores: " .. tostring(reason))
+    worldHour = group.bandit.createdHour + 10 * 24
+    player.x = 100
+    local created, newId = Factions.banditProductionPulse(player)
+    check(created and Factions.group(group.id) == nil and Factions.group(newId) ~= nil
+            and Factions.group("fixture-dispersed-2") ~= nil,
+        "a new camp at the save limit reclaims only the oldest dispersed record: " .. tostring(newId))
+    local saved = assert(Factions.export())
+    check(#saved.order == 128, "the save stays at its 128-record limit")
+    receipts[#receipts + 1] = "BANDIT_CAMP_RECLAIM_PASS limit=128 reclaimed=1"
 end
 
 

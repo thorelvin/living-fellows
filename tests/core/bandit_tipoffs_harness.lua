@@ -62,6 +62,11 @@ local symbols = {
         markers[#markers + 1] = added
         return added
     end,
+    removeSymbol = function(_, target)
+        for index, marker in ipairs(markers) do
+            if marker == target then table.remove(markers, index) return end
+        end
+    end,
 }
 local mapItem, assigned
 mapItem = {}
@@ -196,5 +201,25 @@ check(Life.addMapAnnotation(firstNote.text, firstNote.x, firstNote.y, nil, true)
 check(Life.addMapAnnotation(firstNote.text, firstNote.x + 1, firstNote.y, nil, true)
     and #markers == mapCount + 1, "same text elsewhere is a distinct note")
 check(saves == #markers, "repeat writes do not move previously written notes")
+
+local function present(marker)
+    for _, candidate in ipairs(markers) do if candidate == marker then return true end end
+    return false
+end
+local note = first.life.banditTipNote
+check(first.life.banditTipHour == 10 * 24 and note and note.text == firstNote.text
+    and note.x == firstNote.x and note.y == firstNote.y and Life.validate(first),
+    "the camp keeps when and exactly where it was reported")
+local twin = table.remove(markers)
+table.insert(markers, 1, twin)
+check(twin.text == firstNote.text and twin.x == firstNote.x + 1,
+    "a same-text note one tile over is listed before the camp's own")
+check(Life.forgetBanditTip(first) and first.life.banditTipNote == nil
+    and not present(firstNote) and present(twin) and present(old),
+    "a departed camp removes only its own tip-off note")
+check(Life.forgetBanditTip(first) and present(twin), "forgetting a tip twice changes nothing")
+first.life.banditTipNote = { text = 7, x = 1, y = 1 }
+check(not Life.validate(first), "a malformed saved tip note is rejected")
+first.life.banditTipNote = nil
 
 print("BANDIT_TIPOFFS_PASS checks=" .. tostring(checks))

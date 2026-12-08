@@ -164,6 +164,7 @@ local wornWater = item("Base.WaterBottle", "Water")
 local realWater = item("Base.WaterBottle", "Water")
 local unsafeWater = item("Base.WaterBottle", "Water")
 function realWater:isWaterSource() return self.empty ~= true end
+realWater.name = "Water Bottle"
 function unsafeWater:isWaterSource() return true end
 function unsafeWater:isTaintedWater() return true end
 local ammo = item("Base.Bullets9mmBox", "Ammo")
@@ -182,6 +183,8 @@ local demand = assert(Toll.quote(raid, player))
 check(#demand.items == 3 and receiptFor(demand, beans) and receiptFor(demand, bagBeans)
     and receiptFor(demand, realWater) and demand.label:find("2 × Tinned Beans", 1, true),
     "melee quote names the two exact cans and water within the supply budget")
+check(demand.speech == "the tinned beans and the water bottle" and Toll.validateDemand(demand),
+    "the spoken demand names the items in words, without counts or symbols")
 check(not receiptFor(demand, backupBeans) and not receiptFor(demand, brokenBeans)
     and not receiptFor(demand, protectedBeans) and not receiptFor(demand, wornWater)
     and not receiptFor(demand, quest) and not receiptFor(demand, unsafeWater) and not receiptFor(demand, ammo),
@@ -245,6 +248,14 @@ check(paid and Toll.validateDrop(drop) and #drop.items == 3
 check(not Toll.pay(raid, player, demand) and #dropSquare.worldItems == 3,
     "replayed payment cannot duplicate collected property")
 raid.bandit.drop = assert(SC.StableValue.copyStrict(drop, { path = "$.bandit.drop" }))
+check(Toll.dropTakenBack(raid.bandit.drop) == false, "an intact toll on the floor was not taken back")
+local lifted = table.remove(dropSquare.worldItems, 1)
+check(Toll.dropTakenBack(raid.bandit.drop) == true, "an exact toll item gone from the floor was taken back")
+table.insert(dropSquare.worldItems, 1, lifted)
+local elsewhere = assert(SC.StableValue.copyStrict(raid.bandit.drop, { path = "$.probe" }))
+elsewhere.square = { x = 9000, y = 9000, z = 0 }
+check(Toll.dropTakenBack(elsewhere) == nil and Toll.dropTakenBack(raid.bandit.drop) == false,
+    "an unloaded floor proves nothing either way")
 raid.bandit.engagement = "paid"
 check(Toll.intent(first, raid, player) == nil and Toll.intent(second, raid, player) == nil,
     "bandits hold until the player withdraws")
@@ -268,6 +279,32 @@ check(not Toll.update(first, raid, player, job) and #dropSquare.worldItems == 4,
 first.inventory.full = false
 clock = clock + 3100
 check(Toll.intent(first, raid, player).memberKey == "member-1", "collector can retry after capacity recovers")
+do
+    -- A collector's take caught mid-transfer has left the floor, but it was not taken back.
+    local realTake, realPending = U.takeWorldItemVerified, U.pendingWorldRecovery
+    local inFlight, inFlightWrapper
+    U.takeWorldItemVerified = function(wrapper, _, expected)
+        inFlight, inFlightWrapper = expected, wrapper
+        wrapper:removeFromSquare()
+        return false, "fixture_transfer_pending", { recovery = true }
+    end
+    U.pendingWorldRecovery = function(value)
+        if inFlight ~= nil and value == inFlight then return { item = value } end
+        return realPending(value)
+    end
+    check(not Toll.update(first, raid, player, job) and inFlight ~= nil and #dropSquare.worldItems == 3,
+        "the fixture leaves one toll item in a native transfer")
+    check(Toll.dropTakenBack(raid.bandit.drop) == false,
+        "an item still in the collector's transfer is not counted as taken back")
+    inFlight = nil
+    check(Toll.dropTakenBack(raid.bandit.drop) == true,
+        "once that transfer is over, an item missing from the floor was taken")
+    U.takeWorldItemVerified, U.pendingWorldRecovery = realTake, realPending
+    inFlightWrapper:setSquare(dropSquare)
+    table.insert(dropSquare.worldItems, 1, inFlightWrapper)
+    clock = clock + 3100
+    check(Toll.intent(first, raid, player).memberKey == "member-1", "collector retries after the transfer fixture")
+end
 for index = 1, 3 do
     check(select(2, Toll.update(first, raid, player, job)) == "bandit_toll_collected",
         "verified collection claims one exact item")
@@ -279,6 +316,7 @@ check(raid.bandit.drop.settled == true and #raid.bandit.stash.cargo == 3
     and marks[1] == "faction.bandit.collect",
     "reload-safe receipts preserve unrelated floor loot and announce once")
 check(not Toll.update(first, raid, player, job), "settled collection is idempotent")
+check(Toll.dropTakenBack(raid.bandit.drop) == nil, "a collected toll is never counted as taken back")
 check(Toll.validateStash(raid.bandit.stash), "collected inventory journal fits the save contract")
 
 stashBox = inventory()
