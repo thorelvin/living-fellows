@@ -1464,6 +1464,16 @@ function UI.commandAvailability(row, command, payload)
     if command == "recruit" and row.recruited == true then
         return false, "UI_SC_Disabled_AlreadyRecruited"
     end
+    if command == "recruit" and SC.BanditCaptivity and SC.Registry and SC.Registry.byId then
+        local record = SC.Registry.byId(row.id)
+        if record and record.formerBandit then
+            local ready, reason = SC.BanditCaptivity.canRecruit(record.formerBandit)
+            if not ready then
+                return false, reason == "bandit_prisoner_leaving" and "UI_SC_Bandit_PrisonerLeaving"
+                    or "UI_SC_Bandit_PrisonerNeedsTime"
+            end
+        end
+    end
     if RECRUITED_COMMANDS[command] and row.recruited == false then
         return false, "UI_SC_Disabled_RecruitedOnly"
     end

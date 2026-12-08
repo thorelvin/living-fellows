@@ -291,7 +291,9 @@ local function ensureBanditState(group)
     if not state.armed then state.firearmKind, state.firearmMemberKey = nil, nil end
     state.nextPatrolHour = math.max(0, tonumber(state.nextPatrolHour) or worldAgeHours() + 1)
     state.patrolSerial = math.max(0, math.floor(tonumber(state.patrolSerial) or 0))
-    if state.engagement ~= "challenging" and state.engagement ~= "attacking" then
+    if SC.BanditEncounter and type(SC.BanditEncounter.normalize) == "function" then
+        SC.BanditEncounter.normalize(group)
+    elseif state.engagement ~= "challenging" and state.engagement ~= "attacking" then
         state.engagement = "unaware"
     end
     if state.patrolMemberKey ~= nil then state.patrolMemberKey = tostring(state.patrolMemberKey) end
@@ -964,7 +966,7 @@ local function candidateAt(square, player, allowSeen, options)
     if bounds == nil then return nil, "house_bounds_unavailable" end
     if overlapsPlayerBase(bounds) then return nil, "player_base_house" end
     local descriptor, reason = descriptorFor(building, bounds, allowSeen,
-        options.purpose == "quest")
+        options.purpose == "quest" or options.archetype == "bandit_camp")
     if descriptor == nil then return nil, reason end
     if safehouseAt(descriptor.anchor) then return nil, "safehouse_reserved" end
     local spacing = options.factionSpacing
@@ -1603,6 +1605,12 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
             patrolSerial = 0, engagement = "unaware",
         }
         if armed then group.bandit.firearmMemberKey = "member-1" end
+        if group.house.questContainer then
+            local locator = stableCopy(group.house.questContainer, 3)
+            if locator.containerType == "" then locator.containerType = nil end
+            group.bandit.stash = { locator = locator }
+        end
+        ensureBanditState(group)
     end
     ensureFactionIdentity(group)
     if not isOddball then
@@ -2369,6 +2377,20 @@ function Factions.onWeaponHitCharacter(attacker, target, weapon, damage)
                 { attacker = attacker, weapon = weapon, damage = damage })
         end
     end
+    if attacker and target and attacker ~= target and SC.BanditEncounter then
+        local targetId = U().idOf(target)
+        local entry = targetId and membersByActorId[targetId]
+        local camp = entry and groups[entry.groupId]
+        if camp and camp.archetype == "bandit_camp" and Factions.memberIsPresent(entry.member) then
+            local attackerId = attacker ~= currentPlayer and U().idOf(attacker) or nil
+            local record = attackerId and SC.Registry.byId(attackerId) or nil
+            if attacker == currentPlayer or (record and record.recruited == true
+                and record.factionId == nil) then
+                SC.BanditEncounter.onHit(camp, attacker, currentPlayer)
+                if attacker ~= currentPlayer then recentPlayerAttacks[targetId] = nowMs() end
+            end
+        end
+    end
     if attacker == nil or attacker ~= currentPlayer or target == nil then return end
     local id = U().idOf(target)
     local record = id and SC.Registry.byId(id) or nil
@@ -2386,10 +2408,7 @@ function Factions.onWeaponHitCharacter(attacker, target, weapon, damage)
     if type(factionId) ~= "string" then return end
     local current = nowMs()
     local group = groups[factionId]
-    if group and group.archetype == "bandit_camp" and type(group.bandit) == "table" then
-        group.bandit.engagement = "attacking"
-        group.bandit.attackedHour = worldAgeHours()
-    end
+
     local prior = recentPlayerAttacks[id]
     recentPlayerAttacks[id] = current
     if prior == nil or current - prior > 3000 then
@@ -2510,8 +2529,10 @@ function Factions.affiliation(subject)
     end
     local group = factionId and groups[factionId] or nil
     if not group then return nil end
+    local entry = record and membersByActorId[record.id]
     return {
         factionId = factionId, group = group, role = record.factionRole,
+        member = entry and entry.groupId == factionId and entry.member or nil,
         standing = group.standing, reputation = group.reputation,
     }
 end
@@ -2700,6 +2721,50 @@ function Factions.presentCount(id)
     local group = type(id) == "table" and id or groups[id]
     return group and aliveCount(group) or 0
 end
+
+local function finishBanditCamp(group, playerCaused)
+    if group.lifecycle == "destroyed" or householdLivingCount(group) ~= 0 then return end
+    group.lifecycle = "destroyed"
+    if SC.FactionWorld then
+        if playerCaused and SC.FactionWorld.notePlayerAction then
+            SC.FactionWorld.notePlayerAction(group.id, "rescue")
+        end
+        if SC.FactionWorld.onGroupRemoved then SC.FactionWorld.onGroupRemoved(group.id) end
+    end
+end
+
+local function departBanditMember(group, member, disposition)
+    local actorId = member.actorId
+    if actorId then membersByActorId[actorId] = nil end
+    member.actorId, member.snapshot, member.hibernated = nil, nil, false
+    member.surrendered, member.banditLeaving, member.leavingRemoval = nil, nil, nil
+    member.departed, member.departedActorId, member.departedDay = true, actorId, worldDay()
+    appendBounded(group.history, { day = worldDay(), kind = disposition,
+        member = member.key, actorId = actorId }, 256)
+    finishBanditCamp(group, true)
+end
+
+function Factions.takeBanditPrisoner(id, memberKey, formerBandit)
+    local group = groups[id]
+    local member = Factions.member(group, memberKey)
+    if not Factions.isActiveGroup(group) or group.archetype ~= "bandit_camp"
+        or not Factions.memberIsPresent(member) or member.surrendered ~= true
+        or member.banditLeaving == true then return false, "bandit_prisoner_unavailable" end
+    local actorId = member.actorId
+    local record = actorId and SC.Registry.byId(actorId)
+    if not record or not record.actor or record.factionId ~= id or record.recruited == true then
+        return false, "bandit_prisoner_unavailable"
+    end
+    if not SC.Commands or not SC.Commands.releaseBanditPrisoner then
+        return false, "bandit_prisoner_unavailable"
+    end
+    local accepted, reason = SC.Commands.releaseBanditPrisoner(record.actor, id,
+        record.factionRole, formerBandit)
+    if not accepted then return false, reason end
+    departBanditMember(group, member, "bandit_captured")
+    return true, actorId
+end
+
 
 local function releaseMemberJobs(group, actorId)
     for _, job in ipairs(group.jobs or {}) do
@@ -3173,6 +3238,11 @@ function Factions.memberDied(record)
     for _, member in ipairs(group.members or {}) do
         if member.actorId == record.id or member.departedActorId == record.id then
             deadMemberKey = member.key
+            if member.surrendered and playerCaused and SC.BanditCaptivity
+                and SC.BanditCaptivity.onSurrenderedKilled then
+                SC.BanditCaptivity.onSurrenderedKilled(localPlayer(), group, member)
+            end
+            member.surrendered, member.banditLeaving, member.leavingRemoval = nil, nil, nil
             member.alive, member.hibernated, member.snapshot = false, false, nil
             member.away = nil
             member.actorId = nil
@@ -3187,7 +3257,9 @@ function Factions.memberDied(record)
     -- A story may keep its household settled after the last death while it
     -- still has something to show (keepsAfterDeath).
     local keptAfterDeath = storyHook(group.oddball, "keepsAfterDeath", group.oddball) == true
-    if householdLivingCount(group) == 0 then
+    if group.archetype == "bandit_camp" then
+        finishBanditCamp(group, playerCaused)
+    elseif householdLivingCount(group) == 0 then
         group.lifecycle = keptAfterDeath and "settled" or "destroyed"
     end
     if type(group.oddball) == "table" and group.lifecycle == "destroyed"
@@ -3392,6 +3464,39 @@ local function wakeMember(group, member, player)
     return true, "wake_queued"
 end
 
+local function retireLeavingBandit(group, member, player, detached)
+    if member.hibernated then
+        departBanditMember(group, member, "bandit_let_go")
+        return true, "bandit_departed"
+    end
+    local actorId = member.actorId
+    local record = actorId and SC.Registry.byId(actorId)
+    if not record or not record.actor then
+        local restoring = actorId and SC.Persistence and SC.Persistence.isPending
+            and SC.Persistence.isPending(actorId)
+        if not member.leavingRemoval or restoring then return false, "member_not_loaded" end
+        departBanditMember(group, member, "bandit_let_go")
+        return true, "bandit_departed"
+    end
+
+    local actor = record.actor
+    local retry = member.leavingRemoval and record.runtime and record.runtime.removalPending
+    if not retry then
+        local hidden = U().distance(player, actor) >= 12 and actorHiddenFromPlayer(actor, player, record.runtime)
+        if not hidden and detached then hidden = detachedMemberSafeToHibernate(record, player) end
+        if not hidden then
+            member.leavingRemoval = nil
+            return false, "bandit_still_nearby"
+        end
+        member.leavingRemoval = true
+    end
+    local removed, reason = SC.Actor.remove(actor)
+    if not removed then return false, reason end
+    departBanditMember(group, member, "bandit_let_go")
+    return true, "bandit_departed"
+end
+
+
 function Factions.handleMissingSquare(record, player)
     local affiliation = Factions.affiliation(record)
     if not affiliation then return false, "not_a_faction_member" end
@@ -3403,6 +3508,7 @@ function Factions.handleMissingSquare(record, player)
     end
     for index, member in ipairs(group.members or {}) do
         if member.actorId == record.id then
+            if member.banditLeaving then return retireLeavingBandit(group, member, player, true) end
             if type(group.oddball) == "table" and group.oddball.site
                 and group.oddball.site.kind == "roamer" then
                 return hibernateMember(group, member, player, true)
@@ -3448,6 +3554,12 @@ end
 
 local function lifecyclePulse(group, player, remainingBudget, cursor)
     if not Factions.isActiveGroup(group) or player == nil or not group.house then return end
+    if group.archetype == "bandit_camp" then
+        for _, member in ipairs(group.members) do
+            if member.banditLeaving == true then retireLeavingBandit(group, member, player) end
+        end
+        if not Factions.isActiveGroup(group) then return end
+    end
     if disperseExpiredBanditCamp(group) then return end
     if storyHook(group.oddball, "ownsLifecycle", group.oddball) == true then return end
     local departed = authoredMemberDeparted(group)
@@ -3476,7 +3588,7 @@ local function lifecyclePulse(group, player, remainingBudget, cursor)
             if not budgetAvailable(remainingBudget) then return false, "faction_lifecycle_pending", true end
             local member = group.members[cursor.memberIndex]
             cursor.memberIndex = cursor.memberIndex + 1
-            if Factions.memberIsPresent(member) and member.actorId
+            if Factions.memberIsPresent(member) and not member.banditLeaving and member.actorId
                 and SC.Registry.byId(member.actorId) then
                 hibernateMember(group, member, player)
             end
@@ -3491,9 +3603,10 @@ local function lifecyclePulse(group, player, remainingBudget, cursor)
             local index = cursor.memberIndex
             local member = group.members[index]
             cursor.memberIndex = cursor.memberIndex + 1
-            if Factions.memberIsPresent(member) and member.hibernated then
+            local present = Factions.memberIsPresent(member) and not member.leavingRemoval
+            if present and member.hibernated then
                 wakeMember(group, member, player)
-            elseif Factions.memberIsPresent(member) and member.actorId ~= nil
+            elseif present and member.actorId ~= nil
                 and SC.Registry.byId(member.actorId) == nil
                 and member.spawnQueued ~= true
                 and not (SC.Persistence and type(SC.Persistence.isPending) == "function"
@@ -3505,7 +3618,7 @@ local function lifecyclePulse(group, player, remainingBudget, cursor)
                 member.actorId = nil
                 local square = chooseMemberSquare(group, index)
                 if square then queueMemberSpawn(group, member, square, nil, group.debugCreated) end
-            elseif Factions.memberIsPresent(member) and member.actorId == nil
+            elseif present and member.actorId == nil
                 and member.spawnQueued ~= true
                 and nowMs() >= (tonumber(member.spawnRetryAt) or 0) then
                 local square = chooseMemberSquare(group, index)
@@ -3678,6 +3791,7 @@ function Factions.debugSpawnBanditCamp(player, size, loadoutOverride)
     end
     local house, reason = Factions.findHouse(player, {
         allowSeen = true, minimumDistance = 8, maximumDistance = 55, sampleBudget = 160,
+        archetype = "bandit_camp",
         factionSpacing = tonumber(SC.Config.get("debugFactionMinHouseDistance")) or 16,
     })
     if not house then return false, reason end
@@ -3692,6 +3806,9 @@ function Factions.debugSetBanditEngagement(id, engagement)
     local group = groups[id]
     if not group or group.archetype ~= "bandit_camp" then
         return false, "bandit_camp_unavailable"
+    end
+    if SC.BanditEncounter and SC.BanditEncounter.debugSet then
+        return SC.BanditEncounter.debugSet(group, engagement)
     end
     if engagement ~= "unaware" and engagement ~= "challenging"
         and engagement ~= "attacking" then return false, "invalid_bandit_engagement" end
@@ -3785,6 +3902,61 @@ function Factions.debugSetBarter(id, unlocked)
     return true, unlocked == true and "barter_unlocked" or "barter_locked"
 end
 
+local legacyStashScans = setmetatable({}, { __mode = "k" })
+
+local function seedBanditStash(group)
+    if group.archetype ~= "bandit_camp" or not SC.BanditToll then return end
+    local bandit = group.bandit
+    local actor
+    for _, member in ipairs(group.members) do
+        if Factions.memberIsPresent(member) and not member.hibernated and not member.banditLeaving then
+            local row = member.actorId and SC.Registry.byId(member.actorId)
+            if row and row.actor and not U().isDead(row.actor) then actor = row.actor break end
+        end
+    end
+    if not actor then return end
+    if not (bandit.stash and bandit.stash.locator) then
+        -- Older camps never chose a container. Check a few loaded interior
+        -- squares per pass. Preserve the cursor when a room is still streaming.
+        local scan = legacyStashScans[group] or {index = 1}
+        legacyStashScans[group] = scan
+        if nowMs() < (scan.retryAt or 0) then return end
+        local interior = group.house.interior
+        for _ = 1, 12 do
+            local point = interior[scan.index]
+            if not point then
+                scan.index, scan.retryAt = 1, nowMs() + 30000
+                return
+            end
+            scan.index = scan.index + 1
+            local square = U().gridSquare(point.x, point.y, point.z)
+            local building = buildingAt(square)
+            local bounds = building and boundsFor(building)
+            local home = group.house.bounds
+            if bounds and bounds.x1 == home.x1 and bounds.y1 == home.y1
+                and bounds.x2 == home.x2 and bounds.y2 == home.y2 then
+                local okay, objects = invoke(square, "getObjects")
+                if okay and objects then
+                    for index = 0, math.min(63, listSize(objects) - 1) do
+                        local container = U().call(listGet(objects, index), "getContainer")
+                        if container then
+                            local kind = string.lower(containerType(container))
+                            bandit.stash = bandit.stash or {}
+                            bandit.stash.locator = { x = point.x, y = point.y, z = point.z,
+                                objectIndex = index, containerType = kind ~= "" and kind or nil }
+                            legacyStashScans[group] = nil
+                            break
+                        end
+                    end
+                end
+            end
+            if bandit.stash and bandit.stash.locator then break end
+        end
+    end
+    if bandit.stash and bandit.stash.locator then SC.BanditToll.seedStash(group, actor) end
+end
+
+
 local function pulseBackground(player, current, remainingBudget)
     current = current or nowMs()
     -- A pending native spawn gets its bounded poll even if optional work used
@@ -3824,6 +3996,13 @@ local function pulseBackground(player, current, remainingBudget)
             elseif pulse.groupPhase == 4 and Factions.supports(group, "recruitment")
                 and SC.FactionRecruitment and SC.FactionRecruitment.pulseGroup then
                 SC.FactionRecruitment.pulseGroup(group, player, current)
+            elseif pulse.groupPhase == 5 and group.archetype == "bandit_camp" then
+                if live then seedBanditStash(group) end
+                local toll = SC.BanditToll
+                if toll and toll.resumeRefund then
+                    local holder = group.bandit.refund and group.bandit or group.bandit.demand
+                    if holder and holder.refund then toll.resumeRefund(player, holder) end
+                end
             elseif pulse.groupPhase == 5 and live and type(group.oddball) == "table"
                 and SC.Oddballs and SC.Oddballs.pulseGroup then
                 local _, _, more = SC.Oddballs.pulseGroup(group, player, current, remainingBudget)
@@ -4232,11 +4411,30 @@ local function validGroup(source, id, path)
             or (bandit.threatTier ~= "melee" and bandit.threatTier ~= "mixed"
                 and bandit.threatTier ~= "armed")
             or (bandit.engagement ~= "unaware" and bandit.engagement ~= "challenging"
-                and bandit.engagement ~= "attacking")
+                and bandit.engagement ~= "attacking" and bandit.engagement ~= "demanding"
+                and bandit.engagement ~= "paid" and bandit.engagement ~= "grudge")
             or (bandit.createdHour ~= nil and not finiteNumber(bandit.createdHour))
             or not finiteNumber(bandit.nextPatrolHour)
             or not finiteNumber(bandit.patrolSerial) then
             return restoreFailure(path .. ".bandit", "invalid bandit state")
+        end
+        local encounter = SC.BanditEncounter
+        if encounter then
+            local valid, reason = encounter.validate(source)
+            if not valid then return restoreFailure(path .. ".bandit", reason or "invalid encounter") end
+        end
+        local toll = SC.BanditToll
+        if toll and bandit.demand ~= nil and not toll.validateDemand(bandit.demand) then
+            return restoreFailure(path .. ".bandit.demand", "invalid toll demand")
+        end
+        if toll and bandit.drop ~= nil and not toll.validateDrop(bandit.drop) then
+            return restoreFailure(path .. ".bandit.drop", "invalid toll drop")
+        end
+        if toll and bandit.refund ~= nil and not toll.validateDrop(bandit.refund) then
+            return restoreFailure(path .. ".bandit.refund", "invalid toll rollback receipt")
+        end
+        if toll and bandit.stash ~= nil and not toll.validateStash(bandit.stash) then
+            return restoreFailure(path .. ".bandit.stash", "invalid stash")
         end
     end
     local okay, reason = validPosition(source.house.anchor, path .. ".house.anchor", false)
@@ -4318,6 +4516,10 @@ local function validGroup(source, id, path)
         if type(member) ~= "table" or type(member.key) ~= "string" or memberKeys[member.key]
             or type(member.identity) ~= "table"
             or (member.captive ~= nil and type(member.captive) ~= "boolean")
+            or (member.surrendered ~= nil and (source.archetype ~= "bandit_camp"
+                or type(member.surrendered) ~= "boolean"))
+            or (member.banditLeaving ~= nil and (source.archetype ~= "bandit_camp"
+                or type(member.banditLeaving) ~= "boolean"))
             or (member.actorId ~= nil and (not SC.Registry
                 or type(SC.Registry.isValidId) ~= "function"
                 or not SC.Registry.isValidId(member.actorId)))
@@ -4334,6 +4536,9 @@ local function validGroup(source, id, path)
                 and type(member.oddballSetupStopped) ~= "boolean")
             or (member.oddballSetupModuleReady ~= nil
                 and type(member.oddballSetupModuleReady) ~= "boolean")
+            or (member.leavingRemoval ~= nil and (source.archetype ~= "bandit_camp"
+                or type(member.leavingRemoval) ~= "boolean"
+                or (member.leavingRemoval == true and member.banditLeaving ~= true)))
             or (member.hibernated == true and type(member.snapshot) ~= "table") then
             return restoreFailure(memberPath, "invalid or duplicate member")
         end

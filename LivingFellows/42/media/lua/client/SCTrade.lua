@@ -204,8 +204,8 @@ local function existingModData(item)
     return U().modData(item)
 end
 
-local function protected(actor, item)
-    if isEquipped(actor, item) then return true end
+local function protected(actor, item, allowHeld)
+    if allowHeld ~= true and isEquipped(actor, item) then return true end
     local data = existingModData(item)
     if type(data) == "table" and (data[recoveryMarker] ~= nil
         or data[recoveryBuildMarker] ~= nil) then return true end
@@ -1795,6 +1795,24 @@ function Trade.playerCatalog(player)
     end
     return result, nil, budget.complete ~= false
 end
+
+function Trade.usableTollSupply(item, category)
+    return suitableForRequirement(item, { category = category })
+end
+
+function Trade.canOfferHeldWeapon(player, item)
+    if not player or not item or protected(player, item, true) or hasContents(item)
+        or Trade.itemValue(item) <= 0 then return false end
+    local weapon = U().instanceOf(item, "HandWeapon")
+        or U().instanceOf(item, "zombie.inventory.types.HandWeapon")
+    if not weapon then return false end
+    local primary = U().call(player, "getPrimaryHandItem")
+    local secondary = U().call(player, "getSecondaryHandItem")
+    local worn = U().call(player, "getWornItems")
+    return (primary == item or secondary == item)
+        and not (worn and U().call(worn, "contains", item) == true)
+end
+
 
 function Trade.canOpen(groupId, player)
     local group = SC.Factions and SC.Factions.group(groupId) or nil

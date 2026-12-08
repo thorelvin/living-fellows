@@ -85,7 +85,7 @@ end
 local stableDataKeys = {
     "SC_Recruited", "SC_PlayerAttackProtected", "SC_FactionId", "SC_FactionRole", "SC_Order", "SC_FollowDistance", "SC_Scavenge", "SC_AllowOverload", "SC_MoveMode", "SC_MoveModeVersion",
     "SC_RideWithPlayer", "SC_CombatMode", "SC_CombatDoctrine", "SC_WeaponPriority", "SC_HoldFire",
-    "SC_Group", "SC_Trust", "SC_Folk", "SC_FolkFacts",
+    "SC_Group", "SC_Trust", "SC_Folk", "SC_FolkFacts", "SC_FormerBandit",
     "SC_Personality",
     "SC_Bond", "SC_Morale", "SC_Stress", "SC_TimeTogetherMs",
     "SC_CommandSerial", "SC_LastDowntime", "SC_AnchorX", "SC_AnchorY", "SC_AnchorZ", "SC_GuardSide",
@@ -100,7 +100,7 @@ local stableEntryKeys = {
     "recruited", "factionId", "factionRole", "factionLeader", "order", "followDistance", "scavenge", "allowOverload", "rideWithPlayer",
     "moveMode", "moveModeVersion", "combatMode", "combatDoctrine", "holdFire", "weaponPriority", "group", "trust", "bond", "morale", "stress",
     "timeTogetherMs", "memories", "background", "care", "reveals", "ritual", "tales", "flavor", "lastDowntime", "state",
-    "personalityProfile", "objectives", "possessions",
+    "personalityProfile", "objectives", "possessions", "formerBandit",
     "workMode", "workTarget", "returnOrder", "returnWorkMode", "guardSide",
 }
 
@@ -263,6 +263,9 @@ local function snapshotState(actor, entry)
         recruited = recruited == true,
         folk = folk,
         folkFacts = folkFacts,
+        formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(
+            valueFrom(entry, { "formerBandit" },
+                valueFrom(data, { "SC_FormerBandit" }, persisted.formerBandit))),
         factionId = type(entry) == "table" and entry.factionId
             or type(data) == "table" and data.SC_FactionId or nil,
         factionRole = type(entry) == "table" and entry.factionRole
@@ -518,6 +521,7 @@ local function writeStable(actor, entry, state)
         data.SC_Recruited = state.recruited
         data.SC_Folk = state.folk
         data.SC_FolkFacts = SC.FolkIdentity and SC.FolkIdentity.savedFacts(state.folk, state.folkFacts) or nil
+        data.SC_FormerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(state.formerBandit) or nil
         data.SC_PlayerAttackProtected = playerAttackProtected(actor, state)
         data.SC_FactionId = state.factionId
         data.SC_FactionRole = state.factionRole
@@ -578,6 +582,7 @@ local function writeStable(actor, entry, state)
         entry.state = {
             folk = state.folk,
             folkFacts = SC.FolkIdentity and SC.FolkIdentity.savedFacts(state.folk, state.folkFacts) or nil,
+            formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(state.formerBandit) or nil,
             order = {
                 current = state.order,
                 commandSerial = state.commandSerial,
@@ -628,6 +633,7 @@ local function writeStable(actor, entry, state)
             },
         }
         entry.recruited = state.recruited
+        entry.formerBandit = entry.state.formerBandit
         entry.factionId = state.factionId
         entry.factionRole = state.factionRole
         entry.factionLeader = state.factionId ~= nil and state.factionRole == "leader"
@@ -1620,6 +1626,11 @@ local function handleRecruit(actor, entry, state, payload, player)
         return false, "faction_members_cannot_be_recruited"
     end
     if state.recruited then return true, "already_recruited" end
+    if state.formerBandit and SC.BanditCaptivity then
+        local ready, reason = SC.BanditCaptivity.canRecruit(state.formerBandit)
+        if not ready then return false, reason end
+        state.formerBandit = { takenHour = state.formerBandit.takenHour, joined = true }
+    end
     state.recruited = true
     state.order = "follow"
     state.rideWithPlayer = true
@@ -2592,6 +2603,7 @@ end
 copyCommandState = function(state)
     local copy = U().copyShallow(state)
     if state.anchor then copy.anchor = U().copyShallow(state.anchor) end
+    if state.formerBandit then copy.formerBandit = U().copyShallow(state.formerBandit) end
     if state.tacticalTarget then copy.tacticalTarget = U().copyShallow(state.tacticalTarget) end
     if state.pendingInteraction then copy.pendingInteraction = U().copyShallow(state.pendingInteraction) end
     if state.workTarget then copy.workTarget = U().copyShallow(state.workTarget) end
@@ -3430,6 +3442,9 @@ local function transitionFactionMembership(actor, specification, player)
         return false, "faction_transition_copy_failed:" .. tostring(stagedReason)
     end
     staged.recruited = specification.recruited == true
+    if specification.formerBandit then
+        staged.formerBandit = specification.formerBandit
+    end
     local folk = specification.folk
     local identity = SC.FolkIdentity
     if folk and identity and identity.known(folk) then
@@ -3507,6 +3522,20 @@ function Commands.releaseFactionCaptive(actor, factionId)
     })
     if not accepted then return false, result end
     return true, "captive_released"
+end
+
+function Commands.releaseBanditPrisoner(actor, factionId, expectedRole, formerBandit)
+    local acceptedFacts = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(formerBandit)
+    if type(factionId) ~= "string" or type(expectedRole) ~= "string" or not acceptedFacts then
+        return false, "invalid_bandit_prisoner"
+    end
+    local accepted, result = transitionFactionMembership(actor, {
+        expectedFactionId = factionId, expectedFactionRole = expectedRole,
+        expectedRecruited = false, recruited = false, order = "stay",
+        formerBandit = acceptedFacts,
+    })
+    if not accepted then return false, result end
+    return true, "bandit_prisoner_taken"
 end
 
 function Commands.releaseOddballMember(actor, factionId, expectedRole, order)
@@ -3694,6 +3723,7 @@ function Commands.export(actor)
         recruited = detached.recruited,
         folk = detached.folk,
         folkFacts = detached.folkFacts,
+        formerBandit = detached.formerBandit,
         factionId = detached.factionId,
         factionRole = detached.factionRole,
         order = detached.order,

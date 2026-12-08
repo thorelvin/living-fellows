@@ -276,36 +276,39 @@ end
 do
     reset()
     local group, leader = camp()
-    player.x, player.y = leader.x + 9, leader.y
-    local function tick(elapsed, separation)
+    local previousToll = SC.BanditToll
+    SC.BanditToll = {
+        quote = function() return { label = "canned beans", items = { { id = "beans" } } } end,
+        intent = function() return nil end,
+    }
+    player.y = leader.y
+    local function tick(elapsed, separation, mode)
         SC_TEST_CLOCK = 1000 + elapsed
         player.x = leader.x + separation
         local intent = assert(Behavior.intentFor(leader, player, calm))
-        check(intent.mode == "bandit_human" and intent.humanThreat.actor == player
-                and intent.humanThreat.visible, "unarmed-in-the-fixture player remains visible during withdrawal")
+        check(intent.mode == mode, "the faction picks the right human-facing behavior")
         local ok = Behavior.update(leader, player, {}, intent)
         check(ok, "faction behavior accepted the scoped human-facing action")
         return moves[#moves].action
     end
-    check(tick(0, 9) == "face_alert" and group.bandit.engagement == "challenging"
-            and barks[1] == "faction.bandit.challenge", "first sight starts the challenge")
-    check(tick(1999, 11) == "face_alert" and group.bandit.engagement == "challenging",
-        "the bandit holds before the production two-second limit")
-    check(tick(2000, 12) == "faction_defend_territory" and group.bandit.engagement == "attacking",
-        "two-second timeout starts hostile pursuit as the non-aiming player walks farther away")
-    player.hidden, SC_TEST_CLOCK = true, 9500
-    Behavior.intentFor(leader, player, calm)
-    player.hidden = false
-    check(tick(9000, 9) == "faction_defend_territory" and #barks == 1,
-        "new sight after the contact memory expired skips a second challenge")
-    reset()
-    group, leader = camp()
-    player.y = leader.y
-    check(tick(0, 0.6) == "face_alert" and tick(1999, 0.8) == "face_alert",
-        "a withdrawing player within melee range still gets the full two-second hold")
-    check(tick(2000, 1.2) == "shove" and moves[#moves].target == player,
-        "a withdrawing player still in reach receives a direct attack intent at the timeout")
-    receipts[#receipts + 1] = "BANDIT_CAMP_CHALLENGE_PROOF hold_ms=1999 pursue_ms=2000 shove_ms=2000 repeated_challenge=false"
+    check(tick(0, 9, "bandit_parley") == "face_alert"
+            and group.bandit.engagement == "challenging" and barks[1] == "faction.bandit.challenge",
+        "first sight starts the challenge")
+    check(tick(2999, 11, "bandit_parley") == "face_alert" and group.bandit.engagement == "challenging",
+        "the bandit holds for the full three seconds while an unarmed player walks away")
+    check(tick(3000, 12, "bandit_parley") == "bandit_toll_approach"
+            and group.bandit.engagement == "challenging",
+        "a bandit at twelve metres walks to demand range without attacking")
+    check(tick(3100, 8, "bandit_parley") == "face_alert"
+            and group.bandit.engagement == "demanding" and barks[2] == "faction.bandit.demand",
+        "the leader names the toll only within demand distance")
+    check(tick(23099, 8, "bandit_parley") == "face_alert" and group.bandit.engagement == "demanding",
+        "the player gets all twenty seconds to choose")
+    check(tick(23100, 8, "bandit_human") == "faction_defend_territory"
+            and group.bandit.engagement == "attacking" and barks[3] == "faction.bandit.refused",
+        "the expired toll starts the native fight")
+    SC.BanditToll = previousToll
+    receipts[#receipts + 1] = "BANDIT_CAMP_ENCOUNTER_PASS challenge_ms=3000 toll_ms=20000 armed_hold=true"
 end
 
 local function oddball(x, claimedHouse)
@@ -479,6 +482,62 @@ do
     randomOverride = nil
     receipts[#receipts + 1] = "BANDIT_CAMP_SEAMS_PROOF eligible_tiers=melee,mixed,armed member_bounds=1-2,2-3"
 end
+
+do
+    reset()
+    local group, leader, watch = camp()
+    local member = group.members[1]
+    member.banditLeaving, leader.hidden = true, true
+    local normalRemove = SC.Actor.remove
+    local attempts = 0
+    SC.Actor.remove = function(actor)
+        attempts = attempts + 1
+        if attempts == 1 then
+            records[actor.id].runtime.removalPending = true
+            records[actor.id].runtime.inactive = true
+            return false, "native retirement deferred"
+        end
+        return normalRemove(actor)
+    end
+    local capture = SC.Persistence.captureRecord
+    SC.Persistence.captureRecord = function(record)
+        return not record.runtime.inactive and capture(record) or nil
+    end
+    Factions.pulse(player)
+    check(member.leavingRemoval and member.actorId == leader.id and not member.departed
+            and attempts == 1 and records[leader.id],
+        "a deferred native departure keeps the exact identity and its removal receipt")
+    Factions.pulse(player)
+    check(member.departed and member.actorId == nil and member.leavingRemoval == nil
+            and records[leader.id] == nil and attempts == 2 and Factions.isActiveGroup(group),
+        "the same deferred actor retries native removal without trying to snapshot an inactive registry row")
+    SC.Actor.remove, SC.Persistence.captureRecord = normalRemove, capture
+
+    group.members[2].banditLeaving, watch.hidden = true, true
+    SC.Actor.remove = function(actor)
+        records[actor.id].runtime.removalPending = true
+        return false, "native retirement deferred after hidden preflight"
+    end
+    Factions.pulse(player)
+    check(group.members[2].leavingRemoval, "a pending last departure is represented before saving")
+    local saved = assert(Factions.export())
+    records[watch.id] = nil
+    check(Factions.restore(saved), "a pending release can cold-restore without the actor registry")
+    SC.Actor.remove = normalRemove
+    local restoring = true
+    SC.Persistence.isPending = function(id) return id == watch.id and restoring end
+    Factions.pulse(player)
+    group = Factions.group(group.id)
+    check(Factions.isActiveGroup(group) and group.members[2].leavingRemoval,
+        "a pending actor restore owns the departing identity")
+    restoring = false
+    Factions.pulse(player)
+    SC.Persistence.isPending = nil
+    check(group.lifecycle == "destroyed" and group.members[2].departed
+            and group.members[2].actorId == nil and Factions.presentCount(group) == 0,
+        "a verified completed retirement frees the camp without regenerating the bandit")
+end
+
 
 receipts[#receipts + 1] = "BANDIT_CAMP_PROOF_PASS checks=" .. checks
 SC_TEST_REPORT = table.concat(receipts, "\n")

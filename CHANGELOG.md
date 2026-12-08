@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.173 - Stand and deliver
+
+- Bandits can stop you and name a toll from what you carry. Calmly back away during the first challenge, pay the demand, or refuse and fight. Your companions hold fire while you decide.
+- The world menu names the exact items. Payment leaves them on the ground. A bandit waits for you to back away, then collects them for the camp stash.
+- Injured or outnumbered bandits may run for cover. A last bandit who surrenders can be let go or taken prisoner. Prisoners can be invited after twelve game hours and start to leave after two days.
+- Camps keep their supplies in a real container. Added new bandit and companion dialogue with clean variants.
+- Project Zomboid 42.22.2 and bridge protocol `42.22-isocompanion-41`.
+
+
 ## 0.27.172 - Bandit camps and household tip-offs
 
 - Bandits guard and patrol their camps. Patrollers skip blocked routes, and old camp barricade orders are retired when the save loads.

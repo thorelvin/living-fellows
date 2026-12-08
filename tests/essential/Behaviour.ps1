@@ -36,8 +36,30 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCSpeechColors.lua'),
     (Join-Path $Client 'SCAllegiance.lua'),
     (Join-Path $Client 'SCFactions.lua'),
+    (Join-Path $Client 'SCBanditEncounter.lua'),
     (Join-Path $Client 'SCFactionBehavior.lua'),
     (Join-Path $Core 'bandit_camp_harness.lua')) }
+@{ Name = 'bandit-encounter'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCBanditEncounter.lua'),
+    (Join-Path $Core 'bandit_encounter_harness.lua')) }
+@{ Name = 'bandit-captivity'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCAllegiance.lua'),
+    (Join-Path $Client 'SCBanditCaptivity.lua'),
+    (Join-Path $Client 'SCRuntime.lua'),
+    (Join-Path $Core 'bandit_captivity_harness.lua')) }
+@{ Name = 'bandit-toll'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCTrade.lua'),
+    (Join-Path $Client 'SCBanditToll.lua'),
+    (Join-Path $Core 'bandit_toll_harness.lua')) }
 @{ Name = 'bandit-tipoffs'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCFactionLife.lua'),

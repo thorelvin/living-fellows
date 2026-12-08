@@ -350,6 +350,7 @@ local function defaultState(source, recruited)
     return {
         folk = folk,
         folkFacts = folk and folkIdentity.savedFacts(folk, source.folkFacts) or nil,
+        formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(source.formerBandit) or nil,
         order = {
             current = currentOrder,
             commandSerial = boundedNumber(order.commandSerial,0,0,10000000,true),
@@ -508,6 +509,7 @@ function registry.register(actor, record)
         objectives = state.objectives,
         possessions = state.possessions,
         lastDowntime = state.downtime.lastCompleted,
+        formerBandit = state.formerBandit,
         runtime = {},
         restored = record.restored == true,
         factionId = factionId,

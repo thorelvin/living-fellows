@@ -2052,4 +2052,61 @@ SCBridge.packTerminalItem, SCBridge.unpackTerminalItem = originalPack, originalU
 SCBridge = oldBridge
 end
 
+do
+    local previousTime = getGameTime
+    local worldHour = 100
+    getGameTime = function() return { getWorldAgeHours = function() return worldHour end } end
+    local prisoner = makeActor(square)
+    local id = "sc-bandit-prisoner-persistence"
+    local record = assert(SC.Registry.register(prisoner, {
+        id = id, recruited = false, factionId = "bandit-camp-fixture", factionRole = "leader",
+        identity = { forename = "Lou", surname = "Grier", gender = "male" },
+    }))
+    check(SC.Commands.restore(prisoner, record), "bandit candidate restores its original faction state")
+    local refused = SC.Commands.releaseBanditPrisoner(prisoner, "wrong-camp", "leader", { takenHour = 100 })
+    check(not refused and record.factionId == "bandit-camp-fixture" and not record.formerBandit,
+        "prisoner transition rejects a stale faction identity")
+    check(SC.Commands.releaseBanditPrisoner(prisoner, "bandit-camp-fixture", "leader", { takenHour = 100 })
+        and not record.factionId and record.recruited == false and record.order == "stay",
+        "real command transaction preserves the neutral as a posted prisoner")
+    local inviteOkay, waitReason = SC.Commands.conversation(id, "recruit", nil)
+    check(not inviteOkay and waitReason == "bandit_prisoner_needs_time" and not record.recruited,
+        "ordinary conversation cannot recruit the prisoner before twelve hours")
+    local saveStore = SC_TEST_SET_WORLD_STORE({})
+    local savePlayer = { getModData = function() return saveStore end }
+    local savedOkay, saveWhy = SC.Persistence.save(savePlayer)
+    check(savedOkay, "unrecruited prisoner must be captured by ordinary save: " .. tostring(saveWhy))
+    local saved = saveStore.document.companions[id]
+    check(saved and saved.recruited == false and saved.factionId == nil
+        and saved.formerBandit and saved.formerBandit.takenHour == 100
+        and saved.order.current == "stay" and not saveStore.document.factionActors[id],
+        "ordinary companion bucket owns the neutral prisoner and its exact clock")
+    check(SC.Actor.remove(prisoner), "pre-reload prisoner actor cleanup verified")
+    saveStore.document.companions = { [id] = saved }
+    saveStore.document.factionActors = {}
+    local imported = SC.Persistence.restore(savePlayer)
+    local nativeRestored = SC.Registry.byId(id)
+    check(imported and (nativeRestored or SC.Persistence.isPending(id)),
+        "normal document import accepts the former-bandit record without a faction")
+    local restored, reason
+    if nativeRestored then
+        restored = nativeRestored.actor
+    else
+        SC.Persistence.reset()
+        restored, reason = SC.Persistence.restoreAt(saved, square)
+    end
+    check(restored and restored ~= prisoner, "native prisoner restore: " .. tostring(reason))
+    local restoredRecord = SC.Registry.byId(id)
+    local restoredCommands = SC.Commands.peek(restored)
+    check(restoredRecord and restoredRecord.actor == restored and not restoredRecord.recruited
+        and restoredCommands.formerBandit and restoredCommands.formerBandit.takenHour == 100 and restoredCommands.order == "stay",
+        "reload preserves the same prisoner identity, order and recruitment clock")
+    worldHour = 112
+    check(SC.Commands.conversation(id, "recruit", nil) and restoredRecord.recruited
+        and SC.Commands.peek(restored).formerBandit.joined == true,
+        "ordinary recruiting now succeeds and leaves durable former-bandit provenance")
+    getGameTime = previousTime
+end
+
+
 print("CHARACTER_DEPTH_PERSISTENCE_PASS checks=" .. tostring(checks))

@@ -3891,6 +3891,13 @@ function Encounter.update(actor, player, runtime)
     if commands.recruited then
         return Encounter.tryScavenge(actor, player, rootRuntime)
     end
+    if SC.BanditCaptivity and SC.BanditCaptivity.isPrisoner(commands.formerBandit) then
+        if snapshot and (snapshot.threatCount or 0) > 0 then
+            return seekCover(actor, snapshot, (snapshot.immediateCount or 0) > 0
+                and "retreat" or "seek_cover")
+        end
+        return SC.BanditCaptivity.updatePrisoner(actor, player, commands.formerBandit)
+    end
     return neutralUpdate(actor, player, rootRuntime, snapshot, state)
 end
 

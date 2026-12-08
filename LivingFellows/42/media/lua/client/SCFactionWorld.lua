@@ -402,6 +402,23 @@ function World.notePlayerAction(sourceId, kind, magnitude)
     local weights = { fair_trade = 8, promise_kept = 12, rescue = 20,
         theft = -30, damage = -45, murder = -100 }
     local delta = (weights[kind] or finite(magnitude, 0))
+    local source = group(sourceId)
+    if kind == "rescue" and source and source.archetype == "bandit_camp"
+        and source.lifecycle == "destroyed" and source.discovered == true then
+        local changed = 0
+        for _, household in ipairs(orderedGroups(true)) do
+            if household.archetype == "barricaded_household" and household.discovered == true then
+                local relation = ensureRelation(sourceId, household.id)
+                local accepted = SC.Factions.adjustStanding(household.id, delta, "word_travels:rescue")
+                if relation and accepted then
+                    addNews("bandit_camp_cleared", relation, delta,
+                        household.name .. " heard that " .. source.name .. " is gone.", worldHour())
+                    changed = changed + 1
+                end
+            end
+        end
+        return changed > 0, changed
+    end
     return spreadStanding(sourceId, delta, kind)
 end
 

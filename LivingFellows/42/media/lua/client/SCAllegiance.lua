@@ -15,6 +15,12 @@ end
 -- mutable registry. Direction is intentional: bandits may challenge before a
 -- player-party actor is allowed to attack them, while bandits themselves remain
 -- hostile to a party member once that party member is a valid target.
+local function isCompliantBandit(affiliation)
+    local group, member = affiliation and affiliation.group, affiliation and affiliation.member
+    return group and group.archetype == "bandit_camp" and member
+        and (member.surrendered == true or member.banditLeaving == true)
+end
+
 function Allegiance.isHostile(facts)
     if type(facts) ~= "table" or facts.sourceExists ~= true
         or facts.targetExists ~= true or facts.same == true then return false end
@@ -23,13 +29,15 @@ function Allegiance.isHostile(facts)
     local sourceAffiliation = facts.sourceAffiliation
     local targetAffiliation = facts.targetAffiliation
     if sourceAffiliation and facts.targetParty == true then
-        return hostileGroup(sourceAffiliation.group)
+        return not isCompliantBandit(sourceAffiliation) and hostileGroup(sourceAffiliation.group)
     end
     if targetAffiliation and facts.sourceParty == true then
         local group = targetAffiliation.group
         if type(group) ~= "table" then return false end
         if group.archetype == "bandit_camp" then
-            return type(group.bandit) == "table" and group.bandit.engagement ~= "unaware"
+            local engagement = type(group.bandit) == "table" and group.bandit.engagement
+            return not isCompliantBandit(targetAffiliation)
+                and (engagement == "attacking" or engagement == "grudge")
         end
         return group.standing == "Hostile" or group.lifecycle == "hostile"
     end

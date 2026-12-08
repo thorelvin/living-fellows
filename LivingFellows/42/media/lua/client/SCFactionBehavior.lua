@@ -661,50 +661,55 @@ local function moveToStaticPosition(actor, position, movementMode, action, group
     }))
 end
 
-local function beginBanditAttack(group)
-    group.bandit = group.bandit or {}
-    group.bandit.engagement = "attacking"
-    group.bandit.engagedHour = worldHour()
-end
-
-local function banditHumanCombat(actor, targetInfo, group, state, player)
-    if not targetInfo or not targetInfo.actor then return false, "bandit_target_missing" end
-    group.bandit = group.bandit or {}
-    local target = targetInfo.actor
+local function factionHumanCombat(actor, targetInfo, group, state, player)
+    if not targetInfo or not targetInfo.actor then return false, "human_target_missing" end
     if targetInfo.visible ~= true then
         local handled, reason = moveToStaticPosition(actor, targetInfo, "jog",
-            "bandit_search_last_seen", group)
+            "faction_search_last_seen", group)
         if reason == "search_position_reached" then state.humanContact = nil end
         return handled, reason
     end
-    if group.bandit.engagement == "unaware" then
-        group.bandit.engagement = "challenging"
-        state.challengeStartedAt = U().nowMs()
-        SC.Factions.markDiscovered(group.id)
-        group.nextBarkAt = 0
-        bark(group, "faction.bandit.challenge", "Hold it. I see you.", actor)
-    end
-    if group.bandit.engagement == "challenging" then
-        local current = U().nowMs()
-        local aiming, aimingOk = U().call(target, "isAiming")
-        local attackedAgo = (worldHour()
-            - (tonumber(group.bandit.attackedHour) or -math.huge)) * 3600000
-        local attacked = attackedAgo >= 0 and attackedAgo <= 5000
-        local threatened = aimingOk and aiming == true and U().distance(actor, target) <= 8
-        state.challengeStartedAt = tonumber(state.challengeStartedAt) or current
-        local elapsed = current - state.challengeStartedAt
-        if attacked or threatened
-            or elapsed >= (tonumber(SC.Config.get("banditFactionChallengeMs")) or 2000) then
-            beginBanditAttack(group)
-        else
-            return U().move(actor, "walk", {
-                action = "face_alert", target = target, facingTarget = target,
-                stableFacing = true, weaponReady = true, humanAnimationOnly = true,
-            })
+    return hostile(actor, targetInfo.actor, group, state, player)
+end
+
+local function banditParley(actor, player, group, state)
+    local encounter = SC.BanditEncounter
+    local bandit = group.bandit
+    local lastPoint = encounter.lastPoint(group)
+    local nav = SC.Navigation
+    if bandit.engagement == "challenging" and bandit.challengeRemainingMs == 0
+        and lastPoint and encounter.speaker(group, player) == actor
+        and (not U().sameFloor(actor, lastPoint) or U().distance(actor, lastPoint) > 8
+            or not U().canSee(actor, player))
+        and territoryDistance(group, lastPoint) <= pursuitLeash(group)
+        and nav and type(nav.interactionTargets) == "function" and type(nav.requestAny) == "function" then
+        local targets = nav.interactionTargets(actor, lastPoint, { maximum = 8 })
+        if #targets > 0 then
+            state.banditHolding = nil
+            return nav.requestAny(actor, targets, "walk", factionNavigationIntent(group, {
+                action = "bandit_toll_approach", arrivalDistance = 0.85, movingTarget = true,
+            }))
         end
     end
-    return hostile(actor, target, group, state, player)
+    if not state.banditHolding then
+        if nav and type(nav.cancel) == "function" then nav.cancel(actor, "bandit_parley") end
+        state.banditHolding = true
+    end
+    if player and U().sameFloor(actor, player) and U().canSee(actor, player) then
+        return U().move(actor, "walk", {
+            action = "face_alert", target = player, facingTarget = player,
+            stableFacing = true, weaponReady = true, humanAnimationOnly = true,
+        })
+    end
+    U().stop(actor)
+    return true, "bandit_waiting_for_contact"
 end
+
+local function captivityIntent(actor, group, member, player, threat)
+    local captivity = SC.BanditCaptivity
+    return captivity and member and captivity.intentFor(actor, group, member, player, threat)
+end
+
 
 local function livingPatrolMembers(group)
     local rows = {}
@@ -996,48 +1001,60 @@ function Behavior.intentFor(actor, player, snapshot)
         return { priority = 28, kind = "faction", mode = "oddball_idle",
             factionId = group.id }
     end
+    local bandit = group.archetype == "bandit_camp"
+    local member = bandit and ((affiliation and affiliation.member) or memberForActor(group, actor))
+    if member and (member.surrendered or member.banditLeaving) then
+        local custody = captivityIntent(actor, group, member, player, nil)
+        if custody then return custody end
+    end
     ensureEmergencyJobs(group, threatCount)
     if threatCount > 0 then
-        -- Keep a faction candidate in the list so residents never fall through
-        -- to the generic recruitable encounter, but score it below even the
-        -- companion engine's cautious/last-seen combat candidate. This makes
-        -- every household resident use SCCombat against zombies, including a
-        -- hostile resident who resumes attacking the player after the walkers
-        -- are dealt with.
+        -- Leave zombie combat to the natural companion combat candidate.
         return { priority = 18, kind = "faction", mode = "zombie_defense",
             factionId = group.id }
     end
-    if group.archetype == "bandit_camp" then
+    if bandit then
         local state = stateFor(actor)
         local humanThreat = rememberHumanThreat(actor, player, state)
-        if humanThreat then
-            if humanThreat.visible then SC.Factions.markDiscovered(group.id) end
-            return {
-                priority = humanThreat.visible and 110 or 90,
-                kind = "faction",
-                mode = humanThreat.visible and "bandit_human" or "bandit_search",
-                factionId = group.id,
-                humanThreat = humanThreat,
-            }
+        local encounter = SC.BanditEncounter
+        local phase, playerVisible
+        if encounter then
+            local insideLeash = humanThreat and territoryDistance(group, humanThreat.actor) <= pursuitLeash(group)
+            phase, playerVisible = encounter.advance(group, actor, member, player, humanThreat, insideLeash)
+        end
+        if phase == "attacking" or phase == "grudge" or not encounter then
+            local custody = captivityIntent(actor, group, member, player, humanThreat)
+            if custody then return custody end
+            if humanThreat then
+                if humanThreat.visible then SC.Factions.markDiscovered(group.id) end
+                return {
+                    priority = humanThreat.visible and 110 or 90, kind = "faction",
+                    mode = humanThreat.visible and "bandit_human" or "bandit_search",
+                    factionId = group.id, humanThreat = humanThreat,
+                }
+            end
+        end
+        if (phase == "paid" or phase == "unaware") and SC.BanditToll then
+            local hauling = SC.BanditToll.intent(actor, group, player)
+            if hauling then return hauling end
+        end
+        if phase == "challenging" or phase == "demanding"
+            or ((phase == "paid" or phase == "unaware") and (playerVisible or humanThreat)) then
+            return { priority = 110, kind = "faction", mode = "bandit_parley", factionId = group.id }
         end
         local sound = hostileSound(actor, player, snapshot)
         if sound then
             return { priority = 65, kind = "faction", mode = "bandit_investigate",
                 factionId = group.id, sound = sound }
         end
-        if group.lifecycle == "fortifying" and not allJobsComplete(group) then
-            return { priority = 57, kind = "faction", mode = "fortify",
-                factionId = group.id }
-        end
         beginPatrolIfDue(group)
-        local member = memberForActor(group, actor)
-        if group.bandit and member
-            and group.bandit.patrolMemberKey == member.key then
+        if group.bandit and member and group.bandit.patrolMemberKey == member.key then
             return { priority = 42, kind = "faction", mode = "bandit_patrol",
                 factionId = group.id }
         end
         return { priority = 28, kind = "faction", mode = "guard", factionId = group.id }
     end
+
     updateTerritory(group, player)
     if group.lifecycle == "hostile" or group.standing == "Hostile" then
         local canReconcile = group.permanentHostility ~= true
@@ -1096,9 +1113,23 @@ function Behavior.update(actor, player, runtime, intent)
         end
         return false, "oddball_behavior_unavailable"
     end
-    if mode == "bandit_human" or mode == "bandit_search" then
-        return banditHumanCombat(actor, intent and intent.humanThreat,
-            group, state, player)
+    if mode ~= "bandit_parley" then state.banditHolding = nil end
+    local member = (affiliation and affiliation.member) or memberForActor(group, actor)
+    if mode == "bandit_parley" then
+        return banditParley(actor, player, group, state)
+    elseif mode == "bandit_collect_toll" or mode == "bandit_store_toll" then
+        return SC.BanditToll.update(actor, group, player, intent)
+    elseif mode == "bandit_flee" or mode == "bandit_surrender" or mode == "bandit_departing" then
+        return SC.BanditCaptivity.update(actor, group, member, player, intent, function()
+            return factionHumanCombat(actor, intent.humanThreat, group, state, player)
+        end)
+    elseif mode == "bandit_human" or mode == "bandit_search" then
+        local phase = group.bandit and group.bandit.engagement
+        if SC.BanditEncounter and phase ~= "attacking" and phase ~= "grudge" then
+            return banditParley(actor, player, group, state)
+        end
+        return factionHumanCombat(actor, intent.humanThreat, group, state, player)
+
     elseif mode == "bandit_investigate" then
         local moved, reason = moveToStaticPosition(actor, intent and intent.sound, "walk",
             "bandit_investigate_sound", group)
@@ -1116,7 +1147,7 @@ function Behavior.update(actor, player, runtime, intent)
             threat = { actor = player, id = U().idOf(player), x = x, y = y, z = z,
                 visible = U().sameFloor(actor, player) and U().canSee(actor, player) }
         end
-        return banditHumanCombat(actor, threat, group, state, player)
+        return factionHumanCombat(actor, threat, group, state, player)
     elseif mode == "restitution_watch" then
         return guard(actor, group, state, affiliation and affiliation.role)
     end
@@ -1142,6 +1173,18 @@ function Behavior.updateHumanCombat(actor, player, runtime, threat, snapshot)
     if type(threat) ~= "table" or not threat.actor then
         return false, "human_threat_unavailable"
     end
+    -- Faction rules own LF bandits even if generic human combat already has
+    -- an action queued. Do not let a stale candidate bypass a parley or custody.
+    local ownGroup = SC.BanditEncounter and groupFor(actor)
+    if ownGroup and ownGroup.archetype == "bandit_camp" then
+        local factionIntent = Behavior.intentFor(actor, player, snapshot)
+        if factionIntent and factionIntent.mode ~= "zombie_defense" then
+            return Behavior.update(actor, player, runtime, factionIntent)
+        end
+        U().stop(actor)
+        return true, "bandit_defending_against_zombies"
+    end
+
     local state = stateFor(actor)
     local commands = SC.Commands and type(SC.Commands.peek) == "function" and SC.Commands.peek(actor) or {}
     if U().isALifeNpc(threat.actor)

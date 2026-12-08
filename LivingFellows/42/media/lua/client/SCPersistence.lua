@@ -1629,6 +1629,16 @@ local function captureLastDowntime(value)
     return downtimeRecord
 end
 
+function persistence.isPersistentRecord(record)
+    return record.recruited == true or type(record.factionId) == "string"
+        or (SC.BanditCaptivity and SC.BanditCaptivity.isPrisoner(record.formerBandit)) == true
+end
+
+function persistence.recordSaveBucket(record)
+    return record.recruited ~= true and type(record.factionId) == "string"
+        and "factionActors" or "companions"
+end
+
 function persistence.captureRecord(record, vehicleState, options)
     if type(record) ~= "table" or not SC.Registry.isValidId(record.id) then
         return nil, "valid registry record is required"
@@ -1645,9 +1655,8 @@ function persistence.captureRecord(record, vehicleState, options)
         return nil, "inactive/unrecoverable actor cannot be captured"
     end
     local deadOk, dead = invoke(actor, "isDead")
-    if not deadOk or dead == true or (record.recruited ~= true
-        and type(record.factionId) ~= "string") then
-        return nil, "only recruited or faction living companions are persistent"
+    if not deadOk or dead == true or not persistence.isPersistentRecord(record) then
+        return nil, "actor is not a persistent living survivor"
     end
     local position = capturePosition(record, actor)
     if position == nil or position.x == nil or position.y == nil then
@@ -1826,6 +1835,7 @@ function persistence.captureRecord(record, vehicleState, options)
         recruited = record.recruited == true,
         folk = SC.FolkIdentity and SC.FolkIdentity.savedId(state.folk) or nil,
         folkFacts = SC.FolkIdentity and SC.FolkIdentity.savedFacts(state.folk, state.folkFacts) or nil,
+        formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(record.formerBandit) or nil,
         factionId = type(record.factionId) == "string" and text(record.factionId, "", 96) or nil,
         factionRole = type(record.factionRole) == "string" and text(record.factionRole, "", 32) or nil,
         factionLeader = record.factionLeader == true,
@@ -2232,7 +2242,7 @@ local function scheduledRecordsAndAllowance()
     local records, tracked = {}, 0
     for _, record in ipairs(SC.Registry.records()) do
         records[#records + 1] = record
-        if record.recruited == true or type(record.factionId) == "string" then
+        if persistence.isPersistentRecord(record) then
             tracked = tracked + 1
         end
     end
@@ -2392,14 +2402,15 @@ local function scheduledActor(job, record)
     local proof = {
         record = record, id = record.id, actor = record.actor,
         recruited = record.recruited == true, factionId = record.factionId,
-        eligible = record.recruited == true or type(record.factionId) == "string",
+        eligible = persistence.isPersistentRecord(record),
+        banditTakenHour = record.formerBandit and record.formerBandit.takenHour,
+        banditJoined = record.formerBandit and record.formerBandit.joined,
         inactive = type(record.runtime) == "table" and record.runtime.inactive == true,
     }
     job.actorProofs[record] = proof
     if not proof.eligible or record.actor == nil then return true end
-    local destination = record.recruited == true
-        and job.document.companions or job.document.factionActors
-    local bucket = record.recruited == true and "companions" or "factionActors"
+    local bucket = persistence.recordSaveBucket(record)
+    local destination = job.document[bucket]
     proof.bucket = bucket
     local deadOk, dead = invoke(record.actor, "isDead")
     if not deadOk then return false, "actor death state unavailable" end
@@ -2504,7 +2515,9 @@ local function verifyScheduledOwnership(job)
         local current = proof and currentById[proof.id] or nil
         if proof == nil or current ~= proof.record or current.actor ~= proof.actor
             or (current.recruited == true) ~= proof.recruited
-            or current.factionId ~= proof.factionId then
+            or current.factionId ~= proof.factionId
+            or (current.formerBandit and current.formerBandit.takenHour) ~= proof.banditTakenHour
+            or (current.formerBandit and current.formerBandit.joined) ~= proof.banditJoined then
             return false, "registry lifecycle changed during scheduled capture"
         end
         local inactive = type(current.runtime) == "table" and current.runtime.inactive == true
@@ -3093,11 +3106,9 @@ local function saveWorld(arrival)
     local priorDocument = store.document
     local matchedCrew = 0
     for _, record in ipairs(SC.Registry.records()) do
-        if (record.recruited == true or type(record.factionId) == "string")
-            and record.actor ~= nil then
-            local destination = record.recruited == true
-                and document.companions or document.factionActors
-            local priorBucket = record.recruited == true and "companions" or "factionActors"
+        if persistence.isPersistentRecord(record) and record.actor ~= nil then
+            local priorBucket = persistence.recordSaveBucket(record)
+            local destination = document[priorBucket]
             local deadOk, dead = invoke(record.actor, "isDead")
             local inactive = type(record.runtime) == "table" and record.runtime.inactive == true
             local member = arrival and arrival.byId[record.id]
@@ -3576,8 +3587,13 @@ end
 
 local function validateRecord(id, source)
     if not SC.Registry.isValidId(id) or type(source) ~= "table" or source.id ~= id
-        or (source.recruited ~= true and type(source.factionId) ~= "string")
         or type(source.identity) ~= "table" then
+        return nil, "invalid companion save record"
+    end
+    local formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(source.formerBandit)
+    if (source.formerBandit ~= nil and (not formerBandit or source.factionId ~= nil))
+        or (source.recruited ~= true and type(source.factionId) ~= "string"
+            and (not formerBandit or formerBandit.joined == true)) then
         return nil, "invalid companion save record"
     end
     if source.lootReturnPending ~= nil and type(source.lootReturnPending) ~= "boolean" then
@@ -3626,7 +3642,8 @@ local function validateRecord(id, source)
     local sourceWithoutInventory = {}
     for key, value in pairs(source) do
         if key ~= "inventory" and key ~= "nickname" and key ~= "nicknameMeta" and key ~= "restoreCamp"
-            and key ~= "speechColorKey" and key ~= "folk" and key ~= "folkFacts" then
+            and key ~= "speechColorKey" and key ~= "folk" and key ~= "folkFacts"
+            and key ~= "formerBandit" then
             sourceWithoutInventory[key] = value
         end
     end
@@ -3660,6 +3677,7 @@ local function validateRecord(id, source)
     clean.readingPages = persistence.copyReadingPages(source.readingPages)
     clean.fitnessSnapshot = normalizeFitnessSnapshot(source.fitnessSnapshot)
     clean.speechColorKey = SC.SpeechColors.normalize(source.speechColorKey)
+    clean.formerBandit = formerBandit
     if SC.FolkIdentity then
         clean.folk = SC.FolkIdentity.savedId(source.folk)
         clean.folkFacts = SC.FolkIdentity.savedFacts(clean.folk, source.folkFacts)
@@ -4853,6 +4871,7 @@ function persistence.restoreAt(saved, square)
         state = {
             folk = saved.folk,
             folkFacts = saved.folkFacts,
+            formerBandit = saved.formerBandit,
             order = saved.order,
             group = saved.group,
             personality = saved.personality,
@@ -6097,7 +6116,7 @@ function persistence.retainForHandover(record)
     local clean,reason=validateRecord(record.id,saved)
     if not clean then return false,reason end
     pendingOrderEnsure(record.id)
-    pending[record.id]={record=clean,raw=saved,bucket=record.recruited and 'companions' or 'factionActors',
+    pending[record.id]={record=clean,raw=saved,bucket=persistence.recordSaveBucket(record),
         status='pending',nextAt=0,attempts=0,vehicle=usesVehicleImport(clean),handover=true}
     return true
 end

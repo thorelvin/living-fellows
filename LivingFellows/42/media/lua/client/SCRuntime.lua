@@ -713,6 +713,8 @@ local function vitalsTask(current)
         if record.runtime.dying == true
             and record.runtime.removalPending == true then
             finishNativeDeath(record)
+        elseif record.runtime.banditDepartureActor == record.actor and SC.BanditCaptivity then
+            SC.BanditCaptivity.finishPrisonerDeparture(record)
         end
         return
     end
@@ -812,6 +814,7 @@ local function vitalsTask(current)
         end
         if current - record.runtime.nativeSquareMissingAt < 1200 then return end
         local state = commandState(record)
+        local prisoner = SC.BanditCaptivity and SC.BanditCaptivity.isPrisoner(state.formerBandit)
         local factionRecord = SC.Factions
             and type(SC.Factions.isFactionRecord) == "function"
             and SC.Factions.isFactionRecord(record) == true
@@ -857,7 +860,10 @@ local function vitalsTask(current)
             SC.Diagnostics.report("expedition", record.id,
                 "remote member placement retained for native recovery", healthReason)
             return
-        elseif not healthy and state.recruited == true then
+        elseif not healthy and prisoner and SC.BanditCaptivity.isExpired(state.formerBandit) then
+            SC.BanditCaptivity.finishPrisonerDeparture(record)
+            return
+        elseif not healthy and (state.recruited == true or prisoner) then
             local currentPlayer = player()
             -- Only a following companion catches up to the player. Posted
             -- companions stay at their last verified position while the player
@@ -1012,6 +1018,7 @@ local function vitalsTask(current)
         -- the native instance degrades further before the grace window elapses.
         local recruitState = commandState(record)
         local recoverable = recruitState.recruited == true
+            or (SC.BanditCaptivity and SC.BanditCaptivity.isPrisoner(recruitState.formerBandit)) == true
             or (SC.Factions and type(SC.Factions.isFactionRecord) == "function"
                 and SC.Factions.isFactionRecord(record) == true)
         if recoverable and record.runtime.healthFailingSince == nil

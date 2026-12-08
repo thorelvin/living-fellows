@@ -2261,6 +2261,7 @@ local function contextProbe(player, context, objects)
     relevant = relevant or baseMenuRelevant(square)
         or SC.ViewControl and SC.ViewControl.status and SC.ViewControl.status().watching == true
         or namedGraveMarker(objects) ~= nil or #talkableFactions(player) > 0 or #talkableOddballs(player) > 0
+        or SC.BanditMenu and #SC.BanditMenu.choices(player) > 0
         or SC.FieldWork and square and SC.FieldWork.available(player, nil, { living = living, states = states }) == true
         or Context.vehicleAtClick(square) ~= nil
     if not relevant and SC.Oddballs and SC.Oddballs.sealedDoorGroup then
@@ -2341,6 +2342,7 @@ function Context.fillWorldObjectContextMenu(playerIndex, context, worldObjects, 
     local clickedCompanion, clickedMatches = clickedCompanionRow(talkRows, worldObjects, clickSquare)
     local factions = talkableFactions(player)
     local oddballs = talkableOddballs(player)
+    local bandits = SC.BanditMenu and SC.BanditMenu.choices(player) or {}
     local sealedDoorGroup = SC.Oddballs
         and type(SC.Oddballs.sealedDoorGroup) == "function"
         and SC.Oddballs.sealedDoorGroup(door, player) or nil
@@ -2350,7 +2352,7 @@ function Context.fillWorldObjectContextMenu(playerIndex, context, worldObjects, 
             and SC.BaseLife.withinWorkReach(clickSquare)
     local watchStatus = SC.ViewControl and type(SC.ViewControl.status) == "function"
         and SC.ViewControl.status() or {}
-    if #rows == 0 and #factions == 0 and #oddballs == 0 and not baseRelevant
+    if #rows == 0 and #factions == 0 and #oddballs == 0 and #bandits == 0 and not baseRelevant
         and watchStatus.watching ~= true and not clickedCompanion
         and not (clickedMatches and #clickedMatches > 1)
         and not memorialName and not sealedDoorGroup and not clickedVehicle
@@ -2515,6 +2517,7 @@ function Context.fillWorldObjectContextMenu(playerIndex, context, worldObjects, 
     if #oddballs > 0 then
         addOddballConversations(Menus.group(rootMenu, "strange_folk", text("UI_SC_Context_StrangeFolk")), oddballs, player)
     end
+    if #bandits > 0 then SC.BanditMenu.add(rootMenu, player, bandits) end
     if baseRelevant then addBaseMenu(rootMenu, clickSquare, containerTarget, barricadeTarget, player, marked, milk) end
     -- Prioritize the clicked container inside LF without moving storage
     -- commands above the game's own main-menu options.

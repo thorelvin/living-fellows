@@ -511,6 +511,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Client 'SCSupport.lua'),
     (Join-Path $Core 'action_supervisor_harness.lua'),
+    (Join-Path $Client 'SCBanditCaptivity.lua'),
     (Join-Path $Core 'character_depth_persistence_harness.lua')) }
 @{ Name = 'trade-persistence-recovery'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
