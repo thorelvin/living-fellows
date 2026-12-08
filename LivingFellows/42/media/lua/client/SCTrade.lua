@@ -114,6 +114,8 @@ local function itemCategory(item)
     return category
 end
 
+Trade.itemCategory = itemCategory
+
 local function readableItems(container)
     local ok, items = invoke(container, "getItems")
     if not ok or items == nil then return nil end
@@ -1646,11 +1648,137 @@ local function markRewardUnavailable(contract, reason)
     return false, "quest_reward_unavailable:" .. contract.rewardMaterialization.reason
 end
 
+local function campPayoutReady(group, contract)
+    if type(group) ~= "table" or type(contract) ~= "table" then return false end
+    local active = group and group.social and group.social.contract
+        and group.social.contract.active
+    local camp = SC.Factions and SC.Factions.group(contract.campId)
+    return active == contract and contract.kind == "bandit_camp" and contract.status == "active"
+        and camp and camp.archetype == "bandit_camp" and camp.lifecycle == "destroyed"
+end
+
+local function campRewardSlots(contract)
+    local slots = {}
+    for choice, bundle in ipairs(contract.rewardChoices or {}) do
+        for _, spec in ipairs(bundle.items or {}) do
+            for _ = 1, spec.count do
+                local index = #slots + 1
+                slots[index] = { choice = choice, itemType = spec.type,
+                    tag = contract.id .. ":stash:" .. tostring(index) }
+            end
+        end
+    end
+    return slots
+end
+
+local function campRewardItems(stash, group, contract)
+    local items, count = readableItems(stash)
+    if not items or count > 8192 then return nil, "household_stash_unavailable" end
+    local matches = {}
+    for index = 0, count - 1 do
+        local item, available = listGet(items, index)
+        if not available or not item then return nil, "household_stash_unavailable" end
+        local data = existingModData(item)
+        if data and data.LF_QuestReward == true and data.LF_QuestFactionId == group.id
+            and data.LF_QuestId == contract.id then
+            local tag = data.LF_QuestInstanceId
+            if type(tag) == "string" then
+                if matches[tag] ~= nil then matches[tag] = false
+                else matches[tag] = item end
+            end
+        end
+    end
+    return matches
+end
+
+local function matchesCampReward(item, stash, group, contract, slot, receipt)
+    local data = existingModData(item)
+    local ownerOk, owner = invoke(item, "getContainer")
+    return receipt and data and data.LF_QuestReward == true
+        and data.LF_QuestFactionId == group.id and data.LF_QuestId == contract.id
+        and data.LF_QuestInstanceId == slot.tag and data.LF_QuestRewardChoice == slot.choice
+        and fullType(item) == slot.itemType and nativeItemId(item) == receipt.nativeId
+        and U().itemStableId(item, false) == receipt.stableId and not hasContents(item)
+        and ownerOk and owner == stash and containerMembership(stash, item) == true
+end
+
+local function prepareCampRewardRows(group, contract, player, choiceIndex)
+    local stash, reason, stashId = householdStash(group)
+    if not stash then return nil, reason or "household_stash_unavailable" end
+    local ledger = contract.rewardStash
+    if ledger and ledger.identity ~= stashId then return nil, "household_stash_changed" end
+    ledger = ledger or { identity = stashId, slots = {} }
+    local slots = campRewardSlots(contract)
+    local items, itemsReason = campRewardItems(stash, group, contract)
+    if not items then return nil, itemsReason end
+    local existing, additions = {}, {}
+    for index, slot in ipairs(slots) do
+        local item, receipt = items[slot.tag], ledger.slots[index]
+        local required = choiceIndex == nil or slot.choice == choiceIndex
+        if receipt then
+            if item and matchesCampReward(item, stash, group, contract, slot, receipt) then
+                existing[index] = { item = item, container = stash, stashId = stashId }
+            elseif required then
+                return nil, "camp_reward_stock_missing"
+            end
+        elseif item ~= nil then
+            if required then return nil, "camp_reward_identity_conflict" end
+        elseif required or not contract.rewardStash then
+            local created = type(instanceItem) == "function" and instanceItem(slot.itemType)
+            local data = created and U().modData(created)
+            local nativeId = created and nativeItemId(created)
+            local stableId = created and U().itemStableId(created, true)
+            if type(data) ~= "table" or not nativeId or not stableId then
+                return nil, "camp_reward_item_unavailable"
+            end
+            data.LF_QuestReward, data.LF_QuestId = true, contract.id
+            data.LF_QuestFactionId, data.LF_QuestInstanceId = group.id, slot.tag
+            data.LF_QuestRewardChoice = slot.choice
+            additions[#additions + 1] = { item = created, container = stash, stashId = stashId,
+                index = index, receipt = { nativeId = nativeId, stableId = stableId } }
+        end
+    end
+    local capacity, capacityReason = destinationAcceptsAll(stash, player, additions)
+    if not capacity then
+        return nil, capacityReason == "destination_full" and "camp_reward_shelf_full"
+            or "household_stash_unavailable"
+    end
+    contract.rewardStash = ledger
+    for _, row in ipairs(additions) do
+        if householdStash(group) ~= stash then return nil, "household_stash_changed" end
+        local index, item = row.index, row.item
+        ledger.slots[index] = row.receipt
+        invoke(stash, "AddItem", item)
+        local current = householdStash(group) == stash
+        if not current or not matchesCampReward(item, stash, group, contract, slots[index], row.receipt) then
+            local ownerOk, owner = invoke(item, "getContainer")
+            local worldOk, world = invoke(item, "getWorldItem")
+            if current and ownerOk and owner == nil and worldOk and world == nil
+                and containerMembership(stash, item) == false then
+                ledger.slots[index] = nil
+            end
+            return nil, "camp_reward_store_failed"
+        end
+        existing[index] = { item = item, container = stash, stashId = stashId }
+        if SC.Factions and SC.Factions.noteTradedContainerDeposit then
+            pcall(SC.Factions.noteTradedContainerDeposit, group.id, player, stash, item)
+        end
+    end
+    if #additions > 0 and type(U().refreshContainerVisuals) == "function" then
+        pcall(U().refreshContainerVisuals, stash)
+    end
+    ledger.ready = true
+    for index = 1, #slots do
+        if not ledger.slots[index] then ledger.ready = false break end
+    end
+    return existing, nil, slots
+end
+
 function Trade.reconcileQuestRewardHolder(group, departingActorId, suppliedContract)
     local contract = suppliedContract or (type(group) == "table" and group.social
         and group.social.contract and group.social.contract.active or nil)
     if type(group) ~= "table" or type(contract) ~= "table"
-        or type(contract.rewardChoices) ~= "table" then
+        or type(contract.rewardChoices) ~= "table" or contract.kind == "bandit_camp" then
         return true, "quest_reward_not_applicable"
     end
     local holderId = contract.rewardHolderActorId or departingActorId
@@ -1780,14 +1908,102 @@ function Trade.prepareQuestRewards(group, contract)
 end
 
 function Trade.releaseQuestRewards(group, contract)
+    if type(contract) ~= "table" then return false, "quest_unavailable" end
+    if contract.kind == "bandit_camp" then
+        local stash, reason, stashId = householdStash(group)
+        if not contract.rewardStash or contract.rewardStash.identity ~= stashId or not stash then
+            return false, reason or "household_stash_unavailable"
+        end
+        local items, itemsReason = campRewardItems(stash, group, contract)
+        if not items then return false, itemsReason end
+        for index, slot in ipairs(campRewardSlots(contract)) do
+            local item = items[slot.tag]
+            if item and matchesCampReward(item, stash, group, contract, slot, contract.rewardStash.slots[index]) then
+                clearQuestTags(item)
+            end
+        end
+        return true, "quest_rewards_released"
+    end
     local trader = actorForGroup(group)
-    if not trader or type(contract) ~= "table" then return false, "trader_unavailable" end
+    if not trader then return false, "trader_unavailable" end
     for choiceIndex = 1, 2 do
         for _, row in ipairs(matchingQuestRows(trader, contract.id, choiceIndex) or {}) do
             clearQuestTags(row.item)
         end
     end
     return true, "quest_rewards_released"
+end
+
+function Trade.hasCampRewardRecovery(groupId, contractId)
+    for _, receipt in pairs(pendingRecoveries) do
+        local state = receipt.itemState and receipt.itemState.roots[1]
+        local tags = state and state.modData
+        if receipt.factionId == groupId and tags and tags.LF_QuestReward == true
+            and tags.LF_QuestId == contractId then return true end
+    end
+    return false
+end
+
+function Trade.prepareCampRewards(group, player, contract)
+    if not campPayoutReady(group, contract) then return false, "camp_reward_unavailable" end
+    if Trade.hasPendingFaction(group.id) or Trade.hasCampRewardRecovery(group.id, contract.id) then
+        return false, "trade_recovery_pending"
+    end
+    if contract.rewardStash and contract.rewardStash.ready == true then return true end
+    local trader = actorForGroup(group, true)
+    local ready, reason = proximityOkay(group, player, trader)
+    if not ready then return false, reason end
+    local rows, failure = prepareCampRewardRows(group, contract, player)
+    return rows ~= nil, failure
+end
+
+function Trade.completeCampReward(group, player, contract, choiceIndex, finalize)
+    if type(contract) ~= "table" or not campPayoutReady(group, contract)
+        or type(finalize) ~= "function" then
+        return false, "camp_reward_unavailable"
+    end
+    if not contract.rewardChoices[choiceIndex] then return false, "select_quest_reward" end
+    local trader = actorForGroup(group, true)
+    local ready, reason = proximityOkay(group, player, trader)
+    if not ready then return false, reason end
+    Trade.recoverPending(player, tonumber(SC.Config.get("tradeRecoveryPerPulse")) or 8)
+    if Trade.hasPendingFaction(group.id) or Trade.hasCampRewardRecovery(group.id, contract.id) then
+        return false, "trade_recovery_pending"
+    end
+
+    local rows, failure, slots = prepareCampRewardRows(group, contract, player, choiceIndex)
+    if not rows then return false, failure end
+    local selected = {}
+    for index, slot in ipairs(slots) do
+        if slot.choice == choiceIndex then
+            local row = rows[index]
+            if not row then return false, "camp_reward_stock_missing" end
+            row.rewardSlot = index
+            selected[#selected + 1] = row
+        end
+    end
+    if #selected == 0 or Trade.selectionValue(selected) < 60 then
+        return false, "camp_reward_stock_missing"
+    end
+    local completed, outcome = transaction(group, player, {}, selected, {
+        allowStash = true, allowProtectedFaction = true,
+        validate = function(_, requested)
+            if campPayoutReady(group, contract) ~= true then return false, "camp_reward_unavailable" end
+            for _, row in ipairs(requested) do
+                local index = row.rewardSlot
+                if not matchesCampReward(row.item, row.container, group, contract,
+                    slots[index], contract.rewardStash.slots[index]) then
+                    return false, "camp_reward_stock_missing"
+                end
+            end
+            return Trade.selectionValue(requested) >= 60, "camp_reward_stock_missing"
+        end,
+        finalize = finalize,
+    })
+    if not completed then return false, outcome end
+    for _, row in ipairs(selected) do clearQuestTags(row.item) end
+    Trade.releaseQuestRewards(group, contract)
+    return true, outcome
 end
 
 function Trade.completeQuest(group, player, contract, choiceIndex, finalize)

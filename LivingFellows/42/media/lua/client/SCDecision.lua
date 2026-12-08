@@ -3269,7 +3269,9 @@ local function factionNeedsImmediateControl(actor, player, snapshot, commands)
         or type(SC.FactionBehavior.intentFor) ~= "function" then return false end
     local ok, intent = pcall(SC.FactionBehavior.intentFor, actor, player, snapshot)
     return ok and type(intent) == "table"
-        and (intent.mode == "hostile" or intent.mode == "bandit_human")
+        and (intent.mode == "hostile" or intent.mode == "bandit_human"
+            or intent.mode == "extortion_raid_combat" and intent.humanThreat
+                and intent.humanThreat.visible == true)
 end
 
 local function pacingFollowMustMove(actor, player, commands, record)

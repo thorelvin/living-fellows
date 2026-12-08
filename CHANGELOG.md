@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.177 - Bandits and households
+
+- Nearby bandit camps demand supplies from households every three game days. When you're near enough to witness it, two collectors walk to the house. Away from you, the household falls short and restocks more slowly.
+- Paranoid or Militarized households with enough fighters may refuse. Both groups fight only for the duration of that collection.
+- An extorted household can ask you to deal with the bandit camp. The leader marks it on your map. Help end the threat for a choice of real supplies and better standing.
+- Project Zomboid 42.22.2 and bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.176 - Household fixes
 
 - When the last resident of a house walks out sick, the house's job closes without blame and its map marker goes, as when a household moves away.

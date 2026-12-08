@@ -363,6 +363,12 @@ function Life.auditResources(group, force, remainingBudget)
         levels[kind] = level
         if ratio < worstRatio then worstKind, worstRatio, worstLevel = kind, ratio, level end
     end
+    local pressure = SC.FactionExtortion and SC.FactionExtortion.resourcePressure(group)
+    if pressure then
+        if levels[pressure] == "Stable" then levels[pressure] = "Low" end
+        if worstLevel == "Stable" then worstLevel = "Low" end
+        worstKind = pressure
+    end
     local prior = life.resources.level
     life.resources = {
         counts = counts, thresholds = thresholds, levels = levels,

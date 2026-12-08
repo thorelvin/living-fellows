@@ -74,11 +74,35 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCFactionLife.lua'),
     (Join-Path $Client 'SCFactionContracts.lua'),
     (Join-Path $Core 'household_rumours_harness.lua')) }
+@{ Name = 'bandit-contract'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCTrade.lua'),
+    (Join-Path $Client 'SCFactionContracts.lua'),
+    (Join-Path $Core 'bandit_contract_harness.lua')) }
 @{ Name = 'bandit-rescue-news'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Client 'SCFactionWorld.lua'),
     (Join-Path $Core 'bandit_rescue_news_harness.lua')) }
+@{ Name = 'household-extortion-combat'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCAllegiance.lua'),
+    (Join-Path $Client 'SCFactions.lua'),
+    (Join-Path $Client 'SCDialogue.lua'),
+    (Join-Path $Client 'SCFactionBehavior.lua'),
+    (Join-Path $Core 'household_extortion_combat_harness.lua')) }
 @{ Name = 'bandit-voice'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCConfig.lua'),

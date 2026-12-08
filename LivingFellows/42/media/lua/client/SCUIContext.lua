@@ -498,8 +498,8 @@ local function factionConversationAction(target, factionId, action, topic, playe
         pendingContractWithdrawals[factionId] = nil
         local contractSummary = SC.FactionContracts.summary(factionId)
         local offer = contractSummary and contractSummary.offer or nil
-        if offer and (offer.kind == "retrieve_item" or offer.kind == "clear_horde")
-            and SC.UI and type(SC.UI.openQuestOffer) == "function" then
+        if offer and (offer.kind == "retrieve_item" or offer.kind == "clear_horde"
+            or offer.kind == "bandit_camp") and SC.UI and type(SC.UI.openQuestOffer) == "function" then
             SC.UI.openQuestOffer(factionId)
             return
         end
@@ -508,8 +508,8 @@ local function factionConversationAction(target, factionId, action, topic, playe
     elseif action == "fulfill_contract" then
         local contractSummary = SC.FactionContracts.summary(factionId)
         local active = contractSummary and contractSummary.active or nil
-        if active and (active.kind == "retrieve_item" or active.kind == "clear_horde")
-            and contractSummary.progress and contractSummary.progress.ready == true
+        if active and (active.kind == "retrieve_item" or active.kind == "clear_horde"
+            or active.kind == "bandit_camp") and contractSummary.progress and contractSummary.progress.ready == true
             and SC.UI and type(SC.UI.openQuestTurnIn) == "function" then
             SC.UI.openQuestTurnIn(factionId)
             return
@@ -531,7 +531,10 @@ local function factionConversationAction(target, factionId, action, topic, playe
                     contractId = contractId, untilMs = contextNowMs() + 8000,
                 }
                 if player then
-                    safeMethod(player, "setHaloNote", text("UI_SC_Faction_WithdrawConfirm"))
+                    local progress = summary.social and summary.social.progress
+                    local campCleared = contract.kind == "bandit_camp" and progress and progress.ready
+                    safeMethod(player, "setHaloNote", text(campCleared and "UI_SC_Quest_WaiveCampRewardConfirm"
+                        or "UI_SC_Faction_WithdrawConfirm"))
                 end
                 if SC.UI and type(SC.UI.refresh) == "function" then SC.UI.refresh() end
                 return
@@ -597,7 +600,7 @@ local function addFactionContractMenu(menu, group, summary, player)
     addUnavailableOption(contractMenu,
         text("UI_SC_Faction_ContractStatus", tostring(contract.status or "offered")))
     if offer then
-        if (offer.kind == "retrieve_item" or offer.kind == "clear_horde")
+        if (offer.kind == "retrieve_item" or offer.kind == "clear_horde" or offer.kind == "bandit_camp")
             and offer.preparation ~= "ready" then
             addUnavailableOption(contractMenu, text("UI_SC_Quest_TargetPreparing"))
             return
@@ -606,8 +609,23 @@ local function addFactionContractMenu(menu, group, summary, player)
             factionConversationAction, group.id, "accept_contract", nil, player)
         return
     end
-    contractMenu:addOption(text("UI_SC_Faction_FulfillContract"), nil,
-        factionConversationAction, group.id, "fulfill_contract", nil, player)
+    if active.kind == "bandit_camp" then
+        local progress = social.progress
+        if progress and progress.ready then
+            contractMenu:addOption(text("UI_SC_Quest_CollectCampReward"), nil,
+                factionConversationAction, group.id, "fulfill_contract", nil, player)
+            local waive = pendingContractWithdrawal(group.id, active.id)
+                and "UI_SC_Quest_WaiveCampRewardConfirmAction" or "UI_SC_Quest_WaiveCampReward"
+            contractMenu:addOption(text(waive), nil,
+                factionConversationAction, group.id, "withdraw_contract", nil, player)
+            return
+        end
+        addUnavailableOption(contractMenu, text(progress and progress.campState == "dispersed"
+            and "UI_SC_State_bandit_camp_dispersed" or "UI_SC_State_bandit_camp_active"))
+    else
+        contractMenu:addOption(text("UI_SC_Faction_FulfillContract"), nil,
+            factionConversationAction, group.id, "fulfill_contract", nil, player)
+    end
     local withdrawKey = pendingContractWithdrawal(group.id, active.id)
         and "UI_SC_Faction_WithdrawConfirmAction" or "UI_SC_Faction_WithdrawContract"
     contractMenu:addOption(text(withdrawKey), nil,

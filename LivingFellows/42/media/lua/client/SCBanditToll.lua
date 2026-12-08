@@ -402,6 +402,38 @@ local function rowForMember(rows, memberKey)
     end
 end
 
+function Toll.acceptCollectionCargo(group, memberKey, source, item)
+    local bandit = group and group.bandit
+    if not bandit or not source or not item then return false, "bandit_collection_cargo_unavailable" end
+    local stash = bandit.stash or {}
+    local cargo = stash.cargo or {}
+    if #cargo >= MAX_CARGO then return false, "bandit_stash_has_pending_cargo" end
+    local actor
+    for _, member in ipairs(group.members) do
+        if member.key == memberKey then actor = memberActor(member) break end
+    end
+    local inventory = actor and U().inventory(actor)
+    if not inventory or U().containerContainsIdentity(source, item) ~= true
+        or U().containerHasRoom(inventory, actor, item) ~= true then
+        return false, "bandit_cannot_carry_collection"
+    end
+    local id, kind = U().itemStableId(item, true), U().itemType(item)
+    if not id or not kind then return false, "bandit_collection_item_unidentified" end
+    for _, row in ipairs(cargo) do
+        if row.id == id then return false, "bandit_collection_item_already_claimed" end
+    end
+    local moved, reason = U().transferItemVerified(source, inventory, item)
+    if not moved then return false, reason end
+    if U().containerContainsIdentity(inventory, item) ~= true
+        or U().containerContainsIdentity(source, item) ~= false then
+        U().transferItemVerified(inventory, source, item)
+        return false, "bandit_collection_ownership_unverified"
+    end
+    cargo[#cargo + 1] = { id = id, type = kind, memberKey = memberKey }
+    stash.cargo, bandit.stash = cargo, stash
+    return true, "bandit_collection_cargo_carried"
+end
+
 local function collector(group, drop)
     local state = runtime(drop)
     local now = U().nowMs()

@@ -28,6 +28,11 @@ function Allegiance.isHostile(facts)
     if facts.playerConflictHostile == true then return true end
     local sourceAffiliation = facts.sourceAffiliation
     local targetAffiliation = facts.targetAffiliation
+    if facts.activeRaid == true and sourceAffiliation and targetAffiliation
+        and facts.sourceParty ~= true and facts.targetParty ~= true
+        and sourceAffiliation.factionId ~= targetAffiliation.factionId
+        and not isCompliantBandit(sourceAffiliation)
+        and not isCompliantBandit(targetAffiliation) then return true end
     if sourceAffiliation and facts.targetParty == true then
         return not isCompliantBandit(sourceAffiliation) and hostileGroup(sourceAffiliation.group)
     end

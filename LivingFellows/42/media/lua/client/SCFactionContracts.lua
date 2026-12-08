@@ -15,7 +15,7 @@ local threatScanStates = {}
 
 local contractKinds = {
     supply = true, medical = true, local_threat = true,
-    retrieve_item = true, clear_horde = true,
+    retrieve_item = true, clear_horde = true, bandit_camp = true,
 }
 local questKinds = { retrieve_item = true, clear_horde = true }
 local questItems = {
@@ -44,6 +44,16 @@ local rewardBundles = {
         { type = "Base.Lighter", count = 1, label = "lighter" },
     } },
 }
+local campRewardBundles = {
+    { title = "Repair tools", description = "Hand axe, hammer, box of nails",
+        items = { { type = "Base.HandAxe", count = 1 }, { type = "Base.Hammer", count = 1 },
+            { type = "Base.NailsBox", count = 1 } } },
+    { title = "Medical supplies", description = "3 disinfectants, 2 bandages",
+        items = { { type = "Base.Disinfectant", count = 3 }, { type = "Base.Bandage", count = 2 } } },
+}
+local campMarkerOffsets = { { 0, 1 }, { 1, 1 }, { 1, 0 }, { 1, -1 },
+    { 0, -1 }, { -1, -1 }, { -1, 0 }, { -1, 1 } }
+
 local complications = {
     "none", "hidden_severity", "diverted_delivery", "rival_objection",
     "broken_reward", "private_dissent",
@@ -540,7 +550,8 @@ local function validateRetrievalTarget(contract)
 end
 
 local function markerPosition(group, contract)
-    if (contract.kind == "local_threat" or questKinds[contract.kind])
+    if (contract.kind == "local_threat" or contract.kind == "bandit_camp"
+        or questKinds[contract.kind])
         and type(contract.target) == "table" then
         return contract.target
     end
@@ -581,7 +592,7 @@ local function closeContractMarker(contract, outcome)
     local removed, reason = true, "world_map_symbol_absent"
     if SC.FactionLife and type(SC.FactionLife.removeMapAnnotation) == "function" then
         local ok, result, detail = pcall(SC.FactionLife.removeMapAnnotation,
-            contract.marker.text)
+            contract.marker.text, contract.marker.x, contract.marker.y)
         removed, reason = ok and result == true, ok and detail or tostring(result)
     end
     contract.marker.removed, contract.marker.lastResult = removed, reason
@@ -606,6 +617,23 @@ local function supplyRequirements(group)
     return { { category = "food", count = 5 } }, nil
 end
 
+local function extortingCamp(group)
+    local terms = group.extortion
+    local camp = group.archetype == "barricaded_household" and terms
+        and terms.active == true and groupFor(terms.campId) or nil
+    if camp and camp.archetype == "bandit_camp" and camp.lifecycle ~= "destroyed"
+        and camp.lifecycle ~= "dispersed" and camp.house and camp.house.anchor then return camp end
+    return nil
+end
+
+local function campContractStatus(contract)
+    local camp = groupFor(contract.campId)
+    if not camp or camp.archetype ~= "bandit_camp" or camp.lifecycle == "dispersed" then
+        return "dispersed"
+    end
+    return camp.lifecycle == "destroyed" and "destroyed" or "active"
+end
+
 local function chooseContractKind(group, serial, forcedKind)
     if contractKinds[forcedKind] then return forcedKind end
     local crisis = group.life and group.life.crisis and group.life.crisis.active or nil
@@ -616,6 +644,7 @@ local function chooseContractKind(group, serial, forcedKind)
 end
 
 local function chooseComplication(group, kind, serial, forced)
+    if kind == "bandit_camp" then return "none" end
     if complicationValues[forced] then return forced end
     if questKinds[kind] then return "none" end
     local primary = personality(group).primary
@@ -667,6 +696,25 @@ local function makeContract(group, forcedKind, forcedComplication)
                 types = { "Base.Disinfectant", "Base.AlcoholWipes" } },
         }
         contract.progress.delivered = false
+    elseif kind == "bandit_camp" then
+        local camp = extortingCamp(group)
+        if not camp then return nil, "bandit_camp_unavailable" end
+        local anchor = camp.house.anchor
+        local offset = campMarkerOffsets[hash(contract.id) % #campMarkerOffsets + 1]
+        local distance = group.standing == "Trusted" and 3 or 5
+        contract.campId = camp.id
+        contract.target = { x = anchor.x + offset[1] * distance,
+            y = anchor.y + offset[2] * distance, z = anchor.z or 0 }
+        contract.location = { address = "Near the marked position",
+            coordinates = tostring(contract.target.x) .. ", " .. tostring(contract.target.y) }
+        contract.title = "Deal with the camp"
+        contract.narrative = "People from the camp have been taking our supplies. We know where they sleep."
+        contract.objective = "End the threat from the bandit camp."
+        contract.rewardChoices = strictCopy(campRewardBundles, copyLimits.contract,
+            "$.factionContracts.offer.campRewards")
+        if not contract.rewardChoices then return nil, "camp_reward_plan_unavailable" end
+        contract.reward.rumour = false
+        contract.preparation = "ready"
     elseif kind == "retrieve_item" then
         local item = questItems[(hash(contract.id .. ":item") % #questItems) + 1]
         contract.title = "Recover " .. item.label
@@ -729,11 +777,15 @@ local function ensureOffer(group, forcedKind, forcedComplication, bypassCooldown
         and worldHour() < (tonumber(social.contract.cooldownUntilHour) or 0) then
         return nil, "contract_cooldown"
     end
-    if forcedKind or forcedComplication or offer == nil
-        or (crisisKind and offer.status == "offered" and (offer.kind ~= crisisKind
+    local camp = extortingCamp(group)
+    local priorityKind = crisisKind or (camp and "bandit_camp" or nil)
+    local staleCampOffer = offer and offer.kind == "bandit_camp"
+        and (not camp or offer.campId ~= camp.id)
+    if forcedKind or forcedComplication or offer == nil or staleCampOffer
+        or (priorityKind and offer.status == "offered" and (offer.kind ~= priorityKind
             or crisisKind == "medical" and offer.targetMemberKey ~= crisis.target)) then
         local candidate, candidateReason = makeContract(group,
-            forcedKind or crisisKind, forcedComplication)
+            forcedKind or priorityKind, forcedComplication)
         if not candidate then return nil, candidateReason end
         offer = candidate
         social.contract.offer = offer
@@ -741,7 +793,7 @@ local function ensureOffer(group, forcedKind, forcedComplication, bypassCooldown
     return offer, nil
 end
 
-function Contracts.initialize(group)
+function Contracts.initialize(group, preserveOffer)
     if type(group) ~= "table" then return nil, "faction_unavailable" end
     local social = type(group.social) == "table" and group.social or {}
     group.social = social
@@ -776,7 +828,8 @@ function Contracts.initialize(group)
     local cooldownComplete = worldHour()
         >= (tonumber(contract.cooldownUntilHour) or 0)
     local crisis = group.life and group.life.crisis and group.life.crisis.active
-    if group.lifecycle ~= "destroyed" and group.lifecycle ~= "departed" and #livingMembers(group) > 0
+    if preserveOffer ~= true and group.lifecycle ~= "destroyed" and group.lifecycle ~= "departed"
+        and #livingMembers(group) > 0
         and (contract.active ~= nil or contract.offer ~= nil or cooldownComplete
             or crisis and crisis.kind == "illness") then
         local ignored
@@ -837,6 +890,14 @@ local function visibleOfferText(group, offer)
         if not questTargetReady(offer) then return "We have a job, but we are still confirming the house." end
         return tostring(offer.narrative) .. " " .. tostring(offer.objective) .. " Location: "
             .. tostring(offer.location and offer.location.address or "marked on the map") .. "."
+    elseif offer.kind == "bandit_camp" then
+        local record = recordForMember(representative(group))
+        local fallback = "People from a nearby camp have been taking our supplies. We can show you where they are."
+        if record and record.actor and SC.Dialogue and SC.Dialogue.choose then
+            return SC.Dialogue.choose(record.actor, "faction.extortion.offer", nil, nil,
+                { fallback = fallback }) or fallback
+        end
+        return fallback
     elseif offer.kind == "clear_horde" then
         if not questTargetReady(offer) then return "We heard about a horde, but we are still confirming where it is." end
         return tostring(offer.narrative) .. " " .. tostring(offer.objective) .. " Location: "
@@ -896,7 +957,8 @@ local function membersResponse(group)
 end
 
 local function dangerResponse(group, offer)
-    if offer and (offer.kind == "local_threat" or offer.kind == "clear_horde") then
+    if offer and (offer.kind == "local_threat" or offer.kind == "clear_horde"
+        or offer.kind == "bandit_camp") then
         return visibleOfferText(group, offer)
     end
     local crisis = group.life and group.life.crisis and group.life.crisis.active or nil
@@ -1012,6 +1074,9 @@ function Contracts.accept(groupOrId, player, forced)
         return false, "contract_offer_copy_failed:" .. tostring(offerReason)
     end
     if not offer.revealed and forced ~= true then return false, "ask_about_need_first" end
+    if offer.kind == "bandit_camp" and campContractStatus(offer) ~= "active" then
+        return false, "bandit_camp_unavailable"
+    end
     if questKinds[offer.kind] and not questTargetReady(offer) then
         local prepared, preparedReason = prepareQuestTarget(group, offer, player)
         if not prepared then return false, preparedReason end
@@ -1034,8 +1099,10 @@ function Contracts.accept(groupOrId, player, forced)
     social.contract.active = activeOffer
     offer = activeOffer
     offer.status, offer.acceptedHour = "active", worldHour()
-    offer.deadlineHour = offer.acceptedHour
-        + (tonumber(SC.Config.get("factionContractDeadlineHours")) or 48)
+    if offer.kind ~= "bandit_camp" then
+        offer.deadlineHour = offer.acceptedHour
+            + (tonumber(SC.Config.get("factionContractDeadlineHours")) or 48)
+    end
     addPromise(group, offer, "active")
     addMemory(group, "promise_made", offer.kind, nil)
     ensureContractMarker(group, offer)
@@ -1154,7 +1221,7 @@ local function threatsNear(contract)
 end
 
 local function deadlineProgress(contract)
-    if not contract or contract.status ~= "active" then return nil end
+    if not contract or contract.status ~= "active" or contract.kind == "bandit_camp" then return nil end
     local remaining = (tonumber(contract.deadlineHour) or worldHour()) - worldHour()
     local urgency = remaining <= 0 and "expired" or remaining <= 3 and "critical"
         or remaining <= 12 and "due_soon" or "normal"
@@ -1200,6 +1267,12 @@ function Contracts.progress(groupOrId, player, scanThreat)
         result.ready = contract.status == "active" and horde.state == "cleared"
         result.location = contract.location
         result.objective = contract.objective
+        return result
+    elseif contract.kind == "bandit_camp" then
+        result.campState = campContractStatus(contract)
+        result.ready = contract.status == "active" and result.campState == "destroyed"
+        result.reason = not result.ready and "bandit_camp_" .. result.campState or nil
+        result.location, result.objective = contract.location, contract.objective
         return result
     end
     if contract.kind == "local_threat" then
@@ -1260,6 +1333,7 @@ local function resolveLifeCrisis(group, contract)
 end
 
 local function completionOutcome(contract)
+    if contract and contract.rewardWaived == true then return "camp_reward_waived" end
     local complication = contract and contract.complication
     return complication == "diverted_delivery" and "part_of_delivery_diverted"
         or complication == "rival_objection" and "invitation_contested"
@@ -1352,15 +1426,27 @@ local function completeContract(group, contract, forced)
     return true, contract.outcome
 end
 
+local function creditHouseholdRescue(group)
+    if SC.FactionWorld and SC.FactionWorld.notePlayerAction then
+        pcall(SC.FactionWorld.notePlayerAction, group.id, "rescue")
+    end
+    local record = recordForMember(representative(group))
+    if record and record.actor and SC.Dialogue and SC.Dialogue.say then
+        SC.Dialogue.say(record.actor, "faction.extortion.thanks", nil, nil,
+            { fallback = "We can sleep upstairs again. Thank you for that." })
+    end
+end
+
 function Contracts.chooseReward(groupOrId, player, choiceIndex, forced)
     local group = groupFor(groupOrId)
     if not group then return false, "faction_unavailable" end
     local social = Contracts.initialize(group)
     local contract = social.contract.active
-    if not contract or not questKinds[contract.kind] then return false, "quest_unavailable" end
+    local campContract = contract and contract.kind == "bandit_camp"
+    if not contract or not (questKinds[contract.kind] or campContract) then return false, "quest_unavailable" end
     choiceIndex = math.floor(tonumber(choiceIndex) or 0)
     if choiceIndex < 1 or choiceIndex > 2 then return false, "select_quest_reward" end
-    if forced == true then
+    if forced == true and not campContract then
         if contract.kind == "retrieve_item" then contract.progress.recovered = true
         else
             contract.horde.state, contract.horde.dead = "cleared", contract.horde.total
@@ -1377,13 +1463,13 @@ function Contracts.chooseReward(groupOrId, player, choiceIndex, forced)
     if not progress or progress.ready ~= true then
         return false, progressReason or progress and progress.reason or "quest_objective_incomplete"
     end
-    if not SC.Trade or type(SC.Trade.completeQuest) ~= "function" then
-        return false, "quest_reward_service_unavailable"
-    end
-    contract.selectedReward = choiceIndex
-    local completed, completeReason = SC.Trade.completeQuest(group, player, contract,
-        choiceIndex, function() return completeContract(group, contract, false) end)
-    if not completed then contract.selectedReward = nil end
+    local payout = SC.Trade and SC.Trade[campContract and "completeCampReward" or "completeQuest"]
+    if type(payout) ~= "function" then return false, "quest_reward_service_unavailable" end
+    local completed, completeReason = payout(group, player, contract, choiceIndex, function()
+        contract.selectedReward = choiceIndex
+        return completeContract(group, contract, false)
+    end)
+    if completed and campContract then creditHouseholdRescue(group) end
     return completed, completeReason
 end
 
@@ -1399,7 +1485,7 @@ function Contracts.fulfill(groupOrId, player, forced)
     if not ignoredHistory then
         return false, "contract_fulfill_copy_failed:" .. tostring(contractCopyReason)
     end
-    if questKinds[contract.kind] then
+    if questKinds[contract.kind] or contract.kind == "bandit_camp" then
         if forced == true then return Contracts.chooseReward(group, player, 1, true) end
         local ready, reason = canTalk(group, player, false)
         if not ready then return false, reason end
@@ -1483,9 +1569,29 @@ function Contracts.withdraw(groupOrId, player, forced)
     local social = Contracts.initialize(group)
     local contract = social.contract.active
     if not contract then return false, "no_active_contract" end
+    local campStatus = contract.kind == "bandit_camp" and campContractStatus(contract)
+    if campStatus == "dispersed" then return Contracts.closeDispersedCamp(group, contract) end
     if forced ~= true then
         local ready, reason = canTalk(group, player, false)
         if not ready then return false, reason end
+    end
+    if campStatus == "destroyed" then
+        local trade = SC.Trade
+        if trade and trade.recoverPending then
+            trade.recoverPending(player, tonumber(SC.Config.get("tradeRecoveryPerPulse")) or 8)
+        end
+        if trade and trade.hasCampRewardRecovery and trade.hasCampRewardRecovery(group.id, contract.id) then
+            return false, "trade_recovery_pending"
+        end
+        contract.rewardWaived = true
+        local completed, reason = completeContract(group, contract, forced)
+        if not completed then
+            contract.rewardWaived = nil
+            return false, reason
+        end
+        if trade and trade.releaseQuestRewards then trade.releaseQuestRewards(group, contract) end
+        creditHouseholdRescue(group)
+        return true, reason
     end
     local failedHour = worldHour()
     local historyRow, historyReason = historyCopy(contract, "failed", "failedHour",
@@ -1675,6 +1781,15 @@ local function closeContractWithoutBlame(group, contract, outcome, message)
     return true
 end
 
+function Contracts.closeDispersedCamp(group, contract)
+    if not group or not contract or contract.kind ~= "bandit_camp"
+        or group.social.contract.active ~= contract or campContractStatus(contract) ~= "dispersed" then
+        return false, "bandit_camp_unavailable"
+    end
+    return closeContractWithoutBlame(group, contract, "camp_dispersed",
+        "The bandits moved on. The household no longer needs you to clear their camp.")
+end
+
 function Contracts.onHouseholdDeparture(group)
     local social = group and group.social
     if not social or not social.contract then return true end
@@ -1682,7 +1797,8 @@ function Contracts.onHouseholdDeparture(group)
     local closed, reason = closeContractWithoutBlame(group, active,
         "household_departed", "The household has moved on. Its contract has ended.")
     if not closed then return false, reason end
-    if active and questKinds[active.kind] and SC.Trade and SC.Trade.releaseQuestRewards then
+    if active and (questKinds[active.kind] or active.kind == "bandit_camp")
+        and SC.Trade and SC.Trade.releaseQuestRewards then
         SC.Trade.releaseQuestRewards(group, active)
     end
     social.contract.offer, social.privateContact = nil, nil
@@ -1866,7 +1982,18 @@ function Contracts.pulseGroup(group, player, current)
         and not questTargetReady(pendingOffer) then
         prepareQuestTarget(group, pendingOffer, player)
     end
-    if active and worldHour() > (tonumber(active.deadlineHour) or math.huge) then
+    if active and active.kind == "bandit_camp" then
+        local status = campContractStatus(active)
+        if status == "dispersed" then return Contracts.closeDispersedCamp(group, active) end
+        ensureContractMarker(group, active)
+        if status == "destroyed" then
+            if player and SC.Trade and SC.Trade.prepareCampRewards then
+                SC.Trade.prepareCampRewards(group, player, active)
+            end
+            notify(group, player, "progress", "The camp is gone. Visit the household to choose your reward.",
+                active.id .. ":objective_ready")
+        end
+    elseif active and worldHour() > (tonumber(active.deadlineHour) or math.huge) then
         local expired, expireReason = failExpiredContract(group, active)
         if not expired then return false, expireReason end
     elseif active then
@@ -2250,9 +2377,48 @@ function Contracts.debugAccess(id, state)
     return true, state
 end
 
+local function validCampContract(group, contract)
+    if group.archetype ~= "barricaded_household" or type(contract.campId) ~= "string"
+        or #contract.campId == 0 or #contract.campId > 96 or contract.campId == group.id
+        or type(contract.target) ~= "table" or not coordinate(contract.target.x)
+        or not coordinate(contract.target.y) or not coordinate(contract.target.z)
+        or contract.preparation ~= "ready" or contract.complication ~= "none"
+        or contract.deadlineHour ~= nil or type(contract.rewardChoices) ~= "table"
+        or #contract.rewardChoices ~= #campRewardBundles then return false end
+    local slotCount = 0
+    for index, expected in ipairs(campRewardBundles) do
+        local bundle = contract.rewardChoices[index]
+        if type(bundle) ~= "table" or bundle.title ~= expected.title
+            or bundle.description ~= expected.description or type(bundle.items) ~= "table"
+            or #bundle.items ~= #expected.items then return false end
+        for itemIndex, entry in ipairs(expected.items) do
+            local saved = bundle.items[itemIndex]
+            if type(saved) ~= "table" or saved.type ~= entry.type or saved.count ~= entry.count then return false end
+            slotCount = slotCount + entry.count
+        end
+    end
+    local ledger = contract.rewardStash
+    if ledger == nil then return true end
+    if type(ledger) ~= "table" or type(ledger.identity) ~= "string" or #ledger.identity == 0
+        or #ledger.identity > 128 or type(ledger.slots) ~= "table"
+        or (ledger.ready ~= nil and type(ledger.ready) ~= "boolean") then return false end
+    local native, stable = {}, {}
+    local recorded = 0
+    for index, row in pairs(ledger.slots) do
+        if type(index) ~= "number" or index < 1 or index > slotCount or index % 1 ~= 0
+            or type(row) ~= "table" or type(row.nativeId) ~= "string"
+            or #row.nativeId > 32 or not coordinate(tonumber(row.nativeId))
+            or type(row.stableId) ~= "string" or #row.stableId == 0 or #row.stableId > 128
+            or native[row.nativeId] or stable[row.stableId] then return false end
+        native[row.nativeId], stable[row.stableId] = true, true
+        recorded = recorded + 1
+    end
+    return ledger.ready ~= true or recorded == slotCount
+end
+
 function Contracts.validate(group)
     if type(group) ~= "table" then return false end
-    local social = Contracts.initialize(group)
+    local social = Contracts.initialize(group, true)
     if not social or social.schema ~= SOCIAL_SCHEMA or type(social.access) ~= "table"
         or type(social.contract) ~= "table" or type(social.contract.history) ~= "table"
         or type(social.memories) ~= "table" or type(social.promises) ~= "table"
@@ -2277,6 +2443,7 @@ function Contracts.validate(group)
             or (contract.requirements ~= nil and (type(contract.requirements) ~= "table"
                 or #contract.requirements > 8))
             or (contract.kind == "local_threat" and type(contract.target) ~= "table")
+            or (contract.kind == "bandit_camp" and not validCampContract(group, contract))
             or (questKinds[contract.kind] and contract.preparation == "ready"
                 and type(contract.target) ~= "table")
             or (questKinds[contract.kind] and (type(contract.rewardChoices) ~= "table"

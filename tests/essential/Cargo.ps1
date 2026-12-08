@@ -1032,3 +1032,9 @@
     (Join-Path $Client 'SCFactions.lua'),
     (Join-Path $Client 'SCHouseholdStash.lua'),
     (Join-Path $Core 'household_stash_harness.lua')) }
+@{ Name = 'household-extortion'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Client 'SCFactionExtortion.lua'),
+    (Join-Path $Client 'SCBanditToll.lua'),
+    (Join-Path $Core 'household_extortion_harness.lua')) }

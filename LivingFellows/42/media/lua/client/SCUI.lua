@@ -2492,7 +2492,7 @@ function SCUIQuestDialog:onButton(button)
         self:close()
         if type(UI.refresh) == "function" then UI.refresh() end
     else
-        self.feedback = UI.text("UI_SC_Quest_ActionFailed", tostring(reason or accepted))
+        self.feedback = UI.text("UI_SC_Quest_ActionFailed", UI.stateText(reason or accepted))
     end
 end
 
@@ -2585,7 +2585,8 @@ local function onFactionButton(target, button)
     elseif action == "accept_contract" then
         local contractSummary = SC.FactionContracts.summary(factionId)
         local offer = contractSummary and contractSummary.offer or nil
-        if offer and (offer.kind == "retrieve_item" or offer.kind == "clear_horde") then
+        if offer and (offer.kind == "retrieve_item" or offer.kind == "clear_horde"
+            or offer.kind == "bandit_camp") then
             local opened, openReason = UI.openQuestOffer(factionId)
             setButtonFeedback(target, opened and UI.text("UI_SC_Quest_OfferOpened")
                 or UI.text("UI_SC_Quest_ActionFailed", tostring(openReason)), opened)
@@ -2596,7 +2597,8 @@ local function onFactionButton(target, button)
     elseif action == "fulfill_contract" then
         local contractSummary = SC.FactionContracts.summary(factionId)
         local active = contractSummary and contractSummary.active or nil
-        if active and (active.kind == "retrieve_item" or active.kind == "clear_horde") then
+        if active and (active.kind == "retrieve_item" or active.kind == "clear_horde"
+            or active.kind == "bandit_camp") then
             local progress = contractSummary.progress
             if not progress or progress.ready ~= true then
                 setButtonFeedback(target, UI.text("UI_SC_Quest_ObjectiveIncomplete"), false)
@@ -2611,8 +2613,11 @@ local function onFactionButton(target, button)
             factionId, playerForUI(), false)
     elseif action == "withdraw_contract" then
         local summary = SC.Factions.summary(factionId)
-        local contractId = summary and summary.social and summary.social.active
-            and summary.social.active.id or nil
+        local social = summary and summary.social
+        local contract = social and social.active
+        local contractId = contract and contract.id
+        local campCleared = contract and contract.kind == "bandit_camp"
+            and social.progress and social.progress.ready == true
         local now = SC.GameplayUtil and type(SC.GameplayUtil.nowMs) == "function"
             and SC.GameplayUtil.nowMs() or 0
         local pending = target.pendingContractWithdraw
@@ -2621,7 +2626,8 @@ local function onFactionButton(target, button)
             target.pendingContractWithdraw = {
                 factionId = factionId, contractId = contractId, untilMs = now + 8000,
             }
-            setButtonFeedback(target, UI.text("UI_SC_Faction_WithdrawConfirm"), false)
+            setButtonFeedback(target, UI.text(campCleared and "UI_SC_Quest_WaiveCampRewardConfirm"
+                or "UI_SC_Faction_WithdrawConfirm"), false)
             return
         end
         target.pendingContractWithdraw = nil
@@ -4884,7 +4890,8 @@ function SCUIDetail:buildFactions(panel)
                     if contract.requirements then
                         y = self:addInformationLine(panel, y, "UI_SC_Faction_ContractTerms",
                             requestItemsText(contract.requirements))
-                    elseif contract.kind == "retrieve_item" or contract.kind == "clear_horde" then
+                    elseif contract.kind == "retrieve_item" or contract.kind == "clear_horde"
+                        or contract.kind == "bandit_camp" then
                         y = self:addInformationLine(panel, y, "UI_SC_Faction_ContractTerms",
                             tostring(contract.objective or UI.text("UI_SC_Quest_TargetPreparing")))
                         if contract.location then
@@ -4900,8 +4907,9 @@ function SCUIDetail:buildFactions(panel)
                     y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
                         UI.text("UI_SC_Faction_AskNeedFirst"))
                 end
+                local campContract = contract.kind == "bandit_camp"
                 local generatedQuest = contract.kind == "retrieve_item"
-                    or contract.kind == "clear_horde"
+                    or contract.kind == "clear_horde" or campContract
                 if contract.status == "offered" and contract.revealed and canTalk
                     and (not generatedQuest or contract.preparation == "ready") then
                     y = self:addFactionAction(panel, y, "UI_SC_Faction_AcceptContract",
@@ -4910,12 +4918,15 @@ function SCUIDetail:buildFactions(panel)
                     y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
                         UI.text("UI_SC_Quest_TargetPreparing"))
                 elseif contract.status == "active" then
-                    y = self:addInformationLine(panel, y, "UI_SC_Faction_Deadline",
-                        UI.text("UI_SC_Faction_DeadlineValue",
-                            string.format("%.1f", tonumber(social.progress
-                                and social.progress.hoursRemaining) or 0),
-                            UI.stateText(social.progress and social.progress.urgency or "normal")))
+                    if not campContract then
+                        y = self:addInformationLine(panel, y, "UI_SC_Faction_Deadline",
+                            UI.text("UI_SC_Faction_DeadlineValue",
+                                string.format("%.1f", tonumber(social.progress
+                                    and social.progress.hoursRemaining) or 0),
+                                UI.stateText(social.progress and social.progress.urgency or "normal")))
+                    end
                     local progress = social.progress
+                    local campCleared = campContract and progress and progress.ready == true
                     if progress and contract.kind == "local_threat" then
                         y = self:addInformationLine(panel, y, "UI_SC_Faction_Progress",
                             UI.text("UI_SC_Faction_ThreatProgress", progress.kills or 0,
@@ -4932,6 +4943,9 @@ function SCUIDetail:buildFactions(panel)
                         y = self:addInformationLine(panel, y, "UI_SC_Faction_Progress",
                             UI.text("UI_SC_Quest_HordeProgress", progress.kills or 0,
                                 progress.requiredKills or 0, UI.stateText(progress.hordeState)))
+                    elseif progress and campContract then
+                        y = self:addInformationLine(panel, y, "UI_SC_Faction_Progress",
+                            UI.stateText("bandit_camp_" .. tostring(progress.campState)))
                     elseif progress then
                         for _, requirement in ipairs(progress.requirements or {}) do
                             y = self:addInformationLine(panel, y, "UI_SC_Faction_Progress",
@@ -4945,12 +4959,15 @@ function SCUIDetail:buildFactions(panel)
                             UI.text(contract.marker.added and "UI_SC_Faction_MapMarkerActive"
                                 or "UI_SC_Faction_MapMarkerPending"))
                     end
-                    if contract.kind == "local_threat" or canTalk then
-                        y = self:addFactionAction(panel, y, "UI_SC_Faction_FulfillContract",
+                    if (contract.kind == "local_threat" or canTalk)
+                        and (not campContract or campCleared) then
+                        y = self:addFactionAction(panel, y,
+                            campCleared and "UI_SC_Quest_CollectCampReward" or "UI_SC_Faction_FulfillContract",
                             "fulfill_contract", summary.id)
                     end
                     if canTalk then
-                        y = self:addFactionAction(panel, y, "UI_SC_Faction_WithdrawContract",
+                        y = self:addFactionAction(panel, y,
+                            campCleared and "UI_SC_Quest_WaiveCampReward" or "UI_SC_Faction_WithdrawContract",
                             "withdraw_contract", summary.id)
                     end
                 end

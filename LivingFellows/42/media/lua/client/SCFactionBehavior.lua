@@ -146,6 +146,34 @@ local function banditBarkNearPlayer(group, actor, player, topic, fallback)
     return bark(group, topic, fallback, actor)
 end
 
+local collectionSpeech = {
+    extortion_afraid = { "faction.extortion.afraid", "They come back every few days. We keep something by the door." },
+    extortion_due = { "faction.extortion.due", "They're coming for %1 again." },
+    extortion_paid = { "faction.extortion.paid", "They took %1. Now we count what's left." },
+    extortion_refused = { "faction.extortion.refused", "We're keeping what's in this house. Turn around." },
+    extortion_released = { "faction.extortion.released", "They're finished coming to this door. I think I can sleep tonight." },
+    bandit_collection = { "faction.bandit.collection", "We're here for %1. You know the arrangement." },
+    bandit_collection_paid = { "faction.bandit.collection_paid", "We'll carry %1 from here. Keep the door shut." },
+}
+
+function Behavior.sayExtortion(actor, group, topic, context)
+    local speech = collectionSpeech[topic]
+    if not speech or type(group) ~= "table" then return false end
+    actor = actor or speaker(group)
+    if not actor or U().isDead(actor) then return false end
+    context = type(context) == "table" and context or {}
+    local player = context.player or (type(getSpecificPlayer) == "function" and getSpecificPlayer(0))
+    if not player or not U().sameFloor(actor, player) or U().distance(actor, player) > 14 then
+        return false
+    end
+    local label = context.itemLabel or context.resourceLabel or "supplies"
+    if SC.Dialogue and type(SC.Dialogue.say) == "function" then
+        return SC.Dialogue.say(actor, speech[1], nil, { label },
+            { fallback = speech[2] })
+    end
+    return U().say(actor, (string.gsub(speech[2], "%%1", function() return label end))) == true
+end
+
 local function updateTerritory(group, player)
     local distance = territoryDistance(group, player)
     local outer = tonumber(SC.Config.get("factionWarningOuterRadius")) or 18
@@ -392,7 +420,7 @@ function Behavior.fortifyOddball(actor, group)
     return fortify(actor, group, stateFor(actor))
 end
 
-local function friendlyInLine(actor, target, group, player, kind, snapshot)
+local function friendlyInLine(actor, target, group, player, kind, snapshot, raid)
     if snapshot == nil and SC.Registry and type(SC.Registry.byId) == "function" then
         local record = SC.Registry.byId(U().idOf(actor))
         snapshot = record and type(record.runtime) == "table" and record.runtime.snapshot or nil
@@ -420,6 +448,7 @@ local function friendlyInLine(actor, target, group, player, kind, snapshot)
     return SC.Combat and type(SC.Combat.friendlyFireBlocked) == "function"
         and SC.Combat.friendlyFireBlocked(actor, target, {
             player = player, allies = allies, snapshot = snapshot, kind = kind or "ranged",
+            liveFirearm = raid == true and kind == "ranged",
         }) == true
 end
 
@@ -492,8 +521,10 @@ end
 
 local function hostile(actor, target, group, state, player, snapshot, commands)
     if target == nil then return false, "hostile_target_unavailable" end
-    local leash = pursuitLeash(group)
-    if group and territoryDistance(group, target) > leash then
+    local raidHome = commands and commands.raidHome
+    local territory = raidHome or group
+    if territory and territoryDistance(territory, target) > pursuitLeash(territory) then
+        if raidHome then return false, "extortion_target_left" end
         local target = group.house and U().loadedSquare(group.house.anchor) or nil
         if target and SC.Navigation then
             return SC.Navigation.request(actor, target, "jog", factionNavigationIntent(group, {
@@ -508,7 +539,7 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
     local shoveDistance = tonumber(SC.Config.get("combatShoveDistance")) or 1.35
     if primary and select(1, U().call(primary, "isRanged")) == true
         and visible and distance <= shoveDistance then
-        if friendlyInLine(actor, target, group, player, "melee", snapshot) then
+        if friendlyInLine(actor, target, group, player, "melee", snapshot, raidHome ~= nil) then
             U().stop(actor)
             return true, "friendly_in_attack_lane"
         end
@@ -552,7 +583,7 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
     local rangedLimit = group and group.archetype == "bandit_camp"
         and (tonumber(SC.Config.get("banditFactionFirearmMaxRange")) or 8) or 12
     if ranged and visible and distance <= rangedLimit then
-        if friendlyInLine(actor, target, group, player, "ranged", snapshot) then
+        if friendlyInLine(actor, target, group, player, "ranged", snapshot, raidHome ~= nil) then
             U().stop(actor)
             return true, "friendly_in_attack_lane"
         end
@@ -577,7 +608,7 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
         end
     end
     if swingMax and visible and distance >= swingMin and distance <= swingMax then
-        if friendlyInLine(actor, target, group, player, "melee", snapshot) then
+        if friendlyInLine(actor, target, group, player, "melee", snapshot, raidHome ~= nil) then
             U().stop(actor)
             return true, "friendly_in_attack_lane"
         end
@@ -586,7 +617,7 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
         })
     end
     if visible and distance <= shoveDistance and (not swingMin or distance < swingMin) then
-        if friendlyInLine(actor, target, group, player, "melee", snapshot) then
+        if friendlyInLine(actor, target, group, player, "melee", snapshot, raidHome ~= nil) then
             U().stop(actor)
             return true, "friendly_in_attack_lane"
         end
@@ -597,13 +628,14 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
     return approachHostile(actor, target, swingMax, group)
 end
 
-local function rememberHumanThreat(actor, player, state)
+local function rememberHumanThreat(actor, player, state, filter)
     local current = U().nowMs()
+    local memoryKey = filter and "raidContact" or "humanContact"
     local observed = SC.Factions and type(SC.Factions.hostileTargetFor) == "function"
-        and SC.Factions.hostileTargetFor(actor, player) or nil
+        and SC.Factions.hostileTargetFor(actor, player, filter) or nil
     if observed and observed.actor then
         local x, y, z = U().position(observed.actor)
-        state.humanContact = {
+        state[memoryKey] = {
             actor = observed.actor, id = observed.id, x = x, y = y, z = z,
             seenAt = current,
         }
@@ -611,18 +643,48 @@ local function rememberHumanThreat(actor, player, state)
         observed.visible = true
         return observed
     end
-    local memory = state.humanContact
+    local memory = state[memoryKey]
     local memoryMs = tonumber(SC.Config.get("banditFactionLastSeenMs")) or 6000
     if type(memory) == "table" and current - (tonumber(memory.seenAt) or 0) <= memoryMs
         and memory.actor and not U().isDead(memory.actor)
+        and (not filter or filter(memory.actor))
         and SC.Factions.isHostileBetween(actor, memory.actor, player) then
         return {
             actor = memory.actor, id = memory.id, x = memory.x, y = memory.y,
             z = memory.z, seenAt = memory.seenAt, visible = false,
         }
     end
-    state.humanContact = nil
+    state[memoryKey] = nil
     return nil
+end
+
+local function raidSite(group, member)
+    local extortion = SC.FactionExtortion
+    local opponent = member and extortion and extortion.raidOpponent
+        and extortion.raidOpponent(group, member) or nil
+    if not opponent then return nil end
+    return group.archetype == "bandit_camp" and opponent or group, opponent
+end
+
+local function raidTarget(group, member, opponent, raidHome, candidate)
+    local targetGroup, affiliation = groupFor(candidate)
+    return targetGroup == opponent
+        and territoryDistance(raidHome, candidate) <= pursuitLeash(raidHome)
+        and SC.FactionExtortion.activeRaid(group, opponent, member, affiliation.member) == true
+end
+
+local function raidThreat(actor, player, state, group, member, opponent, raidHome)
+    if territoryDistance(raidHome, actor) > pursuitLeash(raidHome) then return nil end
+    return rememberHumanThreat(actor, player, state, function(candidate)
+        return raidTarget(group, member, opponent, raidHome, candidate)
+    end)
+end
+
+local function collectorIntent(group, member)
+    local collection = SC.FactionCollection
+    if member and collection and collection.intentFor then
+        return collection.intentFor(group, member)
+    end
 end
 
 local function hostileSound(actor, player, snapshot)
@@ -661,15 +723,18 @@ local function moveToStaticPosition(actor, position, movementMode, action, group
     }))
 end
 
-local function factionHumanCombat(actor, targetInfo, group, state, player)
+local function factionHumanCombat(actor, targetInfo, group, state, player, raidHome)
     if not targetInfo or not targetInfo.actor then return false, "human_target_missing" end
     if targetInfo.visible ~= true then
         local handled, reason = moveToStaticPosition(actor, targetInfo, "jog",
             "faction_search_last_seen", group)
-        if reason == "search_position_reached" then state.humanContact = nil end
+        if reason == "search_position_reached" then
+            state[raidHome and "raidContact" or "humanContact"] = nil
+        end
         return handled, reason
     end
-    return hostile(actor, targetInfo.actor, group, state, player)
+    return hostile(actor, targetInfo.actor, group, state, player, nil,
+        raidHome and { raidHome = raidHome } or nil)
 end
 
 local function banditParley(actor, player, group, state)
@@ -872,7 +937,14 @@ end
 
 function Behavior.humanThreatFor(actor, player)
     if actor == nil then return nil end
-    return rememberHumanThreat(actor, player, stateFor(actor))
+    local state = stateFor(actor)
+    local group, affiliation = groupFor(actor)
+    local member = group and ((affiliation and affiliation.member) or memberForActor(group, actor))
+    local raidHome, opponent = raidSite(group, member)
+    if raidHome then return raidThreat(actor, player, state, group, member, opponent, raidHome) end
+    state.raidContact = nil
+    if collectorIntent(group, member) then return nil end
+    return rememberHumanThreat(actor, player, state)
 end
 
 local function entryGuardPosition(group)
@@ -1002,8 +1074,8 @@ function Behavior.intentFor(actor, player, snapshot)
             factionId = group.id }
     end
     local bandit = group.archetype == "bandit_camp"
-    local member = bandit and ((affiliation and affiliation.member) or memberForActor(group, actor))
-    if member and (member.surrendered or member.banditLeaving) then
+    local member = (affiliation and affiliation.member) or memberForActor(group, actor)
+    if bandit and member and (member.surrendered or member.banditLeaving) then
         local custody = captivityIntent(actor, group, member, player, nil)
         if custody then return custody end
     end
@@ -1021,8 +1093,40 @@ function Behavior.intentFor(actor, player, snapshot)
         return { priority = 18, kind = "faction", mode = "zombie_defense",
             factionId = group.id }
     end
+    local urgent = not bandit and SC.FactionLife and SC.FactionLife.urgentIntent
+        and SC.FactionLife.urgentIntent(actor, group)
+    if urgent then
+        return { priority = urgent.priority, kind = "faction", mode = urgent.mode,
+            factionId = group.id, life = urgent }
+    end
+    if group.lifecycle == "departed" then return nil end
+
+    local state = stateFor(actor)
+    local raidHome, opponent = raidSite(group, member)
+    if raidHome then
+        local threat = raidThreat(actor, player, state, group, member, opponent, raidHome)
+        if threat then
+            return { priority = threat.visible and 110 or 90, kind = "faction",
+                mode = "extortion_raid_combat", factionId = group.id, humanThreat = threat }
+        end
+    else
+        state.raidContact = nil
+    end
+    local collecting = bandit and collectorIntent(group, member)
+    if collecting then
+        collecting.kind, collecting.factionId = "faction", group.id
+        return collecting
+    end
+    local extortion = SC.FactionExtortion
+    local handover = not bandit and extortion and extortion.householdIntent
+        and extortion.householdIntent(actor, group, member) or nil
+    if handover then
+        handover.kind, handover.factionId = "faction", group.id
+        return handover
+    elseif raidHome then
+        return { priority = 61, kind = "faction", mode = "extortion_raid_hold", factionId = group.id }
+    end
     if bandit then
-        local state = stateFor(actor)
         local humanThreat = rememberHumanThreat(actor, player, state)
         local encounter = SC.BanditEncounter
         local phase, playerVisible
@@ -1063,13 +1167,6 @@ function Behavior.intentFor(actor, player, snapshot)
         return { priority = 28, kind = "faction", mode = "guard", factionId = group.id }
     end
 
-    local urgent = SC.FactionLife and SC.FactionLife.urgentIntent
-        and SC.FactionLife.urgentIntent(actor, group)
-    if urgent then
-        return { priority = urgent.priority, kind = "faction", mode = urgent.mode,
-            factionId = group.id, life = urgent }
-    end
-    if group.lifecycle == "departed" then return nil end
     updateTerritory(group, player)
     if group.lifecycle == "hostile" or group.standing == "Hostile" then
         local canReconcile = group.permanentHostility ~= true
@@ -1130,7 +1227,26 @@ function Behavior.update(actor, player, runtime, intent)
     end
     if mode ~= "bandit_parley" then state.banditHolding = nil end
     local member = (affiliation and affiliation.member) or memberForActor(group, actor)
-    if mode == "bandit_parley" then
+    if mode == "extortion_raid_combat" then
+        local home, opponent = raidSite(group, member)
+        local threat = intent.humanThreat
+        if home and threat and threat.actor and not U().isDead(threat.actor)
+            and raidTarget(group, member, opponent, home, threat.actor)
+            and territoryDistance(home, actor) <= pursuitLeash(home) then
+            return factionHumanCombat(actor, threat, group, state, player, home)
+        end
+        state.raidContact = nil
+        if SC.Navigation and SC.Navigation.cancel then SC.Navigation.cancel(actor, "extortion_fight_ended") end
+        U().stop(actor)
+        return true, "extortion_fight_ended"
+    elseif mode == "extortion_raid_hold" then
+        U().stop(actor)
+        return true, "extortion_raid_holding"
+    elseif mode == "collection_approach" or mode == "collection_return" then
+        return SC.FactionCollection.updateActor(actor, player, group, intent)
+    elseif mode == "extortion_handover" then
+        return SC.FactionExtortion.updateHouseholdActor(actor, player, group, intent)
+    elseif mode == "bandit_parley" then
         return banditParley(actor, player, group, state)
     elseif mode == "bandit_collect_toll" or mode == "bandit_store_toll" then
         return SC.BanditToll.update(actor, group, player, intent)
@@ -1188,16 +1304,19 @@ function Behavior.updateHumanCombat(actor, player, runtime, threat, snapshot)
     if type(threat) ~= "table" or not threat.actor then
         return false, "human_threat_unavailable"
     end
-    -- Faction rules own LF bandits even if generic human combat already has
-    -- an action queued. Do not let a stale candidate bypass a parley or custody.
-    local ownGroup = SC.BanditEncounter and groupFor(actor)
-    if ownGroup and ownGroup.archetype == "bandit_camp" then
+    -- Preserve faction control when a generic human candidate survives
+    -- parley, collection, surrender or a household change of duty.
+    local ownGroup, ownAffiliation = groupFor(actor)
+    local ownMember = ownGroup and ((ownAffiliation and ownAffiliation.member)
+        or memberForActor(ownGroup, actor))
+    local bandit = SC.BanditEncounter and ownGroup and ownGroup.archetype == "bandit_camp"
+    if bandit or raidSite(ownGroup, ownMember) then
         local factionIntent = Behavior.intentFor(actor, player, snapshot)
         if factionIntent and factionIntent.mode ~= "zombie_defense" then
             return Behavior.update(actor, player, runtime, factionIntent)
         end
         U().stop(actor)
-        return true, "bandit_defending_against_zombies"
+        return true, bandit and "bandit_defending_against_zombies" or "faction_defending_against_zombies"
     end
 
     local state = stateFor(actor)

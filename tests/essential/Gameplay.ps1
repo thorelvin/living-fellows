@@ -115,6 +115,8 @@ function Get-ScGameplayFiles {
         'SCTrade.lua',
         'SCHouseholdStash.lua',
         'SCFactionRumours.lua',
+        'SCFactionCollection.lua',
+        'SCFactionExtortion.lua',
         'SCFactionLife.lua',
         'SCFactionContracts.lua',
         'SCFactionWorld.lua',

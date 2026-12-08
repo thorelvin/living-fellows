@@ -680,6 +680,33 @@ local function openingExterior(object, square, building, x, y, z)
     return hereInside ~= thereInside
 end
 
+function Factions.collectionDoor(home)
+    local house = home and home.house
+    local anchor = house and U().loadedSquare(house.anchor)
+    local building = buildingAt(anchor)
+    if not building then return nil end
+    for _, opening in ipairs(house.openings or {}) do
+        if opening.kind == "door" and (opening.z or 0) == 0 then
+            local square = U().loadedSquare(opening)
+            local ok, objects = invoke(square, "getObjects")
+            local object = ok and objects and listGet(objects, opening.objectIndex)
+            if objectKind(object) == "door" then
+                local north, known = U().call(object, "getNorth")
+                if known and type(north) == "boolean" then
+                    local other = U().gridSquare(opening.x - (north and 0 or 1),
+                        opening.y - (north and 1 or 0), 0)
+                    local outside = sameBuilding(square, building) and other or square
+                    if other and sameBuilding(square, building) ~= sameBuilding(other, building)
+                        and U().call(outside, "isOutside") == true and U().isSquareFree(outside) then
+                        local x, y = U().position(outside)
+                        if x ~= nil then return { x = math.floor(x), y = math.floor(y), z = 0 } end
+                    end
+                end
+            end
+        end
+    end
+end
+
 local questContainerPreference = {
     crate = 1, counter = 2, cabinet = 2, wardrobe = 3, dresser = 3,
     desk = 4, filingcabinet = 4, metal_shelves = 5, shelves = 5,
@@ -1523,7 +1550,7 @@ local function queueMemberSpawn(group, member, square, snapshot, debugCreated)
 end
 
 local function advanceSpawnSquare(entry, group)
-    if entry.householdRefugee then return false end
+    if entry.householdRefugee or entry.collectionHomeId then return false end
     local _, position = chooseMemberSquare(group, entry.memberIndex, entry, entry.attempts)
     if position == nil then return false end
     entry.square = { x = position.x, y = position.y, z = position.z or 0 }
@@ -1921,6 +1948,11 @@ local function beginNextSpawn(player)
     if type(square) == "table" and square.x ~= nil then
         square = U().gridSquare(square.x, square.y, square.z or 0)
     end
+    if entry.collectionHomeId and (not SC.FactionCollection
+        or not SC.FactionCollection.mayWake(group, member, square, player)) then
+        member.spawnQueued, member.waking = false, false
+        return false, "collection_spawn_no_longer_hidden"
+    end
     if square == nil then
         if prepare then
             spawnQueue[#spawnQueue + 1] = entry
@@ -2000,10 +2032,14 @@ Factions._beginNextSpawnForTests = beginNextSpawn
 
 local function pollSpawn(player)
     local departingGroup = spawnEntry and groups[spawnEntry.groupId]
-    if spawnTicket ~= nil and authoredMemberDeparted(departingGroup) then
+    local collectionInvalid = spawnEntry and spawnEntry.collectionHomeId
+        and (not SC.FactionCollection or not SC.FactionCollection.mayWake(departingGroup,
+            Factions.member(departingGroup, spawnEntry.memberKey),
+            U().loadedSquare(spawnEntry.square), player, true))
+    if spawnTicket ~= nil and (collectionInvalid or authoredMemberDeparted(departingGroup)) then
         local cancelled, reason = SC.Actor.cancelSpawn(spawnTicket)
         if cancelled ~= true then return false, reason or "departed_spawn_cleanup_pending" end
-        for _, member in ipairs(departingGroup.members or {}) do
+        for _, member in ipairs(departingGroup and departingGroup.members or {}) do
             if member.key == spawnEntry.memberKey then
                 member.spawnQueued, member.waking = false, false
                 break
@@ -2073,7 +2109,9 @@ local function pollSpawn(player)
         membersByActorId[actorId] = { groupId = group.id, member = member }
     end
     if group then
-        if group.lifecycle ~= "departed" then group.lifecycle = hasOpenJobs(group) and "fortifying" or "settled" end
+        if group.lifecycle ~= "departed" and not entry.collectionHomeId then
+            group.lifecycle = hasOpenJobs(group) and "fortifying" or "settled"
+        end
         if type(group.oddball) == "table" then
             group.oddball.spawned = true
             if SC.Oddballs and type(SC.Oddballs.spawned) == "function" then
@@ -2672,6 +2710,11 @@ local function allegianceFacts(source, target, player, observeOnly)
     elseif target ~= nil and source ~= nil and U().isALifeNpc(source) then
         externalHostile = U().isALifeHostileToParty(source, player, target)
     end
+    local sourceAffiliation, targetAffiliation = Factions.affiliation(source), Factions.affiliation(target)
+    local extortion = SC.FactionExtortion
+    local activeRaid = sourceAffiliation and targetAffiliation and extortion and extortion.activeRaid
+        and extortion.activeRaid(sourceAffiliation.group, targetAffiliation.group,
+            sourceAffiliation.member, targetAffiliation.member) == true or false
     return {
         sourceExists = source ~= nil,
         targetExists = target ~= nil,
@@ -2680,8 +2723,8 @@ local function allegianceFacts(source, target, player, observeOnly)
         targetParty = targetParty,
         externalHostile = externalHostile,
         playerConflictHostile = playerConflictHostile,
-        sourceAffiliation = Factions.affiliation(source),
-        targetAffiliation = Factions.affiliation(target),
+        sourceAffiliation = sourceAffiliation, targetAffiliation = targetAffiliation,
+        activeRaid = activeRaid,
     }
 end
 
@@ -2713,7 +2756,14 @@ end
 -- deciding which targets this already committed collision can damage.
 function Factions.firearmTargetProtected(source, target, player)
     player = player or localPlayer()
-    return SC.Allegiance.isProtected(allegianceFacts(source, target, player, true))
+    local facts = allegianceFacts(source, target, player, true)
+    local extortion = SC.FactionExtortion
+    local sourceAffiliation = facts.sourceAffiliation
+    if sourceAffiliation and extortion and extortion.raidOpponent
+        and extortion.raidOpponent(sourceAffiliation.group, sourceAffiliation.member) then
+        return facts.activeRaid ~= true
+    end
+    return SC.Allegiance.isProtected(facts)
 end
 
 local function visibleHumanCandidate(observer, candidate, maximumDistance)
@@ -2725,7 +2775,7 @@ local function visibleHumanCandidate(observer, candidate, maximumDistance)
         visible = true }
 end
 
-function Factions.hostileTargetFor(actor, player)
+function Factions.hostileTargetFor(actor, player, filter)
     if actor == nil then return nil end
     player = player or localPlayer()
     local sourceAffiliation = Factions.affiliation(actor)
@@ -2735,7 +2785,8 @@ function Factions.hostileTargetFor(actor, player)
         and registry and type(registry.snapshot) == "function" and registry.snapshot() or nil
     local best
     local function consider(candidate)
-        if candidate and candidate ~= actor and Factions.isHostileBetween(actor, candidate, player) then
+        if candidate and candidate ~= actor and (not filter or filter(candidate) == true)
+            and Factions.isHostileBetween(actor, candidate, player) then
             local row = visibleHumanCandidate(actor, candidate,
                 tonumber(SC.Config.get("banditFactionAwarenessRadius")) or 24)
             if row and (not best or row.distance < best.distance) then best = row end
@@ -3501,6 +3552,44 @@ end
 
 Factions._hibernateMemberForTests = hibernateMember
 
+function Factions.collectionCapacity()
+    local active = #SC.Registry.living()
+    local stored = SC.Vehicle and SC.Vehicle.storedCount and SC.Vehicle.storedCount() or 0
+    return math.max(0, (tonumber(SC.Config.get("maxCompanions")) or 16)
+        - active - stored - #spawnQueue - (spawnEntry and 1 or 0))
+end
+
+function Factions.wakeCollector(group, member, square, player)
+    if not SC.FactionCollection or not SC.FactionCollection.mayWake(group, member, square, player)
+        or member.spawnQueued or member.waking or Factions.collectionCapacity() < 1
+        or nowMs() < (member.spawnRetryAt or 0) then
+        return false, "collection_wake_unavailable"
+    end
+    local x, y, z = U().position(square)
+    local key = spawnPositionKey({ x = x, y = y, z = z })
+    if not key or reservedSpawnPositions(group)[key] then return false, "collection_stage_reserved" end
+    if member.actorId and (SC.Registry.byId(member.actorId)
+        or SC.Persistence and SC.Persistence.isPending and SC.Persistence.isPending(member.actorId)) then
+        return false, "collection_actor_already_owned"
+    end
+    if member.actorId and (not member.hibernated or not member.snapshot or member.snapshot.id ~= member.actorId) then
+        return false, "collection_snapshot_unavailable"
+    end
+    local queued, reason = queueMemberSpawn(group, member, square, member.snapshot, group.debugCreated)
+    if queued then
+        spawnQueue[#spawnQueue].collectionHomeId = group.extortionCollection.homeId
+        member.waking = true
+    end
+    return queued, reason
+end
+
+function Factions.hibernateCollector(group, member, player, allowDetached)
+    if not SC.FactionCollection or not SC.FactionCollection.includes(group, member) then
+        return false, "collection_member_unavailable"
+    end
+    return hibernateMember(group, member, player, allowDetached)
+end
+
 -- A recurring authored roamer may leave only through the same hidden-actor
 -- snapshot path used by normal faction hibernation. This keeps inventory,
 -- injuries, identity, and the unique encounter ledger intact.
@@ -3715,6 +3804,9 @@ function Factions.handleMissingSquare(record, player)
         if member.actorId == record.id then
             if member.banditLeaving then return retireLeavingBandit(group, member, player, true) end
             if member.householdLeaving then return Factions.retireHouseholdMember(group, member, player, true) end
+            if SC.FactionCollection and SC.FactionCollection.includes(group, member) then
+                return Factions.hibernateCollector(group, member, player, true)
+            end
             if type(group.oddball) == "table" and group.oddball.site
                 and group.oddball.site.kind == "roamer" then
                 return hibernateMember(group, member, player, true)
@@ -3730,7 +3822,8 @@ function Factions.handleMissingSquare(record, player)
 end
 
 local function disperseExpiredBanditCamp(group)
-    if group.archetype ~= "bandit_camp" or group.discovered == true then return false end
+    if group.archetype ~= "bandit_camp" or group.discovered == true
+        or group.extortionCollection ~= nil then return false end
     local createdDay = tonumber(group.createdDay)
     local createdHour = (group.bandit and group.bandit.createdHour) or (createdDay and createdDay * 24)
     -- A household's tip-off gives the player a full week to follow it up.
@@ -3784,6 +3877,9 @@ local function lifecyclePulse(group, player, remainingBudget, cursor)
             end
         end
     end
+    if group.extortionCollection and SC.FactionCollection then
+        SC.FactionCollection.pulseCamp(group, player)
+    end
     if not Factions.isActiveGroup(group) then return end
     if group.archetype == "bandit_camp" then
         for _, member in ipairs(group.members) do
@@ -3819,6 +3915,7 @@ local function lifecyclePulse(group, player, remainingBudget, cursor)
             local member = group.members[cursor.memberIndex]
             cursor.memberIndex = cursor.memberIndex + 1
             if Factions.memberIsPresent(member) and not member.banditLeaving and not member.householdLeaving and member.actorId
+                and not (SC.FactionCollection and SC.FactionCollection.includes(group, member))
                 and SC.Registry.byId(member.actorId) then
                 hibernateMember(group, member, player)
             end
@@ -3834,6 +3931,7 @@ local function lifecyclePulse(group, player, remainingBudget, cursor)
             local member = group.members[index]
             cursor.memberIndex = cursor.memberIndex + 1
             local present = Factions.memberIsPresent(member) and not member.leavingRemoval and not member.householdLeaving
+                and not (SC.FactionCollection and SC.FactionCollection.includes(group, member))
             if present and member.hibernated then
                 wakeMember(group, member, player)
             elseif present and member.actorId ~= nil
@@ -4323,7 +4421,12 @@ local function pulseBackground(player, current, remainingBudget)
                     if holder and holder.refund then toll.resumeRefund(player, holder) end
                 end
             elseif pulse.groupPhase == 5 and live and group.archetype == "barricaded_household" then
-                Factions.restockHousehold(group, player, current)
+                local extortion = SC.FactionExtortion
+                if extortion and extortion.pulse then
+                    local _, _, more = extortion.pulse(group, player, current, remainingBudget)
+                    incomplete = more
+                end
+                if not incomplete then Factions.restockHousehold(group, player, current) end
             elseif pulse.groupPhase == 5 and live and type(group.oddball) == "table"
                 and SC.Oddballs and SC.Oddballs.pulseGroup then
                 local _, _, more = SC.Oddballs.pulseGroup(group, player, current, remainingBudget)
@@ -4896,6 +4999,12 @@ local function validGroup(source, id, path)
         end
         memberKeys[member.key] = true
         if member.actorId then actorIds[member.actorId] = true end
+    end
+    if source.extortionCollection ~= nil and (not SC.FactionCollection or not SC.FactionCollection.validate(source)) then
+        return restoreFailure(path .. ".extortionCollection", "invalid collection party")
+    end
+    if source.extortion ~= nil and (not SC.FactionExtortion or not SC.FactionExtortion.validate(source)) then
+        return restoreFailure(path .. ".extortion", "invalid household extortion")
     end
     okay, reason = validRecordArray(source.jobs, path .. ".jobs", 256)
     if not okay then return false, reason end
