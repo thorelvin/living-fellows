@@ -11,6 +11,7 @@ SC.Factions = SC.Factions or {}
 local Factions = SC.Factions
 local SCHEMA = 2
 local LEGACY_SCHEMA = 1
+local MAX_SAVED_GROUPS = 128
 local groups = {}
 local groupOrder = {}
 local membersByActorId = {}
@@ -44,8 +45,13 @@ end
 
 local lifecycleValues = {
     forming = true, fortifying = true, settled = true,
-    alert = true, hostile = true, destroyed = true,
+    alert = true, hostile = true, destroyed = true, dispersed = true,
 }
+
+function Factions.isActiveGroup(groupOrId)
+    local group = type(groupOrId) == "table" and groupOrId or groups[groupOrId]
+    return group ~= nil and group.lifecycle ~= "destroyed" and group.lifecycle ~= "dispersed"
+end
 
 local standingValues = {
     Wary = true, Tolerated = true, Trusted = true, Hostile = true,
@@ -807,17 +813,30 @@ local function distanceSqPosition(a, b)
     return dx * dx + dy * dy
 end
 
--- Natural spawns keep factions `factionMinHouseDistance` apart. A debug spawn
--- passes a much smaller spacing: its search reaches only 55 tiles, so the world
--- rule rejected every house near an existing faction and the next debug spawn
--- (a bandit camp after a household) could never find one.
-local function conflictsWithExisting(house, spacing)
-    local minimum = tonumber(spacing) or tonumber(SC.Config.get("factionMinHouseDistance")) or 300
+-- Debug spawns use a shorter distance. Authored stories and contracts can
+-- request zero radius while still respecting another faction's house claim.
+local function conflictsWithExisting(house, spacing, archetype)
+    local ownBandit = archetype == "bandit_camp"
+    local householdSpacing = tonumber(SC.Config.get("factionHouseSpacing")) or 120
+    local mixedSpacing = tonumber(SC.Config.get("banditHouseSpacing")) or 100
+    local campSpacing = tonumber(SC.Config.get("factionMinHouseDistance")) or 300
     for _, id in ipairs(groupOrder) do
         local group = groups[id]
-        if group and group.lifecycle ~= "destroyed" and group.house
-            and distanceSqPosition(group.house.anchor, house.anchor) < minimum * minimum then
-            return true
+        if Factions.isActiveGroup(group) and group.house then
+            if house.id ~= nil and group.house.id == house.id then return true, "house_claimed_by_faction" end
+            local minimum = spacing
+            if minimum == nil and not group.oddball then
+                local otherBandit = group.archetype == "bandit_camp"
+                if ownBandit ~= otherBandit then
+                    minimum = mixedSpacing
+                else
+                    minimum = ownBandit and campSpacing or householdSpacing
+                end
+            end
+            if minimum and minimum > 0
+                and distanceSqPosition(group.house.anchor, house.anchor) < minimum * minimum then
+                return true, "house_too_close_to_faction"
+            end
         end
     end
     return false
@@ -828,11 +847,26 @@ local function playerBuilding(player)
     return buildingAt(square)
 end
 
-local function overlapsPlayerBase(bounds)
-    if not SC.BaseLife or type(SC.BaseLife.active) ~= "function" then return false end
+local function activeCamp()
+    if not SC.BaseLife or type(SC.BaseLife.active) ~= "function" then return nil end
     local ok, base = pcall(SC.BaseLife.active)
-    if not ok or type(base) ~= "table" then return false end
-    local core = type(base.core) == "table" and base.core or nil
+    if not ok or type(base) ~= "table" then return nil end
+    local core = base.core
+    if type(core) ~= "table" or not SC.StableValue.isFinite(core.x)
+        or not SC.StableValue.isFinite(core.y) then return nil end
+    return base, core
+end
+
+local function productionCampOrigin(player)
+    local _, core = activeCamp()
+    if not core or not SC.StableValue.isFinite(core.z or 0) then return nil end
+    local px, py = U().position(player)
+    if not SC.StableValue.isFinite(px) or not SC.StableValue.isFinite(py) then return nil end
+    if distanceSqPosition(core, { x = px, y = py }) <= 150 * 150 then return core end
+end
+
+local function overlapsPlayerBase(bounds)
+    local base, core = activeCamp()
     if not core then return false end
     local radius = tonumber(base.radius) or tonumber(SC.Config.get("baseDefaultAreaRadius")) or 12
     return core.x + radius >= bounds.x1 and core.x - radius <= bounds.x2
@@ -850,15 +884,6 @@ local function safehouseAt(anchor)
         local house = listGet(list, index)
         local containsOk, contains = invoke(house, "containsLocation", anchor.x, anchor.y)
         if containsOk and contains == true then return true end
-    end
-    return false
-end
-
-local function exactHouseClaimed(house)
-    for _, id in ipairs(groupOrder) do
-        local group = groups[id]
-        if group and group.lifecycle ~= "destroyed"
-            and group.house and group.house.id == house.id then return true end
     end
     return false
 end
@@ -942,15 +967,12 @@ local function candidateAt(square, player, allowSeen, options)
         options.purpose == "quest")
     if descriptor == nil then return nil, reason end
     if safehouseAt(descriptor.anchor) then return nil, "safehouse_reserved" end
-    if options.purpose == "quest" then
-        if exactHouseClaimed(descriptor) then
-            return nil, "house_claimed_by_faction"
-        end
-        if descriptor.questContainer == nil then return nil, "house_has_no_quest_container" end
-    elseif options.purpose == "oddball" then
-        if exactHouseClaimed(descriptor) then return nil, "house_claimed_by_faction" end
-    elseif conflictsWithExisting(descriptor, options.factionSpacing) then
-        return nil, "house_too_close_to_faction"
+    local spacing = options.factionSpacing
+    if options.purpose == "quest" or options.purpose == "oddball" then spacing = 0 end
+    local blocked, claimReason = conflictsWithExisting(descriptor, spacing, options.archetype)
+    if blocked then return nil, claimReason end
+    if options.purpose == "quest" and descriptor.questContainer == nil then
+        return nil, "house_has_no_quest_container"
     end
     return descriptor
 end
@@ -985,6 +1007,7 @@ local function newHouseSearch(player, options)
         minimum = minimum, maximum = maximum, budget = budget,
         allowSeen = allowSeen,
         purpose = options.purpose,
+        archetype = options.archetype,
         sourceFactionId = options.sourceFactionId,
         factionSpacing = tonumber(options.factionSpacing),
         attempt = 1,
@@ -1521,6 +1544,22 @@ end
 local function createGroup(house, size, debugCreated, archetype, loadoutOverride, oddballSpec)
     archetype = archetypeProfiles[archetype] and archetype or "barricaded_household"
     local isOddball = type(oddballSpec) == "table"
+    -- A yielded production search may have picked a house before another
+    -- faction claimed it. Recheck using the same reservations at creation.
+    if not isOddball and not debugCreated then
+        local blocked, claimReason = conflictsWithExisting(house, nil, archetype)
+        if blocked then return nil, claimReason end
+    end
+    local expiredIndex, expiredId
+    if #groupOrder >= MAX_SAVED_GROUPS then
+        for index, id in ipairs(groupOrder) do
+            if groups[id].lifecycle == "dispersed" then
+                expiredIndex, expiredId = index, id
+                break
+            end
+        end
+        if not expiredIndex then return nil, "faction_save_limit_reached" end
+    end
     size = isOddball and (oddballSpec.state.captives == true
         and (1 + #oddballSpec.state.site.captiveSpawns)
         or type(oddballSpec.state.site.memberSpawns) == "table"
@@ -1547,19 +1586,21 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
         shortageKind = not isOddball
             and requestKinds[((sequence + size) % #requestKinds) + 1] or nil,
         house = stableCopy(house, 5, { count = 4096 }),
-        members = {}, jobs = isOddball and {} or buildJobs(house),
+        members = {},
+        jobs = archetype == "barricaded_household" and buildJobs(house) or {},
         offenses = {}, history = {},
     }
     if isOddball then
         group.oddball = stableCopy(oddballSpec.state, 6, { count = 256 })
     end
     if archetype == "bandit_camp" then
-        local tier, armed = banditTierForDay(worldDay(), loadoutOverride)
+        local createdHour = worldAgeHours()
+        local tier, armed = banditTierForDay(group.createdDay, loadoutOverride)
         group.bandit = {
             schema = 1, threatTier = tier, armed = armed == true,
             firearmKind = armed and (random(4) == 0 and "shotgun" or "pistol") or nil,
-            nextPatrolHour = worldAgeHours() + 1, patrolSerial = 0,
-            engagement = "unaware",
+            createdHour = createdHour, nextPatrolHour = createdHour + 1,
+            patrolSerial = 0, engagement = "unaware",
         }
         if armed then group.bandit.firearmMemberKey = "member-1" end
     end
@@ -1670,7 +1711,13 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
             return nil, queueReason
         end
     end
-    group.lifecycle = isOddball and "settled" or "fortifying"
+    group.lifecycle = archetype == "barricaded_household" and "fortifying" or "settled"
+    -- Older undiscovered camps have no actors or visible history. Reclaim
+    -- their records only if needed to keep the save document reloadable.
+    if expiredIndex then
+        groups[expiredId] = nil
+        table.remove(groupOrder, expiredIndex)
+    end
     return group
 end
 
@@ -1804,7 +1851,7 @@ local function beginNextSpawn(player)
     if spawnTicket ~= nil or #spawnQueue == 0 then return false, "spawn_queue_idle" end
     local entry = table.remove(spawnQueue, 1)
     local group = groups[entry.groupId]
-    if group == nil or group.lifecycle == "destroyed" then return false, "group_unavailable" end
+    if not Factions.isActiveGroup(group) then return false, "group_unavailable" end
     local member
     for _, candidate in ipairs(group.members or {}) do
         if candidate.key == entry.memberKey then member = candidate break end
@@ -2040,8 +2087,7 @@ local function livingGroupCount(archetype)
     local count = 0
     for _, id in ipairs(groupOrder) do
         local group = groups[id]
-        if group and group.lifecycle ~= "destroyed"
-            and (archetype == nil or group.archetype == archetype) then
+        if Factions.isActiveGroup(group) and (archetype == nil or group.archetype == archetype) then
             count = count + 1
         end
     end
@@ -2056,8 +2102,7 @@ local function groupAtPosition(position)
     if type(position) ~= "table" then return nil end
     for _, id in ipairs(groupOrder) do
         local group = groups[id]
-        local bounds = group and group.lifecycle ~= "destroyed"
-            and group.house and group.house.bounds
+        local bounds = Factions.isActiveGroup(group) and group.house and group.house.bounds
         if bounds and position.x >= bounds.x1 and position.x <= bounds.x2
             and position.y >= bounds.y1 and position.y <= bounds.y2
             and (position.z or 0) >= 0 and (position.z or 0) <= 2 then
@@ -2644,7 +2689,7 @@ end
 function Factions.retainsActor(id)
     local entry = membersByActorId[id]
     local group = entry and groups[entry.groupId]
-    if not group or group.lifecycle == "destroyed" or authoredMemberDeparted(group, true) then return false end
+    if not Factions.isActiveGroup(group) or authoredMemberDeparted(group, true) then return false end
     local member = entry.member
     return Factions.memberIsPresent(member) and member.hibernated == true
         and member.actorId == id and type(member.snapshot) == "table"
@@ -2876,7 +2921,7 @@ function Factions.list(discoveredOnly)
     local result = {}
     for _, id in ipairs(groupOrder) do
         local group = groups[id]
-        if group and (not discoveredOnly or group.discovered == true) then
+        if group and group.lifecycle ~= "dispersed" and (not discoveredOnly or group.discovered == true) then
             result[#result + 1] = group
         end
     end
@@ -2939,7 +2984,7 @@ end
 
 function Factions.markDiscovered(id)
     local group = groups[id]
-    if not group then return false, "faction_unavailable" end
+    if not group or group.lifecycle == "dispersed" then return false, "faction_unavailable" end
     group.discovered = true
     group.lastInteractionDay = worldDay()
     ensureNearestStreet(group)
@@ -3372,8 +3417,38 @@ function Factions.handleMissingSquare(record, player)
     return false, "faction_member_missing"
 end
 
+local function disperseExpiredBanditCamp(group)
+    if group.archetype ~= "bandit_camp" or group.discovered == true then return false end
+    local createdDay = tonumber(group.createdDay)
+    local createdHour = (group.bandit and group.bandit.createdHour) or (createdDay and createdDay * 24)
+    if not createdHour or worldAgeHours() - createdHour < 7 * 24 then return false end
+
+    local hasLiving = false
+    for _, member in ipairs(group.members or {}) do
+        if Factions.memberIsPresent(member) then
+            if member.hibernated ~= true or type(member.snapshot) ~= "table"
+                or member.spawnQueued or member.waking
+                or (member.actorId and SC.Registry.byId(member.actorId)) then return false end
+            hasLiving = true
+        end
+    end
+    if not hasLiving then return false end
+    for _, member in ipairs(group.members) do
+        if member.actorId then membersByActorId[member.actorId] = nil end
+        member.actorId, member.snapshot, member.hibernated = nil, nil, nil
+        member.spawnRetryAt, member.spawnFailure = nil, nil
+        if Factions.memberIsPresent(member) then member.departed = true end
+    end
+    group.lifecycle = "dispersed"
+    if SC.FactionWorld and type(SC.FactionWorld.onGroupRemoved) == "function" then
+        SC.FactionWorld.onGroupRemoved(group.id)
+    end
+    return true
+end
+
 local function lifecyclePulse(group, player, remainingBudget, cursor)
-    if group.lifecycle == "destroyed" or player == nil or not group.house then return end
+    if not Factions.isActiveGroup(group) or player == nil or not group.house then return end
+    if disperseExpiredBanditCamp(group) then return end
     if storyHook(group.oddball, "ownsLifecycle", group.oddball) == true then return end
     local departed = authoredMemberDeparted(group)
     -- Old saves already in the body scene have no departure flag. Keep their
@@ -3406,6 +3481,7 @@ local function lifecyclePulse(group, player, remainingBudget, cursor)
                 hibernateMember(group, member, player)
             end
         end
+        if disperseExpiredBanditCamp(group) then return end
     elseif distance < wakeDistance
         and not departed
         and not (group.oddball and group.oddball.awaitingStageSite == true) then
@@ -3483,8 +3559,9 @@ function Factions.productionPulse(player)
     local minimum = tonumber(SC.Config.get("factionMemberMin")) or 1
     local maximum = tonumber(SC.Config.get("factionMemberMax")) or 3
     local memberCount = minimum + random(maximum - minimum + 1)
-    local status, house, reason, job = Factions.pollHouseSearch(
-        player, { allowSeen = false }, nil)
+    local status, house, reason, job = Factions.pollHouseSearch(player, {
+        allowSeen = false, origin = productionCampOrigin(player),
+    }, nil)
     if status == "pending" then
         productionHouseSearch = { job = job, day = day, memberCount = memberCount }
         return false, reason or "house_searching", true
@@ -3545,12 +3622,12 @@ function Factions.banditProductionPulse(player)
     end
     if day == lastBanditCheckDay then return false, "bandit_daily_roll_already_made" end
     lastBanditCheckDay = day
-    if random(100) >= (tonumber(SC.Config.get("banditFactionDailySpawnChancePercent")) or 4) then
+    if random(100) >= (tonumber(SC.Config.get("banditFactionDailySpawnChancePercent")) or 10) then
         return false, "bandit_daily_roll_missed"
     end
     local memberCount = banditMemberCount(day)
     local status, house, reason, job = Factions.pollHouseSearch(player, {
-        allowSeen = false,
+        allowSeen = false, archetype = "bandit_camp", origin = productionCampOrigin(player),
         minimumDistance = tonumber(SC.Config.get("banditFactionSpawnMinDistance")) or 55,
         maximumDistance = tonumber(SC.Config.get("banditFactionSpawnMaxDistance")) or 90,
     }, nil)
@@ -3733,7 +3810,7 @@ local function pulseBackground(player, current, remainingBudget)
         local group = groups[pulse.order[pulse.groupIndex]]
         local incomplete
         if group then
-            local live = group.lifecycle ~= "destroyed"
+            local live = Factions.isActiveGroup(group)
             if pulse.groupPhase == 1 then
                 local _, _, more = lifecyclePulse(group, player, remainingBudget, pulse.lifecycle)
                 incomplete = more
@@ -3990,6 +4067,10 @@ local function validGroup(source, id, path)
         or type(source.house) ~= "table" or type(source.location) ~= "table" then
         return restoreFailure(path, "invalid group header")
     end
+    if source.lifecycle == "dispersed"
+        and (source.archetype ~= "bandit_camp" or source.discovered == true) then
+        return restoreFailure(path .. ".lifecycle", "invalid dispersed camp")
+    end
     local isOddball = type(source.archetype) == "string"
         and source.archetype:match("^oddball_") ~= nil
     if isOddball ~= (type(source.oddball) == "table") then
@@ -4152,6 +4233,7 @@ local function validGroup(source, id, path)
                 and bandit.threatTier ~= "armed")
             or (bandit.engagement ~= "unaware" and bandit.engagement ~= "challenging"
                 and bandit.engagement ~= "attacking")
+            or (bandit.createdHour ~= nil and not finiteNumber(bandit.createdHour))
             or not finiteNumber(bandit.nextPatrolHour)
             or not finiteNumber(bandit.patrolSerial) then
             return restoreFailure(path .. ".bandit", "invalid bandit state")
@@ -4254,6 +4336,10 @@ local function validGroup(source, id, path)
                 and type(member.oddballSetupModuleReady) ~= "boolean")
             or (member.hibernated == true and type(member.snapshot) ~= "table") then
             return restoreFailure(memberPath, "invalid or duplicate member")
+        end
+        if source.lifecycle == "dispersed" and (Factions.memberIsPresent(member)
+            or member.actorId ~= nil or member.snapshot ~= nil or member.hibernated == true) then
+            return restoreFailure(memberPath, "dispersed camp retains a member")
         end
         if isOddball and source.oddball.captives == true then
             if index == 1 and (member.role ~= "leader" or member.captive == true)
@@ -4383,7 +4469,7 @@ function Factions.restore(document)
     if sourceOrder == nil then
         return restoreFailure("$.factions.order", copyReason or "copy failed")
     end
-    local orderOkay, orderCount = denseArray(sourceOrder, "$.factions.order", 0, 128)
+    local orderOkay, orderCount = denseArray(sourceOrder, "$.factions.order", 0, MAX_SAVED_GROUPS)
     if not orderOkay then return false, orderCount end
     if not finiteNumber(document.sequence) or tonumber(document.sequence) < 0 then
         return restoreFailure("$.factions.sequence", "expected non-negative finite number")
@@ -4435,7 +4521,12 @@ function Factions.restore(document)
                 groupCopyReason or "copy failed")
         end
         ensureFactionIdentity(group, occupiedNames)
-        ensureBanditState(group)
+        if ensureBanditState(group) then
+            -- Older bandit jobs were barricades, emergency seals and reopenings.
+            -- The native action queue is not saved.
+            group.jobs = {}
+            if group.lifecycle == "fortifying" then group.lifecycle = "settled" end
+        end
         -- An encounter brings its own older saves up to date first
         -- (storyRules.upgrade), on this restore's private copy.
         local story = group.oddball

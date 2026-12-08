@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.172 - Bandit camps and household tip-offs
+
+- Bandits guard and patrol their camps. Patrollers skip blocked routes, and old camp barricade orders are retired when the save loads.
+- Strange Folk keep their own house but leave nearby buildings available. Ordinary groups use separate spacing for households and camps. Near your base, the search starts from camp.
+- New games have a 10% daily bandit-camp chance. Existing saves keep their current sandbox setting.
+- An undiscovered camp can disperse seven game days after it forms, once its people are off the map. The existing interval between camps still applies.
+- Households can mark the rough location of a nearby bandit camp. Hearing about it leaves discovery for when you visit. Bandits have new challenge, patrol and investigation lines.
+- Project Zomboid 42.22.2 and bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.171 - Automatic ladder routing
 
 - Followers can use a verified ladder their leader crossed and take turns climbing. Move orders, camp work and walking expeditions can use nearby ladder links to reach another floor.

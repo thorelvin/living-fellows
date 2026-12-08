@@ -1902,6 +1902,8 @@
     "UI_SC_Faction_Mourning": "Household grief: %1",
     "UI_SC_Faction_MourningValue": "Mourning %1 | about %2 hours of acute grief remain",
     "UI_SC_Faction_AskRumour": "Ask if they have heard anything useful",
+    "UI_SC_Faction_BanditRumour": "Bandit camp reported",
+    "UI_SC_Faction_RumourMapNote": "%1 (day %2, about %3 meters from %4)",
     "UI_SC_Faction_Request": "Need: %1",
     "UI_SC_Faction_Reward": "Reserved reward: %1",
     "UI_SC_Faction_FulfillRequest": "Deliver requested supplies",

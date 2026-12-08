@@ -5,6 +5,8 @@ SC.FactionLife = SC.FactionLife or {}
 
 local Life = SC.FactionLife
 local LIFE_SCHEMA = 1
+local MAX_RUMOURS = 8
+local BANDIT_REPORT_RANGE = 400
 local actorStates = setmetatable({}, { __mode = "k" })
 local resourceAudits = setmetatable({}, { __mode = "k" })
 local groupPulses = setmetatable({}, { __mode = "k" })
@@ -1067,7 +1069,7 @@ local function mapSymbols()
     return mapType, symbols, nil, bridge
 end
 
-local function findSymbol(symbols, text)
+local function findSymbol(symbols, text, x, y)
     local count, countOk = U().call(symbols, "getSymbolCount")
     if not countOk then return nil, nil end
     for index = 0, math.min(2047, math.max(0, tonumber(count) or 0) - 1) do
@@ -1076,19 +1078,22 @@ local function findSymbol(symbols, text)
             local translated, translatedOk = U().call(symbol, "getTranslatedText")
             local untranslated, untranslatedOk = U().call(symbol, "getUntranslatedText")
             if translatedOk and translated == text or untranslatedOk and untranslated == text then
-                return symbol, index
+                if x == nil then return symbol, index end
+                local worldX, xOk = U().call(symbol, "getWorldX")
+                local worldY, yOk = U().call(symbol, "getWorldY")
+                if xOk and yOk and worldX == x and worldY == y then return symbol, index end
             end
         end
     end
     return nil, nil
 end
 
-function Life.addMapAnnotation(text, x, y, color)
+function Life.addMapAnnotation(text, x, y, color, matchPosition)
     text = tostring(text or "")
     if text == "" then return false, "world_map_symbol_text_missing" end
     local mapType, symbols, failure, bridge = mapSymbols()
     if not symbols then return false, failure end
-    if not findSymbol(symbols, text) then
+    if not findSymbol(symbols, text, matchPosition and x or nil, y) then
         local layer, layerOk
         local symbolsType = type(_G) == "table" and rawget(_G, "WorldMapSymbols") or nil
         if symbolsType and type(symbolsType.getDefaultTextLayerID) == "function" then
@@ -1134,10 +1139,79 @@ function Life.removeMapAnnotation(text)
     return true, "world_map_symbol_removed"
 end
 
-local function writeRumourSymbol(rumour)
-    local text = "[LF] " .. tostring(rumour.label) .. " (day "
-        .. tostring(rumour.reportedDay or 0) .. ")"
-    return Life.addMapAnnotation(text, rumour.x, rumour.y, { 0.95, 0.78, 0.25, 1.0 })
+local function pendingBanditCamp(group)
+    local factions = SC.Factions
+    local home = group.house and group.house.anchor
+    if not home or group.archetype ~= "barricaded_household" or group.oddball
+        or not factions or not factions.isActiveGroup or not factions.isActiveGroup(group) then
+        return nil
+    end
+    local closest, bestDistance
+    for _, camp in ipairs(factions.list(false)) do
+        local anchor = camp.house and camp.house.anchor
+        if camp.archetype == "bandit_camp" and anchor and factions.isActiveGroup(camp)
+            and not (camp.life and camp.life.banditTipShared == true) then
+            local dx, dy = anchor.x - home.x, anchor.y - home.y
+            local distance = dx * dx + dy * dy
+            if distance <= BANDIT_REPORT_RANGE * BANDIT_REPORT_RANGE
+                and (bestDistance == nil or distance < bestDistance
+                    or (distance == bestDistance and camp.id < closest.id)) then
+                for _, member in ipairs(camp.members or {}) do
+                    if factions.memberIsPresent(member) then
+                        closest, bestDistance = camp, distance
+                        break
+                    end
+                end
+            end
+        end
+    end
+    return closest
+end
+
+local function makeBanditRumour(group, camp)
+    local anchor = camp.house.anchor
+    local angle = (stringHash(group.id .. ":" .. camp.id) % 6283) / 1000
+    -- Leave room for rounding the location to a tile while keeping 8 to 20 tiles of error.
+    local offset = group.standing == "Trusted" and 9 or 19
+    local x = math.floor(anchor.x + math.cos(angle) * offset + 0.5)
+    local y = math.floor(anchor.y + math.sin(angle) * offset + 0.5)
+    local dx, dy = x - anchor.x, y - anchor.y
+    local uncertainty = math.ceil(math.sqrt(dx * dx + dy * dy))
+    return {
+        id = group.id .. ":camp_tip:" .. camp.id, kind = "bandit_camp",
+        label = U().text("UI_SC_Faction_BanditRumour", "Bandit camp reported"),
+        source = "camp", campId = camp.id, sourceX = anchor.x, sourceY = anchor.y,
+        x = x, y = y,
+        z = anchor.z, reportedDay = math.floor(worldHour() / 24),
+        accuracy = uncertainty, uncertaintyRadius = uncertainty, precisionSource = "trust",
+    }
+end
+
+local function writeRumourSymbol(group, rumour)
+    local anchor = group.house and group.house.anchor
+    local dx, dy = rumour.x - (anchor and anchor.x or rumour.x),
+        rumour.y - (anchor and anchor.y or rumour.y)
+    local distance = math.floor(math.sqrt(dx * dx + dy * dy) / 5 + 0.5) * 5
+    local household = group.name or "the household"
+    local day = tonumber(rumour.reportedDay) or 0
+    local fallback = tostring(rumour.label) .. " (day " .. tostring(day)
+        .. ", about " .. tostring(distance) .. " meters from " .. household .. ")"
+    local text = U().text("UI_SC_Faction_RumourMapNote", fallback,
+        rumour.label, day, distance, household)
+    return Life.addMapAnnotation(text, rumour.x, rumour.y, { 0.95, 0.78, 0.25, 1.0 }, true)
+end
+
+local function confirmRumour(group, rumour, forced)
+    local written, reason = writeRumourSymbol(group, rumour)
+    if not written then return false, reason end
+    local hour = worldHour()
+    group.life.lastRumourUncertainty = rumour.uncertaintyRadius
+    rumour.shared, rumour.mapSymbolAdded, rumour.sharedHour = true, true, hour
+    rumour.sharedReason = forced == true and "debug" or "relationship"
+    boundedAppend(group.life.events, {
+        hour = hour, kind = "rumour_shared", rumour = rumour.id,
+    }, 128)
+    return true, rumour.label
 end
 
 function Life.canTalk(group, player)
@@ -1166,9 +1240,31 @@ function Life.shareRumour(groupOrId, player, forced)
         local ready, reason = Life.canTalk(group, player)
         if not ready then return false, reason end
     end
-    local selected
-    for _, rumour in ipairs(group.life.rumours or {}) do
-        if rumour.shared ~= true then selected = rumour break end
+    local camp = pendingBanditCamp(group)
+    if camp then
+        local tip = makeBanditRumour(group, camp)
+        local shared, detail = confirmRumour(group, tip, forced)
+        if not shared then return false, detail end
+        -- Keep a single receipt on the camp so another household cannot mark it again.
+        Life.initialize(camp).banditTipShared = true
+        local rumours = group.life.rumours
+        if #rumours >= MAX_RUMOURS then
+            for index, previous in ipairs(rumours) do
+                if previous.source == "camp" then
+                    table.remove(rumours, index)
+                    break
+                end
+            end
+        end
+        if #rumours < MAX_RUMOURS then rumours[#rumours + 1] = tip end
+        return true, detail
+    end
+    local selected, selectedIndex
+    for index, rumour in ipairs(group.life.rumours) do
+        if rumour.shared ~= true and rumour.source ~= "camp" then
+            selected, selectedIndex = shallowCopy(rumour), index
+            break
+        end
     end
     if not selected then return false, "no_unshared_rumours" end
     -- Trust and a relevant representative background improve a report, but
@@ -1198,14 +1294,9 @@ function Life.shareRumour(groupOrId, player, forced)
     selected.y = math.floor(selected.sourceY + math.sin(errorAngle) * uncertainty)
     selected.accuracy, selected.uncertaintyRadius = uncertainty, uncertainty
     selected.precisionSource = informed and "trust_and_background" or "trust"
-    local written, reason = writeRumourSymbol(selected)
-    if not written then return false, reason end
-    selected.shared, selected.mapSymbolAdded, selected.sharedHour = true, true, worldHour()
-    selected.sharedReason = forced == true and "debug" or "relationship"
-    boundedAppend(group.life.events, {
-        hour = worldHour(), kind = "rumour_shared", rumour = selected.id,
-    }, 128)
-    return true, selected.label
+    local shared, detail = confirmRumour(group, selected, forced)
+    if shared then group.life.rumours[selectedIndex] = selected end
+    return shared, detail
 end
 
 function Life.noteEvent(groupOrId, kind, detail)
@@ -1274,14 +1365,19 @@ function Life.summary(groupOrId)
     table.sort(relations, function(a, b) return memberPairKey(a.left, a.right) < memberPairKey(b.left, b.right) end)
     local routines = {}
     for key, routine in pairs(life.routines or {}) do routines[key] = routine.phase end
-    local shared, total = 0, 0
-    local lastUncertainty
-    for _, rumour in ipairs(life.rumours or {}) do
-        total = total + 1
+    local shared, total = 0, pendingBanditCamp(group) and 1 or 0
+    local lastUncertainty, lastSharedHour = nil, -math.huge
+    for _, rumour in ipairs(life.rumours) do
         if rumour.shared == true then
-            shared = shared + 1
-            lastUncertainty = tonumber(rumour.uncertaintyRadius or rumour.accuracy)
-                or lastUncertainty
+            total, shared = total + 1, shared + 1
+            local hour = tonumber(rumour.sharedHour) or -math.huge
+            if hour >= lastSharedHour then
+                lastSharedHour = hour
+                lastUncertainty = tonumber(rumour.uncertaintyRadius or rumour.accuracy)
+                    or lastUncertainty
+            end
+        elseif rumour.source ~= "camp" then
+            total = total + 1
         end
     end
     local mourning
@@ -1306,7 +1402,7 @@ function Life.summary(groupOrId)
         mourning = mourning,
         crisisHistoryCount = #(life.crisis.history or {}),
         rumoursShared = shared, rumoursTotal = total,
-        lastRumourUncertainty = lastUncertainty,
+        lastRumourUncertainty = tonumber(life.lastRumourUncertainty) or lastUncertainty,
     }
 end
 
@@ -1390,7 +1486,7 @@ function Life.validate(group)
         or type(life.relationships) ~= "table" or type(life.routines) ~= "table"
         or type(life.resources) ~= "table" or type(life.representative) ~= "table"
         or type(life.crisis) ~= "table" or type(life.rumours) ~= "table"
-        or #life.rumours > 8 or #(life.crisis.history or {}) > 32
+        or #life.rumours > MAX_RUMOURS or #(life.crisis.history or {}) > 32
         or #(life.events or {}) > 128 then return false end
     local relationCount = 0
     for _, relation in pairs(life.relationships) do

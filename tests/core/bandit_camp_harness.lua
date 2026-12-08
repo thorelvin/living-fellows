@@ -1,8 +1,7 @@
 -- SPDX-License-Identifier: MIT
 
--- Phase 0 baseline proof. Production owns camp creation, orders, placement
--- checks and native barricade preflight. The fixture supplies a small world,
--- a clock, and observable movement at the game boundary.
+-- Production owns camp creation, orders, placement, persistence and expiry.
+-- The fixture supplies a small world, a clock, and observable actor actions.
 local SC = LivingFellows
 local Factions, Behavior = SC.Factions, SC.FactionBehavior
 local checks, moves, barks, receipts = 0, {}, {}, {}
@@ -102,6 +101,7 @@ ISBarricadeAction = {
 
 SC.Registry = {
     byId = function(id) return records[id] end,
+    isValidId = function(id) return type(id) == "string" and id:match("^bandit%-fixture%-") ~= nil end,
     snapshot = function()
         local rows = {}
         for _, record in pairs(records) do rows[#rows + 1] = record end
@@ -111,6 +111,10 @@ SC.Registry = {
 SC.Registry.living = SC.Registry.snapshot
 SC.Actor = {
     checkBridge = function() return true, "ready" end,
+    remove = function(actor)
+        records[actor.id] = nil
+        return true
+    end,
     beginSpawn = function(square, profile) return { square = square, profile = profile } end,
     pollSpawn = function(ticket)
         actorSerial = actorSerial + 1
@@ -124,6 +128,10 @@ SC.Actor = {
         records[actor.id] = record
         return actor
     end,
+}
+
+SC.Persistence = {
+    captureRecord = function(record) return { id = record.id } end,
 }
 
 SC.GameplayUtil = {
@@ -183,6 +191,8 @@ local function reset()
     Factions.reset()
     Behavior.reset()
     records, tiles, moves, barks = {}, {}, {}, {}
+    SC.BaseLife = nil
+    SC.Config.refreshSandbox({})
     actorSerial, worldHour, SC_TEST_CLOCK = 0, 251, 1000
     player.x, player.y, player.z, player.hidden = 100, 100, 0, nil
     player.isAiming = function() return false end
@@ -200,46 +210,67 @@ local function camp()
 end
 
 do
-    local window = reset()
+    reset()
     local group, leader, watch = camp()
-    check(group.lifecycle == "fortifying" and #group.jobs == 2,
-        "new bandit camp received the two household barricade jobs")
+    check(group.lifecycle == "settled" and #group.jobs == 0,
+        "new bandit camp starts without household barricade jobs")
     for _, actor in ipairs({ leader, watch }) do
         local kit = actor:getInventory()
         check(#kit.items > 0 and not kit:getFirstTypeRecurse("Hammer")
                 and not kit:getFirstTypeRecurse("Plank") and not kit:getFirstTypeRecurse("Nails"),
-            "production bandit kit lacks barricade tools and supplies")
+            "production bandit kit and absence of fortification kit are preserved")
     end
     worldHour = group.bandit.nextPatrolHour + 1
-    for cycle = 1, 5 do
-        SC_TEST_CLOCK = 1000 + (cycle - 1) * 10000
-        for index = 1, #group.jobs do
-            local intent = assert(Behavior.intentFor(leader, player, calm))
-            check(intent.mode == "fortify" and group.bandit.patrolMemberKey == nil,
-                "incomplete fortification takes priority over a due patrol")
-            if cycle > 1 then
-                check(group.jobs[index].retryAt == SC_TEST_CLOCK, "blocked job retries at ten seconds")
-            end
-            local ok, reason = Behavior.update(leader, player, {}, intent)
-            local job = group.jobs[index]
-            check(not ok and reason == "companion needs a hammer"
-                    and job.lastFailure == reason and moves[#moves].object == window,
-                "actual native barricade preflight rejects the exact window without a hammer")
-            check(job.status == "blocked" and job.attempts == 0 and job.retryAt == SC_TEST_CLOCK + 10000,
-                "failed job stays blocked and does not spend an attempt")
-        end
-        SC_TEST_CLOCK = SC_TEST_CLOCK + 9999
-        local before = #moves
-        local intent = assert(Behavior.intentFor(leader, player, calm))
-        Behavior.update(leader, player, {}, intent)
-        check(#moves == before or moves[#moves].action ~= "barricade", "retry cannot fire early")
-    end
-    check(Behavior.intentFor(watch, player, { threatCount = 1 }).mode == "zombie_defense"
-            and group.lifecycle == "hostile", "a normal zombie contact exits the fortification lifecycle")
     check(Behavior.intentFor(watch, player, calm).mode == "bandit_patrol"
             and group.bandit.patrolMemberKey == group.members[2].key,
-        "the same bandit can start the already-due patrol after contact")
-    receipts[#receipts + 1] = "BANDIT_CAMP_FORTIFY_PROOF attempts=10 retry_ms=10000 stopped_by_zombie_contact=true"
+        "bandits patrol without first needing a zombie contact")
+    for cycle = 1, 3 do
+        SC_TEST_CLOCK = 1000 + (cycle - 1) * 9000
+        check(Behavior.intentFor(watch, player, { threatCount = 1 }).mode == "zombie_defense"
+                and group.lifecycle == "hostile" and #group.jobs == 0,
+            "sustained zombie contact switches to defense without queueing emergency work")
+    end
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 31000
+    Behavior.intentFor(watch, player, calm)
+    check(#group.jobs == 0, "clearing a camp threat does not generate reopening work")
+    receipts[#receipts + 1] = "BANDIT_CAMP_BEHAVIOR_PASS default_jobs=0 patrol_without_contact=true emergency_jobs=0"
+end
+
+do
+    reset()
+    local group, leader = camp()
+    local id = group.id
+    local document = assert(Factions.export())
+    local legacy = document.groups[id]
+    legacy.lifecycle = "fortifying"
+    legacy.bandit.createdHour = nil
+    legacy.jobs = {
+        { kind = "barricade", status = "active", assignedId = leader.id },
+        { kind = "barricade", phase = "emergency_seal", status = "open" },
+        { kind = "remove_barricade", phase = "emergency_reopen", status = "blocked" },
+    }
+    local restored, reason = Factions.restore(document)
+    check(restored, "legacy camp restores successfully: " .. tostring(reason))
+    group = Factions.group(id)
+    check(group.lifecycle == "settled" and #group.jobs == 0 and #legacy.jobs == 3,
+        "restore cancels all legacy bandit work on the private copy")
+    check(group.members[1].actorId == leader.id and Factions.presentCount(id) == 2,
+        "restore leaves camp membership and live actor identity intact")
+
+    reset()
+    player.x, player.y = 85, 113
+    local ok, householdId = Factions.productionPulse(player)
+    check(ok, "production household can use the same candidate house: " .. tostring(householdId))
+    for _ = 1, 6 do Factions.pulse(player) end
+    local household = Factions.group(householdId)
+    local member = records[household.members[1].actorId].actor
+    check(#household.jobs == 2, "households still receive barricade jobs")
+    Behavior.intentFor(member, player, { threatCount = 1 })
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 8000
+    Behavior.intentFor(member, player, { threatCount = 1 })
+    check(#household.jobs == 3 and household.jobs[3].phase == "emergency_seal",
+        "the same sustained threat creates an emergency seal for a household")
+    receipts[#receipts + 1] = "BANDIT_CAMP_MIGRATION_PASS cancelled=3 preserved_members=2 household_emergency=true"
 end
 
 do
@@ -277,11 +308,11 @@ do
     receipts[#receipts + 1] = "BANDIT_CAMP_CHALLENGE_PROOF hold_ms=1999 pursue_ms=2000 shove_ms=2000 repeated_challenge=false"
 end
 
-local function oddball(x)
+local function oddball(x, claimedHouse)
     local point = { x = x, y = 140, z = 0 }
     return assert(Factions.createOddballGroup({
         kind = "resident", anchor = point, spawn = point,
-        house = {
+        house = claimedHouse or {
             id = "authored-strange-folk-house-" .. x, anchor = point, interior = { point },
             bounds = { x1 = x - 1, x2 = x + 1, y1 = 139, y2 = 141, z = 0 },
             openings = {},
@@ -298,19 +329,130 @@ do
     local resident = oddball(150)
     check(resident.oddball ~= nil and resident.lifecycle == "settled" and Factions.count("bandit_camp") == 0,
         "the sole pre-existing group is genuine Strange Folk with a distinct house")
-    local ok, reason = Factions.banditProductionPulse(player)
-    check(not ok and reason == "no_valid_loaded_house:house_too_close_to_faction",
-        "nearby Strange Folk rejects the otherwise valid production camp")
-    check(Factions.count("bandit_camp") == 0, "failed spacing search creates no camp")
-    local rerolled, rerollReason = Factions.banditProductionPulse(player)
-    check(not rerolled and rerollReason == "bandit_daily_roll_already_made",
-        "the spacing rejection spends the day's production roll")
-    reset()
-    oddball(360)
     local group = camp()
     check(group.house.anchor.x == 59 and group.house.anchor.y == 137,
-        "moving only the Strange Folk claim past 300 tiles restores the same exact camp candidate")
-    receipts[#receipts + 1] = "BANDIT_CAMP_SPACING_PROOF reject=house_too_close_to_faction near=91 far=301"
+        "Strange Folk 91 tiles away no longer blocks the camp")
+
+    reset()
+    local sameHouse = assert(Factions.oddballHouseAt(tile(59, 136, 0), player, false))
+    oddball(59, sameHouse)
+    local ok, reason = Factions.banditProductionPulse(player)
+    check(not ok and reason == "no_valid_loaded_house:house_claimed_by_faction",
+        "Strange Folk in the exact house still blocks the camp")
+    local rerolled, rerollReason = Factions.banditProductionPulse(player)
+    check(not rerolled and rerollReason == "bandit_daily_roll_already_made",
+        "the exact-house rejection spends the day's production roll")
+
+    local conflicts = Factions._conflictsWithExistingForTests
+    local function spacedFrom(existing, candidate, limit)
+        local origin = existing.house.anchor
+        local probe = { id = "test-different-house", anchor = { x = origin.x + limit - 1, y = origin.y } }
+        check(conflicts(probe, nil, candidate), "a different house inside " .. limit .. " tiles is rejected")
+        probe.anchor.x = origin.x + limit
+        check(not conflicts(probe, nil, candidate), "a different house at exactly " .. limit .. " tiles is eligible")
+    end
+    reset()
+    group = camp()
+    spacedFrom(group, "bandit_camp", 300)
+    spacedFrom(group, "barricaded_household", 100)
+
+    reset()
+    player.x, player.y = 85, 113
+    local created, id = Factions.productionPulse(player)
+    check(created, "fixture can place a production household: " .. tostring(id))
+    local household = Factions.group(id)
+    spacedFrom(household, "bandit_camp", 100)
+    spacedFrom(household, "barricaded_household", 120)
+    receipts[#receipts + 1] = "BANDIT_CAMP_SPACING_PASS exact_house_claim=true household=120 mixed=100 bandit=300"
+end
+
+do
+    reset()
+    SC.BaseLife = { active = function() return { core = { x = 100, y = 100, z = 0 } } end }
+    player.x = 250
+    local group = camp()
+    check(group.house.anchor.x == 59, "within exactly 150 tiles, bandits search from the active camp")
+
+    reset()
+    SC.BaseLife = { active = function() return { core = { x = 85, y = 113, z = 0 } } end }
+    player.x, player.y = 235, 113
+    local created, reason = Factions.productionPulse(player)
+    check(created, "households also use the active camp at exactly 150 tiles: " .. tostring(reason))
+
+    reset()
+    SC.BaseLife = { active = function() return { core = { x = 251, y = 100, z = 0 } } end }
+    group = camp()
+    check(group.house.anchor.x == 59, "151 tiles from camp, production falls back to the player")
+
+    reset()
+    SC.BaseLife = { active = function() return { core = { x = "invalid", y = 100, z = 0 } } end }
+    group = camp()
+    check(group.house.anchor.x == 59, "invalid camp coordinates safely fall back to the player")
+
+    reset()
+    check(SC.Config.get("banditFactionDailySpawnChancePercent") == 10,
+        "worlds without a stored override receive the new ten percent chance")
+    SC.Config.refreshSandbox({ LivingFellows = { BanditCampDailyChance = 4 } })
+    check(SC.Config.get("banditFactionDailySpawnChancePercent") == 4,
+        "an old world's explicit four percent override survives")
+    randomOverride = 4
+    local spawned, reason = Factions.banditProductionPulse(player)
+    randomOverride = nil
+    check(not spawned and reason == "bandit_daily_roll_missed", "the actual daily roll still uses the saved four percent")
+    receipts[#receipts + 1] = "BANDIT_CAMP_ORIGIN_PASS camp_distance=150 player_distance=151 default_chance=10 saved_chance=4"
+end
+
+do
+    reset()
+    local group, leader, watch = camp()
+    player.x, leader.hidden = 300, true
+    worldHour = group.bandit.createdHour + 7 * 24 - 0.01
+    Factions.pulse(player)
+    check(Factions.retainsActor(leader.id) and Factions.isActiveGroup(group)
+            and records[watch.id] ~= nil,
+        "existing hibernation holds the hidden member while a visible bandit stays live")
+    worldHour = group.bandit.createdHour + 7 * 24
+    Factions.pulse(player)
+    check(Factions.count("bandit_camp") == 1 and Factions.retainsActor(leader.id),
+        "seven days alone does not disperse a camp with a loaded member")
+    watch.hidden = true
+    Factions.pulse(player)
+    check(group.lifecycle == "dispersed" and not Factions.isActiveGroup(group)
+            and Factions.count("bandit_camp") == 0 and Factions.presentCount(group.id) == 0,
+        "the camp disperses when the last member successfully hibernates")
+    check(not Factions.retainsActor(leader.id) and not Factions.retainsActor(watch.id)
+            and group.members[1].snapshot == nil and group.members[2].snapshot == nil,
+        "retired camp drops both snapshots and actor claims")
+    check(Factions.atPosition(group.house.anchor) == nil and #Factions.list(false) == 0
+            and not Factions.markDiscovered(group.id),
+        "the dispersed camp claims no house and cannot be discovered")
+    local document = assert(Factions.export())
+    local restored, reason = Factions.restore(document)
+    check(restored and Factions.group(group.id).lifecycle == "dispersed",
+        "the terminal camp state reloads: " .. tostring(reason))
+    player.x = 100
+    local rolled, cooldown = Factions.banditProductionPulse(player)
+    check(not rolled and cooldown == "bandit_spawn_cooldown",
+        "dispersal and reload preserve the original ten-day cooldown")
+    worldHour = group.bandit.createdHour + 10 * 24
+    local replaced, newId = Factions.banditProductionPulse(player)
+    check(replaced and newId ~= group.id and Factions.group(newId).house.id == group.house.id,
+        "the old camp's slot and exact house are eligible again after the cooldown")
+
+    reset()
+    group, leader, watch = camp()
+    player.x, leader.hidden, watch.hidden = 300, true, true
+    worldHour = group.bandit.createdHour + 7 * 24 - 0.01
+    Factions.pulse(player)
+    check(Factions.retainsActor(leader.id) and Factions.retainsActor(watch.id),
+        "even a fully hibernated, undiscovered camp stays before seven complete days")
+    Factions.markDiscovered(group.id)
+    worldHour = group.bandit.createdHour + 15 * 24
+    Factions.pulse(player)
+    check(Factions.isActiveGroup(group) and Factions.retainsActor(leader.id)
+            and Factions.retainsActor(watch.id),
+        "discovering the camp makes it permanent even after both bandits hibernate")
+    receipts[#receipts + 1] = "BANDIT_CAMP_EXPIRY_PASS days=7 loaded_wait=true discovered_permanent=true cooldown=10"
 end
 
 do

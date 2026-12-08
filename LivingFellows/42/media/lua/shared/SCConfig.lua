@@ -1608,6 +1608,8 @@ local valueData = {
     factionDailySpawnChancePercent = 8,
     factionMaxHouseholds = 3,
     factionMinHouseDistance = 300,
+    factionHouseSpacing = 120,
+    banditHouseSpacing = 100,
     -- Debug spawns only stay clear of an existing faction's house and its
     -- immediate neighbours; their search reaches just 55 tiles.
     debugFactionMinHouseDistance = 16,
@@ -1645,7 +1647,7 @@ local valueData = {
     banditFactionEnabled = true,
     banditFactionFirstEligibleDay = 4,
     banditFactionSpawnCooldownDays = 10,
-    banditFactionDailySpawnChancePercent = 4,
+    banditFactionDailySpawnChancePercent = 10,
     banditFactionMaxCamps = 1,
     banditFactionSpawnMinDistance = 55,
     banditFactionSpawnMaxDistance = 90,

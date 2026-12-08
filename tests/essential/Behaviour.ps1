@@ -33,10 +33,21 @@ $nativeHabitActionFixtures = @(
 @{ Name = 'bandit-camp'; Files = $nativeHabitActionFixtures + @(
     (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCSpeechColors.lua'),
     (Join-Path $Client 'SCAllegiance.lua'),
     (Join-Path $Client 'SCFactions.lua'),
     (Join-Path $Client 'SCFactionBehavior.lua'),
     (Join-Path $Core 'bandit_camp_harness.lua')) }
+@{ Name = 'bandit-tipoffs'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCFactionLife.lua'),
+    (Join-Path $Core 'bandit_tipoffs_harness.lua')) }
+@{ Name = 'bandit-voice'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCFactionBehavior.lua'),
+    (Join-Path $Core 'bandit_voice_harness.lua')) }
 @{ Name = 'native-smoking-action'; Files = $nativeHabitActionFixtures + (Join-Path $Core 'native_smoke_harness.lua') }
 @{ Name = 'native-drink-action'; Files = $nativeHabitActionFixtures + (Join-Path $Core 'native_drink_harness.lua') }
 @{ Name = 'trapper-work'; Files = @(

@@ -140,6 +140,12 @@ local function bark(group, topic, fallback, sourceActor)
     return true
 end
 
+local function banditBarkNearPlayer(group, actor, player, topic, fallback)
+    if not player or U().nowMs() < (tonumber(group.nextBarkAt) or 0) then return false end
+    if U().distance(actor, player) > 8 or not U().sameFloor(actor, player) then return false end
+    return bark(group, topic, fallback, actor)
+end
+
 local function updateTerritory(group, player)
     local distance = territoryDistance(group, player)
     local outer = tonumber(SC.Config.get("factionWarningOuterRadius")) or 18
@@ -235,13 +241,14 @@ end
 local function ensureEmergencyJobs(group, threatCount)
     local primary = group.house and group.house.primaryEntry
     if not primary then return end
+    local canSealEntry = group.archetype ~= "bandit_camp"
     local current = U().nowMs()
     if (tonumber(threatCount) or 0) > 0 then
         group.sustainedThreatAt = group.sustainedThreatAt or current
         group.lastThreatAt = current
         group.lifecycle = group.standing == "Hostile" and "hostile" or "alert"
         group.alertUntil = current + 30000
-        if current - group.sustainedThreatAt >= 8000 then
+        if canSealEntry and current - group.sustainedThreatAt >= 8000 then
             local exists = false
             for _, job in ipairs(group.jobs or {}) do
                 if job.phase == "emergency_seal" and sameTarget(job.target, primary) then
@@ -261,6 +268,7 @@ local function ensureEmergencyJobs(group, threatCount)
     end
     if group.lastThreatAt and current - group.lastThreatAt > 30000 then
         group.sustainedThreatAt = nil
+        if not canSealEntry then return end
         for _, seal in ipairs(group.jobs or {}) do
             if seal.phase == "emergency_seal" and seal.status == "completed" then
                 local reopenExists = false
@@ -674,7 +682,7 @@ local function banditHumanCombat(actor, targetInfo, group, state, player)
         state.challengeStartedAt = U().nowMs()
         SC.Factions.markDiscovered(group.id)
         group.nextBarkAt = 0
-        bark(group, "faction.bandit.challenge", "Stop right there. Turn around.", actor)
+        bark(group, "faction.bandit.challenge", "Hold it. I see you.", actor)
     end
     if group.bandit.engagement == "challenging" then
         local current = U().nowMs()
@@ -797,7 +805,21 @@ local function finishPatrol(group, state)
     state.patrolPoints, state.patrolSerial, state.patrolIndex = nil, nil, 1
 end
 
-local function banditPatrol(actor, group, state)
+local function patrolRouteUnavailable(actor, target, action, moved, reason)
+    if not moved and type(reason) == "string"
+        and (reason == "search_position_unavailable" or reason == "search_position_missing"
+            or reason:find("path_blocked:", 1, true) == 1
+            or reason:find("recovery_exhausted:", 1, true) == 1) then
+        return true
+    end
+    local status = SC.Navigation and SC.Navigation.status and SC.Navigation.status(actor)
+    return status and status.action == action and status.target == U().squareKey(target)
+        and (status.phase == "failed" or (status.phase == "recovering"
+            and status.pathReason == "unreachable" and status.pathFailureClass ~= nil
+            and status.nativeFallbackAllowed ~= true))
+end
+
+local function banditPatrol(actor, group, state, player)
     local bandit = group.bandit or {}
     local anchor = group.house and group.house.anchor
     if bandit.patrolPhase == "return" then
@@ -805,7 +827,15 @@ local function banditPatrol(actor, group, state)
             finishPatrol(group, state)
             return true, "bandit_patrol_complete"
         end
-        return moveToStaticPosition(actor, anchor, "jog", "bandit_patrol_return", group)
+        local action = "bandit_patrol_return"
+        local moved, reason = moveToStaticPosition(actor, anchor, "jog", action, group)
+        if patrolRouteUnavailable(actor, anchor, action, moved, reason) then
+            finishPatrol(group, state)
+            state.banditGuardUntil = bandit.nextPatrolHour
+            U().stop(actor)
+            return true, "bandit_patrol_return_blocked"
+        end
+        return moved, reason
     end
     local points = patrolPoints(group, state)
     if #points == 0 then
@@ -816,12 +846,23 @@ local function banditPatrol(actor, group, state)
     if target and U().distance(actor, target) <= 1.25 then
         state.patrolIndex = (state.patrolIndex or 1) + 1
         target = points[state.patrolIndex]
-        if not target then
-            bandit.patrolPhase = "return"
-            return moveToStaticPosition(actor, anchor, "jog", "bandit_patrol_return", group)
-        end
     end
-    return moveToStaticPosition(actor, target, "walk", "bandit_patrol", group)
+    if not target then
+        bandit.patrolPhase = "return"
+        return true, "bandit_patrol_returning"
+    end
+    local action = "bandit_patrol"
+    local moved, reason = moveToStaticPosition(actor, target, "walk", action, group)
+    if patrolRouteUnavailable(actor, target, action, moved, reason) then
+        -- Skip one optional point and let the next update request the next leg.
+        state.patrolIndex = state.patrolIndex + 1
+        return true, "bandit_patrol_waypoint_skipped"
+    end
+    if moved and state.patrolBarkSerial ~= state.patrolSerial
+        and banditBarkNearPlayer(group, actor, player, "faction.bandit.patrol", "Taking a turn.") then
+        state.patrolBarkSerial = state.patrolSerial
+    end
+    return moved, reason
 end
 
 function Behavior.humanThreatFor(actor, player)
@@ -858,6 +899,9 @@ local function guard(actor, group, state, role)
         and entryGuardPosition(group) or group.house and group.house.anchor
     if not anchor then return false, "territory_anchor_missing" end
     if U().distance(actor, anchor) > (roleGuardsEntry(group, role) and 4 or 8) then
+        if state.banditGuardUntil and worldHour() < state.banditGuardUntil then
+            return true, "bandit_guarding_here"
+        end
         local square = U().loadedSquare(anchor)
         if square and SC.Navigation then
             return SC.Navigation.request(actor, square, "walk", factionNavigationIntent(group, {
@@ -1056,10 +1100,15 @@ function Behavior.update(actor, player, runtime, intent)
         return banditHumanCombat(actor, intent and intent.humanThreat,
             group, state, player)
     elseif mode == "bandit_investigate" then
-        return moveToStaticPosition(actor, intent and intent.sound, "walk",
+        local moved, reason = moveToStaticPosition(actor, intent and intent.sound, "walk",
             "bandit_investigate_sound", group)
+        if moved then
+            banditBarkNearPlayer(group, actor, player, "faction.bandit.investigate",
+                "Heard something. Going to look.")
+        end
+        return moved, reason
     elseif mode == "bandit_patrol" then
-        return banditPatrol(actor, group, state)
+        return banditPatrol(actor, group, state, player)
     elseif mode == "hostile" then
         local threat = intent and intent.humanThreat or rememberHumanThreat(actor, player, state)
         if not threat and player and group.archetype ~= "bandit_camp" then
