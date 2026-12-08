@@ -30,6 +30,13 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCNativeWorkActions.lua'),
     (Join-Path $Client 'SCNativeMovementActions.lua'),
     (Join-Path $Client 'SCNativeActions.lua'))
+@{ Name = 'bandit-camp'; Files = $nativeHabitActionFixtures + @(
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Client 'SCAllegiance.lua'),
+    (Join-Path $Client 'SCFactions.lua'),
+    (Join-Path $Client 'SCFactionBehavior.lua'),
+    (Join-Path $Core 'bandit_camp_harness.lua')) }
 @{ Name = 'native-smoking-action'; Files = $nativeHabitActionFixtures + (Join-Path $Core 'native_smoke_harness.lua') }
 @{ Name = 'native-drink-action'; Files = $nativeHabitActionFixtures + (Join-Path $Core 'native_drink_harness.lua') }
 @{ Name = 'trapper-work'; Files = @(
