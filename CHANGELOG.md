@@ -7,6 +7,7 @@
 - A bandit scout or raider that you or a companion hit now fights back against whoever hit it, for a few seconds after each blow. Before, scouts and raiders took the beating without answering. One that is badly hurt runs for home instead, and a badly hurt raider calls the whole raid off.
 - Hitting a raider at your camp still turns only that raider against you, not the rest of its camp.
 - A raider already carrying supplies taken from a household no longer holds the night's raid open for two game hours after getting home. Only what was taken from your camp that night keeps the raiders together.
+- A raider can unload supplies from your camp even when older tribute in the same pack is too large for the stash.
 - The line raiders say on the way in is now spoken only while they are still outside your camp, not once they are at the fence.
 - Project Zomboid 42.22.2 and bridge protocol `42.22-isocompanion-41`.
 

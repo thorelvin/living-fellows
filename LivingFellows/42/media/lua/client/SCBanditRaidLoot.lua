@@ -282,14 +282,19 @@ function Loot.updateActor(actor, player, camp, intent)
     return true, "bandit_raid_loot_taken"
 end
 
+function Loot.matchesCargo(raid, cargo)
+    for _, item in ipairs(raid.loot and raid.loot.items or {}) do
+        if item.id == cargo.id and item.type == cargo.type and item.memberKey == cargo.memberKey then
+            return true
+        end
+    end
+    return false
+end
+
 local function carryingRaidCargo(camp, raid, memberKey)
     local stash = camp.bandit and camp.bandit.stash
     for _, cargo in ipairs(stash and stash.cargo or {}) do
-        if cargo.memberKey == memberKey then
-            for _, item in ipairs(raid.loot and raid.loot.items or {}) do
-                if item.id == cargo.id and item.memberKey == memberKey then return true end
-            end
-        end
+        if cargo.memberKey == memberKey and Loot.matchesCargo(raid, cargo) then return true end
     end
     return false
 end
@@ -307,11 +312,8 @@ function Loot.intake(actor, camp, player, memberKey)
     Loot.cancel(actor)
     if not carryingRaidCargo(camp, raid, memberKey) then return true, "bandit_raid_intake_complete" end
     local toll = SC.BanditToll
-    local intent = toll and toll.intent(actor, camp, player)
-    if not intent or intent.mode ~= "bandit_store_toll" or intent.memberKey ~= memberKey then
-        return false, "bandit_raid_intake_waiting"
-    end
-    local _, reason = toll.update(actor, camp, player, intent)
+    if not toll or not toll.storeRaidCargo then return false, "bandit_raid_intake_waiting" end
+    local _, reason = toll.storeRaidCargo(actor, camp, raid, memberKey)
     if carryingRaidCargo(camp, raid, memberKey) then return false, reason end
     return true, "bandit_raid_intake_complete"
 end

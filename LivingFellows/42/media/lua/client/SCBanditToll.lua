@@ -628,13 +628,24 @@ local function collectDrop(actor, group, player, memberKey)
     return true, "bandit_toll_settled"
 end
 
-local function storeToll(actor, group, memberKey)
+local function storeToll(actor, group, memberKey, raid)
     local stash = group.bandit.stash
     if not stash then return false, "bandit_toll_storage_stale" end
-    local row, index = rowForMember(stash.cargo, memberKey)
-    if not row then return false, "bandit_toll_storage_stale" end
+    local owner = raid or stash
+    if raid and (not stash.locator or not U().loadedSquare(stash.locator)
+        or U().nowMs() < (runtime(owner)[actor] or 0)) then
+        return false, "bandit_raid_intake_waiting"
+    end
+    local indices, byId = {}, {}
+    for index, row in ipairs(stash.cargo or {}) do
+        if row.memberKey == memberKey and (not raid or SC.BanditRaidLoot.matchesCargo(raid, row)) then
+            indices[#indices + 1], byId[row.id] = index, row
+            if not raid then break end
+        end
+    end
+    if #indices == 0 then return false, "bandit_toll_storage_stale" end
     local function defer(reason)
-        runtime(stash)[actor] = U().nowMs() + RETRY_MS
+        runtime(owner)[actor] = U().nowMs() + RETRY_MS
         return false, reason
     end
     local container, reason = resolveStash(group)
@@ -646,17 +657,44 @@ local function storeToll(actor, group, memberKey)
         return moved, moveReason
     end
     local inventory = U().inventory(actor)
+    local carried, remaining = {}, #indices
     for _, item in ipairs(U().inventoryItems(inventory, MAX_SQUARE_ITEMS)) do
-        if identity(item) == row.id and U().itemType(item) == row.type then
-            local room, roomReason = U().containerHasRoom(container, actor, item)
-            if not room then return defer(roomReason) end
-            local stored, storeReason = U().transferItemVerified(inventory, container, item)
-            if not stored then return defer(storeReason) end
-            table.remove(stash.cargo, index)
-            return true, "bandit_toll_stored"
+        local id = identity(item)
+        local row = byId[id]
+        if row and not carried[id] and U().itemType(item) == row.type then
+            carried[id] = item
+            remaining = remaining - 1
+            if remaining == 0 then break end
         end
     end
-    return defer("bandit_toll_carrier_item_missing")
+    local failure = "bandit_toll_carrier_item_missing"
+    for _, index in ipairs(indices) do
+        local item = carried[stash.cargo[index].id]
+        if item then
+            local room, roomReason = U().containerHasRoom(container, actor, item)
+            if room then
+                local stored, storeReason = U().transferItemVerified(inventory, container, item)
+                if not stored then return defer(storeReason) end
+                table.remove(stash.cargo, index)
+                return true, "bandit_toll_stored"
+            end
+            failure = roomReason
+        end
+    end
+    return defer(failure)
+end
+
+function Toll.storeRaidCargo(actor, group, raid, memberKey)
+    if not actor or not group or not group.bandit or not raid or group.nightParty ~= raid
+        or raid.kind ~= "raid" or raid.phase ~= "returning" then
+        return false, "bandit_raid_intake_stale"
+    end
+    local member = SC.Factions.member(group, memberKey)
+    local row = member and SC.BanditRaidParty.row(group, member)
+    if not row or row.returned or memberActor(member) ~= actor then
+        return false, "bandit_raid_intake_stale"
+    end
+    return storeToll(actor, group, memberKey, raid)
 end
 
 function Toll.update(actor, group, player, intent)

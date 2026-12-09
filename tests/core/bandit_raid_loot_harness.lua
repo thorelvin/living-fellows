@@ -246,6 +246,70 @@ for index = 1, 4 do
 end
 
 first, second = reset()
+local _, source, sourceObject = place("same-carrier", "food", 0)
+local older = source:AddItem(supply("Base.Watermelon", "food"))
+assert(Toll.acceptCollectionCargo(camp, "lead", source, older))
+local heavy = source:AddItem(supply("Base.Ham", "food"))
+local light = source:AddItem(supply("Base.TinnedBeans", "food"))
+local decoy = first.inventory:AddItem(supply("Base.TinnedBeans", "food"))
+first.contact[sourceObject], first.contact[banditObject] = true, true
+assert(update(first, "lead") and update(first, "lead"))
+raid, stash = camp.nightParty, camp.bandit.stash
+raid.phase = "returning"
+banditStorage = inventory(40)
+function banditStorage:getParent() return banditObject end
+function banditStorage:getFreeCapacity() return 1 end
+function older:getUnequippedWeight() return 4 end
+function heavy:getUnequippedWeight() return 2 end
+local allowHeavy, olderChecks = false, 0
+function banditStorage:hasRoomFor(_, item)
+    if item == older then olderChecks = olderChecks + 1 return false end
+    return item ~= heavy or allowHeavy
+end
+
+local ordinary = assert(Toll.intent(first, camp, player))
+local stored, reason = Toll.update(first, camp, player, ordinary)
+check(not stored and reason == "destination_full" and olderChecks == 1 and not Toll.intent(first, camp, player),
+    "ordinary toll still tries the older cargo first and backs off on a capacity refusal")
+local replacementParty = { kind = "raid", phase = "returning", members = raid.members, loot = raid.loot }
+second.contact[banditObject] = true
+local stale, staleReason = Toll.storeRaidCargo(first, camp, replacementParty, "lead")
+local wrong, wrongReason = Toll.storeRaidCargo(second, camp, raid, "lead")
+check(not stale and staleReason == "bandit_raid_intake_stale"
+    and not wrong and wrongReason == "bandit_raid_intake_stale" and #banditStorage.items == 0,
+    "a replaced party or wrong native carrier cannot authorize raid intake")
+raid.members[1].returned = true
+check(not Toll.storeRaidCargo(first, camp, raid, "lead") and #banditStorage.items == 0,
+    "an already returned row cannot reopen raid intake")
+raid.members[1].returned = nil
+
+stored, reason = Loot.intake(first, camp, player, "lead")
+check(not stored and reason == "bandit_toll_stored" and banditStorage:contains(light)
+    and first.inventory:contains(older) and first.inventory:contains(heavy) and first.inventory:contains(decoy)
+    and #stash.cargo == 2 and olderChecks == 1 and Loot.carrying(camp, "lead"),
+    "same carrier unloads an exact fitting raid item past blocked older cargo, native refusal and ordinary cooldown")
+
+local heavyType = stash.cargo[2].type
+stash.cargo[2].type = "Base.Bandage"
+check(not Loot.carrying(camp, "lead") and Loot.intake(first, camp, player, "lead")
+    and #stash.cargo == 2 and banditStorage:contains(light),
+    "matching item ID alone cannot claim an unrelated cargo type")
+stash.cargo[2].type = heavyType
+stored, reason = Loot.intake(first, camp, player, "lead")
+check(not stored and reason == "destination_full" and #stash.cargo == 2,
+    "full raid cargo retains exact custody and reports its own obstruction")
+allowHeavy = true
+stored, reason = Loot.intake(first, camp, player, "lead")
+check(not stored and reason == "bandit_raid_intake_waiting" and not banditStorage:contains(heavy),
+    "raid storage uses its own bounded retry after capacity refusal")
+now = now + 3001
+check(Loot.intake(first, camp, player, "lead") and banditStorage:contains(heavy)
+    and #stash.cargo == 1 and stash.cargo[1].id == U.itemStableId(older, false)
+    and first.inventory:contains(older) and first.inventory:contains(decoy)
+    and not Loot.carrying(camp, "lead"),
+    "successful retry removes only the last raid receipt and releases the member with their older cargo")
+
+first, second = reset()
 mark, food, foodObject = place("exact", "food", 1)
 local original = food:AddItem(supply("Base.TinnedBeans", "food"))
 update(first, "lead")
