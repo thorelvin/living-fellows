@@ -187,6 +187,9 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCFactionRumours.lua'),
     (Join-Path $Client 'SCFactionCollection.lua'),
     (Join-Path $Client 'SCFactionExtortion.lua'),
+    (Join-Path $Client 'SCBanditRaidParty.lua'),
+    (Join-Path $Client 'SCBanditRaidLoot.lua'),
+    (Join-Path $Client 'SCBanditRaids.lua'),
     (Join-Path $Client 'SCBootstrap.lua'),
     (Join-Path $Core 'bootstrap_lifecycle_harness.lua')
 ) }
@@ -703,8 +706,22 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCFactionRumours.lua'),
     (Join-Path $Client 'SCFactionCollection.lua'),
     (Join-Path $Client 'SCFactionExtortion.lua'),
+    (Join-Path $Client 'SCBanditRaidParty.lua'),
+    (Join-Path $Client 'SCBanditRaidLoot.lua'),
+    (Join-Path $Client 'SCBanditRaids.lua'),
     (Join-Path $Client 'SCBootstrap.lua'),
     (Join-Path $Core 'faction_lifecycle_harness.lua')) }
+@{ Name = 'bandit-raid-party'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Client 'SCAllegiance.lua'),
+    (Join-Path $Client 'SCFactions.lua'),
+    (Join-Path $Client 'SCFactionCollection.lua'),
+    (Join-Path $Client 'SCBanditRaidParty.lua'),
+    (Join-Path $Core 'bandit_raid_party_harness.lua')) }
 @{ Name = 'faction-collection'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
@@ -814,3 +831,9 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCExpeditionPrototype.lua'),
     (Join-Path $Core 'expedition_notes_harness.lua')
 ) }
+@{ Name = 'bandit-raid-scheduler'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Client 'SCBanditEncounter.lua'),
+    (Join-Path $Client 'SCBanditRaids.lua'),
+    (Join-Path $Core 'bandit_raid_scheduler_harness.lua')) }

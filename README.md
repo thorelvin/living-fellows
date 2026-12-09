@@ -6,7 +6,7 @@
 
 **[Read the Field Guide →](https://thorelvin.github.io/living-fellows/)** · [Quick reference](https://thorelvin.github.io/living-fellows/quick-reference.html) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339)
 
-[![Source version](https://img.shields.io/badge/release-0.27.178-blue.svg)](CHANGELOG.md) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
+[![Source version](https://img.shields.io/badge/release-0.27.179-blue.svg)](CHANGELOG.md) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
 
 Persistent NPC companions, working bases and survivor stories for Project Zomboid. Find your people, build a home and send a crew across town while you keep camp going. Your fellows carry real supplies, get hurt and remember what happens.
 
@@ -182,6 +182,8 @@ Use one edition at a time. Check the version-specific [Bandits2](docs/compatibil
 The **[Field Guide](https://thorelvin.github.io/living-fellows/)** walks through orders, camp work, travel, computers and the people you'll meet.
 
 ## Need a hand?
+
+Bandit scouts, raiders and collectors share the active actor limit with companions. A visit that needs extra actors waits for free slots.
 
 Pause the game and choose **Report a Living Fellows bug**. Describe what happened and how to reproduce it, then review the draft. It includes the game and mod versions, bridge protocol and recent diagnostic summaries. Choose **Open GitHub draft** to finish and submit it in your browser. You can also use the [bug report form](https://github.com/thorelvin/living-fellows/issues/new/choose) directly.
 

@@ -943,7 +943,8 @@ function Behavior.humanThreatFor(actor, player)
     local raidHome, opponent = raidSite(group, member)
     if raidHome then return raidThreat(actor, player, state, group, member, opponent, raidHome) end
     state.raidContact = nil
-    if collectorIntent(group, member) then return nil end
+    local night = SC.BanditRaidParty
+    if collectorIntent(group, member) or night and night.intentFor(group, member) then return nil end
     return rememberHumanThreat(actor, player, state)
 end
 
@@ -1112,6 +1113,9 @@ function Behavior.intentFor(actor, player, snapshot)
     else
         state.raidContact = nil
     end
+    local night = SC.BanditRaidParty
+    local nightIntent = bandit and night and night.intentFor(group, member)
+    if nightIntent then return nightIntent end
     local collecting = bandit and collectorIntent(group, member)
     if collecting then
         collecting.kind, collecting.factionId = "faction", group.id
@@ -1242,6 +1246,8 @@ function Behavior.update(actor, player, runtime, intent)
     elseif mode == "extortion_raid_hold" then
         U().stop(actor)
         return true, "extortion_raid_holding"
+    elseif mode == "bandit_night_party" then
+        return SC.BanditRaidParty.updateActor(actor, player, group, intent, runtime)
     elseif mode == "collection_approach" or mode == "collection_return" then
         return SC.FactionCollection.updateActor(actor, player, group, intent)
     elseif mode == "extortion_handover" then

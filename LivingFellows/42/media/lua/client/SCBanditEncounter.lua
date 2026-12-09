@@ -65,6 +65,17 @@ local function reset(bandit)
     bandit.drop, bandit.collectionReleased = nil, nil
 end
 
+function Encounter.raidGrudge(group, hour)
+    if not available(group) or not finite(hour) then return false end
+    local bandit = group.bandit
+    if bandit.demand or bandit.refund or (bandit.drop and not bandit.drop.settled) then return false end
+    Encounter.normalize(group)
+    reset(bandit)
+    runtime[group] = nil
+    bandit.engagement, bandit.grudgeUntilHour = "grudge", hour + 72
+    return true
+end
+
 function Encounter.validate(group)
     local bandit = group and group.bandit
     if type(bandit) ~= "table" then return false, "bandit_state_missing" end

@@ -519,6 +519,15 @@ local function needsDecisionScore(needs, active)
     return score
 end
 
+local function raidDefersRoutineNeeds(actor, commands, needs)
+    if commands.recruited or type(needs) ~= "table" or needs.emergency == true
+        or needs.peeOverdue == true then return false end
+    local party, factions = SC.BanditRaidParty, SC.Factions
+    if not party or not party.intentFor or not factions or not factions.affiliation then return false end
+    local affiliation = factions.affiliation(actor)
+    return affiliation ~= nil and party.intentFor(affiliation.group, affiliation.member) ~= nil
+end
+
 local function withdrawingToPlayerVehicle(actor, player, commands, snapshot, assessment, needs)
     if not player or commands.recruited ~= true or commands.rideWithPlayer == false
         or commands.expeditionMember or commands.temporaryStay or commands.followCarSqlId
@@ -719,7 +728,8 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
     if type(needs) == "table" and (needs.active or needs.hungry or needs.thirsty
         or needs.peeDue)
         and threatCount == 0
-        and (routineNeeds or needs.active or needs.emergency or needs.peeDue) then
+        and (routineNeeds or needs.active or needs.emergency or needs.peeDue)
+        and not raidDefersRoutineNeeds(actor, commands, needs) then
         add("needs", needsDecisionScore(needs), needs.emergency)
     end
     if commands.recruited and commands.temporaryStay ~= true
@@ -3364,6 +3374,7 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
             return true, "emergency_vehicle_exit"
         end
     end
+    local raidDefersNeeds = raidDefersRoutineNeeds(actor, commands, needs)
     local supervisedOwner
     if SC.ActionSupervisor and type(SC.ActionSupervisor.current) == "function" then
         local token = SC.ActionSupervisor.current(actor)
@@ -3372,6 +3383,7 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
             urgent = ownerNeedsImmediatePreemption(
                 token.owner, snapshot, assessment, needs, commands, factionEmergency, actor, player)
                 or alarmPreempts(token.owner)
+                or raidDefersNeeds and token.owner == "needs"
                 or token.owner=="radio_work" and type(needs)=="table"
                     and (needs.active or needs.hungry or needs.thirsty or needs.peeDue)
             local serialChanged = token.owner == "downtime"
@@ -3565,6 +3577,7 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
         local effectiveOwner = supervisedOwner or owner
         urgent = ownerNeedsImmediatePreemption(effectiveOwner, snapshot, assessment,
             needs, commands, factionEmergency, actor, player, name) or alarmPreempts(effectiveOwner)
+            or raidDefersNeeds and effectiveOwner == "needs"
         local floor = SC.FloorSort
         local pickupJob, pickupToken
         if floor and type(floor.pendingPickup) == "function" then
@@ -4445,8 +4458,12 @@ function Decision.update(actor, player, runtime, roundTimestamp)
             end
         end
     end
+    local releaseRaidNeeds = selected.kind == "faction" and selected.detail
+        and selected.detail.mode == "bandit_night_party"
+        and type(needs) == "table" and (previous == "needs" or needs.active)
+        and raidDefersRoutineNeeds(actor, commands, needs)
     if selected.kind ~= "needs" and not recheck and (selected.kind == "combat"
-        or selected.kind == "retreat" or selected.emergency) then
+        or selected.kind == "retreat" or selected.emergency or releaseRaidNeeds) then
         if SC.Needs and type(SC.Needs.cancel) == "function" then
             local cancelled, cancelReason = SC.Needs.cancel(actor, "needs_preempted")
             if cancelled ~= true then

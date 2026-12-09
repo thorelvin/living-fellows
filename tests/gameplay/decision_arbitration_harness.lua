@@ -993,7 +993,56 @@ for _,case in ipairs({{},{carried=true},{active=true},{emergency=true},{peeDue=t
     check(admitted==(case.active==true or case.emergency==true or case.peeDue==true),
         "moving trip defers routine carried consumption and retains active survival/bathroom handling")
 end
-modules()
+do
+    modules()
+    local oldFactions, oldParty, oldSupervisor = SC.Factions, SC.BanditRaidParty, SC.ActionSupervisor
+    local camp, member = {}, {}
+    local assigned = true
+    SC.Factions = { affiliation = function(candidate)
+        if candidate == actor then return { group = camp, member = member } end
+    end }
+    SC.BanditRaidParty = { intentFor = function(group, subject)
+        if assigned and group == camp and subject == member then
+            return { mode = "bandit_night_party", priority = 70 }
+        end
+    end }
+    SC.FactionBehavior.intentFor = function(_, _, snapshot)
+        return snapshot.threatCount > 0 and { mode = "zombie_defense", priority = 18 }
+            or SC.BanditRaidParty.intentFor(camp, member)
+    end
+    local commands = order("idle")
+    commands.recruited = false
+    local function candidate(kind, needs, snapshot)
+        for _, item in ipairs(D._evaluateForTests(actor, player, snapshot or quiet(),
+            commands, healthy(), needs, {}, clock)) do
+            if item.kind == kind then return item end
+        end
+    end
+    local thirsty = { thirsty = true, thirst = 0.53, active = true }
+    check(not candidate("needs", thirsty) and candidate("faction", thirsty),
+        "exact night party defers routine thirst without raising the raid score")
+    local emergency = { thirsty = true, thirst = 0.90, emergency = true, active = true }
+    check(candidate("needs", emergency) and candidate("needs", { peeDue = true, peeOverdue = true }),
+        "night party preserves critical thirst and overdue bladder needs")
+    local zombies = quiet()
+    zombies.threatCount, zombies.immediateCount = 1, 1
+    check(candidate("combat", thirsty, zombies), "night party preserves defensive combat")
+    assigned = false
+    check(candidate("needs", thirsty), "ordinary faction actors still consider routine needs")
+    assigned, SC.ActionSupervisor = true, nil
+    nativePhase, nativeOwner, nativeName = "active", "needs", "drink"
+    local interruptions = interrupted
+    check(not D._holdOwnedActivityOrPacingForTests(actor, player, quiet(), healthy(),
+        thirsty, commands, {}, clock, {}) and interrupted == interruptions + 1,
+        "exact night party releases an already active routine drink")
+    nativePhase, nativeOwner, nativeName = "active", "needs", "drink"
+    interruptions = interrupted
+    check(D._holdOwnedActivityOrPacingForTests(actor, player, quiet(), healthy(),
+        emergency, commands, {}, clock, {}) and interrupted == interruptions,
+        "critical drink keeps its native owner during a raid")
+    SC.Factions, SC.BanditRaidParty, SC.ActionSupervisor = oldFactions, oldParty, oldSupervisor
+    modules()
+end
 SC.Needs.update=function(_,_,_,options)
     check(options.expeditionTravel==true and type(options.commands)=="table",
         "needs receives the mission's travel and command context")

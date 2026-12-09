@@ -1,8 +1,8 @@
 -- SPDX-License-Identifier: MIT
--- The camp alarm. A resident who sees zombies at the camp raises it, and the
+-- The camp alarm. A resident who sees danger at the camp raises it, and the
 -- word spreads only as far as a voice carries: walls and floors muffle a call,
 -- a sleeper wakes only to a shout, and nobody learns of it by magic. Those who
--- answer gather beside the resident who saw the zombies; the rest stand to.
+-- answer gather beside the resident who saw the danger; the rest stand to.
 -- One alert per camp, rebuilt from fresh sightings, with a deadline on every
 -- wait. Senses, combat and navigation stay authoritative; this only decides
 -- who knows, who goes and where.
@@ -12,6 +12,9 @@ SC.BaseAlert = SC.BaseAlert or {}
 local Alert = SC.BaseAlert
 
 local LEVELS = { contact = 1, stand_to = 2, fall_back = 3 }
+local HUMAN_FALL_BACK_COUNT = 3
+local HUMAN_OBSERVATION_MS = 400
+local SCOUT_SIGHT_RADIUS = 45
 local alert
 local serial = 0
 -- Per resident, kept across alerts: when it was last woken by one, how long
@@ -61,9 +64,10 @@ Alert._distanceToCampForTests = distanceToCamp
 
 -- What this resident's own eyes report, graded. Only visible, live contacts
 -- reach snapshot.threats, so hearing alone never raises the alarm.
-local function assess(base, snapshot)
+local function assess(base, snapshot, humans)
     local threats = type(snapshot) == "table" and snapshot.threats or nil
-    if type(threats) ~= "table" or #threats == 0 then return nil end
+    threats = type(threats) == "table" and threats or {}
+    local humanCount = humans and humans.count or 0
     local margin = tonumber(cfg("baseAlertContactMargin", 8)) or 8
     local count, inside, breach = 0, 0, false
     local nearest, nearestDistance
@@ -83,18 +87,26 @@ local function assess(base, snapshot)
             end
         end
     end
-    if count == 0 then return nil end
+    if count == 0 and humanCount == 0 then return nil end
     local level = "contact"
-    if count >= (tonumber(cfg("baseAlertFallBackCount", 8)) or 8) then
+    if humanCount >= HUMAN_FALL_BACK_COUNT
+        or count >= (tonumber(cfg("baseAlertFallBackCount", 8)) or 8) then
         level = "fall_back"
-    elseif count >= (tonumber(cfg("baseAlertStandToCount", 3)) or 3)
+    elseif humanCount > 0 or count >= (tonumber(cfg("baseAlertStandToCount", 3)) or 3)
         or inside > 0 or breach
-        or (tonumber(snapshot.immediateCount) or 0) > 0 then
+        or (tonumber(snapshot and snapshot.immediateCount) or 0) > 0 then
         level = "stand_to"
+    end
+    local kind = "walker"
+    if humanCount > 0 then
+        kind = count > 0 and "mixed" or "human"
+        if not nearest or humanCount >= HUMAN_FALL_BACK_COUNT
+            or humans.distance < nearestDistance then nearest = humans.nearest end
     end
     return level, {
         x = tonumber(nearest.x), y = tonumber(nearest.y), z = tonumber(nearest.z) or 0,
-        count = count, inside = inside, breach = breach,
+        count = count + humanCount, inside = inside, breach = breach,
+        kind = kind, humanCount = humanCount, walkerCount = count,
     }
 end
 Alert._assessForTests = assess
@@ -182,6 +194,97 @@ local function residents()
     return result
 end
 
+local function recordIsPresent(record)
+    return record and record.actor
+        and not (type(record.runtime) == "table" and record.runtime.inactive == true)
+end
+
+local function registrySnapshot()
+    local registry = SC.Registry
+    return registry and type(registry.snapshot) == "function" and registry.snapshot() or {}
+end
+
+local function visualRange(observer, target, radius)
+    if observer == target or not U().isValidActor(observer) or not U().isValidActor(target)
+        or not U().canSee then return false end
+    local ox, oy, oz = position(observer)
+    local tx, ty, tz = position(target)
+    return ox ~= nil and tx ~= nil and floorOf(oz) == floorOf(tz)
+        and (ox - tx)^2 + (oy - ty)^2 <= radius^2 and U().canSee(observer, target) == true
+end
+
+local function isRecruited(record)
+    return recordIsPresent(record) and record.recruited == true and record.factionId == nil
+end
+
+local function humanContacts(base, observer, player, snapshot, current)
+    -- Decision already checked human contacts. Most camp ticks have none.
+    local first = type(snapshot) == "table" and snapshot.humanThreat or nil
+    local factions = SC.Factions
+    local id = idOf(observer)
+    if not id or type(first) ~= "table" or first.visible ~= true or not first.actor
+        or not factions or not factions.isHostileBetween then return nil end
+    local entry = memoryFor(id)
+    local cached = entry.humanSight
+    if cached and cached.baseId == base.id and cached.first == first.actor
+        and current >= cached.at and current - cached.at < HUMAN_OBSERVATION_MS then
+        return cached.result
+    end
+    local margin = tonumber(cfg("baseAlertContactMargin", 8)) or 8
+    local sight = tonumber(cfg("banditFactionAwarenessRadius", 24)) or 24
+    local seen, count, nearest, bestDistance = {}, 0, nil, math.huge
+    local function consider(actor)
+        if not actor or actor == observer or actor == player or seen[actor] then return end
+        seen[actor] = true
+        local x, y, z = position(actor)
+        if not x then return end
+        local distance = distanceToCamp(base, x, y, z)
+        if distance <= margin and not (U().isZombie and U().isZombie(actor))
+            and factions.isHostileBetween(observer, actor, player) == true
+            and visualRange(observer, actor, sight) then
+            count = count + 1
+            if distance < bestDistance then
+                nearest, bestDistance = { x = x, y = y, z = z }, distance
+            end
+        end
+    end
+    consider(first.actor)
+    for _, record in ipairs(registrySnapshot()) do
+        if count >= HUMAN_FALL_BACK_COUNT then break end
+        if recordIsPresent(record) then consider(record.actor) end
+    end
+    local result = count > 0 and { count = count, nearest = nearest, distance = bestDistance } or nil
+    entry.humanSight = { at = current, baseId = base.id, first = first.actor, result = result }
+    return result
+end
+
+local function readyCompanion(actor)
+    return U().isValidActor(actor) and not sleeping(actor)
+        and not (SC.Medical and SC.Medical.isDowned and SC.Medical.isDowned(actor))
+end
+
+function Alert.raidDefendersVisible(base, observer, player, limit)
+    if not base or not U().isValidActor(observer) then return 0 end
+    limit = math.max(1, math.min(16, math.floor(tonumber(limit) or 2)))
+    local margin = tonumber(cfg("baseAlertContactMargin", 8)) or 8
+    local radius = tonumber(cfg("banditFactionAwarenessRadius", 24)) or 24
+    local seen, count = {}, 0
+    local function consider(actor)
+        if not actor or seen[actor] or not readyCompanion(actor) then return end
+        seen[actor] = true
+        local x, y, z = position(actor)
+        if x and distanceToCamp(base, x, y, z) <= margin and visualRange(observer, actor, radius) then
+            count = count + 1
+        end
+    end
+    consider(player)
+    for _, record in ipairs(registrySnapshot()) do
+        if count >= limit then break end
+        if isRecruited(record) then consider(record.actor) end
+    end
+    return count
+end
+
 -- An alarm call itself always gets out (force); acknowledgements and the
 -- like wait four seconds between lines from the same resident.
 local function speak(actor, topic, arguments, fallback, force)
@@ -201,6 +304,49 @@ local function speak(actor, topic, arguments, fallback, force)
     return spoken
 end
 
+function Alert.warnScout(base, scout, player)
+    if not base or not U().isValidActor(scout) then return false end
+    local x, y = position(scout)
+    if not x then return false end
+    local listenerAsleep = player and sleeping(player)
+    local playerSaw = not listenerAsleep and visualRange(player, scout, SCOUT_SIGHT_RADIUS)
+    local hear = tonumber(cfg("baseAlertShoutRadius", 20)) or 20
+    local px, py = position(player)
+    local best, bestScore
+    for _, record in ipairs(registrySnapshot()) do
+        if isRecruited(record) then
+            local actor = record.actor
+            if actor ~= player and actor ~= scout and readyCompanion(actor) then
+                local ownSight = visualRange(actor, scout, SCOUT_SIGHT_RADIUS)
+                local withinEarshot = player and audible(actor, player, hear, listenerAsleep)
+                if ownSight or playerSaw and withinEarshot then
+                    local ax, ay = position(actor)
+                    local distance = px and (ax - px)^2 + (ay - py)^2 or 0
+                    local score = distance + (ownSight and 0 or hear^2)
+                    if not bestScore or score < bestScore then
+                        best, bestScore = actor, score
+                    end
+                end
+            end
+        end
+    end
+    if not best then return false end
+    local cx, cy = position(base.core or best)
+    local side = direction(cx, cy, x, y)
+    return speak(best, "camp_alert.scout", { side },
+        "Someone's watching the camp " .. side .. ".", true)
+end
+
+function Alert.sayRaid(actor, player, kind)
+    if kind ~= "start" and kind ~= "retreat" then return false end
+    if not readyCompanion(actor) or not player
+        or not audible(actor, player, tonumber(cfg("baseAlertShoutRadius", 20)) or 20, sleeping(player)) then
+        return false
+    end
+    return speak(actor, "faction.bandit.raid_" .. kind, nil,
+        kind == "start" and "Keep low. Here we go." or "Time to go. Back the way we came.", true)
+end
+
 function Voice.world()
     if SC.Dialogue and type(SC.Dialogue.worldState) == "function" then return SC.Dialogue.worldState() end
 end
@@ -208,6 +354,9 @@ function Voice.available(topic, fallback)
     return SC.Dialogue and SC.Dialogue.has and SC.Dialogue.has(topic) and topic or fallback
 end
 function Voice.callTopic(level)
+    if alert.threat.kind == "human" or alert.threat.kind == "mixed" then
+        return "camp_alert." .. alert.threat.kind .. "." .. level
+    end
     local regular = "camp_alert." .. level
     if level == "fall_back" then return regular end
     local hour, _, rain, fog, age = Voice.world()
@@ -455,14 +604,24 @@ end
 local function call(spotter, current)
     local sx, sy, sz = position(spotter)
     local threat = alert.threat
-    local words = { direction(sx, sy, threat.x, threat.y), countWord(threat.count) }
+    local people = threat.kind == "human"
+    local mixed = threat.kind == "mixed"
+    local count = people and threat.humanCount >= HUMAN_FALL_BACK_COUNT and "at least three"
+        or countWord(threat.count)
+    local words = { direction(sx, sy, threat.x, threat.y), count }
     local fallbacks = {
         contact = "Walker at the fence.",
         stand_to = "Everybody up! They're at the camp!",
         fall_back = "Too many! Fall back!",
     }
+    local fallback = fallbacks[alert.level]
+    if people or mixed then
+        fallback = (mixed and "People and walkers " or "People coming in ") .. words[1]
+            .. (alert.level == "fall_back" and "! Fall back!" or "! Stand to!")
+        alert.calledPeople = true
+    end
     alert.calledAt = current
-    speak(spotter, Voice.callTopic(alert.level), words, fallbacks[alert.level], true)
+    speak(spotter, Voice.callTopic(alert.level), words, fallback, true)
     -- A call is a real noise. The quiet word at a contact barely carries; a
     -- shout reaches the dead as surely as the living.
     if sx and type(addSound) == "function" then
@@ -558,6 +717,11 @@ local function raise(actor, level, threat, current)
         call(actor, current)
         return true
     end
+    if (threat.humanCount or 0) > 0 and not alert.calledPeople then
+        alert.spotterId, alert.threat = id, threat
+        call(actor, current)
+        return true
+    end
     if id == alert.spotterId then
         alert.threat = threat
     elseif not spotterUsable(alert.spotterId) then
@@ -574,9 +738,9 @@ function Alert.observe(actor, player, snapshot, commands, current)
         or commands.order ~= "base_duty" then return false end
     local base = SC.BaseLife and SC.BaseLife.active() or nil
     if not base or not U().isValidActor(actor) or U().isDead(actor) then return false end
-    -- Eyes shut: a sleeper learns of zombies from a shout, never by sight.
+    -- Eyes shut: a sleeper learns of danger from a shout.
     if sleeping(actor) then return false end
-    local level, threat = assess(base, snapshot)
+    local level, threat = assess(base, snapshot, humanContacts(base, actor, player, snapshot, current))
     if not level then return false end
     return raise(actor, level, threat, current)
 end
@@ -939,7 +1103,11 @@ function Alert.summary(current)
     local core = base and base.core or nil
     return {
         level = alert.level,
-        count = countWord(alert.threat.count),
+        kind = alert.threat.kind,
+        humanCount = alert.threat.humanCount,
+        walkerCount = alert.threat.walkerCount,
+        count = alert.threat.kind == "human" and alert.threat.humanCount >= HUMAN_FALL_BACK_COUNT
+            and "at least three" or countWord(alert.threat.count),
         side = core and direction(tonumber(core.x), tonumber(core.y),
             alert.threat.x, alert.threat.y) or "right here",
         spotterId = alert.spotterId,
@@ -952,7 +1120,8 @@ function Alert.statusLine(textFn, nameOf, current)
     local summary = Alert.summary(current)
     if not summary or type(textFn) ~= "function" then return nil end
     local name = type(nameOf) == "function" and nameOf(summary.spotterId) or nil
-    return textFn("UI_SC_Base_CampAlarm_" .. summary.level, summary.count, summary.side,
+    local kind = summary.kind == "human" and "human_" or summary.kind == "mixed" and "mixed_" or ""
+    return textFn("UI_SC_Base_CampAlarm_" .. kind .. summary.level, summary.count, summary.side,
         name or "a resident", tostring(summary.responding))
 end
 

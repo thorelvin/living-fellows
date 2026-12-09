@@ -61,6 +61,18 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCTrade.lua'),
     (Join-Path $Client 'SCBanditToll.lua'),
     (Join-Path $Core 'bandit_toll_harness.lua')) }
+@{ Name = 'bandit-raid-loot'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCTrade.lua'),
+    (Join-Path $Client 'SCWorkTransport.lua'),
+    (Join-Path $Client 'SCBanditToll.lua'),
+    (Join-Path $Client 'SCBanditRaidLoot.lua'),
+    (Join-Path $Core 'bandit_raid_loot_harness.lua')) }
 @{ Name = 'bandit-tipoffs'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCFactionRumours.lua'),
@@ -1820,6 +1832,11 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCMedicalVisits.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $Gameplay 'hygiene_audio_harness.lua')) }
+@{ Name = 'base-human-alarm'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCBaseAlert.lua'),
+    (Join-Path $Client 'SCDialogue.lua'),
+    (Join-Path $Core 'base_human_alarm_harness.lua')) }
 @{ Name = 'base-alert'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

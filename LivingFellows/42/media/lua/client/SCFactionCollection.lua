@@ -38,7 +38,7 @@ end
 
 local function campAvailable(camp)
     local bandit = camp and camp.bandit
-    return bandit and (bandit.engagement == nil or bandit.engagement == "unaware"
+    return bandit and not camp.nightParty and (bandit.engagement == nil or bandit.engagement == "unaware"
         or bandit.engagement == "paid") and not bandit.refund
         and not (bandit.drop and bandit.drop.settled ~= true)
 end

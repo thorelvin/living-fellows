@@ -25,7 +25,7 @@ function Allegiance.isHostile(facts)
     if type(facts) ~= "table" or facts.sourceExists ~= true
         or facts.targetExists ~= true or facts.same == true then return false end
     if facts.externalHostile == true then return true end
-    if facts.playerConflictHostile == true then return true end
+    if facts.playerConflictHostile == true or facts.playerCampRaid == true then return true end
     local sourceAffiliation = facts.sourceAffiliation
     local targetAffiliation = facts.targetAffiliation
     if facts.activeRaid == true and sourceAffiliation and targetAffiliation
@@ -34,6 +34,11 @@ function Allegiance.isHostile(facts)
         and not isCompliantBandit(sourceAffiliation)
         and not isCompliantBandit(targetAffiliation) then return true end
     if sourceAffiliation and facts.targetParty == true then
+        if facts.quietBandit == true then
+            local bandit = sourceAffiliation.group and sourceAffiliation.group.bandit
+            local engagement = bandit and bandit.engagement
+            if engagement ~= "attacking" and engagement ~= "grudge" then return false end
+        end
         return not isCompliantBandit(sourceAffiliation) and hostileGroup(sourceAffiliation.group)
     end
     if targetAffiliation and facts.sourceParty == true then

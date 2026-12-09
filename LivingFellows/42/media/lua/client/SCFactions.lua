@@ -1550,7 +1550,7 @@ local function queueMemberSpawn(group, member, square, snapshot, debugCreated)
 end
 
 local function advanceSpawnSquare(entry, group)
-    if entry.householdRefugee or entry.collectionHomeId then return false end
+    if entry.householdRefugee or entry.collectionHomeId or entry.nightParty then return false end
     local _, position = chooseMemberSquare(group, entry.memberIndex, entry, entry.attempts)
     if position == nil then return false end
     entry.square = { x = position.x, y = position.y, z = position.z or 0 }
@@ -1948,8 +1948,10 @@ local function beginNextSpawn(player)
     if type(square) == "table" and square.x ~= nil then
         square = U().gridSquare(square.x, square.y, square.z or 0)
     end
-    if entry.collectionHomeId and (not SC.FactionCollection
-        or not SC.FactionCollection.mayWake(group, member, square, player)) then
+    if (entry.collectionHomeId and (not SC.FactionCollection
+        or not SC.FactionCollection.mayWake(group, member, square, player)))
+        or (entry.nightParty and (not SC.BanditRaidParty
+            or not SC.BanditRaidParty.mayWake(group, member, square, player))) then
         member.spawnQueued, member.waking = false, false
         return false, "collection_spawn_no_longer_hidden"
     end
@@ -2036,7 +2038,11 @@ local function pollSpawn(player)
         and (not SC.FactionCollection or not SC.FactionCollection.mayWake(departingGroup,
             Factions.member(departingGroup, spawnEntry.memberKey),
             U().loadedSquare(spawnEntry.square), player, true))
-    if spawnTicket ~= nil and (collectionInvalid or authoredMemberDeparted(departingGroup)) then
+    local nightPartyInvalid = spawnEntry and spawnEntry.nightParty
+        and (not SC.BanditRaidParty or not SC.BanditRaidParty.mayWake(departingGroup,
+            Factions.member(departingGroup, spawnEntry.memberKey),
+            U().loadedSquare(spawnEntry.square), player, true))
+    if spawnTicket ~= nil and (collectionInvalid or nightPartyInvalid or authoredMemberDeparted(departingGroup)) then
         local cancelled, reason = SC.Actor.cancelSpawn(spawnTicket)
         if cancelled ~= true then return false, reason or "departed_spawn_cleanup_pending" end
         for _, member in ipairs(departingGroup and departingGroup.members or {}) do
@@ -2109,7 +2115,7 @@ local function pollSpawn(player)
         membersByActorId[actorId] = { groupId = group.id, member = member }
     end
     if group then
-        if group.lifecycle ~= "departed" and not entry.collectionHomeId then
+        if group.lifecycle ~= "departed" and not entry.collectionHomeId and not entry.nightParty then
             group.lifecycle = hasOpenJobs(group) and "fortifying" or "settled"
         end
         if type(group.oddball) == "table" then
@@ -2497,6 +2503,12 @@ function Factions.onWeaponHitCharacter(attacker, target, weapon, damage)
             local record = attackerId and SC.Registry.byId(attackerId) or nil
             if attacker == currentPlayer or (record and record.recruited == true
                 and record.factionId == nil) then
+                if SC.BanditRaidParty and SC.BanditRaidParty.activeRaider(camp, entry.member) then
+                    -- Camp defense still owns credit for a kill. Its scoped
+                    -- attackers do not trigger a separate camp-wide offense.
+                    recentPlayerAttacks[targetId] = nowMs()
+                    return
+                end
                 SC.BanditEncounter.onHit(camp, attacker, currentPlayer, target)
                 if attacker ~= currentPlayer then recentPlayerAttacks[targetId] = nowMs() end
             end
@@ -2715,6 +2727,11 @@ local function allegianceFacts(source, target, player, observeOnly)
     local activeRaid = sourceAffiliation and targetAffiliation and extortion and extortion.activeRaid
         and extortion.activeRaid(sourceAffiliation.group, targetAffiliation.group,
             sourceAffiliation.member, targetAffiliation.member) == true or false
+    local night = SC.BanditRaidParty
+    local sourceRaider = night and sourceAffiliation and night.activeRaider(sourceAffiliation.group, sourceAffiliation.member)
+    local targetRaider = night and targetAffiliation and night.activeRaider(targetAffiliation.group, targetAffiliation.member)
+    local quietSource = night and sourceAffiliation and targetParty
+        and night.quietMember(sourceAffiliation.group, sourceAffiliation.member)
     return {
         sourceExists = source ~= nil,
         targetExists = target ~= nil,
@@ -2725,6 +2742,8 @@ local function allegianceFacts(source, target, player, observeOnly)
         playerConflictHostile = playerConflictHostile,
         sourceAffiliation = sourceAffiliation, targetAffiliation = targetAffiliation,
         activeRaid = activeRaid,
+        playerCampRaid = sourceRaider and targetParty or targetRaider and sourceParty or false,
+        quietBandit = quietSource == true,
     }
 end
 
@@ -3351,7 +3370,9 @@ function Factions.memberDied(record)
     if not group then return false, "not_a_faction_member" end
     local playerCaused = nowMs() - (tonumber(recentPlayerAttacks[record.id]) or -math.huge) <= 10000
     recentPlayerAttacks[record.id] = nil
-    if playerCaused then Factions.noteOffense(factionId, "murder", 1) end
+    local entry = membersByActorId[record.id]
+    local raiding = entry and SC.BanditRaidParty and SC.BanditRaidParty.activeRaider(group, entry.member)
+    if playerCaused and not raiding then Factions.noteOffense(factionId, "murder", 1) end
     membersByActorId[record.id] = nil
     for _, job in ipairs(group.jobs or {}) do
         if job.assignedId == record.id and job.status == "active" then
@@ -3559,8 +3580,8 @@ function Factions.collectionCapacity()
         - active - stored - #spawnQueue - (spawnEntry and 1 or 0))
 end
 
-function Factions.wakeCollector(group, member, square, player)
-    if not SC.FactionCollection or not SC.FactionCollection.mayWake(group, member, square, player)
+function Factions.queueBanditPartyWake(group, member, square, player, service, field, value)
+    if not service or not service.mayWake(group, member, square, player)
         or member.spawnQueued or member.waking or Factions.collectionCapacity() < 1
         or nowMs() < (member.spawnRetryAt or 0) then
         return false, "collection_wake_unavailable"
@@ -3577,10 +3598,29 @@ function Factions.wakeCollector(group, member, square, player)
     end
     local queued, reason = queueMemberSpawn(group, member, square, member.snapshot, group.debugCreated)
     if queued then
-        spawnQueue[#spawnQueue].collectionHomeId = group.extortionCollection.homeId
+        spawnQueue[#spawnQueue][field] = value
         member.waking = true
     end
     return queued, reason
+end
+
+function Factions.wakeCollector(group, member, square, player)
+    local homeId = group.extortionCollection and group.extortionCollection.homeId
+    if not homeId then return false, "collection_unavailable" end
+    return Factions.queueBanditPartyWake(group, member, square, player,
+        SC.FactionCollection, "collectionHomeId", homeId)
+end
+
+function Factions.wakeNightBandit(group, member, square, player)
+    return Factions.queueBanditPartyWake(group, member, square, player,
+        SC.BanditRaidParty, "nightParty", true)
+end
+
+function Factions.hibernateNightBandit(group, member, player, allowDetached)
+    if not SC.BanditRaidParty or not SC.BanditRaidParty.includes(group, member) then
+        return false, "night_party_member_unavailable"
+    end
+    return hibernateMember(group, member, player, allowDetached)
 end
 
 function Factions.hibernateCollector(group, member, player, allowDetached)
@@ -3807,6 +3847,9 @@ function Factions.handleMissingSquare(record, player)
             if SC.FactionCollection and SC.FactionCollection.includes(group, member) then
                 return Factions.hibernateCollector(group, member, player, true)
             end
+            if SC.BanditRaidParty and SC.BanditRaidParty.includes(group, member) then
+                return Factions.hibernateNightBandit(group, member, player, true)
+            end
             if type(group.oddball) == "table" and group.oddball.site
                 and group.oddball.site.kind == "roamer" then
                 return hibernateMember(group, member, player, true)
@@ -3823,7 +3866,7 @@ end
 
 local function disperseExpiredBanditCamp(group)
     if group.archetype ~= "bandit_camp" or group.discovered == true
-        or group.extortionCollection ~= nil then return false end
+        or group.extortionCollection ~= nil or group.nightParty ~= nil then return false end
     local createdDay = tonumber(group.createdDay)
     local createdHour = (group.bandit and group.bandit.createdHour) or (createdDay and createdDay * 24)
     -- A household's tip-off gives the player a full week to follow it up.
@@ -3916,6 +3959,7 @@ local function lifecyclePulse(group, player, remainingBudget, cursor)
             cursor.memberIndex = cursor.memberIndex + 1
             if Factions.memberIsPresent(member) and not member.banditLeaving and not member.householdLeaving and member.actorId
                 and not (SC.FactionCollection and SC.FactionCollection.includes(group, member))
+                and not (SC.BanditRaidParty and SC.BanditRaidParty.includes(group, member))
                 and SC.Registry.byId(member.actorId) then
                 hibernateMember(group, member, player)
             end
@@ -3932,6 +3976,7 @@ local function lifecyclePulse(group, player, remainingBudget, cursor)
             cursor.memberIndex = cursor.memberIndex + 1
             local present = Factions.memberIsPresent(member) and not member.leavingRemoval and not member.householdLeaving
                 and not (SC.FactionCollection and SC.FactionCollection.includes(group, member))
+                and not (SC.BanditRaidParty and SC.BanditRaidParty.includes(group, member))
             if present and member.hibernated then
                 wakeMember(group, member, player)
             elseif present and member.actorId ~= nil
@@ -4415,6 +4460,7 @@ local function pulseBackground(player, current, remainingBudget)
                 SC.FactionRecruitment.pulseGroup(group, player, current)
             elseif pulse.groupPhase == 5 and group.archetype == "bandit_camp" then
                 if live then seedBanditStash(group) end
+                if SC.BanditRaids and SC.BanditRaids.pulse then SC.BanditRaids.pulse(group, player, current) end
                 local toll = SC.BanditToll
                 if toll and toll.resumeRefund then
                     local holder = group.bandit.refund and group.bandit or group.bandit.demand
@@ -4999,6 +5045,14 @@ local function validGroup(source, id, path)
         end
         memberKeys[member.key] = true
         if member.actorId then actorIds[member.actorId] = true end
+    end
+    if source.nightParty ~= nil and (not SC.BanditRaidParty or not SC.BanditRaidParty.validate(source)) then
+        return restoreFailure(path .. ".nightParty", "invalid bandit raid party")
+    end
+    if ((type(source.bandit) == "table" and (source.bandit.scout ~= nil or source.bandit.raid ~= nil))
+        or (source.nightParty and source.nightParty.phase ~= "returning"))
+        and (not SC.BanditRaids or not SC.BanditRaids.validate(source)) then
+        return restoreFailure(path .. ".bandit.raid", "invalid bandit raid schedule")
     end
     if source.extortionCollection ~= nil and (not SC.FactionCollection or not SC.FactionCollection.validate(source)) then
         return restoreFailure(path .. ".extortionCollection", "invalid collection party")

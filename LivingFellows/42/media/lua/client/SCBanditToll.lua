@@ -402,7 +402,7 @@ local function rowForMember(rows, memberKey)
     end
 end
 
-function Toll.acceptCollectionCargo(group, memberKey, source, item)
+function Toll.acceptCollectionCargo(group, memberKey, source, item, verifiedTake)
     local bandit = group and group.bandit
     if not bandit or not source or not item then return false, "bandit_collection_cargo_unavailable" end
     local stash = bandit.stash or {}
@@ -422,16 +422,26 @@ function Toll.acceptCollectionCargo(group, memberKey, source, item)
     for _, row in ipairs(cargo) do
         if row.id == id then return false, "bandit_collection_item_already_claimed" end
     end
-    local moved, reason = U().transferItemVerified(source, inventory, item)
+    local moved, reason
+    if verifiedTake then
+        local transport = SC.WorkTransport
+        if not transport or type(transport.transferVerified) ~= "function" then
+            return false, "bandit_collection_transfer_unavailable"
+        end
+        moved, reason = transport.transferVerified(source, inventory, item, actor)
+    else
+        moved, reason = U().transferItemVerified(source, inventory, item)
+    end
     if not moved then return false, reason end
     if U().containerContainsIdentity(inventory, item) ~= true
         or U().containerContainsIdentity(source, item) ~= false then
         U().transferItemVerified(inventory, source, item)
         return false, "bandit_collection_ownership_unverified"
     end
-    cargo[#cargo + 1] = { id = id, type = kind, memberKey = memberKey }
+    local receipt = { id = id, type = kind, memberKey = memberKey }
+    cargo[#cargo + 1] = receipt
     stash.cargo, bandit.stash = cargo, stash
-    return true, "bandit_collection_cargo_carried"
+    return true, "bandit_collection_cargo_carried", receipt
 end
 
 local function collector(group, drop)

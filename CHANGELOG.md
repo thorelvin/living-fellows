@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.179 - Bandits come to camp
+
+- Bandit camps nearby can send a daylight scout. Companions call out the direction if the scout is spotted.
+- After scouting, bandits may visit at night while you are near camp. They go after marked Food and Medical supplies and bring whatever they carry home.
+- Visible hostile people now count toward the camp alarm. One can make the camp stand to, and three can trigger fall back.
+- Project Zomboid 42.22.2 and bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.178 - Extortion fixes
 
 - A household that bandits squeeze can now recover from a supply collapse once it has its supplies back. Its supply level shows what it really has, and a worse shortage, such as water, keeps its own name. What the bandits take is named as the shortage only when nothing is worse.
