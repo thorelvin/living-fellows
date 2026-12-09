@@ -88,8 +88,13 @@ SC.Factions = {
     isActiveGroup = function(group) return group ~= nil and group.lifecycle ~= "destroyed" and group.lifecycle ~= "dispersed" end,
     resolveQuestContainer = function() return cache end,
 }
+local earshot = true
 SC.FactionBehavior = {
-    sayExtortion = function(actor, _, topic) speeches[#speeches + 1] = { actor = actor, topic = topic } end,
+    sayExtortion = function(actor, _, topic)
+        if not earshot then return false end
+        speeches[#speeches + 1] = { actor = actor, topic = topic }
+        return true
+    end,
 }
 SC.FactionLife = { canTrade = function(_, actor) return not actor.sick end }
 SC.Trade = {
@@ -133,9 +138,13 @@ now, loaded = 172, false
 check(Extortion.pulse(home, player, wallTime) and home.extortion.lastOutcome == "abstract"
     and starts == 0 and home.extortion.nextDueHour == 244 and home.extortion.pressure == "food",
     "off-screen collection applies pressure without a native party or item movement")
-check(home.life.resources.level == "Low" and Extortion.resourcePressure(home) == "food",
-    "abstract collection is visible as a household shortage")
-player.x, loaded = 5, true
+check(home.life.resources.shortage == "food" and Extortion.resourcePressure(home) == "food"
+    and home.life.resources.level == "Stable" and home.life.resources.levels.food == "Stable",
+    "abstract collection names the shortage without faking the counted level")
+player.x, loaded, earshot = 5, true, false
+check(not Extortion.pulse(home, player, wallTime) and #speeches == 0 and home.extortion.fearPending == true,
+    "a warning that nobody hears stays pending")
+earshot = true
 check(not Extortion.pulse(home, player, wallTime) and speeches[1].topic == "extortion_afraid"
     and home.extortion.fearPending == nil,
     "approaching the loaded house delivers one deferred warning")
@@ -146,8 +155,12 @@ check(not okay and reason == "collection_actor_cap" and home.extortion.nextDueHo
 wallTime, mode = 100, "ready"
 check(not Extortion.pulse(home, player, wallTime) and starts == 1, "blocked party waits before retry")
 wallTime = 5200
+home.life.resources.level, home.life.resources.shortage = "Critical", "water"
 check(Extortion.pulse(home, player, wallTime) and home.extortion.stage == "travelling"
     and Extortion.validate(home), "exact edge distance starts the witnessed party once")
+check(home.life.resources.shortage == "water" and home.life.resources.level == "Critical",
+    "a worse real shortage keeps its name when the bandits come")
+home.life.resources.level, home.life.resources.shortage = "Stable", "food"
 partyStatus = "arrived"
 check(Extortion.pulse(home, player, wallTime) and home.extortion.stage == "meeting"
     and home.extortion.representativeKey == lead.key and Extortion.validate(home),

@@ -94,6 +94,10 @@ SC.Factions = {
     end,
 }
 SC.FactionLife = {
+    initialize = function(group)
+        group.life = type(group.life) == "table" and group.life or {}
+        return group.life
+    end,
     canTalk = function(_, visitingPlayer) return visitingPlayer == player end,
     addMapAnnotation = function(text, x, y) notes[text] = { x = x, y = y } return true end,
     removeMapAnnotation = function(text, x, y)
@@ -140,6 +144,9 @@ local bandits = camp("contract-bandits", 610)
 Contracts.initialize(borrower)
 check(borrower.social.contract.offer.kind ~= "bandit_camp", "normal household cannot offer a fictitious bandit contract")
 borrower.extortion = { active = true, campId = bandits.id }
+check(Contracts.initialize(borrower).contract.offer.kind ~= "bandit_camp",
+    "a camp that has not yet come for supplies gives no reason to ask for help")
+borrower.extortion.lastOutcome = "abstract"
 check(not Contracts.accept(borrower, player, false), "ordinary acceptance requires talking about the household's needs")
 local revealed, text = Contracts.talk(borrower, player, "needs", false)
 local deal = borrower.social.contract.offer
@@ -156,6 +163,8 @@ local note = notes[deal.marker.text]
 local distance = U.distance(note, bandits.house.anchor)
 check(note and distance >= 3 and distance < 8 and not bandits.discovered and not deal.deadlineHour,
     "the map gets a closer approximate real marker without finding the camp or starting an unrelated timer")
+check(bandits.life and bandits.life.banditTipHour == 240 and not bandits.discovered,
+    "the marked camp stays a full week from the acceptance, as after a tip-off")
 check(not Contracts.chooseReward(borrower, player, 1, false) and #stash.items == 0,
     "talking alone cannot seed or claim the reward")
 hour = hour + 96
@@ -239,13 +248,15 @@ local vanished = camp("dispersal-bandits", 650)
 check(Contracts.debugOffer(other.id, "medical")
     and Contracts.accept(other, player, false), "ordinary medical contract is active")
 local oldDeal = other.social.contract.active
-other.extortion = { active = true, campId = vanished.id }
+other.extortion = { active = true, campId = vanished.id, lastOutcome = "paid" }
 check(Contracts.initialize(other).contract.active == oldDeal,
     "extortion leaves an already-accepted ordinary agreement intact")
 check(Contracts.withdraw(other, player, false), "fixture retires its unrelated ordinary agreement")
 hour = hour + 96
+vanished.life = { banditTipHour = hour - 50 }
 check(Contracts.talk(other, player, "needs", false)
     and Contracts.accept(other, player, false), "second household gives genuine camp agreement")
+check(vanished.life.banditTipHour == hour, "an older tip-off week restarts when the household marks the camp")
 local dismissed = other.social.contract.active
 local originalStanding, broken = standing[other.id], other.social.trade.brokenPromises
 vanished.lifecycle = "dispersed"
@@ -258,7 +269,7 @@ check(not other.social.contract.active and not notes[dismissed.marker.text]
 local function clearedAgreement(id, x)
     local home, shelf = house(id, x)
     local target = camp(id .. "-bandits", x + 40)
-    home.extortion = { active = true, campId = target.id }
+    home.extortion = { active = true, campId = target.id, lastOutcome = "resisted" }
     assert(Contracts.talk(home, player, "needs", false))
     assert(Contracts.accept(home, player, false))
     target.lifecycle = "destroyed"

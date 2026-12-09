@@ -257,6 +257,29 @@ for _, topic in ipairs(speechTopics) do
         end
     end
 end
+-- Thanks are spoken after the reward is taken or waived, so none may still
+-- invite the player to collect it. Households have no children.
+local function linesOf(topic)
+    local result = {}
+    for _, line in ipairs(SC.Dialogue._poolForTests(topic).common) do
+        result[#result + 1] = string.lower(type(line) == "table" and line[1] or line)
+        if type(line) == "table" and line.clean then result[#result + 1] = string.lower(line.clean) end
+    end
+    return result
+end
+local thanks = linesOf("faction.extortion.thanks")
+check(#thanks == 8, "the camp thanks keep eight authored choices")
+for _, line in ipairs(thanks) do
+    check(not line:find("cupboard", 1, true) and not line:find("come see", 1, true)
+        and not line:find("come pick", 1, true) and not line:find("aside for you", 1, true),
+        "a thank-you after the payout never invites the player to collect it: " .. line)
+end
+for _, topic in ipairs(speechTopics) do
+    for _, line in ipairs(linesOf(topic)) do
+        check(not line:find("little ones", 1, true) and not line:find("kids", 1, true)
+            and not line:find("children", 1, true), topic .. " names no children: " .. line)
+    end
+end
 check(Behavior.sayExtortion(collector, camp, "bandit_collection",
     { player = player, itemLabel = "canned food" })
     and lines[#lines].actor == collector and lines[#lines].line:find("canned food", 1, true),

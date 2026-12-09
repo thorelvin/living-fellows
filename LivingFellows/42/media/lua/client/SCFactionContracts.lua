@@ -617,13 +617,30 @@ local function supplyRequirements(group)
     return { { category = "food", count = 5 } }, nil
 end
 
+-- A household asks for help only once the camp has really come for its
+-- supplies: a collection must have ended, seen or unseen, since the camp
+-- began squeezing this house.
 local function extortingCamp(group)
     local terms = group.extortion
     local camp = group.archetype == "barricaded_household" and terms
-        and terms.active == true and groupFor(terms.campId) or nil
+        and terms.active == true and terms.lastOutcome ~= nil and groupFor(terms.campId) or nil
     if camp and camp.archetype == "bandit_camp" and camp.lifecycle ~= "destroyed"
         and camp.lifecycle ~= "dispersed" and camp.house and camp.house.anchor then return camp end
     return nil
+end
+
+-- The leader marks the camp on the player's map, as a tip-off does, so an
+-- unfound camp stays a full week from the acceptance before it moves on.
+-- The camp itself stays undiscovered until the player finds it.
+local function keepMarkedCamp(contract)
+    local camp = groupFor(contract.campId)
+    if not camp or camp.archetype ~= "bandit_camp" then return false end
+    local life = SC.FactionLife and type(SC.FactionLife.initialize) == "function"
+        and SC.FactionLife.initialize(camp) or camp.life
+    if type(life) ~= "table" then return false end
+    local now = worldHour()
+    if not ((tonumber(life.banditTipHour) or -math.huge) >= now) then life.banditTipHour = now end
+    return true
 end
 
 local function campContractStatus(contract)
@@ -1099,7 +1116,9 @@ function Contracts.accept(groupOrId, player, forced)
     social.contract.active = activeOffer
     offer = activeOffer
     offer.status, offer.acceptedHour = "active", worldHour()
-    if offer.kind ~= "bandit_camp" then
+    if offer.kind == "bandit_camp" then
+        keepMarkedCamp(offer)
+    else
         offer.deadlineHour = offer.acceptedHour
             + (tonumber(SC.Config.get("factionContractDeadlineHours")) or 48)
     end

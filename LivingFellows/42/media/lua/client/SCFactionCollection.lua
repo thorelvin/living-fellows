@@ -8,6 +8,7 @@ local PLAYER_RANGE = 60
 local ARRIVAL_DISTANCE = 2.5
 local CAMP_DISTANCE = 6
 local CARGO_RETURN_HOURS = 2
+local RETURN_LIMIT_HOURS = 4
 local RETIRE_DISTANCE = 16
 local turns = { 0, -.55, .55, -1.1, 1.1, -1.65, 1.65, math.pi }
 local routeStates = setmetatable({}, { __mode = "k" })
@@ -209,6 +210,11 @@ function Collection.pulseCamp(camp, player)
                     and U().distance(record.actor, party.door) >= RETIRE_DISTANCE
                     and U().distance(player, record.actor) >= RETIRE_DISTANCE
                     and SC.Factions.hibernateCollector(camp, member, player) == true then
+                    row.returned = true
+                elseif hour() - (party.returnStartedHour or party.startedHour) >= RETURN_LIMIT_HOURS then
+                    -- A collector still on the road after the outbound limit
+                    -- goes back to ordinary camp life, which walks it home or
+                    -- puts it to sleep with the rest. The camp is free again.
                     row.returned = true
                 end
             elseif not member.spawnQueued and not member.waking

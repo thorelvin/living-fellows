@@ -207,4 +207,24 @@ check(Collection.updateActor(first, player, camp, Collection.intentFor(camp, mem
 check(Collection.pulseCamp(camp, player) == "returned" and camp.extortionCollection == nil
     and live["sc-one"] ~= nil, "return records release ordinary camp ownership after stash intake")
 
+-- A collector who was awake when the collection began has no out-of-sight
+-- retirement. If it is still on the road after the outbound limit, it goes
+-- back to ordinary camp life, so one stuck walker cannot hold the camp.
+live["sc-two"] = { actor = { x = 120, y = 104, z = 0, id = "sc-two" } }
+camp.members[2].hibernated = false
+camp.extortionCollection = { homeId = home.id, door = { x = 104, y = 103, z = 0 },
+    phase = "returning", startedHour = clock, returnStartedHour = clock,
+    members = { { key = "one", temporary = false, returned = true }, { key = "two", temporary = false } } }
+check(Collection.validate(camp), "a collector walking home is a valid saved party")
+clock = clock + 3.9
+check(Collection.pulseCamp(camp, player) == "pending" and Collection.includes(camp, camp.members[2])
+    and Collection.intentFor(camp, camp.members[2]).mode == "collection_return",
+    "a collector still on the road keeps its duty within the limit")
+clock = clock + 0.1
+check(Collection.pulseCamp(camp, player) == "returned" and camp.extortionCollection == nil
+    and live["sc-two"] ~= nil and not Collection.intentFor(camp, camp.members[2]),
+    "after four hours on the road the collector rejoins ordinary camp life")
+check(Collection.start(home, camp, player) and camp.extortionCollection.phase == "outbound",
+    "the freed camp can collect again")
+
 SC_TEST_REPORT = "FACTION_COLLECTION_PASS checks=" .. checks

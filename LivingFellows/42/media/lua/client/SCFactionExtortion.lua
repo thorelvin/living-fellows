@@ -96,8 +96,9 @@ end
 
 local function say(actor, group, topic, context)
     if actor and SC.FactionBehavior and SC.FactionBehavior.sayExtortion then
-        SC.FactionBehavior.sayExtortion(actor, group, topic, { itemLabel = context })
+        return SC.FactionBehavior.sayExtortion(actor, group, topic, { itemLabel = context }) == true
     end
+    return false
 end
 
 local function pressureFor(home, state)
@@ -127,13 +128,11 @@ end
 
 local function setPressure(home, state)
     state.pressure = pressureFor(home, state)
+    -- Name what the bandits take, as the next audit does, unless a real
+    -- shortage is worse. The counted levels are left alone.
     local resources = home.life and home.life.resources
-    if resources then
+    if resources and resources.level ~= "Low" and resources.level ~= "Critical" then
         resources.shortage = state.pressure
-        if resources.level == "Stable" or resources.level == "Unknown" then resources.level = "Low" end
-        if resources.levels and resources.levels[state.pressure] == "Stable" then
-            resources.levels[state.pressure] = "Low"
-        end
     end
 end
 
@@ -324,8 +323,8 @@ function Extortion.pulse(home, player, current)
     if state.stage ~= "waiting" then return advance(home, camp, player, state, now) end
     if state.fearPending and distance <= 12 * 12 then
         local member = availableResidents(home)
-        if member then
-            say(actorFor(home, member), home, "extortion_afraid", camp.name)
+        -- Keep the warning until someone in earshot has actually said it.
+        if member and say(actorFor(home, member), home, "extortion_afraid", camp.name) then
             state.fearPending = nil
         end
     end

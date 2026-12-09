@@ -363,10 +363,11 @@ function Life.auditResources(group, force, remainingBudget)
         levels[kind] = level
         if ratio < worstRatio then worstKind, worstRatio, worstLevel = kind, ratio, level end
     end
+    -- Extortion names what the bandits take as the shortage, but only while
+    -- nothing real is worse. The levels stay as counted: a supply crisis
+    -- recovers on them, and a real shortage must keep its own name.
     local pressure = SC.FactionExtortion and SC.FactionExtortion.resourcePressure(group)
-    if pressure then
-        if levels[pressure] == "Stable" then levels[pressure] = "Low" end
-        if worstLevel == "Stable" then worstLevel = "Low" end
+    if pressure and worstLevel ~= "Low" and worstLevel ~= "Critical" then
         worstKind = pressure
     end
     local prior = life.resources.level

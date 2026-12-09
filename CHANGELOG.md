@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 0.27.178 - Extortion fixes
+
+- A household that bandits squeeze can now recover from a supply collapse once it has its supplies back. Its supply level shows what it really has, and a worse shortage, such as water, keeps its own name. What the bandits take is named as the shortage only when nothing is worse.
+- When a household marks a bandit camp on your map for "Deal with the camp", the camp stays at least a week from then, as it does after a tip-off.
+- A household asks you to deal with the camp only after the bandits have come for its supplies at least once.
+- A household's thanks after the camp falls no longer invite you to collect a reward you have already chosen or turned down.
+- Collectors still walking home four game hours after a collection go back to ordinary camp life, so one stuck collector can't stop the camp's later visits.
+- A household's warning about the bandits waits until someone close to you can actually say it.
+- Project Zomboid 42.22.2 and bridge protocol `42.22-isocompanion-41`.
+
 ## 0.27.177 - Bandits and households
 
 - Nearby bandit camps demand supplies from households every three game days. When you're near enough to witness it, two collectors walk to the house. Away from you, the household falls short and restocks more slowly.

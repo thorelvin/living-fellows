@@ -306,4 +306,55 @@ check(lone.lifecycle == "departed" and loneSocial.contract.active == nil
     and loneSocial.access.state == "denied",
     "the empty house closes its contract without blame")
 
+-- Bandit extortion names what the bandits take as the shortage, but the
+-- counted levels stay real: a restocked household recovers from a supply
+-- collapse, and a worse real shortage keeps its own name.
+local function stockedShelf(includeWater)
+    local list = {}
+    local function add(itemType, count, category)
+        for _ = 1, count do
+            list[#list + 1] = { type = itemType,
+                getCategory = category and function() return category end or nil }
+        end
+    end
+    add("Base.Bread", 5, "Food")
+    if includeWater then add("Base.WaterBottle", 5) end
+    add("Base.Bandage", 3)
+    add("Base.Plank", 3)
+    add("Base.Bullets9mm", 5)
+    add("Base.Hammer", 3)
+    return list
+end
+local shelves, pressures = {}, {}
+SC.HouseholdStash = { container = function(value) return shelves[value] end }
+SC.FactionExtortion = { resourcePressure = function(value) return pressures[value] end }
+local function recoveringHousehold(id, pressure)
+    local group = house(id)
+    shelves[group], pressures[group] = stockedShelf(true), pressure
+    crisis(group, { kind = "supply_collapse", resource = "water" })
+    local started = hour
+    hour = hour + 6.5
+    group.life.nextPulseAt, group.life.resources.lastAuditHour = nil, nil
+    Life.pulseGroup(group, player)
+    hour = started
+    return group
+end
+local ordinary = recoveringHousehold("restocked-free", nil)
+check(ordinary.life.crisis.active == nil and ordinary.life.resources.level == "Stable",
+    "a restocked household recovers from its supply collapse")
+local squeezed = recoveringHousehold("restocked-squeezed", "food")
+check(squeezed.life.crisis.active == nil and squeezed.life.resources.level == "Stable",
+    "an extorted household restocked to the same level recovers as well")
+check(squeezed.life.resources.shortage == "food" and squeezed.life.resources.levels.food == "Stable",
+    "with nothing worse, the shortage names what the bandits take without changing its level")
+local thirsty = house("thirsty-squeezed")
+shelves[thirsty], pressures[thirsty] = stockedShelf(false), "food"
+check(Life.auditResources(thirsty, true) and thirsty.life.resources.level == "Critical"
+    and thirsty.life.resources.shortage == "water" and thirsty.life.resources.levels.food == "Stable",
+    "a real critical water shortage keeps its name under extortion")
+check(Life.debugTriggerCrisis(thirsty.id, "supply_collapse")
+    and thirsty.life.crisis.active.resource == "water",
+    "the supply collapse asks for the water that is really missing")
+SC.HouseholdStash, SC.FactionExtortion = nil, nil
+
 print("household crises checks=" .. checks)
