@@ -20,6 +20,11 @@ require "SCSpawn"
 require "SCFactions"
 require "SCExpeditionPlaces"
 require "SCTrade"
+require "SCTraderCatalog"
+require "SCTraderSocial"
+require "SCTraderVisits"
+require "SCTraderTradeUI"
+require "SCTraderVehicleGuard"
 require "SCFactionBehavior"
 require "SCFactionContracts"
 require "SCFactionWorld"
@@ -318,7 +323,8 @@ local function serviceRecord(record, current, currentPlayer)
     -- decision (movement/combat) and cancel any in-flight action, but still fall
     -- through to the targeting/attack resolve below so the grab is sustained,
     -- rescued, or dragged down.
-    if taxiDriver then
+    local trader = SC.TraderVisits and SC.TraderVisits.isActor(record.actor)
+    if taxiDriver and not trader then
         local guarded, handled, reason = SC.Diagnostics.guard("taxi-defense",
             record.id, SC.TaxiService.pulseDefense, record.actor,
             currentPlayer, record.runtime, current)
@@ -337,13 +343,17 @@ local function serviceRecord(record, current, currentPlayer)
             pcall(SC.Actor.stop, record.actor)
             record.runtime.grabStopped = true
         end
-        if SC.Banter ~= nil and type(SC.Banter.grabbedPulse) == "function" then
+        if not trader and SC.Banter ~= nil and type(SC.Banter.grabbedPulse) == "function" then
             local rt = record.runtime
             pcall(SC.Banter.grabbedPulse, record.actor, currentPlayer,
                 type(rt.senses) == "table" and rt.senses.current or rt.snapshot, current)
         end
         -- CB-07: keep discovering attackers while voluntary decisions are off.
         refreshPinnedContacts(record, currentPlayer)
+    elseif trader then
+        record.runtime.grabStopped = nil
+        record.runtime.lastDecision = "trader_visit"
+        record.runtime.lastDecisionHandled = true
     else
         record.runtime.grabStopped = nil
         local decisionStarted = preciseNowMs()
@@ -956,6 +966,7 @@ local function vitalsTask(current)
                 return
             end
         elseif not healthy then
+            if SC.TraderVisits and SC.TraderVisits.retainsActor(record.id) then return end
             local debugDescription = SC.Spawn ~= nil
                 and type(SC.Spawn.debugDescription) == "function"
                 and SC.Spawn.debugDescription(record.actor, player()) or nil
@@ -1307,6 +1318,9 @@ local function registerTasks()
                 return SC.TaxiService.tick(current)
             end
             return true
+        end, "normal" },
+        { "trader-visits", 250, 59, function(current)
+            return not SC.TraderVisits or SC.TraderVisits.tick(current)
         end, "normal" },
         { "roadside-encounters", 100, 59, function(current)
             return not SC.OddballRoadside or SC.OddballRoadside.tick(current, player())
@@ -1952,6 +1966,7 @@ local function rollbackStartup(reason)
 end
 
 function runtime.start()
+    if SC.TraderVehicleGuard then SC.TraderVehicleGuard.install() end
     if SC.TVWatching and type(SC.TVWatching.install) == "function" then
         SC.TVWatching.install()
     end
@@ -2320,6 +2335,7 @@ function runtime.reset(detach)
     resetModule("taxi cab", SC.TaxiCab, "reset")
     resetModule("taxi fares", SC.TaxiFares, "reset")
     resetModule("taxi service", SC.TaxiService, "reset")
+    resetModule("trader visits", SC.TraderVisits, "reset")
     resetModule("camp pickup", SC.PickupService, "reset")
     resetModule("pickup panel", SC.PickupUI, "reset")
     resetModule("vehicle hotwire", SC.VehicleHotwire, "reset")

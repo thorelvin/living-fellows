@@ -183,6 +183,7 @@ local function facts(player, records)
                     or kind=="tv_watch" or kind=="radio_listen" then f.idle=f.idle+1 end
             end
         elseif a and not r.factionId and not (SC.TaxiService and SC.TaxiService.isDriver(a))
+            and not (SC.TraderVisits and SC.TraderVisits.isActor(a))
             and U().sameFloor(a,player) and U().distance(a,player)<=20 and U().canSee(player,a)==true then
             f.met=true
         end

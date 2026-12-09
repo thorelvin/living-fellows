@@ -413,6 +413,22 @@ do
     check(#refreshed >= 1 and refreshed[1].actor == pinnedRecord.actor,
         "servicing a pinned companion did not run the bounded contact refresh")
 
+    local visits, stop = SC.TraderVisits, SC.Actor.stop
+    local traderRecord = makeRecord(3, { senses = { current = { time = 1000, threats = {} } } })
+    local traderStops = 0
+    SC.TraderVisits = { isActor = function(actor) return actor == traderRecord.actor end }
+    SC.Actor.stop = function(actor) if actor == traderRecord.actor then traderStops = traderStops + 1 end end
+    SC.Scheduler.reset(true)
+    refreshed, records, grabbed = {}, { traderRecord }, { [traderRecord.actor] = true }
+    for step = 0, 6 do decisionTask(920000 + step * 100, 1000000) end
+    check(traderStops == 1 and #refreshed >= 1 and refreshed[1].actor == traderRecord.actor,
+        "a grabbed trader stops once and refreshes pinned contacts through the shared runtime")
+    grabbed = {}
+    for step = 7, 16 do decisionTask(920000 + step * 100, 1000000) end
+    check(traderRecord.runtime.lastDecision == "trader_visit" and traderRecord.runtime.grabStopped == nil,
+        "a freed trader resumes service ownership and releases the previous grab latch")
+    SC.TraderVisits, SC.Actor.stop = visits, stop
+
     -- An unpinned companion keeps its ordinary decision pass and must not gain
     -- a second perception producer on top of it.
     refreshed = {}

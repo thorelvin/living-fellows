@@ -837,3 +837,13 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCBanditEncounter.lua'),
     (Join-Path $Client 'SCBanditRaids.lua'),
     (Join-Path $Core 'bandit_raid_scheduler_harness.lua')) }
+
+@{ Name = 'trader-vehicle-guard'; Files = @(
+    (Join-Path $Core 'trader_vehicle_guard_harness.lua'),
+    (Join-Path $Client 'SCTraderVehicleGuard.lua'),
+    (Join-Path $Core 'trader_vehicle_guard_harness.lua')) }
+
+@{ Name = 'trader-visit-lifecycle'; Files = @(
+    (Join-Path $Core 'trader_visit_lifecycle_harness.lua'),
+    (Join-Path $Client 'SCTraderVisits.lua'),
+    (Join-Path $Core 'trader_visit_lifecycle_harness.lua')) }

@@ -75,6 +75,17 @@ check(SC.UserOptions.loads == 1
         and Events.OnTick.count() == 1 and Events.OnZombieDead.count() == 1,
     "OnGameStart starts the real runtime without removing the contract hook")
 
+do
+    local exact, calls = {}, 0
+    SC.TraderVehicleGuard.onActorDeath = function(actor)
+        if actor == exact then calls = calls + 1 end
+    end
+    Events.OnCharacterDeath.fire(exact)
+    check(calls == 1 and Events.OnCharacterDeath.count() == 1,
+        "the shared native death listener forwards the trader death once")
+    SC.TraderVehicleGuard.onActorDeath = nil
+end
+
 local group = testGroup()
 SC.Factions.list = function() return { group } end
 local oddballDeathCalls = 0

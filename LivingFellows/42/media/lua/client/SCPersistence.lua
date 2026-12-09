@@ -1657,8 +1657,15 @@ function persistence.captureRecord(record, vehicleState, options)
     if type(record.runtime) == "table" and record.runtime.inactive == true then
         return nil, "inactive/unrecoverable actor cannot be captured"
     end
+    local merchantId = type(options) == "table" and options.merchantId or nil
+    local merchant = false
+    if merchantId and SC.TraderVisits and SC.TraderVisits.isActor(actor) then
+        local known, data = invoke(actor, "getModData")
+        merchant = known and type(data) == "table" and data.LF_TraderId == merchantId
+    end
     local deadOk, dead = invoke(actor, "isDead")
-    if not deadOk or dead == true or not persistence.isPersistentRecord(record) then
+    if not deadOk or dead == true or (merchantId and not merchant)
+        or (not merchant and not persistence.isPersistentRecord(record)) then
         return nil, "actor is not a persistent living survivor"
     end
     local position = capturePosition(record, actor)
@@ -1836,6 +1843,7 @@ function persistence.captureRecord(record, vehicleState, options)
             and finite(anchorData.LF_LootReturnRetryAt, nil) or nil,
         id = record.id,
         recruited = record.recruited == true,
+        merchantId = merchant and merchantId or nil,
         folk = SC.FolkIdentity and SC.FolkIdentity.savedId(state.folk) or nil,
         folkFacts = SC.FolkIdentity and SC.FolkIdentity.savedFacts(state.folk, state.folkFacts) or nil,
         formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(record.formerBandit) or nil,
@@ -1999,6 +2007,7 @@ local function scheduledSubsystemDefinitions()
             depth = 8, entries = 2048 },
         { field = "taxiService", owner = SC.TaxiService,
             depth = 6, entries = 128 },
+        { field = "traderVisits", owner = SC.TraderVisits, depth = 20, entries = 32768 },
         { field = "pickup", owner = SC.PickupService, depth = 14, entries = 8192 },
         { field = "baseWatch", owner = SC.BaseWatch, depth = 3, entries = 32 },
         { field = "fieldWork", owner = SC.FieldWork, depth = 9, entries = 4096 },
@@ -2610,6 +2619,10 @@ local function verifyScheduledOwnership(job)
         return false, "trade recovery changed during scheduled capture: "
             .. tostring(copyReason or "identity mismatch")
     end
+    if job.traderProof ~= nil and (not SC.TraderVisits
+        or SC.TraderVisits.saveProof() ~= job.traderProof) then
+        return false, "trader visit changed during scheduled capture"
+    end
     if changedOwners then return false, inventoryReason, nil, changedOwners end
     return true
 end
@@ -2750,6 +2763,7 @@ local function restartableScheduledReason(reason)
         "staged actor record unavailable",
         "vehicle storage changed",
         "trade recovery changed",
+        "trader visit changed",
     }
     for _, prefix in ipairs(prefixes) do
         if string.find(reason, prefix, 1, true) == 1 then return true end
@@ -2773,7 +2787,7 @@ local function restartScheduledCapture(job, current, reason)
     job.actorAttempts, job.actorProofs = {}, {}
     job.copyJob, job.copyAssign, job.activeActor = nil, nil, nil
     job.workConsistencyRevision, job.diaryContentRevision = nil, nil
-    job.vehicleProof, job.tradeRecoveryProof = nil, nil
+    job.vehicleProof, job.tradeRecoveryProof, job.traderProof = nil, nil, nil
     job.pendingKeys, job.quarantineEntries = nil, nil
     job.outgoing, job.recaptureRecord = nil, nil
     job.recaptureOwners, job.recaptureIndex, job.campReturnSortingGate = nil, nil, nil
@@ -2845,7 +2859,14 @@ function persistence.pulse()
                     end
                     job.diaryContentRevision = revision
                 end
+                local trader = field == "traderVisits" and quarantined.subsystems[field] == nil
+                    and definition.owner or nil
+                local traderProof = trader and trader.saveProof()
                 local source, sourceReason, sourceOk = scheduledSubsystemSource(definition)
+                if trader and (type(traderProof) ~= "string" or trader.saveProof() ~= traderProof) then
+                    return abortScheduledSave(job, "trader visit changed during snapshot", current)
+                end
+                if trader then job.traderProof = traderProof end
                 if not sourceOk then
                     return abortScheduledSave(job, definition.field .. " export failed: "
                         .. tostring(sourceReason), current)
@@ -3594,9 +3615,9 @@ function persistence.verifyDetachedItem(item, source, markerKeys)
     return verifyDetachedItem(item, source, markerKeys, false)
 end
 
-local function validateRecord(id, source)
+local function validateRecord(id, source, merchantId)
     if not SC.Registry.isValidId(id) or type(source) ~= "table" or source.id ~= id
-        or type(source.identity) ~= "table" then
+        or source.merchantId ~= merchantId or type(source.identity) ~= "table" then
         return nil, "invalid companion save record"
     end
     local formerBandit = SC.BanditCaptivity and SC.BanditCaptivity.savedFacts(source.formerBandit)
@@ -3604,7 +3625,7 @@ local function validateRecord(id, source)
         or (source.householdRefugee ~= nil and (source.householdRefugee ~= true
             or source.recruited == true or source.factionId ~= nil or formerBandit ~= nil))
         or (source.recruited ~= true and type(source.factionId) ~= "string" and source.householdRefugee ~= true
-            and (not formerBandit or formerBandit.joined == true)) then
+            and merchantId == nil and (not formerBandit or formerBandit.joined == true)) then
         return nil, "invalid companion save record"
     end
     if source.lootReturnPending ~= nil and type(source.lootReturnPending) ~= "boolean" then
@@ -3741,6 +3762,16 @@ local function validateRecord(id, source)
         end
     end
     return clean
+end
+
+function persistence.validateMerchantRecord(source, merchantId)
+    if type(source) ~= "table" or type(merchantId) ~= "string" or merchantId == ""
+        or source.recruited == true or source.factionId ~= nil or source.householdRefugee ~= nil
+        or source.formerBandit ~= nil or type(source.inventory) ~= "table"
+        or source.inventory.preserveNativeIds ~= true then
+        return nil, "invalid merchant snapshot"
+    end
+    return validateRecord(source.id, source, merchantId)
 end
 
 -- Older saves can contain a fabricated whole-group Knox infection. The old
@@ -4920,6 +4951,11 @@ function persistence.restoreAt(saved, square)
             input.factionId = saved.factionId
             input.factionRole = saved.factionRole
             input.factionLeader = saved.factionLeader == true
+            if saved.merchantId then
+                local known, data = invoke(actorValue, "getModData")
+                if not known or type(data) ~= "table" then return false, "merchant identity unavailable" end
+                data.LF_TraderId = saved.merchantId
+            end
             return initializeRestoredActor(actorValue, input, saved)
         end,
     }
@@ -5437,7 +5473,7 @@ function persistence.restore(player)
         viewSlot = "companion-view", expedition = "expedition", expeditionNotes = "expedition-notes",
         taxiBooking = "taxi-booking",
         taxiCab = "taxi-cab", taxiFares = "taxi-fares",
-        taxiService = "taxi-service",
+        taxiService = "taxi-service", traderVisits = "trader-visits",
         pickup = "camp-pickup",
         baseWatch = "base-watch",
     }
@@ -5490,6 +5526,8 @@ function persistence.restore(player)
         elseif definition.field == "taxiService" and SC.TaxiService
             and type(SC.TaxiService.restore) == "function" then
             SC.TaxiService.restore(nil)
+        elseif definition.field == "traderVisits" and definition.owner then
+            definition.owner.restore(nil)
         end
     end
 

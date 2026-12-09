@@ -37,6 +37,7 @@ function Hotwire.canHotwire(actor)
 end
 
 local function validCar(actor, car, player)
+    if SC.TraderVisits and SC.TraderVisits.ownsVehicle(car) then return false, "trader_vehicle_reserved" end
     if not Hotwire.canHotwire(actor) then return false, "hotwire_skill_required" end
     if not SC.Vehicle or not SC.Vehicle.isStationary then
         return false, "vehicle_adapter_unavailable"

@@ -85,6 +85,7 @@ local required = {
     "ActionSupervisor", "Actor",
     "Persistence", "Vehicle", "Spawn", "GameplayUtil", "Names", "Topology", "PathSearch", "NavTraffic", "NavTraversal",
     "Background", "Dialogue", "Allegiance", "Trade", "FactionLife",
+    "TraderCatalog", "TraderSocial", "TraderVisits", "TraderTradeUI", "TraderVehicleGuard",
     "FactionWorld", "FactionBehavior", "OddballRoomGuard", "OddballDistressRadio", "GridRadio", "TaxiBooking", "TaxiCab", "TaxiFares", "TaxiService", "PickupJourney", "PickupRadio", "PickupDispatch", "PickupService", "PickupUI", "Oddballs", "OddballRed", "OddballSpiffo", "OddballWendell", "OddballDeputy",
     "OddballSilas", "OddballRusty", "OddballLonnie", "OddballVirgil", "OddballClem", "OddballPurdy",
     "OddballGale", "OddballButch", "OddballCecil", "OddballAnimals", "OddballHollis", "OddballRoom12",

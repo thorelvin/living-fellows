@@ -193,6 +193,7 @@ for _, name in ipairs({
     "Background", "Dialogue", "NativeTraversalActions", "NativeVisualActions",
     "NativeCombatActions", "NativeWorkActions", "NativeMovementActions",
     "Trade", "FactionLife", "FactionWorld",
+    "TraderCatalog", "TraderSocial", "TraderVisits", "TraderTradeUI", "TraderVehicleGuard",
     "FactionBehavior", "Oddballs", "OddballDistressRadio", "TaxiBooking", "TaxiCab", "TaxiFares", "TaxiService", "PickupJourney", "PickupRadio", "PickupDispatch", "PickupService", "PickupUI", "OddballRed", "OddballSpiffo", "OddballWendell", "OddballDeputy",
     "OddballSilas", "OddballRusty", "OddballLonnie", "OddballVirgil", "OddballClem", "OddballPurdy",
     "OddballGale", "OddballButch", "OddballCecil", "OddballAnimals", "OddballHollis",
@@ -219,6 +220,7 @@ for _, name in ipairs({
 }) do
     SC[name] = SC[name] or resettable()
 end
+SC.TraderVehicleGuard.install = function() return true end
 -- SCBootstrap captures this function as its own OnPlayerGetDamage lifecycle
 -- callback when it loads, so the stub must exist before SCBootstrap.lua.
 SC.Medical.noteNativeDamage = function() return true end

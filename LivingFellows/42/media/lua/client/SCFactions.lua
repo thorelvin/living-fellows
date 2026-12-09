@@ -2570,6 +2570,8 @@ function Factions.onCharacterDeath(actor)
     if SC.Oddballs and type(SC.Oddballs.onCharacterDeath) == "function" then
         SC.Oddballs.onCharacterDeath(actor)
     end
+    local traders = SC.TraderVehicleGuard
+    if traders and type(traders.onActorDeath) == "function" then traders.onActorDeath(actor) end
 end
 
 function Factions.installHooks()

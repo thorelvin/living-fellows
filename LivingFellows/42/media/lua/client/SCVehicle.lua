@@ -1452,6 +1452,7 @@ function vehicleService.preflightBoard(actor, vehicle, requestedSeat, allowDrive
     local seat, seatReason = chooseSeat(vehicle, actor, requestedSeat, identity, allowDriver)
     if seat == nil then return nil, seatReason end
     if seat == 0 then
+        if SC.TraderVisits and not SC.TraderVisits.mayDrive(actor, vehicle) then return nil, "trader_vehicle_reserved" end
         if multiplayerActive() then return nil, "companion driving is single-player only" end
         local pickupPassenger = permittedPassenger ~= nil and SC.PickupService
             and SC.PickupService.isBookedPassenger(permittedPassenger,vehicle)

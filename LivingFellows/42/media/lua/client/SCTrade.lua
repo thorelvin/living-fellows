@@ -234,7 +234,7 @@ local function protected(actor, item, allowHeld)
     if allowHeld ~= true and isEquipped(actor, item) then return true end
     local data = existingModData(item)
     if type(data) == "table" and (data[recoveryMarker] ~= nil
-        or data[recoveryBuildMarker] ~= nil) then return true end
+        or data[recoveryBuildMarker] ~= nil or type(data.LF_TraderKey) == "string") then return true end
     if type(data) == "table" and (data.LF_QuestItem == true or data.LF_QuestReward == true) then
         local group = data.LF_QuestFactionId and SC.Factions
             and type(SC.Factions.group) == "function"
@@ -403,7 +403,11 @@ local function requirementLabel(requirement)
     return "item"
 end
 
-local function selectRequirements(actor, requirements, allowProtected)
+local function selectRequirements(actor, requirements, allowProtected, visitorQuality)
+    local function suitable(item, requirement)
+        return suitableForRequirement(item, requirement)
+            and (not visitorQuality or visitorQuality(item, requirement, actor) == true)
+    end
     local inventory = actorInventory(actor)
     if not inventory then return nil, "inventory_unavailable" end
     local rows = {}
@@ -421,8 +425,8 @@ local function selectRequirements(actor, requirements, allowProtected)
                 matched = matched + 1
                 local rowType = fullType(row.item)
                 if #observedTypes < 8 then observedTypes[#observedTypes + 1] = rowType end
-                local suitable = suitableForRequirement(row.item, requirement)
-                if not suitable then
+                local qualifies = suitable(row.item, requirement)
+                if not qualifies then
                     unusable = unusable + 1
                 elseif allowProtected or not protected(actor, row.item) then
                     available = available + 1
@@ -432,7 +436,7 @@ local function selectRequirements(actor, requirements, allowProtected)
         for _, row in ipairs(rows) do
             if remaining <= 0 then break end
             if not used[row.item] and matches(row, requirement)
-                and suitableForRequirement(row.item, requirement)
+                and suitable(row.item, requirement)
                 and (allowProtected or not protected(actor, row.item)) then
                 used[row.item] = true
                 selected[#selected + 1] = row
@@ -463,6 +467,13 @@ function Trade.previewRequirements(actor, requirements, allowProtected)
     local selected, reason, progress = selectRequirements(actor, requirements,
         allowProtected == true)
     return progress, selected ~= nil, reason
+end
+
+-- Select concrete player-held payment candidates for a fixed visitor offer.
+function Trade.visitorRequirements(player, requirements, quality)
+    if player == nil or type(requirements) ~= "table" or #requirements == 0
+        or type(quality) ~= "function" then return nil, "invalid_trade_selection" end
+    return selectRequirements(player, requirements, false, quality)
 end
 
 local function destinationAccepts(container, owner, item)
@@ -807,7 +818,7 @@ local function discardBuildArtifacts(transfer, artifacts)
     return true, nil, #rows
 end
 
-local function rememberRecovery(transfers, group, reason, rollbackReason, player)
+local function rememberRecovery(transfers, group, reason, rollbackReason, player, preserveRecoveryOwner)
     local retained, captureFailure = 0, nil
     for _, transfer in ipairs(transfers) do
         if transfer.resolved ~= true then
@@ -850,7 +861,8 @@ local function rememberRecovery(transfers, group, reason, rollbackReason, player
                     item.modData[recoveryMarker] = transfer.recoveryId
                     item.modData[recoveryStateMarker] = "original"
                 elseif capture then
-                    snapshot, snapshotReason = capture(transfer.item)
+                    local exact = preserveRecoveryOwner ~= nil and transfer.sourceActor == preserveRecoveryOwner
+                    snapshot, snapshotReason = capture(transfer.item, exact and { preserveNativeIds = true } or nil)
                 else
                     snapshotReason = "detached item persistence is unavailable"
                 end
@@ -875,13 +887,44 @@ local function worldTransfer(transfer)
     return transfer.sourceOwner.kind == "stash" or transfer.destinationOwner.kind == "stash"
 end
 
+local function recoveryTraderId(transfer)
+    local source, destination = transfer.sourceOwner, transfer.destinationOwner
+    local actor = source.kind == "actor" and destination.kind == "player" and source
+        or source.kind == "player" and destination.kind == "actor" and destination
+    if not actor or transfer.factionId ~= "trader:" .. actor.id then return nil end
+    local snapshot = transfer.itemState
+    if not snapshot or (actor == source and (snapshot.preserveNativeIds ~= true
+        or not snapshot.roots or not snapshot.roots[1] or snapshot.roots[1].nativeId == nil)) then return nil end
+    return actor.id
+end
+
+local function retainedTrader(transfer)
+    local id = recoveryTraderId(transfer)
+    local visits = SC.TraderVisits
+    return id and visits and type(visits.retainsTradeOwner) == "function"
+        and visits.retainsTradeOwner(id) == true or false
+end
+
+local function waitingForOwner(reason)
+    return reason == "owner_unavailable" or reason == "source_inventory_unavailable"
+        or reason == "destination_inventory_unavailable"
+end
+
 local function recoverTransfer(transfer, player)
-    local sourceActor = resolveOwner(transfer.sourceOwner, player) or transfer.sourceActor
+    local traderId = recoveryTraderId(transfer)
+    local function currentOwner(descriptor, previousActor)
+        local actor = resolveOwner(descriptor, player)
+        -- An archived trader's earlier native actor is no longer an owner.
+        if traderId and descriptor.kind == "actor" and descriptor.id == traderId then return actor end
+        return actor or previousActor
+    end
+    local sourceActor = currentOwner(transfer.sourceOwner, transfer.sourceActor)
     local sourceInventory, destinationInventory, exactNativeId, returningToResident
     local stashSource = transfer.sourceOwner.kind == "stash"
     local stashDestination = transfer.destinationOwner.kind == "stash"
-    if stashSource or stashDestination then
-        exactNativeId = transfer.itemState and transfer.itemState.roots[1].nativeId
+    local snapshot = transfer.itemState
+    if snapshot and snapshot.preserveNativeIds == true then
+        exactNativeId = snapshot.roots[1].nativeId
     end
     if stashSource then
         local reason, group
@@ -903,8 +946,7 @@ local function recoverTransfer(transfer, player)
         destinationInventory, reason = resolveStash(transfer.destinationOwner)
         if not destinationInventory then return false, reason end
     else
-        local destinationActor = resolveOwner(transfer.destinationOwner, player)
-            or transfer.destinationActor
+        local destinationActor = currentOwner(transfer.destinationOwner, transfer.destinationActor)
         if destinationActor == nil then return false, "owner_unavailable" end
         destinationInventory = actorInventory(destinationActor)
     end
@@ -994,7 +1036,8 @@ local function recoverTransfer(transfer, player)
     local candidate = transfer.item
     if candidate ~= nil and markerOf(candidate) ~= transfer.recoveryId then candidate = nil end
     if exactNativeId and candidate ~= nil and nativeItemId(candidate) ~= tostring(exactNativeId) then
-        return false, "household_stash_item_changed"
+        return false, worldTransfer(transfer) and "household_stash_item_changed"
+            or "recovered_native_identity_mismatch"
     end
     if candidate ~= nil then
         local placed, placementReason = currentPlacementVerified(
@@ -1082,14 +1125,15 @@ local function quarantineRecovery(transfer, reason)
     return false
 end
 
-local function pruneQuarantined(current)
+local function pruneQuarantined(current, restoring)
     current = tonumber(current) or U().nowMs()
     local retention = recoverySetting("tradeRecoveryQuarantineRetentionMs",
         600000, 10000, 86400000)
     local maximum = recoverySetting("tradeRecoveryMaxQuarantinedEntries", 64, 1, 1024)
     local rows = {}
     for id, transfer in pairs(pendingRecoveries) do
-        if transfer.phase == "recovery_quarantined" and not worldTransfer(transfer) then
+        if transfer.phase == "recovery_quarantined" and not worldTransfer(transfer)
+            and not (restoring and recoveryTraderId(transfer)) and not retainedTrader(transfer) then
             rows[#rows + 1] = { id = id, transfer = transfer,
                 at = tonumber(transfer.quarantinedAt) or current }
         end
@@ -1116,6 +1160,11 @@ function Trade.recoverPending(player, maximum, force)
     pruneQuarantined()
     local records = {}
     for _, record in pairs(pendingRecoveries) do
+        if record.phase == "recovery_quarantined" and waitingForOwner(record.quarantineReason)
+            and retainedTrader(record) then
+            record.phase, record.attempts, record.nextAttemptAt = "recovery_pending", 0, 0
+            record.quarantineReason, record.quarantinedAt = nil, nil
+        end
         if record.phase == "recovery_pending"
             or (force == true and record.phase == "recovery_quarantined") then
             records[#records + 1] = record
@@ -1146,8 +1195,9 @@ function Trade.recoverPending(player, maximum, force)
         visited = visited + 1
         recoveryCursorSerial = math.max(0, math.floor(tonumber(record.serial) or 0))
         local age = math.max(0, now - (tonumber(record.recordedAt) or now))
-        local stash = worldTransfer(record)
-        if force == true or (not stash and age >= maximumAge)
+        local stash, trader = worldTransfer(record), retainedTrader(record)
+        local durable = stash or trader
+        if force == true or (not durable and age >= maximumAge)
             or now >= (tonumber(record.nextAttemptAt) or 0) then
             processed = processed + 1
             record.attempts = math.max(0, math.floor(tonumber(record.attempts) or 0)) + 1
@@ -1155,20 +1205,19 @@ function Trade.recoverPending(player, maximum, force)
             local restored, reason = recoverTransfer(record, player)
             if not restored then
                 record.rollbackReason = tostring(reason or record.rollbackReason)
-                local unavailable = reason == "owner_unavailable"
-                    or reason == "source_inventory_unavailable"
-                    or reason == "destination_inventory_unavailable"
+                local unavailable = waitingForOwner(reason)
                 local stashWaiting = stash and (unavailable or reason == "household_stash_unloaded"
                     or reason == "household_stash_missing" or reason == "household_stash_group_unavailable"
                     or reason == "household_stash_unavailable")
-                if stashWaiting or (unavailable and force ~= true and age < maximumAge) then
+                if stashWaiting or (unavailable and (trader or (force ~= true and age < maximumAge))) then
                     -- Dormant companions commonly spawn after persistence is
                     -- restored. Missing runtime owners are not failed item
                     -- reconstruction attempts while the restored bounded
-                    -- availability window is still open.
+                    -- availability window is open or an archived trader
+                    -- still owns the outstanding exchange.
                     record.attempts = math.max(0, record.attempts - 1)
                     record.nextAttemptAt = now + retryMaximum
-                elseif record.attempts >= maximumAttempts or (not stash and age >= maximumAge) then
+                elseif record.attempts >= maximumAttempts or (not durable and age >= maximumAge) then
                     quarantineRecovery(record, reason or "recovery_limit_reached")
                 else
                     local delay = math.min(retryMaximum,
@@ -1192,7 +1241,8 @@ end
 function Trade.hasPendingFaction(factionId)
     if type(factionId) ~= "string" or factionId == "" then return false end
     for _, transfer in pairs(pendingRecoveries) do
-        if transfer.factionId == factionId and transfer.phase == "recovery_pending" then
+        if transfer.factionId == factionId
+            and (transfer.phase == "recovery_pending" or retainedTrader(transfer)) then
             return true
         end
     end
@@ -1202,12 +1252,13 @@ end
 function Trade.hasPendingActor(actor)
     local id = type(actor) == "string" and actor or U().idOf(actor)
     for _, transfer in pairs(pendingRecoveries) do
+        if id and id == recoveryTraderId(transfer) and retainedTrader(transfer) then return true end
         if transfer.phase == "recovery_pending" then
-        for _, descriptor in ipairs({ transfer.sourceOwner, transfer.destinationOwner }) do
-            if type(descriptor) == "table"
-                and ((descriptor.kind == "player" and actor == primaryPlayer())
-                    or (descriptor.kind == "actor" and descriptor.id == id)) then return true end
-        end
+            for _, descriptor in ipairs({ transfer.sourceOwner, transfer.destinationOwner }) do
+                if type(descriptor) == "table"
+                    and ((descriptor.kind == "player" and actor == primaryPlayer())
+                        or (descriptor.kind == "actor" and descriptor.id == id)) then return true end
+            end
         end
     end
     return false
@@ -1527,7 +1578,7 @@ local function transaction(group, player, playerRows, factionRows, options)
     if stash then noteStashChanges(journal, player) end
     if not restored then
         local retained, retainReason = rememberRecovery(
-            journal, group, transferReason, rollbackReason, player)
+            journal, group, transferReason, rollbackReason, player, options.preserveRecoveryOwner)
         if not retained then
             return false, "transaction_recovery_capture_failed:" .. tostring(retainReason)
         end
@@ -1594,6 +1645,52 @@ function Trade.giveToActor(actor, player, row, options)
         members = { { actorId = id, role = "leader" } },
     }
     return transaction(context, player, { row }, {}, options)
+end
+
+-- A traveling merchant is an exact actor. Keep the recovery journal and both
+-- inventories in the native transaction used for faction barter.
+function Trade.barterWithActor(actor, player, offeredRows, requestedRows, options)
+    if type(offeredRows) ~= "table" or #offeredRows == 0
+        or type(requestedRows) ~= "table" or #requestedRows == 0
+        or type(options) ~= "table" or type(options.validate) ~= "function" then
+        return false, "select_both_sides"
+    end
+    local id = actor and U().idOf(actor)
+    local record = id and SC.Registry and SC.Registry.byId(id)
+    local visits = SC.TraderVisits
+    local visit = visits and visits.tradeActor and visits.tradeActor(player, actor)
+    if not record or record.actor ~= actor or not visit or visit.id ~= options.visitId then
+        return false, "trade_actor_unavailable"
+    end
+    local context = { id = "trader:" .. tostring(id),
+        members = { { actorId = id, role = "leader" } } }
+    local success, reason = transaction(context, player, offeredRows, requestedRows, {
+        maximumDistance = SC.TraderCatalog.tradeDistance,
+        preserveRecoveryOwner = actor,
+        validate = function(payment, stock, actual)
+            local current = visits.tradeActor(player, actor)
+            if actual ~= actor or not current or current.id ~= visit.id then
+                return false, "trade_selection_changed"
+            end
+            return options.validate(payment, stock, current)
+        end,
+        finalize = options.finalize,
+        compensate = options.compensate,
+    })
+    if success then
+        pcall(function()
+            local playerRoot, traderRoot = actorInventory(player), actorInventory(actor)
+            local containers = {}
+            if playerRoot then containers[playerRoot] = true end
+            if traderRoot then containers[traderRoot] = true end
+            for _, rows in ipairs({ offeredRows, requestedRows }) do
+                for _, row in ipairs(rows) do containers[row.container] = true end
+            end
+            for container in pairs(containers) do U().touchInventoryIndex(container) end
+            U().refreshContainerVisuals(playerRoot, traderRoot)
+        end)
+    end
+    return success, reason
 end
 
 local function matchingQuestRows(actor, contractId, rewardChoice)
@@ -2514,7 +2611,9 @@ function Trade.restore(source)
     pendingRecoveries, recoverySerial = candidate, maximumSerial
     recoveryCursorSerial = math.max(0, math.min(maximumSerial,
         math.floor(tonumber(source.cursorSerial) or 0)))
-    pruneQuarantined(restoredAt)
+    -- Trader profiles restore after this journal. Give them a
+    -- chance to prove the exact trader owner before terminal retention runs.
+    pruneQuarantined(restoredAt, true)
     return true
 end
 

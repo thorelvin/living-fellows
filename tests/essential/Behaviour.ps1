@@ -3094,3 +3094,8 @@ $nativeHabitActionFixtures = @(
     (Join-Path $GameRoot 'media\lua\server\FireFighting\FireFighting.lua'),
     (Join-Path $Client 'SCCampFireResponse.lua'),
     (Join-Path $Gameplay 'camp_fire_response_harness.lua')) }
+
+@{ Name = 'trader-social'; Files = @(
+    (Join-Path $Core 'trader_social_harness.lua'),
+    (Join-Path $Client 'SCTraderSocial.lua'),
+    (Join-Path $Core 'trader_social_harness.lua')) }

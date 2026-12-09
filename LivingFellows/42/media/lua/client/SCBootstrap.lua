@@ -44,6 +44,11 @@ require "SCDialogue"
 require "SCAllegiance"
 require "SCFactions"
 require "SCTrade"
+require "SCTraderCatalog"
+require "SCTraderSocial"
+require "SCTraderVisits"
+require "SCTraderTradeUI"
+require "SCTraderVehicleGuard"
 require "SCHouseholdStash"
 require "SCFactionRumours"
 require "SCFactionCollection"
@@ -367,6 +372,7 @@ local requiredModules = {
     "ActionSupervisor", "Actor", "Persistence", "Vehicle", "Spawn", "GameplayUtil", "Names", "Topology",
     "BaseObjectRef", "PathSearch", "NavTraffic", "NavTraversal",
     "TaxiCab", "TaxiFares", "TaxiService",
+    "TraderCatalog", "TraderSocial", "TraderVisits", "TraderTradeUI", "TraderVehicleGuard",
     "PickupJourney", "PickupRadio", "PickupDispatch", "PickupService", "PickupUI",
     "Background", "Dialogue", "Allegiance", "Factions", "Trade", "HouseholdStash", "FactionRumours", "FactionCollection", "FactionExtortion", "BanditRaidParty", "BanditRaidLoot", "BanditRaids", "FactionLife", "FactionContracts", "FactionWorld",
     "FactionBehavior", "OddballRoomGuard", "OddballDistressRadio", "GridRadio", "TaxiBooking", "Oddballs", "OddballRed", "OddballSpiffo", "OddballWendell", "OddballGale", "OddballButch", "OddballCecil", "OddballAnimals", "OddballHollis", "OddballRoom12", "OddballJune", "OddballDefenseLeague", "OddballAshby", "OddballSins", "OddballKris", "OddballEbb", "OddballPrentice", "OddballLusk", "OddballVelma", "OddballCorey", "OddballDwight", "OddballRoyce", "OddballMose", "OddballAmos", "OddballLester", "OddballVisitors", "OddballTupelo", "OddballAuxiliary", "OddballRivals", "OddballBledsoe", "OddballWerewolf", "OddballSkeeter", "OddballMerle", "OddballCrabtree", "OddballJedediah", "OddballGideon", "OddballGoatman", "OddballTolliver", "OddballSleeper", "OddballElmer", "OddballBigChris", "OddballTommy", "OddballExchange", "OddballGordon", "OddballMorton", "OddballMien", "OddballGrinder", "OddballSurvivalist", "OddballVoiceActor", "OddballPyromaniac", "OddballGarageRescue", "OddballDehydrated", "OddballCampStoryteller", "OddballBedridden", "OddballSmoker", "OddballFurryPack", "OddballMilli",

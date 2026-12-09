@@ -6,7 +6,7 @@
 
 **[Read the Field Guide →](https://thorelvin.github.io/living-fellows/)** · [Quick reference](https://thorelvin.github.io/living-fellows/quick-reference.html) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339)
 
-[![Source version](https://img.shields.io/badge/release-0.27.180-blue.svg)](CHANGELOG.md) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
+[![Source version](https://img.shields.io/badge/release-0.27.181-blue.svg)](CHANGELOG.md) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
 
 Persistent NPC companions, working bases and survivor stories for Project Zomboid. Find your people, build a home and send a crew across town while you keep camp going. Your fellows carry real supplies, get hurt and remember what happens.
 
@@ -21,6 +21,10 @@ Persistent NPC companions, working bases and survivor stories for Project Zomboi
 - **A clearer expedition planner.** Choose the task, squad and travel before the destination. Fishing crews walk back to their parked car before the boarding timer starts.
 - **Companions learn from what they do.** Work and combat award skill XP, TV and VHS lessons teach active viewers, and recipe magazines unlock recipes.
 - **Four more Strange Folk.** Meet Otto behind a locked metal gate and three drivers on the roads, each with their own dialogue and gear. [Encounter screenshots with spoilers](https://thorelvin.github.io/living-fellows/#ch18c_new125)
+
+## Trade with traveling survivors
+
+On the 0.27.181 source branch, Hester, Errol and Dovie visit established camps with rations, hunting supplies or first aid. Clovis walks the roads with handguns, magazines and ammunition. Right-click a trader and choose **Trade** to see their offers. Companions can tell you when they see a visitor arrive.
 
 ## Send a crew. Bring them home.
 

@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.181 - Traveling traders
+
+- Hester Womack brings food and water, Errol Blevins trades hunting supplies, and Dovie Platt brings first aid. Clovis Peake carries handguns and matching ammunition and can turn up on foot along the roadside.
+- Companions who see a trader can tell you they have arrived and exchange a few words. Right-click a trader and choose **Trade** to review their goods and select what to barter.
+- Drivers park outside camp, pocket their own keys and lock their cars. Visits, purchases and exact trader belongings persist across saves.
+- Project Zomboid 42.22.2 and bridge protocol 42.22-isocompanion-41.
+
 ## 0.27.180 - Raid fixes
 
 - A bandit scout or raider that you or a companion hit now fights back against whoever hit it, for a few seconds after each blow. Before, scouts and raiders took the beating without answering. One that is badly hurt runs for home instead, and a badly hurt raider calls the whole raid off.

@@ -1609,7 +1609,8 @@ local function contextRow(actor, player, states)
     if not ax or not ay or not px or not py then return nil end
     local distance = math.sqrt((ax-px)^2 + (ay-py)^2)
     if distance > Context.maximumShortcutDistance then return nil end
-    if SC.TaxiService and SC.TaxiService.isDriver and SC.TaxiService.isDriver(actor) then return nil end
+    if SC.TaxiService and SC.TaxiService.isDriver and SC.TaxiService.isDriver(actor)
+        or SC.TraderVisits and SC.TraderVisits.isActor(actor) then return nil end
     local state = states and states[actor]
         or SC.Commands and SC.Commands.peekExisting and SC.Commands.peekExisting(actor) or {}
     local name = safeMethod(actor, "getFullName") or record.name or safeMethod(actor, "getDisplayName")
@@ -2274,6 +2275,18 @@ local function personMenu(parent, row, player, popup, direct)
     return menu
 end
 
+local function traderAtClick(player, square)
+    local visits = SC.TraderVisits
+    local visit = square and visits and visits.active()
+    local actor = visit and visits.actor(visit)
+    if not actor then return nil end
+    local x, y, z = safeMethod(square, "getX"), safeMethod(square, "getY"), safeMethod(square, "getZ")
+    local ax, ay, az = safeMethod(actor, "getX"), safeMethod(actor, "getY"), safeMethod(actor, "getZ")
+    if x and y and z and ax and ay and az and math.floor(az) == z
+        and math.abs(math.floor(ax) - x) <= 1 and math.abs(math.floor(ay) - y) <= 1
+        and visits.tradeActor(player, actor) then return actor end
+end
+
 local function contextProbe(player, context, objects)
     -- Controller availability probes must not initialize command state or run
     -- inventory/route preflights merely to advertise a possible LF action.
@@ -2290,7 +2303,7 @@ local function contextProbe(player, context, objects)
             or SC.GameplayUtil.instanceOf(object, "BaseVehicle")) then relevant = true end
     end
     local square = objects and objects[1] and safeMethod(objects[1], "getSquare")
-    relevant = relevant or baseMenuRelevant(square)
+    relevant = relevant or baseMenuRelevant(square) or traderAtClick(player, square) ~= nil
         or SC.ViewControl and SC.ViewControl.status and SC.ViewControl.status().watching == true
         or namedGraveMarker(objects) ~= nil or #talkableFactions(player) > 0 or #talkableOddballs(player) > 0
         or SC.BanditMenu and #SC.BanditMenu.choices(player) > 0
@@ -2348,6 +2361,12 @@ function Context.fillWorldObjectContextMenu(playerIndex, context, worldObjects, 
                 end
             end, 16)
         end
+    end
+    local trader = traderAtClick(player, clickSquare)
+    if trader and SC.TraderTradeUI then
+        local option = Menus.action(context, "trader.trade", text("UI_SC_Trader_Trade"), nil,
+            function() return SC.TraderTradeUI.open(trader, player) end)
+        if option then option.scLFWorld = true end
     end
     local rows, talkRows, living, states = nearbyRows(player)
     local fieldFacts = { living = living, states = states }
