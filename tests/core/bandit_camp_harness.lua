@@ -163,6 +163,7 @@ SC.GameplayUtil = {
     isSafeSpawnSquare = function(square) return square ~= nil end,
     isClearActorSpawnSquare = function(square) return square ~= nil end,
     isDead = function() return false end,
+    nativeHealth = function(actor) return actor and actor.health or 100 end,
     isStayWithMeNpc = function() return false end,
     isALifeNpc = function() return false end,
     stop = function() return true end,
@@ -749,6 +750,74 @@ do
             and Factions.group("fixture-departed-3") ~= nil and Factions.group(newId) ~= nil,
         "a new camp reclaims the oldest empty household, not one still on the road: " .. tostring(newId))
     receipts[#receipts + 1] = "BANDIT_CAMP_DEPARTED_RECLAIM_PASS limit=128 kept_on_road=1"
+end
+
+do
+    -- A scout far from its camp answers the player's blow where it stands.
+    -- The camp's own fight rules would only turn it home under the blows.
+    reset()
+    local group, leader = camp()
+    local stage = { x = 140, y = 136, z = 0 }
+    group.nightParty = { kind = "scout", phase = "active", baseId = "base:1", target = stage,
+        startedHour = worldHour, members = { { key = group.members[1].key, temporary = false,
+            stage = { x = stage.x, y = stage.y, z = 0 } } } }
+    leader.x, leader.y, leader.z = stage.x, stage.y, 0
+    player.x, player.y, player.z = stage.x + 5, stage.y, 0
+    check(Behavior.intentFor(leader, player, calm).mode == "bandit_night_party",
+        "a scout nobody has touched keeps watching the camp")
+    Factions.onWeaponHitCharacter(player, leader, {}, 1)
+    check(group.bandit.engagement == "attacking" and barks[#barks] == "faction.bandit.hurt",
+        "hitting a scout is a fight with its camp, and the scout says so")
+    local defend = Behavior.intentFor(leader, player, calm)
+    check(defend and defend.mode == "bandit_night_defend" and defend.priority == 110
+            and defend.humanThreat.actor == player and defend.humanThreat.visible == true,
+        "the struck scout turns on the player who hit it: " .. tostring(defend and defend.mode))
+    check(Behavior.update(leader, player, {}, defend)
+            and moves[#moves].action == "faction_defend_territory" and moves[#moves].target == player,
+        "the scout closes on its attacker 80 meters from its own camp")
+    Behavior.update(leader, player, {}, { kind = "faction", mode = "bandit_human",
+        factionId = group.id, humanThreat = defend.humanThreat })
+    check(moves[#moves].action == "faction_break_pursuit",
+        "the camp's ordinary fight rule would have walked it home instead")
+    leader.health = 30
+    check(Behavior.intentFor(leader, player, calm).mode == "bandit_night_party",
+        "a badly hurt scout does not stand and fight")
+    leader.health = nil
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 10001
+    check(Behavior.intentFor(leader, player, calm).mode == "bandit_night_party",
+        "ten seconds after the last blow the scout goes on its way")
+
+    -- An active raider defends itself against whoever hit it, without
+    -- turning the camp against the player.
+    reset()
+    local raidCamp, first, second = camp()
+    raidCamp.nightParty = { kind = "raid", phase = "active", baseId = "base:1", target = stage,
+        startedHour = worldHour, members = {
+            { key = raidCamp.members[1].key, temporary = false, stage = { x = stage.x, y = stage.y, z = 0 } },
+            { key = raidCamp.members[2].key, temporary = false, stage = { x = stage.x + 1, y = stage.y, z = 0 } } } }
+    first.x, first.y, first.z = stage.x, stage.y, 0
+    second.x, second.y, second.z = stage.x + 1, stage.y + 2, 0
+    player.x, player.y, player.z = stage.x + 2, stage.y + 2, 0
+    local companion = { id = "companion-raid-fixture", x = stage.x + 6, y = stage.y + 2, z = 0 }
+    local stranger = { id = "stranger-raid-fixture", x = stage.x + 4, y = stage.y + 2, z = 0 }
+    records[companion.id] = { actor = companion, id = companion.id, recruited = true }
+    records[stranger.id] = { actor = stranger, id = stranger.id, recruited = false }
+    Factions.onWeaponHitCharacter(stranger, second, {}, 1)
+    check(Behavior.intentFor(second, player, calm).mode == "bandit_night_party",
+        "a stranger's blow does not count as the player's side")
+    Factions.onWeaponHitCharacter(companion, second, {}, 1)
+    check(raidCamp.bandit.engagement == "unaware",
+        "defending the camp against a raider starts no fight with the whole camp")
+    local guard = Behavior.intentFor(second, player, calm)
+    check(guard and guard.mode == "bandit_night_defend" and guard.humanThreat.actor == companion,
+        "the struck raider turns on the companion who hit it, not the nearer player")
+    check(Behavior.intentFor(first, player, calm).mode == "bandit_night_party",
+        "the raider who was not hit keeps searching")
+    check(Behavior.update(second, player, {}, guard) and moves[#moves].target == companion
+            and moves[#moves].action ~= "faction_break_pursuit",
+        "the raider fights at the player's camp, not back at its own")
+    records[companion.id], records[stranger.id] = nil, nil
+    receipts[#receipts + 1] = "BANDIT_NIGHT_DEFENSE_PASS scout=fights raider=scoped hurt=leaves window_ms=10000"
 end
 
 

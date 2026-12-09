@@ -522,7 +522,11 @@ end
 local function hostile(actor, target, group, state, player, snapshot, commands)
     if target == nil then return false, "hostile_target_unavailable" end
     local raidHome = commands and commands.raidHome
-    local territory = raidHome or group
+    -- A scout or raider defending itself is far from home by definition; the
+    -- camp's leash would only turn it round under the blows.
+    local selfDefense = type(commands) == "table" and commands.selfDefense == true
+    local scoped = raidHome ~= nil or selfDefense
+    local territory = raidHome or (not selfDefense and group) or nil
     if territory and territoryDistance(territory, target) > pursuitLeash(territory) then
         if raidHome then return false, "extortion_target_left" end
         local target = group.house and U().loadedSquare(group.house.anchor) or nil
@@ -539,7 +543,7 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
     local shoveDistance = tonumber(SC.Config.get("combatShoveDistance")) or 1.35
     if primary and select(1, U().call(primary, "isRanged")) == true
         and visible and distance <= shoveDistance then
-        if friendlyInLine(actor, target, group, player, "melee", snapshot, raidHome ~= nil) then
+        if friendlyInLine(actor, target, group, player, "melee", snapshot, scoped) then
             U().stop(actor)
             return true, "friendly_in_attack_lane"
         end
@@ -583,7 +587,7 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
     local rangedLimit = group and group.archetype == "bandit_camp"
         and (tonumber(SC.Config.get("banditFactionFirearmMaxRange")) or 8) or 12
     if ranged and visible and distance <= rangedLimit then
-        if friendlyInLine(actor, target, group, player, "ranged", snapshot, raidHome ~= nil) then
+        if friendlyInLine(actor, target, group, player, "ranged", snapshot, scoped) then
             U().stop(actor)
             return true, "friendly_in_attack_lane"
         end
@@ -608,7 +612,7 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
         end
     end
     if swingMax and visible and distance >= swingMin and distance <= swingMax then
-        if friendlyInLine(actor, target, group, player, "melee", snapshot, raidHome ~= nil) then
+        if friendlyInLine(actor, target, group, player, "melee", snapshot, scoped) then
             U().stop(actor)
             return true, "friendly_in_attack_lane"
         end
@@ -617,7 +621,7 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
         })
     end
     if visible and distance <= shoveDistance and (not swingMin or distance < swingMin) then
-        if friendlyInLine(actor, target, group, player, "melee", snapshot, raidHome ~= nil) then
+        if friendlyInLine(actor, target, group, player, "melee", snapshot, scoped) then
             U().stop(actor)
             return true, "friendly_in_attack_lane"
         end
@@ -685,6 +689,28 @@ local function collectorIntent(group, member)
     if member and collection and collection.intentFor then
         return collection.intentFor(group, member)
     end
+end
+
+-- A scout or raider who has just been hit fights back where it stands, but
+-- only against those who hit it and only while they are in sight. Badly hurt,
+-- it keeps going home instead (at a run, see SCBanditRaidParty).
+local function nightAttackers(actor, group, member)
+    local night = SC.BanditRaidParty
+    if not night or type(night.attackers) ~= "function" then return nil end
+    local attackers = night.attackers(group, member)
+    if not attackers or night.badlyHurt(actor) then return nil end
+    return attackers
+end
+
+local function nightDefenseIntent(actor, player, state, group, member)
+    local attackers = nightAttackers(actor, group, member)
+    if not attackers then return nil end
+    local threat = rememberHumanThreat(actor, player, state, function(candidate)
+        return attackers[candidate] == true
+    end)
+    if not threat or threat.visible ~= true then return nil end
+    return { priority = 110, kind = "faction", mode = "bandit_night_defend",
+        factionId = group.id, memberKey = member.key, humanThreat = threat }
 end
 
 local function hostileSound(actor, player, snapshot)
@@ -1115,7 +1141,9 @@ function Behavior.intentFor(actor, player, snapshot)
     end
     local night = SC.BanditRaidParty
     local nightIntent = bandit and night and night.intentFor(group, member)
-    if nightIntent then return nightIntent end
+    if nightIntent then
+        return nightDefenseIntent(actor, player, state, group, member) or nightIntent
+    end
     local collecting = bandit and collectorIntent(group, member)
     if collecting then
         collecting.kind, collecting.factionId = "faction", group.id
@@ -1248,6 +1276,17 @@ function Behavior.update(actor, player, runtime, intent)
         return true, "extortion_raid_holding"
     elseif mode == "bandit_night_party" then
         return SC.BanditRaidParty.updateActor(actor, player, group, intent, runtime)
+    elseif mode == "bandit_night_defend" then
+        local threat = intent.humanThreat
+        local attackers = nightAttackers(actor, group, member)
+        if threat and threat.actor and attackers and attackers[threat.actor]
+            and not U().isDead(threat.actor) then
+            return hostile(actor, threat.actor, group, state, player, nil, { selfDefense = true })
+        end
+        state.raidContact = nil
+        if SC.Navigation and SC.Navigation.cancel then SC.Navigation.cancel(actor, "night_defense_ended") end
+        U().stop(actor)
+        return true, "night_defense_ended"
     elseif mode == "collection_approach" or mode == "collection_return" then
         return SC.FactionCollection.updateActor(actor, player, group, intent)
     elseif mode == "extortion_handover" then

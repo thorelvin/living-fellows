@@ -216,6 +216,16 @@ end
 first.contact[banditObject], second.contact[banditObject] = true, true
 check(not Loot.intake(first, camp, player, "lead") and #banditStorage.items == 0,
     "the bandit-side shelf does not take raid cargo before retreat")
+-- Older toll cargo carried by the same raider is not this raid's haul.
+local tollCargo = { id = "toll-older", memberKey = "lead" }
+local raidCargo = {}
+for index, cargo in ipairs(stash.cargo) do raidCargo[index] = cargo end
+stash.cargo = { tollCargo }
+check(not Loot.carrying(camp, "lead") and not Loot.carrying(camp, nil),
+    "older toll cargo alone does not count as raid cargo")
+stash.cargo = raidCargo
+check(Loot.carrying(camp, "lead") and Loot.carrying(camp, "support") and not Loot.carrying(camp, "nobody"),
+    "each raider is known to carry its own raid haul")
 raid.phase, banditStorage.maximum = "returning", 0
 check(not Loot.intake(first, camp, player, "lead") and #stash.cargo == 8,
     "the real stash capacity can delay intake without dropping cargo")
@@ -228,6 +238,8 @@ end
 check(Loot.intake(first, camp, player, "lead") and #stash.cargo == 0
     and #banditStorage.items == 8 and raid.loot.count == 8,
     "retreat settles all eight exact items through the ordinary bandit stash operation")
+check(not Loot.carrying(camp, "lead") and not Loot.carrying(camp, "support"),
+    "nobody carries raid cargo once it is stored")
 for index = 1, 4 do
     check(exactFood[index].owner == banditStorage and exactMedicine[index].owner == banditStorage,
         "the stash takes the same original objects instead of re-creating them")

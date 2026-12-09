@@ -294,6 +294,13 @@ local function carryingRaidCargo(camp, raid, memberKey)
     return false
 end
 
+-- Whether this member still carries items taken in the current raid. Older
+-- toll cargo does not count: the camp's ordinary haul stores that later.
+function Loot.carrying(camp, memberKey)
+    local raid = raidFor(camp)
+    return raid ~= nil and type(memberKey) == "string" and carryingRaidCargo(camp, raid, memberKey)
+end
+
 function Loot.intake(actor, camp, player, memberKey)
     local raid = raidFor(camp)
     if not raid or raid.phase ~= "returning" then return false, "bandit_raid_intake_inactive" end

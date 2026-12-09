@@ -5,8 +5,12 @@ SC.BanditRaidParty = SC.BanditRaidParty or {}
 local Party = SC.BanditRaidParty
 
 local CAMP_ARRIVAL, WITHDRAW_SAFETY, RETURN_HOURS = 6, 16, 2
+-- A blow from the player's side makes the struck bandit defend itself for
+-- this long after the last hit. Below this health it runs for home instead.
+local DEFENSE_MS, HURT_HEALTH = 10000, 35
 local routeStates = setmetatable({}, { __mode = "k" })
 local nextRestageAt = setmetatable({}, { __mode = "k" })
+local attacks = setmetatable({}, { __mode = "k" })
 local raidTurns = { 0, -.3, .3, -.6, .6, -.9, .9, -1.16, 1.16 }
 local scoutTurns = { 0, -.45, .45, -.9, .9, -1.35, 1.35, -1.9, 1.9, -2.45, 2.45, math.pi }
 local stageOffsets = { {0,0}, {1,0}, {0,1}, {-1,0}, {0,-1},
@@ -74,6 +78,50 @@ function Party.quietMember(camp, member)
     local row, party = Party.row(camp, member)
     return row ~= nil and row.returned ~= true and eligible(member)
         and (party.kind == "scout" or party.phase ~= "active")
+end
+
+-- Scouts and raiders work far beyond their camp's pursuit leash, so the camp's
+-- own fight rules never reach them. A member who is hit answers its own
+-- attackers instead, for a short while, and never starts a fight for the rest.
+function Party.noteAttack(camp, member, attacker)
+    if not attacker or not Party.includes(camp, member) then return false end
+    local now = U().nowMs()
+    local entry = attacks[member]
+    if not entry then
+        entry = { by = setmetatable({}, { __mode = "k" }) }
+        attacks[member] = entry
+    end
+    entry.at, entry.by[attacker] = now, now
+    return true
+end
+
+function Party.attackers(camp, member)
+    local entry = member and attacks[member]
+    if not entry then return nil end
+    local now = U().nowMs()
+    if not Party.includes(camp, member) or now - entry.at > DEFENSE_MS then
+        attacks[member] = nil
+        return nil
+    end
+    local result, count = {}, 0
+    for attacker, at in pairs(entry.by) do
+        if now - at <= DEFENSE_MS and not U().isDead(attacker) then
+            result[attacker], count = true, count + 1
+        end
+    end
+    return count > 0 and result or nil
+end
+
+function Party.badlyHurt(actor)
+    if not actor or not U().nativeHealth then return false end
+    local health = U().nativeHealth(actor)
+    return type(health) == "number" and health < HURT_HEALTH
+end
+
+local function raidCargo(camp, member)
+    local loot = SC.BanditRaidLoot
+    return member ~= nil and loot ~= nil and type(loot.carrying) == "function"
+        and loot.carrying(camp, member.key) == true
 end
 
 local function footprint(base)
@@ -220,14 +268,6 @@ function Party.withdraw(camp)
     return true
 end
 
-local function hasCargo(camp, member)
-    local stash = camp.bandit and camp.bandit.stash
-    for _, cargo in ipairs(stash and stash.cargo or {}) do
-        if cargo.memberKey == member.key then return true end
-    end
-    return false
-end
-
 local function returnParty(camp, player, party)
     local allReturned, limit = true, hour() - party.returnStartedHour >= RETURN_HOURS
     for _, row in ipairs(party.members) do
@@ -236,7 +276,9 @@ local function returnParty(camp, player, party)
             local actor = liveActor(member)
             if actor then
                 local stash = camp.bandit.stash
-                local delivering = hasCargo(camp, member) and stash and stash.locator and U().loadedSquare(stash.locator)
+                -- Only this raid's own haul keeps the party together. Older
+                -- toll cargo is stored by the camp's ordinary haul afterwards.
+                local delivering = raidCargo(camp, member) and stash and stash.locator and U().loadedSquare(stash.locator)
                 if (not delivering and isReady(actor, camp.house.anchor, CAMP_ARRIVAL)) or limit then
                     row.returned = true
                 elseif row.temporary and not delivering and player
@@ -381,7 +423,7 @@ function Party.updateActor(actor, player, camp, intent, runtime)
     local target = returning and camp.house.anchor or row.stage
     local atTarget = isReady(actor, target, returning and CAMP_ARRIVAL or 1.35)
     local stash = camp.bandit and camp.bandit.stash
-    if returning and (row.storing or atTarget) and loot and hasCargo(camp, member)
+    if returning and (row.storing or atTarget) and loot and raidCargo(camp, member)
         and stash and stash.locator and U().loadedSquare(stash.locator) then
         row.storing = true
         local _, reason = loot.intake(actor, camp, player, member.key)
@@ -414,7 +456,9 @@ function Party.updateActor(actor, player, camp, intent, runtime)
     if SC.FactionBehavior and SC.FactionBehavior.navigationIntent then
         route = SC.FactionBehavior.navigationIntent(camp, route)
     end
-    local moved, reason = navigation.request(actor, square, "walk", route)
+    -- Someone who has just been hit heads home at a run.
+    local pace = returning and Party.attackers(camp, member) and "jog" or "walk"
+    local moved, reason = navigation.request(actor, square, pace, route)
     if not moved and type(reason) == "string" and (reason:find("path_blocked:", 1, true) == 1
         or reason:find("recovery_exhausted:", 1, true) == 1) then
         state.rejected, state.waypoint = U().squareKey(square), nil

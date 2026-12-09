@@ -20,6 +20,7 @@ local camp = {id = "bandit-raid-fixture", archetype = "bandit_camp", bandit = {e
 local actors = {{x = 51,y = 0,z = 0}, {x = 54,y = 0,z = 0}, {x = 57,y = 0,z = 0}}
 local starts, withdrawals = {}, 0
 local atLookout = true
+local startHeard, startSpeakers = false, {}
 
 function getGameTime()
     return {getWorldAgeHours = function() return now end, getTimeOfDay = function() return t end}
@@ -42,8 +43,9 @@ SC.BaseAlert = {
     peek = function() return alarm end,
     warnScout = function(_,actor) if spotted then said = said + 1 return actor == actors[1] end return false end,
     raidDefendersVisible = function() return defenders end,
-    sayRaid = function(_,_,kind)
+    sayRaid = function(actor,_,kind)
         if kind == "retreat" then alarmSpeech = alarmSpeech + 1 return true end
+        if kind == "start" and startHeard then startSpeakers[#startSpeakers + 1] = actor return true end
         return false
     end,
 }
@@ -72,6 +74,7 @@ SC.BanditRaidParty = {
     activate = function(group) group.nightParty.phase = "active" return true end,
     actorAt = function(group,index) return actors[index],group.members[index] end,
     isAtLookout = function() return atLookout end,
+    badlyHurt = function(actor) return actor.hurt == true end,
     withdraw = function(group)
         if group.nightParty then
             withdrawals = withdrawals + 1
@@ -163,6 +166,29 @@ camp.nightParty.loot.count, done = 1,true
 check(Raids.pulse(camp,player,wall+5005) and camp.bandit.engagement == "grudge"
     and camp.bandit.grudgeUntilHour == now + 72 and Encounter.validate(camp),
     "actual stolen stock establishes a durable grudge using the existing encounter schema")
+
+done = false
+activeRaid()
+actors[1].hurt = true
+check(Raids.pulse(camp,player,wall+5006) and not raid.phase, "a badly hurt raider turns the raid for home")
+actors[1].hurt = nil
+-- The start line is spoken on the way in, so only a raider still outside
+-- the camp may say it; once they are all at the fence it is dropped.
+startHeard = true
+activeRaid()
+raid.announcedStart = nil
+actors[1].x, actors[2].x = 100, 102
+check(not Raids.pulse(camp,player,wall+5007) and raid.phase == "active" and #startSpeakers == 0
+    and raid.announcedStart == nil, "raiders already inside the camp never say the setting-out line")
+actors[2].x = 80
+check(not Raids.pulse(camp,player,wall+5008) and startSpeakers[1] == actors[2] and raid.announcedStart == true
+    and Raids.validate(camp), "a raider still outside says it, even with a nearer one already inside")
+Raids.pulse(camp,player,wall+5009)
+check(#startSpeakers == 1, "the start line is said once")
+startHeard, actors[1].x, actors[2].x = false, 51, 54
+defenders = 2
+check(Raids.pulse(camp,player,wall+5010) and not raid.phase, "the start-line raid ends normally")
+defenders = 1
 done, t = false,12
 now = now+119.99
 check(not Raids.pulse(camp,player,wall+15006) and not camp.bandit.scout,

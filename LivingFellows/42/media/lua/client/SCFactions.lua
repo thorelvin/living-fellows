@@ -2503,6 +2503,10 @@ function Factions.onWeaponHitCharacter(attacker, target, weapon, damage)
             local record = attackerId and SC.Registry.byId(attackerId) or nil
             if attacker == currentPlayer or (record and record.recruited == true
                 and record.factionId == nil) then
+                -- A struck scout or raider answers its own attacker.
+                if SC.BanditRaidParty and SC.BanditRaidParty.noteAttack then
+                    SC.BanditRaidParty.noteAttack(camp, entry.member, attacker)
+                end
                 if SC.BanditRaidParty and SC.BanditRaidParty.activeRaider(camp, entry.member) then
                     -- Camp defense still owns credit for a kill. Its scoped
                     -- attackers do not trigger a separate camp-wide offense.

@@ -907,6 +907,7 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
     if factionIntent then
         add("faction", tonumber(factionIntent.priority),
             factionIntent.mode == "hostile" or factionIntent.mode == "bandit_human"
+                or factionIntent.mode == "bandit_night_defend"
                 or factionIntent.mode == "pyromaniac_stay",
             factionIntent)
     end
@@ -3280,6 +3281,7 @@ local function factionNeedsImmediateControl(actor, player, snapshot, commands)
     local ok, intent = pcall(SC.FactionBehavior.intentFor, actor, player, snapshot)
     return ok and type(intent) == "table"
         and (intent.mode == "hostile" or intent.mode == "bandit_human"
+            or intent.mode == "bandit_night_defend"
             or intent.mode == "extortion_raid_combat" and intent.humanThreat
                 and intent.humanThreat.visible == true)
 end

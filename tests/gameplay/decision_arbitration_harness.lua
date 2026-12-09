@@ -828,7 +828,7 @@ for _, kind in ipairs({ "eat", "drink" }) do
 end
 
 -- Each independent emergency must still release the meal for its controller.
-for _, cause in ipairs({ "attack", "human", "bleeding", "retreat", "faction" }) do
+for _, cause in ipairs({ "attack", "human", "bleeding", "retreat", "faction", "night_defense" }) do
     modules()
     nativePhase, nativeOwner, nativeName = "active", "needs", "drink"
     local snapshot, assessment, commands = quiet(), healthy(), order()
@@ -836,6 +836,9 @@ for _, cause in ipairs({ "attack", "human", "bleeding", "retreat", "faction" }) 
     elseif cause == "human" then snapshot.humanThreat = { visible = true }
     elseif cause == "bleeding" then assessment.bleedingCount = 1
     elseif cause == "retreat" then commands.order = "retreat"
+    elseif cause == "night_defense" then
+        commands.recruited = false
+        SC.FactionBehavior.intentFor = function() return { mode = "bandit_night_defend" } end
     else
         commands.recruited = false
         SC.FactionBehavior.intentFor = function() return { mode = "hostile" } end
@@ -1006,7 +1009,11 @@ do
             return { mode = "bandit_night_party", priority = 70 }
         end
     end }
+    local defending = false
     SC.FactionBehavior.intentFor = function(_, _, snapshot)
+        if defending then
+            return { mode = "bandit_night_defend", priority = 110, humanThreat = { actor = player, visible = true } }
+        end
         return snapshot.threatCount > 0 and { mode = "zombie_defense", priority = 18 }
             or SC.BanditRaidParty.intentFor(camp, member)
     end
@@ -1027,6 +1034,11 @@ do
     local zombies = quiet()
     zombies.threatCount, zombies.immediateCount = 1, 1
     check(candidate("combat", thirsty, zombies), "night party preserves defensive combat")
+    defending = true
+    local fight = candidate("faction", thirsty)
+    check(fight and fight.emergency == true and fight.safetyTier == D.SafetyTier.SURVIVAL,
+        "a struck scout or raider defending itself is a survival fight like any bandit fight")
+    defending = false
     assigned = false
     check(candidate("needs", thirsty), "ordinary faction actors still consider routine needs")
     assigned, SC.ActionSupervisor = true, nil

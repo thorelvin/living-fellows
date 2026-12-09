@@ -11,6 +11,7 @@ local RETRY_MS = 5000
 local NIGHT_START_HOUR = 23
 local NIGHT_HOURS = 5
 local MAX_POSTPONEMENTS = 3
+local START_LINE_MARGIN = 8
 local attempts = setmetatable({}, { __mode = "k" })
 local lookoutTicks = setmetatable({}, { __mode = "k" })
 local function U() return SC.GameplayUtil end
@@ -124,12 +125,18 @@ function Raids.mayRaid(camp, base, player)
         and now < raid.nightHour + NIGHT_HOURS and Raids.distanceToBase(player, base) <= PLAYER_MARGIN
 end
 
-local function sayRaid(camp, player, kind)
+-- The start lines are spoken on the way in ("I can see the fence from here"),
+-- so only a raider still well outside the camp may say one. Once they are at
+-- the fence the moment has passed and the line is dropped.
+local function sayRaid(camp, player, kind, base)
     if not SC.BaseAlert or not SC.BaseAlert.sayRaid then return false end
     local speaker, nearest
     for index = 1, #(camp.nightParty and camp.nightParty.members or {}) do
         local actor = SC.BanditRaidParty.actorAt(camp, index)
         local distance = actor and U().distanceSq(actor, player)
+        if distance and kind == "start" and (not base or Raids.distanceToBase(actor, base) <= START_LINE_MARGIN) then
+            distance = nil
+        end
         if distance and (not nearest or distance < nearest) then speaker, nearest = actor, distance end
     end
     return speaker ~= nil and SC.BaseAlert.sayRaid(speaker, player, kind) == true
@@ -158,8 +165,10 @@ local function noLongerSafe(camp, base, player)
     local alarm = SC.BaseAlert
     for index, row in ipairs(party.members) do
         local actor, member = SC.BanditRaidParty.actorAt(camp, index)
+        -- A raider down or badly hurt turns the whole raid for home.
         if not member or not SC.Factions.memberIsPresent(member) or member.surrendered or member.banditLeaving
-            or (actor and (U().isDead(actor) or U().call(actor, "isOnFloor") == true)) then
+            or (actor and (U().isDead(actor) or U().call(actor, "isOnFloor") == true
+                or SC.BanditRaidParty.badlyHurt and SC.BanditRaidParty.badlyHurt(actor))) then
             return true
         end
         if actor and alarm and alarm.raidDefendersVisible
@@ -179,7 +188,7 @@ local function processRaid(camp, base, player, now, dayTime, current)
         end
         local status = party.update(camp, base, player)
         if status == "failed" or status == "returned" then return endRaid(camp, player, now, "active") end
-        if not raid.announcedStart and sayRaid(camp, player, "start") then raid.announcedStart = true end
+        if not raid.announcedStart and sayRaid(camp, player, "start", base) then raid.announcedStart = true end
         return false, "bandit_raid_searching"
     end
     local blocked = Raids.distanceToBase(player, base) > PLAYER_MARGIN or recentAlert()
@@ -198,7 +207,7 @@ local function processRaid(camp, base, player, now, dayTime, current)
         local status = party.update(camp, base, player)
         if status == "arrived" and party.activate(camp) then
             raid.phase, raid.lastRaidHour = "active", now
-            if sayRaid(camp, player, "start") then raid.announcedStart = true end
+            if sayRaid(camp, player, "start", base) then raid.announcedStart = true end
             return true, "bandit_raid_active"
         end
         if status == "failed" or status == "returned" then return endRaid(camp, player, now, raid.phase) end

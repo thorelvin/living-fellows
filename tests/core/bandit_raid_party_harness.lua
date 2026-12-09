@@ -4,7 +4,8 @@ local SC = LivingFellows
 local Factions, Party, Allegiance = SC.Factions, SC.BanditRaidParty, SC.Allegiance
 local checks, clock, activeCount, sight = 0, 400, 13, false
 local live, tiles, woken = {}, {}, {}
-local latestAction, lastCancel, intake
+local latestAction, latestMode, lastCancel, intake
+local carrying = {}
 local player = { x = 100, y = 100, z = 0, getPlayerNum = function() return 0 end }
 local base = { id = "base-1", core = { x = 100, y = 100, z = 0 }, zones = {
     { kind = "area", x1 = 96, x2 = 104, y1 = 96, y2 = 104, z = 0 },
@@ -47,6 +48,7 @@ SC.GameplayUtil = {
     distance = function(a, b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2+9*(a.z-b.z)^2) end,
     sameFloor = function(a, b) return a.z == b.z end,
     isDead = function(actor) return actor.dead == true end,
+    nativeHealth = function(actor) return actor.health or 100 end,
     isSquareFree = function(tile) return tile ~= nil and not tile.blocked end,
     isClearActorSpawnSquare = function(tile) return tile and not tile.blocked end,
     canSee = function() return false end,
@@ -66,8 +68,8 @@ SC.Registry = {
     end,
 }
 SC.Navigation = { request = function(_, _, mode, route)
-    latestAction = route.action
-    return mode == "walk", "path_requested"
+    latestAction, latestMode = route.action, mode
+    return mode == "walk" or mode == "jog", "path_requested"
 end }
 Factions.wakeNightBandit = function(group, member, tile)
     check(Party.mayWake(group, member, tile, player), "wake gate accepts only the exact hidden stage")
@@ -174,18 +176,50 @@ check(not Allegiance.isHostile({ sourceExists = true, targetExists = true, quiet
 
 SC.BanditRaidLoot = { updateActor = function(actor) return actor == raider, "loot owner" end,
     cancel = function(actor) lastCancel = actor end,
+    carrying = function(group, key) return group == camp and carrying[key] == true end,
     intake = function(actor) intake = actor return false, "moving to stash" end }
 check(Party.updateActor(raider, player, camp, Party.intentFor(camp, member)), "active raider uses loot controller")
 check(Party.withdraw(camp) and lastCancel ~= nil and not Party.activeRaider(camp, member),
     "withdraw ends exact raid hostility and cancels ongoing loot work")
+
+-- A blow from the player's side: the struck raider remembers its attacker
+-- for ten seconds and heads home at a run.
+check(Party.updateActor(raider, player, camp, Party.intentFor(camp, member)) and latestMode == "walk",
+    "an unhurried withdrawal walks")
+check(not Party.noteAttack(camp, camp.members[1], player),
+    "a bandit outside the party keeps no night-party attack memory")
+check(Party.noteAttack(camp, member, player) and Party.attackers(camp, member)[player] == true,
+    "the struck raider remembers who hit it")
+check(Party.updateActor(raider, player, camp, Party.intentFor(camp, member)) and latestMode == "jog",
+    "a raider who has just been hit heads home at a run")
+local deadAttacker = { x = raider.x + 2, y = raider.y, z = 0, dead = true }
+Party.noteAttack(camp, member, deadAttacker)
+check(Party.attackers(camp, member)[deadAttacker] == nil, "a dead attacker is no longer answered")
+clock = clock + 11 / 3600
+check(Party.attackers(camp, member) == nil
+        and Party.updateActor(raider, player, camp, Party.intentFor(camp, member)) and latestMode == "walk",
+    "ten seconds after the last blow the raider walks again")
+check(Party.badlyHurt({ health = 34 }) and not Party.badlyHurt({ health = 35 }) and not Party.badlyHurt(nil),
+    "below 35 health a bandit counts as badly hurt")
 raider.x, raider.y = camp.house.anchor.x, camp.house.anchor.y
 camp.bandit.stash = { locator = camp.house.anchor, cargo = { { memberKey = member.key } } }
+-- Older toll cargo is the camp's ordinary haul. It must not hold the party.
+local raiderRow = Party.row(camp, member)
+check(Party.updateActor(raider, player, camp, Party.intentFor(camp, member)) and intake == nil,
+    "a raider with only older toll cargo does not wait at the stash for the raid")
+carrying[member.key] = true
 check(Party.update(camp, base, player) == "pending"
     and Party.updateActor(raider, player, camp, Party.intentFor(camp, member)) and intake == raider,
     "return keeps exact cargo attached while the bandit walks to its stash")
 raider.x, intake = raider.x + 7, nil
 check(Party.updateActor(raider, player, camp, Party.intentFor(camp, member)) and intake == raider,
     "stash delivery continues after leaving the camp anchor circle")
+raider.x = camp.house.anchor.x
+Party.update(camp, base, player)
+check(raiderRow.returned ~= true, "a raider carrying this raid's haul stays until it is stored")
+carrying[member.key] = nil
+Party.update(camp, base, player)
+check(raiderRow.returned == true, "once the haul is stored, older toll cargo does not keep the raider")
 clock = clock + 2
 check(Party.update(camp, nil, player) == "returned" and not camp.nightParty,
     "bounded return releases actor ownership even after the player camp is removed")
