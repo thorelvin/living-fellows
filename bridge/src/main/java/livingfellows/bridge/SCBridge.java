@@ -125,15 +125,10 @@ public final class SCBridge {
     public static final int BODY_GLASS = 1 << 11;
     public static final int BODY_STITCHED = 1 << 12;
     public static final int BODY_SPLINT = 1 << 13;
-    /**
-     * Core.getVersionNumber() can report the public release family (42.22) in a
-     * live game, even though this bridge is compiled and signature-tested
-     * against the installed 42.22.2 runtime. Keep both spellings explicit so
-     * the live display label cannot incorrectly disable an otherwise verified
-     * bridge, while unrelated game families still fail closed.
-     */
+    // Stable Core may report the release family. RC builds must match the tested label exactly.
     public static final String SUPPORTED_GAME_VERSION = "42.22";
     public static final String COMPILED_GAME_VERSION = "42.22.2";
+    public static final String RC_GAME_VERSION = "42.23.0-RC1";
 
     private static final int MAX_NAME_LENGTH = 48;
     private static final int MAX_OUTFIT_LENGTH = 96;
@@ -316,8 +311,8 @@ public final class SCBridge {
         }
         String version = getDetectedGameVersion();
         if (!isSupportedGameVersion(version)) {
-            return "requires Project Zomboid " + SUPPORTED_GAME_VERSION
-                    + " (bridge build " + COMPILED_GAME_VERSION + "); detected " + version;
+            return "requires Project Zomboid " + COMPILED_GAME_VERSION + " or "
+                    + RC_GAME_VERSION + "; detected " + version;
         }
         if (GameClient.client || GameServer.server) {
             return "LivingFellows native actors are single-player only";
@@ -331,7 +326,8 @@ public final class SCBridge {
     static boolean isSupportedGameVersion(String version) {
         if (version == null) return false;
         String clean = version.trim();
-        return clean.equals(SUPPORTED_GAME_VERSION) || clean.equals(COMPILED_GAME_VERSION);
+        return COMPILED_GAME_VERSION.equals(clean) || SUPPORTED_GAME_VERSION.equals(clean)
+                || RC_GAME_VERSION.equals(clean);
     }
 
     public static String getLastFailure() {
@@ -1617,7 +1613,11 @@ public final class SCBridge {
     }
 
     public static boolean resumeHandoverBeforeLoad() throws Exception {
-        return SCHandoverNative.resumeBeforeLoad();
+        return SCHandoverNative.resumeBeforeLoad(false);
+    }
+
+    public static boolean resumeHandoverBeforeLoadConfirmed(boolean conversionConfirmed) throws Exception {
+        return SCHandoverNative.resumeBeforeLoad(conversionConfirmed);
     }
 
     public static boolean handoverPlayerSaved(String token) throws Exception {

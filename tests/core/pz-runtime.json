@@ -3,5 +3,10 @@
   "projectZomboidJarSha256": "3C4A7C5F149D784758C6FB5F8FA85F3A21D572E38BC081400E89035F8120D287",
   "projectZomboidJarBytes": 68815659,
   "javaMajor": 25,
-  "javaRelativePath": "jre64\\bin\\java.exe"
+  "javaRelativePath": "jre64\\bin\\java.exe",
+  "releaseCandidate": {
+    "gameVersion": "42.23.0-RC1",
+    "projectZomboidJarSha256": "08BCBEFE2C0E1B6EF7993571593D8A8C389A0F9DB0765F9D1E3A61DF9BF49EE9",
+    "projectZomboidJarBytes": 68768809
+  }
 }

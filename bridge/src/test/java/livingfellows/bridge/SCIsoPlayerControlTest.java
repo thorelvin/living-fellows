@@ -26,8 +26,11 @@ public final class SCIsoPlayerControlTest {
 
     public static void main(String[] args) throws ReflectiveOperationException {
         Class<?> randomClass = Class.forName("zombie.core.random.RandStandard");
-        Object random = randomClass.getField("INSTANCE").get(null);
-        randomClass.getMethod("init").invoke(random);
+        try {
+            randomClass.getMethod("init").invoke(randomClass.getField("INSTANCE").get(null));
+        } catch (NoSuchMethodException rcInitializesRandom) {
+            // 42.23 RC1 initializes its RNG without the old public init method.
+        }
         Class<?> fileSystemClass = Class.forName("zombie.ZomboidFileSystem");
         Object fileSystem = fileSystemClass.getField("instance").get(null);
         fileSystemClass.getMethod("setCacheDir", String.class).invoke(fileSystem,

@@ -5,31 +5,47 @@ local SC = LivingFellows
 SC.EmmaMissed = SC.EmmaMissed or {}
 local Log = SC.EmmaMissed
 local fileIndex,count,initialized,failed=1,0,false,false
-local paths={"LivingFellows/emma_missed_a.txt","LivingFellows/emma_missed_b.txt"}
+local scopedPaths = { "emma_missed_a.txt", "emma_missed_b.txt" }
+local legacyPaths = { "LivingFellows/emma_missed_a.txt", "LivingFellows/emma_missed_b.txt" }
 local misses={fallback=true,fallback_echo=true,did_you_mean=true}
 local private={remember=true,callme=true,forget=true,care=true,care_check=true,care_gentle=true,comfort=true,
     recall=true,notes=true}
-local function enabled()
-    return not (SC.UserOptions and SC.UserOptions.get and SC.UserOptions.get("emmaMissedLog")==false)
+local function enabled(scoped)
+    local preference = SC.UserOptions and SC.UserOptions.get and SC.UserOptions.get("emmaMissedLog")
+    if scoped then return preference == true end
+    return preference ~= false
 end
 local function clean(raw)
     return tostring(raw or ""):gsub("[^ -~]"," "):gsub("%s+"," "):sub(1,160)
 end
-local function readCount(path)
-    if type(getFileReader)~="function" then return 0 end
-    local okay,reader=pcall(getFileReader,path,false)
-    if not okay or not reader then return 0 end
-    local n=0
-    pcall(function() while n<301 and reader:readLine() do n=n+1 end end)
-    pcall(function() reader:close() end)
-    return n
+local function readCount(storage, path)
+    local reader
+    local okay, count = pcall(function()
+        if storage then
+            reader = storage:reader(path)
+            if not reader and storage:exists(path) then error("Could not read missed-input log") end
+        elseif type(getFileReader) == "function" then
+            reader = getFileReader(path, false)
+        end
+        local lines = 0
+        while reader and lines < 301 and reader:readLine() do lines = lines + 1 end
+        return lines
+    end)
+    local closed = not reader or pcall(function() reader:close() end)
+    if okay and closed then return count end
 end
-local function write(path,text,append)
-    local okay,writer=pcall(getFileWriter,path,true,append)
-    if not okay or not writer then return false end
-    local written=pcall(function() writer:write(text) end)
-    pcall(function() writer:close() end)
-    return written
+local function write(storage, path, text, append)
+    local writer
+    local written = pcall(function()
+        if storage then
+            if append then writer = storage:appender(path) else writer = storage:writer(path) end
+        else
+            writer = getFileWriter(path, true, append)
+        end
+        assert(writer):write(text)
+    end)
+    local closed = writer and pcall(function() writer:close() end)
+    return written and closed
 end
 function Log.record(session,raw,reply,world)
     local id=reply and reply.intent
@@ -47,7 +63,8 @@ function Log.record(session,raw,reply,world)
     session.emmaLogPrevious=not unsafe and {text=clean(raw),allowed=true,
         reply=clean(table.concat(reply and reply.lines or {}," ")),hooks=table.concat(hooks,","),
         previousReply=previous and previous.allowed and previous.reply or ""} or {allowed=false}
-    if unsafe or not enabled() or failed or type(getFileWriter)~="function" then return end
+    local scoped = type(getModStorage) == "function"
+    if unsafe or not enabled(scoped) or failed or (not scoped and type(getFileWriter) ~= "function") then return end
     local text=misses[id] and clean(raw) or nil
     local preceding=previous and previous.allowed and previous.reply or ""
     local precedingHooks=previous and previous.allowed and previous.hooks or ""
@@ -55,10 +72,23 @@ function Log.record(session,raw,reply,world)
         text=previous.text preceding=previous.previousReply or ""
     end
     if not text then return end
+    local storage
+    if scoped then
+        local okay, result = pcall(getModStorage)
+        if not okay or not result then return end
+        storage = result
+    end
+    local paths = scoped and scopedPaths or legacyPaths
     if not initialized then
-        count=readCount(paths[1]);fileIndex=1
-        if count>=300 then fileIndex=2;count=readCount(paths[2]) end
-        initialized=true
+        fileIndex = 1
+        count = readCount(storage, paths[1])
+        if not count then return end
+        if count >= 300 then
+            fileIndex = 2
+            count = readCount(storage, paths[2])
+            if not count then return end
+        end
+        initialized = true
     end
     local append=true
     if count>=300 then fileIndex=3-fileIndex;count=0;append=false end
@@ -71,7 +101,7 @@ function Log.record(session,raw,reply,world)
                 tonumber(clock.hour) or 0,tonumber(clock.minute) or 0)
         end
     end
-    if write(paths[fileIndex],stamp.." | "..tostring(id).." | "..text.." | previous_reply="..clean(preceding)
+    if write(storage, paths[fileIndex],stamp.." | "..tostring(id).." | "..text.." | previous_reply="..clean(preceding)
         .." | hooks="..clean(precedingHooks).."\n",append) then count=count+1
     else failed=true end
 end

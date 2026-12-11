@@ -1345,14 +1345,11 @@ public final class SCIsoCompanionControlTest {
         Object previousSquareChunk = chunkField.get(square);
         String[] boundsNames = { "xMinTiles", "xMaxTiles", "yMinTiles", "yMaxTiles" };
         int[] previousBounds = new int[4];
-        var performance = Class.forName("zombie.core.PerformanceSettings").getField("fboRenderChunk");
-        boolean previousFbo = performance.getBoolean(null);
         byte[] flags = (byte[]) privateField(square, "targetPlayerCutawayFlags");
         byte previousFlag = flags[0];
         var chunk = new zombie.iso.IsoChunk(cell);
         try {
             zombie.core.Core.debug = true;
-            performance.setBoolean(null, true);
             map.ignore = false;
             for (int index = 0; index < 4; index++) {
                 var field = map.getClass().getDeclaredField(boundsNames[index]);
@@ -1390,7 +1387,7 @@ public final class SCIsoCompanionControlTest {
             Object[] previousLevelSlots = levelSlots.clone();
             int levelCount = (Integer) levelMap.getClass().getMethod("size").invoke(levelMap);
             String facts = SCSplitScreenProbe.debugPrimaryCutawaySample(0, 0, 0);
-            require(facts.contains("sample=loaded;fbo=true;targetBits=1")
+            require(facts.contains("sample=loaded;targetBits=1")
                             && facts.contains("cutawaysDirty=true")
                             && facts.contains("wallsTotal=1;wallsScanned=1;wallsMatched=1;walls=N,True,7")
                             && facts.contains("frameRoom=") && facts.contains("primaryRoom=")
@@ -1407,7 +1404,6 @@ public final class SCIsoCompanionControlTest {
             flags[0] = previousFlag;
             map.ignore = previousIgnore;
             zombie.core.Core.debug = previousDebug;
-            performance.setBoolean(null, previousFbo);
             for (int index = 0; index < 4; index++) {
                 var field = map.getClass().getDeclaredField(boundsNames[index]);
                 field.setAccessible(true);
@@ -2353,7 +2349,7 @@ public final class SCIsoCompanionControlTest {
         require(SCBridge.readSkillMultipliers(null, facts) == -1, "missing character was not refused");
 
         // State copy: the replacement keeps every value and owns its maps.
-        IsoGameCharacter.XP stock = new IsoGameCharacter.XP(trainee, trainee);
+        IsoGameCharacter.XP stock = trainee.new XP(trainee);
         stock.xpMap.put((zombie.characters.skills.PerkFactory.Perk) blunt, 75.0f);
         stock.getClass().getMethod("addXpMultiplier", perkClass, float.class, int.class, int.class)
                 .invoke(stock, blunt, 3.0f, 1, 4);
@@ -2599,8 +2595,11 @@ public final class SCIsoCompanionControlTest {
 
     public static void main(String[] args) throws Exception {
         Class<?> randomClass = Class.forName("zombie.core.random.RandStandard");
-        Object random = randomClass.getField("INSTANCE").get(null);
-        randomClass.getMethod("init").invoke(random);
+        try {
+            randomClass.getMethod("init").invoke(randomClass.getField("INSTANCE").get(null));
+        } catch (NoSuchMethodException rcInitializesRandom) {
+            // 42.23 RC1 initializes its RNG without the old public init method.
+        }
         Class<?> fileSystemClass = Class.forName("zombie.ZomboidFileSystem");
         Object fileSystem = fileSystemClass.getField("instance").get(null);
         fileSystemClass.getMethod("setCacheDir", String.class).invoke(fileSystem,

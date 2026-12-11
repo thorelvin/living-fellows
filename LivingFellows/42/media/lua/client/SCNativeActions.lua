@@ -63,7 +63,6 @@ require "TimedActions/ISPickupDung"
 require "TimedActions/Animals/ISShearAnimal"
 require "TimedActions/Animals/ISPetAnimal"
 require "BuildingObjects/TimedActions/ISBuildAction"
-require "Traps/BuildingObjects/TrapBO"
 require "Traps/TimedActions/ISAddBaitAction"
 require "Traps/TimedActions/ISCheckTrapAction"
 require "TimedActions/Animals/ISKillAnimalInInventory"
@@ -2744,6 +2743,7 @@ function actions.startTrapping(actor, intent)
         local readable, animal = invoke(item, "getAnimal")
         return readable and animal ~= nil
     end
+    -- TrapBO is loaded by the stock server Lua files during single-player startup.
     if (operation == "place" and (not item or not square or not TrapBO))
         or (operation == "bait" and (not item or not trap))
         or (operation == "collect" and not trap)

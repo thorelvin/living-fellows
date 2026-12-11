@@ -712,6 +712,7 @@ local function transferToStorage(actor, state, storage, container, item, require
             continuousApproach = true,
             movementPriority = type(options) == "table"
                 and tonumber(options.movementPriority) or nil,
+            homeCargoRoute = type(options) == "table" and options.homeCargoRoute == true,
         }, true))
         return approached == true, approachReason
     end

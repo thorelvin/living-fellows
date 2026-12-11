@@ -39,7 +39,7 @@ public final class SCCompanionXP extends IsoGameCharacter.XP {
     }
 
     private SCCompanionXP(SCNativeCompanion owner, IsoGameCharacter.XP stock) {
-        super(owner, owner);
+        owner.super(owner);
         this.owner = owner;
         if (stock != null) {
             xpMap.putAll(stock.xpMap);

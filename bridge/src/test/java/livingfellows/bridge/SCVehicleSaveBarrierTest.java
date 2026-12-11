@@ -45,7 +45,7 @@ public final class SCVehicleSaveBarrierTest {
         Object world = new Object(), cell = new Object();
         final Path directory;
         BaseVehicle car;
-        int sqlId = 17, captures;
+        int sqlId = 17, captures, worldVersion = 123;
         float x = 100.5f, y = 65.5f, z, speed;
         boolean loaded = true, primary, running, starting, empty = true, captureFails, contextFails;
         String tag = "";
@@ -55,7 +55,7 @@ public final class SCVehicleSaveBarrierTest {
         public boolean capable() { return true; }
         public SCVehicleSaveBarrier.Context context() {
             if (contextFails) throw new IllegalStateException("native saving unavailable");
-            return new SCVehicleSaveBarrier.Context(world, cell, directory, 123);
+            return new SCVehicleSaveBarrier.Context(world, cell, directory, worldVersion);
         }
         public SCVehicleSaveBarrier.State state(BaseVehicle value) {
             if (value != car) throw new IllegalStateException("wrong native object");
@@ -69,8 +69,8 @@ public final class SCVehicleSaveBarrierTest {
             captures++;
             if (captureFails) throw new java.io.IOException("injected native snapshot failure");
             tag = generatedTag;
-            byte[] bytes = ("native-car|" + tag + "|same-real-items").getBytes(StandardCharsets.UTF_8);
-            snapshot = new SCVehicleSaveBarrier.Snapshot(sqlId, 12, 8, x, y, 123, bytes);
+            byte[] bytes = ("native-car-" + worldVersion + "|" + tag + "|same-real-items").getBytes(StandardCharsets.UTF_8);
+            snapshot = new SCVehicleSaveBarrier.Snapshot(sqlId, 12, 8, x, y, worldVersion, bytes);
             return snapshot;
         }
         void tick() { now += 300_000_000L; }
@@ -92,6 +92,97 @@ public final class SCVehicleSaveBarrierTest {
         KahluaTable expedition = table(); expedition.rawset("debrief", debrief);
         KahluaTable document = table(); document.rawset("expedition", expedition);
         return document;
+    }
+
+    private static void verifyWorldUpgrade(Fake fake, Connection writer) throws Exception {
+        fake.world = new Object();
+        fake.car = car();
+        fake.captureFails = false;
+        fake.worldVersion = 251;
+        long stable = SCSplitScreenProbe.requestHomeVehicleSave(fake.car);
+        require(stable > 0, "could not capture the original 251 stopped car");
+        SCVehicleSaveBarrier.Snapshot stableSnapshot = fake.snapshot;
+        write(writer, stableSnapshot, stableSnapshot.bytes()); writer.commit();
+        KahluaTable oldReceipt = SCSplitScreenProbe.homeVehicleSaveReceipt(stable);
+        String tag = fake.tag;
+        byte[] passiveBytes = ("ordinary native shutdown|" + tag + "|original trunk").getBytes(StandardCharsets.UTF_8);
+        write(writer, stableSnapshot, passiveBytes); writer.commit();
+
+        fake.world = new Object();
+        fake.car = car();
+        fake.worldVersion = 253;
+        int captures = fake.captures;
+        for (String defect : new String[]{"unloaded", "loaded-tag", "loaded-x", "loaded-z", "engine",
+                "starting", "passenger", "rolling", "sql-id", "receipt-version"}) {
+            if (defect.equals("unloaded")) fake.loaded = false;
+            if (defect.equals("loaded-tag")) fake.tag = "unrelated";
+            if (defect.equals("loaded-x")) fake.x += .05f;
+            if (defect.equals("loaded-z")) fake.z += .05f;
+            if (defect.equals("engine")) fake.running = true;
+            if (defect.equals("starting")) fake.starting = true;
+            if (defect.equals("passenger")) fake.empty = false;
+            if (defect.equals("rolling")) fake.speed = .2f;
+            if (defect.equals("sql-id")) oldReceipt.rawset("sqlId", 18.0);
+            if (defect.equals("receipt-version")) oldReceipt.rawset("worldVersion", 252.0);
+            require(SCSplitScreenProbe.restoreHomeVehicleSave(oldReceipt) == 0 && fake.captures == captures,
+                    "ineligible world upgrade captured or accepted a car: " + defect);
+            fake.loaded = true; fake.tag = tag; fake.x = stableSnapshot.x(); fake.z = 0;
+            fake.running = false; fake.starting = false; fake.empty = true; fake.speed = 0;
+            oldReceipt.rawset("sqlId", 17.0); oldReceipt.rawset("worldVersion", 251.0);
+        }
+        SCVehicleSaveBarrier.Snapshot wrongPose = new SCVehicleSaveBarrier.Snapshot(
+                17, 12, 8, fake.x, fake.y + .05f, 251, passiveBytes);
+        write(writer, wrongPose, passiveBytes); writer.commit();
+        require(SCSplitScreenProbe.restoreHomeVehicleSave(oldReceipt) == 0 && fake.captures == captures,
+                "moved committed row passed the upgrade proof");
+        SCVehicleSaveBarrier.Snapshot wrongVersion = new SCVehicleSaveBarrier.Snapshot(
+                17, 12, 8, fake.x, fake.y, 252, passiveBytes);
+        write(writer, wrongVersion, passiveBytes); writer.commit();
+        require(SCSplitScreenProbe.restoreHomeVehicleSave(oldReceipt) == 0 && fake.captures == captures,
+                "unknown committed world version passed the upgrade proof");
+        write(writer, stableSnapshot, "another car".getBytes(StandardCharsets.UTF_8)); writer.commit();
+        require(SCSplitScreenProbe.restoreHomeVehicleSave(oldReceipt) == 0 && fake.captures == captures,
+                "committed row without the UUID passed the upgrade proof");
+        write(writer, stableSnapshot, passiveBytes); writer.commit();
+
+        long fresh = SCSplitScreenProbe.restoreHomeVehicleSave(oldReceipt);
+        require(fresh > 0 && fake.captures == captures + 1 && tag.equals(fake.tag)
+                && "pending".equals(SCSplitScreenProbe.pollHomeVehicleSave(fresh)),
+                "verified old car did not queue exactly one fresh pending 253 write with its original UUID");
+        require(SCSplitScreenProbe.restoreHomeVehicleSave(oldReceipt) == 0 && fake.captures == captures + 1,
+                "one physical vehicle got concurrent recovery tickets");
+        write(writer, fake.snapshot, fake.snapshot.bytes()); fake.tick();
+        require("pending".equals(SCSplitScreenProbe.pollHomeVehicleSave(fresh)),
+                "uncommitted fresh vehicle row passed the upgraded barrier");
+        writer.commit(); fake.tick();
+        require("ready".equals(SCSplitScreenProbe.pollHomeVehicleSave(fresh)),
+                "exact fresh vehicle row did not complete the upgraded barrier");
+        KahluaTable recovered = SCSplitScreenProbe.homeVehicleSaveReceipt(fresh);
+        require(recovered.rawget("worldVersion").equals(253.0) && recovered.rawget("sqlId").equals(17.0)
+                && tag.equals(recovered.rawget("tagUUID"))
+                && !recovered.rawget("sha256").equals(oldReceipt.rawget("sha256"))
+                && SCVehicleSaveBarrier.rowMatches(fake.snapshot, SCVehicleSaveBarrier.readCommitted(
+                        fake.directory.resolve("vehicles.db"), 17)),
+                "recovered receipt did not reflect the fresh native 253 row");
+        SCVehicleSaveBarrier.Ticket attached = SCVehicleSaveBarrier.attach(fresh, 701);
+        KahluaTable staleDocument = document(oldReceipt, 17);
+        refuses(() -> SCVehicleSaveBarrier.verifyDocument(attached, 701, staleDocument),
+                "new lease accepted a stale 251 receipt instead of the fresh proof");
+        SCVehicleSaveBarrier.verifyDocument(attached, 701, document(recovered, 17));
+        SCVehicleSaveBarrier.detach(attached, 701);
+
+        // The game can close after writing the upgraded car, before Lua saves the new receipt.
+        // A passive native rewrite of that 253 row must still allow a fresh exact proof.
+        write(writer, fake.snapshot, passiveBytes); writer.commit();
+        fake.world = new Object();
+        fake.car = car();
+        long retry = SCSplitScreenProbe.restoreHomeVehicleSave(oldReceipt);
+        require(retry > 0 && fake.captures == captures + 2
+                && "pending".equals(SCSplitScreenProbe.pollHomeVehicleSave(retry)),
+                "cold retry from the old receipt did not recapture the already upgraded 253 car");
+        write(writer, fake.snapshot, fake.snapshot.bytes()); writer.commit(); fake.tick();
+        require("ready".equals(SCSplitScreenProbe.pollHomeVehicleSave(retry)),
+                "fresh write after an interrupted upgrade did not complete");
     }
 
     private record OldReferences(long ticket, WeakReference<Object> world,
@@ -126,8 +217,6 @@ public final class SCVehicleSaveBarrierTest {
         Class<?> unsafeClass = Class.forName("sun.misc.Unsafe");
         Field singleton = unsafeClass.getDeclaredField("theUnsafe"); singleton.setAccessible(true);
         unsafe = singleton.get(null); allocate = unsafeClass.getMethod("allocateInstance", Class.class);
-        Object random = Class.forName("zombie.core.random.RandStandard").getField("INSTANCE").get(null);
-        random.getClass().getMethod("init").invoke(random);
         Thread previousThread = MainThread.mainThread;
         MainThread.mainThread = Thread.currentThread();
         require(SCSplitScreenProbe.homeVehicleSaveCapability(),
@@ -343,6 +432,7 @@ public final class SCVehicleSaveBarrierTest {
                 require(SCSplitScreenProbe.requestHomeVehicleSave(fake.car) == 0
                         && SCSplitScreenProbe.homeVehicleSaveFailure(0).contains("injected native snapshot failure"), "native capture failure was reported as a save ticket");
                 writer.rollback();
+                verifyWorldUpgrade(fake, writer);
             }
             OldReferences old=unfinishedWorld(fake);
             require(!old.collected(),"unfinished ticket did not retain the old context control");

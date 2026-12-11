@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: MIT
 
 [CmdletBinding()]
-param([string]$GameRoot = 'C:\Program Files (x86)\Steam\steamapps\common\ProjectZomboid')
+param(
+    [string]$GameRoot = 'C:\Program Files (x86)\Steam\steamapps\common\ProjectZomboid',
+    [switch]$PassThru
+)
 
 $ErrorActionPreference = 'Stop'
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
@@ -11,16 +14,16 @@ if (-not (Test-Path -LiteralPath $ManifestPath -PathType Leaf)) {
 }
 
 $Runtime = Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json
-$ExpectedVersion = [string]$Runtime.gameVersion
-$ExpectedHash = ([string]$Runtime.projectZomboidJarSha256).ToUpperInvariant()
-$ExpectedBytes = [long]$Runtime.projectZomboidJarBytes
 $ExpectedJavaMajor = [int]$Runtime.javaMajor
 $JavaRelativePath = [string]$Runtime.javaRelativePath
-if ([string]::IsNullOrWhiteSpace($ExpectedVersion) -or
-    $ExpectedHash -notmatch '^[0-9A-F]{64}$' -or
-    $ExpectedBytes -le 0 -or $ExpectedJavaMajor -le 0 -or
-    [string]::IsNullOrWhiteSpace($JavaRelativePath)) {
-    throw "Pinned Project Zomboid runtime manifest is invalid: $ManifestPath"
+$Builds = @($Runtime, $Runtime.releaseCandidate)
+foreach ($Build in $Builds) {
+    if ([string]::IsNullOrWhiteSpace([string]$Build.gameVersion) -or
+        [string]$Build.projectZomboidJarSha256 -notmatch '^[0-9A-F]{64}$' -or
+        [long]$Build.projectZomboidJarBytes -le 0 -or $ExpectedJavaMajor -le 0 -or
+        [string]::IsNullOrWhiteSpace($JavaRelativePath)) {
+        throw "Pinned Project Zomboid runtime manifest is invalid: $ManifestPath"
+    }
 }
 
 $ResolvedGameRoot = (Resolve-Path -LiteralPath $GameRoot -ErrorAction Stop).Path
@@ -38,16 +41,17 @@ $JavaVersion = if (Test-Path -LiteralPath $JavaRelease -PathType Leaf) {
 } else { $null }
 if (-not $JavaVersion -or -not $JavaVersion.Success -or
     [int]$JavaVersion.Groups[1].Value -ne $ExpectedJavaMajor) {
-    throw "Project Zomboid $ExpectedVersion requires the pinned Java $ExpectedJavaMajor runtime."
+    throw "Project Zomboid requires the pinned Java $ExpectedJavaMajor runtime."
 }
 
 $ActualBytes = (Get-Item -LiteralPath $Jar).Length
-if ($ActualBytes -ne $ExpectedBytes) {
-    throw "Project Zomboid JAR size mismatch for $ExpectedVersion. Expected $ExpectedBytes bytes; received $ActualBytes. Review and repin tests/core/pz-runtime.json before releasing against a new game build."
-}
 $ActualHash = (Get-FileHash -LiteralPath $Jar -Algorithm SHA256).Hash.ToUpperInvariant()
-if ($ActualHash -ne $ExpectedHash) {
-    throw "Project Zomboid JAR SHA-256 mismatch for $ExpectedVersion. Expected $ExpectedHash; received $ActualHash. Review and repin tests/core/pz-runtime.json before releasing against a new game build."
+$DetectedBuild = $Builds | Where-Object {
+    [long]$_.projectZomboidJarBytes -eq $ActualBytes -and $_.projectZomboidJarSha256 -eq $ActualHash
+} | Select-Object -First 1
+if (-not $DetectedBuild) {
+    $versions = $Builds.gameVersion -join ', '
+    throw "Project Zomboid JAR does not match a pinned build ($versions). Received $ActualBytes bytes with SHA-256 $ActualHash. Review and repin tests/core/pz-runtime.json before releasing against a new game build."
 }
 
 $Namespace = Get-Content -LiteralPath (Join-Path $ProjectRoot `
@@ -56,11 +60,16 @@ $Installer = Get-Content -LiteralPath (Join-Path $ProjectRoot `
     'scripts\Install-NativeBridge.ps1') -Raw
 $NamespaceMatch = [regex]::Match($Namespace, 'gameVersion\s*=\s*"([^"]+)"')
 $InstallerMatch = [regex]::Match($Installer, "\`$ExpectedCompiledGame\s*=\s*'([^']+)'")
-if (-not $NamespaceMatch.Success -or $NamespaceMatch.Groups[1].Value -ne $ExpectedVersion) {
-    throw "SC.Identity.gameVersion does not match pinned runtime $ExpectedVersion."
-}
-if (-not $InstallerMatch.Success -or $InstallerMatch.Groups[1].Value -ne $ExpectedVersion) {
-    throw "Install-NativeBridge ExpectedCompiledGame does not match pinned runtime $ExpectedVersion."
+$NamespaceRcMatch = [regex]::Match($Namespace, 'rcGameVersion\s*=\s*"([^"]+)"')
+$InstallerRcMatch = [regex]::Match($Installer, "\`$ExpectedRcGame\s*=\s*'([^']+)'")
+if ($NamespaceMatch.Groups[1].Value -ne $Runtime.gameVersion -or
+    $InstallerMatch.Groups[1].Value -ne $Runtime.gameVersion -or
+    $NamespaceRcMatch.Groups[1].Value -ne $Runtime.releaseCandidate.gameVersion -or
+    $InstallerRcMatch.Groups[1].Value -ne $Runtime.releaseCandidate.gameVersion) {
+    throw 'SC.Identity and Install-NativeBridge game versions must agree with the pinned runtime manifest.'
 }
 
-Write-Output "PZ_RUNTIME_PASS version=$ExpectedVersion java=$ExpectedJavaMajor jar-sha256=$ActualHash bytes=$ActualBytes"
+if ($PassThru) {
+    return $DetectedBuild
+}
+Write-Output "PZ_RUNTIME_PASS version=$($DetectedBuild.gameVersion) java=$ExpectedJavaMajor jar-sha256=$ActualHash bytes=$ActualBytes"

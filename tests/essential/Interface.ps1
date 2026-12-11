@@ -24,8 +24,6 @@
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCEmmaAccess.lua'),
     (Join-Path $Client 'SCGuidance.lua'),
-    (Join-Path $Core 'guidance_harness.lua'),
-    (Join-Path $Client 'SCGuidance.lua'),
     (Join-Path $Core 'guidance_harness.lua')
 ) }
 @{ Name = 'interface.guidance-surfaces'; Files = @(
@@ -55,6 +53,8 @@ $interfacePanelFiles = @(
     (Join-Path $Client 'SCUIAttention.lua'),
     (Join-Path $Client 'SCUIPixels.lua'),
     (Join-Path $Client 'SCUISocial.lua'),
+    (Join-Path $Client 'SCUIProfile.lua'),
+    (Join-Path $Client 'SCUIPanelLayout.lua'),
     (Join-Path $Client 'SCUI.lua'),
     (Join-Path $Essential 'interface_commands.lua'),
     (Join-Path $UI 'SCUIAttentionTests.lua'),
@@ -67,9 +67,15 @@ $interfacePanelFiles = @(
     (Join-Path $UI 'SCExpeditionMapLayoutTests.lua')
 )
 @{ Name = 'interface-selected-and-cached'; Files = $interfacePanelFiles }
+@{ Name = 'interface-profile-storage'; Files = @(
+    (Join-Path $Client 'SCUIProfile.lua'),
+    (Join-Path $UI 'SCUIProfileTests.lua')
+) }
 @{ Name = 'interface-expedition-panel'; Files = @(
     (Join-Path $UI 'SCUIExpeditionZoomFixture.lua'),
     (Join-Path $Client 'SCUIFormat.lua'),
+    (Join-Path $Client 'SCUIProfile.lua'),
+    (Join-Path $Client 'SCUIExpeditionPresets.lua'),
     (Join-Path $Client 'SCUIExpeditions.lua'),
     (Join-Path $UI 'SCUIExpeditionZoomTests.lua')
 ) }
@@ -78,6 +84,8 @@ $interfacePanelFiles = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Client 'SCExpeditionNotes.lua'),
     (Join-Path $Client 'SCUIExpeditionNotes.lua'),
+    (Join-Path $Client 'SCUIProfile.lua'),
+    (Join-Path $Client 'SCUIExpeditionPresets.lua'),
     (Join-Path $Client 'SCUIExpeditions.lua'),
     (Join-Path $UI 'SCExpeditionNotesMapTests.lua')
 ) }
@@ -88,6 +96,8 @@ $interfacePanelFiles = @(
     (Join-Path $Client 'SCUIFormat.lua'),
     (Join-Path $Client 'SCExpeditionRoute.lua'),
     (Join-Path $Client 'SCExpeditionPrototype.lua'),
+    (Join-Path $Client 'SCUIProfile.lua'),
+    (Join-Path $Client 'SCUIExpeditionPresets.lua'),
     (Join-Path $Client 'SCUIExpeditions.lua'),
     (Join-Path $UI 'SCUIExpeditionPlanningTests.lua')
 ) }
@@ -414,6 +424,8 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $GameRoot 'media\lua\client\ISUI\ISUIElement.lua'),
     (Join-Path $GameRoot 'media\lua\client\ISUI\ISTickBox.lua'),
     (Join-Path $Client 'SCUIFormat.lua'),
+    (Join-Path $Client 'SCUIProfile.lua'),
+    (Join-Path $Client 'SCUIPanelLayout.lua'),
     (Join-Path $Client 'SCUI.lua'),
     (Join-Path $UI 'SCUIBasePolicyTests.lua'),
     (Join-Path $UI 'SCUIBaseRefreshTests.lua'),

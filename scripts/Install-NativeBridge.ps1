@@ -23,6 +23,7 @@ $AgentArgument = '-javaagent:LivingFellowsBridge.jar'
 $ExpectedProtocol = '42.22-isocompanion-41'
 $ExpectedSupportedGame = '42.22'
 $ExpectedCompiledGame = '42.22.2'
+$ExpectedRcGame = '42.23.0-RC1'
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 function Normalize-Path([string]$Path) {
@@ -124,6 +125,7 @@ function Get-BridgeMetadata([string]$JarPath) {
             protocol = [string]$fields['SC-Bridge-Protocol']
             supportedGame = [string]$fields['SC-Supported-Game-Version']
             compiledGame = [string]$fields['SC-Compiled-Game-Version']
+            testedRcGame = [string]$fields['SC-Tested-RC-Game-Version']
             premainClass = [string]$fields['Premain-Class']
             hasAgent = $entryNames -contains 'livingfellows/bridge/SCBootstrapAgent.class'
         }
@@ -340,8 +342,9 @@ if ([string]::IsNullOrWhiteSpace($PrebuiltBridgeJar)) {
 $metadata = Get-BridgeMetadata $builtJar
 if ($metadata.protocol -ne $ExpectedProtocol -or
     $metadata.supportedGame -ne $ExpectedSupportedGame -or
-    $metadata.compiledGame -ne $ExpectedCompiledGame) {
-    throw "Native bridge metadata mismatch. Expected protocol=$ExpectedProtocol supportedGame=$ExpectedSupportedGame compiledGame=$ExpectedCompiledGame; received protocol=$($metadata.protocol) supportedGame=$($metadata.supportedGame) compiledGame=$($metadata.compiledGame)."
+    $metadata.compiledGame -ne $ExpectedCompiledGame -or
+    $metadata.testedRcGame -ne $ExpectedRcGame) {
+    throw "Native bridge metadata mismatch. Expected protocol=$ExpectedProtocol supportedGame=$ExpectedSupportedGame compiledGame=$ExpectedCompiledGame testedRcGame=$ExpectedRcGame; received protocol=$($metadata.protocol) supportedGame=$($metadata.supportedGame) compiledGame=$($metadata.compiledGame) testedRcGame=$($metadata.testedRcGame)."
 }
 if ($launchMode -eq 'pzo-loader' -and (-not $metadata.hasAgent -or $metadata.premainClass -cne $AgentMain)) {
     throw 'Native bridge JAR has no compatible bootstrap entry for PZO; use the matching current Living Fellows package.'
@@ -454,6 +457,7 @@ $manifest = [ordered]@{
     bridgeProtocol = $ExpectedProtocol
     supportedGameVersion = $ExpectedSupportedGame
     compiledGameVersion = $ExpectedCompiledGame
+    testedRcGameVersion = $ExpectedRcGame
     wrapperMainClass = $WrapperMain
     launchMode = $launchMode
     installedMainClass = [string]$config.mainClass

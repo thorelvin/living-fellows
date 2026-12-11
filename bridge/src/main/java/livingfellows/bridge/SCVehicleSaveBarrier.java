@@ -38,6 +38,8 @@ import zombie.vehicles.BaseVehicle;
 final class SCVehicleSaveBarrier {
     static final String TAG_KEY = "SC_HomeVehicleSaveTag";
     static final int MAX_BYTES = 2 * 1024 * 1024;
+    private static final int WORLD_VERSION_42_22 = 251;
+    private static final int WORLD_VERSION_42_23 = 253;
     private static final long TIMEOUT = 30_000_000_000L;
     private static final long POLL_INTERVAL = 250_000_000L;
     private static final LinkedHashMap<Long, Ticket> tickets = new LinkedHashMap<>();
@@ -141,19 +143,22 @@ final class SCVehicleSaveBarrier {
             Context context = environment.context();
             prune(context);
             State state = stopped(car, context, null);
-            String tag = "lf-home-" + UUID.randomUUID();
-            Snapshot snapshot = environment.enqueue(car, tag);
-            if (snapshot.id != state.id || snapshot.worldVersion != context.worldVersion
-                    || Float.compare(snapshot.x, state.x) != 0 || Float.compare(snapshot.y, state.y) != 0
-                    || snapshot.bytes.length < 1 || snapshot.bytes.length > MAX_BYTES
-                    || !containsTag(snapshot.bytes, tag)) {
-                throw new IllegalStateException("native queued vehicle snapshot does not match stopped car");
-            }
-            Ticket ticket = new Ticket(++sequence, context, car, state, tag, snapshot, null);
-            tickets.put(ticket.id, ticket);
-            lastFailure = "";
-            return ticket.id;
+            return enqueueStopped(context, car, state, "lf-home-" + UUID.randomUUID());
         } catch (Exception | LinkageError failure) { lastFailure = clean(failure); return 0; }
+    }
+
+    private static long enqueueStopped(Context context, BaseVehicle car, State state, String tag) throws Exception {
+        Snapshot snapshot = environment.enqueue(car, tag);
+        if (snapshot.id != state.id || snapshot.worldVersion != context.worldVersion
+                || Float.compare(snapshot.x, state.x) != 0 || Float.compare(snapshot.y, state.y) != 0
+                || snapshot.bytes.length < 1 || snapshot.bytes.length > MAX_BYTES
+                || !containsTag(snapshot.bytes, tag)) {
+            throw new IllegalStateException("native queued vehicle snapshot does not match stopped car");
+        }
+        Ticket ticket = new Ticket(++sequence, context, car, state, tag, snapshot, null);
+        tickets.put(ticket.id, ticket);
+        lastFailure = "";
+        return ticket.id;
     }
 
     static long restore(KahluaTable receipt) {
@@ -170,13 +175,33 @@ final class SCVehicleSaveBarrier {
             if (!hash.matches("[0-9a-fA-F]{64}")) throw new IllegalStateException("vehicle receipt hash invalid");
             int version = integer(receipt, "worldVersion", 1, 10000000);
             integer(receipt, "byteLength", 1, MAX_BYTES);
-            if (version != context.worldVersion) throw new IllegalStateException("vehicle receipt world version changed");
+            boolean upgrade = version == WORLD_VERSION_42_22 && context.worldVersion == WORLD_VERSION_42_23;
+            if (version != context.worldVersion && !upgrade)
+                throw new IllegalStateException("vehicle receipt world version changed");
             float x = coordinate(receipt, "x", 0, 30000), y = coordinate(receipt, "y", 0, 30000);
             float z = coordinate(receipt, "z", -32, 31);
             Row row = readCommitted(context.saveDir.resolve("vehicles.db"), sqlId);
-            if (row == null || !containsTag(row.bytes, tag) || row.worldVersion != version)
+            if (row == null || !containsTag(row.bytes, tag)
+                    || (row.worldVersion != version && !(upgrade && row.worldVersion == context.worldVersion)))
                 throw new IllegalStateException("committed vehicle receipt tag is absent");
             BaseVehicle loaded = environment.loaded(sqlId);
+            if (upgrade) {
+                if (row.id != sqlId || Float.compare(row.x, x) != 0 || Float.compare(row.y, y) != 0)
+                    throw new IllegalStateException("committed vehicle upgrade receipt pose changed");
+                State current = stopped(loaded, context, null);
+                if (current.id != sqlId || !tag.equals(current.tag)
+                        || Float.compare(current.x, x) != 0 || Float.compare(current.y, y) != 0
+                        || Float.compare(current.z, z) != 0)
+                    throw new IllegalStateException("loaded vehicle upgrade receipt identity or pose changed");
+                for (Ticket ticket : tickets.values()) {
+                    if (ticket.sqlId == sqlId && (ticket.attachedLease != 0
+                            || (ticket.snapshot != null && ticket.failure.isEmpty())))
+                        throw new IllegalStateException("vehicle already has an active stop snapshot");
+                }
+                // Keep the native tag so an interruption between the native write
+                // and the mod save can safely retry from the old receipt.
+                return enqueueStopped(context, loaded, current, tag);
+            }
             if (loaded != null) {
                 State current = environment.state(loaded);
                 if (current.id != sqlId || !tag.equals(current.tag)) throw new IllegalStateException("loaded vehicle receipt identity changed");

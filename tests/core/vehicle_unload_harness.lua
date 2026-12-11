@@ -183,6 +183,59 @@ taking, takeReason = Unload.takeExact(T.actor, T.car.id,
 check(not taking and takeReason == "car_trunk_item_changed",
     "moving its whole bag outside the trunk cannot transfer the receipt")
 
+do
+    local home = { homeVehicleId = T.car.id }
+    local parkingAreas, fitsParking = SC.ExpeditionCar.parkingAreas, SC.ExpeditionCar.fitsParking
+    local cargoPart = SC.Vehicle.cargoPart
+    check(select(2, Unload.eligible(nil, home)) == "car_unloaded",
+        "Home distinguishes an unavailable loaded car")
+    check(select(2, Unload.eligible(T.car, { homeVehicleId = T.car.id + 1 })) == "car_identity_changed",
+        "Home must check the original native vehicle identity")
+    check(select(2, Unload.eligible(T.car, home)) == "car_engine_unavailable",
+        "Home must verify a stopped engine")
+    function T.car:isEngineRunning() return self.engine == true end
+    T.car.engine = true
+    check(select(2, Unload.eligible(T.car, home)) == "car_engine_running"
+        and Unload.eligible(T.car) == true,
+        "an idling engine blocks Home without changing manual eligibility")
+    T.car.engine = false
+    T.car.stationary = false
+    check(select(2, Unload.eligible(T.car, home)) == "parking_not_stationary"
+        and select(2, Unload.eligible(T.car)) == "car_not_parked_at_base",
+        "Home distinguishes moving from the old generic manual parking result")
+    T.car.stationary = true
+    SC.ExpeditionCar.parkingAreas = function() return {} end
+    check(select(2, Unload.eligible(T.car, home)) == "car_not_parked_at_base",
+        "Home still requires a marked bay")
+    SC.ExpeditionCar.parkingAreas = parkingAreas
+    SC.ExpeditionCar.fitsParking = function() return false, "parking_footprint_unreadable" end
+    check(select(2, Unload.eligible(T.car, home)) == "parking_footprint_unreadable",
+        "Home preserves a native footprint read failure")
+    SC.ExpeditionCar.fitsParking = function() return false, "parking_footprint_outside_area" end
+    check(select(2, Unload.eligible(T.car, home)) == "parking_footprint_outside_area",
+        "Home distinguishes clipping the marked bay")
+    SC.ExpeditionCar.fitsParking = fitsParking
+    SC.Vehicle.cargoPart = function() return nil, nil, "car_cargo_unavailable" end
+    check(select(2, Unload.eligible(T.car, home)) == "car_cargo_unavailable",
+        "Home preserves a trunk capability failure")
+    SC.Vehicle.cargoPart = cargoPart
+
+    local item, state = T.item("home-repark-receipt"), {}
+    T.trunk.items, item.container = { item }, T.trunk
+    check(select(2, Unload.takeExact(T.actor, T.car.id, item, state, T.trunk, true)) == "car_trunk_looting",
+        "a parked Home car allows the ordinary exact cargo pickup")
+    T.visual("completed")
+    SC.ExpeditionCar.fitsParking = function() return false, "parking_footprint_outside_area" end
+    check(select(2, Unload.takeExact(T.actor, T.car.id, item, state, T.trunk, true)) == "parking_footprint_outside_area"
+        and item.container == T.trunk,
+        "a completed pickup animation cannot move cargo after the car leaves its marked bay")
+    SC.ExpeditionCar.fitsParking = fitsParking
+    check(select(2, Unload.takeExact(T.actor, T.car.id, item, state, T.trunk, true)) == "car_item_carried"
+        and item.container == T.inventory and #T.trunk.items == 0,
+        "the exact stopped car can resume after returning to valid marked parking")
+    T.car.isEngineRunning, T.car.engine = nil, nil
+end
+
 local reserved, ordinary = T.item("reserved"), T.item("ordinary")
 T.trunk.items = { reserved, ordinary }
 reserved.container, ordinary.container = T.trunk, T.trunk

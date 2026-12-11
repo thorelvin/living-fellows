@@ -30,9 +30,21 @@ function R.caller(player,source)
     return endpoint
 end
 
+-- Readiness for the orders panel does not allocate a portable capability.
+function R.callerReady(player,item)
+    if not item or endpoints().carried(player,item)~=item then return false,"radio_not_equipped" end
+    local data=call(item,"getDeviceData")
+    local channel=tonumber(call(data,"getChannel"))
+    if not channel or channel<1 or channel~=math.floor(channel)
+        or (tonumber(call(data,"getDeviceVolume")) or 0)<=0 or call(data,"isPlayingMedia")==true then
+        return false,"radio_unavailable"
+    end
+    return true
+end
+
 function R.driver(actor)
     if not actor then return nil end
-    local item=call(actor,"getEquipedRadio")
+    local item=endpoints().carried(actor)
     if not item then return nil end
     return endpoints().portable(actor,item)
 end

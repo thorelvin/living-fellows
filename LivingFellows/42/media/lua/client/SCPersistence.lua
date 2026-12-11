@@ -47,12 +47,14 @@ local defaultDetachedMarkerKeys = {
     build = "LF_TradeRecoveryBuildId",
 }
 local itemFactsScratch = {}
+local itemTitles = {}
 local nativeAnimals = {
     getters = { ["Base.Animal"] = "getAnimal", ["Base.CorpseAnimal"] = "getByteData" },
     -- The bridge accepts at most 262144 raw bytes. Native GlobalModData uses
     -- signed-short string lengths, so store the Base64 in smaller ASCII parts.
     chunkSize = 16384,
     encodedLimit = 349540,
+    quarantineByActor = setmetatable({}, { __mode = "k" }),
 }
 
 local function detachedMarkerKeys(source)
@@ -117,6 +119,10 @@ function nativeAnimals.copyChunks(source)
         return nil, "invalid native animal payload encoding"
     end
     return chunks
+end
+
+function nativeAnimals.isLegacyShell(entry)
+    return entry.type == "Base.Animal" and entry.nativeAnimal == nil
 end
 
 function nativeAnimals.capture(item, getter, modData)
@@ -1021,6 +1027,44 @@ local function captureWriting(item)
     return copyWriting(source)
 end
 
+function itemTitles.read(item)
+    if method(item, "getDisplayName") ~= nil then
+        local ok, name = invoke(item, "getDisplayName")
+        return ok, name, true
+    end
+    return invoke(item, "getName")
+end
+
+function itemTitles.restoredName(item, entry)
+    if entry.customNameRaw or not entry.customNameFlag or not isItemClass(item, "Food") then
+        return entry.customName
+    end
+    local legacyRaw = entry.modData and entry.modData.customName
+    if type(legacyRaw) ~= "string" or legacyRaw == "" or legacyRaw == entry.customName then
+        return entry.customName
+    end
+    -- Old saves captured the decorated Food.getName() value. Vanilla also
+    -- saved the raw name when setting the custom-name flag. Accept that value
+    -- only if the food's native renderer reproduces the original snapshot.
+    local rawOk, raw = invoke(item, "getDisplayName")
+    local renderedOk, rendered = invoke(item, "getName")
+    if rawOk and type(raw) == "string" and raw ~= "" and renderedOk and type(rendered) == "string" then
+        local first, last = string.find(rendered, raw, 1, true)
+        if first and not string.find(rendered, raw, last + 1, true)
+            and string.sub(rendered, 1, first - 1) .. legacyRaw .. string.sub(rendered, last + 1) == entry.customName then
+            return legacyRaw
+        end
+    end
+    return entry.customName
+end
+
+function itemTitles.matchDetachedName(item, expected, actual)
+    if expected.customName ~= nil and not expected.customNameRaw and actual and actual.customNameRaw then
+        expected.customName = itemTitles.restoredName(item, expected)
+        expected.customNameRaw = true
+    end
+end
+
 local function captureItemCore(item, context)
     local entry = captureNativeItemFacts(item)
     local ok, value
@@ -1053,12 +1097,13 @@ local function captureItemCore(item, context)
     entry.writing = writing
     local customOk, custom = invoke(item, "isCustomName")
     if writing or customOk and custom == true then
-        local nameOk, name = invoke(item, "getName")
+        local nameOk, name, raw = itemTitles.read(item)
         if not nameOk or type(name) ~= "string" or #name > 1024 then
             return nil, "custom item title is unavailable or exceeds the persistence limit"
         end
         entry.customName = name
         entry.customNameFlag = customOk and custom == true
+        entry.customNameRaw = raw
     end
     local dataOk, modData = invoke(item, "getModData")
     if dataOk and type(modData) == "table" then
@@ -1313,11 +1358,22 @@ local function captureInventory(actor, captureContext)
             local itemOk, item = invoke(attachedEntry, "getItem")
             local locationOk, location = invoke(attachedEntry, "getLocation")
             if itemOk and item ~= nil and locationOk and location ~= nil then
-                local id, reason = ensureRoot(item)
-                if not id then return nil, reason or "attached item could not be captured" end
-                equipment.attached[#equipment.attached + 1] = {
-                    location = text(location, "", 96), id = id,
-                }
+                local radio = SC.RadioEndpoints
+                local handset = radio and radio.isHandset and radio.isHandset(item)
+                local metadata = handset and radio.attachment(actor,item) or nil
+                local slotOk, slot = invoke(item, "getAttachedSlot")
+                local containerOk, container = invoke(item, "getContainer")
+                -- Lost slot providers and stale transfer references should
+                -- leave the real radio in inventory, never recreate it.
+                local staleRadio = handset and (not containerOk or container ~= inventory
+                    or (slotOk and type(slot) == "number" and slot >= 1 and not metadata))
+                if not staleRadio then
+                    local id, reason = ensureRoot(item)
+                    if not id then return nil, reason or "attached item could not be captured" end
+                    equipment.attached[#equipment.attached + 1] = {
+                        location = text(location, "", 96), id = id, radioHotbar = metadata,
+                    }
+                end
             end
         end
     end
@@ -1715,6 +1771,9 @@ function persistence.captureRecord(record, vehicleState, options)
     if SC.NativeWorkout and SC.NativeWorkout.pendingLoan(actor) then context.preserveNativeIds = true end
     local inventorySnapshot, inventoryReason = captureInventory(actor, context)
     if inventorySnapshot == nil then return nil, inventoryReason end
+    local archivedAnimals = type(record.runtime) == "table" and record.runtime.quarantinedAnimals
+        or nativeAnimals.quarantineByActor[actor]
+    if archivedAnimals then inventorySnapshot.quarantinedAnimals = archivedAnimals end
     local workTarget
     if type(order.workTarget) == "table" and finite(order.workTarget.x, nil) ~= nil
         and finite(order.workTarget.y, nil) ~= nil
@@ -3362,10 +3421,14 @@ local function copyInventoryNode(source, context, depth)
         context.seen[source] = nil
         return clean
     end
+    if source.customNameRaw ~= nil and (source.customNameRaw ~= true or source.customName == nil) then
+        return nil, "invalid custom item title format"
+    end
     if source.customName ~= nil then
         if type(source.customName) ~= "string" or #source.customName > 1024
             or type(source.customNameFlag) ~= "boolean" then return nil, "invalid custom item title" end
         clean.customName, clean.customNameFlag = source.customName, source.customNameFlag
+        clean.customNameRaw = source.customNameRaw
     end
     local writingReason
     clean.writing, writingReason = copyWriting(source.writing)
@@ -3418,7 +3481,42 @@ local function copyInventoryNode(source, context, depth)
     return clean
 end
 
-local function normalizeInventorySnapshot(source)
+function nativeAnimals.archiveLegacyNodes(items, archive, archivedIds)
+    for index = #items, 1, -1 do
+        local item = items[index]
+        if nativeAnimals.isLegacyShell(item) then
+            if #item.children > 0 or #item.weaponParts > 0 then return false end
+            archive[#archive + 1], archivedIds[item.id] = item, true
+            table.remove(items, index)
+        elseif not nativeAnimals.archiveLegacyNodes(item.children, archive, archivedIds)
+            or not nativeAnimals.archiveLegacyNodes(item.weaponParts, archive, archivedIds) then
+            return false
+        end
+    end
+    return true
+end
+
+function nativeAnimals.copyArchive(source, maximum)
+    if source == nil then return {} end
+    if type(source) ~= "table" then return nil end
+    local context = { count = 0, maximum = maximum, maxDepth = 1, seen = {}, ids = {} }
+    local archive = {}
+    for index, item in pairs(source) do
+        if type(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > maximum
+            or type(item) ~= "table" or not nativeAnimals.isLegacyShell(item) then return nil end
+        local copied = copyInventoryNode(item, context, 1)
+        if not copied then return nil end
+        if item.nativeId ~= nil then
+            if not nativeAnimals.validId(item.nativeId) then return nil end
+            copied.nativeId = item.nativeId
+        end
+        archive[index] = copied
+    end
+    for index = 1, context.count do if archive[index] == nil then return nil end end
+    return archive
+end
+
+local function normalizeInventorySnapshot(source, detached)
     if type(source) == "table" and source.preserveNativeIds ~= nil
         and (type(source.preserveNativeIds) ~= "boolean" or source.schema ~= 2) then
         return nil,"invalid native item identity policy"
@@ -3482,9 +3580,18 @@ local function normalizeInventorySnapshot(source)
             or type(attached.location) ~= "string" then
             return nil, "invalid attached-item reference"
         end
-        result.equipment.attached[#result.equipment.attached + 1] = {
-            id = text(attached.id, "", 48), location = text(attached.location, "", 96),
-        }
+        local row = { id = text(attached.id, "", 48), location = text(attached.location, "", 96) }
+        local hotbar = attached.radioHotbar
+        if hotbar ~= nil then
+            local index = type(hotbar) == "table" and finite(hotbar.index,-1) or -1
+            if index < 1 or index > 128 or index ~= math.floor(index)
+                or type(hotbar.type) ~= "string" or #hotbar.type == 0 or #hotbar.type > 96
+                or type(hotbar.model) ~= "string" or hotbar.model ~= row.location then
+                return nil, "invalid radio hotbar reference"
+            end
+            row.radioHotbar = {index=index, type=hotbar.type, model=hotbar.model}
+        end
+        result.equipment.attached[#result.equipment.attached + 1] = row
     end
     local function validReference(value)
         return value == nil or (value ~= "" and context.ids[value] == true)
@@ -3504,11 +3611,35 @@ local function normalizeInventorySnapshot(source)
         end
     end
     result.count = context.count
+    local savedArchive
+    if type(source) == "table" then savedArchive = source.quarantinedAnimals end
+    if detached then
+        if savedArchive ~= nil then return nil, "detached inventory cannot carry quarantined items" end
+    else
+        local archived = nativeAnimals.copyArchive(savedArchive, context.maximum)
+        if not archived then return nil, "invalid quarantined animal inventory" end
+        local archivedIds, priorCount = {}, #archived
+        if not nativeAnimals.archiveLegacyNodes(result.roots, archived, archivedIds)
+            or #archived > context.maximum then return nil, "legacy animal inventory could not be quarantined" end
+        for index = 1, priorCount do
+            if archivedIds[archived[index].id] then return nil, "duplicate quarantined animal inventory node" end
+        end
+        if #archived > 0 then result.quarantinedAnimals = archived end
+        result.count = context.count - (#archived - priorCount)
+        local equipment = result.equipment
+        if archivedIds[equipment.primary] then equipment.primary = nil end
+        if archivedIds[equipment.secondary] then equipment.secondary = nil end
+        for _, equipped in ipairs({ equipment.worn, equipment.attached }) do
+            for index = #equipped, 1, -1 do
+                if archivedIds[equipped[index].id] then table.remove(equipped, index) end
+            end
+        end
+    end
     return result
 end
 
 function persistence.validateDetachedItem(source)
-    local snapshot, reason = normalizeInventorySnapshot(source)
+    local snapshot, reason = normalizeInventorySnapshot(source, true)
     if snapshot == nil then return nil, reason end
     if #snapshot.roots ~= 1 then
         return nil, "detached recovery must contain exactly one root item"
@@ -3605,6 +3736,12 @@ local function verifyDetachedItem(item, source, markerKeys, reconstructed)
     if actual == nil then return false, actualReason end
     actual, actualReason = persistence.validateDetachedItem(actual)
     if actual == nil then return false, actualReason end
+    local actualEntry = actual.roots[1]
+    itemTitles.matchDetachedName(item, entry, actualEntry)
+    -- Weapon parts cannot be Food, and need only reconcile the name format flag.
+    for index, part in ipairs(entry.weaponParts) do
+        itemTitles.matchDetachedName(nil, part, actualEntry.weaponParts[index])
+    end
     if not detachedEquivalent(expected, actual, 0, { count = 65536 }, nil, ignored) then
         return false, "restored detached item state does not match its snapshot"
     end
@@ -4069,12 +4206,6 @@ local function applyItemState(item, entry, restoredKeys, reservedModData)
     if entry.favorite ~= nil and not invoke(item, "setFavorite", entry.favorite == true) then
         return false, "item favourite state could not be restored"
     end
-    if entry.customName ~= nil then
-        if not invoke(item, "setName", entry.customName) then return false, "custom item title could not be restored" end
-        if entry.customNameFlag and not invoke(item, "setCustomName", true) then
-            return false, "custom item title flag could not be restored"
-        end
-    end
     if entry.writing ~= nil then
         local pagesOk, pages = invoke(item, "getCustomPages")
         if not pagesOk or not pages or not invoke(pages, "clear") then return false, "notebook pages could not be reset" end
@@ -4132,6 +4263,14 @@ local function applyItemState(item, entry, restoredKeys, reservedModData)
             end
         end
     end
+    local restoredName
+    if entry.customName ~= nil then
+        restoredName = itemTitles.restoredName(item, entry)
+        if not invoke(item, "setName", restoredName) then return false, "custom item title could not be restored" end
+        if entry.customNameFlag and not invoke(item, "setCustomName", true) then
+            return false, "custom item title flag could not be restored"
+        end
+    end
     if type(entry.modData) == "table" then
         local dataOk, data = invoke(item, "getModData")
         if not dataOk or type(data) ~= "table" then return false, "item modData is unavailable" end
@@ -4169,9 +4308,9 @@ local function applyItemState(item, entry, restoredKeys, reservedModData)
         if not marked then return false, "personal inventory marker could not be restored: " .. tostring(reason) end
         restoredKeys[key] = item
     end
-    if entry.customName ~= nil then
-        local named, actual = invoke(item, "getName")
-        if not named or actual ~= entry.customName then return false, "custom item title restoration was not retained" end
+    if restoredName ~= nil then
+        local named, actual = itemTitles.read(item)
+        if not named or actual ~= restoredName then return false, "custom item title restoration was not retained" end
     end
     return true
 end
@@ -4356,6 +4495,9 @@ local function createRecoveryItem(itemType)
 end
 
 local function addCreatedItem(parentInventory, entry, context, root)
+    -- A type-only animal shell has no permissible native tooltip, save or
+    -- equip operation. Only ordinary companion snapshots may archive it.
+    if nativeAnimals.isLegacyShell(entry) then return false, "legacy animal has no native payload" end
     local itemType, nativeId = entry.type, entry.nativeId
     if not entry.nativeAnimal and context.preserveNativeIds and context.recoveryId == nil then
         local created,item = createRecoveryItem(itemType)
@@ -4574,14 +4716,31 @@ local function applyEquipment(actor, equipment, byId, companionId)
                 not equipped and equipResult or "equip_not_retained")
         end
     end
+    local radios = {}
     for _, attached in ipairs(type(equipment.attached) == "table" and equipment.attached or {}) do
         local item = byId[attached.id]
         if item == nil then
             return false, "attached item reference is missing at " .. tostring(attached.location)
         end
-        local equipped, equipReason = invoke(actor, "setAttachedItem", attached.location, item)
-        if not equipped then
-            reportEquipmentFallback(companionId, "attached", attached.location, equipReason)
+        if attached.radioHotbar then
+            radios[#radios+1] = {item=item,attachment=attached}
+        else
+            local equipped, equipReason = invoke(actor, "setAttachedItem", attached.location, item)
+            if not equipped then
+                reportEquipmentFallback(companionId, "attached", attached.location, equipReason)
+            end
+        end
+    end
+    -- Clothing and existing tools must already occupy their real slots
+    -- before any saved radio can claim a pocket.
+    for _, row in ipairs(radios) do
+        local radio, attached = SC.RadioEndpoints, row.attachment
+        local restored, reason
+        if radio and radio.restoreAttachment then
+            restored, reason = radio.restoreAttachment(actor,row.item,attached.radioHotbar)
+        end
+        if restored ~= true then
+            reportEquipmentFallback(companionId,"radio_hotbar",attached.location,reason or "radio_attachment_unavailable")
         end
     end
     return true
@@ -4874,6 +5033,7 @@ local function initializeRestoredActor(actor, input, saved)
             startedAt = saved.productionAction.startedAt,
         }
     end
+    nativeAnimals.quarantineByActor[actor] = context.snapshot.quarantinedAnimals
     return true
 end
 
@@ -4898,6 +5058,13 @@ local function postCommittedRestore(actor, saved)
             SC.NativeWorkout.restoreLoan(actor)
         end
         record.runtime = type(record.runtime) == "table" and record.runtime or {}
+        local archived = nativeAnimals.quarantineByActor[actor]
+        if archived then
+            record.runtime.quarantinedAnimals = archived
+            nativeAnimals.quarantineByActor[actor] = nil
+            SC.Diagnostics.report("persistence", saved.id, "legacy animal inventory items quarantined",
+                tostring(#archived) .. " item(s) have no native animal payload")
+        end
         local pickupIds = saved.pickupNativeIds == true or saved.restorePrimaryOnly == true
             and persistence.pickupDepartureAllowed(saved.id,saved.position)
         record.runtime.restorePrimaryOnly = pickupIds and saved.restorePrimaryOnly == true or nil

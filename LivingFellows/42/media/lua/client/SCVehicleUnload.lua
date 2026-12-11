@@ -47,18 +47,24 @@ local function trunkFor(vehicle, allowLocked)
 end
 
 local function parked(vehicle)
-    if not vehicle or not SC.Vehicle or not SC.ExpeditionCar
-        or SC.Vehicle.isStationary(vehicle) ~= true then return nil end
-    for _, zone in ipairs(SC.ExpeditionCar.parkingAreas()) do
-        if SC.ExpeditionCar.fitsParking(vehicle, zone, {}) == true then
-            return zone
-        end
+    if not vehicle or not SC.Vehicle or not SC.ExpeditionCar then
+        return nil, "car_not_parked_at_base"
     end
-    return nil
+    if SC.Vehicle.isStationary(vehicle) ~= true then return nil, "parking_not_stationary" end
+    local reason
+    for _, zone in ipairs(SC.ExpeditionCar.parkingAreas()) do
+        local fits, blocker = SC.ExpeditionCar.fitsParking(vehicle, zone, {})
+        if fits == true then return zone end
+        reason = reason or blocker
+    end
+    return nil, reason or "car_not_parked_at_base"
 end
 
 function Unload.eligible(vehicle, options)
     if SC.TraderVisits and SC.TraderVisits.ownsVehicle(vehicle) then return false, "trader_vehicle_reserved" end
+    options = type(options) == "table" and options or nil
+    local homeId = options and options.homeVehicleId
+    if homeId ~= nil and not vehicle then return false, "car_unloaded" end
     if SC.TaxiCab and type(SC.TaxiCab.isOwned) == "function"
         and SC.TaxiCab.isOwned(vehicle) then
         return false, "service_cab_reserved"
@@ -67,13 +73,16 @@ function Unload.eligible(vehicle, options)
     if not id or id < 0 or id % 1 ~= 0 then
         return false, "car_identity_unavailable"
     end
-    local zone = parked(vehicle)
-    if not zone then return false, "car_not_parked_at_base" end
-    -- Exact Home receipts may retain their owner while the ordinary native
-    -- boarding/unlock transaction runs. General unload jobs still require an
-    -- already unlocked trunk, and this read-only check never changes a lock.
-    local part, trunk, reason = trunkFor(vehicle,
-        type(options) == "table" and options.allowLocked == true)
+    if homeId ~= nil then
+        if id ~= homeId then return false, "car_identity_changed" end
+        local engine, read = U().call(vehicle, "isEngineRunning")
+        if not read or type(engine) ~= "boolean" then return false, "car_engine_unavailable" end
+        if engine then return false, "car_engine_running" end
+    end
+    local zone, blocker = parked(vehicle)
+    if not zone then return false, homeId ~= nil and blocker or "car_not_parked_at_base" end
+    -- Home receipts may wait for the ordinary native unlock transaction.
+    local part, trunk, reason = trunkFor(vehicle, homeId ~= nil or options and options.allowLocked == true)
     if not trunk then return false, reason end
     return true, { id = id, zoneId = zone.id, part = part, trunk = trunk }
 end
@@ -265,9 +274,14 @@ end
 
 -- Extract only a receipt's exact native item. Unlike the general parked-car
 -- job this never selects a different trunk item or a fallback destination.
-function Unload.takeExact(actor, vehicleId, item, state, source)
+function Unload.takeExact(actor, vehicleId, item, state, source, homeReceipt)
     local vehicle = SC.Vehicle and SC.Vehicle.loadedBySqlId(vehicleId)
-    if not vehicle or not parked(vehicle) then
+    local part, trunk
+    if homeReceipt then
+        local ready, info = Unload.eligible(vehicle, { homeVehicleId = vehicleId })
+        if not ready then return false, info end
+        part, trunk = info.part, info.trunk
+    elseif not vehicle or not parked(vehicle) then
         return false, "car_not_parked_at_base"
     end
     local locked, lockKnown = U().call(vehicle, "isTrunkLocked")
@@ -286,9 +300,13 @@ function Unload.takeExact(actor, vehicleId, item, state, source)
             return okay, reason
         end
         state.receiptUnlock = nil
+        part, trunk = nil, nil
     end
-    local part, trunk, reason = trunkFor(vehicle)
-    if not trunk then return false, reason end
+    if not trunk then
+        local reason
+        part, trunk, reason = trunkFor(vehicle)
+        if not trunk then return false, reason end
+    end
     source = source or call(item, "getContainer")
     if source == nil or source ~= call(item, "getContainer") then
         return false, "car_trunk_item_changed"
@@ -316,6 +334,7 @@ function Unload.takeExact(actor, vehicleId, item, state, source)
             action = "move_to_car_trunk", vehicle = vehicle,
             targetSquare = squares[1], arrivalDistance = 0.35,
             requireSameSquare = true, workCampOnly = true, workReach = true,
+            homeCargoRoute = homeReceipt == true,
         })
         return moving == true, why or "approaching_car_trunk"
     end

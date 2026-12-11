@@ -973,6 +973,9 @@ local function recoverTransfer(transfer, player)
         local container = sourceCount == 1 and sourceContainer or destinationContainer
         if recoveryStateReady(item, transfer.recoveryId)
             and placementVerifiedIn(container, item, transfer.recoveryId) then
+            if exactNativeId and nativeItemId(item) ~= tostring(exactNativeId) then
+                return false, "recovered_native_identity_mismatch"
+            end
             if sourceCount ~= 1 then
                 -- A safe item at the transaction recipient is still an
                 -- uncompensated half trade. Move the same identity back to the

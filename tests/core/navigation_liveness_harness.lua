@@ -310,7 +310,8 @@ do
         local accepted,reason=requestAt(value,goal,intent)
         local state=N.peek(value)
         check(accepted and reason=="path_searching" and state.pathSearch,
-            "the trunk deadline fixture begins with the actual bounded incremental planner")
+            "the trunk deadline fixture begins with the actual bounded incremental planner for "
+                ..id.." ("..tostring(accepted)..", "..tostring(reason)..")")
         return value,goal,state,state.pathSearch
     end
     local intent=trunkIntent(true,true)
@@ -384,6 +385,60 @@ do
         and N._pathSearchOverdue({action="follow_formation",workCampOnly=true,workReach=true,
             followRouting=true,startedAt=0,progressAt=5000},5001),
         "work flags do not extend a different field action or the existing bounded Follow search")
+
+    -- These physical Home cargo routes can exceed the ordinary camp-work
+    -- deadline while their admitted frontier keeps doing real sliced work.
+    for _,action in ipairs({"move_to_base_storage","move_to_car_trunk"}) do
+        local homeIntent=trunkIntent(true,true)
+        homeIntent.action,homeIntent.homeCargoRoute=action,true
+        homeIntent.stationaryFastRoute=false
+        local cargo,cargoGoal,cargoState,cargoPending=fixture("sc-home-cargo-"..action,homeIntent,15)
+        check(cargoPending.homeCargoRoute==true and cargoPending.route.pathOptions.nodeBudget==1800,
+            "the real bounded Home cargo request builds a frontier with the explicit1800-node cap")
+        for age=6000,144000,6000 do
+            accepted,reason=requestAt(cargo,cargoGoal,homeIntent,cargoPending.startedAt+age)
+            check(accepted and reason=="path_searching" and cargoState.pathSearch==cargoPending
+                and cargoPending.workCampOnly and cargoPending.workReach and cargoState.nativeLease==nil,
+                "productive Home cargo keeps the same camp-only frontier for "..action.." at age "..age)
+        end
+        check(not N._pathSearchOverdue(cargoPending,cargoPending.startedAt+150000)
+            and N._pathSearchOverdue(cargoPending,cargoPending.startedAt+150001),
+            "the Home cargo allowance expires just after150s even with recent edge progress")
+        accepted,reason=requestAt(cargo,cargoGoal,homeIntent,cargoPending.startedAt+150001)
+        check(not accepted and reason=="path_blocked:budget_exhausted"
+            and cargoState.pathSearch==nil and cargoState.nativeLease==nil and cargo.lastIntent==nil,
+            "an expired Home cargo frontier ends at the hard limit without asking for a native bypass")
+    end
+
+    local cargoIntent=trunkIntent(true,true)
+    cargoIntent.homeCargoRoute=true
+    local cargoIdle,cargoIdleGoal,cargoIdleState,cargoIdlePending=fixture("sc-home-cargo-idle",cargoIntent)
+    check(not N._pathSearchOverdue(cargoIdlePending,cargoIdlePending.startedAt+6500)
+        and N._pathSearchOverdue(cargoIdlePending,cargoIdlePending.startedAt+6501),
+        "Home cargo preserves the original6.5s idle lease")
+    accepted,reason=requestAt(cargoIdle,cargoIdleGoal,cargoIntent,cargoIdlePending.startedAt+6501)
+    check(not accepted and reason=="path_blocked:budget_exhausted" and cargoIdleState.pathSearch==nil,
+        "Home cargo stops an idle frontier rather than extending its lease")
+
+    local changed,changedGoal,changedState,ordinaryPending=fixture("sc-home-cargo-identity",intent)
+    accepted,reason=requestAt(changed,changedGoal,cargoIntent)
+    local homePending=changedState.pathSearch
+    check(accepted and reason=="path_searching" and homePending~=ordinaryPending
+        and homePending.homeCargoRoute==true and homePending.route.pathOptions.nodeBudget==1800,
+        "a Home cargo request builds a distinct frontier at the same source and goal")
+    accepted,reason=requestAt(changed,changedGoal,intent)
+    check(accepted and reason=="path_searching" and changedState.pathSearch~=homePending
+        and changedState.pathSearch.homeCargoRoute~=true
+        and changedState.pathSearch.route.pathOptions.nodeBudget~=1800,
+        "an ordinary request at the same coordinates drops the Home deadline and node cap")
+
+    for index,invalid in ipairs({trunkIntent(true,false),trunkIntent(false,true),
+            {action="field_travel",workCampOnly=true,workReach=true}}) do
+        invalid.homeCargoRoute=true
+        local _,_,_,rejected=fixture("sc-home-cargo-invalid-"..index,invalid)
+        check(rejected.homeCargoRoute~=true and rejected.route.pathOptions.nodeBudget~=1800,
+            "the Home cargo allowance requires both work proofs and a supported action")
+    end
 
     local revoked,revokedGoal,revokedState,revokedPending=fixture("sc-trunk-policy-revoked",intent)
     for age=6000,36000,6000 do

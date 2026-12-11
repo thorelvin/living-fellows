@@ -33,6 +33,8 @@
     (Join-Path $Client 'SCForceEntry.lua'),
     (Join-Path $Client 'SCExpeditionPrototype.lua'),
     (Join-Path $Client 'SCExpeditionNotes.lua'),
+    (Join-Path $Client 'SCRadioEndpoints.lua'),
+    (Join-Path $Core 'radio_handset_fixture.lua'),
     (Join-Path $Core 'expedition_restart_harness.lua')
 ) }
 
@@ -40,6 +42,11 @@
     (Join-Path $Core 'handover_fixture.lua'),
     (Join-Path $Client 'SCHandover.lua'),
     (Join-Path $Core 'handover_harness.lua')
+) }
+@{ Name = 'handover-continue-safety'; Files = @(
+    (Join-Path $Core 'handover_resume_fixture.lua'),
+    (Join-Path $Client 'SCHandoverUI.lua'),
+    (Join-Path $Core 'handover_resume_harness.lua')
 ) }
 @{ Name = 'handover-cold-loader-recovery'; Files = @(
     (Join-Path $Core 'handover_fixture.lua'),
@@ -170,6 +177,8 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Shared 'SCSpeechColors.lua'),
     (Join-Path $Client 'SCViewSession.lua'),
     (Join-Path $Client 'SCBaseWatch.lua'),
+    (Join-Path $Client 'SCRadioEndpoints.lua'),
+    (Join-Path $Core 'radio_handset_fixture.lua'),
     (Join-Path $Core 'base_watch_harness.lua')) }
 @{ Name = 'bootstrap-lifecycle-and-world-report-reset'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
@@ -847,3 +856,20 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Core 'trader_visit_lifecycle_harness.lua'),
     (Join-Path $Client 'SCTraderVisits.lua'),
     (Join-Path $Core 'trader_visit_lifecycle_harness.lua')) }
+
+@{ Name = 'radio-hotbar'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCRegistry.lua'),
+    (Join-Path $Shared 'SCVitals.lua'),
+    (Join-Path $Shared 'SCDiagnostics.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCControlUtil.lua'),
+    (Join-Path $Client 'SCTaxiBooking.lua'),
+    (Join-Path $Client 'SCRadioEndpoints.lua'),
+    (Join-Path $Client 'SCPersistence.lua'),
+    (Join-Path $Core 'radio_hotbar_harness.lua')) }

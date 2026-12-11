@@ -77,7 +77,8 @@ end
 
 local function version(value)
     if type(value) == "string" and #value <= 24
-        and (value:match("^%d+%.%d+%.%d+$") or value:match("^%d+%.%d+$")) then return value end
+        and (value == SC.Identity.rcGameVersion
+            or value:match("^%d+%.%d+%.%d+$") or value:match("^%d+%.%d+$")) then return value end
     return "unavailable"
 end
 
@@ -89,7 +90,8 @@ local function gameBuild()
     local ok, display = SC.Call.method(core, "getVersion")
     if ok and type(display) == "string" then
         local first, revision = display:match("^(%S+)%s*(%S*)")
-        if version(first) ~= "unavailable" and first:match("^%d+%.%d+%.%d+$") then
+        if version(first) ~= "unavailable"
+            and (first == SC.Identity.rcGameVersion or first:match("^%d+%.%d+%.%d+$")) then
             if #revision >= 7 and #revision <= 40 and revision:match("^%x+$") then
                 return first .. " " .. revision
             end

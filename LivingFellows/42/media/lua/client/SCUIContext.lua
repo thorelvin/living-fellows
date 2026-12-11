@@ -2767,14 +2767,26 @@ local function taxiRadioAction(_target, player, radio, action, payload)
         message = "Markus: " .. reason:gsub("_", " ")
     end
     safeMethod(player, "setHaloNote", message)
-    return okay and accepted == true, reason
+    return okay and accepted == true, reason, state
 end
 
 function Context.taxiCabAction(_target, player, action, payload)
     return taxiRadioAction(nil, player, nil, action, payload)
 end
 
-local function addTaxiRadioOptions(context, player, radio)
+function Context.noteTaxiRadioAction(player, radio, action, payload)
+    return taxiRadioAction(nil, player, radio, action, payload)
+end
+
+function Context.openRadioTaxiMap(player)
+    local car = safeMethod(player, "getVehicle")
+    if not car or not SC.TaxiService or not SC.TaxiService.isBookedPassenger(player, car)
+        or not ISWorldMap or not ISWorldMap.ShowWorldMap then return false, "taxi_destination_unavailable" end
+    ISWorldMap.ShowWorldMap(0)
+    return true
+end
+
+local function addTaxiRadioOptions(context, player, radio, rideOnly)
     local booking, service = SC.TaxiBooking, SC.TaxiService
     if not booking or booking.dispatchReady ~= true
         or not service
@@ -2786,7 +2798,7 @@ local function addTaxiRadioOptions(context, player, radio)
         and service.isBookedPassenger(player, car) == true
     -- Once the trip starts there are no radio commands to show a seated
     -- passenger. Do not leave an empty taxi submenu in the inventory menu.
-    if boarded and current.phase ~= "ready_to_depart" then return end
+    if (rideOnly and not boarded) or (boarded and current.phase ~= "ready_to_depart") then return end
     local menu = Menus.group(context, "radio.taxi", text("UI_SC_Taxi_Menu"))
     if current then
         if not boarded then
@@ -2840,7 +2852,7 @@ function Context.fillRadioContextMenu(playerIndex, context, items)
     Menus.removeOwned(context, function(option) return option.scLFRadio == true end)
     local mission = SC.ExpeditionPrototype and SC.ExpeditionPrototype.current and SC.ExpeditionPrototype.current()
     local inventory = safeMethod(player, "getInventory")
-    local selectedRadio, equipped
+    local selectedRadio, equipped, ordersRadio
     local function equippedRadio(item)
         return item and inventory and SC.GameplayUtil and SC.GameplayUtil.instanceOf(item, "Radio")
             and safeMethod(safeMethod(item, "getDeviceData"), "getIsTelevision") ~= true
@@ -2856,13 +2868,25 @@ function Context.fillRadioContextMenu(playerIndex, context, items)
             selectedRadio = item
         end
         if equippedRadio(item) then equipped = item end
+        local data = safeMethod(item, "getDeviceData")
+        if playerIndex == 0 and SC.RadioOrdersUI and SC.RadioOrders
+            and safeMethod(data, "getIsPortable") == true and safeMethod(data, "getIsTwoWay") == true
+            and SC.ControlUtil and SC.ControlUtil.owns(player, item) then
+            if not ordersRadio or safeMethod(player, "getEquipedRadio") == item then ordersRadio = item end
+        end
     end
     for _, entry in ipairs(items) do
         if type(entry) == "table" and type(entry.items) == "table" then
             for _, item in ipairs(entry.items) do consider(item) end
         else consider(entry) end
     end
-    if not selectedRadio and not equipped then return end
+    if not selectedRadio and not equipped and not ordersRadio then return end
+    if ordersRadio then
+        local option = Menus.action(context, "radio.orders", text("UI_SC_RadioOrders_Open"), nil,
+            function() return SC.RadioOrdersUI.open(player, nil, ordersRadio) end)
+        if option then option.scLFRadio = true end
+        SC.RadioOrdersUI.addUrgentOptions(context, player, ordersRadio)
+    end
     local services = Menus.group(context, "radio", text("UI_SC_Context_Radio"))
     for _, option in ipairs(context.options) do
         if option.scLFContext and option.scMenuKey == "radio" then option.scLFRadio = true end
@@ -2887,10 +2911,10 @@ function Context.fillRadioContextMenu(playerIndex, context, items)
         if menu == context then option.scLFRadio = true end
         return option
     end
-    if selectedRadio then addTaxiRadioOptions(services, player, selectedRadio) end
-    if selectedRadio and SC.PickupUI then SC.PickupUI.fillInventory(services,player,selectedRadio) end
+    if selectedRadio then addTaxiRadioOptions(services, player, selectedRadio, ordersRadio ~= nil) end
+    if selectedRadio and SC.PickupUI and not ordersRadio then SC.PickupUI.fillInventory(services,player,selectedRadio) end
     if equipped then
-        if playerIndex == 0 and mission and mission.scout and mission.scout.kind ~= "home" then
+        if not ordersRadio and playerIndex == 0 and mission and mission.scout and mission.scout.kind ~= "home" then
             local expedition = Menus.group(services, "radio.expedition", text("UI_SC_Context_RadioExpedition"))
             if mission.scout.search then
                 entry(expedition, "radio.progress", text("UI_SC_Expedition_AskProgress"), progressExpeditionFromRadio, player)

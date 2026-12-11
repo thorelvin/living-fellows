@@ -495,7 +495,8 @@ world.camp=function() return {configured=true,inside=true} end
 
 -- No care utterance, note, renamed operator or excluded previous message may
 -- enter the opt-out missed log, including a later 'you misunderstood'.
-local oldReader,oldWriter,oldOptions=getFileReader,getFileWriter,SC.UserOptions
+local oldReader,oldWriter,oldOptions,oldStorage=getFileReader,getFileWriter,SC.UserOptions,getModStorage
+getModStorage=nil
 local files,enabled={},true
 getFileReader=function(path)
     local n=0;return {readLine=function() n=n+1;return n<=#(files[path] or {}) and "row" or nil end,close=function() end}
@@ -540,7 +541,35 @@ for _,rows in pairs(files) do for _,line in ipairs(rows) do
     check(not line:find("private",1,true) and not line:find("want to die",1,true)
         and not line:find("dont matter",1,true),"care and notes cannot leak through retro logging")
 end end
-getFileReader,getFileWriter,SC.UserOptions=oldReader,oldWriter,oldOptions;SC.EmmaMissed.reset()
+local legacyLog, scopedLog = "LivingFellows/emma_missed_a.txt", "emma_missed_a.txt"
+files[legacyLog] = {"old private log"}
+local readFile, writeFile = getFileReader, getFileWriter
+local store = {
+    reader = function(_, path) return readFile(path) end,
+    exists = function(_, path) return files[path] ~= nil end,
+    appender = function(_, path) return writeFile(path,true,true) end,
+    writer = function(_, path) return writeFile(path,true,false) end,
+}
+local fallbackCalls = 0
+getFileReader = function() fallbackCalls=fallbackCalls+1 end
+getFileWriter = function() fallbackCalls=fallbackCalls+1 end
+getModStorage = function() return store end
+SC.EmmaMissed.reset()
+enabled=false
+SC.EmmaMissed.record(session(),"unrecognised with consent disabled",{intent="fallback"},world)
+check(not files[scopedLog],"scoped storage keeps the option Off")
+enabled=true
+SC.EmmaMissed.record(session(),"ordinary unknown question",{intent="fallback"},world)
+check(files[scopedLog] and #files[scopedLog]==1 and files[scopedLog][1]:find("ordinary unknown",1,true)
+    and #files[legacyLog]==1,"scoped log writes new text without moving legacy history")
+SC.EmmaMissed.reset()
+store.reader = function() return nil end
+SC.EmmaMissed.record(session(),"unrecognised while unreadable",{intent="fallback"},world)
+getModStorage = function() error("Storage unavailable") end
+SC.EmmaMissed.record(session(),"unrecognised while unavailable",{intent="fallback"},world)
+check(#files[scopedLog]==1 and fallbackCalls==0,"storage failures cannot fall back to an unscoped log")
+getFileReader,getFileWriter,SC.UserOptions,getModStorage=oldReader,oldWriter,oldOptions,oldStorage
+SC.EmmaMissed.reset()
 
 -- The same guard sits before authored story mutations and password scoring.
 for _,id in ipairs({"spiffy","ellis","duty"}) do

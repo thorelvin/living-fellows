@@ -69,6 +69,49 @@ local function displayNames(values)
     for _, value in ipairs(values or {}) do names[#names + 1] = displayName(value) end
     return table.concat(names, ", ")
 end
+local cargoReasons = {
+    home_trunk_waiting_parking = "WaitParking",
+    parking_footprint_outside_area = "WaitParking",
+    parking_footprint_unreadable = "FootprintUnknown",
+    parking_not_stationary = "CarMoving",
+    car_engine_running = "EngineRunning",
+    car_engine_unavailable = "EngineUnknown",
+    car_unloaded = "CarUnloaded",
+    car_identity_changed = "CarUnavailable",
+    car_identity_unavailable = "CarUnavailable",
+    service_cab_reserved = "CarUnavailable",
+    trader_vehicle_reserved = "CarUnavailable",
+    car_cargo_unavailable = "TrunkUnavailable",
+    car_trunk_missing = "TrunkUnavailable",
+    trunk_transfer_unavailable = "TrunkUnavailable",
+    car_trunk_lock_unavailable = "TrunkUnavailable",
+    car_trunk_locked = "TrunkLocked",
+    car_entry_locked = "TrunkLocked",
+    field_trunk_unlock_failed = "TrunkLocked",
+    car_trunk_unreachable = "TrunkUnreachable",
+    storage_route_pending = "StoragePlanning",
+    matching_storage_missing = "StorageMissing",
+    matching_storage_full = "StorageFull",
+    matching_storage_unloaded = "StorageUnloaded",
+    base_storage_unloaded = "StorageUnloaded",
+    base_storage_changed = "StorageUnavailable",
+    base_storage_invalid = "StorageUnavailable",
+    storage_route_unknown = "StorageRouteUnknown",
+    matching_storage_unreachable = "StorageUnreachable",
+    expedition_storage_approach_timeout = "StorageUnreachable",
+    base_storage_deposits_disabled = "StoragePermission",
+    destination_full = "StorageFull",
+}
+
+local function cargoStatus(summary)
+    for _, item in ipairs(summary.items or {}) do
+        if not item.stored and not item.released then
+            local key = cargoReasons[item.reason]
+            return key and tr("UI_SC_HomeTrip_Cargo" .. key) or nil
+        end
+    end
+end
+
 local function reasonText(reason, argument)
     if type(reason) == "table" then
         return reason.message or reasonText(reason.reason or reason.code,
@@ -709,6 +752,8 @@ local function clockText(value)
     return string.format("%02d:%02d", hour, minutes - hour * 60)
 end
 
+HomeUI.formatWorldClock = clockText
+
 local radioChoices = {
     { "come_back", "RadioComeBack" }, { "hold", "RadioHold" },
     { "status", "RadioStatus" }, { "push_on", "RadioPushOn" },
@@ -767,6 +812,8 @@ local function radioReportText(radio)
     end
     return tr("UI_SC_HomeTrip_RadioReport", clockText(report.at), state, place)
 end
+
+HomeUI.radioReportText = radioReportText
 
 local function buildRadio(detail, panel, y, view)
     local radio = view.radio or {}
@@ -953,11 +1000,13 @@ function HomeUI.buildCard(detail, panel, y, context)
                 tr("UI_SC_HomeTrip_CarIssue", reasonText(report.vehicleIssue)))
         end
         if arrived and summary then
-            if (tonumber(summary.trunkPending) or 0) + (tonumber(summary.trunkUnverified) or 0) > 0 then
-                local roadside = report.homeStop and report.homeStop.kind == "roadside"
+            local status = cargoStatus(summary)
+            if status then
+                y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", status)
+            elseif (tonumber(summary.trunkPending) or 0) + (tonumber(summary.trunkUnverified) or 0) > 0 then
                 y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                     tr(report.vehicleState == "abandoned" and "UI_SC_HomeTrip_AbandonedCargoPending"
-                        or roadside and "UI_SC_HomeTrip_RoadsideCargoPending" or "UI_SC_HomeTrip_TrunkPending"))
+                        or "UI_SC_HomeTrip_TrunkPending"))
             end
             local stored = 0
             for _, item in ipairs(summary.items or {}) do
@@ -991,7 +1040,11 @@ function HomeUI.buildCard(detail, panel, y, context)
         local radioReport = radioReportText(view.radio)
         if radioReport then y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", radioReport) end
     end
-    y = buildRadio(detail, panel, y, view)
+    if SC.RadioOrdersUI then
+        y = SC.RadioOrdersUI.addCardButton(panel, y, "home")
+    else
+        y = buildRadio(detail, panel, y, view)
+    end
     local canRecall = home.canRecall and home.canRecall(viewer())
         or not home.canRecall and view.canRecall == true
     if canRecall then

@@ -31,10 +31,7 @@ public class IsoGameCharacter extends IsoMovingObject implements zombie.chat.Cha
     private boolean performingStompAnimation;
     private BaseVehicle vehicleForTests;
 
-    // The real XP is an inner class whose (this$0, chr) constructor has the
-    // same descriptor as this static stub's two-character constructor. Every
-    // member below matches a real public member's descriptor.
-    public static class XP {
+    public class XP {
         public int level;
         public int lastlevel;
         public float totalXp;
@@ -44,7 +41,7 @@ public class IsoGameCharacter extends IsoMovingObject implements zombie.chat.Cha
         // Test record of each call that reached the stub, newest last.
         public final java.util.List<String> callsForTests = new java.util.ArrayList<>();
 
-        public XP(IsoGameCharacter owner, IsoGameCharacter remoteOwner) {}
+        public XP(IsoGameCharacter owner) {}
 
         public void AddXP(zombie.characters.skills.PerkFactory.Perk type, float amount) {
             callsForTests.add("gated(" + type.getId() + "," + amount + ")");
@@ -83,7 +80,7 @@ public class IsoGameCharacter extends IsoMovingObject implements zombie.chat.Cha
         public int minLevel;
         public int maxLevel;
     }
-    private XP stubXp = new XP(this, this);
+    private XP stubXp = new XP(this);
 
     public void MoveForward(float dist, float x, float y, float soundDelta) {}
     public void addLineChatElement(String line) { addLineChatElement(line, 1f, 1f, 1f); }
@@ -123,7 +120,7 @@ public class IsoGameCharacter extends IsoMovingObject implements zombie.chat.Cha
     public boolean isResting() { return false; }
     public boolean isGodMod() { return false; }
     public boolean isInvulnerable() { return false; }
-    public void setGodMod(boolean enabled, boolean forced) {}
+    public void setGodMod(boolean enabled) {}
     public ActionContext getActionContext() { return null; }
     public java.util.Stack<BaseAction> getCharacterActions() { return characterActions; }
     public void StartAction(BaseAction action) { characterActions.add(action); }

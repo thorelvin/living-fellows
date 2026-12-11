@@ -10,6 +10,8 @@
 
 Persistent NPC companions, working bases and survivor stories for Project Zomboid. Find your people, build a home and send a crew across town while you keep camp going. Your fellows carry real supplies, get hurt and remember what happens.
 
+> The current source includes the 42.23.0-RC1 compatibility work and keeps support for Project Zomboid 42.22.2.
+>
 > **[Download Living Fellows 0.27.125 for Windows →][standalone]**
 >
 > For **Project Zomboid 42.22.2**, single-player. The standalone edition includes its own native bridge.
@@ -36,8 +38,14 @@ Watch the crew in a second view while you play. Expeditions can finish at your m
 
 ## Call a companion for a pickup
 
-Right-click an equipped, powered two-way radio and choose **Living Fellows radio → Camp pickup…**,
-or open it from EMMA's Radio desk. A single sheet suggests an available camp driver,
+In the current source build, right-click a held or belt-clipped walkie-talkie and choose **Radio orders…**
+to reach an expedition, a crew sent home, Base Watch, Camp Pickup, or Markus’s Taxi.
+Set the companion’s radio to the same channel and use **Clip radio on…** in their
+inventory to free their hands.
+
+Choose **Camp Pickup** in Radio Orders, or open it from EMMA's Radio desk. In 0.27.125,
+use **Living Fellows radio → Camp pickup…** on an equipped two-way radio instead.
+A single sheet suggests an available camp driver,
 a parked car and a nearby roadside meeting point. You can change the driver or car
 before calling. The crew needs a car it can start and enough fuel for the return.
 

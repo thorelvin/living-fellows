@@ -155,6 +155,7 @@ function Home.carStopReady(active,car)
         return true
     end
     if not Home.driveAvailable() then return false,"home_car_save_unavailable" end
+    local legacyReceipt=home.carSaveReceipt and home.carSaveReceipt.worldVersion==251
     local transaction=active.homeCarSave
     if not transaction then
         transaction={car=car}
@@ -180,9 +181,20 @@ function Home.carStopReady(active,car)
             return false,"home_car_save_failed"
         end
         transaction.ticket,transaction.retryAt=ticket,nil
+        if legacyReceipt then transaction.car=car end
     end
     local okay,status=pcall(function() return SCSplitScreenProbe.pollHomeVehicleSave(transaction.ticket) end)
-    if not okay or status=="failed" then return false,"home_car_save_failed" end
+    if not okay or status=="failed" then
+        local release=active.homeRelease
+        if legacyReceipt and not (release and (release.carAttached or release.committed)) then
+            -- A legacy recovery can retry if the car unloads before its new save commits.
+            local called,cancelled=pcall(SCSplitScreenProbe.cancelHomeVehicleSave,transaction.ticket)
+            if called and cancelled==true then
+                transaction.ticket,transaction.car,transaction.retryAt=nil,nil,U().nowMs()+500
+            end
+        end
+        return false,"home_car_save_failed"
+    end
     if status~="ready" then return false,"home_car_save_pending" end
     local read,receipt=pcall(function() return SCSplitScreenProbe.homeVehicleSaveReceipt(transaction.ticket) end)
     local copied=read and Home.copyCarReceipt(receipt,home.vehicleSqlId)
@@ -545,17 +557,15 @@ function Home.current()
     local active=E() and E().current()
     return active and active.scout and active.scout.kind=="home" and active or nil
 end
-function Home._radioPair(player)
+function Home._radioPair(player, expectedItem)
     local active=Home.current()
     if not active or not player or type(getSpecificPlayer)~="function" or getSpecificPlayer(0)~=player
         or active.restoring or active.terminal or not active.leader or not active.leader.actor
         or getSpecificPlayer(1)~=active.leader.actor or U().isDead(player)
         or U().isDead(active.leader.actor) then return nil,"home_radio_unavailable" end
-    local function equipped(actor)
-        local item=call(actor,"getEquipedRadio")
-        if not item or call(item,"getContainer")~=call(actor,"getInventory")
-            or item~=call(actor,"getPrimaryHandItem") and item~=call(actor,"getSecondaryHandItem")
-                and item~=call(actor,"getClothingItem_Back") then return nil end
+    local function equipped(actor, expected)
+        local item=SC.RadioEndpoints and SC.RadioEndpoints.carried(actor,expected)
+        if not item then return nil end
         local data=call(item,"getDeviceData")
         local power,range=data and call(data,"getPower"),data and call(data,"getTransmitRange")
         if not data or call(data,"getIsTwoWay")~=true or call(data,"getIsTurnedOn")~=true
@@ -564,7 +574,7 @@ function Home._radioPair(player)
             or call(data,"getMicIsMuted")~=false or call(data,"isNoTransmit")~=false then return nil end
         return item,data,range
     end
-    local source,sourceData,sourceRange=equipped(player)
+    local source,sourceData,sourceRange=equipped(player,expectedItem)
     local receiver,receiverData,receiverRange=equipped(active.leader.actor)
     if not source or not receiver then return nil,"home_radio_needed" end
     local channel=call(sourceData,"getChannel")
@@ -575,12 +585,12 @@ function Home._radioPair(player)
     return {source=source,sourceData=sourceData,receiver=receiver,receiverData=receiverData,
         channel=channel,range=sourceRange,returnRange=receiverRange}
 end
-function Home.radioState(player)
+function Home.radioState(player, expectedItem)
     local active=Home.current()
     if not active then return {actions={},holding=false,blocked=false} end
     local home,scout=active.scout.home,active.scout
     local pending=active.homeRadioRequest
-    local _,reason=Home._radioPair(player)
+    local _,reason=Home._radioPair(player,expectedItem)
     if active.homeRelease then reason="home_finish_busy"
     elseif pending or active.pendingRadio or active.pendingReport then reason="home_radio_busy"
     elseif active.radioTextHooked~=true then reason="home_radio_unavailable" end
@@ -600,16 +610,16 @@ function Home.radioState(player)
     end
     return result
 end
-function Home.requestRadio(player,verb,expectedTripId)
+function Home.requestRadio(player,verb,expectedTripId,expectedItem)
     local active=Home.current()
     if not active or expectedTripId~=active.radioSession then return false,"home_radio_stale" end
-    local status=Home.radioState(player)
+    local status=Home.radioState(player,expectedItem)
     local action=status.actions[verb]
     if not action then return false,"home_radio_unavailable" end
     if not action.enabled then return false,action.reason end
     local target=point(player)
     if verb=="come_back" and not validPoint(target) then return false,"home_ground_floor_only" end
-    local pair,reason=Home._radioPair(player)
+    local pair,reason=Home._radioPair(player,expectedItem)
     if not pair then return false,reason end
     radioSerial=radioSerial+1
     local request={id=radioSerial,verb=verb,leaderName=active.leader.name}

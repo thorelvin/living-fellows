@@ -173,10 +173,21 @@ function UI.installResume()
     MainScreen.LFHandoverResumeWrapped=true
     local continue=MainScreen.continueLatestSaveAux
     MainScreen.continueLatestSaveAux=function(...)
-        if SCBridge and type(SCBridge.resumeHandoverBeforeLoad)=='function' then
-            local okay,why=pcall(SCBridge.resumeHandoverBeforeLoad)
-            if not okay then
-                SC.Diagnostics.report('handover',nil,'saved successor recovery failed',why)
+        local recovery=SCBridge and SCBridge.resumeHandoverBeforeLoad
+        local conversion=SCBridge and SCBridge.resumeHandoverBeforeLoadConfirmed
+        if type(conversion)=='function' or type(recovery)=='function' then
+            local okay,result
+            if type(conversion)=='function' then
+                -- Stock Continue repeats the call with false after the player confirms conversion.
+                local _,checkWorldVersion=...
+                okay,result=pcall(conversion,checkWorldVersion==false)
+            else
+                okay,result=pcall(recovery)
+            end
+            if not okay or type(result)~='boolean' then
+                -- Kahlua can log a thrown Java exception without returning it to pcall.
+                SC.Diagnostics.report('handover',nil,'saved successor recovery failed',
+                    okay and 'native recovery status unavailable' or result)
                 local modal=ISModalDialog:new((getCore():getScreenWidth()-480)/2,(getCore():getScreenHeight()-140)/2,
                     480,140,'Handover recovery could not finish. The saved transfer has been kept. Check the Living Fellows installation and try again.',false,nil,nil)
                 modal:initialise();modal:addToUIManager();modal:setAlwaysOnTop(true)

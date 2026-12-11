@@ -1,6 +1,8 @@
 -- SPDX-License-Identifier: MIT
 -- Expedition planner. Draft changes do not issue commands.
 require "SCExpeditionMap"
+require "SCUIExpeditionPresets"
+require "ISUI/ISTextBox"
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 SC.UIExpeditions = SC.UIExpeditions or {}
@@ -71,6 +73,19 @@ local WOOD_QUANTITIES = {
     { value = 12, label = "12" }, { value = 24, label = "24" },
     { value = "full", key = "UI_SC_Expedition_WoodFullLoad" },
 }
+local FUEL_QUANTITIES = {
+    { value = "full", key = "UI_SC_Expedition_FuelFull" },
+    { value = "car", key = "UI_SC_Expedition_FuelCarOnly" },
+    { value = 1, label = "1" }, { value = 2, label = "2" },
+    { value = 4, label = "4" }, { value = 8, label = "8" },
+    { value = 12, label = "12" }, { value = 24, label = "24" },
+}
+local presets = SC.UIExpeditionPresets.create({
+    tasks = TASKS, traps = TRAP_TASKS, styles = STYLES, hours = TIMES,
+    travel = TRAVEL, trapTravel = TRAP_TRAVEL, categories = CATEGORIES, forageCategories = FORAGE_FOCUS,
+    quantities = QUANTITIES, woodQuantities = WOOD_QUANTITIES, fuelQuantities = FUEL_QUANTITIES,
+})
+
 -- A building usually sits well within this of its street; name longer
 -- off-road stretches in the review.
 local OFF_ROAD_NOTE = 25
@@ -332,10 +347,54 @@ function Planner.viewStructureSignature()
     }, ":")
 end
 
+local function activeTrapLine()
+    return SC.BaseLife and SC.BaseLife.trapLine and SC.BaseLife.trapLine() or nil
+end
+
+local function presetTrapContext(kind, line)
+    local life, expedition = SC.BaseLife, SC.ExpeditionPrototype
+    if not SC.TrapLineWork or not life or not life.trapLine or not expedition
+        or not expedition.startTrapLine or not expedition.previewTrapLine then
+        return nil, "UI_SC_Expedition_Unavailable"
+    end
+    local camp = life.active and life.active()
+    local player = type(getSpecificPlayer) == "function" and getSpecificPlayer(0)
+    if not camp or not player or not life.isInside(player) then
+        return nil, "UI_SC_Expedition_TrapLineCampRequired"
+    end
+    local sites = line and line.sites or {}
+    if kind == "trap_set" and #sites > 0 then return nil, "UI_SC_Expedition_PresetTrapAlreadySet" end
+    if kind == "trap_check" and #sites == 0 then return nil, "UI_SC_Expedition_TrapLineMissing" end
+
+    -- Include the reviewed line geometry so a replacement line with the same
+    -- operation still requires a fresh review. The backend owns field eligibility.
+    local parts = { tostring(camp.id) }
+    if kind == "trap_check" then
+        parts[#parts + 1] = tostring(line.id)
+        parts[#parts + 1] = tostring(line.anchor.x) .. "," .. tostring(line.anchor.y)
+        for _, site in ipairs(sites) do
+            parts[#parts + 1] = table.concat({ site.x, site.y, site.z,
+                site.id or "", site.kind or "", site.trapType or "" }, ",")
+        end
+    end
+    return table.concat(parts, "|")
+end
+
+local function clearTrapReview(draft)
+    draft.review, draft.preview, draft.previewError, draft.presetTrapReview = false, nil, nil, nil
+    draft.trapDrivePreviewDone, draft.trapDrivePreviewAt = nil, nil
+end
+
 function Planner.refreshZoom(detail)
     local draft = detail and detail.expeditionDraft
     if Planner.launchPending and Planner.launchPending(detail) then return true end
+    if detail and detail.expeditionPresetsOpen then return true end
     if detail and detail.tab == "expeditions" and draft and trapMode(draft) then
+        if draft.presetTrapKind then
+            local context = presetTrapContext(draft.presetTrapKind, activeTrapLine())
+            if context ~= draft.presetTrapContext then return false end
+            if not context then return true end
+        end
         local forestChanged = Planner.refreshTrapLinePreview(detail)
         local driveChanged = Planner.refreshTrapDrivePreview(detail)
         if forestChanged or driveChanged then return false end
@@ -446,6 +505,15 @@ local function squadRows(detail, group)
         end
     end
     return result
+end
+
+local function newDraft(detail, group)
+    local row = detail.root and detail.root.selectedRow
+    group = group or row and row.group
+    if group ~= "alpha" and group ~= "bravo" and group ~= "charlie" then group = "alpha" end
+    return { kind = "scout", style = "stealth", hours = 2, travelMode = "road",
+        restockBaseDuty = false, category = "food", quantity = 4, places = {}, placePage = 1,
+        group = group }
 end
 
 local function selectedPlace(draft)
@@ -722,6 +790,7 @@ local function onSelect(detail, combo)
     draft.fuelPreviewComplete,draft.fuelSite=nil,nil
     if combo.scField == "kind" then
         setTripKind(draft, option.value, before)
+        draft.presetTrapKind, draft.presetTrapContext, draft.presetTrapReview = nil, nil, nil
         if draft.mapTarget and draft.mapTarget.kind ~= draft.kind then
             if (draft.mapTarget.kind == "scout" or draft.mapTarget.kind == "search")
                 and (draft.kind == "scout" or draft.kind == "search") then
@@ -770,12 +839,13 @@ local function onSelect(detail, combo)
     detail:rebuild(true)
 end
 
-local function addSelector(detail, panel, y, titleKey, field, options)
+local function addSelector(detail, panel, y, titleKey, field, options, onChange, current)
     local metrics = detail.metrics or SC.UI.layoutMetrics()
+    if not onChange then current = detail.expeditionDraft[field] end
     y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", tr(titleKey))
     local width = math.max(100, panel:getWidth() - 28)
     local combo = ISComboBox:new(8, y, width,
-        metrics.buttonHeight, detail, onSelect)
+        metrics.buttonHeight, detail, onChange or onSelect)
     combo:initialise()
     combo:instantiate()
     combo.scField = field
@@ -783,7 +853,7 @@ local function addSelector(detail, panel, y, titleKey, field, options)
         local label = optionLabel(option)
         combo:addOptionWithData(SC.UI.fitText(UIFont.Small, label,
             math.max(40, width - 28)), option, label)
-        if option.value == detail.expeditionDraft[field] then
+        if option.value == current then
             combo.selected = index
         end
     end
@@ -805,6 +875,149 @@ local function addButton(detail, panel, y, key, action, tripId, x, width)
     button.tooltip = title
     panel:addChild(button)
     return y + metrics.buttonHeight + 7
+end
+
+local PRESET_ERRORS = {
+    ["missing-preset"] = "UI_SC_Expedition_PresetMissing",
+    ["invalid-name"] = "UI_SC_Expedition_PresetBadName",
+    ["duplicate-name"] = "UI_SC_Expedition_PresetDuplicateName",
+    ["limit"] = "UI_SC_Expedition_PresetLimit",
+    ["invalid-settings"] = "UI_SC_Expedition_PresetSettingsInvalid",
+    unavailable = "UI_SC_Expedition_PresetStorageUnavailable",
+    damaged = "UI_SC_Expedition_PresetStorageDamaged",
+    future = "UI_SC_Expedition_PresetStorageFuture",
+    recovered = "UI_SC_Expedition_PresetStorageRecovered",
+}
+
+local function presetEditable(state)
+    return state == "ok" or state == "missing" or state == "recovered"
+end
+
+local function onSelectPreset(detail, combo)
+    local option = combo:getOptionData(combo.selected)
+    detail.expeditionPresetName = option and option.value
+    detail:rebuild(true)
+end
+
+local function buildPresets(detail, panel, y)
+    local rows, state = presets.list()
+    local selected = presets.find(detail.expeditionPresetName)
+    y = detail:addSection(panel, y + 4, "UI_SC_Expedition_Presets")
+    y = addButton(detail, panel, y, "UI_SC_Expedition_PresetsBack", "preset_back")
+    if PRESET_ERRORS[state] then
+        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", tr(PRESET_ERRORS[state]))
+    end
+    if #rows > 0 then
+        local options = { { key = "UI_SC_Expedition_PresetChoose" } }
+        for _, row in ipairs(rows) do
+            local task = TRAP_TASKS[row.kind] and optionLabel(TRAP_TASKS[row.kind])
+                or selectedLabel(TASKS, row.kind)
+            options[#options + 1] = { value = row.name, label = row.name .. "  (" .. task .. ")" }
+        end
+        y = addSelector(detail, panel, y, "UI_SC_Expedition_PresetSelect", "presetName", options,
+            onSelectPreset, selected and selected.name)
+        if selected then y = addButton(detail, panel, y, "UI_SC_Expedition_PresetUse", "preset_use") end
+    end
+    if presetEditable(state) then
+        y = addButton(detail, panel, y, "UI_SC_Expedition_PresetSave", "preset_save")
+        if selected then
+            y = addButton(detail, panel, y, "UI_SC_Expedition_PresetUpdate", "preset_update")
+            y = addButton(detail, panel, y, "UI_SC_Expedition_PresetRename", "preset_rename")
+            y = addButton(detail, panel, y, "UI_SC_Expedition_PresetDelete", "preset_delete")
+        end
+    end
+    return y
+end
+
+local function idlePlanner()
+    local expedition = SC.ExpeditionPrototype
+    if not expedition or not expedition.current or expedition.current() then return false end
+    local home = SC.HomeTrip
+    return not (home and home.current and home.current())
+end
+
+local function applyPreset(detail, preset)
+    local context
+    if TRAP_TASKS[preset.kind] then
+        local issue
+        context, issue = presetTrapContext(preset.kind, activeTrapLine())
+        if not context then return nil, issue end
+    end
+    local oldGroup = detail.expeditionDraft and detail.expeditionDraft.group
+    local oldSquad = squadRows(detail, oldGroup)
+    local draft = newDraft(detail, #oldSquad > 0 and #oldSquad <= 4 and oldGroup or nil)
+    draft.presetLoaded = true
+    draft.hours, draft.style, draft.restockBaseDuty = preset.hours, preset.style, preset.restockBaseDuty
+    setTripKind(draft, preset.kind, draft.kind)
+    if context then
+        draft.trapTravelMode = preset.travel
+        draft.presetTrapKind, draft.presetTrapContext = preset.kind, context
+    elseif preset.kind ~= "fuel" then
+        draft.travelMode = preset.travel
+    end
+    if preset.kind == "search" then draft.category = preset.category
+    elseif preset.kind == "forage" then draft.forageFocus = preset.category end
+    if preset.kind == "search" or preset.kind == "fish" then draft.quantity = preset.quantity
+    elseif preset.kind == "wood" then draft.woodQuantity = preset.quantity
+    elseif preset.kind == "fuel" then draft.fuelQuantity = preset.quantity end
+    -- The old map picker validates draft identity before it can update a plan.
+    detail.expeditionDraft = draft
+    return true
+end
+
+local function onPresetButton(detail, action)
+    if not idlePlanner() or Planner.launchPending(detail) then return end
+    if action == "presets" or action == "preset_back" then
+        detail.expeditionPresetsOpen = action == "presets"
+        detail:rebuild(false)
+        return
+    end
+    if not detail.expeditionPresetsOpen then return end
+    local draft = detail.expeditionDraft
+    local selected = presets.find(detail.expeditionPresetName)
+    if action == "preset_use" then
+        local applied, issue
+        if selected then applied, issue = applyPreset(detail, selected) end
+        if applied then detail.expeditionPresetsOpen = false end
+        feedback(detail, tr(applied and "UI_SC_Expedition_PresetApplied"
+            or issue or PRESET_ERRORS["missing-preset"]), applied == true)
+        detail:rebuild(not applied)
+        return
+    end
+
+    local _, state = presets.list()
+    if not presetEditable(state) then return end
+    local operation = action:match("^preset_(.+)$")
+    if operation ~= "save" and not selected then return end
+    local owner = SC.UI.instance
+    local function change(name)
+        if not idlePlanner() or Planner.launchPending(detail) or campRequired()
+            or detail.expeditionDraft ~= draft or not detail.expeditionPresetsOpen or detail.tab ~= "expeditions"
+            or SC.UI.instance ~= owner then return end
+        local ok, failure, chosen = presets.change(operation, name, draft, selected and selected.name)
+        if ok then detail.expeditionPresetName = chosen end
+        feedback(detail, tr(ok and (operation == "delete" and "UI_SC_Expedition_PresetDeleted"
+            or "UI_SC_Expedition_PresetSaved") or PRESET_ERRORS[failure]
+            or "UI_SC_Expedition_PresetWriteFailed"), ok == true)
+        detail:rebuild(true)
+    end
+    if operation == "save" or operation == "rename" then
+        local title = tr(operation == "save" and "UI_SC_Expedition_PresetSavePrompt"
+            or "UI_SC_Expedition_PresetRenamePrompt")
+        local modal = ISTextBox:new(0, 0, 340, 165, title,
+            operation == "rename" and selected.name or "", nil, function(_, button)
+                if button and button.internal == "OK" then
+                    change(button.parent.entry:getText())
+                end
+            end, 0)
+        modal:initialise()
+        modal:setValidateFunction(nil, function(_, name) return presets.nameValid(name) end)
+        modal:setValidateTooltipText(tr(PRESET_ERRORS["invalid-name"]))
+        modal:addToUIManager()
+    elseif operation == "update" or operation == "delete" then
+        SC.UI.confirmBaseAction(tr(operation == "update" and "UI_SC_Expedition_PresetUpdateConfirm"
+            or "UI_SC_Expedition_PresetDeleteConfirm", selected.name), change)
+    end
 end
 
 local function addReviewActions(detail, panel, y, primaryKey, primaryAction)
@@ -1166,6 +1379,9 @@ end
 function Planner.applyMapTarget(detail,target,review,travelMode)
     local draft=detail.expeditionDraft
     if not draft or campRequired() then return false end
+    if target.kind ~= draft.kind then
+        draft.presetTrapKind, draft.presetTrapContext, draft.presetTrapReview = nil, nil, nil
+    end
     setTripKind(draft, target.kind, draft.kind)
     if travelMode then draft.travelMode=travelMode end
     draft.browsePlaces=false
@@ -1174,6 +1390,7 @@ function Planner.applyMapTarget(detail,target,review,travelMode)
     draft.placeId=target.id
     draft.review,draft.preview,draft.previewError=false,nil,nil
     draft.woodPreviewComplete,draft.forestSite=nil,nil
+    draft.foragePreviewComplete,draft.forageSite=nil,nil
     draft.fuelPreviewComplete,draft.fuelSite=nil,nil
     draft.mapPlace=nil
     local fresh,reason=SC.ExpeditionTargets.validate(target,mapContext(detail))
@@ -1265,6 +1482,9 @@ end
 
 local function dispatchPlan(detail)
     local draft = detail.expeditionDraft
+    if draft.presetLoaded and (not draft.review or not draft.preview or trapMode(draft)) then
+        return false, tr("UI_SC_Expedition_PresetReviewRequired")
+    end
     if not draft.repeatTripId and draft.kind ~= "wood" and draft.kind~="fuel" and not selectedPlace(draft) then
         return false, "destination_changed"
     end
@@ -1328,6 +1548,13 @@ local function dispatchTrapLine(detail)
     local draft = detail.expeditionDraft
     local mode = trapMode(draft)
     if not mode then return false, "expedition_unavailable" end
+    if draft.presetTrapKind then
+        local context, issue = presetTrapContext(draft.presetTrapKind, activeTrapLine())
+        if not context or context ~= draft.presetTrapReview then
+            clearTrapReview(draft)
+            return false, issue or "UI_SC_Expedition_PresetTrapLineChanged"
+        end
+    end
     local records, reason = currentTeam(detail)
     if not records then return false, reason end
     if not draft.review or not draft.preview then
@@ -1347,8 +1574,9 @@ local function finishTrapLine(detail, accepted, reason)
     else
         draft.review = false
     end
+    local message = type(reason) == "string" and reason:match("^UI_SC_Expedition_") and tr(reason)
     feedback(detail, accepted and tr("UI_SC_Expedition_TrapLineStarted")
-        or woodReason(reason), accepted == true)
+        or message or woodReason(reason), accepted == true)
     detail:rebuild(accepted ~= true)
 end
 
@@ -1555,6 +1783,21 @@ function Planner.onButton(detail, button)
         feedback(detail, tr("UI_SC_Expedition_RequiresCamp"), false)
         detail:rebuild(false)
         return
+    end
+    if action == "presets" or type(action) == "string" and action:match("^preset_") then
+        return onPresetButton(detail, action)
+    end
+    if draft and (action == "start_trap_line" or action == "review") and draft.presetTrapKind then
+        local context, issue = presetTrapContext(draft.presetTrapKind, activeTrapLine())
+        if not context or action == "start_trap_line" and context ~= draft.presetTrapReview then
+            local reason = issue or (draft.review and "UI_SC_Expedition_PresetTrapLineChanged"
+                or "UI_SC_Expedition_PresetReviewRequired")
+            clearTrapReview(draft)
+            feedback(detail, tr(reason), false)
+            detail:rebuild(true)
+            return
+        end
+        if action == "review" then draft.presetTrapContext, draft.presetTrapReview = context, context end
     end
     if action == "start_trap_line" then
         beginLaunch(detail, dispatchTrapLine, finishTrapLine)
@@ -1876,9 +2119,7 @@ local function buildTripSettings(detail, panel, y, draft)
             "woodQuantity", WOOD_QUANTITIES)
     end
     if draft.kind=="fuel" then
-        y=addSelector(detail,panel,y,"UI_SC_Expedition_FuelQuantity","fuelQuantity",{
-            {value="full",key="UI_SC_Expedition_FuelFull"},{value="car",key="UI_SC_Expedition_FuelCarOnly"},
-            {value=1,label="1"},{value=2,label="2"},{value=4,label="4"},{value=8,label="8"},{value=12,label="12"},{value=24,label="24"}})
+        y = addSelector(detail, panel, y, "UI_SC_Expedition_FuelQuantity", "fuelQuantity", FUEL_QUANTITIES)
     end
     if draft.kind == "search" or draft.kind == "fish" then
         y = addSelector(detail, panel, y, "UI_SC_Expedition_Quantity",
@@ -2042,19 +2283,15 @@ function Planner.build(detail, panel)
     if SC.UIHomeTrip then
         local active
         initialY, active = SC.UIHomeTrip.buildCard(detail, panel, initialY, "expeditions")
-        if active then return initialY end
+        if active then
+            detail.expeditionPresetsOpen = false
+            return initialY
+        end
     end
     local draft = detail.expeditionDraft
     if not draft then
-        draft = { kind = "scout", style = "stealth", hours = 2,
-            travelMode = "road",
-            restockBaseDuty = false,
-            category = "food", quantity = 4, places = {}, placePage = 1 }
+        draft = newDraft(detail)
         detail.expeditionDraft = draft
-        local row = detail.root and detail.root.selectedRow
-        draft.group = row and row.group or "alpha"
-        if draft.group ~= "alpha" and draft.group ~= "bravo"
-            and draft.group ~= "charlie" then draft.group = "alpha" end
         local preferred = SC.ExpeditionCar and
             SC.ExpeditionCar.preference(draft.group) or nil
         draft.parkingZoneId = preferred and preferred.zoneId or nil
@@ -2063,11 +2300,13 @@ function Planner.build(detail, panel)
     local y = detail:addSection(panel, initialY, "UI_SC_Tab_Expeditions")
     local expedition = SC.ExpeditionPrototype
     if expedition and expedition.current and expedition.current() then
+        detail.expeditionPresetsOpen = false
         local mission = expedition.current()
         local view = expedition.describeForPlayer(getSpecificPlayer(0))
         local leaderName = memberName(view and view.leaderName, mission.leader)
         y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
             tr("UI_SC_Expedition_Active", leaderName))
+        if SC.RadioOrdersUI then y = SC.RadioOrdersUI.addCardButton(panel, y, "expedition") end
         if view and view.plannedSite then
             y = detail:addInformationLine(panel, y, "UI_SC_Info_Message",
                 tr("UI_SC_Expedition_PlannedDestination", view.plannedSite))
@@ -2263,6 +2502,7 @@ function Planner.build(detail, panel)
         return addButton(detail, panel, y,
             review and "UI_SC_Expedition_CancelReview" or "UI_SC_Expedition_CancelLaunch", "cancel_launch")
     end
+    if detail.expeditionPresetsOpen then return buildPresets(detail, panel, y) end
     local initialMembers = squadRows(detail, draft.group)
     if #initialMembers > 0 then
         local found = false
@@ -2271,12 +2511,29 @@ function Planner.build(detail, panel)
         end
         if not found and not draft.repeatCrew then draft.leaderId = initialMembers[1].id end
     end
-    local trapLine = SC.BaseLife and SC.BaseLife.trapLine and SC.BaseLife.trapLine() or nil
+    local trapLine = activeTrapLine()
+    local trapIssue
+    if draft.presetTrapKind then
+        local context
+        context, trapIssue = presetTrapContext(draft.presetTrapKind, trapLine)
+        if context ~= draft.presetTrapContext then
+            local wasReviewed = draft.review
+            clearTrapReview(draft)
+            if draft.presetTrapKind == "trap_set" then
+                draft.trapChoices, draft.trapPreviewDone, draft.trapPreviewAt = nil, nil, nil
+                draft.trapPreviewReason, draft.trapForestId = nil, nil
+            end
+            if wasReviewed and not trapIssue then
+                feedback(detail, tr("UI_SC_Expedition_PresetTrapLineChanged"), false)
+            end
+            draft.presetTrapContext = context
+        end
+    end
     if not SC.ExpeditionMap and draft.kind ~= "wood" and draft.kind ~= "fuel"
         and draft.kind ~= "forage" and not trapMode(draft) then
         draft.browsePlaces = true
     end
-    if trapMode(draft) then
+    if trapMode(draft) and not draft.presetTrapKind then
         local kind = trapLine and #trapLine.sites > 0 and "trap_check" or "trap_set"
         if draft.kind ~= kind then
             draft.kind = kind
@@ -2286,7 +2543,7 @@ function Planner.build(detail, panel)
         end
     end
     if draft.kind == "trap_set" then
-        Planner.refreshTrapLinePreview(detail)
+        if not trapIssue then Planner.refreshTrapLinePreview(detail) end
     elseif draft.kind == "trap_check" then
         -- The saved line is the destination, independently of other drafts.
     elseif draft.kind=="fuel" then
@@ -2441,8 +2698,13 @@ function Planner.build(detail, panel)
     if SC.TrapLineWork and expedition.startTrapLine then
         tasks = {}
         for _, task in ipairs(TASKS) do tasks[#tasks + 1] = task end
-        tasks[#tasks + 1] = TRAP_TASKS[trapLine and #trapLine.sites > 0 and "trap_check" or "trap_set"]
+        local availableTrapTask = trapLine and #trapLine.sites > 0 and "trap_check" or "trap_set"
+        tasks[#tasks + 1] = TRAP_TASKS[availableTrapTask]
+        if draft.presetTrapKind and draft.presetTrapKind ~= availableTrapTask then
+            tasks[#tasks + 1] = TRAP_TASKS[draft.presetTrapKind]
+        end
     end
+    y = addButton(detail, panel, y + 4, "UI_SC_Expedition_Presets", "presets")
     y = addSelector(detail, panel, y + 4, "UI_SC_Expedition_Task", "kind", tasks)
     y = addSelector(detail, panel, y, "UI_SC_Expedition_Squad", "group", GROUPS)
     local members = squadRows(detail, draft.group)
@@ -2474,7 +2736,9 @@ function Planner.build(detail, panel)
             "leaderId", leaderOptions)
     end
     local squadReady = #members > 0 and #members <= 4
-    if trapMode(draft) and squadReady then
+    if trapIssue then
+        y = detail:addInformationLine(panel, y, "UI_SC_Info_Message", tr(trapIssue))
+    elseif trapMode(draft) and squadReady then
         y = Planner.buildTrapLine(detail, panel, y, draft, trapLine)
     elseif squadReady then
         if draft.kind ~= "fuel" then

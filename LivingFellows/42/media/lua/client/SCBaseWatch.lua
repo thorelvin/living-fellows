@@ -7,7 +7,25 @@ SC.BaseWatch = SC.BaseWatch or {}
 local Watch = SC.BaseWatch
 
 local session
-local DEFENSE = { rotation = true, role_based = true, all_hands = true }
+local DEFENSE = {
+    rotation = {
+        requestKey = "RadioSetRotation", request = "Camp, let's put one guard on watch at a time.",
+        replyKey = "RadioRotationAck", reply = "Copy. We'll rotate the watch, one guard at a time.",
+    },
+    role_based = {
+        requestKey = "RadioSetRoleBased", request = "Camp, I need every assigned guard on patrol.",
+        replyKey = "RadioRoleBasedAck", reply = "Copy. All assigned guards are going on patrol.",
+    },
+    all_hands = {
+        requestKey = "RadioSetAllHands", request = "Camp, I need everyone who's free on watch.",
+        replyKey = "RadioAllHandsAck", reply = "Copy. Everyone we can spare is going on watch.",
+    },
+}
+
+local function radioLine(key, fallback, ...)
+    local text = SC.GameplayUtil and SC.GameplayUtil.text
+    return text and text("UI_SC_BaseWatch_" .. key, fallback, ...) or fallback
+end
 
 local function now()
     if type(getTimestampMs) == "function" then return tonumber(getTimestampMs()) or 0 end
@@ -523,13 +541,9 @@ function Watch.pulse()
         or "base_watch_active"
 end
 
-local function equippedRadio(actor, transmit)
-    if actor == nil then return nil end
-    local radio = actor:getEquipedRadio()
-    if radio == nil or radio:getContainer() ~= actor:getInventory()
-        or (radio ~= actor:getPrimaryHandItem()
-            and radio ~= actor:getSecondaryHandItem()
-            and radio ~= actor:getClothingItem_Back()) then return nil end
+local function equippedRadio(actor, transmit, expectedItem)
+    local radio = SC.RadioEndpoints and SC.RadioEndpoints.carried(actor, expectedItem)
+    if not radio then return nil end
     local data = radio:getDeviceData()
     if data == nil or not data:getIsTwoWay() or not data:getIsTurnedOn()
         or not data:getHasBattery() or data:getPower() <= 0
@@ -539,10 +553,10 @@ local function equippedRadio(actor, transmit)
     return radio, data
 end
 
-function Watch.radioAvailable(player)
+function Watch.radioAvailable(player, expectedItem)
     if session == nil or session.pickupOwner or session.restoring or second() ~= session.leaderActor
         or player ~= primary() then return false end
-    local sender, senderData = equippedRadio(player, true)
+    local sender, senderData = equippedRadio(player, true, expectedItem)
     local receiver, receiverData = equippedRadio(session.leaderActor, false)
     return sender ~= nil and receiver ~= nil
         and senderData:getChannel() == receiverData:getChannel()
@@ -564,9 +578,9 @@ function Watch.onDeviceText(guid, codes, _x, _y, _z, message, device)
     end
 end
 
-local function radioReply(player, textValue, sequence)
+local function radioReply(player, textValue, sequence, expectedItem)
     local source, sourceData = equippedRadio(session.leaderActor, true)
-    local receiver, receiverData = equippedRadio(player, false)
+    local receiver, receiverData = equippedRadio(player, false, expectedItem)
     if source == nil or receiver == nil
         or sourceData:getChannel() ~= receiverData:getChannel()
         or distance(player, session.leaderActor)
@@ -588,10 +602,12 @@ local function radioReply(player, textValue, sequence)
     if not called or pending.received ~= true then return false end
     SC.GameplayUtil.call(player, "setHaloNote", textValue)
     session.lastReport = textValue
+    local time = type(getGameTime) == "function" and getGameTime()
+    session.lastReportAt = time and time:getWorldAgeHours()
     return true
 end
 
-function Watch.sendRadio(player, action, value)
+function Watch.sendRadio(player, action, value, expectedItem)
     if session == nil or session.pickupOwner or session.restoring then return false, "base_watch_not_ready" end
     if player ~= primary() or not Watch.isRemote(player) then
         return false, "base_watch_player_not_away"
@@ -602,7 +618,7 @@ function Watch.sendRadio(player, action, value)
     if not session.radioHooked or session.pendingRadio then
         return false, "base_watch_radio_unavailable"
     end
-    local sender, senderData = equippedRadio(player, true)
+    local sender, senderData = equippedRadio(player, true, expectedItem)
     local receiver, receiverData = equippedRadio(session.leaderActor, false)
     if sender == nil or receiver == nil
         or senderData:getChannel() ~= receiverData:getChannel()
@@ -612,11 +628,14 @@ function Watch.sendRadio(player, action, value)
     end
     session.radioSequence = session.radioSequence + 1
     local sequence = session.radioSequence
+    local defense = action == "defense" and DEFENSE[value]
+    local request = defense and radioLine(defense.requestKey, defense.request)
+        or radioLine("RadioAskStatus", "Camp, how are things back there?")
     local pending = {
         leader = session.leaderActor, receiver = receiver,
         guid = "LF-BASE-" .. session.radioSession,
         codes = "CMD-" .. tostring(sequence),
-        text = action .. ":" .. tostring(value or ""),
+        text = request,
     }
     session.pendingRadio = pending
     local sent = pcall(SCSplitScreenProbe.sendTestRadioWithLeaderText,
@@ -625,14 +644,14 @@ function Watch.sendRadio(player, action, value)
         0.8, 0.9, 1.0, senderData:getTransmitRange(), false)
     session.pendingRadio = nil
     if not sent or pending.received ~= true
-        or second() ~= session.leaderActor then
+        or second() ~= session.leaderActor or equippedRadio(player, true, sender) ~= sender then
         return false, "base_watch_radio_no_ack"
     end
     if action == "defense" then
         local changed, reason = SC.BaseLife.setPolicy("defense", value)
         if changed ~= true then return false, reason end
-        local reply = "Base defense set to " .. tostring(value):gsub("_", " ") .. "."
-        if not radioReply(player, reply, sequence) then
+        local reply = radioLine(defense.replyKey, defense.reply)
+        if not radioReply(player, reply, sequence, sender) then
             return true, "base_watch_defense_set_reply_lost"
         end
         return true, reply
@@ -640,11 +659,12 @@ function Watch.sendRadio(player, action, value)
     local summary = SC.BaseLife.summary()
     local jobs = summary.jobs or {}
     local alerts = summary.operations and summary.operations.alerts or {}
-    local reply = "Base: " .. tostring(summary.duty or 0) .. " on duty, "
-        .. tostring(jobs.active or 0) .. " working, "
-        .. tostring(jobs.blocked or 0) .. " blocked."
+    local duty, working, delayed = summary.duty or 0, jobs.active or 0, jobs.blocked or 0
+    local reply = radioLine("RadioStatusReport",
+        string.format("Camp here. %s on duty, %s working, and %s held up.", duty, working, delayed),
+        duty, working, delayed)
     if #alerts > 0 then reply = reply .. " " .. tostring(alerts[1]) end
-    if not radioReply(player, reply, sequence) then
+    if not radioReply(player, reply, sequence, sender) then
         return false, "base_watch_report_not_received"
     end
     return true, reply
@@ -664,6 +684,8 @@ function Watch.describe()
         coverageLost = session.coverageLost == true,
         technicalIssue = session.technicalIssue,
         lastReport = session.lastReport,
+        lastReportAt = session.lastReportAt,
+        radioSession = session.radioSession,
     }
 end
 

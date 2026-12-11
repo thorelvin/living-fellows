@@ -7,7 +7,10 @@
 - Hester Womack brings food and water, Errol Blevins trades hunting supplies, and Dovie Platt brings first aid. Clovis Peake carries handguns and matching ammunition and can turn up on foot along the roadside.
 - Companions who see a trader can tell you they have arrived and exchange a few words. Right-click a trader and choose **Trade** to review their goods and select what to barter.
 - Drivers park outside camp, pocket their own keys and lock their cars. Visits, purchases and exact trader belongings persist across saves.
-- Project Zomboid 42.22.2 and bridge protocol 42.22-isocompanion-41.
+- Belt radios open a shared **Radio Orders** panel for expeditions, Send Home, Base Watch, Camp Pickup and Markus. Expedition calls identify the speaker and give companions a beat before answering.
+- Save named expedition presets and remember the panel layout across saves.
+- Returning Send Home crews put reachable cargo into marked camp storage and keep custody across an interrupted unload or reload.
+- Incorporates Project Zomboid 42.23.0-RC1 compatibility while retaining 42.22.2 support and bridge protocol 42.22-isocompanion-41.
 
 ## 0.27.180 - Raid fixes
 

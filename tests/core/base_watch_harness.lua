@@ -31,6 +31,7 @@ local alice, bob = actor("sc-alice", 3), actor("sc-bob", 4)
 local cold = actor("cold-loader", 3)
 local slot, nativeLeader, policy, detached
 local radioHook
+local radioPackets, wrongRequestText = {}, false
 local renderHook, restorePolls = nil, 0
 local hudClock = { y = 10 }
 local speedControls = { y = 42 }
@@ -74,6 +75,7 @@ SC.GameplayUtil = {
     nameOf = function(value) return value.name end,
     call = function(value, method, message) value.lastHalo = message end,
 }
+for _, survivor in ipairs({human,alice,bob}) do SC_TEST_INSTALL_RADIO_HANDSET(survivor,survivor.radio) end
 local records = {
     [alice.id] = { id = alice.id, actor = alice },
     [bob.id] = { id = bob.id, actor = bob },
@@ -196,7 +198,9 @@ SCSplitScreenProbe = {
         local receiver = x == human.x and human.radio ~= nil
             and nativeLeader.radio or human.radio
         if receiver:getDeviceData():getChannel() == channel then
-            radioHook(guid, codes, x, y, 0, message, receiver)
+            radioPackets[#radioPackets+1] = { guid=guid, codes=codes, text=message }
+            local received = wrongRequestText and receiver == nativeLeader.radio and "Camp, did you copy?" or message
+            radioHook(guid, codes, x, y, 0, received, receiver)
         end
     end,
     releaseForWorldExit = function()
@@ -235,8 +239,28 @@ check(watch.isRemoteResident(bob, human) == true,
     "remote base resident rejects direct local commands")
 check(watch.sendRadio(human, "status") == true,
     "status needs a real received radio text event")
-check(watch.sendRadio(human, "defense", "all_hands") == true
-        and policy == "all_hands", "defense policy follows radio acknowledgement")
+check(radioPackets[1].text == "Camp, how are things back there?"
+        and radioPackets[1].guid:match("^LF%-BASE%-")
+        and radioPackets[1].codes == "CMD-1"
+        and radioPackets[2].text:match("^Camp here%.")
+        and radioPackets[2].codes == "REPLY-1",
+    "spoken status request and reply retain separate exact packet metadata")
+check(watch.sendRadio(human, "defense", "rotation") == true and policy == "rotation"
+        and radioPackets[#radioPackets-1].text == "Camp, let's put one guard on watch at a time.",
+    "rotating watch has a spoken command")
+check(watch.sendRadio(human, "defense", "role_based") == true and policy == "role_based"
+        and radioPackets[#radioPackets-1].text == "Camp, I need every assigned guard on patrol."
+        and radioPackets[#radioPackets].text == "Copy. All assigned guards are going on patrol.",
+    "assigned guard patrol uses spoken request and reply")
+check(watch.sendRadio(human, "defense", "all_hands") == true and policy == "all_hands"
+        and radioPackets[#radioPackets-1].text == "Camp, I need everyone who's free on watch."
+        and radioPackets[#radioPackets].text == "Copy. Everyone we can spare is going on watch.",
+    "defense policy follows the exact spoken radio acknowledgement")
+wrongRequestText = true
+local acceptedWrong, wrongReason = watch.sendRadio(human, "defense", "rotation")
+check(not acceptedWrong and wrongReason == "base_watch_radio_no_ack" and policy == "all_hands",
+    "matching device, session and codes with changed spoken text cannot authorize a defense order")
+wrongRequestText = false
 human.radioData.channel = 91000
 check(watch.sendRadio(human, "defense", "rotation") == false
         and policy == "all_hands", "unmatched channel cannot mutate policy")

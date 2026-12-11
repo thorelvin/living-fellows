@@ -346,7 +346,7 @@ function Integration.create(mission)
             finderId = receipt.memberId or mission.leader and mission.leader.id,
             finderName = names[receipt.memberId or mission.leader and mission.leader.id] or receipt.memberId,
             returned = false, stored = false,
-            reason = record.baseId == nil and "base_missing" or scout.kind=="home" and "home_trunk_waiting_parking" or nil,
+            reason = record.baseId == nil and "base_missing" or nil,
             carrierKind = scout.kind=="home" and "trunk" or nil,
             carrierName = scout.kind=="home" and "Car trunk" or nil,
             retryRemainingMs = wood and 0 or nil,
@@ -646,15 +646,41 @@ local function returnedCarrierNearBase(record, actor)
     return false
 end
 
+local function homeTrunkReason(reason)
+    if reason == "car_not_parked_at_base" then return "home_trunk_waiting_parking" end
+    return safeReason(reason) or "trunk_transfer_unavailable"
+end
+
+local function homeTrunkReady(record, car)
+    local unload = SC.VehicleUnload
+    if not unload or not unload.eligible then return false, "trunk_transfer_unavailable" end
+    if car == nil and SC.Vehicle and SC.Vehicle.loadedBySqlId then
+        car = SC.Vehicle.loadedBySqlId(record.carId)
+    end
+    local ready, reason = unload.eligible(car, { homeVehicleId = record.carId })
+    if ready == true then
+        if atBase(car) then return true end
+        return false, "home_trunk_waiting_parking"
+    end
+    return false, homeTrunkReason(reason)
+end
+
 function Integration.refresh(record)
     if record and record.kind=="fuel" then return SC.ExpeditionFuel.settleDelivery(record) end
     if not Integration.valid(record) then return false end
+    local homeReady, homeReason
     for _, row in ipairs(record.items) do
         if not row.stored and not row.released then
             reconcileWoodStorage(record, row)
             local item, _, holder, member, kind = locate(record, row)
+            local homeTrunk = record.kind == "home" and (kind == "trunk"
+                or not item and row.carrierKind == "trunk" and not row.carrierId)
+            if homeTrunk and homeReady == nil then
+                homeReady, homeReason = homeTrunkReady(record, kind == "trunk" and holder or nil)
+            end
             if item then
-                if atBase(holder, kind) or kind == "trunk" and woodCarAtHome(record, holder) then row.returned = true end
+                if atBase(holder, kind) or homeTrunk and homeReady
+                    or kind == "trunk" and woodCarAtHome(record, holder) then row.returned = true end
                 if woodRecord(record) and atBase(holder) then record.returnedToBase = true end
                 if kind == "trunk" then row.carrierKind = "trunk"
                 elseif row.carrierKind ~= "trunk" then
@@ -662,13 +688,16 @@ function Integration.refresh(record)
                 end
                 row.carrierId = member and member.id or nil
                 row.carrierName = member and member.name or "Car trunk"
-                if record.kind=="home" and kind=="trunk" and (not SC.VehicleUnload
-                    or not SC.VehicleUnload.eligible or SC.VehicleUnload.eligible(holder,{allowLocked=true})~=true) then row.reason="home_trunk_waiting_parking"
+                if homeTrunk then
+                    if not homeReady then row.reason = homeReason
+                    elseif row.reason == "home_trunk_waiting_parking" then row.reason = nil end
                 elseif woodRecord(record) and not row.returned then row.reason = "cargo_pending"
-                elseif not woodRecord(record) or (remainingRetry(row) or 0) <= 0
-                    and (remainingRetry(record) or 0) <= 0 then
+                elseif record.kind ~= "home" and (not woodRecord(record) or (remainingRetry(row) or 0) <= 0
+                    and (remainingRetry(record) or 0) <= 0) then
                     row.reason = record.baseId == nil and "base_missing" or nil
                 end
+            elseif homeTrunk and not homeReady then
+                row.reason = homeReason
             elseif row.stored then
                 row.reason = nil
             elseif row.returned then
@@ -1019,13 +1048,13 @@ local function approachTimedOut(state, actor, storage, row)
         watch.x, watch.y, watch.z, watch.at = x, y, z, now
         return false
     end
-    -- Storage routes can spend up to 75 seconds planning a valid door detour.
-    -- Give the carrier time to walk the result before declaring this container
-    -- unreachable; actual movement resets the watch above.
+    -- Storage routes can spend up to 75 seconds planning a valid door detour,
+    -- or up to 150 seconds for exact Home cargo. Give the carrier time to walk
+    -- the result before declaring the container unreachable.
     return now - watch.at >= 180000
 end
 
-local function selectStorage(actor, item, state, homeReceipt, forage)
+local function selectStorage(actor, item, state, homeReceipt, fromTrunk, forage)
     if not SC.BaseWork or not SC.BaseLife then return nil, nil, "base_unavailable" end
     local category = SC.BaseWork.classifyItem(item)
     if category == "food" or category == "fresh_food" then
@@ -1050,7 +1079,7 @@ local function selectStorage(actor, item, state, homeReceipt, forage)
         if blockedUntil > U().nowMs() then
             unavailable = "matching_storage_unreachable"
         elseif container then
-            local accepts = SC.BaseLife.storageAcceptsDeposit(storage, container)
+            local accepts, depositReason = SC.BaseLife.storageAcceptsDeposit(storage, container)
             local room = SC.WorkTransport and SC.WorkTransport.hasRoom
                 and SC.WorkTransport.hasRoom(container, actor, item)
             if accepts == true and room == true then
@@ -1070,41 +1099,65 @@ local function selectStorage(actor, item, state, homeReceipt, forage)
                         return storage, container
                     end
                     choices[#choices + 1] = {
-                        id = storage.id, object = object,
-                        storage = storage, container = container,
+                        id = storage.id, object = object, storage = storage, container = container,
                     }
+                elseif homeReceipt then
+                    unavailable = "matching_storage_unloaded"
                 end
+            elseif homeReceipt and accepts ~= true then
+                unavailable = safeReason(depositReason) or "base_storage_deposits_disabled"
             end
         else
             unavailable = "matching_storage_unloaded"
         end
     end
     if retained then state.homeStorage, state.navigationChoice = nil, nil end
-    if #choices > 0 then
-        if SC.Navigation and type(SC.Navigation.selectInteraction) == "function" then
-            local selected, reason = SC.Navigation.selectInteraction(actor, state,
-                "expedition_delivery:" .. tostring(state.currentReceiptId),
-                choices, { nodeBudget = 1800, workCampOnly = true,
-                    workReach = true })
-            if selected then
-                if homeReceipt then
-                    state.homeStorage = { receipt = homeReceipt, item = item,
-                        category = category, storageId = selected.storage.id,
-                        container = selected.container, object = selected.object }
+    if #choices == 0 then return nil, nil, unavailable end
+    local selected, reason
+    if homeReceipt and #choices == 1 and U().directInteractionAccess and SC.BaseLife.withinWorkReach
+        and SC.BaseLife.withinWorkReach(actor) == true then
+        local choice = choices[1]
+        local atStorage, targets = U().directInteractionAccess(actor, choice.object)
+        if atStorage then
+            selected = choice
+        elseif targets and #targets > 0 then
+            if not fromTrunk then
+                -- The deposit action will approach with the item already in hand.
+                selected = choice
+            elseif SC.Navigation.requestAny then
+                -- Prove physical access to the sole destination before fetching
+                -- a trunk item. The normal work route owns the approach.
+                local moving, approachReason = SC.Navigation.requestAny(actor, targets, "walk", {
+                    action = "move_to_base_storage", targetSquare = U().squareOf(choice.object),
+                    object = choice.object, requireSameSquare = true, arrivalDistance = 0.35,
+                    workCampOnly = true, workReach = true, movementPriority = 60,
+                    continuousApproach = true, stationaryFastRoute = true, workRouteClass = "storage",
+                    homeCargoRoute = true,
+                })
+                if moving == true then return nil, nil, "storage_route_pending" end
+                if approachReason == "path_blocked:budget_exhausted" then
+                    return nil, nil, "storage_route_unknown"
                 end
-                return selected.storage, selected.container
+                return nil, nil, "matching_storage_unreachable"
             end
-            if reason == "pending" then
-                return nil, nil, "storage_route_pending"
-            end
-            if reason == "unknown" then
-                return nil, nil, "storage_route_unknown"
-            end
-            return nil, nil, "matching_storage_unreachable"
         end
-        return choices[1].storage, choices[1].container
     end
-    return nil, nil, unavailable
+    if not selected then
+        selected, reason = SC.Navigation.selectInteraction(actor, state,
+            "expedition_delivery:" .. tostring(state.currentReceiptId),
+            choices, { nodeBudget = 1800, workCampOnly = true, workReach = true })
+    end
+    if selected then
+        if homeReceipt then
+            state.homeStorage = { receipt = homeReceipt, item = item,
+                category = category, storageId = selected.storage.id,
+                container = selected.container, object = selected.object }
+        end
+        return selected.storage, selected.container
+    end
+    if reason == "pending" then return nil, nil, "storage_route_pending" end
+    if reason == "unknown" then return nil, nil, "storage_route_unknown" end
+    return nil, nil, "matching_storage_unreachable"
 end
 
 local function woodFloorId(kind, zoneId, x, y, z)
@@ -1333,17 +1386,22 @@ end
 
 local function itemForWorker(record, actor, state)
     if woodRecord(record) and (remainingRetry(record) or 0) > 0 then return nil end
+    local homeReady, homeReason
     for _, row in ipairs(record.items) do
         if not row.stored and not row.released and (not state or not state.retryByReceipt
             or (state.retryByReceipt[row.id] or 0) <= U().nowMs())
             and (remainingRetry(row) or 0) <= 0 then
-            local item, source, holder, member, kind = locate(record, row)
-            if item and (holder == actor or kind == "trunk"
-                and (atBase(holder) or woodCarAtHome(record, holder))) then
-                if record.kind=="home" and kind=="trunk" and (not SC.VehicleUnload
-                    or not SC.VehicleUnload.eligible or SC.VehicleUnload.eligible(holder,{allowLocked=true})~=true) then
-                    row.reason="home_trunk_waiting_parking"
-                else return row, item, source, holder, kind end
+            local item, source, holder, _, kind = locate(record, row)
+            if item and holder == actor then return row, item, source, holder, kind end
+            if record.kind == "home" and (kind == "trunk"
+                or not item and row.carrierKind == "trunk" and not row.carrierId) then
+                if homeReady == nil then
+                    homeReady, homeReason = homeTrunkReady(record, kind == "trunk" and holder or nil)
+                end
+                if not homeReady then row.reason = homeReason
+                elseif item then return row, item, source, holder, kind end
+            elseif item and kind == "trunk" and (atBase(holder) or woodCarAtHome(record, holder)) then
+                return row, item, source, holder, kind
             end
         end
     end
@@ -1464,12 +1522,8 @@ local function homeDeliveryReach(record, actor)
     local registered = member and SC.Registry and SC.Registry.byId(member.id)
     if not registered or registered.actor ~= actor then return false end
     local car = SC.Vehicle and SC.Vehicle.loadedBySqlId and SC.Vehicle.loadedBySqlId(record.carId)
-    if not car or tonumber(call(car, "getSqlId")) ~= record.carId
-        or not SC.Vehicle.isStationary or SC.Vehicle.isStationary(car) ~= true
-        or call(car, "isEngineRunning") ~= false
-        or SC.BaseLife.withinWorkReach(car) ~= true
-        or not SC.VehicleUnload or not SC.VehicleUnload.eligible
-        or SC.VehicleUnload.eligible(car, { allowLocked = true }) ~= true then return false end
+    if not car or SC.BaseLife.withinWorkReach(car) ~= true
+        or not homeTrunkReady(record, car) then return false end
     -- The assigned worker can cross the bounded gap to its actual parked
     -- cargo before pickup. A car, a completed row, or an item in another
     -- holder alone cannot keep this delivery owner alive outside camp.
@@ -1814,11 +1868,14 @@ function Integration.update(record, actor)
             end
         end
     else
-        storage, container, why = selectStorage(actor, item, state, record.kind == "home" and row or nil,
-            record.kind == "forage")
+        storage, container, why = selectStorage(actor, item, state,
+            record.kind == "home" and row or nil, kind == "trunk", record.kind == "forage")
     end
     if not storage and not (woodRecord(record) and kind == "trunk") then
-        if why == "storage_route_pending" then return true, why end
+        if why == "storage_route_pending" then
+            if record.kind == "home" then row.reason = why end
+            return true, why
+        end
         state.deliveryApproach = nil
         row.reason = why
         deferReceipt(state, row, 5000)
@@ -1841,8 +1898,11 @@ function Integration.update(record, actor)
         end
         local taken, reason
         if woodRecord(record) then taken, reason = woodTakeExact(record, actor, item, source, state, row)
-        else taken, reason = SC.VehicleUnload.takeExact(actor, record.carId, item, state, source) end
-        row.reason = safeReason(reason)
+        else
+            taken, reason = SC.VehicleUnload.takeExact(actor, record.carId, item, state, source,
+                record.kind == "home")
+        end
+        row.reason = record.kind == "home" and reason and homeTrunkReason(reason) or safeReason(reason)
         if record.kind == "home" and taken ~= true and accessFailure(reason) then
             state.homeStorage, state.navigationChoice = nil, nil
         end
@@ -1898,8 +1958,8 @@ function Integration.update(record, actor)
         locationCache[record] = nil
         return true, "receipt_taken_from_bag"
     end
-    local moved, reason = SC.BaseWork.depositToStorage(
-        actor, state, storage, container, item, { movementPriority = 60 })
+    local moved, reason = SC.BaseWork.depositToStorage(actor, state, storage, container, item,
+        { movementPriority = 60, homeCargoRoute = record.kind == "home" })
     if moved == true and reason == "base_supply_returned" then
         if call(item, "getContainer") ~= container
             or U().inventoryContains(inventory, item)

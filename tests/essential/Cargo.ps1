@@ -1051,3 +1051,9 @@
     (Join-Path $Client 'SCTraderCatalog.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Core 'trader_trade_harness.lua')) }
+
+
+@{ Name = 'radio-orders-services'; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCRadioOrders.lua'),
+    (Join-Path $Core 'radio_orders_harness.lua')) }

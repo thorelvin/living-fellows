@@ -420,6 +420,35 @@ do
         and H.inventoryContainerFrozen(trunk),"settled car retries initial request and waits for real DB durability before crew prepare")
     local bag={getContainingItem=function() return {getContainer=function() return trunk end} end}
     assert(H.inventoryContainerFrozen(bag),"nested trunk containers freeze with the actual car DB snapshot")
+    do
+        local stableReceipt=clone(receipt)
+        stableReceipt.worldVersion=251
+        local upgrade={scout={home={vehicleSqlId=33,carSaveReceipt=stableReceipt}}}
+        local startRestores,startCancels=carRestores,carCancels
+        carSaveStatus="failed"
+        assert(not H.carStopReady(upgrade,car) and carRestores==startRestores+1 and carCancels==startCancels+1
+            and upgrade.homeCarSave.ticket==nil and upgrade.scout.home.carSaveReceipt==stableReceipt,
+            "failed unattached legacy ticket is cancelled while the exact pre-upgrade receipt is retained")
+        assert(not H.carStopReady(upgrade,car) and carRestores==startRestores+1,
+            "contested legacy recovery stays held and waits for its bounded retry")
+        F.now=F.now+500
+        carSaveStatus="pending"
+        assert(not H.carStopReady(upgrade,car) and carRestores==startRestores+2 and upgrade.homeCarSave.car==car,
+            "legacy retry captures the current loaded car but holds release until the snapshot commits")
+        upgrade.homeRelease={carAttached=true}
+        carSaveStatus="failed"
+        assert(not H.carStopReady(upgrade,car) and carCancels==startCancels+1 and upgrade.homeCarSave.ticket==66,
+            "a legacy receipt cannot cancel an attached vehicle proof")
+        upgrade.homeRelease=nil
+        carSaveStatus="ready"
+        local originalWorld=receipt.worldVersion
+        receipt.worldVersion=253
+        assert(H.carStopReady(upgrade,car) and upgrade.scout.home.carSaveReceipt.worldVersion==253
+            and upgrade.scout.home.carSaveReceipt.tagUUID==stableReceipt.tagUUID,
+            "committed fresh proof replaces the legacy receipt before normal release")
+        receipt.worldVersion=originalWorld
+        carSaveStatus,carRestores,carCancels=nil,startRestores,startCancels
+    end
     carSaveReady=true
     local attached={scout={home={vehicleSqlId=33}},homeCarSave={car=car,ticket=66,receipt=clone(receipt)},
         homeRelease={carAttached=true,committed=true}}
@@ -723,6 +752,7 @@ do
         function owner:getPrimaryHandItem() return self.radio end
         function owner:getSecondaryHandItem() return nil end
         function owner:getClothingItem_Back() return nil end
+        SC_TEST_INSTALL_RADIO_HANDSET(owner,item)
         return item,data
     end
     local sender,senderData=radioFor(F.player)
@@ -733,8 +763,17 @@ do
         sends=sends+1
         local isRequest=string.sub(codes,1,9)=="HOME-CMD-"
         if isRequest then
-            lastRequest=E.current().homeRadioRequest
-            local accepted,why=H.requestRadio(F.player,"status",E.current().radioSession)
+            local active=E.current()
+            lastRequest=active.homeRadioRequest
+            local spoken = {
+                status = "How far are you from camp?",
+                hold = "Hold where you are.",
+                come_back = "Turn around and come back to me.",
+                push_on = "All right, keep heading home.",
+            }
+            assert(text==spoken[lastRequest.verb] and guid=="LF-EXP-"..active.radioSession,
+                "Send Home speaks the request and keeps the mission identifier in metadata")
+            local accepted,why=H.requestRadio(F.player,"status",active.radioSession)
             assert(not accepted and why=="home_radio_busy","one real exchange retains busy ownership across its receiver callback")
         end
         if not (isRequest and dropRequest or not isRequest and dropReply) then

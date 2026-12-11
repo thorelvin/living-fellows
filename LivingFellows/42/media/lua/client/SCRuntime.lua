@@ -57,6 +57,8 @@ require "SCVehicleHotwire"
 require "SCExpeditionIntegration"
 require "SCExpeditionPrototype"
 require "SCBaseWatch"
+require "SCRadioOrders"
+require "SCRadioOrdersUI"
 require "SCFactionRecruitment"
 
 local SC = LivingFellows
@@ -2306,6 +2308,8 @@ function runtime.reset(detach)
     resetModule("building security", SC.BuildingSecurity, "reset")
     resetModule("terminal hardware", SC.TerminalHardware, "reset")
     resetModule("building controls", SC.BuildingControls, "reset")
+    resetModule("radio orders panel", SC.RadioOrdersUI, "reset")
+    resetModule("radio orders", SC.RadioOrders, "reset")
     resetModule("radio endpoints", SC.RadioEndpoints, "reset")
     resetModule("companion gifts", SC.CompanionGifts, "reset")
     resetModule("key spotting", SC.KeySpotter, "reset")

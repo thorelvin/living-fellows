@@ -3,10 +3,31 @@
 local SC=LivingFellows
 local checks=0
 local function check(value,message) checks=checks+1;assert(value,message) end
-if guidanceReload then
-    check(SC.Guidance.load(),"install memory reloads")
+if guidanceReload == "unreadable" then
+    local _, before = guidanceStorageSnapshots()
+    check(not SC.Guidance.load(),"unreadable existing scoped memory is detected")
+    SC.Guidance.dismiss()
+    SC.Guidance.report("ordered")
+    local _, after = guidanceStorageSnapshots()
+    check(after == before,"ordinary progress cannot overwrite unreadable memory")
+    SC.Guidance.resetTips()
+    local _, reset = guidanceStorageSnapshots()
+    check(reset == "LF_GUIDANCE_1\n","explicit reset can replace unreadable memory")
+    print("GUIDANCE_UNREADABLE_PASS")
+    return
+end
+if guidanceReload == "existing" then
+    check(SC.Guidance.load(),"scoped reader can reopen legacy install memory")
     check(SC.Guidance.summary():find("invite",1,true)~=nil,"a different world retains learned recruitment")
     check(SC.Guidance.summary():find("storage",1,true)~=nil,"storage progress survives restart")
+    local legacy = guidanceStorageSnapshots()
+    SC.Guidance.dismiss()
+    local after, scoped = guidanceStorageSnapshots()
+    check(after == legacy and scoped:find("dismissed",1,true),
+        "guidance progress writes to scoped storage and preserves the legacy copy")
+    local store = getModStorage()
+    store.reader = function() return nil end
+    guidanceReload = "unreadable"
     print("GUIDANCE_RELOAD_PASS")
     return
 end
@@ -27,12 +48,13 @@ SC.GameplayUtil={
     call=function(o,m,...) if o and type(o[m])=="function" then return o[m](o,...),true end return nil,false end,
 }
 SC.State.active=true
-getFileReader=function(path)
-    local content=disk[path];if not content then return nil end
+local function readMemory(content)
+    if not content then return nil end
     local rows={};for line in content:gmatch("([^\n]+)") do rows[#rows+1]=line end
     local i=0
     return {readLine=function() i=i+1;return rows[i] end,close=function() end}
 end
+getFileReader=function(path) return readMemory(disk[path]) end
 getFileWriter=function(path)
     disk[path]=""
     return {write=function(_,line) disk[path]=disk[path]..line end,close=function() end}
@@ -164,5 +186,23 @@ check(spoken[#spoken]=="guidance.camp_jobs" and G.dot("more"),"one camp-job nudg
 G.report("tab",{tab="more"});clock=4004000;G.pulse(player,clock)
 check(not G.dot("more"),"the More dot clears on its first visit")
 G.dismiss();G.resetTips();G.report("recruited");G.report("storage")
-guidanceReload=true
+local memoryFile = "LivingFellows-guidance.txt"
+local scoped
+local store = {
+    reader = function(_, path)
+        assert(path == memoryFile)
+        return readMemory(scoped or disk[path])
+    end,
+    exists = function(_, path) return scoped ~= nil or disk[path] ~= nil end,
+    writer = function(_, path)
+        assert(path == memoryFile)
+        scoped = ""
+        return {write=function(_,line) scoped=scoped..line end,close=function() end}
+    end,
+}
+getModStorage = function() return store end
+getFileReader = function() error("unexpected legacy guidance reader") end
+getFileWriter = function() error("unexpected legacy guidance writer") end
+guidanceStorageSnapshots = function() return disk[memoryFile], scoped end
+guidanceReload = "existing"
 print("GUIDANCE_KAHLUA_PASS checks="..checks)

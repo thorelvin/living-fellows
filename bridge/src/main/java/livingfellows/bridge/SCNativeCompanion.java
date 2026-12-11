@@ -276,6 +276,7 @@ public final class SCNativeCompanion extends IsoPlayer {
     private static final Method RANGED_SHOOT_SOUND = resolvePlayerMethod("playRangedWeaponShootSound", String.class);
     private static final Method UNLIMITED_AMMO = resolvePlayerMethod("isUnlimitedAmmo");
     private static final Method CHAT_ELEMENT_UPDATE = resolveNoArg(ChatElement.class, "update");
+    private static final Method FORCED_GOD_MODE = resolvePlayerMethod("setGodMod", boolean.class, boolean.class);
     /** Lazy metadata only: resolving Bullet must not initialize its native
      * state while the bridge itself is loading. No lookups run per aim tick. */
     private static final class BallisticAccess {
@@ -525,11 +526,24 @@ public final class SCNativeCompanion extends IsoPlayer {
 
     void markRemoteArrivalRetired() { bridgeRemoteArrivalRetired = true; }
 
-    void protectRemoteArrivalRetirement() { setGodMod(true, true); }
+    void protectRemoteArrivalRetirement() { setRemoteArrivalGodMode(true); }
 
     void finishRemoteArrivalRetirement(boolean originalGodMode) {
-        setGodMod(originalGodMode, true);
+        setRemoteArrivalGodMode(originalGodMode);
         bridgeRemoteArrivalRetired = false;
+    }
+
+    private void setRemoteArrivalGodMode(boolean enabled) {
+        // 42.22 requires the forced setter for a non-local companion. RC1 removed it.
+        if (FORCED_GOD_MODE == null) {
+            setGodMod(enabled);
+            return;
+        }
+        try {
+            FORCED_GOD_MODE.invoke(this, enabled, true);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Companion retirement protection could not be changed", failure);
+        }
     }
 
     boolean isRemoteArrivalRetired() { return bridgeRemoteArrivalRetired; }

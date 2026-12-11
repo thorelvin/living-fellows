@@ -7,3 +7,4 @@ Implementation-Version: 0.27.181
 SC-Bridge-Protocol: 42.22-isocompanion-41
 SC-Supported-Game-Version: 42.22
 SC-Compiled-Game-Version: 42.22.2
+SC-Tested-RC-Game-Version: 42.23.0-RC1

@@ -48,7 +48,8 @@ function getText(key, argument, secondArgument)
 end
 Events = {}
 JoypadState = { players = {} }
-for _, name in ipairs({ "OnDoTileBuilding2", "OnDoTileBuilding3", "OnKeyPressed",
+for _, name in ipairs({ "OnDoTileBuilding2", "OnDoTileBuilding3",
+    "OnDoTileBuilding_Keyboard", "OnDoTileBuilding_Joypad", "OnKeyPressed",
     "OnDestroyIsoThumpable", "RenderOpaqueObjectsInWorld" }) do
     Events[name] = { Add = function() end }
 end

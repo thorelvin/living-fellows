@@ -45,7 +45,9 @@ if SCHomeTripUITestFixture == nil then
         ReviewChanged = "The crew, car or stopping place changed. Review the trip again before sending.",
         ParkingDebrief = "Car parked in %1.", RoadsideDebrief = "Car left at %1.",
         CarAbandonedDebrief = "%1 could not continue. The crew walked home.",
-        TrunkPending = "Trunk unloading waits until you are near camp.",
+        TrunkPending = "The crew still has trunk cargo to unload.",
+        CargoStoragePlanning = "The crew is checking a route to marked storage.",
+        CargoWaitParking = "Park the car fully inside a marked parking area to unload the trunk.",
         RoadsideCargoPending = "Move the car into camp parking to unload the trunk.",
         AbandonedCargoPending = "Cargo remains with the car. Recover it and move it into camp parking to unload.",
         TrunkStored = "%1 cargo items stored.",
@@ -781,20 +783,50 @@ integration.items = {
 panel = f.panel(234, 440)
 HomeUI.buildCard(detail, panel, 7)
 assert(string.find(joinedText(panel), "Car parked in West parking", 1, true)
-    and string.find(joinedText(panel), "Trunk unloading waits", 1, true)
+    and string.find(joinedText(panel), "The crew still has trunk cargo to unload", 1, true)
     and string.find(joinedText(panel), "1 cargo items stored", 1, true)
     and not string.find(joinedText(panel), "Now on base duty", 1, true),
     "debrief reports actual parking, pending cargo and verified trunk deposits without counting released items")
 local cargoSignature = HomeUI.viewStructureSignature()
+integration.items[2].reason = "home_trunk_waiting_parking"
+integration.items[3].reason = "storage_route_pending"
+assert(HomeUI.viewStructureSignature() ~= cargoSignature, "a current cargo reason refreshes the debrief")
+panel = f.panel(234, 440)
+HomeUI.buildCard(detail, panel, 7)
+assert(string.find(joinedText(panel), "The crew is checking a route to marked storage.", 1, true)
+    and not string.find(joinedText(panel), "Park the car fully", 1, true),
+    "a discarded receipt cannot replace the current storage route status with a parking message")
+integration.items[3].reason = "moving"
+integration.items[5] = { nativeId = 104, carrierKind = "trunk", reason = "home_trunk_waiting_parking" }
+panel = f.panel(234, 440)
+HomeUI.buildCard(detail, panel, 7)
+assert(not string.find(joinedText(panel), "Park the car fully", 1, true),
+    "an inactive later receipt cannot override the item the worker is fetching")
+integration.items[5] = nil
+integration.items[3].reason = "home_trunk_waiting_parking"
+panel = f.panel(234, 440)
+HomeUI.buildCard(detail, panel, 7)
+assert(string.find(joinedText(panel), "Park the car fully inside a marked parking area", 1, true),
+    "an active waiting-for-parking receipt explains the needed action")
+cargoSignature = HomeUI.viewStructureSignature()
 integration.items[3].stored = true
 assert(HomeUI.viewStructureSignature() ~= cargoSignature,
     "a verified trunk receipt refreshes the debrief even when crew duty flags are unchanged")
 report.homeStop = { kind = "roadside", label = "South road" }
+integration.items[3].stored = false
+integration.items[3].reason = "home_trunk_waiting_parking"
 panel = f.panel(234, 440)
 HomeUI.buildCard(detail, panel, 7)
 assert(string.find(joinedText(panel), "Car left at South road", 1, true)
-    and string.find(joinedText(panel), "Move the car into camp parking", 1, true),
-    "an actual roadside arrival keeps trunk unloading conditional on camp parking")
+    and string.find(joinedText(panel), "Park the car fully", 1, true),
+    "a roadside arrival with a current parking failure tells the player how to resume")
+integration.items[3].reason = "moving"
+panel = f.panel(234, 440)
+HomeUI.buildCard(detail, panel, 7)
+assert(string.find(joinedText(panel), "Car left at South road", 1, true)
+    and not string.find(joinedText(panel), "Park the car fully", 1, true),
+    "ordinary unloading after re-parking leaves the old roadside arrival history intact")
+integration.items[3].reason = nil
 report.vehicleState = "abandoned"
 panel = f.panel(234, 440)
 HomeUI.buildCard(detail, panel, 7)

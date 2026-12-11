@@ -52,7 +52,7 @@ lines. The operating system and the assistant are distinct.
   A check-in on a later visit stores only a character timestamp.
   Options > Mods > Living Fellows includes **Record misunderstood EMMA messages
   locally**, enabled by default. At most 600 missed inputs are retained in
-  `Zomboid/Lua/LivingFellows/emma_missed_a.txt` and `emma_missed_b.txt`.
+  `Zomboid/mod_storage/livingfellows/emma_missed_a.txt` and `emma_missed_b.txt`.
   Care conversations, saved notes and operator-name changes are excluded;
   nothing is uploaded. Turning the option off stops new recording.
 - **Presentation.** A centred, full-screen display uses large code text and an
