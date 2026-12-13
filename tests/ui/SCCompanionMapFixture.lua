@@ -24,7 +24,13 @@ ISMiniMapInner = {
     end,
 }
 
+Events = { OnRenderTick = {
+    Add = function(callback) assert(not SCCompanionMapFixture.renderTick) SCCompanionMapFixture.renderTick = callback end,
+    Remove = function(callback) assert(SCCompanionMapFixture.renderTick == callback) SCCompanionMapFixture.renderTick = nil end,
+} }
+
 ISWorldMap = {
+    close = function(self) self.visible = false end,
     render = function(self)
         SCCompanionMapFixture.worldMapBaseRenderCount =
             (SCCompanionMapFixture.worldMapBaseRenderCount or 0) + 1

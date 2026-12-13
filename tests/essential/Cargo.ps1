@@ -410,6 +410,7 @@
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Client 'SCFishing.lua'),
     (Join-Path $Client 'SCExpeditionMap.lua'),
+    (Join-Path $Client 'SCCompanionMap.lua'),
     (Join-Path $Core 'expedition_map_targets_harness.lua')) }
 @{ Name = 'expedition-route'; Extended = $true; Files = @(
     (Join-Path $Client 'SCExpeditionRoute.lua'),

@@ -6,7 +6,7 @@
 
 **[Read the Field Guide →](https://thorelvin.github.io/living-fellows/)** · [Quick reference](https://thorelvin.github.io/living-fellows/quick-reference.html) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339)
 
-[![Source version](https://img.shields.io/badge/release-0.27.181-blue.svg)](CHANGELOG.md) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
+[![Source version](https://img.shields.io/badge/release-0.27.183-blue.svg)](CHANGELOG.md) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
 
 Persistent NPC companions, working bases and survivor stories for Project Zomboid. Find your people, build a home and send a crew across town while you keep camp going. Your fellows carry real supplies, get hurt and remember what happens.
 
@@ -26,7 +26,7 @@ Persistent NPC companions, working bases and survivor stories for Project Zomboi
 
 ## Trade with traveling survivors
 
-On the 0.27.181 source branch, Hester, Errol and Dovie visit established camps with rations, hunting supplies or first aid. Clovis walks the roads with handguns, magazines and ammunition. Right-click a trader and choose **Trade** to see their offers. Companions can tell you when they see a visitor arrive.
+In the current source, Hester, Errol and Dovie visit established camps with rations, hunting supplies or first aid. Clovis walks the roads with handguns, magazines and ammunition. Right-click a trader and choose **Trade** to see their offers. Companions can tell you when they see a visitor arrive.
 
 ## Send a crew. Bring them home.
 

@@ -63,9 +63,24 @@ local function clean(value)
     return text
 end
 
+local function openReader(path)
+    if type(getModStorage) == "function" then
+        local storage = getModStorage()
+        return storage and storage:reader(path)
+    end
+    if type(getFileReader) == "function" then return getFileReader(path, true) end
+end
+
+local function openWriter(path)
+    if type(getModStorage) == "function" then
+        local storage = getModStorage()
+        return storage and storage:writer(path)
+    end
+    if type(getFileWriter) == "function" then return getFileWriter(path, true, false) end
+end
+
 local function readConfig()
-    if type(getFileReader) ~= "function" then return {} end
-    local reader = getFileReader(CONFIG_FILE, true)
+    local reader = openReader(CONFIG_FILE)
     if reader == nil then return {} end
     local values = {}
     while true do
@@ -79,8 +94,7 @@ local function readConfig()
 end
 
 local function writeSnapshot(done)
-    if type(getFileWriter) ~= "function" then return end
-    local writer = getFileWriter(EVENTS_FILE, true, false)
+    local writer = openWriter(EVENTS_FILE)
     if writer ~= nil then
         writer:writeln("SC_REAL_SANDBOX_EVENTS_V1")
         writer:writeln("run_id=" .. clean(Harness.config.run_id))
@@ -91,7 +105,7 @@ local function writeSnapshot(done)
         writer:close()
     end
     if not done then return end
-    writer = getFileWriter(SUMMARY_FILE, true, false)
+    writer = openWriter(SUMMARY_FILE)
     if writer ~= nil then
         writer:writeln("SC_REAL_SANDBOX_SUMMARY_V1")
         writer:writeln("run_id=" .. clean(Harness.config.run_id))
@@ -105,8 +119,7 @@ local function writeSnapshot(done)
 end
 
 local function fileExists(path)
-    if type(getFileReader) ~= "function" then return false end
-    local reader = getFileReader(path, true)
+    local reader = openReader(path)
     if reader == nil then return false end
     -- Build 42 may create an empty sandbox file while opening a missing path.
     -- A signal is present only after the other side writes at least one line.
@@ -116,8 +129,7 @@ local function fileExists(path)
 end
 
 local function writeSignal(path, rows)
-    if type(getFileWriter) ~= "function" then return false end
-    local writer = getFileWriter(path, true, false)
+    local writer = openWriter(path)
     if writer == nil then return false end
     for _, row in ipairs(rows or {}) do writer:writeln(clean(row)) end
     writer:close()

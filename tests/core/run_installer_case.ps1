@@ -151,7 +151,7 @@ switch ($Case) {
                 $manifest.wrapperMainClass -cne 'livingfellows/bridge/SCLauncher' -or
                 $manifest.bridgeProtocol -cne '42.22-isocompanion-41' -or
                 $manifest.compiledGameVersion -cne '42.22.2' -or
-                $manifest.testedRcGameVersion -cne '42.23.0-RC1' -or
+                ($manifest.verifiedGameBuilds -join ',') -cne '42.22.2,42.23.0-RC1' -or
                 (Test-Path -LiteralPath $legacyTarget) -or (Test-Path -LiteralPath $legacyJar) -or
                 $localManifest.modId -cne 'LivingFellows' -or $localManifest.backupModId -cne 'SurvivorCompanion' -or
                 $backupInfo -notmatch '(?m)^id=SurvivorCompanion\r?$' -or

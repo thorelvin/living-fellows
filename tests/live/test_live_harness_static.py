@@ -18,8 +18,7 @@ driving = DRIVING.read_text(encoding="utf-8")
 root_info = ROOT_INFO.read_text(encoding="utf-8")
 version_info = VERSION_INFO.read_text(encoding="utf-8")
 runtime = json.loads((ROOT / "tests/core/pz-runtime.json").read_text(encoding="utf-8"))
-game_version = runtime["gameVersion"]
-rc_game_version = runtime["releaseCandidate"]["gameVersion"]
+verified_builds = [build["gameVersion"] for build in runtime["builds"] if build["verified"]]
 
 checks = 0
 
@@ -39,10 +38,12 @@ require("('bandits_enabled=' + ($BanditsAdapterProbe.IsPresent -or $BanditsEnabl
 for info in (root_info, version_info):
     require("id=SCRealSandboxHarness" in info, "harness mod id must be isolated")
     require("require=LivingFellows" in info, "harness must load after the production mod")
-    require(f"versionMin={game_version}" in info and f"versionMax={rc_game_version}" in info,
+    require(f"versionMin={verified_builds[0]}" in info and f"versionMax={verified_builds[-1]}" in info,
             "harness must use the same supported game version bounds")
 
 require("-cachedir=" in runner, "runner must redirect the complete user cache")
+require("$gameBuild.modFileStorage" in runner and "worldVersion = $gameBuild.worldVersion" in runner,
+        "runner must choose file I/O and record world format from the verified runtime catalog")
 debug_launch = re.search(
     r"^if \(([^{}]+)\) \{\s*\$argumentLine \+= ' -debug'\s*\}",
     runner, re.MULTILINE)

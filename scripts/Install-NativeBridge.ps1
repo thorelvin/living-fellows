@@ -21,9 +21,8 @@ $PzoMain = 'com/pzoptimizer/PZOEntrypoint'
 $AgentMain = 'livingfellows.bridge.SCBootstrapAgent'
 $AgentArgument = '-javaagent:LivingFellowsBridge.jar'
 $ExpectedProtocol = '42.22-isocompanion-41'
-$ExpectedSupportedGame = '42.22'
 $ExpectedCompiledGame = '42.22.2'
-$ExpectedRcGame = '42.23.0-RC1'
+$ExpectedGameBuilds = @('42.22.2', '42.23.0-RC1')
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 function Normalize-Path([string]$Path) {
@@ -118,14 +117,17 @@ function Get-BridgeMetadata([string]$JarPath) {
         try { $manifestText = $reader.ReadToEnd() }
         finally { $reader.Dispose(); $stream.Dispose() }
         $fields = @{}
-        foreach ($line in ($manifestText -split "`r?`n")) {
-            if ($line -match '^([^:]+):\s*(.*)$') { $fields[$matches[1]] = $matches[2].Trim() }
+        $mainSection = ($manifestText -split '\r?\n\r?\n', 2)[0] -replace '\r?\n ', ''
+        foreach ($line in ($mainSection -split '\r?\n')) {
+            if ($line -match '^([^:]+):\s*(.*)$') {
+                if ($fields.ContainsKey($matches[1])) { throw "Duplicate native bridge manifest attribute: $($matches[1])" }
+                $fields[$matches[1]] = $matches[2].Trim()
+            }
         }
         return [ordered]@{
             protocol = [string]$fields['SC-Bridge-Protocol']
-            supportedGame = [string]$fields['SC-Supported-Game-Version']
             compiledGame = [string]$fields['SC-Compiled-Game-Version']
-            testedRcGame = [string]$fields['SC-Tested-RC-Game-Version']
+            verifiedGameBuilds = [string]$fields['SC-Verified-Game-Builds']
             premainClass = [string]$fields['Premain-Class']
             hasAgent = $entryNames -contains 'livingfellows/bridge/SCBootstrapAgent.class'
         }
@@ -340,11 +342,11 @@ if ([string]::IsNullOrWhiteSpace($PrebuiltBridgeJar)) {
     $buildOutput = "NATIVE_BRIDGE_PREBUILT_PASS jar=$builtJar sha256=$(Get-HashOrEmpty $builtJar)"
 }
 $metadata = Get-BridgeMetadata $builtJar
-if ($metadata.protocol -ne $ExpectedProtocol -or
-    $metadata.supportedGame -ne $ExpectedSupportedGame -or
-    $metadata.compiledGame -ne $ExpectedCompiledGame -or
-    $metadata.testedRcGame -ne $ExpectedRcGame) {
-    throw "Native bridge metadata mismatch. Expected protocol=$ExpectedProtocol supportedGame=$ExpectedSupportedGame compiledGame=$ExpectedCompiledGame testedRcGame=$ExpectedRcGame; received protocol=$($metadata.protocol) supportedGame=$($metadata.supportedGame) compiledGame=$($metadata.compiledGame) testedRcGame=$($metadata.testedRcGame)."
+$expectedBuildList = $ExpectedGameBuilds -join ','
+if ($metadata.protocol -cne $ExpectedProtocol -or
+    $metadata.compiledGame -cne $ExpectedCompiledGame -or
+    $metadata.verifiedGameBuilds -cne $expectedBuildList) {
+    throw "Native bridge metadata mismatch. Expected protocol=$ExpectedProtocol compiledGame=$ExpectedCompiledGame verifiedBuilds=$expectedBuildList; received protocol=$($metadata.protocol) compiledGame=$($metadata.compiledGame) verifiedBuilds=$($metadata.verifiedGameBuilds)."
 }
 if ($launchMode -eq 'pzo-loader' -and (-not $metadata.hasAgent -or $metadata.premainClass -cne $AgentMain)) {
     throw 'Native bridge JAR has no compatible bootstrap entry for PZO; use the matching current Living Fellows package.'
@@ -455,9 +457,8 @@ $manifest = [ordered]@{
     launcherJarSha256 = $stagedJarHash
     launcherClasspathEntry = $launcherJarArgument
     bridgeProtocol = $ExpectedProtocol
-    supportedGameVersion = $ExpectedSupportedGame
     compiledGameVersion = $ExpectedCompiledGame
-    testedRcGameVersion = $ExpectedRcGame
+    verifiedGameBuilds = $ExpectedGameBuilds
     wrapperMainClass = $WrapperMain
     launchMode = $launchMode
     installedMainClass = [string]$config.mainClass

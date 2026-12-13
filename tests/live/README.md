@@ -406,6 +406,26 @@ left click to the exact game window it started. GLFW requires real mouse state,
 so the cursor is placed briefly and restored immediately; retries stop as soon
 as the harness writes its first live assertion.
 
+## Native profile storage
+
+Use an isolated standalone payload and cache under `D:/LF/runs`. Place
+`pzo_startup/ModStorageCompatibility.lua` in the disposable Living Fellows
+`42/media/lua/client` folder. The probe must run with Living Fellows as its
+mod owner. Prefix the disposable copy with `local mode = "stable-seed"` and
+start the ordinary standalone launcher to the main menu. Every phase reports
+`LF_PROFILE_RESULT` in stdout and exits the game.
+
+1. Run `stable-seed` and `stable-cold` in separate 42.22.2 processes using the
+   same cache. Preserve the preset, panel layout and guidance files in `Lua`.
+2. Point the exact 42.23 candidate launcher at that cache. Run `upgrade`, then
+   restart with `scoped-cold`. Check that the legacy files retain their hashes
+   and scoped storage contains the updated generation.
+3. Run `isolated` in a different empty cache. It should start with the default
+   panel, no named preset and no guidance progress.
+
+Replace the injected mode line before each launch. This probe changes only
+the disposable profile. Keep its Lua file out of the public payload.
+
 ## Companion driving probe
 
 `-DrivingProbe -PickupLifecycleProbe` exercises pickup view ownership, exact

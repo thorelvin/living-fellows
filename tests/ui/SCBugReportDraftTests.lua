@@ -105,12 +105,18 @@ function getCore() return {getVersion = function() return "42.22.2 3d39148846 in
 local nativeBuild = build()
 check(has(nativeBuild.url, "&game-version=42.22.2%203d39148846&logs=") and not has(nativeBuild.body, "integrity"),
     "native menu patch and revision preserved, integrity data omitted")
-function getCore()
-    return {getVersion = function() return SC.Identity.rcGameVersion .. " 3d39148846 integrity /home/private" end}
+for _, version in ipairs({"42.23.0-RC1", "42.23.0-RC2", "42.23.0-RC3", "42.23.0-RC4"}) do
+    function getCore()
+        return {getVersion = function() return version .. " 3d39148846 integrity /home/private" end}
+    end
+    local rcBuild = build()
+    check(has(rcBuild.url, "&game-version=" .. version .. "%203d39148846&logs=")
+        and not has(rcBuild.body, "integrity"), "native RC build and revision retained for " .. version)
 end
-local rcBuild = build()
-check(has(rcBuild.url, "&game-version=42.23.0-RC1%203d39148846&logs=") and not has(rcBuild.body, "integrity"),
-    "native RC build and revision are retained without integrity data")
+function getCore() return {getVersion = function() return "42.23.0-RC4-private 3d39148846" end} end
+check(not has(build().url, "private"), "invalid RC suffix is excluded")
+function getCore() return {getGameAndBuildVersion = function() return "42.23.0-RC4" end} end
+check(has(build().url, "&game-version=42.23.0-RC4&logs="), "RC fallback preserves exact label")
 function getCore() return {getGameAndBuildVersion = function() return "42.22.3" end} end
 check(has(build().url, "&game-version=42.22.3&logs="), "patch fallback without integrity string")
 getCore = nil

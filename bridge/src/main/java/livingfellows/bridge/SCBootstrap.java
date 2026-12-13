@@ -93,6 +93,12 @@ public final class SCBootstrap {
     private static void exposeOnMainThread(BootstrapRun run) {
         try {
             if (!isCurrent(run)) return;
+            String versionFailure = SCGameVersion.failure();
+            if (!versionFailure.isEmpty()) {
+                stopAfterFailure(run, versionFailure);
+                System.err.println("[LivingFellowsBridge] " + status);
+                return;
+            }
             boolean exposed = SCExposure.exposeNow();
             if (publishExposure(run, exposed)) {
                 System.out.println("[LivingFellowsBridge] ready protocol="

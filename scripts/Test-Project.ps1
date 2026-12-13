@@ -78,6 +78,10 @@ function Initialize-EssentialTools {
     if ($script:prepared) { return }
     # Missing or different native runtimes are prerequisite failures, never skips.
     Invoke-EssentialScript 'runtime' (Join-Path $PSScriptRoot 'Test-PzRuntime.ps1') @('-GameRoot', $GameRoot)
+    $runtimeReceipt = Get-Content -LiteralPath (Join-Path $logs 'runtime.log') -Raw
+    $match = [regex]::Match($runtimeReceipt, '(?m)^PZ_RUNTIME_PASS version=(\S+) world-version=(\d+) ')
+    if (-not $match.Success) { throw 'Pinned runtime validation did not produce an exact build receipt.' }
+    $script:nativeRuntimeArguments = @($match.Groups[1].Value, $match.Groups[2].Value)
     Invoke-EssentialScript 'native-build' (Join-Path $PSScriptRoot 'Build-NativeBridge.ps1') @('-ProjectRoot', $ProjectRoot)
     if ((Get-FileHash -LiteralPath $nativeJar -Algorithm SHA256).Hash -ne
         (Get-FileHash -LiteralPath $payloadJar -Algorithm SHA256).Hash) {
@@ -106,6 +110,7 @@ function Invoke-EssentialNative([string]$Domain) {
         }
         if ($name -eq 'SCBootstrapLifecycleTest') { $arguments += @('--agent-jar', $nativeJar) }
         if ($name -eq 'SCAnimationContractTest') { $arguments += @($GameRoot) }
+        if ($name -eq 'SCNativeBridgeExposureTest') { $arguments += $script:nativeRuntimeArguments }
         Invoke-ScTestCommand -FilePath $java -Arguments $arguments `
             -LogPath (Join-Path $logs "$Domain-$name.log") -WorkingDirectory $GameRoot
     }

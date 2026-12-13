@@ -497,13 +497,11 @@ function UI.open(id, detail)
     local notes = SC.ExpeditionNotes
     local row = notes and notes.get(id)
     if not row or row.hidden then return false, "map_notes_revisit_changed" end
-    if not ISWorldMap.IsAllowed() then return false, "map_disabled" end
     if SC.ExpeditionMap and SC.ExpeditionMap.session then return false, "map_picker_busy" end
+    local map, reason = SC.CompanionMap.openWorldMap(row.at.x + .5, row.at.y + .5, 18)
+    if not map then return false, reason end
     notes.setVisible(true)
     selectedFilter = "All"
-    ISWorldMap.ShowWorldMap(0, row.at.x + .5, row.at.y + .5, 18)
-    local map = ISWorldMap_instance
-    if not map then return false, "map_disabled" end
     local state = stateFor(map)
     state.selected, state.error, state.layoutKey = detail ~= false and id or nil, nil, nil
     return true

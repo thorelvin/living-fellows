@@ -142,8 +142,28 @@ local visible,accepted,resumed=true,0,0
 local owner={setVisible=function(_,v)visible=v end,bringToTop=function()end}
 local map={mapAPI={getZoomF=function()return 18 end},getWidth=function()return 1000 end,getHeight=function()return 800 end,
     removeChild=function()end}
-function map:close() M.closed(self) end
-ISWorldMap={IsAllowed=function()return true end,ShowWorldMap=function()ISWorldMap_instance=map end}
+local renderTick, denyClose
+Events = {OnRenderTick = {
+    Add = function(callback) renderTick = callback end,
+    Remove = function(callback) assert(renderTick == callback) renderTick = nil end,
+}}
+ISMiniMapInner = {}
+ISWorldMap = {
+    IsAllowed = function() return true end,
+    ShowWorldMap = function() ISWorldMap_instance, map.visible = map, true end,
+    close = function(self)
+        if denyClose then error("stock map close refused") end
+        self.visible = false
+    end,
+}
+function map:isVisible() return self.visible end
+setmetatable(map, { __index = ISWorldMap })
+assert(SC.CompanionMap.install())
+local function stockClose()
+    map:close()
+    renderTick()
+    renderTick()
+end
 local draft={kind="search",mapTarget=T.copy(target)}
 local valid=true
 local function begin()
@@ -151,8 +171,14 @@ local function begin()
         function(chosen)accepted=accepted+1 draft.mapTarget=chosen end,
         function()resumed=resumed+1 end,function()return valid end)
 end
+local show = ISWorldMap.ShowWorldMap
+ISWorldMap.ShowWorldMap = function() error("stock map open refused") end
+local appeared, denied = begin()
+check(not appeared and denied == "map_open_unavailable" and visible and not M.session,
+    "a refused open keeps the owner visible and leaves no picker session")
+ISWorldMap.ShowWorldMap = show
 check(begin() and not visible,"opening map suspends rather than destroys the owner")
-map:close()
+stockClose()
 check(visible and accepted==0 and resumed==1 and T.fingerprint(draft.mapTarget)==T.fingerprint(target),
     "closing map restores the original draft without committing a selection")
 check(begin(),"picker can reopen")
@@ -165,7 +191,7 @@ M.fillContext(map,context,at)
 check(#context.options==2 and context.options[1].name=="Other mod","repeated right-clicks replace owned entries and retain other menus")
 table.remove(context.options,1)
 local stale=context.options[1].callback
-map:close()
+stockClose()
 check(begin(),"another picker session can begin")
 stale()
 check(accepted==0 and M.session~=nil,"an old menu cannot commit into a new picker session")
@@ -173,9 +199,19 @@ context.options={}
 M.fillContext(map,context,at)
 context.options[1].callback()
 check(accepted==1 and visible and M.session==nil,"selection validates then returns exactly once")
+check(begin(),"picker opens before deferred selection")
+context.options={}
+M.fillContext(map,context,at)
+denyClose=true
+context.options[1].callback()
+check(not visible and accepted==1 and M.session and M.session.chosen,
+    "blocked scripted close keeps the validated choice for the player")
+denyClose=false
+stockClose()
+check(accepted==2 and visible and M.session==nil,"stock close accepts the pending choice exactly once")
 check(begin(),"picker opens before owner disposal")
 valid=false
-map:close()
+stockClose()
 check(M.session==nil and not visible,"disposed owners are not resurrected on map closure")
 valid=true
 draft.kind,draft.mapTarget="wood",nil
@@ -185,7 +221,8 @@ check(begin(),"logging picker opens")
 M.click(map,627,1127) M.click(map,500,1000)
 check(M.session.highlight and #M.session.highlight.sites==64,"two reversed corners normalize to a full area")
 local previousAccepted=accepted
-map:close()
+stockClose()
 check(accepted==previousAccepted and draft.mapTarget==nil,"closing a drawn area never commits it")
+check(SC.CompanionMap.remove() and not renderTick, "map teardown removes its render observer")
 print("EXPEDITION_MAP_TARGETS_PASS checks="..checks)
 SC_TEST_REPORT="EXPEDITION_MAP_TARGETS_PASS checks="..checks

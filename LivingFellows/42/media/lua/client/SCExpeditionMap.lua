@@ -32,23 +32,20 @@ end
 
 function M.begin(owner, draft, context, accept, resume, valid)
     if not hasCamp() then return false, "expedition_camp_required" end
-    if not ISWorldMap or not ISWorldMap.IsAllowed() then return false, "map_disabled" end
     if M.session then return false, "map_picker_busy" end
-    serial = serial + 1
     local ctx = context()
     local actor = ctx and ctx.actor
     if not actor then return false, "leader_unavailable" end
     local at = draft.mapTarget and draft.mapTarget.anchor
         or {x=actor:getX(),y=actor:getY()}
-    M.session = { token=serial,owner=owner,draft=draft,context=context,
-        accept=accept,resume=resume,valid=valid,kind=draft.kind }
-    owner:setVisible(false)
     local previous=ISWorldMap_instance
     local zoom=previous and previous.mapAPI and previous.mapAPI:getZoomF() or nil
-    ISWorldMap.ShowWorldMap(0,at.x,at.y,zoom)
-    local map = ISWorldMap_instance
-    if not map then M.closed() return false,"map_disabled" end
-    M.session.map = map
+    local map, reason = SC.CompanionMap.openWorldMap(at.x, at.y, zoom)
+    if not map then return false, reason end
+    serial = serial + 1
+    M.session = { token=serial,owner=owner,draft=draft,context=context,
+        accept=accept,resume=resume,valid=valid,kind=draft.kind,map=map }
+    owner:setVisible(false)
     if SCBridge and SCBridge.loadedWorldMap then
         SC.ExpeditionTargets.mapData = SCBridge.loadedWorldMap(map.javaObject)
     end
@@ -102,7 +99,12 @@ local function choose(session, target, context)
     end
     if fresh.version == 2 and context.travelMode == "drive" and not session.workStop then return false end
     session.chosen=SC.ExpeditionTargets.copy(fresh)
-    session.map:close()
+    local closed, reason = SC.CompanionMap.closeWorldMap(session.map)
+    if not closed then
+        -- The player can finish this exact selection with a stock map close.
+        session.error = reason
+        return false
+    end
     return true
 end
 
@@ -110,6 +112,7 @@ function M.redraw(map)
     local s=M.session
     if not s or s.map~=map or not ready(s) then return end
     s.firstCorner,s.bounds,s.highlight,s.error,s.workStop,s.proposedStop=nil,nil,nil,nil,nil,nil
+    s.chosen = nil
     s.routeChecked,s.routeError,s.pendingPreview=nil,nil,nil
     s.nextCheckAt=nil
     updateWoodButtons(s, s.context())
@@ -123,6 +126,7 @@ function M.click(map,x,y)
     local at={x=math.floor(api:uiToWorldX(x,y)),y=math.floor(api:uiToWorldY(x,y)),z=0}
     local ctx=s.context()
     if s.kind~="wood" then
+        s.chosen = nil
         s.highlight,s.error=SC.ExpeditionTargets.resolveAtPoint(s.kind,at,ctx)
         if s.highlight then choose(s,s.highlight,ctx) end
         return true
@@ -196,6 +200,7 @@ function M.fillContext(map, context, at)
         end
         local target,reason = SC.ExpeditionTargets.resolveAtPoint(session.kind,at,session.context())
         session.highlight,session.error=target,reason
+        session.chosen = nil
         if target then
             local option=SC.ContextMenu.action(context,"map.select",tr("UI_SC_Map_Select",target.label),nil,function() choose(session,target) end)
             option.scExpeditionMapAction=true
@@ -229,8 +234,13 @@ function M.fillContext(map, context, at)
                 end
             end
             local option=SC.ContextMenu.action(planning,"map.plan:"..kind,tr("UI_SC_Map_Plan_"..kind,target.label),nil,function()
-                if not hasCamp() or SC.ExpeditionPrototype.current() then return end
-                map:close()
+                if M.session or not hasCamp() or SC.ExpeditionPrototype.current() then return end
+                local closed, reason = SC.CompanionMap.closeWorldMap(map)
+                if not closed then
+                    local player = getSpecificPlayer(0)
+                    if player then player:setHaloNote(M.reason(reason)) end
+                    return
+                end
                 local window=SC.UI.open("expeditions")
                 if window and window.detail then
                     if chosen.kind=="wood" then
@@ -294,7 +304,13 @@ function M.render(map)
         16,headerX,math.max(240,right-headerX))
     if not session.backButton then
         local button=ISButton:new(math.max(16,map:getWidth()-156),math.max(16,map:getHeight()-102),
-            140,math.max(32,height+14),tr(session.kind=="wood" and "UI_SC_Map_WoodCancel" or "UI_SC_Map_Back"),map,function(target) target:close() end)
+            140,math.max(32,height+14),tr(session.kind=="wood" and "UI_SC_Map_WoodCancel" or "UI_SC_Map_Back"),map,
+            function(target)
+                if M.session ~= session then return end
+                session.chosen = nil
+                local closed, reason = SC.CompanionMap.closeWorldMap(target)
+                if not closed then session.error = reason end
+            end)
         button:initialise()
         local update=button.update
         button.update=function(self) if update then update(self) end M.update(map) end
@@ -381,8 +397,10 @@ function M.render(map)
         end
         local x,y=api:worldToUIX(target.anchor.x,target.anchor.y),api:worldToUIY(target.anchor.x,target.anchor.y)
         map:drawRect(x-5,y-5,10,10,1,0.95,0.8,0.25)
-        panelText(tr("UI_SC_Map_TargetSummary",target.label,target.distance or "?",
-            tr(target.mapKnown and "UI_SC_Map_Known" or "UI_SC_Map_Unconfirmed")),
+        local summary = tr("UI_SC_Map_TargetSummary",target.label,target.distance or "?",
+            tr(target.mapKnown and "UI_SC_Map_Known" or "UI_SC_Map_Unconfirmed"))
+        if session.error then summary = summary .. "\n" .. M.reason(session.error) end
+        panelText(summary,
             math.max(height*5+50,map:getHeight()-height*5-120))
     elseif session.error then
         panelText(M.reason(session.error),math.max(height*5+50,map:getHeight()-height*5-120))

@@ -75,10 +75,14 @@ local function input(value)
     return text:match("^%s*(.-)%s*$")
 end
 
-local function version(value)
+local fullVersion = "^%d+%.%d+%.%d+$"
+local candidateVersion = "^%d+%.%d+%.%d+%-RC[1-9]%d*$"
+local familyVersion = "^%d+%.%d+$"
+
+local function version(value, allowFamily)
     if type(value) == "string" and #value <= 24
-        and (value == SC.Identity.rcGameVersion
-            or value:match("^%d+%.%d+%.%d+$") or value:match("^%d+%.%d+$")) then return value end
+        and (value:match(fullVersion) or value:match(candidateVersion)
+            or (allowFamily and value:match(familyVersion))) then return value end
     return "unavailable"
 end
 
@@ -90,8 +94,7 @@ local function gameBuild()
     local ok, display = SC.Call.method(core, "getVersion")
     if ok and type(display) == "string" then
         local first, revision = display:match("^(%S+)%s*(%S*)")
-        if version(first) ~= "unavailable"
-            and (first == SC.Identity.rcGameVersion or first:match("^%d+%.%d+%.%d+$")) then
+        if version(first) ~= "unavailable" then
             if #revision >= 7 and #revision <= 40 and revision:match("^%x+$") then
                 return first .. " " .. revision
             end
@@ -100,8 +103,8 @@ local function gameBuild()
     end
     local gotBuild, build = SC.Call.method(core, "getGameAndBuildVersion")
     if gotBuild and version(build) ~= "unavailable" then return build end
-    local family = version(readString(getGameVersion))
-    if family:match("^%d+%.%d+$") then return family .. " (patch unavailable)" end
+    local family = version(readString(getGameVersion), true)
+    if family:match(familyVersion) then return family .. " (patch unavailable)" end
     return family
 end
 

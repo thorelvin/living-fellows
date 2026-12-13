@@ -1453,7 +1453,8 @@ function Planner.planRevisit(map, note)
         if not target then return false, reason end
         if expected and target.id ~= expected then return false, "map_notes_revisit_changed" end
     end
-    map:close()
+    local closed, reason = SC.CompanionMap.closeWorldMap(map)
+    if not closed then return false, reason end
     local window = SC.UI.open("expeditions")
     local detail = window and window.detail
     if not detail or not detail.expeditionDraft then return false, "leader_unavailable" end

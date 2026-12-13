@@ -26,6 +26,9 @@ namespace = (ROOT / "LivingFellows/42/media/lua/shared/SCNamespace.lua").read_te
 bridge = (ROOT / "bridge/src/main/java/livingfellows/bridge/SCBridge.java").read_text(
     encoding="utf-8"
 )
+game_builds = (ROOT / "bridge/src/main/java/livingfellows/bridge/SCGameVersion.java").read_text(
+    encoding="utf-8"
+)
 manifest = (ROOT / "bridge/native/MANIFEST.MF").read_text(encoding="utf-8")
 architecture = (ROOT / "ARCHITECTURE.md").read_text(encoding="utf-8")
 version = (ROOT / "VERSION.txt").read_text(encoding="utf-8").strip()
@@ -41,24 +44,20 @@ runtime_manifest = json.loads((ROOT / "tests/core/pz-runtime.json").read_text(
 lua_release = capture(r'release\s*=\s*"([^"]+)"', namespace, "Lua release")
 lua_mod_id = capture(r'modId\s*=\s*"([^"]+)"', namespace, "Lua mod ID")
 lua_game = capture(r'gameVersion\s*=\s*"([^"]+)"', namespace, "Lua game version")
-lua_rc_game = capture(r'rcGameVersion\s*=\s*"([^"]+)"', namespace, "Lua tested RC game version")
 lua_protocol = capture(r'bridgeProtocol\s*=\s*"([^"]+)"', namespace, "Lua protocol")
 save_key = capture(r'worldSaveKey\s*=\s*"([^"]+)"', namespace, "world save key")
 save_schema = capture(r'saveSchema\s*=\s*(\d+)', namespace, "save schema")
 java_protocol = capture(r'PROTOCOL\s*=\s*"([^"]+)"', bridge, "Java protocol")
 java_game = capture(r'COMPILED_GAME_VERSION\s*=\s*"([^"]+)"', bridge, "Java game version")
-java_rc_game = capture(r'RC_GAME_VERSION\s*=\s*"([^"]+)"', bridge, "Java tested RC game version")
+java_verified_builds = re.findall(r'"([^"]+)"', capture(
+    r'VERIFIED_BUILDS\s*=\s*List\.of\(([^)]+)\)', game_builds, "Java verified game builds"))
 jar_protocol = capture(r'^SC-Bridge-Protocol:\s*(\S+)', manifest, "JAR protocol")
 jar_game = capture(r'^SC-Compiled-Game-Version:\s*(\S+)', manifest, "JAR game version")
-jar_rc_game = capture(r'^SC-Tested-RC-Game-Version:\s*(\S+)', manifest, "JAR tested RC game version")
+jar_verified_builds = capture(r'^SC-Verified-Game-Builds:\s*(\S+)',
+    manifest, "JAR verified game builds").split(',')
 jar_release = capture(r'^Implementation-Version:\s*(\S+)', manifest, "JAR release")
 installer_protocol = capture(
     r"\$ExpectedProtocol\s*=\s*'([^']+)'", native_installer, "installer protocol"
-)
-installer_supported_game = capture(
-    r"\$ExpectedSupportedGame\s*=\s*'([^']+)'",
-    native_installer,
-    "installer supported game family",
 )
 installer_compiled_game = capture(
     r"\$ExpectedCompiledGame\s*=\s*'([^']+)'",
@@ -66,9 +65,27 @@ installer_compiled_game = capture(
     "installer compiled game version",
 )
 
-installer_rc_game = capture(
-    r"\$ExpectedRcGame\s*=\s*'([^']+)'", native_installer, "installer tested RC game version"
-)
+installer_verified_builds = re.findall(r"'([^']+)'", capture(
+    r"\$ExpectedGameBuilds\s*=\s*@\(([^)]+)\)", native_installer, "installer verified game builds"))
+
+catalog = runtime_manifest["builds"]
+require(isinstance(catalog, list) and catalog, "runtime build catalog is empty")
+for build in catalog:
+    require(re.fullmatch(r"\d+\.\d+\.\d+(?:-RC[1-9]\d*)?", build["gameVersion"])
+            and re.fullmatch(r"[0-9A-F]{64}", build["projectZomboidJarSha256"])
+            and type(build["projectZomboidJarBytes"]) is int and build["projectZomboidJarBytes"] > 0
+            and type(build["worldVersion"]) is int and build["worldVersion"] > 0
+            and build["modFileStorage"] in ("legacy-lua", "mod-storage")
+            and type(build["verified"]) is bool,
+            f"invalid pinned runtime build {build['gameVersion']}")
+require(len({build["gameVersion"] for build in catalog}) == len(catalog)
+        and len({build["projectZomboidJarSha256"] for build in catalog}) == len(catalog),
+        "runtime catalog contains duplicate build identifiers or JAR hashes")
+verified = [build["gameVersion"] for build in catalog if build["verified"]]
+require(verified == java_verified_builds == jar_verified_builds == installer_verified_builds,
+        "verified runtime catalog, Java, source JAR, and installer game builds disagree")
+require(lua_game in verified and runtime_manifest["gameVersion"] == lua_game,
+        "primary release runtime and source game versions disagree")
 
 require(version == lua_release, "VERSION.txt and SC.Identity.release disagree")
 require(version == jar_release, "source JAR release disagrees with VERSION.txt")
@@ -97,23 +114,13 @@ for info_path in (ROOT / "LivingFellows/mod.info", ROOT / "LivingFellows/42/mod.
     require(capture(r'^javaJarFile=(\S+)', info, str(info_path)) == "media/java/LivingFellowsBridge.jar"
             and capture(r'^javaPkgName=(\S+)', info, str(info_path)) == "livingfellows.bridge",
             f"{info_path} names a different bridge for Java loaders")
+    require(capture(r'^versionMin=(\S+)', info, str(info_path)) == verified[0]
+            and capture(r'^versionMax=(\S+)', info, str(info_path)) == verified[-1],
+            f"{info_path} version bounds disagree with the verified runtimes")
 require(lua_protocol == java_protocol == jar_protocol == installer_protocol,
         "Lua, Java, source JAR, and installer protocols disagree")
 require(lua_game == java_game == jar_game == installer_compiled_game,
         "Lua, Java, source JAR, and installer game versions disagree")
-require(runtime_manifest["gameVersion"] == lua_game,
-        "pinned real-JAR runtime and source game versions disagree")
-rc_runtime = runtime_manifest["releaseCandidate"]
-require(rc_runtime["gameVersion"] == lua_rc_game == java_rc_game == jar_rc_game == installer_rc_game,
-        "runtime pin, Lua, Java, source JAR, and installer RC game versions disagree")
-require(re.fullmatch(r"[0-9A-F]{64}", rc_runtime["projectZomboidJarSha256"])
-        and rc_runtime["projectZomboidJarBytes"] > 0,
-        "pinned RC real-JAR runtime identity is incomplete")
-require(re.fullmatch(r"[0-9A-F]{64}", runtime_manifest["projectZomboidJarSha256"])
-        and runtime_manifest["projectZomboidJarBytes"] > 0,
-        "pinned real-JAR runtime identity is incomplete")
-require(installer_supported_game == ".".join(lua_game.split(".")[:2]),
-        "installer supported game family disagrees with the pinned game version")
 require(lua_protocol in architecture and "42.20-isocompanion-4" not in architecture,
         "architecture protocol documentation drifted")
 require(save_key == "SC_WorldV1" and save_schema == "3"
@@ -122,12 +129,15 @@ require(save_key == "SC_WorldV1" and save_schema == "3"
 payload_jar = ROOT / "LivingFellows/42/media/java/LivingFellowsBridge.jar"
 with zipfile.ZipFile(payload_jar) as archive:
     packaged_manifest = archive.read("META-INF/MANIFEST.MF").decode("utf-8")
+    packaged_manifest = re.sub(r"\r?\n ", "", packaged_manifest)
+    packaged_manifest = re.split(r"\r?\n\r?\n", packaged_manifest, maxsplit=1)[0]
     require("livingfellows/bridge/SCBridge.class" in archive.namelist()
             and all("survivorcompanion" not in entry.lower() for entry in archive.namelist()),
             "packaged bridge classes must use the Living Fellows package")
 require(capture(r'^SC-Bridge-Protocol:\s*(\S+)', packaged_manifest, "packaged JAR protocol") == lua_protocol
         and capture(r'^SC-Compiled-Game-Version:\s*(\S+)', packaged_manifest, "packaged JAR game") == lua_game
-        and capture(r'^SC-Tested-RC-Game-Version:\s*(\S+)', packaged_manifest, "packaged JAR tested RC game") == lua_rc_game
+        and capture(r'^SC-Verified-Game-Builds:\s*(\S+)', packaged_manifest,
+                    "packaged JAR verified game builds").split(',') == verified
         and capture(r'^Implementation-Version:\s*(\S+)', packaged_manifest, "packaged JAR release") == version,
         "packaged bridge metadata disagrees with source constants")
 

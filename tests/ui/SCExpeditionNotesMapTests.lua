@@ -52,13 +52,17 @@ function map:drawRect() end
 function map:drawRectBorder() end
 function map:drawText(value, x, y) labels[value] = {x = x, y = y} end
 function map:drawTextCentre(value, x, y) labels[value] = {x = x, y = y} end
-function map:close() self.closes = self.closes + 1 end
+function map:isVisible() return self.visible end
+function map:close()
+    if self.closeDenied then error("stock close refused") end
+    self.closes, self.visible = self.closes + 1, false
+end
 ISWorldMap = {
     IsAllowed = function() return canShow end,
     ShowWorldMap = function(_, x, y, zoom)
         shownMap = shownMap + 1
         map.centerX, map.centerY, map.zoom = x, y, zoom
-        ISWorldMap_instance = map
+        ISWorldMap_instance, map.visible = map, true
     end,
 }
 
@@ -194,6 +198,11 @@ active, exact = false, false
 assert(not Planner.planRevisit(map, mark))
 assert(map.closes == 0 and applied == 0, "failed revalidation must leave the map open")
 exact = true
+map.closeDenied = true
+local reopened, why = Planner.planRevisit(map, mark)
+assert(not reopened and why == "map_close_unavailable" and map.closes == 0 and applied == 0,
+    "refused close cannot change the planner draft")
+map.closeDenied = false
 assert(Planner.planRevisit(map, mark) and map.closes == 1 and applied == 1,
     "a revisit must open the normal editable draft without dispatch")
 local cases = {
@@ -215,6 +224,7 @@ for _, request in ipairs(cases) do
         assert(target.id == request.expected and review == false and mode == request.mode)
         return true
     end
+    map.visible = true
     assert(Planner.planRevisit(map, request))
 end
 Planner.applyMapTarget = apply
@@ -230,8 +240,10 @@ assert(apply(detail, {kind = "scout", id = "place"}, false, "drive"))
 assert(draft.travelMode == "drive" and draft.previousTravelMode == nil,
     "the requested revisit mode survives leaving the Fuel task")
 SC.BaseLife = {trapLine = function() return {id = "trap-line", sites = {{}}} end}
+map.visible = true
 assert(Planner.planRevisit(map, {task = "trap_set", revisit = {trapTargetId = "trap-line", travelMode = "drive"}}))
 assert(draft.kind == "trap_check" and draft.trapTravelMode == "drive")
+map.visible = true
 assert(Planner.planRevisit(map, {task = "trap_check", revisit = {trapTargetId = "trap-line", travelMode = "straight"}}))
 assert(draft.trapTravelMode == "straight")
 assert(UI.open("fish:bank"))

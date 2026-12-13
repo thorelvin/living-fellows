@@ -2551,6 +2551,8 @@
     "UI_SC_Map_Reason_map_target_invalid": "Choose a destination that fits the task.",
     "UI_SC_Map_Reason_map_target_changed": "This destination changed. Select it again.",
     "UI_SC_Map_Reason_map_disabled": "The world map is disabled. Use nearby locations instead.",
+    "UI_SC_Map_Reason_map_open_unavailable": "Open the world map with the game's map key.",
+    "UI_SC_Map_Reason_map_close_unavailable": "Close the world map with the game's map key.",
     "UI_SC_Map_Reason_map_picker_busy": "Finish or cancel the current map selection first.",
     "UI_SC_Map_Reason_leader_unavailable": "Choose an available squad leader.",
     "UI_SC_Map_Reason_fishing_bank_unavailable": "No fishing spot within 32 m. Choose a point closer to shore.",

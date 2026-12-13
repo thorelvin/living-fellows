@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.183 - Project Zomboid compatibility
+
+- Keep exact Project Zomboid runtime checks aligned across the bridge, installer and test runner. Bridge protocol 42.22-isocompanion-41 is unchanged.
+- Bug reports can include the exact pre-release build and game revision, including when Living Fellows cannot start on that build.
+- Keep Zomboid’s own world-map close action intact so it can save map settings while Living Fellows finishes the expedition picker.
+
 ## 0.27.181 - Traveling traders
 
 - Hester Womack brings food and water, Errol Blevins trades hunting supplies, and Dovie Platt brings first aid. Clovis Peake carries handguns and matching ammunition and can turn up on foot along the roadside.

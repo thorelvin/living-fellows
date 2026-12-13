@@ -2781,8 +2781,12 @@ end
 function Context.openRadioTaxiMap(player)
     local car = safeMethod(player, "getVehicle")
     if not car or not SC.TaxiService or not SC.TaxiService.isBookedPassenger(player, car)
-        or not ISWorldMap or not ISWorldMap.ShowWorldMap then return false, "taxi_destination_unavailable" end
-    ISWorldMap.ShowWorldMap(0)
+        or not SC.CompanionMap then return false, "taxi_destination_unavailable" end
+    local map, reason = SC.CompanionMap.openWorldMap()
+    if not map then
+        if SC.ExpeditionMap then safeMethod(player, "setHaloNote", SC.ExpeditionMap.reason(reason)) end
+        return false, "taxi_destination_unavailable"
+    end
     return true
 end
 

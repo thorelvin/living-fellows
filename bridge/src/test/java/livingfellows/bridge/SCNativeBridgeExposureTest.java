@@ -316,6 +316,24 @@ public final class SCNativeBridgeExposureTest {
     }
 
     public static void main(String[] args) throws Exception {
+        require(SCGameVersion.identify("42.22", "42.22.2").equals("42.22.2")
+                        && SCGameVersion.identify("42.23.0-RC1", "42.23.0").equals("42.23.0-RC1")
+                        && SCGameVersion.identify("42.23", "42.22.2").equals("unavailable")
+                        && SCGameVersion.identify("42.22", "42.22").equals("unavailable"),
+                "runtime build resolution lost exact patch or pre-release identity");
+        require(SCGameVersion.VERIFIED_BUILDS.stream().allMatch(SCBridge::isSupportedGameVersion)
+                        && !SCBridge.isSupportedGameVersion("42.22")
+                        && !SCBridge.isSupportedGameVersion("42.23")
+                        && !SCBridge.isSupportedGameVersion("42.24.0")
+                        && !SCBridge.isSupportedGameVersion("42.23.0-RC99"),
+                "native bridge admits unverified versions or rejects listed builds");
+        String actualBuild = SCBridge.getDetectedGameVersion();
+        require(SCBridge.isSupportedGameVersion(actualBuild), "unverified game build fixture: " + actualBuild);
+        if (args.length > 0) {
+            require(args.length == 2 && actualBuild.equals(args[0])
+                            && zombie.iso.IsoWorld.getWorldVersion() == Integer.parseInt(args[1]),
+                    "detected game " + actualBuild + " or world format differs from the exact runtime receipt");
+        }
         testHandoverLoaderBoundary();
         testHandoverMenuSnapshotVersion();
         testOptionalOptimizerBoundary();
@@ -568,18 +586,9 @@ public final class SCNativeBridgeExposureTest {
         require(Boolean.TRUE.equals(rawget.invoke(environment, "SC_TEST_ATTACK_TYPES")),
                 "production bridge did not expose the native attack enum contract");
         String readiness = String.valueOf(rawget.invoke(environment, "SC_TEST_READY"));
-        require(SCBridge.isSupportedGameVersion("42.23.0-RC1")
-                        && SCBridge.isSupportedGameVersion("42.22.2")
-                        && SCBridge.isSupportedGameVersion("42.22")
-                        && !SCBridge.isSupportedGameVersion("42.22.3")
-                        && !SCBridge.isSupportedGameVersion("42.23")
-                        && !SCBridge.isSupportedGameVersion("42.23.0")
-                        && !SCBridge.isSupportedGameVersion("42.23.0-RC2"),
-                "native bridge gate must accept only the pinned stable and pre-release builds");
-        require(!readiness.contains("requires Project Zomboid"),
-                "live runtime label was incorrectly rejected by the version gate: " + readiness);
-        require(!readiness.isEmpty(),
-                "headless readiness unexpectedly bypassed the local-player isolation gate");
+        require(readiness.equals("primary local-player singleton or slot is not ready")
+                        || readiness.equals("split-screen or multiple local players are unsupported"),
+                "headless readiness did not reach local-player isolation: " + readiness);
 
         Class<?> isoCamera = Class.forName("zombie.iso.IsoCamera");
         Class<?> playerCamera = Class.forName("zombie.iso.PlayerCamera");

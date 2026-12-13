@@ -56,12 +56,17 @@ end
 do
     local choices, closed, shown = {}, 0, false
     local actor = { getX = function() return 100 end, getY = function() return 100 end }
-    local map = { mapAPI = {
+    local oldMap = ISWorldMap_instance
+    local map = { visible = true, mapAPI = {
         uiToWorldX = function(_, x) return x end, uiToWorldY = function(_, _, y) return y end,
     } }
-    map.close = function()
+    ISWorldMap_instance = map
+    local closeDenied = false
+    function map:isVisible() return self.visible end
+    function map:close()
         closed = closed + 1
-        M.closed(map)
+        if closeDenied then error("stock close refused") end
+        self.visible = false
     end
     local owner = { setVisible = function(_, value) shown = value end, bringToTop = function() end }
     local context = function() return T.context(actor, "road") end
@@ -78,9 +83,15 @@ do
     end
     assert(M.click(map, 100, 110) and M.session.error == "map_target_not_building" and closed == 0,
         "clicking the wrong ground explains why without closing or accepting the picker")
-    assert(M.click(map, 102, 110) and validated and closed == 1 and shown
+    closeDenied = true
+    assert(M.click(map, 102, 110) and validated and closed == 1 and not shown and #choices == 0
+        and M.session and M.session.chosen and M.session.error == "map_close_unavailable",
+        "a failed close leaves the confirmed choice pending for the stock map close")
+    closeDenied = false
+    assert(M.click(map, 102, 110) and validated and closed == 2 and shown
         and #choices == 1 and choices[1].id == "101:109:109:117",
         "one valid click returns a validated destination to the planner")
+    ISWorldMap_instance = oldMap
 end
 do
     local mode, now = "straight", 1000

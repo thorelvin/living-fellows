@@ -113,11 +113,13 @@ assert(factionRows[3].name == "The Ash Creek Jackals"
         and factionRows[3].archetype == "bandit_camp",
     "discovered bandit camps retain their archetype in map rendering data")
 
+local stockClose = ISWorldMap.close
 local previousUp=ISWorldMap.onMouseUp
 local stockUps=0
 ISWorldMap.onMouseUp=function()stockUps=stockUps+1 return false end
 local installed, installReason = Map.install()
 assert(installed == true and installReason == "installed")
+assert(ISWorldMap.close == stockClose, "install leaves the stock map close method untouched")
 ISMiniMapInner.render(map)
 assert(map.baseRendered == true and fixture.baseRenderCount == 1,
     "the vanilla multiplayer-style map render must remain in the chain")
@@ -178,10 +180,47 @@ assert(notesClicks==2 and stockUps==4,"the notes overlay can yield to a native s
 map.dragging,map.dragMoved=true,false
 ISWorldMap.onMouseUp(map,31,30)
 assert(notesClicks==3 and stockUps==4,"the notes overlay can own controls over a native stash marker")
+local notesClosed, pickerClosed = 0, 0
+function map:isVisible() return self.visible end
+LivingFellows.ExpeditionNotesUI = { closed = function(closedMap)
+    assert(closedMap == map)
+    notesClosed = notesClosed + 1
+end }
+LivingFellows.ExpeditionMap = { closed = function(closedMap)
+    assert(closedMap == map)
+    pickerClosed = pickerClosed + 1
+end }
+ISWorldMap_instance = map
+ISWorldMap.IsAllowed = function() return true end
+ISWorldMap.ShowWorldMap = function() map.visible = true end
+setmetatable(map, { __index = ISWorldMap })
+assert(Map.openWorldMap() == map)
+local requested
+map.mapAPI.centerOn = function(_, x, y) requested = {x,y} end
+map.mapAPI.setZoom = function(_, zoom) requested[3] = zoom end
+local stockOpen = ISWorldMap.ShowWorldMap
+ISWorldMap.ShowWorldMap = function() error("a visible stock map does not need to be reopened") end
+assert(Map.openWorldMap(12, 13, 14) == map and requested[1] == 12 and requested[2] == 13
+    and requested[3] == 14, "reuse and center an already-visible stock world map")
+ISWorldMap.ShowWorldMap = stockOpen
+map:close()
+assert(notesClosed == 0 and pickerClosed == 0, "stock close returns before the LF observer")
+fixture.renderTick()
+fixture.renderTick()
+assert(notesClosed == 1 and pickerClosed == 1, "a stock close settles both LF owners exactly once")
+assert(Map.openWorldMap() == map and Map.closeWorldMap(map))
+fixture.renderTick()
+assert(notesClosed == 2 and pickerClosed == 2, "an explicit LF close settles before its caller returns")
+ISWorldMap.ShowWorldMap = function() error("restricted stock open") end
+local denied, why = Map.openWorldMap()
+assert(not denied and why == "map_open_unavailable" and not map:isVisible(),
+    "a refused open never adopts the stale native map")
 LivingFellows.ExpeditionMap=previousPicker
 LivingFellows.ExpeditionNotesUI=previousNotes
 local removed, removeReason = Map.remove()
 assert(removed == true and removeReason == "removed")
+assert(not fixture.renderTick and ISWorldMap.close == stockClose,
+    "removing the companion map detaches only its own observer")
 assert(ISMiniMapInner.render ~= nil)
 assert(ISWorldMap.render ~= nil)
 ISWorldMap.onMouseUp=previousUp

@@ -169,6 +169,12 @@ public final class SCBootstrapLifecycleTest {
         Thread.sleep(150L);
         require(bootstrapWorkers() == 0 && MainThread.queuedForTests() == 0,
                 "replacement bootstrap worker did not retire cleanly");
+        SCBootstrap.start();
+        waitForQueue();
+        drainQueue();
+        require(!SCBootstrap.isReady() && !SCBootstrap.isStarted()
+                        && SCBootstrap.getStatus().contains("; detected unavailable"),
+                "bootstrap reached native exposure without a verified game build");
         System.out.println("BOOTSTRAP_GENERATION_LIFECYCLE_PASS retired=true replacement=one ticket=isolated");
     }
 }

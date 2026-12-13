@@ -1634,8 +1634,8 @@ if (-not $RunRoot.StartsWith($runsPrefix, [System.StringComparison]::OrdinalIgno
 $CacheRoot = Join-Path $RunRoot 'cache'
 $SandboxMods = Join-Path $CacheRoot 'mods'
 $gameBuild = & (Join-Path $ProjectRoot 'scripts\Test-PzRuntime.ps1') -GameRoot $GameRoot -PassThru
-# RC1 scopes mod file I/O under the cache by the lowercase mod ID.
-$SandboxLua = if ($gameBuild.gameVersion -eq '42.23.0-RC1') {
+# Scoped mod file I/O uses the lowercase harness mod ID.
+$SandboxLua = if ($gameBuild.modFileStorage -eq 'mod-storage') {
     Join-Path $CacheRoot 'mod_storage\screalsandboxharness\LivingFellowsHarness'
 } else {
     Join-Path $CacheRoot 'Lua\LivingFellowsHarness'
@@ -2362,6 +2362,8 @@ $manifest = [ordered]@{
     seedSave = $SeedSave
     gameMode = $GameMode
     gameVersion = $gameBuild.gameVersion
+    worldVersion = $gameBuild.worldVersion
+    modFileStorage = $gameBuild.modFileStorage
     cacheRoot = $CacheRoot
     launchMode = if ($SteamLaunch) { 'steam' } else { 'direct' }
     targetSave = $TargetSave

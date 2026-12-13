@@ -64,6 +64,7 @@ $interfacePanelFiles = @(
     (Join-Path $UI 'SCHomeTripObservationTests.lua'),
     (Join-Path $Client 'SCExpeditionTargets.lua'),
     (Join-Path $Client 'SCExpeditionMap.lua'),
+    (Join-Path $Client 'SCCompanionMap.lua'),
     (Join-Path $UI 'SCExpeditionMapLayoutTests.lua')
 )
 @{ Name = 'interface-selected-and-cached'; Files = $interfacePanelFiles }
@@ -84,6 +85,7 @@ $interfacePanelFiles = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Client 'SCExpeditionNotes.lua'),
     (Join-Path $Client 'SCUIExpeditionNotes.lua'),
+    (Join-Path $Client 'SCCompanionMap.lua'),
     (Join-Path $Client 'SCUIProfile.lua'),
     (Join-Path $Client 'SCUIExpeditionPresets.lua'),
     (Join-Path $Client 'SCUIExpeditions.lua'),
@@ -432,6 +434,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCHomeTripObservationTests.lua'),
     (Join-Path $Client 'SCExpeditionTargets.lua'),
     (Join-Path $Client 'SCExpeditionMap.lua'),
+    (Join-Path $Client 'SCCompanionMap.lua'),
     (Join-Path $UI 'SCExpeditionMapLayoutTests.lua')) }
 @{ Name = 'scmedical-context'; Extended = $true; Files = @(
     (Join-Path $UI 'SCMedicalContextFixture.lua'),

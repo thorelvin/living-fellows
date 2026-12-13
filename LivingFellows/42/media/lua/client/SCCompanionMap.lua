@@ -16,7 +16,7 @@ local originalMiniMapRender = nil
 local miniMapRenderWrapper = nil
 local originalWorldMapRender = nil
 local worldMapRenderWrapper = nil
-local originalWorldMapClose, worldMapCloseWrapper
+local observedWorldMap, renderTick
 local originalWorldMapRightMouseUp = nil
 local worldMapRightMouseUpWrapper = nil
 local originalWorldMapMouseUp,worldMapMouseUpWrapper
@@ -233,11 +233,86 @@ local function reportOverlayFailure(system, message, okay, rendered, reason, una
     end
 end
 
+local function mapVisible(map)
+    return map and type(map.isVisible) == "function" and map:isVisible() == true
+end
+
+local function finishWorldMap(map)
+    if observedWorldMap == map then observedWorldMap = nil end
+    if SC.ExpeditionNotesUI and SC.ExpeditionNotesUI.closed then SC.ExpeditionNotesUI.closed(map) end
+    if SC.ExpeditionMap and SC.ExpeditionMap.closed then SC.ExpeditionMap.closed(map) end
+end
+
+local function observeWorldMap()
+    local map = observedWorldMap
+    if map and (map ~= ISWorldMap_instance or not mapVisible(map)) then
+        finishWorldMap(map)
+    end
+end
+
+local function mapFailure(action, errorText)
+    if SC.Diagnostics and type(SC.Diagnostics.report) == "function" then
+        SC.Diagnostics.report("world-map", nil, action, tostring(errorText))
+    end
+end
+
+function CompanionMap.openWorldMap(x, y, zoom)
+    if not ISWorldMap or type(ISWorldMap.IsAllowed) ~= "function"
+        or type(ISWorldMap.ShowWorldMap) ~= "function" then return nil, "map_disabled" end
+    local checked, allowed = pcall(ISWorldMap.IsAllowed)
+    if checked and not allowed then return nil, "map_disabled" end
+    if not checked then
+        mapFailure("world map availability check failed", allowed)
+        return nil, "map_open_unavailable"
+    end
+
+    observeWorldMap()
+    local map = ISWorldMap_instance
+    if mapVisible(map) then
+        if x and y then
+            local centered, failure = pcall(function()
+                map.mapAPI:centerOn(x, y)
+                if zoom then map.mapAPI:setZoom(zoom) end
+            end)
+            if not centered then
+                mapFailure("world map centering failed", failure)
+                return nil, "map_open_unavailable"
+            end
+        end
+    else
+        local okay, failure = pcall(ISWorldMap.ShowWorldMap, 0, x, y, zoom)
+        if not okay then mapFailure("world map open failed", failure) end
+        map = ISWorldMap_instance
+        if not okay or not mapVisible(map) then return nil, "map_open_unavailable" end
+    end
+    observedWorldMap = map
+    return map
+end
+
+function CompanionMap.closeWorldMap(map)
+    if map ~= ISWorldMap_instance or not mapVisible(map) or type(map.close) ~= "function" then
+        return false, "map_close_unavailable"
+    end
+    local okay, failure = pcall(map.close, map)
+    if not okay then mapFailure("world map close failed", failure) end
+    if mapVisible(map) then return false, "map_close_unavailable" end
+    finishWorldMap(map)
+    return true
+end
+
 function CompanionMap.install()
     if installed then return true, "already_installed" end
     if type(ISMiniMapInner) ~= "table" or type(ISWorldMap) ~= "table" then
         return false, "map_class_unavailable"
     end
+    local event = Events and Events.OnRenderTick
+    if not event or type(event.Add) ~= "function" or type(event.Remove) ~= "function" then
+        return false, "map_event_unavailable"
+    end
+    -- Stock map close saves vanilla settings. Keep its call chain intact.
+    local attached, reason = pcall(event.Add, observeWorldMap)
+    if not attached or reason == false then return false, "map_event_unavailable" end
+    renderTick = event
     originalMiniMapRender = ISMiniMapInner.render
     miniMapRenderWrapper = function(self, ...)
         if type(originalMiniMapRender) == "function" then originalMiniMapRender(self, ...) end
@@ -248,6 +323,10 @@ function CompanionMap.install()
     originalWorldMapRender = ISWorldMap.render
     worldMapRenderWrapper = function(self, ...)
         if type(originalWorldMapRender) == "function" then originalWorldMapRender(self, ...) end
+        if self == ISWorldMap_instance and observedWorldMap ~= self then
+            observeWorldMap()
+            observedWorldMap = self
+        end
         local ok, rendered, reason = pcall(CompanionMap.renderFactions, self)
         reportOverlayFailure("faction-worldmap", "faction world-map overlay",
             ok, rendered, reason, "worldmap_api_unavailable")
@@ -335,13 +414,6 @@ function CompanionMap.install()
             and type(context.hideAndChildren)=="function" then context:hideAndChildren() end
         return added or consumed
     end
-    originalWorldMapClose=ISWorldMap.close
-    worldMapCloseWrapper=function(self,...)
-        if originalWorldMapClose then originalWorldMapClose(self,...) end
-        if SC.ExpeditionMap then SC.ExpeditionMap.closed(self) end
-        if SC.ExpeditionNotesUI then SC.ExpeditionNotesUI.closed(self) end
-    end
-    ISWorldMap.close=worldMapCloseWrapper
     ISMiniMapInner.render = miniMapRenderWrapper
     ISWorldMap.render = worldMapRenderWrapper
     ISWorldMap.onRightMouseUp = worldMapRightMouseUpWrapper
@@ -355,21 +427,24 @@ function CompanionMap.remove()
     if type(ISMiniMapInner) ~= "table" or ISMiniMapInner.render ~= miniMapRenderWrapper
         or type(ISWorldMap) ~= "table" or ISWorldMap.render ~= worldMapRenderWrapper
         or ISWorldMap.onRightMouseUp ~= worldMapRightMouseUpWrapper
-        or ISWorldMap.onMouseUp ~= worldMapMouseUpWrapper
-        or ISWorldMap.close ~= worldMapCloseWrapper then
+        or ISWorldMap.onMouseUp ~= worldMapMouseUpWrapper then
         if SC.Diagnostics and type(SC.Diagnostics.report) == "function" then
             SC.Diagnostics.report("companion-map", nil,
                 "map hooks removal deferred", "another wrapper owns a render chain")
         end
         return false, "render_chain_changed"
     end
+    local detached, reason = pcall(renderTick.Remove, observeWorldMap)
+    if not detached or reason == false then return false, "map_event_still_attached" end
+    if observedWorldMap and SC.ExpeditionNotesUI and SC.ExpeditionNotesUI.closed then
+        SC.ExpeditionNotesUI.closed(observedWorldMap)
+    end
+    observedWorldMap, renderTick = nil, nil
     ISMiniMapInner.render = originalMiniMapRender
     ISWorldMap.render = originalWorldMapRender
     ISWorldMap.onRightMouseUp = originalWorldMapRightMouseUp
     ISWorldMap.onMouseUp=originalWorldMapMouseUp
     originalWorldMapMouseUp,worldMapMouseUpWrapper=nil,nil
-    ISWorldMap.close = originalWorldMapClose
-    originalWorldMapClose, worldMapCloseWrapper = nil, nil
     originalMiniMapRender, miniMapRenderWrapper = nil, nil
     originalWorldMapRender, worldMapRenderWrapper = nil, nil
     originalWorldMapRightMouseUp, worldMapRightMouseUpWrapper = nil, nil
