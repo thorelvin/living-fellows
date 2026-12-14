@@ -2,11 +2,13 @@
 
 # Install Living Fellows
 
-Living Fellows 0.27.185 supports **Project Zomboid 42.23 Stable, 42.22.2, and 42.23.0-RC1** in single-player. The published 0.27.125 installer targets 42.22.2. The Windows standalone edition includes its own native bridge. Choose Workshop or standalone; use one copy at a time.
+Living Fellows **0.27.185** targets **Project Zomboid 42.23 Stable** in single-player. The Windows standalone edition includes its own native bridge. The bridge also supports the exact **42.22.2** and **42.23.0-RC1** builds. Use one edition at a time.
 
-[Field Guide](https://thorelvin.github.io/living-fellows/) · [Quick reference](https://thorelvin.github.io/living-fellows/quick-reference.html)
+[Download the Windows standalone ZIP][standalone] · [0.27.185 release notes][release] · [Field Guide](https://thorelvin.github.io/living-fellows/) · [Quick reference](https://thorelvin.github.io/living-fellows/quick-reference.html)
 
 ## Steam Workshop
+
+The previous Workshop release was **0.27.125** for **Project Zomboid 42.22.2**. Check which build Steam is serving before installing. [Workshop Change Notes](https://steamcommunity.com/sharedfiles/filedetails/changelog/3805760339) · [0.27.125 release][legacy-release]
 
 1. Close Project Zomboid.
 2. Subscribe to [ZombieBuddy](https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853) **2.3.3 or newer** and follow its one-time loader setup. A subscription alone does not install the loader.
@@ -26,7 +28,7 @@ from the same world.
 
 ## Standalone Windows
 
-1. Download the standalone Windows ZIP from the [latest GitHub release](https://github.com/thorelvin/living-fellows/releases/latest).
+1. Download [Living Fellows 0.27.185 for Windows][standalone].
 2. Extract the whole folder. Run the installer from that folder, not from inside a ZIP viewer.
 3. Close Project Zomboid and run **Install.bat**.
 4. Launch the game normally and enable **Living Fellows** in **Mods** and in the save's **More… → Choose Mods** menu.
@@ -67,3 +69,7 @@ Uninstall also works after Steam's **Verify integrity of game files**, a game up
 - **Uninstall refuses:** close the game completely first; saving can take a minute, so check that `ProjectZomboid64.exe` has gone from Task Manager. Then use `Uninstall.bat` from the latest complete download and include the exact error in a report. The uninstaller checks file ownership before changing an unfamiliar installation.
 
 Open **More → Support** for a copyable report. Include it, your game version and the installation error in a [bug report](https://github.com/thorelvin/living-fellows/issues/new/choose).
+
+[standalone]: https://github.com/thorelvin/living-fellows/releases/download/v0.27.185-pz42.23.0/LivingFellows-0.27.185-STANDALONE-WINDOWS.zip
+[release]: https://github.com/thorelvin/living-fellows/releases/tag/v0.27.185-pz42.23.0
+[legacy-release]: https://github.com/thorelvin/living-fellows/releases/tag/v0.27.125-pz42.22.2

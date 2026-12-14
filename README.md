@@ -10,23 +10,22 @@
 
 Persistent NPC companions, working bases and survivor stories for Project Zomboid. Find your people, build a home and send a crew across town while you keep camp going. Your fellows carry real supplies, get hurt and remember what happens.
 
-> Living Fellows 0.27.185 source supports Project Zomboid 42.23 Stable, 42.22.2, and 42.23.0-RC1. The released download below is for 42.22.2.
+> **[Download Living Fellows 0.27.185 for Windows →][standalone]**
 >
-> **[Download Living Fellows 0.27.125 for Windows →][standalone]**
->
-> For **Project Zomboid 42.22.2**, single-player. The standalone edition includes its own native bridge.
+> For **Project Zomboid 42.23 Stable**, single-player. The standalone edition includes its own native bridge. The bridge also supports the exact **42.22.2** and **42.23.0-RC1** builds.
 > [Release notes][release] · [Installation help](INSTALL.md)
 
-## In the 0.27.125 release
+## In the 0.27.185 release
 
-- **Camp Trappers and woodland expeditions.** Assign a Trapper at camp or send a crew to set and check a woodland line on foot or by car.
-- **A clearer expedition planner.** Choose the task, squad and travel before the destination. Fishing crews walk back to their parked car before the boarding timer starts.
-- **Companions learn from what they do.** Work and combat award skill XP, TV and VHS lessons teach active viewers, and recipe magazines unlock recipes.
-- **Four more Strange Folk.** Meet Otto behind a locked metal gate and three drivers on the roads, each with their own dialogue and gear. [Encounter screenshots with spoilers](https://thorelvin.github.io/living-fellows/#ch18c_new125)
+- **Bandit raids.** Raiders approach distant marked supplies in shorter outdoor legs. Logs record blocked approaches and why a raid ends.
+- **Car expedition recovery.** A crew retrying a blocked route keeps its original camp approach and remembers fixed obstacles on that leg.
+- **Traveling traders and radio orders.** Meet four traders, and use a held or belt-clipped radio to reach expeditions, Base Watch and pickup services.
+- **Expedition presets and Send Home.** Save trip setups and your panel layout. Returning crews unload into marked storage and can resume interrupted deliveries.
+- **The Handover.** After death, continue with a new survivor at camp or take over a living recruit with their gear, skills and wounds.
 
 ## Trade with traveling survivors
 
-In the current source, Hester, Errol and Dovie visit established camps with rations, hunting supplies or first aid. Clovis walks the roads with handguns, magazines and ammunition. Right-click a trader and choose **Trade** to see their offers. Companions can tell you when they see a visitor arrive.
+Hester, Errol and Dovie visit established camps with rations, hunting supplies or first aid. Clovis walks the roads with handguns, magazines and ammunition. Right-click a trader and choose **Trade** to see their offers. Companions can tell you when they see a visitor arrive.
 
 ## Send a crew. Bring them home.
 
@@ -38,13 +37,12 @@ Watch the crew in a second view while you play. Expeditions can finish at your m
 
 ## Call a companion for a pickup
 
-In the current source build, right-click a held or belt-clipped walkie-talkie and choose **Radio orders…**
+Right-click a held or belt-clipped walkie-talkie and choose **Radio orders…**
 to reach an expedition, a crew sent home, Base Watch, Camp Pickup, or Markus’s Taxi.
 Set the companion’s radio to the same channel and use **Clip radio on…** in their
 inventory to free their hands.
 
-Choose **Camp Pickup** in Radio Orders, or open it from EMMA's Radio desk. In 0.27.125,
-use **Living Fellows radio → Camp pickup…** on an equipped two-way radio instead.
+Choose **Camp Pickup** in Radio Orders, or open it from EMMA's Radio desk.
 A single sheet suggests an available camp driver,
 a parked car and a nearby roadside meeting point. You can change the driver or car
 before calling. The crew needs a car it can start and enough fuel for the return.
@@ -161,7 +159,7 @@ for help when working radios connect them to you. Ordinary respawn remains avail
 
 ## Get started
 
-**Project Zomboid 42.22.2 · Single-player.** The Windows standalone edition is recommended for this release.
+**Project Zomboid 42.23 Stable · Single-player.** Install the Windows standalone edition from the GitHub release.
 
 1. Download the **[standalone Windows ZIP][standalone]** and extract the whole folder.
 2. Close Project Zomboid. Open the extracted folder in File Explorer or Command Prompt and run **Install.bat**.
@@ -176,9 +174,9 @@ Keep the extracted folder for **Uninstall.bat**. See the [installation guide](IN
 <details>
 <summary><strong>Steam Workshop setup</strong></summary>
 
-Check which build Steam is serving in the [Workshop Change Notes](https://steamcommunity.com/sharedfiles/filedetails/changelog/3805760339). The Windows download above gives you **0.27.125**.
+The previous Workshop release was **0.27.125** for **Project Zomboid 42.22.2**. Check which build Steam is serving before installing. [Workshop Change Notes](https://steamcommunity.com/sharedfiles/filedetails/changelog/3805760339) · [0.27.125 release][legacy-release]
 
-To use the Workshop edition, subscribe to [Living Fellows](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339) and [ZombieBuddy](https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853) **2.3.3 or newer**. Complete ZombieBuddy's one-time loader setup, then enable both for your save and approve the bridge when prompted. The [GitHub release][release] also includes a Workshop upload archive.
+To use the Workshop edition, subscribe to Living Fellows and ZombieBuddy **2.3.3 or newer**. Complete ZombieBuddy's one-time loader setup, then enable both for your save and approve the bridge when prompted. [Living Fellows](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339) · [ZombieBuddy](https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853)
 
 </details>
 
@@ -205,5 +203,6 @@ Open **More → Support** for additional diagnostics.
 
 Project Zomboid belongs to The Indie Stone. Living Fellows is an independent mod, not affiliated with or endorsed by them.
 
-[standalone]: https://github.com/thorelvin/living-fellows/releases/download/v0.27.125-pz42.22.2/LivingFellows-0.27.125-STANDALONE-WINDOWS.zip
-[release]: https://github.com/thorelvin/living-fellows/releases/tag/v0.27.125-pz42.22.2
+[standalone]: https://github.com/thorelvin/living-fellows/releases/download/v0.27.185-pz42.23.0/LivingFellows-0.27.185-STANDALONE-WINDOWS.zip
+[release]: https://github.com/thorelvin/living-fellows/releases/tag/v0.27.185-pz42.23.0
+[legacy-release]: https://github.com/thorelvin/living-fellows/releases/tag/v0.27.125-pz42.22.2
