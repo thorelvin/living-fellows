@@ -144,6 +144,12 @@ local LINES = {
     whyDone = { "They ran out. Turns out without a script I'm mostly tired." },
     book = { "A book? For the air? I'll read it next broadcast. Can't be worse than silence." },
     noBook = { "Bring me something to read. Anything. The quiet is worse." },
+    windowWarning = {
+        "Lord. That's the station van. Leave the rest of it be.",
+        "You could've knocked. Now anything out there can hear us. Step back.",
+        "First the Reverend, now the glass. Please leave me something to keep.",
+        "One-oh-three point four's still on the air. Leave my van alone.",
+    },
     fellow = {
         "He's been reading a dead man's sermons to the dead. I respect it.",
         "I heard him on the radio. Didn't know he was real.",
@@ -179,6 +185,69 @@ local function vanFor(value)
         return nil
     end
     return SC.Vehicle.loadedBySqlId(sqlId)
+end
+
+local windowWarningHook
+
+local function watchPlayerSmash(action, player, window, part)
+    if not part or not window or type(getSpecificPlayer) ~= "function"
+        or player ~= getSpecificPlayer(0) or not SC.Factions then return end
+    local vehicle = U().call(part, "getVehicle")
+    local sqlId = tonumber((U().call(vehicle, "getSqlId")))
+    if not sqlId then return end
+    local group
+    for _, candidate in ipairs(SC.Factions.list(false)) do
+        local value = candidate.oddball
+        if value and value.id == ID and tonumber(value.vanSqlId) == sqlId
+            and vanFor(value) == vehicle then
+            group = candidate
+            break
+        end
+    end
+    if not group then return end
+
+    local start, perform, stop = action.start, action.perform, action.stop
+    local hook = windowWarningHook
+    local intactAtStart = false
+    local function warnIfBroken()
+        local wasIntact = intactAtStart
+        intactAtStart = false
+        if not wasIntact or not hook.active or U().call(window, "isDestroyed") ~= true
+            or group.lifecycle == "destroyed" then return end
+        local actor = actorFor(group)
+        local value = story(group)
+        if actor and value and vanFor(value) == vehicle and not U().isDead(actor)
+            and U().sameFloor(actor, player) and U().distance(actor, player) <= NEAR_DISTANCE then
+            U().say(actor, nextLine(value, "windowWarning"))
+        end
+    end
+    action.start = function(self, ...)
+        intactAtStart = U().call(window, "isDestroyed") == false
+        return start(self, ...)
+    end
+    action.perform = function(self, ...)
+        pcall(warnIfBroken)
+        return perform(self, ...)
+    end
+    action.stop = function(self, ...)
+        pcall(warnIfBroken)
+        return stop(self, ...)
+    end
+end
+
+local function installWindowWarning()
+    local class = ISSmashWindow
+    if windowWarningHook or type(class) ~= "table" or type(class.new) ~= "function" then return end
+    local hook = { class = class, native = class.new, active = true }
+    hook.callback = function(self, player, window, part, ...)
+        local action = hook.native(self, player, window, part, ...)
+        -- The single-player animation breaks the glass before perform/stop.
+        -- Watch only this action so an existing break does not count again.
+        if hook.active and action then pcall(watchPlayerSmash, action, player, window, part) end
+        return action
+    end
+    class.new = hook.callback
+    windowWarningHook = hook
 end
 
 local function seatedAtVan(actor, van)
@@ -441,6 +510,7 @@ function Preacher.pulse(group, player, current)
     if not value then return false, "wrong_oddball" end
     current = tonumber(current) or U().nowMs()
     local actor = actorFor(group)
+    if actor then installWindowWarning() end
     if actor and group.standing ~= "Hostile" and group.lifecycle ~= "hostile"
         and group.permanentHostility ~= true then
         local record = SC.Registry.byId(U().idOf(actor))
@@ -518,6 +588,7 @@ end
 function Preacher.onSpawn(group, actor)
     local value = story(group)
     if not value or not actor then return false, "dwayne_unavailable" end
+    installWindowWarning()
     if value.vanAttempted ~= true then
         -- One attempt only. A second station van must never appear because a
         -- setup retry ran after the first spawn succeeded.
@@ -638,6 +709,14 @@ function Preacher.avoidsZombieCombat(actor, group)
         and group.permanentHostility ~= true and seatedAtVan(actor, vanFor(value)) or false
 end
 
-function Preacher.reset() seatAttempts = setmetatable({}, { __mode = "k" }) end
+function Preacher.reset()
+    seatAttempts = setmetatable({}, { __mode = "k" })
+    local hook = windowWarningHook
+    if hook then
+        hook.active = false
+        if hook.class.new == hook.callback then hook.class.new = hook.native end
+        windowWarningHook = nil
+    end
+end
 
 return Preacher

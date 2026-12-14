@@ -396,4 +396,79 @@ getZomboidRadio = nil
 local ok, reason = P.transmit(quiet.oddball, "test", "T")
 assert(ok == false and reason == "native_radio_unavailable")
 
+-- The real vehicle menu uses the generic stock smash action.
+do
+    local speech = {}
+    local utility = SC.GameplayUtil
+    local nativeCall, nativeSay = utility.call, utility.say
+    local cleanGroup = newGroup()
+    cleanGroup.oddball.vanAttempted, cleanGroup.oddball.vanSqlId = true, van.sqlId
+    cleanGroup.oddball.notebookSeeded = true
+    local otherVan = { sqlId = van.sqlId + 1 }
+    local stock = function(_, character, window, part)
+        return { character = character, window = window, vehiclePart = part,
+            start = function(self) self.started = true end,
+            perform = function(self) self.performed = true end,
+            stop = function(self) self.stopped = true end }
+    end
+    ISSmashWindow = { new = stock }
+    getSpecificPlayer = function(index) if index == 0 then return player end end
+    SC.Factions = { list = function() return { cleanGroup } end }
+    utility.call = function(value, method, a, b)
+        if method == "getVehicle" and value and value.partVehicle then return value.partVehicle, true end
+        if method == "getSqlId" and value == otherVan then return value.sqlId, true end
+        if method == "isDestroyed" and value and value.broken ~= nil then return value.broken, true end
+        return nativeCall(value, method, a, b)
+    end
+    utility.say = function(actor, line)
+        speech[#speech + 1] = line
+        return nativeSay(actor, line)
+    end
+    player.x = dwayne.x - 2
+    assert(P.onSpawn(cleanGroup, dwayne))
+    local hooked = ISSmashWindow.new
+    assert(hooked ~= stock and P.onSpawn(cleanGroup, dwayne) and ISSmashWindow.new == hooked)
+    local vanPart, otherPart = { partVehicle = van }, { partVehicle = otherVan }
+    local function smash(character, part, window)
+        local action = ISSmashWindow:new(character, window, part)
+        action:start()
+        assert(action.started)
+        return action
+    end
+    local canceled = smash(player, vanPart, { broken = false })
+    canceled:stop()
+    assert(canceled.stopped and #speech == 0, "a canceled swing at intact glass stays quiet")
+    local otherPane = { broken = false }
+    local other = smash(player, otherPart, otherPane)
+    otherPane.broken = true
+    other:perform()
+    local foreignPane = { broken = false }
+    local foreign = smash(fellow, vanPart, foreignPane)
+    foreignPane.broken = true
+    foreign:perform()
+    local oldPane = smash(player, vanPart, { broken = true })
+    oldPane:perform()
+    assert(other.performed and foreign.performed and oldPane.performed and #speech == 0,
+        "other vans, other characters, and already broken glass stay quiet")
+
+    local pane = { broken = false }
+    local hit = smash(player, vanPart, pane)
+    assert(#speech == 0, "the queued swing says nothing before impact")
+    pane.broken = true
+    hit:perform()
+    hit:stop()
+    assert(hit.performed and hit.stopped and #speech == 1 and speech[1] == P.LINES.windowWarning[1],
+        "new damage to his own window gets one warning")
+    local secondPane = { broken = false }
+    local second = smash(player, vanPart, secondPane)
+    secondPane.broken = true
+    second:stop()
+    assert(second.stopped and #speech == 2 and speech[2] == P.LINES.windowWarning[2],
+        "a second broken pane gets a different warning even if the action then stops")
+    assert(cleanGroup.standing == "Neutral" and cleanGroup.oddball.stage == "broadcasting",
+        "a warning preserves standing and the broadcast")
+    P.reset()
+    assert(ISSmashWindow.new == stock, "world reset restores the original window action")
+end
+
 print("Preacher PASS: one van, binder, hostile combat, schedule, native transmissions with van range, fallback, meeting, menu, exact book categories, real books, readings, sign-off")

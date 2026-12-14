@@ -4834,6 +4834,9 @@ end
 
 function Oddballs.reset()
     roomGuard("reset")
+    if SC.OddballPreacher and type(SC.OddballPreacher.reset) == "function" then
+        SC.OddballPreacher.reset()
+    end
     if SC.OddballSurvivalist
         and type(SC.OddballSurvivalist.remove) == "function" then
         SC.OddballSurvivalist.remove()

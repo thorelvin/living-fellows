@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.186 - Dwayne's station van
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Dwayne warns the player when they smash a window on his station van. He has several lines and can still talk and broadcast from the van.
+
 ## 0.27.185 - Raid and expedition recovery
 
 Bridge protocol 42.22-isocompanion-41.
