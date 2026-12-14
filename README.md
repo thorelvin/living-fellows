@@ -4,6 +4,12 @@
 
 *You won't die... alone.*
 
+> **Living Fellows 0.27.185 for Project Zomboid 42.23 Stable**
+>
+> [Windows download](https://github.com/thorelvin/living-fellows/releases/download/v0.27.185-pz42.23.0/LivingFellows-0.27.185-STANDALONE-WINDOWS.zip) · [Release notes and checksums](https://github.com/thorelvin/living-fellows/releases/tag/v0.27.185-pz42.23.0) · [Installation guide](https://github.com/thorelvin/living-fellows/blob/v0.27.185-pz42.23.0/INSTALL.md)
+>
+> The instructions below cover 0.27.125 for Project Zomboid 42.22.2.
+
 **[Read the Field Guide →](https://thorelvin.github.io/living-fellows/)** · [Quick reference](https://thorelvin.github.io/living-fellows/quick-reference.html) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339)
 
 [![Release](https://img.shields.io/badge/release-0.27.125-blue.svg)][release] [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
