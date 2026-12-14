@@ -15,7 +15,7 @@ description=Find your people. Build a home. Send a crew across town while you ke
 description=
 description=[url=https://thorelvin.github.io/living-fellows/]Field Guide - start here[/url] | [url=https://thorelvin.github.io/living-fellows/quick-reference.html]Quick reference[/url]
 description=
-description=[b]Project Zomboid 42.22.2 | Single-player | Requires ZombieBuddy 2.3.3+ and its one-time loader setup[/b]
+description=[b]Project Zomboid 42.23.0 Stable | Single-player | Requires ZombieBuddy 2.3.3+ and its one-time loader setup[/b]
 description=Updating a save from before 0.27.102? Select the save from Load, enable Living Fellows in its mod list, and clear the unavailable entry before playing.
 description=
 description=[h2]Send a crew. Bring them home.[/h2]
