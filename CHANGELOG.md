@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.185 - Raid and expedition recovery
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Bandit raiders approach distant marked supplies in shorter outdoor legs. Raid logs record blocked approaches and the reason the party withdrew.
+- Car expeditions retain the camp road entry and confirmed fixed obstructions across outbound recovery. A stale pedestrian exclusion can be rechecked when it prevents planning around a later obstacle.
+
 ## 0.27.184 - Project Zomboid 42.23 Stable
 
 - Support the final Project Zomboid 42.23 Stable build alongside 42.22.2 and 42.23.0-RC1. Bridge protocol 42.22-isocompanion-41 and save schema are retained.

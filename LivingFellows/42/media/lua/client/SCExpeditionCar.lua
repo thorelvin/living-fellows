@@ -1537,6 +1537,40 @@ do
     local Recovery = {}
     Car.Recovery = Recovery
     Recovery.limitMs = 300000
+
+    local function rememberFixedCircle(circles, x, y, radius)
+        if not x or not y or not radius or x < 0 or x > 30000 or y < 0 or y > 30000 then return end
+        for _, circle in ipairs(circles) do
+            if (circle.x - x)^2 + (circle.y - y)^2 <= 4 then
+                circle.radius = math.max(circle.radius, radius)
+                return
+            end
+        end
+        if #circles >= 8 then table.remove(circles, 1) end
+        circles[#circles + 1] = { x = x, y = y, radius = radius, fixedTerrain = true }
+    end
+
+    function Recovery.rememberFixedObstructions(trip, status)
+        local history = trip.roadObstructions
+        if not history or history.leg ~= trip.leg then
+            history = { leg = trip.leg, circles = {} }
+            trip.roadObstructions = history
+        end
+        -- Backing away from a roadblock can restore motion without clearing
+        -- the route. Keep the fixed geometry across that recovery pulse.
+        for _, circle in ipairs(status.circles or {}) do
+            if circle.fixedTerrain then
+                rememberFixedCircle(history.circles, circle.x, circle.y, circle.radius)
+            end
+        end
+        rememberFixedCircle(history.circles, status.blockedX, status.blockedY, status.blockedFixedRadius)
+    end
+
+    function Recovery.fixedCircles(trip)
+        local history = trip.roadObstructions
+        return history and history.leg == trip.leg and history.circles or nil
+    end
+
     function Recovery.advance(trip, now)
         local recovery = trip.recovery
         if not recovery then return nil end
@@ -1629,8 +1663,9 @@ do
         mission.scout.phase = trip.state
         trip.blocker, trip.recoveryAt, trip.fallbackReason = nil, nil, nil
         trip.boardStartedAt = boardingNow(now)
+        local circles = Recovery.fixedCircles(trip)
         traceTrip(trip, "car_recovery_retry", "attempt=" .. recovery.attempts
-            .. " remainingMs=" .. recovery.remainingMs)
+            .. " remainingMs=" .. recovery.remainingMs .. " fixedObstructions=" .. (circles and #circles or 0))
         return true
     end
     function Recovery.progress(trip, car, status)
@@ -2473,7 +2508,11 @@ local function pulse(mission, now, worldHour)
             trip.state, trip.blocker = "boarding_rollback", why
             return true
         end
-        if trip.leg == "outbound" and not trip.fuelMultiSite then
+        -- Initial boarding may validate a different approach from the bay.
+        -- A road retry keeps the known camp approach even inside that bay.
+        if trip.leg == "outbound" and not trip.fuelMultiSite
+            and (not trip.homeRoadEntry or not (trip.recovery and trip.recovery.kind == "road"))
+            and contains(trip.parking, point(car)) then
             trip.homeRoadEntry = { x = roadEntry.x, y = roadEntry.y, z = 0 }
         end
         local goal = trip.leg == "home"
@@ -2495,7 +2534,8 @@ local function pulse(mission, now, worldHour)
                 -- hauling circle. The old ten-tile setback can move it outside.
                 stopShortTiles = trip.leg == "outbound"
                     and not (scout.wood and scout.wood.version == 2) and 10 or 0,
-                roadAccessEntry = roadEntry, roadAccessExit = roadExit })
+                roadAccessEntry = roadEntry, roadAccessExit = roadExit,
+                circles = Car.Recovery.fixedCircles(trip) })
         if not started then
             if type(reason) == "string"
                 and reason:sub(1, 9) == "deferred:" then
@@ -2527,6 +2567,7 @@ local function pulse(mission, now, worldHour)
             return true
         end
         if status and status.result == "arrived" then
+            trip.roadObstructions = nil
             if status.owned == false or status.phase == "released" then
                 Car.parkingFailed(mission, trip, car,
                     status.firstParkingRefusal or status.reason or "parking_requires_arrived_drive", status)
@@ -2542,6 +2583,7 @@ local function pulse(mission, now, worldHour)
             end
         elseif status and status.result == "failed" then
             trip.blocker = status.reason
+            if not trip.field then Car.Recovery.rememberFixedObstructions(trip, status) end
             local native = type(SC.Driving.status) == "function"
                 and SC.Driving.status(mission.leader.actor) or nil
             local failedAt = point(car)
@@ -2891,6 +2933,11 @@ function Car.copyDescriptor(value, roster, leaderId)
             or siteStop.x~=departure.x or siteStop.y~=departure.y
             or homeStop.kind=="parking" and (value.parkingZoneId~=homeStop.zoneId or not sameParkingArea(parking,homeStop.parking))
             or homeStop.kind=="roadside" and value.parkingZoneId~="field:roadside" then return nil,"vehicle_field_invalid" end
+    elseif homeRoadEntry and (homeRoadEntry.x - departure.x)^2
+        + (homeRoadEntry.y - departure.y)^2 > maxRoadAccessTiles^2 then
+        -- An older outbound retry could save its current road as the camp
+        -- attachment. Route to the saved parking bay when that is impossible.
+        homeRoadEntry = nil
     end
     local seats, used = {}, {}
     if type(roster) ~= "table" then return nil, "vehicle_roster_invalid" end

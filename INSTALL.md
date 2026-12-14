@@ -2,7 +2,7 @@
 
 # Install Living Fellows
 
-Living Fellows 0.27.184 supports **Project Zomboid 42.23 Stable, 42.22.2, and 42.23.0-RC1** in single-player. The published 0.27.125 installer targets 42.22.2. The Windows standalone edition includes its own native bridge. Choose Workshop or standalone; use one copy at a time.
+Living Fellows 0.27.185 supports **Project Zomboid 42.23 Stable, 42.22.2, and 42.23.0-RC1** in single-player. The published 0.27.125 installer targets 42.22.2. The Windows standalone edition includes its own native bridge. Choose Workshop or standalone; use one copy at a time.
 
 [Field Guide](https://thorelvin.github.io/living-fellows/) · [Quick reference](https://thorelvin.github.io/living-fellows/quick-reference.html)
 

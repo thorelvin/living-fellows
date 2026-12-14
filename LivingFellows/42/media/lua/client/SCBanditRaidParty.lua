@@ -390,14 +390,14 @@ function Party.intentFor(camp, member)
         factionId = camp.id, memberKey = member.key }
 end
 
-local function routePoint(actor, target, rejected)
+function Party.routePoint(actor, target, admitted)
     local x, y = U().position(actor)
     if not x then return nil end
     local heading = math.atan2(target.y - y, target.x - x)
     for _, turn in ipairs(raidTurns) do
         local square = U().gridSquare(math.floor(x + math.cos(heading + turn) * 11),
             math.floor(y + math.sin(heading + turn) * 11), target.z or 0)
-        if square and U().isSquareFree(square) and U().squareKey(square) ~= rejected then return square end
+        if square and U().isSquareFree(square) and admitted(square) then return square end
     end
 end
 
@@ -446,7 +446,9 @@ function Party.updateActor(actor, player, camp, intent, runtime)
         local now = U().nowMs()
         if not state.waypoint and now >= (state.nextStepAt or 0) then
             state.nextStepAt = now + 1000
-            state.waypoint = routePoint(actor, target, state.rejected)
+            state.waypoint = Party.routePoint(actor, target, function(candidate)
+                return U().squareKey(candidate) ~= state.rejected
+            end)
         end
         square = state.waypoint
     end

@@ -816,8 +816,10 @@ end
 do
     local actor = managed("drive-limit")
     local planCount = #T.plans
+    local obstructionKinds = { "solid", "tree", "vehicle", "wall" }
     for attempt = 1, 4 do
         T.block(actor, 140 + attempt * 10, 100)
+        T.native[actor].obstacleKind = obstructionKinds[attempt]
         Driving.tick(attempt * 6000)
         Driving.tick(attempt * 6000 + 5000)
     end
@@ -825,6 +827,9 @@ do
     check(status.phase == "failed" and status.reason == "route_blocked"
         and status.attempts == 3 and #T.plans == planCount + 3 and #status.circles == 3,
         "three replans are a hard bound, then route_blocked is reported")
+    check(status.circles[1].fixedTerrain and status.circles[2].fixedTerrain
+        and not status.circles[3].fixedTerrain and status.blockedFixedRadius == 12,
+        "the failed route reports terrain circles and the terminal wall while excluding a parked vehicle")
     check(not T.native[actor].active and Driving.isDriving(actor),
         "a route-blocked driver parks and stays with the car until release")
     Driving.release(actor)
@@ -857,6 +862,62 @@ do
     actor = T.actor("drive-nine-circles")
     check(not Driving.drive(actor, goal, { circles = circles })
         and Supervisor.current(actor) == nil, "invalid initial avoidance bounds release the lease")
+end
+
+do
+    local actor = managed("drive-synthetic-stall", { expedition = true })
+    actor.vehicle.x = 125
+    for attempt = 1, 4 do
+        local native = T.native[actor]
+        native.state, native.mode = "following", "follow"
+        native.engineRunning, native.cruiseKmh, native.speedKmh = true, 40, 0
+        native.obstacleKind = "solid"
+        local start = 150000 + attempt * 20000
+        Driving.tick(start)
+        Driving.tick(start + 12000)
+        Driving.tick(start + 17000)
+    end
+    local failure = Driving.jobStatus(actor)
+    check(failure.reason == "route_blocked" and failure.blockedX == 125
+            and #failure.circles == 1 and not failure.circles[1].fixedTerrain
+            and not failure.blockedFixedRadius,
+        "a synthetic stall can replan but cannot turn a bumper reading into fixed terrain at the car")
+    Driving.release(actor)
+end
+
+do
+    local originalPlanner = SCBridge.planRoadRouteAvoidingAll
+    SCBridge.planRoadRouteAvoidingAll = function(api, sx, sy, tx, ty, circles, out)
+        local accepted = originalPlanner(api, sx, sy, tx, ty, circles, out)
+        if circles:find("150", 1, true) and circles:find("210", 1, true) then
+            out.status, out.reason = "NO_SAFE_ROAD_DETOUR", "horde_avoidance_blocked"
+        end
+        return accepted
+    end
+    for _, test in ipairs({
+        { name = "older", blockedAt = 85000, attempts = 3, phase = "following", expected = 2 },
+        { name = "recent", blockedAt = 62000, attempts = 2, phase = "failed", expected = 3 },
+    }) do
+        local actor = managed("drive-" .. test.name .. "-character-detour", {
+            expedition = true, circles = {{ x = 60, y = 100, radius = 12 }},
+        })
+        T.block(actor, 150, 100)
+        T.native[actor].obstacleKind = "character"
+        Driving.tick(50000)
+        Driving.tick(55000)
+        T.block(actor, 210, 100)
+        T.native[actor].obstacleKind = "vehicle"
+        Driving.tick(test.blockedAt)
+        Driving.tick(test.blockedAt + 5000)
+        local status = Driving.jobStatus(actor)
+        check(status.phase == test.phase and status.attempts == test.attempts
+                and #status.circles == test.expected
+                and status.circles[1].x == 60
+                and status.circles[#status.circles].x == 210,
+            "only the older character circle can be retried within the existing attempt budget")
+        Driving.release(actor)
+    end
+    SCBridge.planRoadRouteAvoidingAll = originalPlanner
 end
 
 do

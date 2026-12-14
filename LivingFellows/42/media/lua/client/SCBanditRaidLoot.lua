@@ -11,6 +11,9 @@ local MAX_SHELF_ITEMS = 80
 local SCAN_DELAY_MS = 350
 local ROUTE_STALL_MS = 20000
 local BASH_APPROACH_RANGE = 12
+local DIRECT_APPROACH_RANGE = 18
+local WAYPOINT_STALL_MS = 8000
+local MAX_WAYPOINT_FAILURES = 3
 local categories = { food = "food", medical = "medicine" }
 local runtimeByParty = setmetatable({}, { __mode = "k" })
 
@@ -168,10 +171,10 @@ local function pickItem(actor, source, category)
     return nil, found
 end
 
-local function routeFailed(actor, target, current, ok, reason)
+local function routeFailure(actor, target, current, ok, reason, limit)
     if not ok and type(reason) == "string" and (reason == "search_position_unavailable"
         or reason:find("path_blocked:", 1, true) == 1
-        or reason:find("recovery_exhausted:", 1, true) == 1) then return true end
+        or reason:find("recovery_exhausted:", 1, true) == 1) then return reason end
     local x, y, z = U().position(actor)
     if x and (not target.progress or z ~= target.progress.z
         or (x - target.progress.x)^2 + (y - target.progress.y)^2 >= 0.25) then
@@ -180,7 +183,24 @@ local function routeFailed(actor, target, current, ok, reason)
     local bash = SC.NativeActions and SC.NativeActions.workKind
         and SC.NativeActions.workKind(actor) == "bash_door"
     if bash then target.progressAt = current end
-    return current - (target.progressAt or current) >= ROUTE_STALL_MS
+    if current - (target.progressAt or current) >= limit then return "route_stalled" end
+end
+
+local function approachWaypoint(actor, target, navigation)
+    local party = SC.BanditRaidParty
+    if not navigation.request or not party or not party.routePoint
+        or not U().sameFloor(actor, target.mark) then return nil end
+    if target.waypoint and U().sameSquare(actor, target.waypoint) then
+        target.waypoint, target.rejected, target.failures = nil, nil, nil
+    end
+    if target.waypoint then return target.waypoint end
+    if U().distance(actor, target.mark) <= DIRECT_APPROACH_RANGE
+        or (target.failures or 0) >= MAX_WAYPOINT_FAILURES then return nil end
+    target.waypoint = party.routePoint(actor, target.mark, function(square)
+        return U().call(square, "isOutside") == true
+            and not (target.rejected and target.rejected[U().squareKey(square)])
+    end)
+    return target.waypoint
 end
 
 function Loot.updateActor(actor, player, camp, intent)
@@ -219,17 +239,40 @@ function Loot.updateActor(actor, player, camp, intent)
     local accessible, squares = U().directInteractionAccess(actor, object, { maximum = 6 })
     if not accessible then
         local navigation = SC.Navigation
+        local failure = "no_interaction_targets"
         if #squares > 0 and navigation and navigation.requestAny then
+            local waypoint = approachWaypoint(actor, target, navigation)
             local movement = { action = ACTION, requireSameSquare = true, arrivalDistance = 0.65,
-                preferVerifiedPath = true, snapshot = intent.snapshot,
-                doorBashAsLastResort = U().sameFloor(actor, target.mark)
+                preferVerifiedPath = true, stationaryFastRoute = true, continuousApproach = true,
+                snapshot = intent.snapshot,
+                doorBashAsLastResort = not waypoint and U().sameFloor(actor, target.mark)
                     and U().distance(actor, target.mark) <= BASH_APPROACH_RANGE }
             if SC.FactionBehavior and SC.FactionBehavior.navigationIntent then
                 movement = SC.FactionBehavior.navigationIntent(camp, movement)
             end
+            if waypoint then
+                -- Long searches to a cupboard can exhaust the local planner
+                -- and send the vanilla fallback through an unrelated house.
+                -- Move toward camp on short ordinary outdoor legs, then
+                -- let the original approach prove contact with the cupboard.
+                local ok, reason = navigation.request(actor, waypoint, "walk", movement)
+                failure = routeFailure(actor, target, current, ok, reason, WAYPOINT_STALL_MS)
+                if not failure then return ok, reason end
+                Loot.cancel(actor)
+                target.rejected = target.rejected or {}
+                target.rejected[U().squareKey(waypoint)] = true
+                target.failures = (target.failures or 0) + 1
+                target.waypoint, target.progress, target.progressAt = nil, nil, nil
+                U().diagnostic("bandit-raid-approach", actor, "mark=" .. target.mark.id
+                    .. " waypoint=" .. U().squareKey(waypoint) .. " reason=" .. failure)
+                return true, "bandit_raid_approach_retry"
+            end
             local ok, reason = navigation.requestAny(actor, squares, "walk", movement)
-            if not routeFailed(actor, target, current, ok, reason) then return ok, reason end
+            failure = routeFailure(actor, target, current, ok, reason, ROUTE_STALL_MS)
+            if not failure then return ok, reason end
         end
+        U().diagnostic("bandit-raid-loot", actor,
+            "mark=" .. target.mark.id .. " reason=" .. failure)
         Loot.cancel(actor)
         state.blocked[target.mark.id] = true
         releaseTarget(shared, state)

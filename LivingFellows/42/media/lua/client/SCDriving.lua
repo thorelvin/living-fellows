@@ -10,6 +10,8 @@ local Driving = SC.Driving
 local jobs = {}
 local outcomes = setmetatable({}, { __mode = "k" })
 local nativeStop
+local characterDetourFreshMs = 30000
+local fixedObstacleRadius = { solid = 12, wall = 12, tree = 4 }
 
 local function finite(value)
     value = tonumber(value)
@@ -274,7 +276,8 @@ end
 local function snapshot(job)
     local circles = {}
     for _, circle in ipairs(job.circles or {}) do
-        circles[#circles + 1] = { x = circle.x, y = circle.y, radius = circle.radius }
+        circles[#circles + 1] = { x = circle.x, y = circle.y, radius = circle.radius,
+            fixedTerrain = circle.fixedTerrain }
     end
     local roadGoal = job.roadGoal
     return { phase = job.phase, result = job.result, reason = job.reason,
@@ -282,6 +285,7 @@ local function snapshot(job)
         routeFailureReason = job.routeFailureReason,
         routeSourceX = job.routeSourceX, routeSourceY = job.routeSourceY,
         blockedX = job.blockedX, blockedY = job.blockedY, blockedKind = job.blockedKind,
+        blockedFixedRadius = job.reason == "route_blocked" and job.blockedFixedRadius or nil,
         attempts = job.attempts or 0, circles = circles, parked = job.parked == true,
         roadAccessMode = job.roadAccessMode,
         managed = job.managed == true,
@@ -721,7 +725,7 @@ local function blockedAtStart(job, status, x, y)
         and (carX - sourceX)^2 + (carY - sourceY)^2 <= 36
 end
 
-local function planJob(job)
+local function planJob(job, current)
     local route, reason, result
     if not SC.ExpeditionRoute or not SC.ExpeditionRoute.planAvoidingAll then
         return parkResult(job, "failed", "no_route")
@@ -735,6 +739,29 @@ local function planJob(job)
     job.routeSourceX = origin and origin.x or finite(sourceX)
     job.routeSourceY = origin and origin.y or finite(sourceY)
     route, reason, result = SC.ExpeditionRoute.planAvoidingAll(job.actor, job.goal, job.circles, origin)
+    if not route and reason == "NO_SAFE_ROAD_DETOUR" and job.expedition
+        and current and job.attempts < 3 then
+        -- A character can move while the car drives an earlier detour. A
+        -- single checked replan can revisit that road, with native brakes
+        -- still active and every fixed or explicitly avoided area retained.
+        local circles = {}
+        for _, circle in ipairs(job.circles) do
+            if not circle.characterSeenAt or current - circle.characterSeenAt < characterDetourFreshMs then
+                circles[#circles + 1] = circle
+            end
+        end
+        if #circles < #job.circles then
+            job.attempts = job.attempts + 1
+            local retry = SC.ExpeditionRoute.planAvoidingAll(job.actor, job.goal, circles, origin)
+            if retry then
+                route, job.circles = retry, circles
+                if SC.GameplayUtil and type(SC.GameplayUtil.diagnostic) == "function" then
+                    SC.GameplayUtil.diagnostic("driving-route", job.actor,
+                        "replanned after older character obstruction attempt=" .. job.attempts)
+                end
+            end
+        end
+    end
     if not route then
         job.detail = reason
         job.routeFailureReason = type(result) == "table" and result.reason or nil
@@ -833,10 +860,11 @@ function Driving.drive(actor, goal, options)
     if not goal then Driving.stop(actor, "invalid_drive_goal") return false, "invalid_drive_goal" end
     local job = jobs[actor]
     job.managed, job.phase = true, "planning"
+    job.expedition = options.expedition == true
     -- Only opted-in expedition road jobs and booked rides have higher ceilings.
     local ceiling = 30
     if job.passenger then ceiling = 50
-    elseif options.expedition == true then ceiling = 40 end
+    elseif job.expedition then ceiling = 40 end
     job.speedKmh = math.max(0, math.min(ceiling,
         finite(options.speedKmh) or 10))
     job.cornerSpeedScale = math.max(1, math.min(2,
@@ -885,7 +913,8 @@ function Driving.drive(actor, goal, options)
                 or radius < 4 or radius > 32 then
                 Driving.stop(actor, "invalid_road_avoidance") return false, "invalid_road_avoidance"
             end
-            job.circles[#job.circles + 1] = { x = x, y = y, radius = radius }
+            job.circles[#job.circles + 1] = { x = x, y = y, radius = radius,
+                fixedTerrain = job.expedition and circle.fixedTerrain == true or nil }
         end
     end
     if seatsInMotion(job.vehicle) then
@@ -926,6 +955,7 @@ function Driving.tick(current)
                 parkResult(job, "failed", "driver_impaired")
             elseif not job.parked and job.nativeStatus.state ~= "seat_animation_wait" then
                 local status = job.nativeStatus
+                local stalled = false
                 -- The actual bumper scan can brake a car while the route
                 -- follower still sees a clear lane and reports FOLLOW.
                 local state = status.state == "safety_blocked"
@@ -944,7 +974,7 @@ function Driving.tick(current)
                             job.lastProgressX, job.lastProgressY = x, y
                         elseif current - job.lastProgressAt >= 12000
                             and math.abs(finite(status.speedKmh) or 0) < 1 then
-                            state = "blocked"
+                            state, stalled = "blocked", true
                             status.blockedX, status.blockedY = x, y
                         end
                     end
@@ -1011,13 +1041,16 @@ function Driving.tick(current)
                         local x, y = finite(status.blockedX), finite(status.blockedY)
                         job.blockedX, job.blockedY = x, y
                         job.blockedKind = status.obstacleKind
+                        -- A stall reports the car's own position. Its last
+                        -- bumper scan does not identify an object on that tile.
+                        job.blockedFixedRadius = not stalled and fixedObstacleRadius[status.obstacleKind] or nil
                         if not x or not y or x < 0 or x > 30000 or y < 0 or y > 30000 then
                             parkResult(job, "failed", "invalid_blocked_position")
                         elseif job.attempts < 3 and #job.circles < 8
                             and blockedAtStart(job, status, x, y) then
                             job.startRetried = true
                             job.attempts, job.phase = job.attempts + 1, "replanning"
-                            planJob(job)
+                            planJob(job, current)
                         elseif job.attempts >= 3 or #job.circles >= 8 then
                             if SC.GameplayUtil and type(SC.GameplayUtil.diagnostic)
                                 == "function" then
@@ -1061,6 +1094,13 @@ function Driving.tick(current)
                             local vehicleBlock = status.obstacleKind == "vehicle"
                             local narrow = status.obstacleKind == "tree" or vehicleBlock
                             if repeated then
+                                -- Mixed sightings and explicit circles stay
+                                -- fixed. Only repeated character sightings
+                                -- renew an already temporary obstruction.
+                                if not stalled then
+                                    repeated.characterSeenAt = repeated.characterSeenAt
+                                        and status.obstacleKind == "character" and current or nil
+                                end
                                 -- A pre-existing broad road/horde avoidance
                                 -- remains authoritative; never shrink it for a car.
                                 repeated.radius = math.min(vehicleBlock and math.max(8, repeated.radius) or 32,
@@ -1071,10 +1111,12 @@ function Driving.tick(current)
                                     -- must not erase the destination's road attachment.
                                     -- Native collision checks and retry limits still apply.
                                     x = x, y = y, radius = narrow and 4 or 12,
+                                    characterSeenAt = not stalled and status.obstacleKind == "character" and current or nil,
+                                    fixedTerrain = job.blockedFixedRadius ~= nil or nil,
                                 }
                             end
                             job.attempts, job.phase = job.attempts + 1, "replanning"
-                            planJob(job)
+                            planJob(job, current)
                         end
                     end
                     end

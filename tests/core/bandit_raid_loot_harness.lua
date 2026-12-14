@@ -372,4 +372,46 @@ check(not update(first, "lead") and generousItem.owner == farShelf,
 first.contact[alternateObject] = true
 check(update(first, "lead") and alternateItem.owner == first.inventory,
     "a blocked route permits a different exact marked shelf to be chosen")
+first, second = reset()
+local _, supplyCrate, supplyObject = place("distant-crate", "food", 45)
+local exactItem = supplyCrate:AddItem(supply("Base.TinnedBeans", "food"))
+local interior = { x = 11, y = 0, z = 0, isOutside = function() return false end }
+local rejected = { x = 11, y = 1, z = 0, isOutside = function() return true end }
+local alternate = { x = 10, y = -2, z = 0, isOutside = function() return true end }
+local nearer = { x = 21, y = -2, z = 0, isOutside = function() return true end }
+local candidates = { interior, rejected, alternate }
+SC.BanditRaidParty.routePoint = function(_, _, admitted)
+    for _, square in ipairs(candidates) do
+        if admitted(square) then return square end
+    end
+end
+local stepResult = true
+SC.Navigation.request = function(subject, square, mode, intent)
+    route = { actor = subject, square = square, intent = intent, mode = mode }
+    subject.pathAction = intent.action
+    return stepResult, stepResult and "path_started" or "path_blocked:door_locked"
+end
+check(update(first, "lead") and route.square == rejected
+    and route.intent.stationaryFastRoute and route.intent.continuousApproach
+    and not route.intent.doorBashAsLastResort and exactItem.owner == supplyCrate,
+    "a distant crate uses a shorter outdoor approach with regular movement and no remote take")
+stepResult = false
+local continued, stepWhy = update(first, "lead")
+check(continued and stepWhy == "bandit_raid_approach_retry",
+    "a blocked short approach does not mark the distant crate inaccessible")
+stepResult = true
+check(update(first, "lead") and route.square == alternate,
+    "a failed waypoint is excluded in favor of the next outdoor approach")
+first.x, first.y = alternate.x, alternate.y
+candidates = {nearer}
+check(update(first, "lead") and route.square == nearer,
+    "entering the previous approach tile allows a new bounded leg toward the same mark")
+first.x, first.y = 35, -2
+nearer.x, nearer.y = first.x, first.y
+check(update(first, "lead") and route.square == supplyObject and route.intent.doorBashAsLastResort
+    and exactItem.owner == supplyCrate,
+    "the close approach returns to exact interaction squares and preserves the near-door policy")
+first.contact[supplyObject] = true
+check(update(first, "lead") and exactItem.owner == first.inventory,
+    "only the original native contact can commit the exact item after a multi-leg approach")
 print("BANDIT_RAID_LOOT_PASS checks=" .. tostring(checks))

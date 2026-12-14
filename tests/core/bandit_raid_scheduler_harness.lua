@@ -21,6 +21,7 @@ local actors = {{x = 51,y = 0,z = 0}, {x = 54,y = 0,z = 0}, {x = 57,y = 0,z = 0}
 local starts, withdrawals = {}, 0
 local atLookout = true
 local startHeard, startSpeakers = false, {}
+local lastDiagnostic
 
 function getGameTime()
     return {getWorldAgeHours = function() return now end, getTimeOfDay = function() return t end}
@@ -37,6 +38,7 @@ SC.GameplayUtil = {
     nowMs = function() return wall end,
     stableHash = function() return 12 end,
     isDead = function(actor) return actor.dead == true end,
+    diagnostic = function(_, _, message) lastDiagnostic = message end,
 }
 SC.BaseLife = {active = function() return base end}
 SC.BaseAlert = {
@@ -148,7 +150,8 @@ check(not Raids.mayRaid(camp,base,player), "daylight prohibits taking marked ite
 t = 23
 defenders = 2
 check(Raids.pulse(camp,player,wall+5003) and not raid.phase and camp.bandit.engagement == "unaware"
-    and alarmSpeech == 1 and not Raids.mayRaid(camp,base,player),
+    and alarmSpeech == 1 and not Raids.mayRaid(camp,base,player)
+    and lastDiagnostic:find("withdraw=unsafe loot=0", 1, true),
     "two visible defenders make the party leave without implying a successful raid")
 
 local function activeRaid()

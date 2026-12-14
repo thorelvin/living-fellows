@@ -244,6 +244,10 @@ check(saved.homeRoadEntry.x == 90,
 saved.homeRoadEntry.x = 91
 check(descriptor.homeRoadEntry.x == 90,
     "saved road attachment does not alias the live trip")
+saved.homeRoadEntry.x = 220
+local oldRetry = Car.restoreDescriptor(saved, T.team, "leader")
+check(oldRetry and not oldRetry.homeRoadEntry and oldRetry.departure.x == 102,
+    "an old roadside attachment beyond driveway reach falls back to the saved camp bay")
 saved.seats.mate = 3
 check(descriptor.seats.mate == 1, "descriptor does not alias live seat map")
 local resumed = Car.restoreDescriptor(descriptor, T.team, "leader")
@@ -368,6 +372,7 @@ check(Car.ownsSeat(T.team[2].actor, T.cars[1]),
     "expedition owns passenger seat before drive lease")
 check(Car.pulse(T.mission, 2000) and T.driveCalls == 1
     and T.mission.scout.vehicle.state == "driving_out"
+    and T.mission.scout.vehicle.homeRoadEntry.x == 103
     and T.lastDriveOptions.expedition and T.lastDriveOptions.speedKmh == 40
     and T.lastDriveOptions.cornerSpeedScale == 2,
     "after exact boarding, the outbound road drive targets 40 km/h with the same corner scale")
@@ -1246,6 +1251,71 @@ do
     retainedFailure.lastFailure.at.x = 0
     check(failedRoad.lastFailure.at.x == 160, "saved failure coordinates cannot alias the live trip")
     SC.Driving.status = nativeStatus
+
+    local outward = seatedTrip("driving_out", "outbound")
+    T.driveStatus = { phase = "failed", owned = false, result = "failed", reason = "route_blocked",
+        circles = {
+            { x = 147, y = 160, radius = 12, fixedTerrain = true },
+            { x = 169, y = 160, radius = 12 },
+        },
+        blockedX = 161, blockedY = 165, blockedFixedRadius = 4 }
+    check(Car.pulse(T.mission, 1110000) and outward.state == "held",
+        "the outward road failure keeps the crew seated during recovery")
+    T.driveStatus = nil
+    T.entryX, T.entryY = 160, 161
+    check(Car.pulse(T.mission, 1120000) and outward.state == "boarding_out"
+            and Car.pulse(T.mission, 1120001) and outward.state == "driving_out"
+            and T.lastDriveOptions.roadAccessEntry.x == 160
+            and outward.homeRoadEntry.x == 90,
+        "outbound recovery drives from the actual car but retains the camp driveway")
+    local retained = T.lastDriveOptions.circles
+    check(retained and #retained == 2 and retained[1].x == 147 and retained[2].x == 161,
+        "same-leg recovery retains the earlier fixed obstruction and terminal hit only")
+    car.x = 175
+    T.driveStatus = { phase = "following" }
+    check(Car.pulse(T.mission, 1120002) and not outward.recovery,
+        "the usual movement acknowledgement clears the road recovery timer")
+    T.driveStatus = { phase = "failed", owned = false, result = "failed", reason = "no_route" }
+    check(Car.pulse(T.mission, 1120003) and outward.state == "held",
+        "a further failure can hold after motion has resumed")
+    T.driveStatus = nil
+    check(Car.pulse(T.mission, 1130003) and outward.state == "boarding_out"
+            and Car.pulse(T.mission, 1130004) and outward.state == "driving_out"
+            and #T.lastDriveOptions.circles == 2,
+        "later same-leg recovery still avoids the proven fixed geometry")
+    check(Car.requestReturn(T.mission, 1130005, "radio_return")
+            and Car.pulse(T.mission, 1130006) and outward.state == "driving_home"
+            and T.lastGoal.x == 90 and T.lastDriveOptions.roadAccessExit.bay.x == 102
+            and T.lastDriveOptions.circles == nil,
+        "the recovered expedition drives back through the original driveway without retaining outbound restrictions")
+    car.x, car.y = 106, 102
+    local insideBay = seatedTrip("driving_out", "outbound")
+    T.driveStatus = { phase = "failed", owned = false, result = "failed", reason = "no_route" }
+    check(Car.pulse(T.mission, 1140000) and insideBay.state == "held",
+        "a real road hold can occur before the car has left a broad camp bay")
+    T.driveStatus = nil
+    T.entryX, T.entryY = 106, 102
+    check(Car.pulse(T.mission, 1150000) and insideBay.state == "boarding_out"
+            and Car.pulse(T.mission, 1150001) and insideBay.state == "driving_out"
+            and T.lastDriveOptions.roadAccessEntry.x == 106
+            and insideBay.homeRoadEntry.x == 90,
+        "an inside-bay retry uses the interrupted pose without replacing the original camp entrance")
+    check(Car.requestReturn(T.mission, 1150002, "radio_return")
+            and Car.pulse(T.mission, 1150003) and insideBay.state == "driving_home"
+            and T.lastGoal.x == 90 and T.lastDriveOptions.roadAccessExit.bay.x == 102,
+        "the inside-bay retry still returns through the original camp entrance")
+
+    local missingEntry = seatedTrip("boarding_out", "outbound")
+    missingEntry.homeRoadEntry = nil
+    T.routeFailure = "no_route"
+    check(Car.pulse(T.mission, 1160000) and missingEntry.state == "held",
+        "initial departure can need recovery before there is a camp road entry")
+    T.routeFailure = nil
+    check(Car.pulse(T.mission, 1170000) and missingEntry.state == "boarding_out"
+            and Car.pulse(T.mission, 1170001) and missingEntry.state == "driving_out"
+            and missingEntry.homeRoadEntry.x == 106,
+        "checked recovery can initialize an absent camp entrance inside the bay")
+    T.entryX, T.entryY = nil, nil
     car.x, car.y = 102, 102
 
     local dead = seatedTrip("driving_home", "home")

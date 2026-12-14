@@ -146,11 +146,14 @@ local function resetRaid(raid)
     raid.baseId, raid.nightHour, raid.phase, raid.postponed, raid.announcedStart = nil, nil, nil, nil, nil
 end
 
-local function endRaid(camp, player, now, phase)
+local function endRaid(camp, player, now, phase, reason)
     local raid = camp.bandit.raid
     if phase == "active" then
+        local stock = raidStock(camp)
+        U().diagnostic("bandit-raid", nil,
+            "camp=" .. camp.id .. " withdraw=" .. reason .. " loot=" .. tostring(stock))
         sayRaid(camp, player, "retreat")
-        if raidStock(camp) > 0 and SC.BanditEncounter and SC.BanditEncounter.raidGrudge then
+        if stock > 0 and SC.BanditEncounter and SC.BanditEncounter.raidGrudge then
             SC.BanditEncounter.raidGrudge(camp, now)
         end
     end
@@ -179,15 +182,24 @@ end
 
 local function processRaid(camp, base, player, now, dayTime, current)
     local raid = camp.bandit.raid
-    if not base or raid.baseId ~= base.id then return endRaid(camp, player, now, raid.phase) end
+    if not base or raid.baseId ~= base.id then
+        return endRaid(camp, player, now, raid.phase, "base_changed")
+    end
     local party = SC.BanditRaidParty
     if raid.phase == "active" then
-        if not Raids.mayRaid(camp, base, player) or noLongerSafe(camp, base, player)
-            or (SC.BanditRaidLoot and SC.BanditRaidLoot.finished(camp)) then
-            return endRaid(camp, player, now, "active")
+        if not Raids.mayRaid(camp, base, player) then
+            return endRaid(camp, player, now, "active", "raid_window_closed")
+        end
+        if noLongerSafe(camp, base, player) then
+            return endRaid(camp, player, now, "active", "unsafe")
+        end
+        if SC.BanditRaidLoot and SC.BanditRaidLoot.finished(camp) then
+            return endRaid(camp, player, now, "active", "loot_complete")
         end
         local status = party.update(camp, base, player)
-        if status == "failed" or status == "returned" then return endRaid(camp, player, now, "active") end
+        if status == "failed" or status == "returned" then
+            return endRaid(camp, player, now, "active", status)
+        end
         if not raid.announcedStart and sayRaid(camp, player, "start", base) then raid.announcedStart = true end
         return false, "bandit_raid_searching"
     end
