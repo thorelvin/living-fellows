@@ -151,7 +151,7 @@ switch ($Case) {
                 $manifest.wrapperMainClass -cne 'livingfellows/bridge/SCLauncher' -or
                 $manifest.bridgeProtocol -cne '42.22-isocompanion-41' -or
                 $manifest.compiledGameVersion -cne '42.23.0' -or
-                ($manifest.verifiedGameBuilds -join ',') -cne '42.22.2,42.23.0-RC1,42.23.0' -or
+                ($manifest.verifiedGameBuilds -join ',') -cne '42.23.0' -or
                 (Test-Path -LiteralPath $legacyTarget) -or (Test-Path -LiteralPath $legacyJar) -or
                 $localManifest.modId -cne 'LivingFellows' -or $localManifest.backupModId -cne 'SurvivorCompanion' -or
                 $backupInfo -notmatch '(?m)^id=SurvivorCompanion\r?$' -or
@@ -810,6 +810,25 @@ switch ($Case) {
     }
 }
 
+'unsupported-game' {
+    $fixture = New-Fixture ('unsupported-game-' + $Variant)
+    if ($Variant -eq 'missing-java') {
+        Remove-Item -LiteralPath (Join-Path $fixture.game 'jre64\bin\java.exe')
+        $expected = 'Cannot verify Project Zomboid 42.23.0*'
+    } else {
+        Set-Content -LiteralPath (Join-Path $fixture.game 'projectzomboid.jar') `
+            -Value $Variant -Encoding ascii
+        $expected = "*requires Project Zomboid 42.23.0 Stable. Detected $Variant."
+    }
+    $before = Get-InstallFixtureSnapshot $fixture
+    $refused = $false
+    try { Install-AgentFixture $fixture }
+    catch { $refused = $_.Exception.Message -like $expected }
+    if (-not $refused -or (Get-InstallFixtureSnapshot $fixture) -ne $before) {
+        throw "Unsupported game fixture changed the installation or was not rejected: $Variant"
+    }
+}
+
 'stale-protocol' {
     $staleFixture = New-Fixture 'stale-protocol'
     $staleJar = Join-Path $staleFixture.root 'stale-protocol.jar'
@@ -1173,6 +1192,7 @@ switch ($Case) {
     }
     $fixture.config = Join-Path $fixture.game 'ProjectZomboid64.json'
     $fixture.target = Join-Path $fixture.mods 'LivingFellows'
+    Initialize-ScInstallerGameFixture $fixture.game $Sandbox
     New-Item -ItemType Directory -Path $fixture.mods, $fixture.game, $fixture.backups,
         $fixture.configBackups -Force | Out-Null
     Set-Content -LiteralPath $fixture.config -Value $originalConfig -Encoding utf8

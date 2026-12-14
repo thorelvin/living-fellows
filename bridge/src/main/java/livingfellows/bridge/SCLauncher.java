@@ -14,6 +14,11 @@ public final class SCLauncher {
             System.out.println("SC_BRIDGE_LAUNCHER_SMOKE_PASS protocol=" + SCBridge.PROTOCOL);
             return;
         }
+        if (Arrays.equals(arguments, new String[]{"--sc-bridge-game-version"})) {
+            System.out.println("SC_BRIDGE_GAME_VERSION=" + SCGameVersion.detected());
+            return;
+        }
+
         SCBootstrap.start();
         Class<?> mainScreen = Class.forName("zombie.gameStates.MainScreenState");
         Method main = mainScreen.getMethod("main", String[].class);

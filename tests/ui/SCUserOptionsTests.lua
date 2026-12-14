@@ -4,12 +4,11 @@ local user = LivingFellows.UserOptions
 local api = PZAPI.ModOptions
 local group = api:getOptions("LivingFellows")
 
-assert(group ~= nil and group:getOption("pzOptimizerCompatibility") ~= nil, "optional optimizer setting registered")
+assert(group ~= nil and group:getOption("pzOptimizerCompatibility") == nil, "retired optimizer setting is hidden")
 assert(user.get("terminalLamp")=="flash","movement lamp defaults to Flash")
 assert(user.get("emmaMissedLog") == false, "unverified privacy choice defaults to no logging")
 assert(user.get("banditsCompatibility") == true, "Bandits compatibility defaults on")
 assert(user.get("alifeCompatibility") == true, "A-Life compatibility defaults on")
-assert(user.get("pzOptimizerCompatibility") == true, "optimizer compatibility defaults on")
 assert(user.get("chatter") == "normal", "chatter default before load")
 assert(user.get("coughSneezes") == "normal", "cough default before load")
 assert(user.get("ordinaryColds") == true, "ordinary colds default before load")
@@ -24,7 +23,7 @@ assert(user.get("coughSneezes") == "rare", "saved cough setting loaded")
 assert(user.get("ordinaryColds") == false, "saved cold setting loaded")
 assert(user.get("banditsCompatibility") == false, "saved Bandits Off setting loaded")
 assert(user.get("alifeCompatibility") == false, "current A-Life Off wins over legacy On")
-assert(user.get("pzOptimizerCompatibility") == false, "legacy optimizer Off migrates")
+assert(user.get("pzOptimizerCompatibility") == nil, "legacy optimizer preference has no effect")
 assert(user.get("terminalLamp") == "steady", "legacy lamp choice migrates")
 assert(user.get("speechColors") == "speaker", "invalid legacy choice preserves default")
 assert(SC_TEST_STORAGE_ATTEMPTS() == 2, "option load retries temporary scoped-read failure")
@@ -45,13 +44,11 @@ group:getOption("coughSneezes"):setValue(3)
 group:getOption("ordinaryColds"):setValue(true)
 group:getOption("banditsCompatibility"):setValue(true)
 group:getOption("alifeCompatibility"):setValue(true)
-group:getOption("pzOptimizerCompatibility"):setValue(false)
 group:getOption("protectRecruitedCompanions"):setValue(false)
 group:apply()
 assert(user.get("chatter") == "less", "Apply updates chatter live")
 assert(user.get("coughSneezes") == "off", "Apply updates coughs live")
 assert(user.get("ordinaryColds") == true, "Apply updates colds live")
-assert(user.get("pzOptimizerCompatibility") == false, "optimizer Off applies live")
 assert(user.get("protectRecruitedCompanions") == false,
     "Apply updates protection live")
 assert(SCBridge.calls[#SCBridge.calls] == false, "Apply updates native gate live")
@@ -67,19 +64,21 @@ group:apply()
 assert(user.get("speechColors") == "white", "white option applies live")
 api:save()
 local disk = SC_TEST_MOD_OPTIONS_DISK()
-assert(disk[7] == "tickbox|LivingFellows|pzOptimizerCompatibility|false")
-assert(disk[8] == "combobox|LivingFellows|speechColors|2")
+assert(disk[7] == "combobox|LivingFellows|speechColors|2")
 assert(disk[1] == "combobox|LivingFellows|chatter|2")
 assert(disk[2] == "combobox|LivingFellows|coughSneezes|3")
 assert(disk[3] == "tickbox|LivingFellows|ordinaryColds|true")
 assert(disk[4] == "tickbox|LivingFellows|protectRecruitedCompanions|false")
 assert(disk[5] == "tickbox|LivingFellows|banditsCompatibility|true")
 assert(disk[6] == "tickbox|LivingFellows|alifeCompatibility|true")
-assert(disk[9] == "combobox|LivingFellows|terminalLamp|2", "Apply stores migrated settings under the current ID")
-assert(disk[11] == "tickbox|LivingFellows|emmaMissedLog|false", "Apply preserves the migrated EMMA opt-out")
+assert(disk[8] == "combobox|LivingFellows|terminalLamp|2", "Apply stores migrated settings under the current ID")
+assert(disk[10] == "tickbox|LivingFellows|emmaMissedLog|false", "Apply preserves the migrated EMMA opt-out")
 assert(disk[#disk] == "tickbox|AnotherMod|enabled|false", "Apply retains the unrelated row")
 for _, row in ipairs(disk) do
-    assert(not row:find("|SurvivorCompanion|", 1, true), "Apply retires the migrated preference rows")
+    if row:find("|SurvivorCompanion|", 1, true) then
+        assert(row == "tickbox|SurvivorCompanion|pzOptimizerCompatibility|false",
+            "Apply retires migrated rows and leaves the unrecognized preference inert")
+    end
 end
 
 -- Changing memory and reloading must restore the persisted values.
@@ -93,7 +92,7 @@ assert(user.get("chatter") == "less")
 assert(user.get("coughSneezes") == "off")
 assert(user.get("ordinaryColds") == true)
 assert(user.get("protectRecruitedCompanions") == false)
-assert(user.get("pzOptimizerCompatibility") == false, "optimizer Off survives reload")
+assert(user.get("pzOptimizerCompatibility") == nil, "obsolete optimizer setting stays unavailable after reload")
 
 SC_TEST_SET_MOD_OPTIONS_DISK({
     "combobox|LivingFellows|chatter|99",

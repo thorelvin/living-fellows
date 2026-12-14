@@ -16,6 +16,44 @@ function Get-ScOriginalLauncherConfig {
     } | ConvertTo-Json -Depth 5)
 }
 
+# A small stand-in for the bundled JVM keeps transaction tests independent of
+# a Steam installation. The CLI itself is also exercised against the real JAR.
+function New-ScInstallerJavaFixture([string]$Sandbox) {
+    $compiler = Join-Path $env:SystemRoot 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+    $source = Join-Path $Sandbox 'InstallerJavaFixture.cs'
+    $executable = Join-Path $Sandbox 'InstallerJavaFixture.exe'
+    @"
+using System;
+using System.IO;
+
+internal static class InstallerJavaFixture {
+    public static int Main(string[] args) {
+        if (args.Length != 6 || args[2] != "-cp" ||
+                args[4] != "livingfellows.bridge.SCLauncher" || args[5] != "--sc-bridge-game-version") {
+            return 2;
+        }
+        string[] classpath = args[3].Split(Path.PathSeparator);
+        if (classpath.Length != 2 || !File.Exists(classpath[0]) ||
+                Path.GetFileName(classpath[1]) != "projectzomboid.jar" || !File.Exists(classpath[1])) {
+            return 3;
+        }
+        Console.WriteLine("SC_BRIDGE_GAME_VERSION=" + File.ReadAllText(classpath[1]).Trim());
+        return 0;
+    }
+}
+"@ | Set-Content -LiteralPath $source -Encoding ascii
+    & $compiler '/nologo' '/target:exe' "/out:$executable" $source
+    if ($LASTEXITCODE -ne 0) { throw 'Could not build the installer JVM fixture.' }
+}
+
+function Initialize-ScInstallerGameFixture([string]$GameRoot, [string]$Sandbox) {
+    $javaBin = Join-Path $GameRoot 'jre64\bin'
+    New-Item -ItemType Directory -Path $javaBin -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $Sandbox 'InstallerJavaFixture.exe') `
+        -Destination (Join-Path $javaBin 'java.exe')
+    Set-Content -LiteralPath (Join-Path $GameRoot 'projectzomboid.jar') -Value '42.23.0' -Encoding ascii
+}
+
 function Get-TreeSnapshot([hashtable]$Paths) {
     $snapshot = [ordered]@{}
     foreach ($label in @($Paths.Keys | Sort-Object)) {
@@ -52,6 +90,7 @@ function New-InstallFixture([string]$Sandbox, [string]$Name, [string]$OriginalCo
     $bridge = Join-Path $root 'native-bridge'
     $configBackups = Join-Path $root 'config-backups'
     New-Item -ItemType Directory -Path $mods, $game, $backups, $configBackups -Force | Out-Null
+    Initialize-ScInstallerGameFixture $game $Sandbox
     $configPath = Join-Path $game 'ProjectZomboid64.json'
     Set-Content -LiteralPath $configPath -Value $OriginalConfig -Encoding utf8
     return [ordered]@{
@@ -71,6 +110,7 @@ function New-StandaloneInstallFixture([string]$Sandbox, [string]$Name, [string]$
     $configBackups = Join-Path $data 'config-backups'
     New-Item -ItemType Directory -Path $mods, $game, $backups, $configBackups -Force |
         Out-Null
+    Initialize-ScInstallerGameFixture $game $Sandbox
     $configPath = Join-Path $game 'ProjectZomboid64.json'
     Set-Content -LiteralPath $configPath -Value $OriginalConfig -Encoding utf8
     return [ordered]@{

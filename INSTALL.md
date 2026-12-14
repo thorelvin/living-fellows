@@ -2,13 +2,13 @@
 
 # Install Living Fellows
 
-Living Fellows **0.27.185** targets **Project Zomboid 42.23 Stable** in single-player. The Windows standalone edition includes its own native bridge. The bridge also supports the exact **42.22.2** and **42.23.0-RC1** builds. Use one edition at a time.
+Living Fellows requires **Project Zomboid 42.23.0 Stable** in single-player. The Windows standalone edition includes its own native bridge. Use one edition at a time.
 
 [Download the Windows standalone ZIP][standalone] · [0.27.185 release notes][release] · [Field Guide](https://thorelvin.github.io/living-fellows/) · [Quick reference](https://thorelvin.github.io/living-fellows/quick-reference.html)
 
 ## Steam Workshop
 
-The Workshop edition targets **Project Zomboid 42.23 Stable**. [Workshop Change Notes](https://steamcommunity.com/sharedfiles/filedetails/changelog/3805760339) · [0.27.125 for Project Zomboid 42.22.2][legacy-release]
+The Workshop edition targets **Project Zomboid 42.23 Stable**. [Workshop Change Notes](https://steamcommunity.com/sharedfiles/filedetails/changelog/3805760339)
 
 1. Close Project Zomboid.
 2. Subscribe to [ZombieBuddy](https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853) **2.3.3 or newer** and follow its one-time loader setup. A subscription alone does not install the loader.
@@ -72,4 +72,3 @@ Open **More → Support** for a copyable report. Include it, your game version a
 
 [standalone]: https://github.com/thorelvin/living-fellows/releases/download/v0.27.185-pz42.23.0/LivingFellows-0.27.185-STANDALONE-WINDOWS.zip
 [release]: https://github.com/thorelvin/living-fellows/releases/tag/v0.27.185-pz42.23.0
-[legacy-release]: https://github.com/thorelvin/living-fellows/releases/tag/v0.27.125-pz42.22.2

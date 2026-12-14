@@ -78,7 +78,7 @@ public final class SCBridge {
     public static boolean configurePZOptimizerAdapter(boolean enabled) { return SCPZOptimizerCompatibility.configure(enabled); }
     public static String getPZOptimizerAdapterState() { return SCPZOptimizerCompatibility.state(); }
     public static String getPZOptimizerAdapterReason() { return SCPZOptimizerCompatibility.reason(); }
-    public static long getPZOptimizerInlineCalls() { return SCPZOptimizerCompatibility.inlineCalls(); }
+    public static long getPZOptimizerInlineCalls() { return 0L; }
 
     /** True only while the optional Viewpoint renderer reports active 3D. */
     public static boolean isViewpoint3DActive() {

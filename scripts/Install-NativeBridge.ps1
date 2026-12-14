@@ -22,7 +22,7 @@ $AgentMain = 'livingfellows.bridge.SCBootstrapAgent'
 $AgentArgument = '-javaagent:LivingFellowsBridge.jar'
 $ExpectedProtocol = '42.22-isocompanion-41'
 $ExpectedCompiledGame = '42.23.0'
-$ExpectedGameBuilds = @('42.22.2', '42.23.0-RC1', '42.23.0')
+$ExpectedGameBuilds = @('42.23.0')
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 function Normalize-Path([string]$Path) {
@@ -351,6 +351,29 @@ if ($metadata.protocol -cne $ExpectedProtocol -or
 if ($launchMode -eq 'pzo-loader' -and (-not $metadata.hasAgent -or $metadata.premainClass -cne $AgentMain)) {
     throw 'Native bridge JAR has no compatible bootstrap entry for PZO; use the matching current Living Fellows package.'
 }
+$gameJar = Join-Path $GameRoot 'projectzomboid.jar'
+$gameJava = Join-Path $GameRoot 'jre64\bin\java.exe'
+if (-not (Test-Path -LiteralPath $gameJar -PathType Leaf) -or
+    -not (Test-Path -LiteralPath $gameJava -PathType Leaf)) {
+    throw "Cannot verify Project Zomboid $ExpectedCompiledGame. Repair the Steam game installation before installing Living Fellows."
+}
+$probePreference = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    $probeOutput = @(& $gameJava '-XX:-UsePerfData' '-Djava.awt.headless=true' `
+        -cp "$builtJar;$gameJar" $WrapperMain.Replace('/', '.') '--sc-bridge-game-version' 2>&1)
+    $probeExit = $LASTEXITCODE
+} finally { $ErrorActionPreference = $probePreference }
+$versionLine = @($probeOutput | ForEach-Object { [string]$_ } |
+    Where-Object { $_ -match '^SC_BRIDGE_GAME_VERSION=' })
+if ($probeExit -ne 0 -or $versionLine.Count -ne 1) {
+    throw "Cannot verify Project Zomboid $ExpectedCompiledGame. Repair the Steam game installation before installing Living Fellows."
+}
+$gameVersion = $versionLine[0].Substring('SC_BRIDGE_GAME_VERSION='.Length)
+if ($gameVersion -cne $ExpectedCompiledGame) {
+    throw "Living Fellows requires Project Zomboid $ExpectedCompiledGame Stable. Detected $gameVersion."
+}
+
 New-Item -ItemType Directory -Path $BridgeRoot, $ConfigBackupRoot -Force | Out-Null
 
 $migratedBaselineText = ''

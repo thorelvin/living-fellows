@@ -27,7 +27,7 @@ jobs:
           RELEASE_REF_NAME: ${{ github.ref_name }}
         run: |
           # Release tags name the Project Zomboid build they target:
-          # v<VERSION>-pz<pinned game version>, e.g. v0.27.5-pz42.22.2.
+          # v<VERSION>-pz<pinned game version>, e.g. v0.27.189-pz42.23.0.
           $version = (Get-Content -LiteralPath './VERSION.txt' -Raw).Trim()
           $game = (Get-Content -LiteralPath './tests/core/pz-runtime.json' -Raw |
             ConvertFrom-Json).gameVersion

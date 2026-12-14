@@ -34,6 +34,8 @@ $BackupRoot = Join-Path $Sandbox 'managed-backups'
 $BridgeRoot = Join-Path $Sandbox 'native-bridge'
 $ConfigBackupRoot = Join-Path $Sandbox 'config-backups'
 New-Item -ItemType Directory -Path $ModsRoot, $GameRoot, $BackupRoot, $ConfigBackupRoot -Force | Out-Null
+New-ScInstallerJavaFixture $Sandbox
+Initialize-ScInstallerGameFixture $GameRoot $Sandbox
 $gameConfig = Join-Path $GameRoot 'ProjectZomboid64.json'
 $originalConfig = Get-ScOriginalLauncherConfig
 Set-Content -LiteralPath $gameConfig -Value $originalConfig -Encoding utf8
@@ -266,6 +268,9 @@ try {
     }
     Add-InstallerCase 'uninstall-after-repair-ambiguous'
     Add-InstallerCase 'other-copies'
+    foreach ($version in @('42.22.2', '42.23.0-RC1', 'missing-java')) {
+        Add-InstallerCase 'unsupported-game' $version
+    }
     Invoke-ScParallelSteps -Steps $cases.ToArray() -Throttle $Jobs -Label 'installer cases'
 
     $legacy = Join-Path $GameRoot 'zombie\characters\IsoSurvivor.class'

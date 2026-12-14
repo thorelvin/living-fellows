@@ -110,7 +110,7 @@ unlocked explicitly for this measurement. Screenshots and raw reports stay
 in the isolated run. Neither mode belongs to the routine five-check gate.
 
 This is a private in-game integration harness for the real Project Zomboid
-42.22.2 single-player client. It is deliberately outside `LivingFellows`
+42.23.0 Stable single-player client. It is deliberately outside `LivingFellows`
 and is not copied into Workshop staging or release archives.
 
 The runner creates a unique directory under `build/live-sandbox-runs`, clones a
@@ -415,8 +415,9 @@ mod owner. Prefix the disposable copy with `local mode = "stable-seed"` and
 start the ordinary standalone launcher to the main menu. Every phase reports
 `LF_PROFILE_RESULT` in stdout and exits the game.
 
-1. Run `stable-seed` and `stable-cold` in separate 42.22.2 processes using the
-   same cache. Preserve the preset, panel layout and guidance files in `Lua`.
+1. Start with an isolated fixture containing legacy preset, panel layout and
+   guidance files in `Lua`. The historical `stable-seed` and `stable-cold`
+   modes produce those files on 42.22.2 with a compatible older checkout.
 2. Point the exact 42.23 candidate launcher at that cache. Run `upgrade`, then
    restart with `scoped-cold`. Check that the legacy files retain their hashes
    and scoped storage contains the updated generation.

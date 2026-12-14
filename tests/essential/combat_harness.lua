@@ -79,36 +79,29 @@ check(fallback.applied == 1 and part.isScratched and not part.infectionRollReach
 check(player.body.health == playerHealth and not player.lastIntent,
     "companion damage resolution leaves the local player untouched")
 
--- The optional boundary has no polling service and survives world/reset cycles.
-local originalBridge, originalOptions, originalDiagnostics = SCBridge, SC.UserOptions, SC.Diagnostics
-local requested, configCalls, diagnosticCalls = true, 0, 0
+-- Optimizer detection is diagnostic and does not patch native attacks.
+local originalBridge, originalDiagnostics = SCBridge, SC.Diagnostics
+local statusReads, diagnosticCalls = 0, 0
 local nativeState = "absent"
 SCBridge = {
-    configurePZOptimizerAdapter = function(value)
-        configCalls = configCalls + 1
-        requested = value
+    configurePZOptimizerAdapter = function() error("obsolete optimizer must not be configured") end,
+    getPZOptimizerAdapterState = function()
+        statusReads = statusReads + 1
+        return nativeState
     end,
-    getPZOptimizerAdapterState = function() return nativeState end,
     getPZOptimizerAdapterReason = function() return "test " .. nativeState end,
-    getPZOptimizerInlineCalls = function() return 7 end,
 }
-SC.UserOptions = { get = function() return requested end }
 SC.Diagnostics = { report = function() diagnosticCalls = diagnosticCalls + 1 end }
-check(not SC.PZOptimizerAdapter.initialize() and SC.PZOptimizerAdapter.status().state == "absent",
-    "optimizer absent stays inactive")
-nativeState = "active"
-check(SC.PZOptimizerAdapter.initialize() and SC.PZOptimizerAdapter.status().inlineCalls == 7,
-    "validated native adapter activates and exposes counters")
-SC.PZOptimizerAdapter.status()
-check(configCalls == 2, "reading Support does not reinstall or rescan the adapter")
-SC.PZOptimizerAdapter.reset()
-check(requested == false and SC.PZOptimizerAdapter.status().state == "disabled", "world reset disables the hook")
-requested, nativeState = true, "unsupported"
 SC.PZOptimizerAdapter.initialize()
+check(SC.PZOptimizerAdapter.status().state == "absent", "an absent optimizer is reported")
+nativeState = "unsupported"
+SC.PZOptimizerAdapter.initialize()
+local observed = SC.PZOptimizerAdapter.status()
+check(observed.state == "unsupported" and observed.reason == "test unsupported",
+    "Support reports the detected optimizer without enabling obsolete advice")
+check(statusReads == 2, "reading Support does not rescan optimizer resources")
 SC.PZOptimizerAdapter.initialize()
 check(diagnosticCalls == 1, "unsupported optimizer produces one readable diagnostic")
-SCBridge = {}
-check(not SC.PZOptimizerAdapter.initialize(), "older native bridges fail safely")
 local originalPcall, invalidNativeCalls = pcall, 0
 pcall = function(fn, ...)
     local okay, a, b = originalPcall(fn, ...)
@@ -117,13 +110,15 @@ pcall = function(fn, ...)
 end
 for _,bridge in ipairs({false,{}}) do
     SCBridge = bridge or nil
-    check(SC.PZOptimizerAdapter.reset(), "main-menu reset tolerates an unexposed native bridge")
-    check(SC.PZOptimizerAdapter.status().inlineCalls == 0, "unexposed bridge status has no native counter")
-    check(not SC.PZOptimizerAdapter.initialize(), "unexposed bridge initialization reports unavailable")
+    check(SC.PZOptimizerAdapter.reset() and SC.PZOptimizerAdapter.status().state == "absent",
+        "main-menu reset tolerates an unexposed native bridge")
+    SC.PZOptimizerAdapter.initialize()
+    check(SC.PZOptimizerAdapter.status().state == "unavailable",
+        "an unexposed bridge cannot determine optimizer presence")
 end
 pcall = originalPcall
 check(invalidNativeCalls == 0, "no caught nil or missing-API invocation can produce a game Lua exception")
-SCBridge, SC.UserOptions, SC.Diagnostics = originalBridge, originalOptions, originalDiagnostics
+SCBridge, SC.Diagnostics = originalBridge, originalDiagnostics
 
 -- A remembered route must not bypass another retreating companion's booking.
 -- A positive route reply also needs physical progress before it counts as escape.

@@ -4,22 +4,6 @@
   "javaRelativePath": "jre64\\bin\\java.exe",
   "builds": [
     {
-      "gameVersion": "42.22.2",
-      "projectZomboidJarSha256": "3C4A7C5F149D784758C6FB5F8FA85F3A21D572E38BC081400E89035F8120D287",
-      "projectZomboidJarBytes": 68815659,
-      "worldVersion": 251,
-      "modFileStorage": "legacy-lua",
-      "verified": true
-    },
-    {
-      "gameVersion": "42.23.0-RC1",
-      "projectZomboidJarSha256": "08BCBEFE2C0E1B6EF7993571593D8A8C389A0F9DB0765F9D1E3A61DF9BF49EE9",
-      "projectZomboidJarBytes": 68768809,
-      "worldVersion": 253,
-      "modFileStorage": "mod-storage",
-      "verified": true
-    },
-    {
       "gameVersion": "42.23.0",
       "projectZomboidJarSha256": "88987DF1947615122EF2E565F16EA61AD8C090E32107EFED7511416CA45E436F",
       "projectZomboidJarBytes": 68781008,

@@ -1,7 +1,9 @@
 Native PZO companion restore regression
 ======================================
 
-Run scripts/Test-PzoCompanionRestore.ps1 under Windows PowerShell 5.1.
+This historical regression uses the 0.27.188 checkout and its pinned game
+runtime. Run scripts/Test-PzoCompanionRestore.ps1 from that checkout under
+Windows PowerShell 5.1.
 Prerequisites: the pinned Project Zomboid 42.22.2 runtime, Java 25 JDK, Python,
 the unmodified official PZO V2.2 PZOptimEngine.jar, a complete single-player
 seed save, and an owned copy of the game's media directory.

@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.189 - Project Zomboid 42.23 Stable
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Living Fellows now requires Project Zomboid 42.23.0 Stable. The Workshop and standalone editions use the same exact game build requirement.
+- Retired the optimizer combat adapter for the older game builds. Support still reports detected optimizer installations.
+
 ## 0.27.188 - Native companion bed entry and sleep
 
 Bridge protocol 42.22-isocompanion-41.

@@ -103,26 +103,45 @@ if ($jars.Count -ne 1 -or $jars[0].Name -ne 'LivingFellowsBridge.jar') {
     throw 'Standalone archive must contain exactly one owned bridge JAR.'
 }
 
-# Exercise the exact staged scripts against an isolated fake game and cache.
-$gameRoot = Join-Path $validationRoot 'game'
+# Exercise the staged scripts in isolation with the real version probe inputs.
+$fixtureGameRoot = Join-Path $validationRoot 'game'
+$fixtureGameJar = Join-Path $fixtureGameRoot 'projectzomboid.jar'
+$fixtureJre = Join-Path $fixtureGameRoot 'jre64'
 $modsRoot = Join-Path $validationRoot 'mods'
 $dataRoot = Join-Path $validationRoot 'install-data'
-New-Item -ItemType Directory -Path $gameRoot, $modsRoot -Force | Out-Null
+New-Item -ItemType Directory -Path $fixtureGameRoot, $modsRoot -Force | Out-Null
 $originalConfig = [ordered]@{
     mainClass = 'zombie/gameStates/MainScreenState'
     classpath = @('.', 'projectzomboid.jar')
     vmArgs = @('-Xmx1024m')
 } | ConvertTo-Json -Depth 5
-[System.IO.File]::WriteAllText((Join-Path $gameRoot 'ProjectZomboid64.json'),
+$fixtureConfig = Join-Path $fixtureGameRoot 'ProjectZomboid64.json'
+[System.IO.File]::WriteAllText($fixtureConfig,
     $originalConfig, (New-Object System.Text.UTF8Encoding($false)))
-& (Join-Path $stageRoot 'scripts\Install-Standalone.ps1') `
-    -ProjectRoot $stageRoot -GameRoot $gameRoot -ModsRoot $modsRoot `
-    -InstallDataRoot $dataRoot | Out-Null
-# Exercise an actual update so the staged uninstaller must unwind a managed
-# backup chain rather than only the newest payload.
-& (Join-Path $stageRoot 'scripts\Install-Standalone.ps1') `
-    -ProjectRoot $stageRoot -GameRoot $gameRoot -ModsRoot $modsRoot `
-    -InstallDataRoot $dataRoot | Out-Null
+try {
+    Copy-Item -LiteralPath (Join-Path $GameRoot 'projectzomboid.jar') -Destination $fixtureGameJar
+    Copy-Item -LiteralPath (Join-Path $GameRoot 'jre64') -Destination $fixtureJre -Recurse
+    # Exercise a fresh install and an update so uninstall unwinds the backup chain.
+    foreach ($attempt in 1..2) {
+        & (Join-Path $stageRoot 'scripts\Install-Standalone.ps1') `
+            -ProjectRoot $stageRoot -GameRoot $fixtureGameRoot -ModsRoot $modsRoot `
+            -InstallDataRoot $dataRoot | Out-Null
+    }
+} finally {
+    if (Test-Path -LiteralPath $fixtureGameJar -PathType Leaf) {
+        Remove-Item -LiteralPath $fixtureGameJar -Force
+    }
+    if (Test-Path -LiteralPath $fixtureJre -PathType Container) {
+        $fixtureJreItem = Get-Item -LiteralPath $fixtureJre -Force
+        $resolvedFixtureJre = $fixtureJreItem.FullName
+        if (($fixtureJreItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or
+            -not $resolvedFixtureJre.StartsWith($buildPrefix, [System.StringComparison]::OrdinalIgnoreCase) -or
+            $resolvedFixtureJre -ne [IO.Path]::GetFullPath($fixtureJre)) {
+            throw "Refusing to clean unexpected validation JRE path: $resolvedFixtureJre"
+        }
+        Remove-Item -LiteralPath $resolvedFixtureJre -Recurse -Force
+    }
+}
 $installed = Join-Path $modsRoot 'LivingFellows'
 $manifestPath = Join-Path $installed '.sc-install-manifest.json'
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
@@ -132,14 +151,14 @@ $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding utf8 | Convert
 if ($manifest.version -ne "${version}-standalone-native") {
     throw "Standalone install manifest has the wrong version: $($manifest.version)"
 }
-$patched = Get-Content -LiteralPath (Join-Path $gameRoot 'ProjectZomboid64.json') `
+$patched = Get-Content -LiteralPath $fixtureConfig `
     -Raw -Encoding utf8 | ConvertFrom-Json
 if ($patched.mainClass -ne 'livingfellows/bridge/SCLauncher') {
     throw 'Standalone staged installer did not activate the native launcher.'
 }
 & (Join-Path $stageRoot 'scripts\Uninstall-Standalone.ps1') `
     -ProjectRoot $stageRoot -ModsRoot $modsRoot -InstallDataRoot $dataRoot | Out-Null
-$restored = Get-Content -LiteralPath (Join-Path $gameRoot 'ProjectZomboid64.json') `
+$restored = Get-Content -LiteralPath $fixtureConfig `
     -Raw -Encoding utf8 | ConvertFrom-Json
 if (($restored.mainClass -ne 'zombie/gameStates/MainScreenState') -or
     (Test-Path -LiteralPath $installed)) {
