@@ -385,7 +385,7 @@ $nativeHabitActionFixtures = @(
     'SCNativeTraversalActions.lua', 'SCNativeVisualActions.lua', 'SCNativeCombatActions.lua',
     'SCNativeWorkActions.lua', 'SCNativeMovementActions.lua', 'SCNativeActions.lua' |
     ForEach-Object { Join-Path $Client $_ }) + @(
-    'TimedActions\ISFixAction.lua', 'TimedActions\ISCleanBandage.lua', 'TimedActions\ISRepairClothing.lua',
+    'TimedActions\ISFixAction.lua', 'TimedActions\ISRepairClothing.lua',
     'TimedActions\ISWashYourself.lua', 'TimedActions\ISWashClothing.lua', 'TimedActions\ISDryMyself.lua',
     'TimedActions\ISTakeWaterAction.lua', 'TimedActions\Animals\ISPetAnimal.lua',
     'Entity\TimedActions\ISHandcraftAction.lua' |

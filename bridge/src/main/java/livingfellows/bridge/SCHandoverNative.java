@@ -25,8 +25,8 @@ import se.krka.kahlua.vm.KahluaTable;
 /** Native player serialization/admission. Never drives NPCs or zombie navigation. */
 final class SCHandoverNative {
     private static final int MAX_BYTES = 2 * 1024 * 1024;
-    private static final int STABLE_WORLD_VERSION = 251;
-    private static final int RC1_WORLD_VERSION = 253;
+    private static final int WORLD_VERSION_42_22 = 251;
+    private static final int WORLD_VERSION_42_23 = 253;
     private SCHandoverNative() {}
 
     private static void mainThread() {
@@ -235,11 +235,11 @@ final class SCHandoverNative {
 
     static boolean mayWriteMenuSnapshot(int snapshotVersion, int currentVersion,
                                         int saveVersion, boolean conversionConfirmed) {
-        boolean stableUpgrade = currentVersion == RC1_WORLD_VERSION
-                && saveVersion == STABLE_WORLD_VERSION;
+        boolean stableUpgrade = currentVersion == WORLD_VERSION_42_23
+                && saveVersion == WORLD_VERSION_42_22;
         if ((saveVersion != currentVersion && !stableUpgrade)
                 || (snapshotVersion != currentVersion
-                    && !(stableUpgrade && snapshotVersion == STABLE_WORLD_VERSION))) {
+                    && !(stableUpgrade && snapshotVersion == WORLD_VERSION_42_22))) {
             throw new IllegalStateException("unsupported Handover save or snapshot version; save preserved");
         }
         return saveVersion == currentVersion || conversionConfirmed;

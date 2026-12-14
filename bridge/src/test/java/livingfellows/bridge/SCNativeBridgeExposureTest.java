@@ -317,6 +317,7 @@ public final class SCNativeBridgeExposureTest {
 
     public static void main(String[] args) throws Exception {
         require(SCGameVersion.identify("42.22", "42.22.2").equals("42.22.2")
+                        && SCGameVersion.identify("42.23.0", null).equals("42.23.0")
                         && SCGameVersion.identify("42.23.0-RC1", "42.23.0").equals("42.23.0-RC1")
                         && SCGameVersion.identify("42.23", "42.22.2").equals("unavailable")
                         && SCGameVersion.identify("42.22", "42.22").equals("unavailable"),

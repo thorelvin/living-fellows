@@ -6,11 +6,11 @@
 
 **[Read the Field Guide →](https://thorelvin.github.io/living-fellows/)** · [Quick reference](https://thorelvin.github.io/living-fellows/quick-reference.html) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339)
 
-[![Source version](https://img.shields.io/badge/release-0.27.183-blue.svg)](CHANGELOG.md) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.22.2-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
+[![Source version](https://img.shields.io/badge/release-0.27.184-blue.svg)](CHANGELOG.md) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.23.0-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
 
 Persistent NPC companions, working bases and survivor stories for Project Zomboid. Find your people, build a home and send a crew across town while you keep camp going. Your fellows carry real supplies, get hurt and remember what happens.
 
-> The current source includes the 42.23.0-RC1 compatibility work and keeps support for Project Zomboid 42.22.2.
+> Living Fellows 0.27.184 source supports Project Zomboid 42.23 Stable, 42.22.2, and 42.23.0-RC1. The released download below is for 42.22.2.
 >
 > **[Download Living Fellows 0.27.125 for Windows →][standalone]**
 >

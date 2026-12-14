@@ -7,7 +7,7 @@ import zombie.core.Core;
 
 /** Exact game-build admission before the bridge touches version-sensitive native types. */
 final class SCGameVersion {
-    static final List<String> VERIFIED_BUILDS = List.of("42.22.2", "42.23.0-RC1");
+    static final List<String> VERIFIED_BUILDS = List.of("42.22.2", "42.23.0-RC1", "42.23.0");
     private static final Pattern EXACT_BUILD = Pattern.compile("[0-9]+\\.[0-9]+\\.[0-9]+(?:-RC[1-9][0-9]*)?");
     private static final Pattern GAME_FAMILY = Pattern.compile("[0-9]+\\.[0-9]+");
     private static final String UNAVAILABLE = "unavailable";

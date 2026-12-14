@@ -21,8 +21,8 @@ $PzoMain = 'com/pzoptimizer/PZOEntrypoint'
 $AgentMain = 'livingfellows.bridge.SCBootstrapAgent'
 $AgentArgument = '-javaagent:LivingFellowsBridge.jar'
 $ExpectedProtocol = '42.22-isocompanion-41'
-$ExpectedCompiledGame = '42.22.2'
-$ExpectedGameBuilds = @('42.22.2', '42.23.0-RC1')
+$ExpectedCompiledGame = '42.23.0'
+$ExpectedGameBuilds = @('42.22.2', '42.23.0-RC1', '42.23.0')
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 function Normalize-Path([string]$Path) {

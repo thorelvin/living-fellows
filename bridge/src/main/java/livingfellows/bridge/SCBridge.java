@@ -125,7 +125,7 @@ public final class SCBridge {
     public static final int BODY_GLASS = 1 << 11;
     public static final int BODY_STITCHED = 1 << 12;
     public static final int BODY_SPLINT = 1 << 13;
-    public static final String COMPILED_GAME_VERSION = "42.22.2";
+    public static final String COMPILED_GAME_VERSION = "42.23.0";
 
     private static final int MAX_NAME_LENGTH = 48;
     private static final int MAX_OUTFIT_LENGTH = 96;

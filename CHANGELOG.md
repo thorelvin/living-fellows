@@ -2,6 +2,10 @@
 
 # Changelog
 
+## 0.27.184 - Project Zomboid 42.23 Stable
+
+- Support the final Project Zomboid 42.23 Stable build alongside 42.22.2 and 42.23.0-RC1. Bridge protocol 42.22-isocompanion-41 and save schema are retained.
+
 ## 0.27.183 - Project Zomboid compatibility
 
 - Keep exact Project Zomboid runtime checks aligned across the bridge, installer and test runner. Bridge protocol 42.22-isocompanion-41 is unchanged.
