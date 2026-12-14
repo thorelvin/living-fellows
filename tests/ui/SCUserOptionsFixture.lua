@@ -75,6 +75,13 @@ function getFileWriter(name)
     }
 end
 
+-- 42.23 Stable reads the same game-owned profile file through GameFile.
+GameFile = { MOD_OPTIONS = {
+    lines = function() return diskLines end,
+    writer = function() return getFileWriter("ModOptions.ini") end,
+} }
+function iter(lines) return ipairs(lines) end
+
 luautils = {}
 function luautils.split(source, delimiter)
     local parts = {}
