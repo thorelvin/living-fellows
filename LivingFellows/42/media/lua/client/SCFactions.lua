@@ -3557,6 +3557,13 @@ local function hibernateMember(group, member, player, allowDetachedRecovery)
                 called and releaseReason or released)
         end
     end
+    local prepare = storyCallback(group.oddball, "prepareHibernate")
+    if prepare then
+        local called, ready, why = pcall(prepare, group, record, player)
+        if not called or ready ~= true then
+            return false, called and why or "authored_hibernation_pending"
+        end
+    end
     local snapshot, reason = SC.Persistence.captureRecord(record, nil, { preserveNativeIds = true })
     if not snapshot then return false, reason end
     local removed, result = SC.Actor.remove(record.actor)

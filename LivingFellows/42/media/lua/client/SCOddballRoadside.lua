@@ -261,6 +261,8 @@ local function prepareCar(car, newlyCreated)
     return true
 end
 
+Roadside.prepareEncounterCar = prepareCar
+
 local function createCar(value, layout)
     if value.creationStarted then return nil end
     local meta = call(type(getWorld) == "function" and getWorld() or nil, "getMetaGrid")

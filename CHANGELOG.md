@@ -6,7 +6,7 @@
 
 Bridge protocol 42.22-isocompanion-41.
 
-- Dwayne warns the player when they smash a window on his station van. He has several lines and can still talk and broadcast from the van.
+- Dwayne warns the player when they smash a window on his station van. He drives the same van away and resumes the Gospel Hour from his new stop. He also frees his seat when his encounter unloads so he can get back in when you return.
 
 ## 0.27.185 - Raid and expedition recovery
 

@@ -467,6 +467,95 @@ do
         "a second broken pane gets a different warning even if the action then stops")
     assert(cleanGroup.standing == "Neutral" and cleanGroup.oddball.stage == "broadcasting",
         "a warning preserves standing and the broadcast")
+    local departure = cleanGroup.oddball.departure
+    assert(departure and departure.origin.x == van.x, "a confirmed smash records the original van position")
+    local occupiedDriver, driven, driving, finished = fellow, 0, false, false
+    local function pulseAfter(ms)
+        now = now + ms
+        return P.pulse(cleanGroup, player, now)
+    end
+    local warningCall = utility.call
+    utility.call = function(value, method, a, b)
+        if value == van then
+            if method == "getMaxPassengers" then return 2, true end
+            if method == "getCharacter" then
+                if a == 0 and occupiedDriver then return occupiedDriver, true end
+                return a == dwayne.seat and dwayne or nil, true
+            end
+            if method == "getVehicleTowing" or method == "getVehicleTowedBy" then return nil, true end
+            if method == "isEngineRunning" or method == "isEngineStarted" then return driving, true end
+            if method == "shutOff" then driving = false return nil, true end
+        end
+        return warningCall(value, method, a, b)
+    end
+    SC.Vehicle.serviceClaim = function() return nil end
+    SC.Vehicle.safeExitSquares = function() return { { x = van.x + 2, y = van.y, z = 0 } } end
+    SC.Vehicle.switchStationarySeat = function(actor, vehicle, requested)
+        assert(actor == dwayne and vehicle == van and not occupiedDriver)
+        actor.seat = requested
+        return true
+    end
+    utility.isClearActorSpawnSquare = function() return true end
+    SC.ExpeditionCar = { planRoadAccess = function() return { roadLength = 48 } end }
+    SC.TaxiService = { departureGoal = function(vehicle, info, plan)
+        assert(vehicle == van and info.dropoff.x == 32 and plan(info.dropoff, { x = 80, y = 0, z = 0 }))
+        return { x = 80, y = 0, z = 0 }, nil, { x = 32, y = 0, z = 0 }
+    end }
+    SC.Driving = {
+        hasKey = function(actor, vehicle) return actor == dwayne and vehicle == van end,
+        drive = function(actor, goal, options)
+            assert(actor == dwayne and actor.seat == 0 and goal.x == 80
+                and options.roadAccessEntry.x == 32 and options.speedKmh == 20)
+            driven, driving = driven + 1, true
+            return true
+        end,
+        jobStatus = function() return { owned = true, result = finished and "arrived" or nil } end,
+        stop = function(actor) assert(actor == dwayne) return true end,
+    }
+    dwayne.vehicle, dwayne.seat, van.passenger = van, 1, dwayne
+    pulseAfter(1)
+    pulseAfter(1500)
+    assert(driven == 0 and dwayne.seat == 1 and cleanGroup.oddball.departure == nil,
+        "an occupied driver seat prevents departure without evicting anyone")
+
+    occupiedDriver = nil
+    local thirdPane = { broken = false }
+    local third = smash(player, vanPart, thirdPane)
+    thirdPane.broken = true
+    third:perform()
+    pulseAfter(1)
+    assert(P.storyRules.ownsLifecycle(cleanGroup.oddball), "the active departure owns its actor")
+    pulseAfter(1500)
+    assert(dwayne.seat == 0 and driven == 0, "the native driver seat is acquired before starting")
+    pulseAfter(900)
+    assert(driven == 1 and cleanGroup.oddball.departure ~= nil and #P.menuOptions(cleanGroup, player) == 0)
+    assert(cleanGroup.oddball.site.van.x == 32, "a planned stop does not become the encounter site early")
+    van.x, finished = 80, true
+    pulseAfter(900)
+    pulseAfter(900)
+    assert(dwayne.seat == 1 and not driving and cleanGroup.oddball.departure == nil
+        and not P.storyRules.ownsLifecycle(cleanGroup.oddball), "the original passenger seat is restored at a stop")
+    assert(cleanGroup.house.anchor.x == 82 and cleanGroup.location.coordinates.x == 82
+        and cleanGroup.oddball.site.spawn.x == 82 and cleanGroup.oddball.site.van.x == 80
+        and cleanGroup.oddball.vanSqlId == van.sqlId and cleanGroup.oddball.stage == "broadcasting",
+        "the same van moves the story, wake square and radio site together")
+    local exited = false
+    SC.Vehicle.exit = function(actor, vehicle, seat, options)
+        assert(actor == dwayne and vehicle == van and seat == 1 and options.immediateExit == true)
+        dwayne.vehicle, dwayne.seat, van.passenger = nil, nil, nil
+        exited = true
+        return true
+    end
+    local dwayneRecord = { actor = dwayne }
+    dwayne.vehicle = otherVan
+    assert(P.storyRules.prepareHibernate(cleanGroup, dwayneRecord) == false and not exited,
+        "a different vehicle's seat is never released for Dwayne's hibernation")
+    dwayne.vehicle = van
+    assert(P.storyRules.prepareHibernate(cleanGroup, dwayneRecord) and exited
+        and dwayne.vehicle == nil and van.passenger == nil,
+        "Dwayne vacates his own seat before faction hibernation")
+    assert(P.storyRules.prepareHibernate(cleanGroup, dwayneRecord),
+        "a companion already outside can be hibernated")
     P.reset()
     assert(ISSmashWindow.new == stock, "world reset restores the original window action")
 end

@@ -23,6 +23,8 @@ local NEAR_DISTANCE = 8
 local MENU_DISTANCE = 4
 local BOOK_READINGS = 3
 local seatAttempts = setmetatable({}, { __mode = "k" })
+local departures = setmetatable({}, { __mode = "k" })
+local DEPARTURE_TIMEOUT = 50000
 
 local SERMONS = {
     [41] = { "Sermon forty-one. On Neighbors.",
@@ -187,6 +189,25 @@ local function vanFor(value)
     return SC.Vehicle.loadedBySqlId(sqlId)
 end
 
+local function call(object, method, ...)
+    return (U().call(object, method, ...))
+end
+
+local function point(object)
+    local x, y, z = U().position(object)
+    if x and y and z == 0 then return { x = x, y = y, z = 0 } end
+end
+
+local function distanceSquared(a, b)
+    return (a.x - b.x)^2 + (a.y - b.y)^2
+end
+
+local function startDeparture(value, van)
+    if value.departure then return end
+    local origin = point(van)
+    if origin then value.departure = { origin = origin } end
+end
+
 local windowWarningHook
 
 local function watchPlayerSmash(action, player, window, part)
@@ -217,8 +238,9 @@ local function watchPlayerSmash(action, player, window, part)
         local actor = actorFor(group)
         local value = story(group)
         if actor and value and vanFor(value) == vehicle and not U().isDead(actor)
-            and U().sameFloor(actor, player) and U().distance(actor, player) <= NEAR_DISTANCE then
+            and U().sameFloor(actor, vehicle) and U().distance(actor, vehicle) <= NEAR_DISTANCE then
             U().say(actor, nextLine(value, "windowWarning"))
+            startDeparture(value, vehicle)
         end
     end
     action.start = function(self, ...)
@@ -253,7 +275,7 @@ end
 local function seatedAtVan(actor, van)
     if not actor or not van or not SC.Vehicle or not SC.Vehicle.isNativeSeated then return false end
     local seated, vehicle, seat = SC.Vehicle.isNativeSeated(actor)
-    return seated == true and vehicle == van and tonumber(seat) ~= nil and tonumber(seat) > 0
+    return seated == true and vehicle == van and tonumber(seat) ~= nil and tonumber(seat) >= 0
 end
 
 local function restoreEntryLock(value, van)
@@ -379,6 +401,7 @@ end
 
 function Preacher.canTalkFromVehicle(group, player)
     local value = story(group)
+    if value and value.departure then return false end
     local actor = value and actorFor(group)
     local van = value and vanFor(value)
     local square = van and select(1, U().call(van, "getSquare"))
@@ -505,12 +528,190 @@ local function dueSlot(hours)
     return (day - 1) * 24 + SLOT_HOURS[#SLOT_HOURS]
 end
 
+local function onlyOccupant(van, actor)
+    local seats = tonumber(call(van, "getMaxPassengers"))
+    if not seats or seats < 1 or seats > 16 then return false end
+    for seat = 0, seats - 1 do
+        local occupant, read = U().call(van, "getCharacter", seat)
+        if not read or occupant and occupant ~= actor then return false end
+    end
+    local towing, readTowing = U().call(van, "getVehicleTowing")
+    local towed, readTowed = U().call(van, "getVehicleTowedBy")
+    return readTowing and readTowed and towing == nil and towed == nil
+end
+
+local function canStartVan(value, actor, van)
+    if SC.Driving.hasKey(actor, van) or SC.Vehicle.ignitionKey(van)
+        or call(van, "isHotwired") == true then return true end
+    if value.vanKeyIssued then return false end
+    local key = call(van, "createVehicleKey")
+    local inventory = U().inventory(actor)
+    if not key or not inventory then return false end
+    local added = call(inventory, "AddItem", key)
+    value.vanKeyIssued = added ~= nil and SC.Driving.hasKey(actor, van) or nil
+    return value.vanKeyIssued == true
+end
+
+local function moveSite(group, value, van, at)
+    local squares = SC.Vehicle.safeExitSquares(van, tonumber(value.vanSeat) or 1)
+    for _, square in ipairs(squares or {}) do
+        local anchor = point(square)
+        if anchor and U().isClearActorSpawnSquare(square) then
+            local x, y = math.floor(at.x), math.floor(at.y)
+            local house = {
+                id = "station-van-" .. x .. "-" .. y, anchor = anchor,
+                bounds = { x1 = anchor.x - 1, y1 = anchor.y - 1,
+                    x2 = anchor.x + 1, y2 = anchor.y + 1, z = 0 },
+                interior = { anchor }, openings = {},
+            }
+            group.house = house
+            group.location = group.location or {}
+            group.location.coordinates = anchor
+            group.location.nearestStreet, group.location.streetLookupComplete = nil, nil
+            value.site.anchor, value.site.spawn, value.site.house = anchor, anchor, house
+            value.site.van = { x = x, y = y, z = 0 }
+            return true
+        end
+    end
+    return false
+end
+
+local function parkDeparture(group, value, actor, van, at, run)
+    if run.started and SC.Driving.stop(actor, "dwayne_departure_ended") ~= true then return end
+    run.started = false
+    if SC.Vehicle.isStationary(van) ~= true then return end
+    local seated, actual, seat = SC.Vehicle.isNativeSeated(actor)
+    if seated and actual == van and seat == 0 then
+        if call(van, "isEngineRunning") == true or call(van, "isEngineStarted") == true then
+            call(van, "shutOff")
+            return
+        end
+        if onlyOccupant(van, actor) then
+            SC.Vehicle.switchStationarySeat(actor, van, tonumber(value.vanSeat) or 1)
+        end
+    end
+    if distanceSquared(at, value.departure.origin) >= 4 and not moveSite(group, value, van, at) then
+        return
+    end
+    departures[value], value.departure = nil, nil
+end
+
+local function updateDeparture(group, value, actor, current)
+    local van = vanFor(value)
+    local at = van and point(van)
+    local run = departures[value]
+    if not actor or U().isDead(actor) then
+        departures[value] = nil
+        return
+    end
+    if not at then
+        if run and (not run.started or SC.Driving.stop(actor, "dwayne_van_unloaded") == true) then
+            departures[value] = nil
+        end
+        return
+    end
+    if not run then
+        -- Give the warning a beat before taking the wheel. A saved departure
+        -- gets a fresh route from the actual van position after loading.
+        run = { nextAt = current + 1400, untilAt = current + DEPARTURE_TIMEOUT }
+        departures[value] = run
+    end
+    if current < run.nextAt then return end
+    run.nextAt = current + 800
+    if current >= run.untilAt or group.standing == "Hostile"
+        or not onlyOccupant(van, actor) or SC.Vehicle.serviceClaim(van) then
+        run.parking = true
+    end
+    if run.started and not run.parking then
+        local job = SC.Driving.jobStatus(actor)
+        if job and job.owned == true and not job.result then return end
+        if job and job.result == "arrived" or run.attempts >= 2 then run.parking = true
+        elseif SC.Driving.stop(actor, "dwayne_route_retry") == true then
+            run.started = false
+            run.nextAt = current + 2200
+        end
+        if not run.parking then return end
+    end
+    if run.parking then
+        parkDeparture(group, value, actor, van, at, run)
+        return
+    end
+    if SC.Vehicle.isStationary(van) ~= true then return end
+    local seated, actual, seat = SC.Vehicle.isNativeSeated(actor)
+    if not seated then
+        returnToVan(group, actor, nil, nil)
+        return
+    end
+    if actual ~= van then run.parking = true return end
+    if not canStartVan(value, actor, van) then run.parking = true return end
+    if seat ~= 0 then
+        SC.Vehicle.switchStationarySeat(actor, van, 0)
+        return
+    end
+    run.attempts = (run.attempts or 0) + 1
+    local goal, _, entry = SC.TaxiService.departureGoal(van, {
+        dropoff = value.departure.origin, departureGoal = run.goal,
+    }, function(from, to)
+        return SC.ExpeditionCar.planRoadAccess(van, from, to, true)
+    end)
+    run.goal = goal or run.goal
+    if goal then
+        run.started = SC.Driving.drive(actor, goal, {
+            speedKmh = 20, roadAccessEntry = entry, blockWaitMs = 8000,
+        }) == true
+    end
+    run.nextAt = current + (run.started and 800 or 2600)
+    if not run.started and run.attempts >= 2 then run.parking = true end
+end
+
+local function prepareHibernate(group, record)
+    local value = story(group)
+    local actor = record.actor
+    local vehicle, read = U().call(actor, "getVehicle")
+    if not read then return false, "dwayne_hibernation_seat_unknown" end
+    if not vehicle then return true end
+    if not value or value.departure or tonumber(call(vehicle, "getSqlId")) ~= value.vanSqlId then
+        return false, "dwayne_hibernation_waiting_for_van"
+    end
+    local seated, actual, seat = SC.Vehicle.isNativeSeated(actor)
+    if not seated or actual ~= vehicle then return false, "dwayne_hibernation_seat_unverified" end
+    -- The faction has already checked that he is out of sight and safe.
+    -- Release the native passenger before removing the actor from the world.
+    if call(vehicle, "isRemovedFromWorld") == true then
+        return SC.Vehicle.releaseUnloadedSeat(actor)
+    end
+    return SC.Vehicle.exit(actor, vehicle, seat, { immediateExit = true })
+end
+
+Preacher.storyRules = {
+    prepareHibernate = prepareHibernate,
+    ownsLifecycle = function(value)
+        local run = departures[value]
+        return run ~= nil and (run.started or U().nowMs() < run.untilAt + 5000)
+    end,
+    recoverMember = function(group, record)
+        local value = story(group)
+        local van = value and vanFor(value)
+        if not van or SC.Vehicle.isStationary(van) ~= true
+            or call(record.actor, "getVehicle") ~= nil then return false end
+        local squares = SC.Vehicle.safeExitSquares(van, tonumber(value.vanSeat) or 1)
+        for _, square in ipairs(squares or {}) do
+            if U().isClearActorSpawnSquare(square) then return SC.Actor.recover(record.actor, square) end
+        end
+        return false
+    end,
+}
+
 function Preacher.pulse(group, player, current)
     local value = story(group)
     if not value then return false, "wrong_oddball" end
     current = tonumber(current) or U().nowMs()
     local actor = actorFor(group)
     if actor then installWindowWarning() end
+    if value.departure then
+        updateDeparture(group, value, actor, current)
+        return true, "dwayne_relocating"
+    end
     if actor and group.standing ~= "Hostile" and group.lifecycle ~= "hostile"
         and group.permanentHostility ~= true then
         local record = SC.Registry.byId(U().idOf(actor))
@@ -600,6 +801,9 @@ function Preacher.onSpawn(group, actor)
             local okay, van = pcall(addVehicleDebug, "Base.VanRadio", facing, nil, square)
             local sqlId = okay and van and tonumber((U().call(van, "getSqlId"))) or nil
             value.vanSqlId = sqlId
+            if sqlId and SC.OddballRoadside and SC.OddballRoadside.prepareEncounterCar then
+                SC.OddballRoadside.prepareEncounterCar(van, true)
+            end
         end
     end
     if value.notebookSeeded ~= true then
@@ -615,12 +819,14 @@ function Preacher.onSpawn(group, actor)
         value.notebookSeeded = true
     end
     local player = type(getPlayer) == "function" and getPlayer() or nil
-    returnToVan(group, actor, nil, player)
+    if not value.departure then returnToVan(group, actor, nil, player) end
     return true, "dwayne_on_the_air"
 end
 
 function Preacher.intentFor(actor, player, snapshot, group)
-    if not story(group) then return nil end
+    local value = story(group)
+    if not value then return nil end
+    if value.departure then return { mode = "preacher_departure", priority = 80 } end
     if group.standing == "Hostile" or group.lifecycle == "hostile"
         or group.permanentHostility == true then
         return { mode = "hostile", priority = 110 }
@@ -629,6 +835,7 @@ function Preacher.intentFor(actor, player, snapshot, group)
 end
 
 function Preacher.update(actor, player, runtime, intent, group)
+    if intent and intent.mode == "preacher_departure" then return true end
     if not intent or intent.mode ~= "preacher_by_the_van" then return false end
     return returnToVan(group, actor, runtime, player)
 end
@@ -641,7 +848,7 @@ end
 
 function Preacher.menuOptions(group, player)
     local value = story(group)
-    if not value or value.met ~= true or not near(group, player, MENU_DISTANCE) then
+    if not value or value.departure or value.met ~= true or not near(group, player, MENU_DISTANCE) then
         return {}
     end
     local options = {
@@ -663,6 +870,7 @@ function Preacher.action(group, action, player)
     if not value then return false, "wrong_oddball" end
     local actor = actorFor(group)
     if action == "hurt" then return false, "dwayne_standing_changes" end
+    if value.departure then return false, "dwayne_relocating" end
     if not actor or not near(group, player, MENU_DISTANCE) then return false, "dwayne_out_of_reach" end
     if action == "ask_dwayne_reverend" then
         U().say(actor, nextLine(value, "reverend"))
@@ -699,6 +907,7 @@ end
 
 function Preacher.canRecruit(group)
     local value = story(group)
+    if value and value.departure then return false, "dwayne_relocating" end
     if value and value.stage == "silent" then return true end
     return false, "dwayne_has_tapes_left"
 end
@@ -711,6 +920,7 @@ end
 
 function Preacher.reset()
     seatAttempts = setmetatable({}, { __mode = "k" })
+    departures = setmetatable({}, { __mode = "k" })
     local hook = windowWarningHook
     if hook then
         hook.active = false

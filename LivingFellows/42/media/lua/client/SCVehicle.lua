@@ -1308,6 +1308,39 @@ local function exitSquare(vehicle, player, seat)
     return squares and squares[1] or nil, reason
 end
 
+local function switchNativeSeat(actor, vehicle, fromSeat, toSeat, identity)
+    local id = SC.Registry.idOf(actor)
+    local manifest = manifests[keyFor(identity)]
+    local switchOk = invoke(vehicle, "switchSeat", actor, toSeat)
+    local seatOk, actualSeat = invoke(vehicle, "getSeat", actor)
+    local actorOk, occupant = invoke(vehicle, "getCharacter", toSeat)
+    if not switchOk or not seatOk or tonumber(actualSeat) ~= toSeat
+        or not actorOk or occupant ~= actor then
+        return nil, "vehicle_exit_seat_switch_failed"
+    end
+    invoke(vehicle, "playPassengerAnim", toSeat, "idle")
+    local oldReservation = seatKey(identity, fromSeat)
+    if oldReservation and reservations[oldReservation] == id then
+        reservations[oldReservation] = nil
+    end
+    local reservation = seatKey(identity, toSeat)
+    if reservation then reservations[reservation] = id end
+    if manifest and manifest.assignments[id] == fromSeat then
+        manifest.assignments[id] = toSeat
+        manifest.assignmentBySeat[fromSeat] = nil
+        manifest.assignmentBySeat[toSeat] = id
+    end
+    local record = SC.Registry.byId(id)
+    if record then
+        record.runtime = type(record.runtime) == "table" and record.runtime or {}
+        record.runtime.vehicle = { native = true, vehicle = vehicle,
+            seat = toSeat }
+    end
+    traceBoarding(actor, "switched_for_exit",
+        "from=" .. tostring(fromSeat) .. " to=" .. tostring(toSeat))
+    return true
+end
+
 local function moveToExteriorExitSeat(actor, vehicle, seat, identity)
     local countOk, count = invoke(vehicle, "getMaxPassengers")
     count = countOk and math.floor(finite(count, -1)) or -1
@@ -1344,37 +1377,9 @@ local function moveToExteriorExitSeat(actor, vehicle, seat, identity)
     if path == nil then return nil, "vehicle_exit_access_wait" end
     if #path == 1 then return seat end
     if SC.Actor.stop(actor) ~= true then return nil, "vehicle_exit_stop_failed" end
-    local key = keyFor(identity)
-    local manifest = key and manifests[key] or nil
     for index = 2, #path do
-        local fromSeat, toSeat = path[index - 1], path[index]
-        local switchOk = invoke(vehicle, "switchSeat", actor, toSeat)
-        local seatOk, actualSeat = invoke(vehicle, "getSeat", actor)
-        local actorOk, occupant = invoke(vehicle, "getCharacter", toSeat)
-        if not switchOk or not seatOk or tonumber(actualSeat) ~= toSeat
-            or not actorOk or occupant ~= actor then
-            return nil, "vehicle_exit_seat_switch_failed"
-        end
-        invoke(vehicle, "playPassengerAnim", toSeat, "idle")
-        local oldReservation = seatKey(identity, fromSeat)
-        if oldReservation and reservations[oldReservation] == id then
-            reservations[oldReservation] = nil
-        end
-        local reservation = seatKey(identity, toSeat)
-        if reservation then reservations[reservation] = id end
-        if manifest and manifest.assignments[id] == fromSeat then
-            manifest.assignments[id] = toSeat
-            manifest.assignmentBySeat[fromSeat] = nil
-            manifest.assignmentBySeat[toSeat] = id
-        end
-        local record = SC.Registry.byId(id)
-        if record then
-            record.runtime = type(record.runtime) == "table" and record.runtime or {}
-            record.runtime.vehicle = { native = true, vehicle = vehicle,
-                seat = toSeat }
-        end
-        traceBoarding(actor, "switched_for_exit",
-            "from=" .. tostring(fromSeat) .. " to=" .. tostring(toSeat))
+        local moved, reason = switchNativeSeat(actor, vehicle, path[index - 1], path[index], identity)
+        if not moved then return nil, reason end
     end
     return path[#path]
 end
@@ -1555,6 +1560,25 @@ function vehicleService.isNativeSeated(actor)
     local characterOk, character = invoke(vehicle, "getCharacter", seat)
     if characterOk and character ~= actor then return false, vehicle, seat end
     return true, vehicle, seat
+end
+
+-- Change seats within a stopped native vehicle, preserving the seat records
+-- used by boarding, saving and driving. An occupied seat is never replaced.
+function vehicleService.switchStationarySeat(actor, vehicle, seat)
+    local seated, actual, fromSeat = vehicleService.isNativeSeated(actor)
+    if not seated or actual ~= vehicle or not stationary(vehicle)
+        or transactions[actor] or vehicleService.seatAnimationPending(vehicle) then
+        return false, "vehicle_seat_switch_unavailable"
+    end
+    if fromSeat == seat then return true end
+    local id = SC.Registry.idOf(actor)
+    local identity = vehicleIdentity(vehicle)
+    local canCheck, canSwitch = invoke(vehicle, "canSwitchSeat", fromSeat, seat)
+    if not id or not identity or not canCheck or canSwitch ~= true
+        or not availableSeat(vehicle, identity, seat, id) or SC.Actor.stop(actor) ~= true then
+        return false, "vehicle_seat_switch_blocked"
+    end
+    return switchNativeSeat(actor, vehicle, fromSeat, seat, identity)
 end
 
 local function loadedVehicleBySqlId(sqlId)
