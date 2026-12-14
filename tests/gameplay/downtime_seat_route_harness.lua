@@ -374,4 +374,139 @@ do
     SC.NativeActions.rememberBedExit = previous
 end
 
+do
+    local native, previousStat, previousMoodle = SC.NativeActions, U.characterStatValue, U.moodleLevel
+    local previousTime, previousCharacterStat = getGameTime, CharacterStat
+    local previousBedStatus, previousEntryStarted = native.bedStatus, native.bedEntryStarted
+    local previousReport, previousAlign = native.rememberBedExit, native.alignSleepingBedModel
+    local gameHour, reports = 100, {}
+    function getGameTime()
+        return {
+            getWorldAgeHours = function() return gameHour end,
+            getTimeOfDay = function() return gameHour % 24 end,
+        }
+    end
+    CharacterStat = { FATIGUE = "FATIGUE" }
+    U.moodleLevel = function() return 0 end
+    U.characterStatValue = function(actor, stat, fallback)
+        if stat == "FATIGUE" and actor.fatigue then return actor.fatigue end
+        return previousStat(actor, stat, fallback)
+    end
+    native.bedStatus = function(actor)
+        return actor.entryState or "entered", SC_READING_CLOCK, actor.entryDetail
+    end
+    native.bedEntryStarted = function() return true end
+    native.rememberBedExit = function(_, line) reports[#reports + 1] = line end
+    native.alignSleepingBedModel = function(actor)
+        actor.alignmentCalls = (actor.alignmentCalls or 0) + 1
+    end
+
+    local bed = { x=11, y=10, z=0,
+        getSprite=function() return { getName=function() return "fixture_sleep_bed" end } end }
+    local alternate = { x=11, y=11, z=0 }
+    local function nativeSleeper(id, posture)
+        SC_READING_CLOCK = SC_READING_CLOCK + 1000
+        local actor = SC_READING_ACTOR("sleep:" .. id)
+        actor.fatigue, actor.asleep, actor.nativeSeat, actor.seatState = 0.92, false, bed, posture
+        actor.sleepCalls, actor.anim = {}, {}
+        function actor:isOnBed() return self.seatState == "bed" end
+        function actor:isSittingOnFurniture() return self.seatState == "furniture" end
+        function actor:getSitOnFurnitureObject() return self.nativeSeat end
+        function actor:hasTrait() return false end
+        function actor:getMoodles()
+            return { getMoodleLevel = function() return 0 end }
+        end
+        function actor:isAsleep() return self.asleep end
+        function actor:setAsleep(value)
+            self.sleepCalls[#self.sleepCalls + 1] = value
+            if not value or not self.rejectSleep then self.asleep = value end
+        end
+        function actor:setBed(object) self.sleepBed = object end
+        function actor:setVariable(key, value) self.anim[key] = value end
+        function actor:getStats()
+            return {
+                set = function(_, stat, value)
+                    if stat == CharacterStat.FATIGUE then self.fatigue = value end
+                end,
+            }
+        end
+        local activity = { kind="rest_bed", object=bed, square=bed,
+            actionAccepted=true, commandSerial=0, entryStartedAt=SC_READING_CLOCK,
+            gameDurationHours=4, fact={activity="rest_bed"}, bedSegments={alternate} }
+        stateFor(actor).active = activity
+        return actor, activity
+    end
+    local function updateSleep(actor)
+        return D.update(actor, nil, quiet, "rest_bed")
+    end
+
+    local actor, sleep = nativeSleeper("before_entry", "standing")
+    actor.entryState = "entering"
+    check(updateSleep(actor) and #actor.sleepCalls == 0 and D.peek(actor).active == sleep,
+        "a pending native bed entry never requests sleep")
+    actor.entryState, actor.entryDetail = "failed", "adjacent pillow mismatch" .. string.char(10) .. string.rep("a", 220)
+    local accepted, reason = updateSleep(actor)
+    local receipt = reports[#reports]
+    check(not accepted and reason == "bed_entry_failed" and receipt
+            and receipt:find("phase=entering reason=bed_entry_failed detail=adjacent_pillow_mismatch_", 1, true)
+            and #receipt:match("detail=(.*)$") <= 180,
+        "terminal native details are bounded in the existing bed exit receipt")
+
+    actor = nativeSleeper("unowned_posture", "bed")
+    actor.nativeSeat = {}
+    accepted, reason = updateSleep(actor)
+    check(not accepted and reason == "native_bed_pose_unverified"
+            and #actor.sleepCalls == 0 and D.peek(actor).active == nil,
+        "an entered status for a different bed cannot authorize sleep")
+
+    actor = nativeSleeper("rejected_flag", "bed")
+    actor.rejectSleep = true
+    accepted, reason = updateSleep(actor)
+    check(not accepted and reason == "native_sleep_rejected" and not actor.asleep
+            and #actor.sleepCalls == 2 and actor.sleepCalls[1] == true and actor.sleepCalls[2] == false
+            and D.peek(actor).active == nil,
+        "an ineffective setAsleep request rolls back and releases downtime")
+
+    actor, sleep = nativeSleeper("real_sleep", "bed")
+    actor.nativeSeat = alternate
+    accepted, reason = updateSleep(actor)
+    check(accepted and reason == "sleeping_on_bed" and actor.asleep
+            and actor.sleepBed == alternate and actor.anim.OnBedAnim == "Asleep",
+        "a reserved normalized mattress segment can start verified native sleep")
+    gameHour = gameHour + 1
+    check(updateSleep(actor) and actor.fatigue < 0.92 and actor.alignmentCalls == 1,
+        "verified sleep recovers fatigue and can align the sleeping model")
+    local remaining = actor.fatigue
+    actor.nativeSeat = {}
+    gameHour = gameHour + 1
+    accepted, reason = updateSleep(actor)
+    check(not accepted and reason == "native_bed_pose_lost" and not actor.asleep
+            and actor.fatigue == remaining and actor.alignmentCalls == 1
+            and actor.anim.OnBedAnim == "Awake" and D.peek(actor).active == nil,
+        "a lost sleeping pose wakes without granting more fatigue recovery")
+
+    actor = nativeSleeper("seated_cot", "furniture")
+    check(updateSleep(actor) and actor.asleep and not actor.anim.OnBedAnim,
+        "a native cot or couch keeps the seated pose while sleeping")
+    actor.asleep = false
+    gameHour = gameHour + 1
+    accepted, reason = updateSleep(actor)
+    check(not accepted and reason == "native_sleep_ended" and actor.fatigue == 0.92
+            and D.peek(actor).active == nil,
+        "an early native wake releases seated rest without phantom recovery")
+
+    actor, sleep = nativeSleeper("scheduled_wake", "bed")
+    check(updateSleep(actor) and actor.asleep, "normal native sleep starts before a scheduled wake")
+    gameHour = gameHour + sleep.gameDurationHours
+    accepted, reason = updateSleep(actor)
+    check(accepted and D.peek(actor).active == nil and not actor.asleep
+            and actor.anim.OnBedAnim == "Awake" and actor.fatigue < 0.20,
+        "normal sleep completes with fatigue recovery and its original wake cleanup")
+
+    native.bedStatus, native.bedEntryStarted = previousBedStatus, previousEntryStarted
+    native.rememberBedExit, native.alignSleepingBedModel = previousReport, previousAlign
+    U.characterStatValue, U.moodleLevel = previousStat, previousMoodle
+    getGameTime, CharacterStat = previousTime, previousCharacterStat
+end
+
 SC_TEST_REPORT = "DOWNTIME_SEAT_ROUTE_PASS checks="..checks

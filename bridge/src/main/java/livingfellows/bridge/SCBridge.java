@@ -506,7 +506,8 @@ public final class SCBridge {
     }
 
     /**
-     * Centers only the rendered sleeping model on a verified two-tile mattress.
+     * Centers only the rendered sleeping model on a verified mattress.
+     * A south-facing double bed keeps the lane chosen by the native entry.
      * Samples the actual pelvis bone once after the sleep transition settles;
      * world coordinates, square membership and native actions are unchanged.
      */
@@ -525,25 +526,37 @@ public final class SCBridge {
             IsoGridSquare square = bed.getSquare();
             IsoSprite sprite = bed.getSprite();
             IsoSpriteGrid grid = sprite == null ? null : sprite.getSpriteGrid();
+            IsoGridSquare actorSquare = actor.getCurrentSquare();
             if (square == null || square.getChunk() == null || grid == null
-                    || grid.getWidth() * grid.getHeight() != 2
                     || bed.getProperties().get("BedType") == null
                     || actor.getCell() != square.getCell()
                     || (int) Math.floor(actor.getZ()) != square.getZ()
-                    || actor.getCurrentSquare() == null
-                    || actor.getCurrentSquare().getRoom() != square.getRoom()) {
-                return failBoolean("bed model alignment requires a loaded two-tile mattress");
+                    || actorSquare == null || actorSquare.getRoom() != square.getRoom()) {
+                return failBoolean("bed model alignment requires a loaded mattress");
+            }
+            int width = grid.getWidth(), height = grid.getHeight();
+            boolean southDouble = width == 2 && height == 2
+                    && "S".equals(bed.getProperties().get("Facing"));
+            if (width * height != 2 && !southDouble) {
+                return failBoolean("bed model alignment does not support this mattress shape");
             }
             int originX = square.getX() - grid.getSpriteGridPosX(sprite);
             int originY = square.getY() - grid.getSpriteGridPosY(sprite);
-            for (int gy = 0; gy < grid.getHeight(); gy++) {
-                for (int gx = 0; gx < grid.getWidth(); gx++) {
+            if (southDouble && (actorSquare.getX() < originX || actorSquare.getX() >= originX + width
+                    || actorSquare.getY() < originY || actorSquare.getY() >= originY + height
+                    || actorSquare.getZ() != square.getZ()
+                    || (int) Math.floor(actor.getX()) != actorSquare.getX()
+                    || (int) Math.floor(actor.getY()) != actorSquare.getY())) {
+                return failBoolean("sleeping actor is outside the selected double mattress");
+            }
+            for (int gy = 0; gy < height; gy++) {
+                for (int gx = 0; gx < width; gx++) {
                     IsoGridSquare pieceSquare = actor.getCell().getGridSquare(
                             originX + gx, originY + gy, square.getZ());
                     boolean found = false;
                     if (pieceSquare == null || pieceSquare.getChunk() == null
                             || pieceSquare.getRoom() != square.getRoom()) {
-                        return failBoolean("sleeping mattress has an unloaded or unrelated half");
+                        return failBoolean("sleeping mattress has an unloaded or unrelated piece");
                     }
                     for (int index = 0; index < pieceSquare.getObjects().size(); index++) {
                         IsoObject piece = pieceSquare.getObjects().get(index);
@@ -552,14 +565,14 @@ public final class SCBridge {
                                 && grid.getSpriteGridPosX(pieceSprite) == gx
                                 && grid.getSpriteGridPosY(pieceSprite) == gy) found = true;
                     }
-                    if (!found) return failBoolean("sleeping mattress is missing a physical half");
+                    if (!found) return failBoolean("sleeping mattress is missing a physical piece");
                 }
             }
             float pelvisX = actor.getCompanionPelvisWorldX();
             float pelvisY = actor.getCompanionPelvisWorldY();
             float pelvisZ = actor.getCompanionPelvisWorldZ();
-            float targetX = originX + grid.getWidth() * 0.5f;
-            float targetY = originY + grid.getHeight() * 0.5f;
+            float targetX = southDouble ? actorSquare.getX() + 0.5f : originX + width * 0.5f;
+            float targetY = originY + height * 0.5f;
             float surface = Math.max(0, Math.min(48, bed.getProperties().getSurface())) / 96.0f;
             float dx = targetX - pelvisX, dy = targetY - pelvisY;
             // Flat sleeping bags need enough torso clearance above the floor;

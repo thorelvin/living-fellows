@@ -84,6 +84,7 @@ SC.NativeActions = { bedStatus = function() worker.onBed = true return "entered"
     seatingStatus = function() return worker.onBed and "bed" or "standing" end,
     leaveSeating = function() worker.onBed = false return true end }
 local bed = { getSquare = function() return worker.square end }
+function worker:getSitOnFurnitureObject() return self.onBed and bed or nil end
 SC.GameplayUtil.directInteractionAccess = function(subject, object)
     if object == bed then return true, { worker.square }, "arrived" end
     return access(subject, object)

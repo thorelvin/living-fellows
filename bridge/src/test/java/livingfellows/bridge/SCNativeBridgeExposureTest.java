@@ -252,13 +252,22 @@ public final class SCNativeBridgeExposureTest {
                 "bed render lift did not clear without changing physical Z");
         float x = actor.getX(), y = actor.getY();
         actor.setSleepModelOffset(null, 0.25f, -0.25f, 0.10f);
+        Field renderBlend = SCNativeCompanion.class.getDeclaredField("bridgeSleepRenderBlend");
+        renderBlend.setAccessible(true);
         try {
             require(actor.getX() == x && actor.getY() == y && actor.getZ() == physicalZ,
                     "sleep model correction changed physical coordinates");
             renderThread.set(actor, Thread.currentThread());
+            renderBlend.setFloat(actor, SCNativeCompanion.sleepModelBlend(150_000_000L));
+            require(Math.abs(actor.getX() - x - 0.125f) < 0.00001f
+                            && Math.abs(actor.getY() - y + 0.125f) < 0.00001f
+                            && Math.abs(actor.getZ() - physicalZ - 0.05f) < 0.00001f,
+                    "model rendering did not interpolate the sleeping correction");
+            renderBlend.setFloat(actor, SCNativeCompanion.sleepModelBlend(300_000_000L));
             require(Math.abs(actor.getX() - x - 0.25f) < 0.00001f
-                            && Math.abs(actor.getY() - y + 0.25f) < 0.00001f,
-                    "sleep correction was not isolated to model rendering");
+                            && Math.abs(actor.getY() - y + 0.25f) < 0.00001f
+                            && Math.abs(actor.getZ() - physicalZ - 0.10f) < 0.00001f,
+                    "model rendering did not reach the final sleeping correction");
             AtomicReference<Float> concurrentX = new AtomicReference<>();
             Thread observer = new Thread(() -> concurrentX.set(actor.getX()));
             observer.start(); observer.join();
@@ -507,6 +516,12 @@ public final class SCNativeBridgeExposureTest {
                         && Boolean.TRUE.equals(rawget.invoke(environment,
                                 "SC_TEST_BED_POSE_REJECTS_NIL")),
                 "production bridge did not expose a guarded settled bed pose shift");
+        require(SCNativeCompanion.sleepModelBlend(-1) == 0.0f
+                        && SCNativeCompanion.sleepModelBlend(0) == 0.0f
+                        && SCNativeCompanion.sleepModelBlend(150_000_000L) == 0.5f
+                        && SCNativeCompanion.sleepModelBlend(300_000_000L) == 1.0f
+                        && SCNativeCompanion.sleepModelBlend(600_000_000L) == 1.0f,
+                "sleeping model correction must ease in and remain bounded");
         float leftBedX = SCBridge.bedPillowShiftX(11.1875f, 11);
         float rightBedX = SCBridge.bedPillowShiftX(12023.84765625f, 12023);
         require(leftBedX == 11.6875f && rightBedX == 12023.34765625f

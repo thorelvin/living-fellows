@@ -405,6 +405,8 @@ public final class SCNativeCompanion extends IsoPlayer {
     private transient volatile Thread bridgeOnBedRenderThread;
     private transient volatile zombie.iso.IsoObject bridgeSleepModelBed;
     private transient volatile float bridgeSleepModelX, bridgeSleepModelY, bridgeSleepModelZ;
+    private transient volatile long bridgeSleepModelBlendStart;
+    private transient float bridgeSleepRenderBlend;
     private volatile String bridgePostUpdateDiagnostic = "not_run";
     private final MovementProbe bridgeLastMovementProbe = new MovementProbe();
     private final MovementProbe bridgeLastCollisionProbe = new MovementProbe();
@@ -869,20 +871,28 @@ public final class SCNativeCompanion extends IsoPlayer {
     @Override
     public float getX() {
         return super.getX() + (bridgeSleepModelX != 0.0f && bridgeOnBedRenderThread == Thread.currentThread()
-                ? bridgeSleepModelX : 0.0f);
+                ? bridgeSleepModelX * bridgeSleepRenderBlend : 0.0f);
     }
 
     @Override
     public float getY() {
         return super.getY() + (bridgeSleepModelY != 0.0f && bridgeOnBedRenderThread == Thread.currentThread()
-                ? bridgeSleepModelY : 0.0f);
+                ? bridgeSleepModelY * bridgeSleepRenderBlend : 0.0f);
     }
 
     void setSleepModelOffset(zombie.iso.IsoObject bed, float x, float y, float z) {
         bridgeSleepModelX = x;
         bridgeSleepModelY = y;
         bridgeSleepModelZ = z;
+        bridgeSleepModelBlendStart = System.nanoTime();
         bridgeSleepModelBed = bed;
+    }
+
+    // Ease the visual correction in after the native sleep clip settles.
+    // Rendering samples one value per call, without changing actor position.
+    static float sleepModelBlend(long elapsedNanos) {
+        float progress = Math.max(0.0f, Math.min(1.0f, elapsedNanos / 300_000_000.0f));
+        return progress * progress * (3.0f - 2.0f * progress);
     }
 
     void clearSleepModelOffset() {
@@ -894,7 +904,7 @@ public final class SCNativeCompanion extends IsoPlayer {
     public float getZ() {
         float physicalZ = super.getZ();
         return bridgeOnBedRenderThread == Thread.currentThread()
-                ? physicalZ + bridgeOnBedRenderLift + bridgeSleepModelZ : physicalZ;
+                ? physicalZ + bridgeOnBedRenderLift + bridgeSleepModelZ * bridgeSleepRenderBlend : physicalZ;
     }
 
     @Override
@@ -910,13 +920,21 @@ public final class SCNativeCompanion extends IsoPlayer {
         zombie.iso.IsoObject bed = bridgeSleepModelBed;
         boolean alignModel = bed != null && bed.getObjectIndex() >= 0
                 && isOnBed() && getSitOnFurnitureObject() == bed;
-        if (liftModel || alignModel) bridgeOnBedRenderThread = Thread.currentThread();
+        float previousBlend = bridgeSleepRenderBlend;
+        if (liftModel || alignModel) {
+            bridgeSleepRenderBlend = alignModel
+                    ? sleepModelBlend(System.nanoTime() - bridgeSleepModelBlendStart) : 0.0f;
+            bridgeOnBedRenderThread = Thread.currentThread();
+        }
         try {
             super.render(x, y, z, color, bDoChild, bWallLightingPass, shader);
         } finally {
             // The model camera captures virtual getZ() during super.render().
             // Other world and physics reads must always see the physical Z.
-            if (liftModel || alignModel) bridgeOnBedRenderThread = previousRenderThread;
+            if (liftModel || alignModel) {
+                bridgeSleepRenderBlend = previousBlend;
+                bridgeOnBedRenderThread = previousRenderThread;
+            }
         }
         try {
             int playerIndex = SCWorldPeeStreamRenderer.queue(this, bridgePeeStream);

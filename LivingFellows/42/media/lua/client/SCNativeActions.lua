@@ -8615,10 +8615,8 @@ function actions.leaveSeating(actor)
 end
 
 local function seatingPoseSettled(actor, record, startedVariable)
-    -- PlayerSitOnFurnitureState sets isSittingOnFurniture on entry, while the
-    -- sit-down clip still moves the actor toward the cushion. Beds likewise
-    -- set isOnBed before GetOnBed finishes. Prefer the stock end event, but
-    -- accept a pose that has stayed still long enough if that event was missed.
+    -- The furniture seat is flagged before its clip ends. A stationary
+    -- seat can settle if this animation's end event was missed.
     if record == nil then return true end
     local current = nowMs()
     record.poseStartedAt = tonumber(record.poseStartedAt) or current
@@ -8643,7 +8641,7 @@ function actions._bedRestForTests(actor) return activeBedActions[actor] end
 function actions.alignSleepingBedModel(actor)
     local record = activeBedActions[actor]
     if not record or record.pose ~= "bed" or record.modelAligned
-        or not record.bedEntry or record.bedEntry.pillow then return end
+        or not record.bedEntry then return end
     if not SCBridge or type(SCBridge.alignSleepingBedModel) ~= "function" then return end
     local current = nowMs()
     record.sleepModelStartedAt = record.sleepModelStartedAt or current
@@ -8667,50 +8665,91 @@ actions._startBarricadeForTests = startBarricade
 actions._moveItemToRootForTests = moveItemToRoot
 actions._restoreNeedsItemForTests = restoreNeedsItem
 
+local function nativeRootOnMattress(actor, bed)
+    if not SC.BedGeometry or not SC.BedGeometry.segments then return false end
+    local squareOk, square = invoke(actor, "getCurrentSquare")
+    if not squareOk or not square then return false end
+    local chunkOk, chunk = invoke(square, "getChunk")
+    if not chunkOk or not chunk then return false end
+    local x, y, z = position(actor)
+    local squareX, squareY, squareZ = position(square)
+    if x == nil or squareX == nil or math.floor(x) ~= squareX
+        or math.floor(y) ~= squareY or math.floor(z) ~= squareZ then return false end
+    for _, segment in ipairs(SC.BedGeometry.segments(bed)) do
+        local found, segmentSquare = invoke(segment, "getSquare")
+        if found and segmentSquare == square then return true end
+    end
+    return false
+end
+
+local function bedEntryFailure(record, startedAt, fallback)
+    local reason = record.failure or fallback
+    if reason == "bed_mattress_alignment_failed" and type(record.alignmentFailure) == "string"
+        and record.alignmentFailure ~= "" then
+        reason = record.alignmentFailure
+    end
+    return "failed", startedAt, reason
+end
+
 function actions.bedStatus(actor)
     if actor == nil then return "none" end
     local record = activeBedActions[actor]
     local onBedOk, onBed = invoke(actor, "isOnBed")
-    if onBedOk and onBed == true then
-        if record and record.failed == true then return "failed", record.startedAt end
-        local settled = seatingPoseSettled(actor, record, "OnBedStarted")
-        local pillow = record and record.bedEntry and record.bedEntry.pillow
-        if settled and pillow and not record.pillowAligned then
-            local startedOk, started = invoke(actor, "getVariableBoolean", "OnBedStarted")
-            if not startedOk or started ~= true then return "entering", record.poseStartedAt end
+    if onBedOk and onBed == true and (not record or record.pose == "bed") then
+        if not record then return "entered" end
+        if record.failed == true then
+            return bedEntryFailure(record, record.startedAt, "native_bed_entry_failed")
+        end
+        record.poseStartedAt = record.poseStartedAt or nowMs()
+        local bedOk, bed = invoke(actor, "getSitOnFurnitureObject")
+        if not bedOk or bed == nil then
+            return "failed", record.poseStartedAt, "native_bed_target_unavailable"
+        end
+        if bed ~= record.object then
+            return "failed", record.poseStartedAt, "native_bed_target_mismatch"
+        end
+        -- The end event resets the stock pose to Awake. Starting sleep while
+        -- the entry clip is still active lets that event override Asleep.
+        local startedOk, started = invoke(actor, "getVariableBoolean", "OnBedStarted")
+        if not startedOk or started ~= true then return "entering", record.poseStartedAt end
+        local pillow = record.bedEntry and record.bedEntry.pillow
+        if pillow and not record.mattressPositionVerified then
+            -- The stock clip may finish on a foot tile of this mattress. Keep
+            -- its native root when that tile is loaded and belongs to this bed.
+            if nativeRootOnMattress(actor, bed) then
+                record.mattressPositionVerified = true
+                return "entered", record.poseStartedAt
+            end
             local _, x = invoke(actor, "getX")
-            local _, y = invoke(actor, "getY")
             x = tonumber(x) or tonumber(tostring(x))
-            y = tonumber(y) or tonumber(tostring(y))
             -- Stock bed entry can settle in either pillow lane of this exact
             -- two-by-two mattress. Keep that valid native choice; forcing the
             -- approach lane caused alignment failure and abandoned sleep.
             local other = record.bedEntry.otherPillow
             if other and type(x) == "number" and math.floor(x) == other.x
                 and other.y == pillow.y and other.z == pillow.z then pillow = other end
-            local shifted = type(x) == "number" and type(y) == "number"
-                and math.floor(x) == pillow.x and math.floor(y) == pillow.y
-            if not shifted and SCBridge and type(SCBridge.shiftOnBedPoseTowardPillow) == "function" then
+            local shifted = false
+            if SCBridge and type(SCBridge.shiftOnBedPoseTowardPillow) == "function" then
                 local called, result = pcall(SCBridge.shiftOnBedPoseTowardPillow,
                     actor, pillow.x, pillow.y, pillow.z)
                 shifted = called and result == true
             end
-            local called, lifted = pcall(function() return shifted and SCBridge
-                and SCBridge.setOnBedRenderLift(actor, 180) end)
-            if not shifted or not called or lifted ~= true then
+            if not shifted then
                 record.alignmentStartedAt = record.alignmentStartedAt or nowMs()
                 record.alignmentFailure = SCBridge and SCBridge.getLastFailure and SCBridge.getLastFailure() or "bridge unavailable"
                 if nowMs()-record.alignmentStartedAt < 1500 then return "entering",record.poseStartedAt end
                 record.failed, record.failure = true, "bed_mattress_alignment_failed"
-                return "failed", record.poseStartedAt
+                return bedEntryFailure(record, record.poseStartedAt)
             end
-            record.pillowAligned = true
+            record.mattressPositionVerified = true
         end
-        return settled and "entered" or "entering", record and record.poseStartedAt
+        return "entered", record.poseStartedAt
     end
     local sittingOk, sitting = invoke(actor, "isSittingOnFurniture")
     if record and record.pose == "furniture" and sittingOk and sitting == true then
-        if record.failed == true then return "failed", record.startedAt end
+        if record.failed == true then
+            return bedEntryFailure(record, record.startedAt, "native_bed_entry_failed")
+        end
         return seatingPoseSettled(actor, record, "SitOnFurnitureStarted")
             and "entered" or "entering", record.poseStartedAt
     end
@@ -8718,7 +8757,7 @@ function actions.bedStatus(actor)
         if groundSeatState(actor) then return "entered", record.startedAt end
         local ground = activeGroundActions[actor]
         if ground and ground.leaving ~= true then return "entering", record.startedAt end
-        return "failed", record.startedAt
+        return bedEntryFailure(record, record.startedAt, "native_bed_pose_lost")
     end
     if record and record.failed ~= true and trackedActionIsActive(actor, record) then
         local maximum = tonumber(SC.Config.get("furniturePathTimeoutMs")) or 8000
@@ -8727,7 +8766,7 @@ function actions.bedStatus(actor)
                 "furniture_path_timeout", true) then
                 return groundSeatState(actor) and "entered" or "entering", record.startedAt
             end
-            return "failed", record.startedAt
+            return bedEntryFailure(record, record.startedAt, "furniture_path_timeout")
         end
         return "entering", record.startedAt
     end
@@ -8743,7 +8782,8 @@ function actions.bedStatus(actor)
                 .. " rest=" .. tostring(actor:isResting())
                 .. " context=" .. tostring(actor:getCurrentActionContextStateName()))
         end
-        return "failed", record.startedAt
+        local reason = record.poseStartedAt and "native_bed_pose_lost" or "native_bed_entry_failed"
+        return bedEntryFailure(record, record.startedAt, reason)
     end
     return "none"
 end

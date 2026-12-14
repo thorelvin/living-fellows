@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.188 - Native companion bed entry and sleep
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Companions wait for the game's bed-entry animation to finish before starting sleep. South-facing double beds keep the lane chosen by the native animation and center the sleeping model without shifting the companion onto another tile.
+- Bed rest checks that the companion is still asleep in the selected bed before restoring fatigue. Entry failures record the native reason when it is available.
+
 ## 0.27.187 - Expedition recovery and Strange Folk outfits
 
 Bridge protocol 42.22-isocompanion-41.

@@ -8,7 +8,7 @@ end
 local function list(values)
     return { size = function() return #values end, get = function(_, index) return values[index + 1] end }
 end
-local function scene()
+local function scene(wide)
     local tiles, room, chunk, grid = {}, {}, {}, {}
     local function key(x, y) return x .. ":" .. y end
     local cell = { reads = 0 }
@@ -45,21 +45,22 @@ local function scene()
         end
         tiles[key(x, y)] = tile
     end end
-    function grid:getWidth() return 1 end
+    function grid:getWidth() return wide and 2 or 1 end
     function grid:getHeight() return 2 end
-    function grid:getSpriteGridPosX() return 0 end
+    function grid:getSpriteGridPosX(sprite) return sprite.gx end
     function grid:getSpriteGridPosY(sprite) return sprite.gy end
     local function bed(x, y)
         local pieces = {}
-        for gy = 0, 1 do
-            local sprite = { gy = gy }
+        for gy = 0, 1 do for gx = 0, grid:getWidth() - 1 do
+            local sprite = { gx = gx, gy = gy }
             function sprite:getSpriteGrid() return grid end
             function sprite:getName() return "furniture_bedding_01_" .. self.gy end
             function sprite:getProperties() return { get = function(_, name)
                 if name == "CustomName" then return "Hospital Bed" end
                 if name == "BedType" then return "goodBed" end
+                if name == "Facing" and wide then return "S" end
             end } end
-            local piece = { square = tiles[key(x, y + gy)] }
+            local piece = { square = tiles[key(x + gx, y + gy)] }
             function piece:getSquare() return self.square end
             function piece:getSprite() return sprite end
             function piece:isMoveAble() return true end
@@ -68,7 +69,7 @@ local function scene()
             piece.square.bed, piece.square.blocked = true, false
             piece.square.objects[#piece.square.objects + 1] = piece
             pieces[#pieces + 1] = piece
-        end
+        end end
         return pieces
     end
     local pieces = bed(10, 10)
@@ -378,25 +379,142 @@ do
     SeatingManager = { getInstance = function()
         return { getFacingDirection = function() return "S" end }
     end }
+    local function pathAction()
+        return { setOnComplete = function() end, setOnFail = function() end }
+    end
     ISPathFindAction = {
-        pathToSitOnFurniture = function() end,
-        pathToLocationF = function()
-            return { setOnComplete = function() end, setOnFail = function() end }
-        end,
+        pathToSitOnFurniture = pathAction,
+        pathToLocationF = pathAction,
     }
     ISRestAction = { new = function() return {} end }
     ISGetOnBedAction = ISRestAction
 
-    local function startSleep()
-        local f = scene()
+    local function startSleep(cot, wide)
+        local f = scene(wide)
         f.exit.blocked = false
+        if wide then f.tiles["9:11"].blocked = false end
+        if cot then
+            local sprite = f.pieces[1]:getSprite()
+            function sprite:getSpriteGrid() return nil end
+        end
         queue = { queue = {}, tick = function() end }
         local okay, reason = actions.dispatch(f.actor, "walk",
             { action = "rest_bed", object = f.pieces[1] }, { directNative = true })
-        check(okay, "native rest tracks the two-tile bed: " .. tostring(reason))
-        f.actor.onBed = true
+        check(okay, "native rest tracks the requested bed: " .. tostring(reason))
+        local record = actions._bedRestForTests(f.actor)
+        f.actor.onBed, f.actor.object = not cot, record.object
+        function f.actor:getVariableBoolean(name) return self[name] == true end
         return f
     end
+
+    local entering = startSleep()
+    local actor = entering.actor
+    local record = actions._bedRestForTests(actor)
+    local status, startedAt, detail = actions.bedStatus(actor)
+    check(status == "entering" and startedAt == SC_TEST_CLOCK and detail == nil,
+        "the stock bed pose can be active before the entry animation finishes")
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 1600
+    status, startedAt, detail = actions.bedStatus(actor)
+    check(status == "entering" and detail == nil,
+        "a motionless stock entry cannot settle before the OnBedStarted end event")
+    actor.OnBedStarted = true
+    status, startedAt, detail = actions.bedStatus(actor)
+    check(status == "entered" and detail == nil,
+        "the exact normalized bed settles after the stock end event without losing its pose")
+
+    actor.object = entering.neighbor[1]
+    status, startedAt, detail = actions.bedStatus(actor)
+    check(status == "failed" and detail == "native_bed_target_mismatch",
+        "another bed with the same sprite grid cannot satisfy a tracked bed entry")
+    actor.object = nil
+    status, startedAt, detail = actions.bedStatus(actor)
+    check(status == "failed" and detail == "native_bed_target_unavailable",
+        "an on-bed flag without its reported object cannot complete entry")
+    actor.object, actor.onBed = record.object, false
+    queue.queue = {}
+    status, startedAt, detail = actions.bedStatus(actor)
+    check(status == "failed" and detail == "native_bed_pose_lost",
+        "a vanished pose and finished native action report its terminal state")
+    record.failed, record.failure = true, "bed_mattress_alignment_failed"
+    record.alignmentFailure = "verified native pillow shift refusal"
+    status, startedAt, detail = actions.bedStatus(actor)
+    check(status == "failed" and detail == record.alignmentFailure,
+        "the stored native alignment refusal survives the terminal status")
+
+    local restored = scene()
+    restored.actor.onBed = true
+    status, startedAt, detail = actions.bedStatus(restored.actor)
+    check(status == "entered" and startedAt == nil and detail == nil,
+        "an already sleeping actor can still report the bed pose after a reload without a task record")
+
+    local cot = startSleep(true)
+    function cot.actor:isSittingOnFurniture() return true end
+    check(actions.bedStatus(cot.actor) == "entering",
+        "a seated cot retains its ordinary furniture path")
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 1600
+    check(actions.bedStatus(cot.actor) == "entered",
+        "a stationary cot pose can still settle without the lying-bed event")
+
+    local foot = startSleep(false, true)
+    local footActor = foot.actor
+    local footRecord = actions._bedRestForTests(footActor)
+    check(footRecord.bedEntry.pillow and footRecord.object == foot.pieces[3],
+        "the south-facing double bed tracks the normalized foot piece and its pillow")
+    -- Preserve Kenneth's fractional settled root on the native foot tile.
+    footActor.px, footActor.py, footActor.square = 10.7764, 11.5586, foot.pieces[3]:getSquare()
+    footActor.OnBedStarted = true
+    local shifts, lifts, renders = 0, 0, 0
+    SCBridge = {
+        shiftOnBedPoseTowardPillow = function()
+            shifts = shifts + 1
+            return false
+        end,
+        setOnBedRenderLift = function()
+            lifts = lifts + 1
+            return true
+        end,
+        getLastFailure = function() return "shifted coordinates do not fall inside pillow square" end,
+        alignSleepingBedModel = function(value, bed)
+            check(value == footActor and bed == footRecord.object,
+                "render centering uses the same verified double-bed object")
+            renders = renders + 1
+            return true
+        end,
+    }
+    check(actions.bedStatus(footActor) == "entered"
+        and actions.bedStatus(footActor) == "entered" and footRecord.mattressPositionVerified == true
+        and shifts == 0 and lifts == 0 and footActor.square == foot.pieces[3]:getSquare()
+        and footActor.px == 10.7764 and footActor.py == 11.5586,
+        "a settled native foot anchor remains on its own mattress without a physical shift or lift")
+    function footActor:getCompanionActiveAnimationNames() return "Bob_Asleep" end
+    actions.alignSleepingBedModel(footActor)
+    check(renders == 1, "a verified double-bed sleeper can use render centering")
+
+    local off = startSleep(false, true)
+    off.actor.px, off.actor.py, off.actor.square = 9.7764, 11.5586, off.tiles["9:11"]
+    off.actor.OnBedStarted = true
+    check(actions.bedStatus(off.actor) == "entering" and shifts == 1 and lifts == 0,
+        "a native root outside the selected mattress must use checked physical recovery")
+    SC_TEST_CLOCK = SC_TEST_CLOCK + 1500
+    status, startedAt, detail = actions.bedStatus(off.actor)
+    check(status == "failed" and shifts == 2 and lifts == 0
+        and detail == "shifted coordinates do not fall inside pillow square"
+        and not actions._bedRestForTests(off.actor).mattressPositionVerified,
+        "a rejected off-mattress shift remains bounded and preserves its native reason")
+
+    local side = startSleep(false, true)
+    side.actor.px, side.actor.py, side.actor.square = 9.7764, 10.5586, side.tiles["9:10"]
+    side.actor.OnBedStarted = true
+    SCBridge.shiftOnBedPoseTowardPillow = function(value, x, y, z)
+        check(value == side.actor and x == 10 and y == 10 and z == 1,
+            "off-mattress correction asks the native bridge for the exact pillow")
+        value.px, value.square = 10.2764, side.pieces[1]:getSquare()
+        shifts = shifts + 1
+        return true
+    end
+    check(actions.bedStatus(side.actor) == "entered"
+        and actions._bedRestForTests(side.actor).mattressPositionVerified and shifts == 3 and lifts == 0,
+        "a successful native correction completes entry without a legacy render lift")
 
     local f, attempts = startSleep(), 0
     SCBridge = { alignSleepingBedModel = function(actor, bed)

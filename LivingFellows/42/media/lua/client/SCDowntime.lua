@@ -296,9 +296,14 @@ local function rememberBedExit(actor, activity, reason)
     local sprite = utility.call(activity.object, "getSprite")
     local bed = utility.call(sprite, "getName") or "unknown"
     local phase = activity.sleepStarted and "asleep" or activity.furnitureEntered and "awake" or "entering"
-    native.rememberBedExit(actor, string.format("[LivingFellows][bed_exit] actor=%s bed=%s at=%s phase=%s reason=%s",
+    local report = string.format("[LivingFellows][bed_exit] actor=%s bed=%s at=%s phase=%s reason=%s",
         tostring(utility.idOf(actor) or "unknown"), tostring(bed), location, phase,
-        (tostring(reason or "downtime_cancelled"):gsub("[%s]+", "_"))))
+        (tostring(reason or "downtime_cancelled"):gsub("[%s]+", "_")))
+    local detail = activity.bedExitDetail
+    if type(detail) == "string" and detail ~= "" then
+        report = report .. " detail=" .. (detail:sub(1, 180):gsub("[%c%s]+", "_"))
+    end
+    native.rememberBedExit(actor, report)
     activity.bedExitRecorded = true
 end
 
@@ -5123,19 +5128,36 @@ local function startCleanBase(actor, activity, now)
     return true, activity.kind
 end
 
+local function bedSleepPosture(actor, activity)
+    local utility = U()
+    local posture = utility.call(actor, "isOnBed") == true and "bed"
+        or utility.call(actor, "isSittingOnFurniture") == true and "furniture" or nil
+    if not posture or activity.sleepPosture and posture ~= activity.sleepPosture then return nil end
+    local object = utility.call(actor, "getSitOnFurnitureObject")
+    if not object then return nil end
+    -- Native entry may select another segment of the reserved mattress.
+    if object == activity.object then return posture, object end
+    for _, segment in ipairs(activity.bedSegments or {}) do
+        if segment == object then return posture, object end
+    end
+    return nil
+end
+
 local function startBedSleep(actor, activity)
     local utility = U()
+    local posture, bed = bedSleepPosture(actor, activity)
+    if not posture then return false, "native_bed_pose_unverified" end
     activity.sleepFatigueStart = utility.clamp(tonumber(
         utility.characterStatValue(actor, "FATIGUE", 0)) or 0, 0, 1)
-    utility.call(actor, "setBed", activity.object)
+    utility.call(actor, "setBed", bed)
     local bedType
     if ISWorldObjectContextMenu
         and type(ISWorldObjectContextMenu.getBedQuality) == "function" then
         local ok, value = pcall(ISWorldObjectContextMenu.getBedQuality,
-            actor, activity.object)
+            actor, bed)
         if ok then bedType = value end
     end
-    bedType = bedType or select(1, utility.call(activity.object, "getBedType"))
+    bedType = bedType or select(1, utility.call(bed, "getBedType"))
         or "averageBed"
     utility.call(actor, "setBedType", bedType)
     activity.gameDurationHours = adjustedBedHours(actor, bedType,
@@ -5152,8 +5174,13 @@ local function startBedSleep(actor, activity)
     end
     utility.call(actor, "setAsleepTime", 0)
     local _, set = utility.call(actor, "setAsleep", true)
-    activity.sleepStarted = set == true
-    if activity.sleepStarted and select(1, utility.call(actor, "isOnBed")) == true then
+    if not set or utility.call(actor, "isAsleep") ~= true then
+        utility.call(actor, "setAsleep", false)
+        return false, "native_sleep_rejected"
+    end
+    activity.sleepStarted = true
+    activity.sleepPosture = posture
+    if posture == "bed" then
         -- Use the game's AwakeToAsleep transition and Bob_Asleep loop. Cots
         -- using furniture seating retain that supported pose instead.
         local _, selected = utility.call(actor, "setVariable", "OnBedAnim", "Asleep")
@@ -5173,11 +5200,10 @@ local function sleepElapsedHours(activity, current)
         * math.max(0.1, tonumber(activity.gameDurationHours) or 6)
 end
 
-local function recoverBedSleep(actor, activity, current)
+local function recoverBedSleep(actor, activity, elapsed)
     if SC.NativeActions and SC.NativeActions.alignSleepingBedModel then
         SC.NativeActions.alignSleepingBedModel(actor)
     end
-    local elapsed = sleepElapsedHours(activity, current)
     local duration = math.max(0.1, tonumber(activity.gameDurationHours) or 6)
     local fraction = math.min(1, elapsed / duration)
     local target = math.max(0.08, (activity.sleepFatigueStart or 0.5)
@@ -5191,7 +5217,6 @@ local function recoverBedSleep(actor, activity, current)
     if stats and fatigueStat and currentFatigue > target then
         U().call(stats, "set", fatigueStat, target)
     end
-    return elapsed
 end
 
 function Downtime.startMending(actor, state, activity, commands, now)
@@ -6568,7 +6593,9 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
             local entryState, poseStartedAt = "none", nil
             if state.active.kind == "rest_bed" and SC.NativeActions
                 and type(SC.NativeActions.bedStatus) == "function" then
-                entryState, poseStartedAt = SC.NativeActions.bedStatus(actor)
+                local nativeDetail
+                entryState, poseStartedAt, nativeDetail = SC.NativeActions.bedStatus(actor)
+                if entryState == "failed" then state.active.bedExitDetail = nativeDetail end
                 if entryState == "entering" and not state.active.bedPoseObserved then
                     state.active.bedPoseObserved = nativeBedPoseObserved(actor, state.active)
                 end
@@ -6613,7 +6640,8 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
                         state)
                     if not eligible then return failActivity(actor, state,
                         sleepReason) end
-                    startBedSleep(actor, state.active)
+                    local sleeping, reason = startBedSleep(actor, state.active)
+                    if not sleeping then return failActivity(actor, state, reason) end
                     state.alarmInterruptedSleep = nil
                     return true, "sleeping_on_bed"
                 end
@@ -6672,9 +6700,19 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
             return failActivity(actor, state,
                 "animation_" .. tostring(visualState))
         elseif state.active.kind == "rest_bed" and state.active.startedAt then
-            local elapsed = recoverBedSleep(actor, state.active, current)
-            if elapsed >= (state.active.gameDurationHours or 6) then
-                state.active.fact.sleepHours = elapsed
+            local activity = state.active
+            if not activity.sleepStarted or not bedSleepPosture(actor, activity) then
+                return failActivity(actor, state, "native_bed_pose_lost")
+            end
+            local elapsed = sleepElapsedHours(activity, current)
+            local finished = elapsed >= (activity.gameDurationHours or 6)
+            if utility.call(actor, "isAsleep") == true then
+                recoverBedSleep(actor, activity, elapsed)
+            elseif not finished then
+                return failActivity(actor, state, "native_sleep_ended")
+            end
+            if finished then
+                activity.fact.sleepHours = elapsed
                 return finishActivity(actor, state, current)
             end
             return true, "sleeping_on_bed"
