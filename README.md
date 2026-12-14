@@ -6,7 +6,7 @@
 
 **[Read the Field Guide →](https://thorelvin.github.io/living-fellows/)** · [Quick reference](https://thorelvin.github.io/living-fellows/quick-reference.html) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339)
 
-[![Source version](https://img.shields.io/badge/release-0.27.186-blue.svg)](CHANGELOG.md) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.23.0-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
+[![Source version](https://img.shields.io/badge/release-0.27.187-blue.svg)](CHANGELOG.md) [![Project Zomboid](https://img.shields.io/badge/Project%20Zomboid-42.23.0-red.svg)](#get-started) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#get-started)
 
 Persistent NPC companions, working bases and survivor stories for Project Zomboid. Find your people, build a home and send a crew across town while you keep camp going. Your fellows carry real supplies, get hurt and remember what happens.
 
@@ -174,7 +174,7 @@ Keep the extracted folder for **Uninstall.bat**. See the [installation guide](IN
 <details>
 <summary><strong>Steam Workshop setup</strong></summary>
 
-The previous Workshop release was **0.27.125** for **Project Zomboid 42.22.2**. Check which build Steam is serving before installing. [Workshop Change Notes](https://steamcommunity.com/sharedfiles/filedetails/changelog/3805760339) · [0.27.125 release][legacy-release]
+The Workshop edition targets **Project Zomboid 42.23 Stable**. [Workshop Change Notes](https://steamcommunity.com/sharedfiles/filedetails/changelog/3805760339) · [0.27.125 for Project Zomboid 42.22.2][legacy-release]
 
 To use the Workshop edition, subscribe to Living Fellows and ZombieBuddy **2.3.3 or newer**. Complete ZombieBuddy's one-time loader setup, then enable both for your save and approve the bridge when prompted. [Living Fellows](https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339) · [ZombieBuddy](https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853)
 

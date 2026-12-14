@@ -80,12 +80,8 @@ local function gunType(state)
     return state.capGun == true and "Base.Revolver_CapGun" or "Base.Revolver"
 end
 
-local function gear(actor, kind)
-    local inventory = actor and U().inventory(actor)
-    for _, item in ipairs(U().inventoryItemsDeep(inventory, 160, 8)) do
-        if U().itemType(item) == kind then return item end
-    end
-    return nil
+local function gear(actor, kind, slot)
+    return SC.OddballKit.itemOfType(actor, kind, 160, 8, slot)
 end
 
 local function setStanding(group, standing)
@@ -305,17 +301,21 @@ local function claimGear(group, player, state)
     for _, entry in ipairs({ { "Base.Hat_Cowboy", "hatClaimed" },
         { gunType(state), "gunClaimed" } }) do
         local kind, flag = entry[1], entry[2]
-        local item = state[flag] ~= true and gear(actor, kind) or nil
+        local slot = flag == "hatClaimed" and ItemBodyLocation and ItemBodyLocation.HAT
+        local item = state[flag] ~= true and gear(actor, kind, slot) or nil
         if item then
-            if flag == "hatClaimed" then
-                local worn = select(1, U().call(actor, "getWornItem", "Hat"))
-                if worn == item then U().call(actor, "setWornItem", "Hat", nil) end
-            end
-            if select(1, U().call(actor, "getPrimaryHandItem")) == item then
-                U().call(actor, "setPrimaryHandItem", nil)
-            end
+            local held = select(1, U().call(actor, "getPrimaryHandItem")) == item
+            if held then U().call(actor, "setPrimaryHandItem", nil) end
             local owner = select(1, U().call(item, "getContainer")) or source
-            local okay = U().transferItemVerified(owner, destination, item)
+            local okay
+            if flag == "hatClaimed" then
+                okay = SC.OddballKit.transferWornItem(actor, slot, owner, destination, item)
+            else
+                okay = U().transferItemVerified(owner, destination, item)
+            end
+            if not okay and held and U().inventoryContains(owner, item) then
+                U().call(actor, "setPrimaryHandItem", item)
+            end
             if okay then
                 state[flag] = true
                 moved = moved + 1

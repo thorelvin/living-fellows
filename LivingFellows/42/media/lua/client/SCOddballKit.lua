@@ -50,13 +50,21 @@ function Kit.story(group, id, stage)
 end
 
 -- The first item the actor carries, searched to limit items and depth
--- levels, whose full type is kind.
-function Kit.itemOfType(actor, kind, limit, depth)
-    local inventory = actor and U().inventory(actor)
-    for _, item in ipairs(inventory and U().inventoryItemsDeep(inventory, limit, depth) or {}) do
-        if U().itemType(item) == kind then return item end
+-- levels, whose full type is kind. Prefer the worn instance if it really
+-- belongs to this inventory, while still accepting unworn authored gear.
+function Kit.itemOfType(actor, kind, limit, depth, slot)
+    local utility = U()
+    local inventory = actor and utility.inventory(actor)
+    local worn = inventory and slot and select(1, utility.call(actor, "getWornItem", slot))
+    local preferred = worn and utility.itemType(worn) == kind and worn or nil
+    local fallback
+    for _, item in ipairs(inventory and utility.inventoryItemsDeep(inventory, limit, depth) or {}) do
+        if utility.itemType(item) == kind then
+            if not preferred or item == preferred then return item end
+            fallback = fallback or item
+        end
     end
-    return nil
+    return fallback
 end
 
 -- The same search, for the first item where predicate(itemType, item) holds.
@@ -66,6 +74,29 @@ function Kit.itemWhere(actor, predicate, limit, depth)
         if predicate(U().itemType(item), item) then return item end
     end
     return nil
+end
+
+-- Only remove the reward itself from its worn slot. If the inventory
+-- transaction rolls back, put the still-owned item back before returning.
+function Kit.transferWornItem(actor, slot, source, destination, item)
+    if not slot then return false, "worn_slot_unavailable" end
+    local utility = U()
+    local worn, checked = utility.call(actor, "getWornItem", slot)
+    if not checked then return false, "worn_slot_unavailable" end
+    if worn ~= item then return utility.transferItemVerified(source, destination, item) end
+
+    utility.call(actor, "setWornItem", slot, nil)
+    local remaining, readBack = utility.call(actor, "getWornItem", slot)
+    if not readBack or remaining ~= nil then return false, "worn_item_release_failed" end
+    local moved, reason = utility.transferItemVerified(source, destination, item)
+    if not moved and utility.inventoryContains(source, item) then
+        utility.call(actor, "setWornItem", slot, item)
+        if select(1, utility.call(actor, "getWornItem", slot)) ~= item then
+            reason = "worn_item_restore_failed"
+        end
+    end
+    utility.call(actor, "resetModelNextFrame")
+    return moved, reason
 end
 
 -- The next entry of a line pool, in turn; the story remembers its place.

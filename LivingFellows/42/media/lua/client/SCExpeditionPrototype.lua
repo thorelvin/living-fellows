@@ -1730,6 +1730,7 @@ function Expedition.start(records, plan)
                 },
                 departure = carPlan.departure,
                 homeRoadEntry = copyPoint(carPlan.entry),
+                homeRoadEntrySource = "bay",
                 departureHeading = carPlan.heading,
                 home = copyPoint(returnPoint),
                 siteStop = carPlan.exit,

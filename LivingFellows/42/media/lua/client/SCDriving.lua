@@ -746,7 +746,8 @@ local function planJob(job, current)
         -- still active and every fixed or explicitly avoided area retained.
         local circles = {}
         for _, circle in ipairs(job.circles) do
-            if not circle.characterSeenAt or current - circle.characterSeenAt < characterDetourFreshMs then
+            if circle.fixedTerrain or not circle.characterSeenAt
+                or current - circle.characterSeenAt < characterDetourFreshMs then
                 circles[#circles + 1] = circle
             end
         end
@@ -1100,6 +1101,7 @@ function Driving.tick(current)
                                 if not stalled then
                                     repeated.characterSeenAt = repeated.characterSeenAt
                                         and status.obstacleKind == "character" and current or nil
+                                    if job.blockedFixedRadius then repeated.fixedTerrain = true end
                                 end
                                 -- A pre-existing broad road/horde avoidance
                                 -- remains authoritative; never shrink it for a car.

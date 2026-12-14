@@ -248,6 +248,51 @@ saved.homeRoadEntry.x = 220
 local oldRetry = Car.restoreDescriptor(saved, T.team, "leader")
 check(oldRetry and not oldRetry.homeRoadEntry and oldRetry.departure.x == 102,
     "an old roadside attachment beyond driveway reach falls back to the saved camp bay")
+
+do
+    local legacy = assert(Car.copyDescriptor(descriptor, T.team, "leader"))
+    legacy.homeRoadEntry = { x = 132, y = 102, z = 0 }
+    local clean = assert(Car.restoreDescriptor(legacy, T.team, "leader"))
+    check(clean.homeRoadEntry.x == 132 and clean.homeRoadEntrySource == nil,
+        "a legacy trip with no failure keeps its saved road entry")
+    legacy.lastFailure = { reason = "route_blocked", at = { x = 132, y = 102, z = 0 } }
+    local old = assert(Car.restoreDescriptor(legacy, T.team, "leader"))
+    check(old.homeRoadEntry == nil and old.homeRoadEntrySource == nil
+        and old.departure.x == 102 and old.lastFailure.reason == "route_blocked",
+        "a failed legacy trip drops an unverified road entry even within driveway reach")
+    check(legacy.homeRoadEntry.x == 132, "legacy recovery does not mutate the saved descriptor")
+
+    legacy.homeRoadEntrySource = "bay"
+    local current = assert(Car.copyDescriptor(legacy, T.team, "leader"))
+    local reloaded = assert(Car.restoreDescriptor(current, T.team, "leader"))
+    check(reloaded.homeRoadEntry.x == 132 and reloaded.homeRoadEntrySource == "bay",
+        "a new verified bay entry survives both save and restore after a drive failure")
+    current.homeRoadEntry.x = 220
+    local tooFar = assert(Car.restoreDescriptor(current, T.team, "leader"))
+    check(tooFar.homeRoadEntry == nil and tooFar.homeRoadEntrySource == nil,
+        "a road entry beyond driveway reach is removed with its marker")
+    current.homeRoadEntrySource = true
+    check(select(2, Car.copyDescriptor(current, T.team, "leader")) == "vehicle_road_entry_source_invalid",
+        "a saved bay marker must use the canonical source value")
+
+    local parking = descriptor.parking
+    local field = assert(Car.fieldDescriptor({
+        field = true, sqlId = descriptor.sqlId, script = descriptor.script,
+        seats = descriptor.seats, roster = T.team, leaderId = "leader",
+        departure = descriptor.position, fuel = descriptor.departureFuel, heading = 0,
+        homeStop = {
+            kind = "parking", baseId = "base", zoneId = descriptor.parkingZoneId,
+            parking = parking, boundaries = { parking }, point = descriptor.departure,
+            core = descriptor.home, roadEntry = descriptor.homeRoadEntry,
+        },
+    }, { id = "base", core = descriptor.home }))
+    field.lastFailure = legacy.lastFailure
+    local fieldReloaded = assert(Car.restoreDescriptor(field, T.team, "leader"))
+    check(fieldReloaded.homeRoadEntry.x == field.homeStop.roadEntry.x
+        and fieldReloaded.homeRoadEntrySource == nil,
+        "a legacy field delivery preserves its independently validated road entry after a failure")
+end
+
 saved.seats.mate = 3
 check(descriptor.seats.mate == 1, "descriptor does not alias live seat map")
 local resumed = Car.restoreDescriptor(descriptor, T.team, "leader")
@@ -373,6 +418,7 @@ check(Car.ownsSeat(T.team[2].actor, T.cars[1]),
 check(Car.pulse(T.mission, 2000) and T.driveCalls == 1
     and T.mission.scout.vehicle.state == "driving_out"
     and T.mission.scout.vehicle.homeRoadEntry.x == 103
+    and T.mission.scout.vehicle.homeRoadEntrySource == "bay"
     and T.lastDriveOptions.expedition and T.lastDriveOptions.speedKmh == 40
     and T.lastDriveOptions.cornerSpeedScale == 2,
     "after exact boarding, the outbound road drive targets 40 km/h with the same corner scale")
@@ -1255,7 +1301,7 @@ do
     local outward = seatedTrip("driving_out", "outbound")
     T.driveStatus = { phase = "failed", owned = false, result = "failed", reason = "route_blocked",
         circles = {
-            { x = 147, y = 160, radius = 12, fixedTerrain = true },
+            { x = 147, y = 160, radius = 20, fixedTerrain = true },
             { x = 169, y = 160, radius = 12 },
         },
         blockedX = 161, blockedY = 165, blockedFixedRadius = 4 }
@@ -1269,8 +1315,9 @@ do
             and outward.homeRoadEntry.x == 90,
         "outbound recovery drives from the actual car but retains the camp driveway")
     local retained = T.lastDriveOptions.circles
-    check(retained and #retained == 2 and retained[1].x == 147 and retained[2].x == 161,
-        "same-leg recovery retains the earlier fixed obstruction and terminal hit only")
+    check(retained and #retained == 2 and retained[1].x == 147 and retained[1].radius == 20
+        and retained[1].fixedTerrain and retained[2].x == 161,
+        "same-leg recovery passes the widened fixed wall and terminal hit to the next drive")
     car.x = 175
     T.driveStatus = { phase = "following" }
     check(Car.pulse(T.mission, 1120002) and not outward.recovery,
@@ -1313,7 +1360,7 @@ do
     T.routeFailure = nil
     check(Car.pulse(T.mission, 1170000) and missingEntry.state == "boarding_out"
             and Car.pulse(T.mission, 1170001) and missingEntry.state == "driving_out"
-            and missingEntry.homeRoadEntry.x == 106,
+            and missingEntry.homeRoadEntry.x == 106 and missingEntry.homeRoadEntrySource == "bay",
         "checked recovery can initialize an absent camp entrance inside the bay")
     T.entryX, T.entryY = nil, nil
     car.x, car.y = 102, 102

@@ -30,6 +30,13 @@ local function near(group, player) return SC.OddballKit.seenWithin(actorFor(grou
 
 local function itemFor(actor, predicate) return SC.OddballKit.itemWhere(actor, predicate, 240, 10) end
 
+local function costume(value)
+    if value.id == PEST then
+        return "Base.KnapsackSprayer", ItemBodyLocation and ItemBodyLocation.BACK
+    end
+    return "Base.Glasses_Aviators", ItemBodyLocation and ItemBodyLocation.EYES
+end
+
 local function clipping(_, item)
     local data = U().modData(item)
     return data and data.lfRivalClipping == true
@@ -78,19 +85,46 @@ local function reconcile(group, mediator)
     return true, "rival_feud_mediated"
 end
 
+Rivals.storyRules = {
+    upgrade = function(value, group)
+        local member = type(group.members) == "table" and group.members[1] or nil
+        if value.gearSeeded == true and value.costumeSlotVerified ~= true
+            and value.gearClaimed ~= true and member
+            and member.oddballSetupStopped ~= true then
+            member.oddballScenePending = true
+            member.oddballSetupModuleReady = nil
+        end
+    end,
+}
+
 function Rivals.onSpawn(group, actor)
     local value = story(group)
     if not value or not actor then return false, "rival_unavailable" end
-    if value.gearSeeded == true then return true, "rival_gear_ready" end
+    if value.costumeSlotVerified == true or value.gearClaimed == true then
+        return true, "rival_gear_ready"
+    end
     local inventory = U().inventory(actor)
     if not inventory then return false, "rival_inventory_unavailable" end
-    local gear = value.id == PEST and "Base.KnapsackSprayer"
-        or "Base.Glasses_Aviators"
+    local gear, slot = costume(value)
+    if not slot then return false, "rival_costume_slot_unavailable" end
+    local worn, checked = U().call(actor, "getWornItem", slot)
+    if not checked then return false, "rival_costume_slot_unavailable" end
     local item = itemFor(actor, function(kind) return kind == gear end)
+    if value.gearSeeded == true and (not item or (worn and worn ~= item)) then
+        -- Old saves already own the costume. Leave absent or replaced gear alone.
+        value.costumeSlotVerified = true
+        return true, "rival_gear_ready"
+    end
     if not item then item = U().addItem(inventory, gear) end
     if not item then return false, "rival_costume_unavailable" end
-    if value.id == PEST then
-        U().call(actor, "setWornItem", "Back", item)
+    if worn ~= item then
+        U().call(actor, "setWornItem", slot, item)
+        if select(1, U().call(actor, "getWornItem", slot)) ~= item then
+            return false, "rival_costume_equip_failed"
+        end
+        U().call(actor, "resetModelNextFrame")
+    end
+    if value.id == PEST and value.gearSeeded ~= true then
         local news = U().addItem(inventory, "Base.Newspaper")
         if news then
             U().call(news, "setName",
@@ -98,10 +132,9 @@ function Rivals.onSpawn(group, actor)
             local data = U().modData(news)
             if data then data.lfRivalClipping = true end
         end
-    else
-        U().call(actor, "setWornItem", "Eyes", item)
     end
     value.gearSeeded = true
+    value.costumeSlotVerified = true
     return true, "rival_costumed"
 end
 
@@ -255,20 +288,15 @@ function Rivals.action(group, action, player)
         if not Rivals.canRecruit(group) or value.gearClaimed then
             return false, "rival_gear_unavailable"
         end
-        local kind = value.id == PEST and "Base.KnapsackSprayer"
-            or "Base.Glasses_Aviators"
-        local item = itemFor(actor,
-            function(current) return current == kind end)
+        local kind, slot = costume(value)
+        local item = SC.OddballKit.itemOfType(actor, kind, 240, 10, slot)
         local source = item and select(1, U().call(item, "getContainer"))
         local destination = U().inventory(player)
         if not item or not source or not destination then
             return false, "rival_gear_missing"
         end
-        U().call(actor, "setWornItem", value.id == PEST
-            and "Back" or "Eyes", nil)
-        if not U().transferItemVerified(source, destination, item) then
-            return false, "rival_gear_transfer_failed"
-        end
+        local moved, reason = SC.OddballKit.transferWornItem(actor, slot, source, destination, item)
+        if not moved then return false, reason or "rival_gear_transfer_failed" end
         value.gearClaimed = true
         return true, "exact_rival_gear_received"
     end

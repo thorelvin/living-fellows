@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.187 - Expedition recovery and Strange Folk outfits
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Expedition drivers remember a confirmed wall or other fixed obstacle even if a character first blocked that spot.
+- Older car trips saved during a recovery retry fall back to the marked parking bay if the saved camp entrance cannot be trusted.
+- Expedition retries remember recent fixed obstacles and leave room to find detours around new obstructions.
+- Evelyn wears her chef hat at the bake sale. Doctor Pest and the Bluegrass Bolt wear their sprayer and aviators, and Clem removes his hat when you claim his gear.
+
 ## 0.27.186 - Dwayne's station van
 
 Bridge protocol 42.22-isocompanion-41.

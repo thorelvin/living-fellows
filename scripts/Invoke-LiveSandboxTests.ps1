@@ -142,9 +142,9 @@ param(
     [switch]$OddballArthurPlayerBaseline,
     [switch]$OddballPackProbe,
     [switch]$OddballSmokerProbe,
-    # One of the seven Strange Folk added together, driven through its scene.
+    # One Strange Folk encounter, driven through its scene.
     [switch]$StrangeFolkBatchProbe,
-    [ValidateSet('firecracker', 'bitten', 'dads', 'preacher', 'gunshop', 'soldier', 'hitchhiker', 'throwlab', 'bittenkill')]
+    [ValidateSet('firecracker', 'bitten', 'dads', 'preacher', 'gunshop', 'soldier', 'hitchhiker', 'throwlab', 'bittenkill', 'auxiliary', 'auxiliaryreload')]
     [string]$StrangeFolkBatchTarget = 'firecracker',
     [ValidateRange(0, 20000)][int]$OddballSiteX = 0,
     [ValidateRange(0, 20000)][int]$OddballSiteY = 0,

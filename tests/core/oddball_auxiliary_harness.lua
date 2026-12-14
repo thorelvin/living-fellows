@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: MIT
 local SC = LivingFellows
+ItemBodyLocation = { HAT = {} }
 local function actor(id, x, y)
     return { id = id, x = x, y = y or 0, z = 0, inv = { items = {} } }
 end
@@ -87,9 +88,9 @@ SC.GameplayUtil = {
         if method == "getContainer" then return value.container, true end
         if method == "getType" then return value.kind, true end
         if method == "isFavorite" then return false, true end
-        if method == "getWornItem" then return value.wornHat, true end
-        if method == "setWornItem" then
-            assert(x == "Hat")
+        if method == "getWornItem" or method == "setWornItem" then
+            if x ~= ItemBodyLocation.HAT then return nil, false end
+            if method == "getWornItem" then return value.wornHat, true end
             value.wornHat = y
             return true, true
         end
@@ -132,7 +133,8 @@ local outfitHat = SC.GameplayUtil.addItem(evelyn.inv,
     "Base.Hat_BaseballCap")
 evelyn.wornHat = outfitHat
 assert(Auxiliary.onSpawn(group, dorothy))
-assert(Auxiliary.onSpawn(group, evelyn))
+local chefReady, chefReason = Auxiliary.onSpawn(group, evelyn)
+assert(chefReady, "chef setup must use the native hat slot: " .. tostring(chefReason))
 assert(Auxiliary.onSpawn(group, opal))
 local function countKind(value, kind)
     local total = 0
@@ -170,6 +172,23 @@ assert(Auxiliary.onSpawn(group, evelyn))
 assert(evelyn.wornHat == giftedHat
     and countKind(evelyn, "Base.Hat_ChefHat") == 1,
     "a player-chosen hat remains worn")
+local legacyLeader = { oddballSetupStopped = true, oddballSetupFailures = 5 }
+local legacyChef = { oddballSetupStopped = true, oddballSetupFailures = 5 }
+local legacy = { gearSeeded = { [2] = true },
+    ingredientsSeeded = { [2] = { true, true } } }
+Auxiliary.storyRules.upgrade(legacy, { members = { legacyLeader, legacyChef } })
+assert(legacyChef.oddballSetupStopped and not legacyChef.oddballScenePending,
+    "a stopped baker with incomplete ingredients did not reach hat setup")
+legacy.ingredientsSeeded[2][3] = true
+Auxiliary.storyRules.upgrade(legacy, { members = { legacyLeader, legacyChef } })
+assert(legacyLeader.oddballSetupStopped and not legacyLeader.oddballScenePending,
+    "old saves leave a stopped non-chef member alone")
+assert(legacyChef.oddballScenePending == true and not legacyChef.oddballSetupStopped
+    and not legacyChef.oddballSetupFailures,
+    "old saves retry the baker's stopped costume setup")
+legacyChef.oddballSetupStopped = true
+Auxiliary.storyRules.upgrade(legacy, { members = { {}, legacyChef } })
+assert(legacyChef.oddballSetupStopped, "the legacy retry is only scheduled once")
 assert(dorothy.facing.y < dorothy.y and evelyn.facing.x > evelyn.x
     and opal.facing.x < opal.x,
     "kitchen workers should initially face distinct work surfaces")

@@ -2,10 +2,12 @@
 -- Focused negative controls for Clem's opt-in duel and the Purdy body clue.
 
 local SC = LivingFellows
+ItemBodyLocation = { HAT = {} }
 local Clem, Purdy = SC.OddballClem, SC.OddballPurdy
 local checks, now, timeOfDay = 0, 1000, 11.5
 local groups, actors, squares = {}, {}, {}
 local spawnedBodies, transfers = 0, 0
+local blockGearTransfer = false
 local visionOverrides, blockedWindowEdges, unloadedSquares = {}, {}, {}
 local windowCrossingsEnabled = true
 local window = { open = true }
@@ -95,6 +97,14 @@ local function actor(id, x, y, z)
     function value:getPrimaryHandItem() return self.primary end
     function value:setPrimaryHandItem(item) self.primary = item end
     function value:setSecondaryHandItem(item) self.secondary = item end
+    function value:getWornItem(slot)
+        assert(slot == ItemBodyLocation.HAT, "expected native hat slot")
+        return self.hat
+    end
+    function value:setWornItem(slot, item)
+        assert(slot == ItemBodyLocation.HAT, "expected native hat slot")
+        self.hat = item
+    end
     function value:CanSee() return false end
     function value:getPlayerNum() return 0 end
     function value:playSound(name) self.sound = name end
@@ -134,7 +144,11 @@ SC.GameplayUtil = {
     inventoryItemsDeep = function(value) return value and value.items or {} end,
     itemType = function(value) return value and value.kind end,
     addItem = function(value, kind) return value:AddItem(kind) end,
+    inventoryContains = function(container, item)
+        return item.container == container
+    end,
     transferItemVerified = function(source, target, item)
+        if blockGearTransfer then return false, "destination_rejected" end
         source:Remove(item)
         target.items[#target.items + 1] = item
         item.container = target
@@ -237,15 +251,24 @@ check("decline_without_hostility", Clem.action(declined, "decline_duel", player)
 
 local won, wonActor = clemGroup("won")
 Clem.onSpawn(won, wonActor)
-wonActor.inv:AddItem("Base.Hat_Cowboy")
+local spareCowboyHat = wonActor.inv:AddItem("Base.Hat_Cowboy")
+local cowboyHat = wonActor.inv:AddItem("Base.Hat_Cowboy")
+wonActor:setWornItem(ItemBodyLocation.HAT, cowboyHat)
 Clem.action(won, "accept_duel", player)
 Clem.pulse(won, player, now)
 check("first_clem_hit_stops", Clem.action(won, "hurt", player)
     and won.oddball.stage == "won" and won.standing == "Trusted"
     and Clem.canRecruit(won) == true)
+blockGearTransfer = true
+local claimRejected = Clem.action(won, "claim_gear", player)
+check("failed_hat_claim_restores_native_slot", claimRejected == false and transfers == 0
+    and wonActor:getWornItem(ItemBodyLocation.HAT) == cowboyHat and cowboyHat.container == wonActor.inv)
+blockGearTransfer = false
 check("gear_is_transferred_once", Clem.action(won, "claim_gear", player)
     and transfers == 2 and won.oddball.gearClaimed == true
     and Clem.action(won, "claim_gear", player) == false)
+check("claimed_hat_cleared_native_slot", wonActor:getWornItem(ItemBodyLocation.HAT) == nil
+    and cowboyHat.container == player.inv and spareCowboyHat.container == wonActor.inv)
 
 local cap, capActor = clemGroup("cap")
 check("cap_gun_chosen", Clem.onSpawn(cap, capActor) == true

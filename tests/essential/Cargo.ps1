@@ -174,6 +174,7 @@
     (Join-Path $Client 'SCCommands.lua'),
     (Join-Path $Client 'SCDecision.lua'),
     (Join-Path $Client 'SCRuntime.lua'),
+    (Join-Path $Client 'SCExpeditionCar.lua'),
     (Join-Path $Core 'driving_harness.lua')) }
 
 @{ Name = 'convoy-parking-and-unreachable-exit'; Files = @(

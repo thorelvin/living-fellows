@@ -1,7 +1,6 @@
 -- SPDX-License-Identifier: MIT
--- Disposable cloned-save probe for the seven Strange Folk added together:
--- Miss Liberty, Hershel, Gary and Ron, Dwayne, Bob Kenley, Hatcher and
--- Ruth Ann. One run tests one of them. The production decision loop and
+-- Disposable cloned-save probe for Strange Folk encounters, one per run.
+-- The production decision loop and
 -- faction pulse stay scheduled; the probe only plays the player's part
 -- (walking up, picking a menu line, working a radio, finishing off what
 -- came through a window) and reads every result back from native objects.
@@ -13,6 +12,7 @@ local IDS = {
     firecracker = "firecracker_bernice_hupp",
     bitten = "bitten_hershel_combs",
     dads = "dad_joke_feud",
+    auxiliary = "rosewood_auxiliary",
     preacher = "radio_preacher_dwayne",
     gunshop = "gunshop_bob_kenley",
     soldier = "forest_soldier_hatcher",
@@ -25,11 +25,12 @@ local MODULES = {
     bittenkill = "OddballBitten",
     firecracker = "OddballFirecracker", bitten = "OddballBitten",
     dads = "OddballDads", preacher = "OddballPreacher",
+    auxiliary = "OddballAuxiliary",
     gunshop = "OddballGunShop", soldier = "OddballSoldier",
     hitchhiker = "OddballHitchhiker",
 }
 local ROOMS = { bitten = "bathroom", bittenkill = "bathroom", dads = "livingroom",
-    gunshop = "gunstore" }
+    gunshop = "gunstore", auxiliary = "kitchen" }
 
 local function SCX() return LivingFellows end
 local function U() return LivingFellows.GameplayUtil end
@@ -544,6 +545,35 @@ end
 -- Target flows ----------------------------------------------------------------
 
 local Flows = {}
+
+function Flows.auxiliary(H, F, current, check, result, setPhase)
+    local value = story(F)
+    local chef = actorByRole(F, "baker")
+    local member = F.group.members[2]
+    local hat = chef and chef:getWornItem(ItemBodyLocation.HAT)
+    local kitchen = F.site.memberSpawns and F.site.memberSpawns[2]
+    local chefSquare = chef and U().squareOf(chef)
+    local posts = F.site.memberSpawns or {}
+    local worn = itemType(hat) == "Base.Hat_ChefHat"
+    if (not worn or member.oddballScenePending == true)
+        and not member.spawnFailure and current - F.stepAt < 15000 then return end
+
+    check("auxiliary_three_native_residents", #F.actors == 3
+            and nameOf(F.actors[1]) == "Dorothy" and chef ~= nil
+            and nameOf(chef) == "Evelyn" and nameOf(F.actors[3]) == "Opal",
+        "Dorothy, Evelyn and Opal")
+    check("auxiliary_authored_kitchen", #posts == 3 and kitchen ~= nil
+            and roomName(chefSquare) == "kitchen",
+        "three authored posts in a real kitchen")
+    check("auxiliary_evelyn_wears_chef_hat", worn and value.chefHatSeeded == true
+            and countType(chef, "Base.Hat_ChefHat") == 1,
+        "worn=" .. tostring(itemType(hat)) .. " setup=" .. tostring(member.spawnFailure))
+    check("auxiliary_bake_sale_spawn_setup", value.stockSeeded == true
+            and member.oddballScenePending ~= true
+            and member.spawnFailure == nil,
+        "stage=" .. tostring(value.stage) .. " setup=" .. tostring(member.spawnFailure))
+    setPhase("folk_batch_done", current)
+end
 
 -- Miss Liberty -------------------------------------------------------------
 
@@ -2201,6 +2231,8 @@ function Probe.step(H, current, check, result, setPhase)
     if H.phase == "folk_batch_prepare" then
         if current - H.phaseStartedAt < 1500 then return end
         F.target = tostring(H.config.strange_folk_batch_target or "")
+        local auxiliaryReload = F.target == "auxiliaryreload"
+        if auxiliaryReload then F.target = "auxiliary" end
         F.id = IDS[F.target]
         F.definition = F.id and SC.Oddballs.definition(F.id)
         if not need("folk_batch_definition_ready", F.definition ~= nil
@@ -2212,6 +2244,18 @@ function Probe.step(H, current, check, result, setPhase)
             result("SKIP", "folk_batch_bitten_sandbox", "bites are not fatal in this save: transmission="
                 .. tostring(lore.Transmission) .. " mortality=" .. tostring(lore.Mortality))
             stop()
+            return
+        end
+        if auxiliaryReload then
+            for _, group in ipairs(SC.Factions.list(false)) do
+                if group.oddball and group.oddball.id == F.id then
+                    F.group, F.site = group, group.oddball.site
+                    break
+                end
+            end
+            if not need("auxiliary_existing_saved_group", F.group ~= nil and F.site ~= nil,
+                F.group and F.group.id or "original saved group required") then return end
+            setPhase("folk_batch_spawn", current)
             return
         end
         require("SCOddballCoreyEarlProbe")

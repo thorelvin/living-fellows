@@ -865,6 +865,97 @@ do
 end
 
 do
+    local function blockAt(actor, x, obstacle, current)
+        T.block(actor, x, 100)
+        T.native[actor].obstacleKind = obstacle
+        Driving.tick(current)
+        Driving.tick(current + 5000)
+    end
+
+    local actor = managed("drive-mixed-sighting", { expedition = true })
+    blockAt(actor, 150, "character", 300000)
+    blockAt(actor, 153, "wall", 310000)
+    blockAt(actor, 200, "tree", 320000)
+    blockAt(actor, 230, "solid", 330000)
+    local status = Driving.jobStatus(actor)
+    check(status.reason == "route_blocked" and #status.circles == 2
+        and status.circles[1].x == 150 and status.circles[1].radius == 20
+        and status.circles[1].fixedTerrain == true,
+        "a confirmed wall on a character detour becomes a widened fixed obstruction")
+    local trip = { leg = "outbound" }
+    SC.ExpeditionCar.Recovery.rememberFixedObstructions(trip, status)
+    local retained = SC.ExpeditionCar.Recovery.fixedCircles(trip)
+    check(#retained == 3 and retained[1].x == 150 and retained[1].radius == 20
+        and retained[2].x == 200 and retained[3].x == 230,
+        "the real failed drive forwards the reclassified wall into road recovery")
+    Driving.release(actor)
+
+    actor = managed("drive-repeated-character", { expedition = true })
+    blockAt(actor, 150, "character", 350000)
+    T.planStatus = "NO_SAFE_ROAD_DETOUR"
+    blockAt(actor, 153, "character", 390000)
+    status = Driving.jobStatus(actor)
+    check(status.reason == "no_route" and status.attempts == 2
+        and #status.circles == 1 and status.circles[1].fixedTerrain == nil,
+        "another character refreshes the temporary circle even after the first sighting aged out")
+    T.planStatus = "READY"
+    Driving.release(actor)
+
+    actor = managed("drive-character-then-stall", { expedition = true })
+    blockAt(actor, 150, "character", 400000)
+    actor.vehicle.x = 153
+    local native = T.native[actor]
+    native.state, native.mode = "following", "follow"
+    native.engineRunning, native.cruiseKmh, native.speedKmh = true, 40, 0
+    native.obstacleKind = "wall"
+    Driving.tick(410000)
+    Driving.tick(422000)
+    Driving.tick(427000)
+    status = Driving.jobStatus(actor)
+    check(status.attempts == 2 and #status.circles == 1
+        and status.circles[1].x == 150 and status.circles[1].radius == 20
+        and status.circles[1].fixedTerrain == nil,
+        "a stall with a wall bumper reading cannot promote a prior character circle")
+    Driving.release(actor)
+end
+
+do
+    local trip = { leg = "outbound" }
+    local history = {}
+    for index = 1, 8 do
+        history[index] = { x = 150 + index * 10, y = 30, radius = 4, fixedTerrain = true }
+    end
+    local recovery = SC.ExpeditionCar.Recovery
+    recovery.rememberFixedObstructions(trip, { circles = history })
+    local circles = recovery.fixedCircles(trip)
+    check(#circles == 5 and circles[1].x == 190 and circles[5].x == 230
+        and #trip.roadObstructions.circles == 8,
+        "a recovery drive receives the five newest fixed circles and keeps the full history")
+
+    recovery.rememberFixedObstructions(trip, {
+        circles = circles, blockedX = 161, blockedY = 30, blockedFixedRadius = 12,
+    })
+    circles = recovery.fixedCircles(trip)
+    check(#circles == 5 and circles[1].x == 200 and circles[5].x == 160
+        and circles[5].radius == 12 and #trip.roadObstructions.circles == 8,
+        "a fresh confirmed terminal obstruction renews an older matching circle")
+    local actor = managed("drive-recovered-circle-budget", { expedition = true, circles = circles })
+    for attempt = 1, 4 do
+        T.block(actor, 130 + attempt * 10, 100)
+        T.native[actor].obstacleKind = "wall"
+        local current = 440000 + attempt * 7000
+        Driving.tick(current)
+        Driving.tick(current + 5000)
+        local status = Driving.jobStatus(actor)
+        check(status.attempts == math.min(attempt, 3)
+            and #status.circles == 5 + math.min(attempt, 3)
+            and (attempt < 4 and status.phase == "following" or status.reason == "route_blocked"),
+            "five recovered circles preserve three new plans without a ninth circle")
+    end
+    Driving.release(actor)
+end
+
+do
     local actor = managed("drive-synthetic-stall", { expedition = true })
     actor.vehicle.x = 125
     for attempt = 1, 4 do

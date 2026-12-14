@@ -3,7 +3,7 @@ Created-By: Living Fellows reproducible Java 17 build
 Main-Class: livingfellows.bridge.SCLauncher
 Premain-Class: livingfellows.bridge.SCBootstrapAgent
 Implementation-Title: Living Fellows Native Bridge
-Implementation-Version: 0.27.186
+Implementation-Version: 0.27.187
 SC-Bridge-Protocol: 42.22-isocompanion-41
 SC-Compiled-Game-Version: 42.23.0
 SC-Verified-Game-Builds: 42.22.2,42.23.0-RC1,42.23.0

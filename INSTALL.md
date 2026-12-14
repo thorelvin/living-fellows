@@ -8,7 +8,7 @@ Living Fellows **0.27.185** targets **Project Zomboid 42.23 Stable** in single-p
 
 ## Steam Workshop
 
-The previous Workshop release was **0.27.125** for **Project Zomboid 42.22.2**. Check which build Steam is serving before installing. [Workshop Change Notes](https://steamcommunity.com/sharedfiles/filedetails/changelog/3805760339) · [0.27.125 release][legacy-release]
+The Workshop edition targets **Project Zomboid 42.23 Stable**. [Workshop Change Notes](https://steamcommunity.com/sharedfiles/filedetails/changelog/3805760339) · [0.27.125 for Project Zomboid 42.22.2][legacy-release]
 
 1. Close Project Zomboid.
 2. Subscribe to [ZombieBuddy](https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853) **2.3.3 or newer** and follow its one-time loader setup. A subscription alone does not install the loader.

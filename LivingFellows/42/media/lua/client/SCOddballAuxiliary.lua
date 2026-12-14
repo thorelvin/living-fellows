@@ -169,7 +169,9 @@ end
 
 local function seedChefHat(value, actor, inventory)
     if value.chefHatSeeded == true then return true end
-    local worn, checked = U().call(actor, "getWornItem", "Hat")
+    local slot = ItemBodyLocation and ItemBodyLocation.HAT
+    if not slot then return false, "chef_hat_slot_unavailable" end
+    local worn, checked = U().call(actor, "getWornItem", slot)
     if not checked then return false, "chef_hat_slot_unavailable" end
     if worn ~= nil then
         if U().itemType(worn) == "Base.Hat_ChefHat" then
@@ -190,13 +192,32 @@ local function seedChefHat(value, actor, inventory)
         return kind == "Base.Hat_ChefHat"
     end) or U().addItem(inventory, "Base.Hat_ChefHat")
     if not hat then return false, "chef_hat_unavailable" end
-    U().call(actor, "setWornItem", "Hat", hat)
-    local equipped = select(1, U().call(actor, "getWornItem", "Hat"))
+    U().call(actor, "setWornItem", slot, hat)
+    local equipped = select(1, U().call(actor, "getWornItem", slot))
     if equipped ~= hat then return false, "chef_hat_equip_failed" end
     U().call(actor, "resetModelNextFrame")
     value.chefHatSeeded = true
     return true
 end
+
+Auxiliary.storyRules = {
+    upgrade = function(value, group)
+        local chef = type(group.members) == "table" and group.members[2] or nil
+        if value.chefHatSeeded ~= true and value.chefHatSlotUpgradeTried ~= true
+            and type(value.gearSeeded) == "table" and value.gearSeeded[2] == true
+            and type(value.ingredientsSeeded) == "table"
+            and type(value.ingredientsSeeded[2]) == "table"
+            and chef and chef.oddballSetupStopped == true then
+            for slot in ipairs(INGREDIENTS[2]) do
+                if value.ingredientsSeeded[2][slot] ~= true then return end
+            end
+            value.chefHatSlotUpgradeTried = true
+            chef.oddballSetupStopped, chef.oddballSetupFailures = nil, nil
+            chef.oddballSetupModuleReady = nil
+            chef.oddballScenePending = true
+        end
+    end,
+}
 
 function Auxiliary.onSpawn(group, actor)
     local value = story(group)

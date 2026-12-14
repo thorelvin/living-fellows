@@ -1538,11 +1538,15 @@ do
     Car.Recovery = Recovery
     Recovery.limitMs = 300000
 
-    local function rememberFixedCircle(circles, x, y, radius)
+    local function rememberFixedCircle(circles, x, y, radius, fresh)
         if not x or not y or not radius or x < 0 or x > 30000 or y < 0 or y > 30000 then return end
-        for _, circle in ipairs(circles) do
+        for index, circle in ipairs(circles) do
             if (circle.x - x)^2 + (circle.y - y)^2 <= 4 then
                 circle.radius = math.max(circle.radius, radius)
+                if fresh and index < #circles then
+                    table.remove(circles, index)
+                    circles[#circles + 1] = circle
+                end
                 return
             end
         end
@@ -1563,12 +1567,21 @@ do
                 rememberFixedCircle(history.circles, circle.x, circle.y, circle.radius)
             end
         end
-        rememberFixedCircle(history.circles, status.blockedX, status.blockedY, status.blockedFixedRadius)
+        -- A fresh terminal hit makes an older match relevant again. Circles
+        -- inherited by the drive retain their original order above.
+        rememberFixedCircle(history.circles, status.blockedX, status.blockedY, status.blockedFixedRadius, true)
     end
 
     function Recovery.fixedCircles(trip)
         local history = trip.roadObstructions
-        return history and history.leg == trip.leg and history.circles or nil
+        if not history or history.leg ~= trip.leg then return nil end
+        local recent = {}
+        -- The road planner takes eight circles. Leave room for its three
+        -- in-drive replans while retaining the full history for recovery.
+        for index = math.max(1, #history.circles - 4), #history.circles do
+            recent[#recent + 1] = history.circles[index]
+        end
+        return recent
     end
 
     function Recovery.advance(trip, now)
@@ -2514,6 +2527,7 @@ local function pulse(mission, now, worldHour)
             and (not trip.homeRoadEntry or not (trip.recovery and trip.recovery.kind == "road"))
             and contains(trip.parking, point(car)) then
             trip.homeRoadEntry = { x = roadEntry.x, y = roadEntry.y, z = 0 }
+            trip.homeRoadEntrySource = "bay"
         end
         local goal = trip.leg == "home"
             and (trip.homeRoadEntry or trip.departure) or trip.siteStop
@@ -2928,15 +2942,21 @@ function Car.copyDescriptor(value, roster, leaderId)
     if value.homeRoadEntry ~= nil and not homeRoadEntry then
         return nil, "vehicle_road_entry_invalid"
     end
+    local homeRoadEntrySource = value.homeRoadEntrySource
+    if homeRoadEntrySource ~= nil and homeRoadEntrySource ~= "bay" then
+        return nil, "vehicle_road_entry_source_invalid"
+    end
     if homeStop then
+        homeRoadEntrySource = nil
         if not homeRoadEntry or homeRoadEntry.x~=homeStop.roadEntry.x or homeRoadEntry.y~=homeStop.roadEntry.y
             or siteStop.x~=departure.x or siteStop.y~=departure.y
             or homeStop.kind=="parking" and (value.parkingZoneId~=homeStop.zoneId or not sameParkingArea(parking,homeStop.parking))
             or homeStop.kind=="roadside" and value.parkingZoneId~="field:roadside" then return nil,"vehicle_field_invalid" end
-    elseif homeRoadEntry and (homeRoadEntry.x - departure.x)^2
-        + (homeRoadEntry.y - departure.y)^2 > maxRoadAccessTiles^2 then
+    elseif homeRoadEntry and (homeRoadEntrySource == nil and value.lastFailure ~= nil
+        or (homeRoadEntry.x - departure.x)^2
+            + (homeRoadEntry.y - departure.y)^2 > maxRoadAccessTiles^2) then
         -- An older outbound retry could save its current road as the camp
-        -- attachment. Route to the saved parking bay when that is impossible.
+        -- attachment even within driveway reach. Use the saved parking bay.
         homeRoadEntry = nil
     end
     local seats, used = {}, {}
@@ -3008,6 +3028,7 @@ function Car.copyDescriptor(value, roster, leaderId)
         parkingZoneId = value.parkingZoneId, parking = parking,
         departure = departure, home = home, siteStop = siteStop,
         homeRoadEntry = homeRoadEntry,
+        homeRoadEntrySource = homeRoadEntry and homeRoadEntrySource or nil,
         fuelMultiSite = value.fuelMultiSite == true or nil,
         position = pointCopy(value.position),
         sitePoint = pointCopy(value.sitePoint),
