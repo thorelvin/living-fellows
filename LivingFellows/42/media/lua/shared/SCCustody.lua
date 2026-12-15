@@ -18,10 +18,12 @@ local empty = {}
 local function bind(step, spec)
     if step.check then
         step.callback = step.check
+    elseif spec and step.variant then
+        step.callback = spec.variants[step.variant]
     elseif spec then
-        step.callback = step.variant and spec.variants[step.variant] or spec.check
+        step.callback = spec.check
     else
-        step.callback = step.fallback or step.missingCheck
+        step.callback = step.fallback
     end
 end
 
@@ -107,7 +109,7 @@ local function run(phases, item, data, ctx)
             if check then
                 local held, reason = check(item, data, ctx)
                 if held or (held == false and step.stopOnFalse) then
-                    return held, reason or step.reason
+                    return not not held, reason or step.reason
                 end
             end
         end

@@ -11,6 +11,7 @@
     (Join-Path $Client 'SCGameplayUtil.lua'), (Join-Path $Client 'SCInventoryIndex.lua'),
     (Join-Path $Client 'SCBaseLife.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCEncounter.lua'),
     (Join-Path $Client 'SCMedical.lua'), (Join-Path $Client 'SCDowntime.lua'),
     (Join-Path $Client 'SCHomeTrip.lua'), (Join-Path $Core 'gameplay_hooks_harness.lua')) }
@@ -24,6 +25,7 @@
     (Join-Path $Core 'core_fixture.lua'), (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCChefWork.lua'),
     (Join-Path $Core 'lifecycle_channel_harness.lua')) }
 @{ Name = 'runtime-final-death'; Files = @(
@@ -58,6 +60,7 @@
     (Join-Path $Shared 'SCForceEntryState.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCForceEntry.lua'),
     (Join-Path $Client 'SCExpedition.lua'),
     (Join-Path $Client 'SCExpeditionPrototype.lua'),
@@ -132,6 +135,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     ForEach-Object { Join-Path $Shared $_ }
 @{ Name = 'arrival-exact-reload'; Files = @($lifecycleArrivalFiles) + @(
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCBaseFuel.lua'),
     (Join-Path $Client 'SCActor.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
@@ -141,6 +145,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCRegistry.lua'), (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCBaseLife.lua'), (Join-Path $Gameplay 'base_work_fixture.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Client 'SCVehicle.lua'),
     (Join-Path $Client 'SCPersistence.lua'), (Join-Path $Client 'SCHandoverRescue.lua'),
@@ -148,11 +153,13 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
 @{ Name = 'bootstrap-waiting-restoration'; Files = @($lifecycleArrivalFiles) + @(
     (Join-Path $Shared 'SCRegistry.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Core 'persistence_bootstrap_harness.lua')) }
 @{ Name = 'evacuation-pending-restoration'; Files = @($lifecycleArrivalFiles) + @(
     (Join-Path $Shared 'SCRegistry.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Core 'evacuation_pending_restore_harness.lua')) }
 @{ Name = 'wade-riverbank-site'; Files = @(
@@ -165,6 +172,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
 @{ Name = 'restore-square-context'; Files = @($lifecycleArrivalFiles) + @(
     (Join-Path $Shared 'SCRegistry.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Core 'persistence_restore_square_harness.lua')) }
 @{ Name = 'medical-xp-persistence'; Files = @(Get-ScGameplayFiles) + @(
@@ -240,6 +248,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCFactionRumours.lua'),
     (Join-Path $Client 'SCFactionCollection.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCFactionExtortion.lua'),
     (Join-Path $Client 'SCBanditRaidParty.lua'),
     (Join-Path $Client 'SCBanditRaidLoot.lua'),
@@ -287,6 +296,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCScheduler.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCTopology.lua'),
@@ -336,6 +346,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Core 'work_transport_fixture.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $Core 'container_visuals_harness.lua')) }
 @{ Name = 'bed-geometry-tight'; Extended = $true; Files = @(
@@ -347,6 +358,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCBedGeometry.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCDowntime.lua'),
     (Join-Path $Core 'bed_segments_harness.lua'),
     (Join-Path $Core 'bed_geometry_tight_harness.lua')) }
@@ -376,6 +388,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCWorkTransport.lua'),
     (Join-Path $Core 'container_capacity_harness.lua')) }
 @{ Name = 'view-control'; Extended = $true; Files = @(
@@ -417,6 +430,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCScheduler.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCTopology.lua'),
@@ -512,6 +526,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCScheduler.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCTopology.lua'),
@@ -567,6 +582,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCScheduler.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCTopology.lua'),
@@ -625,6 +641,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCScheduler.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCTopology.lua'),
@@ -663,6 +680,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCActionSupervisor.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCFarmWork.lua'),
     (Join-Path $Client 'SCBaseFuel.lua'),
     (Join-Path $Core 'farming_lifecycle_harness.lua')) }
@@ -697,6 +715,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCScheduler.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCTopology.lua'),
@@ -785,6 +804,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCFactions.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCFactionContracts.lua'),
     (Join-Path $Client 'SCRuntime.lua'),
     (Join-Path $Client 'SCTerminalLamp.lua'),
@@ -833,6 +853,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCFactions.lua'),
     (Join-Path $Client 'SCFactionLife.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCFactionContracts.lua'),
     (Join-Path $Core 'household_crises_harness.lua')) }
 @{ Name = 'evacuation-faction-lifecycle'; Files = @(
@@ -951,6 +972,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCTraderVisits.lua'),
     (Join-Path $Core 'trader_visit_lifecycle_harness.lua')) }
 
@@ -971,5 +993,6 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Client 'SCRadioEndpoints.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Core 'radio_hotbar_harness.lua')) }

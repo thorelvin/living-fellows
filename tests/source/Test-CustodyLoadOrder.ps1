@@ -17,7 +17,10 @@ $GameRoot = Join-Path $ProjectRoot 'stock-game-path-placeholder'
 . (Join-Path $Essential 'Gameplay.ps1')
 
 $registry = Join-Path $Shared 'SCCustody.lua'
-if (-not (Test-Path -LiteralPath $registry -PathType Leaf)) { throw 'SCCustody.lua is missing.' }
+$workChecks = Join-Path $Shared 'SCCustodyWorkChecks.lua'
+foreach ($module in @($registry, $workChecks)) {
+    if (-not (Test-Path -LiteralPath $module -PathType Leaf)) { throw "Missing custody module $module." }
+}
 
 $required = @{}
 foreach ($file in @(
@@ -38,10 +41,17 @@ foreach ($mark in $marks.PSObject.Properties) {
     }
 }
 
+$workChecksRequired = @{}
 foreach ($directory in @($Shared, $Client)) {
     $modules = Get-ChildItem -LiteralPath $directory -File -Filter 'SC*.lua'
     foreach ($use in $modules | Select-String -Pattern '\b(?:SC|LivingFellows)\.Custody\b' -List) {
         if ($use.Path -ne $registry) { $required[$use.Path] = $true }
+    }
+    foreach ($use in $modules | Select-String -Pattern '\b(?:(?:SC|LivingFellows)\.CustodyWorkChecks|SCCustodyWorkChecks)\b' -List) {
+        if ($use.Path -ne $workChecks) {
+            $required[$use.Path] = $true
+            $workChecksRequired[$use.Path] = $true
+        }
     }
 }
 
@@ -59,6 +69,7 @@ foreach ($directory in @($Core, $Gameplay, $UI, $Essential)) {
 
 $groupsChecked = 0
 $groupsUsingCustody = 0
+$groupsUsingWorkChecks = 0
 $issues = [Collections.Generic.List[string]]::new()
 foreach ($domain in @('Lifecycle', 'Behaviour', 'Cargo', 'Interface')) {
     # The runners resolve the same literal and composed groups.
@@ -66,26 +77,51 @@ foreach ($domain in @('Lifecycle', 'Behaviour', 'Cargo', 'Interface')) {
     foreach ($group in $groups) {
         $groupsChecked += 1
         $usesCustody = $false
+        $usesWorkChecks = $false
         $registryLoaded = $false
+        $workChecksLoaded = $false
+        $previousFile = $null
         $lastReset = $null
+        $groupLabel = "$domain/$($group.Name)"
         foreach ($entry in $group.Files) {
             $file = [IO.Path]::GetFullPath($entry)
+            if ($previousFile -eq $registry -and $file -ne $workChecks) {
+                $issues.Add("$groupLabel must load SCCustodyWorkChecks.lua immediately after SCCustody.lua")
+            }
             if ($namespaceResets.ContainsKey($file)) {
                 $registryLoaded = $false
+                $workChecksLoaded = $false
                 $lastReset = [IO.Path]::GetFileName($file)
             }
             if ($file -eq $registry) { $registryLoaded = $true }
+            if ($file -eq $workChecks) {
+                if ($previousFile -ne $registry) {
+                    $issues.Add("$groupLabel loads SCCustodyWorkChecks.lua without the preceding registry")
+                }
+                $workChecksLoaded = $registryLoaded
+            }
+            $detail = if ($lastReset) { " after $lastReset reset LivingFellows" } else { '' }
             if ($required.ContainsKey($file)) {
                 $usesCustody = $true
                 if (-not $registryLoaded) {
-                    $detail = if ($lastReset) { " after $lastReset reset LivingFellows" } else { '' }
-                    $issues.Add("$domain/$($group.Name) must load SCCustody.lua before $([IO.Path]::GetFileName($file))$detail")
+                    $issues.Add("$groupLabel must load SCCustody.lua before $([IO.Path]::GetFileName($file))$detail")
                 }
             }
+            if ($workChecksRequired.ContainsKey($file)) {
+                $usesWorkChecks = $true
+                if (-not $workChecksLoaded) {
+                    $issues.Add("$groupLabel must load SCCustodyWorkChecks.lua before $([IO.Path]::GetFileName($file))$detail")
+                }
+            }
+            $previousFile = $file
+        }
+        if ($previousFile -eq $registry) {
+            $issues.Add("$groupLabel ends before loading SCCustodyWorkChecks.lua")
         }
         if ($usesCustody) { $groupsUsingCustody += 1 }
+        if ($usesWorkChecks) { $groupsUsingWorkChecks += 1 }
     }
 }
 
 if ($issues.Count) { throw ($issues -join [Environment]::NewLine) }
-Write-Output "CUSTODY_LOAD_ORDER_PASS groups=$groupsChecked custody_groups=$groupsUsingCustody targets=$($required.Count)"
+Write-Output "CUSTODY_LOAD_ORDER_PASS groups=$groupsChecked custody_groups=$groupsUsingCustody targets=$($required.Count) work_checks_groups=$groupsUsingWorkChecks work_checks_targets=$($workChecksRequired.Count)"
