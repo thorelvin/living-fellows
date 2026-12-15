@@ -55,6 +55,12 @@ the source-only subsystem contracts.
 It reports `SOURCE_TEST_PASS` with native/game/installer coverage explicitly
 false. Build uses its metadata subset; Interface uses its content subset.
 
+The Source Content check reports the Lua scopes closest to the Kahlua limits.
+The working limits are 180 debug-declared locals and 54 upvalues. Existing
+exceptions in `tests/source/kahlua_headroom_baseline.json` can only decrease.
+The Extended Build check compares every source count with the stock debug
+compiler output in `kahlua-headroom.log`.
+
 `-Release` runs all five checks. Build additionally runs representative
 installer publication, ownership, rollback and restoration cases, and creates
 both Workshop and standalone packages. It cannot be combined with a partial

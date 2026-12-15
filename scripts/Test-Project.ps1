@@ -146,7 +146,10 @@ function Invoke-EssentialBuild {
     # real paths (also needed by the agent identity check) and let Java read them.
     foreach ($mode in @('normal', 'debug')) {
         $compilerArgs = @('-cp', "$tools;$jar", 'ReflectLuaCompiler')
-        if ($mode -eq 'debug') { $compilerArgs += '--debug-compile' }
+        if ($mode -eq 'debug') {
+            if ($runExtended) { $compilerArgs += '--debug-headroom' }
+            else { $compilerArgs += '--debug-compile' }
+        }
         $compilerArgs += $lua
         $argumentFile = Join-Path $tools "lua-$mode.args"
         $quotedArgs = @($compilerArgs | ForEach-Object {
@@ -158,6 +161,13 @@ function Invoke-EssentialBuild {
     }
     if ($inputKey -ne (Get-ScLuaCompilationKey $ProjectRoot $GameRoot)) {
         throw 'Compilation inputs changed during the run; no package receipt was issued.'
+    }
+    if ($runExtended) {
+        $python = (Get-Command python.exe -ErrorAction Stop).Source
+        $headroom = Join-Path $ProjectRoot 'tests\source\test_kahlua_headroom.py'
+        $debugLog = Join-Path $logs 'lua-debug.log'
+        Invoke-ScTestCommand -FilePath $python -Arguments @($headroom, '--compare-compiler', $debugLog) `
+            -LogPath (Join-Path $logs 'kahlua-headroom.log') -WorkingDirectory $ProjectRoot
     }
     $script:compilation = @{ Key = $inputKey; Normal = $true; Debug = $true }
     Invoke-EssentialNative 'Build'

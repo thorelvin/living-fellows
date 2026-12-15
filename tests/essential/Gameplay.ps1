@@ -44,6 +44,7 @@ function Get-ScGameplayFiles {
         'SCSenses.lua',
         'SCWorkRoutes.lua',
         'SCStairTransition.lua',
+        'SCNavRequest.lua',
         'SCNavigation.lua',
         'SCPositioning.lua',
         'SCCombat.lua',

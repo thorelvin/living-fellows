@@ -31,7 +31,8 @@ function Run-Logistics([string[]]$Arguments,[string]$Label) {
 foreach ($mode in @('normal','debug')) {
     $arguments=@('-cp',$classpath,'ReflectLuaCompiler')
     if ($mode -eq 'debug') {$arguments+='--debug-compile'}
-    $code=Run-Logistics ($arguments+@((Join-Path $Client 'SCNavigation.lua'),
+    $code=Run-Logistics ($arguments+@((Join-Path $Client 'SCNavRequest.lua'),
+        (Join-Path $Client 'SCNavigation.lua'),
         (Join-Path $Client 'SCLogistics.lua'),(Join-Path $Client 'SCSupport.lua'))) "compile-$mode"
     if ($code -ne 0) {throw "Logistics $mode compilation failed; see $logs"}
 }

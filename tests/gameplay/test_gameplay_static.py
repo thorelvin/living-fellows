@@ -16,6 +16,7 @@ OWNED = [
     "SCPathSearch.lua",
     "SCNavTraffic.lua",
     "SCNavTraversal.lua",
+    "SCNavRequest.lua",
     "SCWorkRoutes.lua",
     "SCDialogue.lua",
     "SCAllegiance.lua",
@@ -100,6 +101,7 @@ REQUIRED_EXPORTS = {
     "SCBackground.lua": ["initialize", "applyNative", "preferredRole"],
     "SCSenses.lua": ["snapshot"],
     "SCNavigation.lua": ["request", "evaluateRoutes", "groupPassageActive"],
+    "SCNavRequest.lua": ["planRoute", "advanceRoute"],
     "SCWorkRoutes.lua": ["stationaryFastRouteRequested", "key", "lookup", "record",
                          "invalidate", "snapshot", "reset"],
     "SCPositioning.lua": ["formationTarget", "cqbRole", "beginConversation", "updateConversation", "updateHoldAwareness"],
@@ -346,7 +348,7 @@ def main() -> int:
     require("transientRejection(reason)" in production_source
             and '"production_pacing"' in production_source,
             "pacing and busy rejections must wait instead of exhausting work targets")
-    require("workSquareAdmitted(square, requestIntent)" in sources["SCNavigation.lua"]
+    require("return SC.Navigation._workSquareAdmitted(square, requestIntent)" in sources["SCNavRequest.lua"]
             and "admitsWork" in sources["SCNavigation.lua"]
             and "SC.BaseLife.admitsWork" in sources["SCWorkRoutes.lua"]
             and "workReach = lumberOrder(order)" in gather_source
@@ -366,7 +368,7 @@ def main() -> int:
             and "workCampOnly = true" in gather_source
             and 'return nil, "gather_area_scan_incomplete", false' in gather_source,
             "gathering scan must be resumable and preserve incomplete evidence")
-    require("requestIntent.workCampOnly ~= true" in sources["SCNavigation.lua"]
+    require("requestIntent.workCampOnly ~= true" in sources["SCNavRequest.lua"]
             and "outside_admitted_area" in sources["SCNavigation.lua"],
             "ordinary camp work must not fall back to an unrestricted native route")
 
@@ -386,6 +388,7 @@ def main() -> int:
                   "SCZombieTargeting.lua": "Targeting",
                   "SCNavTraffic.lua": "Traffic",
                   "SCNavTraversal.lua": "Traversal",
+                  "SCNavRequest.lua": "Request",
                   "SCWorkRoutes.lua": "Routes",
                   "SCPerceptionScan.lua": "Scan",
                   "SCWorkTransport.lua": "Transport", "SCGatherWork.lua": "Gather",
@@ -437,7 +440,9 @@ def main() -> int:
 
     require("perceptionSquareBudget" in sources["SCSenses.lua"], "perception budget not enforced")
     require("outerSampled" in sources["SCSenses.lua"], "rotating outer perception coverage missing")
-    require("navigationNodeBudget" in sources["SCNavigation.lua"], "navigation node budget not enforced")
+    require("navigationNodeBudget" in sources["SCNavigation.lua"]
+            and "navigationNodeBudget" in sources["SCNavRequest.lua"],
+            "navigation node budget not enforced")
     require("navigationPathSearchHardMs" in sources["SCNavigation.lua"]
             and "progressAt" in sources["SCNavigation.lua"]
             and "path_search_stalled:" in sources["SCNavigation.lua"],
@@ -505,7 +510,7 @@ def main() -> int:
             "formation arrival hysteresis contract missing")
     require("positioningReservationMs" in positioning_source
             and "navigationStepReservationMs" in sources["SCNavTraffic.lua"]
-            and "yielding_right_of_way" in sources["SCNavigation.lua"]
+            and "yielding_right_of_way" in sources["SCNavRequest.lua"]
             and "right_of_way_yield" in sources["SCNavigation.lua"],
             "personal-space reservation and right-of-way contract missing")
     require("conversationMinimumDistance" in positioning_source

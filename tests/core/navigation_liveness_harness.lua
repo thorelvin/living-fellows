@@ -1043,4 +1043,58 @@ do
     SC.Topology.classifyEdge, U.stop, SC.NativeActions.stopDirect = previousTopology, previousStop, previousNativeStop
 end
 
+-- A fresh search may select a farther standing tile. Its movement and the
+-- next request must own the same result, even though the closest tile is first.
+do
+    local worker = actor("sc-publish-multiple-goals", 1, 1)
+    local blocked, reachable = square(3, 1), square(1, 5)
+    local oldEdge, oldTrace = SC.Topology.classifyEdge, Perf.slowFollowTraceFor
+    local marks = {}
+    SC.Topology.classifyEdge = function(_, from, to)
+        if from == blocked or to == blocked or (from.x ~= to.x and from.y ~= to.y) then
+            return { traversable = false, affordance = "solid", reason = "fixture_wall" }
+        end
+        return { traversable = true, cost = 1, affordance = "open" }
+    end
+    Perf.slowFollowTraceFor = function(value)
+        local existing = oldTrace(value)
+        if value ~= worker then return existing end
+        return { mark = function(_, name)
+            marks[#marks + 1] = name
+            if existing then existing:mark(name) end
+        end }
+    end
+    local intent = { action = "multi_goal_publish", preferVerifiedPath = true,
+        requireSameSquare = true, stealthAvoidance = false }
+    local accepted, reason, selected, state
+    for _ = 1, 16 do
+        current = current + 100
+        marks = {}
+        Perf.beginFrame(3, current)
+        accepted, reason, selected = N.requestAny(worker, { blocked, reachable }, "walk", intent)
+        Perf.endFrame(1)
+        state = N.peek(worker)
+        if state and state.path then break end
+    end
+    check(accepted and state and state.path and state.path[#state.path] == reachable
+        and selected == reachable and state.goalSquare == reachable
+        and state.pathGoalSquare == reachable and state.lastApproachRequest.goal == reachable
+        and state.nativeLease == nil,
+        "a fresh multi-goal search publishes the reachable tile before moving: " .. tostring(reason))
+    local trace = table.concat(marks, ",")
+    check(trace:find("nav.plan_options,nav.plan_route_choice,nav.plan_engine_eligibility,"
+        .. "nav.plan_prepare_search,nav.plan_hold_or_provisional_step,nav.plan_search_slice,"
+        .. "nav.plan_publish_search,nav.project_and_check_step", 1, true) ~= nil,
+        "fresh multi-goal publication keeps the planning-to-movement trace order")
+    current = current + 100
+    local retained = state.path
+    Perf.beginFrame(3, current)
+    accepted, reason, selected = N.requestAny(worker, { blocked, reachable }, "walk", intent)
+    Perf.endFrame(1)
+    check(accepted and selected == reachable and state.path == retained,
+        "the next request retains the published multi-goal route: " .. tostring(reason))
+    N.cancel(worker, "fixture_finished")
+    SC.Topology.classifyEdge, Perf.slowFollowTraceFor = oldEdge, oldTrace
+end
+
 SC_TEST_REPORT = "NAVIGATION_LIVENESS_PASS checks=" .. checks

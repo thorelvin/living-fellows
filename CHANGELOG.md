@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.190 - Navigation refactor and compiler headroom
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Split companion route requests into smaller phases.
+- Added checks for functions approaching the Kahlua compiler limits.
+
 ## 0.27.189 - Project Zomboid 42.23 Stable
 
 Bridge protocol 42.22-isocompanion-41.

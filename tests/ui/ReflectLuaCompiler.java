@@ -70,7 +70,8 @@ public final class ReflectLuaCompiler {
             return;
         }
         boolean run = args.length > 0 && args[0].equals("--run");
-        boolean debugCompile = args.length > 0 && args[0].equals("--debug-compile");
+        boolean headroom = args.length > 0 && args[0].equals("--debug-headroom");
+        boolean debugCompile = headroom || (args.length > 0 && args[0].equals("--debug-compile"));
         int firstSource = run || debugCompile ? 1 : 0;
         if (debugCompile) {
             // PZ's debug compiler records every declared local, including the
@@ -101,7 +102,10 @@ public final class ReflectLuaCompiler {
             Path source = Path.of(value);
             try (Reader reader = Files.newBufferedReader(source, StandardCharsets.UTF_8)) {
                 Object closure = loadReader.invoke(null, reader, source.toString(), environment);
-                if (run) {
+                if (headroom) {
+                    Object prototype = closure.getClass().getField("prototype").get(closure);
+                    printHeadroom(source.toAbsolutePath(), prototype, "root");
+                } else if (run) {
                     Object[] result = (Object[]) protectedCall.invoke(thread, new Object[] { closure, new Object[0] });
                     if (result.length == 0 || !Boolean.TRUE.equals(result[0])) {
                         StringBuilder detail = new StringBuilder();
@@ -126,4 +130,19 @@ public final class ReflectLuaCompiler {
             System.exit(1);
         }
     }
+
+    private static void printHeadroom(Path source, Object prototype, String path)
+            throws ReflectiveOperationException {
+        Class<?> type = prototype.getClass();
+        int[] localLines = (int[]) type.getField("locvarlines").get(prototype);
+        int upvalues = type.getField("numUpvalues").getInt(prototype);
+        System.out.printf("KAHLUA_SCOPE\t%s\t%s\t%d\t%d%n", source, path,
+                localLines == null ? 0 : localLines.length, upvalues);
+        Object[] children = (Object[]) type.getField("prototypes").get(prototype);
+        for (int index = 0; children != null && index < children.length; index++) {
+            String child = path.equals("root") ? Integer.toString(index) : path + "." + index;
+            printHeadroom(source, children[index], child);
+        }
+    }
+
 }

@@ -32,7 +32,9 @@ function Run-MeleeJava([string[]]$Arguments,[string]$Label) {
 foreach ($mode in @('normal','debug')) {
     $argsList=@('-cp',$classpath,'ReflectLuaCompiler')
     if ($mode -eq 'debug') { $argsList+='--debug-compile' }
-    $code=Run-MeleeJava ($argsList+@((Join-Path $Client 'SCCombat.lua'),(Join-Path $Client 'SCMeleeKiting.lua'),(Join-Path $Client 'SCNavigation.lua'))) "compile-$mode"
+    $code=Run-MeleeJava ($argsList+@((Join-Path $Client 'SCCombat.lua'),
+        (Join-Path $Client 'SCMeleeKiting.lua'),(Join-Path $Client 'SCNavRequest.lua'),
+        (Join-Path $Client 'SCNavigation.lua'))) "compile-$mode"
     if ($code -ne 0) { throw "Melee $mode compilation failed; see $logs" }
 }
 $code=Run-MeleeJava (@('-cp',$classpath,'KahluaTestRunner')+$sources) 'positive'

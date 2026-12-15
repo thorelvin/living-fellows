@@ -1802,7 +1802,12 @@ if ($ViewCutawayProbe -or $NormalExpeditionKitchenProbe -or $FirstHourProbe -or 
 }
 if ($OfficeHaulBaseline) {
     if (-not $OfficeHaulProbe) { throw 'OfficeHaulBaseline requires OfficeHaulProbe.' }
-    foreach ($name in @('SCProduction.lua', 'SCNavigation.lua', 'SCNavTraversal.lua')) {
+    $officeHaulModules = @('SCProduction.lua', 'SCNavigation.lua', 'SCNavTraversal.lua')
+    $requestModule = 'LivingFellows/42/media/lua/client/SCNavRequest.lua'
+    $committedRequestModule = & git -C $ProjectRoot ls-tree --name-only HEAD -- $requestModule
+    if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the committed office-haul navigation modules.' }
+    if ($committedRequestModule -ceq $requestModule) { $officeHaulModules += 'SCNavRequest.lua' }
+    foreach ($name in $officeHaulModules) {
         $relative = 'LivingFellows/42/media/lua/client/' + $name
         $baselineText = & git -C $ProjectRoot show "HEAD:$relative"
         if ($LASTEXITCODE -ne 0) { throw "Could not load office-haul baseline: $relative" }

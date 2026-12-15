@@ -272,6 +272,7 @@
     (Join-Path $Client 'SCWorkRoutes.lua'),
     (Join-Path $Client 'SCStairTransition.lua'),
     (Join-Path $Client 'SCExpeditionRoute.lua'),
+    (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCBanter.lua'),
     (Join-Path $Client 'SCLogistics.lua'),
@@ -474,6 +475,7 @@
     (Join-Path $Client 'SCNavTraversal.lua'),
     (Join-Path $Client 'SCWorkRoutes.lua'),
     (Join-Path $Client 'SCStairTransition.lua'),
+    (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Core 'navigation_traversal_regression_harness.lua')) }
 @{ Name = 'car-boarding-navigation'; Extended = $true; Files = @(
@@ -534,6 +536,7 @@
     (Join-Path $Client 'SCNavTraversal.lua'),
     (Join-Path $Client 'SCWorkRoutes.lua'),
     (Join-Path $Client 'SCStairTransition.lua'),
+    (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCExpeditionCar.lua'),
     (Join-Path $Core 'car_boarding_navigation_harness.lua')) }
@@ -595,6 +598,7 @@
     (Join-Path $Client 'SCNavTraversal.lua'),
     (Join-Path $Client 'SCWorkRoutes.lua'),
     (Join-Path $Client 'SCStairTransition.lua'),
+    (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Core 'navigation_liveness_harness.lua')) }
 @{ Name = 'expedition-wood'; Extended = $true; Files = @(
@@ -720,6 +724,7 @@
     (Join-Path $Client 'SCSenses.lua'),
     (Join-Path $Client 'SCWorkRoutes.lua'),
     (Join-Path $Client 'SCStairTransition.lua'),
+    (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCPositioning.lua'),
     (Join-Path $Client 'SCCombat.lua'),
@@ -842,6 +847,7 @@
     (Join-Path $Client 'SCSenses.lua'),
     (Join-Path $Client 'SCWorkRoutes.lua'),
     (Join-Path $Client 'SCStairTransition.lua'),
+    (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCPositioning.lua'),
     (Join-Path $Client 'SCCombat.lua'),
@@ -986,6 +992,7 @@
     (Join-Path $Client 'SCPerformance.lua'),
     (Join-Path $Client 'SCWorkRoutes.lua'),
     (Join-Path $Client 'SCStairTransition.lua'),
+    (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Gameplay 'navigation_stability_regression_harness.lua')) }
 @{ Name = 'perception-topology-regression'; Extended = $true; Files = @(

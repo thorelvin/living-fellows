@@ -313,6 +313,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCSenses.lua'),
     (Join-Path $Client 'SCWorkRoutes.lua'),
     (Join-Path $Client 'SCStairTransition.lua'),
+    (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCPositioning.lua'),
     (Join-Path $Client 'SCCombat.lua'),
