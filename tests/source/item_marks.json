@@ -810,14 +810,9 @@
     "knownReadOnly": "Read-only legacy key. No payload writer or settlement.",
     "readers": [
       {
-        "file": "client/SCBanditRaidLoot.lua",
-        "function": "protected",
-        "anchor": "or data.LF_PersonalItem"
-      },
-      {
-        "file": "client/SCFactionExtortion.lua",
-        "function": "eligibleStock",
-        "anchor": "or data.LF_PersonalItem"
+        "file": "shared/SCCustodyWorkChecks.lua",
+        "function": "Checks.legacyPersonalMarked",
+        "anchor": "return data and data.LF_PersonalItem"
       }
     ]
   },
@@ -858,9 +853,9 @@
         "outcome": "Delivery or explicit release clears cargo."
       },
       {
-        "file": "client/SCWorkTransport.lua",
-        "function": "Transport.isCargoProtected",
-        "anchor": "data.LF_ProductionOrderId = nil return false",
+        "file": "shared/SCCustodyWorkChecks.lua",
+        "function": "Checks.productionOrderCargo",
+        "anchor": "if live == false then\n        data.LF_ProductionOrderId = nil\n        return false",
         "outcome": "Cargo clears a known dead order during a check."
       }
     ],
@@ -908,6 +903,11 @@
         "file": "client/SCExpeditionWood.lua",
         "function": "toolAllowed",
         "anchor": "or value.LF_ProductionToolLoan"
+      },
+      {
+        "file": "client/SCExpeditionWood.lua",
+        "function": "claim check",
+        "anchor": "if data and data.LF_ProductionToolLoan then return true end"
       }
     ]
   },
@@ -1500,6 +1500,11 @@
         "file": "client/SCExpeditionWood.lua",
         "function": "toolAllowed",
         "anchor": "or value.LF_WorkTransport"
+      },
+      {
+        "file": "client/SCExpeditionWood.lua",
+        "function": "claim check",
+        "anchor": "if data and data.LF_WorkTransport then return true end"
       }
     ]
   },

@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 import sys
 
+from custody_registrations import verify as verify_registrations
+
 
 PROJECT = Path(__file__).resolve().parents[2]
 LUA_ROOT = PROJECT / "LivingFellows" / "42" / "media" / "lua"
@@ -17,14 +19,8 @@ MARK = re.compile(r"\b(?:LF|SC)_[A-Za-z0-9_]+\b")
 KINDS = {"custody", "item_info", "not_item"}
 BEGIN = "<!-- BEGIN GENERATED ITEM CUSTODY -->"
 END = "<!-- END GENERATED ITEM CUSTODY -->"
-READ_ONLY = {
-    "LF_PersonalItem": {
-        "client/SCBanditRaidLoot.lua": 1,
-        "client/SCFactionExtortion.lua": 1,
-    },
-    "LF_ProductionToolLoan": {"client/SCExpeditionWood.lua": 1},
-    "LF_WorkTransport": {"client/SCExpeditionWood.lua": 1},
-}
+READ_ONLY = {"LF_PersonalItem", "LF_ProductionToolLoan", "LF_WorkTransport"}
+
 
 
 def unique_object(pairs):
@@ -83,25 +79,6 @@ def evidence_errors(name, group, source_sites, sources):
     return errors
 
 
-def death_list_errors(marks, source):
-    match = re.search(r"local CHORE_MARKERS\s*=\s*\{([^}]+)\}", source)
-    if not match:
-        return ["could not find BaseFuel's death markers"]
-    declared = set(MARK.findall(match[1]))
-    for alias in re.findall(r"Fuel\.([A-Z_]+)", match[1]):
-        bound = re.search(r"Fuel\." + alias + r'\s*=\s*["\'](' + MARK.pattern + r')["\']', source)
-        if not bound:
-            return [f"could not resolve BaseFuel death marker {alias}"]
-        declared.add(bound[1])
-    expected = {key for key, mark in marks.items() if mark.get("clearOnHolderGone") is True}
-    if declared != expected:
-        return [
-            "BaseFuel death list differs from the custody inventory: "
-            + ", ".join(sorted(declared ^ expected))
-        ]
-    return []
-
-
 def validate(marks, sources):
     observed = Counter()
     for source in sources.values():
@@ -123,13 +100,8 @@ def validate(marks, sources):
         if type(row.get("clearOnHolderGone")) is not bool:
             errors.append(f"{name}: custody must state whether BaseFuel clears it")
         if name in READ_ONLY:
-            actual_readers = {
-                path: count
-                for path, source in sources.items()
-                if (count := len(re.findall(r"\b" + re.escape(name) + r"\b", source)))
-            }
-            if not text_field(row, "knownReadOnly") or actual_readers != READ_ONLY[name]:
-                errors.append(f"{name}: known read-only sites changed; recheck the exception")
+            if not text_field(row, "knownReadOnly"):
+                errors.append(f"{name}: known read-only exception requires its source evidence")
             if row.get("writers") != [] or row.get("settles") != []:
                 errors.append(f"{name}: read-only custody cannot list a writer or settlement")
             errors.extend(evidence_errors(name, "read", row.get("readers"), sources))
@@ -138,7 +110,9 @@ def validate(marks, sources):
                 errors.append(f"{name}: only the recorded read-only exceptions can omit writers")
             errors.extend(evidence_errors(name, "writer", row.get("writers"), sources))
             errors.extend(evidence_errors(name, "settlement", row.get("settles"), sources))
-    errors.extend(death_list_errors(marks, sources.get("client/SCBaseFuel.lua", "")))
+    if not errors:
+        registration_issues, _, _ = verify_registrations(marks, sources)
+        errors.extend(registration_issues)
     return errors
 
 

@@ -18,6 +18,10 @@ Item marks bind exact loans, carried stock, or recovered items to the system tha
 
 The custody inventory covers item claims, item metadata, and the other `LF_*` and `SC_*` names in the Lua payload. Several tags describe progress on the actor, a corpse, or a portable object. The chef output and prep tags identify the owner's exact items in the cooker, inventory, or storage. Their item records support recovery and do not supply a shared protection check. The death-list column records the marks BaseFuel clears during retirement. Other owners may settle claims independently.
 
+Each owner registers its claims with `SCCustody` at load time. Cargo, Foreign, Personal, Chore, and the private consumers select the claims they need in their original order. The shared predicates in `SCCustodyWorkChecks` also let a view answer before its owner file loads. Per-view variants capture differences such as the exact floor-sort item versus its full stack. Earlier owner checks can settle a mark and later checks see the data at their original read boundary.
+
+The source gate verifies one registration per classified custody mark, resolves the effective test load order, and checks the eight ordered retirement flags. BaseFuel asks the registry for those flags when clearing borrowed cargo on a departing companion. The registry binds view steps when their registrations arrive and reuses callback context during item scans.
+
 <!-- BEGIN GENERATED ITEM CUSTODY -->
 | Mark | Owner | Writers | Settlement | BaseFuel death list | Views | Exceptions |
 | --- | --- | --- | --- | --- | --- | --- |

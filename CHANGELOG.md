@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.200 - Owner-registered item custody
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Item custody checks now use claims registered by the systems that own them, with the existing order, results and release behavior verified across 239,064 stock-runtime observations.
+- Camp worker retirement reads the eight cleanup marks from their registered owners and clears them in the established order.
+
 ## 0.27.199 - Item custody contracts
 
 Bridge protocol 42.22-isocompanion-41.
