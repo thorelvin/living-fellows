@@ -101,6 +101,8 @@ SCBaseLife.
 
 Ordinary dressing-wash supply blocks retain the exact batch for its assigned medic. Ambiguous native wash receipts use the bandage workflow's review and recovery path.
 
+Fetch remains a supported single-item job for existing saves and external callers.
+
 <!-- BEGIN GENERATED CAMP JOB TYPES -->
 | Type | Owner | Creation | Type-specific handling |
 | --- | --- | --- | --- |

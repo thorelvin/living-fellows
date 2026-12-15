@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.216 - Fetch job compatibility
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Keep Fetch available to old saves and public callers, including its saved source and destination.
+
 ## 0.27.215 - Dressings stay with the medic for retry
 
 Bridge protocol 42.22-isocompanion-41.

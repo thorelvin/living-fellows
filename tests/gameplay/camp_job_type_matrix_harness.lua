@@ -425,6 +425,23 @@ for _, kind in ipairs({"stack_logs", "fetch"}) do
     observe(kind, "BaseWork.reconcileExpiredJob", "yard-unstack", {receipt = "unstack"}, reconcileExpiredJob)
 end
 
+do
+    Life.reset()
+    assert(Life.create({x = 100, y = 100, z = 0}, "Fetch compatibility"))
+    local accepted, queued = Life.enqueueJob({type = "fetch", assignedId = worker,
+        target = {sourceStorageId = "source", destinationStorageId = "destination"}})
+    assert(accepted and queued.type == "fetch" and queued.assignedId == worker,
+        "the public enqueue API still accepts Fetch")
+    local saved = Life.export()
+    Life.reset()
+    local restored, why = Life.restore(saved)
+    assert(restored, why)
+    local recovered = Life.job(queued.id)
+    assert(recovered and recovered.type == "fetch" and recovered.assignedId == worker
+        and recovered.target.sourceStorageId == "source"
+        and recovered.target.destinationStorageId == "destination", "saved Fetch identity and route survive reload")
+end
+
 SC_TEST_GOLDEN = table.concat(rows, "\n")
 SC_TEST_REPORT = "CAMP_JOB_TYPE_MATRIX types=" .. #types .. " roles=" .. #roles
     .. " blocker_reasons=" .. #blockReasons .. " rows=" .. #rows
