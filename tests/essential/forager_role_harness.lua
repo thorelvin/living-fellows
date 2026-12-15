@@ -4,6 +4,7 @@
 -- restore (forage jobs are planned, never restored) and find protection.
 local SC, fixture = LivingFellows, LivingFellows.TestFixture
 local baseLife = SC.BaseLife
+SC.ForagerWork = { cancel = function() error("unexpected cancel before a lease") end }
 local nowHour = 12
 getGameTime = function()
     return { getTimeOfDay = function() return nowHour end,

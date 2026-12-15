@@ -101,6 +101,7 @@ local definitions = {
     },
     camp_craft = {
         owner = "TrapCraftWork",
+        receiptKind = "craft",
         cancelRoute = "baseWork",
         cancelWork = "field",
         cancelOnLeaseExit = true,
@@ -126,6 +127,8 @@ local definitions = {
     },
     cook = {
         owner = "ChefWork",
+        receiptKind = "cook",
+        cancelMethod = "cancelJob",
         cancelRoute = "chef",
         retireManaged = true,
         forgetGone = true,
@@ -145,6 +148,8 @@ local definitions = {
     },
     farm = {
         owner = "FarmWork",
+        receiptKind = "farm",
+        cancelMethod = "cancelJob",
         cancelRoute = "farm",
         retireManaged = true,
         forgetGone = true,
@@ -172,6 +177,7 @@ local definitions = {
     },
     forage = {
         owner = "ForagerWork",
+        receiptKind = "forage",
         cancelRoute = "baseWork",
         cancelWork = "field",
         cancelOnLeaseExit = true,
@@ -299,6 +305,8 @@ local definitions = {
     },
     sort_floor = {
         owner = "FloorSort",
+        requirePauseOwner = true,
+        receiptKind = "floor",
         pauseOnRelease = true,
         cancelRoute = "stockTransfer",
         cancelWork = "floor",
@@ -328,6 +336,7 @@ local definitions = {
     },
     trap = {
         owner = "TrapperWork",
+        receiptKind = "actor",
         cancelRoute = "baseWork",
         cancelWork = "field",
         cancelOnLeaseExit = true,
@@ -345,6 +354,7 @@ local definitions = {
     },
     trap_supply = {
         owner = "TrapCraftWork",
+        receiptKind = "craft",
         cancelRoute = "baseWork",
         cancelWork = "field",
         cancelOnLeaseExit = true,
@@ -368,6 +378,7 @@ local definitions = {
     },
     wash_dressings = {
         owner = "BandageWashing",
+        receiptKind = "dressings",
         cancelRoute = "stockTransfer",
         cancelWork = "washBatch",
         cancelBatchOnRelease = true,
@@ -430,9 +441,7 @@ local function hasEntries(value)
     return false
 end
 
-local function carriesExactWork(job)
-    if hasWorker(job.assignedId) or hasWorker(job.reservedBy)
-        or job.state == "active" or job.state == "reserved" then return true end
+function Jobs.hasExactCargoReceipt(job)
     local target = job.target
     return type(target) == "table" and (hasWorker(target.stage)
         and target.stage ~= "selecting" and target.stage ~= "preparing"
@@ -450,8 +459,13 @@ end
 
 local cancelOwners = {}
 for _, entry in pairs(definitions) do
-    if entry.exactCargo then cancelOwners[entry.owner] = "cancel" end
+    if entry.exactCargo or entry.receiptKind then
+        local actorCancel = entry.receiptKind == "farm" or entry.receiptKind == "cook"
+            or entry.receiptKind == "dressings" or entry.receiptKind == "floor"
+        cancelOwners[entry.owner] = actorCancel and "cancelActor" or "cancel"
+    end
 end
+cancelOwners.MedicalVisits = "cancelActor"
 
 local function methodUnavailable(name, method)
     local owner = SC[name]
@@ -485,11 +499,95 @@ end
 
 -- An idle row needs no settlement. A lease, assigned worker or saved
 -- receipt must wait until that chore can settle its own work.
-function Jobs.waitsForOwner(job, method, includeUnstarted)
-    if waitsForYard(job, method) then return true end
+function Jobs.isMedicalVisit(job)
+    return type(job) == "table" and job.type == "replace_bandage"
+        and type(job.target) == "table" and type(job.target.patientId) == "string"
+end
+
+local receiptChecks = {
+    craft = function(_, target) return target.started == true or target.settle == true end,
+    forage = function(_, target) return hasWorker(target.spot) or target.store == true end,
+    farm = function(job, target, base)
+        if target.harvestStarted == true then return true end
+        local life = SC.BaseLife
+        return life and type(life.hasFarmJobReceipt) == "function" and life.hasFarmJobReceipt(job.id, base)
+    end,
+    cook = function(job, target, base)
+        local life = SC.BaseLife
+        base = base or (life and type(life.active) == "function" and life.active())
+        return hasWorker(target.cookPhase) and target.cookPhase ~= "selected"
+            or type(target.fireOp) == "table"
+            or target.fireRecoveryRequired == true or target.ownsOutdoorHeat == true
+            or hasEntries(target.chefSupplies)
+            or type(base) == "table" and type(base.chefOwnedHeat) == "table"
+                and base.chefOwnedHeat.jobId == job.id
+    end,
+    floor = function(_, target)
+        return type(target.floorCargo) == "table" or type(target.floorStack) == "table"
+    end,
+    dressings = function(_, target) return type(target.dressingBatch) == "table" end,
+    medical = function(_, target)
+        local visit = target.medicalVisit
+        return type(visit) == "table" and (hasWorker(visit.owner) or hasWorker(visit.careKey)
+            or visit.phase == "treating" or visit.phase == "recovery")
+    end,
+}
+
+local function receiptOwner(job)
     local entry = type(job) == "table" and Jobs.definition(job.type)
-    if not entry or not entry.exactCargo then return false end
-    local owner = Jobs.exactCargoOwner(job.type)
-    return (not owner or type(owner[method]) ~= "function" or type(job.target) ~= "table")
-        and (includeUnstarted == true or carriesExactWork(job)) or false
+    if not entry then return nil end
+    if Jobs.isMedicalVisit(job) then return "MedicalVisits", receiptChecks.medical end
+    if entry.exactCargo then return entry.owner, Jobs.hasExactCargoReceipt end
+    if entry.receiptKind then return entry.owner, receiptChecks[entry.receiptKind], entry.cancelMethod end
+    return nil
+end
+
+local function hasOutstandingWork(job, checkReceipt, base)
+    if hasWorker(job.assignedId) or hasWorker(job.reservedBy)
+        or job.state == "active" or job.state == "reserved" then return true end
+    return checkReceipt and checkReceipt(job, type(job.target) == "table" and job.target or {}, base) == true or false
+end
+
+function Jobs.hasOutstandingWork(job, base)
+    local name, checkReceipt = receiptOwner(job)
+    return name ~= nil and hasOutstandingWork(job, checkReceipt, base)
+end
+
+local involvesExactActor = Jobs.involvesActor
+function Jobs.involvesActor(job, id)
+    if involvesExactActor(job, id) then return true end
+    local target = job.target
+    if type(target) ~= "table" then return false end
+    if Jobs.isMedicalVisit(job) and (target.patientId == id
+            or type(target.medicalVisit) == "table" and target.medicalVisit.owner == id) then return true end
+    local function receiptNamesActor(receipt)
+        return type(receipt) == "table" and (receipt.owner == id or receipt.ownerId == id)
+    end
+    if receiptNamesActor(target.dressingBatch) or receiptNamesActor(target.floorCargo)
+        or receiptNamesActor(target.floorStack) then return true end
+    if Jobs.definition(job.type).receiptKind == "farm" then
+        if target.harvestStarted == true and target.harvestActorId == id then return true end
+        local life = SC.BaseLife
+        return life and type(life.hasFarmJobReceipt) == "function" and life.hasFarmJobReceipt(job.id, nil, id)
+    end
+    return false
+end
+
+function Jobs.waitsForOwner(job, method, includeUnstarted, base)
+    if waitsForYard(job, method) then return true end
+    local name, checkReceipt, cancelMethod = receiptOwner(job)
+    if not name then return false end
+    if method == "cancelActor" then
+        method = cancelOwners[name]
+    elseif method == "release" and checkReceipt == receiptChecks.floor
+            and Jobs.definition(job.type).pauseOnRelease then
+        method = "pauseJob"
+    elseif method == "cancel" or method == "release"
+            or method == "releaseAffinity" and checkReceipt ~= Jobs.hasExactCargoReceipt then
+        method = cancelMethod or "cancel"
+    end
+    local owner = SC[name]
+    -- Expiry checks for the owner before choosing its exact settlement callback.
+    return (type(owner) ~= "table" or method and type(owner[method]) ~= "function" or type(job.target) ~= "table")
+        and (includeUnstarted == true or hasOutstandingWork(job, checkReceipt, base)) or false
 end

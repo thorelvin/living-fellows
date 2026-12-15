@@ -3,5 +3,5 @@
 -- end of each module's load. Production modules need no test-only exports.
 SC_TEST_LOCAL_CAPTURES = {
     ["SCBaseLife.lua"] = "jobScore retireResidentJob",
-    ["SCBaseWork.lua"] = "states auditSorting",
+    ["SCBaseWork.lua"] = "states auditSorting updateChore",
 }

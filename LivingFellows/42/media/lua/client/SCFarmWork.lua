@@ -2311,7 +2311,14 @@ end
 -- output receipts. Those effects cannot be rolled back after another job
 -- refuses a zone removal or camp abandonment. Refuse the whole operation
 -- before it starts while any such obligation is still live.
+local function hasHarvestCheckpoint(jobId)
+    local job = SC.BaseLife.job(jobId)
+    local target = job and job.target
+    return type(target) == "table" and target.harvestStarted == true
+end
+
 function FarmWork.canCancelJob(jobId)
+    if hasHarvestCheckpoint(jobId) then return false, "farm_recovery_pending" end
     for _, state in pairs(states) do
         if state.jobId == jobId and (state.work or state.animalWork or state.animalEgg or state.manureWork or state.milkPour
             or state.animalLoans or state.borrowed
@@ -2351,6 +2358,7 @@ function FarmWork.cancelJob(jobId, reason)
             SC.AnimalWork.releaseStagedMilk(receipt)
         end
     end
+    if hasHarvestCheckpoint(jobId) then return false, "farm_recovery_pending" end
     local receipts = SC.BaseLife.farmReceipts(jobId, false)
     return #receipts == 0, #receipts == 0 and "farm_job_cancelled" or "farm_recovery_pending"
 end

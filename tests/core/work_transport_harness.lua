@@ -1760,47 +1760,58 @@ do
     SC.Persistence.restoreStatus, SC.Persistence.isPending = priorStatus, priorPending
 end
 
--- Expiry must respect the subsystem owning each receipt before generic recovery.
+-- Expiry dispatches to the exact owner of a live lease or saved receipt.
 do
+    local ctx = setup("logs", 1, 2)
+    local worker, patient = ctx.actor.modData.SC_Id, ctx.actors[2].modData.SC_Id
     local calls = {}
-    local medical, dressings = SC.MedicalVisits, SC.BandageWashing
+    local trapper, medical, dressings = SC.TrapperWork, SC.MedicalVisits, SC.BandageWashing
     local yard, batch, production = SC.LogYard, SC.SortBatch, SC.Production
-    local cancelJob = SC.BaseWork.cancelJob
     local function saw(name)
         calls[#calls + 1] = name
     end
+    local function activeJob(kind, target)
+        local job = {
+            id = "job:expiry-" .. kind, type = kind, target = target, state = "active",
+            assignedId = worker, reservedBy = worker, leaseUntil = 0,
+        }
+        ctx.base.jobs = { job }
+        return job
+    end
     local function reconcile(job, expected, reason, order)
         calls = {}
-        local ok, why = SC.BaseWork.reconcileExpiredJob(job, "missing-worker")
-        check(ok == expected and why == reason, job.type .. " preserves the subsystem result")
+        local ok, why = SC.BaseWork.reconcileExpiredJob(job, worker)
+        check(ok == expected and why == reason,
+            job.type .. " preserves the subsystem result: " .. tostring(why))
         check(table.concat(calls, ",") == order, job.type .. " preserves receipt settlement order")
     end
 
-    SC.BaseWork.cancelJob = function(id, owner, reason)
-        assert(id == "test-trap" and owner == "missing-worker" and reason == "trap_job_lease_expired")
-        saw("field")
-        return nil, "field_unsettled"
-    end
-    SC.MedicalVisits = {
-        isJob = function(job)
-            return job.type == "replace_bandage" or job.type == "trap"
+    SC.TrapperWork = {
+        cancel = function(actor, reason, job)
+            assert(actor == ctx.actor and reason == "trap_job_lease_expired"
+                and job == SC.BaseLife.job("job:expiry-trap"))
+            saw("field")
+            return false, "field_unsettled"
         end,
+    }
+    SC.MedicalVisits = {
+        isJob = SC.CampJobs.isMedicalVisit,
         reconcileExpiredJob = function(job, owner)
-            assert(owner == "missing-worker")
+            assert(job.target.patientId == patient and job.target.medicalVisit.owner == owner)
             saw("medical")
             return true, "visit_settled"
         end,
     }
     SC.BandageWashing = {
         reconcileExpiredJob = function(job, owner)
-            assert(job.target.dressingBatch and owner == "missing-worker")
+            assert(job.target.dressingBatch.owner == owner)
             saw("dressings")
             return false, "wash_supply_held"
         end,
     }
     SC.LogYard = {
-        cancelUnstack = function(_, job)
-            assert(job.target.yardUnstack)
+        cancelUnstack = function(actor, job)
+            assert(actor == ctx.actor and job.target.yardUnstack.ownerId == worker)
             saw("yard")
             return true
         end,
@@ -1814,22 +1825,52 @@ do
     }
     SC.Production = {
         reconcileExpiredJob = function(job, owner)
-            assert(owner == "missing-worker")
+            assert(owner == worker)
             saw("production")
             return false, "production_busy"
         end,
     }
 
-    local target = { dressingBatch = {}, yardUnstack = { ownerId = "missing-worker" }, stockBatch = {} }
-    reconcile({ id = "test-trap", type = "trap", target = target }, nil, "field_unsettled", "field")
-    reconcile({ type = "replace_bandage", target = target }, true, "visit_settled", "medical")
-    reconcile({ type = "wash_dressings", target = target }, false, "wash_supply_held", "dressings")
-    reconcile({ type = "production", target = target }, false, "production_busy", "yard,stock,production")
-    target.stockBatch.gone = true
-    reconcile({ type = "production", target = target }, true, "expired_job_worker_gone", "yard,stock")
+    local function withLaterReceipts(target)
+        -- Supply later recovery branches so ordering remains observable.
+        target.yardUnstack, target.stockBatch = { ownerId = worker }, {}
+        return target
+    end
+    local trap = activeJob("trap", { x = 0, y = 1, z = 0 })
+    reconcile(trap, false, "field_unsettled", "field")
 
-    SC.BaseWork.cancelJob = cancelJob
-    SC.MedicalVisits, SC.BandageWashing = medical, dressings
+    local function visitJob()
+        return activeJob("replace_bandage", withLaterReceipts({
+            patientId = patient, medicalVisit = { owner = worker, phase = "recovery" },
+        }))
+    end
+    local visit = visitJob()
+    reconcile(visit, true, "visit_settled", "medical")
+    calls = {}
+    check(SC.BaseLife.jobFor(worker) == nil and visit.state == "pending" and visit.reservedBy == nil
+        and table.concat(calls, ",") == "medical",
+        "lease expiry reopens the job when its exact medical recovery succeeds")
+
+    visit = visitJob()
+    SC.MedicalVisits.reconcileExpiredJob = nil
+    reconcile(visit, false, "base_work_cancel_unavailable", "")
+    check(SC.BaseLife.jobFor(worker) == visit and visit.state == "active" and visit.reservedBy == worker
+        and visit.target.medicalVisit.owner == worker and #calls == 0,
+        "medical expiry retains the visit and lease when its exact recovery callback is missing")
+
+    local wash = activeJob("wash_dressings", withLaterReceipts({ dressingBatch = { owner = worker } }))
+    reconcile(wash, false, "wash_supply_held", "dressings")
+    SC.BandageWashing.reconcileExpiredJob = nil
+    reconcile(wash, false, "dressing_wash_uncertain", "")
+
+    local output = activeJob("production", withLaterReceipts({}))
+    reconcile(output, false, "production_busy", "yard,stock,production")
+    output.target.stockBatch.gone = true
+    reconcile(output, true, "expired_job_worker_gone", "yard,stock")
+    SC.LogYard.cancelUnstack = nil
+    reconcile(output, false, "base_work_cancel_unavailable", "")
+
+    SC.TrapperWork, SC.MedicalVisits, SC.BandageWashing = trapper, medical, dressings
     SC.LogYard, SC.SortBatch, SC.Production = yard, batch, production
 end
 
@@ -1864,13 +1905,19 @@ do
     SC.LogYard.update = oldBundle
 end
 
--- The marked yard must preserve four exact logs through bundling and
--- unbundling. With no rope, the four loose logs remain usable in place.
+-- A full-storage interval speaks once while a vehicle worker holds exact cargo.
 do
     local ctx = setup("logs", 1)
     local id = ctx.actor.modData.SC_Id
-    local _, job = SC.BaseLife.enqueueJob({ type = "unload_vehicle", priority = 2 })
-    local priorGetPlayer = getPlayer
+    local _, job = SC.BaseLife.enqueueJob({ type = "unload_vehicle", priority = 2,
+        assignedId = id, target = { vehicleId = 9, x = 0, y = 0, z = 0 } })
+    local priorGetPlayer, priorUnload = getPlayer, SC.VehicleUnload
+    SC.VehicleUnload = {
+        releaseAffinity = function(actor, pending)
+            assert(actor == ctx.actor and pending == job)
+            return false
+        end,
+    }
     local speech = 0
     local player = makeActor("fixture-player", ctx.actor.square)
     getPlayer = function() return player end
@@ -1899,7 +1946,7 @@ do
     ctx.actor.addLineChatElement = nil
     check(SC.GameplayUtil.say(ctx.actor, "fixture warning") == false,
         "non-local IsoPlayer speech does not fall back to player-anchored Say")
-    getPlayer = priorGetPlayer
+    getPlayer, SC.VehicleUnload = priorGetPlayer, priorUnload
 end
 
 -- Presentation arranges existing raw native logs without inventing a bundle,
@@ -2781,9 +2828,17 @@ do
     check(SC.WorkTransport.foreignProtected(current, ctx.actor) == true,
         "a temporarily unavailable ownership service preserves floor cargo protection")
     SC.BaseLife.job = jobLookup
+    local floorSort = SC.FloorSort
+    SC.FloorSort = nil
+    local completed, reason = SC.BaseLife.completeJob(floorJob.id, nil, "ownership_test")
+    check(completed == false and reason == "base_work_cancel_unavailable"
+            and SC.WorkTransport.foreignProtected(current, ctx.actor) == true,
+        "an unavailable floor owner cannot complete a job while its exact cargo remains held")
+    floorJob.target.floorCargo = nil
+    SC.FloorSort = floorSort
     check(SC.BaseLife.completeJob(floorJob.id, nil, "ownership_test") == true
             and SC.WorkTransport.foreignProtected(current, ctx.actor) == false,
-        "a deleted floor job leaves no reservation on its old physical item")
+        "a settled and deleted floor job leaves no reservation on its old physical item")
 end
 
 local gatherMetrics = SC.GatherWork.diagnostics()

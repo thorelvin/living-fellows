@@ -12,10 +12,7 @@ local function U() return SC.GameplayUtil end
 local function M() return SC.Medical end
 local function now() return U().nowMs() end
 local function closed(job) return job.state == 'completed' or job.state == 'cancelled' end
-function V.isJob(job)
-    return type(job)=='table' and job.type=='replace_bandage' and type(job.target)=='table'
-        and type(job.target.patientId)=='string'
-end
+V.isJob = SC.CampJobs.isMedicalVisit
 function V.patientId(job)
     if not job or job.type~='replace_bandage' then return nil end
     return V.isJob(job) and job.target.patientId or job.assignedId

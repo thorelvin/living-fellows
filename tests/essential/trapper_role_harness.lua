@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
 local SC, fixture = LivingFellows, LivingFellows.TestFixture
 local baseLife = SC.BaseLife
+SC.TrapperWork = { cancel = function() error("unexpected cancel before a lease") end }
 local nowHour = 12
 getGameTime = function()
     return { getTimeOfDay = function() return nowHour end,

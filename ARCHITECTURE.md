@@ -109,6 +109,8 @@ A cleaner keeps the exact borrowed tools and mixture through a release or block.
 
 Vehicle and fuel receipts wait for their registered owners when recovery is unavailable. A log-yard withdrawal also keeps its own owner when it belongs to another job type.
 
+Active field, farm, cooking, dressings, floor sorting and medical work waits for the owner that can recover its claim.
+
 <!-- BEGIN GENERATED CAMP JOB TYPES -->
 | Type | Owner | Creation | Type-specific handling |
 | --- | --- | --- | --- |

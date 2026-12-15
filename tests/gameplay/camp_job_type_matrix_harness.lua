@@ -136,6 +136,11 @@ SC.FarmWork = {
     cancelJob = action("FarmWork.cancelJob"),
     forgetGoneJob = action("FarmWork.forgetGoneJob"),
 }
+-- Ordinary cases use loaded owners. Individual fault cases remove actor
+-- cancellation explicitly when they test a partially loaded module.
+for _, name in ipairs({"FarmWork", "ChefWork", "FloorSort", "BandageWashing"}) do
+    SC[name].cancelActor = SC[name].cancelActor or function() return true end
+end
 SC.Commands = {cancelBaseJob = action("Commands.cancelBaseJob")}
 SC.RadioWork = {
     pause = action("RadioWork.pause"),
@@ -734,6 +739,247 @@ do
     job.target.logs = {}
     assert(Life.cancelJob(job.id) == true, "an empty saved log list needs no settlement")
     SC.LogYard = yard
+end
+
+-- Non-fuel receipts may be stored on the job, in the camp, or in the
+-- medic's patient visit. A missing handler cannot silently finish the work.
+do
+    local unavailable = "base_work_cancel_unavailable"
+    local cases = {
+        trap = {name = "TrapperWork"}, trap_supply = {name = "TrapCraftWork"},
+        camp_craft = {name = "TrapCraftWork"}, forage = {name = "ForagerWork"},
+        farm = {name = "FarmWork"}, cook = {name = "ChefWork"},
+        wash_dressings = {name = "BandageWashing"}, sort_floor = {name = "FloorSort"},
+        replace_bandage = {name = "MedicalVisits", receipt = "medical"},
+    }
+    local probesOut = {
+        {name = "cancelJob", run = cancelJob},
+        {name = "BaseWork.cancelJob", run = workCancelJob},
+        {name = "releaseJob", run = releaseJob},
+        {name = "blockJob", run = function() return Life.blockJob(job.id, worker, "destination_full", 1000) end},
+        {name = "retireResidentJob", run = retireResidentJob, gone = worker},
+        {name = "BaseWork.reconcileExpiredJob", run = reconcileExpiredJob},
+        {name = "BaseWork.cancel", run = workCancelActor},
+    }
+    for _, kind in ipairs(keys(cases)) do
+        local config = cases[kind]
+        for _, probe in ipairs(probesOut) do
+            observe(kind, probe.name, "typed-owner-missing-with-lease", {
+                missingOwner = config.name, receipt = config.receipt, gone = probe.gone,
+            }, function(base, row)
+                local target, holder, assigned, lease = row.target, row.reservedBy, row.assignedId, row.leaseUntil
+                local reply = Call.pack(probe.run(base, row))
+                assert(reply[1] == false and reply[2] == unavailable, kind .. " " .. probe.name)
+                assert(base.jobs[1] == row and row.target == target and row.reservedBy == holder
+                    and row.assignedId == assigned and row.leaseUntil == lease and row.state == "active"
+                    and row.retryAt == 0 and row.blocker == "prior",
+                    kind .. " " .. probe.name .. " changed protected work")
+                return Call.unpack(reply)
+            end)
+        end
+        observe(kind, "claimJob", "typed-owner-missing-with-assignment", {
+            missingOwner = config.name, receipt = config.receipt, state = "blocked",
+        }, function(_, row)
+            local okay, reason = Life.claimJob(worker)
+            assert(okay == nil and row.assignedId == worker and row.state == "blocked"
+                and row.reservedBy == nil and row.attempts == 2 and row.retryAt == 0 and row.blocker == "prior",
+                kind .. " moved an outstanding claim")
+            return okay, reason
+        end)
+        observe(kind, "cancelJob", "typed-owner-missing-idle", {
+            missingOwner = config.name, state = "pending", unassigned = true,
+            receipt = kind == "wash_dressings" and "no_dressings" or nil,
+        }, function(_, row)
+            if kind == "sort_floor" then row.target.floorCargo = nil end
+            if kind == "cook" then row.target.cookPhase = "selected" end
+            if kind == "replace_bandage" then
+                row.target.patientId = patient
+                row.target.medicalVisit = {phase = "finished"}
+            end
+            local okay, result = cancelJob()
+            assert(okay == true and result == row, kind .. " idle job could not be cancelled")
+            return okay, result
+        end)
+        observe(kind, "cancelJob", "typed-owner-returns", {receipt = config.receipt}, function(_, row)
+            local owner = SC[config.name]
+            SC[config.name] = nil
+            local stopped, why = cancelJob()
+            assert(stopped == false and why == unavailable)
+            SC[config.name] = owner
+            local okay, result = cancelJob()
+            assert(okay == true and result == row, kind .. " could not cancel after its own owner returned")
+            local called = false
+            for _, entry in ipairs(calls) do
+                if entry:find(config.name .. ".cancel", 1, true) == 1 then called = true end
+            end
+            assert(called, kind .. " lost its own cleanup controller")
+            return okay, result
+        end)
+    end
+
+    -- No lease or assignment survives this fixture. The independent farm
+    -- receipt, rather than the work queue's metadata, supplies the hold.
+    observe("farm", "cancelJob", "farm-receipt-without-lease", {
+        missingOwner = "FarmWork", state = "pending", unassigned = true,
+    }, function(base, row)
+        base.farm.receipts[1] = {id = "harvest", jobId = row.id, actorId = worker, state = "carrying"}
+        local okay, reason = Life.cancelJob(row.id)
+        assert(okay == false and reason == unavailable and base.farm.receipts[1].id == "harvest")
+        return okay, reason
+    end)
+
+    observe("sort_floor", "releaseJob", "floor-stack-without-single-item-claim", {
+        missingOwner = "FloorSort", state = "blocked", unassigned = true,
+    }, function(_, row)
+        row.target.floorCargo = nil
+        row.target.floorStack = {ids = {71, 72}, owner = worker}
+        local okay, reason = Life.releaseJob(row.id, nil, "matrix_release")
+        assert(okay == false and reason == unavailable and row.state == "blocked"
+            and row.target.floorStack.ids[2] == 72)
+        okay, reason = workCancelActor()
+        assert(okay == false and reason == unavailable and row.target.floorStack.owner == worker)
+        return okay, reason
+    end)
+
+    observe("farm", "cancelJob", "farm-native-harvest-checkpoint-without-ledger", {
+        missingOwner = "FarmWork", state = "pending", unassigned = true,
+    }, function(base, row)
+        row.target.harvestStarted = true
+        row.target.harvestActorId = worker
+        row.target.harvestBeforeStableIds = "|crop:31|"
+        local okay, reason = Life.cancelJob(row.id)
+        assert(okay == false and reason == unavailable and #base.farm.receipts == 0)
+        okay, reason = workCancelActor()
+        assert(okay == false and reason == unavailable and base.jobs[1] == row
+            and row.target.harvestActorId == worker and row.target.harvestBeforeStableIds == "|crop:31|")
+        return okay, reason
+    end)
+
+    observe("trap", "BaseWork.reconcileExpiredJob", "confirmed-gone-field-worker", {gone = worker},
+        function(base, row)
+            local resolveActor = U.resolveActor
+            U.resolveActor = function() return nil end
+            local okay, why = reconcileExpiredJob()
+            U.resolveActor = resolveActor
+            assert(okay == true and why == "expired_job_worker_gone"
+                and base.jobs[1] == nil and row.state == "cancelled")
+            return okay, why
+        end)
+    for _, kind in ipairs({"farm", "cook", "replace_bandage"}) do
+        observe(kind, "BaseWork.cancel", "typed-owner-actor-method-missing", {
+            receipt = cases[kind].receipt,
+        }, function(base, row)
+            local name = cases[kind].name
+            local owner = SC[name]
+            local partial = {}
+            for key, method in pairs(owner) do
+                if key ~= "cancelActor" then partial[key] = method end
+            end
+            SC[name] = partial
+            local okay, why = workCancelActor()
+            assert(okay == false and why == unavailable and base.jobs[1] == row and row.reservedBy == worker)
+            assert(Work.cancel(actors[other], "matrix_cancel") == true)
+            SC[name] = owner
+            return okay, why
+        end)
+    end
+    if SC.CampJobs.definition("sort_floor").pauseOnRelease then
+        observe("sort_floor", "releaseJob", "pause-owner-available-without-direct-cancel", {},
+            function(_, row)
+                local floor = SC.FloorSort
+                SC.FloorSort = {pauseJob = function(paused) assert(paused == row); return true end}
+                local okay, result = Life.releaseJob(row.id, worker, "matrix_release")
+                SC.FloorSort = floor
+                assert(okay == true and result == row and row.state == "pending" and row.target.floorCargo)
+                return okay, result
+            end)
+    end
+    observe("replace_bandage", "updateChore", "saved-medical-visit-owner-missing", {
+        missingOwner = "MedicalVisits", receipt = "medical",
+    }, function(_, row)
+        local medical = SC.Medical
+        SC.Medical = {replaceDirtyBandage = function() error("saved visit entered ordinary self-care") end}
+        local handled, why, terminal = workProbes.updateChore(actors[worker], {}, row)
+        SC.Medical = medical
+        assert(handled == true and why == unavailable and terminal == false)
+        return handled, why, terminal
+    end)
+    observe("trap", "BaseWork.cancelJob", "dormant-field-worker", {}, function(_, row)
+        local resolveActor = U.resolveActor
+        U.resolveActor = function() return nil end
+        local result = Call.pack(workCancelJob())
+        U.resolveActor = resolveActor
+        assert(result[1] == false and row.reservedBy == worker)
+        return Call.unpack(result)
+    end)
+end
+
+do
+    for _, case in ipairs({
+        {kind = "wash_dressings", owner = "BandageWashing", options = {}},
+        {kind = "replace_bandage", owner = "MedicalVisits", options = {state = "reserved", receipt = "medical"}},
+    }) do
+        observe(case.kind, "jobFor", "expiry-only-owner", case.options, function(_, row)
+            local owner = SC[case.owner]
+            SC[case.owner] = {reconcileExpiredJob = owner.reconcileExpiredJob}
+            row.leaseUntil = 0
+            local result = Life.jobFor(worker)
+            SC[case.owner] = owner
+            assert(result == nil and row.state == "pending" and row.reservedBy == nil
+                and calls[2]:find(case.owner .. ".reconcileExpiredJob", 1, true) == 1)
+            return result
+        end)
+    end
+
+    observe("generator_service", "BaseWork.reconcileExpiredJob", "service-receipt-without-stage",
+        {gone = worker}, function(base, row)
+            local service = SC.GeneratorServices
+            SC.GeneratorServices = {cancel = service.cancel}
+            row.target.serviceStarted = true
+            local okay, why = reconcileExpiredJob()
+            assert(okay == false and why == "expired_refuel_receipt_pending"
+                and base.jobs[1] == row and row.target.serviceStarted)
+            SC.GeneratorServices = {releaseAffinity = function(actor, receipt)
+                assert(actor == nil and receipt == row)
+                row.target.serviceStarted = nil
+                return service.releaseAffinity(actor, receipt)
+            end}
+            okay, why = reconcileExpiredJob()
+            SC.GeneratorServices = service
+            assert(okay == true and why == "expired_job_settled" and row.target.serviceStarted == nil)
+            return okay, why
+        end)
+
+    observe("farm", "BaseWork.reconcileExpiredJob", "expiry-only-gone-worker-owner",
+        {gone = worker}, function(base, row)
+            local farm = SC.FarmWork
+            SC.FarmWork = {forgetGoneJob = farm.forgetGoneJob}
+            local okay, why = reconcileExpiredJob()
+            SC.FarmWork = farm
+            assert(okay == true and why == "expired_job_worker_gone"
+                and base.jobs[1] == nil and row.state == "cancelled")
+            return okay, why
+        end)
+
+    observe("sort_floor", "BaseWork.reconcileExpiredJob", "stack-without-single-item-claim",
+        {gone = worker}, function(base, row)
+            local floor = SC.FloorSort
+            row.target.floorCargo = nil
+            row.target.floorStack = {ids = {71, 72}, owner = worker}
+            SC.FloorSort = {}
+            local okay, why = reconcileExpiredJob()
+            assert(okay == false and why == "floor_sort_cancel_unavailable"
+                and base.jobs[1] == row and row.target.floorStack.ids[2] == 72)
+            SC.FloorSort = {cancel = function(actor, receipt)
+                assert(actor == nil and receipt == row)
+                row.target.floorStack = nil
+                return floor.cancel(actor, receipt)
+            end}
+            okay, why = reconcileExpiredJob()
+            SC.FloorSort = floor
+            assert(okay == true and why == "FloorSort.cancel" and row.target.floorStack == nil)
+            return okay, why
+        end)
 end
 
 SC_TEST_GOLDEN = table.concat(rows, "\n")

@@ -3515,6 +3515,16 @@ function BaseLife.farmReceipts(jobId, includeTerminal)
     return result
 end
 
+function BaseLife.hasFarmJobReceipt(jobId, base, actorId)
+    if type(jobId) ~= "string" then return false end
+    local farm = farmFor(base or activeBase())
+    for _, receipt in ipairs(farm and farm.receipts or {}) do
+        if receipt.jobId == jobId and (actorId == nil or receipt.actorId == actorId)
+            and not farmReceiptTerminal(receipt) then return true end
+    end
+    return false
+end
+
 function BaseLife.farmRecoveryCursor(value)
     local farm = farmFor(activeBase())
     if not farm then return 1 end
@@ -5165,6 +5175,10 @@ function BaseLife.releaseGoneWorkerJob(job, index, base)
         or job.reservedBy and job.reservedBy ~= owner and not isGone(job.reservedBy) then return false end
     base = base or BaseLife.active()
     if not base then return false end
+    local method = policy.forgetGone and "forgetGoneJob" or nil
+    if SC.CampJobs.waitsForOwner(job, method, false, base) then
+        return false, "base_work_cancel_unavailable"
+    end
     if not index then
         local found
         found, index = findById(base.jobs, job.id)
@@ -5187,12 +5201,14 @@ end
 
 local function retireResidentJob(base, job, index, id)
     local policy = SC.CampJobs.definition(job.type)
-    local visit = SC.MedicalVisits and SC.MedicalVisits.isJob(job)
+    local visit = SC.CampJobs.isMedicalVisit(job)
     if visit and job.target.patientId == id then
         if base == activeBase() then return BaseLife.cancelJob(job.id) end
+        if SC.CampJobs.hasOutstandingWork(job, base) then return false, "base_work_cancel_unavailable" end
     else
-        if job.assignedId ~= id and job.reservedBy ~= id then return true end
-        if SC.CampJobs.waitsForOwner(job, "releaseAffinity") then
+        if not SC.CampJobs.involvesActor(job, id) then return true end
+        local method = visit and "releaseGoneMedic" or (policy.forgetGone and "forgetGoneJob" or "releaseAffinity")
+        if SC.CampJobs.waitsForOwner(job, method, false, base) then
             return false, "base_work_cancel_unavailable"
         end
         if job.state == "manual" or job.reservedBy and job.reservedBy ~= id then
@@ -5280,12 +5296,12 @@ local function releaseExpiredJob(job)
         and hotwire.defersCampWork(U().resolveActor(job.reservedBy)) then
         return false, "camp_return_deferred"
     end
-    if SC.CampJobs.waitsForOwner(job, "releaseAffinity") then
+    if SC.CampJobs.waitsForOwner(job) then
         return false, "base_work_cancel_unavailable"
     end
     if job.state == "reserved" then
         if BaseLife.releaseGoneWorkerJob(job) then return true end
-        if SC.MedicalVisits and SC.MedicalVisits.isJob(job) then
+        if SC.CampJobs.isMedicalVisit(job) then
             local settled, why = SC.BaseWork.reconcileExpiredJob(job, job.reservedBy)
             if settled ~= true then job.blocker=why return false,why end
         end
@@ -5642,7 +5658,7 @@ end
 function BaseLife.releaseJob(id, actorId, reason)
     local job = BaseLife.job(id)
     if not job or (actorId ~= nil and job.reservedBy ~= actorId) then return false, "job_not_owned" end
-    if SC.CampJobs.waitsForOwner(job, "cancel") then
+    if SC.CampJobs.waitsForOwner(job, "release") then
         return false, "base_work_cancel_unavailable"
     end
     local policy = SC.CampJobs.definition(job.type)
@@ -5650,7 +5666,7 @@ function BaseLife.releaseJob(id, actorId, reason)
         local paused, why = operations.pauseJobLease(job, policy, reason or "job_released")
         if paused ~= true then return false, why end
     end
-    if (SC.MedicalVisits and SC.MedicalVisits.isJob(job))
+    if (SC.CampJobs.isMedicalVisit(job))
         or (policy.cancelBatchOnRelease and job.target and job.target.dressingBatch)
         or (policy.cancelOnLeaseExit and job.reservedBy) then
         local stopped, why = SC.BaseWork.cancelJob(id, actorId or job.reservedBy, reason or "job_released")
@@ -5705,7 +5721,7 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
     end
     -- A blocked dressing wash keeps its exact batch for the same medic.
     -- The washing controller pins an ambiguous batch for review separately.
-    if (SC.MedicalVisits and SC.MedicalVisits.isJob(job))
+    if (SC.CampJobs.isMedicalVisit(job))
         or (policy.cancelOnLeaseExit and job.reservedBy) then
         local stopped, why = SC.BaseWork.cancelJob(id, actorId or job.reservedBy, reason or "job_blocked")
         if stopped ~= true then return false, why end
@@ -5816,7 +5832,7 @@ function BaseLife.completeJob(id, actorId, result)
     if SC.CampJobs.waitsForOwner(job, "update") then
         return false, "base_work_cancel_unavailable"
     end
-    if SC.MedicalVisits and SC.MedicalVisits.isJob(job) then
+    if SC.CampJobs.isMedicalVisit(job) then
         local stopped, why = SC.BaseWork.cancelJob(id, actorId or job.reservedBy, "medical_visit_completed")
         if stopped ~= true then return false, why end
     end
@@ -5861,15 +5877,12 @@ function BaseLife.cancelJob(id)
         local okay, reason = SC.FarmWork.cancelJob(job.id, "farm_job_cancelled")
         if okay ~= true then return false, reason or "farm_recovery_pending" end
     end
-    if route == "chef" then
-        if not SC.ChefWork or type(SC.ChefWork.cancelJob) ~= "function" then
-            return false, "chef_cancel_unavailable"
-        end
+    if route == "chef" and SC.ChefWork and type(SC.ChefWork.cancelJob) == "function" then
         local okay, reason = SC.ChefWork.cancelJob(job, job.reservedBy)
         if okay ~= true then return false, reason or "chef_recovery_pending" end
     end
     local transferJob = route == "stockTransfer"
-        or (SC.MedicalVisits and SC.MedicalVisits.isJob(job)) or route == "baseWork"
+        or (SC.CampJobs.isMedicalVisit(job)) or route == "baseWork"
     if (route == "leasedBuild" and job.reservedBy ~= nil) or transferJob then
         if not SC.BaseWork or type(SC.BaseWork.cancelJob) ~= "function" then
             return false, "base_work_cancel_unavailable"

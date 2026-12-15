@@ -1008,4 +1008,18 @@ local mixedQueued,mixedJob,mixedPending=FarmWork.audit(F.base)
 check(mixedQueued and mixedJob.target.operation=="water" and mixedPending==true,
     "a crop is offered while animal discovery continues, without losing its continuation")
 SC.AnimalWork,SC.BaseLife.resident,SC.BaseLife.dutyResidentIds=oldAnimal,oldResidents,oldDuty
+-- A cold harvest can have no ledger yet, while its saved native baseline
+-- still needs the original farmer. Both cancellation checks keep it intact.
+fresh()
+local dormantHarvest = F.job("harvest", 1, 1, {id = "job:dormant-harvest", actorId = "missing-worker"})
+dormantHarvest.target.harvestStarted = true
+dormantHarvest.target.harvestActorId = "missing-worker"
+dormantHarvest.target.harvestBeforeStableIds = "|crop:71|"
+local cancellable, checkpointReason = FarmWork.canCancelJob(dormantHarvest.id)
+check(cancellable == false and checkpointReason == "farm_recovery_pending"
+    and #F.receipts == 0, "cold native harvest prevents cancelling its saved checkpoint")
+cancellable, checkpointReason = FarmWork.cancelJob(dormantHarvest.id)
+check(cancellable == false and checkpointReason == "farm_recovery_pending"
+    and dormantHarvest.target.harvestBeforeStableIds == "|crop:71|",
+    "direct cancellation preserves the same native baseline until its owner can reconcile")
 print("FARMING_LIFECYCLE_PASS checks=" .. tostring(checks))

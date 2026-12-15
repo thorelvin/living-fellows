@@ -167,7 +167,8 @@ actor = fresh(2)
 handled = SC.BaseWork.update(actor, nil, {})
 check(handled and route and route.goalAction == "base_guard_patrol",
     "public base work starts guard controller")
-job = { id = "farm:1", type = "farm", state = "reserved" }
+job = { id = "farm:1", type = "farm", state = "reserved",
+    reservedBy = actor.id, target = { x = center.x, y = center.y, z = center.z, zoneId = "farm:1" } }
 local farmPolls = 0
 SC.FarmWork = { update = function() farmPolls = farmPolls + 1 return true, "watering" end }
 clock = clock + 250

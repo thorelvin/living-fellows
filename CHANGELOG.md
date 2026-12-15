@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.224 - Preserve outstanding camp work for its owner
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Keep active camp work and saved recovery data until the responsible module can recover it. Preserve native harvest checkpoints and recognize saved medical visits when their controller is unavailable.
+
 ## 0.27.223 - Wait for the exact cargo owner
 
 Bridge protocol 42.22-isocompanion-41.

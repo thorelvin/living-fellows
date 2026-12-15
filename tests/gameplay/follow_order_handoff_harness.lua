@@ -134,7 +134,7 @@ local car = { sqlId = 456 }
 for _, warmed in ipairs({ true, false }) do
     local actor = onDuty("generalist")
     local job = { id = "job:" .. serial, type = "stack_logs", reservedBy = actor.id,
-        assignedId = actor.id, state = "active" }
+        assignedId = actor.id, state = "active", target = { x = actor.x, y = actor.y, z = actor.z } }
     jobs[actor.id] = job
     local yard, cancelled = SC.LogYard, 0
     SC.LogYard = {
