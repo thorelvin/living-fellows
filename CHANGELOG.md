@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.246 - Reuse melee kiting proofs
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Reuse matching melee kiting proofs during one combat decision, including reasons for rejected lanes.
+- Recheck when the target, weapon, readiness or combat movement can change the proof.
+
 ## 0.27.245 - Reuse combat topology reads
 
 Bridge protocol 42.22-isocompanion-41.

@@ -2869,6 +2869,15 @@ end
 
 Combat._guardedKiteOpeningForTests = guardedKiteOpening
 
+local function meleeKitingContext(memo, actor, snapshot, target, weapon, readiness)
+    local kiting = SC.MeleeKiting
+    if not kiting then return nil end
+    if memo and type(kiting.contextForDecision) == "function" then
+        return kiting.contextForDecision(memo, actor, snapshot, target, weapon, readiness)
+    end
+    return kiting.context(actor, snapshot, target, weapon, readiness)
+end
+
 function Combat.assessOverrun(actor, snapshot, weapon, commands, options)
     snapshot = type(snapshot) == "table" and snapshot or {}
     commands = type(commands) == "table" and commands or commandState(actor)
@@ -2998,9 +3007,9 @@ function Combat.assessOverrun(actor, snapshot, weapon, commands, options)
     local squadWithdrawal = squadMode == "disengage"
         and (close >= 1 or (tonumber(snapshot.incomingCount) or 0) >= 2)
     local localKite, localKiteReason
-    if not guard and SC.MeleeKiting then
-        localKite, localKiteReason = SC.MeleeKiting.context(
-            actor, snapshot, options.target, weapon, readiness)
+    if not guard then
+        localKite, localKiteReason = meleeKitingContext(
+            options.kitingMemo, actor, snapshot, options.target, weapon, readiness)
     end
     local overrun = woundedWithdrawal or immediate >= 3 or snapshot.encircled == true
         or squadWithdrawal
@@ -3558,7 +3567,7 @@ local function isolatedUnarmedFight(actor, snapshot, target, readiness)
 end
 
 local function actionUtilities(actor, player, snapshot, target, weapon, inventory, commands,
-        readiness)
+        readiness, kitingMemo)
     local utility = U()
     local distance = math.sqrt(target.distanceSq or utility.distanceSq(actor, target.actor))
     if target.safeBarrier == true
@@ -3822,8 +3831,7 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
             }
         end
     end
-    local localKite = SC.MeleeKiting and SC.MeleeKiting.context(
-        actor, snapshot, target, weapon, readiness)
+    local localKite = meleeKitingContext(kitingMemo, actor, snapshot, target, weapon, readiness)
     if localKite and not (states[actor] and states[actor].guardPost) then
         local planned = SC.MeleeKiting.action(actor, target, weapon, readiness,
             localKite, states[actor] or {}, utility.nowMs())
@@ -3924,7 +3932,7 @@ end
 
 Combat._actionUtilitiesForTests = actionUtilities
 
-local function tacticalAssessment(actor, state, snapshot, target, weapon, commands, now)
+local function tacticalAssessment(actor, state, snapshot, target, weapon, commands, now, kitingMemo)
     local snapshotTime = tonumber(snapshot and snapshot.reflexTime)
         or tonumber(snapshot and snapshot.time)
     local designation = type(commands.targetDesignation) == "table"
@@ -3953,6 +3961,7 @@ local function tacticalAssessment(actor, state, snapshot, target, weapon, comman
         playerRequested = designationActive == true,
         pushed = designationActive == true and designation.pushed == true,
         target = target,
+        kitingMemo = kitingMemo,
     })
     if snapshotTime ~= nil then
         state.tacticalCache = {
@@ -4221,7 +4230,7 @@ end
 Combat._keepRangedFocusForTests = keepRangedFocus
 
 local function selectViablePair(actor, player, snapshot, scored, commands, state,
-        now, preference, preferredTarget)
+        now, preference, preferredTarget, kitingMemo)
     local performance = SC.Performance
     local weaponMs, readinessMs, actionsMs = 0, 0, 0
     local function recordPairPhases()
@@ -4301,7 +4310,7 @@ local function selectViablePair(actor, player, snapshot, scored, commands, state
         end
         local phaseStarted = performance and performance.preciseNowMs()
         local actions = actionUtilities(actor, player, snapshot, target, weapon,
-            inventory, commands, readiness)
+            inventory, commands, readiness, kitingMemo)
         if phaseStarted then actionsMs = actionsMs
             + performance.preciseNowMs() - phaseStarted end
         local useful = false
@@ -5808,8 +5817,9 @@ function Combat.update(actor, player, runtime)
         return ok, reason
     end
     local wasOverrun = type(state.overrun) == "table" and state.overrun.overrun == true
+    local kitingMemo = {}
     phaseStarted = performance and performance.preciseNowMs()
-    local overrun = readCombat(tacticalAssessment, actor, state, snapshot, target, weapon, commands, now)
+    local overrun = readCombat(tacticalAssessment, actor, state, snapshot, target, weapon, commands, now, kitingMemo)
     if phaseStarted then performance.record("combat.tactical-assessment", nil,
         performance.preciseNowMs() - phaseStarted) end
     rootRuntime.combatOverrun = overrun
@@ -5819,6 +5829,7 @@ function Combat.update(actor, player, runtime)
     state.overrun = overrun
     if state.guardPost and state.guardPost.withdrawn then
         discardCombatReads()
+        kitingMemo = nil
         if SC.GuardPost.release(actor, player, state.guardPost) then
             local accepted, why = executeRetreat(actor, player, snapshot, target, true, state, commandState(actor))
             rootRuntime.combatAction = "guard_choke_withdrawal"
@@ -5993,6 +6004,8 @@ function Combat.update(actor, player, runtime)
             local ready = nativeCombatReadiness(actor, "attack_melee")
             if ready then
                 discardCombatReads()
+                -- An attempted native step can change the evidence for a lane.
+                kitingMemo = nil
                 local withdrew = execute(actor, player, snapshot, target,
                     weapon, { kind = "backstep" }, commands, state)
                 if withdrew then
@@ -6008,7 +6021,7 @@ function Combat.update(actor, player, runtime)
 
     phaseStarted = performance and performance.preciseNowMs()
     local pair = readCombat(selectViablePair, actor, player, snapshot, scored, commands, state,
-        now, preference, target)
+        now, preference, target, kitingMemo)
     if phaseStarted then performance.record("combat.select-pair", nil,
         performance.preciseNowMs() - phaseStarted) end
     if not pair then

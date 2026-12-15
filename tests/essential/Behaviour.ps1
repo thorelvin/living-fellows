@@ -325,6 +325,8 @@ $nativeHabitActionFixtures = @(
         (Join-Path $Gameplay 'combat_scoring_matrix_harness.lua')) }
 @{ Name = 'behaviour.open-ground-melee'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'open_ground_melee_harness.lua')) }
+@{ Name = 'behaviour.melee-kiting-decision-cache'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Gameplay 'melee_kiting_memo_harness.lua')) }
 @{ Name = 'behaviour.melee-weapon-readiness'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'melee_weapon_readiness_harness.lua')) }
 @{ Name = 'behaviour.ground-finisher-execution'; Files = @(Get-ScGameplayFiles) + @(

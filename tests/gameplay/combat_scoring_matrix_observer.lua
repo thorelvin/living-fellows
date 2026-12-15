@@ -28,12 +28,28 @@ Combat.assessOverrun = function(actor, snapshot, weapon, commands, options)
     return result
 end
 
-Kiting.context = function(actor, snapshot, target, weapon, readiness)
-    local result, reason = context(actor, snapshot, target, weapon, readiness)
+local function recordContext(actor, target, result, reason)
     trace.emit("context", actor, trace.identity(target and target.actor), result ~= nil, reason,
         trace.fixed(result and result.moveX, 3), trace.fixed(result and result.moveY, 3),
         result and result.microSteered == true, result and result.curveEscape == true)
+end
+
+local insideDecisionContext = false
+Kiting.context = function(actor, snapshot, target, weapon, readiness)
+    local result, reason = context(actor, snapshot, target, weapon, readiness)
+    if not insideDecisionContext then recordContext(actor, target, result, reason) end
     return result, reason
+end
+
+local decisionContext = Kiting.contextForDecision
+if decisionContext then
+    Kiting.contextForDecision = function(memo, actor, snapshot, target, weapon, readiness)
+        insideDecisionContext = true
+        local result, reason = decisionContext(memo, actor, snapshot, target, weapon, readiness)
+        insideDecisionContext = false
+        recordContext(actor, target, result, reason)
+        return result, reason
+    end
 end
 
 Kiting.action = function(actor, target, ...)

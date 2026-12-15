@@ -130,6 +130,58 @@ function Kiting.context(actor, snapshot, target, weapon, readiness)
         moveX = dx, moveY = dy, microSteered = steered == true, x = ax, y = ay }, "open"
 end
 
+local contextReadinessFields = {
+    "indoors", "support", "health", "woundPressure", "pain", "staminaCritical",
+    "endurance", "enduranceReserve", "tired", "heavyLoad", "close",
+}
+
+local function sameContextReadiness(entry, readiness)
+    for _, field in ipairs(contextReadinessFields) do
+        if entry[field] ~= readiness[field] then return false end
+    end
+    return entry.footingTree == (readiness.footing and readiness.footing.tree)
+end
+
+-- The controller owns this table for the read-only part of one decision.
+-- A burst bound to this zombie reads wall time and can expire between checks.
+function Kiting.contextForDecision(memo, actor, snapshot, target, weapon, readiness)
+    if not memo or not target or not target.actor or not readiness then
+        return Kiting.context(actor, snapshot, target, weapon, readiness)
+    end
+    local state = SC.Combat.peek(actor)
+    local burst = state and state.kiteBurst
+    if burst and burst.target == target.actor then
+        return Kiting.context(actor, snapshot, target, weapon, readiness)
+    end
+
+    local item = weapon and weapon.item
+    local ranged = weapon and weapon.ranged
+    local equipped = weapon and weapon.equipped
+    local condition = weapon and weapon.conditionRatio
+    local entry = memo[target.actor]
+    if entry and entry.actor == actor and entry.snapshot == snapshot and entry.target == target
+        and entry.item == item and entry.hasWeapon == (weapon ~= nil)
+        and entry.ranged == ranged and entry.equipped == equipped and entry.condition == condition
+        and entry.visible == target.visible and entry.obstructed == target.obstructed
+        and entry.posture == target.posture and entry.closingSpeed == target.closingSpeed
+        and entry.attacking == target.attacking and sameContextReadiness(entry, readiness) then
+        return entry.context, entry.reason
+    end
+
+    -- Store scalar evidence instead of retaining mutable scoring descriptors.
+    entry = {
+        actor = actor, snapshot = snapshot, target = target, item = item,
+        hasWeapon = weapon ~= nil, ranged = ranged, equipped = equipped, condition = condition,
+        visible = target.visible, obstructed = target.obstructed, posture = target.posture,
+        closingSpeed = target.closingSpeed, attacking = target.attacking,
+        footingTree = readiness.footing and readiness.footing.tree,
+    }
+    for _, field in ipairs(contextReadinessFields) do entry[field] = readiness[field] end
+    entry.context, entry.reason = Kiting.context(actor, snapshot, target, weapon, readiness)
+    memo[target.actor] = entry
+    return entry.context, entry.reason
+end
+
 -- Scoring is side-effect free. Only an accepted movement starts a burst.
 function Kiting.action(actor, target, weapon, readiness, context, state, now)
     -- Risk can use this clear lane while target selection catches up. Only the
