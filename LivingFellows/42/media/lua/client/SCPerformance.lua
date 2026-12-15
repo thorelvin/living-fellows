@@ -272,7 +272,7 @@ local function updateMetric(metric, elapsed, units, yielded)
     metric.lastMs = elapsed
     metric.maxMs = math.max(metric.maxMs, elapsed)
     metric.units = metric.units + math.max(0, tonumber(units) or 0)
-    if elapsed > configured("frameBudgetMs", 2) then
+    if elapsed > configured("frameBudgetMs", 3) then
         metric.overBudget = metric.overBudget + 1
     end
     if yielded == true then
@@ -329,7 +329,7 @@ local function updateLoadLevel()
         math.floor(configured("performanceLoadChangeCooldownFrames", 120)))
     if totals.frames - lastLoadChangeFrame < cooldown then return end
     local over = 0
-    local budget = configured("frameBudgetMs", 2)
+    local budget = configured("frameBudgetMs", 3)
     for _, sample in ipairs(frameSamples) do if sample > budget then over = over + 1 end end
     local ratio = #frameSamples > 0 and over / #frameSamples or 0
     local p95 = percentile(frameSamples, 0.95)
@@ -352,7 +352,7 @@ function Performance.beginFrame(budgetMs, startedAt)
         id = frameSequence,
         startedAt = current,
         startedPrecise = Performance.preciseNowMs(),
-        budgetMs = math.max(0.1, tonumber(budgetMs) or configured("frameBudgetMs", 2)),
+        budgetMs = math.max(0.1, tonumber(budgetMs) or configured("frameBudgetMs", 3)),
         used = {},
         yielded = {},
     }
@@ -694,7 +694,7 @@ function Performance.snapshot()
         frames = totals.frames,
         frameSamples = #frameSamples,
         sampleWindow = sampleWindow(),
-        frameBudgetMs = configured("frameBudgetMs", 2),
+        frameBudgetMs = configured("frameBudgetMs", 3),
         lastFrameMs = frameSamples[frameSamples.head or 0] or 0,
         p50FrameMs = percentile(frameSamples, 0.50),
         p95FrameMs = percentile(frameSamples, 0.95),

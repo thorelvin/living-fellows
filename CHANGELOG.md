@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.238 - Consistent companion frame budget defaults
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Use the configured 3 ms frame budget as the fallback and document the same target.
+
 ## 0.27.237 - Guard missing expedition cleanup
 
 Bridge protocol 42.22-isocompanion-41.
