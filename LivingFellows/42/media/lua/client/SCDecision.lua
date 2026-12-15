@@ -3575,7 +3575,10 @@ local DECISION_OWNERS = {
         applies = function()
             return SC.Downtime and type(SC.Downtime.update) == "function"
         end,
-        inline = true,
+        hold = function(ctx)
+            return SC.Downtime.holdOwned(ctx.actor, ctx.player, ctx.commands, ctx.state,
+                ctx.current, ctx.rootRuntime, ctx.snapshot, ctx.assessment)
+        end,
     },
     {
         owner = "radio_work",
@@ -3603,6 +3606,7 @@ local DECISION_OWNERS = {
 }
 
 local function holdDecisionOwner(entry, ctx)
+    if entry.hold then return entry.hold(ctx) end
     local intent
     if entry.poll then
         local safe, handled, reason = U().safeSubsystem(entry.label, ctx.actor, entry.poll(ctx))
@@ -3713,108 +3717,12 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
                 local ctx = {
                     actor = actor, player = player, commands = commands, token = token,
                     state = state, current = current, rootRuntime = rootRuntime,
+                    snapshot = snapshot, assessment = assessment,
                 }
-                local inlineDowntime
                 for _, entry in ipairs(DECISION_OWNERS) do
                     if (not entry.owner or entry.owner == token.owner) and entry.applies(ctx) then
-                        if entry.inline then
-                            inlineDowntime = true
-                            break
-                        end
                         return holdDecisionOwner(entry, ctx)
                     end
-                end
-                if inlineDowntime then
-                    -- An ordinary pause must not hide a job already assigned to
-                    -- this resident. BaseWork cancels ambient activity for that
-                    -- job, but cannot reach its cancellation branch while this
-                    -- early ownership gate keeps polling a long sit/read instead.
-                    -- Sleep, stamina recovery and the current cleaning job keep their lease.
-                    local quiet = type(SC.Downtime.peek) == "function"
-                        and SC.Downtime.peek(actor) or nil
-                    local activity = quiet and quiet.active
-                    if activity and (activity.kind == "sit" or activity.kind == "read")
-                        and commands.recruited and commands.temporaryStay ~= true
-                        and ((snapshot and snapshot.threatCount)
-                            or #(snapshot and snapshot.threats or {})) == 0
-                        and (tonumber(assessment and assessment.bleedingCount) or 0) == 0
-                        and SC.Expedition
-                        and type(SC.Expedition.integrationFor) == "function"
-                        and SC.Expedition.integrationFor(actor)
-                        and type(SC.Downtime.cancel) == "function" then
-                        local safe, cancelled = U().safeSubsystem("downtime", actor,
-                            SC.Downtime.cancel, actor, "expedition_delivery_ready")
-                        -- Re-enter ordinary selection so medicine and other urgent
-                        -- needs still outrank delivery. A pending cleanup keeps its
-                        -- controller until it can safely release the borrowed item.
-                        if safe and cancelled == true then return false end
-                    end
-                    local canResumeWork = commands.order == "base_duty" and activity
-                        and activity.kind ~= "rest_bed" and activity.recoveryEndurance == nil
-                    local job = canResumeWork
-                        and SC.BaseLife and type(SC.BaseLife.jobFor) == "function"
-                        and SC.BaseLife.jobFor(U().idOf(actor)) or nil
-                    if not job and canResumeWork and activity.kind ~= "clean_base"
-                        and SC.BaseLife and SC.BaseLife.priorityWorkFor and SC.AnimalWork
-                        and U().isDue(actor,"ambient_animal_priority",1000,current) then
-                        local priority=SC.BaseLife.priorityWorkFor(U().idOf(actor))
-                        if SC.AnimalWork.doorJob(priority)
-                            or SC.AnimalWork.urgentMilkJob(priority) then
-                            job=select(1,SC.BaseLife.claimJob(U().idOf(actor),function(candidate)
-                                return candidate==priority
-                            end))
-                        end
-                    end
-                    if not job and canResumeWork and (activity.kind == "sit"
-                        or SC.Habits and SC.Habits.handles(activity))
-                        and SC.BaseWork
-                        and type(SC.BaseWork.claimDuringAmbientPause) == "function"
-                        and U().isDue(actor, "ambient_sit_base_job", 1000, current) then
-                        job = SC.BaseWork.claimDuringAmbientPause(actor)
-                    end
-                    if job and not (job.type == "clean" and activity.kind == "clean_base")
-                        and SC.BaseWork and type(SC.BaseWork.update) == "function"
-                        and type(SC.Downtime.cancel) == "function" then
-                        local safe, cancelled = U().safeSubsystem("downtime", actor,
-                            SC.Downtime.cancel, actor, "base_job_assigned")
-                        if safe and cancelled == true then
-                            local workSafe, _, workReason = U().safeSubsystem(
-                                "base-work", actor, SC.BaseWork.update,
-                                actor, player, rootRuntime or {})
-                            state.current, state.currentKey = "base_work", "base_work"
-                            state.intent = workSafe and (workReason or "owned_work_polled")
-                                or "owned_work_poll_failed"
-                            state.lastHandledAt = current
-                            return true, state.intent
-                        end
-                        -- A controller that cannot release its resources yet
-                        -- still needs its ordinary poll to finish that cleanup.
-                    end
-                    local positioning = SC.Positioning
-                    local watchingTV = activity and activity.kind == "tv_watch"
-                        and activity.actionAccepted == true and not activity.approaching
-                    if positioning and activity and activity.startedAt and (watchingTV
-                        or activity.kind == "read"
-                        or activity.kind == "sit" and activity.furnitureEntered == true) then
-                        local reply = watchingTV and positioning.replyWhileWatchingTV or positioning.replyWhileSeated
-                        if type(reply) == "function" and positioning.activeConversation(actor) then
-                            U().safeSubsystem("conversation", actor, reply, actor, snapshot, activity.seated == true)
-                        end
-                    end
-                    -- Downtime owns a controller, not just an animation.  Poll it
-                    -- while its supervisor token is live so approaches, bed entry,
-                    -- washing and their completion proofs advance to a terminal
-                    -- state.  Falling through to the ordinary candidate pass used
-                    -- to select follow/stay again and cancel these actions every
-                    -- few seconds as "decision_preempted".
-                    local safe, _, downtimeReason = U().safeSubsystem(
-                        "downtime", actor, SC.Downtime.update,
-                        actor, player, rootRuntime or {})
-                    state.current, state.currentKey = "downtime", "downtime"
-                    state.intent = safe and (downtimeReason or "owned_downtime_polled")
-                        or "owned_downtime_poll_failed"
-                    state.lastHandledAt = current
-                    return true, state.intent
                 end
             end
         end

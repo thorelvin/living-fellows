@@ -3,6 +3,7 @@
 -- reach their controllers, and release control for independent emergencies.
 local SC, checks = LivingFellows, 0
 local D, Supervisor = SC.Decision, SC.ActionSupervisor
+local holdDowntime = SC.Downtime.holdOwned
 local clock, delegated, interrupted = 10000, nil, 0
 local nativePhase, nativeOwner, nativeName = "none", nil, nil
 local function check(value, message)
@@ -81,7 +82,7 @@ local function modules()
     SC.Combat = { update = record("combat"), onlyUnreachableThreats = function() return false end }
     SC.Medical = { update = record("medical") }
     SC.Needs = { update = record("needs"), refill = record("water_refill") }
-    SC.Downtime = { update = record("downtime") }
+    SC.Downtime = { update = record("downtime"), holdOwned = holdDowntime }
     SC.BaseWork = { update = record("base_work") }
     SC.BaseLife = { isInside = function() return true end }
     SC.Encounter = { update = record("encounter"), peek = function() return nil end }

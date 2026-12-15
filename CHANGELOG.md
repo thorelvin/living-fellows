@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.233 - Downtime owns its activity holds
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Move downtime activity polling, camp-job release and seated conversation handling into Downtime.
+
 ## 0.27.232 - Ordered activity ownership
 
 Bridge protocol 42.22-isocompanion-41.

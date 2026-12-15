@@ -181,6 +181,7 @@ end }
 for _, kind in ipairs({ "sit", "read", "rest_bed", "clean_base" }) do
     supervisor.reset(worker)
     SC.Downtime = {
+        holdOwned = downtime.holdOwned,
         peek = function() return { active = { kind = kind } } end,
         update = function() return true, "owned_pause" end,
         cancel = function(subject, reason) return supervisor.cancel(subject, reason, nil, false) end,
