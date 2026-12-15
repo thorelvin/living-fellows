@@ -590,14 +590,6 @@ do
     register { name = "expedition-wood", owner = "SCExpeditionWood",
         marks = { "LF_ExpeditionWood", "LF_ExpeditionWoodTool" }, check = personalClaimCheck("expeditionWood") }
 
-    register { name = "cleaning-loans", owner = "SCBaseWork",
-        marks = { "LF_CleanToolJobId", "LF_CleanLiquidJobId", "LF_CleanConcentrateJobId", "LF_CleanWaterJobId" },
-        check = function(item, data)
-            local checks = Custody._stageOneChoreChecks
-            if checks then return checks.cleaningLoans(item, data) end
-        end,
-    }
-
     Custody.define("work-cargo", {
         { steps = {
             { name = "bandage-wash", reason = "dressing_wash_owned" },

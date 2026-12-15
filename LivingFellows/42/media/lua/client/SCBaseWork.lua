@@ -4269,7 +4269,13 @@ local function checkFuelReservation(item, data)
 end
 
 local Custody = SC.Custody
-Custody._stageOneChoreChecks = { cleaningLoans = checkCleaningLoans }
+if not Custody.registered("cleaning-loans", "SCBaseWork") then
+    Custody.claim {
+        name = "cleaning-loans", owner = "SCBaseWork",
+        marks = { "LF_CleanToolJobId", "LF_CleanLiquidJobId", "LF_CleanConcentrateJobId", "LF_CleanWaterJobId" },
+        check = checkCleaningLoans,
+    }
+end
 
 Custody.define("chore", {
     { steps = {
@@ -4277,7 +4283,7 @@ Custody.define("chore", {
         { name = "sort-batch", fallback = checkSortReservation },
     } },
     { read = readChoreData, missing = false, steps = {
-        { name = "cleaning-loans", fallback = checkCleaningLoans },
+        "cleaning-loans",
         { name = "refuel-or-upkeep", fallback = checkFuelReservation },
     } },
 })
