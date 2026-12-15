@@ -27,6 +27,86 @@ local safetyRank = {
     [Decision.SafetyTier.TACTICAL] = 3,
     [Decision.SafetyTier.SURVIVAL] = 4,
 }
+-- Equal scores remain independent so tuning one candidate leaves its peers alone.
+local PRIORITY = {
+    medical_receiving_care = 150,
+    medical_self_downed = 140,
+    retreat_player_avoid = 125,
+    retreat_order = 122,
+    follow_board_vehicle = 110,
+    conversation = 94,
+    logistics_field_return_cleanup = 94,
+    logistics_field_return_cargo = 94,
+    expedition_delivery = 94,
+    field_work = 93,
+    logistics_overloaded = 92,
+    follow_seek_care = 90,
+    expedition_force_entry = 88,
+    expedition_fuel = 87,
+    base_work_settlement = 86,
+    expedition_trap_line = 86,
+    expedition_forage = 86,
+    wood_preparation = 86,
+    wood = 86,
+    fishing_preparation = 86,
+    fishing = 86,
+    departure_preparation = 86,
+    downtime_passenger_reading = 85,
+    encounter_with_threat = 84,
+    follow_regroup = 82,
+    follow_expedition_moving = 82,
+    logistics_gift_or_weapon = 82,
+    base_work_assigned = 77,
+    force_tool_return = 77,
+    scavenge_retained_search = 76,
+    logistics_camp_deposit = 74,
+    logistics_routine = 74,
+    alert_close = 66,
+    tactical_work_order = 62,
+    downtime_follow_smoke_break = 62,
+    medical_wound_care = 60,
+    water_refill = 59,
+    base_work_routine = 58,
+    scavenge_follow_settled = 58,
+    tactical_hold_post = 56,
+    tactical_direct_order = 56,
+    downtime_follow_indoors = 52,
+    downtime_stay_habit = 52,
+    encounter_quiet = 48,
+    follow_routine = 48,
+    alert_distant = 45,
+    scavenge_stay_or_guard = 40,
+    scavenge_survey = 32,
+    downtime_hold_post = 30,
+    downtime_stay_without_habit = 30,
+    follow_during_passenger_reading = 22,
+    follow_during_smoke_break = 22,
+    follow_during_indoor_downtime = 22,
+    downtime_fallback = 10,
+
+    -- Base scores and weights for candidates whose urgency changes.
+    medical_self_base = 96,
+    medical_self_per_bleed = 8,
+    medical_rescue_base = 64,
+    needs_active = 112,
+    needs_base = 62,
+    needs_pressure_weight = 42,
+    needs_pee_overdue = 86,
+    needs_pee_due = 68,
+    combat_base = 72,
+    combat_per_attacker = 17,
+    combat_pressure_weight = 5,
+    combat_weapons_free_bonus = 14,
+    combat_stealth_quiet = 30,
+    combat_close_defense_quiet = 28,
+    combat_human_visible = 106,
+    combat_human_out_of_sight = 84,
+    combat_external_human_not_urgent = 28,
+    combat_critical_floor = 112,
+    combat_targetless_own_task_cap = 20,
+    combat_targetless_follow_cap = 28,
+}
+
 local idleDecisionKinds = {
     downtime = true, conversation = true, mental_episode = true,
     grief_response = true, purposeful_idle = true, joy_response = true,
@@ -515,8 +595,11 @@ local function needsDecisionScore(needs, active)
     -- Otherwise radio work wins selection and immediately yields to it again.
     local mealPressure = needs.mealInProgress and (U().config("needsHungerThreshold") or .70) or 0
     local pressure = math.max(needs.hunger or 0, needs.thirst or 0, mealPressure)
-    local score = (active or needs.active) and 112 or (62 + pressure * 42)
-    if needs.peeDue then score = math.max(score, needs.peeOverdue and 86 or 68) end
+    local score = (active or needs.active) and PRIORITY.needs_active
+        or (PRIORITY.needs_base + pressure * PRIORITY.needs_pressure_weight)
+    if needs.peeDue then
+        score = math.max(score, needs.peeOverdue and PRIORITY.needs_pee_overdue or PRIORITY.needs_pee_due)
+    end
     return score
 end
 
@@ -629,7 +712,7 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
     if receivingCare or visitingCare then
         -- Visiting holds validate current danger and their exact owner; player
         -- care keeps its separate existing hold and cancellation semantics.
-        add("medical", 150, true, { mode = "receiving_care" })
+        add("medical", PRIORITY.medical_receiving_care, true, { mode = "receiving_care" })
     end
     if selfMedicalNeed and (assessment.downed == true or selfCareBlocked == nil)
         and (assessment.needsSplint ~= true
@@ -641,9 +724,9 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             or SC.Medical.canTreatNow(actor, snapshot)) then
         if assessment.downed or (assessment.health > 0
             and assessment.health <= (U().config("downedHealth") or 18)) then
-            add("medical", 140, true)
+            add("medical", PRIORITY.medical_self_downed, true)
         else
-            add("medical", 96 + (assessment.bleedingCount or 0) * 8,
+            add("medical", PRIORITY.medical_self_base + (assessment.bleedingCount or 0) * PRIORITY.medical_self_per_bleed,
                 (tonumber(assessment.bleedingCount) or 0) > 0)
         end
     end
@@ -653,7 +736,7 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
     if bleeding and commands.recruited and player
         and selfCareBlocked ~= nil
         and selfCareBlocked ~= "patient_already_treated" then
-        add("follow", 90, false, { mode = "seek_care" })
+        add("follow", PRIORITY.follow_seek_care, false, { mode = "seek_care" })
     end
     local care = type(commands.care) == "table" and commands.care or {}
     local avoidsPlayer = (tonumber(care.playerStrikes) or 0) >= 2
@@ -671,7 +754,7 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             -- from rescuing a different subject): carry the mode/target so hysteresis
             -- and fallback treat "patch myself", "patch the player" and "patch ally X"
             -- as separate candidates that can fall back to one another (review 2.4).
-            add("medical", 64 + rescue, rescue >= 40, {
+            add("medical", PRIORITY.medical_rescue_base + rescue, rescue >= 40, {
                 rescue = true,
                 mode = "rescue",
                 targetId = rescueTarget and U().idOf(rescueTarget) or nil,
@@ -690,14 +773,14 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
         and care.playerHostile ~= true and threatCount == 0 and immediate == 0
         and (snapshot.humanThreat == nil)
         and U().sameFloor(actor, player) and U().distance(actor, player) < 7 then
-        add("retreat", 125, true, { mode = "player_avoid" })
+        add("retreat", PRIORITY.retreat_player_avoid, true, { mode = "player_avoid" })
     end
     if threatCount == 0 and SC.Positioning
         and type(SC.Positioning.activeConversation) == "function"
         and SC.Positioning.activeConversation(actor) then
         -- A direct player request must outlast routine scavenging, logistics,
         -- and formation work while retaining emergency survival priority.
-        add("conversation", 94, false)
+        add("conversation", PRIORITY.conversation, false)
     end
     -- Quiet-time wound care: dress a wound that stopped bleeding before anyone
     -- covered it, or change a soiled dressing, once nothing is around and a
@@ -718,7 +801,7 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
         if not available and type(SC.Medical.preferredStitchHelper)=="function" then
             available=SC.Medical.preferredStitchHelper(actor,snapshot,player,assessment)~=nil
         end
-        if available then add("medical", 60, false, { mode = "wound_care" }) end
+        if available then add("medical", PRIORITY.medical_wound_care, false, { mode = "wound_care" }) end
     end
     if SC.InfectionCrisis and type(SC.InfectionCrisis.intentFor) == "function" then
         local crisis = SC.InfectionCrisis.intentFor(actor, player, snapshot)
@@ -745,7 +828,7 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
         local following = commands.order == "follow"
         if (not following or isLeaderSettled())
             and routineNeeds and SC.Needs.refillDue(actor, current) then
-            add("water_refill", 59, false,
+            add("water_refill", PRIORITY.water_refill, false,
                 { mode = home and "home" or "nearby" })
         end
     end
@@ -767,8 +850,8 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
         local preferHuman = humanThreat and (threatCount == 0
             or externalHuman and humanThreat.visible == true and humanUrgent
                 and noCloseDanger and snapshot.encircled ~= true)
-        local combatScore = 72 + immediate * 17
-            + Decision._engagementPressure(snapshot) * 5
+        local combatScore = PRIORITY.combat_base + immediate * PRIORITY.combat_per_attacker
+            + Decision._engagementPressure(snapshot) * PRIORITY.combat_pressure_weight
         local doctrine = commands.combatDoctrine
             or (commands.combatMode == "aggressive" and "weapons_free")
             or (commands.combatMode == "passive" and "stealth")
@@ -776,22 +859,23 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
         local drawAlert = doctrine == "close_defense" and noCloseDanger
             and SC.Combat and SC.Combat.alertWeaponContact
             and SC.Combat.alertWeaponContact(actor, snapshot)
-        if doctrine == "weapons_free" then combatScore = combatScore + 14 end
+        if doctrine == "weapons_free" then combatScore = combatScore + PRIORITY.combat_weapons_free_bonus end
         if doctrine == "stealth" and immediate == 0
             and (snapshot.player and snapshot.player.danger or 0) == 0 then
-            combatScore = 30
+            combatScore = PRIORITY.combat_stealth_quiet
         elseif doctrine == "close_defense" and noCloseDanger and not drawAlert then
-            combatScore = 28
+            combatScore = PRIORITY.combat_close_defense_quiet
         end
         if preferHuman then
-            combatScore = humanThreat.visible == true and 106 or 84
+            combatScore = humanThreat.visible == true and PRIORITY.combat_human_visible
+                or PRIORITY.combat_human_out_of_sight
             if externalHuman and doctrine ~= "weapons_free" then
-                if not humanUrgent then combatScore = 28 end
+                if not humanUrgent then combatScore = PRIORITY.combat_external_human_not_urgent end
             end
         end
         -- Critical health still makes real danger urgent, even when there is no
         -- wound medicine can treat. Combat retains its health-aware retreat logic.
-        if assessment.critical then combatScore = math.max(combatScore, 112) end
+        if assessment.critical then combatScore = math.max(combatScore, PRIORITY.combat_critical_floor) end
         -- A follower whose last combat pass found nothing it may engage keeps
         -- moving with its leader, and a companion with its own task (stay,
         -- guard, base duty, work) carries on with it. Combat re-checks on a
@@ -802,7 +886,8 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             and noCloseDanger and not drawAlert and not humanThreat and snapshot.encircled ~= true
             and not assessment.critical
             and combatRecentlyTargetless(actor, current) then
-            combatScore = math.min(combatScore, ownTask and 20 or 28)
+            combatScore = math.min(combatScore, ownTask and PRIORITY.combat_targetless_own_task_cap
+                or PRIORITY.combat_targetless_follow_cap)
         end
         add("combat", combatScore,
             assessment.critical or immediate > 0 or snapshot.encircled
@@ -860,7 +945,7 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
         and factionIntent == nil and not bleeding
         and commands.temporaryStay ~= true and commands.expeditionMember ~= true
         and campDeposit then
-        add("logistics", 74, false)
+        add("logistics", PRIORITY.logistics_camp_deposit, false)
     elseif threatCount == 0 and factionIntent == nil and not bleeding
         and commands.expeditionMember ~= true
         and SC.Logistics and type(SC.Logistics.status) == "function" then
@@ -888,10 +973,11 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             or isLeaderSettled()) then
             -- Overload beats routine follow/work, but never urgent medicine,
             -- needs, retreat, or combat survival.
-            add("logistics", load.fieldReturnCleanup and 94
-                or load.fieldReturnCargo and 94
-                or load.overloaded and 92
-                or (load.giftPending or load.weaponReady) and 82 or 74, false, load)
+            add("logistics", load.fieldReturnCleanup and PRIORITY.logistics_field_return_cleanup
+                or load.fieldReturnCargo and PRIORITY.logistics_field_return_cargo
+                or load.overloaded and PRIORITY.logistics_overloaded
+                or (load.giftPending or load.weaponReady) and PRIORITY.logistics_gift_or_weapon
+                or PRIORITY.logistics_routine, false, load)
         end
     end
 
@@ -902,7 +988,7 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
         and SC.ExpeditionPrototype.integrationFor(actor, true) then
         -- Delivering the reserved exact cargo also relieves overload; generic
         -- packing and follow field work must not keep it in the carrier's bag.
-        add("expedition_delivery", 94, false)
+        add("expedition_delivery", PRIORITY.expedition_delivery, false)
     end
 
     if factionIntent then
@@ -917,27 +1003,31 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
         -- Faction residents use their territorial policy and can never fall
         -- through to the generic recruitable encounter state.
     elseif not commands.recruited then
-        add("encounter", threatCount > 0 and 84 or 48, threatCount > 0)
+        add("encounter", threatCount > 0 and PRIORITY.encounter_with_threat or PRIORITY.encounter_quiet,
+            threatCount > 0)
     else
         local alert = threatCount == 0 and recentSharedAlert(actor, snapshot, state, current) or nil
         if not bleeding and not selfMedicalNeed and threatCount == 0
             and immediate == 0 and humanThreat == nil
             and commands.order == "follow" and SC.FieldWork
             and SC.FieldWork.wants(actor, player, commands) then
-            add("field_work", 93, false)
+            add("field_work", PRIORITY.field_work, false)
         end
         if alert then
             local closeRadius = U().config("sharedAlertCloseRadius") or 8
             local distanceSq = tonumber(alert.distanceSq) or U().distanceSq(actor, alert)
-            add("alert", distanceSq <= closeRadius * closeRadius and 66 or 45, false, alert)
+            add("alert", distanceSq <= closeRadius * closeRadius and PRIORITY.alert_close or PRIORITY.alert_distant,
+                false, alert)
         end
         -- Retreat runs from something; with nothing in view the order
         -- regroups on the leader instead of freezing without a direction.
         local retreatFrom = threatCount > 0 or immediate > 0 or humanThreat ~= nil
-        if boarding then add("follow", 110, false, {mode="board_vehicle"})
-        elseif commands.order == "retreat" and retreatFrom then add("retreat", 122, true)
+        if boarding then
+            add("follow", PRIORITY.follow_board_vehicle, false, {mode="board_vehicle"})
+        elseif commands.order == "retreat" and retreatFrom then
+            add("retreat", PRIORITY.retreat_order, true)
         elseif commands.order == "retreat" or commands.order == "regroup" then
-            add("follow", 82, false)
+            add("follow", PRIORITY.follow_regroup, false)
         elseif commands.order == "follow" then
             local close = player and U().distance(actor, player)
                 <= math.max(3, (commands.followDistance or 3) + 1.5)
@@ -947,23 +1037,23 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             -- Indoor downtime only once the leader has settled: a follower
             -- still stepping into its slot keeps formation.
             if passengerReading then
-                add("downtime", 85, false)
-                add("follow", 22, false)
+                add("downtime", PRIORITY.downtime_passenger_reading, false)
+                add("follow", PRIORITY.follow_during_passenger_reading, false)
             elseif commands.expeditionMoving then
-                add("follow", 82, false)
+                add("follow", PRIORITY.follow_expedition_moving, false)
             elseif close and not bleeding and not selfMedicalNeed and snapshot.indoors ~= true
                 and SC.Habits and SC.Habits.canPauseInField(actor, snapshot, current)
                 and isLeaderSettled() then
                 -- A confirmed post-fight break can precede an idle loot survey.
                 -- Exact loot work still has a higher score and keeps its lease.
-                add("downtime", 62, false, { desiredKind = "smoke_break" })
-                add("follow", 22, false)
+                add("downtime", PRIORITY.downtime_follow_smoke_break, false, { desiredKind = "smoke_break" })
+                add("follow", PRIORITY.follow_during_smoke_break, false)
             elseif close and snapshot.indoors == true and not bleeding
                 and isLeaderSettled() then
-                add("downtime", 52, false)
-                add("follow", 22, false)
+                add("downtime", PRIORITY.downtime_follow_indoors, false)
+                add("follow", PRIORITY.follow_during_indoor_downtime, false)
             else
-                add("follow", 48, false)
+                add("follow", PRIORITY.follow_routine, false)
             end
         elseif commands.order == "stay" or commands.order == "guard" then
             local post = SC.GuardPost and SC.GuardPost.forActor(actor, state, commands, current)
@@ -977,18 +1067,21 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             local stairReset = combat and combat.stairShoves and combat.stairShoves.count >= 2
                 and current - (combat.stairShoves.at or 0) <= 20000
                 or state.stairReset
-            if commands.handoverShelter or post or stairReset or #(snapshot.stairIncoming or {}) > 0 or outside or patrolDue then add("tactical", 56, false) end
+            if commands.handoverShelter or post or stairReset or #(snapshot.stairIncoming or {}) > 0 or outside or patrolDue then
+                add("tactical", PRIORITY.tactical_hold_post, false)
+            end
             if not post and not commands.handoverShelter and not bleeding and not commands.expeditionMoving
                 and #(snapshot.stairIncoming or {}) == 0 then
                 if commands.order == "stay" and commands.scavenge then
                     stayMayRest, stayAtAnchor = true, not outside
                 else
-                    add("downtime", 30, false)
+                    add("downtime", PRIORITY.downtime_hold_post, false)
                 end
             end
         elseif commands.order == "move_to" or commands.order == "check_room"
             or commands.order == "interact" or commands.order == "work" then
-            add("tactical", commands.order == "work" and 62 or 56, false)
+            add("tactical", commands.order == "work" and PRIORITY.tactical_work_order or PRIORITY.tactical_direct_order,
+                false)
         elseif commands.order == "base_duty" then
             -- The camp alarm (SCBaseAlert) comes before chores. A resident
             -- with zombies close to itself leaves this to its own combat.
@@ -1026,47 +1119,47 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
                     and (SC.AnimalWork.doorJob(priorityWork)
                         or SC.AnimalWork.urgentMilkJob and SC.AnimalWork.urgentMilkJob(priorityWork))
                 if settlement or cleaningSettlement or urgentAnimalWork or not campDeposit then
-                    add("base_work", (settlement or cleaningSettlement) and 86
-                        or priorityWork and 77 or 58, false)
+                    add("base_work", (settlement or cleaningSettlement) and PRIORITY.base_work_settlement
+                        or priorityWork and PRIORITY.base_work_assigned or PRIORITY.base_work_routine, false)
                 end
             end
         end
         if threatCount == 0 and not bleeding and humanThreat == nil and SC.ExpeditionPrototype then
             local force = SC.ExpeditionPrototype.forceEntryRequestFor
                 and SC.ExpeditionPrototype.forceEntryRequestFor(actor)
-            if force then add("expedition_force_entry", 88, false, force) end
+            if force then add("expedition_force_entry", PRIORITY.expedition_force_entry, false, force) end
             local fuel=type(SC.ExpeditionPrototype.fuelRequestFor)=="function" and SC.ExpeditionPrototype.fuelRequestFor(actor)
-            if fuel then add("expedition_fuel",87,false,fuel) end
+            if fuel then add("expedition_fuel", PRIORITY.expedition_fuel, false, fuel) end
             local trapLine = SC.ExpeditionPrototype.trapLineRequestFor
                 and SC.ExpeditionPrototype.trapLineRequestFor(actor)
-            if trapLine then add("expedition_trap_line", 86, false, trapLine) end
+            if trapLine then add("expedition_trap_line", PRIORITY.expedition_trap_line, false, trapLine) end
             local forage = SC.ExpeditionPrototype.forageRequestFor
                 and SC.ExpeditionPrototype.forageRequestFor(actor)
-            if forage then add("expedition_forage", 86, false, forage) end
+            if forage then add("expedition_forage", PRIORITY.expedition_forage, false, forage) end
             local departure = type(SC.ExpeditionPrototype.departurePreparationFor) == "function"
                 and SC.ExpeditionPrototype.departurePreparationFor(actor) or nil
             local woodPreparation = type(SC.ExpeditionPrototype.woodPreparationFor) == "function"
                 and SC.ExpeditionPrototype.woodPreparationFor(actor) or nil
             local woodRequest = type(SC.ExpeditionPrototype.woodRequestFor) == "function"
                 and SC.ExpeditionPrototype.woodRequestFor(actor) or nil
-            if woodPreparation then add("wood_preparation", 86, false, woodPreparation)
-            elseif woodRequest then add("wood", 86, false, woodRequest) end
+            if woodPreparation then add("wood_preparation", PRIORITY.wood_preparation, false, woodPreparation)
+            elseif woodRequest then add("wood", PRIORITY.wood, false, woodRequest) end
             local preparation = type(SC.ExpeditionPrototype.fishingPreparationFor) == "function"
                 and SC.ExpeditionPrototype.fishingPreparationFor(actor) or nil
             if preparation then
-                add("fishing_preparation", 86, false, preparation)
+                add("fishing_preparation", PRIORITY.fishing_preparation, false, preparation)
             elseif type(SC.ExpeditionPrototype.fishingRequestFor) == "function" then
                 local request = SC.ExpeditionPrototype.fishingRequestFor(actor)
-                if request then add("fishing", 86, false, request) end
+                if request then add("fishing", PRIORITY.fishing, false, request) end
             end
             if departure and not woodPreparation and not preparation and not fuel and not trapLine and not forage then
-                add("departure_preparation", 86, false, departure)
+                add("departure_preparation", PRIORITY.departure_preparation, false, departure)
             end
         end
         if threatCount == 0 and not bleeding and humanThreat == nil and not selfMedicalNeed
             and (commands.order == "base_duty" or commands.order == "stay")
             and SC.ForceEntry and SC.ForceEntry.pendingReturn(actor) then
-            add("force_tool_return", 77, false)
+            add("force_tool_return", PRIORITY.force_tool_return, false)
         end
         -- A companion with its own task (an expedition leader searching its
         -- site) keeps looting while combat has just judged every zombie in
@@ -1087,7 +1180,7 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             and not bleeding
             and commands.order ~= "regroup"
             and commands.order ~= "retreat" then
-            local scavengeScore = 32
+            local scavengeScore = PRIORITY.scavenge_survey
             local ongoing
             if SC.Encounter and type(SC.Encounter.peek) == "function" then
                 local ok, value = pcall(SC.Encounter.peek, actor)
@@ -1102,7 +1195,7 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
                 stayHabit = stayScavengeHabit(actor, commands, snapshot, state, current)
             end
             if ongoing and (ongoing.task or not stayHabit and (ongoing.selectionJob or ongoing.containerSearch)) then
-                scavengeScore = 76
+                scavengeScore = PRIORITY.scavenge_retained_search
             elseif commands.order == "follow" and player then
                 local close = U().distance(actor, player)
                     <= math.max(3, (commands.followDistance or 3) + 1.5)
@@ -1110,21 +1203,21 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
                     -- Opportunistic looting beats a no-op formation hold once the
                     -- leader has settled, but never pulls a follower off a moving
                     -- or just-stopped leader.
-                    scavengeScore = 58
+                    scavengeScore = PRIORITY.scavenge_follow_settled
                 end
             elseif commands.order == "stay" or commands.order == "guard" then
-                scavengeScore = 40
+                scavengeScore = PRIORITY.scavenge_stay_or_guard
             end
             add("scavenge", scavengeScore, false)
         end
         if stayMayRest then
-            add("downtime", stayHabit and 52 or 30, false,
+            add("downtime", stayHabit and PRIORITY.downtime_stay_habit or PRIORITY.downtime_stay_without_habit, false,
                 stayHabit and { desiredKind = stayHabit, stayHabit = true } or nil)
         end
         if threatCount == 0 and not downtimeAdded and not bleeding
             and not commands.expeditionMoving
             and (commands.order ~= "follow" or snapshot.indoors == true) then
-            add("downtime", 10, false)
+            add("downtime", PRIORITY.downtime_fallback, false)
         end
     end
     U().sortByScoreDescending(candidates)

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.194 - Named companion decision priorities
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Named the weights that decide which action companions take and added checks for priority changes.
+
 ## 0.27.193 - Save section ownership
 
 Bridge protocol 42.22-isocompanion-41.
