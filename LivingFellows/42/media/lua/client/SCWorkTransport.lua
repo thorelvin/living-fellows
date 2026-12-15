@@ -125,19 +125,8 @@ local function markerOf(item, data)
     return id
 end
 
-local function itemNativeId(item)
-    local value, ok = invoke(item, "getID")
-    if ok and value ~= nil then return value end
-    if type(item) == "table" then return item.id or item.nativeId end
-    return nil
-end
-
-local function itemOwner(item)
-    local owner, ok = invoke(item, "getContainer")
-    if ok then return owner, true end
-    if type(item) == "table" then return item.container, true end
-    return nil, false
-end
+local itemNativeId = WorkChecks.itemNativeId
+local itemOwner = WorkChecks.itemOwner
 
 local function itemWorldLink(item)
     local worldItem, ok = invoke(item, "getWorldItem")
@@ -321,24 +310,6 @@ local function quarantine(receipt, reason, owner, preserveDetachedProof)
     return false, receipt.blocker
 end
 
-local function ownsChefFireSupply(item, data, actor, jobId)
-    if type(jobId) ~= "string" or not actor or type(actor) == "string"
-        or not SC.BaseLife or not SC.BaseLife.job then return false end
-    local job = SC.BaseLife.job(jobId)
-    local owner = U().idOf(actor)
-    if not job or job.type ~= "cook" or not owner or (job.reservedBy or job.assignedId) ~= owner
-        or job.state == "completed" or job.state == "cancelled"
-        or itemOwner(item) ~= U().inventory(actor) then return false end
-    local id = itemNativeId(item)
-    if id == nil then return false end
-    for _, receipt in ipairs(job.target and job.target.chefSupplies or {}) do
-        if receipt.heatSupply == true and receipt.token == data.SC_ChefSupplyReceipt
-            and receipt.oldId ~= nil and tostring(receipt.oldId) == tostring(id) then return true end
-    end
-    return false
-end
-
-
 local Custody = SC.Custody
 do
     local function register(claim)
@@ -397,15 +368,6 @@ do
         name = "sort-batch", owner = "SCWorkTransport", marks = { "LF_SortBatchJob" },
         check = function(item)
             if SC.SortBatch and SC.SortBatch.protected(item) then return true end
-        end,
-    })
-    register({
-        name = "chef-supply", owner = "SCChefWork", marks = { "SC_ChefSupplyReceipt" },
-        check = function(item, data, ctx)
-            if data.SC_ChefSupplyReceipt ~= nil
-                and not ownsChefFireSupply(item, data, ctx.actor, ctx.chefFireJobId)
-                and (not SC.BaseLife or not SC.BaseLife.chefSupplyReserved
-                    or SC.BaseLife.chefSupplyReserved(data)) then return true end
         end,
     })
     register({
@@ -535,7 +497,7 @@ do
             { name = "farm-reserved", fallback = WorkChecks.farmReserved },
         } },
         { read = itemData, missing = false, steps = {
-            { name = "chef-supply", reason = "chef_supply_owned" },
+            { name = "chef-supply", reason = "chef_supply_owned", fallback = WorkChecks.chefSupply },
             { name = "base-return", reason = "base_return_stock" },
             { name = "log-yard-split", fallback = WorkChecks.logYardSplit },
             { name = "log-yard-bundle", fallback = WorkChecks.logYardBundle }, "floor-sort",
@@ -557,7 +519,7 @@ do
             { name = "farm-reserved", reason = "farm_item_owned", fallback = WorkChecks.farmReserved },
         } },
         { read = itemData, missing = true, missingReason = "item_mod_data_unavailable", steps = {
-            { name = "chef-supply", reason = "chef_supply_owned" },
+            { name = "chef-supply", reason = "chef_supply_owned", fallback = WorkChecks.chefSupply },
             { name = "log-yard-split", reason = "log_yard_split_pending", fallback = WorkChecks.logYardSplit },
             { name = "log-yard-bundle", reason = "log_yard_work_pending", fallback = WorkChecks.logYardBundle },
             { name = "trade-recovery", reason = "trade_recovery_owned" },

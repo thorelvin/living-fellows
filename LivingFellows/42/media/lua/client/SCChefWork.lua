@@ -3,6 +3,8 @@
 -- conversion; exact-item transfers and the job receipt own the surrounding work.
 if type(require) == "function" then require "SCLifecycle" end
 if type(require) == "function" then
+    require "SCCustody"
+    require "SCCustodyWorkChecks"
     pcall(require, "SCBaseLife")
     pcall(require, "SCChefHeat")
     pcall(require, "TimedActions/ISTimedActionQueue")
@@ -16,6 +18,8 @@ LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 SC.ChefWork = SC.ChefWork or {}
 local Chef = SC.ChefWork
+local Custody = SC.Custody
+local Checks = SC.CustodyWorkChecks
 local Heat = SC.ChefHeat
 local states = setmetatable({}, { __mode = "k" })
 local scans = setmetatable({}, { __mode = "k" })
@@ -3283,5 +3287,12 @@ SC.Lifecycle.on("actor-retired-items", "chef", function(actor)
     local owner = SC.ChefWork
     if owner and owner.prepareActorRetirement then return owner.prepareActorRetirement(actor) end
 end, { order = 20 })
+
+if not Custody.registered("chef-supply", "SCChefWork") then
+    Custody.claim {
+        name = "chef-supply", owner = "SCChefWork", marks = { "SC_ChefSupplyReceipt" },
+        check = Checks.chefSupply,
+    }
+end
 
 return Chef
