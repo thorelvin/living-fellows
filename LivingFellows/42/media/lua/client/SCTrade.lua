@@ -252,27 +252,42 @@ local function existingModData(item)
     return U().modData(item)
 end
 
-local function protected(actor, item, allowHeld)
-    if allowHeld ~= true and isEquipped(actor, item) then return true end
+local function readTradeData(item)
     local data = existingModData(item)
-    if type(data) == "table" and (data[recoveryMarker] ~= nil
-        or data[recoveryBuildMarker] ~= nil or type(data.LF_TraderKey) == "string") then return true end
-    if type(data) == "table" and (data.LF_QuestItem == true or data.LF_QuestReward == true) then
-        local group = data.LF_QuestFactionId and SC.Factions
-            and type(SC.Factions.group) == "function"
-            and SC.Factions.group(data.LF_QuestFactionId) or nil
-        local active = group and group.social and group.social.contract
-            and group.social.contract.active or nil
-        if active and active.id == data.LF_QuestId and active.status == "active" then return true end
-        -- A withdrawn/expired quest must not leave permanent protected junk in
-        -- a world or resident inventory. Unknown factions stay protected.
-        if group then clearQuestTags(item) else return true end
-    end
-    if SC.PersonalItems and type(SC.PersonalItems.isProtected) == "function" then
-        local ok, result = pcall(SC.PersonalItems.isProtected, item, actor, "trade")
-        if ok and result == true then return true end
-    end
-    return false
+    if type(data) == "table" then return data end
+end
+
+local function tradeQuestHeld(item, data)
+    if not data or (data.LF_QuestItem ~= true and data.LF_QuestReward ~= true) then return end
+    local group = data.LF_QuestFactionId and SC.Factions and type(SC.Factions.group) == "function"
+        and SC.Factions.group(data.LF_QuestFactionId) or nil
+    local active = group and group.social and group.social.contract and group.social.contract.active or nil
+    if active and active.id == data.LF_QuestId and active.status == "active" then return true end
+    -- Settle tags on a known withdrawn contract. An unavailable faction can still own the item.
+    if group then clearQuestTags(item) else return true end
+end
+
+Custody.define("trade", {
+    { steps = {
+        { check = function(item, _, ctx)
+            return ctx.allowHeld ~= true and isEquipped(ctx.actor, item)
+        end },
+    } },
+    { read = readTradeData, steps = {
+        "trade-recovery",
+        { name = "trader-key", fallback = WorkChecks.traderKeyMarked },
+        { check = tradeQuestHeld },
+        { check = function(item, _, ctx)
+            if SC.PersonalItems and type(SC.PersonalItems.isProtected) == "function" then
+                local ok, result = pcall(SC.PersonalItems.isProtected, item, ctx.actor, "trade")
+                if ok and result == true then return true end
+            end
+        end },
+    } },
+})
+
+local function protected(actor, item, allowHeld)
+    return (Custody.check("trade", item, actor, nil, nil, nil, nil, nil, allowHeld))
 end
 
 Trade._protected = protected

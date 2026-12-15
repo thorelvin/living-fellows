@@ -153,15 +153,32 @@ local function everyoneExhausted(raid, shared)
     return true
 end
 
+local function readLootData(item)
+    return U().call(item, "hasModData") == true and U().modData(item) or nil
+end
+
+Custody.define("raid-loot", {
+    { steps = {
+        { check = function(item) return U().call(item, "isFavorite") == true end },
+    } },
+    { read = readLootData, steps = {
+        { name = "quest-item", variant = "truthy", fallback = WorkChecks.questItemTruthy },
+        { name = "quest-reward", variant = "truthy", fallback = WorkChecks.questRewardTruthy },
+        { name = "legacy-personal-item" },
+        { name = "trade-recovery", variant = "truthy", fallback = WorkChecks.tradeRecoveryTruthy },
+        { check = function(item, _, ctx)
+            if SC.PersonalItems and SC.PersonalItems.isProtected
+                and SC.PersonalItems.isProtected(item, ctx.actor, "bandit_raid_loot") then return true end
+        end },
+        { check = function(item)
+            local nested = U().call(item, "getInventory")
+            return nested ~= nil and #U().inventoryItems(nested, 1) > 0
+        end },
+    } },
+})
+
 local function protected(item, actor)
-    if U().call(item, "isFavorite") == true then return true end
-    local data = U().call(item, "hasModData") == true and U().modData(item) or nil
-    if data and (data.LF_QuestItem or data.LF_QuestReward or WorkChecks.legacyPersonalMarked(item, data)
-        or data.LF_TradeRecoveryId or data.LF_TradeRecoveryBuildId) then return true end
-    if SC.PersonalItems and SC.PersonalItems.isProtected
-        and SC.PersonalItems.isProtected(item, actor, "bandit_raid_loot") then return true end
-    local nested = U().call(item, "getInventory")
-    return nested ~= nil and #U().inventoryItems(nested, 1) > 0
+    return (Custody.check("raid-loot", item, actor))
 end
 
 Loot._protected = protected

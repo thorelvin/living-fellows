@@ -4,6 +4,8 @@ LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 if not SC.Custody then require "SCCustody" end
 local Custody = SC.Custody
+if not SC.CustodyWorkChecks then require "SCCustodyWorkChecks" end
+local WorkChecks = SC.CustodyWorkChecks
 
 local function manualWearCustody(_, data)
     return type(data) == "table" and data.SC_ManualWearFor ~= nil
@@ -425,61 +427,66 @@ local function barricadeKit(actor, item)
     return false
 end
 
+local function readCustodyData(item)
+    local data = select(1, U().call(item, "getModData"))
+    if type(data) == "table" then return data end
+end
+
+Custody.define("logistics-work-cargo", {
+    { steps = {
+        { check = function(item, _, ctx)
+            local actor = ctx.actor
+            if barricadeKit(actor, item) then return true end
+            if SC.BaseWork and type(SC.BaseWork.cargoReserved) == "function"
+                and SC.BaseWork.cargoReserved(actor, item) then return true end
+            if SC.Fishing and type(SC.Fishing.gearReserved) == "function"
+                and SC.Fishing.gearReserved(actor, item) then return true end
+            if SC.Expedition and SC.Expedition.receiptPending
+                and SC.Expedition.receiptPending(item) then return true end
+        end },
+    } },
+    { read = readCustodyData, missing = false, steps = {
+        { check = function(_, data, ctx)
+            return data.LF_BaseReturnOwner == tostring(U().idOf(ctx.actor) or "")
+                and not ctx.baseReturnDeposit
+        end },
+        { check = function(item, data, ctx)
+            local fieldMarked = data.LF_FieldOrder ~= nil
+                or data.LF_FieldBorrowedAxe ~= nil or data.LF_FieldCarryWorker ~= nil
+            ctx.logisticsFieldMarked = fieldMarked
+            if fieldMarked and SC.FieldWork and type(SC.FieldWork.reserved) == "function"
+                and SC.FieldWork.reserved(item) == true
+                and not (ctx.keptHarvestDeposit and data.LF_FieldOrder == nil
+                    and data.LF_FieldBorrowedAxe == nil
+                    and data.LF_FieldCarryWorker == tostring(U().idOf(ctx.actor) or "")) then
+                return true
+            end
+        end },
+        { name = "refuel-or-upkeep", fallback = WorkChecks.refuelOrUpkeep },
+        { name = "quest-item", fallback = function(_, data) return data.LF_QuestItem == true end },
+        { name = "quest-reward", fallback = function(_, data) return data.LF_QuestReward == true end },
+        { name = "trade-recovery", fallback = function(_, data)
+            return data.LF_TradeRecoveryId ~= nil or data.LF_TradeRecoveryBuildId ~= nil
+        end },
+        { name = "chef-supply", fallback = WorkChecks.chefSupply },
+        { check = function(item, data, ctx)
+            if (data.LF_CleanToolJobId ~= nil or data.LF_CleanLiquidJobId ~= nil)
+                and SC.BaseWork and type(SC.BaseWork.choreReserved) == "function"
+                and SC.BaseWork.choreReserved(item) == true then return true end
+            -- A field mark was handled above, even when its owner released it.
+            if not ctx.logisticsFieldMarked and SC.WorkTransport
+                and type(SC.WorkTransport.isCargoProtected) == "function"
+                and SC.WorkTransport.isCargoProtected(item, ctx.actor,
+                    ctx.baseReturnDeposit and "base_return_deposit" or "loadout") == true then
+                return true
+            end
+        end },
+    } },
+})
+
 local function workCargo(actor, item, keptHarvestDeposit, baseReturnDeposit)
-    if barricadeKit(actor, item) then return true end
-    if SC.BaseWork and type(SC.BaseWork.cargoReserved) == "function"
-        and SC.BaseWork.cargoReserved(actor, item) then return true end
-    if SC.Fishing and type(SC.Fishing.gearReserved) == "function"
-        and SC.Fishing.gearReserved(actor, item) then return true end
-    if SC.Expedition and SC.Expedition.receiptPending
-        and SC.Expedition.receiptPending(item) then return true end
-    local itemData = select(1, U().call(item, "getModData"))
-    if type(itemData) ~= "table" then return false end
-    if itemData.LF_BaseReturnOwner == tostring(U().idOf(actor) or "")
-        and not baseReturnDeposit then return true end
-    -- Harvest and woodcut orders own their exact cargo until delivery or
-    -- cancellation. Generic overload handling must never drop it as surplus.
-    local fieldMarked = itemData.LF_FieldOrder ~= nil
-        or itemData.LF_FieldBorrowedAxe ~= nil
-        or itemData.LF_FieldCarryWorker ~= nil
-    if fieldMarked
-        and SC.FieldWork and type(SC.FieldWork.reserved) == "function"
-        and SC.FieldWork.reserved(item) == true
-        and not (keptHarvestDeposit and itemData.LF_FieldOrder == nil
-            and itemData.LF_FieldBorrowedAxe == nil
-            and itemData.LF_FieldCarryWorker == tostring(U().idOf(actor) or "")) then
-        return true
-    end
-    if (itemData.LF_RefuelJobId ~= nil or itemData.LF_UpkeepJobId ~= nil)
-        and (not SC.BaseFuel or type(SC.BaseFuel.reserved) ~= "function"
-            or SC.BaseFuel.reserved(item) == true) then
-        return true
-    end
-    -- The same ownership WorkTransport refuses to move out of storage must
-    -- not be shed from a pack either: quest items and rewards, trade
-    -- recovery, a chef's borrowed supplies (its receipt must find them
-    -- again) and cleaning loans.
-    if itemData.LF_QuestItem == true or itemData.LF_QuestReward == true
-        or itemData.LF_TradeRecoveryId ~= nil
-        or itemData.LF_TradeRecoveryBuildId ~= nil
-        or itemData.SC_ChefSupplyReceipt ~= nil and (not SC.BaseLife
-            or not SC.BaseLife.chefSupplyReserved or SC.BaseLife.chefSupplyReserved(itemData)) then
-        return true
-    end
-    if (itemData.LF_CleanToolJobId ~= nil or itemData.LF_CleanLiquidJobId ~= nil)
-        and SC.BaseWork and type(SC.BaseWork.choreReserved) == "function"
-        and SC.BaseWork.choreReserved(item) == true then
-        return true
-    end
-    -- Production, farm, gather/haul receipts and log-yard splits. Field
-    -- markers are decided above, including the kept-harvest deposit case.
-    if not fieldMarked and SC.WorkTransport
-        and type(SC.WorkTransport.isCargoProtected) == "function"
-        and SC.WorkTransport.isCargoProtected(item, actor,
-            baseReturnDeposit and "base_return_deposit" or "loadout") == true then
-        return true
-    end
-    return false
+    return Custody.check("logistics-work-cargo", item, actor,
+        nil, nil, nil, keptHarvestDeposit, baseReturnDeposit)
 end
 
 Logistics._workCargo = workCargo
@@ -1306,64 +1313,79 @@ function Logistics.itemNeedScore(actor, item, commands, audit, sourceStorage)
     return scoreLootCategory(actor, item, category, audit, requestedCategory, sourceStorage)
 end
 
--- keptHarvestDeposit admits one case: a harvest kept for pickup because no
--- car was chosen may go into camp storage. It is still never dropped.
-local function isProtected(actor, item, keptHarvestDeposit, baseReturnDeposit)
-    if SC.MedicKit.retained(actor,item) then return true end
-    if not actor or not item then return true end
-    if workCargo(actor, item, keptHarvestDeposit, baseReturnDeposit) then return true end
-    local manualData = select(1, U().call(item, "getModData"))
-    if Preparation.manualItem(actor, manualData) then return true end
-    -- A key weighs almost nothing and opens the car or building it belongs
-    -- to. Shelving the expedition car's key at camp strands the next trip.
-    -- Keep call's second result (the success flag) out of tonumber, which
-    -- would read it as a base and demand a string.
-    local keyId = U().call(item, "getKeyId")
-    keyId = tonumber(keyId)
-    if keyId ~= nil and keyId ~= -1 then return true end
-    if select(1, U().call(item, "isKeyRing")) == true then return true end
+local function manualEquipHeld(actor, data)
+    if type(data) ~= "table" or data.SC_ManualEquipFor == nil then return false end
+    local owner = tostring(data.SC_ManualEquipFor) == tostring(U().idOf(actor)) and actor
+        or U().resolveActor and U().resolveActor(tostring(data.SC_ManualEquipFor))
+    if not owner then return true end
+    local ownerData = select(1, U().call(owner, "getModData"))
+    return type(ownerData) ~= "table" or (tonumber(data.SC_ManualEquipSerial) or 0)
+        == (tonumber(ownerData.SC_ManualWeaponSerial) or 0)
+end
+
+local function bookLoanHeld(item, _, ctx)
     local category = select(1, U().call(item, "getCategory"))
     local fullType = U().itemType(item)
-    if tostring(category) == "Literature" or string.find(
-        string.lower(fullType), "book", 1, true) then
-        local data = select(1, U().call(item, "getModData"))
-        local loan = type(data) == "table" and data.SC_BookLoan or nil
+    if tostring(category) == "Literature" or string.find(string.lower(fullType), "book", 1, true) then
+        local data = readCustodyData(item)
+        local loan = data and data.SC_BookLoan or nil
         if type(loan) == "table" and loan.finished ~= true
-            and loan.actorId == U().idOf(actor) then return true end
+            and loan.actorId == U().idOf(ctx.actor) then return true end
     end
-    if SC.PersonalItems and SC.PersonalItems.isProtected
-        and SC.PersonalItems.isProtected(item, actor,
-            baseReturnDeposit and "base_return_deposit"
-                or keptHarvestDeposit and "kept_harvest_deposit" or "loadout") then
-        return true
-    end
-    local favorite, favoriteOk = U().call(item, "isFavorite")
-    if favoriteOk and favorite == true then return true end
-    local primary, primaryOk = U().call(actor, "getPrimaryHandItem")
-    if primaryOk and primary == item then return true end
-    local secondary, secondaryOk = U().call(actor, "getSecondaryHandItem")
-    if secondaryOk and secondary == item then return true end
-    local worn, wornOk = U().call(actor, "isEquippedClothing", item)
-    if wornOk and worn == true then return true end
-    local nested, nestedOk = nestedInventory(item)
-    if nestedOk and nested and #U().inventoryItems(nested, 1) > 0 then return true end
-    return false
+end
+
+Custody.define("logistics-protected", {
+    { steps = {
+        { check = function(item, _, ctx)
+            return workCargo(ctx.actor, item, ctx.keptHarvestDeposit, ctx.baseReturnDeposit)
+        end },
+    } },
+    { read = readCustodyData, steps = {
+        "manual-wear",
+        { name = "manual-equip", fallback = function(_, data, ctx)
+            return manualEquipHeld(ctx.actor, data)
+        end },
+        { check = function(item)
+            -- Keep the invocation flag out of tonumber, where it would be a base.
+            local keyId = U().call(item, "getKeyId")
+            keyId = tonumber(keyId)
+            if keyId ~= nil and keyId ~= -1 then return true end
+            return select(1, U().call(item, "isKeyRing")) == true
+        end },
+        { name = "book-loan", fallback = bookLoanHeld },
+        { check = function(item, _, ctx)
+            if SC.PersonalItems and SC.PersonalItems.isProtected
+                and SC.PersonalItems.isProtected(item, ctx.actor,
+                    ctx.baseReturnDeposit and "base_return_deposit"
+                        or ctx.keptHarvestDeposit and "kept_harvest_deposit" or "loadout") then
+                return true
+            end
+            local favorite, favoriteOk = U().call(item, "isFavorite")
+            if favoriteOk and favorite == true then return true end
+            local primary, primaryOk = U().call(ctx.actor, "getPrimaryHandItem")
+            if primaryOk and primary == item then return true end
+            local secondary, secondaryOk = U().call(ctx.actor, "getSecondaryHandItem")
+            if secondaryOk and secondary == item then return true end
+            local worn, wornOk = U().call(ctx.actor, "isEquippedClothing", item)
+            if wornOk and worn == true then return true end
+            local nested, nestedOk = nestedInventory(item)
+            if nestedOk and nested and #U().inventoryItems(nested, 1) > 0 then return true end
+        end },
+    } },
+})
+
+-- A carrier may deposit its kept harvest, but never drops it as surplus.
+local function isProtected(actor, item, keptHarvestDeposit, baseReturnDeposit)
+    if SC.MedicKit.retained(actor, item) then return true end
+    if not actor or not item then return true end
+    return Custody.check("logistics-protected", item, actor,
+        nil, nil, nil, keptHarvestDeposit, baseReturnDeposit)
 end
 
 Logistics._isProtected = isProtected
 
 function Preparation.manualItem(actor, data)
-    if type(data) ~= "table" then return false end
-    if manualWearCustody(nil, data) then return true end
-    if data.SC_ManualEquipFor ~= nil then
-        local owner = tostring(data.SC_ManualEquipFor) == tostring(U().idOf(actor)) and actor
-            or U().resolveActor and U().resolveActor(tostring(data.SC_ManualEquipFor))
-        if not owner then return true end
-        local ownerData = select(1, U().call(owner, "getModData"))
-        return type(ownerData) ~= "table" or (tonumber(data.SC_ManualEquipSerial) or 0)
-            == (tonumber(ownerData.SC_ManualWeaponSerial) or 0)
-    end
-    return false
+    return manualWearCustody(nil, data) or manualEquipHeld(actor, data)
 end
 
 function Preparation.removableMask(actor, item)

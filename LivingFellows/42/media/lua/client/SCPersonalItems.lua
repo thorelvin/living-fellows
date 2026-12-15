@@ -409,6 +409,7 @@ if not Custody.registered("personal-record", "SCPersonalItems") then
         name = "personal-record", owner = "SCPersonalItems",
         marks = { "SC_PersonalOwnerId" },
         check = checkPersonalRecord,
+        variants = { taxi = SC.CustodyWorkChecks.personalOwnerMarker },
         mayIgnore = allowedOperations,
     }
 end

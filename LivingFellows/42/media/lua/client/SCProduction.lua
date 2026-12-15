@@ -1245,13 +1245,25 @@ local function hasToolTag(item, key)
     return U().itemHasTag(item, key) == true
 end
 
-local function protectedItem(item, actor)
-    if SC.WorkTransport and type(SC.WorkTransport.foreignProtected) == "function" then
-        local protected = SC.WorkTransport.foreignProtected(item, actor)
-        if protected then return true end
-    end
-    local data = U().modData(item)
+local function productionCargoMarked(_, data)
     return type(data) == "table" and data[Production.CARGO_MARKER] ~= nil
+end
+
+Custody.define("production-protected-item", {
+    { steps = {
+        { check = function(item, _, ctx)
+            if SC.WorkTransport and type(SC.WorkTransport.foreignProtected) == "function" then
+                if SC.WorkTransport.foreignProtected(item, ctx.actor) then return true end
+            end
+        end },
+    } },
+    { read = function(item) return U().modData(item) end, steps = {
+        { name = "production-order", variant = "presence", fallback = productionCargoMarked },
+    } },
+})
+
+local function protectedItem(item, actor)
+    return Custody.check("production-protected-item", item, actor)
 end
 
 Production._protectedItem = protectedItem
@@ -6253,6 +6265,7 @@ if not Custody.registered("production-order", "SCProduction") then
     Custody.claim {
         name = "production-order", owner = "SCProduction", marks = { "LF_ProductionOrderId" },
         check = Checks.productionOrderCargo,
+        variants = { presence = productionCargoMarked },
     }
 end
 

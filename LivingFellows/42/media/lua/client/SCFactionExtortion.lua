@@ -1,6 +1,9 @@
 -- SPDX-License-Identifier: MIT
 
 local SC = LivingFellows
+if not SC.Custody then require "SCCustody" end
+local Custody = SC.Custody
+local WorkChecks = SC.CustodyWorkChecks
 local Extortion = {}
 SC.FactionExtortion = Extortion
 
@@ -220,11 +223,22 @@ function Extortion.updateHouseholdActor(actor, player, home, intent)
     return navigation.request(actor, square, "walk", nav)
 end
 
+local function readStockData(item)
+    return U().call(item, "hasModData") == true and U().modData(item)
+end
+
+Custody.define("extortion-stock", {
+    { read = readStockData, steps = {
+        { check = function(item) return U().call(item, "isFavorite") == true end },
+        { name = "quest-item", variant = "truthy", fallback = WorkChecks.questItemTruthy },
+        { name = "quest-reward", variant = "truthy", fallback = WorkChecks.questRewardTruthy },
+        { name = "legacy-personal-item", fallback = WorkChecks.legacyPersonalMarked },
+        { name = "trade-recovery", variant = "truthy", fallback = WorkChecks.tradeRecoveryTruthy },
+    } },
+})
+
 local function eligibleStock(item, preference)
-    local data = U().call(item, "hasModData") == true and U().modData(item)
-    if U().call(item, "isFavorite") == true
-        or data and (data.LF_QuestItem or data.LF_QuestReward or data.LF_PersonalItem
-            or data.LF_TradeRecoveryId or data.LF_TradeRecoveryBuildId) then return nil end
+    if Custody.check("extortion-stock", item) then return nil end
     local category = SC.Trade.itemCategory(item)
     if (category == preference or pressureKinds[category]) and SC.Trade.usableTollSupply(item, category) then
         return category

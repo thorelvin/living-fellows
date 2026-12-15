@@ -5,6 +5,7 @@ LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 if not SC.Custody then require "SCCustody" end
 local Custody = SC.Custody
+local WorkChecks = SC.CustodyWorkChecks
 if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 SC.TaxiFares = SC.TaxiFares or {}
 local Fare = SC.TaxiFares
@@ -103,14 +104,18 @@ local function itemId(item)
     local id = tonumber(call(item, "getID"))
     return integer(id) and id >= 1 and id or nil
 end
+Custody.define("taxi-fare", {
+    { steps = {
+        { check = function(item) return call(item, "isFavorite") == true end },
+        { check = function(item) return call(item, "isQuestItem") == true end },
+        { name = "personal-record", variant = "taxi", fallback = WorkChecks.personalOwnerMarker },
+        { name = "trade-recovery", variant = "taxi", fallback = WorkChecks.tradeRecoveryTaxi },
+        { name = "vehicle-unload", variant = "taxi", fallback = WorkChecks.carUnloadMarker },
+    } },
+})
+
 local function protected(item, data)
-    return call(item, "isFavorite") == true
-        or call(item, "isQuestItem") == true
-        or data.SC_PersonalOwnerId ~= nil
-        or data.LF_TradeRecoveryId ~= nil
-        or data.LF_TradeRecoveryState ~= nil
-        or data.LF_TradeRecoveryBuildId ~= nil
-        or data.LF_CarUnloadJob ~= nil
+    return (Custody.check("taxi-fare", item, nil, nil, nil, nil, nil, nil, nil, data))
 end
 
 Fare._protected = protected
