@@ -327,11 +327,6 @@ do
             and SC.BaseWork.choreReserved(item, ctx.exceptWashJobId) then return true end
     end
 
-    local function fieldMarked(data)
-        return data.LF_FieldOrder ~= nil or data.LF_FieldBorrowedAxe ~= nil
-            or data.LF_FieldCarryWorker ~= nil
-    end
-
     local function productionToolHeld(item)
         return not SC.Production or type(SC.Production.toolReserved) ~= "function"
             or SC.Production.toolReserved(item) ~= false
@@ -360,29 +355,6 @@ do
                 return true
             end
         end,
-    })
-    register({
-        name = "field-work", owner = "SCFieldWork",
-        marks = { "LF_FieldOrder", "LF_FieldBorrowedAxe", "LF_FieldCarryWorker" },
-        check = function(item, data, ctx)
-            if not fieldMarked(data) then return nil end
-            -- The carrier can shelve its kept harvest without admitting a borrowed axe.
-            local actorOrId = ctx.actor
-            if ctx.operation == "kept_harvest_deposit" and data.LF_FieldOrder == nil
-                and data.LF_FieldBorrowedAxe == nil and actorOrId ~= nil
-                and data.LF_FieldCarryWorker == tostring(type(actorOrId) == "string"
-                    and actorOrId or U().idOf(actorOrId) or "") then
-                return false
-            end
-            return SC.FieldWork ~= nil and SC.FieldWork.reserved ~= nil
-                and SC.FieldWork.reserved(item) == true
-        end,
-        variants = {
-            foreign = function(item, data)
-                if fieldMarked(data) and SC.FieldWork and SC.FieldWork.reserved
-                    and SC.FieldWork.reserved(item) == true then return true end
-            end,
-        },
     })
     register({
         name = "production-tool", owner = "SCProduction", marks = { "LF_ProductionToolKey" },
@@ -470,7 +442,7 @@ do
             { name = "log-yard-split", fallback = WorkChecks.logYardSplit },
             { name = "log-yard-bundle", fallback = WorkChecks.logYardBundle },
             { name = "floor-sort", fallback = WorkChecks.floorSortCargo },
-            { name = "field-work", stopOnFalse = true },
+            { name = "field-work", stopOnFalse = true, fallback = WorkChecks.fieldCargo },
             { name = "production-tool", stopOnFalse = true },
             { name = "production-order", stopOnFalse = true },
             { name = "farm-receipt", stopOnFalse = true, fallback = WorkChecks.farmReceiptCargo },
@@ -496,7 +468,7 @@ do
             { name = "quest-reward", reason = "quest_item_owned" },
             { name = "farm-receipt", variant = "foreign", reason = "farm_item_owned", fallback = WorkChecks.farmReceiptForeign },
             { name = "floor-sort", variant = "foreign", fallback = WorkChecks.floorSortForeign },
-            { name = "field-work", variant = "foreign", reason = "field_item_owned" },
+            { name = "field-work", variant = "foreign", reason = "field_item_owned", fallback = WorkChecks.fieldForeign },
             { name = "refuel-or-upkeep", reason = "refuel_item_owned" },
             { name = "production-tool", variant = "foreign", reason = "production_tool_owned" },
             { name = "production-order", variant = "foreign", reason = "production_item_owned" },

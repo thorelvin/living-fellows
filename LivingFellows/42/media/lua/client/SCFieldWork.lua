@@ -3,9 +3,15 @@
 -- this coordinator only chooses targets and moves exact items to the car.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if type(require) == "function" then
+    require "SCCustody"
+    require "SCCustodyWorkChecks"
+end
 if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 SC.FieldWork = SC.FieldWork or {}
 local Field = SC.FieldWork
+local Custody = SC.Custody
+local Checks = SC.CustodyWorkChecks
 
 local active, recentVehicleId, serial = nil, nil, 0
 local pendingAxeReturns = {}
@@ -1762,6 +1768,15 @@ function Field.update(actor, player, snapshot)
         pcall(SC.WorkVoice.fieldResult, actor, handled, reason, kind)
     end
     return handled, reason, extra
+end
+
+if not Custody.registered("field-work", "SCFieldWork") then
+    Custody.claim {
+        name = "field-work", owner = "SCFieldWork",
+        marks = { "LF_FieldOrder", "LF_FieldBorrowedAxe", "LF_FieldCarryWorker" },
+        check = Checks.fieldCargo,
+        variants = { foreign = Checks.fieldForeign },
+    }
 end
 
 if SC.SaveSections then SC.SaveSections.publish("FieldWork", Field) end
