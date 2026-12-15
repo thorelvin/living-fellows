@@ -92,14 +92,39 @@ def job_type_literals(lua):
                 yield name, lua.location(index)
 
 
-def schema_types(lua):
-    sites = lua.find(["BaseLife", ".", "JOB_TYPES", "=", "{"])
+def registry_entries(lua):
+    sites = lua.find(["local", "definitions", "=", "{"])
     if len(sites) != 1:
-        raise ValueError("expected one literal BaseLife.JOB_TYPES declaration")
-    table = named_fields(lua.tokens, nesting(lua.tokens), sites[0] + 4)
-    if any(lua.words[first:stop] != ["true"] for first, stop in table.values()):
-        raise ValueError("BaseLife.JOB_TYPES must contain only enabled job types")
-    return set(table)
+        raise ValueError("expected one SCCampJobs definitions table")
+    table = named_fields(lua.tokens, nesting(lua.tokens), sites[0] + 3)
+    return {name: named_fields(lua.tokens, nesting(lua.tokens), first)
+            for name, (first, _) in table.items()}
+
+
+def unrouted_literals(sources):
+    targets = {
+        BASE_LIFE: (
+            "BaseLife.cancelJob", "BaseLife.releaseJob", "BaseLife.blockJob",
+            "BaseLife.claimJob", "jobScore", "transientJobDelay", "BaseLife.jobAllowsWorkReach",
+            "retireResidentJob", "BaseLife.releaseGoneWorkerJob",
+        ),
+        "client/SCBaseWork.lua": (
+            "BaseWork.update", "BaseWork.cancel", "BaseWork.cancelJob",
+            "BaseWork.reconcileExpiredJob", "cancelFieldJob",
+        ),
+    }
+    for file, functions in targets.items():
+        lua = sources[file]
+        for function in functions:
+            matches = lua.function(function)
+            if len(matches) != 1:
+                yield f"{file}: expected one routing function {function}"
+                continue
+            first, stop = matches[0]
+            last = lua.tokens[stop - 1]
+            fragment = LuaSource(lua.source[lua.tokens[first].start:last.start + len(last.text)])
+            for name, line in job_type_literals(fragment):
+                yield f"{file}:{lua.location(first) + line - 1}: route {name} through SCCampJobs"
 
 
 def enqueue_locations(file, lua):
@@ -128,7 +153,7 @@ def match_site(sources, site, errors, label):
     return anchor, matches
 
 
-def verify_creator(name, path, sources, errors, claimed_calls):
+def verify_creator(name, path, sources, errors, claimed_calls, registry):
     label = f"{name}: creator"
     create, *bindings = path
     tokens, matches = match_site(sources, create, errors, label)
@@ -146,6 +171,9 @@ def verify_creator(name, path, sources, errors, claimed_calls):
     for site in bindings:
         binding, _ = match_site(sources, site, errors, f"{name}: creator binding")
         bound_types.update(type_name(token) for token in binding)
+        field = site.get("registryField")
+        if field and field in registry.get(name, {}):
+            bound_types.add(name)
     if name not in bound_types:
         errors.append(f"{label} has no literal binding for {name}")
 
@@ -154,11 +182,13 @@ def validate(inventory, sources):
     errors = []
     calls = set()
     references = Counter()
-    schema = schema_types(sources[BASE_LIFE])
+    errors.extend(unrouted_literals(sources))
+    registry = registry_entries(sources["shared/SCCampJobs.lua"])
+    schema = set(registry)
     for name in sorted(schema - set(inventory)):
-        errors.append(f"{name}: BaseLife.JOB_TYPES declaration is missing from inventory")
+        errors.append(f"{name}: SCCampJobs declaration is missing from inventory")
     for name in sorted(set(inventory) - schema):
-        errors.append(f"{name}: inventory entry is absent from BaseLife.JOB_TYPES")
+        errors.append(f"{name}: inventory entry is absent from SCCampJobs")
     modules = {Path(path).stem for path in sources}
     for name, row in sorted(inventory.items()):
         label = f"{name}: inventory"
@@ -175,7 +205,7 @@ def validate(inventory, sources):
             errors.append(f"{label} declares both current and legacy creators")
         elif creators:
             for path in creators:
-                verify_creator(name, path, sources, errors, calls)
+                verify_creator(name, path, sources, errors, calls, registry)
         elif legacy:
             if not isinstance(legacy.get("reason"), str) or not legacy["reason"].strip():
                 errors.append(f"{label} has no legacy explanation")

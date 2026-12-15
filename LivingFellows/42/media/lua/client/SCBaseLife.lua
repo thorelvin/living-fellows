@@ -2,6 +2,7 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.CampJobs and type(require) == "function" then require "SCCampJobs" end
 if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 if not SC.StableValue and type(require) == "function" then pcall(require, "SCStableValue") end
@@ -33,16 +34,7 @@ BaseLife.STORAGE_CATEGORIES = {
     general = true, valuables = true,
     output = true, memorial = true, farming = true, milk = true, manure = true,
 }
-BaseLife.JOB_TYPES = {
-    haul = true, sort = true, sort_floor = true, fetch = true, unload_vehicle = true, stack_logs = true,
-    refuel_vehicle = true, refuel_generator = true, generator_service = true,
-    inflate_tires = true, wash_vehicle = true,
-    repair = true, replace_bandage = true, wash_dressings = true, clean = true,
-    craft_supply = true, barricade = true, maintain = true, build = true,
-    gather_materials = true, production = true, farm = true, trap = true, trap_supply = true, camp_craft = true,
-    forage = true,
-    cook = true, radio_work = true,
-}
+BaseLife.JOB_TYPES = SC.CampJobs.types
 BaseLife.GATHER_MATERIALS = {
     logs = "Base.Log",
     planks = "Base.Plank",
@@ -117,37 +109,6 @@ local JOB_STATES = {
     manual = true, completed = true, cancelled = true,
 }
 -- These farm blockers describe changing world conditions, not failed work.
--- A plot can stream out while the player is away and supplies can arrive
--- later. Neither should permanently park an automatically queued farm job.
-local TRANSIENT_FARM_BLOCKERS = {
-    farm_target_unloaded = 30000,
-    farm_supply_missing = 120000,
-    farm_water_plot_unreachable = 120000,
-    unsafe_area = 30000,
-    farm_outside_night = 120000,
-    animal_audit_pending = 15000,
-    animal_device_unavailable = 30000,
-    animal_zone_unavailable = 30000,
-    animal_care_unavailable = 30000,
-    animal_action_incomplete = 60000,
-    animal_carry_capacity_low = 180000,
-}
--- Sorting can become temporarily impossible when the player fills or changes
--- a marked shelf during a haul. A safely returned item is not failed work.
-local TRANSIENT_SORT_BLOCKERS = {
-    no_sortable_supply = 60000,
-    haul_destinations_full = 60000,
-    haul_cargo_returned = 30000,
-    destination_full = 60000,
-    floor_storage_full = 30000,
-    floor_storage_missing = 30000,
-    floor_trash_pile_missing = 30000,
-    floor_storage_unavailable = 30000,
-    floor_source_unloaded = 30000,
-    floor_worker_full = 30000,
-    floor_trash_pile_unavailable = 30000,
-}
-local TRANSIENT_GATHER_BLOCKERS = { destination_full = 30000 }
 -- These failures occur before a new effect, or after an exact cargo check
 -- has settled the previous transfer. A later ordinary attempt can reselect.
 local AUTO_RETRY_BLOCKERS = {
@@ -185,8 +146,8 @@ local UPKEEP_SUPPLY_BLOCKERS = {
 -- Only an empty preparation receipt can use this shorter retry. Missing native
 -- state while washing/inflating must retain conservative recovery instead.
 function BaseLife.upkeepSupplyRetryMs(job, reason)
-    if type(job) ~= "table" or (job.type ~= "wash_vehicle"
-        and job.type ~= "inflate_tires") or not UPKEEP_SUPPLY_BLOCKERS[reason] then
+    if type(job) ~= "table" or not SC.CampJobs.definition(job.type).upkeepPreparation
+        or not UPKEEP_SUPPLY_BLOCKERS[reason] then
         return nil
     end
     local target = job.target
@@ -197,70 +158,23 @@ function BaseLife.upkeepSupplyRetryMs(job, reason)
     return 180000
 end
 function BaseLife.trapJobRetryMs(reason)
-    if reason == "trapper_knife_missing" or reason == "trapper_trap_missing"
-        or reason == "trapper_storage_full_or_unavailable" then return 60000 end
-    if reason == "trapper_site_unloaded" or reason == "trapper_site_obstructed"
-        or reason == "trapper_approach_unavailable" then return 30000 end
-    return nil
+    return SC.CampJobs.definition("trap").retryByReason[reason]
 end
 
 local function transientJobDelay(job, reason)
     if type(job) ~= "table" then return nil end
-    if job.type == "wash_dressings" and (reason == "no_water_for_bandages"
-        or reason == "dressing_stock_missing" or reason == "dressing_storage_missing"
-        or reason == "base_storage_unloaded" or reason == "base_storage_changed"
-        or reason == "base_storage_withdrawals_disabled" or reason == "base_supply_reserved"
-        or reason == "base_supply_moved" or reason == "unsafe_area") then return 180000 end
-    if job.type == "radio_work" and (reason == "radio_work_no_power"
-        or reason == "radio_work_computer_missing" or reason == "radio_work_radio_missing"
-        or reason == "radio_work_locked" or reason == "radio_work_interrupted"
-        or reason == "computer_unavailable" or reason == "computer_no_access") then return 180000 end
-    if job.type == "clean" and (reason == "cleaning_tool_missing"
-        or reason == "cleaning_cleaner_missing" or reason == "cleaning_water_or_bucket_missing"
-        or reason == "cleaning_water_source_changed" or reason == "cleaning_water_unreachable"
-        or reason == "cleaning_supply_changed" or reason == "cleaning_carry_capacity_low"
-        or reason == "cleaning_transfer_no_progress" or reason == "base_storage_unloaded") then return 180000 end
+    local policy = SC.CampJobs.definition(job.type)
+    local earlyDelay = policy.earlyRetryByReason and policy.earlyRetryByReason[reason]
+    if earlyDelay then return earlyDelay end
     if reason == "work_side_blocked" then return 180000 end
     if reason == "work_side_busy" then return 15000 end
     local upkeepDelay = BaseLife.upkeepSupplyRetryMs(job, reason)
     if upkeepDelay then return upkeepDelay end
     if reason == "destination_full" or reason == "haul_destinations_full"
         or reason == "car_unload_storage_full_or_missing" then return 30000 end
-    if job.type == "stack_logs" and (reason == "log_yard_rope_missing"
-        or reason == "log_yard_rope_moved" or reason == "log_yard_unloaded"
-        or reason == "base_storage_unloaded") then return 180000 end
-    if job.type == "farm" then return TRANSIENT_FARM_BLOCKERS[reason] end
-    if job.type == "trap" then return BaseLife.trapJobRetryMs(reason) end
-    if job.type == "trap_supply" or job.type == "camp_craft" then return 60000 end
-    if job.type == "forage" then return 60000 end
-    if job.type == "sort" or job.type == "sort_floor" then
-        return TRANSIENT_SORT_BLOCKERS[reason]
-    end
-    if job.type == "gather_materials" then return TRANSIENT_GATHER_BLOCKERS[reason] end
-    return nil
+    if policy.retryCallback then return BaseLife[policy.retryCallback](reason) end
+    return (policy.retryByReason and policy.retryByReason[reason]) or policy.defaultRetryMs
 end
-local roleAffinity = {
-    generalist = { stack_logs = 5, haul = 4, sort = 4, sort_floor = 4, fetch = 4, unload_vehicle = 5, gather_materials = 5,
-        clean = 3,
-        repair = 3, replace_bandage = 2, wash_dressings = 2,
-        craft_supply = 3, barricade = 2, maintain = 2, build = 2, production = 5 },
-    guard = { camp_craft = 4, barricade = 4, maintain = 2, haul = 1, fetch = 1, gather_materials = 1,
-        production = 1 },
-    builder = { build = 10, barricade = 9, maintain = 8, repair = 5,
-        gather_materials = 6, fetch = 3, production = 7 },
-    quartermaster = { stack_logs = 10, haul = 10, sort = 10, sort_floor = 10, fetch = 9, unload_vehicle = 12,
-        gather_materials = 8,
-        craft_supply = 4, production = 4 },
-    medic = { camp_craft = 3, replace_bandage = 10, wash_dressings = 12, fetch = 5, haul = 1, production = 2 },
-    farmer = { farm = 30, haul = 3, sort = 2, sort_floor = 2, fetch = 3, production = 2 },
-    trapper = { trap = 30, trap_supply = 28, camp_craft = 20, haul = 2, sort = 2, sort_floor = 2, fetch = 2 },
-    forager = { forage = 30, camp_craft = 6, haul = 3, sort = 2, sort_floor = 2, fetch = 2 },
-    chef = { cook = 30, haul = 2, sort = 2, sort_floor = 2, fetch = 2 },
-    angler = { haul = 3, sort = 2, sort_floor = 2, fetch = 3, production = 1 },
-    woodcutter = { stack_logs = 30, production = 30, gather_materials = 8, haul = 3 },
-    corpsekeeper = { production = 30, maintain = 2, clean = 2 },
-    maintainer = { maintain = 30, barricade = 25, repair = 15, fetch = 4, clean = 10 },
-}
 
 local WORK_ORDER_STATES = {
     running = true, paused = true, blocked = true, completed = true, cancelled = true,
@@ -3743,24 +3657,25 @@ function BaseLife.jobAllowsWorkReach(job)
     if type(job) ~= "table" or type(job.target) ~= "table" then return false end
     local base = activeBase()
     local order
-    if job.type == "trap" then
+    local policy = SC.CampJobs.definition(job.type)
+    local reach = policy.reach
+    if reach == "trapSite" then
         return BaseLife.isTrapSite(job.target) and BaseLife.withinWorkReach(job.target)
-    elseif job.type == "forage" then
+    elseif reach == "point" then
         return BaseLife.withinWorkReach(job.target)
-    elseif job.type == "stack_logs" then
+    elseif reach == "logYard" then
         local target = job.target
         return SC.LogYard and SC.LogYard.tile(target.x, target.y, target.z) ~= nil
-    elseif job.type == "refuel_generator" or job.type == "generator_service" then
+    elseif reach == "generator" then
         local target = job.target
         return type(target.objectId) == "string"
             and BaseLife.withinWorkReach(target)
-    elseif job.type == "refuel_vehicle" or job.type == "inflate_tires"
-        or job.type == "wash_vehicle" then
+    elseif reach == "roadVehicle" then
         local target = job.target
         local vehicleId = tonumber(target.vehicleId)
         return vehicleId ~= nil and vehicleId >= 0 and vehicleId % 1 == 0
             and tonumber(target.z) == 0 and BaseLife.withinWorkReach(target)
-    elseif job.type == "unload_vehicle" then
+    elseif reach == "parking" then
         local target = job.target
         local zone = findById(base and base.zones or {}, target.zoneId)
         local x, y, z = tonumber(target.x), tonumber(target.y), tonumber(target.z)
@@ -3771,7 +3686,7 @@ function BaseLife.jobAllowsWorkReach(job)
             and vehicleId % 1 == 0 and x ~= nil and y ~= nil
             and z == zone.z and x >= zone.x1 and x <= zone.x2
             and y >= zone.y1 and y <= zone.y2
-    elseif job.type == "farm" then
+    elseif reach == "farm" then
         if job.target.animal == true then
             return SC.AnimalWork and SC.AnimalWork.allowsWorkReach(job) == true
         end
@@ -3779,10 +3694,10 @@ function BaseLife.jobAllowsWorkReach(job)
         return zone ~= nil and zone.kind == "farm"
             and not BaseLife.zoneInsideAreaUnion(zone, base.zones)
             and BaseLife.workZoneReachable(zone, base.zones)
-    elseif job.type == "production" then order = productionOrderIn(base, job.target.orderId)
-    elseif job.type == "gather_materials" then order = workOrderIn(base, job.target.orderId) end
+    elseif policy.orderFamily == "production" then order = productionOrderIn(base, job.target.orderId)
+    elseif policy.orderFamily == "gather" then order = workOrderIn(base, job.target.orderId) end
     if not order then return false end
-    if job.type == "production" and order.operation == "collect_bodies"
+    if policy.orderFamily == "production" and order.operation == "collect_bodies"
         and type(order.settings) == "table" and order.settings.fromLumber == true then
         return true
     end
@@ -5093,11 +5008,11 @@ function BaseLife.constructionAt(value)
     if not point or not base then return result end
     for _, job in ipairs(base.jobs) do
         local target = job.target
-        if (job.type == "build" or job.type == "barricade")
+        if SC.CampJobs.definition(job.type).constructionKind
             and type(target) == "table" and target.z == point.z then
             local same = target.x == point.x and target.y == point.y
             local adjacent = false
-            if job.type == "build" and job.buildKind ~= "floor" then
+            if SC.CampJobs.definition(job.type).constructionKind == "build" and job.buildKind ~= "floor" then
                 local face = tonumber(job.face) or 1
                 adjacent = face == 1 and point.x == target.x - 1
                         and point.y == target.y
@@ -5167,7 +5082,8 @@ end
 -- stale command must not keep building after cancellation or a lease handoff.
 function BaseLife.barricadeJobCurrent(id, actorId, objectId)
     local job, base = BaseLife.job(id), activeBase()
-    if not job or job.type ~= "barricade" or job.reservedBy ~= actorId
+    if not job or SC.CampJobs.definition(job.type).constructionKind ~= "barricade"
+        or job.reservedBy ~= actorId
         or (job.state ~= "reserved" and job.state ~= "active") then
         return false, "barricade_job_not_owned"
     end
@@ -5220,27 +5136,20 @@ end
 
 -- A queued assignment has no lease. The same retirement handles it and an
 -- occupied lease without ever restarting the dead worker's native action.
-local workerJobs = {
-    cook = {
-        beforeRemoval = function(job)
-            if SC.ChefWork and SC.ChefWork.forgetGoneJob then SC.ChefWork.forgetGoneJob(job) end
-        end,
-    },
-    production = { orderById = productionOrderIn },
-    gather_materials = { orderById = workOrderIn },
-    farm = {
-        beforeRemoval = function(job)
-            if SC.FarmWork and SC.FarmWork.forgetGoneJob then SC.FarmWork.forgetGoneJob(job) end
-        end,
-    },
-    trap = {},
-    trap_supply = {},
-    camp_craft = {},
-    forage = {},
-}
+function operations.orderByFamily(base, family, orderId)
+    if family == "gather" then return workOrderIn(base, orderId) end
+    if family == "production" then return productionOrderIn(base, orderId) end
+    return nil
+end
+
+local function orderForJob(base, job)
+    local orderId = type(job.target) == "table" and job.target.orderId or nil
+    return operations.orderByFamily(base, SC.CampJobs.definition(job.type).orderFamily, orderId)
+end
+
 function BaseLife.releaseGoneWorkerJob(job, index, base)
-    local workerJob = workerJobs[job.type]
-    if not workerJob then return false end
+    local policy = SC.CampJobs.definition(job.type)
+    if not policy.retireManaged then return false end
     local owner = job.assignedId or job.reservedBy
     local isGone = SC.BaseWork and SC.Lifecycle and SC.Lifecycle.isGone
     if not owner or not isGone or not isGone(owner)
@@ -5253,18 +5162,22 @@ function BaseLife.releaseGoneWorkerJob(job, index, base)
         if found ~= job then return false end
     end
     if base.jobs[index] ~= job then return false end
-    if base == activeBase() and workerJob.beforeRemoval then workerJob.beforeRemoval(job) end
+    if base == activeBase() and policy.forgetGone then
+        local work = SC[policy.owner]
+        if work and work.forgetGoneJob then work.forgetGoneJob(job) end
+    end
     job.state, job.reservedBy, job.leaseUntil, job.updatedAt = "cancelled", nil, 0, now()
     table.remove(base.jobs, index)
     local orderId = job.target and job.target.orderId
-    if workerJob.orderById then
-        retireOrderWorker(base, job.type, workerJob.orderById(base, orderId), owner)
+    if policy.orderFamily then
+        retireOrderWorker(base, job.type, operations.orderByFamily(base, policy.orderFamily, orderId), owner)
     end
     bumpWorkConsistencyRevision()
     return true, "expired_job_worker_gone"
 end
 
 local function retireResidentJob(base, job, index, id)
+    local policy = SC.CampJobs.definition(job.type)
     local visit = SC.MedicalVisits and SC.MedicalVisits.isJob(job)
     if visit and job.target.patientId == id then
         if base == activeBase() then return BaseLife.cancelJob(job.id) end
@@ -5275,12 +5188,11 @@ local function retireResidentJob(base, job, index, id)
             if job.assignedId == id then
                 job.assignedId = nil
                 local holder = job.reservedBy
-                local workerJob = workerJobs[job.type]
-                if (job.state == "reserved" or job.state == "active") and workerJob
+                if (job.state == "reserved" or job.state == "active") and policy.retireManaged
                     and holder and not SC.Lifecycle.isGone(holder) then
                     job.assignedId = holder
                     local orderId = job.target and job.target.orderId
-                    local order = workerJob.orderById and workerJob.orderById(base, orderId)
+                    local order = policy.orderFamily and operations.orderByFamily(base, policy.orderFamily, orderId)
                     if order and not orderIsTerminal(order) then
                         local hasHolder, hasRetired
                         for _, worker in ipairs(order.workers) do
@@ -5295,7 +5207,7 @@ local function retireResidentJob(base, job, index, id)
             end
             return true
         end
-        if workerJobs[job.type] and job.assignedId and job.assignedId ~= id then
+        if policy.retireManaged and job.assignedId and job.assignedId ~= id then
             -- Preserve a different worker's explicit assignment and receipt.
             job.reservedBy, job.leaseUntil, job.state = nil, 0, "pending"
             return true
@@ -5303,11 +5215,11 @@ local function retireResidentJob(base, job, index, id)
         if BaseLife.releaseGoneWorkerJob(job, index, base) then return true end
         if visit then
             return SC.MedicalVisits.releaseGoneMedic(job, id)
-        elseif job.type ~= "repair" and job.type ~= "craft_supply" and job.type ~= "replace_bandage" then
-            if job.type == "barricade" and base == activeBase() then
+        elseif policy.retireRoute ~= "cancel" then
+            if policy.retireRoute == "command" and base == activeBase() then
                 local stopped, why = SC.Commands.cancelBaseJob(job.id, "base_job_cancelled")
                 if stopped ~= true then return false, why end
-            elseif job.type ~= "barricade" then
+            elseif policy.retireRoute ~= "command" then
                 -- Transferable chores must reconcile their exact cargo before
                 -- the same task and target can safely take a new worker.
                 if base ~= activeBase() then return false end
@@ -5401,14 +5313,7 @@ function BaseLife.jobFor(actorId)
 end
 
 local function orderOwnedJob(job)
-    return job.type == "gather_materials" or job.type == "production"
-end
-
-local function orderForJob(base, job)
-    local orderId = type(job.target) == "table" and job.target.orderId or nil
-    if job.type == "gather_materials" then return workOrderIn(base, orderId) end
-    if job.type == "production" then return productionOrderIn(base, orderId) end
-    return nil
+    return SC.CampJobs.definition(job.type).orderFamily ~= nil
 end
 
 function BaseLife.outdoorNightRestricted()
@@ -5437,9 +5342,10 @@ end
 function BaseLife.outdoorJob(job)
     local base = activeBase()
     if not base or type(job) ~= "table" then return false end
-    if job.type == "trap" then return true end
+    local rule = SC.CampJobs.definition(job.type).outdoorRule
+    if rule == "always" then return true end
     -- Putting finds away is storage work; only the pick is out in the field.
-    if job.type == "forage" then return type(job.target) ~= "table" or job.target.store ~= true end
+    if rule == "foraging" then return type(job.target) ~= "table" or job.target.store ~= true end
     local target = type(job.target) == "table" and job.target or nil
     if target and target.x ~= nil and target.y ~= nil then
         local outside = BaseLife.isOutdoorSquare(target)
@@ -5455,7 +5361,7 @@ function BaseLife.outdoorJob(job)
             y = math.floor((zone.y1 + zone.y2) / 2), z = zone.z }
         return BaseLife.isOutdoorSquare(center) == true
     end
-    return job.type == "farm"
+    return rule == "ifUnknown"
 end
 
 local function cleaningJobReady(actor, job)
@@ -5488,34 +5394,31 @@ local function jobScore(actorId, job, settlementId)
     if SC.BaseWatch and SC.BaseWatch.isLeaderId
         and SC.BaseWatch.isLeaderId(actorId)
         and BaseLife.outdoorJob(job) then return -math.huge end
-    if job.type == "cook" and not (job.target and job.target.outdoorCleanup == true)
+    local policy = SC.CampJobs.definition(job.type)
+    if policy.chefOnlyUnlessCleanup and not (job.target and job.target.outdoorCleanup == true)
         and (ensure().residents[actorId] or {}).role ~= "chef" then
         return -math.huge
     end
-    if job.type == "trap" and ((ensure().residents[actorId] or {}).role ~= "trapper"
-        or job.assignedId ~= actorId or not BaseLife.jobAllowsWorkReach(job)) then
+    if policy.assignedRole and ((ensure().residents[actorId] or {}).role ~= policy.assignedRole
+        or job.assignedId ~= actorId or (policy.requiresReach and not BaseLife.jobAllowsWorkReach(job))) then
         return -math.huge
     end
-    if job.type == "trap_supply" and ((ensure().residents[actorId] or {}).role ~= "trapper"
-        or job.assignedId ~= actorId) then return -math.huge end
-    if job.type == "camp_craft" and (job.assignedId ~= actorId or not SC.CampCraft
+    if policy.checkRecipeRole and (job.assignedId ~= actorId or not SC.CampCraft
         or not SC.CampCraft.allows((ensure().residents[actorId] or {}).role, job.recipeId)) then
         return -math.huge
     end
-    if job.type == "forage" and ((ensure().residents[actorId] or {}).role ~= "forager"
-        or job.assignedId ~= actorId or not BaseLife.jobAllowsWorkReach(job)) then return -math.huge end
     if BaseLife.outdoorNightRestricted() and BaseLife.outdoorJob(job)
         and not (SC.AnimalWork and SC.AnimalWork.nightClosingJob(job)) then
         return -math.huge
     end
     if orderOwnedJob(job) then
         local order = orderForJob(activeBase(), job)
-        local toolReturnOnly = job.type == "production" and type(job.target) == "table"
+        local toolReturnOnly = policy.allowsToolReturn and type(job.target) == "table"
             and job.target.toolReturnOnly == true and type(job.target.productionTools) == "table"
         -- A blocked production order reopens itself once its job retry is
         -- due, so its job stays claimable exactly like a blocked gather job.
         if not order or (not toolReturnOnly and order.state ~= "running"
-            and not (job.type == "production" and order.state == "blocked"
+            and not (policy.orderFamily == "production" and order.state == "blocked"
                 and (tonumber(order.retryAt) or 0) <= now())) then
             return -math.huge
         end
@@ -5528,24 +5431,23 @@ local function jobScore(actorId, job, settlementId)
     local resident = ensure().residents[actorId] or { role = "generalist" }
     local role = BaseLife.ROLES[resident.role] and resident.role or "generalist"
     if role == "corpsekeeper"
-        and (job.type == "sort" or job.type == "sort_floor" or job.type == "haul"
-            or job.type == "fetch")
+        and policy.giveWayToBodies
         and autonomousBodyUrgencyBaseId == (activeBase() or {}).id
         and now() < (autonomousBodyUrgencyUntil or 0) then
         return -math.huge
     end
-    local score = job.priority * 20 + ((roleAffinity[role] or {})[job.type] or 0)
+    local score = job.priority * 20 + ((policy.affinity and policy.affinity[role]) or 0)
     if job.id == settlementId then score = score + 500 end
     if job.assignedId == actorId then score = score + 100 end
     if job.assignedId ~= nil and job.assignedId ~= actorId then return -math.huge end
-    if job.type == "sort" and not (job.target and job.target.stockBatch)
+    if policy.stockBatch and not (job.target and job.target.stockBatch)
         and SC.SortBatch and SC.SortBatch.pendingInventory
         and SC.SortBatch.pendingInventory(actorId) then return -math.huge end
-    if job.type == "stack_logs" and SC.LogYard and not SC.LogYard.canClaim(job, actorId) then
+    if policy.checkClaimAffinity and SC.LogYard and not SC.LogYard.canClaim(job, actorId) then
         return -math.huge
     end
     local record = SC.Registry and SC.Registry.byId and SC.Registry.byId(actorId) or nil
-    if job.type == "clean" and not cleaningJobReady(record and record.actor, job) then
+    if policy.checkCleaningSupplies and not cleaningJobReady(record and record.actor, job) then
         return -math.huge
     end
     local personality = record and type(record.state) == "table"
@@ -5554,7 +5456,7 @@ local function jobScore(actorId, job, settlementId)
     if background and SC.Background and type(SC.Background.baseJobModifier) == "function" then
         score = score + SC.Background.baseJobModifier(background, job.type)
     end
-    if job.type == "farm" and SC.FarmWork
+    if policy.modifyFarmScore and SC.FarmWork
         and type(SC.FarmWork.jobModifier) == "function" then
         local modifier, eligible = SC.FarmWork.jobModifier(actorId, job, resident, record)
         if eligible == false then return -math.huge end
@@ -5579,9 +5481,8 @@ function BaseLife.priorityWorkFor(actorId)
         local assigned = job.assignedId == actorId or job.reservedBy == actorId
         local door=SC.AnimalWork and SC.AnimalWork.doorJob(job)
         local milk=SC.AnimalWork and SC.AnimalWork.urgentMilkJob and SC.AnimalWork.urgentMilkJob(job)
-        local wanted = job.priority >= 4 or job.type == "production"
-            or assigned and (job.type == "farm" or job.type == "trap" or job.type == "trap_supply"
-                or job.type == "forage")
+        local policy = SC.CampJobs.definition(job.type)
+        local wanted = job.priority >= 4 or policy.prioritize or assigned and policy.prioritizeAssigned
         local due = job.state == "pending" or ((job.state == "reserved" or job.state == "active")
                 and job.reservedBy == actorId and job.leaseUntil > current)
             or (job.state == "blocked" and job.retryAt <= current
@@ -5616,7 +5517,7 @@ function BaseLife.claimJob(actorId, accept)
                 and order.workers or {}) do
                 if workerId == job.assignedId then assigned = true break end
             end
-            local returningTools = job.type == "production" and type(job.target) == "table"
+            local returningTools = SC.CampJobs.definition(job.type).allowsToolReturn and type(job.target) == "table"
                 and job.target.toolReturnOnly and job.target.productionTools
             if not returningTools and (not order or orderIsTerminal(order) or not assigned) then
                 table.remove(base.jobs, index)
@@ -5655,13 +5556,7 @@ function BaseLife.claimJob(actorId, accept)
             -- A restored or expired unload may still name its first worker.
             -- Let another resident claim it once that worker is loaded and
             -- the exact cargo/action recovery check says there is no owner.
-            local fuelWork = job.type == "stack_logs" and SC.LogYard
-                or job.type == "unload_vehicle" and SC.VehicleUnload
-                or job.type == "refuel_vehicle" and SC.VehicleRefuel
-                or job.type == "generator_service" and SC.GeneratorServices
-        or job.type == "refuel_generator" and SC.GeneratorRefuel
-                or (job.type == "inflate_tires" or job.type == "wash_vehicle")
-                    and SC.VehicleUpkeep or nil
+            local fuelWork = SC.CampJobs.exactCargoOwner(job.type)
             if fuelWork and job.assignedId ~= nil
                 and type(fuelWork.releaseAffinity) == "function" then
                 fuelWork.releaseAffinity(U().resolveActor(job.assignedId), job)
@@ -5672,7 +5567,7 @@ function BaseLife.claimJob(actorId, accept)
             local score = jobScore(actorId, job, settlement and settlement.id)
             if score > -math.huge and (bestScore == nil or score > bestScore
                 or (score == bestScore and tostring(job.id) < tostring(best.id)))
-                and (job.type ~= "sort_floor" or job.state ~= "blocked" or not SC.FloorSort
+                and (not SC.CampJobs.definition(job.type).floorStorage or job.state ~= "blocked" or not SC.FloorSort
                     or not SC.FloorSort.retryReady or SC.FloorSort.retryReady(actor, job)) then
                 best, bestScore = job, score
             end
@@ -5703,20 +5598,15 @@ end
 function BaseLife.releaseJob(id, actorId, reason)
     local job = BaseLife.job(id)
     if not job or (actorId ~= nil and job.reservedBy ~= actorId) then return false, "job_not_owned" end
+    local policy = SC.CampJobs.definition(job.type)
     if (SC.MedicalVisits and SC.MedicalVisits.isJob(job))
-        or (job.type == "wash_dressings" and job.target and job.target.dressingBatch)
-        or ((job.type == "trap" or job.type == "trap_supply" or job.type == "camp_craft" or job.type == "forage") and job.reservedBy) then
+        or (policy.cancelBatchOnRelease and job.target and job.target.dressingBatch)
+        or (policy.cancelOnLeaseExit and job.reservedBy) then
         local stopped, why = SC.BaseWork.cancelJob(id, actorId or job.reservedBy, reason or "job_released")
         if stopped ~= true then return false, why end
         if why == "dressing_wash_quarantined" then return true, job end
     end
-    local fuelWork = job.type == "stack_logs" and SC.LogYard
-                or job.type == "unload_vehicle" and SC.VehicleUnload
-        or job.type == "refuel_vehicle" and SC.VehicleRefuel
-        or job.type == "generator_service" and SC.GeneratorServices
-        or job.type == "refuel_generator" and SC.GeneratorRefuel
-        or (job.type == "inflate_tires" or job.type == "wash_vehicle")
-            and SC.VehicleUpkeep or nil
+    local fuelWork = SC.CampJobs.exactCargoOwner(job.type)
     local retainedCargo
     if fuelWork and job.assignedId ~= nil then
         local owner = U().resolveActor(job.assignedId)
@@ -5724,7 +5614,7 @@ function BaseLife.releaseJob(id, actorId, reason)
             return false, "fuel_work_cancel_unavailable"
         end
         local settled, settleReason = fuelWork.cancel(owner, job,
-            job.type == "stack_logs" and reason or nil)
+            policy.forwardReleaseReason and reason or nil)
         if settled ~= true then return false, settleReason end
         if settleReason == "base_cargo_retained" then retainedCargo = settleReason end
     end
@@ -5754,21 +5644,16 @@ end
 function BaseLife.blockJob(id, actorId, reason, retryMs)
     local job = BaseLife.job(id)
     if not job or (actorId ~= nil and job.reservedBy ~= actorId) then return false, "job_not_owned" end
+    local policy = SC.CampJobs.definition(job.type)
     if (SC.MedicalVisits and SC.MedicalVisits.isJob(job))
-        or ((job.type == "trap" or job.type == "trap_supply" or job.type == "camp_craft" or job.type == "forage") and job.reservedBy) then
+        or (policy.cancelOnLeaseExit and job.reservedBy) then
         local stopped, why = SC.BaseWork.cancelJob(id, actorId or job.reservedBy, reason or "job_blocked")
         if stopped ~= true then return false, why end
     end
     -- Keep the worker for the report: a playtest log said a barricade timed
     -- out twice but not whose approach failed.
     local worker = actorId or job.reservedBy
-    local fuelWork = job.type == "stack_logs" and SC.LogYard
-                or job.type == "unload_vehicle" and SC.VehicleUnload
-        or job.type == "refuel_vehicle" and SC.VehicleRefuel
-        or job.type == "generator_service" and SC.GeneratorServices
-        or job.type == "refuel_generator" and SC.GeneratorRefuel
-        or (job.type == "inflate_tires" or job.type == "wash_vehicle")
-            and SC.VehicleUpkeep or nil
+    local fuelWork = SC.CampJobs.exactCargoOwner(job.type)
     if worker ~= nil and fuelWork
         and type(fuelWork.releaseAffinity) == "function" then
         fuelWork.releaseAffinity(U().resolveActor(worker), job)
@@ -5793,7 +5678,7 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
             if U().say(speaker, line) then job.fullAlertSpoken = true end
         end
     end
-    if job.type == "sort_floor" and not job.fullAlertSpoken and worker ~= nil
+    if policy.floorStorage and not job.fullAlertSpoken and worker ~= nil
         and (job.blocker == "floor_storage_missing"
             or job.blocker == "floor_trash_pile_missing") then
         local speaker = U().resolveActor(worker)
@@ -5812,7 +5697,7 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
     if animalDelay then transientDelay, retryMs = animalDelay, animalDelay end
     -- Storage-full and missing-floor warnings above already said their piece.
     if worker ~= nil and not storageFull and not transientDelay
-        and not (job.type == "sort_floor" and (job.blocker == "floor_storage_missing"
+        and not (policy.floorStorage and (job.blocker == "floor_storage_missing"
             or job.blocker == "floor_trash_pile_missing"))
         and SC.WorkVoice and type(SC.WorkVoice.jobEvent) == "function" then
         pcall(SC.WorkVoice.jobEvent, "blocked", job, worker)
@@ -5898,34 +5783,28 @@ function BaseLife.cancelJob(id)
         local stopped, reason = SC.LogYard.cancelUnstack(actor, job)
         if stopped ~= true then return false, reason end
     end
-    if job.type == "barricade" then
+    local route = SC.CampJobs.definition(job.type).cancelRoute
+    if route == "workOrder" then
         if not SC.Commands or type(SC.Commands.cancelBaseJob) ~= "function" then
             return false, "barricade_cancel_unavailable"
         end
         local stopped, reason = SC.Commands.cancelBaseJob(job.id, "base_job_cancelled")
         if stopped ~= true then return false, reason or "barricade_cancel_pending" end
     end
-    if job.type == "farm" and SC.FarmWork and type(SC.FarmWork.cancelJob) == "function" then
+    if route == "farm" and SC.FarmWork and type(SC.FarmWork.cancelJob) == "function" then
         local okay, reason = SC.FarmWork.cancelJob(job.id, "farm_job_cancelled")
         if okay ~= true then return false, reason or "farm_recovery_pending" end
     end
-    if job.type == "cook" then
+    if route == "chef" then
         if not SC.ChefWork or type(SC.ChefWork.cancelJob) ~= "function" then
             return false, "chef_cancel_unavailable"
         end
         local okay, reason = SC.ChefWork.cancelJob(job, job.reservedBy)
         if okay ~= true then return false, reason or "chef_recovery_pending" end
     end
-    local transferJob = job.type == "stack_logs" or job.type == "haul" or job.type == "sort"
-        or job.type == "sort_floor"
-        or job.type == "wash_dressings"
-        or (SC.MedicalVisits and SC.MedicalVisits.isJob(job))
-        or job.type == "clean" or job.type == "radio_work" or job.type == "trap" or job.type == "trap_supply"
-        or job.type == "camp_craft" or job.type == "forage"
-        or job.type == "fetch" or job.type == "unload_vehicle"
-        or job.type == "refuel_vehicle" or job.type == "generator_service" or job.type == "refuel_generator"
-        or job.type == "inflate_tires" or job.type == "wash_vehicle"
-    if (job.type == "build" and job.reservedBy ~= nil) or transferJob then
+    local transferJob = route == "stockTransfer"
+        or (SC.MedicalVisits and SC.MedicalVisits.isJob(job)) or route == "baseWork"
+    if (route == "leasedBuild" and job.reservedBy ~= nil) or transferJob then
         if not SC.BaseWork or type(SC.BaseWork.cancelJob) ~= "function" then
             return false, "base_work_cancel_unavailable"
         end
@@ -5933,11 +5812,11 @@ function BaseLife.cancelJob(id)
             "base_job_cancelled")
         if okay ~= true then return false, reason or "base_job_cancel_failed" end
     end
-    if job.type == "gather_materials" and type(job.target) == "table"
+    if route == "gatherOrder" and type(job.target) == "table"
         and job.target.orderId then
         return BaseLife.cancelGatherOrder(job.target.orderId)
     end
-    if job.type == "production" and type(job.target) == "table"
+    if route == "productionOrder" and type(job.target) == "table"
         and job.target.orderId then
         return BaseLife.cancelProductionOrder(job.target.orderId)
     end
@@ -6123,9 +6002,7 @@ function BaseLife.jobAutoRetry(job)
     for _, marker in ipairs(AUTO_RETRY_UNCERTAIN_MARKERS) do
         if string.find(reason, marker, 1, true) then return false end
     end
-    if (job.type == "refuel_vehicle" or job.type == "refuel_generator"
-        or job.type == "inflate_tires" or job.type == "wash_vehicle")
-        and string.find(reason, "missing", 1, true) then return false end
+    if SC.CampJobs.definition(job.type).longUncertainRetry and string.find(reason, "missing", 1, true) then return false end
     return reason == "generator_service_retry" or reason == "generator_service_unloaded" or transientJobDelay(job, reason) ~= nil or AUTO_RETRY_BLOCKERS[reason] == true
         or BaseLife.navigationFailure(reason)
         or string.find(reason, "missing_build_supply:", 1, true) == 1
@@ -6233,7 +6110,8 @@ function BaseLife.auditJobRecovery()
     end
     local owner = candidate.reservedBy or candidate.assignedId
     local isGone = SC.BaseWork and SC.Lifecycle and SC.Lifecycle.isGone
-    if not workerJobs[candidate.type] and candidate.state ~= "manual" and owner and not ensure().residents[owner]
+    if not SC.CampJobs.definition(candidate.type).retireManaged and candidate.state ~= "manual"
+        and owner and not ensure().residents[owner]
         and isGone and isGone(owner) and retireResidentJob(base, candidate, index, owner) then
         bumpWorkConsistencyRevision()
         return true, "expired_job_worker_gone"
@@ -6272,7 +6150,7 @@ function BaseLife.auditJobRecovery()
                     or "navigation_job_retry_due"
             end
             if not goal or not U().gridSquare(goal.x, goal.y, goal.z)
-                or job.type == "sort_floor" and not zone
+                or SC.CampJobs.definition(job.type).floorStorage and not zone
                 or claim and (not owner or not U().gridSquare(claim.x, claim.y, claim.z))
                 or job.assignedId and not owner then
                 return false, "navigation_job_recovery_unloaded"
@@ -6737,12 +6615,10 @@ function BaseLife.restrictionOwner(actorId)
     return (ensure().restrictionOwners or {})[actorId]
 end
 
-local indoorDuty = { radio_work = true, sort = true, sort_floor = true, haul = true, fetch = true,
-    clean = true, craft_supply = true, cook = true, repair = true, replace_bandage = true }
 function BaseLife.workPermitted(actorId, job)
     local restriction = BaseLife.restriction(actorId)
     if restriction == nil then return true end
-    if restriction ~= "watch" or not job or not indoorDuty[job.type] then return false end
+    if restriction ~= "watch" or not job or not SC.CampJobs.definition(job.type).watchDuty then return false end
     return not BaseLife.outdoorJob(job)
 end
 

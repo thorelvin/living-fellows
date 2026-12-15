@@ -55,6 +55,7 @@ $interfacePanelFiles = @(
     (Join-Path $Client 'SCUISocial.lua'),
     (Join-Path $Client 'SCUIProfile.lua'),
     (Join-Path $Client 'SCUIPanelLayout.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCUI.lua'),
     (Join-Path $Essential 'interface_commands.lua'),
     (Join-Path $UI 'SCUIAttentionTests.lua'),
@@ -116,6 +117,7 @@ $interfaceContextFiles = @(
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCMedicalUI.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCUIContext.lua')
 )
 @{ Name = 'interface-context-menu-lifecycle'; Files = $interfaceContextFiles + @(
@@ -271,12 +273,14 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Core 'vehicle_context_harness.lua'),
     (Join-Path $Shared 'SCEmmaAccess.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCUIContext.lua'),
     (Join-Path $Core 'vehicle_context_run.lua')) }
 @{ Name = 'taxi-context-run'; Extended = $true; Files = @(
     (Join-Path $Core 'taxi_context_harness.lua'),
     (Join-Path $Shared 'SCEmmaAccess.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCUIContext.lua'),
     (Join-Path $Core 'taxi_context_run.lua')) }
 @{ Name = 'computer-use'; Extended = $true; Files = @(
@@ -373,6 +377,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCObjectives.lua'),
     (Join-Path $Client 'SCJournal.lua'),
     (Join-Path $Client 'SCFarmStorage.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCBaseLife.lua'),
     (Join-Path $Client 'SCFarmWork.lua'),
     (Join-Path $Client 'SCManureWork.lua'),
@@ -442,6 +447,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCUIFormat.lua'),
     (Join-Path $Client 'SCUIProfile.lua'),
     (Join-Path $Client 'SCUIPanelLayout.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCUI.lua'),
     (Join-Path $UI 'SCUIBasePolicyTests.lua'),
     (Join-Path $UI 'SCUIBaseRefreshTests.lua'),
@@ -460,6 +466,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCMedicalUI.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCUIContext.lua'),
     (Join-Path $UI 'SCMedicalContextTests.lua')) }
 @{ Name = 'schome-trip-context'; Extended = $true; Files = @(
@@ -471,6 +478,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCMedicalUI.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCUIContext.lua'),
     (Join-Path $UI 'SCHomeTripContextTests.lua')) }
 @{ Name = 'scnickname-context'; Extended = $true; Files = @(
@@ -482,6 +490,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCMedicalUI.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCUIContext.lua'),
     (Join-Path $UI 'SCNicknameContextTests.lua')) }
 @{ Name = 'scstorage-context'; Extended = $true; Files = @(
@@ -493,6 +502,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCMedicalUI.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCUIContext.lua'),
     (Join-Path $UI 'SCStorageContextTests.lua')) }
 @{ Name = 'scterminal-context'; Extended = $true; Files = @(
@@ -504,6 +514,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCMedicalUI.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCUIContext.lua'),
     (Join-Path $UI 'SCTerminalContextTests.lua')) }
 @{ Name = 'scterminal-camp-probe'; Extended = $true; Files = @(
@@ -1103,6 +1114,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCMedicalUI.lua'),
     (Join-Path $UI 'SCMedicalUITests.lua'),
     (Join-Path $UI 'SCBaseVisualsFixture.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCBaseVisuals.lua'),
     (Join-Path $UI 'SCBaseVisualsTests.lua'),
     (Join-Path $Shared 'SCCall.lua'),
@@ -1112,6 +1124,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $UI 'SCBuildRecipeTests.lua'),
     (Join-Path $UI 'SCCompanionMapFixture.lua'),
@@ -1123,6 +1136,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCInteractionTests.lua')) }
 @{ Name = 'scbase-visuals-redraw'; Extended = $true; Files = @(
     (Join-Path $UI 'SCBaseVisualsFixture.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCBaseVisuals.lua'),
     (Join-Path $UI 'SCBaseVisualsRedrawTests.lua')) }
 @{ Name = 'schome-trip-ui'; Extended = $true; Files = @(

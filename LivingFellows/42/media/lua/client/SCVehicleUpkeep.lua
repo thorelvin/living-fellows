@@ -7,7 +7,6 @@ local Upkeep = SC.VehicleUpkeep
 
 local MARKER = "LF_UpkeepJobId"
 local EPSILON = 0.01
-local KINDS = { inflate_tires = true, wash_vehicle = true }
 local WASH_AREAS = {
     { id = "Front", area = "Engine" },
     { id = "Rear", area = "TruckBed" },
@@ -21,6 +20,9 @@ local sinkScans = setmetatable({}, { __mode = "k" })
 local avoidedSinks = setmetatable({}, { __mode = "k" })
 
 local function U() return SC.GameplayUtil end
+local function supports(kind)
+    return SC.CampJobs.definition(kind).owner == "VehicleUpkeep"
+end
 local function call(object, method, ...)
     if object == nil then return nil end
     local result, okay = U().call(object, method, ...)
@@ -357,7 +359,7 @@ local function nextNeed(kind, vehicle, manual)
     return nextWash(vehicle, manual)
 end
 function Upkeep.eligible(kind, vehicle, manual, allowSatisfied)
-    if not KINDS[kind] then return false, "upkeep_kind_invalid" end
+    if not supports(kind) then return false, "upkeep_kind_invalid" end
     local info, reason = vehicleInfo(vehicle, manual)
     if not info then return false, reason end
     local need = nextNeed(kind, vehicle, manual)
@@ -411,7 +413,7 @@ function Upkeep.audit()
         return false, "vehicle_scan_unavailable"
     end
     for _, vehicle in ipairs(SC.Vehicle.loadedVehicles()) do
-        for _, kind in ipairs({ "inflate_tires", "wash_vehicle" }) do
+        for _, kind in ipairs(SC.CampJobs.upkeepKinds) do
             local okay, info = Upkeep.eligible(kind, vehicle, false)
             if okay and not openJob(kind, info.id) then
                 local queued, result = Upkeep.queue(kind, info.id, false)
@@ -472,7 +474,7 @@ local function atServiceArea(actor, vehicle, area, tire)
 end
 function Upkeep.canContinue(actor, vehicle, item, jobId, area, part)
     local job = SC.BaseLife and SC.BaseLife.job(jobId)
-    if not job or not KINDS[job.type] or job.reservedBy ~= U().idOf(actor)
+    if not job or not supports(job.type) or job.reservedBy ~= U().idOf(actor)
         or marker(item) ~= jobId
         or U().inventoryContains(U().inventory(actor), item) ~= true then return false end
     local okay, info = Upkeep.eligible(job.type, vehicle,
@@ -556,7 +558,7 @@ local function settle(job, item, vehicle)
     return true, changed and "upkeep_progress_verified" or "upkeep_retry"
 end
 function Upkeep.update(actor, baseState, job)
-    if not job or not KINDS[job.type] then return false, "upkeep_job_invalid", true end
+    if not job or not supports(job.type) then return false, "upkeep_job_invalid", true end
     local target = job.target
     job.assignedId = job.assignedId or U().idOf(actor)
     states[actor] = job.id

@@ -18,7 +18,8 @@ $GameRoot = Join-Path $ProjectRoot 'stock-game-path-placeholder'
 
 $registry = Join-Path $Shared 'SCCustody.lua'
 $workChecks = Join-Path $Shared 'SCCustodyWorkChecks.lua'
-foreach ($module in @($registry, $workChecks)) {
+$campJobs = Join-Path $Shared 'SCCampJobs.lua'
+foreach ($module in @($registry, $workChecks, $campJobs)) {
     if (-not (Test-Path -LiteralPath $module -PathType Leaf)) { throw "Missing custody module $module." }
 }
 
@@ -55,6 +56,14 @@ foreach ($directory in @($Shared, $Client)) {
     }
 }
 
+$campJobsRequired = @{}
+foreach ($directory in @($Shared, $Client)) {
+    foreach ($use in Get-ChildItem -LiteralPath $directory -File -Filter 'SC*.lua' |
+        Select-String -Pattern '\b(?:SC|LivingFellows)\.CampJobs\b' -List) {
+        if ($use.Path -ne $campJobs) { $campJobsRequired[$use.Path] = $true }
+    }
+}
+
 # Fixtures that replace the namespace discard the registry already loaded.
 # A get-or-create assignment preserves the table and its registered claims.
 $namespaceResets = @{}
@@ -80,6 +89,7 @@ foreach ($domain in @('Lifecycle', 'Behaviour', 'Cargo', 'Interface')) {
         $usesWorkChecks = $false
         $registryLoaded = $false
         $workChecksLoaded = $false
+        $campJobsLoaded = $false
         $previousFile = $null
         $lastReset = $null
         $groupLabel = "$domain/$($group.Name)"
@@ -91,9 +101,11 @@ foreach ($domain in @('Lifecycle', 'Behaviour', 'Cargo', 'Interface')) {
             if ($namespaceResets.ContainsKey($file)) {
                 $registryLoaded = $false
                 $workChecksLoaded = $false
+                $campJobsLoaded = $false
                 $lastReset = [IO.Path]::GetFileName($file)
             }
             if ($file -eq $registry) { $registryLoaded = $true }
+            if ($file -eq $campJobs) { $campJobsLoaded = $true }
             if ($file -eq $workChecks) {
                 if ($previousFile -ne $registry) {
                     $issues.Add("$groupLabel loads SCCustodyWorkChecks.lua without the preceding registry")
@@ -112,6 +124,9 @@ foreach ($domain in @('Lifecycle', 'Behaviour', 'Cargo', 'Interface')) {
                 if (-not $workChecksLoaded) {
                     $issues.Add("$groupLabel must load SCCustodyWorkChecks.lua before $([IO.Path]::GetFileName($file))$detail")
                 }
+            }
+            if ($campJobsRequired.ContainsKey($file) -and -not $campJobsLoaded) {
+                $issues.Add("$groupLabel must load SCCampJobs.lua before $([IO.Path]::GetFileName($file))$detail")
             }
             $previousFile = $file
         }

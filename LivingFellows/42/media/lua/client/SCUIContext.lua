@@ -1575,13 +1575,14 @@ local function addBaseMenu(context, square, containerTarget, barricadeTarget, pl
         end
         local plans = SC.BaseLife.constructionAt(square)
         for _, job in ipairs(plans) do
+            local buildKind = SC.CampJobs.definition(job.type).constructionKind
             local label = text("UI_SC_Base_Blueprint_Row",
-                text("UI_SC_Base_Build_" .. tostring(job.buildKind or job.type)),
+                text("UI_SC_Base_Build_" .. tostring(job.buildKind or buildKind or job.type)),
                 tostring(job.state), tostring(job.id))
             local planOption = construction:addOption(label, nil, nil)
             local planMenu = ISContextMenu:getNew(construction)
             construction:addSubMenu(planOption, planMenu)
-            if job.type == "build" and job.state ~= "manual" then
+            if buildKind == "build" and job.state ~= "manual" then
                 planMenu:addOption(text("UI_SC_Base_Blueprint_Build"), nil,
                     buildBlueprint, job.id, player)
             end
@@ -2471,14 +2472,10 @@ function Context.fillWorldObjectContextMenu(playerIndex, context, worldObjects, 
     end
     if clickedVehicleId and SC.VehicleUpkeep
         and type(SC.VehicleUpkeep.eligible) == "function" then
-        for _, row in ipairs({
-            { kind = "inflate_tires", key = "UI_SC_Base_InflateTires" },
-            { kind = "wash_vehicle", key = "UI_SC_Base_WashCar" },
-        }) do
-            local eligible, reason = SC.VehicleUpkeep.eligible(row.kind,
-                clickedVehicle, true)
-            addChoreOption(vehicleMenu, row.key, eligible, reason,
-                upkeepVehicleFromContext, row.kind, clickedVehicleId, player)
+        for _, kind in ipairs(SC.CampJobs.upkeepKinds) do
+            local eligible, reason = SC.VehicleUpkeep.eligible(kind, clickedVehicle, true)
+            addChoreOption(vehicleMenu, SC.CampJobs.definition(kind).upkeepMenuKey,
+                eligible, reason, upkeepVehicleFromContext, kind, clickedVehicleId, player)
         end
     end
     if clickedGenerator and SC.GeneratorRefuel

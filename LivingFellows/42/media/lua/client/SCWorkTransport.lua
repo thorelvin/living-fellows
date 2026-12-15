@@ -1360,7 +1360,7 @@ local BATCH_MARKER="LF_SortBatchJob"
 local blockedBatchScans = setmetatable({}, { __mode = "k" })
 
 function Batch.waitingForOwner(job)
-    return type(job) == "table" and job.type == "sort" and job.state == "blocked"
+    return type(job) == "table" and SC.CampJobs.definition(job.type).stockBatch == true and job.state == "blocked"
         and job.blocker == "haul_cargo_owner_unknown" and type(job.target) == "table"
         and type(job.target.stockBatch) == "table"
 end

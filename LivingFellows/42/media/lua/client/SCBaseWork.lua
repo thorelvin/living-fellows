@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
 
 if type(require) == "function" then
+    if not LivingFellows or not LivingFellows.CampJobs then require "SCCampJobs" end
     if not LivingFellows or not LivingFellows.Custody then require "SCCustody" end
     pcall(require, "SCBaseLife")
     pcall(require, "SCWorkTransport")
@@ -113,6 +114,15 @@ end
 
 local function actorId(actor)
     return U().idOf(actor)
+end
+
+local function jobEntry(job)
+    return job and SC.CampJobs.definition(job.type)
+end
+
+local function jobUpdate(job)
+    local entry = jobEntry(job)
+    return entry and entry.update
 end
 
 local function targetSquare(job)
@@ -954,7 +964,7 @@ end
 function BaseWork.cleaningSettlement(actor)
     local state = actor and states[actor]
     local job = state and state.jobId and SC.BaseLife.job(state.jobId)
-    if not job or job.type ~= "clean" or job.reservedBy ~= actorId(actor)
+    if not job or jobUpdate(job) ~= "clean" or job.reservedBy ~= actorId(actor)
         or (job.state ~= "active" and job.state ~= "reserved") then return false end
     local loans = job.target and job.target.cleanLoans
     return type(loans) == "table" and (loans.tool ~= nil or loans.liquid ~= nil
@@ -1487,7 +1497,7 @@ local function squareHasSprite(square, spriteName)
 end
 
 local function fallenMarkerNames(job)
-    if type(job) ~= "table" or job.type ~= "build"
+    if type(job) ~= "table" or jobUpdate(job) ~= "build"
         or (job.recipeId ~= "WoodCross" and job.recipeId ~= "RuggedCross")
         or type(job.fallenName) ~= "string" or job.fallenName == "" then
         return nil
@@ -1525,7 +1535,7 @@ BaseWork._nameFallenMarkerForTests = nameFallenMarker
 -- A normal player build may finish a queued segment without going through the
 -- companion action. Only world evidence advances it; an absent action cannot.
 function BaseWork.reconcileBuildJob(job, actorId)
-    if type(job) ~= "table" or job.type ~= "build" then return false, "not_build_job" end
+    if type(job) ~= "table" or jobUpdate(job) ~= "build" then return false, "not_build_job" end
     if actorId == nil and job.reservedBy ~= nil then return false, "worker_owns_job" end
     local square = targetSquare(job)
     if not square then return false, "build_target_unloaded" end
@@ -1553,7 +1563,7 @@ local function barricadeTargetObject(job)
 end
 
 function BaseWork.reconcileBarricadeJob(job, actorId)
-    if type(job) ~= "table" or job.type ~= "barricade"
+    if type(job) ~= "table" or jobUpdate(job) ~= "barricade"
         or type(job.target) ~= "table" then return false, "not_barricade_job" end
     if actorId == nil and job.reservedBy ~= nil then return false, "worker_owns_job" end
     local object, reason = barricadeTargetObject(job)
@@ -1581,10 +1591,11 @@ function BaseWork.reconcileExternalBuilds()
         if externalBuildCursor > #jobs then externalBuildCursor = 1 end
         local job = jobs[externalBuildCursor]
         checked = checked + 1
-        if job and (job.type == "build" or job.type == "barricade")
+        local update = jobUpdate(job)
+        if (update == "build" or update == "barricade")
             and job.reservedBy == nil then
             local okay
-            if job.type == "build" then
+            if update == "build" then
                 okay = BaseWork.reconcileBuildJob(job, nil)
             else
                 okay = BaseWork.reconcileBarricadeJob(job, nil)
@@ -1988,7 +1999,9 @@ local function findTransfer(job, actor)
     local sourceCategory = (type(job.target) == "table" and job.target.sourceCategory)
         or "general"
     local requestedCategory = type(job.target) == "table" and job.target.destinationCategory
-    if job.type == "sort" then sourceCategory = nil end
+    local entry = jobEntry(job)
+    local sorting = entry and entry.stockBatch
+    if sorting then sourceCategory = nil end
     local scan = transferScans[job]
     if not scan or scan.actor ~= actor or scan.sourceCategory ~= sourceCategory then
         scan = { actor = actor, sourceCategory = sourceCategory, index = 1,
@@ -2094,11 +2107,11 @@ local function findTransfer(job, actor)
                         and not (SC.PersonalItems and SC.PersonalItems.isProtected
                         and SC.PersonalItems.isProtected(item, actor, "base_haul")) then
                         local wanted, certain
-                        if job.type == "sort" and not STAGING_CATEGORIES[source.category] then
+                        if sorting and not STAGING_CATEGORIES[source.category] then
                             wanted, certain = classifyItem(item)
                             wanted = sortCategory(item, wanted)
                         end
-                        if job.type ~= "sort" or not belongsIn(item, source.category, wanted, certain) then
+                        if not sorting or not belongsIn(item, source.category, wanted, certain) then
                             local category = requestedCategory and sortCategory(item, requestedCategory)
                                 or wanted or sortCategory(item, classifyItem(item))
                             -- The same probe also records whether a shelf or yard was
@@ -2263,7 +2276,9 @@ local function settleCargo(actor, state)
 end
 
 local function updateTransfer(actor, state, job)
-    if SC.SortBatch and (job.type=="sort" and not state.cargo or state.cargo and state.cargo.batch) then
+    local entry = jobEntry(job)
+    if SC.SortBatch and (entry and entry.stockBatch and not state.cargo
+        or state.cargo and state.cargo.batch) then
         return SC.SortBatch.update(actor,state,job)
     end
     -- Cargo from an earlier attempt is still owned by this worker: deliver
@@ -2398,7 +2413,8 @@ local function queueBarricade(actor, job)
 end
 
 local function updateChore(actor, state, job, player, runtime)
-    if job.type == "replace_bandage" then
+    local entry = jobEntry(job)
+    if entry and entry.update == "medical" then
         if SC.MedicalVisits and SC.MedicalVisits.isJob(job) then
             local handled, why, terminal, complete = SC.MedicalVisits.update(actor, state, job, runtime)
             if complete then
@@ -2429,7 +2445,7 @@ local function updateChore(actor, state, job, player, runtime)
     end
     local before = SC.Commands and SC.Commands.export(actor) or nil
     local prior = before and before.lastDowntime
-    local desired = job.type == "maintain" and "repair" or job.type
+    local desired = entry and entry.downtime or job.type
     local handled, reason = false, "downtime_unavailable"
     if SC.Downtime and type(SC.Downtime.update) == "function" then
         handled, reason = SC.Downtime.update(actor, player, runtime, desired)
@@ -2852,7 +2868,7 @@ end
 BaseWork._sleepBeforeNewJobForTests = sleepBeforeNewJob
 
 local function foragePutAway(job)
-    return job and job.type == "forage" and job.target.store == true
+    return job and jobUpdate(job) == "forage" and job.target.store == true
 end
 
 function BaseWork.update(actor, player, runtime)
@@ -2900,7 +2916,7 @@ function BaseWork.update(actor, player, runtime)
     -- A corpse in tow belongs to a production haul. Without that job in hand
     -- (blocked, released or finished), the body goes down before rest,
     -- downtime or another chore can walk off with it.
-    if not (job and job.type == "production") and SC.Production
+    if jobUpdate(job) ~= "production" and SC.Production
         and type(SC.Production.releaseDrag) == "function" then
         SC.Production.releaseDrag(actor, "base_job_without_haul")
     end
@@ -2930,13 +2946,13 @@ function BaseWork.update(actor, player, runtime)
         and SC.BaseLife.restriction(id) == nil then
         SC.ChefWork.ensureFireCleanup(actor, resident)
         job = select(1, SC.BaseLife.claimJob(id, function(candidate)
-            return candidate.type == "cook" and candidate.target and candidate.target.outdoorCleanup == true
+            return jobUpdate(candidate) == "cook" and candidate.target and candidate.target.outdoorCleanup == true
         end))
     end
     local nightRestricted = SC.BaseLife.outdoorNightRestricted()
     local canPlanForage = resident.role == "forager" and SC.BaseLife.foragerAvailable(id)
         and SC.ForagerWork and type(SC.ForagerWork.ensureAutomaticJob) == "function"
-    if resident.role == "forager" and (not job or job.type == "forage") then
+    if resident.role == "forager" and (not job or jobUpdate(job) == "forage") then
         local visit = job or SC.BaseLife.foragerJobFor(id)
         if visit and (not SC.BaseLife.jobAllowsWorkReach(visit)
             or nightRestricted and not foragePutAway(visit)) then
@@ -2955,7 +2971,7 @@ function BaseWork.update(actor, player, runtime)
             SC.ForagerWork.ensureAutomaticJob(actor, resident, true)
             job = select(1, SC.BaseLife.claimJob(id, foragePutAway))
         end
-        if job and job.type ~= "farm" and SC.BaseLife.outdoorJob(job) then
+        if job and jobUpdate(job) ~= "farm" and SC.BaseLife.outdoorJob(job) then
             local cancelled, cancelReason = BaseWork.cancel(actor, "outdoor_night")
             if cancelled ~= true then return false, cancelReason end
             if job.reservedBy == id then
@@ -2963,10 +2979,10 @@ function BaseWork.update(actor, player, runtime)
             end
             state, job = stateFor(actor), nil
         end
-        local tendingHeat = job and job.type == "cook" and SC.ChefWork
+        local tendingHeat = jobUpdate(job) == "cook" and SC.ChefWork
             and type(SC.ChefWork.mustTendHeat) == "function"
             and SC.ChefWork.mustTendHeat(actor, job) == true
-        if (not job or job.type ~= "farm") and not tendingHeat and not foragePutAway(job)
+        if jobUpdate(job) ~= "farm" and not tendingHeat and not foragePutAway(job)
             and SC.BaseLife.isOutdoorSquare(actor) == true then
             return BaseWork.approachCampShelter(actor, state)
         end
@@ -3087,7 +3103,7 @@ function BaseWork.update(actor, player, runtime)
     local activeQuiet = visitState and visitState.active
     local activeVisit = activeQuiet and activeQuiet.kind == "leader_check_in"
     if job and activeQuiet
-        and not (job.type == "clean" and activeQuiet.kind == "clean_base")
+        and not (jobUpdate(job) == "clean" and activeQuiet.kind == "clean_base")
         and type(SC.Downtime.cancel) == "function" then
         SC.Downtime.cancel(actor, "base_job_assigned")
     elseif not job and activeQuiet
@@ -3211,41 +3227,44 @@ function BaseWork.update(actor, player, runtime)
         -- state.cargo deliberately survives: a worker still holding base
         -- stock must deliver or return it, whatever job comes next.
     end
+    local entry = jobEntry(job)
+    local update = entry and entry.update
+    local owner = entry and entry.owner and SC[entry.owner]
     local handled, reason, terminal
-    if job.type == "radio_work" and SC.RadioWork then
+    if update == "radio_work" and owner then
         local completed
-        handled, reason, terminal, completed = SC.RadioWork.update(actor, state, job)
+        handled, reason, terminal, completed = owner.update(actor, state, job)
         if completed then
             if SC.BaseLife.job(job.id) then SC.BaseLife.completeJob(job.id, id, reason) end
             state.jobId = nil
             return true, reason
         end
-    elseif job.type == "build" then handled, reason, terminal = updateBuild(actor, state, job)
-    elseif job.type == "barricade" then handled, reason, terminal = queueBarricade(actor, job)
-    elseif job.type == "gather_materials" then
-        if not SC.GatherWork or type(SC.GatherWork.update) ~= "function" then
+    elseif update == "build" then handled, reason, terminal = updateBuild(actor, state, job)
+    elseif update == "barricade" then handled, reason, terminal = queueBarricade(actor, job)
+    elseif update == "gather_materials" then
+        if not owner or type(owner.update) ~= "function" then
             handled, reason, terminal = false, "gather_work_unavailable", true
         else
-            handled, reason, terminal = SC.GatherWork.update(actor, state, job)
+            handled, reason, terminal = owner.update(actor, state, job)
         end
-    elseif job.type == "production" then
-        if not SC.Production or type(SC.Production.update) ~= "function" then
+    elseif update == "production" then
+        if not owner or type(owner.update) ~= "function" then
             handled, reason, terminal = false, "production_unavailable", true
         else
-            handled, reason, terminal = SC.Production.update(actor, state, job, runtime)
+            handled, reason, terminal = owner.update(actor, state, job, runtime)
         end
-    elseif job.type == "farm" then
-        if not SC.FarmWork or type(SC.FarmWork.update) ~= "function" then
+    elseif update == "farm" then
+        if not owner or type(owner.update) ~= "function" then
             handled, reason, terminal = false, "farm_work_unavailable", true
         else
-            handled, reason, terminal = SC.FarmWork.update(actor, state, job, runtime)
+            handled, reason, terminal = owner.update(actor, state, job, runtime)
         end
-    elseif job.type == "forage" then
-        if not SC.ForagerWork or type(SC.ForagerWork.update) ~= "function" then
+    elseif update == "forage" then
+        if not owner or type(owner.update) ~= "function" then
             handled, reason, terminal = false, "forager_work_unavailable", true
         else
             local completed
-            handled, reason, terminal, completed = SC.ForagerWork.update(actor, state, job, player)
+            handled, reason, terminal, completed = owner.update(actor, state, job, player)
             if completed then
                 SC.BaseLife.completeJob(job.id, id, reason)
                 state.jobId = nil
@@ -3253,8 +3272,8 @@ function BaseWork.update(actor, player, runtime)
             end
             if not handled then terminal = true end
         end
-    elseif job.type == "trap" or job.type == "trap_supply" or job.type == "camp_craft" then
-        local work = job.type == "trap" and SC.TrapperWork or SC.TrapCraftWork
+    elseif update == "field" then
+        local work = owner or SC.TrapCraftWork
         local completed
         handled, reason, terminal, completed = work.update(actor, state, job, player)
         if completed then
@@ -3263,19 +3282,19 @@ function BaseWork.update(actor, player, runtime)
             return true, reason
         end
         if not handled and SC.BaseLife.trapJobRetryMs(reason) then terminal = true end
-    elseif job.type == "cook" then
-        if not SC.ChefWork or type(SC.ChefWork.update) ~= "function" then
+    elseif update == "cook" then
+        if not owner or type(owner.update) ~= "function" then
             handled, reason, terminal = false, "chef_work_unavailable", true
         else
             local completed
-            handled, reason, terminal, completed = SC.ChefWork.update(actor, state, job, player)
+            handled, reason, terminal, completed = owner.update(actor, state, job, player)
             if completed then
                 SC.BaseLife.completeJob(job.id, id, reason)
                 state.jobId = nil
                 return true, reason
             end
         end
-    elseif job.type == "clean" then
+    elseif update == "clean" then
         local completed
         handled, reason, terminal, completed = updateCleaning(actor,
             state, job, player, runtime)
@@ -3283,95 +3302,95 @@ function BaseWork.update(actor, player, runtime)
             state.jobId = nil
             return true, reason
         end
-    elseif job.type == "stack_logs" then
+    elseif update == "stack_logs" then
         local complete
-        handled, reason, terminal, complete = SC.LogYard.update(actor, state, job)
+        handled, reason, terminal, complete = owner.update(actor, state, job)
         if complete then
             SC.BaseLife.completeJob(job.id, id, reason)
             state.jobId = nil
             return true, reason
         end
-    elseif job.type == "unload_vehicle" then
-        if not SC.VehicleUnload or type(SC.VehicleUnload.update) ~= "function" then
+    elseif update == "unload_vehicle" then
+        if not owner or type(owner.update) ~= "function" then
             handled, reason, terminal = false, "vehicle_unload_unavailable", true
         else
             local complete
-            handled, reason, terminal, complete = SC.VehicleUnload.update(actor, state, job)
+            handled, reason, terminal, complete = owner.update(actor, state, job)
             if complete then
                 SC.BaseLife.completeJob(job.id, id, reason)
                 state.jobId = nil
                 return true, reason
             end
         end
-    elseif job.type == "refuel_vehicle" then
-        if not SC.VehicleRefuel or type(SC.VehicleRefuel.update) ~= "function" then
+    elseif update == "refuel_vehicle" then
+        if not owner or type(owner.update) ~= "function" then
             handled, reason, terminal = false, "vehicle_refuel_unavailable", true
         else
             local complete
-            handled, reason, terminal, complete = SC.VehicleRefuel.update(actor, state, job)
+            handled, reason, terminal, complete = owner.update(actor, state, job)
             if complete then
                 SC.BaseLife.completeJob(job.id, id, reason)
                 state.jobId = nil
                 return true, reason
             end
         end
-    elseif job.type == "generator_service" then
+    elseif update == "generator_service" then
         local complete
-        handled, reason, terminal, complete = SC.GeneratorServices.update(actor, state, job)
+        handled, reason, terminal, complete = owner.update(actor, state, job)
         if complete then
             SC.BaseLife.completeJob(job.id, id, reason)
             state.jobId = nil
             return true, reason
         end
-    elseif job.type == "refuel_generator" then
-        if not SC.GeneratorRefuel or type(SC.GeneratorRefuel.update) ~= "function" then
+    elseif update == "refuel_generator" then
+        if not owner or type(owner.update) ~= "function" then
             handled, reason, terminal = false, "generator_refuel_unavailable", true
         else
             local complete
-            handled, reason, terminal, complete = SC.GeneratorRefuel.update(actor, state, job)
+            handled, reason, terminal, complete = owner.update(actor, state, job)
             if complete then
                 SC.BaseLife.completeJob(job.id, id, reason)
                 state.jobId = nil
                 return true, reason
             end
         end
-    elseif job.type == "inflate_tires" or job.type == "wash_vehicle" then
-        if not SC.VehicleUpkeep or type(SC.VehicleUpkeep.update) ~= "function" then
+    elseif update == "vehicle_upkeep" then
+        if not owner or type(owner.update) ~= "function" then
             handled, reason, terminal = false, "vehicle_upkeep_unavailable", true
         else
             local complete
-            handled, reason, terminal, complete = SC.VehicleUpkeep.update(actor, state, job)
+            handled, reason, terminal, complete = owner.update(actor, state, job)
             if complete then
                 SC.BaseLife.completeJob(job.id, id, reason)
                 state.jobId = nil
                 return true, reason
             end
         end
-    elseif job.type == "wash_dressings" then
-        if not SC.BandageWashing or type(SC.BandageWashing.update) ~= "function" then
+    elseif update == "wash_dressings" then
+        if not owner or type(owner.update) ~= "function" then
             handled, reason, terminal = false, "dressing_wash_unavailable", true
         else
             local complete
-            handled, reason, terminal, complete = SC.BandageWashing.update(actor, state, job, runtime)
+            handled, reason, terminal, complete = owner.update(actor, state, job, runtime)
             if complete then
                 SC.BaseLife.completeJob(job.id, id, reason)
                 state.jobId = nil
                 return true, reason
             end
         end
-    elseif job.type == "sort_floor" then
-        if not SC.FloorSort or type(SC.FloorSort.update) ~= "function" then
+    elseif update == "sort_floor" then
+        if not owner or type(owner.update) ~= "function" then
             handled, reason, terminal = false, "floor_sort_unavailable", true
         else
             local completed
-            handled, reason, terminal, completed = SC.FloorSort.update(actor, state, job)
+            handled, reason, terminal, completed = owner.update(actor, state, job)
             if completed then
                 SC.BaseLife.completeJob(job.id, id, reason)
                 state.jobId, state.floorCandidate = nil, nil
                 return true, reason
             end
         end
-    elseif job.type == "haul" or job.type == "sort" or job.type == "fetch" then
+    elseif update == "transfer" then
         handled, reason, terminal = updateTransfer(actor, state, job)
     else
         handled, reason, terminal = updateChore(actor, state, job, player, runtime)
@@ -3382,15 +3401,17 @@ function BaseWork.update(actor, player, runtime)
             SC.BaseLife.touchJob(job.id, id)
             return true, why
         end
-        if job.type == "sort_floor" and SC.FloorSort
-            and type(SC.FloorSort.pause) == "function" then
-            local released, why = SC.FloorSort.pause(actor, job, "floor_job_blocked")
+        entry = jobEntry(job)
+        update = entry and entry.update
+        local floorSort = update == "sort_floor" and SC[entry.owner]
+        if floorSort and type(floorSort.pause) == "function" then
+            local released, why = floorSort.pause(actor, job, "floor_job_blocked")
             if released ~= true then
                 SC.BaseLife.touchJob(job.id, id)
                 return true, why or "floor_visual_release_pending"
             end
         end
-        local uncertainChef = job.type == "cook" and (reason == "chef_restart_needs_recovery"
+        local uncertainChef = update == "cook" and (reason == "chef_restart_needs_recovery"
             or reason == "chef_fire_recovery_required"
             or string.find(tostring(reason or ""), "receipt", 1, true) ~= nil
             or string.find(tostring(reason or ""), "outcome_unknown", 1, true) ~= nil
@@ -3398,23 +3419,20 @@ function BaseWork.update(actor, player, runtime)
             or reason == "chef_heating_receipt_missing")
         local supplyRetryMs = SC.BaseLife.upkeepSupplyRetryMs
             and SC.BaseLife.upkeepSupplyRetryMs(job, reason)
-        local uncertainRefuel = not supplyRetryMs and (job.type == "refuel_vehicle"
-                or job.type == "refuel_generator"
-                or job.type == "inflate_tires" or job.type == "wash_vehicle")
+        local uncertainRefuel = not supplyRetryMs and entry and entry.longUncertainRetry
             and (string.find(tostring(reason or ""), "uncertain", 1, true) ~= nil
                 or string.find(tostring(reason or ""), "unreadable", 1, true) ~= nil
                 or string.find(tostring(reason or ""), "missing", 1, true) ~= nil)
         local retryMs = supplyRetryMs or (uncertainChef or uncertainRefuel)
             and 3600000 or (U().config("baseJobRetryMs") or 10000)
-        if (job.type == "trap_supply" or job.type == "camp_craft")
+        if entry and entry.unstartedCraft
             and not job.target.settle and not job.target.started then
             local cancelled, why = SC.BaseLife.cancelJob(job.id)
             if cancelled then state.jobId = nil end
             return true, why or reason
         end
         local blocked, blockReason = SC.BaseLife.blockJob(job.id, id, reason, retryMs)
-        if (job.type == "trap" or job.type == "trap_supply" or job.type == "camp_craft"
-            or job.type == "forage") and not blocked then
+        if (update == "field" or update == "forage") and not blocked then
             SC.BaseLife.touchJob(job.id, id)
             return true, blockReason or "trap_cancel_pending"
         end
@@ -3502,7 +3520,8 @@ local function auditSorting(base, remainingBudget, scan)
         if queued then return queued, result end
     end
     for _, job in ipairs(base.jobs or {}) do
-        if job.type == "sort" and job.state ~= "completed" and job.state ~= "cancelled"
+        local entry = jobEntry(job)
+        if entry and entry.stockBatch and job.state ~= "completed" and job.state ~= "cancelled"
             and not (SC.SortBatch and SC.SortBatch.waitingForOwner(job)) then
             return false, "sorting_already_queued"
         end
@@ -3586,7 +3605,7 @@ end
 
 local function auditCleaning(base, remainingBudget, scan)
     for _, job in ipairs(base.jobs or {}) do
-        if job.type == "clean" and job.state ~= "completed"
+        if jobUpdate(job) == "clean" and job.state ~= "completed"
             and job.state ~= "cancelled" then
             return false, "cleaning_order_active"
         end
@@ -3860,7 +3879,7 @@ function BaseWork.cancel(actor, reason)
         local released, why = cancelStorageVisual(actor, state, reason or "base_work_cancelled")
         if released ~= true then return false, why end
         local floorJob = state.jobId and SC.BaseLife.job(state.jobId) or nil
-        if floorJob and floorJob.type == "sort_floor" then
+        if jobUpdate(floorJob) == "sort_floor" then
             local okay, why = SC.FloorSort and SC.FloorSort.cancel(actor, floorJob)
             if okay ~= true then return false, why or "floor_sort_cancel_failed" end
         end
@@ -3877,7 +3896,7 @@ function BaseWork.cancel(actor, reason)
         end
         if settled ~= true then return false, cargoReason end
         local job = state.jobId and SC.BaseLife.job(state.jobId) or nil
-        if job and job.type == "clean" then
+        if jobUpdate(job) == "clean" then
             local quiet = SC.Downtime and SC.Downtime.peek
                 and SC.Downtime.peek(actor) or nil
             if quiet and quiet.active and quiet.active.kind == "clean_base" then
@@ -3888,16 +3907,10 @@ function BaseWork.cancel(actor, reason)
             local returned, why = returnCleaningLoans(actor, state, job, true)
             if returned ~= true then return false, why or "cleaning_return_pending" end
         end
-        local fuelWork = job and (job.type == "stack_logs" and SC.LogYard
-            or job.type == "unload_vehicle" and SC.VehicleUnload
-            or job.type == "refuel_vehicle" and SC.VehicleRefuel
-            or job.type == "generator_service" and SC.GeneratorServices
-                or job.type == "refuel_generator" and SC.GeneratorRefuel
-            or (job.type == "inflate_tires" or job.type == "wash_vehicle")
-                and SC.VehicleUpkeep) or nil
+        local fuelWork = job and SC.CampJobs.exactCargoOwner(job.type)
         if fuelWork then
             local returned, returnReason = fuelWork.cancel(actor, job,
-                job.type == "stack_logs" and reason or nil)
+                SC.CampJobs.definition(job.type).forwardReleaseReason and reason or nil)
             if returned ~= true then return false, returnReason end
             retainedCargo = retainedCargo or returnReason == "base_cargo_retained"
         end
@@ -3957,8 +3970,8 @@ local function cancelFieldJob(job, jobId, ownerId, reason)
     local worker = ownerId or job.assignedId
     local actor = worker and U().resolveActor(worker) or nil
     if not actor then return true end
-    local work = job.type == "trap" and SC.TrapperWork
-        or job.type == "forage" and SC.ForagerWork or SC.TrapCraftWork
+    local entry = jobEntry(job)
+    local work = entry and entry.owner and SC[entry.owner] or SC.TrapCraftWork
     if not work then return true end
     local stopped, why = work.cancel(actor, reason or "trap_job_cancelled", job)
     if stopped ~= true then return false, why end
@@ -3984,10 +3997,10 @@ local function settleExpiredCleaningLoans(job, ownerId)
     return true
 end
 
-local function settleExpiredFuelReceipt(job, ownerId, handler)
+local function settleExpiredFuelReceipt(job, ownerId)
     if type(job.target) ~= "table" or job.target.stage == nil then return true end
     -- Only the chore can release a receipt whose worker is gone for good.
-    local work = SC[handler.fuelWork] or SC.VehicleUpkeep
+    local work = SC.CampJobs.exactCargoOwner(job.type, SC.VehicleUpkeep)
     if not BaseWork.workerUnregistered(ownerId) or not work
         or type(work.releaseAffinity) ~= "function"
         or work.releaseAffinity(nil, job) ~= true then
@@ -3996,72 +4009,13 @@ local function settleExpiredFuelReceipt(job, ownerId, handler)
     return true
 end
 
-local fieldWorkHandlers = {
-    cancel = cancelFieldJob,
-    reconcileBeforeMedicalVisit = function(job, ownerId)
-        return BaseWork.cancelJob(job.id, ownerId, "trap_job_lease_expired")
-    end,
-}
-local workerJobHandlers = { reconcileExpired = releaseExpiredWorkerJob }
-local vehicleUpkeepHandlers = {
-    fuelWork = "VehicleUpkeep",
-    settleExpiredReceipt = settleExpiredFuelReceipt,
-}
-local jobHandlers = {
-    trap = fieldWorkHandlers,
-    trap_supply = fieldWorkHandlers,
-    camp_craft = fieldWorkHandlers,
-    forage = fieldWorkHandlers,
-    wash_dressings = {
-        hasExpiredReceipt = function(job) return job.target and job.target.dressingBatch end,
-        reconcileExpiredReceipt = function(job, ownerId)
-            if SC.BandageWashing and SC.BandageWashing.reconcileExpiredJob then
-                return SC.BandageWashing.reconcileExpiredJob(job, ownerId)
-            end
-            return false, "dressing_wash_uncertain"
-        end,
-    },
-    sort_floor = {
-        hasExpiredReceipt = function(job, ownerId)
-            return job.target and job.target.floorCargo and BaseWork.workerUnregistered(ownerId)
-        end,
-        reconcileExpiredReceipt = function(job)
-            if SC.FloorSort and SC.FloorSort.cancel then return SC.FloorSort.cancel(nil, job) end
-            return false, "floor_sort_cancel_unavailable"
-        end,
-    },
-    production = {
-        reconcileExpired = function(job, ownerId)
-            if SC.Production and type(SC.Production.reconcileExpiredJob) == "function" then
-                return SC.Production.reconcileExpiredJob(job, ownerId)
-            end
-            return false, "expired_job_subsystem_owned"
-        end,
-    },
-    cook = {
-        reconcileExpired = function(job)
-            if SC.ChefWork then return SC.ChefWork.reconcileExpiredJob(job) end
-            return releaseExpiredWorkerJob(job)
-        end,
-    },
-    farm = workerJobHandlers,
-    gather_materials = workerJobHandlers,
-    clean = { settleExpiredReceipt = settleExpiredCleaningLoans },
-    stack_logs = { fuelWork = "LogYard", settleExpiredReceipt = settleExpiredFuelReceipt },
-    unload_vehicle = { fuelWork = "VehicleUnload" },
-    refuel_vehicle = { fuelWork = "VehicleRefuel", settleExpiredReceipt = settleExpiredFuelReceipt },
-    generator_service = { fuelWork = "GeneratorServices", settleExpiredReceipt = settleExpiredFuelReceipt },
-    refuel_generator = { fuelWork = "GeneratorRefuel", settleExpiredReceipt = settleExpiredFuelReceipt },
-    inflate_tires = vehicleUpkeepHandlers,
-    wash_vehicle = vehicleUpkeepHandlers,
-}
-
 -- BaseLife calls this before deleting a build row, so cancellation cannot
 -- report success while the exact accepted native action is still executable.
 function BaseWork.cancelJob(jobId, ownerId, reason)
     local visitJob = SC.BaseLife.job(jobId)
-    local handler = visitJob and jobHandlers[visitJob.type]
-    if handler and handler.cancel then return handler.cancel(visitJob, jobId, ownerId, reason) end
+    if visitJob and SC.CampJobs.definition(visitJob.type).cancelWork == "field" then
+        return cancelFieldJob(visitJob, jobId, ownerId, reason)
+    end
     if SC.MedicalVisits and SC.MedicalVisits.isJob(visitJob) then
         local entry = visitJob.target.medicalVisit or {}
         local helper = U().resolveActor(entry.owner or ownerId or visitJob.assignedId)
@@ -4072,7 +4026,7 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
         return true, why
     end
     local washJob = SC.BaseLife.job(jobId)
-    if washJob and washJob.type == "wash_dressings" then
+    if washJob and SC.CampJobs.definition(washJob.type).cancelWork == "washBatch" then
         local batch = washJob.target and washJob.target.dressingBatch
         local worker = batch and batch.owner or ownerId or washJob.assignedId
         local actor = worker and U().resolveActor(worker)
@@ -4091,7 +4045,7 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
         return true, why
     end
     local radioJob = SC.BaseLife.job(jobId)
-    if radioJob and radioJob.type == "radio_work" and SC.RadioWork then
+    if radioJob and SC.CampJobs.definition(radioJob.type).cancelWork == "radio" and SC.RadioWork then
         local actor = U().resolveActor(ownerId or radioJob.assignedId)
         if not actor then return true end
         return SC.RadioWork.pause(actor, reason or "base_job_cancelled", jobId)
@@ -4125,7 +4079,8 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
         if not restored then return false,why end
         ownerId=worker
     end
-    if unloadJob and unloadJob.type == "sort_floor" then
+    local cancelRoute = unloadJob and SC.CampJobs.definition(unloadJob.type).cancelWork
+    if cancelRoute == "floor" then
         local worker = ownerId or unloadJob.assignedId
         local actor = worker and U().resolveActor(worker) or nil
         local state = actor and states[actor] or nil
@@ -4158,7 +4113,7 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
         end
         return true, why or "floor_sort_cancelled"
     end
-    if unloadJob and unloadJob.type == "clean" then
+    if cancelRoute == "clean" then
         local workerId = ownerId or unloadJob.assignedId
         local actor = workerId and U().resolveActor(workerId) or nil
         if not actor and unloadJob.target and unloadJob.target.cleanLoans then
@@ -4186,11 +4141,10 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
         if state and state.jobId == jobId then states[actor] = nil end
         return true, "cleaning_cancelled"
     end
-    local fuelHandler = unloadJob and jobHandlers[unloadJob.type]
-    if fuelHandler and fuelHandler.fuelWork then
+    if unloadJob and SC.CampJobs.definition(unloadJob.type).exactCargo then
         local worker = ownerId or unloadJob.assignedId
         local owner = worker and U().resolveActor(worker) or nil
-        local fuelWork = SC[fuelHandler.fuelWork] or SC.VehicleUpkeep
+        local fuelWork = SC.CampJobs.exactCargoOwner(unloadJob.type, SC.VehicleUpkeep)
         if fuelWork and type(fuelWork.cancel) == "function" then
             return fuelWork.cancel(owner, unloadJob)
         end
@@ -4306,15 +4260,23 @@ function BaseWork.reconcileExpiredJob(job, ownerId)
     if type(job) ~= "table" or type(ownerId) ~= "string" then
         return false, "expired_job_owner_missing"
     end
-    local handler = jobHandlers[job.type]
-    if handler and handler.reconcileBeforeMedicalVisit then
-        return handler.reconcileBeforeMedicalVisit(job, ownerId)
+    local policy = SC.CampJobs.definition(job.type)
+    if policy.expiredWork == "field" then
+        return BaseWork.cancelJob(job.id, ownerId, "trap_job_lease_expired")
     end
     if SC.MedicalVisits and SC.MedicalVisits.isJob(job) then
         return SC.MedicalVisits.reconcileExpiredJob(job, ownerId)
     end
-    if handler and handler.hasExpiredReceipt and handler.hasExpiredReceipt(job, ownerId) then
-        return handler.reconcileExpiredReceipt(job, ownerId)
+    if policy.expiredWork == "dressings" and job.target and job.target.dressingBatch then
+        local washing = SC[policy.owner]
+        if washing and washing.reconcileExpiredJob then return washing.reconcileExpiredJob(job, ownerId) end
+        return false, "dressing_wash_uncertain"
+    end
+    if policy.expiredWork == "floorCargo" and job.target and job.target.floorCargo
+        and BaseWork.workerUnregistered(ownerId) then
+        local sorting = SC[policy.owner]
+        if sorting and sorting.cancel then return sorting.cancel(nil, job) end
+        return false, "floor_sort_cancel_unavailable"
     end
     if job.target and job.target.yardUnstack and SC.LogYard then
         local actor = U().resolveActor(job.target.yardUnstack.ownerId)
@@ -4325,12 +4287,25 @@ function BaseWork.reconcileExpiredJob(job, ownerId)
         if settled ~= true then return false, why end
     end
     if SC.SortBatch and SC.SortBatch.releaseGone(job) then return true,"expired_job_worker_gone" end
-    handler = jobHandlers[job.type]
-    if handler and handler.reconcileExpired then
-        return handler.reconcileExpired(job, ownerId)
-    end
-    if handler and handler.settleExpiredReceipt then
-        local settled, why = handler.settleExpiredReceipt(job, ownerId, handler)
+    policy = SC.CampJobs.definition(job.type)
+    local route = policy.expiredWork
+    if route == "production" then
+        local work = SC[policy.owner]
+        if work and type(work.reconcileExpiredJob) == "function" then
+            return work.reconcileExpiredJob(job, ownerId)
+        end
+        return false, "expired_job_subsystem_owned"
+    elseif route == "chef" then
+        local work = SC[policy.owner]
+        if work then return work.reconcileExpiredJob(job) end
+        return releaseExpiredWorkerJob(job)
+    elseif route == "goneWorker" then
+        return releaseExpiredWorkerJob(job)
+    elseif route == "cleanLoans" then
+        local settled, why = settleExpiredCleaningLoans(job, ownerId)
+        if settled ~= true then return false, why end
+    elseif route == "fuelReceipt" then
+        local settled, why = settleExpiredFuelReceipt(job, ownerId)
         if settled ~= true then return false, why end
     end
     local actor = U().resolveActor(ownerId)

@@ -4281,12 +4281,13 @@ function SCUIDetail:buildBase(panel, row)
             for _, job in ipairs(stalled) do
                 if UI._focusAttention == job.id then self.scAttentionScroll = y; UI._focusAttention = nil end
                 local kind = UI.humanize(job.kind or job.type)
+                local definition = SC.CampJobs.definition(job.type)
                 local worker = job.assignedId and residentNames[job.assignedId]
                 local storageFull = job.blocker == "destination_full"
                     or job.blocker == "haul_destinations_full"
                     or job.blocker == "floor_storage_full"
                     or job.blocker == "car_unload_storage_full_or_missing"
-                local rowKey = storageFull and job.type ~= "sort_floor"
+                local rowKey = storageFull and not definition.floorStorage
                     and "UI_SC_Base_StorageFullRow"
                     or "UI_SC_Base_StalledRow"
                 local blocker = job.blocker == "chef_restart_needs_recovery"
@@ -4294,7 +4295,7 @@ function SCUIDetail:buildBase(panel, row)
                     or job.state == "pending" and job.blocker == "expired_job_subsystem_owned"
                         and UI.text("UI_SC_Base_RecoveryPending")
                     or UI.baseJobBlocker(job, base.zoneRows)
-                if job.type == "sort_floor" then
+                if definition.floorStorage then
                     local category = type(job.target) == "table"
                         and job.target.floorCategory or nil
                     if job.blocker == "floor_storage_missing" then
@@ -4328,7 +4329,7 @@ function SCUIDetail:buildBase(panel, row)
             "toggle_blueprints", {}, nil)
         local constructionRows = {}
         for _, job in ipairs(base.rows or {}) do
-            if job.type == "build" or job.type == "barricade" then
+            if SC.CampJobs.definition(job.type).constructionKind then
                 constructionRows[#constructionRows + 1] = job
             end
         end

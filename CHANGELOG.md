@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.213 - Shared camp job registry
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Use one camp job registry for ownership, cancellation, retry, scoring, work reach and worker retirement.
+- Reuse the same job types for the camp UI, work dialogue and vehicle upkeep. The 3,287-row job matrix matches the baseline after every migration step.
+
 ## 0.27.212 - Camp job type inventory and regression matrix
 
 Bridge protocol 42.22-isocompanion-41.

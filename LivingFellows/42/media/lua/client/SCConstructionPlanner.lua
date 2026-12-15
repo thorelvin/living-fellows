@@ -452,7 +452,9 @@ function Planner.buildSegment(player, jobId)
         return false, "player_build_unavailable"
     end
     local job = SC.BaseLife.job(jobId)
-    if not job or job.type ~= "build" then return false, "unknown_build_job" end
+    if not job or SC.CampJobs.definition(job.type).constructionKind ~= "build" then
+        return false, "unknown_build_job"
+    end
     if job.reservedBy == nil then
         local reconciled = SC.BaseWork.reconcileBuildJob(job, nil)
         if reconciled == true then

@@ -112,15 +112,6 @@ local DELIVERY_BLOCKED = {
     matching_storage_unreachable = true, matching_storage_unloaded = true,
     destination_full = true, expedition_storage_approach_timeout = true,
 }
-local JOB_GROUPS = {
-    haul = "store", sort = "store", sort_floor = "store", fetch = "store",
-    unload_vehicle = "unload", refuel_vehicle = "fuel", refuel_generator = "generator",
-    inflate_tires = "tires", wash_vehicle = "wash",
-    repair = "repair", maintain = "repair", craft_supply = "repair",
-    build = "build", barricade = "barricade", clean = "clean", cook = "cook",
-    gather_materials = "gather",
-    wash_dressings = "dressings",
-}
 -- Why a crew turned home decides how it sounds.
 local RETURN_CLASSES = {
     quantity_met = "done", wood_quantity_met = "done", observed = "done",
@@ -370,7 +361,7 @@ end
 -- BaseLife reports claim, verified completion and a block. Production and
 -- farm jobs already speak through their own work; medical jobs stay quiet.
 function Voice.jobEvent(event, job, actorId)
-    local group = type(job) == "table" and JOB_GROUPS[job.type] or nil
+    local group = type(job) == "table" and SC.CampJobs.definition(job.type).workVoiceGroup or nil
     if not group or actorId == nil then return false, "work_voice_no_event" end
     local utility = U()
     local actor = type(utility.resolveActor) == "function" and utility.resolveActor(actorId) or nil
@@ -680,6 +671,12 @@ end
 
 -- Test seams.
 function Voice._stateForTests() return state end
-function Voice._eventsForTests() return EVENTS, JOB_GROUPS, RETURN_CLASSES end
+function Voice._eventsForTests()
+    local groups = {}
+    for kind in pairs(SC.CampJobs.types) do
+        groups[kind] = SC.CampJobs.definition(kind).workVoiceGroup
+    end
+    return EVENTS, groups, RETURN_CLASSES
+end
 
 return Voice

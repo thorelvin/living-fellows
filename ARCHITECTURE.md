@@ -93,8 +93,9 @@ A recognized marked claim stays held when its deciding owner or required service
 ## Camp job types
 
 BaseLife accepts these job types when it creates or restores a camp job.
-The table lists the shipped creation sites and the operations with rules or
-dispatch for that type. All types also use the shared job state, lease, retry,
+The shared SCCampJobs registry supplies the accepted IDs and per-type rules.
+Client owners are looked up by name at call time. The table lists the shipped
+creation sites and the operations with rules or dispatch for that type. All types also use the shared job state, lease, retry,
 and role scoring logic. Operation names without a module prefix belong to
 SCBaseLife.
 

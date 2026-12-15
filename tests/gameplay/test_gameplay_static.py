@@ -327,13 +327,19 @@ def main() -> int:
     require('logs = "Base.Log"' in base_life_source
             and 'planks = "Base.Plank"' in base_life_source,
             "gathering must use exact installed Build 42 item types")
-    require('job.type == "gather_materials"' in base_work_source
-            and "SC.GatherWork.update(actor, state, job)" in base_work_source,
-            "base dispatcher does not route gathering through the production worker")
+    jobs_source = (SHARED / "SCCampJobs.lua").read_text(encoding="utf-8")
+    for kind, owner, arguments in (
+        ("gather_materials", "GatherWork", "actor, state, job"),
+        ("production", "Production", "actor, state, job, runtime"),
+    ):
+        entry = re.search(rf"^    {kind} = {{(.*?)^    }},$", jobs_source, re.M | re.S)
+        route = re.search(rf'^    elseif update == "{kind}" then\n(.*?)(?=^    elseif )',
+                          base_work_source, re.M | re.S)
+        require(entry is not None and f'owner = "{owner}"' in entry[1]
+                and f'update = "{kind}"' in entry[1] and route is not None
+                and f"owner.update({arguments})" in route[1],
+                f"base dispatcher does not route {kind} through {owner}")
     production_source = sources["SCProduction.lua"]
-    require('job.type == "production"' in base_work_source
-            and "SC.Production.update(actor, state, job, runtime)" in base_work_source,
-            "base dispatcher does not route production orders")
     for kind in ("chop_tree", "saw_logs", "dig_grave", "bury_body", "fill_grave",
                  "grab_body", "drop_body", "throw_body_window", "burn_body"):
         require(f'action = "{kind}"' in production_source,

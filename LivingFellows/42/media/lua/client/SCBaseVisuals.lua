@@ -488,7 +488,7 @@ function Visuals.renderWorld()
                         guideOkay and tostring(row.id) .. ": guide unavailable"
                             or guideRendered)
                 end
-            elseif row.type == "barricade" then
+            elseif SC.CampJobs.definition(row.type).constructionKind == "barricade" then
                 local okay, rendered = pcall(
                     SC.ConstructionPlanner.renderBarricadeGhost, row, color, alpha)
                 if not okay or rendered ~= true then
@@ -555,7 +555,7 @@ function Visuals.renderAreaHighlights()
     refreshConstruction(false)
     if SC.ConstructionPlanner then
         for _, row in ipairs(cachedConstruction) do
-            if split or row.type ~= "barricade" then
+            if split or SC.CampJobs.definition(row.type).constructionKind ~= "barricade" then
                 local okay, rendered = pcall(fillConstructionGuide,
                     row, constructionColor(row), enabled and 0.58 or 0.35, split)
                 if not okay or rendered ~= true then
