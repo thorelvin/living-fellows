@@ -3365,8 +3365,7 @@ $rescueMatrixFiles = @(
 @{ Name = 'rescue-pair-counts'; Extended = $true
     Files = $rescueMatrixFiles + (Join-Path $Gameplay 'rescue_matrix_counts.lua') }
 
-@{ Name = 'allegiance-matrix'; Extended = $true
-    Golden = (Join-Path $Gameplay 'allegiance_matrix.golden.txt'); Files = @(
+$allegianceMatrixFiles = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Gameplay 'allegiance_matrix_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
@@ -3384,8 +3383,14 @@ $rescueMatrixFiles = @(
     (Join-Path $Client 'SCPerformance.lua'),
     (Join-Path $Client 'SCFactions.lua'),
     (Join-Path $Client 'SCFactionCollection.lua'),
-    (Join-Path $Client 'SCFactionExtortion.lua'),
-    (Join-Path $Gameplay 'allegiance_matrix_harness.lua')) }
+    (Join-Path $Client 'SCFactionExtortion.lua'))
+@{ Name = 'allegiance-matrix'; Extended = $true
+    Golden = (Join-Path $Gameplay 'allegiance_matrix.golden.txt')
+    Files = $allegianceMatrixFiles + (Join-Path $Gameplay 'allegiance_matrix_harness.lua') }
+@{ Name = 'allegiance-call-counts'; Extended = $true
+    Files = $allegianceMatrixFiles + @(
+    (Join-Path $Client 'SCFactionBehavior.lua'),
+    (Join-Path $Gameplay 'allegiance_call_counts_harness.lua')) }
 
 @{ Name = 'decision-matrix'; Extended = $true
     Golden = (Join-Path $Gameplay 'decision_matrix.golden.txt'); Files = @(

@@ -2681,6 +2681,28 @@ local function isPlayerPartyMember(subject, player)
     return record ~= nil and record.recruited == true and record.factionId == nil
 end
 
+local ordinaryAffiliation = Factions.affiliation
+
+local function plainPartyRecord(actor, record)
+    if not record or record.actor ~= actor or record.recruited ~= true
+        or record.factionId ~= nil then return false end
+    -- A Lua record passed directly to affiliation may carry different facts
+    -- than its registered actor. Resolve it through the ordinary path.
+    if type(actor) == "table" and (actor.actor ~= nil or U().idOf(actor) ~= record.id) then
+        return false
+    end
+    local membership = membersByActorId[record.id]
+    return membership == nil or membership.member.hibernated
+end
+
+local function plainPartyPair(source, target, player)
+    return Factions.affiliation == ordinaryAffiliation
+        and source ~= target and source ~= player and target ~= player
+        and plainPartyRecord(source, recordForSubject(source))
+        and plainPartyRecord(target, recordForSubject(target))
+        and not U().isExternalHuman(source) and not U().isExternalHuman(target)
+end
+
 function Factions.playerConflictHostile(companion, player, observeOnly)
     if companion == nil or player == nil or companion == player then return false end
     local record = recordForSubject(companion)
@@ -2759,6 +2781,7 @@ function Factions.isHostileBetween(source, target, player)
     player = player or localPlayer()
     return SC.Allegiance.isHostile(allegianceFacts(source, target, player))
 end
+local ordinaryHostilityCheck = Factions.isHostileBetween
 
 -- One relationship contract feeds perception, support, rescue and line-of-fire
 -- policy. "Neutral" deliberately does not mean combat cooperation: a tolerated
@@ -2766,16 +2789,19 @@ end
 -- formation support, or medical obligations.
 function Factions.relationshipBetween(source, target, player)
     player = player or localPlayer()
+    if plainPartyPair(source, target, player) then return "party_ally" end
     return SC.Allegiance.relationship(allegianceFacts(source, target, player))
 end
 
 function Factions.areAlliesBetween(source, target, player)
     player = player or localPlayer()
+    if plainPartyPair(source, target, player) then return true end
     return SC.Allegiance.areAllies(allegianceFacts(source, target, player))
 end
 
 function Factions.isProtectedBetween(source, target, player)
     player = player or localPlayer()
+    if plainPartyPair(source, target, player) then return true end
     return SC.Allegiance.isProtected(allegianceFacts(source, target, player))
 end
 
@@ -2822,6 +2848,12 @@ function Factions.hostileTargetFor(actor, player, filter)
     if includePlayer then consider(player) end
     -- Share ordered membership but admit live actors anew for every observer.
     if records then
+        -- Public filters and replacement hostility checks must still see the
+        -- original sequence. Plain unfiltered pairs cannot become targets.
+        local plainSource = not filter and Factions.isHostileBetween == ordinaryHostilityCheck
+            and Factions.affiliation == ordinaryAffiliation
+            and actor ~= player and plainPartyRecord(actor, recordForSubject(actor))
+            and not U().isExternalHuman(actor)
         for _, record in ipairs(records) do
             local candidate = record.actor
             if candidate and candidate ~= actor and (candidate ~= player or not includePlayer)
@@ -2831,7 +2863,10 @@ function Factions.hostileTargetFor(actor, player, filter)
                     local ok, dead = pcall(candidate.isDead, candidate)
                     alive = ok and dead ~= true
                 end
-                if alive then consider(candidate) end
+                if alive and not (plainSource and candidate ~= player
+                    and plainPartyRecord(candidate, record) and not U().isExternalHuman(candidate)) then
+                    consider(candidate)
+                end
             end
         end
     end

@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.243 - Reduce companion faction checks
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Resolve ordinary party relationships directly when both companions are recruited and unaffiliated.
+- Exercise party targeting, player conflicts and same-frame membership changes in the stock game test matrix.
+
 ## 0.27.242 - Faster companion rescue checks
 
 Bridge protocol 42.22-isocompanion-41.
