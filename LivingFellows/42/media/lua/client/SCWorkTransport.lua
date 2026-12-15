@@ -382,15 +382,6 @@ do
         name = "quest-reward", owner = "SCTrade", marks = { "LF_QuestReward" },
         check = function(_, data) return data.LF_QuestReward == true end,
     })
-    register({
-        name = "refuel-or-upkeep", owner = "SCBaseFuel",
-        marks = { "LF_RefuelJobId", "LF_UpkeepJobId" },
-        check = function(item, data)
-            if (data.LF_RefuelJobId ~= nil or data.LF_UpkeepJobId ~= nil)
-                and (not SC.BaseFuel or type(SC.BaseFuel.reserved) ~= "function"
-                    or SC.BaseFuel.reserved(item) == true) then return true end
-        end,
-    })
 
     Custody.define("work-cargo", {
         { steps = {
@@ -435,7 +426,7 @@ do
             { name = "farm-receipt", variant = "foreign", reason = "farm_item_owned", fallback = WorkChecks.farmReceiptForeign },
             { name = "floor-sort", variant = "foreign", fallback = WorkChecks.floorSortForeign },
             { name = "field-work", variant = "foreign", reason = "field_item_owned", fallback = WorkChecks.fieldForeign },
-            { name = "refuel-or-upkeep", reason = "refuel_item_owned" },
+            { name = "refuel-or-upkeep", reason = "refuel_item_owned", fallback = WorkChecks.refuelOrUpkeep },
             { name = "production-tool", variant = "foreign", reason = "production_tool_owned", fallback = WorkChecks.productionToolForeign },
             { reason = "production_item_owned", check = function(item, data, ctx)
                 if data.LF_ProductionOrderId ~= nil and data.LF_ProductionToolKey == nil

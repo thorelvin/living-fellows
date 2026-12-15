@@ -1,10 +1,16 @@
 -- SPDX-License-Identifier: MIT
 -- Shared rules for camp chores that borrow one exact item: gasoline cans for
 -- refueling, and the tire pump or water vessel for car upkeep.
+if type(require) == "function" then
+    require "SCCustody"
+    require "SCCustodyWorkChecks"
+end
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 SC.BaseFuel = SC.BaseFuel or {}
 local Fuel = SC.BaseFuel
+local Custody = SC.Custody
+local Checks = SC.CustodyWorkChecks
 
 Fuel.MARKER = "LF_RefuelJobId"
 Fuel.UPKEEP_MARKER = "LF_UpkeepJobId"
@@ -40,6 +46,15 @@ function Fuel.reserved(item)
     if SC.ExpeditionFuel and SC.ExpeditionFuel.reserved(item) then return true end
     return Fuel.liveMarker(item, Fuel.MARKER) ~= nil
         or Fuel.liveMarker(item, Fuel.UPKEEP_MARKER) ~= nil
+end
+
+if not Custody.registered("refuel-or-upkeep", "SCBaseFuel") then
+    Custody.claim {
+        name = "refuel-or-upkeep", owner = "SCBaseFuel",
+        marks = { "LF_RefuelJobId", "LF_UpkeepJobId" },
+        check = Checks.refuelOrUpkeep, clearOnHolderGone = true,
+        deathOrder = { LF_RefuelJobId = 2, LF_UpkeepJobId = 3 },
+    }
 end
 
 function Fuel.workerIdGone(id)
