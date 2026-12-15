@@ -143,7 +143,10 @@ SC.Production = {
 }
 SC.WorkTransport = {forgetGoneWorker = action("WorkTransport.forgetGoneWorker")}
 SC.MedicalVisits = {
-    isJob = function(row) return row and row.target and row.target.medicalVisit ~= nil end,
+    isJob = function(row)
+        return type(row) == "table" and row.type == "replace_bandage"
+            and type(row.target) == "table" and type(row.target.patientId) == "string"
+    end,
     cancel = action("MedicalVisits.cancel"),
     releaseGoneMedic = action("MedicalVisits.releaseGoneMedic"),
     reconcileExpiredJob = action("MedicalVisits.reconcileExpiredJob"),
@@ -500,6 +503,73 @@ do
         and recovered.target.stockBatch.ids[2] == 72
         and Life.job(ordinary.id).singleItemTransfer == nil and Life.job(malformed.id).target == 7,
         "repeated save normalization preserves routing and the original receipt")
+end
+
+do
+    Life.reset()
+    local made, base = Life.create({x = 100, y = 100, z = 0}, "Maintain compatibility")
+    assert(made)
+    assert(Life.restoreResident(worker, {present = true, value = {
+        baseId = base.id, role = "maintainer", duty = true,
+    }}))
+    SC.BaseObjectRef = {
+        describe = function(object) return object end,
+        normalize = function(object) return object end,
+        serial = function() return 1 end,
+    }
+    local marked, target = Life.registerMaintenanceTarget({
+        x = 100, y = 100, z = 0, objectIndex = 0, objectId = "object:100:100:0:1",
+    }, "maintain")
+    assert(marked and target.kind == "maintain", "maintenance target retains its separate native kind")
+    local request = {type = "maintain", priority = 4, assignedId = worker,
+        target = {x = 100, y = 100, z = 0, maintenanceId = target.id}}
+    local accepted = Call.pack(Life.enqueueJob(request))
+    local row = accepted[2]
+    assert(accepted.n == 2 and accepted[1] == true and row.type == "repair"
+        and row.assignedId == worker and row.target.maintenanceId == target.id and request.type == "maintain",
+        "the public Maintain request keeps its return shape and queues Repair")
+    local okay, otherRow = Life.enqueueJob({type = "maintain", target = 7, assignedId = other})
+    assert(okay and otherRow.type == "repair" and otherRow.target == 7, "legacy scalar target remains readable")
+    local saved = Life.export()
+    local oldRows = saved.bases[base.id].jobs
+    oldRows[1].type, oldRows[2].type = "maintain", "maintain"
+    oldRows[1].state, oldRows[1].reservedBy = "active", worker
+    Life.reset()
+    local restored, why = Life.restore(saved)
+    assert(restored, why)
+    local recovered = assert(Life.job(row.id))
+    assert(recovered.type == "repair" and recovered.assignedId == worker
+        and recovered.state == "pending" and recovered.reservedBy == nil
+        and recovered.target.maintenanceId == target.id and oldRows[1].type == "maintain"
+        and Life.active().maintenanceTargets[1].kind == "maintain",
+        "cold restore migrates the existing job ID without converting the maintenance target")
+    local secondSave = Life.export()
+    Life.reset()
+    assert(Life.restore(secondSave) and Life.job(row.id).type == "repair"
+        and Life.job(otherRow.id).target == 7, "repeated restore keeps the migrated Repair jobs")
+    gone[worker] = nil
+    local claimed = Life.claimJob(worker)
+    assert(claimed and claimed.id == row.id, "the assigned maintainer claims the migrated Repair")
+    local desired
+    SC.Commands.export = function() return {} end
+    SC.Downtime = {update = function(_, _, _, kind)
+        desired = kind
+        return true, "repair_active"
+    end}
+    assert(Work.update(actors[worker], nil, {}) and desired == "repair",
+        "the migrated job executes through the Repair work route")
+    claimed.type, desired = "maintain", nil
+    assert(Work.update(actors[worker], nil, {}) and desired == "repair",
+        "a pre-existing runtime Maintain row still executes Repair")
+    claimed.type = "repair"
+    gone[worker] = true
+    assert(Life.forgetGoneResident(worker) and Life.job(row.id) == nil
+        and Life.job(otherRow.id).assignedId == other
+        and Life.active().maintenanceTargets[1].kind == "maintain",
+        "Repair retirement removes the gone worker's job and leaves other jobs and maintenance targets intact")
+    local removed, cancelled = Life.cancelJob(otherRow.id)
+    assert(removed and cancelled.type == "repair" and Life.job(otherRow.id) == nil,
+        "a restored scalar target does not interrupt unrelated claims or block cancellation")
 end
 
 SC_TEST_GOLDEN = table.concat(rows, "\n")

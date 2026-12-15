@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.218 - Migrate Maintain jobs to Repair
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Restore and enqueue legacy Maintain jobs as Repair, preserve maintenance target kinds, and keep malformed saved targets from interrupting other job claims.
+
 ## 0.27.217 - Migrate Haul jobs to Sort
 
 Bridge protocol 42.22-isocompanion-41.

@@ -5571,7 +5571,8 @@ function BaseLife.claimJob(actorId, accept)
                 and type(fuelWork.releaseAffinity) == "function" then
                 fuelWork.releaseAffinity(U().resolveActor(job.assignedId), job)
             end
-            if job.target and job.target.yardUnstack and SC.LogYard and SC.LogYard.releaseUnstackAffinity then
+            if type(job.target) == "table" and job.target.yardUnstack
+                and SC.LogYard and SC.LogYard.releaseUnstackAffinity then
                 SC.LogYard.releaseUnstackAffinity(U().resolveActor(job.assignedId), job)
             end
             local score = jobScore(actorId, job, settlement and settlement.id)
@@ -5790,7 +5791,7 @@ function BaseLife.cancelJob(id)
     if not job then return false, "unknown_job" end
     if job.state == "manual" then return false, "player_build_in_progress" end
     if BaseLife.releaseGoneWorkerJob(job, index) then return true, job end
-    if job.target and job.target.yardUnstack and SC.LogYard then
+    if type(job.target) == "table" and job.target.yardUnstack and SC.LogYard then
         local actor = U().resolveActor(job.target.yardUnstack.ownerId)
         local stopped, reason = SC.LogYard.cancelUnstack(actor, job)
         if stopped ~= true then return false, reason end

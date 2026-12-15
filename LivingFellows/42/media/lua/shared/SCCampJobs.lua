@@ -222,10 +222,7 @@ local definitions = {
         workVoiceGroup = "tires",
     },
     maintain = {
-        owner = "Downtime",
-        affinity = { generalist = 2, guard = 2, builder = 8, corpsekeeper = 2, maintainer = 30 },
-        downtime = "repair",
-        workVoiceGroup = "repair",
+        aliasOf = "repair",
     },
     production = {
         owner = "Production",

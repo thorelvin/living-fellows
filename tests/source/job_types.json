@@ -134,7 +134,7 @@
   "maintain": {
     "owner": ["SCDowntime"],
     "operations": ["BaseWork.update","jobScore"],
-    "legacy": {"file":"client/SCBaseLife.lua","function":"normalizeJob","anchor":"id = source.id, type = kind","reason":"Legacy maintenance rows remain valid in saves and through the public enqueue API. The chore runs as a repair."}
+    "legacy": {"file":"client/SCBaseLife.lua","function":"normalizeJob","anchor":"local kind = SC.CampJobs.canonicalType(source.type)","reason":"Saved and newly requested Maintain jobs use Repair's work, scoring and retirement rules. Maintenance targets retain their separate maintain kind.","canonical":"repair"}
   },
   "production": {
     "owner": ["SCProduction"],

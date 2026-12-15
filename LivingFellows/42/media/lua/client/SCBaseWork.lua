@@ -2452,7 +2452,7 @@ local function updateChore(actor, state, job, player, runtime)
     end
     local before = SC.Commands and SC.Commands.export(actor) or nil
     local prior = before and before.lastDowntime
-    local desired = entry and entry.downtime or job.type
+    local desired = SC.CampJobs.canonicalType(job.type)
     local handled, reason = false, "downtime_unavailable"
     if SC.Downtime and type(SC.Downtime.update) == "function" then
         handled, reason = SC.Downtime.update(actor, player, runtime, desired)
