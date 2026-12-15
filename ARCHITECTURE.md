@@ -125,7 +125,7 @@ A cleaner keeps the exact borrowed tools and mixture through a release or block.
 | `inflate_tires` | `SCVehicleUpkeep` | `SCVehicleUpkeep.queue` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `claimJob`, `transientJobDelay`, `jobAllowsWorkReach`, `BaseWork.cancel`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
 | `maintain` | `SCDowntime` | Saved and newly requested Maintain jobs use Repair's work, scoring and retirement rules. Maintenance targets retain their separate maintain kind. | `BaseWork.update`, `jobScore` |
 | `production` | `SCProduction` | `SCBaseLife.ensureProductionJobs` | `BaseWork.update`, `cancelJob`, `claimJob`, `jobScore`, `jobAllowsWorkReach`, `retireResidentJob`, `releaseGoneWorkerJob`, `BaseWork.cancel`, `BaseWork.reconcileExpiredJob` |
-| `radio_work` | `SCRadioWork` | `SCRadioWork.assign` | `BaseWork.update`, `cancelJob`, `transientJobDelay`, `BaseWork.cancel`, `BaseWork.cancelJob` |
+| `radio_work` | `SCRadioWork` | `SCRadioWork.assign` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `transientJobDelay`, `BaseWork.cancel`, `BaseWork.cancelJob` |
 | `refuel_generator` | `SCGeneratorRefuel` | `SCGeneratorRefuel.queue` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `claimJob`, `jobAllowsWorkReach`, `BaseWork.cancel`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
 | `refuel_vehicle` | `SCVehicleRefuel` | `SCVehicleRefuel.queue` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `claimJob`, `jobAllowsWorkReach`, `BaseWork.cancel`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
 | `repair` | `SCDowntime` | `SCBaseWork.auditRoutine` | `BaseWork.update`, `jobScore`, `retireResidentJob` |

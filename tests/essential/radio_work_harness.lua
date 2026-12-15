@@ -235,6 +235,132 @@ check(R.stop(pc) and not B.job(job.id) and B.job(otherJob.id)==otherJob
     "cancelling an older blocked shift preserves the newer job, keyboard and supervisor")
 check(R.stop(otherPC) and not B.job(otherJob.id) and not R.owns(actor,otherPC),
     "cancelling the matching shift still releases its keyboard")
+do
+    local oldMovement, native = U.move, SC.NativeActions
+    local keyboard, refuseStop, stopAttempts, wideStops = nil, true, 0, 0
+    local afterStop
+    native.visualStatus = function() return keyboard and "active" or "none" end
+    native.visualToken = function() return keyboard end
+    native.cancelVisualOwned = function(_, token)
+        if keyboard ~= token then return true, "visual_no_longer_owned" end
+        stopAttempts = stopAttempts + 1
+        if refuseStop then return false, "radio_keyboard_stop_pending" end
+        keyboard = nil
+        if afterStop then afterStop() end
+        return true
+    end
+    native.cancelVisual = function(a, reason)
+        wideStops = wideStops + 1
+        return native.cancelVisualOwned(a, keyboard, reason)
+    end
+    U.move = function(a, mode, intent)
+        local handled, reason = oldMovement(a, mode, intent)
+        if handled and intent.action == "computer_use" then keyboard = {} end
+        return handled, reason
+    end
+
+    check(R.assign(pc, actor.id), "radio lease fixture assigns a fresh shift")
+    job = B.claimJob(actor.id)
+    check(R.update(actor, {}, job) and keyboard and R.owns(actor, pc),
+        "radio lease fixture owns a native keyboard token")
+    job.target.radioHours = .85
+    local originalToken, lease = keyboard, job.leaseUntil
+    local releaseOwner, releaseState = S.current(actor), job.state
+    job.assignedId = nil
+    local released, reason = B.releaseJob(job.id, nil, "radio_test_release")
+    check(released == false and reason == "radio_keyboard_stop_pending"
+        and job.reservedBy == actor.id and job.leaseUntil == lease and job.state == releaseState
+        and job.target.radioHours == .85 and keyboard == originalToken and S.isCurrent(releaseOwner),
+        "direct radio release keeps the exact lease on native pause refusal")
+    local priorStops = stopAttempts
+    check(R.pauseJob(job, actor.id .. ":other", "radio_test_stale") == true
+        and keyboard == originalToken and stopAttempts == priorStops,
+        "radio lease pause ignores an unrelated worker's claimed keyboard")
+    job.assignedId = actor.id
+    refuseStop = false
+    check(B.releaseJob(job.id, actor.id, "radio_test_release") == true and keyboard == nil
+        and not S.isCurrent(releaseOwner) and not R.owns(actor, pc) and job.state == "pending",
+        "direct radio release frees its keyboard and queues the same shift")
+    check(B.claimJob(actor.id) == job and R.update(actor, {}, job) and keyboard ~= originalToken,
+        "re-claimed radio job uses a fresh keyboard with the saved progress")
+    job.reservedBy, job.leaseUntil, job.state = nil, 0, "pending"
+    check(B.releaseJob(job.id, nil, "radio_unleased_release") == true
+        and job.assignedId == actor.id and keyboard == nil and not R.owns(actor, pc),
+        "unleased radio release pauses the assigned operator's exact stale keyboard")
+    check(B.claimJob(actor.id) == job and R.update(actor, {}, job) and keyboard,
+        "released unleased shift resumes as a normal assigned shift")
+    local blockedState, priorBlocker = job.state, job.blocker
+    refuseStop, lease = true, job.leaseUntil
+    local blocked, blockReason = B.blockJob(job.id, actor.id, "radio_work_no_power")
+    check(blocked == false and blockReason == "radio_keyboard_stop_pending"
+        and job.state == blockedState and job.blocker == priorBlocker and job.leaseUntil == lease
+        and R.owns(actor, pc), "direct radio block keeps the lease and blocker on native pause refusal")
+    refuseStop = false
+    local nextHolder = actor.id .. ":urgent"
+    afterStop = function()
+        job.reservedBy, job.leaseUntil = nextHolder, lease + 1
+    end
+    blocked, blockReason = B.blockJob(job.id, actor.id, "radio_work_no_power")
+    afterStop = nil
+    check(blocked == false and blockReason == "camp_job_changed_during_pause"
+        and job.reservedBy == nextHolder and job.leaseUntil == lease + 1 and job.state == blockedState,
+        "radio block preserves a lease changed by its cleanup callback")
+    job.reservedBy = actor.id
+
+    check(R.update(actor, {}, job) and keyboard and R.owns(actor, pc),
+        "radio replacement test starts a new owned keyboard")
+    local priorRolls = rolls
+    job.target.radioResult = "quiet"
+    local foreignPose = {}
+    keyboard = foreignPose
+    local newActivity = {object = pc, kind = "computer_use"}
+    check(SC.ComputerUse.claim(actor, newActivity), "same actor can claim a replacement computer activity")
+    local oldQuietPeek = SC.Downtime.peek
+    local actorSquare, pcSquare = actor:getSquare(), pc:getSquare()
+    local priorActorRoom, priorPCRoom = actorSquare.room, pcSquare.room
+    local sameRoom = {}
+    actorSquare.room, pcSquare.room = sameRoom, sameRoom
+    SC.Downtime.peek = function(a)
+        if a == actor then return {active = newActivity} end
+        return oldQuietPeek(a)
+    end
+    blocked, blockReason = B.blockJob(job.id, actor.id, "radio_work_no_power")
+    check(blocked == true and job.state == "blocked",
+        "radio block succeeds after verifying its owned action: " .. tostring(blockReason))
+    check(keyboard == foreignPose and wideStops == 0,
+        "radio block preserves the exact replacement native visual")
+    check(SC.ComputerUse.valid(actor, newActivity, false),
+        "radio block preserves the replacement computer claim on the same actor")
+    check(job.target.radioResult == "quiet" and job.target.radioHours == .85,
+        "radio block preserves the saved roll and progress")
+    SC.ComputerUse.release(actor, newActivity)
+    SC.Downtime.peek = oldQuietPeek
+    actorSquare.room, pcSquare.room = priorActorRoom, priorPCRoom
+    keyboard = nil
+    B.retryJob(job.id)
+    check(B.claimJob(actor.id) == job, "blocked radio shift can be reclaimed")
+    SC.BaseWork.update(actor, f.player, {})
+    check(not B.job(job.id) and rolls == priorRolls,
+        "resuming a blocked radio shift consumes its saved roll exactly once")
+
+    check(R.assign(pc, actor.id), "radio terminal failure fixture assigns a shift")
+    job = B.claimJob(actor.id)
+    check(R.update(actor, {}, job) and R.owns(actor, pc), "power-loss fixture owns its shift")
+    powered, refuseStop = false, true
+    local priorAttempts = stopAttempts
+    local handled, pendingWhy = SC.BaseWork.update(actor, f.player, {})
+    check(handled and pendingWhy == "radio_keyboard_stop_pending"
+        and job.reservedBy == actor.id and R.owns(actor, pc) and stopAttempts == priorAttempts + 1,
+        "terminal radio pause keeps the lease and makes only one native stop attempt per tick")
+    refuseStop = false
+    SC.BaseWork.update(actor, f.player, {})
+    check(job.state == "blocked" and job.reservedBy == nil and not R.owns(actor, pc)
+        and stopAttempts == priorAttempts + 2,
+        "terminal radio pause settles before recording its blocker")
+    U.move = oldMovement
+    powered = true
+end
+
 B.resolveObject=originalResolve
 U.directInteractionAccess,U.gridSquare,SC.Registry.records,SC.Commands.peek=access,oldGrid,records,commands
 getGameTime=oldTime

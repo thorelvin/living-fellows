@@ -153,8 +153,15 @@ function R.owns(actor, object)
     return rt ~= nil and rt.object == object and SC.BaseLife.job(rt.jobId) ~= nil
 end
 local function cleanup(actor, rt, reason)
-    if SC.NativeActions and SC.NativeActions.cancelVisual then
-        local okay, why = SC.NativeActions.cancelVisual(actor, reason)
+    local native = SC.NativeActions
+    if rt.visualToken ~= nil then
+        if not native or type(native.cancelVisualOwned) ~= "function" then
+            return false, "radio_keyboard_pause_unavailable"
+        end
+        local okay, why = native.cancelVisualOwned(actor, rt.visualToken, reason)
+        if okay ~= true then return false, why end
+    elseif native and type(native.visualToken) ~= "function" and type(native.cancelVisual) == "function" then
+        local okay, why = native.cancelVisual(actor, reason)
         if okay == false then return false, why end
     end
     if SC.Navigation then
@@ -167,7 +174,7 @@ local function cleanup(actor, rt, reason)
     SC.ComputerUse.release(actor, rt)
     local m = memory(rt.object)
     if m and m.jobId == rt.jobId and m.status == "working" then m.status = "paused" end
-    workers[actor] = nil
+    if workers[actor] == rt then workers[actor] = nil end
     return true
 end
 function R.pause(actor, reason, jobId)
@@ -179,9 +186,19 @@ function R.pause(actor, reason, jobId)
     end
     -- A newer owner has already cleaned/preempted us. Never cancel its pose.
     SC.ComputerUse.release(actor, rt)
-    workers[actor] = nil
+    if workers[actor] == rt then workers[actor] = nil end
     return true
 end
+
+function R.pauseJob(job, workerId, reason)
+    for actor, rt in pairs(workers) do
+        if rt.jobId == job.id and rt.workerId == workerId then
+            return R.pause(actor, reason, job.id)
+        end
+    end
+    return true
+end
+
 function R.stop(object)
     local job = jobFor(object)
     if not job then return false, "radio_work_not_assigned" end
@@ -225,6 +242,12 @@ local function finish(actor, job, object, m)
     m.status = job.target.radioResult
     return true, "radio_work_shift_complete", false, true
 end
+local function pauseAfterFailure(actor, job, reason)
+    local paused, why = R.pause(actor, reason, job.id)
+    if paused ~= true then return true, why or "camp_job_pause_pending", false end
+    return false, reason, true
+end
+
 function R.update(actor, _, job)
     if not job or job.assignedId~=U().idOf(actor) or job.reservedBy~=U().idOf(actor)
         or U().isDead(actor) then return false,"job_not_owned",true end
@@ -240,13 +263,13 @@ function R.update(actor, _, job)
         if saved then return finish(actor, job, object, saved) end
     end
     local okay, why = R.available(object)
-    if not okay then R.pause(actor, why); return false, why, true end
+    if not okay then return pauseAfterFailure(actor, job, why) end
     local m = memory(object, true)
-    if not m then R.pause(actor, "radio_work_memory_missing"); return false, "radio_work_memory_missing", true end
+    if not m then return pauseAfterFailure(actor, job, "radio_work_memory_missing") end
     local rt, supervisor, current = workers[actor], SC.ActionSupervisor, U().nowMs()
     if not rt then
         rt = { object = object, square = U().squareOf(object), jobId = job.id,
-            kind = "computer_use", radioWork = true, durationMs = 20000, fact = {} }
+            workerId = job.reservedBy, kind = "computer_use", radioWork = true, durationMs = 20000, fact = {} }
         workers[actor] = rt
         local token, reason = supervisor.begin(actor, { owner = "radio_work", action = "computer_use",
             targetKey = job.target.objectId, targetLabel = "Radio recruitment watch", priority = 58,
@@ -260,9 +283,9 @@ function R.update(actor, _, job)
         if not token then workers[actor] = nil; return false, reason end
         rt.supervisorToken = token
         local claimed, claimReason = SC.ComputerUse.claim(actor, rt)
-        if not claimed then R.pause(actor, claimReason); return false, claimReason, true end
+        if not claimed then return pauseAfterFailure(actor, job, claimReason) end
         local reserved, reserveReason = supervisor.reserve(token, object, "radio_work_computer")
-        if not reserved then R.pause(actor,reserveReason);return false,reserveReason,true end
+        if not reserved then return pauseAfterFailure(actor, job, reserveReason) end
         rt.lastHours = hours()
     end
     if not supervisor.isCurrent(rt.supervisorToken) then R.pause(actor); return true, "radio_work_paused" end
@@ -272,7 +295,7 @@ function R.update(actor, _, job)
     if not rt.actionAccepted then
         m.status = rt.renewing and "working" or "approaching"
         local arrived, reason = SC.ComputerUse.approach(actor, rt)
-        if not arrived then R.pause(actor, reason); return false, reason, true end
+        if not arrived then return pauseAfterFailure(actor, job, reason) end
         if reason ~= "arrived" then return true, "radio_work_approaching" end
         local started, startReason = SC.ComputerUse.start(actor, rt, current)
         if not started then
@@ -282,7 +305,7 @@ function R.update(actor, _, job)
                 rt.keyboardWaitAt=rt.keyboardWaitAt or current
                 if current-rt.keyboardWaitAt<5000 then return true,"radio_work_approaching" end
             end
-            R.pause(actor, startReason); return false, startReason, true
+            return pauseAfterFailure(actor, job, startReason)
         end
         rt.keyboardWaitAt=nil
         rt.lastHours, rt.lastAt = hours(), current
@@ -290,7 +313,7 @@ function R.update(actor, _, job)
         return true, "radio_work_listening"
     end
     if not SC.ComputerUse.valid(actor, rt, true) then
-        R.pause(actor, "radio_work_interrupted"); return false, "radio_work_interrupted", true
+        return pauseAfterFailure(actor, job, "radio_work_interrupted")
     end
     local status = SC.NativeActions and SC.NativeActions.visualStatus(actor, "computer_use") or "active"
     if status ~= "active" and status ~= "completed" then
@@ -317,7 +340,7 @@ function R.update(actor, _, job)
         -- A normal completion preserves vanilla's seated parent state. A
         -- forced stop/reset here can get the operator out of the chair.
         SC.NativeActions.clearVisual(actor)
-        rt.actionAccepted,rt.renewing = nil,true
+        rt.actionAccepted, rt.visualToken, rt.renewing = nil, nil, true
     end
     return true, "radio_work_listening"
 end

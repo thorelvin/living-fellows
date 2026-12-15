@@ -137,7 +137,10 @@ SC.FarmWork = {
     forgetGoneJob = action("FarmWork.forgetGoneJob"),
 }
 SC.Commands = {cancelBaseJob = action("Commands.cancelBaseJob")}
-SC.RadioWork = {pause = action("RadioWork.pause")}
+SC.RadioWork = {
+    pause = action("RadioWork.pause"),
+    pauseJob = action("RadioWork.pauseJob"),
+}
 SC.Production = {
     reconcileExpiredJob = action("Production.reconcileExpiredJob"),
     forgetGoneWorker = action("Production.forgetGoneWorker"),

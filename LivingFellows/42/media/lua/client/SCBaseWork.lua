@@ -3439,6 +3439,12 @@ function BaseWork.update(actor, player, runtime)
             return true, why or reason
         end
         local blocked, blockReason = SC.BaseLife.blockJob(job.id, id, reason, retryMs)
+        if not blocked and entry and entry.pauseOnBlock then
+            if blockReason ~= "camp_job_changed_during_pause" then
+                SC.BaseLife.touchJob(job.id, id)
+            end
+            return true, blockReason or "camp_job_pause_pending"
+        end
         if (update == "field" or update == "forage") and not blocked then
             SC.BaseLife.touchJob(job.id, id)
             return true, blockReason or "trap_cancel_pending"

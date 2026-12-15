@@ -147,7 +147,7 @@
   },
   "radio_work": {
     "owner": ["SCRadioWork"],
-    "operations": ["BaseWork.update","BaseLife.cancelJob","transientJobDelay","BaseWork.cancel","BaseWork.cancelJob"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.releaseJob","BaseLife.blockJob","transientJobDelay","BaseWork.cancel","BaseWork.cancelJob"],
     "creators": [
       [
         {"file":"client/SCRadioWork.lua","function":"R.assign","anchor":"enqueueJob({ type = \"radio_work\", target = target, assignedId = actorId"}

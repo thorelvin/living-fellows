@@ -240,6 +240,9 @@ local definitions = {
     },
     radio_work = {
         owner = "RadioWork",
+        pauseOnRelease = true,
+        pauseOnBlock = true,
+        requirePauseOwner = true,
         cancelRoute = "baseWork",
         cancelWork = "radio",
         watchDuty = true,

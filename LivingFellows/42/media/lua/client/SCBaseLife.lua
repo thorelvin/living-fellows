@@ -5612,7 +5612,12 @@ function operations.pauseJobLease(job, policy, reason)
     local worker = holder or assignee
     if worker == nil then return true end
     local owner = SC[policy.owner]
-    if not owner or type(owner.pauseJob) ~= "function" then return true end
+    if not owner or type(owner.pauseJob) ~= "function" then
+        if policy.requirePauseOwner and holder ~= nil then
+            return false, "camp_job_pause_unavailable"
+        end
+        return true
+    end
     local paused, why = owner.pauseJob(job, worker, reason)
     if paused ~= true then return false, why or "camp_job_pause_pending" end
     -- A native cleanup can synchronously give an urgent action the actor.
@@ -5677,6 +5682,10 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
     local job = BaseLife.job(id)
     if not job or (actorId ~= nil and job.reservedBy ~= actorId) then return false, "job_not_owned" end
     local policy = SC.CampJobs.definition(job.type)
+    if policy.pauseOnBlock then
+        local paused, why = operations.pauseJobLease(job, policy, reason or "job_blocked")
+        if paused ~= true then return false, why end
+    end
     -- A blocked dressing wash keeps its exact batch for the same medic.
     -- The washing controller pins an ambiguous batch for review separately.
     if (SC.MedicalVisits and SC.MedicalVisits.isJob(job))

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.222 - Free the radio computer when a job pauses
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Pause radio work on direct release and block, cancel only its exact keyboard activity, and preserve the saved radio roll.
+
 ## 0.27.221 - Retain borrowed cleaning supplies for retry
 
 Bridge protocol 42.22-isocompanion-41.

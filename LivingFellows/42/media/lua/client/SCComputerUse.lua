@@ -6,6 +6,7 @@ local SC = LivingFellows
 SC.ComputerUse = SC.ComputerUse or {}
 local Use = SC.ComputerUse
 local owners = setmetatable({}, { __mode = "k" })
+local claims = setmetatable({}, { __mode = "kv" })
 local function U() return SC.GameplayUtil end
 local function camp(value)
     return SC.BaseLife and type(SC.BaseLife.isInside) == "function"
@@ -18,7 +19,7 @@ local function ownerOf(object)
     local working = actor and SC.RadioWork and SC.RadioWork.owns(actor, object)
     if actor and (not U().isValidActor(actor) or U().isDead(actor)
         or not working and (not active or active.kind ~= "computer_use" or active.object ~= object)) then
-        owners[object], actor = nil, nil
+        owners[object], claims[object], actor = nil, nil, nil
     end
     return actor
 end
@@ -77,7 +78,7 @@ end
 
 function Use.claim(actor, activity)
     if not eligible(actor, activity.object) then return false, "computer_unavailable" end
-    owners[activity.object] = actor
+    owners[activity.object], claims[activity.object] = actor, activity
     return true
 end
 
@@ -235,6 +236,10 @@ function Use.start(actor, activity, now)
         return false, "computer_animation_rejected"
     end
     activity.approaching, activity.startedAt, activity.actionAccepted = nil, now, true
+    if activity.radioWork and SC.NativeActions
+        and type(SC.NativeActions.visualToken) == "function" then
+        activity.visualToken = SC.NativeActions.visualToken(actor, "computer_use")
+    end
     if service and token then
         local accepted, reason = service.transition(token, "animating", {action="computer_use"})
         if accepted ~= true then return false, reason or "computer_transition_rejected" end
@@ -263,7 +268,11 @@ function Use.finish(actor, activity)
 end
 
 function Use.release(actor, activity)
-    if activity and activity.chair and activity.seatRequested and SC.NativeActions and SC.NativeActions.leaveSeating then
+    if not activity then return end
+    local object = activity.object
+    local claim = claims[object]
+    if claim and (claim ~= activity or owners[object] ~= actor) then return end
+    if activity.chair and activity.seatRequested and SC.NativeActions and SC.NativeActions.leaveSeating then
         -- Only release the chair claimed by this visit; never eject a newer owner.
         local current = SC.ActionSupervisor and SC.ActionSupervisor.current(actor)
         if (current==nil or current==activity.supervisorToken)
@@ -271,7 +280,9 @@ function Use.release(actor, activity)
             SC.NativeActions.leaveSeating(actor)
         end
     end
-    if activity and owners[activity.object] == actor then owners[activity.object] = nil end
+    if claims[object] == activity and owners[object] == actor then
+        owners[object], claims[object] = nil, nil
+    end
 end
 
 function Use.yieldToPlayer(object)
@@ -285,5 +296,6 @@ end
 
 function Use.reset()
     owners = setmetatable({}, { __mode = "k" })
+    claims = setmetatable({}, { __mode = "kv" })
 end
 return Use
