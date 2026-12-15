@@ -30,6 +30,40 @@ local function mark(item, jobId)
     return true
 end
 
+-- True: owned or returning after save restore. False: positive stale proof.
+-- Nil: policy inputs unavailable. Keep the owner's conservative selection in
+-- that case. The later unavailable-owner decision governs routine views.
+local function pendingOwnership(item, jobId)
+    if type(jobId) ~= "string" then return false end
+    if not SC.BaseLife or type(SC.BaseLife.job) ~= "function" then return nil end
+    local job = SC.BaseLife.job(jobId)
+    if not job then
+        local persistence = SC.Persistence
+        if persistence and type(persistence.restoreStatus) == "function"
+            and persistence.restoreStatus() ~= true then return true end
+        return false
+    end
+    if job.type ~= "unload_vehicle" or job.state == "cancelled" or job.state == "completed" then
+        return false
+    end
+    if type(job.assignedId) ~= "string" then return false end
+    local gone, record = SC.Lifecycle.isGone(job.assignedId)
+    if gone == true then return false end
+    local actor = record and record.actor
+    if not actor then return true end
+    local inventory = U().inventory(actor)
+    if not inventory then return true end
+    local source, sourceRead = U().call(item, "getContainer")
+    if not sourceRead or not source then return true end
+    local contains, containsRead = U().call(inventory, "contains", item)
+    if not containsRead or type(contains) ~= "boolean" then return true end
+    return contains or source == inventory
+end
+
+local function acceptsCargo(item, jobId, markedFor)
+    return markedFor == nil or markedFor == jobId or pendingOwnership(item, markedFor) == false
+end
+
 local function expeditionReceipt(item)
     return SC.Expedition
         and type(SC.Expedition.receiptPending) == "function"
@@ -447,10 +481,22 @@ function Unload.update(actor, baseState, job)
         if expeditionReceipt(item) then
             return false, "car_item_reserved_for_expedition", true
         end
+        local previousMarker = itemMarker(item)
+        if not acceptsCargo(item, job.id, previousMarker) then
+            return false, "car_trunk_item_changed", true
+        end
         if not mark(item, job.id) then return false, "car_item_marker_unavailable", true end
         local taken, reason = SC.WorkTransport.transferVerified(
             info.trunk, U().inventory(actor), item, actor)
-        if not taken then mark(item, nil) return false, reason, true end
+        if not taken then
+            -- Only restore the old stamp if the original trunk still has this
+            -- exact item. An uncertain transfer may already be on the worker.
+            if call(item, "getContainer") == info.trunk
+                and U().inventoryContains(info.trunk, item) == true then
+                mark(item, previousMarker)
+            end
+            return false, reason, true
+        end
         return true, "car_item_carried"
     end
     item = nil
@@ -459,8 +505,7 @@ function Unload.update(actor, baseState, job)
     for _, candidate in ipairs(trunkItems) do
         local storage = SC.BaseWork.destinationForCarItem(actor, candidate)
         if storage and not expeditionReceipt(candidate)
-            and (itemMarker(candidate) == nil
-            or itemMarker(candidate) == job.id) then
+            and acceptsCargo(candidate, job.id, itemMarker(candidate)) then
             storageFound = true
             local room = SC.WorkTransport
                 and type(SC.WorkTransport.hasRoom) == "function"
@@ -571,7 +616,14 @@ if Custody and not Custody.registered("vehicle-unload", "SCVehicleUnload") then
     end
     Custody.claim {
         name = "vehicle-unload", owner = "SCVehicleUnload", marks = { MARKER },
-        check = taxiHeld, variants = { taxi = taxiHeld },
+        check = taxiHeld,
+        variants = {
+            taxi = taxiHeld,
+            routine = function(item, data)
+                local jobId = data and data[MARKER]
+                if jobId ~= nil then return pendingOwnership(item, jobId) == true end
+            end,
+        },
         clearOnHolderGone = true, deathOrder = 4,
     }
 end

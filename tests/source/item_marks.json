@@ -58,8 +58,8 @@
       }
     ],
     "clearOnHolderGone": true,
-    "views": "Taxi, vehicle unload",
-    "exceptions": "The shared cargo checks do not query this mark."
+    "views": "Cargo, Personal, Foreign via Personal, Logistics, Habit stock, Taxi, vehicle unload",
+    "exceptions": "An active exact unload job holds cargo through pending restoration and blocked transfers. Its own verified deposit and cancellation can settle the claim. A proved stale marker can be superseded."
   },
   "LF_CleanConcentrateJobId": {
     "kind": "custody",

@@ -409,6 +409,9 @@ local function buildJobs(state, data, holder)
             jobs[key] = { id = id, type = "clean", target = {
                 cleanLoans = { [cleaningKinds[key]] = { itemId = live(key) and itemId or itemId + 1 } },
             } }
+        elseif key == "LF_CarUnloadJob" then
+            jobs[key] = { id = id, type = "unload_vehicle", assignedId = holder,
+                state = live(key) and "active" or "completed" }
         elseif fuelMarks[key] then
             jobs[key] = { id = id, type = fuelMarks[key], state = live(key) and "active" or "completed",
                 target = { itemId = itemId } }

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.206 - Pending vehicle unload custody
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Pending vehicle unload jobs keep their exact cargo through blocked delivery and save recovery. The worker can still store or return the cargo.
+
 ## 0.27.205 - Personal items in raids and extortion
 
 Bridge protocol 42.22-isocompanion-41.

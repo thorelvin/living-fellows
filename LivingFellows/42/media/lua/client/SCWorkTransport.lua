@@ -384,6 +384,7 @@ do
             { name = "log-yard-split", fallback = WorkChecks.logYardSplit },
             { name = "log-yard-bundle", fallback = WorkChecks.logYardBundle },
             { name = "floor-sort", fallback = WorkChecks.floorSortCargo },
+            { name = "vehicle-unload", variant = "routine", reason = "car_unload_item_owned" },
             { name = "field-work", fallback = WorkChecks.fieldCargo },
             { name = "production-tool", fallback = WorkChecks.productionToolCargo },
             { name = "production-order", fallback = WorkChecks.productionOrderCargo },

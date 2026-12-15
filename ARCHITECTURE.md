@@ -32,11 +32,13 @@ The public work-receipt check recognizes \`read\`, \`player_move\`, \`release_wo
 
 Raid loot uses the current personal ownership check. Extortion reads the current personal record with its saved owner and item key before considering an item as tribute.
 
+An active vehicle unload claim protects pending cargo during routine inventory movement. The unload worker uses the job's verified transfer and settlement paths to put it away or return it to the trunk.
+
 <!-- BEGIN GENERATED ITEM CUSTODY -->
 | Mark | Owner | Writers | Settlement | BaseFuel death list | Views | Exceptions |
 | --- | --- | --- | --- | --- | --- | --- |
 | `LF_BaseReturnOwner` | SCWorkTransport / SCLogYard | `SCWorkTransport.lua:Transport.retainBaseCargo`, `SCLogYard.lua:Yard.cancel` | Verified camp deposit clears the owner. A completed field return also clears it. | No | Cargo, Personal, Foreign via Personal, Logistics, Habit stock | Cargo exempts base_return_deposit and read, work_transport, release_work_cargo, player_move. It guards this carrier or a nil actor. Logistics guards its own carrier except for base-return deposit. |
-| `LF_CarUnloadJob` | SCVehicleUnload | `SCVehicleUnload.lua:mark` | Delivery, rejected pickup, or verified cancellation releases the item. | Yes | Taxi, vehicle unload | The shared cargo checks do not query this mark. |
+| `LF_CarUnloadJob` | SCVehicleUnload | `SCVehicleUnload.lua:mark` | Delivery, rejected pickup, or verified cancellation releases the item. | Yes | Cargo, Personal, Foreign via Personal, Logistics, Habit stock, Taxi, vehicle unload | An active exact unload job holds cargo through pending restoration and blocked transfers. Its own verified deposit and cancellation can settle the claim. A proved stale marker can be superseded. |
 | `LF_CleanConcentrateJobId` | SCBaseWork | `SCBaseWork.lua:selectCleaningPlan` | Return, consumption settlement, or a verified expired-owner release clears the cleaning loan. | Yes | Chore, Cargo, Personal, Foreign, Logistics, Habit stock | The reserved job must own the exact item. |
 | `LF_CleanLiquidJobId` | SCBaseWork | `SCBaseWork.lua:selectCleaningPlan` | Return, consumption settlement, or a verified expired-owner release clears the cleaning loan. | Yes | Chore, Cargo, Personal, Foreign, Habit stock, Logistics directly | The reserved job must own the exact item. |
 | `LF_CleanToolJobId` | SCBaseWork | `SCBaseWork.lua:selectCleaningPlan` | Return, consumption settlement, or a verified expired-owner release clears the cleaning loan. | Yes | Chore, Cargo, Personal, Foreign, Habit stock, Logistics directly | The reserved job must own the exact item. |
