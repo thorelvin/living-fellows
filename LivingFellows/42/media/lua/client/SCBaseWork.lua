@@ -4245,11 +4245,19 @@ local function readChoreData(item)
     return U().modData(item) or nil
 end
 
+local cleanMarkerNames, cleanMarkerKinds = {}, {}
+-- Capture the existing marker order once. The marks and their kinds are private constants.
+for kind, marker in pairs(CLEAN_MARKERS) do
+    local index = #cleanMarkerNames + 1
+    cleanMarkerNames[index] = marker
+    cleanMarkerKinds[index] = kind
+end
+
 local function checkCleaningLoans(item, data)
-    for kind, marker in pairs(CLEAN_MARKERS) do
-        local jobId = data[marker]
+    for index = 1, #cleanMarkerNames do
+        local jobId = data[cleanMarkerNames[index]]
         local job = jobId and SC.BaseLife and SC.BaseLife.job(jobId) or nil
-        if job and cleaningMarked(item, job, kind) then return true end
+        if job and cleaningMarked(item, job, cleanMarkerKinds[index]) then return true end
     end
 end
 
