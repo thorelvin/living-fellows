@@ -341,7 +341,7 @@ second.proxy = setmetatable({}, { __index = second.data,
     __newindex = function() error("injected stable write failure") end })
 local accepted, reason = C.issue(first.id, "follow", { scope = "group", group = "Staging" }, nil)
 second.proxy = nil
-check(not accepted and string.find(tostring(reason), "rollback", 1, true)
+check(not accepted and reason == "group_rollback:persistence_failed"
     and C.peek(first).order == "base_duty" and C.peek(second).order == "base_duty"
     and dutyReleased == releasedBefore and residents[first.id].duty and residents[second.id].duty
     and routes[first] and routes[second] and guidedOrders==0,
@@ -356,6 +356,158 @@ check(C.issue(first.id, "cautious_follow", { scope = "group", group = "Staging" 
     and C.issue(first.id, "assign_follow_car", { scope = "group", group = "Staging", vehicle = car }, nil) == false
     and activated == countBefore, "special variants preserve existing non-groupable staging boundary")
 SC.Guidance=savedGuidance
+
+-- Collect refusal cases before failing so one reverted-source run can show
+-- which assertions depend on reporting rather than merely restoring.
+local rollbackFailures = {}
+local function rollbackCheck(value, message)
+    checks = checks + 1
+    if not value then rollbackFailures[#rollbackFailures + 1] = message end
+end
+
+local function rollbackPair(group)
+    local first, second = onDuty("generalist"), onDuty("generalist")
+    if first.id > second.id then first, second = second, first end
+    C.peek(first).group, C.peek(second).group = group, group
+    return first, second, { scope = "group", group = group }
+end
+
+for _, scenario in ipairs({
+    { phase = "resident", failure = "throw", cause = "resident_assignment_failed" },
+    { phase = "resident", failure = "false", cause = "resident_assignment_failed" },
+    { phase = "resident", failure = "nil", cause = "resident_assignment_failed" },
+    { phase = "cancel", failure = "false", cause = "base_work_cancel_failed" },
+    { phase = "persistence", failure = "missing", cause = "persistence_failed" },
+}) do
+    local name = scenario.phase .. "/" .. scenario.failure
+    local first, second, payload = rollbackPair(name)
+    local restore, duty, cancel = SC.BaseLife.restoreResident, SC.BaseLife.setDuty, W.cancel
+    local restored = {}
+    SC.BaseLife.restoreResident = function(id, snapshot)
+        restored[#restored + 1] = id
+        if id == first.id then
+            if scenario.failure == "throw" then error("injected restore exception") end
+            if scenario.failure == "nil" then return nil end
+            return false, "injected"
+        end
+        return restore(id, snapshot)
+    end
+    if scenario.phase == "resident" then
+        SC.BaseLife.setDuty = function(id, enabled)
+            if id == second.id then return false, "injected resident refusal" end
+            return duty(id, enabled)
+        end
+    elseif scenario.phase == "cancel" then
+        W.cancel = function(actor, why)
+            if actor == second then return false, "injected cancellation refusal" end
+            return cancel(actor, why)
+        end
+    else
+        second.proxy = setmetatable({}, { __index = second.data, __newindex = function()
+            SC.BaseLife.restoreResident = nil
+            error("injected persistence failure")
+        end })
+    end
+
+    local okay, reason, results = C.issue(first.id, "follow", payload, nil)
+    second.proxy = nil
+    SC.BaseLife.restoreResident, SC.BaseLife.setDuty, W.cancel = restore, duty, cancel
+    local a, b = (results or {})[1] or {}, (results or {})[2] or {}
+    rollbackCheck(not okay and reason == "group_rollback_incomplete:" .. scenario.cause,
+        name .. " reports the incomplete rollback")
+    rollbackCheck(a.id == first.id and a.rollbackIncomplete == true
+        and type(a.rollbackReason) == "string"
+        and string.find(a.rollbackReason, ({
+            throw = "injected restore exception",
+            ["false"] = "injected",
+            ["nil"] = "resident_restore_failed",
+            missing = "resident_restore_unavailable",
+        })[scenario.failure], 1, true),
+        name .. " reports the first member's restoration failure")
+    check(b.id == second.id and b.ok == false and b.reason ~= nil
+        and (scenario.phase == "persistence" or string.find(b.reason, "injected", 1, true)),
+        name .. " preserves the failed command member and reason")
+    check(C.peek(first).order == "base_duty" and C.peek(second).order == "base_duty"
+        and first.data.SC_Order == "base_duty" and second.data.SC_Order == "base_duty"
+        and first.data.SC_CommandSerial == 10 and second.data.SC_CommandSerial == 10,
+        name .. " restores both in-memory and stable orders")
+    if scenario.failure ~= "missing" then
+        -- This continuation assertion passes even on the original source.
+        check(#restored == 2 and restored[1] == first.id and restored[2] == second.id
+            and residents[second.id].duty == true,
+            name .. " still restores the later member")
+        rollbackCheck(not b.rollbackIncomplete, name .. " does not flag a successful restore")
+    else
+        rollbackCheck(b.rollbackIncomplete == true and b.rollbackReason == "resident_restore_unavailable",
+            name .. " reports both unavailable restores")
+    end
+end
+
+for _, command in ipairs({ "follow", "stay" }) do
+    local first, second, payload = rollbackPair("MissingRestore" .. command)
+    local releasedBefore, restore, assignment = dutyReleased, SC.BaseLife.restoreResident,
+        SC.BaseLife.applyResidentAssignment
+    local assignments = 0
+    SC.BaseLife.applyResidentAssignment = function()
+        assignments = assignments + 1
+        return false, "injected unexpected assignment"
+    end
+    SC.BaseLife.restoreResident = nil
+    local okay, reason = C.issue(first.id, command, payload, nil)
+    SC.BaseLife.restoreResident, SC.BaseLife.applyResidentAssignment = restore, assignment
+    rollbackCheck(not okay and reason == "group_prevalidation:resident_restore_unavailable"
+        and assignments == 0 and dutyReleased == releasedBefore
+        and first.data.SC_CommandSerial == 10 and second.data.SC_CommandSerial == 10
+        and residents[first.id].duty and residents[second.id].duty,
+        command .. " needs a resident restorer before making changes")
+end
+
+for _, role in ipairs({ "chef", "generalist" }) do
+    for _, failure in ipairs({ "throw", "false" }) do
+        local actor = onDuty(role)
+        local restore, duty, cancel = SC.BaseLife.restoreResident, SC.BaseLife.setDuty, W.cancel
+        local cause = role == "chef" and "injected_work_cancel" or "injected_duty_release"
+        SC.BaseLife.restoreResident = function()
+            if failure == "throw" then error("injected single restore exception") end
+            return false, "injected single restore refusal"
+        end
+        if role == "chef" then
+            W.cancel = function() return false, cause end
+        else
+            SC.BaseLife.setDuty = function(id, enabled)
+                duty(id, enabled)
+                return false, cause
+            end
+        end
+        local called, okay, why = pcall(C.issue, actor.id, "follow", nil, nil)
+        SC.BaseLife.restoreResident, SC.BaseLife.setDuty, W.cancel = restore, duty, cancel
+        rollbackCheck(called and not okay and why == "base_duty_rollback_incomplete:" .. cause
+            and not C.pendingBaseOrder(actor),
+            role .. "/" .. failure .. " reports without throwing or queuing another order")
+        check(C.peek(actor).order == "base_duty" and actor.data.SC_Order == "base_duty",
+            role .. "/" .. failure .. " restores the stable command")
+    end
+end
+
+do
+    local actor = onDuty("chef")
+    local restore, cancel = SC.BaseLife.restoreResident, W.cancel
+    W.cancel = function() return false, "injected_cancel" end
+    check(C.issue(actor.id, "follow", nil, nil) and C.pendingBaseOrder(actor),
+        "a complete rollback retains the normal hand-back retry")
+    SC.BaseLife.restoreResident = function() return false, "injected restore" end
+    local okay, reason = C.updatePendingOrder(actor, nil, current + 501)
+    SC.BaseLife.restoreResident, W.cancel = restore, cancel
+    rollbackCheck(not okay and reason == "base_duty_rollback_incomplete:injected_cancel"
+        and not C.pendingBaseOrder(actor), "a queued order stops after an incomplete rollback")
+end
+
+for _, code in ipairs({ "group_rollback_incomplete", "base_duty_rollback_incomplete" }) do
+    local feedback = SC.ActionFeedback.reason(code .. ":injected")
+    rollbackCheck(feedback.known and feedback.kind == code and feedback.nextStep == "Check the camp roster.",
+        code .. " has player-facing roster advice")
+end
+assert(#rollbackFailures == 0, table.concat(rollbackFailures, "\n"))
 
 -- The real trial return replaces Commands' state table. Convoy cleanup must
 -- persist that new faction state, never the handler's old recruited snapshot.

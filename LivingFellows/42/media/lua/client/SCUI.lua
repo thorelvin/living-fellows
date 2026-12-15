@@ -1710,7 +1710,8 @@ local function issueCommandButton(target, button, requestedRow)
                 buttonFeedbackLabel(button)) .. ": " .. UI.baseFailureReason(reason), false)
         elseif descriptor then
             setButtonFeedback(target, SC.Interaction.reasonText(reason, extra), false)
-        elseif type(reason) == "string" and string.find(reason, "home_", 1, true) then
+        elseif type(reason) == "string" and (string.find(reason, "home_", 1, true)
+            or string.find(reason, "rollback_incomplete:", 1, true)) then
             setButtonFeedback(target, UI.baseFailureReason(reason), false)
         elseif type(reason) == "string" and string.sub(reason, 1, 6) == "UI_SC_" then
             setButtonFeedback(target, UI.text(reason), false)

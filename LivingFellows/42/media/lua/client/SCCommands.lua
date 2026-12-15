@@ -787,6 +787,26 @@ local function clearWorkState(state)
     state.returnWorkMode = nil
 end
 
+local function restoreResidentForOrder(label, id, snapshot, originalCause)
+    local called, restored, reason = SC.Call.checked("commands", label, function()
+        local restore = SC.BaseLife and SC.BaseLife.restoreResident
+        local failure = "resident_restore_unavailable"
+        if type(restore) == "function" then
+            local ok, result, detail = SC.Call.protected(restore, id, snapshot)
+            if ok and result == true then return true end
+            failure = (ok and detail or (not ok and result)) or "resident_restore_failed"
+        end
+        if originalCause then failure = tostring(originalCause) .. ": " .. tostring(failure) end
+        return false, failure
+    end)
+    if called and restored == true then return true end
+    return false, called and reason or restored
+end
+
+local function incompleteDutyRollback(reason)
+    return type(reason) == "string" and reason:find("base_duty_rollback_incomplete:", 1, true) == 1
+end
+
 local function setOrder(actor, entry, state, order, anchor, updates, retainSerial)
     local id = U().idOf(actor)
     local retainedCargo = false
@@ -825,6 +845,12 @@ local function setOrder(actor, entry, state, order, anchor, updates, retainSeria
             retainedCargo = retainedCargo or reason == "base_cargo_retained"
             return true
         end
+        local function failedRelease(cause)
+            if not restoreResidentForOrder("base-duty-rollback-resident", id, residentSnapshot, cause) then
+                cause = "base_duty_rollback_incomplete:" .. tostring(cause)
+            end
+            return false, cause, "base_duty_release"
+        end
         if resident and resident.role == "chef" then
             -- BaseLife cancels the Chef receipt through its job owner. Generic
             -- BaseWork cancellation cannot do that while a native recipe has
@@ -833,8 +859,7 @@ local function setOrder(actor, entry, state, order, anchor, updates, retainSeria
             if not released then return false, reason or "base_duty_change_failed", "base_duty_release" end
             local cancelled, cancelReason = cancelBaseWork()
             if not cancelled then
-                SC.BaseLife.restoreResident(id, residentSnapshot)
-                return false, cancelReason or "base_work_cancel_failed", "base_duty_release"
+                return failedRelease(cancelReason or "base_work_cancel_failed")
             end
         else
             -- Fail closed while a sorter still owns stock. Releasing resident
@@ -843,8 +868,7 @@ local function setOrder(actor, entry, state, order, anchor, updates, retainSeria
             if not cancelled then return false, cancelReason or "base_work_cancel_failed", "base_duty_release" end
             local released, reason = releaseDuty()
             if not released then
-                SC.BaseLife.restoreResident(id, residentSnapshot)
-                return false, reason or "base_duty_change_failed", "base_duty_release"
+                return failedRelease(reason or "base_duty_change_failed")
             end
         end
     end
@@ -2501,6 +2525,10 @@ local function issueOne(companionId, command, payload, player, retryPending)
         states[actor] = before
         restoreStorage(actor, entry, storageBefore)
         if not ok then return false, a end
+        if incompleteDutyRollback(b) then
+            pendingBaseOrders[actor] = nil
+            return false, b
+        end
         if not retryPending and c == "base_duty_release"
             and b ~= "base_watch_leader_on_duty" and before.order == "base_duty" then
             local now = U().nowMs()
@@ -2738,6 +2766,9 @@ local function issueMemberSetAtomic(members, command, payload, player)
             if not SC.BaseLife or type(SC.BaseLife.snapshotResident) ~= "function" then
                 return false, "group_prevalidation:resident_snapshot_unavailable", results
             end
+            if type(SC.BaseLife.restoreResident) ~= "function" then
+                return false, "group_prevalidation:resident_restore_unavailable", results
+            end
             local snapshot, snapshotReason = SC.BaseLife.snapshotResident(plan.id)
             if snapshot == nil then
                 return false, "group_prevalidation:" .. tostring(snapshotReason), results
@@ -2755,6 +2786,9 @@ local function issueMemberSetAtomic(members, command, payload, player)
             if not SC.BaseLife or type(SC.BaseLife.setDuty) ~= "function"
                 or type(SC.BaseLife.snapshotResident) ~= "function" then
                 return false, "group_prevalidation:resident_duty_unavailable", results
+            end
+            if type(SC.BaseLife.restoreResident) ~= "function" then
+                return false, "group_prevalidation:resident_restore_unavailable", results
             end
             local resident = type(SC.BaseLife.resident) == "function"
                 and SC.BaseLife.resident(plan.id) or nil
@@ -2779,14 +2813,29 @@ local function issueMemberSetAtomic(members, command, payload, player)
     end
 
     local function rollbackAll()
-        for _, rollback in ipairs(plans) do
+        local complete = true
+        for index, rollback in ipairs(plans) do
             states[rollback.actor] = rollback.before
             restoreStorage(rollback.actor, rollback.entry, rollback.storage)
-            if rollback.residentSnapshot and SC.BaseLife
-                and type(SC.BaseLife.restoreResident) == "function" then
-                pcall(SC.BaseLife.restoreResident, rollback.id, rollback.residentSnapshot)
+            if rollback.residentSnapshot then
+                local restored, reason = restoreResidentForOrder(
+                    "squad-rollback-resident", rollback.id, rollback.residentSnapshot)
+                if not restored then
+                    results[index].rollbackIncomplete = true
+                    results[index].rollbackReason = reason
+                    complete = false
+                end
             end
         end
+        return complete
+    end
+
+    local function rollbackFailure(index, cause, reason)
+        local complete = rollbackAll()
+        results[index].ok = false
+        results[index].reason = reason
+        local prefix = complete and "group_rollback:" or "group_rollback_incomplete:"
+        return false, prefix .. cause, results
     end
 
     -- Persist the staged states. A failure restores every member's exact prior
@@ -2798,10 +2847,7 @@ local function issueMemberSetAtomic(members, command, payload, player)
     for index, plan in ipairs(plans) do
         local persisted, persistenceError = pcall(writeStable, plan.actor, plan.entry, plan.staged)
         if not persisted then
-            rollbackAll()
-            results[index].ok = false
-            results[index].reason = persistenceError
-            return false, "group_rollback:persistence_failed", results
+            return rollbackFailure(index, "persistence_failed", persistenceError)
         end
         states[plan.actor] = plan.staged
     end
@@ -2819,10 +2865,8 @@ local function issueMemberSetAtomic(members, command, payload, player)
                     SC.BaseLife.setDuty, plan.id, false)
             end
             if not called or applied ~= true then
-                rollbackAll()
-                results[index].ok = false
-                results[index].reason = called and assignmentReason or applied
-                return false, "group_rollback:resident_assignment_failed", results
+                return rollbackFailure(index, "resident_assignment_failed",
+                    called and assignmentReason or applied)
             end
         end
     end
@@ -2837,10 +2881,8 @@ local function issueMemberSetAtomic(members, command, payload, player)
                 local called, cancelled, reason = pcall(SC.BaseWork.cancel,
                     plan.actor, "left_base_duty")
                 if not called or cancelled ~= true then
-                    rollbackAll()
-                    results[index].ok = false
-                    results[index].reason = called and reason or cancelled
-                    return false, "group_rollback:base_work_cancel_failed", results
+                    return rollbackFailure(index, "base_work_cancel_failed",
+                        called and reason or cancelled)
                 end
             end
         end
@@ -3059,7 +3101,9 @@ function Commands.updatePendingOrder(actor, player, current)
             return true, reason
         end
         request.reason = reason
-        if reason == "base_watch_leader_on_duty" then request.deadline = current end
+        if reason == "base_watch_leader_on_duty" or incompleteDutyRollback(reason) then
+            request.deadline = current
+        end
     end
     if current >= request.deadline then
         pendingBaseOrders[actor] = nil

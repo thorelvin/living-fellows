@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.210 - Camp order rollback reporting
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Keep restoring every squad member after a failed order and flag each incomplete resident restore.
+- Report an incomplete camp-duty rollback immediately, stop automatic retries, and direct the player to the camp roster.
+
 ## 0.27.209 - Checked holder-death declarations
 
 Bridge protocol 42.22-isocompanion-41.

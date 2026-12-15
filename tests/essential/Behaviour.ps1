@@ -3135,6 +3135,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $Client 'SCGuardPost.lua'),
     (Join-Path $Client 'SCCommands.lua'),
+    (Join-Path $Client 'SCActionFeedback.lua'),
     (Join-Path $Gameplay 'follow_order_handoff_harness.lua')) }
 @{ Name = 'encounter-handoff'; Extended = $true; Files = @(
     (Join-Path $Shared 'SCCall.lua'),
