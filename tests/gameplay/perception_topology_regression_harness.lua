@@ -1334,6 +1334,79 @@ do
             and interval(U, {}, { threatCount = 0, stairIncoming = { {} } }, true, {}, certified) == 100,
         "a visible threat or a stair approach keeps the ordinary reflex interval")
 end
+(function()
+    local read, discard = T.newReadScope()
+    local left, right = square(40, 40), square(41, 40)
+    local gate = { open = true, locked = false }
+    function gate:IsOpen() return self.open end
+    function gate:isLocked() return self.locked end
+    left.portals[right] = gate
+    local function edge(from, to, options)
+        return T.withReadBatch(T.classifyEdge, observer, from, to, options or {})
+    end
+    check(read(edge, left, right).traversable, "an open door starts a shared read scope")
+    check(read(edge, left, right).traversable and T.lastBatch.classifications == 1
+            and T.lastBatch.hits > 0, "later read phases reuse earlier topology work")
+    local oldCounts = T.lastBatch
+    read(T.classifyEdge, observer, left, right, {})
+    check(T.lastBatch == oldCounts, "read scope does not turn on batching for unbatched clients")
+
+    discard()
+    gate.open, gate.locked = false, true
+    check(not T.withReadBatch(T.classifyEdge, observer, left, right, {}).traversable
+            and not read(edge, left, right).traversable,
+        "a world action between phases cannot retain earlier open geometry")
+    gate.open, gate.locked = true, false
+    local laterRead = T.newReadScope()
+    check(laterRead(edge, left, right).traversable, "a new decision has no previous scope facts")
+    check(not pcall(laterRead, function()
+        edge(left, right)
+        error("scope interruption")
+    end), "interrupted scoring propagates its error")
+    gate.open, gate.locked = false, true
+    check(not laterRead(edge, left, right).traversable, "a failed phase discards its shared facts")
+
+    left.portals[right] = nil
+    local previousTraversal, previousFence = SC.NavTraversal, U.companionTallFenceBlock
+    local window = { __class = "IsoWindow" }
+    function window:IsOpen() return true end
+    function window:canClimbThrough() return true end
+    function left:getWindowTo(other) return other == right and window or nil end
+    function left:getWindowFrameTo(other) return nil end
+    SC.NavTraversal = { windowEdgeHeld = function(_, object, _, now)
+        return object == window and now < 200
+    end }
+    local timeRead = T.newReadScope()
+    check(timeRead(edge, left, right, { now = 100 }).reason == "window_cycle",
+        "a held window starts blocked")
+    check(timeRead(edge, left, right, { now = 201 }).traversable,
+        "resumed scoring reads a window lease again after it expires")
+    left.getWindowTo = nil
+    local fenceLeft, fenceRight = square(42, 40), square(43, 40)
+    local fence = {}
+    function fence:isTallHoppable() return true end
+    function fenceLeft:getWallHoppableTo(other) return other == fenceRight and fence or nil end
+    U.companionTallFenceBlock = function(_, now)
+        return now < 200 and "tall_fence_retry_wait" or nil
+    end
+    check(timeRead(edge, fenceLeft, fenceRight, { now = 100 }).reason == "tall_fence_retry_wait",
+        "a tall fence starts blocked by its retry wait")
+    check(timeRead(edge, fenceLeft, fenceRight, { now = 201 }).traversable,
+        "resumed scoring reads a tall-fence retry again after it expires")
+    SC.NavTraversal, U.companionTallFenceBlock = previousTraversal, previousFence
+
+    local cappedRead = T.newReadScope()
+    for index = 1, 2 do
+        cappedRead(T.withReadBatch, function()
+            for x = 1, 1025 do
+                T.classifyEdge(observer, square(x, 100 + index),
+                    square(x + 1, 100 + index), {})
+            end
+        end)
+    end
+    check(T.lastBatch.classifications == 2048, "the same scope shares the 2,048 cache cap across phases")
+end)()
+
 SC_TEST_REPORT = "PERCEPTION_TOPOLOGY_REGRESSION_PASS checks=" .. checks
     .. " native_boundary_calls=" .. plainCalls .. "->" .. batchCalls
     .. " detection_20m_ms=" .. tostring(seenAt) .. " escape_pulses=" .. pulses

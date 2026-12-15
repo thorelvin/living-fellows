@@ -17,7 +17,7 @@ def instrument_topology(package):
     topology = package / "42/media/lua/client/SCTopology.lua"
     lua = topology.read_text(encoding="utf-8")
     hooks = "LF_COMBAT_CPU_COUNTERS"
-    lua = insert(lua, "    readBatch = batch", f"    if {hooks} then {hooks}.openedBatch() end")
+    lua = insert(lua, "    readBatch = batch", f"    if {hooks} then {hooks}.openedBatch(batch) end")
     lua = insert(
         lua, "    Topology.lastBatch = { classifications = batch.count, hits = batch.hits }",
         f"    if {hooks} then {hooks}.closedBatch(batch) end",
@@ -26,7 +26,20 @@ def instrument_topology(package):
         lua, "local function classifyEdge(actor, fromSquare, toSquare, options)",
         f"    if {hooks} then {hooks}.edge(actor, fromSquare, toSquare, options) end",
     )
+    lua = insert(lua, "function Topology.barrierBetween(fromSquare, toSquare)",
+                 f"    if {hooks} then {hooks}.barrier(fromSquare, toSquare) end")
+    lua = insert(lua, "function Topology.strikeBarrier(actor, target, action, weapon, options)",
+                 f"    if {hooks} then {hooks}.strike() end")
     topology.write_text(lua, encoding="utf-8")
+    senses = package / "42/media/lua/client/SCSenses.lua"
+    lua = senses.read_text(encoding="utf-8")
+    lua = insert(lua, "        discovered, threatLimit, immediateRadiusSq, current, combatTarget)",
+                 f"    if {hooks} then {hooks}.beginVisual() end")
+    lua = insert(lua, "local function protectedEdgeBetween(actor, zombie)",
+                 f"    if {hooks} then {hooks}.protectedEdge() end")
+    lua = insert(lua, "    result.visualChecks, result.visualDeferred = checks, deferred",
+                 f"    if {hooks} then {hooks}.endVisual(checks, deferred) end")
+    senses.write_text(lua, encoding="utf-8")
 
 
 CENSUS = r'''
@@ -95,9 +108,9 @@ def prepare_probe(path, release, counters):
         probe = insert(probe, "            beginWindow(s.plan)",
                        f"            if s.plan.combat then {hooks}.start() end")
         probe = insert(probe, "    local engaged, attackers, injured = 0, 0, 0",
-                       f"    local combatCounters = {hooks}.stop()")
+                       f"    local combatCounters, visualCounters = {hooks}.stop()")
         probe = insert(probe, '    write("wave-summary.txt", line)',
-                       '    write("combat-counters.csv", combatCounters)')
+                       '    write("combat-counters.csv", combatCounters)\n    write("visual-counters.csv", visualCounters)')
     return probe
 
 

@@ -1334,4 +1334,54 @@ do
         and woundedScore(injured, 49, 1700) == 0,
         "a ranged finish preference observes wounded targets without widening ordinary melee pursuit")
 end
+if SC_TEST_COMBAT_TRACE == nil then
+    local Combat, Topology = SC.Combat, SC.Topology
+    local subject = character("scoped-combat-reader", 40.5, 40.5)
+    local contact = character("scoped-combat-threat", 41.5, 40.5, "IsoZombie")
+    local left, right = subject:getSquare(), contact:getSquare()
+    local gate = { open = true }
+    function gate:IsOpen() return self.open end
+    function gate:isLocked() return not self.open end
+    function left:getDoorTo(other) return other == right and gate or nil end
+    local target = { actor = contact, square = right, distanceSq = 1,
+        score = 20, rescue = true, visible = true }
+    local runtime = { snapshot = { threats = { target } } }
+    local oldSquad, oldExpedition = SC.CombatSquad, SC.Expedition
+    local oldScore, oldCanReturn = Combat.scoreTargets, Combat.canContinueScoutReturn
+    local oldDisengage, oldOverrun = Combat.disengage, Combat.assessOverrun
+    SC.CombatSquad, SC.Expedition = nil, nil
+    Combat.scoreTargets = function() return {} end
+    Combat.update(subject, player, runtime)
+    local state = Combat.peek(subject)
+    check(state ~= nil, "combat scope fixture acquires the normal decision state")
+    state.active = true
+
+    local function testEdge()
+        return Topology.withReadBatch(Topology.classifyEdge, subject, left, right, {})
+    end
+    local refused, appearedOpen
+    local stop = "end scoped score observation"
+    SC.CombatSquad = { forActor = function()
+        check(testEdge().traversable, "support proof sees the open gate before scout handoff")
+    end }
+    SC.Expedition = { scoutReturnWaypointFor = function() return {} end }
+    Combat.scoreTargets = function() return { target } end
+    Combat.canContinueScoutReturn = function() return true end
+    Combat.disengage = function()
+        gate.open, refused = false, true
+        return false
+    end
+    Combat.assessOverrun = function()
+        appearedOpen = testEdge().traversable
+        error(stop, 0)
+    end
+    local ok, reason = pcall(Combat.update, subject, player, runtime)
+    SC.CombatSquad, SC.Expedition = oldSquad, oldExpedition
+    Combat.scoreTargets, Combat.canContinueScoutReturn = oldScore, oldCanReturn
+    Combat.disengage, Combat.assessOverrun = oldDisengage, oldOverrun
+    left.getDoorTo = nil
+    check(not ok and reason == stop and refused,
+        "a refused world action falls through to the later tactical read, error=" .. tostring(reason))
+    check(appearedOpen == false, "tactical scoring cannot reuse the open gate after a refused handoff")
+end
 print("COMBAT_COORDINATION_REGRESSION_PASS checks=" .. tostring(checks))

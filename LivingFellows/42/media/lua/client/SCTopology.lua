@@ -8,6 +8,7 @@ if not SC.Call and type(require) == "function" then pcall(require, "SCCall") end
 SC.Topology = SC.Topology or {}
 local Topology = SC.Topology
 local readBatch = nil
+local scopedReadBatch = nil
 local edgeFactsScratch = {}
 
 -- A batch is a synchronous, read-only graph slice, never a saved path or a TTL
@@ -15,15 +16,43 @@ local edgeFactsScratch = {}
 -- vehicle, construction change, or actor permission cannot survive into a later
 -- movement decision as cached passability. Callers must not mutate the world
 -- inside the callback; traversal execution always runs outside these batches.
+local function newReadBatch(scoped)
+    return { edges = {}, hazards = {}, traps = {}, trees = {}, occupying = {},
+        count = 0, hits = 0, scoped = scoped == true }
+end
+
 function Topology.withReadBatch(callback, ...)
     if readBatch then return callback(...) end
-    local batch = { edges = {}, hazards = {}, traps = {}, trees = {}, occupying = {}, count = 0, hits = 0 }
+    local batch = scopedReadBatch or newReadBatch(false)
     readBatch = batch
     local results = SC.Call.pack(pcall(callback, ...))
     readBatch = nil
     Topology.lastBatch = { classifications = batch.count, hits = batch.hits }
     if not results[1] then error(results[2], 0) end
     return SC.Call.unpack(results, 2, results.n)
+end
+
+-- Resume existing graph reads across synchronous scoring phases. Only code
+-- already using withReadBatch may use the shared facts. The owner discards the
+-- slice before attempting a world action, even if that action is refused.
+function Topology.newReadScope()
+    local batch
+    local function read(callback, ...)
+        if readBatch or scopedReadBatch then return callback(...) end
+        batch = batch or newReadBatch(true)
+        scopedReadBatch = batch
+        local results = SC.Call.pack(pcall(callback, ...))
+        scopedReadBatch = nil
+        if not results[1] then
+            batch = nil
+            error(results[2], 0)
+        end
+        return SC.Call.unpack(results, 2, results.n)
+    end
+    local function discard()
+        batch = nil
+    end
+    return read, discard
 end
 
 -- Build 42.20.4 exposes many sprites, but they reduce to this finite set of
@@ -1245,7 +1274,13 @@ local function classifyEdgeCached(actor, fromSquare, toSquare, options)
     end
     local result = classifyEdge(actor, fromSquare, toSquare, options)
     if readBatch.count < 2048 then
-        policies[policy] = result
+        local kind = result.affordance
+        -- Window cycles and tall-fence retries can expire between segment
+        -- proofs. Keep those classifications live in a resumed read slice.
+        if not readBatch.scoped or kind ~= "window" and kind ~= "window_frame"
+            and kind ~= "fence" then
+            policies[policy] = result
+        end
         readBatch.count = readBatch.count + 1
     end
     return result

@@ -5646,7 +5646,14 @@ function Combat.update(actor, player, runtime)
         local drawing, why = Combat.updateWeaponEquip(actor, rootRuntime)
         if drawing then return true, why end
     end
-    state.squadPlan = SC.CombatSquad and SC.CombatSquad.forActor(
+    local readCombat, discardCombatReads
+    if SC.Topology and type(SC.Topology.newReadScope) == "function" and SC.Call then
+        readCombat, discardCombatReads = SC.Topology.newReadScope()
+    else
+        readCombat = function(callback, ...) return callback(...) end
+        discardCombatReads = function() end
+    end
+    state.squadPlan = SC.CombatSquad and readCombat(SC.CombatSquad.forActor,
         actor, player, snapshot, state.cohortKey, now) or nil
     snapshot.squadPlan = state.squadPlan
     state.guardPost = SC.GuardPost and SC.GuardPost.forActor(actor, rootRuntime, commands, now)
@@ -5660,7 +5667,7 @@ function Combat.update(actor, player, runtime)
     if state.guardPost then snapshot = SC.GuardPost.combatView(actor, player, state.guardPost, snapshot) end
     local performance = SC.Performance
     local phaseStarted = performance and performance.preciseNowMs()
-    local scored = Combat.scoreTargets(actor, player, snapshot, state.target)
+    local scored = readCombat(Combat.scoreTargets, actor, player, snapshot, state.target)
     if phaseStarted then performance.record("combat.score-targets", nil,
         performance.preciseNowMs() - phaseStarted) end
     addNearbyGrounded(actor, player, snapshot, scored)
@@ -5669,10 +5676,12 @@ function Combat.update(actor, player, runtime)
         and expedition.scoutReturnWaypointFor(actor)
     if waypoint and Combat.canContinueScoutReturn(actor, waypoint, snapshot, scored)
         and not (SC.Medical and SC.Medical.isDowned and SC.Medical.isDowned(actor)) then
+        if state.active then discardCombatReads() end
         local released = not state.active or Combat.disengage(actor, rootRuntime, "scout_return")
         if released then return false, "scout_return_clear" end
     end
     phaseStarted = performance and performance.preciseNowMs()
+    if type(state.shoveFollowUp) == "table" then discardCombatReads() end
     local followUpHandled, followUpReason = tryShoveFollowUp(
         actor, state, snapshot, now, commands)
     if phaseStarted then performance.record("combat.shove-followup", nil,
@@ -5800,7 +5809,7 @@ function Combat.update(actor, player, runtime)
     end
     local wasOverrun = type(state.overrun) == "table" and state.overrun.overrun == true
     phaseStarted = performance and performance.preciseNowMs()
-    local overrun = tacticalAssessment(actor, state, snapshot, target, weapon, commands, now)
+    local overrun = readCombat(tacticalAssessment, actor, state, snapshot, target, weapon, commands, now)
     if phaseStarted then performance.record("combat.tactical-assessment", nil,
         performance.preciseNowMs() - phaseStarted) end
     rootRuntime.combatOverrun = overrun
@@ -5808,11 +5817,13 @@ function Combat.update(actor, player, runtime)
     rootRuntime.combatReadiness = overrun.readiness
     state.readiness = overrun.readiness
     state.overrun = overrun
-    if state.guardPost and state.guardPost.withdrawn
-        and SC.GuardPost.release(actor, player, state.guardPost) then
-        local accepted, why = executeRetreat(actor, player, snapshot, target, true, state, commandState(actor))
-        rootRuntime.combatAction = "guard_choke_withdrawal"
-        return accepted, why or "guard_choke_withdrawal"
+    if state.guardPost and state.guardPost.withdrawn then
+        discardCombatReads()
+        if SC.GuardPost.release(actor, player, state.guardPost) then
+            local accepted, why = executeRetreat(actor, player, snapshot, target, true, state, commandState(actor))
+            rootRuntime.combatAction = "guard_choke_withdrawal"
+            return accepted, why or "guard_choke_withdrawal"
+        end
     end
     if overrun.overrun and not wasOverrun then
         utility.diagnostic("combat-overrun", actor, string.format(
@@ -5981,6 +5992,7 @@ function Combat.update(actor, player, runtime)
         else
             local ready = nativeCombatReadiness(actor, "attack_melee")
             if ready then
+                discardCombatReads()
                 local withdrew = execute(actor, player, snapshot, target,
                     weapon, { kind = "backstep" }, commands, state)
                 if withdrew then
@@ -5995,7 +6007,7 @@ function Combat.update(actor, player, runtime)
     end
 
     phaseStarted = performance and performance.preciseNowMs()
-    local pair = selectViablePair(actor, player, snapshot, scored, commands, state,
+    local pair = readCombat(selectViablePair, actor, player, snapshot, scored, commands, state,
         now, preference, target)
     if phaseStarted then performance.record("combat.select-pair", nil,
         performance.preciseNowMs() - phaseStarted) end

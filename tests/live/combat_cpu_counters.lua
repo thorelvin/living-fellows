@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- Loaded only by the copied-save combat CPU probe.
 local Counters = {}
-local decision, rows
+local decision, rows, visual, visuals
 local nilKey = {}
 
 local function mark(keys, ...)
@@ -30,14 +30,41 @@ function Counters.edge(actor, from, to, options)
         options.snapshot, bash, bash and options.doorBashTool, bash and options.doorBashTargetRoom)
 end
 
-function Counters.openedBatch()
-    if decision then decision.batches = decision.batches + 1 end
+function Counters.openedBatch(batch)
+    if decision then decision.batches = decision.batches + mark(decision.opened, batch) end
 end
 
 function Counters.closedBatch(batch)
     if not decision then return end
-    if batch.count >= 2048 then decision.capped = decision.capped + 1 end
+    if batch.count >= 2048 then
+        decision.capped = decision.capped + mark(decision.saturated, batch)
+    end
     decision.largestBatch = math.max(decision.largestBatch, batch.count)
+end
+
+function Counters.beginVisual()
+    if visuals then visual = { barriers = 0, unique = 0, strikes = 0, protected = 0, edges = {} } end
+end
+
+function Counters.barrier(from, to)
+    if not visual then return end
+    visual.barriers = visual.barriers + 1
+    visual.unique = visual.unique + mark(visual.edges, from, to)
+end
+
+function Counters.strike()
+    if visual then visual.strikes = visual.strikes + 1 end
+end
+
+function Counters.protectedEdge()
+    if visual then visual.protected = visual.protected + 1 end
+end
+
+function Counters.endVisual(checks, deferred)
+    if not visual then return end
+    visuals[#visuals + 1] = string.format("%d,%d,%d,%d,%d,%d",
+        checks, deferred, visual.strikes, visual.protected, visual.barriers, visual.unique)
+    visual = nil
 end
 
 function Counters.install(SC)
@@ -49,7 +76,7 @@ function Counters.install(SC)
         local active = {
             segments = 0, classifications = 0, uniqueEdges = 0, batches = 0,
             capped = 0, largestBatch = 0, kitingCalls = 0, uniqueKiting = 0,
-            distinctInputs = 0, edges = {}, kiting = {}, kitingInputs = {},
+            distinctInputs = 0, opened = {}, saturated = {}, edges = {}, kiting = {}, kitingInputs = {},
         }
         decision = active
         local result = SC.Call.pack(pcall(update, ...))
@@ -82,15 +109,16 @@ function Counters.install(SC)
 end
 
 function Counters.start()
-    rows = {}
+    rows, visuals = {}, {}
 end
 
 function Counters.stop()
-    local measured = rows
-    rows = nil
+    local measured, visualRows = rows, visuals
+    rows, visual, visuals = nil, nil, nil
     assert(#measured > 0, "no measured combat decisions")
     return "decision,open_segments,full_edges,unique_edges,batches,capped_batches,largest_batch,"
-        .. "kiting_calls,unique_kiting,unique_kiting_inputs\n" .. table.concat(measured, "\n")
+        .. "kiting_calls,unique_kiting,unique_kiting_inputs\n" .. table.concat(measured, "\n"),
+        "checks,deferred,strike_calls,protected_calls,barrier_reads,unique_barriers\n" .. table.concat(visualRows, "\n")
 end
 
 LF_COMBAT_CPU_COUNTERS = Counters

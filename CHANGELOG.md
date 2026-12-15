@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.245 - Reuse combat topology reads
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Reuse topology reads between combat scoring phases and refresh them before scoring resumes after an attempted world action.
+- Keep timed traversal proofs live and retain the existing topology cache limit.
+
 ## 0.27.244 - Record combat and downtime behavior baselines
 
 Bridge protocol 42.22-isocompanion-41.
