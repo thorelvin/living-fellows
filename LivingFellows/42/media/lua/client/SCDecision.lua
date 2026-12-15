@@ -4002,7 +4002,7 @@ DECISION_KINDS.expedition_force_entry.leave = {
     slot = "early",
     run = function(selected, recheck, actor)
         if selected.kind ~= "expedition_force_entry"
-            and not recheck and SC.Expedition.cancelForceEntry then
+            and not recheck and SC.Expedition and SC.Expedition.cancelForceEntry then
             local stopped, why = SC.Expedition.cancelForceEntry(actor, "force_open_interrupted")
             if stopped ~= true then return false, why end
         end
@@ -4037,7 +4037,7 @@ DECISION_KINDS.expedition_forage.leave = {
     slot = "early",
     run = function(selected, recheck, actor)
         if selected.kind ~= "expedition_forage"
-            and not recheck and SC.Expedition.cancelForage then
+            and not recheck and SC.Expedition and SC.Expedition.cancelForage then
             local stopped, why = SC.Expedition.cancelForage(actor, "forage_preempted")
             if stopped ~= true then return false, why end
         end

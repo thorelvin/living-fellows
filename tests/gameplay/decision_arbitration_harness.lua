@@ -1434,4 +1434,22 @@ do
         end
     end
 end
+-- A companion can switch away from a mission action when Expedition is missing.
+for _, previous in ipairs({"expedition_force_entry", "expedition_forage"}) do
+    modules()
+    SC.Expedition.isMember = function() return false end
+    local companion = person("missing-expedition-" .. previous, 0)
+    local commands = order("follow")
+    local runtime = { snapshot = quiet() }
+    SC.Commands = { effective = function() return commands end }
+    clock = clock + 1000
+    check(D.update(companion, player, runtime, clock), "set up the companion decision state")
+    local state = D.peek(companion)
+    state.current, state.currentKey = previous, previous
+    SC.Expedition = nil
+    clock = clock + 1000
+    local called, handled = pcall(D.update, companion, player, runtime, clock)
+    check(called and handled == true and state.current == "follow",
+        "the companion resumes Follow after " .. previous .. " when Expedition is missing")
+end
 SC_TEST_REPORT = "DECISION_ARBITRATION_PASS checks=" .. checks .. " kinds=" .. #rows

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.237 - Guard missing expedition cleanup
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Companions can switch away from expedition force entry or foraging if the Expedition controller is unavailable.
+
 ## 0.27.236 - Companion decision cleanup diagnostics
 
 Bridge protocol 42.22-isocompanion-41.
