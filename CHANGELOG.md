@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.230 - Decision dispatch adapters
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Dispatch companion decisions through registered controller adapters while retaining the existing arguments, follow trace and drag handling.
+
 ## 0.27.229 - Decision kind metadata
 
 Bridge protocol 42.22-isocompanion-41.

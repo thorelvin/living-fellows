@@ -110,8 +110,9 @@ local PRIORITY = {
 local DECISION_KINDS = {
     alert = { tier = "TACTICAL", interval = { default = 167 } },
     base_alert = { tier = "TACTICAL", interval = { default = 167 } },
-    base_work = { tier = "ROUTINE" },
+    base_work = { keepsDrag = true, tier = "ROUTINE" },
     combat = {
+        keepsDrag = true,
         tier = "TACTICAL",
         interval = {
             default = 100, configKey = "combatDecisionIntervalMs",
@@ -2633,7 +2634,268 @@ local function profiledDecisionPhase(name, actor, callback, ...)
     return SC.Call.unpack(values, 2, values.n)
 end
 
+local function runAutonomy(candidate, actor, player, rootRuntime)
+    if not SC.Autonomy or type(SC.Autonomy.update) ~= "function" then
+        return false, "autonomy_unavailable"
+    end
+    return callSubsystem("autonomy", actor, function()
+        return SC.Autonomy.update(actor, player, rootRuntime, candidate.detail)
+    end)
+end
+DECISION_KINDS.mental_episode.run = runAutonomy
+DECISION_KINDS.grief_response.run = runAutonomy
+DECISION_KINDS.purposeful_idle.run = runAutonomy
+DECISION_KINDS.joy_response.run = runAutonomy
+DECISION_KINDS.social_participant.run = runAutonomy
+DECISION_KINDS.ritual.run = runAutonomy
+
+function DECISION_KINDS.medical.run(candidate, actor, player, rootRuntime)
+    if not SC.Medical or type(SC.Medical.update) ~= "function" then return false, "medical_unavailable" end
+    return callSubsystem("medical", actor, function() return SC.Medical.update(actor, player, rootRuntime) end)
+end
+
+function DECISION_KINDS.combat.run(candidate, actor, player, rootRuntime, commands, snapshot, state)
+    if type(candidate.detail) == "table" and candidate.detail.humanThreat
+        and SC.FactionBehavior
+        and type(SC.FactionBehavior.updateHumanCombat) == "function" then
+        local handled, reason = callSubsystem("human-combat", actor, function()
+            return SC.FactionBehavior.updateHumanCombat(actor, player, rootRuntime,
+                candidate.detail.humanThreat, snapshot)
+        end)
+        if not handled and reason == "hold_fire" and commands.holdFire == true
+            and commands.order == "move_to" and snapshot.encircled ~= true
+            and (tonumber(snapshot.immediateCount) or #(snapshot.immediateAttackers or {})) == 0 then
+            return doTactical(actor, player, rootRuntime, commands, snapshot, state)
+        end
+        return handled, reason
+    end
+    if not SC.Combat or type(SC.Combat.update) ~= "function" then return false, "combat_unavailable" end
+    return callSubsystem("combat", actor, function() return SC.Combat.update(actor, player, rootRuntime) end)
+end
+
+local function runEncounter(candidate, actor, player, rootRuntime)
+    if not SC.Encounter or type(SC.Encounter.update) ~= "function" then return false, "encounter_unavailable" end
+    return callSubsystem("encounter", actor, function() return SC.Encounter.update(actor, player, rootRuntime) end)
+end
+DECISION_KINDS.encounter.run = runEncounter
+
+DECISION_KINDS.scavenge.run = runEncounter
+function DECISION_KINDS.logistics.run(candidate, actor, player, rootRuntime)
+    if not SC.Logistics or type(SC.Logistics.update) ~= "function" then
+        return false, "logistics_unavailable"
+    end
+    return callSubsystem("logistics", actor, function()
+        return SC.Logistics.update(actor, player, rootRuntime)
+    end)
+end
+
+function DECISION_KINDS.downtime.run(candidate, actor, player, rootRuntime, commands, snapshot, state, assessment)
+    if not SC.Downtime or type(SC.Downtime.update) ~= "function" then return false, "downtime_unavailable" end
+    return callSubsystem("downtime", actor, function()
+        local detail = candidate.detail
+        local handled, reason = SC.Downtime.update(actor, player, rootRuntime,
+            detail and detail.desiredKind, nil, nil, assessment)
+        if not handled and detail and detail.stayHabit then state.stayHabitKind = nil end
+        return handled, reason
+    end)
+end
+
+function DECISION_KINDS.needs.run(candidate, actor, player, rootRuntime, commands)
+    if not SC.Needs or type(SC.Needs.update) ~= "function" then return false, "needs_unavailable" end
+    if SC.Autonomy and type(SC.Autonomy.pauseForNeeds) == "function" then
+        local released, why = SC.Autonomy.pauseForNeeds(actor)
+        if released ~= true then return true, why or "episode_release_pending" end
+    end
+    return callSubsystem("needs", actor, function()
+        return SC.Needs.update(actor, player, rootRuntime,
+            { expeditionTravel = commands.expeditionMoving == true,
+                expeditionMember = commands.expeditionMember == true, commands=commands })
+    end)
+end
+
+function DECISION_KINDS.water_refill.run(candidate, actor, player, rootRuntime, commands)
+    if not SC.Needs or type(SC.Needs.refill) ~= "function" then
+        return false, "water_refill_unavailable"
+    end
+    return callSubsystem("water-refill", actor, function()
+        return SC.Needs.refill(actor, player, rootRuntime,
+            candidate.detail and candidate.detail.mode or "nearby",{commands=commands})
+    end)
+end
+
+function DECISION_KINDS.base_work.run(candidate, actor, player, rootRuntime)
+    if not SC.BaseWork or type(SC.BaseWork.update) ~= "function" then
+        return false, "base_work_unavailable"
+    end
+    if SC.Logistics and type(SC.Logistics.yieldToWork) == "function" then
+        local ready, reason = SC.Logistics.yieldToWork(actor)
+        if ready ~= true then
+            -- Let an exact transfer finish instead of blocking the new
+            -- farm/production job on the old transaction's owner token.
+            if type(SC.Logistics.update) == "function" then
+                return callSubsystem("logistics", actor, function()
+                    return SC.Logistics.update(actor, player, rootRuntime)
+                end)
+            end
+            return true, reason or "logistics_release_pending"
+        end
+    end
+    return callSubsystem("base-work", actor, function()
+        return SC.BaseWork.update(actor, player, rootRuntime)
+    end)
+end
+
+function DECISION_KINDS.expedition_delivery.run(candidate, actor, player, rootRuntime)
+    return callSubsystem("expedition-delivery", actor, function()
+        return SC.Expedition.updateIntegration(actor, player, rootRuntime)
+    end)
+end
+
+function DECISION_KINDS.force_tool_return.run(candidate, actor, player, rootRuntime, commands, snapshot)
+    return callSubsystem("force-tool-return", actor, function()
+        return SC.ForceEntry.returnPending(actor, snapshot)
+    end)
+end
+
+function DECISION_KINDS.expedition_force_entry.run(candidate, actor, player, rootRuntime, commands, snapshot)
+    return callSubsystem("expedition-force-entry", actor, function()
+        return SC.Expedition.updateForceEntry(actor, snapshot)
+    end)
+end
+
+function DECISION_KINDS.field_work.run(candidate, actor, player)
+    return callSubsystem("field-work", actor, function()
+        return SC.FieldWork.update(actor, player)
+    end)
+end
+
+function DECISION_KINDS.expedition_fuel.run(candidate, actor, player, rootRuntime, commands, snapshot)
+    return callSubsystem("fuel-expedition",actor,function() return SC.Expedition.updateFuel(actor,snapshot) end)
+end
+
+function DECISION_KINDS.departure_preparation.run(candidate, actor, player, rootRuntime)
+    if not SC.Expedition
+        or type(SC.Expedition.updateDeparturePreparation) ~= "function" then
+        return false, "departure_preparation_unavailable"
+    end
+    return callSubsystem("departure-preparation", actor, function()
+        return SC.Expedition.updateDeparturePreparation(actor, rootRuntime)
+    end)
+end
+
+function DECISION_KINDS.expedition_forage.run(candidate, actor, player)
+    return callSubsystem("expedition-forage", actor, function()
+        return SC.Expedition.updateForage(actor, player)
+    end)
+end
+
+function DECISION_KINDS.expedition_trap_line.run(candidate, actor, player, rootRuntime)
+    return callSubsystem("expedition-trap-line", actor, function()
+        return SC.Expedition.updateTrapLine(actor, player, rootRuntime)
+    end)
+end
+
+local function runWood(candidate, actor, player, rootRuntime, commands, snapshot)
+    if not SC.Expedition or type(SC.Expedition.updateWood) ~= "function" then
+        return false, "wood_expedition_unavailable"
+    end
+    return callSubsystem("wood-expedition", actor, function()
+        return SC.Expedition.updateWood(actor, snapshot)
+    end)
+end
+DECISION_KINDS.wood.run = runWood
+DECISION_KINDS.wood_preparation.run = runWood
+
+function DECISION_KINDS.fishing_preparation.run(candidate, actor)
+    if not SC.Expedition
+        or type(SC.Expedition.updateFishingPreparation) ~= "function" then
+        return false, "fishing_preparation_unavailable"
+    end
+    return callSubsystem("fishing-preparation", actor, function()
+        return SC.Expedition.updateFishingPreparation(actor)
+    end)
+end
+
+function DECISION_KINDS.fishing.run(candidate, actor, player, rootRuntime, commands, snapshot)
+    if not SC.Fishing or type(SC.Fishing.update) ~= "function" then
+        return false, "fishing_unavailable"
+    end
+    return callSubsystem("fishing", actor, function()
+        return SC.Fishing.update(actor, "expedition", candidate.detail,
+            player, rootRuntime.snapshot)
+    end)
+end
+
+function DECISION_KINDS.infection_crisis.run(candidate, actor, player, rootRuntime, commands, snapshot)
+    if not SC.InfectionCrisis or type(SC.InfectionCrisis.updateActor) ~= "function" then
+        return false, "infection_crisis_unavailable"
+    end
+    return callSubsystem("infection-crisis", actor, function()
+        return SC.InfectionCrisis.updateActor(actor, player, rootRuntime.snapshot)
+    end)
+end
+
+function DECISION_KINDS.faction.run(candidate, actor, player, rootRuntime)
+    if not SC.FactionBehavior or type(SC.FactionBehavior.update) ~= "function" then
+        return false, "faction_behavior_unavailable"
+    end
+    return callSubsystem("faction", actor, function()
+        return SC.FactionBehavior.update(actor, player, rootRuntime, candidate.detail)
+    end)
+end
+
+function DECISION_KINDS.follow.run(candidate, actor, player, rootRuntime, commands, snapshot, state, assessment, followTrace)
+    if followTrace then followTrace:mark("follow.preflight") end
+    local boarding = type(candidate.detail) == "table" and candidate.detail.mode == "board_vehicle"
+    if boarding and SC.Combat and type(SC.Combat.disengage) == "function" then
+        local released, why = SC.Combat.disengage(actor,rootRuntime,"player_boarding")
+        if released ~= true then return false, why or "combat_withdrawal_pending" end
+    end
+    if type(candidate.detail) == "table" and candidate.detail.mode == "seek_care"
+        and SC.Medical and type(SC.Medical.requestHelp) == "function" then
+        pcall(SC.Medical.requestHelp, actor, player)
+    end
+    return callSubsystem("navigation", actor, function() return doFollow(actor, player, rootRuntime, commands, snapshot, boarding) end)
+end
+
+function DECISION_KINDS.tactical.run(candidate, actor, player, rootRuntime, commands, snapshot, state)
+    return callSubsystem("navigation", actor, function() return doTactical(actor, player, rootRuntime, commands, snapshot, state) end)
+end
+
+function DECISION_KINDS.retreat.run(candidate, actor, player, rootRuntime, commands, snapshot)
+    return callSubsystem("navigation", actor, function()
+        if type(candidate.detail) == "table"
+            and candidate.detail.mode == "player_avoid" then
+            return doPlayerAvoid(actor, player, snapshot)
+        end
+        return doRetreat(actor, player, snapshot, commands)
+    end)
+end
+
+function DECISION_KINDS.alert.run(candidate, actor, player, rootRuntime, commands, snapshot, state)
+    return callSubsystem("navigation", actor, function() return doSharedAlert(actor, candidate, state) end)
+end
+
+function DECISION_KINDS.base_alert.run(candidate, actor, player, rootRuntime, commands, snapshot)
+    if not SC.BaseAlert or type(SC.BaseAlert.act) ~= "function" then
+        return false, "base_alert_unavailable"
+    end
+    return callSubsystem("base-alert", actor, function()
+        return SC.BaseAlert.act(actor, player, candidate.detail, snapshot)
+    end)
+end
+
+function DECISION_KINDS.conversation.run(candidate, actor, player, rootRuntime, commands, snapshot)
+    if not SC.Positioning or type(SC.Positioning.updateConversation) ~= "function" then
+        return false, "positioning_unavailable"
+    end
+    return callSubsystem("positioning", actor, function()
+        return SC.Positioning.updateConversation(actor, snapshot)
+    end)
+end
+
 local function delegate(candidate, actor, player, rootRuntime, commands, snapshot, state, assessment)
+    local entry = DECISION_KINDS[candidate.kind]
     -- Base hauling and an authored scene may each own a real corpse drag.
     -- Any other subsystem, including a fallback after stalled base work, gets
     -- an actor that has put the body down. Combat is left out: a re-check of
@@ -2645,213 +2907,13 @@ local function delegate(candidate, actor, player, rootRuntime, commands, snapsho
     local sceneDrag = candidate.kind == "faction" and SC.Oddballs
         and type(SC.Oddballs.ownsCorpseDrag) == "function"
         and SC.Oddballs.ownsCorpseDrag(actor) == true
-    if candidate.kind ~= "base_work" and candidate.kind ~= "combat" and not sceneDrag
+    if not (entry and entry.keepsDrag) and not sceneDrag
         and SC.Production and type(SC.Production.releaseDrag) == "function" then
         SC.Call.checkedUnless("decision", "change-task-release-drag", inactiveDragReleaseReasons,
             SC.Production.releaseDrag, actor, "decision_" .. tostring(candidate.kind))
     end
-    if candidate.kind == "mental_episode" or candidate.kind == "grief_response"
-        or candidate.kind == "purposeful_idle"
-        or candidate.kind == "joy_response" or candidate.kind == "social_participant"
-        or candidate.kind == "ritual" then
-        if not SC.Autonomy or type(SC.Autonomy.update) ~= "function" then
-            return false, "autonomy_unavailable"
-        end
-        return callSubsystem("autonomy", actor, function()
-            return SC.Autonomy.update(actor, player, rootRuntime, candidate.detail)
-        end)
-    elseif candidate.kind == "medical" then
-        if not SC.Medical or type(SC.Medical.update) ~= "function" then return false, "medical_unavailable" end
-        return callSubsystem("medical", actor, function() return SC.Medical.update(actor, player, rootRuntime) end)
-    elseif candidate.kind == "combat" then
-        if type(candidate.detail) == "table" and candidate.detail.humanThreat
-            and SC.FactionBehavior
-            and type(SC.FactionBehavior.updateHumanCombat) == "function" then
-            local handled, reason = callSubsystem("human-combat", actor, function()
-                return SC.FactionBehavior.updateHumanCombat(actor, player, rootRuntime,
-                    candidate.detail.humanThreat, snapshot)
-            end)
-            if not handled and reason == "hold_fire" and commands.holdFire == true
-                and commands.order == "move_to" and snapshot.encircled ~= true
-                and (tonumber(snapshot.immediateCount) or #(snapshot.immediateAttackers or {})) == 0 then
-                return doTactical(actor, player, rootRuntime, commands, snapshot, state)
-            end
-            return handled, reason
-        end
-        if not SC.Combat or type(SC.Combat.update) ~= "function" then return false, "combat_unavailable" end
-        return callSubsystem("combat", actor, function() return SC.Combat.update(actor, player, rootRuntime) end)
-    elseif candidate.kind == "encounter" then
-        if not SC.Encounter or type(SC.Encounter.update) ~= "function" then return false, "encounter_unavailable" end
-        return callSubsystem("encounter", actor, function() return SC.Encounter.update(actor, player, rootRuntime) end)
-    elseif candidate.kind == "scavenge" then
-        if not SC.Encounter or type(SC.Encounter.update) ~= "function" then return false, "encounter_unavailable" end
-        return callSubsystem("encounter", actor, function() return SC.Encounter.update(actor, player, rootRuntime) end)
-    elseif candidate.kind == "logistics" then
-        if not SC.Logistics or type(SC.Logistics.update) ~= "function" then
-            return false, "logistics_unavailable"
-        end
-        return callSubsystem("logistics", actor, function()
-            return SC.Logistics.update(actor, player, rootRuntime)
-        end)
-    elseif candidate.kind == "downtime" then
-        if not SC.Downtime or type(SC.Downtime.update) ~= "function" then return false, "downtime_unavailable" end
-        return callSubsystem("downtime", actor, function()
-            local detail = candidate.detail
-            local handled, reason = SC.Downtime.update(actor, player, rootRuntime,
-                detail and detail.desiredKind, nil, nil, assessment)
-            if not handled and detail and detail.stayHabit then state.stayHabitKind = nil end
-            return handled, reason
-        end)
-    elseif candidate.kind == "needs" then
-        if not SC.Needs or type(SC.Needs.update) ~= "function" then return false, "needs_unavailable" end
-        if SC.Autonomy and type(SC.Autonomy.pauseForNeeds) == "function" then
-            local released, why = SC.Autonomy.pauseForNeeds(actor)
-            if released ~= true then return true, why or "episode_release_pending" end
-        end
-        return callSubsystem("needs", actor, function()
-            return SC.Needs.update(actor, player, rootRuntime,
-                { expeditionTravel = commands.expeditionMoving == true,
-                    expeditionMember = commands.expeditionMember == true, commands=commands })
-        end)
-    elseif candidate.kind == "water_refill" then
-        if not SC.Needs or type(SC.Needs.refill) ~= "function" then
-            return false, "water_refill_unavailable"
-        end
-        return callSubsystem("water-refill", actor, function()
-            return SC.Needs.refill(actor, player, rootRuntime,
-                candidate.detail and candidate.detail.mode or "nearby",{commands=commands})
-        end)
-    elseif candidate.kind == "base_work" then
-        if not SC.BaseWork or type(SC.BaseWork.update) ~= "function" then
-            return false, "base_work_unavailable"
-        end
-        if SC.Logistics and type(SC.Logistics.yieldToWork) == "function" then
-            local ready, reason = SC.Logistics.yieldToWork(actor)
-            if ready ~= true then
-                -- Let an exact transfer finish instead of blocking the new
-                -- farm/production job on the old transaction's owner token.
-                if type(SC.Logistics.update) == "function" then
-                    return callSubsystem("logistics", actor, function()
-                        return SC.Logistics.update(actor, player, rootRuntime)
-                    end)
-                end
-                return true, reason or "logistics_release_pending"
-            end
-        end
-        return callSubsystem("base-work", actor, function()
-            return SC.BaseWork.update(actor, player, rootRuntime)
-        end)
-    elseif candidate.kind == "expedition_delivery" then
-        return callSubsystem("expedition-delivery", actor, function()
-            return SC.Expedition.updateIntegration(actor, player, rootRuntime)
-        end)
-    elseif candidate.kind == "force_tool_return" then
-        return callSubsystem("force-tool-return", actor, function()
-            return SC.ForceEntry.returnPending(actor, snapshot)
-        end)
-    elseif candidate.kind == "expedition_force_entry" then
-        return callSubsystem("expedition-force-entry", actor, function()
-            return SC.Expedition.updateForceEntry(actor, snapshot)
-        end)
-    elseif candidate.kind == "field_work" then
-        return callSubsystem("field-work", actor, function()
-            return SC.FieldWork.update(actor, player)
-        end)
-    elseif candidate.kind == "expedition_fuel" then
-        return callSubsystem("fuel-expedition",actor,function() return SC.Expedition.updateFuel(actor,snapshot) end)
-    elseif candidate.kind == "departure_preparation" then
-        if not SC.Expedition
-            or type(SC.Expedition.updateDeparturePreparation) ~= "function" then
-            return false, "departure_preparation_unavailable"
-        end
-        return callSubsystem("departure-preparation", actor, function()
-            return SC.Expedition.updateDeparturePreparation(actor, rootRuntime)
-        end)
-    elseif candidate.kind == "expedition_forage" then
-        return callSubsystem("expedition-forage", actor, function()
-            return SC.Expedition.updateForage(actor, player)
-        end)
-    elseif candidate.kind == "expedition_trap_line" then
-        return callSubsystem("expedition-trap-line", actor, function()
-            return SC.Expedition.updateTrapLine(actor, player, rootRuntime)
-        end)
-    elseif candidate.kind == "wood" or candidate.kind == "wood_preparation" then
-        if not SC.Expedition or type(SC.Expedition.updateWood) ~= "function" then
-            return false, "wood_expedition_unavailable"
-        end
-        return callSubsystem("wood-expedition", actor, function()
-            return SC.Expedition.updateWood(actor, snapshot)
-        end)
-    elseif candidate.kind == "fishing_preparation" then
-        if not SC.Expedition
-            or type(SC.Expedition.updateFishingPreparation) ~= "function" then
-            return false, "fishing_preparation_unavailable"
-        end
-        return callSubsystem("fishing-preparation", actor, function()
-            return SC.Expedition.updateFishingPreparation(actor)
-        end)
-    elseif candidate.kind == "fishing" then
-        if not SC.Fishing or type(SC.Fishing.update) ~= "function" then
-            return false, "fishing_unavailable"
-        end
-        return callSubsystem("fishing", actor, function()
-            return SC.Fishing.update(actor, "expedition", candidate.detail,
-                player, rootRuntime.snapshot)
-        end)
-    elseif candidate.kind == "infection_crisis" then
-        if not SC.InfectionCrisis or type(SC.InfectionCrisis.updateActor) ~= "function" then
-            return false, "infection_crisis_unavailable"
-        end
-        return callSubsystem("infection-crisis", actor, function()
-            return SC.InfectionCrisis.updateActor(actor, player, rootRuntime.snapshot)
-        end)
-    elseif candidate.kind == "faction" then
-        if not SC.FactionBehavior or type(SC.FactionBehavior.update) ~= "function" then
-            return false, "faction_behavior_unavailable"
-        end
-        return callSubsystem("faction", actor, function()
-            return SC.FactionBehavior.update(actor, player, rootRuntime, candidate.detail)
-        end)
-    elseif candidate.kind == "follow" then
-        if followTrace then followTrace:mark("follow.preflight") end
-        local boarding = type(candidate.detail) == "table" and candidate.detail.mode == "board_vehicle"
-        if boarding and SC.Combat and type(SC.Combat.disengage) == "function" then
-            local released, why = SC.Combat.disengage(actor,rootRuntime,"player_boarding")
-            if released ~= true then return false, why or "combat_withdrawal_pending" end
-        end
-        if type(candidate.detail) == "table" and candidate.detail.mode == "seek_care"
-            and SC.Medical and type(SC.Medical.requestHelp) == "function" then
-            pcall(SC.Medical.requestHelp, actor, player)
-        end
-        return callSubsystem("navigation", actor, function() return doFollow(actor, player, rootRuntime, commands, snapshot, boarding) end)
-    elseif candidate.kind == "tactical" then
-        return callSubsystem("navigation", actor, function() return doTactical(actor, player, rootRuntime, commands, snapshot, state) end)
-    elseif candidate.kind == "retreat" then
-        return callSubsystem("navigation", actor, function()
-            if type(candidate.detail) == "table"
-                and candidate.detail.mode == "player_avoid" then
-                return doPlayerAvoid(actor, player, snapshot)
-            end
-            return doRetreat(actor, player, snapshot, commands)
-        end)
-    elseif candidate.kind == "alert" then
-        return callSubsystem("navigation", actor, function() return doSharedAlert(actor, candidate, state) end)
-    elseif candidate.kind == "base_alert" then
-        if not SC.BaseAlert or type(SC.BaseAlert.act) ~= "function" then
-            return false, "base_alert_unavailable"
-        end
-        return callSubsystem("base-alert", actor, function()
-            return SC.BaseAlert.act(actor, player, candidate.detail, snapshot)
-        end)
-    elseif candidate.kind == "conversation" then
-        if not SC.Positioning or type(SC.Positioning.updateConversation) ~= "function" then
-            return false, "positioning_unavailable"
-        end
-        return callSubsystem("positioning", actor, function()
-            return SC.Positioning.updateConversation(actor, snapshot)
-        end)
-    end
-    return false, "unknown_decision"
+    if not entry or not entry.run then return false, "unknown_decision" end
+    return entry.run(candidate, actor, player, rootRuntime, commands, snapshot, state, assessment, followTrace)
 end
 
 Decision._delegateForTests = delegate
