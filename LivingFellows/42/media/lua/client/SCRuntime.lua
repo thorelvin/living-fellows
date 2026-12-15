@@ -56,7 +56,7 @@ require "SCExpeditionRoute"
 require "SCExpeditionCar"
 require "SCVehicleHotwire"
 require "SCExpeditionIntegration"
-require "SCExpeditionPrototype"
+require "SCExpedition"
 require "SCBaseWatch"
 require "SCRadioOrders"
 require "SCRadioOrdersUI"
@@ -117,7 +117,7 @@ end
 
 local function player()
     -- Split screen may make getPlayer() return the companion in slot 1.
-    if ((SC.ExpeditionPrototype and SC.ExpeditionPrototype.current())
+    if ((SC.Expedition and SC.Expedition.current())
         or (SC.BaseWatch and SC.BaseWatch.current())
         or (SC.ViewSession and SC.ViewSession.owner() == "handover")
         or (SC.PickupService and (SC.PickupService.current() or SC.PickupService.previewCurrent())))
@@ -418,7 +418,7 @@ end
 -- minimum cadence and is bypassed for the critical lane so an emergency is never
 -- gated behind it.
 local function decisionTaskCore(current, budgetRemaining)
-    if SC.ExpeditionPrototype then SC.ExpeditionPrototype.pulse() end
+    if SC.Expedition then SC.Expedition.pulse() end
     if SC.BaseWatch then SC.BaseWatch.pulse() end
     local startedAt = preciseNowMs()
     local records = serviceRoster()
@@ -438,8 +438,8 @@ local function decisionTaskCore(current, budgetRemaining)
     end
     local function service(record)
         local serviceStartedAt = preciseNowMs()
-        local anchor = SC.ExpeditionPrototype
-            and SC.ExpeditionPrototype.contextFor(record.actor, currentPlayer)
+        local anchor = SC.Expedition
+            and SC.Expedition.contextFor(record.actor, currentPlayer)
             or currentPlayer
         if SC.BaseWatch then
             anchor = SC.BaseWatch.contextFor(record.actor, anchor)
@@ -852,11 +852,11 @@ local function vitalsTask(current)
             SC.Diagnostics.report("faction", record.id,
                 "faction actor missing-square recovery deferred", factionReason)
             return
-        elseif not healthy and SC.ExpeditionPrototype
-            and SC.ExpeditionPrototype.isMember(record.actor) then
+        elseif not healthy and SC.Expedition
+            and SC.Expedition.isMember(record.actor) then
             record.runtime.nativeSquareMissingAt = current
             record.runtime.expeditionPlacementDeferred = true
-            SC.ExpeditionPrototype.notePlacementFailure(record.actor, healthReason)
+            SC.Expedition.notePlacementFailure(record.actor, healthReason)
             SC.Diagnostics.report("expedition", record.id,
                 "remote member placement retained for native recovery", healthReason)
             return
@@ -990,8 +990,8 @@ local function vitalsTask(current)
         record.runtime.nativeSquareMissingAt = nil
         record.runtime.expeditionPlacementDeferred = nil
         record.runtime.unloadedCar = nil
-        if SC.ExpeditionPrototype then
-            SC.ExpeditionPrototype.notePlacementRestored(record.actor)
+        if SC.Expedition then
+            SC.Expedition.notePlacementRestored(record.actor)
         end
     end
     if healthy then
@@ -2164,8 +2164,8 @@ function runtime.reset(detach)
         return #failures == 0, table.concat(failures, "; ")
     end
 
-    if SC.ExpeditionPrototype and type(SC.ExpeditionPrototype.prepareReset) == "function" then
-        local called, prepared, prepareReason = pcall(SC.ExpeditionPrototype.prepareReset)
+    if SC.Expedition and type(SC.Expedition.prepareReset) == "function" then
+        local called, prepared, prepareReason = pcall(SC.Expedition.prepareReset)
         if not called or prepared ~= true then
             local restored, rollbackReason = restoreInfrastructure()
             return false, "expedition reset preflight failed: "
@@ -2319,7 +2319,7 @@ function runtime.reset(detach)
     resetModule("community", SC.Community, "reset")
     resetModule("diary", SC.Diary, "reset")
     resetModule("life events", SC.LifeEvents, "reset")
-    resetModule("expedition", SC.ExpeditionPrototype, "reset")
+    resetModule("expedition", SC.Expedition, "reset")
     resetModule("expedition notes", SC.ExpeditionNotes, "reset")
     resetModule("expedition forests", SC.ExpeditionForests, "reset")
     resetModule("expedition map", SC.ExpeditionMap, "reset")
@@ -2468,7 +2468,7 @@ function runtime.sweepOrphanSupervisorState(reason)
 end
 
 function runtime.onMainMenuEnter()
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     local hasExpeditionState = expedition ~= nil
         and (expedition.current() ~= nil or expedition.export() ~= nil)
     local baseWatch = SC.BaseWatch

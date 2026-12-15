@@ -1472,9 +1472,9 @@ do
     -- A Home receipt can leave the trunk before an ordinary save. Capture the
     -- whole member inventory under one local identity context, validate it, and
     -- reconstruct through the real restore transaction with the same native IDs.
-    local priorExpedition, priorInstance = SC.ExpeditionPrototype, instanceItem
+    local priorExpedition, priorInstance = SC.Expedition, instanceItem
     local queries, pendingHome, failQuery = {}, true, false
-    SC.ExpeditionPrototype = { pendingHomeInventory = function(id)
+    SC.Expedition = { pendingHomeInventory = function(id)
         queries[id] = (queries[id] or 0) + 1
         if id == captured.id and failQuery then error("injected pending Home query failure") end
         return id == captured.id and pendingHome
@@ -1563,7 +1563,7 @@ do
     local completed=SC.Persistence.captureRecord(SC.Registry.byId(exact.id))
     check(completed and completed.inventory.preserveNativeIds==nil and not hasNative(completed.inventory.roots),
         "a completed Home delivery returns to ordinary inventory capture without altering legacy save semantics")
-    SC.ExpeditionPrototype.pendingFuelInventory = function(id)
+    SC.Expedition.pendingFuelInventory = function(id)
         if failQuery then error("injected Fuel ownership failure") end
         return id==captured.id
     end
@@ -1579,7 +1579,7 @@ do
     check(ordinary and ordinary.inventory.preserveNativeIds==nil and not hasNative(ordinary.inventory.roots),
         "Fuel identity scope does not leak to unrelated companions")
     local priorSort = SC.SortBatch
-    SC.ExpeditionPrototype.pendingFuelInventory = nil
+    SC.Expedition.pendingFuelInventory = nil
     SC.SortBatch = { pendingInventory = function(id) return id == exact.id end }
     local sortingSnapshot = SC.Persistence.captureRecord(SC.Registry.byId(exact.id))
     check(sortingSnapshot and sortingSnapshot.inventory.preserveNativeIds == true
@@ -1596,7 +1596,7 @@ do
     SC.SortBatch = priorSort
     SC.Commands.reset(otherActor)
     SC.Registry.unregister(otherActor)
-    SC.ExpeditionPrototype,instanceItem=priorExpedition,priorInstance
+    SC.Expedition,instanceItem=priorExpedition,priorInstance
 end
 
 SC.Commands.reset(restored)

@@ -425,7 +425,7 @@ do
     SC.GameplayUtil.nameOf=function() return "First companion" end
     SC.Config={get=function() return nil end}
     local starts=0
-    SC.ExpeditionPrototype={current=function() return nil end,previewWoodCollection=function() return {} end,
+    SC.Expedition={current=function() return nil end,previewWoodCollection=function() return {} end,
         previewAtPlace=function() return {} end,startAtPlace=function(_,_,kind,options)
             starts=starts+1 check(kind=="search" and options.request.quantity==4,"normal search request keeps the existing 1-8 item limit")
             return true,{} end}
@@ -449,17 +449,17 @@ do
     S.input(station,"",{serviceAction="review"})
     check(station.focusMode=="chat","the review remains visible before choosing launch")
     local carId=5
-    SC.ExpeditionPrototype.previewDrive=function() return {carSqlId=carId,carName="Test car",fuel="8",fuelRequired="1"} end
+    SC.Expedition.previewDrive=function() return {carSqlId=carId,carName="Test car",fuel="8",fuelRequired="1"} end
     station.stationDraft.travelMode="drive"
     check(S.review(station) and station.stationReviewed.carSqlId==5,"driving review captures the exact selected native car")
     pending=S.prepare(station,{request={operation="launch"}}) carId=6
     check(not S.execute(station,pending) and starts==1 and station.stationReviewed==nil,"a different car invalidates review and cannot be accepted by repeating Launch")
     do
-        local current=SC.ExpeditionPrototype.current
+        local current=SC.Expedition.current
         local trip={radioSession="radio-ui-trip",leader={name="First companion"},scout={kind="search"}}
         local radioCalls=0
-        SC.ExpeditionPrototype.current=function() return trip end
-        SC.ExpeditionPrototype.sendRadioOrder=function() radioCalls=radioCalls+1 return true,"returning" end
+        SC.Expedition.current=function() return trip end
+        SC.Expedition.sendRadioOrder=function() radioCalls=radioCalls+1 return true,"returning" end
         local request=S.prepare(station,{request={operation="radio",command="return_now",payload="now"}})
         check(request~=nil and S.radioUnavailable()==nil,"ordinary expedition radio requests retain checked preparation")
         trip.scout.kind="home"
@@ -476,8 +476,8 @@ do
         check(rejected==nil and message==reason,"typed or cached home radio preparation explains physical recall")
         local accepted,message=S.execute(station,request)
         check(not accepted and message==reason and radioCalls==0,"stale expedition radio confirmation cannot dispatch to a home trip or leak a backend code")
-        SC.ExpeditionPrototype.current=current
-        SC.ExpeditionPrototype.sendRadioOrder=nil
+        SC.Expedition.current=current
+        SC.Expedition.sendRadioOrder=nil
     end
     local function hasStation(options)
         for _,option in ipairs(options) do if option.serviceValue=="station" then return true end end

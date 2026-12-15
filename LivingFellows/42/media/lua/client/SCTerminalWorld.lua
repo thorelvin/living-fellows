@@ -420,7 +420,7 @@ function World.new(player, object)
                 result[#result + 1] = person
             end
         end
-        local expedition = SC.ExpeditionPrototype
+        local expedition = SC.Expedition
         local described = expedition and type(expedition.describeForPlayer) == "function"
             and expedition.describeForPlayer(player) or nil
         for _, member in ipairs(type(described) == "table" and described.members or {}) do
@@ -580,7 +580,7 @@ function World.new(player, object)
 
     function provider.expedition()
         if provider.camp().inside ~= true then return nil end
-        local expedition = SC.ExpeditionPrototype
+        local expedition = SC.Expedition
         if not expedition or type(expedition.describeForPlayer) ~= "function" then
             return { active = false }
         end
@@ -631,7 +631,7 @@ function World.new(player, object)
 
     function provider.deliveries()
         if provider.camp().inside ~= true then return nil end
-        local expedition = SC.ExpeditionPrototype
+        local expedition = SC.Expedition
         if not expedition or type(expedition.pendingDeliveryReports) ~= "function" then return nil end
         local result = { rows = {} }
         for index, report in ipairs(expedition.pendingDeliveryReports() or {}) do

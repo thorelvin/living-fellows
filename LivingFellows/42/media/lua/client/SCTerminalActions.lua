@@ -73,7 +73,7 @@ local function actorRecord(id, expected)
     local actor = record and record.actor
     if not actor or expected and expected ~= actor or record.recruited ~= true
         or not U().isValidActor(actor) or SC.BaseLife.isInside(actor) ~= true
-        or SC.ExpeditionPrototype and type(SC.ExpeditionPrototype.isMember) == "function" and SC.ExpeditionPrototype.isMember(actor)
+        or SC.Expedition and type(SC.Expedition.isMember) == "function" and SC.Expedition.isMember(actor)
         or SC.TaxiService and type(SC.TaxiService.isDriver) == "function" and SC.TaxiService.isDriver(actor) then return nil end
     return record
 end

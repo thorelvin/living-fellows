@@ -25,7 +25,7 @@ SC.Vehicle = {
     end,
     cancelTransaction = function() return true end,
 }
-SC.ExpeditionPrototype = { isMember = function() return false end }
+SC.Expedition = { isMember = function() return false end }
 SC.ExpeditionCar = { boardMember = function(actor, order)
     assert(order.seat == 0 and order.hotwire == true)
     boards = boards + 1

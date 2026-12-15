@@ -36,7 +36,7 @@ local function suspendRemote(selected)
     if world.suspended then owner=world.suspended.owner end
     if owner==nil or owner=='handover' then return true end
     if owner~='expedition' and owner~='base_watch' then return false,'Finish the current pickup transfer before Handover.' end
-    local api=owner=='expedition' and SC.ExpeditionPrototype or SC.BaseWatch
+    local api=owner=='expedition' and SC.Expedition or SC.BaseWatch
     if not world.suspended then
         local saved,why=api.export();if not saved then return false,why or 'The remote activity could not be saved.' end
         world.suspended={owner=owner,document=saved,phase='prepared'}
@@ -71,7 +71,7 @@ end
 local function activity()
     local suspended=store().suspended
     if suspended then return suspended.owner,suspended.document end
-    local expedition=SC.ExpeditionPrototype
+    local expedition=SC.Expedition
     if expedition and expedition.current and expedition.current() then return 'expedition',expedition.export() end
 end
 function R.candidateReason(id)
@@ -414,7 +414,7 @@ function R.pulse()
             if not parkCrew(world,player) then return end
         end
         if world.suspended then
-            local saved=world.suspended;local api=saved.owner=='expedition' and SC.ExpeditionPrototype or SC.BaseWatch
+            local saved=world.suspended;local api=saved.owner=='expedition' and SC.Expedition or SC.BaseWatch
             local restored=api.restore(saved.document);if restored then world.suspended=nil;flush() end
         end
     end

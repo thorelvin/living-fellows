@@ -543,7 +543,7 @@ local function preparingSupplies(scout)
 end
 
 local function activeSeat(actor)
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     local mission = expedition and expedition.current and expedition.current()
     local scout = mission and mission.scout
     local trip = scout and scout.vehicle
@@ -791,7 +791,7 @@ function Car.boardMember(actor, order, snapshot)
         local stream = returnStreams[trip]
         if not stream then stream = {}; returnStreams[trip] = stream end
         stream.currentCarPosition = true
-        return SC.ExpeditionPrototype.approachReturnCar(actor,
+        return SC.Expedition.approachReturnCar(actor,
             { x = math.floor(stop.x), y = math.floor(stop.y), z = stop.z }, stream)
     end
     if order.expeditionId ~= nil and (not mission or trip.sqlId ~= order.sqlId
@@ -994,7 +994,7 @@ local function pollBoardingSafety(mission, trip, now)
         hold = startBoardingHold(mission, trip, blocker, now)
         if not hold.reported and now >= hold.reportAt then
             hold.reportAt = now + 30000
-            local expedition = SC.ExpeditionPrototype
+            local expedition = SC.Expedition
             hold.reported = expedition and expedition.reportBoardingHold
                 and expedition.reportBoardingHold(mission, Car.boardingSummary(mission))
             traceTrip(trip, "boarding_safety_radio", "receipt=" .. tostring(hold.reported == true))
@@ -1655,12 +1655,12 @@ do
             return true
         end
         if not car then
-            if wholeTeamOnFoot(mission) and trip.position and SC.ExpeditionPrototype
-                and type(SC.ExpeditionPrototype.approachReturnCar) == "function" then
+            if wholeTeamOnFoot(mission) and trip.position and SC.Expedition
+                and type(SC.Expedition.approachReturnCar) == "function" then
                 local stream = returnStreams[trip]
                 if not stream then stream = {} returnStreams[trip] = stream end
                 local p = trip.position
-                local _, why = SC.ExpeditionPrototype.approachReturnCar(mission.leader.actor,
+                local _, why = SC.Expedition.approachReturnCar(mission.leader.actor,
                     {x=math.floor(p.x),y=math.floor(p.y),z=0},stream)
                 trip.blocker = why or "car_not_loaded"
             end
@@ -1830,12 +1830,12 @@ end
 
 local function clearTrapLineApproach(mission)
     local actor = mission.leader.actor
-    local navigation = mission.testWaypoint and SC.Navigation
+    local navigation = mission.routeWaypoint and SC.Navigation
     local route = navigation and navigation.peek and navigation.peek(actor)
     if route and route.goalAction == "ordered_move" then
         navigation.cancel(actor, "expedition_turn_home")
     end
-    SC.ExpeditionPrototype.clearTestWaypoint(actor)
+    SC.Expedition.clearRouteWaypoint(actor)
 end
 
 function Car.requestReturn(mission, now, reason)
@@ -1851,19 +1851,19 @@ function Car.requestReturn(mission, now, reason)
         and trip.state == "walking_to_car" and wholeTeamOnFoot(mission)
     if scout.forage then
         scout.forageReturn = reason or "radio_return"
-        local stopped, why = SC.ExpeditionPrototype._stopForageWork(mission, "forage_returning")
+        local stopped, why = SC.Expedition._stopForageWork(mission, "forage_returning")
         if stopped ~= true then return false, why or "forage_action_settling" end
     end
     if scout.trapLine then
         scout.trapLine.pendingReturn = reason or "radio_return"
-        local stopped, why = SC.ExpeditionPrototype._stopTrapLineWork(mission, "trap_line_returning")
+        local stopped, why = SC.Expedition._stopTrapLineWork(mission, "trap_line_returning")
         if stopped ~= true then
             return false, why or "trap_line_action_settling"
         end
     end
-    if scout.departurePreparation and SC.ExpeditionPrototype
-        and SC.ExpeditionPrototype._cancelDeparturePreparation then
-        local stopped, why = SC.ExpeditionPrototype._cancelDeparturePreparation(mission, "expedition_return", neverBoarded)
+    if scout.departurePreparation and SC.Expedition
+        and SC.Expedition._cancelDeparturePreparation then
+        local stopped, why = SC.Expedition._cancelDeparturePreparation(mission, "expedition_return", neverBoarded)
         if stopped ~= true then
             scout.departurePreparation.returnReason = reason or "radio_return"
             return false, why or "departure_preparation_settling"
@@ -1943,9 +1943,9 @@ end
 function Car.releaseTrapLineCarForReunion(mission)
     local scout, reason = mission.scout, "trap_line_camp_changed"
     local trip = scout.vehicle
-    local stopped, why = SC.ExpeditionPrototype._stopTrapLineWork(mission, reason)
+    local stopped, why = SC.Expedition._stopTrapLineWork(mission, reason)
     if stopped ~= true then return false, why end
-    local prepared, preparationReason = SC.ExpeditionPrototype._cancelDeparturePreparation(mission, reason)
+    local prepared, preparationReason = SC.Expedition._cancelDeparturePreparation(mission, reason)
     if prepared ~= true then return false, preparationReason end
     local onFoot = wholeTeamOnFoot(mission)
     if onFoot then
@@ -1987,7 +1987,7 @@ function Car.retargetFuelStation(mission,site)
     trip.boardStartedAt = boardingNow(SC.GameplayUtil.nowMs())
     scout.phase,scout.destination="returning_to_car",{x=site.anchor.x,y=site.anchor.y,z=0}
     scout.roadRoute,scout.road,scout.travelBudget=nil,nil,nil
-    if SC.ExpeditionPrototype.testWaypointFor(mission.leader.actor) then SC.ExpeditionPrototype.clearTestWaypoint(mission.leader.actor) end
+    if SC.Expedition.routeWaypointFor(mission.leader.actor) then SC.Expedition.clearRouteWaypoint(mission.leader.actor) end
     return true,"fuel_next_station"
 end
 
@@ -2399,9 +2399,9 @@ local function pulse(mission, now, worldHour)
             local p = trip.sitePoint or trip.position
             local stream=returnStreams[trip]
             if not stream then stream={startedAt=now} returnStreams[trip]=stream end
-            if recovery.remainingMs > 0 and p and SC.ExpeditionPrototype
-                and type(SC.ExpeditionPrototype.approachReturnCar) == "function" then
-                local moving,why=SC.ExpeditionPrototype.approachReturnCar(mission.leader.actor,
+            if recovery.remainingMs > 0 and p and SC.Expedition
+                and type(SC.Expedition.approachReturnCar) == "function" then
+                local moving,why=SC.Expedition.approachReturnCar(mission.leader.actor,
                     {x=math.floor(p.x),y=math.floor(p.y),z=0},stream)
                 trip.blocker = why or "car_not_loaded"
                 if moving then return true end

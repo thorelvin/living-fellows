@@ -128,7 +128,7 @@ local function routineTick(panel,computer,kind,routine)
         end
         if finished then routine.phase="done" panel.armed=true local def=definition(computer) if def then U().call(def,"setAlarmed",true) end end
     elseif kind=="return" then
-        local trip=SC.ExpeditionPrototype and SC.ExpeditionPrototype.current()
+        local trip=SC.Expedition and SC.Expedition.current()
         local garage=panel.devices[routine.garage]
         local door=garage and B().resolve(garage)
         if not door then routine.blocker="Return garage unavailable." return end

@@ -12,7 +12,7 @@ local function U() return SC.ControlUtil end
 local function B() return SC.BuildingControls end
 local function option(label,action,value) return {label=label,serviceAction=action,serviceValue=value} end
 function S.radioUnavailable()
-    local expedition=SC.ExpeditionPrototype
+    local expedition=SC.Expedition
     local trip=expedition and type(expedition.current)=="function" and expedition.current()
     if not (trip and trip.scout and trip.scout.kind=="home") then return nil end
     local key="UI_SC_HomeTrip_OrdersAway"
@@ -265,7 +265,7 @@ function S.review(window)
     if not endpoint then return false,radioReason end
     local records,reason=rowsForDraft(window)
     if not records then return false,reason end
-    local draft=window.stationDraft local expedition=SC.ExpeditionPrototype
+    local draft=window.stationDraft local expedition=SC.Expedition
     if not expedition or expedition.current() then return false,"Finish the current expedition first." end
     local preview
     if draft.mapTarget then
@@ -357,7 +357,7 @@ function S.prepare(window,proposal)
         if not endpoint then return nil,reason end
         saved.endpoint=endpoint
         if saved.operation=="radio" then
-            local trip=SC.ExpeditionPrototype and SC.ExpeditionPrototype.current()
+            local trip=SC.Expedition and SC.Expedition.current()
             if not trip then return nil,"No active expedition." end
             saved.missionId=trip.radioSession
         elseif saved.operation=="taxi" then
@@ -366,7 +366,7 @@ function S.prepare(window,proposal)
         end
     end
     if saved.operation=="radio" then
-        local trip=SC.ExpeditionPrototype.current()
+        local trip=SC.Expedition.current()
         local who=trip.leader.name or "the expedition leader"
         local instruction=saved.command=="progress_report" and "Request a fresh report from "..who
             or saved.command=="return_now" and "Recall "..who.." and the expedition now"
@@ -466,9 +466,9 @@ function S.execute(window,request)
     elseif operation=="radio" then
         local unavailable=S.radioUnavailable()
         if unavailable then return false,unavailable end
-        local trip=SC.ExpeditionPrototype.current()
+        local trip=SC.Expedition.current()
         if not trip or trip.radioSession~=request.missionId then return false,"The expedition changed. Ask again." end
-        local okay,reason=SC.ExpeditionPrototype.sendRadioOrder(player,request.command,request.payload,request.endpoint)
+        local okay,reason=SC.Expedition.sendRadioOrder(player,request.command,request.payload,request.endpoint)
         if okay and SC.TerminalRadio then SC.TerminalRadio.transmitted(window.object) end
         if okay and request.command=="progress_report" then
             local report=trip.lastProgressReport
@@ -510,10 +510,10 @@ function S.execute(window,request)
         options.vehicleSqlId=old.carSqlId
         window.stationReviewed=nil
         local accepted,result
-        if draft.kind=="wood" then accepted,result=SC.ExpeditionPrototype.startWoodCollection(records,options)
-        elseif draft.kind=="fuel" then accepted,result=SC.ExpeditionPrototype.startFuelCollection(records,options)
-        elseif draft.kind=="fish" then accepted,result=SC.ExpeditionPrototype.startAtFishingBank(records,draft.placeId,options)
-        else accepted,result=SC.ExpeditionPrototype.startAtPlace(records,draft.placeId,draft.kind,options) end
+        if draft.kind=="wood" then accepted,result=SC.Expedition.startWoodCollection(records,options)
+        elseif draft.kind=="fuel" then accepted,result=SC.Expedition.startFuelCollection(records,options)
+        elseif draft.kind=="fish" then accepted,result=SC.Expedition.startAtFishingBank(records,draft.placeId,options)
+        else accepted,result=SC.Expedition.startAtPlace(records,draft.placeId,draft.kind,options) end
         return accepted,accepted and "Expedition launched. Use the station to request progress or recall the crew." or result
     end
     return false,"Unsupported request."
@@ -703,7 +703,7 @@ function S.input(window,raw,chosen)
         else
             local records,reason=rowsForDraft(window)
             if not records then show(window,reason) else
-                local fn=window.stationDraft.kind=="fish" and SC.ExpeditionPrototype.fishingBankCandidates or SC.ExpeditionPrototype.placeCandidates
+                local fn=window.stationDraft.kind=="fish" and SC.Expedition.fishingBankCandidates or SC.Expedition.placeCandidates
                 local rows,why,total=fn(records[1].id,window.stationPlacePage,false)
                 window.stationPlaces,window.stationPlacesTotal=rows or {},total or 0
                 if rows then page(window,"station_places") else show(window,U().error(why)) end

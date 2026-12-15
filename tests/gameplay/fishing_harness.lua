@@ -413,8 +413,8 @@ assert(brokenBobber.destroyed and not angling.active(actor)
         and retryAllowed == false and retryReason == "fishing_engine_cooldown",
     "a native bobber error stops camp fishing rather than recasting every beat")
 
-local oldExpedition, unableReason = SC.ExpeditionPrototype, nil
-SC.ExpeditionPrototype = { fishingUnable = function(_, reason)
+local oldExpedition, unableReason = SC.Expedition, nil
+SC.Expedition = { fishingUnable = function(_, reason)
     unableReason = reason
     return true
 end }
@@ -427,7 +427,7 @@ angling.onTick()
 assert(unableReason == "fishing_engine_failed"
         and not angling.active(expeditionActor),
     "a native bobber error is reported to the expedition return flow")
-SC.ExpeditionPrototype = oldExpedition
+SC.Expedition = oldExpedition
 util.nowMs = oldNow
 
 local function inventory()
@@ -475,9 +475,9 @@ function foodActor:setPrimaryHandItem(value) self.hand = value end
 function foodActor:setFishingStage(value) self.stage = value end
 function foodActor:setVariable() end
 do
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     local pulled = 0
-    SC.ExpeditionPrototype = { noteFishingBycatch = function(actor, debris, water)
+    SC.Expedition = { noteFishingBycatch = function(actor, debris, water)
         assert(actor == foodActor and debris and water.x == 12.5)
         pulled = pulled + 1
         return true, false
@@ -492,7 +492,7 @@ do
     end
     assert(pulled == 3 and #foodActor.inventory.items == 0,
         "the landing controller hands debris off to the expedition policy")
-    SC.ExpeditionPrototype = expedition
+    SC.Expedition = expedition
 end
 local oldInventoryLoad = util.inventoryLoad
 local loadRatio = 0.2
@@ -615,7 +615,7 @@ print("FISHING_VOICE_PASS checks=24")
 do
     local saved = { base = SC.BaseLife, transport = SC.WorkTransport,
         personal = SC.PersonalItems, native = SC.NativeActions,
-        navigation = SC.Navigation, expedition = SC.ExpeditionPrototype,
+        navigation = SC.Navigation, expedition = SC.Expedition,
         audit = SC.Logistics.audit, tag = util.itemHasTag,
         access = util.directInteractionAccess, move = util.move,
         stop = util.stop, clock = util.nowMs, chore = SC.BaseWork.choreReserved,
@@ -730,7 +730,7 @@ do
             return true
         end,
     }
-    SC.ExpeditionPrototype = nil
+    SC.Expedition = nil
     local fisher = worker()
     local contents = {}
     for index = 1, 81 do contents[index] = gearItem("junk") end
@@ -824,7 +824,7 @@ do
         "a bare rod needs exactly one permitted bait, without creating extras")
     local mission = { leader = { actor = fisher }, scout = { phase = "outbound",
         search = { request = { category = "fish" } } } }
-    SC.ExpeditionPrototype = { current = function() return mission end }
+    SC.Expedition = { current = function() return mission end }
     angling.cancelPreparation(fisher)
     assert(angling.gearReserved(fisher, bare) and angling.gearReserved(fisher, spareBait)
             and not angling.gearReserved(fisher, firstBait),
@@ -870,7 +870,7 @@ do
             and navigationCancellations == cancelledNavigationBefore,
         "cancellation leaves a replacement navigation owner alone")
     SC.BaseLife, SC.WorkTransport, SC.PersonalItems = saved.base, saved.transport, saved.personal
-    SC.NativeActions, SC.Navigation, SC.ExpeditionPrototype = saved.native, saved.navigation, saved.expedition
+    SC.NativeActions, SC.Navigation, SC.Expedition = saved.native, saved.navigation, saved.expedition
     SC.Logistics.audit, SC.BaseWork.choreReserved = saved.audit, saved.chore
     util.itemHasTag, util.directInteractionAccess, util.move = saved.tag, saved.access, saved.move
     util.stop, util.nowMs, Fishing = saved.stop, saved.clock, saved.fishing

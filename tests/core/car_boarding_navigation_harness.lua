@@ -41,7 +41,7 @@ local mission = { leader = { id = "leader", actor = driver },
 local token = { serial = 91 }
 local beginBlocked, routeFailure
 SC.Registry.idOf = function(actor) return actor.id end
-SC.ExpeditionPrototype = { current = function() return mission end }
+SC.Expedition = { current = function() return mission end }
 SC.Vehicle = {
     loadedBySqlId = function(id) return id == 46 and car or nil end,
     isNativeSeated = function(actor) return actor.car ~= nil, actor.car, actor.seat end,
@@ -166,7 +166,7 @@ SC.Senses.cached = function(actor)
     return { valid = true, reflexTime = fresh and now or now - 3000,
         immediateCount = actor == driver and danger and 1 or 0 }
 end
-SC.ExpeditionPrototype.reportBoardingHold = function(active, summary)
+SC.Expedition.reportBoardingHold = function(active, summary)
     check(active == mission and summary.seated == 1 and summary.total == 2
         and summary.name == "leader" and summary.reason == "boarding_zombies_nearby",
         "radio describes the current named blocker and verified headcount")

@@ -61,7 +61,7 @@ getSpecificPlayer = function(index)
     if index == 1 then return slot end
 end
 
-LivingFellows.ExpeditionPrototype = {
+LivingFellows.Expedition = {
     current = function() return mission end,
     hasCamp = function() return hasCamp end,
     lastDebrief = function() return debrief end,

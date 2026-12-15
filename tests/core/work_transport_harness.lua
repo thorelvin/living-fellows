@@ -1760,6 +1760,79 @@ do
     SC.Persistence.restoreStatus, SC.Persistence.isPending = priorStatus, priorPending
 end
 
+-- Expiry must respect the subsystem owning each receipt before generic recovery.
+do
+    local calls = {}
+    local medical, dressings = SC.MedicalVisits, SC.BandageWashing
+    local yard, batch, production = SC.LogYard, SC.SortBatch, SC.Production
+    local cancelJob = SC.BaseWork.cancelJob
+    local function saw(name)
+        calls[#calls + 1] = name
+    end
+    local function reconcile(job, expected, reason, order)
+        calls = {}
+        local ok, why = SC.BaseWork.reconcileExpiredJob(job, "missing-worker")
+        check(ok == expected and why == reason, job.type .. " preserves the subsystem result")
+        check(table.concat(calls, ",") == order, job.type .. " preserves receipt settlement order")
+    end
+
+    SC.BaseWork.cancelJob = function(id, owner, reason)
+        assert(id == "test-trap" and owner == "missing-worker" and reason == "trap_job_lease_expired")
+        saw("field")
+        return nil, "field_unsettled"
+    end
+    SC.MedicalVisits = {
+        isJob = function(job)
+            return job.type == "replace_bandage" or job.type == "trap"
+        end,
+        reconcileExpiredJob = function(job, owner)
+            assert(owner == "missing-worker")
+            saw("medical")
+            return true, "visit_settled"
+        end,
+    }
+    SC.BandageWashing = {
+        reconcileExpiredJob = function(job, owner)
+            assert(job.target.dressingBatch and owner == "missing-worker")
+            saw("dressings")
+            return false, "wash_supply_held"
+        end,
+    }
+    SC.LogYard = {
+        cancelUnstack = function(_, job)
+            assert(job.target.yardUnstack)
+            saw("yard")
+            return true
+        end,
+    }
+    SC.SortBatch = {
+        releaseGone = function(job)
+            assert(job.target.stockBatch)
+            saw("stock")
+            return job.target.stockBatch.gone == true
+        end,
+    }
+    SC.Production = {
+        reconcileExpiredJob = function(job, owner)
+            assert(owner == "missing-worker")
+            saw("production")
+            return false, "production_busy"
+        end,
+    }
+
+    local target = { dressingBatch = {}, yardUnstack = { ownerId = "missing-worker" }, stockBatch = {} }
+    reconcile({ id = "test-trap", type = "trap", target = target }, nil, "field_unsettled", "field")
+    reconcile({ type = "replace_bandage", target = target }, true, "visit_settled", "medical")
+    reconcile({ type = "wash_dressings", target = target }, false, "wash_supply_held", "dressings")
+    reconcile({ type = "production", target = target }, false, "production_busy", "yard,stock,production")
+    target.stockBatch.gone = true
+    reconcile({ type = "production", target = target }, true, "expired_job_worker_gone", "yard,stock")
+
+    SC.BaseWork.cancelJob = cancelJob
+    SC.MedicalVisits, SC.BandageWashing = medical, dressings
+    SC.LogYard, SC.SortBatch, SC.Production = yard, batch, production
+end
+
 -- The marked yard must preserve four exact logs through bundling and
 -- unbundling. With no rope, the four loose logs remain usable in place.
 do

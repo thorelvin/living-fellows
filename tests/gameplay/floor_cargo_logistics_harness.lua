@@ -108,7 +108,7 @@ SC.NativeActions = { stopDirect = function() return true end,
     clearVisual = function() return true end }
 SC.Navigation = { cancel = function() return true end }
 SC.PersonalItems, SC.Combat, SC.Background, SC.Registry = nil, nil, nil, nil
-SC.FarmWork, SC.ExpeditionPrototype, SC.FieldWork = nil, nil, nil
+SC.FarmWork, SC.Expedition, SC.FieldWork = nil, nil, nil
 SC.BaseWork.floorDestinations = function()
     return { { destination = storage, container = store } }, "general"
 end

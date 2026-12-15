@@ -52,7 +52,7 @@ SC.UIContext={
     end,
     openRadioTaxiMap=function() return true end,
 }
-SC.ExpeditionPrototype={
+SC.Expedition={
     current=function() return mission end,
     sendRadioOrder=function(owner,command,arg,station,item,onReport)
         check(owner==player and item==radio and station==nil,"belt source stays distinct from station protocol")

@@ -16,8 +16,8 @@ local function distanceSq(ax, ay, bx, by)
     return (ax - bx) ^ 2 + (ay - by) ^ 2
 end
 local function expeditionMember(actor)
-    return SC.ExpeditionPrototype and type(SC.ExpeditionPrototype.isMember) == "function"
-        and SC.ExpeditionPrototype.isMember(actor) == true or false
+    return SC.Expedition and type(SC.Expedition.isMember) == "function"
+        and SC.Expedition.isMember(actor) == true or false
 end
 local function sameGroup(left, right)
     return expeditionMember(left) == expeditionMember(right)

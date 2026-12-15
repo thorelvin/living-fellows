@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.198 - Camp job recovery and compiler headroom
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Organized expired camp jobs and worker retirement around their job types while retaining existing item custody rules.
+- Renamed the production expedition module and its route waypoints. Existing expedition saves and the legacy Lua entry points still work.
+- Split the cooking, downtime, and EMMA routines to leave more room under Kahlua's compiler limits.
+
 ## 0.27.197 - Isolated runtime service failures
 
 Bridge protocol 42.22-isocompanion-41.

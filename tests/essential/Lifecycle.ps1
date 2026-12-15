@@ -54,6 +54,7 @@
     (Join-Path $Shared 'SCForceEntryState.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCForceEntry.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
     (Join-Path $Client 'SCExpeditionPrototype.lua'),
     (Join-Path $Client 'SCExpeditionNotes.lua'),
     (Join-Path $Client 'SCRadioEndpoints.lua'),
@@ -907,7 +908,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCViewSession.lua'),
     (Join-Path $Client 'SCExpeditionNotes.lua'),
-    (Join-Path $Client 'SCExpeditionPrototype.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
     (Join-Path $Core 'expedition_notes_harness.lua')
 ) }
 @{ Name = 'bandit-raid-scheduler'; Files = @(

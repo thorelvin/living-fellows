@@ -93,7 +93,7 @@ local ZOOM_STEPS = 10
 local currentTeam
 
 local function campRequired()
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     return expedition and type(expedition.hasCamp) == "function" and not expedition.hasCamp()
 end
 
@@ -295,7 +295,7 @@ local function deliverySignature(expedition)
 end
 
 function Planner.viewStructureSignature()
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     local mission = expedition and type(expedition.current) == "function"
         and expedition.current() or nil
     if mission == nil then
@@ -352,7 +352,7 @@ local function activeTrapLine()
 end
 
 local function presetTrapContext(kind, line)
-    local life, expedition = SC.BaseLife, SC.ExpeditionPrototype
+    local life, expedition = SC.BaseLife, SC.Expedition
     if not SC.TrapLineWork or not life or not life.trapLine or not expedition
         or not expedition.startTrapLine or not expedition.previewTrapLine then
         return nil, "UI_SC_Expedition_Unavailable"
@@ -406,7 +406,7 @@ function Planner.refreshZoom(detail)
     if detail and detail.tab == "expeditions" and draft and draft.kind == "forage"
         and Planner.refreshForagePreview(detail) then return false end
     local slider = detail and detail.expeditionZoomSlider
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     local mission = expedition and type(expedition.current) == "function"
         and expedition.current() or nil
     if slider == nil then
@@ -431,8 +431,8 @@ function Planner.onZoomSliderChange(detail, value, slider)
     local step = math.max(1, math.min(ZOOM_STEPS,
         math.floor((tonumber(value) or slider.scZoomStep) + 0.5)))
     if step == slider.scZoomStep then return end
-    local mission = SC.ExpeditionPrototype and SC.ExpeditionPrototype.current
-        and SC.ExpeditionPrototype.current() or nil
+    local mission = SC.Expedition and SC.Expedition.current
+        and SC.Expedition.current() or nil
     if not joinedExpeditionView(mission) or SCBridge == nil
         or SCBridge.setExpeditionZoomStep == nil then
         slider:setCurrentValue(slider.scZoomStep, true)
@@ -483,7 +483,7 @@ end
 
 function Planner.buildViewZoom(detail, panel, y)
     detail.expeditionZoomSlider = nil
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     local mission = expedition and expedition.current and expedition.current() or nil
     local values = readExpeditionZoom(mission)
     if values then return addZoomSlider(detail, panel, y, values) end
@@ -648,7 +648,7 @@ end
 
 function Planner.refreshForestPreview(detail)
     local draft = detail and detail.expeditionDraft
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if not draft or draft.repeatTripId and draft.review or draft.kind ~= "wood" or draft.woodPreviewComplete
         or not expedition or expedition.current()
         or type(expedition.previewWoodCollection) ~= "function" then return false end
@@ -664,7 +664,7 @@ function Planner.refreshForestPreview(detail)
 end
 
 function Planner.refreshForagePreview(detail)
-    local draft, expedition = detail and detail.expeditionDraft, SC.ExpeditionPrototype
+    local draft, expedition = detail and detail.expeditionDraft, SC.Expedition
     if not draft or draft.kind ~= "forage" or draft.foragePreviewComplete
         or draft.repeatTripId and draft.review or not expedition or expedition.current()
         or type(expedition.previewForage) ~= "function" then return false end
@@ -686,7 +686,7 @@ end
 
 function Planner.refreshTrapLinePreview(detail)
     local draft = detail and detail.expeditionDraft
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if not draft or draft.kind ~= "trap_set" or draft.trapPreviewDone or not expedition
         or expedition.current() or not expedition.trapLineCandidates then return false end
     local now = SC.GameplayUtil.nowMs()
@@ -702,7 +702,7 @@ end
 
 function Planner.refreshTrapDrivePreview(detail)
     local draft = detail and detail.expeditionDraft
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     local mode = draft and trapMode(draft)
     if not mode or draft.trapTravelMode ~= "drive" or draft.trapDrivePreviewDone
         or mode == "set" and not draft.trapForestId or not expedition
@@ -731,7 +731,7 @@ local function fuelOptions(draft)
 end
 function Planner.refreshFuelPreview(detail)
     local draft=detail and detail.expeditionDraft
-    local expedition=SC.ExpeditionPrototype
+    local expedition=SC.Expedition
     if not draft or draft.repeatTripId and draft.review or draft.kind~="fuel"
         or draft.fuelPreviewComplete or not expedition or expedition.current() then return false end
     local now=SC.GameplayUtil.nowMs()
@@ -930,7 +930,7 @@ local function buildPresets(detail, panel, y)
 end
 
 local function idlePlanner()
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if not expedition or not expedition.current or expedition.current() then return false end
     local home = SC.HomeTrip
     return not (home and home.current and home.current())
@@ -1309,7 +1309,7 @@ local function tripOptions(draft)
 end
 
 local function previewPlace(team, place, draft)
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if draft.travelMode == "drive" then
         return expedition.previewDrive(team, place, draft.kind == "fish",
             draft.parkingZoneId, draft.vehicleSqlId)
@@ -1319,7 +1319,7 @@ local function previewPlace(team, place, draft)
 end
 
 function Planner.reviewRepeat(detail, team, teamIssue)
-    local draft, expedition = detail.expeditionDraft, SC.ExpeditionPrototype
+    local draft, expedition = detail.expeditionDraft, SC.Expedition
     local options, reason, preview = tripOptions(draft), teamIssue
     draft.review, draft.preview, draft.repeatReadiness, draft.reviewFingerprint = true, nil, nil, nil
     if team then
@@ -1402,7 +1402,7 @@ function Planner.applyMapTarget(detail,target,review,travelMode)
 end
 
 function Planner.planRevisit(map, note)
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if not expedition or campRequired() then return false, "expedition_camp_required" end
     local root = SC.UI.instance
     local previous = root and root.detail and root.detail.expeditionDraft
@@ -1489,7 +1489,7 @@ local function dispatchPlan(detail)
     if not draft.repeatTripId and draft.kind ~= "wood" and draft.kind~="fuel" and not selectedPlace(draft) then
         return false, "destination_changed"
     end
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if not expedition or type(expedition.startAtPlace) ~= "function"
         or SCSplitScreenProbe == nil then
         return false, "local_view_unavailable"
@@ -1563,7 +1563,7 @@ local function dispatchTrapLine(detail)
     end
     local options = trapOptions(draft)
     if options.travelMode == "drive" then options.vehicleSqlId = draft.preview.carSqlId end
-    return SC.ExpeditionPrototype.startTrapLine(records, mode,
+    return SC.Expedition.startTrapLine(records, mode,
         mode == "set" and draft.trapForestId or nil, options)
 end
 
@@ -1592,7 +1592,7 @@ local function finishDispatch(detail, ok, reason)
     if not ok and failureLabels[reason] then reason = tr(failureLabels[reason]) end
     local preparation
     if ok then
-        local expedition = SC.ExpeditionPrototype
+        local expedition = SC.Expedition
         local mission = expedition.current()
         local pending = mission and mission.scout and mission.scout.fishingPreparation
         -- The accepted plan is known even when the leader is out of sight.
@@ -1626,7 +1626,7 @@ local function reviewPlan(detail)
         local mode = trapMode(draft)
         local preview
         if team then
-            preview, reason = SC.ExpeditionPrototype.previewTrapLine(team, mode,
+            preview, reason = SC.Expedition.previewTrapLine(team, mode,
                 mode == "set" and draft.trapForestId or nil, trapOptions(draft))
         end
         draft.preview, draft.previewError = preview, reason
@@ -1639,7 +1639,7 @@ local function reviewPlan(detail)
         end
         draft.mapPlace=fresh.place
         local options=tripOptions(draft)
-        draft.preview,draft.previewError=SC.ExpeditionPrototype.previewMapTarget(team,fresh,options)
+        draft.preview,draft.previewError=SC.Expedition.previewMapTarget(team,fresh,options)
         draft.forestSite=draft.preview and draft.preview.site or nil
         draft.reviewFingerprint=SC.ExpeditionTargets.reviewFingerprint(draft.mapTarget,options,team)
     elseif draft.kind=="fuel" and team then
@@ -1804,7 +1804,7 @@ function Planner.onButton(detail, button)
         beginLaunch(detail, dispatchTrapLine, finishTrapLine)
         return
     elseif action == "repeat" then
-        local expedition = SC.ExpeditionPrototype
+        local expedition = SC.Expedition
         local debrief = not expedition.current() and expedition.lastDebrief and expedition.lastDebrief(true)
         local plan = debrief and debrief.repeatPlan
         if not plan or plan.tripId ~= button.scTripId then return end
@@ -1849,15 +1849,15 @@ function Planner.onButton(detail, button)
     elseif action == "toggle_reports" then
         draft.showReports=not draft.showReports
     elseif action == "retry_delivery" then
-        local called, accepted, why = pcall(SC.ExpeditionPrototype.retryDelivery, button.scTripId)
+        local called, accepted, why = pcall(SC.Expedition.retryDelivery, button.scTripId)
         feedback(detail, called and accepted == true and tr("UI_SC_Expedition_DeliveryRetryQueued")
             or woodReason(why or accepted), called and accepted == true)
     elseif action == "retry_preparation" then
-        local called, accepted = pcall(SC.ExpeditionPrototype.retryDeparturePreparation, button.scTripId)
+        local called, accepted = pcall(SC.Expedition.retryDeparturePreparation, button.scTripId)
         feedback(detail, tr(called and accepted == true and "UI_SC_Expedition_PreparationRetryQueued"
             or "UI_SC_Expedition_PreparationBlocked"), called and accepted == true)
     elseif action == "retry_force_entry" then
-        local called, accepted, why = pcall(SC.ExpeditionPrototype.retryForceEntry, button.scTripId)
+        local called, accepted, why = pcall(SC.Expedition.retryForceEntry, button.scTripId)
         feedback(detail, tr(called and accepted == true and "UI_SC_State_force_open_queued"
             or "UI_SC_State_" .. tostring(why or "force_open_failed")), called and accepted == true)
     elseif action == "refresh" and draft.kind == "wood" then
@@ -1884,8 +1884,8 @@ function Planner.onButton(detail, button)
             draft.placePage = math.max(1, (draft.placePage or 1) - 1)
         end
         local candidates = draft.kind == "fish"
-            and SC.ExpeditionPrototype.fishingBankCandidates
-            or SC.ExpeditionPrototype.placeCandidates
+            and SC.Expedition.fishingBankCandidates
+            or SC.Expedition.placeCandidates
         -- Paging reuses the last shoreline scan; only Refresh asks for a new one.
         local places, reason, total = candidates(
             draft.leaderId, draft.placePage or 1, action == "refresh")
@@ -2299,7 +2299,7 @@ function Planner.build(detail, panel)
         draft.vehicleSqlId = preferred and preferred.sqlId or nil
     end
     local y = detail:addSection(panel, initialY, "UI_SC_Tab_Expeditions")
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if expedition and expedition.current and expedition.current() then
         detail.expeditionPresetsOpen = false
         local mission = expedition.current()

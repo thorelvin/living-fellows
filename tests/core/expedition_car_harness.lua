@@ -357,7 +357,7 @@ check(Car.requestReturn(T.mission, 1002, "wood_quantity_met")
     and T.mission.scout.wood.pendingCarReturnReason == nil,
     "wood quota completion at the forest changes the native car leg before boarding home")
 do
-    local savedBase, savedExpedition = SC.BaseLife, SC.ExpeditionPrototype
+    local savedBase, savedExpedition = SC.BaseLife, SC.Expedition
     local canPack, inventoryReleases = false, 0
     local scout = T.mission.scout
     scout.departurePreparation = { members = {} }
@@ -365,7 +365,7 @@ do
     scout.returnRequested = nil
     preparingTrip.state, preparingTrip.leg, scout.phase = "walking_to_car", "outbound", "outbound"
     SC.BaseLife = { isInside = function() return true end }
-    SC.ExpeditionPrototype = { _cancelDeparturePreparation = function(m, _, retain)
+    SC.Expedition = { _cancelDeparturePreparation = function(m, _, retain)
         inventoryReleases = inventoryReleases + 1
         if canPack and not retain then m.scout.departurePreparation = nil end
         return canPack, "inventory_settling"
@@ -388,7 +388,7 @@ do
         and T.driveCalls == beforePreparationDrive, "further updates or duplicate orders cannot reopen the car")
     SC.Vehicle.loadedBySqlId = loader
     scout.returnRequested = nil
-    SC.BaseLife, SC.ExpeditionPrototype = savedBase, savedExpedition
+    SC.BaseLife, SC.Expedition = savedBase, savedExpedition
     preparingTrip.state, preparingTrip.leg = "walking_to_car", "outbound"
     check(Car.requestReturn(T.mission, 1007, "called_off_nearby") and preparingTrip.state == "boarding_rollback",
         "after packing releases boarding, recall still settles any in-flight vehicle ownership")
@@ -579,12 +579,12 @@ do
     local line = { phase = "outbound" }
     scout.trapLine = line
     local settleNative, waypointCleared = true, false
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     expedition._stopTrapLineWork = function(mission)
         check(mission == T.mission, "trap cancellation uses its own mission")
         return settleNative, "trap_line_action_settling"
     end
-    expedition.clearTestWaypoint = function() waypointCleared = true end
+    expedition.clearRouteWaypoint = function() waypointCleared = true end
     T.stopPending = true
     local summoned, why = Car.requestReturn(T.mission, 3000, "radio_return")
     check(not summoned and why == "drive_stop_pending" and line.pendingReturn == "radio_return"
@@ -601,14 +601,14 @@ do
     check(Car.requestReturn(T.mission, 3003, line.pendingReturn) and trip.state == "returning_to_car"
             and waypointCleared and line.phase == "returning", "finished field work takes the ordinary same-car return")
     scout.trapLine = nil
-    expedition._stopTrapLineWork, expedition.clearTestWaypoint = nil, nil
+    expedition._stopTrapLineWork, expedition.clearRouteWaypoint = nil, nil
 end
 
 do
     local trip = freshTrip("returning_to_car", "home")
     local scout, leader, passenger, car = T.mission.scout, T.team[1].actor, T.team[2].actor, T.cars[1]
     local lx, ly, lz, px, py, pz = leader.x, leader.y, leader.z, passenger.x, passenger.y, passenger.z
-    local approach, begin = SC.ExpeditionPrototype.approachReturnCar, SC.Vehicle.beginBoarding
+    local approach, begin = SC.Expedition.approachReturnCar, SC.Vehicle.beginBoarding
     local radioSession = T.mission.radioSession
     T.mission.radioSession = "fishing-long-return"
     scout.search.request.category = "fish"
@@ -616,7 +616,7 @@ do
     leader.x, leader.y, leader.z = car.x - 92, car.y, 0
     passenger.x, passenger.y, passenger.z = leader.x, leader.y, 0
     local calls = 0
-    SC.ExpeditionPrototype.approachReturnCar = function(actor, stop, state)
+    SC.Expedition.approachReturnCar = function(actor, stop, state)
         check(actor == leader and stop.x == car.x and stop.y == car.y and state.currentCarPosition,
             "the long walk targets the loaded car's actual position")
         calls = calls + 1
@@ -663,7 +663,7 @@ do
     check(Car.pulse(T.mission, 660002) and trip.state == "fallback_unloading",
         "an exhausted approach uses checked fallback once the full squad is present")
     leader.x, leader.y, leader.z, passenger.x, passenger.y, passenger.z = lx, ly, lz, px, py, pz
-    SC.ExpeditionPrototype.approachReturnCar, T.mission.radioSession = approach, radioSession
+    SC.Expedition.approachReturnCar, T.mission.radioSession = approach, radioSession
 end
 
 do
@@ -687,10 +687,10 @@ do
 end
 
 do
-    local loaded,prototype=SC.Vehicle.loadedBySqlId,SC.ExpeditionPrototype
+    local loaded,prototype=SC.Vehicle.loadedBySqlId,SC.Expedition
     local car,visible=T.cars[1],false
     SC.Vehicle.loadedBySqlId=function()return visible and car or nil end
-    SC.ExpeditionPrototype={approachReturnCar=function(actor,target)
+    SC.Expedition={approachReturnCar=function(actor,target)
         check(actor==T.mission.leader.actor and target.x==96 and target.y==99,
             "parked-car recovery walks the actual view owner toward its saved stop")
         return true,"moving"
@@ -746,7 +746,7 @@ do
     Car.pulse(T.mission,1080000)
     check(restoredRecovery.state=="abandoned" and T.mission.scout.phase=="inbound",
         "a car that never loads uses walking fallback only after its remaining allowance expires")
-    SC.Vehicle.loadedBySqlId,SC.ExpeditionPrototype=loaded,prototype
+    SC.Vehicle.loadedBySqlId,SC.Expedition=loaded,prototype
     T.mission.scout.wood=nil
 end
 

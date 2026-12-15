@@ -17,7 +17,7 @@ T.validate=function(value)
     return value
 end
 local previews=0
-SC.ExpeditionPrototype={current=function()return nil end,
+SC.Expedition={current=function()return nil end,
     previewMapTarget=function(_,value) previews=previews+1 check(value.id==target.id,"review uses resolved map target")return{distance=25}end}
 local window={object={},player={},system={locked=false},menuPage="expedition_plan",
     stationDraft={kind="search",travelMode="road",quantity=4,category="food",hours=4,crew={"crew"}},

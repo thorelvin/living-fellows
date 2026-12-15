@@ -2,7 +2,7 @@
 -- Production controller + home handover: no native actor duplication, no
 -- one-member arrival shortcut, no search/site work hidden behind a home kind.
 local SC=LivingFellows
-local E,H,I=SC.ExpeditionPrototype,SC.HomeTrip,SC.ExpeditionIntegration
+local E,H,I=SC.Expedition,SC.HomeTrip,SC.ExpeditionIntegration
 local F={owned=false,now=1000,routeCalls=0,remoteReleases=0,joinedReleases=0,
     available=true,roadAvailable=true,visible=true,releaseFailure=false,removed=false,prepares=0,commits=0,
     commitFailure=false,prepareFailure=false,corpseStageOkay=true,stagedCorpses={},prepareAttempts=0,handoffs=0,

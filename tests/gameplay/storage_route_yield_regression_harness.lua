@@ -153,7 +153,7 @@ end
 -- Native movement enters the final square before necessarily settling near
 -- its centre. A verified expedition entry is complete on the exact tile.
 do
-    local previousExpedition = SC.ExpeditionPrototype
+    local previousExpedition = SC.Expedition
     local scout = actor("return-entry-worker", 5.98, 0.5)
     local endpoint = square(6, 0)
     local path = { square(4, 0), square(5, 0), endpoint }
@@ -163,7 +163,7 @@ do
     navigation.path, navigation.pathGoalSquare, navigation.pathIndex = path, endpoint, 3
     navigation.pathStealthAvoidance = false
     local confirmed = false
-    SC.ExpeditionPrototype = { stalledReturnReceiptFor = function(actor, destination)
+    SC.Expedition = { stalledReturnReceiptFor = function(actor, destination)
         if confirmed and actor == scout and destination == endpoint then return receipt end
     end }
     local intent = { action = "ordered_move", arrivalDistance = 0.35, requireSameSquare = true,
@@ -188,12 +188,12 @@ do
     check(accepted and status == "arrived" and navigation.path == nil,
         "an owned verified route completes at the edge of its exact loaded destination: " .. tostring(status))
     N.cancel(scout, "return_entry_fixture")
-    SC.ExpeditionPrototype = previousExpedition
+    SC.Expedition = previousExpedition
 end
 
 -- A proved shelter uses the exact loaded route through ordinary ordered movement.
 do
-    local previousExpedition, previousSearch = SC.ExpeditionPrototype, SC.PathSearch.new
+    local previousExpedition, previousSearch = SC.Expedition, SC.PathSearch.new
     local previousBarrier, previousLockedRoom = SC.Topology.barrierBetween, N.behindLockedDoor
     local previousClassify = SC.Topology.classifyEdge
     local outside, threshold, interior = square(1, 0), square(2, 0), square(2, 1)
@@ -216,7 +216,7 @@ do
     N.behindLockedDoor = function(_, goal) return goal == interior end
     local path = { outside, threshold, interior }
     local scout, receipt
-    SC.ExpeditionPrototype = { stalledReturnReceiptFor = function(member, destination)
+    SC.Expedition = { stalledReturnReceiptFor = function(member, destination)
         local goal = receipt and receipt.destination
         if member == scout and goal and destination.x == goal.x and destination.y == goal.y then return receipt end
     end }
@@ -379,7 +379,7 @@ do
         end
         N.cancel(scout, "shelter_receipt_fixture")
     end
-    SC.ExpeditionPrototype, SC.PathSearch.new = previousExpedition, previousSearch
+    SC.Expedition, SC.PathSearch.new = previousExpedition, previousSearch
     SC.Topology.barrierBetween, N.behindLockedDoor = previousBarrier, previousLockedRoom
     SC.Topology.classifyEdge = previousClassify
     interior.getRoom = nil

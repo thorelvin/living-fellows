@@ -474,7 +474,7 @@ do
         local value = actor(id, 0, y or 13)
         local core = square(12, y or 13)
         created[#created + 1] = value
-        homeActive = { leader = { actor = value }, testWaypoint = {x=core.x,y=core.y,z=0},
+        homeActive = { leader = { actor = value }, routeWaypoint = {x=core.x,y=core.y,z=0},
             scout = {kind="home",phase="inbound",home={camp={core={x=core.x,y=core.y,z=0}}}} }
         changedCamp = false
         return value, core

@@ -2612,7 +2612,7 @@ end
 -- Keep a moving Follow squad together while still allowing immediate care for
 -- someone already beside it. Only the short route proof needs a small cache.
 local function travelLeader(helper)
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if expedition and type(expedition.isMember) == "function"
         and expedition.isMember(helper) == true then
         local mission = type(expedition.current) == "function"
@@ -2726,7 +2726,7 @@ function Medical.sameCareGroup(helper, patient)
         local ok, player = pcall(getSpecificPlayer, 0)
         if ok and helper == player then return true end
     end
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if expedition == nil or type(expedition.isMember) ~= "function" then return true end
     return expedition.isMember(helper) == expedition.isMember(patient)
 end

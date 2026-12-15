@@ -28,9 +28,9 @@ local function reportCopy(report,id)
     return result
 end
 function R.format(n) return frequency(n) and string.format("%.3f MHz",n/1000) or "Unknown frequency" end
-function R.teamChannel() return SC.ExpeditionPrototype and SC.ExpeditionPrototype.TEAM_RADIO_CHANNEL or 90000 end
+function R.teamChannel() return SC.Expedition and SC.Expedition.TEAM_RADIO_CHANNEL or 90000 end
 local function mission()
-    local E=SC.ExpeditionPrototype
+    local E=SC.Expedition
     local trip=E and type(E.current)=="function" and E.current()
         or E and type(E.active)=="function" and E.active() or nil
     return trip and not trip.terminal and trip.radioSession or nil

@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 
 local SC = LivingFellows
-local planner, expedition = SC.UIExpeditions, SC.ExpeditionPrototype
+local planner, expedition = SC.UIExpeditions, SC.Expedition
 
 local wall, delta, frame = 100000, 0, 0
 function getTimestampMs() return wall end

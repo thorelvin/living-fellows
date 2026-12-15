@@ -41,7 +41,7 @@ local function fresh()
     F.primary=F.actor('Original',false)
     F.world,F.records={},{}
     owner,slot,lastLoader,status,loads,releases,restoreNext=nil,nil,nil,{},{},0,nil
-    SC.ExpeditionPrototype=nil
+    SC.Expedition=nil
     F.now=F.now+100000
     F.world.SC_WorldV1={document={companions={
         one={recruited=true,identity={forename='One'},position={x=800,y=800,z=0}}
@@ -104,7 +104,7 @@ if not SC_TEST_SHELTER_REVIEW_CASE or SC_TEST_SHELTER_REVIEW_CASE=='quarantined_
     slot,restoreNext=lastLoader,'two';R.pollPreparation()
     world.crew.two.phase='sheltered';world.crew.two.target={x=800,y=800,z=0};world.crew.two.shelterReported=true
     world.suspended={phase='paused',owner='expedition',document={}}
-    SC.ExpeditionPrototype={restore=function() owner='expedition';return true end}
+    SC.Expedition={restore=function() owner='expedition';return true end}
     pulse()
     check(owner=='expedition' and not world.suspended and releases==2,
         'a terminal crew member does not prevent a settled group returning its view to the suspended activity')

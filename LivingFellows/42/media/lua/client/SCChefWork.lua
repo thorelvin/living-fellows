@@ -2279,6 +2279,9 @@ local function switchOffOutdoor(actor, state, job)
     return false, accepted, issue, failed
 end
 
+-- Commit earlier phases before starting the next one in the same tick.
+local CookPhases = {}
+
 local function updateCook(actor, baseState, job, player)
     if not job or job.type ~= "cook" then return false, "not_cook_job", true end
     if not SC.BaseLife.isInside(actor) then return false, "chef_outside_camp", true end
@@ -2325,6 +2328,10 @@ local function updateCook(actor, baseState, job, player)
         if not chosen then return reason == "chef_cook_site_survey", reason, terminal end
         job.target.cookPhase = "selected"
     end
+    return CookPhases.prepareBase(actor, state, job, scan)
+end
+
+function CookPhases.prepareBase(actor, state, job, scan)
     if state.phase == "take_bread" then
         local taken, reason, terminal = take(actor, state,
             state.prepBreadRow, state.prepBread)
@@ -2437,6 +2444,10 @@ local function updateCook(actor, baseState, job, player)
         state.phase = "select_ingredient"
         job.target.cookPhase = "base_carried"
     end
+    return CookPhases.prepareIngredients(actor, state, job, scan)
+end
+
+function CookPhases.prepareIngredients(actor, state, job, scan)
     if state.phase == "select_ingredient" then
         local row, item, reason = eligibleIngredient(state.recipe, actor,
             state.baseItem, state.sources, state.spec)
@@ -2616,6 +2627,10 @@ local function updateCook(actor, baseState, job, player)
         state.phase = state.spec.hot and "heat" or "deposit"
         job.target.cookPhase = state.spec.hot and "needs_heat" or "ready"
     end
+    return CookPhases.tendHeat(actor, state, job, scan)
+end
+
+function CookPhases.tendHeat(actor, state, job, scan)
     if state.phase == "heat" then
         -- The engine cooks either the assembled pot or a raw sandwich filling.
         if heatFinished(state) then
@@ -2783,6 +2798,10 @@ local function updateCook(actor, baseState, job, player)
         end
         return done, reason, terminal
     end
+    return CookPhases.storeMeal(actor, state, job, scan)
+end
+
+function CookPhases.storeMeal(actor, state, job, scan)
     if state.phase == "portion" then
         local at, surface, terminal = approachCraftSurface(actor, scan)
         if not at then return not terminal, surface, terminal end

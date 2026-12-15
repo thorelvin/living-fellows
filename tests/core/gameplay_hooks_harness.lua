@@ -67,9 +67,9 @@ do
     held.getContainingItem = function()
         return { getContainer = function() return root end }
     end
-    local previousExpedition = SC.ExpeditionPrototype
+    local previousExpedition = SC.Expedition
     local active = { homeRelease = { actors = { actor } } }
-    SC.ExpeditionPrototype = { current = function() return active end }
+    SC.Expedition = { current = function() return active end }
 
     local ok, reason = U.transferItemVerified(supplies, held, outgoing)
     assert(not ok and reason == "home_finish_busy",
@@ -101,7 +101,7 @@ do
     assert(U.inventoryContains(held, outgoing) and U.inventoryContains(held, incoming)
         and U.inventoryContains(held, grounded) and grounded.worldItem == nil
         and #floor.worldItems == 0, "successful transfers preserve each exact item")
-    SC.ExpeditionPrototype = previousExpedition
+    SC.Expedition = previousExpedition
 end
 
 do

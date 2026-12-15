@@ -173,9 +173,9 @@ end
 
 -- Returned cargo must get a decision after a casual pause, without waking a
 -- sleeper or interrupting cleaning's owned item transfers.
-local downtime, expedition = SC.Downtime, SC.ExpeditionPrototype
+local downtime, expedition = SC.Downtime, SC.Expedition
 local supervisor = SC.ActionSupervisor
-SC.ExpeditionPrototype = { integrationFor = function(subject)
+SC.Expedition = { integrationFor = function(subject)
     return subject == worker and { id = "returned-cargo" } or nil
 end }
 for _, kind in ipairs({ "sit", "read", "rest_bed", "clean_base" }) do
@@ -207,7 +207,7 @@ for _, kind in ipairs({ "sit", "read", "rest_bed", "clean_base" }) do
     end
 end
 supervisor.reset(worker)
-SC.Downtime, SC.ExpeditionPrototype = downtime, expedition
+SC.Downtime, SC.Expedition = downtime, expedition
 
 local wound = f.bodyPart({ name = "ForeArm_R", isBleeding = true })
 local patient = f.actor("essential-bandage", 0, 2, { body = f.bodyDamage(70, { wound }) })

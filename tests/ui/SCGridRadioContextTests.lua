@@ -24,7 +24,7 @@ local selected
 SC.GridRadio={request=function(player,item) selected=item return true,"Requested" end}
 SC.TaxiBooking={checkRadio=function() return false end}
 local mission,orders
-SC.ExpeditionPrototype={current=function() return mission end,
+SC.Expedition={current=function() return mission end,
     sendRadioOrder=function(player,command,value)
         orders={player=player,command=command,value=value} return true
     end}

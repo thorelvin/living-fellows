@@ -50,11 +50,11 @@ function CompanionMap.rows()
         and getSpecificPlayer(0) or nil
     for _, record in ipairs(SC.Registry.records() or {}) do
         local actor = type(record) == "table" and record.actor or nil
-        local remote = actor and SC.ExpeditionPrototype
-            and type(SC.ExpeditionPrototype.isMember) == "function"
-            and SC.ExpeditionPrototype.isMember(actor)
-            and (type(SC.ExpeditionPrototype.playerCanObserve) ~= "function"
-                or not SC.ExpeditionPrototype.playerCanObserve(actor, viewer))
+        local remote = actor and SC.Expedition
+            and type(SC.Expedition.isMember) == "function"
+            and SC.Expedition.isMember(actor)
+            and (type(SC.Expedition.playerCanObserve) ~= "function"
+                or not SC.Expedition.playerCanObserve(actor, viewer))
         if actor and record.recruited == true and not U().isDead(actor)
             and not remote then
             local x, y, z = U().position(actor)

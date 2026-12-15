@@ -2,7 +2,7 @@
 -- Run the production footprint cursor and itinerary clock together. The
 -- fixture models a normal-speed day; no synchronous full-building scan.
 local SC = LivingFellows
-local E, Encounter = SC.ExpeditionPrototype, SC.Encounter
+local E, Encounter = SC.Expedition, SC.Encounter
 local clock, elapsed, minutesPerDay, probes, contentReads = 0, 0, 60, 0, 0
 local cells, slot, bounds = {}, nil, { 100, 100, 180, 180 }
 local function key(x, y, z) return x .. ":" .. y .. ":" .. z end
@@ -206,8 +206,8 @@ end
 do
     local mission=begin(60,false,false)
     mission.scout.phase="inbound"
-    assert(E.stageTestWaypoint(actor,112,100,0),"stage a real return waypoint")
-    local waypoint=mission.testWaypoint
+    assert(E.stageRouteWaypoint(actor,112,100,0),"stage a real return waypoint")
+    local waypoint=mission.routeWaypoint
     mission.scout.lastProgressAt,mission.scout.waypointStagedAt=clock-12000,clock-12000
     mission.scout.bestDistanceToWaypoint=distance(actor,waypoint)
     local priorDecision,priorStatus,priorStairs,priorRoute=SC.Decision,SC.Navigation.status,SC.StairTransition,SC.ExpeditionRoute
@@ -217,11 +217,11 @@ do
     SC.ExpeditionRoute={allowInteriorAccess=function() return true end}
     SC.Navigation.status=function() return {active=true,action="drink_source",phase="planning"} end
     E.pulse()
-    assert(mission.testWaypoint==waypoint and mission.scout.lastProgressAt==clock,
+    assert(mission.routeWaypoint==waypoint and mission.scout.lastProgressAt==clock,
         "a fresh survival route keeps its frontier through expedition stall checks")
     clock=clock+9000
     E.pulse()
-    assert(mission.testWaypoint~=waypoint,
+    assert(mission.routeWaypoint~=waypoint,
         "a stale survival decision cannot indefinitely suppress ordinary route recovery")
     SC.Decision,SC.Navigation.status,SC.StairTransition,SC.ExpeditionRoute=priorDecision,priorStatus,priorStairs,priorRoute
     assert(E.prepareReset() and E.reset(),"return-route test releases exact mission ownership")

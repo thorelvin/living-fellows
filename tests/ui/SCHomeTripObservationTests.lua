@@ -3,7 +3,7 @@
 -- fixture runner. The card's view knowledge must reach roster facts without
 -- becoming physical Follow/Regroup authority or revealing distant followers.
 local SC, UI = LivingFellows, LivingFellows.UI
-local previous = { home = SC.HomeTrip, expedition = SC.ExpeditionPrototype,
+local previous = { home = SC.HomeTrip, expedition = SC.Expedition,
     view = SC.ViewSession, commands = SC.Commands, registry = SC.Registry,
     names = SC.Names, players = getSpecificPlayer, homeUi = SC.UIHomeTrip,
     field = SC.FieldWork, positioning = SC.Positioning }
@@ -35,7 +35,7 @@ SC.Commands = { issue = function() error("an observation cannot dispatch an orde
         reads[id] = (reads[id] or 0) + 1
         return { recruited = true, available = true, alive = true, group = "alpha" }
     end }
-SC.ExpeditionPrototype = {
+SC.Expedition = {
     isMemberId = function(id) return id == records.leader.id or id == records.follower.id end,
     playerCanObserve = function(subject, player) return physicalNear and subject == leader and player == primary end,
     memberName = function(id) return id == records.leader.id and "Home One" or "Home Two" end,
@@ -43,7 +43,7 @@ SC.ExpeditionPrototype = {
 SC.ViewSession = { owner = function() return owner end }
 SC.HomeTrip = {
     current = function() return active end,
-    isMemberId = function(id) return active ~= nil and SC.ExpeditionPrototype.isMemberId(id) end,
+    isMemberId = function(id) return active ~= nil and SC.Expedition.isMemberId(id) end,
     describe = function() return homeView end,
     canRecall = function(player) return physicalNear and player == primary, "home_out_of_earshot" end,
     reasonText = function(reason) return reason end,
@@ -65,7 +65,7 @@ row = UI.describeEntry(records.leader, primary)
 assert(row.activity == "UI_SC_HomeTrip_Driving" and row.health == 86 and row.distance == 162,
     "an observed home driver's roster row uses the drive phase while retaining measured facts")
 SC.UIHomeTrip, homeView.vehicleState = homeUi, nil
-assert(not SC.ExpeditionPrototype.playerCanObserve(leader, primary)
+assert(not SC.Expedition.playerCanObserve(leader, primary)
     and not UI.commandAvailability(row, "regroup", nil),
     "second-view roster facts never grant a remote physical recall")
 local hidden = UI.describeEntry(records.follower, primary)
@@ -162,7 +162,7 @@ assert(fieldReads == 1 and rows.UI_SC_Field_Status and rows.stop_field_work and 
 
 active = nil
 local pendingHome = { [records.leader.id] = true }
-SC.ExpeditionPrototype.pendingHomeMember = function(id) return pendingHome[id] == true end
+SC.Expedition.pendingHomeMember = function(id) return pendingHome[id] == true end
 rows = {}
 local unavailable = { id = records.leader.id, recruited = true, available = false, group = "alpha" }
 detail.root.selectedRow = unavailable
@@ -181,7 +181,7 @@ detail:buildGroups({}, records.leader)
 assert(fieldReads == 3 and rows.UI_SC_Field_Status and rows.stop_field_work and rows.resume_field_work,
     "finished home handover restores the selected companion's original field-work controls")
 
-SC.HomeTrip, SC.ExpeditionPrototype, SC.ViewSession = previous.home, previous.expedition, previous.view
+SC.HomeTrip, SC.Expedition, SC.ViewSession = previous.home, previous.expedition, previous.view
 SC.Commands, SC.Registry, SC.Names, getSpecificPlayer = previous.commands, previous.registry, previous.names, previous.players
 SC.UIHomeTrip, SC.FieldWork, SC.Positioning = previous.homeUi, previous.field, previous.positioning
 SC_TEST_REPORT = (SC_TEST_REPORT or "") .. "; Home observation PASS: exact viewed leader has live facts; hidden followers, foreign views and physical recall remain guarded"

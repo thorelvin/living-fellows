@@ -183,7 +183,7 @@ function N.mayJoin(actor)
     elseif resident and resident.role=="guard" and resident.duty==true then return false end
     return commands and commands.recruited==true
         and (commands.order=="base_duty" or commands.order=="follow")
-        and not (SC.ExpeditionPrototype and SC.ExpeditionPrototype.isMember(actor))
+        and not (SC.Expedition and SC.Expedition.isMember(actor))
 end
 function N.surveyDue(actor,medium,current)
     if not N.mayJoin(actor) then return false end

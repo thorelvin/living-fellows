@@ -8,7 +8,7 @@ local function check(value,message)
     checks=checks+1 assert(value,message)
 end
 SC.Registry.idOf=function(actor) return actor==driver and "sc-driver" end
-SC.ExpeditionPrototype=nil
+SC.Expedition=nil
 SC.Vehicle.isNativeSeated=function() return false end
 SC.Vehicle.beginBoarding=function() return {} end
 SC.Vehicle.failTransaction=function() end

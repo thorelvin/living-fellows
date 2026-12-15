@@ -57,7 +57,7 @@ assert(rows[2].name == "Daryl" and rows[2].id == "joined-daryl")
 
 local viewer = {}
 getSpecificPlayer = function(index) return index == 0 and viewer or nil end
-LivingFellows.ExpeditionPrototype = {
+LivingFellows.Expedition = {
     isMember = function(actor)
         return actor == fixture.records[1].actor
             or actor == fixture.records[4].actor
@@ -70,7 +70,7 @@ LivingFellows.ExpeditionPrototype = {
 rows = Map.rows()
 assert(#rows == 1 and rows[1].id == "joined-daryl",
     "the map hides an unseen expedition member but retains a visible one")
-LivingFellows.ExpeditionPrototype = nil
+LivingFellows.Expedition = nil
 
 local map = {
     width = 180,

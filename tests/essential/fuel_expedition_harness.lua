@@ -189,7 +189,7 @@ SC.Registry={byId=function(id) return id==actor.id and registry or nil end}
 SC.Commands={peek=function() return {commandSerial=0,order="base_duty"} end}
 SC.ExpeditionWood={outsideWorkAllowed=function() return true end,safety=function() end}
 local active
-SC.ExpeditionPrototype={current=function() return active end,
+SC.Expedition={current=function() return active end,
     fuelMarkerLive=function(marker) return F.markerLive(active,marker) end}
 local originalScan,originalGenerators=SC.FuelStations.scanSite,SC.FuelStations.generators
 SC.FuelStations.pump=function(o) return o==pump end
@@ -342,12 +342,12 @@ do
     abandoned.fuelWork.donor=receipt
     loan.data[marker]={tripId=abandoned.tripId,id=receipt.id,nativeId=loan.id}
     put(actor.inventory,loan)
-    local originalBase,originalRestore,originalMarker=SC.BaseLife.active,SC.Persistence,SC.ExpeditionPrototype.fuelMarkerLive
+    local originalBase,originalRestore,originalMarker=SC.BaseLife.active,SC.Persistence,SC.Expedition.fuelMarkerLive
     local restored=false
     local currentBase
     SC.BaseLife.active=function() return currentBase end
     SC.Persistence={restoreStatus=function() return restored end}
-    SC.ExpeditionPrototype.fuelMarkerLive=function(mark)
+    SC.Expedition.fuelMarkerLive=function(mark)
         return F.markerLive({scout={fuel=abandoned.fuelWork}},mark)
     end
     check(F.reserved(first) and F.reserved(loan), "the exact cans are protected while their claims are live")
@@ -378,7 +378,7 @@ do
     end
     actor.inventory.items:remove(loan)
     loan.container=nil
-    SC.BaseLife.active,SC.Persistence,SC.ExpeditionPrototype.fuelMarkerLive=originalBase,originalRestore,originalMarker
+    SC.BaseLife.active,SC.Persistence,SC.Expedition.fuelMarkerLive=originalBase,originalRestore,originalMarker
     F.reset()
 end
 shelves.capacity=200

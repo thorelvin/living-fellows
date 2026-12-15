@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 local SC = LivingFellows
-local notes, expedition = SC.ExpeditionNotes, SC.ExpeditionPrototype
+local notes, expedition = SC.ExpeditionNotes, SC.Expedition
 local checks = 0
 local function check(ok, message)
     checks = checks + 1

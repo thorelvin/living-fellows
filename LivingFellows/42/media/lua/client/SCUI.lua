@@ -1051,7 +1051,7 @@ end
 function UI.homeTripOwnsSquadRow(row)
     if type(row) ~= "table" or not row.id then return false end
     if SC.HomeTrip and SC.HomeTrip.isMemberId and SC.HomeTrip.isMemberId(row.id) then return true end
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     return expedition and expedition.pendingHomeMember
         and expedition.pendingHomeMember(row.id) == true or false
 end
@@ -1069,7 +1069,7 @@ function UI.homeTripViewObserves(actor, id, player)
 end
 
 function UI.projectExpeditionRow(row, player)
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if type(row) ~= "table" or expedition == nil
         or type(expedition.isMemberId) ~= "function"
         or not expedition.isMemberId(row.id) then return row end
@@ -1103,7 +1103,7 @@ function UI.describeEntry(entry, player)
     local started = performance and type(performance.preciseNowMs) == "function"
         and performance.preciseNowMs() or nil
     local actor, id = actorAndId(entry)
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if id and expedition and type(expedition.isMemberId) == "function"
         and expedition.isMemberId(id)
         and (actor == nil
@@ -6241,7 +6241,7 @@ function SCUIRoot:refreshRoster(preferredId, description, preserveScroll, deferD
             if row.id == self.socialFocusId and row.alive ~= false then entries[#entries + 1] = row end
         end
     end
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     local view = expedition and type(expedition.describeForPlayer) == "function"
         and expedition.describeForPlayer(player) or nil
     if view and type(view.members) == "table" then

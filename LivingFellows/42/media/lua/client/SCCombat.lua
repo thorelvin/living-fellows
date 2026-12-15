@@ -329,9 +329,9 @@ local function commandState(actor)
     if type(commands) == "table" and type(commands.peek) == "function" then
         local ok, value = pcall(commands.peek, actor)
         if ok and type(value) == "table" then
-            if SC.ExpeditionPrototype
-                and type(SC.ExpeditionPrototype.effectiveDoctrineFor) == "function" then
-                return SC.ExpeditionPrototype.effectiveDoctrineFor(actor, value)
+            if SC.Expedition
+                and type(SC.Expedition.effectiveDoctrineFor) == "function" then
+                return SC.Expedition.effectiveDoctrineFor(actor, value)
             end
             return value
         end
@@ -442,7 +442,7 @@ end
 local function combatCohortKey(actor, player)
     local commands = commandState(actor)
     if commands.recruited == true then
-        local expedition = SC.ExpeditionPrototype
+        local expedition = SC.Expedition
         local away = expedition and type(expedition.isMember) == "function"
             and expedition.isMember(actor) == true or false
         return "party:" .. tostring(U().idOf(player or actor))
@@ -5644,7 +5644,7 @@ function Combat.update(actor, player, runtime)
     if phaseStarted then performance.record("combat.score-targets", nil,
         performance.preciseNowMs() - phaseStarted) end
     addNearbyGrounded(actor, player, snapshot, scored)
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     local waypoint = expedition and expedition.scoutReturnWaypointFor
         and expedition.scoutReturnWaypointFor(actor)
     if waypoint and Combat.canContinueScoutReturn(actor, waypoint, snapshot, scored)

@@ -152,7 +152,7 @@
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCForceEntry.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
-    (Join-Path $Client 'SCExpeditionPrototype.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
     (Join-Path $Gameplay 'home_trip_fixture.lua'),
     (Join-Path $Essential 'home_journey_harness.lua')) }
 
@@ -240,7 +240,7 @@
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCForceEntry.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
-    (Join-Path $Client 'SCExpeditionPrototype.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
     (Join-Path $Core 'expedition_wood_mission_harness.lua')) }
 
 @{ Name = 'cargo-return-storage-retry'; Files = @(
@@ -253,7 +253,7 @@
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCForceEntry.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
-    (Join-Path $Client 'SCExpeditionPrototype.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
     (Join-Path $Core 'wood_expedition_integration_fixture.lua'),
     (Join-Path $Essential 'cargo_delivery_harness.lua')) }
 
@@ -407,7 +407,7 @@
     (Join-Path $Client 'SCExpeditionWood.lua'),
     (Join-Path $Client 'SCExpeditionIntegration.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
-    (Join-Path $Client 'SCExpeditionPrototype.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
     (Join-Path $Core 'wood_expedition_integration_fixture.lua'),
     (Join-Path $Core 'wood_expedition_integration_harness.lua')) }
 @{ Name = 'expedition-places'; Extended = $true; Files = @(
@@ -984,7 +984,7 @@
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCEncounter.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
-    (Join-Path $Client 'SCExpeditionPrototype.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
     (Join-Path $Client 'SCExpeditionIntegration.lua'),
     (Join-Path $Client 'SCExpeditionCar.lua'),
     (Join-Path $Client 'SCForageExpedition.lua'),
@@ -998,7 +998,7 @@
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCEncounter.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
-    (Join-Path $Client 'SCExpeditionPrototype.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
     (Join-Path $Client 'SCExpeditionIntegration.lua'),
     (Join-Path $Client 'SCExpeditionCar.lua'),
     (Join-Path $Gameplay 'expedition_search_deadline_harness.lua')) }

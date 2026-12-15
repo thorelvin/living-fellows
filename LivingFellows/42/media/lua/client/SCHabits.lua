@@ -166,8 +166,8 @@ end
 local function eligible(actor, commands)
     return commands and commands.recruited and not commands.temporaryStay
         and not commands.expeditionMember and not commands.expeditionMoving
-        and (not SC.ExpeditionPrototype or not SC.ExpeditionPrototype.isMember
-            or not SC.ExpeditionPrototype.isMember(actor))
+        and (not SC.Expedition or not SC.Expedition.isMember
+            or not SC.Expedition.isMember(actor))
         and (not SC.BaseWatch or not SC.BaseWatch.isLeader or not SC.BaseWatch.isLeader(actor))
         and U().call(actor, "getVehicle") == nil
 end

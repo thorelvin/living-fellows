@@ -5,7 +5,7 @@ local Terminal, Actions, Brain = SC.Terminal, SC.TerminalActions, SC.TerminalBra
 local check, before = T.check, T.checks
 local saved = { life = SC.BaseLife, vehicle = SC.Vehicle, refuel = SC.VehicleRefuel,
     generator = SC.GeneratorRefuel, medical = SC.Medical, registry = SC.Registry,
-    expedition = SC.ExpeditionPrototype, taxi = SC.TaxiService, ui = SC.UI,
+    expedition = SC.Expedition, taxi = SC.TaxiService, ui = SC.UI,
     now = SC.GameplayUtil.nowMs, valid = SC.GameplayUtil.isValidActor, name = SC.GameplayUtil.nameOf,
     nearest = SC.TerminalWorld.nearestGenerator, main = getSpecificPlayer, perks = Perks }
 local player = T.player(101,100,0)
@@ -13,7 +13,7 @@ getSpecificPlayer = function(index) return index == 0 and player or nil end
 SC.GameplayUtil.nowMs = function() return T.now end
 SC.GameplayUtil.isValidActor = function(actor) return actor and not actor.dead end
 SC.GameplayUtil.nameOf = function(actor) return actor.name end
-SC.ExpeditionPrototype, SC.TaxiService = { isMember = function(actor) return actor.away == true end },
+SC.Expedition, SC.TaxiService = { isMember = function(actor) return actor.away == true end },
     { isDriver = function() return false end }
 SC.UI = nil
 Perks = { Doctor = "Doctor" }
@@ -221,7 +221,7 @@ SC.TerminalServices,SC.UI=previousServices,previousUI
 window:close()
 Actions.reset()
 SC.BaseLife,SC.Vehicle,SC.VehicleRefuel,SC.GeneratorRefuel=saved.life,saved.vehicle,saved.refuel,saved.generator
-SC.Medical,SC.Registry,SC.ExpeditionPrototype,SC.TaxiService,SC.UI=saved.medical,saved.registry,saved.expedition,saved.taxi,saved.ui
+SC.Medical,SC.Registry,SC.Expedition,SC.TaxiService,SC.UI=saved.medical,saved.registry,saved.expedition,saved.taxi,saved.ui
 SC.GameplayUtil.nowMs,SC.GameplayUtil.isValidActor,SC.GameplayUtil.nameOf=saved.now,saved.valid,saved.name
 SC.TerminalWorld.nearestGenerator,getSpecificPlayer,Perks=saved.nearest,saved.main,saved.perks
 SC_TEST_REPORT=SC_TEST_REPORT.."; Confirmed camp requests: "..(T.checks-before).." checks passed"

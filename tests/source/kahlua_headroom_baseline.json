@@ -1,6 +1,3 @@
 {
-  "client/SCChefWork.lua::updateCook": {"locals": 188},
-  "client/SCEmmaUnderstand.lua::M.parse": {"locals": 190},
-  "client/SCNavigation.lua::<file>": {"locals": 193},
-  "client/SCTerminalBrain.lua::<file>": {"locals": 197}
+  "client/SCNavigation.lua::<file>": {"locals": 193}
 }

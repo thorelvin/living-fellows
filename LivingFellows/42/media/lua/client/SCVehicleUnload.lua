@@ -29,9 +29,9 @@ local function mark(item, jobId)
 end
 
 local function expeditionReceipt(item)
-    return SC.ExpeditionPrototype
-        and type(SC.ExpeditionPrototype.receiptPending) == "function"
-        and SC.ExpeditionPrototype.receiptPending(item) == true
+    return SC.Expedition
+        and type(SC.Expedition.receiptPending) == "function"
+        and SC.Expedition.receiptPending(item) == true
 end
 
 local function trunkFor(vehicle, allowLocked)

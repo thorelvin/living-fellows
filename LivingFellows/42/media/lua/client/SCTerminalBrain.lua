@@ -487,61 +487,67 @@ Brain.INTENTS = {
         "noted", "ok thanks" } },
 }
 
-if SC.TerminalKnowledge then
-    for _, spec in ipairs(SC.TerminalKnowledge.CHAT) do
-        spec.phrases={}
-        for _,phrase in ipairs(spec.exact) do spec.phrases[table.concat(Brain.tokens(phrase)," ")]=5 end
-        Brain.INTENTS[#Brain.INTENTS+1]=spec
-        L().POOLS[spec.id]=spec.lines
-    end
-    if not L().knowledgeExpanded then
-        for name, extra in pairs(SC.TerminalKnowledge.EXTRA_POOLS) do
-            for _,line in ipairs(extra) do L().POOLS[name][#L().POOLS[name]+1]=line end
+-- Build the indexes once, after expanding the optional dialogue catalogs.
+local function buildIntentIndex()
+    if SC.TerminalKnowledge then
+        for _, spec in ipairs(SC.TerminalKnowledge.CHAT) do
+            spec.phrases={}
+            for _,phrase in ipairs(spec.exact) do spec.phrases[table.concat(Brain.tokens(phrase)," ")]=5 end
+            Brain.INTENTS[#Brain.INTENTS+1]=spec
+            L().POOLS[spec.id]=spec.lines
         end
-        L().knowledgeExpanded=true
-    end
-end
-if Conversation then
-    for _, spec in ipairs(Conversation.CHAT) do
-        spec.phrases={}
-        for _,phrase in ipairs(spec.exact) do spec.phrases[table.concat(Brain.tokens(phrase)," ")]=5 end
-        Brain.INTENTS[#Brain.INTENTS+1]=spec
-        L().POOLS[spec.id]=spec.lines
-    end
-    if not L().conversationExpanded then
-        for name,extra in pairs(Conversation.EXTRA_POOLS) do
-            for _,line in ipairs(extra) do L().POOLS[name][#L().POOLS[name]+1]=line end
-        end
-        L().conversationExpanded=true
-    end
-end
-local INTENT_BY_ID, EXACT, VOCABULARY = {}, {}, {}
-for _, intent in ipairs(Brain.INTENTS) do
-    INTENT_BY_ID[intent.id] = intent
-    for _, phrase in ipairs(intent.exact or {}) do
-        if EXACT[phrase] == nil then EXACT[phrase] = intent.id end
-    end
-    for word in pairs(intent.words or {}) do
-        if #word >= 4 then VOCABULARY[#VOCABULARY + 1] = word end
-    end
-    if intent.lines then
-        for phrase in pairs(intent.phrases) do
-            for word in phrase:gmatch("%S+") do if #word>=4 then VOCABULARY[#VOCABULARY+1]=word end end
+        if not L().knowledgeExpanded then
+            for name, extra in pairs(SC.TerminalKnowledge.EXTRA_POOLS) do
+                for _,line in ipairs(extra) do L().POOLS[name][#L().POOLS[name]+1]=line end
+            end
+            L().knowledgeExpanded=true
         end
     end
-end
-table.sort(VOCABULARY)
-local KNOWN = {}
-for _, word in ipairs(VOCABULARY) do KNOWN[word] = true end
-for _, intent in ipairs(Brain.INTENTS) do
-    for phrase in pairs(intent.phrases or {}) do
-        for word in string.gmatch(phrase, "%S+") do KNOWN[word] = true end
+    if Conversation then
+        for _, spec in ipairs(Conversation.CHAT) do
+            spec.phrases={}
+            for _,phrase in ipairs(spec.exact) do spec.phrases[table.concat(Brain.tokens(phrase)," ")]=5 end
+            Brain.INTENTS[#Brain.INTENTS+1]=spec
+            L().POOLS[spec.id]=spec.lines
+        end
+        if not L().conversationExpanded then
+            for name,extra in pairs(Conversation.EXTRA_POOLS) do
+                for _,line in ipairs(extra) do L().POOLS[name][#L().POOLS[name]+1]=line end
+            end
+            L().conversationExpanded=true
+        end
     end
-    for _, phrase in ipairs(intent.exact or {}) do
-        for word in string.gmatch(phrase, "%S+") do KNOWN[word] = true end
+    local INTENT_BY_ID, EXACT, VOCABULARY = {}, {}, {}
+    for _, intent in ipairs(Brain.INTENTS) do
+        INTENT_BY_ID[intent.id] = intent
+        for _, phrase in ipairs(intent.exact or {}) do
+            if EXACT[phrase] == nil then EXACT[phrase] = intent.id end
+        end
+        for word in pairs(intent.words or {}) do
+            if #word >= 4 then VOCABULARY[#VOCABULARY + 1] = word end
+        end
+        if intent.lines then
+            for phrase in pairs(intent.phrases) do
+                for word in phrase:gmatch("%S+") do if #word>=4 then VOCABULARY[#VOCABULARY+1]=word end end
+            end
+        end
     end
-    for word in pairs(intent.words or {}) do KNOWN[word] = true end
+    table.sort(VOCABULARY)
+    local KNOWN = {}
+    for _, word in ipairs(VOCABULARY) do KNOWN[word] = true end
+    for _, intent in ipairs(Brain.INTENTS) do
+        for phrase in pairs(intent.phrases or {}) do
+            for word in string.gmatch(phrase, "%S+") do KNOWN[word] = true end
+        end
+        for _, phrase in ipairs(intent.exact or {}) do
+            for word in string.gmatch(phrase, "%S+") do KNOWN[word] = true end
+        end
+        for word in pairs(intent.words or {}) do KNOWN[word] = true end
+    end
+    return INTENT_BY_ID, EXACT, VOCABULARY, KNOWN
 end
+
+local INTENT_BY_ID, EXACT, VOCABULARY, KNOWN = buildIntentIndex()
 
 -- A misspelling must keep its first letter and stay within one edit (two for
 -- long words). Exact words, stop words and names are never corrected.

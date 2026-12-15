@@ -46,7 +46,7 @@ local function trace(fixture, label)
     local nav = SC.Navigation.status(actor) or {}
     local decision = SC.Decision.peek(actor) or {}
     local action = SC.ActionSupervisor.current(actor)
-    local waypoint = mission and mission.testWaypoint
+    local waypoint = mission and (mission.routeWaypoint or mission.testWaypoint)
     if SCSplitScreenProbe and type(SCSplitScreenProbe.debugPrimaryCutawaySample)=="function" then
         local okay, facts=pcall(SCSplitScreenProbe.debugPrimaryCutawaySample,
             math.floor(primary:getX()),math.floor(primary:getY()),math.floor(primary:getZ()))

@@ -364,8 +364,8 @@ check(#issued == issuedBefore, "stale clicked identity cannot send an order to a
 records[a.id] = { id = a.id, name = a.name, actor = a, recruited = true }
 
 do
-    local previous, near, called = SC.ExpeditionPrototype, true, nil
-    SC.ExpeditionPrototype = {
+    local previous, near, called = SC.Expedition, true, nil
+    SC.Expedition = {
         nearbyCancellation = function(player, value)
             if near and player == T.doctor and value == a then return "exact-trip" end
         end,
@@ -383,7 +383,7 @@ do
     check(not find(fill({ b }), "UI_SC_Expedition_CancelNearby"), "unrelated companions expose no recall")
     near = false
     check(not find(fill({ a }), "UI_SC_Expedition_CancelNearby"), "out-of-reach crew expose no recall")
-    SC.ExpeditionPrototype = previous
+    SC.Expedition = previous
 end
 
 -- No body hit: the explicitly selected companion retains named ground and

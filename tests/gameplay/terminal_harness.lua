@@ -696,7 +696,7 @@ do
     end
 
     local saved = { U = SC.GameplayUtil, life = SC.BaseLife, registry = SC.Registry, ui = SC.UI,
-        expedition = SC.ExpeditionPrototype, taxi = SC.TaxiService, perks = Perks,
+        expedition = SC.Expedition, taxi = SC.TaxiService, perks = Perks,
         alert = SC.BaseAlert, integration = SC.ExpeditionIntegration }
     Perks = { Doctor = "Doctor", Aiming = "Aiming" }
     SC.GameplayUtil = {
@@ -788,7 +788,7 @@ do
         byId = function(id) return records[id] end,
     }
     SC.TaxiService = { isDriver = function(value) return value == driver end }
-    SC.ExpeditionPrototype = { describeForPlayer = function()
+    SC.Expedition = { describeForPlayer = function()
         return { leaderName = "Doc Holm", kind = "search", members = { { id = "sc-9", name = "Doc" } },
             supplyProgress = { collected = 5, requested = 20 } }
     end }
@@ -904,8 +904,8 @@ do
     local expedition = world.expedition()
     check(expedition.active and expedition.leader == "Doc Holm" and expedition.kind == "search"
         and expedition.members[1] == "Doc Holm" and expedition.collected == 5, "expedition summary")
-    local describe = SC.ExpeditionPrototype.describeForPlayer
-    SC.ExpeditionPrototype.describeForPlayer = function()
+    local describe = SC.Expedition.describeForPlayer
+    SC.Expedition.describeForPlayer = function()
         return {leaderName="Doc",kind="wood",plannedSite="Western woodland",members={},
             woodProgress={collected=8,requested=12,carried=6,stored=0,source="radio",phase="returning",at=50}}
     end
@@ -913,16 +913,16 @@ do
     check(expedition.phase=="Returning" and expedition.carried==6 and expedition.stored==0
         and expedition.source=="radio" and expedition.destination=="Western woodland",
         "wood facts preserve actual ownership and the limited radio source")
-    SC.ExpeditionPrototype.describeForPlayer=function() return nil end
-    SC.ExpeditionPrototype.lastDebrief=function() return {kind="wood",endReason="cargo_full",
+    SC.Expedition.describeForPlayer=function() return nil end
+    SC.Expedition.lastDebrief=function() return {kind="wood",endReason="cargo_full",
         acquisitions={{},{},{}},integration={}} end
     SC.ExpeditionIntegration={summary=function() return {carried=2,stored=1,pending=2,unknown=1,deliveryPending=true} end}
     expedition=world.expedition()
     check(not expedition.active and expedition.last.collected==3 and expedition.last.stored==1
         and expedition.last.deliveryPending and expedition.last.unknown==1,
         "last debrief never equates returning home with completed delivery")
-    SC.ExpeditionPrototype.describeForPlayer=describe
-    SC.ExpeditionPrototype.pendingDeliveryReports=function()
+    SC.Expedition.describeForPlayer=describe
+    SC.Expedition.pendingDeliveryReports=function()
         local reports={}
         for index=1,9 do reports[index]={summary={kind="wood",collected=8,carried=2,stored=3,pending=5,unknown=3,
             retryRemainingMs=180000,toolsPending=true}} end
@@ -946,15 +946,15 @@ do
     insideCamp = false
     check(world.camp().inside == false and world.camp().configured == true, "outside camp is told apart")
     local originalLiving, originalSummary = SC.Registry.living, SC.BaseLife.summary
-    local originalExpedition = SC.ExpeditionPrototype.describeForPlayer
+    local originalExpedition = SC.Expedition.describeForPlayer
     SC.Registry.living = function() error("outside computer read the roster") end
     SC.BaseLife.summary = function() error("outside computer read camp records") end
-    SC.ExpeditionPrototype.describeForPlayer = function() error("outside computer read an expedition") end
+    SC.Expedition.describeForPlayer = function() error("outside computer read an expedition") end
     check(world.people() == nil and world.jobs() == nil and world.storage() == nil
         and world.expedition() == nil and world.shortages() == nil and world.alarms() == nil and world.deliveries() == nil,
         "outside providers refuse camp reads before querying game data")
     SC.Registry.living, SC.BaseLife.summary = originalLiving, originalSummary
-    SC.ExpeditionPrototype.describeForPlayer = originalExpedition
+    SC.Expedition.describeForPlayer = originalExpedition
 
     insideCamp = true
     local reply = Brain.respond(session(), "how many nails", world)
@@ -964,7 +964,7 @@ do
     check(has(reply, "Kate Miller: health 41 percent, bleeding, stressed"), "a live person report")
 
     SC.GameplayUtil, SC.BaseLife, SC.Registry, SC.UI = saved.U, saved.life, saved.registry, saved.ui
-    SC.ExpeditionPrototype, SC.TaxiService = saved.expedition, saved.taxi
+    SC.Expedition, SC.TaxiService = saved.expedition, saved.taxi
     Perks, SC.BaseAlert, SC.ExpeditionIntegration = saved.perks, saved.alert, saved.integration
     getCell, getGameTime, getClimateManager = nil, nil, nil
 end

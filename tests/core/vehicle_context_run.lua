@@ -73,7 +73,7 @@ LivingFellows.GameplayUtil.instanceOf = function(item, kind)
 end
 local acknowledged
 local mission = { scout = { phase = "searching", search = {} } }
-LivingFellows.ExpeditionPrototype = {
+LivingFellows.Expedition = {
     current = function() return mission end,
     sendRadioOrder = function(_, command, payload)
         acknowledged = command == "progress_report" and payload == "status"

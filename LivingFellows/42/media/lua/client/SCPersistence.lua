@@ -1733,7 +1733,7 @@ function persistence.captureRecord(record, vehicleState, options)
     end
     if SC.PickupService and type(SC.PickupService.ownsInventory)=="function"
         and SC.PickupService.ownsInventory(record.id) then context.preserveNativeIds,context.pickupNativeIds=true,true end
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if not context.preserveNativeIds and expedition and type(expedition.pendingHomeInventory) == "function" then
         local called, owned = pcall(expedition.pendingHomeInventory, record.id)
         if not called or type(owned) ~= "boolean" then return nil,"Home delivery inventory ownership is unavailable" end
@@ -5910,7 +5910,7 @@ do
     local function captureCrew(actors, camp, owner)
         local campUnchanged = SC.HomeTrip and SC.HomeTrip.campUnchanged
         if owner == "camp" then
-            campUnchanged = SC.ExpeditionPrototype and SC.ExpeditionPrototype._remoteCampUnchanged
+            campUnchanged = SC.Expedition and SC.Expedition._remoteCampUnchanged
         end
         if type(actors) ~= "table" or #actors < 1 or #actors > 4
             or type(campUnchanged) ~= "function" or not campUnchanged(camp)
@@ -5990,7 +5990,7 @@ do
         local members,reason = captureCrew(transaction.actors,camp,transaction.owner)
         recordRemoteSaveTime("capture-crew", captureStarted)
         if not members then return false,reason end
-        local controller = transaction.field == "pickup" and SC.PickupService or SC.ExpeditionPrototype
+        local controller = transaction.field == "pickup" and SC.PickupService or SC.Expedition
         local finalized,issue = controller.exportRemoteArrival(integration)
         if not finalized then return false,issue end
         local slotOkay,slotId = pcall(function()
@@ -6084,7 +6084,7 @@ do
         end
         if not remoteArrival then
             -- Probe ownership APIs before publishing pending records.
-            local controller = field == "pickup" and SC.PickupService or SC.ExpeditionPrototype
+            local controller = field == "pickup" and SC.PickupService or SC.Expedition
             if not SCSplitScreenProbe or not controller
                 or not controller.exportRemoteArrival then return false,"remote_arrival_bridge_unavailable" end
             remoteArrival = {token=token,actors=actors,members={},field=field,owner=owner}

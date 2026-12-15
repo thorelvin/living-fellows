@@ -52,7 +52,7 @@ function J.setContext(value) context = value end
 
 function J.reserve(ctx)
     if not J.available() then return false, "pickup_bridge_unavailable" end
-    if SC.ExpeditionPrototype and SC.ExpeditionPrototype.current()
+    if SC.Expedition and SC.Expedition.current()
         then return false, "pickup_other_trip_active" end
     local okay, reason = SC.ViewSession.reserve("pickup", ctx.requestId)
     if okay then context = ctx end

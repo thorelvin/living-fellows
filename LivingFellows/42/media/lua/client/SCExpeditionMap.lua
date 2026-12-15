@@ -14,7 +14,7 @@ local function tr(key, ...)
 end
 
 local function hasCamp()
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     return expedition and expedition.hasCamp and expedition.hasCamp()
 end
 
@@ -159,7 +159,7 @@ function M.update(map)
     local ctx=s.context()
     if s.pendingPreview and s.highlight then
         if ctx.travelMode=="drive" then
-            local service=SC.ExpeditionPrototype
+            local service=SC.Expedition
             local trip,why,stop
             if service and service.previewWoodAreaStop then
                 trip,why,stop=service.previewWoodAreaStop(ctx.records,s.highlight,s.draft)
@@ -211,8 +211,8 @@ function M.fillContext(map, context, at)
         end
         return true
     end
-    if not SC.UI or not SC.UIExpeditions or not SC.ExpeditionPrototype
-        or SC.ExpeditionPrototype.current() then return false end
+    if not SC.UI or not SC.UIExpeditions or not SC.Expedition
+        or SC.Expedition.current() then return false end
     local root=SC.UI.instance
     local row=root and root.selectedRow
     local actor=row and row.actor or getSpecificPlayer(0)
@@ -234,7 +234,7 @@ function M.fillContext(map, context, at)
                 end
             end
             local option=SC.ContextMenu.action(planning,"map.plan:"..kind,tr("UI_SC_Map_Plan_"..kind,target.label),nil,function()
-                if M.session or not hasCamp() or SC.ExpeditionPrototype.current() then return end
+                if M.session or not hasCamp() or SC.Expedition.current() then return end
                 local closed, reason = SC.CompanionMap.closeWorldMap(map)
                 if not closed then
                     local player = getSpecificPlayer(0)

@@ -137,7 +137,7 @@ check(F.transmissions==before and not row.helpReported,'unpowered receiver canno
 F.callerRadio.data.on=true
 world.crew={};owner='expedition'
 records.expedition={id='expedition',actor={id='expedition'}}
-SC.ExpeditionPrototype={export=function() return {roster={'expedition'},leaderId='expedition'} end,
+SC.Expedition={export=function() return {roster={'expedition'},leaderId='expedition'} end,
     prepareReset=function() owner,secondary=nil,nil;return true end,reset=function() F.suspended=true;return true end,
     restore=function() F.resumed=true;owner='expedition';return true end}
 row=crew();F.inside=false

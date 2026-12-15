@@ -422,12 +422,12 @@ do
 end
 
 do
-    local savedExpedition = SC.ExpeditionPrototype
+    local savedExpedition = SC.Expedition
     local savedSpecificPlayer = getSpecificPlayer
     local homeMedic = patient(100)
     local awayPatient = patient(70, { part(false, true) })
     local awayMedic = patient(100)
-    SC.ExpeditionPrototype = {
+    SC.Expedition = {
         isMember = function(value)
             return value == awayPatient or value == awayMedic
         end,
@@ -445,7 +445,7 @@ do
     check(M.sameCareGroup(homeMedic, awayPatient),
         "the player can treat an expedition member reached in person")
     getSpecificPlayer = savedSpecificPlayer
-    SC.ExpeditionPrototype = savedExpedition
+    SC.Expedition = savedExpedition
 end
 
 do
@@ -500,9 +500,9 @@ do
     squadMate.x, routeOpen, time = 2, false, time + 400
     check(not M.travelRescueEligible(medic, squadMate, runner),
         "a blocked direct route is deferred during a running follow")
-    local savedExpedition = SC.ExpeditionPrototype
+    local savedExpedition = SC.Expedition
     local expeditionLeader = patient(100)
-    SC.ExpeditionPrototype = {
+    SC.Expedition = {
         isMember = function(value)
             return value == medic or value == squadMate
                 or value == expeditionLeader
@@ -516,7 +516,7 @@ do
     local _, expeditionReason = M.treat(medic, squadMate)
     check(expeditionReason ~= "travel_rescue_deferred",
         "a distant running player cannot defer a stationary expedition medic")
-    SC.ExpeditionPrototype = savedExpedition
+    SC.Expedition = savedExpedition
     SC.Commands.peek, SC.Positioning.playerMoveMode = savedPeek, savedMode
     SC.Navigation._fastOpenRouteForRequest, U.nowMs = savedRoute, savedNow
     getSpecificPlayer = savedPlayer

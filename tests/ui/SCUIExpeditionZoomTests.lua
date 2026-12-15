@@ -273,7 +273,7 @@ LivingFellows.UI.text = function(key, ...)
 end
 LivingFellows.UI.fitText = function(_, value) return value end
 SCSplitScreenProbe = {}
-local expedition = LivingFellows.ExpeditionPrototype
+local expedition = LivingFellows.Expedition
 local gearReason, gearMember = "fishing_rod_missing", id
 expedition.fishingGearStatus = function() return false, gearReason, gearMember end
 expedition.startAtPlace = function() return false end

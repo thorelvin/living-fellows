@@ -64,7 +64,7 @@ function Work.reserved(item, data)
     local receipt = data and data[Stock().carryMarker]
     local id = type(receipt) == "table" and receipt.base
     if type(id) ~= "string" or not id:find(":trapline:", 1, true) then return false end
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if not expedition or not expedition.trapLineMarkerLive then return true end
     return expedition.trapLineMarkerLive(id) ~= false
 end
@@ -296,7 +296,7 @@ local function approachTrap(actor, at, stand, state)
 end
 
 local function noteTrap(state, at, gains, checked)
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if not state or state.returning or not expedition or not expedition.noteMapVisit then return end
     local line = state.line
     expedition.noteMapVisit(state.mission.scout, {

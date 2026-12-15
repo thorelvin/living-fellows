@@ -328,9 +328,9 @@ end
 local function followerRoster(leader, current, group)
     local utility = U()
     local leaderState = leaderStateFor(leader)
-    local expedition = SC.ExpeditionPrototype
-        and type(SC.ExpeditionPrototype.current) == "function"
-        and SC.ExpeditionPrototype.current() or nil
+    local expedition = SC.Expedition
+        and type(SC.Expedition.current) == "function"
+        and SC.Expedition.current() or nil
     local activeMission = expedition and expedition.leader
         and expedition.leader.actor == leader
     local requestedKey = activeMission and "__expedition"
@@ -831,9 +831,9 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
     -- route even while its sampled world position advances. Use that measured
     -- travel for expedition leaders; player-led groups retain native movement
     -- semantics and their existing target hysteresis.
-    local expedition = SC.ExpeditionPrototype
-        and type(SC.ExpeditionPrototype.current) == "function"
-        and SC.ExpeditionPrototype.current() or nil
+    local expedition = SC.Expedition
+        and type(SC.Expedition.current) == "function"
+        and SC.Expedition.current() or nil
     local missionLeader = expedition and expedition.leader
         and expedition.leader.actor == leader
     local leaderSquare = missionLeader and utility.squareOf(leader) or nil

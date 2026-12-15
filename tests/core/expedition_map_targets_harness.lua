@@ -133,7 +133,7 @@ end
 
 -- Real picker lifecycle with lightweight UI/native surfaces.
 local M=SC.ExpeditionMap
-SC.ExpeditionPrototype = {
+SC.Expedition = {
     hasCamp = function() return true end,
     current = function() return nil end,
 }

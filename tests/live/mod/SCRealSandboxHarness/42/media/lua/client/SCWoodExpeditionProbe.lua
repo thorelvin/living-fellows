@@ -465,7 +465,7 @@ local function trace(H, fixture, label)
         "driveState=" .. tostring(driving.state),
         "driveBlocked=" .. tostring(driving.blockedX) .. "," .. tostring(driving.blockedY),
         "driveAttempts=" .. tostring(driveJob.attempts),
-        "waypoint=" .. tracePoint(mission and mission.testWaypoint),
+        "waypoint=" .. tracePoint(mission and (mission.routeWaypoint or mission.testWaypoint)),
         "waypointBest=" .. tostring(scout and scout.bestDistanceToWaypoint),
         "waypointAgeMs=" .. tostring(scout and scout.waypointStagedAt and current - scout.waypointStagedAt),
         "progressAgeMs=" .. tostring(scout and scout.lastProgressAt and current - scout.lastProgressAt),

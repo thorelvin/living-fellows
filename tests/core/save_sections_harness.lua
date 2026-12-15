@@ -20,7 +20,7 @@ local expected = {
     { "Trade", "tradeRecovery", 14, 16384, "trade-recovery", false },
     { "ViewSession", "viewSlot", 2, 16, "companion-view", false },
     { "ExpeditionNotes", "expeditionNotes", 7, 32768, "expedition-notes", true },
-    { "ExpeditionPrototype", "expedition", 12, 32768, "expedition", false },
+    { "Expedition", "expedition", 12, 32768, "expedition", false },
     { "TaxiBooking", "taxiBooking", 4, 32, "taxi-booking", true },
     { "TaxiCab", "taxiCab", 4, 32, "taxi-cab", true },
     { "TaxiFares", "taxiFares", 8, 2048, "taxi-fares", true },

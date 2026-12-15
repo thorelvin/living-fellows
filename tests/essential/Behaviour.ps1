@@ -3075,7 +3075,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCForceEntry.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
-    (Join-Path $Client 'SCExpeditionPrototype.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
     (Join-Path $Gameplay 'home_trip_fixture.lua'),
     (Join-Path $Client 'SCRadioEndpoints.lua'),
     (Join-Path $Core 'radio_handset_fixture.lua'),

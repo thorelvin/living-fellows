@@ -637,7 +637,7 @@ local function baitItem(item)
 end
 
 local function fishingLeader(actor)
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     local mission = expedition and type(expedition.current) == "function"
         and expedition.current() or nil
     local scout = mission and mission.scout
@@ -944,9 +944,9 @@ local function failFishing(actor, mode, reason, retry)
         engineRetryAt[actor] = now() + ENGINE_RETRY_DELAY
     end
     Angling.cancel(actor, reason)
-    if mode == "expedition" and SC.ExpeditionPrototype
-        and type(SC.ExpeditionPrototype.fishingUnable) == "function" then
-        SC.ExpeditionPrototype.fishingUnable(actor, reason)
+    if mode == "expedition" and SC.Expedition
+        and type(SC.Expedition.fishingUnable) == "function" then
+        SC.Expedition.fishingUnable(actor, reason)
     end
     return false, reason
 end
@@ -1356,7 +1356,7 @@ end
 local function finishCatch(actor, state)
     local item = state.catch
     if not item then return false, "catch_missing" end
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     local expeditionDebris = state.mode == "expedition" and state.isTrash
     if expeditionDebris then
         if expedition and expedition.noteFishingBycatch then
@@ -1491,9 +1491,9 @@ function Angling.update(actor, mode, request, player, snapshot)
     if not site then
         if siteReason == "no_fishing_water" then
             Angling.cancel(actor, siteReason)
-            if mode == "expedition" and SC.ExpeditionPrototype
-                and type(SC.ExpeditionPrototype.noFishingWater) == "function" then
-                SC.ExpeditionPrototype.noFishingWater(actor)
+            if mode == "expedition" and SC.Expedition
+                and type(SC.Expedition.noFishingWater) == "function" then
+                SC.Expedition.noFishingWater(actor)
             end
         end
         return siteReason == "scanning_water"
@@ -1594,7 +1594,7 @@ function Angling.update(actor, mode, request, player, snapshot)
             return failFishing(actor, mode, "cast_failed", true)
         end
         state.bobber, state.phase = bobber, "waiting"
-        local expedition = SC.ExpeditionPrototype
+        local expedition = SC.Expedition
         if mode == "expedition" and expedition and expedition.noteMapFishingCast then
             expedition.noteMapFishingCast(actor, state.site.bank, state.site.water)
         end

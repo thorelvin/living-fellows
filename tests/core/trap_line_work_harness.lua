@@ -116,7 +116,7 @@ SC.GameplayUtil = {
         if method == "getAnimalType" then return object.animalType end
     end,
 }
-SC.ExpeditionPrototype = { trapLineMarkerLive = function(id) return shipment and id == line.id end }
+SC.Expedition = { trapLineMarkerLive = function(id) return shipment and id == line.id end }
 SC.BaseLife = {
     active = function() return camp and base or nil end,
     withinWorkReach = function(at) return at.x <= 16 end,
@@ -341,7 +341,7 @@ local _, syncing = pulse("update")
 check(syncing == "trap_line_trap_synchronizing" and successful.animal.type == "rabbit", "wait for an exact synchronized native trap")
 hiddenClient = nil
 local checkedFrom
-SC.ExpeditionPrototype = { noteMapVisit = function(_, row, _, group)
+SC.Expedition = { noteMapVisit = function(_, row, _, group)
     if group == "checked" then
         assert(row.siteId == line.id and SC.GameplayUtil.edgeBlocked(actor.tile, row.at) == false,
             "a real trap check records only a physically reachable edge")
@@ -355,7 +355,7 @@ check(fenced == "trap_line_approach_unavailable" and not checkedFrom and success
 blockedEdgeAt = nil
 run("update", "trap_line_field_complete")
 check(checkedFrom ~= nil, "a companion checks the trap once an adjacent side can be reached")
-SC.ExpeditionPrototype = nil
+SC.Expedition = nil
 check(#products == 1 and contains(actor.items, products[1]) and successful.bait == "Base.Carrots"
     and native[key(line.sites[2])].bait == "Base.Carrots",
     "check natively collects, kills, drops and butchers, re-baits and rebuilds the missing trap")

@@ -150,7 +150,7 @@ SC.ExpeditionRoute = {
     end,
 }
 SC.Navigation = { requestAny = function() return true end }
-SC.ExpeditionPrototype = { current = function() return T.mission end }
+SC.Expedition = { current = function() return T.mission end }
 function getSpecificPlayer() return T.player end
 function getTextOrNull(key)
     if key == "IGUI_VehicleNameCarNormal" then return "Masterson Horizon" end

@@ -239,7 +239,7 @@ end
 local reserved, ordinary = T.item("reserved"), T.item("ordinary")
 T.trunk.items = { reserved, ordinary }
 reserved.container, ordinary.container = T.trunk, T.trunk
-SC.ExpeditionPrototype = { receiptPending = function(item)
+SC.Expedition = { receiptPending = function(item)
     return item == reserved end }
 T.base.jobs = {}
 check(Unload.rows()[1].count == 1,
@@ -264,7 +264,7 @@ check(select(2, Unload.queue(T.car.id)) == "car_trunk_empty_or_reserved",
 
 -- A forage crew stows its exact finds during boarding, never into a locked
 -- trunk, a running car or a trunk without room.
-SC.TaxiCab, SC.ExpeditionPrototype = nil, nil
+SC.TaxiCab, SC.Expedition = nil, nil
 SC.PersonalItems = { ownedBy = function(item, owner) return owner == T.actor and item.container == T.inventory end }
 local lockedTrunk, engineRunning = true, false
 function T.car:isTrunkLocked() return lockedTrunk end

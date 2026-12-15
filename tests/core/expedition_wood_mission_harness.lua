@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 local SC = LivingFellows
-local E, W, F = SC.ExpeditionPrototype, SC.ExpeditionWood, SC.ExpeditionForests
+local E, W, F = SC.Expedition, SC.ExpeditionWood, SC.ExpeditionForests
 local metadataPreview = F.preview
 local metadataNearCar = F.nearCar
 local checks, hour, slot, departures = 0, 5, nil, 0
@@ -154,7 +154,7 @@ SC.WorkVoice = {
 }
 E.pulse()
 check(voiceCalls[1] == "pulse:true", "each expedition pulse is offered to the voice layer")
-check(active.testWaypoint == nil and verifyCalls == 0, "preparing crew cannot begin travel or site work")
+check(active.routeWaypoint == nil and verifyCalls == 0, "preparing crew cannot begin travel or site work")
 local recallRetries, normalCar = 0, SC.ExpeditionCar
 SC.ExpeditionCar = { requestReturn = function() recallRetries = recallRetries + 1 return false, "wood_work_settling" end }
 active.scout.vehicle = { state = "walking_to_car", leg = "outbound" }
@@ -201,7 +201,7 @@ SC.Navigation = {
 }
 local function stageRouteProbe(current, age)
     SC_TEST_CLOCK = current
-    active.testWaypoint = { x = 120, y = 100, z = 0 }
+    active.routeWaypoint = { x = 120, y = 100, z = 0 }
     routeProbe.bestDistanceToWaypoint = 20
     routeProbe.waypointStagedAt, routeProbe.lastProgressAt = current - age, current - age
     routeProbe.replans, routeProbe.lastStalledTarget = 0, nil
@@ -209,30 +209,30 @@ local function stageRouteProbe(current, age)
 end
 stageRouteProbe(100000, 9000)
 E.pulse()
-check(active.testWaypoint ~= nil and routeCancels == 0,
+check(active.routeWaypoint ~= nil and routeCancels == 0,
     "a live ordered-move search survives the eight-second movement watchdog")
 stageRouteProbe(120000, 29000)
 navigationStatus.pathSearchAgeMs = 29000
 E.pulse()
-check(active.testWaypoint ~= nil and routeCancels == 0,
+check(active.routeWaypoint ~= nil and routeCancels == 0,
     "bounded planning may use the existing thirty-second waypoint allowance")
 stageRouteProbe(150000, 31000)
 navigationStatus.pathSearchAgeMs = 31000
 E.pulse()
-check(active.testWaypoint == nil and routeCancels == 1,
+check(active.routeWaypoint == nil and routeCancels == 1,
     "planning cannot suppress the thirty-second hard waypoint watchdog")
 stageRouteProbe(170000, 9000)
 navigationStatus.phase = "moving"
 E.pulse()
-check(active.testWaypoint == nil and routeCancels == 2,
+check(active.routeWaypoint == nil and routeCancels == 2,
     "an ordinary route with no motion still recovers after eight seconds")
 stageRouteProbe(190000, 9000)
 navigationStatus.phase, navigationStatus.action = "planning", "move_to_base_storage"
 E.pulse()
-check(active.testWaypoint == nil and routeCancels == 3,
+check(active.routeWaypoint == nil and routeCancels == 3,
     "an unrelated planner cannot retain the expedition waypoint")
 stageRouteProbe(210000, 9000)
-active.testWaypoint.z = 2
+active.routeWaypoint.z = 2
 routeProbe.bestDistanceToWaypoint = math.huge
 local originalLadder = SC.LadderNavigation
 SC.LadderNavigation = { status = function()
@@ -240,12 +240,12 @@ SC.LadderNavigation = { status = function()
         entry = { x = leader.x + 5, y = leader.y, z = leader.z } }
 end }
 E.pulse()
-check(active.testWaypoint ~= nil and routeCancels == 3
+check(active.routeWaypoint ~= nil and routeCancels == 3
     and routeProbe.bestDistanceToWaypoint == 5 and routeProbe.lastProgressAt == SC_TEST_CLOCK,
     "walking closer to the ladder remains progress before the expedition reaches the other floor")
 SC.LadderNavigation = originalLadder
 active.scout, SC.Navigation, SC_TEST_CLOCK = normalScout, normalNavigation, normalClock
-active.testWaypoint, active.cohesionHold = nil, nil
+active.routeWaypoint, active.cohesionHold = nil, nil
 leader.x, follower.x = 140, 141
 E.pulse()
 check(active.scout.phase == "wood_working" and verifyCalls == 1,
@@ -350,9 +350,9 @@ SC.GameplayUtil.canSee = function() return true end
 SC.GameplayUtil.directInteractionAccess = function() return true end
 local realFinish, reunionPhase = E.finishAtPlayer, nil
 E.finishAtPlayer = function() reunionPhase = E.current().scout.phase return true end
-E.current().testWaypoint = { x = 100, y = 100, z = 0 }
+E.current().routeWaypoint = { x = 100, y = 100, z = 0 }
 E.pulse()
-check(reunionPhase == "awaiting_player" and E.current().testWaypoint == nil,
+check(reunionPhase == "awaiting_player" and E.current().routeWaypoint == nil,
     "a visible assembled wood crew back inside camp can finish before its last walking waypoint")
 do
     local returned = E.current()
@@ -368,7 +368,7 @@ do
     end
     SC_TEST_CLOCK = SC_TEST_CLOCK + 501
     E.pulse()
-    check(returned.testWaypoint and returned.testWaypoint.x == 100
+    check(returned.routeWaypoint and returned.routeWaypoint.x == 100
         and E.campEntryFor(leader) and finishCalls == 0,
         "the abandoned car's outside assembly point gives way to a marked camp entry")
     local integration = SC.ExpeditionIntegration
@@ -379,7 +379,7 @@ do
     leader.x, follower.x = 103, 104
     SC_TEST_CLOCK = SC_TEST_CLOCK + 501
     E.pulse()
-    check(finishCalls == 1 and returned.testWaypoint == nil
+    check(finishCalls == 1 and returned.routeWaypoint == nil
         and returned.returnHandoff == "return_member_not_assembled"
         and returned.integration and not E.integrationFor(leader, true),
         "crew awaits the player while the exact delivery stays reserved for handoff")
@@ -555,7 +555,7 @@ do
     SC.ExpeditionCar = { pulse = function() carPulses = carPulses + 1 return true end }
     trip.scout.vehicle = { state = "walking_to_car", leg = "outbound" }
     E.pulse()
-    check(carPulses == 0 and departures == beforeDeparture and trip.testWaypoint == nil,
+    check(carPulses == 0 and departures == beforeDeparture and trip.routeWaypoint == nil,
         "walking and boarding remain held until every surviving member finishes")
     trip.scout.vehicle, SC.ExpeditionCar = nil, car
     local saved = E.export()
@@ -655,7 +655,7 @@ do
         leader.x,leader.y=cell.anchor.x,cell.anchor.y
         follower.x,follower.y=leader.x+1,leader.y
         SC_TEST_CLOCK=SC_TEST_CLOCK+1000
-        trip.scout.roadRoute,trip.testWaypoint,trip.cohesionHold=nil,nil,nil
+        trip.scout.roadRoute,trip.routeWaypoint,trip.cohesionHold=nil,nil,nil
         E.pulse()
     end
     check(trip.scout.wood.siteIndex==5 and trip.scout.phase=="outbound","empty cells advance beyond the old three-patch limit: "
@@ -665,7 +665,7 @@ do
     leader.x,leader.y=cell.anchor.x,cell.anchor.y
     follower.x,follower.y=leader.x+1,leader.y
     SC_TEST_CLOCK=SC_TEST_CLOCK+1000
-    trip.testWaypoint=nil
+    trip.routeWaypoint=nil
     E.pulse()
     check(trip.scout.phase=="wood_working" and E.woodRequestFor(leader).bounds.x1==cell.bounds.x1,"later cell supplies its exact bounds to the native worker")
     local saved=E.export()

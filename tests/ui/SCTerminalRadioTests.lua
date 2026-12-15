@@ -2,13 +2,13 @@
 local SC,T=LivingFellows,TERMINAL_TEST
 local R,UI=SC.TerminalRadio,SC.TerminalRadioUI
 local check,before=T.check,T.checks
-local oldH,oldE,oldLife,oldMain,oldNow,oldRadio,oldEvents=SC.TerminalHardware,SC.ExpeditionPrototype,SC.BaseLife,getSpecificPlayer,SC.GameplayUtil.nowMs,getZomboidRadio,Events
+local oldH,oldE,oldLife,oldMain,oldNow,oldRadio,oldEvents=SC.TerminalHardware,SC.Expedition,SC.BaseLife,getSpecificPlayer,SC.GameplayUtil.nowMs,getZomboidRadio,Events
 local player=T.player(101,100,0)
 getSpecificPlayer=function(index) return index==0 and player or nil end
 SC.GameplayUtil.nowMs=function() return T.now end
 SC.BaseLife={active=function() return nil end,isInside=function() return false end}
 local trip
-SC.ExpeditionPrototype={TEAM_RADIO_CHANNEL=90000,active=function() return trip end,current=function() return trip end}
+SC.Expedition={TEAM_RADIO_CHANNEL=90000,active=function() return trip end,current=function() return trip end}
 local flushes,nativeCalls=0,0
 local function list(rows) return {size=function() nativeCalls=nativeCalls+1 return #rows end,get=function(_,i) nativeCalls=nativeCalls+1 return rows[i+1] end} end
 local function device()
@@ -312,6 +312,6 @@ end
 send("scan presets") w:close()
 check(pc.device.channel==90000,"closing the terminal restores its original channel")
 R.reset()
-SC.TerminalHardware,SC.ExpeditionPrototype,SC.BaseLife,getSpecificPlayer,SC.GameplayUtil.nowMs,getZomboidRadio,Events=oldH,oldE,oldLife,oldMain,oldNow,oldRadio,oldEvents
+SC.TerminalHardware,SC.Expedition,SC.BaseLife,getSpecificPlayer,SC.GameplayUtil.nowMs,getZomboidRadio,Events=oldH,oldE,oldLife,oldMain,oldNow,oldRadio,oldEvents
 print("LARCH_WAVE_PASS checks="..(T.checks-before))
 SC_TEST_REPORT=(SC_TEST_REPORT or "").."; LARCH/WAVE: "..(T.checks-before).." checks passed"

@@ -418,8 +418,8 @@ local function workCargo(actor, item, keptHarvestDeposit, baseReturnDeposit)
         and SC.BaseWork.cargoReserved(actor, item) then return true end
     if SC.Fishing and type(SC.Fishing.gearReserved) == "function"
         and SC.Fishing.gearReserved(actor, item) then return true end
-    if SC.ExpeditionPrototype and SC.ExpeditionPrototype.receiptPending
-        and SC.ExpeditionPrototype.receiptPending(item) then return true end
+    if SC.Expedition and SC.Expedition.receiptPending
+        and SC.Expedition.receiptPending(item) then return true end
     local itemData = select(1, U().call(item, "getModData"))
     if type(itemData) ~= "table" then return false end
     if itemData.LF_BaseReturnOwner == tostring(U().idOf(actor) or "")
@@ -2656,8 +2656,8 @@ function Preparation.ordinaryFieldFollower(actor, data)
     if type(data) ~= "table" or data.SC_Recruited ~= true or data.SC_Order ~= "follow"
         or data.LF_FieldReturnCleanup ~= nil then return false end
     if SC.BaseLife and SC.BaseLife.isInside and SC.BaseLife.isInside(actor) then return false end
-    if SC.ExpeditionPrototype and SC.ExpeditionPrototype.isMember
-        and SC.ExpeditionPrototype.isMember(actor) then return false end
+    if SC.Expedition and SC.Expedition.isMember
+        and SC.Expedition.isMember(actor) then return false end
     local commands = SC.Commands and SC.Commands.peekExisting and SC.Commands.peekExisting(actor)
     return not (commands and (commands.scavengeRequestedCategory or commands.scavengeMissionId
         or commands.scavengeTargetContainer or commands.expeditionMember))

@@ -161,8 +161,8 @@ local function commandsFor(actor)
             and SC.Commands.effective or SC.Commands.peek
         local ok, value = pcall(reader, actor)
         if ok and type(value) == "table" then
-            if SC.ExpeditionPrototype and SC.ExpeditionPrototype.isMember(actor) then
-                local homecoming = SC.ExpeditionPrototype.current()
+            if SC.Expedition and SC.Expedition.isMember(actor) then
+                local homecoming = SC.Expedition.current()
                 if homecoming and homecoming.scout
                     and homecoming.scout.phase == "awaiting_player"
                     and not homecoming.scout.wood
@@ -174,13 +174,13 @@ local function commandsFor(actor)
                 local missionOrder = {}
                 for key, entry in pairs(value) do missionOrder[key] = entry end
                 missionOrder.expeditionMember = true
-                if type(SC.ExpeditionPrototype.effectiveDoctrineFor) == "function" then
-                    missionOrder = SC.ExpeditionPrototype.effectiveDoctrineFor(
+                if type(SC.Expedition.effectiveDoctrineFor) == "function" then
+                    missionOrder = SC.Expedition.effectiveDoctrineFor(
                         actor, missionOrder)
                 end
-                local follower = SC.ExpeditionPrototype.isFollower(actor)
-                local expedition = SC.ExpeditionPrototype.current()
-                local searching = SC.ExpeditionPrototype.testSearchFor(actor)
+                local follower = SC.Expedition.isFollower(actor)
+                local expedition = SC.Expedition.current()
+                local searching = SC.Expedition.testSearchFor(actor)
                     and expedition and expedition.scout
                     and expedition.scout.phase == "searching"
                 local regroup = follower and expedition
@@ -189,39 +189,39 @@ local function commandsFor(actor)
                     or follower and not searching and "follow" or "stay"
                 if follower then
                     missionOrder.followDistance =
-                        SC.ExpeditionPrototype.followDistanceFor(actor)
+                        SC.Expedition.followDistanceFor(actor)
                             or missionOrder.followDistance
                     missionOrder.expeditionRoad =
-                        SC.ExpeditionPrototype.roadFormationFor(actor)
+                        SC.Expedition.roadFormationFor(actor)
                 end
                 missionOrder.expeditionCohesionHold = regroup == true
                 missionOrder.anchor = nil
-                missionOrder.scavenge = SC.ExpeditionPrototype.testSearchFor(actor)
+                missionOrder.scavenge = SC.Expedition.testSearchFor(actor)
                 missionOrder.scavengeTargetContainer =
-                    SC.ExpeditionPrototype.testSearchTargetFor(actor)
+                    SC.Expedition.testSearchTargetFor(actor)
                 missionOrder.scavengeRequestedCategory =
-                    SC.ExpeditionPrototype.testSearchCategoryFor(actor)
+                    SC.Expedition.testSearchCategoryFor(actor)
                 missionOrder.scavengeMissionId =
-                    SC.ExpeditionPrototype.testSearchMissionIdFor(actor)
+                    SC.Expedition.testSearchMissionIdFor(actor)
                 missionOrder.scavengeSite =
-                    SC.ExpeditionPrototype.searchSiteFor(actor)
+                    SC.Expedition.searchSiteFor(actor)
                 missionOrder.scavengeSiteRadius =
-                    SC.ExpeditionPrototype.searchSiteRadiusFor(actor)
+                    SC.Expedition.searchSiteRadiusFor(actor)
                 missionOrder.tacticalTarget = nil
                 missionOrder.pendingInteraction = nil
                 local rally, arriving
-                if SC.ExpeditionPrototype.campRallyTargetFor then
-                    rally, arriving = SC.ExpeditionPrototype.campRallyTargetFor(actor)
+                if SC.Expedition.campRallyTargetFor then
+                    rally, arriving = SC.Expedition.campRallyTargetFor(actor)
                 end
                 local waypoint = rally
                 if arriving then
                     missionOrder.order = "stay"
                 else
-                    waypoint = SC.ExpeditionPrototype.testWaypointFor(actor)
+                    waypoint = SC.Expedition.routeWaypointFor(actor)
                 end
                 missionOrder.expeditionCampRally = rally ~= nil
-                missionOrder.expeditionHomeApproach = rally ~= nil or SC.ExpeditionPrototype.campEntryFor
-                    and SC.ExpeditionPrototype.campEntryFor(actor) or SC.HomeTrip
+                missionOrder.expeditionHomeApproach = rally ~= nil or SC.Expedition.campEntryFor
+                    and SC.Expedition.campEntryFor(actor) or SC.HomeTrip
                     and SC.HomeTrip.finalApproachFor and SC.HomeTrip.finalApproachFor(actor) == true
                 local phase = expedition and expedition.scout
                     and expedition.scout.phase or nil
@@ -229,7 +229,7 @@ local function commandsFor(actor)
                 -- for the tail, or stages cargo at the vehicle. A safety hold
                 -- during staging must not send the carrier to an indoor seat.
                 missionOrder.expeditionMoving =
-                    SC.ExpeditionPrototype.testWaypointActiveFor(actor)
+                    SC.Expedition.routeWaypointActiveFor(actor)
                     or phase == "outbound" or phase == "inbound"
                     or phase == "walking_to_car" or phase == "returning_to_car"
                     or phase == "searching" or phase == "entering_site"
@@ -241,8 +241,8 @@ local function commandsFor(actor)
                     missionOrder.tacticalTarget = waypoint
                     missionOrder.doorBashAsLastResort = rally == nil
                 end
-                if type(SC.ExpeditionPrototype.siteEntryTargetsFor) == "function" then
-                    local entryTargets, portal, outside = SC.ExpeditionPrototype.siteEntryTargetsFor(actor)
+                if type(SC.Expedition.siteEntryTargetsFor) == "function" then
+                    local entryTargets, portal, outside = SC.Expedition.siteEntryTargetsFor(actor)
                     if entryTargets ~= nil then
                         missionOrder.order = "move_to"
                         missionOrder.moveMode = "walk"
@@ -253,12 +253,12 @@ local function commandsFor(actor)
                         missionOrder.doorBashAsLastResort = true
                     end
                 end
-                if type(SC.ExpeditionPrototype.supportActiveFor) == "function"
-                    and SC.ExpeditionPrototype.supportActiveFor(actor) then
+                if type(SC.Expedition.supportActiveFor) == "function"
+                    and SC.Expedition.supportActiveFor(actor) then
                     missionOrder.scavenge = false
                     missionOrder.expeditionMoving = true
                     missionOrder.combatMode = "defensive"
-                    local support = SC.ExpeditionPrototype.supportTargetFor(actor)
+                    local support = SC.Expedition.supportTargetFor(actor)
                     if support and U().distance(actor, support) > 2.5 then
                         missionOrder.order = "move_to"
                         missionOrder.moveMode = "run"
@@ -983,9 +983,9 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
 
     if threatCount == 0 and not bleeding and commands.recruited
         and commands.temporaryStay ~= true
-        and SC.ExpeditionPrototype
-        and type(SC.ExpeditionPrototype.integrationFor) == "function"
-        and SC.ExpeditionPrototype.integrationFor(actor, true) then
+        and SC.Expedition
+        and type(SC.Expedition.integrationFor) == "function"
+        and SC.Expedition.integrationFor(actor, true) then
         -- Delivering the reserved exact cargo also relieves overload; generic
         -- packing and follow field work must not keep it in the carrier's bag.
         add("expedition_delivery", PRIORITY.expedition_delivery, false)
@@ -1124,32 +1124,32 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
                 end
             end
         end
-        if threatCount == 0 and not bleeding and humanThreat == nil and SC.ExpeditionPrototype then
-            local force = SC.ExpeditionPrototype.forceEntryRequestFor
-                and SC.ExpeditionPrototype.forceEntryRequestFor(actor)
+        if threatCount == 0 and not bleeding and humanThreat == nil and SC.Expedition then
+            local force = SC.Expedition.forceEntryRequestFor
+                and SC.Expedition.forceEntryRequestFor(actor)
             if force then add("expedition_force_entry", PRIORITY.expedition_force_entry, false, force) end
-            local fuel=type(SC.ExpeditionPrototype.fuelRequestFor)=="function" and SC.ExpeditionPrototype.fuelRequestFor(actor)
+            local fuel=type(SC.Expedition.fuelRequestFor)=="function" and SC.Expedition.fuelRequestFor(actor)
             if fuel then add("expedition_fuel", PRIORITY.expedition_fuel, false, fuel) end
-            local trapLine = SC.ExpeditionPrototype.trapLineRequestFor
-                and SC.ExpeditionPrototype.trapLineRequestFor(actor)
+            local trapLine = SC.Expedition.trapLineRequestFor
+                and SC.Expedition.trapLineRequestFor(actor)
             if trapLine then add("expedition_trap_line", PRIORITY.expedition_trap_line, false, trapLine) end
-            local forage = SC.ExpeditionPrototype.forageRequestFor
-                and SC.ExpeditionPrototype.forageRequestFor(actor)
+            local forage = SC.Expedition.forageRequestFor
+                and SC.Expedition.forageRequestFor(actor)
             if forage then add("expedition_forage", PRIORITY.expedition_forage, false, forage) end
-            local departure = type(SC.ExpeditionPrototype.departurePreparationFor) == "function"
-                and SC.ExpeditionPrototype.departurePreparationFor(actor) or nil
-            local woodPreparation = type(SC.ExpeditionPrototype.woodPreparationFor) == "function"
-                and SC.ExpeditionPrototype.woodPreparationFor(actor) or nil
-            local woodRequest = type(SC.ExpeditionPrototype.woodRequestFor) == "function"
-                and SC.ExpeditionPrototype.woodRequestFor(actor) or nil
+            local departure = type(SC.Expedition.departurePreparationFor) == "function"
+                and SC.Expedition.departurePreparationFor(actor) or nil
+            local woodPreparation = type(SC.Expedition.woodPreparationFor) == "function"
+                and SC.Expedition.woodPreparationFor(actor) or nil
+            local woodRequest = type(SC.Expedition.woodRequestFor) == "function"
+                and SC.Expedition.woodRequestFor(actor) or nil
             if woodPreparation then add("wood_preparation", PRIORITY.wood_preparation, false, woodPreparation)
             elseif woodRequest then add("wood", PRIORITY.wood, false, woodRequest) end
-            local preparation = type(SC.ExpeditionPrototype.fishingPreparationFor) == "function"
-                and SC.ExpeditionPrototype.fishingPreparationFor(actor) or nil
+            local preparation = type(SC.Expedition.fishingPreparationFor) == "function"
+                and SC.Expedition.fishingPreparationFor(actor) or nil
             if preparation then
                 add("fishing_preparation", PRIORITY.fishing_preparation, false, preparation)
-            elseif type(SC.ExpeditionPrototype.fishingRequestFor) == "function" then
-                local request = SC.ExpeditionPrototype.fishingRequestFor(actor)
+            elseif type(SC.Expedition.fishingRequestFor) == "function" then
+                local request = SC.Expedition.fishingRequestFor(actor)
                 if request then add("fishing", PRIORITY.fishing, false, request) end
             end
             if departure and not woodPreparation and not preparation and not fuel and not trapLine and not forage then
@@ -1271,7 +1271,7 @@ local function enforceVehicleExitPolicy(actor, player, commands, snapshot)
     local utility = U()
     local actorVehicle, actorVehicleOk = utility.call(actor, "getVehicle")
     if not actorVehicleOk or actorVehicle == nil then return nil end
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     local wood = expedition and type(expedition.woodRequestFor) == "function"
         and expedition.woodRequestFor(actor) or nil
     local worker = wood and wood.wood and wood.wood.workers
@@ -2327,15 +2327,15 @@ local function doTactical(actor, player, rootRuntime, commands, snapshot, state)
                     arrivalDistance = 0.35, requireSameSquare = true,
                     movementPriority = 60,
                 })
-            if SC.ExpeditionPrototype.noteEntryBlocked then
-                SC.ExpeditionPrototype.noteEntryBlocked(actor, reason, accepted)
+            if SC.Expedition.noteEntryBlocked then
+                SC.Expedition.noteEntryBlocked(actor, reason, accepted)
             end
             return accepted, reason
         end
         if not SC.Navigation or type(SC.Navigation.request) ~= "function" then
             return false, "navigation_unavailable"
         end
-        local expedition = SC.ExpeditionPrototype
+        local expedition = SC.Expedition
         local returnReceipt = expedition and expedition.stalledReturnReceiptFor
             and expedition.stalledReturnReceiptFor(actor, target)
         local exactApproach = commands.expeditionHomeApproach == true or type(returnReceipt) == "table"
@@ -2357,9 +2357,9 @@ local function doTactical(actor, player, rootRuntime, commands, snapshot, state)
             expedition.rejectStalledReturnReceipt(actor, returnReceipt, status)
         end
         if ok and not commands.expeditionCampRally and navigationArrived(actor, target, status) then
-            if SC.ExpeditionPrototype
-                and SC.ExpeditionPrototype.testWaypointFor(actor) then
-                SC.ExpeditionPrototype.noteTestWaypointArrived(actor)
+            if SC.Expedition
+                and SC.Expedition.routeWaypointFor(actor) then
+                SC.Expedition.noteRouteWaypointArrived(actor)
             else
                 local transitioned, transitionReason = switchToStay(actor, player)
                 if not transitioned then return false, transitionReason end
@@ -2703,7 +2703,7 @@ local function delegate(candidate, actor, player, rootRuntime, commands, snapsho
         end)
     elseif candidate.kind == "expedition_delivery" then
         return callSubsystem("expedition-delivery", actor, function()
-            return SC.ExpeditionPrototype.updateIntegration(actor, player, rootRuntime)
+            return SC.Expedition.updateIntegration(actor, player, rootRuntime)
         end)
     elseif candidate.kind == "force_tool_return" then
         return callSubsystem("force-tool-return", actor, function()
@@ -2711,44 +2711,44 @@ local function delegate(candidate, actor, player, rootRuntime, commands, snapsho
         end)
     elseif candidate.kind == "expedition_force_entry" then
         return callSubsystem("expedition-force-entry", actor, function()
-            return SC.ExpeditionPrototype.updateForceEntry(actor, snapshot)
+            return SC.Expedition.updateForceEntry(actor, snapshot)
         end)
     elseif candidate.kind == "field_work" then
         return callSubsystem("field-work", actor, function()
             return SC.FieldWork.update(actor, player)
         end)
     elseif candidate.kind == "expedition_fuel" then
-        return callSubsystem("fuel-expedition",actor,function() return SC.ExpeditionPrototype.updateFuel(actor,snapshot) end)
+        return callSubsystem("fuel-expedition",actor,function() return SC.Expedition.updateFuel(actor,snapshot) end)
     elseif candidate.kind == "departure_preparation" then
-        if not SC.ExpeditionPrototype
-            or type(SC.ExpeditionPrototype.updateDeparturePreparation) ~= "function" then
+        if not SC.Expedition
+            or type(SC.Expedition.updateDeparturePreparation) ~= "function" then
             return false, "departure_preparation_unavailable"
         end
         return callSubsystem("departure-preparation", actor, function()
-            return SC.ExpeditionPrototype.updateDeparturePreparation(actor, rootRuntime)
+            return SC.Expedition.updateDeparturePreparation(actor, rootRuntime)
         end)
     elseif candidate.kind == "expedition_forage" then
         return callSubsystem("expedition-forage", actor, function()
-            return SC.ExpeditionPrototype.updateForage(actor, player)
+            return SC.Expedition.updateForage(actor, player)
         end)
     elseif candidate.kind == "expedition_trap_line" then
         return callSubsystem("expedition-trap-line", actor, function()
-            return SC.ExpeditionPrototype.updateTrapLine(actor, player, rootRuntime)
+            return SC.Expedition.updateTrapLine(actor, player, rootRuntime)
         end)
     elseif candidate.kind == "wood" or candidate.kind == "wood_preparation" then
-        if not SC.ExpeditionPrototype or type(SC.ExpeditionPrototype.updateWood) ~= "function" then
+        if not SC.Expedition or type(SC.Expedition.updateWood) ~= "function" then
             return false, "wood_expedition_unavailable"
         end
         return callSubsystem("wood-expedition", actor, function()
-            return SC.ExpeditionPrototype.updateWood(actor, snapshot)
+            return SC.Expedition.updateWood(actor, snapshot)
         end)
     elseif candidate.kind == "fishing_preparation" then
-        if not SC.ExpeditionPrototype
-            or type(SC.ExpeditionPrototype.updateFishingPreparation) ~= "function" then
+        if not SC.Expedition
+            or type(SC.Expedition.updateFishingPreparation) ~= "function" then
             return false, "fishing_preparation_unavailable"
         end
         return callSubsystem("fishing-preparation", actor, function()
-            return SC.ExpeditionPrototype.updateFishingPreparation(actor)
+            return SC.Expedition.updateFishingPreparation(actor)
         end)
     elseif candidate.kind == "fishing" then
         if not SC.Fishing or type(SC.Fishing.update) ~= "function" then
@@ -3534,15 +3534,15 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
                 state.intent=safe and (reason or "owned_medical_polled") or "owned_medical_poll_failed"
                 state.lastHandledAt=current
                 return true,state.intent
-            elseif token.owner == "logistics" and SC.ExpeditionPrototype
-                and type(SC.ExpeditionPrototype.departurePreparationFor) == "function"
-                and type(SC.ExpeditionPrototype.updateDeparturePreparation) == "function"
-                and SC.ExpeditionPrototype.departurePreparationFor(actor) ~= nil then
+            elseif token.owner == "logistics" and SC.Expedition
+                and type(SC.Expedition.departurePreparationFor) == "function"
+                and type(SC.Expedition.updateDeparturePreparation) == "function"
+                and SC.Expedition.departurePreparationFor(actor) ~= nil then
                 -- Preparation owns the whole transfer, including verification
                 -- and reconciliation. Poll that controller before the generic
                 -- activity hold so its own native action can finish.
                 local safe, _, reason = U().safeSubsystem("departure-preparation", actor,
-                    SC.ExpeditionPrototype.updateDeparturePreparation, actor, rootRuntime or {})
+                    SC.Expedition.updateDeparturePreparation, actor, rootRuntime or {})
                 state.current, state.currentKey = "departure_preparation", "departure_preparation"
                 state.intent = safe and (reason or "preparing_loadout")
                     or "departure_preparation_failed"
@@ -3568,9 +3568,9 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
                     and ((snapshot and snapshot.threatCount)
                         or #(snapshot and snapshot.threats or {})) == 0
                     and (tonumber(assessment and assessment.bleedingCount) or 0) == 0
-                    and SC.ExpeditionPrototype
-                    and type(SC.ExpeditionPrototype.integrationFor) == "function"
-                    and SC.ExpeditionPrototype.integrationFor(actor)
+                    and SC.Expedition
+                    and type(SC.Expedition.integrationFor) == "function"
+                    and SC.Expedition.integrationFor(actor)
                     and type(SC.Downtime.cancel) == "function" then
                     local safe, cancelled = U().safeSubsystem("downtime", actor,
                         SC.Downtime.cancel, actor, "expedition_delivery_ready")
@@ -3711,10 +3711,10 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
         -- candidate pass while a single known owner is active.
         if not urgent and owner == "work" and name == "foraging"
             and (phase == "active" or phase == "result_pending")
-            and SC.ExpeditionPrototype and SC.ExpeditionPrototype.forageRequestFor
-            and SC.ExpeditionPrototype.forageRequestFor(actor) then
+            and SC.Expedition and SC.Expedition.forageRequestFor
+            and SC.Expedition.forageRequestFor(actor) then
             local safe, _, why = U().safeSubsystem("expedition-forage", actor,
-                SC.ExpeditionPrototype.updateForage, actor, player)
+                SC.Expedition.updateForage, actor, player)
             state.current, state.currentKey = "expedition_forage", "expedition_forage"
             state.intent = safe and why or "owned_forage_work_poll_failed"
             state.lastHandledAt = current
@@ -3722,12 +3722,12 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
         end
         if not urgent and owner == "work"
             and (phase == "active" or phase == "result_pending")
-            and SC.ExpeditionPrototype
-            and type(SC.ExpeditionPrototype.woodRequestFor) == "function"
-            and SC.ExpeditionPrototype.woodRequestFor(actor)
-            and type(SC.ExpeditionPrototype.updateWood) == "function" then
+            and SC.Expedition
+            and type(SC.Expedition.woodRequestFor) == "function"
+            and SC.Expedition.woodRequestFor(actor)
+            and type(SC.Expedition.updateWood) == "function" then
             local safe, _, workReason = U().safeSubsystem("wood-expedition", actor,
-                SC.ExpeditionPrototype.updateWood, actor, snapshot)
+                SC.Expedition.updateWood, actor, snapshot)
             state.current, state.currentKey = "wood", "wood"
             state.intent = safe and (workReason or "owned_wood_work_polled")
                 or "owned_wood_work_poll_failed"
@@ -4170,9 +4170,9 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         return safe and worked == true, state.intent
     end
 
-    local departurePreparation = SC.ExpeditionPrototype
-        and type(SC.ExpeditionPrototype.departurePreparationFor) == "function"
-        and SC.ExpeditionPrototype.departurePreparationFor(actor) or nil
+    local departurePreparation = SC.Expedition
+        and type(SC.Expedition.departurePreparationFor) == "function"
+        and SC.Expedition.departurePreparationFor(actor) or nil
 
     -- Car expeditions reserve the exact native seat before motion. Drive
     -- ownership above still wins for the leader once the wheel is engaged.
@@ -4259,13 +4259,13 @@ function Decision.update(actor, player, runtime, roundTimestamp)
     -- serial. Settle the previous camp task before its native owner can hold
     -- this leader indefinitely. Do this once per preparation descriptor so a
     -- later gear pickup is never mistaken for the old task being cancelled.
-    local preparation = SC.ExpeditionPrototype
-        and type(SC.ExpeditionPrototype.fishingPreparationFor) == "function"
-        and SC.ExpeditionPrototype.fishingPreparationFor(actor) or nil
+    local preparation = SC.Expedition
+        and type(SC.Expedition.fishingPreparationFor) == "function"
+        and SC.Expedition.fishingPreparationFor(actor) or nil
     local preparationKind = "fishing_preparation"
-    local woodPreparation = SC.ExpeditionPrototype
-        and type(SC.ExpeditionPrototype.woodPreparationFor) == "function"
-        and SC.ExpeditionPrototype.woodPreparationFor(actor) or nil
+    local woodPreparation = SC.Expedition
+        and type(SC.Expedition.woodPreparationFor) == "function"
+        and SC.Expedition.woodPreparationFor(actor) or nil
     if woodPreparation then
         preparation = woodPreparation.wood
         preparationKind = "wood_preparation"
@@ -4498,8 +4498,8 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         SC.FieldWork.interrupt(actor)
     end
     if previous == "expedition_force_entry" and selected.kind ~= "expedition_force_entry"
-        and not recheck and SC.ExpeditionPrototype.cancelForceEntry then
-        local stopped, why = SC.ExpeditionPrototype.cancelForceEntry(actor, "force_open_interrupted")
+        and not recheck and SC.Expedition.cancelForceEntry then
+        local stopped, why = SC.Expedition.cancelForceEntry(actor, "force_open_interrupted")
         if stopped ~= true then return false, why end
     end
     if previous == "force_tool_return" and selected.kind ~= "force_tool_return"
@@ -4512,8 +4512,8 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         SC.Fishing.cancel(actor, "fishing_preempted")
     end
     if previous == "expedition_forage" and selected.kind ~= "expedition_forage"
-        and not recheck and SC.ExpeditionPrototype.cancelForage then
-        local stopped, why = SC.ExpeditionPrototype.cancelForage(actor, "forage_preempted")
+        and not recheck and SC.Expedition.cancelForage then
+        local stopped, why = SC.Expedition.cancelForage(actor, "forage_preempted")
         if stopped ~= true then return false, why end
     end
     if previous == "expedition_trap_line" and selected.kind ~= "expedition_trap_line"
@@ -4522,15 +4522,15 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         if stopped ~= true then return false, why end
     end
     if previous == "expedition_delivery" and selected.kind ~= "expedition_delivery" and not recheck
-        and SC.ExpeditionPrototype and SC.ExpeditionPrototype.cancelTrapLineDelivery then
-        local stopped, why = SC.ExpeditionPrototype.cancelTrapLineDelivery(actor, "trap_line_delivery_preempted")
+        and SC.Expedition and SC.Expedition.cancelTrapLineDelivery then
+        local stopped, why = SC.Expedition.cancelTrapLineDelivery(actor, "trap_line_delivery_preempted")
         if stopped ~= true then return false, why end
     end
     if selected.kind ~= "fishing_preparation" and not recheck and SC.Fishing
         and type(SC.Fishing.cancelPreparation) == "function"
-        and (previous == "fishing_preparation" or (SC.ExpeditionPrototype
-            and type(SC.ExpeditionPrototype.fishingPreparationFor) == "function"
-            and SC.ExpeditionPrototype.fishingPreparationFor(actor) ~= nil)) then
+        and (previous == "fishing_preparation" or (SC.Expedition
+            and type(SC.Expedition.fishingPreparationFor) == "function"
+            and SC.Expedition.fishingPreparationFor(actor) ~= nil)) then
         SC.Fishing.cancelPreparation(actor, "fishing_preparation_preempted")
     end
     if state.workAction and not recheck

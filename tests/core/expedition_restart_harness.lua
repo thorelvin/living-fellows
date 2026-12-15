@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- Exercise a resumed mission with a saved casualty and a pending distant team.
 local SC = LivingFellows
-local expedition = SC.ExpeditionPrototype
+local expedition = SC.Expedition
 local mapNotes = SC.ExpeditionNotes
 SC.ExpeditionNotes = nil
 local renderHook, restorePolls = nil, 0
@@ -36,6 +36,21 @@ local function check(ok, message)
     checks = checks + 1
     assert(ok, "expedition restart check " .. tostring(checks) .. ": " .. message)
 end
+
+check(SC.ExpeditionPrototype == expedition, "the legacy namespace aliases the expedition controller")
+check(expedition.stageTestWaypoint == expedition.stageRouteWaypoint
+        and expedition.clearTestWaypoint == expedition.clearRouteWaypoint
+        and expedition.testWaypointActiveFor == expedition.routeWaypointActiveFor
+        and expedition.testWaypointFor == expedition.routeWaypointFor
+        and expedition.noteTestWaypointArrived == expedition.noteRouteWaypointArrived,
+    "all legacy waypoint methods alias the current expedition controller methods")
+local savedSection
+for _, definition in ipairs(SC.SaveSections.definitions()) do
+    if definition.field == "expedition" then savedSection = definition break end
+end
+check(savedSection and savedSection.owner == expedition and savedSection.ownerKey == "Expedition"
+        and savedSection.depth == 12 and savedSection.entries == 32768,
+    "the expedition module publishes the same persisted field and limits")
 
 local function actorAt(x, y)
     local actor = { x = x, y = y }
@@ -675,19 +690,23 @@ check(started == true and newMission.scout.phase == "outbound"
         and newMission.scout.returnPoint.x == 20 and slot1 == reserve,
     "a valid scout saves its departure rally and promotes the actual companion")
 expedition.pulse()
-check(newMission.testWaypoint ~= nil and newMission.testWaypoint.x > reserve.x,
+check(newMission.routeWaypoint ~= nil and newMission.routeWaypoint.x > reserve.x,
     "scout selects a loaded forward leg without a harness waypoint")
-local firstWaypoint = newMission.testWaypoint
+local firstWaypoint = newMission.routeWaypoint
+local inFlightSave = expedition.export()
+check(inFlightSave.routeWaypoint == nil and inFlightSave.testWaypoint == nil
+        and inFlightSave.scout.routeWaypoint == nil and inFlightSave.scout.testWaypoint == nil,
+    "the current route waypoint is rebuilt from saved route state")
 scoutClock = scoutClock + 13000
 expedition.pulse()
-check(newMission.testWaypoint ~= nil
-        and (newMission.testWaypoint.x ~= firstWaypoint.x
-            or newMission.testWaypoint.y ~= firstWaypoint.y)
+check(newMission.routeWaypoint ~= nil
+        and (newMission.routeWaypoint.x ~= firstWaypoint.x
+            or newMission.routeWaypoint.y ~= firstWaypoint.y)
         and newMission.scout.replans == 1,
     "a stalled scout abandons its target and chooses a different loaded leg")
-local recoveredWaypoint = newMission.testWaypoint
+local recoveredWaypoint = newMission.routeWaypoint
 reserve.x, reserve.y = recoveredWaypoint.x, recoveredWaypoint.y
-check(expedition.noteTestWaypointArrived(reserve) == true
+check(expedition.noteRouteWaypointArrived(reserve) == true
         and newMission.scout.replans == 0,
     "a completed leg clears the consecutive stall count")
 local scoutSaved = expedition.export()
@@ -730,10 +749,10 @@ for index = 1, 40 do
         inboundReloaded = true
         active = expedition.current()
     end
-    local waypoint = active.testWaypoint
+    local waypoint = active.routeWaypoint
     if waypoint ~= nil then
         reserve.x, reserve.y = waypoint.x, waypoint.y
-        check(expedition.noteTestWaypointArrived(reserve) == true,
+        check(expedition.noteRouteWaypointArrived(reserve) == true,
             "the native leader completes its current local scout leg")
     end
 end
@@ -800,9 +819,9 @@ for index = 1, 30 do
     expedition.pulse()
     local active = expedition.current()
     if active.scout.phase == "searching" then reachedSearch = true break end
-    if active.testWaypoint then
-        reserve.x, reserve.y = active.testWaypoint.x, active.testWaypoint.y
-        expedition.noteTestWaypointArrived(reserve)
+    if active.routeWaypoint then
+        reserve.x, reserve.y = active.routeWaypoint.x, active.routeWaypoint.y
+        expedition.noteRouteWaypointArrived(reserve)
     end
 end
 check(reachedSearch and expedition.testSearchFor(reserve)
@@ -846,9 +865,9 @@ for index = 1, 30 do
     expedition.pulse()
     local active = expedition.current()
     if active == nil then searchReturned = true break end
-    if active.testWaypoint then
-        reserve.x, reserve.y = active.testWaypoint.x, active.testWaypoint.y
-        expedition.noteTestWaypointArrived(reserve)
+    if active.routeWaypoint then
+        reserve.x, reserve.y = active.routeWaypoint.x, active.routeWaypoint.y
+        expedition.noteRouteWaypointArrived(reserve)
     end
 end
 local searchDebrief = expedition.lastDebrief()
@@ -881,9 +900,9 @@ for index = 1, 30 do
     if active.scout.phase == "searching" then
         emptySearchReached = true break
     end
-    if active.testWaypoint then
-        reserve.x, reserve.y = active.testWaypoint.x, active.testWaypoint.y
-        expedition.noteTestWaypointArrived(reserve)
+    if active.routeWaypoint then
+        reserve.x, reserve.y = active.routeWaypoint.x, active.routeWaypoint.y
+        expedition.noteRouteWaypointArrived(reserve)
     end
 end
 check(emptySearchReached and #newMission.scout.search.acquisitions == 0,
@@ -899,9 +918,9 @@ for index = 1, 30 do
     expedition.pulse()
     local active = expedition.current()
     if active == nil then emptySearchReturned = true break end
-    if active.testWaypoint then
-        reserve.x, reserve.y = active.testWaypoint.x, active.testWaypoint.y
-        expedition.noteTestWaypointArrived(reserve)
+    if active.routeWaypoint then
+        reserve.x, reserve.y = active.routeWaypoint.x, active.routeWaypoint.y
+        expedition.noteRouteWaypointArrived(reserve)
     end
 end
 local emptyDebrief = expedition.lastDebrief()
@@ -930,14 +949,14 @@ started, newMission = expedition.start({ { id = "delta", actor = reserve } }, {
 check(started and newMission.scout.turnHomeAtHour == 600.5,
     "the scout stores an absolute in-world turn-home time")
 expedition.pulse()
-check(newMission.testWaypoint ~= nil and newMission.scout.phase == "outbound",
+check(newMission.routeWaypoint ~= nil and newMission.scout.phase == "outbound",
     "the timed scout begins normal outbound travel")
 worldHour = 600.5
 scoutClock = scoutClock + 1000
 expedition.pulse()
 check(newMission.scout.phase == "inbound"
         and newMission.scout.endReason == "return_time_reached"
-        and newMission.testWaypoint == nil,
+        and newMission.routeWaypoint == nil,
     "the scout abandons its outbound waypoint when the return time arrives")
 local timedScoutSave = expedition.export()
 check(timedScoutSave.scout.turnHomeAtHour == 600.5
@@ -1016,7 +1035,7 @@ local radioReturn, radioReason = expedition.sendRadioOrder(player,
 check(radioReturn == true and radioReason == "returning"
         and newMission.scout.phase == "inbound"
         and newMission.scout.endReason == "radio_return"
-        and newMission.testWaypoint == nil,
+        and newMission.routeWaypoint == nil,
     "acknowledged radio return abandons the outbound leg immediately")
 check(expedition.prepareReset() and expedition.reset(),
     "radio return probe releases its native slot")
@@ -1221,11 +1240,11 @@ check(started and newMission.scout.departureHour == 800
         and newMission.scout.arriveByHour == 801,
     "an arrival target records both absolute departure and due times")
 expedition.pulse()
-local firstTimedLeg = newMission.testWaypoint
+local firstTimedLeg = newMission.routeWaypoint
 check(firstTimedLeg ~= nil,
     "the arrival target allows the measured outbound route to begin")
 reserve.x, reserve.y = firstTimedLeg.x, firstTimedLeg.y
-expedition.noteTestWaypointArrived(reserve)
+expedition.noteRouteWaypointArrived(reserve)
 worldHour = 800.4
 scoutClock = scoutClock + 1000
 expedition.pulse()
@@ -1247,9 +1266,9 @@ for index = 1, 30 do
     expedition.pulse()
     local active = expedition.current()
     if active == nil then arriveByReturned = true break end
-    if active.testWaypoint then
-        reserve.x, reserve.y = active.testWaypoint.x, active.testWaypoint.y
-        expedition.noteTestWaypointArrived(reserve)
+    if active.routeWaypoint then
+        reserve.x, reserve.y = active.routeWaypoint.x, active.routeWaypoint.y
+        expedition.noteRouteWaypointArrived(reserve)
     end
 end
 check(arriveByReturned and expedition.lastDebrief().endReason
@@ -1524,7 +1543,7 @@ check(fishStarted and preparedMission.scout.fishingPreparation
         and promotions == promotedBeforeFishing + 1 and #departures == departureCount,
     "missing gear starts automatic preparation without announcing departure")
 expedition.pulse()
-check(preparedMission.testWaypoint == nil and preparedMission.scout.legs == 0
+check(preparedMission.routeWaypoint == nil and preparedMission.scout.legs == 0
         and preparedMission.scout.search.startedHour == nil,
     "preparation holds walking and the fishing clock before any route leg")
 local oldCarPulse, carPulses = SC.ExpeditionCar.pulse, 0
@@ -1682,7 +1701,7 @@ do
     util.sameSquare = function(actor, square) return actor.x == square.x and actor.y == square.y end
     places.siteEntryPortalSquares = function(_, portal) return portal.outside, portal.inside end
     local entryTargets = expedition.siteEntryTargetsFor(reserve)
-    check(entryTargets == nil and siteSearch.testWaypoint == nil
+    check(entryTargets == nil and siteSearch.routeWaypoint == nil
             and siteSearch.cohesionHold == nil,
         "floor candidates behind locked doors never start an ordinary interior move")
     local first = { key = "south", signature = "open",
@@ -1915,9 +1934,9 @@ for index = 1, 30 do
     end
     expedition.pulse()
     if teamSearch.scout.phase == "searching" then teamArrived = true break end
-    if teamSearch.testWaypoint then
-        reserve.x, reserve.y = teamSearch.testWaypoint.x, teamSearch.testWaypoint.y
-        expedition.noteTestWaypointArrived(reserve)
+    if teamSearch.routeWaypoint then
+        reserve.x, reserve.y = teamSearch.routeWaypoint.x, teamSearch.routeWaypoint.y
+        expedition.noteRouteWaypointArrived(reserve)
     end
 end
 check(teamArrived and #departures > beforeArrivalSpeech
@@ -2319,7 +2338,7 @@ do
     check(polls == 3 and pause.playerHold == true and attempt.attempts == 1
             and receipt and receipt.lastProgressAt == scoutClock and pause.shelterSurvey == nil,
         "a verified shelter starts the approach watchdog without releasing the operator hold")
-    local waypoint = expedition.testWaypointFor(reserve)
+    local waypoint = expedition.routeWaypointFor(reserve)
     check(waypoint and waypoint.x == destination.x and waypoint.y == destination.y
             and receipt and receipt.path == route and receipt.source == route[1]
             and receipt.shelterPause == pause and homeMission.scout.legPlan == nil,
@@ -2342,7 +2361,7 @@ do
     reserve.x, reserve.y = destination.x, destination.y
     scoutClock = scoutClock + 1000
     expedition.pulse()
-    check(pause.mode == "seeking_shelter" and expedition.testWaypointFor(reserve)
+    check(pause.mode == "seeking_shelter" and expedition.routeWaypointFor(reserve)
             and expedition.stalledReturnReceiptFor(reserve, destination) == receipt,
         "touching the interior tile waits for acknowledged movement before reporting shelter")
     pausedSave = expedition.export()
@@ -2350,7 +2369,7 @@ do
     scoutClock = receipt.lastProgressAt + 30001
     expedition.pulse()
     check(pause.mode == "seeking_shelter" and pause.shelterTarget == nil
-            and expedition.testWaypointFor(reserve) == nil and pause.playerHold,
+            and expedition.routeWaypointFor(reserve) == nil and pause.playerHold,
         "a proved route without movement progress expires after thirty seconds and preserves Radio Hold")
     alternate = true
     scoutClock = scoutClock + 2001
@@ -2369,7 +2388,7 @@ do
     expedition.rejectStalledReturnReceipt(reserve, alternateProof(), "return_entry_proof_lost")
     check(pause.mode == "seeking_shelter" and pause.shelterTarget == nil and attempt.attempts == 1
             and not attempt.excluded["alternate-house"] and pause.shelterRetries == 1
-            and expedition.testWaypointFor(reserve) == nil and alternateProof() == nil,
+            and expedition.routeWaypointFor(reserve) == nil and alternateProof() == nil,
         "a refused shelter proof is surveyed again instead of excluding the house")
     local surveysBefore = alternatePolls
     scoutClock = scoutClock + 500
@@ -2406,7 +2425,7 @@ do
     expedition.rejectStalledReturnReceipt(reserve, alternateProof(), "shelter_route_changed")
     check(pause.mode == "holding" and attempt.excluded["alternate-house"]
             and attempt.excluded["127:20:0"] and pause.shelterRetries == nil
-            and expedition.testWaypointFor(reserve) == nil,
+            and expedition.routeWaypointFor(reserve) == nil,
         "after three retries the refusal counts against the house")
     SC.Navigation.peek = previousPeek
     places.pollNearestLoadedShelter, SC.ExpeditionRoute.plan = previousPoll, previousPlan
@@ -2583,7 +2602,7 @@ SC.ExpeditionRoute.plan = successfulRoadPlan
     local cancelled = 0
     SC.Navigation.status = function() return { active = true, action = "ordered_move", target = "131:20:0" } end
     SC.Navigation.cancel = function() cancelled = cancelled + 1 end
-    check(expedition.stageTestWaypoint(reserve, 131, 20, 0), "a prior shelter waypoint is staged")
+    check(expedition.stageRouteWaypoint(reserve, 131, 20, 0), "a prior shelter waypoint is staged")
     SC.Senses.cached = function() return { usable = true } end
     route.returnObservation = function(_, view) return view and view.usable end
     route.verifyReturnEntry = function() return { x = 136, y = 20, z = 0 }, nil, {} end
@@ -2990,7 +3009,7 @@ stalledMission.scout.bestDistanceToWaypoint = 10
 stalledMission.scout.lastProgressAt = scoutClock - 31000
 stalledMission.scout.waypointStagedAt = scoutClock - 31000
 stalledMission.scout.nextHordeCheckAt = scoutClock + 10000
-stalledMission.testWaypoint = { x = reserve.x + 10, y = reserve.y, z = 0 }
+stalledMission.routeWaypoint = { x = reserve.x + 10, y = reserve.y, z = 0 }
 SC.Senses.cached = function()
     return { valid = true, reflexTime = scoutClock,
         threats = { { x = reserve.x + 5, y = reserve.y,
@@ -3019,7 +3038,7 @@ failedDetour.scout.bestDistanceToWaypoint = 10
 failedDetour.scout.lastProgressAt = scoutClock - 31000
 failedDetour.scout.waypointStagedAt = scoutClock - 31000
 failedDetour.scout.nextHordeCheckAt = scoutClock + 10000
-failedDetour.testWaypoint = { x = reserve.x + 10, y = reserve.y, z = 0 }
+failedDetour.routeWaypoint = { x = reserve.x + 10, y = reserve.y, z = 0 }
 SC.ExpeditionRoute.plan = function(actor, goal, continuing, avoidance)
     if avoidance then return nil, "NO_SAFE_ROAD" end
     return savedRoadPlan(actor, goal, continuing, avoidance)
@@ -3054,7 +3073,7 @@ reserve.x = player.x + 9
 scoutClock = scoutClock + 2000
 expedition.pulse()
 check(meetingMission.scout.phase == "inbound"
-        and meetingMission.testWaypoint ~= nil,
+        and meetingMission.routeWaypoint ~= nil,
     "leader continues toward the player at nine tiles instead of waiting too far away")
 reserve.x = player.x + 3
 check(expedition.finishAtPlayer(player) == true,
@@ -3361,7 +3380,7 @@ check(descentMission.scout.descent and descentMission.scout.descent.landing.y ==
         and descentMission.scout.phase == "outbound" and descentMission.scout.destination.x == 80,
     "straight outbound travel from upper-floor packing chooses a local stair without arriving at the destination")
 descentMission.scout.descent = nil
-expedition.clearTestWaypoint(reserve)
+expedition.clearRouteWaypoint(reserve)
 reserve.x = 29
 descentMission.scout.phase = "inbound"
 descentMission.scout.search = {}
@@ -3410,10 +3429,10 @@ descentMission.scout.replans = 5
 descentMission.scout.bestDistanceToWaypoint = 0
 descentMission.scout.lastProgressAt = scoutClock - 31000
 descentMission.scout.waypointStagedAt = scoutClock - 31000
-descentMission.testWaypoint = { x = 50, y = 20, z = 1 }
+descentMission.routeWaypoint = { x = 50, y = 20, z = 1 }
 expedition.pulse()
 check(descentMission.technicalIssue == nil
-        and descentMission.testWaypoint == nil
+        and descentMission.routeWaypoint == nil
         and descentMission.scout.descent == nil
         and descentMission.scout.returnRetryAt > scoutClock,
     "repeated upstairs return stalls release the route for another attempt")
@@ -3475,8 +3494,8 @@ check(standingPause ~= nil and descentMission.scout.pause == standingPause,
     "a player who simply stays beside a held squad does not loop its retries")
 player.z, player.getZ = nil, groundGetZ
 SC.BaseLife, descentMission.homeBaseId = savedBaseLife, nil
-descentMission.testWaypoint = { x = reserve.x, y = reserve.y, z = 1 }
-expedition.noteTestWaypointArrived(reserve)
+descentMission.routeWaypoint = { x = reserve.x, y = reserve.y, z = 1 }
+expedition.noteRouteWaypointArrived(reserve)
 check(descentMission.scout.returnRecoveryCount == nil,
     "reaching a waypoint resets the recovery budget")
 descentMission.scout.search = nil
@@ -3650,7 +3669,7 @@ end)()
     returning.scout.phase = "inbound"
     returning.scout.search = {}
     returning.scout.returnRetryAt = scoutClock + 30000
-    returning.testWaypoint = { x = player.x, y = player.y, z = 0 }
+    returning.routeWaypoint = { x = player.x, y = player.y, z = 0 }
     escort.y = player.y + 15
     local oldCancel = SC.Navigation.cancel
     local oldRefresh = SC.Navigation.shouldRefreshExpeditionRegroup
@@ -3766,7 +3785,7 @@ end)()
             request = {category = "useful", quantity = 1} })
     check(startedWalkIn, "the marked camp walk-in fixture launches")
     walkIn.scout.phase, walkIn.scout.returnIndex = "inbound", 0
-    walkIn.testWaypoint = {x = player.x + 1, y = player.y, z = 0}
+    walkIn.routeWaypoint = {x = player.x + 1, y = player.y, z = 0}
     walkIn.scout.lastProgressAt, walkIn.scout.waypointStagedAt = scoutClock, scoutClock
     reserve.x, reserve.y = camp.core.x - 6, camp.core.y
     expedition.pulse()
@@ -3929,9 +3948,9 @@ end)()
                 "the new per-direction budget survives return-route reconstruction")
             active, reloaded = expedition.current(), true
         end
-        if active.testWaypoint then
-            reserve.x, reserve.y = active.testWaypoint.x, active.testWaypoint.y
-            check(expedition.noteTestWaypointArrived(reserve),
+        if active.routeWaypoint then
+            reserve.x, reserve.y = active.routeWaypoint.x, active.routeWaypoint.y
+            check(expedition.noteRouteWaypointArrived(reserve),
                 "the long-road fixture completes an accepted local waypoint")
             arrivals = arrivals + 1
             if active.scout.phase == "outbound" then
@@ -3968,7 +3987,7 @@ end)()
         "an old leg-limit hold receives one bounded remaining-journey allowance")
     local savedLimit = active.scout.travelBudget.limit
     active.scout.legs = savedLimit
-    expedition.clearTestWaypoint(reserve)
+    expedition.clearRouteWaypoint(reserve)
     scoutClock = scoutClock + 2000
     expedition.pulse()
     check(active.scout.pause and active.scout.pause.reason == "return_route_stuck"
@@ -3992,8 +4011,8 @@ end)()
         "an acknowledged player order grants a fresh bounded return allowance")
     local renewedLimit = active.scout.travelBudget.limit
     active.scout.legs = renewedLimit - 1
-    active.testWaypoint = { x = reserve.x, y = reserve.y, z = 0 }
-    check(expedition.noteTestWaypointArrived(reserve)
+    active.routeWaypoint = { x = reserve.x, y = reserve.y, z = 0 }
+    check(expedition.noteRouteWaypointArrived(reserve)
             and active.scout.travelBudget.limit == renewedLimit
             and active.scout.legs == renewedLimit,
         "a completed short leg resets stall recovery but never renews the overall budget")
@@ -4115,7 +4134,7 @@ end)()
     check(recovery and recovery.nextAt == scoutClock + 4000,
         "the first generic recheck waits four seconds")
     pulseAfter(4000)
-    check(scout.pause and not active.testWaypoint and begins == 0 and recovery.nextAt == scoutClock + 8000,
+    check(scout.pause and not active.routeWaypoint and begins == 0 and recovery.nextAt == scoutClock + 8000,
         "without distinct evidence the squad keeps holding and doubles its backoff")
     scout.trail, scout.returnIndex = { alternative, origin }, 2
     pulseAfter(7999)
@@ -4126,11 +4145,11 @@ end)()
         "repeated pulses in one frame never spend a second path slice")
     pulseAfter(1)
     local receipt = expedition.stalledReturnReceiptFor(reserve, alternative)
-    check(not scout.pause and active.testWaypoint.x == alternative.x and receipt and receipt.path[2] == nextTile
+    check(not scout.pause and active.routeWaypoint.x == alternative.x and receipt and receipt.path[2] == nextTile
             and expedition.stalledReturnReceiptFor(reserve, origin) == nil,
         "the ordinary movement order can receive only its own verified geometry")
     expedition.rejectStalledReturnReceipt(reserve, receipt, "fixture_changed_edge")
-    check(scout.pause and recovery.nextAt == scoutClock + 16000 and not active.testWaypoint,
+    check(scout.pause and recovery.nextAt == scoutClock + 16000 and not active.routeWaypoint,
         "losing the exact native proof returns to Hold and retains backoff")
     -- Put the same failed route back among the candidates. A fresh search is
     -- allowed, but the previously launched square sequence is still rejected.
@@ -4138,7 +4157,7 @@ end)()
     pulseAfter(16000)
     pulseAfter(1)
     pulseAfter(1)
-    check(begins == 2 and slices == 4 and scout.pause and not active.testWaypoint
+    check(begins == 2 and slices == 4 and scout.pause and not active.routeWaypoint
             and recovery.nextAt == scoutClock + 30000,
         "the same path cannot relaunch and repeated checks saturate at thirty seconds")
     check(expedition.sendRadioOrder(player, "expedition_decision", "hold_position"),

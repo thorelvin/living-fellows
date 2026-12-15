@@ -77,23 +77,23 @@ local function commandState(actor)
     if SC.Commands and type(SC.Commands.peek) == "function" then
         local ok, value = pcall(SC.Commands.peek, actor)
         if ok and type(value) == "table" then
-            if SC.ExpeditionPrototype
-                and type(SC.ExpeditionPrototype.testSearchFor) == "function"
-                and SC.ExpeditionPrototype.testSearchFor(actor) then
+            if SC.Expedition
+                and type(SC.Expedition.testSearchFor) == "function"
+                and SC.Expedition.testSearchFor(actor) then
                 local missionView = {}
                 for key, entry in pairs(value) do missionView[key] = entry end
                 missionView.order = "stay"
                 missionView.scavenge = true
                 missionView.scavengeTargetContainer =
-                    SC.ExpeditionPrototype.testSearchTargetFor(actor)
+                    SC.Expedition.testSearchTargetFor(actor)
                 missionView.scavengeRequestedCategory =
-                    SC.ExpeditionPrototype.testSearchCategoryFor(actor)
+                    SC.Expedition.testSearchCategoryFor(actor)
                 missionView.scavengeMissionId =
-                    SC.ExpeditionPrototype.testSearchMissionIdFor(actor)
+                    SC.Expedition.testSearchMissionIdFor(actor)
                 missionView.scavengeSite =
-                    SC.ExpeditionPrototype.searchSiteFor(actor)
+                    SC.Expedition.searchSiteFor(actor)
                 missionView.scavengeSiteRadius =
-                    SC.ExpeditionPrototype.searchSiteRadiusFor(actor)
+                    SC.Expedition.searchSiteRadiusFor(actor)
                 return missionView
             end
             return value
@@ -1416,8 +1416,8 @@ function Encounter._canSwapLoot(actor, commands, storage, extras)
     return extras and not storage and commands.recruited == true
         and not commands.scavengeRequestedCategory and not commands.scavengeMissionId
         and not commands.expeditionMember and not insideBase(actor)
-        and not (SC.ExpeditionPrototype and SC.ExpeditionPrototype.isMember
-            and SC.ExpeditionPrototype.isMember(actor))
+        and not (SC.Expedition and SC.Expedition.isMember
+            and SC.Expedition.isMember(actor))
 end
 
 function Encounter._chooseLoot(actor, item, category, projection, commands, storage, extras, planned,
@@ -1497,7 +1497,7 @@ local function prepareBatch(actor, state, task, commands, needs, audit)
     local score, _, _, _, complete = scanVisit(actor, task.container, needs, commands, audit, state)
     local visit = state.visit
     if not complete then return nil, visit.reason or "container_slice_pending" end
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if commands.scavengeMissionId and expedition and expedition.noteMapSearchContainer then
         expedition.noteMapSearchContainer(actor, commands.scavengeMissionId, task.owner, task.container)
     end
@@ -2006,10 +2006,10 @@ cleanupScavengeTarget = function(actor, state, options)
         }
         debugTrace(actor, task, state.lastStatus.phase, options.reason)
         if state.lastStatus.phase == "failed" then
-            if task.scavengeMissionId and SC.ExpeditionPrototype
-                and type(SC.ExpeditionPrototype.noteSearchWorkerFailure)
+            if task.scavengeMissionId and SC.Expedition
+                and type(SC.Expedition.noteSearchWorkerFailure)
                     == "function" then
-                SC.ExpeditionPrototype.noteSearchWorkerFailure(
+                SC.Expedition.noteSearchWorkerFailure(
                     actor, task.scavengeMissionId, options.reason)
             end
             local ax, ay, az = U().position(actor)
@@ -2611,15 +2611,15 @@ function Encounter._selectSiteRoute(actor, state, commands, audit, time, snapsho
     if not selection.sitePassComplete or access.waitUntil then return nil, "searching" end
     local reason = (access.blocked or #access.lockedRooms > 0) and "approach_timeout" or "nothing_needed"
     countSiteSearch("pass." .. reason)
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if reason == "nothing_needed" and access.mapSources and expedition and expedition.noteMapSearchComplete then
         expedition.noteMapSearchComplete(actor, commands.scavengeMissionId, access.siteId, access.mapSources)
     end
     access.completedUntil = time + 30000
     state.lastStatus = reason == "approach_timeout"
         and { phase = "failed", reason = reason, expires = time + 8000 } or nil
-    if SC.ExpeditionPrototype and type(SC.ExpeditionPrototype.noteSearchWorkerFailure) == "function" then
-        SC.ExpeditionPrototype.noteSearchWorkerFailure(actor, commands.scavengeMissionId, reason)
+    if SC.Expedition and type(SC.Expedition.noteSearchWorkerFailure) == "function" then
+        SC.Expedition.noteSearchWorkerFailure(actor, commands.scavengeMissionId, reason)
     end
     return nil, "nothing_needed"
 end
@@ -2805,9 +2805,9 @@ local function selectTask(actor, player, state, commands, needs, audit, allowCor
     end
     if not selection.bestContainer or not selection.bestItem then
         if selection.sitePassComplete and commands.scavengeMissionId ~= nil
-            and SC.ExpeditionPrototype
-            and type(SC.ExpeditionPrototype.noteSearchWorkerFailure) == "function" then
-            SC.ExpeditionPrototype.noteSearchWorkerFailure(actor,
+            and SC.Expedition
+            and type(SC.Expedition.noteSearchWorkerFailure) == "function" then
+            SC.Expedition.noteSearchWorkerFailure(actor,
                 commands.scavengeMissionId, "nothing_needed")
         end
         return nil, "nothing_needed", selection.emptyProof
@@ -2879,8 +2879,8 @@ local function commitTask(actor, state, task, commands, audit, time)
         for _, row in ipairs(task.takeList or {}) do
             local current = commandState(actor)
             local missionOwned = false
-            if task.scavengeMissionId and SC.ExpeditionPrototype and SC.ExpeditionPrototype.searchLootRemaining then
-                local remaining = SC.ExpeditionPrototype.searchLootRemaining(actor, task.scavengeMissionId,
+            if task.scavengeMissionId and SC.Expedition and SC.Expedition.searchLootRemaining then
+                local remaining = SC.Expedition.searchLootRemaining(actor, task.scavengeMissionId,
                     task.scavengeRequestedCategory)
                 if remaining ~= nil and remaining <= 0 then stopReason = "quota_met" break end
                 missionOwned = remaining ~= nil
@@ -2938,8 +2938,8 @@ local function commitTask(actor, state, task, commands, audit, time)
                             sourceX = sourceX and math.floor(sourceX), sourceY = sourceY and math.floor(sourceY), sourceZ = sourceZ and math.floor(sourceZ),
                             sourceObjectIndex = sourceObjectIndex,
                             missionId = requested and task.scavengeMissionId or nil }
-                        if requested and SC.ExpeditionPrototype and SC.ExpeditionPrototype.noteVerifiedSearchLoot
-                            and SC.ExpeditionPrototype.noteVerifiedSearchLoot(actor, state.lastLoot, task.owner) then
+                        if requested and SC.Expedition and SC.Expedition.noteVerifiedSearchLoot
+                            and SC.Expedition.noteVerifiedSearchLoot(actor, state.lastLoot, task.owner) then
                             countSiteSearch("transfer.verified")
                         end
                         noteHaul(actor, state, row, task, current, time)

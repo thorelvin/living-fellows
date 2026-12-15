@@ -100,7 +100,7 @@ $interfacePanelFiles = @(
     (Join-Path $Client 'SCUIFormat.lua'),
     (Join-Path $Client 'SCExpeditionRoute.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
-    (Join-Path $Client 'SCExpeditionPrototype.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
     (Join-Path $Client 'SCUIProfile.lua'),
     (Join-Path $Client 'SCUIExpeditionPresets.lua'),
     (Join-Path $Client 'SCUIExpeditions.lua'),

@@ -5220,10 +5220,27 @@ end
 
 -- A queued assignment has no lease. The same retirement handles it and an
 -- occupied lease without ever restarting the dead worker's native action.
-local workerJobs = { cook = true, production = true, gather_materials = true, farm = true,
-    trap = true, trap_supply = true, camp_craft = true, forage = true }
+local workerJobs = {
+    cook = {
+        beforeRemoval = function(job)
+            if SC.ChefWork and SC.ChefWork.forgetGoneJob then SC.ChefWork.forgetGoneJob(job) end
+        end,
+    },
+    production = { orderById = productionOrderIn },
+    gather_materials = { orderById = workOrderIn },
+    farm = {
+        beforeRemoval = function(job)
+            if SC.FarmWork and SC.FarmWork.forgetGoneJob then SC.FarmWork.forgetGoneJob(job) end
+        end,
+    },
+    trap = {},
+    trap_supply = {},
+    camp_craft = {},
+    forage = {},
+}
 function BaseLife.releaseGoneWorkerJob(job, index, base)
-    if not workerJobs[job.type] then return false end
+    local workerJob = workerJobs[job.type]
+    if not workerJob then return false end
     local owner = job.assignedId or job.reservedBy
     local isGone = SC.BaseWork and SC.Lifecycle and SC.Lifecycle.isGone
     if not owner or not isGone or not isGone(owner)
@@ -5236,15 +5253,13 @@ function BaseLife.releaseGoneWorkerJob(job, index, base)
         if found ~= job then return false end
     end
     if base.jobs[index] ~= job then return false end
-    if base == activeBase() then
-        if job.type == "cook" and SC.ChefWork and SC.ChefWork.forgetGoneJob then SC.ChefWork.forgetGoneJob(job) end
-        if job.type == "farm" and SC.FarmWork and SC.FarmWork.forgetGoneJob then SC.FarmWork.forgetGoneJob(job) end
-    end
+    if base == activeBase() and workerJob.beforeRemoval then workerJob.beforeRemoval(job) end
     job.state, job.reservedBy, job.leaseUntil, job.updatedAt = "cancelled", nil, 0, now()
     table.remove(base.jobs, index)
     local orderId = job.target and job.target.orderId
-    if job.type == "production" then retireOrderWorker(base, job.type, productionOrderIn(base, orderId), owner)
-    elseif job.type == "gather_materials" then retireOrderWorker(base, job.type, workOrderIn(base, orderId), owner) end
+    if workerJob.orderById then
+        retireOrderWorker(base, job.type, workerJob.orderById(base, orderId), owner)
+    end
     bumpWorkConsistencyRevision()
     return true, "expired_job_worker_gone"
 end
@@ -5260,12 +5275,12 @@ local function retireResidentJob(base, job, index, id)
             if job.assignedId == id then
                 job.assignedId = nil
                 local holder = job.reservedBy
-                if (job.state == "reserved" or job.state == "active") and workerJobs[job.type]
+                local workerJob = workerJobs[job.type]
+                if (job.state == "reserved" or job.state == "active") and workerJob
                     and holder and not SC.Lifecycle.isGone(holder) then
                     job.assignedId = holder
                     local orderId = job.target and job.target.orderId
-                    local order = job.type == "production" and productionOrderIn(base, orderId)
-                        or job.type == "gather_materials" and workOrderIn(base, orderId)
+                    local order = workerJob.orderById and workerJob.orderById(base, orderId)
                     if order and not orderIsTerminal(order) then
                         local hasHolder, hasRetired
                         for _, worker in ipairs(order.workers) do

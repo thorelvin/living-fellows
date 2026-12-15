@@ -172,7 +172,7 @@ local detail = {expeditionDraft = draft, rebuild = function() end}
 local apply = Planner.applyMapTarget
 function getSpecificPlayer() return {} end
 SC.UI = {open = function(tab) assert(tab == "expeditions") return {detail = detail} end}
-SC.ExpeditionPrototype = {
+SC.Expedition = {
     current = function() return active end,
     hasCamp = function() return camp end,
 }
@@ -250,7 +250,7 @@ assert(UI.open("fish:bank"))
 labels = {}
 UI.render(map)
 assert(labels["Catches 0"] and labels["Casts 4"], "a worked fishing bank can report zero caught fish")
-SC.ExpeditionPrototype.lastDebrief = function(omitNotesReceipt)
+SC.Expedition.lastDebrief = function(omitNotesReceipt)
     assert(omitNotesReceipt, "the planner should skip copying note rows out of the debrief")
     return {notesTripId = "first"}
 end

@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- Production Home dispatch, final approach and exact whole-crew handover.
 local SC=LivingFellows
-local E,H,I,F=SC.ExpeditionPrototype,SC.HomeTrip,SC.ExpeditionIntegration,assert(SC.HomeTestFixture)
+local E,H,I,F=SC.Expedition,SC.HomeTrip,SC.ExpeditionIntegration,assert(SC.HomeTestFixture)
 local at,records=F.at,F.records
 F.reset()
 local car={}
@@ -35,7 +35,7 @@ assert(started and trip.scout.kind=="home" and trip.scout.phase=="inbound"
 assert(#trip.roster==2 and trip.roster[1].id==review.records[1].id
     and trip.roster[2].id==review.records[2].id,"dispatch owns exactly the shown members")
 at(records[1].actor,213,200) at(records[2].actor,214,200)
-assert(not H.pulse(trip) and trip.testWaypoint and trip.testWaypoint.x==200,
+assert(not H.pulse(trip) and trip.routeWaypoint and trip.routeWaypoint.x==200,
     "actual home travel stages the camp core waypoint for the last approach")
 at(records[1].actor,200,200)
 assert(not E.finishHome() and F.prepares==0,"leader-only arrival cannot prepare native handover")

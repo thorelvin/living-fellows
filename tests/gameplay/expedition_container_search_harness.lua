@@ -78,7 +78,7 @@ SC.ExpeditionPlaces = {
             and (z == 0 or z == 1) and not (value and value.foreign)
     end,
 }
-SC.ExpeditionPrototype = {
+SC.Expedition = {
     noteSearchWorkerFailure = function(_, missionId, reason)
         assert(missionId == "store-trip" and reason == "nothing_needed")
         failures = failures + 1

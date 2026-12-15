@@ -4,7 +4,7 @@
 -- that pause the working clock; the empty-site report; and a cold restore.
 -- The setup below mirrors expedition_search_deadline_harness.lua.
 local SC = LivingFellows
-local E, Encounter = SC.ExpeditionPrototype, SC.Encounter
+local E, Encounter = SC.Expedition, SC.Encounter
 local clock, elapsed, minutesPerDay, probes, contentReads = 0, 0, 60, 0, 0
 local cells, slot, bounds = {}, nil, { 100, 100, 180, 180 }
 local function key(x, y, z) return x .. ":" .. y .. ":" .. z end

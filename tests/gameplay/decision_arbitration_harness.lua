@@ -87,7 +87,7 @@ local function modules()
     SC.Encounter = { update = record("encounter"), peek = function() return nil end }
     SC.Logistics = { update = record("logistics") }
     SC.FieldWork = { update = record("field_work"), wants = function() return false end }
-    SC.ExpeditionPrototype = { updateIntegration = record("expedition_delivery"),
+    SC.Expedition = { updateIntegration = record("expedition_delivery"),
         updateFishingPreparation = record("fishing_preparation") }
     SC.Fishing = { update = record("fishing") }
     SC.InfectionCrisis = { updateActor = record("infection_crisis") }
@@ -127,15 +127,15 @@ local rows = {
     end },
     { "base_work", "base_work", function(_, _, _, commands) commands.order = "base_duty" end },
     { "expedition_delivery", "expedition_delivery", function()
-        SC.ExpeditionPrototype.integrationFor = function() return true end
+        SC.Expedition.integrationFor = function() return true end
     end },
     { "field_work", "field_work", function() SC.FieldWork.wants = function() return true end end },
     { "fishing", "fishing", function()
-        SC.ExpeditionPrototype.fishingRequestFor = function() return { water = true } end
+        SC.Expedition.fishingRequestFor = function() return { water = true } end
     end },
     { "fishing_preparation", "fishing_preparation", function()
-        SC.ExpeditionPrototype.fishingPreparationFor = function() return { waiting = true } end
-        SC.ExpeditionPrototype.fishingRequestFor = function() return { water = true } end
+        SC.Expedition.fishingPreparationFor = function() return { waiting = true } end
+        SC.Expedition.fishingRequestFor = function() return { water = true } end
     end },
     { "logistics", "logistics", function()
         SC.Logistics.status = function() return { shouldManage = true, overloaded = true } end
@@ -200,7 +200,7 @@ do
     commands.scavengeSite = { buildingId = "house" }
     commands.scavengeRequestedCategory = "medicine"
     SC.Commands = { effective = function() return commands end }
-    SC.ExpeditionPrototype.isMember = function() return false end
+    SC.Expedition.isMember = function() return false end
     local encounter, survey = { haul = { count = 1 } }, {}
     local selection = { routeBatch = { {} }, routeSurvey = { navigationChoice = survey },
         siteRouteAccess = { siteId = "house" }, scavengeMissionId = "site-trip",
@@ -288,7 +288,7 @@ do
         return false, "no_habit_supply"
     end
     commands.scavenge = true
-    SC.ExpeditionPrototype.isMember = function() return false end
+    SC.Expedition.isMember = function() return false end
     check(D.update(resident, player, runtime, clock) and visits == 1 and scavenges == 0 and probes == 1,
         "an ordinary marked-free scavenging survey leaves time for an eligible Stay habit to settle")
     clock = start + 200
@@ -403,7 +403,7 @@ do
     commands.combatDoctrine = "weapons_free"
     local oldCommands = SC.Commands
     SC.Commands = { effective = function() return commands end }
-    SC.ExpeditionPrototype.isMember = function() return false end
+    SC.Expedition.isMember = function() return false end
     local deposit, readyJob, cancelReason
     local cleaningSettlement = false
     local offerShelving = true
@@ -515,11 +515,11 @@ modules()
 local preparing = person("fishing-preparation", 0)
 local preparationDescriptor = { waiting = true }
 SC.Commands = { effective = function() return order("stay") end }
-SC.ExpeditionPrototype.isMember = function() return false end
-SC.ExpeditionPrototype.fishingPreparationFor = function(value)
+SC.Expedition.isMember = function() return false end
+SC.Expedition.fishingPreparationFor = function(value)
     return value == preparing and preparationDescriptor or nil
 end
-SC.ExpeditionPrototype.updateFishingPreparation = function(value)
+SC.Expedition.updateFishingPreparation = function(value)
     check(value == preparing, "fishing preparation services its selected leader")
     delegated = "fishing_preparation"
     return true, "fishing_preparation_waiting"
@@ -630,10 +630,10 @@ do
     local carrier = person("fuel-staging", 0)
     local staging = { scout = { phase = "walking_to_car" } }
     SC.Commands = { effective = function() return order("stay") end }
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     expedition.current = function() return staging end
     expedition.isMember = function(value) return value == carrier end
-    for _, method in ipairs({ "isFollower", "testWaypointActiveFor", "testWaypointFor",
+    for _, method in ipairs({ "isFollower", "routeWaypointActiveFor", "routeWaypointFor",
         "testSearchFor", "testSearchTargetFor", "testSearchCategoryFor", "testSearchMissionIdFor",
         "searchSiteFor", "searchSiteRadiusFor" }) do
         expedition[method] = function() end
@@ -663,11 +663,11 @@ do
     modules()
     local scout = person("scout-return", 0)
     local waypoint = { x = 8, y = 0, z = 0 }
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     expedition.current = function() return { scout = { phase = "inbound" } } end
     expedition.isMember = function(value) return value == scout end
-    expedition.testWaypointFor = function() return waypoint end
-    expedition.testWaypointActiveFor = function() return true end
+    expedition.routeWaypointFor = function() return waypoint end
+    expedition.routeWaypointActiveFor = function() return true end
     for _, method in ipairs({ "isFollower", "testSearchFor", "testSearchTargetFor",
         "testSearchCategoryFor", "testSearchMissionIdFor", "searchSiteFor", "searchSiteRadiusFor" }) do
         expedition[method] = function() end
@@ -690,7 +690,7 @@ end
 do
     modules()
     local climber = person("native-climber", 0)
-    SC.ExpeditionPrototype.isMember = function() return false end
+    SC.Expedition.isMember = function() return false end
     local oldSenses, oldTraversal = SC.Senses, SC.NativeTraversalActions
     local scans, polls, handbacks = 0, 0, 0
     function climber:isCompanionVerticalClimbProtected() return self.climbProtected end
@@ -729,7 +729,7 @@ modules()
 local following = person("fallback-follow", 0)
 local followCommands = order()
 SC.Commands = { effective = function() return followCommands end }
-SC.ExpeditionPrototype.isMember = function() return false end
+SC.Expedition.isMember = function() return false end
 SC.Needs.assess = function() return { hungry = true, hunger = 0.6 } end
 SC.Needs.update = function() return false, "food_unavailable" end
 local followRuntime = { snapshot = quiet() }
@@ -742,7 +742,7 @@ end
 modules()
 local resident = person("fallback-base", 0)
 SC.Commands = { effective = function() return order("base_duty") end }
-SC.ExpeditionPrototype.isMember = function() return false end
+SC.Expedition.isMember = function() return false end
 SC.BaseWork.update = function() return false, "no_actionable_job" end
 local baseRuntime = { snapshot = quiet() }
 check(D.update(resident, player, baseRuntime, clock) == true
@@ -1067,7 +1067,7 @@ local departing=person("departing-transfer",0)
 local departingOrder=order("move_to")
 departingOrder.expeditionMember,departingOrder.expeditionMoving,departingOrder.tacticalTarget=true,true,player
 SC.Commands={effective=function() return departingOrder end}
-SC.ExpeditionPrototype.isMember=function() return false end
+SC.Expedition.isMember=function() return false end
 local transferPending,transferUpdates=true,0
 SC.Logistics.busy=function(value) return value==departing and transferPending end
 SC.Logistics.yieldToWork=function() return false,"logistics_transfer_in_progress" end
@@ -1196,7 +1196,7 @@ end
 modules()
 local pausedFollower=person("routine-pause-owner",0)
 SC.Commands={effective=function() return order("follow") end}
-SC.ExpeditionPrototype.isMember=function() return false end
+SC.Expedition.isMember=function() return false end
 SC.Needs.assess=function() return {active=true,hungry=true,hunger=.76} end
 SC.Needs.routineAllowed=function() return false end
 local paused=0

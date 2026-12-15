@@ -1817,7 +1817,7 @@ local function clickedCompanionRow(rows, worldObjects, clickSquare)
 end
 
 local function cancelExpeditionFromContext(row, player, tripId)
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if not expedition or not currentRecord(row, player) then return false end
     local accepted, reason = expedition.cancelNearby(player, row.actor, tripId)
     local key = accepted and "UI_SC_Expedition_CancelRequested"
@@ -1830,7 +1830,7 @@ local function cancelExpeditionFromContext(row, player, tripId)
 end
 
 local function addExpeditionCancellation(menu, row, player)
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     local tripId = row.recruited and expedition and expedition.nearbyCancellation
         and expedition.nearbyCancellation(player, row.actor)
     if not tripId then return end
@@ -2594,7 +2594,7 @@ function Context.fillWorldObjectContextMenu(playerIndex, context, worldObjects, 
 end
 
 local function returnExpeditionFromRadio(_target, player)
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if not expedition or not player then return end
     local ok, accepted, reason = pcall(expedition.sendRadioOrder,
         player, "return_now", "now")
@@ -2609,7 +2609,7 @@ local function returnExpeditionFromRadio(_target, player)
 end
 
 local function progressExpeditionFromRadio(_target, player)
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if not expedition or not player then return end
     local ok, accepted, reason = pcall(expedition.sendRadioOrder,
         player, "progress_report", "status")
@@ -2624,7 +2624,7 @@ local function progressExpeditionFromRadio(_target, player)
 end
 
 local function answerExpeditionFromRadio(_target, player, answer)
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if not expedition or not player then return end
     local ok, accepted, reason = pcall(expedition.sendRadioOrder,
         player, "expedition_decision", answer)
@@ -2854,7 +2854,7 @@ function Context.fillRadioContextMenu(playerIndex, context, items)
     local player = getSpecificPlayer and getSpecificPlayer(playerIndex)
     if not context or not player or type(items) ~= "table" then return end
     Menus.removeOwned(context, function(option) return option.scLFRadio == true end)
-    local mission = SC.ExpeditionPrototype and SC.ExpeditionPrototype.current and SC.ExpeditionPrototype.current()
+    local mission = SC.Expedition and SC.Expedition.current and SC.Expedition.current()
     local inventory = safeMethod(player, "getInventory")
     local selectedRadio, equipped, ordersRadio
     local function equippedRadio(item)
@@ -2904,8 +2904,8 @@ function Context.fillRadioContextMenu(playerIndex, context, items)
                 safeMethod(player, "setHaloNote", text("UI_SC_Context_RadioChanged"))
                 return false
             end
-            if expeditionAction and (not SC.ExpeditionPrototype
-                or SC.ExpeditionPrototype.current() ~= mission
+            if expeditionAction and (not SC.Expedition
+                or SC.Expedition.current() ~= mission
                 or hasMethod(player, "getEquipedRadio") and safeMethod(player, "getEquipedRadio") ~= radio) then
                 safeMethod(player, "setHaloNote", text("UI_SC_Context_Changed"))
                 return false

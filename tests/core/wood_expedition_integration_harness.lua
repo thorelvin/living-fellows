@@ -457,7 +457,7 @@ end
 -- inventory location, then a player moving the same log into a carried bag.
 clear()
 do
-    local E = assert(SC.ExpeditionPrototype, "real expedition controller must be loaded")
+    local E = assert(SC.Expedition, "real expedition controller must be loaded")
     SC.ViewSession = { slotSqlId = function() return 2 end, rememberSlotSqlId = function() return true end }
     item = log("cache:player-bag-move")
     a = T.actor("a", "Alice", { item })
@@ -505,7 +505,7 @@ end
 
 do
     clear()
-    local E = SC.ExpeditionPrototype
+    local E = SC.Expedition
     SC.ViewSession = { slotSqlId = function() return 2 end, rememberSlotSqlId = function() return true end }
     item = log("released:protected")
     local axe = T.item("released:protected-axe", "tools", "Base.Axe")

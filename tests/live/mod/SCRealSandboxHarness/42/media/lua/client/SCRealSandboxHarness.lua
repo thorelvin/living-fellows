@@ -41,6 +41,25 @@ local Harness = {
     observedRoomStatuses = {},
 }
 
+-- Archived mod payloads run this same harness with the original waypoint fields.
+function Harness.routeWaypoint(mission)
+    return mission and (mission.routeWaypoint or mission.testWaypoint)
+end
+
+function Harness.routeWaypointArrival(mission)
+    return mission and (mission.routeWaypointArrival or mission.testWaypointArrival)
+end
+
+function Harness.routeWaypointArrived(mission)
+    if mission and mission.routeWaypointArrived ~= nil then return mission.routeWaypointArrived end
+    return mission and mission.testWaypointArrived
+end
+
+function Harness.routeWaypointText(mission)
+    local waypoint = Harness.routeWaypoint(mission)
+    return tostring(waypoint and waypoint.x) .. "," .. tostring(waypoint and waypoint.y)
+end
+
 function Harness.ensureExpeditionCamp()
     local base = LivingFellows and LivingFellows.BaseLife
     if not base or not Harness.player then return false, "camp_fixture_unavailable" end
@@ -7211,9 +7230,9 @@ function Harness.probeTeamStragglerRejoin(current)
     if gap < 8 then Harness.stragglerRejoined = true end
     if Harness.stragglerRejoined and mission
         and mission.cohesionHold == nil then Harness.stragglerReleased = true end
-    local arrival = mission and mission.testWaypointArrival
+    local arrival = Harness.routeWaypointArrival(mission)
     local target = Harness.stragglerTarget
-    local arrived = arrival and mission.testWaypointArrived == true
+    local arrived = arrival and Harness.routeWaypointArrived(mission) == true
         and math.sqrt((arrival.x - target.x)^2
             + (arrival.y - target.y)^2) < 2
     if not arrived and current - Harness.phaseStartedAt < 65000 then return end
@@ -7429,9 +7448,9 @@ end
 function Harness.probeTeamLocalTravelOut(current)
     local x, y = observeLocalTravelStep()
     local mission = LivingFellows.ExpeditionPrototype.current()
-    local arrival = mission and mission.testWaypointArrival
+    local arrival = Harness.routeWaypointArrival(mission)
     local target = Harness.teamWaypoint
-    if arrival == nil or mission.testWaypointArrived ~= true then
+    if arrival == nil or Harness.routeWaypointArrived(mission) ~= true then
         local limit = Harness.config.team_extended_route_probe == "true"
             and 120000 or 60000
         if current - Harness.phaseStartedAt < limit
@@ -7581,8 +7600,8 @@ function Harness.probeTeamLocalTravelReturn(current)
     observeLocalTravelStep()
     local SC = LivingFellows
     local mission = SC.ExpeditionPrototype.current()
-    local arrival = mission and mission.testWaypointArrival
-    if arrival ~= nil and mission.testWaypointArrived == true then
+    local arrival = Harness.routeWaypointArrival(mission)
+    if arrival ~= nil and Harness.routeWaypointArrived(mission) == true then
         local distance = math.sqrt((arrival.x - Harness.localReturnX)^2
             + (arrival.y - Harness.localReturnY)^2)
         local playerGap = math.sqrt((arrival.x - Harness.playerX)^2
@@ -7630,7 +7649,7 @@ function Harness.probeTeamLocalTravelReturn(current)
         "actor=" .. tostring(x) .. "," .. tostring(y)
             .. " target=" .. tostring(Harness.localReturnX) .. ","
             .. tostring(Harness.localReturnY)
-            .. " arrived=" .. tostring(mission and mission.testWaypointArrived)
+            .. " arrived=" .. tostring(Harness.routeWaypointArrived(mission))
             .. " dead=" .. tostring(Harness.leader:isDead())
             .. " decision=" .. tostring(decision.current)
             .. " nav=" .. tostring(nav.phase) .. "/"
@@ -8309,7 +8328,7 @@ function Harness.probeAutonomousSearch(current)
     if unvisited and mission and mission.scout
         and current >= (Harness.unvisitedSearchNextTraceAt or 0) then
         Harness.unvisitedSearchNextTraceAt = current + 15000
-        local waypoint = mission.testWaypoint
+        local waypoint = Harness.routeWaypoint(mission)
         local nav = SC.Navigation.status(Harness.leader) or {}
         local gameTime = getGameTime()
         local worldHour = gameTime and gameTime:getWorldAgeHours()
@@ -8919,9 +8938,7 @@ function Harness.probeAutonomousSearch(current)
                 .. tostring(x) .. "," .. tostring(y)
                 .. " acquired="
                 .. tostring(#mission.scout.search.acquisitions)
-                .. " waypoint=" .. tostring(mission.testWaypoint
-                    and mission.testWaypoint.x) .. ","
-                .. tostring(mission.testWaypoint and mission.testWaypoint.y)
+                .. " waypoint=" .. Harness.routeWaypointText(mission)
                 .. " plan_failure=" .. tostring(mission.scout.lastPlanFailure)
                 .. " replans=" .. tostring(mission.scout.replans)
                 .. " hold=" .. tostring(mission.cohesionHold
@@ -9013,10 +9030,7 @@ function Harness.probeAutonomousSearchResume(current)
         result("FAIL", "autonomous_search_resume_technical_issue",
             tostring(mission.technicalIssue.reason)
                 .. " leader=" .. tostring(x) .. "," .. tostring(y)
-                .. " waypoint=" .. tostring(mission.testWaypoint
-                    and mission.testWaypoint.x) .. ","
-                    .. tostring(mission.testWaypoint
-                        and mission.testWaypoint.y)
+                .. " waypoint=" .. Harness.routeWaypointText(mission)
                 .. " replans=" .. tostring(mission.scout
                     and mission.scout.replans)
                 .. " return_index=" .. tostring(mission.scout
@@ -9030,9 +9044,7 @@ function Harness.probeAutonomousSearchResume(current)
         local navigation = SC.Navigation.status(Harness.leader)
         print("SC_REAL_SANDBOX|SEARCH_RETURN_TRACE|leader="
             .. tostring(x) .. "," .. tostring(y)
-            .. " waypoint=" .. tostring(mission.testWaypoint
-                and mission.testWaypoint.x) .. ","
-                .. tostring(mission.testWaypoint and mission.testWaypoint.y)
+            .. " waypoint=" .. Harness.routeWaypointText(mission)
             .. " target=" .. tostring(target and target.x) .. ","
                 .. tostring(target and target.y)
             .. " index=" .. tostring(scout and scout.returnIndex)
@@ -9458,9 +9470,7 @@ function Harness.probeAutonomousScout(current)
                 .. " issue=" .. tostring(mission.technicalIssue
                     and mission.technicalIssue.reason)
                 .. " leader=" .. tostring(x) .. "," .. tostring(y)
-                .. " waypoint=" .. tostring(mission.testWaypoint
-                    and mission.testWaypoint.x) .. ","
-                    .. tostring(mission.testWaypoint and mission.testWaypoint.y)
+                .. " waypoint=" .. Harness.routeWaypointText(mission)
                 .. " return_index=" .. tostring(scout and scout.returnIndex)
                 .. " road_index=" .. tostring(scout and scout.roadRoute
                     and scout.roadRoute.index)
@@ -9582,9 +9592,7 @@ function Harness.probeAutonomousScout(current)
         local decision = SC.Decision.peek(Harness.leader) or {}
         result("PASS", "autonomous_scout_replan_" .. tostring(scout.replans),
             "leader=" .. tostring(x) .. "," .. tostring(y)
-                .. " waypoint=" .. tostring(mission.testWaypoint
-                    and mission.testWaypoint.x) .. ","
-                    .. tostring(mission.testWaypoint and mission.testWaypoint.y)
+                .. " waypoint=" .. Harness.routeWaypointText(mission)
                 .. " return_index=" .. tostring(scout.returnIndex)
                 .. " nav=" .. tostring(nav.phase) .. "/" .. tostring(nav.target)
                 .. " decision=" .. tostring(decision.current))
@@ -9621,9 +9629,7 @@ function Harness.probeAutonomousScout(current)
             "phase=" .. tostring(scout.phase)
                 .. " legs=" .. tostring(scout.legs)
                 .. " position=" .. tostring(x) .. "," .. tostring(y)
-                .. " waypoint=" .. tostring(mission.testWaypoint
-                    and mission.testWaypoint.x) .. ","
-                    .. tostring(mission.testWaypoint and mission.testWaypoint.y)
+                .. " waypoint=" .. Harness.routeWaypointText(mission)
                 .. " plan_failure=" .. tostring(scout.lastPlanFailure)
                 .. " replans=" .. tostring(scout.replans)
                 .. " pause=" .. tostring(scout.pause and scout.pause.mode)
@@ -9901,7 +9907,7 @@ function Harness.probeExtendedRouteWalk(current)
     if Harness.pursuerVerified then setPhase("finish", current) return end
     local SC = LivingFellows
     local mission = SC.ExpeditionPrototype.current()
-    local arrival = mission and mission.testWaypointArrival
+    local arrival = Harness.routeWaypointArrival(mission)
     local target = Harness.extendedRouteTarget
     if arrival == nil and x ~= nil then
         local moved = Harness.extendedLastProgressX and math.sqrt(
@@ -9965,7 +9971,7 @@ function Harness.probeExtendedRouteWalk(current)
         setPhase("team_extended_route_stage", current)
         return
     end
-    if arrival == nil or mission.testWaypointArrived ~= true then
+    if arrival == nil or Harness.routeWaypointArrived(mission) ~= true then
         if current - Harness.phaseStartedAt < 90000
             and Harness.leader:isDead() ~= true then return end
         local decision = SC.Decision.peek(Harness.leader) or {}
@@ -10320,7 +10326,7 @@ function Harness.probeExtendedReturnWalk(current)
     local x, y = observeLocalTravelStep()
     local SC = LivingFellows
     local mission = SC.ExpeditionPrototype.current()
-    local arrival = mission and mission.testWaypointArrival
+    local arrival = Harness.routeWaypointArrival(mission)
     local target = Harness.extendedReturnTarget
     if x == nil or y == nil or Harness.leader:isDead() then
         result("FAIL", "extended_return_leader_available",
@@ -11097,9 +11103,9 @@ function Harness.probeBuildingApproach(current)
     Harness.maintainBuildingQuietFixture(current)
     local x, y = observeLocalTravelStep()
     local mission = LivingFellows.ExpeditionPrototype.current()
-    local arrival = mission and mission.testWaypointArrival
+    local arrival = Harness.routeWaypointArrival(mission)
     local target = Harness.buildingApproachTarget
-    if arrival == nil or mission.testWaypointArrived ~= true then
+    if arrival == nil or Harness.routeWaypointArrived(mission) ~= true then
         if arrival == nil and x ~= nil and y ~= nil then
             local moved = math.sqrt((x - Harness.buildingLastProgressX)^2
                 + (y - Harness.buildingLastProgressY)^2)
@@ -11187,7 +11193,7 @@ function Harness.probeBuildingWalk(current)
     end
     local SC = LivingFellows
     local mission = SC.ExpeditionPrototype.current()
-    local arrival = mission and mission.testWaypointArrival
+    local arrival = Harness.routeWaypointArrival(mission)
     if arrival == nil and x ~= nil and y ~= nil then
         local moved = math.sqrt((x - Harness.buildingLastProgressX)^2
             + (y - Harness.buildingLastProgressY)^2)
@@ -11229,7 +11235,7 @@ function Harness.probeBuildingWalk(current)
             return
         end
     end
-    if arrival == nil or mission.testWaypointArrived ~= true then
+    if arrival == nil or Harness.routeWaypointArrived(mission) ~= true then
         if current - Harness.phaseStartedAt < 70000
             and not Harness.leader:isDead() then return end
         local decision = SC.Decision.peek(Harness.leader) or {}
@@ -11353,8 +11359,8 @@ function Harness.probeBuildingExit(current)
     local x, y = observeLocalTravelStep()
     local square = Harness.leader:getCurrentSquare()
     local mission = LivingFellows.ExpeditionPrototype.current()
-    local arrival = mission and mission.testWaypointArrival
-    if arrival == nil or mission.testWaypointArrived ~= true then
+    local arrival = Harness.routeWaypointArrival(mission)
+    if arrival == nil or Harness.routeWaypointArrived(mission) ~= true then
         if current - Harness.phaseStartedAt < 70000
             and not Harness.leader:isDead() then return end
         local nav = LivingFellows.Navigation.status(Harness.leader) or {}
@@ -11524,7 +11530,7 @@ function Harness.probeDoorBashEntry(current)
     local mission = SC.ExpeditionPrototype.current()
     local square = Harness.leader:getCurrentSquare()
     local inside = Harness.bashDoorInsideSquare
-    if mission and mission.testWaypointArrived == true then
+    if Harness.routeWaypointArrived(mission) == true then
         check("building_door_bash_native_entry",
             square ~= nil and square:getRoom() == inside:getRoom()
                 and getSpecificPlayer(0) == Harness.player
@@ -11596,7 +11602,7 @@ function Harness.probeDoorBashAuto(current)
     end
     local mission = SC.ExpeditionPrototype.current()
     local square = Harness.leader:getCurrentSquare()
-    if mission and mission.testWaypointArrived == true then
+    if Harness.routeWaypointArrived(mission) == true then
         local gap = math.huge
         local x, y = position(Harness.leader)
         local gx, gy = position(Harness.bashDoorAutoGoal)
@@ -11984,14 +11990,14 @@ local function probeLeaderSurvival(current)
         if Harness.teamWaypoint then
             local waypoint = Harness.teamWaypoint
             local mission = SC.ExpeditionPrototype.current()
-            local arrival = mission and mission.testWaypointArrival
+            local arrival = Harness.routeWaypointArrival(mission)
             local distance = arrival and math.sqrt((arrival.x - waypoint.x)^2
                 + (arrival.y - waypoint.y)^2) or math.huge
-            local arrived = mission and mission.testWaypointArrived == true
+            local arrived = Harness.routeWaypointArrived(mission) == true
                 and distance < 2
             result(arrived and "PASS" or (naturalDeath and "SKIP" or "FAIL"),
                 "leader_walked_standing_waypoint",
-                "arrived=" .. tostring(mission and mission.testWaypointArrived)
+                "arrived=" .. tostring(Harness.routeWaypointArrived(mission))
                     .. " distance=" .. tostring(distance)
                     .. " native_death=" .. tostring(naturalDeath))
             local chunksSeen = 0
@@ -12610,7 +12616,7 @@ function Harness.probeTeamExpeditionUiRadioWait(current)
         if current - Harness.phaseStartedAt < 30000 then return end
         local actor = mission.leader.actor
         local source = actor:getCurrentSquare()
-        local waypoint = mission.testWaypoint
+        local waypoint = Harness.routeWaypoint(mission)
         local target = waypoint and getCell():getGridSquare(
             waypoint.x, waypoint.y, waypoint.z) or nil
         local route = source and target and SC.Navigation.findPath(
@@ -16338,7 +16344,7 @@ function Harness.observeSample(current, report)
     if mission and mission.scout then
         local scout = mission.scout
         local stair = scout.descent
-        local point = mission.testWaypoint
+        local point = Harness.routeWaypoint(mission)
         local function location(value)
             return type(value) == "table" and string.format("%s:%s:%s",
                 tostring(value.x), tostring(value.y), tostring(value.z)) or "none"

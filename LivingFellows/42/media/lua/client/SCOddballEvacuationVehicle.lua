@@ -106,7 +106,7 @@ local function otherClaim(car, sqlId)
         or SC.TraderVisits and SC.TraderVisits.ownsVehicle(car) then return true end
     local pickup = SC.PickupService and SC.PickupService.current()
     if pickup and pickup.carSqlId == sqlId then return true end
-    local mission = SC.ExpeditionPrototype and SC.ExpeditionPrototype.current()
+    local mission = SC.Expedition and SC.Expedition.current()
     local scout = mission and mission.scout
     if scout and (scout.vehicle and scout.vehicle.sqlId == sqlId
         or scout.home and scout.home.vehicleSqlId == sqlId) then return true end

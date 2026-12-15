@@ -1838,10 +1838,10 @@ local handlers = {
         return handleTargetedWork(actor, entry, state, payload, "remove_barricade")
     end,
     force_open = function(actor, entry, state, payload)
-        if SC.ExpeditionPrototype and SC.ExpeditionPrototype.isMember(actor) then
+        if SC.Expedition and SC.Expedition.isMember(actor) then
             local object, _, reason = targetedWorkObject(actor, payload, "force_open")
             if not object then return false, reason end
-            return SC.ExpeditionPrototype.queueForceEntry(actor, object)
+            return SC.Expedition.queueForceEntry(actor, object)
         end
         return handleTargetedWork(actor, entry, state, payload, "force_open")
     end,
@@ -2328,7 +2328,7 @@ local function showConversation(actor, entry, state, id, action, player)
             or not SC.Navigation.conversationAccess(actor, player) then
             return false
         end
-        if SC.ExpeditionPrototype and SC.ExpeditionPrototype.isMember(actor) then
+        if SC.Expedition and SC.Expedition.isMember(actor) then
             return false
         end
         if SC.Interaction and type(SC.Interaction.state) == "function" then
@@ -2454,12 +2454,12 @@ local function issueOne(companionId, command, payload, player, retryPending)
         and SC.BaseWatch.isRemoteResident(actor, player) then
         return false, "base_watch_radio_required"
     end
-    local radioAuthorized = SC.ExpeditionPrototype
-        and SC.ExpeditionPrototype.radioCommandAuthorized(actor, command, payload, player)
+    local radioAuthorized = SC.Expedition
+        and SC.Expedition.radioCommandAuthorized(actor, command, payload, player)
     -- Test-build boundary: watching an AI leader in co-op slot 1 must not
     -- convert the ordinary Orders UI, hand signs or whistle into remote control.
     -- A separate native-radio receive proof must authorize any new order.
-    if SC.ExpeditionPrototype and SC.ExpeditionPrototype.isMember(actor)
+    if SC.Expedition and SC.Expedition.isMember(actor)
         and not radioAuthorized then
         return false, "expedition_leader_radio_required"
     end
@@ -2682,7 +2682,7 @@ local function issueMemberSetAtomic(members, command, payload, player)
             and SC.BaseWatch.isRemoteResident(actor, player) then
             return false, "group_prevalidation:base_watch_radio_required", {}
         end
-        if SC.ExpeditionPrototype and SC.ExpeditionPrototype.isMember(actor) then
+        if SC.Expedition and SC.Expedition.isMember(actor) then
             return false, "group_prevalidation:expedition_leader_radio_required", {}
         end
         if SCSplitScreenProbe ~= nil then
@@ -2950,7 +2950,7 @@ local function issueGroupVehicle(group, command, payload, player)
             and SC.BaseWatch.isRemoteResident(actor, player) then
             return false, "group_prevalidation:base_watch_radio_required", {}
         end
-        if SC.ExpeditionPrototype and SC.ExpeditionPrototype.isMember(actor) then
+        if SC.Expedition and SC.Expedition.isMember(actor) then
             return false, "group_prevalidation:expedition_leader_radio_required", {}
         end
         local memberVehicle = vehicle

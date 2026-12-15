@@ -4351,7 +4351,7 @@ function Navigation._homeApproachSearchForRequest(actor, sourceSquare, requested
     local trip = type(scout) == "table" and scout.home
     local camp = type(trip) == "table" and trip.camp
     local core = type(camp) == "table" and camp.core
-    local waypoint = read and type(active) == "table" and active.testWaypoint
+    local waypoint = read and type(active) == "table" and active.routeWaypoint
     if type(core) ~= "table" or type(waypoint) ~= "table" or not active.leader
         or active.leader.actor ~= actor or active.homeRelease or active.technicalIssue or active.cohesionHold
         or trip.recalling or scout.pause or scout.kind ~= "home" or scout.phase ~= "inbound"
@@ -7084,7 +7084,7 @@ end
 -- of replacing it with an unchecked engine route to the old waypoint.
 function Navigation._adoptStalledReturnRoute(actor, state, source, goal, intent, now)
     local receipt = intent.stalledReturnReceipt
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if intent.action ~= "ordered_move" or not expedition or not expedition.stalledReturnReceiptFor
         or expedition.stalledReturnReceiptFor(actor, goal) ~= receipt then
         return false, "return_entry_owner_changed"

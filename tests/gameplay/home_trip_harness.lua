@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- Extended Home permutations share the compact journey's native/world fixture.
 local SC=LivingFellows
-local E,H,I=SC.ExpeditionPrototype,SC.HomeTrip,SC.ExpeditionIntegration
+local E,H,I=SC.Expedition,SC.HomeTrip,SC.ExpeditionIntegration
 local F=assert(SC.HomeTestFixture)
 local at,actor,reset,blocked=F.at,F.actor,F.reset,F.blocked
 local call,distance=F.call,F.distance
@@ -127,7 +127,7 @@ active.scout.phase="awaiting_player"
 active.scout.legPlan={blockedExteriorSurvey=true}
 local releaseBeforeApproach=F.remoteReleases
 assert(not H.pulse(active) and active.scout.phase=="inbound"
-    and active.testWaypoint and active.testWaypoint.x==200 and active.testWaypoint.y==200
+    and active.routeWaypoint and active.routeWaypoint.x==200 and active.routeWaypoint.y==200
     and active.scout.legPlan==nil and H.finalApproachFor(F.records[1].actor),
     "outside-camp leader13m away resumes a real core waypoint instead of waiting at exterior fence")
 assert(not E.finishHome() and F.remoteReleases==releaseBeforeApproach,"final approach never weakens every-member inside arrival")
@@ -140,12 +140,12 @@ do
     local started,active=H.start({records=F.selection.records,travelMode="straight"})
     assert(started)
     at(F.records[1].actor,213.04785,200.5029) at(F.records[2].actor,214,200)
-    assert(not H.pulse(active) and active.testWaypoint,"watchdog fixture stages its actual final approach")
+    assert(not H.pulse(active) and active.routeWaypoint,"watchdog fixture stages its actual final approach")
     local previousNavigation,previousDecision,previousSupervisor,previousTraversal=
         SC.Navigation,SC.Decision,SC.ActionSupervisor,SC.NativeTraversalActions
     local previousNow=F.now
     local scout=active.scout
-    local waypoint=active.testWaypoint
+    local waypoint=active.routeWaypoint
     local cancels,statusReads=0,0
     -- Navigation.status gives recovery priority over planning, but still
     -- reports the retained pathSearch age. This is its real simultaneous
@@ -160,7 +160,7 @@ do
     end}
     SC.Decision,SC.ActionSupervisor,SC.NativeTraversalActions=nil,nil,nil
     local function stalledWaypoint(age)
-        active.testWaypoint=waypoint
+        active.routeWaypoint=waypoint
         scout.bestDistanceToWaypoint=distance(F.records[1].actor,waypoint)
         scout.lastProgressAt,scout.waypointStagedAt=F.now-age,F.now-age
         scout.lastPlanAt,scout.replans,scout.lastStalledTarget=F.now,0,nil
@@ -168,13 +168,13 @@ do
     F.now=previousNow+10000
     stalledWaypoint(9000)
     E.pulse()
-    assert(active.testWaypoint==waypoint and cancels==0 and statusReads==1,
+    assert(active.routeWaypoint==waypoint and cancels==0 and statusReads==1,
         "control: an ordered-move search in planning retains its Home core waypoint")
     F.now=F.now+10000
     navigation.phase,navigation.stuckAttempts="recovering",1
     stalledWaypoint(9000)
     E.pulse()
-    assert(active.testWaypoint==waypoint and cancels==0 and statusReads==2,
+    assert(active.routeWaypoint==waypoint and cancels==0 and statusReads==2,
         "recovering ordered_move with a live 9000ms pathSearch must retain its frontier until the 30000ms waypoint ceiling")
     local function expires(age,searchAge,searchActive,action,message)
         F.now=F.now+10000
@@ -182,7 +182,7 @@ do
         local prior=cancels
         stalledWaypoint(age)
         E.pulse()
-        assert(active.testWaypoint==nil and cancels==prior+1,message)
+        assert(active.routeWaypoint==nil and cancels==prior+1,message)
     end
     expires(9000,nil,true,"ordered_move","recovery without a retained search still cancels after the eight-second movement watchdog")
     expires(9000,30000,true,"ordered_move","a search at thirty seconds cannot retain the stalled Home waypoint")
@@ -926,7 +926,7 @@ do
     assert(send(trip,"hold").acknowledged)
     trip.scout.phase="awaiting_player"
     assert(H.pulse(trip)==true and H.pulse(trip)==true and E.current()==trip
-        and trip.scout.home.radioHold and not trip.testWaypoint and F.joinedReleases==joinedBeforeHold
+        and trip.scout.home.radioHold and not trip.routeWaypoint and F.joinedReleases==joinedBeforeHold
         and F.records[1].actor.x==76 and F.records[2].actor.x==77,
         "Come back then Hold consumes walking recall pulses without movement or automatic reunion release")
     local finished,holdReason=E.finishAtPlayer(F.player)

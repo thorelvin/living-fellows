@@ -53,7 +53,7 @@ SC.GameplayUtil = {
 }
 SC.Commands = { effective = function() return commands end }
 SC.Medical = { assessCached = function() return assessment end }
-SC.ExpeditionPrototype = {
+SC.Expedition = {
     isMember = function() return false end,
     woodPreparationFor = function() return preparation end,
     woodRequestFor = function() return work end,
@@ -143,10 +143,10 @@ check(interrupts == 1 and woodCalls == 0,
 
 -- The shared departure owner is stable across tools, packing and crew waits.
 local departure, departureCalls = { key = "trip:packing", gearPending = true }, 0
-SC.ExpeditionPrototype.departurePreparationFor = function(value)
+SC.Expedition.departurePreparationFor = function(value)
     return value == actor and departure or nil
 end
-SC.ExpeditionPrototype.updateDeparturePreparation = function(value, passedRuntime)
+SC.Expedition.updateDeparturePreparation = function(value, passedRuntime)
     check(value == actor and passedRuntime.snapshot == calm,
         "departure services only this actor with its own current snapshot")
     departureCalls = departureCalls + 1
@@ -192,7 +192,7 @@ SC.ExpeditionCar = { ownsSeat = function() return true end, boardingOrderFor = f
 work, request.carId = request, 43
 request.wood.workers = { [actor.id] = { phase = "loading" } }
 local cargoPolls = 0
-SC.ExpeditionPrototype.updateWood = function(value, snapshot)
+SC.Expedition.updateWood = function(value, snapshot)
     check(value == actor and snapshot == calm, "seated cargo uses its own actor and fresh snapshot")
     cargoPolls = cargoPolls + 1
     if cargoPolls == 2 then value.vehicle = nil end

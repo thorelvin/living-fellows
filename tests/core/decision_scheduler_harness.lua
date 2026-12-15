@@ -514,7 +514,7 @@ do
         validate = SC.Actor.validateNative, recover = SC.Actor.recover,
         commands = SC.Commands, util = SC.GameplayUtil,
         loaded = SC.Persistence.loadedRecoverySquare,
-        expedition = SC.ExpeditionPrototype,
+        expedition = SC.Expedition,
     }
     local posted = makeRecord(950, {
         lastStablePosition = { x = 7339, y = 6038, z = 0 },
@@ -524,7 +524,7 @@ do
     local attached, recoveredTo = false, nil
     local loadedSquare = { x = 7339, y = 6038 }
     local squareLoaded = false
-    SC.ExpeditionPrototype = nil
+    SC.Expedition = nil
     SC.Commands = { peek = function() return { recruited = true, order = "work" } end }
     SC.GameplayUtil = { position = function() return 7388, 6040, 0 end }
     SC.Persistence.loadedRecoverySquare = function(record)
@@ -561,7 +561,7 @@ do
     SC.Actor.validateNative, SC.Actor.recover = saved.validate, saved.recover
     SC.Commands, SC.GameplayUtil = saved.commands, saved.util
     SC.Persistence.loadedRecoverySquare = saved.loaded
-    SC.ExpeditionPrototype = saved.expedition
+    SC.Expedition = saved.expedition
 end
 
 -- A companion left seated in a parked car whose area unloaded is released from
@@ -574,14 +574,14 @@ do
         validate = SC.Actor.validateNative, recover = SC.Actor.recover,
         commands = SC.Commands, util = SC.GameplayUtil, vehicle = SC.Vehicle,
         loaded = SC.Persistence.loadedRecoverySquare,
-        expedition = SC.ExpeditionPrototype,
+        expedition = SC.Expedition,
     }
     local rider = makeRecord(960, {})
     function rider.actor:isDead() return false end
     records = { rider }
     local released, carLoaded, areaLoaded, recoveredTo = false, false, false, nil
     local doorSquare, bareSquare = { door = true }, { bare = true }
-    SC.ExpeditionPrototype = nil
+    SC.Expedition = nil
     local order, seat = "stay", 1
     SC.Commands = { peek = function() return { recruited = true, order = order } end }
     SC.GameplayUtil = { position = function() return 7600, 6040, 0 end }
@@ -682,7 +682,7 @@ do
     SC.Actor.validateNative, SC.Actor.recover = saved.validate, saved.recover
     SC.Commands, SC.GameplayUtil, SC.Vehicle = saved.commands, saved.util, saved.vehicle
     SC.Persistence.loadedRecoverySquare = saved.loaded
-    SC.ExpeditionPrototype = saved.expedition
+    SC.Expedition = saved.expedition
 end
 
 -- A camp handover holds only its captured crew. Ordinary actors continue,

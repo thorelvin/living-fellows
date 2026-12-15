@@ -43,7 +43,7 @@ local catalog = {
     -- The journal must be available before an expedition replays its report.
     { ownerKey = "ExpeditionNotes", field = "expeditionNotes", depth = 7, entries = 32768,
         diagnostic = "expedition-notes", resetWhenAbsent = true },
-    { ownerKey = "ExpeditionPrototype", field = "expedition", depth = 12, entries = 32768,
+    { ownerKey = "Expedition", field = "expedition", depth = 12, entries = 32768,
         diagnostic = "expedition" },
     { ownerKey = "TaxiBooking", field = "taxiBooking", depth = 4, entries = 32,
         diagnostic = "taxi-booking", resetWhenAbsent = true, optionalResetMethod = true },

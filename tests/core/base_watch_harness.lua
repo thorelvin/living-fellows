@@ -111,7 +111,7 @@ SC.BaseLife = {
 }
 SC.Commands = { peek = function() return { recruited = true, order = "base_duty" } end }
 local expeditionActive
-SC.ExpeditionPrototype = { current = function() return expeditionActive end }
+SC.Expedition = { current = function() return expeditionActive end }
 local pendingResidents = { [alice.id] = "pending" }
 SC.Persistence = {
     pendingCampRecords = function(baseId)

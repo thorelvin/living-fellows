@@ -585,101 +585,7 @@ local function residentNames(toks,world,turn)
     end
     return names
 end
-function M.parse(session, text, world, turn, baseParse)
-    turn=turn or {cache={}}
-    text=tostring(text or ""):sub(1,Brain.MAX_INPUT)
-    local care=M.careSignal(text)
-    if care then return care, {} end
-    if SC.EmmaConversation then
-        local expected,slots=SC.EmmaConversation.begin(session,text,world,turn)
-        if expected then return expected,slots end
-    end
-    local literal=text:lower():gsub("^emma[,:%s]+", "")
-    if literal:match("^remember that%?%s*$") and SC.EmmaContext then
-        local detail=SC.EmmaContext.resolve(session,text,true)
-        if detail and detail.sourceBound and detail.private then return "context_reference",detail end
-    end
-    if literal:find("^remember%s") or literal:find("^call me%s") or literal:find("^forget%s")
-        or literal:find("^my name is%s") or literal:find("^factory reset")
-        or literal:find("^refuel%s") or literal:find("^retry%s") or literal:find("^send%s")
-        or literal:find("^ask the medic%s") or literal:find("^treat%s") then
-        return baseParse(session,text,world,turn)
-    end
-    local answer=table.concat(Brain.tokens(text)," ")
-    if session.context and session.context.personChoices and (answer=="none" or answer=="nobody"
-        or answer=="no one" or answer=="neither" or answer=="nothing" or answer=="cancel"
-        or answer=="never mind" or answer=="nevermind" or answer=="none of them") then
-        session.context.personChoices=nil
-        return "nevermind",{}
-    end
-    if session.context and (session.context.pending or session.context.personChoices)
-        and (answer=="yes" or answer=="no" or answer=="ok" or answer=="y" or answer=="n"
-            or answer=="first" or answer=="second" or answer=="third" or tonumber(answer))
-        or Brain.arithmetic(text) then return baseParse(session,text,world,turn) end
-    SC.EmmaSurvival.install()
-    text = contractions(text)
-    local raw = string.lower(trim(text))
-    local base = Brain.tokens(text)
-    local toks, typo = expand(base)
-    local fuzzy = typo
-    -- Care is checked with and without typo-corrected slang; either match counts.
-    local plain = {}
-    for _, w in ipairs(base) do
-        local rep = D.SLANG[w]
-        if rep and (#w > 1 or #base > 1) then for q in string.gmatch(rep, "%S+") do plain[#plain + 1] = q end
-        else plain[#plain + 1] = w end
-    end
-    local care = careOf(toks) or careOf(plain)
-    if care then return care end
-    -- Care wins first. Ordinary self put-downs receive warmth before hostile
-    -- vocabulary or resource words can misclassify them.
-    local worth=worthOf(toks)
-    -- "im useless, cant even keep one base standing": judge each clause on its own.
-    if not worth and text:find("[,;%.!%?]") then
-        for part in text:gmatch("[^,;%.!%?]+") do
-            worth=worthOf(expand(Brain.tokens(part)))
-            if worth then break end
-        end
-    end
-    if worth then return worth,{} end
-    do
-        local intent,slots=foregroundStart(session,text,base,toks,fuzzy)
-        if intent then return intent,slots end
-    end
-    if SC.EmmaContext then
-        local detail=SC.EmmaContext.resolve(session,text,true)
-        if detail then
-            if detail.force or detail.reference then return "guide",{contextSpec=detail,
-                guideId=detail.reference and "reference_"..detail.reference or "context_reference"} end
-            return "context_reference",detail
-        end
-    end
-    -- A specific symptom or container clarification is more precise than a
-    -- general next-step question or a bare guide label. Generic excerpts still
-    -- yield to these independent topics through the strong-intent guard.
-    do
-        local intent,slots=topicStart(text,toks,fuzzy)
-        if intent then return intent,slots end
-    end
-    if SC.EmmaReference then
-        local situation,details=SC.EmmaReference.situation(session,text,world,table.concat(toks," "))
-        if situation then return situation,details end
-    end
-    if SC.EmmaHooks then
-        local own,slots=SC.EmmaHooks.resolve(session,text)
-        if own then return own,slots end
-    end
-    local ownFollow,ownSlots=Follow.own(session,toks)
-    if ownFollow then return ownFollow,ownSlots end
-    if SC.EmmaHooks then
-        local direct,details=SC.EmmaHooks.direct(session,text)
-        if direct then return direct,details end
-    end
-    if Follow.spreadQuestion(toks) then return "guide",{guideId="survival_bite",page=1} end
-    if literal:find("^go back") or literal:find("^back to") then return baseParse(session,text,world,turn) end
-    if phraseIn(toks,"scan radio channels",fuzzy) then return "guide",{guideId="scanner",page=1} end
-    local direct=Conv.findGuide(text,Brain.tokens,Brain.distance,true)
-    if direct then return "guide",{guideId=direct.id,page=1} end
+local function parseOpenText(session, text, world, turn, baseParse, base, toks, fuzzy, raw)
     local function readingMatch(phrase) return phraseIn(toks,phrase,fuzzy) end
     local reading=exactFirst(toks,fuzzy) or scored(toks,fuzzy,{})
     if SC.EmmaReadings.intents[reading] then return reading,SC.EmmaReadings.slots(reading,table.concat(toks," "),readingMatch) end
@@ -822,9 +728,106 @@ function M.parse(session, text, world, turn, baseParse)
     end
     return brainIntent, slots
 end
+
+local function parseCore(session, text, world, turn, baseParse)
+    turn=turn or {cache={}}
+    text=tostring(text or ""):sub(1,Brain.MAX_INPUT)
+    local care=M.careSignal(text)
+    if care then return care, {} end
+    if SC.EmmaConversation then
+        local expected,slots=SC.EmmaConversation.begin(session,text,world,turn)
+        if expected then return expected,slots end
+    end
+    local literal=text:lower():gsub("^emma[,:%s]+", "")
+    if literal:match("^remember that%?%s*$") and SC.EmmaContext then
+        local detail=SC.EmmaContext.resolve(session,text,true)
+        if detail and detail.sourceBound and detail.private then return "context_reference",detail end
+    end
+    if literal:find("^remember%s") or literal:find("^call me%s") or literal:find("^forget%s")
+        or literal:find("^my name is%s") or literal:find("^factory reset")
+        or literal:find("^refuel%s") or literal:find("^retry%s") or literal:find("^send%s")
+        or literal:find("^ask the medic%s") or literal:find("^treat%s") then
+        return baseParse(session,text,world,turn)
+    end
+    local answer=table.concat(Brain.tokens(text)," ")
+    if session.context and session.context.personChoices and (answer=="none" or answer=="nobody"
+        or answer=="no one" or answer=="neither" or answer=="nothing" or answer=="cancel"
+        or answer=="never mind" or answer=="nevermind" or answer=="none of them") then
+        session.context.personChoices=nil
+        return "nevermind",{}
+    end
+    if session.context and (session.context.pending or session.context.personChoices)
+        and (answer=="yes" or answer=="no" or answer=="ok" or answer=="y" or answer=="n"
+            or answer=="first" or answer=="second" or answer=="third" or tonumber(answer))
+        or Brain.arithmetic(text) then return baseParse(session,text,world,turn) end
+    SC.EmmaSurvival.install()
+    text = contractions(text)
+    local raw = string.lower(trim(text))
+    local base = Brain.tokens(text)
+    local toks, typo = expand(base)
+    local fuzzy = typo
+    -- Care is checked with and without typo-corrected slang; either match counts.
+    local plain = {}
+    for _, w in ipairs(base) do
+        local rep = D.SLANG[w]
+        if rep and (#w > 1 or #base > 1) then for q in string.gmatch(rep, "%S+") do plain[#plain + 1] = q end
+        else plain[#plain + 1] = w end
+    end
+    local care = careOf(toks) or careOf(plain)
+    if care then return care end
+    -- Care wins first. Ordinary self put-downs receive warmth before hostile
+    -- vocabulary or resource words can misclassify them.
+    local worth=worthOf(toks)
+    -- "im useless, cant even keep one base standing": judge each clause on its own.
+    if not worth and text:find("[,;%.!%?]") then
+        for part in text:gmatch("[^,;%.!%?]+") do
+            worth=worthOf(expand(Brain.tokens(part)))
+            if worth then break end
+        end
+    end
+    if worth then return worth,{} end
+    do
+        local intent,slots=foregroundStart(session,text,base,toks,fuzzy)
+        if intent then return intent,slots end
+    end
+    if SC.EmmaContext then
+        local detail=SC.EmmaContext.resolve(session,text,true)
+        if detail then
+            if detail.force or detail.reference then return "guide",{contextSpec=detail,
+                guideId=detail.reference and "reference_"..detail.reference or "context_reference"} end
+            return "context_reference",detail
+        end
+    end
+    -- A specific symptom or container clarification is more precise than a
+    -- general next-step question or a bare guide label. Generic excerpts still
+    -- yield to these independent topics through the strong-intent guard.
+    do
+        local intent,slots=topicStart(text,toks,fuzzy)
+        if intent then return intent,slots end
+    end
+    if SC.EmmaReference then
+        local situation,details=SC.EmmaReference.situation(session,text,world,table.concat(toks," "))
+        if situation then return situation,details end
+    end
+    if SC.EmmaHooks then
+        local own,slots=SC.EmmaHooks.resolve(session,text)
+        if own then return own,slots end
+    end
+    local ownFollow,ownSlots=Follow.own(session,toks)
+    if ownFollow then return ownFollow,ownSlots end
+    if SC.EmmaHooks then
+        local direct,details=SC.EmmaHooks.direct(session,text)
+        if direct then return direct,details end
+    end
+    if Follow.spreadQuestion(toks) then return "guide",{guideId="survival_bite",page=1} end
+    if literal:find("^go back") or literal:find("^back to") then return baseParse(session,text,world,turn) end
+    if phraseIn(toks,"scan radio channels",fuzzy) then return "guide",{guideId="scanner",page=1} end
+    local direct=Conv.findGuide(text,Brain.tokens,Brain.distance,true)
+    if direct then return "guide",{guideId=direct.id,page=1} end
+    return parseOpenText(session, text, world, turn, baseParse, base, toks, fuzzy, raw)
+end
 -- Every parse passes the care safety net last: an emotional first-person line
 -- the parser could only place in a joke or an unrelated topic becomes care.
-local parseCore=M.parse
 function M.parse(session, text, world, turn, baseParse)
     local intent,slots=parseCore(session,text,world,turn,baseParse)
     if intent=="people_list" then

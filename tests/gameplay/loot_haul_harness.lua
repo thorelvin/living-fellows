@@ -424,8 +424,8 @@ check(#actor.inventory.items == 0 and source:contains(aliased),
 actor, source = fixture(nails(8))
 local received = 0
 commandViews[actor].scavengeMissionId, commandViews[actor].scavengeRequestedCategory = "small-trip", "construction"
-local originalExpedition = SC.ExpeditionPrototype
-SC.ExpeditionPrototype = {
+local originalExpedition = SC.Expedition
+SC.Expedition = {
     searchLootRemaining = function() return 3 - received end,
     noteVerifiedSearchLoot = function(_, receipt)
         check(receipt.verified and receipt.missionId == "small-trip", "mission credit has verified per-item identity")
@@ -433,7 +433,7 @@ SC.ExpeditionPrototype = {
     end,
 }
 animate(actor); complete(actor)
-SC.ExpeditionPrototype = originalExpedition
+SC.Expedition = originalExpedition
 check(received == 3 and #actor.inventory.items == 3 and #source.items == 5,
     "one batch cannot exceed a three-item remainder")
 
@@ -1153,7 +1153,7 @@ local function siteRouteScenario(name, run)
     if SC_TEST_SITE_ROUTE_CASE and SC_TEST_SITE_ROUTE_CASE ~= name then return end
     local x, y = 45, routeScenario * 8
     local site = { buildingId = string.format("%d:%d:%d:%d", x, y, x + 4, y + 1), x = x + 2, y = y, z = 0 }
-    local navigation, expedition, places = SC.Navigation, SC.ExpeditionPrototype, SC.ExpeditionPlaces
+    local navigation, expedition, places = SC.Navigation, SC.Expedition, SC.ExpeditionPlaces
     local select, targets, locked, request = navigation.selectInteraction, navigation.interactionTargets,
         navigation.behindLockedDoor, navigation.requestAny
     local claim = SC.Performance.claimUnits
@@ -1167,7 +1167,7 @@ local function siteRouteScenario(name, run)
         end,
     }
     local failures = {}
-    SC.ExpeditionPrototype = {
+    SC.Expedition = {
         noteSearchWorkerFailure = function(actor, missionId, reason)
             failures[#failures + 1] = { worker = actor, mission = missionId, reason = reason }
         end,
@@ -1179,7 +1179,7 @@ local function siteRouteScenario(name, run)
     end
     run(worker, shelf, failures)
     SC.Encounter.reset(worker)
-    SC.ExpeditionPrototype, SC.ExpeditionPlaces = expedition, places
+    SC.Expedition, SC.ExpeditionPlaces = expedition, places
     navigation.selectInteraction, navigation.interactionTargets, navigation.behindLockedDoor, navigation.requestAny =
         select, targets, locked, request
     SC.Performance.claimUnits = claim

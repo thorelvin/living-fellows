@@ -170,7 +170,7 @@ leftoverLog.data.LF_ExpeditionWood = { tripId = "settled-trip", id = leftoverLog
 check(Wood.reserved(leftover) and Wood.reserved(leftoverLog),
     "without the expedition owner every marker stays protective")
 local liveTrips = {}
-SC.ExpeditionPrototype = { woodMarkerLive = function(cargo, tool)
+SC.Expedition = { woodMarkerLive = function(cargo, tool)
     return cargo and liveTrips[cargo.tripId] or tool and liveTrips[tool.id] or false
 end }
 check(not Wood.reserved(leftover) and not Wood.reserved(leftoverLog),
@@ -181,7 +181,7 @@ liveTrips["settled-trip"], liveTrips[leftover.id] = true, true
 check(Wood.reserved(leftover) and Wood.reserved(leftoverLog)
     and not Wood._tests.toolAllowed(leftover, "borrower", Wood.createState({ mode = "full" })),
     "a live trip's markers still reserve its cargo and borrowed axe")
-SC.ExpeditionPrototype = nil
+SC.Expedition = nil
 
 -- Full walking crews stop before felling, and a full trunk stops further
 -- felling while preserving already acquired raw cargo on its real carrier.

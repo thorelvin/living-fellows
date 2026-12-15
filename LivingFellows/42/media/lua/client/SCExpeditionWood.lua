@@ -156,7 +156,7 @@ function Wood.reserved(item)
     local cargo = type(value[CARGO]) == "table" and value[CARGO] or nil
     local tool = type(value[TOOL]) == "table" and value[TOOL] or nil
     if not cargo and not tool then return false end
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if not expedition or type(expedition.woodMarkerLive) ~= "function" then return true end
     return expedition.woodMarkerLive(cargo, tool) ~= false
 end
@@ -567,7 +567,7 @@ local function addDrops(wood, point, before)
     return true
 end
 local function noteVisit(ctx, at, status, reason, gains)
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if ctx.mapItinerary and expedition and expedition.noteMapWood then
         expedition.noteMapWood(ctx.mapItinerary, at, status, reason, gains)
     end

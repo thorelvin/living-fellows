@@ -54,7 +54,7 @@ SC.HomeTrip.campUnchanged=function(c) return c==camp end
 SC.BaseLife={export=function() return {storedItems=storedItems} end,
     restore=function(saved) storedItems=saved.storedItems return true end}
 SC.ViewSession={owner=function() return owner end,export=function() return {schema=1,slotSqlId=2} end,restore=function() return true end}
-SC.ExpeditionPrototype={export=function() return {schema=9,scout={kind="home"}} end,
+SC.Expedition={export=function() return {schema=9,scout={kind="home"}} end,
     exportRemoteArrival=function() return {schema=2,state="idle",slotSqlId=2,deliveries={{tripId="remote-trip"}},debrief={kind="home"}} end,
     restore=function(saved) assert(saved.schema==2 and saved.state=="idle") return true end}
 SC.Vehicle=nil SC.Trade=nil
@@ -338,8 +338,8 @@ do
     assert(not P.completeDeadRemoteArrival(leaseToken,actors,idle) and P.pendingCount()==2,
         "view closure alone cannot discard an unproved native corpse")
     actors[2].corpseReady=true
-    local export=SC.ExpeditionPrototype.export
-    SC.ExpeditionPrototype.export=function() return idle end
+    local export=SC.Expedition.export
+    SC.Expedition.export=function() return idle end
     local flush=SCSplitScreenProbe.flushGlobalModDataForWorldExit
     local deadFlushOkay,deadFlushes=false,0
     SCSplitScreenProbe.flushGlobalModDataForWorldExit=function()
@@ -367,7 +367,7 @@ do
     P.cancelPendingSave("dead completion regression")
     assert(store.document.companions[actors[1].id]==nil and store.document.companions[actors[2].id]==nil,
         "a later normal save never republishes retired preack crew snapshots")
-    SC.ExpeditionPrototype.export,SCSplitScreenProbe.cancelRemoteArrival,
+    SC.Expedition.export,SCSplitScreenProbe.cancelRemoteArrival,
         SCSplitScreenProbe.flushGlobalModDataForWorldExit=export,cancel,flush
     assert(P.reset())
 end
@@ -379,7 +379,7 @@ do
     actors,records={retained},{[retained.id]={id=retained.id,actor=retained,recruited=true,runtime={}}}
     leaseToken,slot,owner,flushOkay=97,retained,"expedition",true
     local markedUnchanged=false
-    SC.ExpeditionPrototype._remoteCampUnchanged=function(value) return value==marked and markedUnchanged end
+    SC.Expedition._remoteCampUnchanged=function(value) return value==marked and markedUnchanged end
     store=SC_TEST_SET_WORLD_STORE({document={schema=SC.Identity.saveSchema,companions={},factionActors={}}})
     assert(not P.commitRemoteArrival(actors,marked,leaseToken,{},"camp") and not retained.detached,
         "changed marked camp refuses remote capture before staging the crew")
@@ -511,7 +511,7 @@ for index,journalAt in ipairs({"capture","acknowledgement"}) do
     local worker=makeActor("sc-trade-arrival-guard-"..journalAt,200)
     actors,records={worker},{[worker.id]={id=worker.id,actor=worker,recruited=true,runtime={}}}
     leaseToken,slot,owner,flushOkay=107+index,worker,"expedition",true
-    SC.ExpeditionPrototype._remoteCampUnchanged=function(value) return value==camp end
+    SC.Expedition._remoteCampUnchanged=function(value) return value==camp end
     local initialItemId=worker.itemId
     SC.Trade={
         pendingRecoveryCount=function()
@@ -562,8 +562,8 @@ local function legacyHomeMember(id,order,serial)
         position={x=200,y=200,z=0},skills={},vitals={},order={current=order,commandSerial=serial},
         inventory={schema=2,complete=true,count=0,roots={},equipment={worn={},attached={}}}}
 end
-local originalSubsystemRestore=SC.ExpeditionPrototype.restore
-SC.ExpeditionPrototype.restore=function() return true end
+local originalSubsystemRestore=SC.Expedition.restore
+SC.Expedition.restore=function() return true end
 local legacy={schema=SC.Identity.saveSchema,companions={
     ["sc-serial-missing"]=legacyHomeMember("sc-serial-missing","follow"),
     ["sc-serial-newer"]=legacyHomeMember("sc-serial-newer","regroup",12),
@@ -579,5 +579,5 @@ assert(migrated["sc-serial-missing"].order.commandSerial==7
     and migrated["sc-serial-stay"].order.commandSerial==nil,
     "only missing revisions on coherent active-home Follow/Regroup records migrate; newer serials and changed orders win")
 assert(legacy.companions["sc-serial-missing"].order.commandSerial==nil,"migration does not mutate caller-owned raw save document")
-SC.ExpeditionPrototype.restore=originalSubsystemRestore
+SC.Expedition.restore=originalSubsystemRestore
 print("home_arrival_persistence_harness: passed fresh capture, flush barrier, held partial teardown, idempotence and primary-only cold restore")

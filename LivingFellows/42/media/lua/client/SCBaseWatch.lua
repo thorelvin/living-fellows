@@ -244,8 +244,8 @@ end
 
 function Watch.start(leaderId)
     if session ~= nil then return false, "base_watch_already_active" end
-    if SC.ExpeditionPrototype and SC.ExpeditionPrototype.current
-        and SC.ExpeditionPrototype.current() ~= nil then
+    if SC.Expedition and SC.Expedition.current
+        and SC.Expedition.current() ~= nil then
         return false, "expedition_uses_companion_view"
     end
     if SC.ViewSession.owner() ~= nil then return false, "companion_view_in_use" end
@@ -788,8 +788,8 @@ function Watch.restore(saved)
         local pickup=SC.PickupService.current()
         if not pickup or pickup.requestId~=saved.pickupOwner then return true,"base_watch_pickup_finished" end
     end
-    if SC.ExpeditionPrototype and SC.ExpeditionPrototype.current
-        and SC.ExpeditionPrototype.current() ~= nil then
+    if SC.Expedition and SC.Expedition.current
+        and SC.Expedition.current() ~= nil then
         return false, "expedition_uses_companion_view"
     end
     if saved.slotSqlId and SC.ViewSession.slotSqlId() == nil then

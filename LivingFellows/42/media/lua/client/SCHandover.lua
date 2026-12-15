@@ -88,7 +88,7 @@ function H.begin(player)
     for _,record in ipairs(SC.Registry.records()) do
         local order=record.state and record.state.order
         if record.recruited and alive(record.actor) and order and (order.current=='follow' or order.current=='regroup')
-            and not (SC.ExpeditionPrototype and SC.ExpeditionPrototype.isMember(record.actor)) then
+            and not (SC.Expedition and SC.Expedition.isMember(record.actor)) then
             local x,y,z=SC.GameplayUtil.position(record.actor)
             if x and not store.crew[record.id] then store.crew[record.id]={id=record.id,x=x,y=y,z=z,serial=order.commandSerial or 0,phase='waiting'} end
         end

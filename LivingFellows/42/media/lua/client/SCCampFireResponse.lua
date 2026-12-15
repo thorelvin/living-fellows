@@ -547,8 +547,8 @@ local function startNative(actor, response, stand)
         local commands = ordersFor(actor)
         local snapshot = SC.Senses and SC.Senses.cached and SC.Senses.cached(actor)
         if active ~= response.active or not eligible(actor, commands, snapshot)
-            or SC.ExpeditionPrototype and SC.ExpeditionPrototype.isMember
-                and SC.ExpeditionPrototype.isMember(actor)
+            or SC.Expedition and SC.Expedition.isMember
+                and SC.Expedition.isMember(actor)
             or (tonumber(commands.commandSerial) or 0) ~= response.serial then return false, "fire_interrupted" end
         local square, fire = resolve(response.target.report, camp)
         if square ~= response.target.square or fire ~= response.target.fire then return false, "fire_changed" end

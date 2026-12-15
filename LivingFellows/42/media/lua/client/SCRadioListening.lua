@@ -49,8 +49,8 @@ end
 
 local function station(data)
     local current = numberCall(data, "getChannel")
-    local team = SC.ExpeditionPrototype
-        and SC.ExpeditionPrototype.TEAM_RADIO_CHANNEL or 90000
+    local team = SC.Expedition
+        and SC.Expedition.TEAM_RADIO_CHANNEL or 90000
     if current and current > 0 and current ~= team then return current end
     local presets = select(1, U().call(data, "getDevicePresets"))
     local entries = select(1, U().call(presets, "getPresets"))

@@ -83,7 +83,7 @@ end
 local function contact(player, id)
     local live, session, name, urgent, active, historySession
     if id == "expedition" or id == "home" then
-        live = SC.ExpeditionPrototype and SC.ExpeditionPrototype.current()
+        live = SC.Expedition and SC.Expedition.current()
         if not live or live.terminal or not live.scout or not live.leader then return nil end
         if (live.scout.kind=="home") ~= (id=="home") then return nil end
         session, name, active = live.radioSession, live.leader.name, true
@@ -267,7 +267,7 @@ function Orders.describe(player, serviceId, expectedItem)
 end
 
 local function requestExpeditionReport(player, session, item)
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     local active = expedition.current()
     local previous = history.expedition
     local entry = {session=session, mission=active, waiting=true}
@@ -315,7 +315,7 @@ function Orders.issue(player, serviceId, session, expectedItem, actionId)
     local okay, reason, outcome, requestId, text
     if serviceId=="expedition" then
         local entry = expeditionOrders[actionId]
-        okay,reason = SC.ExpeditionPrototype.sendRadioOrder(player,entry[1],entry[2],nil,item)
+        okay,reason = SC.Expedition.sendRadioOrder(player,entry[1],entry[2],nil,item)
         outcome = "delivered"
     elseif serviceId=="home" then
         okay,reason = SC.HomeTrip.requestRadio(player,homeOrders[actionId],session,item)

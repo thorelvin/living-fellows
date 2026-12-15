@@ -1,9 +1,9 @@
 -- SPDX-License-Identifier: MIT
 local SC,F=LivingFellows,BasePolicyFixture
 local M,T=SC.ExpeditionMap,SC.ExpeditionTargets
-local oldExpedition=SC.ExpeditionPrototype
+local oldExpedition=SC.Expedition
 local camp=true
-SC.ExpeditionPrototype={hasCamp=function()return camp end,current=function()end}
+SC.Expedition={hasCamp=function()return camp end,current=function()end}
 local oldText,oldButton=SC.UI.text,ISButton
 local oldResolve=T.resolveAtPoint
 local oldValidate,oldWoodArea=T.validate,T.resolveWoodArea
@@ -122,7 +122,7 @@ do
     assert(not session.useButton.enabled and not session.redrawButton.enabled,
         "redraw clears the area and disables both actions immediately")
     mode = "drive"
-    SC.ExpeditionPrototype.previewWoodAreaStop = function()
+    SC.Expedition.previewWoodAreaStop = function()
         if now == 1000 then return nil, "wood_area_route_pending" end
         if now == 1200 then return nil, "wood_area_car_reach" end
         return { exit = { x = 116, y = 116, z = 0 } }
@@ -203,7 +203,7 @@ do
 
     SC.ContextMenu.group, SC.UIExpeditions, SC.UI.open = oldGroup, oldPlanner, oldOpen
 end
-SC.ExpeditionPrototype=oldExpedition
+SC.Expedition=oldExpedition
 T.resolveAtPoint,SC.UI.text,ISButton=oldResolve,oldText,oldButton
 T.validate,T.resolveWoodArea=oldValidate,oldWoodArea
 F.fontHeight=16

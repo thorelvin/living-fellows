@@ -162,8 +162,8 @@ check(not option(walkingMenu, "UI_SC_Taxi_Menu"),
     "in-car menu unavailable outside cab")
 
 hasBooking = false
-local oldExpedition = LivingFellows.ExpeditionPrototype
-LivingFellows.ExpeditionPrototype = {current=function() return {scout={search=true}} end}
+local oldExpedition = LivingFellows.Expedition
+LivingFellows.Expedition = {current=function() return {scout={search=true}} end}
 for _,tvType in ipairs({"Base.TvAntique","Base.TvBlack","Base.TvWideScreen"}) do
     local tv={radioClass=true,container=inventory,fullType=tvType}
     function tv:getContainer() return self.container end
@@ -173,7 +173,7 @@ for _,tvType in ipairs({"Base.TvAntique","Base.TvBlack","Base.TvWideScreen"}) do
     LivingFellows.UIContext.fillRadioContextMenu(0,televisionMenu,{tv})
     check(#televisionMenu.options==0,"equipped "..tvType.." has no taxi or expedition transmit menu")
 end
-LivingFellows.ExpeditionPrototype=oldExpedition player.primary=nil
+LivingFellows.Expedition=oldExpedition player.primary=nil
 local receiveOnly={radioClass=true}
 local receiverMenu=menu()
 LivingFellows.UIContext.fillRadioContextMenu(0,receiverMenu,{receiveOnly})

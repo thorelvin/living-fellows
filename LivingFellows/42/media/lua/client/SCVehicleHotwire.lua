@@ -88,8 +88,8 @@ function Hotwire.request(actor, car, player)
     local ok, reason = validCar(actor, car, player)
     if not ok then return false, reason end
     -- A manual order may interrupt downtime, but never a live expedition.
-    if SC.ExpeditionPrototype and SC.ExpeditionPrototype.isMember
-        and SC.ExpeditionPrototype.isMember(actor) then
+    if SC.Expedition and SC.Expedition.isMember
+        and SC.Expedition.isMember(actor) then
         return false, "expedition_leader_radio_required"
     end
     local campReturnDeferred = false

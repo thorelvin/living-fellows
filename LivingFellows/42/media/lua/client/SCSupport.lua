@@ -209,7 +209,7 @@ local function persistenceEvidence()
 end
 
 local function expeditionEvidence()
-    local current = SC.ExpeditionPrototype and SC.ExpeditionPrototype.current
+    local current = SC.Expedition and SC.Expedition.current
     local active = safeCall(current, nil)
     if type(active) ~= "table" then return { active = false } end
     local scout = active.scout

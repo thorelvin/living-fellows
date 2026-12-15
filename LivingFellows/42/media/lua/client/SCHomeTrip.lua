@@ -8,7 +8,7 @@ SC.HomeTrip = SC.HomeTrip or {}
 local Home = SC.HomeTrip
 local cachedKey, cachedDraft
 local radioRequests, radioSerial = setmetatable({}, {__mode="k"}), 0
-local function E() return SC.ExpeditionPrototype end
+local function E() return SC.Expedition end
 local function U() return SC.GameplayUtil end
 local function call(actor, method, ...)
     if not actor then return nil end
@@ -720,7 +720,7 @@ function Home.applyRadioRequest(active,request,player)
         home.radioHeldAt=report.at
         home.radioHoldStopping=scout.vehicle and scout.vehicle.state~="home_wait" and scout.vehicle.state~="abandoned" or nil
         home.radioVehicleHold=home.radioHoldStopping and true or nil
-        if active.testWaypoint then E().clearTestWaypoint(active.leader.actor) end
+        if active.routeWaypoint then E().clearRouteWaypoint(active.leader.actor) end
         for _,member in ipairs(active.roster) do
             if member.actor and not U().isDead(member.actor) and not home.radioHoldStopping then
                 if SC.Navigation and SC.Navigation.cancel then SC.Navigation.cancel(member.actor,"home_radio_hold") end
@@ -891,17 +891,17 @@ function Home.continueApproach(active,reason)
     if inside(active.leader.actor,home.camp.arrival) and distance<=0.75 then
         scout.phase="awaiting_player"
         home.blocker=reason or "home_member_not_home"
-        if active.testWaypoint then E().clearTestWaypoint(active.leader.actor) end
+        if active.routeWaypoint then E().clearRouteWaypoint(active.leader.actor) end
         return true
     end
     scout.phase="inbound"
     home.blocker=nil
-    local waypoint=active.testWaypoint
+    local waypoint=active.routeWaypoint
     if waypoint and waypoint.x==core.x and waypoint.y==core.y and waypoint.z==core.z then return false end
-    if waypoint then E().clearTestWaypoint(active.leader.actor) end
+    if waypoint then E().clearRouteWaypoint(active.leader.actor) end
     if SC.Navigation and SC.Navigation.cancel then SC.Navigation.cancel(active.leader.actor,"home_final_approach") end
     scout.legPlan,scout.lastStalledTarget=nil,nil
-    local staged,issue=E().stageTestWaypoint(active.leader.actor,core.x,core.y,core.z)
+    local staged,issue=E().stageRouteWaypoint(active.leader.actor,core.x,core.y,core.z)
     if staged~=true then
         home.blocker=issue or "home_final_approach_unavailable"
         active.technicalIssue={reason=home.blocker}
@@ -913,7 +913,7 @@ end
 function Home.finalApproachFor(actor)
     local active=Home.current()
     if not active or active.leader.actor~=actor or active.homeRelease or active.scout.home.recalling then return false end
-    local core,waypoint=active.scout.home.camp.core,active.testWaypoint
+    local core,waypoint=active.scout.home.camp.core,active.routeWaypoint
     return active.scout.phase=="inbound" and waypoint~=nil
         and waypoint.x==core.x and waypoint.y==core.y and waypoint.z==core.z
 end
@@ -960,7 +960,7 @@ function Home.pulse(active)
             local stopped=SC.ExpeditionCar and SC.ExpeditionCar.cancelField and SC.ExpeditionCar.cancelField(active,U().nowMs())
             if stopped~=true then return true end
         end
-        if active.testWaypoint then E().clearTestWaypoint(active.leader.actor) end
+        if active.routeWaypoint then E().clearRouteWaypoint(active.leader.actor) end
         if SC.Navigation and SC.Navigation.cancel then SC.Navigation.cancel(active.leader.actor,"home_camp_changed") end
         active.technicalIssue={reason="home_camp_changed"}
         return true
@@ -1007,7 +1007,7 @@ function Home.stageRecall(active,player,reason,readyPoint)
         if stopped~=true then home.blocker=issue or "home_car_stopping" return true,"home_recall_staged" end
     end
     home.recallStopping=nil
-    if active.testWaypoint then E().clearTestWaypoint(active.leader.actor) end
+    if active.routeWaypoint then E().clearRouteWaypoint(active.leader.actor) end
     if SC.Navigation and SC.Navigation.cancel then SC.Navigation.cancel(active.leader.actor,"home_recall") end
     home.recalling,home.recallPoint,home.blocker=true,target,nil
     active.homeBaseId=nil
@@ -1098,7 +1098,7 @@ local function releaseRemote(active,actors,camp,key,readVehicleSave,owner)
     local area=camp.arrival
     local transaction=active[key]
     if not transaction then
-        if active.testWaypoint then E().clearTestWaypoint(active.leader.actor) end
+        if active.routeWaypoint then E().clearRouteWaypoint(active.leader.actor) end
         for _,actor in ipairs(actors) do
             if SC.Navigation and SC.Navigation.cancel then SC.Navigation.cancel(actor,"home_arrival") end
             if SC.Actor and SC.Actor.stop then SC.Actor.stop(actor) end
@@ -1242,7 +1242,7 @@ function Home.describe(player)
             result.homeStop=home.carStop and copy(home.carStop)
             if not blocker and not home.recalling and not home.radioHold and scout.vehicle.state~="abandoned" then result.state=scout.vehicle.state end
         end
-        result.walkWaypoint=active.testWaypoint and copy(active.testWaypoint) or nil
+        result.walkWaypoint=active.routeWaypoint and copy(active.routeWaypoint) or nil
         result.walkReason=home.blocker or active.technicalIssue and active.technicalIssue.reason
             or scout.pause and scout.pause.reason or scout.lastPlanFailure or scout.lastRoadFailure
         result.finalApproach=Home.finalApproachFor(active.leader.actor)

@@ -3951,27 +3951,115 @@ function BaseWork.cancel(actor, reason)
     return true, retainedCargo and "base_cargo_retained" or nil
 end
 
+local function cancelFieldJob(job, jobId, ownerId, reason)
+    local worker = ownerId or job.assignedId
+    local actor = worker and U().resolveActor(worker) or nil
+    if not actor then return true end
+    local work = job.type == "trap" and SC.TrapperWork
+        or job.type == "forage" and SC.ForagerWork or SC.TrapCraftWork
+    if not work then return true end
+    local stopped, why = work.cancel(actor, reason or "trap_job_cancelled", job)
+    if stopped ~= true then return false, why end
+    local state = states[actor]
+    if state and state.jobId == jobId then
+        if SC.Navigation then SC.Navigation.cancel(actor, reason or "trap_job_cancelled") end
+        state.jobId, state.visualAt, state.phase = nil, nil, "idle"
+    end
+    return true, why
+end
+
+local function releaseExpiredWorkerJob(job)
+    if SC.BaseLife.releaseGoneWorkerJob(job) then return true, "expired_job_worker_gone" end
+    return false, "expired_job_subsystem_owned"
+end
+
+local function settleExpiredCleaningLoans(job, ownerId)
+    local loans = job.target.cleanLoans
+    if type(loans) == "table" and (loans.tool or loans.liquid or loans.concentrate or loans.water) then
+        if not BaseWork.workerUnregistered(ownerId) then return false, "expired_cleaning_loan_pending" end
+        job.target.cleanLoans, job.target.cleanPreparation, job.assignedId = nil, nil, nil
+    end
+    return true
+end
+
+local function settleExpiredFuelReceipt(job, ownerId, handler)
+    if type(job.target) ~= "table" or job.target.stage == nil then return true end
+    -- Only the chore can release a receipt whose worker is gone for good.
+    local work = SC[handler.fuelWork] or SC.VehicleUpkeep
+    if not BaseWork.workerUnregistered(ownerId) or not work
+        or type(work.releaseAffinity) ~= "function"
+        or work.releaseAffinity(nil, job) ~= true then
+        return false, "expired_refuel_receipt_pending"
+    end
+    return true
+end
+
+local fieldWorkHandlers = {
+    cancel = cancelFieldJob,
+    reconcileBeforeMedicalVisit = function(job, ownerId)
+        return BaseWork.cancelJob(job.id, ownerId, "trap_job_lease_expired")
+    end,
+}
+local workerJobHandlers = { reconcileExpired = releaseExpiredWorkerJob }
+local vehicleUpkeepHandlers = {
+    fuelWork = "VehicleUpkeep",
+    settleExpiredReceipt = settleExpiredFuelReceipt,
+}
+local jobHandlers = {
+    trap = fieldWorkHandlers,
+    trap_supply = fieldWorkHandlers,
+    camp_craft = fieldWorkHandlers,
+    forage = fieldWorkHandlers,
+    wash_dressings = {
+        hasExpiredReceipt = function(job) return job.target and job.target.dressingBatch end,
+        reconcileExpiredReceipt = function(job, ownerId)
+            if SC.BandageWashing and SC.BandageWashing.reconcileExpiredJob then
+                return SC.BandageWashing.reconcileExpiredJob(job, ownerId)
+            end
+            return false, "dressing_wash_uncertain"
+        end,
+    },
+    sort_floor = {
+        hasExpiredReceipt = function(job, ownerId)
+            return job.target and job.target.floorCargo and BaseWork.workerUnregistered(ownerId)
+        end,
+        reconcileExpiredReceipt = function(job)
+            if SC.FloorSort and SC.FloorSort.cancel then return SC.FloorSort.cancel(nil, job) end
+            return false, "floor_sort_cancel_unavailable"
+        end,
+    },
+    production = {
+        reconcileExpired = function(job, ownerId)
+            if SC.Production and type(SC.Production.reconcileExpiredJob) == "function" then
+                return SC.Production.reconcileExpiredJob(job, ownerId)
+            end
+            return false, "expired_job_subsystem_owned"
+        end,
+    },
+    cook = {
+        reconcileExpired = function(job)
+            if SC.ChefWork then return SC.ChefWork.reconcileExpiredJob(job) end
+            return releaseExpiredWorkerJob(job)
+        end,
+    },
+    farm = workerJobHandlers,
+    gather_materials = workerJobHandlers,
+    clean = { settleExpiredReceipt = settleExpiredCleaningLoans },
+    stack_logs = { fuelWork = "LogYard", settleExpiredReceipt = settleExpiredFuelReceipt },
+    unload_vehicle = { fuelWork = "VehicleUnload" },
+    refuel_vehicle = { fuelWork = "VehicleRefuel", settleExpiredReceipt = settleExpiredFuelReceipt },
+    generator_service = { fuelWork = "GeneratorServices", settleExpiredReceipt = settleExpiredFuelReceipt },
+    refuel_generator = { fuelWork = "GeneratorRefuel", settleExpiredReceipt = settleExpiredFuelReceipt },
+    inflate_tires = vehicleUpkeepHandlers,
+    wash_vehicle = vehicleUpkeepHandlers,
+}
+
 -- BaseLife calls this before deleting a build row, so cancellation cannot
 -- report success while the exact accepted native action is still executable.
 function BaseWork.cancelJob(jobId, ownerId, reason)
     local visitJob = SC.BaseLife.job(jobId)
-    if visitJob and (visitJob.type == "trap" or visitJob.type == "trap_supply"
-        or visitJob.type == "camp_craft" or visitJob.type == "forage") then
-        local worker = ownerId or visitJob.assignedId
-        local actor = worker and U().resolveActor(worker) or nil
-        if not actor then return true end
-        local work = visitJob.type == "trap" and SC.TrapperWork
-            or visitJob.type == "forage" and SC.ForagerWork or SC.TrapCraftWork
-        if not work then return true end
-        local stopped, why = work.cancel(actor, reason or "trap_job_cancelled", visitJob)
-        if stopped ~= true then return false, why end
-        local state = states[actor]
-        if state and state.jobId == jobId then
-            if SC.Navigation then SC.Navigation.cancel(actor, reason or "trap_job_cancelled") end
-            state.jobId, state.visualAt, state.phase = nil, nil, "idle"
-        end
-        return true, why
-    end
+    local handler = visitJob and jobHandlers[visitJob.type]
+    if handler and handler.cancel then return handler.cancel(visitJob, jobId, ownerId, reason) end
     if SC.MedicalVisits and SC.MedicalVisits.isJob(visitJob) then
         local entry = visitJob.target.medicalVisit or {}
         local helper = U().resolveActor(entry.owner or ownerId or visitJob.assignedId)
@@ -4096,20 +4184,11 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
         if state and state.jobId == jobId then states[actor] = nil end
         return true, "cleaning_cancelled"
     end
-    if unloadJob and (unloadJob.type == "stack_logs" or unloadJob.type == "unload_vehicle"
-        or unloadJob.type == "refuel_vehicle"
-        or unloadJob.type == "generator_service"
-        or unloadJob.type == "refuel_generator"
-        or unloadJob.type == "inflate_tires"
-        or unloadJob.type == "wash_vehicle") then
+    local fuelHandler = unloadJob and jobHandlers[unloadJob.type]
+    if fuelHandler and fuelHandler.fuelWork then
         local worker = ownerId or unloadJob.assignedId
         local owner = worker and U().resolveActor(worker) or nil
-        local fuelWork = unloadJob.type == "stack_logs" and SC.LogYard
-            or unloadJob.type == "unload_vehicle"
-            and SC.VehicleUnload or unloadJob.type == "refuel_vehicle"
-            and SC.VehicleRefuel or unloadJob.type == "generator_service"
-            and SC.GeneratorServices or unloadJob.type == "refuel_generator"
-            and SC.GeneratorRefuel or SC.VehicleUpkeep
+        local fuelWork = SC[fuelHandler.fuelWork] or SC.VehicleUpkeep
         if fuelWork and type(fuelWork.cancel) == "function" then
             return fuelWork.cancel(owner, unloadJob)
         end
@@ -4153,9 +4232,6 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
     return true, "base_job_cancelled"
 end
 
--- An expired active lease is only reclaimable after the former worker has no
--- native action, transfer, cargo, or subsystem-owned recovery obligation.
--- The caller leaves unsafe rows with their old owner for explicit recovery.
 -- Refuel and car-upkeep chores reserve one exact item by job id. A marker
 -- whose job no longer names that item is stale and reserves nothing.
 function BaseWork.choreReserved(item, exceptWashJobId)
@@ -4178,26 +4254,22 @@ function BaseWork.workerUnregistered(id)
     return gone == true, record
 end
 
+-- An expired active lease is only reclaimable after the former worker has no
+-- native action, transfer, cargo, or subsystem-owned recovery obligation.
+-- The caller leaves unsafe rows with their old owner for explicit recovery.
 function BaseWork.reconcileExpiredJob(job, ownerId)
     if type(job) ~= "table" or type(ownerId) ~= "string" then
         return false, "expired_job_owner_missing"
     end
-    if job.type == "trap" or job.type == "trap_supply" or job.type == "camp_craft" or job.type == "forage" then
-        return BaseWork.cancelJob(job.id, ownerId, "trap_job_lease_expired")
+    local handler = jobHandlers[job.type]
+    if handler and handler.reconcileBeforeMedicalVisit then
+        return handler.reconcileBeforeMedicalVisit(job, ownerId)
     end
     if SC.MedicalVisits and SC.MedicalVisits.isJob(job) then
         return SC.MedicalVisits.reconcileExpiredJob(job, ownerId)
     end
-    if job.type == "wash_dressings" and job.target and job.target.dressingBatch then
-        if SC.BandageWashing and SC.BandageWashing.reconcileExpiredJob then
-            return SC.BandageWashing.reconcileExpiredJob(job, ownerId)
-        end
-        return false, "dressing_wash_uncertain"
-    end
-    if job.type == "sort_floor" and job.target and job.target.floorCargo
-        and BaseWork.workerUnregistered(ownerId) then
-        if SC.FloorSort and SC.FloorSort.cancel then return SC.FloorSort.cancel(nil, job) end
-        return false, "floor_sort_cancel_unavailable"
+    if handler and handler.hasExpiredReceipt and handler.hasExpiredReceipt(job, ownerId) then
+        return handler.reconcileExpiredReceipt(job, ownerId)
     end
     if job.target and job.target.yardUnstack and SC.LogYard then
         local actor = U().resolveActor(job.target.yardUnstack.ownerId)
@@ -4208,39 +4280,13 @@ function BaseWork.reconcileExpiredJob(job, ownerId)
         if settled ~= true then return false, why end
     end
     if SC.SortBatch and SC.SortBatch.releaseGone(job) then return true,"expired_job_worker_gone" end
-    if job.type == "production" then
-        if SC.Production and type(SC.Production.reconcileExpiredJob) == "function" then
-            return SC.Production.reconcileExpiredJob(job, ownerId)
-        end
-        return false, "expired_job_subsystem_owned"
+    handler = jobHandlers[job.type]
+    if handler and handler.reconcileExpired then
+        return handler.reconcileExpired(job, ownerId)
     end
-    if job.type == "cook" and SC.ChefWork then return SC.ChefWork.reconcileExpiredJob(job) end
-    if job.type == "farm" or job.type == "gather_materials" or job.type == "cook" then
-        if SC.BaseLife.releaseGoneWorkerJob(job) then return true, "expired_job_worker_gone" end
-        return false, "expired_job_subsystem_owned"
-    end
-    if job.type == "clean" and type(job.target.cleanLoans) == "table"
-        and (job.target.cleanLoans.tool or job.target.cleanLoans.liquid
-            or job.target.cleanLoans.concentrate or job.target.cleanLoans.water) then
-        if not BaseWork.workerUnregistered(ownerId) then
-            return false, "expired_cleaning_loan_pending" end
-        job.target.cleanLoans, job.target.cleanPreparation, job.assignedId = nil, nil, nil
-    end
-    if (job.type == "stack_logs" or job.type == "refuel_vehicle" or job.type == "generator_service" or job.type == "refuel_generator"
-        or job.type == "inflate_tires" or job.type == "wash_vehicle")
-        and type(job.target) == "table"
-        and job.target.stage ~= nil then
-        -- Only the chore can release a receipt whose worker is gone for good.
-        local work = job.type == "stack_logs" and SC.LogYard
-            or job.type == "refuel_vehicle" and SC.VehicleRefuel
-            or job.type == "generator_service" and SC.GeneratorServices
-                or job.type == "refuel_generator" and SC.GeneratorRefuel
-            or SC.VehicleUpkeep
-        if not BaseWork.workerUnregistered(ownerId) or not work
-            or type(work.releaseAffinity) ~= "function"
-            or work.releaseAffinity(nil, job) ~= true then
-            return false, "expired_refuel_receipt_pending"
-        end
+    if handler and handler.settleExpiredReceipt then
+        local settled, why = handler.settleExpiredReceipt(job, ownerId, handler)
+        if settled ~= true then return false, why end
     end
     local actor = U().resolveActor(ownerId)
     if actor == nil then

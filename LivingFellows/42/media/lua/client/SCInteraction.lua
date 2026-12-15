@@ -101,8 +101,8 @@ function Interaction.availability(row, action, player)
     if not SC.Commands or type(SC.Commands.issue) ~= "function" then
         return false, "UI_SC_Disabled_CommandService"
     end
-    if SC.ExpeditionPrototype and type(SC.ExpeditionPrototype.isMember) == "function"
-        and SC.ExpeditionPrototype.isMember(row.actor) then
+    if SC.Expedition and type(SC.Expedition.isMember) == "function"
+        and SC.Expedition.isMember(row.actor) then
         return false, "UI_SC_Talk_RadioRequired"
     end
     if SCSplitScreenProbe and type(SCSplitScreenProbe.isLeader) == "function" then

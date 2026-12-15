@@ -77,8 +77,8 @@ end
 
 function F.reserved(item)
     local data=item and U().modData(item)
-    return data and data[MARK] and SC.ExpeditionPrototype and SC.ExpeditionPrototype.fuelMarkerLive
-        and SC.ExpeditionPrototype.fuelMarkerLive(data[MARK])==true or false
+    return data and data[MARK] and SC.Expedition and SC.Expedition.fuelMarkerLive
+        and SC.Expedition.fuelMarkerLive(data[MARK])==true or false
 end
 local function carFor(active)
     local descriptor=active.scout and active.scout.vehicle
@@ -312,7 +312,7 @@ end
 function F.preview(records,options)
     local fuel,why=F.plan(records,options)
     if not fuel then return nil,why end
-    local result,reason=SC.ExpeditionPrototype.previewDrive(records,fuel.sites[1],false,
+    local result,reason=SC.Expedition.previewDrive(records,fuel.sites[1],false,
         options and options.parkingZoneId,options and options.vehicleSqlId)
     if result then result.site=fuel.sites[1] result.fuelRequest=fuel.request end
     return result,reason
@@ -431,7 +431,7 @@ local function takeRow(active,actor,row,state,snapshot)
     return item
 end
 local function noteStation(active, at, status, reason, gained)
-    local expedition = SC.ExpeditionPrototype
+    local expedition = SC.Expedition
     if not at or not expedition or not expedition.noteMapVisit then return end
     local fuel = active.scout.fuel
     local site = fuel.sites[fuel.siteIndex]
@@ -493,7 +493,7 @@ local function runAction(active,actor,intent,row)
     end
     if intent.kind=="generator_start" then fuel.generatorAttempts=(fuel.generatorAttempts or 0)+1 end
     intent.validate=function()
-        if not SC.ExpeditionPrototype or SC.ExpeditionPrototype.current()~=active
+        if not SC.Expedition or SC.Expedition.current()~=active
             or active.radioSession~=expected or not active.scout or active.scout.fuel~=fuel
             or U().idOf(actor)~=fuel.workerId or U().isDead(actor) then return false end
         local owned,source,holder
@@ -1033,7 +1033,7 @@ end
 function F.generatorReserved(object)
     local data=object and U().modData(object)
     local trip=data and data.LF_ExpeditionFuelGenerator
-    local active=SC.ExpeditionPrototype and SC.ExpeditionPrototype.current()
+    local active=SC.Expedition and SC.Expedition.current()
     return trip and active and active.radioSession==trip and active.scout and active.scout.fuel
         and active.scout.fuel.generator~=nil and generator(active.scout.fuel)==object or false
 end

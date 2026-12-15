@@ -159,8 +159,8 @@ function Integration.valid(value)
     if value.campHandoff ~= nil and type(value.campHandoff) ~= "boolean" then return false end
     if value.kind == "trap_line" then
         if value.version ~= 1 or value.baseId == nil or value.requested ~= 4
-            or not validId(value.trapLineLeaderId, 128) or not SC.ExpeditionPrototype
-            or not SC.ExpeditionPrototype._copyTrapLine(value.trapLine)
+            or not validId(value.trapLineLeaderId, 128) or not SC.Expedition
+            or not SC.Expedition._copyTrapLine(value.trapLine)
             or (value.trapLine.phase ~= "returning" and value.trapLine.phase ~= "delivered")
             or (value.trapLineReason ~= nil and not validId(value.trapLineReason, 96)) then return false end
         for _ in pairs(value.items) do return false end
@@ -272,7 +272,7 @@ function Integration.copy(value)
         restock = value.restock, requested = value.requested,
         items = {}, members = {} }
     if value.kind == "trap_line" then
-        copy.trapLine = SC.ExpeditionPrototype._copyTrapLine(value.trapLine)
+        copy.trapLine = SC.Expedition._copyTrapLine(value.trapLine)
         copy.trapLineLeaderId, copy.trapLineReason = value.trapLineLeaderId, value.trapLineReason
     end
     for index, row in ipairs(value.items) do copy.items[index] = copyRow(row) end
@@ -321,7 +321,7 @@ function Integration.create(mission)
         homeCamp = scout.kind == "home" and SC.HomeTrip.copyCamp(scout.home.camp) or nil,
         items = {}, members = {} }
     if scout.trapLine then
-        record.trapLine = SC.ExpeditionPrototype._copyTrapLine(scout.trapLine)
+        record.trapLine = SC.Expedition._copyTrapLine(scout.trapLine)
         record.trapLineLeaderId = mission.leader.id
     end
     if wood then record.returnedToBase = false end

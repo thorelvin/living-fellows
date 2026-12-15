@@ -696,10 +696,10 @@ getTimestampMs = function()
     return stagedClock
 end
 local onCompleteCount, completedDocument = 0, nil
-local expeditionOwner = SC.ExpeditionPrototype
+local expeditionOwner = SC.Expedition
 local activeReceipt = { radioSession = "camp-checkpoint", slotSqlId = 2,
     integration = { tripId = "camp-checkpoint", member = "early" } }
-SC.ExpeditionPrototype = { export = function() return activeReceipt end }
+SC.Expedition = { export = function() return activeReceipt end }
 local ordinaryRequested, _, ordinaryJob = SC.Persistence.requestScheduledSave(stagedPlayer)
 local requested, requestReason, saveJob = SC.Persistence.requestCampReturnSave(stagedPlayer, function(document)
     onCompleteCount = onCompleteCount + 1
@@ -743,7 +743,7 @@ check(completedDocument == stagedOutgoing and onCompleteCount == 1
 check(not SC.Persistence.refreshCampReturnCheckpoint({}, "camp-checkpoint", 2)
         and not SC.Persistence.refreshCampReturnCheckpoint(stagedOutgoing, "old-checkpoint", 2),
     "unpublished documents and stale trips cannot become a camp checkpoint")
-SC.ExpeditionPrototype = expeditionOwner
+SC.Expedition = expeditionOwner
 
 do
     local P = SC.Persistence
@@ -1010,7 +1010,7 @@ do
     local P = SC.Persistence
     check(P.reset() == true, "remote arrival transaction starts cleanly")
     local oldRegistry, oldActor, oldVehicle = SC.Registry, SC.Actor, SC.Vehicle
-    local oldExpedition, oldView, oldCopy = SC.ExpeditionPrototype, SC.ViewSession, SC.StableValue.copyStrict
+    local oldExpedition, oldView, oldCopy = SC.Expedition, SC.ViewSession, SC.StableValue.copyStrict
     local oldCapture, oldSplit, oldSpecific = P.captureRecord, SCSplitScreenProbe, getSpecificPlayer
     local oldFactions, oldOddballs, oldConfig, oldClock = SC.Factions, SC.Oddballs, SC.Config.get, getTimestampMs
     local area = {x1 = 8, y1 = 18, x2 = 15, y2 = 25, z = 0}
@@ -1063,7 +1063,7 @@ do
     }
     SC.Vehicle = {}
     SC.ViewSession = { owner = function() return nil end }
-    SC.ExpeditionPrototype = {
+    SC.Expedition = {
         _remoteCampUnchanged = function(value) return value == camp end,
         export = function()
             oldExports = oldExports + 1
@@ -1201,7 +1201,7 @@ do
         "retry detaches the exact crew without a new capture, copy, or flush")
 
     SC.Registry, SC.Actor, SC.Vehicle = oldRegistry, oldActor, oldVehicle
-    SC.ExpeditionPrototype, SC.ViewSession, SC.StableValue.copyStrict = oldExpedition, oldView, oldCopy
+    SC.Expedition, SC.ViewSession, SC.StableValue.copyStrict = oldExpedition, oldView, oldCopy
     P.captureRecord, SCSplitScreenProbe, getSpecificPlayer = oldCapture, oldSplit, oldSpecific
     SC.Factions, SC.Oddballs, SC.Config.get, getTimestampMs = oldFactions, oldOddballs, oldConfig, oldClock
 end
