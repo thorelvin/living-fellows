@@ -7,13 +7,6 @@ local WorkChecks = SC.CustodyWorkChecks
 local Loot = {}
 SC.BanditRaidLoot = Loot
 
-if not Custody.registered("legacy-personal-item", "SCBanditRaidLoot") then
-    Custody.claim {
-        name = "legacy-personal-item", owner = "SCBanditRaidLoot", marks = { "LF_PersonalItem" },
-        check = WorkChecks.legacyPersonalMarked,
-    }
-end
-
 local ACTION = "bandit_raid_loot"
 local MAX_ITEMS = 8
 local MAX_MARKS = 32
@@ -164,7 +157,6 @@ Custody.define("raid-loot", {
     { read = readLootData, steps = {
         { name = "quest-item", variant = "truthy", fallback = WorkChecks.questItemTruthy },
         { name = "quest-reward", variant = "truthy", fallback = WorkChecks.questRewardTruthy },
-        { name = "legacy-personal-item" },
         { name = "trade-recovery", variant = "truthy", fallback = WorkChecks.tradeRecoveryTruthy },
         { check = function(item, _, ctx)
             if SC.PersonalItems and SC.PersonalItems.isProtected

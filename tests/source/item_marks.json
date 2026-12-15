@@ -799,23 +799,6 @@
   "LF_PeeStanding": {
     "kind": "not_item"
   },
-  "LF_PersonalItem": {
-    "kind": "custody",
-    "owner": "Legacy reader only",
-    "writers": [],
-    "settles": [],
-    "clearOnHolderGone": false,
-    "views": "Bandit raid, extortion",
-    "exceptions": "None",
-    "knownReadOnly": "Read-only legacy key. No payload writer or settlement.",
-    "readers": [
-      {
-        "file": "shared/SCCustodyWorkChecks.lua",
-        "function": "Checks.legacyPersonalMarked",
-        "anchor": "return data and data.LF_PersonalItem"
-      }
-    ]
-  },
   "LF_PowerNightPerson": {
     "kind": "not_item"
   },
@@ -1888,7 +1871,7 @@
       }
     ],
     "clearOnHolderGone": false,
-    "views": "Personal, Foreign via Personal, Logistics via Personal, Trade via Personal, Taxi, Companion gifting, Habit stock via Personal",
+    "views": "Personal, Foreign via Personal, Logistics via Personal, Trade via Personal, Taxi, Companion gifting, Habit stock via Personal, Bandit raid via Personal, extortion personal record",
     "exceptions": "Personal allows read, repair, transactional_move, restore and return_to_owner for the exact owner."
   },
   "SC_PersonalVersion": {

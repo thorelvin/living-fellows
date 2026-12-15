@@ -232,7 +232,7 @@ Custody.define("extortion-stock", {
         { check = function(item) return U().call(item, "isFavorite") == true end },
         { name = "quest-item", variant = "truthy", fallback = WorkChecks.questItemTruthy },
         { name = "quest-reward", variant = "truthy", fallback = WorkChecks.questRewardTruthy },
-        { name = "legacy-personal-item", fallback = WorkChecks.legacyPersonalMarked },
+        "personal-record",
         { name = "trade-recovery", variant = "truthy", fallback = WorkChecks.tradeRecoveryTruthy },
     } },
 })

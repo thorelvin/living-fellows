@@ -13,7 +13,6 @@ from test_kahlua_headroom import TOKEN
 MARK = re.compile(r"(?:LF|SC)_[A-Za-z0-9_]+")
 CANONICAL = {
     "LF_BaseReturnOwner": "SCWorkTransport",
-    "LF_PersonalItem": "SCBanditRaidLoot",
     "LF_ProductionToolLoan": "SCExpeditionWood",
     "LF_TradeRecoveryBuildId": "SCTrade",
     "LF_TradeRecoveryId": "SCTrade",

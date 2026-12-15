@@ -195,10 +195,6 @@ function Checks.traderKeyMarked(_, data)
     return type(data) == "table" and type(data.LF_TraderKey) == "string"
 end
 
-function Checks.legacyPersonalMarked(_, data)
-    return data and data.LF_PersonalItem
-end
-
 function Checks.personalOwnerMarker(_, data)
     return data.SC_PersonalOwnerId ~= nil
 end

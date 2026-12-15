@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.205 - Personal items in raids and extortion
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Raids and extortion respect current personal ownership. Older legacy-only flags no longer reserve items.
+
 ## 0.27.204 - Public custody operation exceptions
 
 Bridge protocol 42.22-isocompanion-41.

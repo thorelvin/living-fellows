@@ -19,7 +19,7 @@ MARK = re.compile(r"\b(?:LF|SC)_[A-Za-z0-9_]+\b")
 KINDS = {"custody", "item_info", "not_item"}
 BEGIN = "<!-- BEGIN GENERATED ITEM CUSTODY -->"
 END = "<!-- END GENERATED ITEM CUSTODY -->"
-READ_ONLY = {"LF_PersonalItem", "LF_ProductionToolLoan", "LF_WorkTransport"}
+READ_ONLY = {"LF_ProductionToolLoan", "LF_WorkTransport"}
 
 
 
