@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import java.io.Reader;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -8,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /** Runs clean-room Lua sources with the Kahlua compiler bundled by the game. */
 public final class KahluaTestRunner {
@@ -89,11 +91,14 @@ public final class KahluaTestRunner {
         var load = compilerType.getMethod("loadis", Reader.class, String.class, tableType);
         var pcall = threadType.getMethod("pcall", Object.class, Object[].class);
 
+        var rawget = tableType.getMethod("rawget", Object.class);
         List<String> completed = new ArrayList<>();
         for (String argument : files) {
             Path file = Path.of(argument).toAbsolutePath().normalize();
             Object closure;
-            try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            Object captures = rawget.invoke(environment, "SC_TEST_LOCAL_CAPTURES");
+            Object names = captures == null ? null : rawget.invoke(captures, file.getFileName().toString());
+            try (Reader reader = openLuaSource(file, names)) {
                 closure = load.invoke(null, reader, file.toString(), environment);
             }
             Object[] result = (Object[]) pcall.invoke(thread, closure, new Object[0]);
@@ -110,7 +115,6 @@ public final class KahluaTestRunner {
             }
             completed.add(file.getFileName().toString());
         }
-        var rawget = tableType.getMethod("rawget", Object.class);
         Object report = rawget.invoke(environment, "SC_TEST_REPORT");
         if (report != null) {
             System.out.println(String.valueOf(report));
@@ -126,6 +130,31 @@ public final class KahluaTestRunner {
         System.out.println("Kahlua PASS [" + name + "]: "
             + (name.equals("files") ? String.join(", ", completed) : completed.size() + " files"));
     }
+
+
+    private static Reader openLuaSource(Path file, Object requestedCaptures) throws Exception {
+        if (requestedCaptures == null) return Files.newBufferedReader(file, StandardCharsets.UTF_8);
+
+        // Give fixtures read access to lexically scoped code without adding
+        // test hooks to the distributed Lua files.
+        String fileName = file.getFileName().toString();
+        String module = fileName.substring(0, fileName.length() - 4);
+        String names = requestedCaptures.toString();
+        if (!module.matches("[A-Za-z_]\\w*") || !fileName.endsWith(".lua")
+                || !names.matches("[A-Za-z_]\\w*( [A-Za-z_]\\w*)*")) {
+            throw new IllegalArgumentException("Invalid Lua test local capture for " + fileName);
+        }
+
+        String source = Files.readString(file, StandardCharsets.UTF_8);
+        var end = Pattern.compile("(?m)^return [A-Za-z_]\\w*\\s*\\z").matcher(source);
+        if (!end.find()) throw new IllegalArgumentException("Expected a final module return in " + fileName);
+        var captured = new StringBuilder("SC_TEST_CAPTURED_LOCALS = SC_TEST_CAPTURED_LOCALS or {}\n")
+                .append("SC_TEST_CAPTURED_LOCALS.").append(module).append(" = {");
+        for (String name : names.split(" ")) captured.append(name).append(" = ").append(name).append(",");
+        captured.append("}\n");
+        return new StringReader(source.substring(0, end.start()) + captured + source.substring(end.start()));
+    }
+
 
     private static void checkGolden(String name, Path golden, Path recording, String actual) throws Exception {
         if (recording != null) {

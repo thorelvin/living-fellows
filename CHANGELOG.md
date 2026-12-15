@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.212 - Camp job type inventory and regression matrix
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Catalogue where each camp job starts and which owner handles claim, cancellation, retry and worker retirement.
+- Record the existing camp job behavior against stock Kahlua as a baseline for the registry migration.
+
 ## 0.27.211 - Safe Lua method lookup names
 
 Bridge protocol 42.22-isocompanion-41.

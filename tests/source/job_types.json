@@ -1,0 +1,273 @@
+{
+  "barricade": {
+    "owner": ["SCBaseWork","SCCommands"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","jobScore","retireResidentJob"],
+    "creators": [
+      [
+        {"file":"client/SCBaseLife.lua","function":"BaseLife.enqueueBarricadePlan","anchor":"enqueueJob({ type = \"barricade\", priority = 4, target = descriptor"}
+      ],
+      [
+        {"file":"client/SCBaseWork.lua","function":"auditMaintenanceStep","anchor":"enqueueJob({ type = \"barricade\", priority = 4, assignedId = maintainerId"}
+      ]
+    ]
+  },
+  "build": {
+    "owner": ["SCBaseWork"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","jobScore","BaseWork.cancel","BaseWork.cancelJob"],
+    "creators": [
+      [
+        {"file":"client/SCBaseLife.lua","function":"BaseLife.enqueueBuildPlan","anchor":"result[#result + 1] = normalizeJob(spec)"},
+        {"file":"client/SCBaseLife.lua","function":"BaseLife.enqueueBuildPlan","anchor":"local accepted, pending = BaseLife.validateBuildPlan(specs)"},
+        {"file":"client/SCBaseLife.lua","function":"BaseLife.validateBuildPlan","anchor":"pending[#pending + 1] = { type = \"build\", priority = 3"}
+      ],
+      [
+        {"file":"client/SCProduction.lua","function":"placeMarker","anchor":"enqueueJob({ type = \"build\", priority = 2, recipeId = recipeId"}
+      ],
+      [
+        {"file":"client/SCUIContext.lua","function":"baseAction","anchor":"enqueueJob({ type = \"build\", priority = 3, recipeId = recipeId"}
+      ]
+    ]
+  },
+  "camp_craft": {
+    "owner": ["SCTrapCraftWork","SCCampCraft"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.releaseJob","BaseLife.blockJob","jobScore","transientJobDelay","retireResidentJob","BaseLife.releaseGoneWorkerJob","BaseWork.cancelJob","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCTrapCraftWork.lua","function":"Work.ensureCampJob","anchor":"enqueueJob({ type = \"camp_craft\", assignedId = id, recipeId = possible[1]"}
+      ],
+      [
+        {"file":"client/SCTrapCraftWork.lua","function":"Work.ensureCampJob","anchor":"enqueueJob({ type = \"camp_craft\", assignedId = id, target = { x = x, y = y, z = z }"}
+      ]
+    ]
+  },
+  "clean": {
+    "owner": ["SCBaseWork","SCDowntime"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","jobScore","transientJobDelay","BaseWork.cancel","BaseWork.cancelJob","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCBaseLife.lua","function":"BaseLife.requestCleaning","anchor":"enqueueJob({ type = \"clean\", priority = 4, target = target"}
+      ]
+    ]
+  },
+  "cook": {
+    "owner": ["SCChefWork"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","jobScore","retireResidentJob","BaseLife.releaseGoneWorkerJob","BaseWork.cancel","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCChefWork.lua","function":"Chef.ensureFireCleanup","anchor":"enqueueJob({ type = \"cook\", priority = 5, assignedId = owner"}
+      ],
+      [
+        {"file":"client/SCChefWork.lua","function":"Chef.ensureAutomaticJob","anchor":"enqueueJob({ type = \"cook\", priority = 1, assignedId = U().idOf(actor)"}
+      ],
+      [
+        {"file":"client/SCChefWork.lua","function":"Chef.requestMeal","anchor":"enqueueJob({ type = \"cook\", priority = 5, assignedId = id"}
+      ]
+    ]
+  },
+  "craft_supply": {
+    "owner": ["SCDowntime"],
+    "operations": ["BaseWork.update","jobScore","retireResidentJob"],
+    "creators": [
+      [
+        {"file":"client/SCBaseWork.lua","function":"auditRoutine","anchor":"enqueueJob({ type = desired, priority = 1, assignedId = resident.id"},
+        {"file":"client/SCBaseWork.lua","function":"auditRoutine","anchor":"local desired = ({ \"craft_supply\", \"repair\" })[scan.desiredIndex]"}
+      ]
+    ]
+  },
+  "farm": {
+    "owner": ["SCFarmWork","SCAnimalWork"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.claimJob","jobScore","transientJobDelay","BaseLife.jobAllowsWorkReach","retireResidentJob","BaseLife.releaseGoneWorkerJob","BaseWork.cancel","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCFarmWork.lua","function":"FarmWork.audit","anchor":"enqueueJob(spec)"},
+        {"file":"client/SCFarmWork.lua","function":"FarmWork.audit","anchor":"local spec = { type = \"farm\", priority = best.priority, target = best }"}
+      ]
+    ]
+  },
+  "fetch": {
+    "owner": ["SCBaseWork"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","jobScore"],
+    "legacy": {"file":"client/SCBaseLife.lua","function":"normalizeJob","anchor":"id = source.id, type = source.type","reason":"Legacy fetch rows remain valid in saves and through the public enqueue API. The shipped scheduler creates `sort` jobs."}
+  },
+  "forage": {
+    "owner": ["SCForagerWork"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.releaseJob","BaseLife.blockJob","jobScore","transientJobDelay","BaseLife.jobAllowsWorkReach","retireResidentJob","BaseLife.releaseGoneWorkerJob","BaseWork.cancelJob","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCForagerWork.lua","function":"schedule","anchor":"enqueueJob({ type = \"forage\", assignedId = U().idOf(actor), priority = 2"}
+      ]
+    ]
+  },
+  "gather_materials": {
+    "owner": ["SCGatherWork"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","jobScore","transientJobDelay","BaseLife.jobAllowsWorkReach","retireResidentJob","BaseLife.releaseGoneWorkerJob","BaseWork.cancel","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCBaseLife.lua","function":"ensureGatherJobs","anchor":"enqueueJob({ type = \"gather_materials\", priority = 3, assignedId = workerId"}
+      ]
+    ]
+  },
+  "generator_service": {
+    "owner": ["SCGeneratorServices"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.releaseJob","BaseLife.blockJob","BaseLife.claimJob","BaseLife.jobAllowsWorkReach","BaseWork.cancel","BaseWork.cancelJob","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCGeneratorServices.lua","function":"G.request","anchor":"enqueueJob({ type = \"generator_service\",priority=5,target=descriptor"}
+      ]
+    ]
+  },
+  "haul": {
+    "owner": ["SCBaseWork"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","jobScore"],
+    "legacy": {"file":"client/SCBaseLife.lua","function":"normalizeJob","anchor":"id = source.id, type = source.type","reason":"Legacy haul rows remain valid in saves and through the public enqueue API. The shipped scheduler creates `sort` jobs."}
+  },
+  "inflate_tires": {
+    "owner": ["SCVehicleUpkeep"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.releaseJob","BaseLife.blockJob","BaseLife.claimJob","transientJobDelay","BaseLife.jobAllowsWorkReach","BaseWork.cancel","BaseWork.cancelJob","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCVehicleUpkeep.lua","function":"Upkeep.queue","anchor":"enqueueJob({ type = kind, priority = manual == true and 5 or 2"},
+        {"file":"client/SCVehicleUpkeep.lua","function":"Upkeep.audit","anchor":"for _, kind in ipairs({ \"inflate_tires\", \"wash_vehicle\" }) do"}
+      ]
+    ]
+  },
+  "maintain": {
+    "owner": ["SCDowntime"],
+    "operations": ["BaseWork.update","jobScore"],
+    "legacy": {"file":"client/SCBaseLife.lua","function":"normalizeJob","anchor":"id = source.id, type = source.type","reason":"Legacy maintenance rows remain valid in saves and through the public enqueue API. The chore runs as a repair."}
+  },
+  "production": {
+    "owner": ["SCProduction"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.claimJob","jobScore","BaseLife.jobAllowsWorkReach","retireResidentJob","BaseLife.releaseGoneWorkerJob","BaseWork.cancel","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCBaseLife.lua","function":"ensureProductionJobs","anchor":"enqueueJob({ type = \"production\", priority = 3, assignedId = workerId"}
+      ]
+    ]
+  },
+  "radio_work": {
+    "owner": ["SCRadioWork"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","transientJobDelay","BaseWork.cancel","BaseWork.cancelJob"],
+    "creators": [
+      [
+        {"file":"client/SCRadioWork.lua","function":"R.assign","anchor":"enqueueJob({ type = \"radio_work\", target = target, assignedId = actorId"}
+      ]
+    ]
+  },
+  "refuel_generator": {
+    "owner": ["SCGeneratorRefuel"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.releaseJob","BaseLife.blockJob","BaseLife.claimJob","BaseLife.jobAllowsWorkReach","BaseWork.cancel","BaseWork.cancelJob","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCGeneratorRefuel.lua","function":"Refuel.queue","anchor":"enqueueJob({ type = \"refuel_generator\", priority = manual == true and 5 or 2, target = descriptor"}
+      ]
+    ]
+  },
+  "refuel_vehicle": {
+    "owner": ["SCVehicleRefuel"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.releaseJob","BaseLife.blockJob","BaseLife.claimJob","BaseLife.jobAllowsWorkReach","BaseWork.cancel","BaseWork.cancelJob","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCVehicleRefuel.lua","function":"Refuel.queue","anchor":"enqueueJob({ type = \"refuel_vehicle\", priority = manual == true and 5 or 2"}
+      ]
+    ]
+  },
+  "repair": {
+    "owner": ["SCDowntime"],
+    "operations": ["BaseWork.update","jobScore","retireResidentJob"],
+    "creators": [
+      [
+        {"file":"client/SCBaseWork.lua","function":"auditRoutine","anchor":"enqueueJob({ type = desired, priority = 1, assignedId = resident.id"},
+        {"file":"client/SCBaseWork.lua","function":"auditRoutine","anchor":"local desired = ({ \"craft_supply\", \"repair\" })[scan.desiredIndex]"}
+      ]
+    ]
+  },
+  "replace_bandage": {
+    "owner": ["SCMedical","SCMedicalVisits"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.releaseJob","BaseLife.blockJob","jobScore","retireResidentJob","BaseWork.cancel","BaseWork.cancelJob","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCBaseWork.lua","function":"auditMedical","anchor":"enqueueJob({ type = \"replace_bandage\", priority = 5, assignedId = id"}
+      ],
+      [
+        {"file":"client/SCMedicalVisits.lua","function":"V.audit","anchor":"enqueueJob({ type = 'replace_bandage',priority=5"}
+      ]
+    ]
+  },
+  "sort": {
+    "owner": ["SCBaseWork","SCWorkTransport"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","jobScore","transientJobDelay","BaseWork.cancelJob","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCBaseWork.lua","function":"auditSorting","anchor":"enqueueJob({ type = \"sort\", priority = 2"}
+      ]
+    ]
+  },
+  "sort_floor": {
+    "owner": ["SCFloorSort"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.blockJob","BaseLife.claimJob","jobScore","transientJobDelay","BaseWork.cancelJob","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCFloorSort.lua","function":"Floor.audit","anchor":"enqueueJob({ type = \"sort_floor\", priority = 2"}
+      ]
+    ]
+  },
+  "stack_logs": {
+    "owner": ["SCLogYard"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.releaseJob","BaseLife.blockJob","BaseLife.claimJob","jobScore","transientJobDelay","BaseLife.jobAllowsWorkReach","BaseWork.cancel","BaseWork.cancelJob","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCLogYard.lua","function":"Yard.bundleAt","anchor":"enqueueJob({ type = \"stack_logs\", priority = 3"}
+      ]
+    ]
+  },
+  "trap": {
+    "owner": ["SCTrapperWork"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.releaseJob","BaseLife.blockJob","jobScore","transientJobDelay","BaseLife.jobAllowsWorkReach","retireResidentJob","BaseLife.releaseGoneWorkerJob","BaseWork.cancelJob","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCTrapperWork.lua","function":"Trapper.ensureAutomaticJob","anchor":"enqueueJob({ type = \"trap\", assignedId = U().idOf(actor), priority = 2"}
+      ]
+    ]
+  },
+  "trap_supply": {
+    "owner": ["SCTrapCraftWork"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.releaseJob","BaseLife.blockJob","jobScore","transientJobDelay","retireResidentJob","BaseLife.releaseGoneWorkerJob","BaseWork.cancelJob","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCTrapCraftWork.lua","function":"Work.ensureAutomaticJob","anchor":"enqueueJob({ type = \"trap_supply\", assignedId = id, target = target, recipeId = recipes[1][1]"}
+      ],
+      [
+        {"file":"client/SCTrapCraftWork.lua","function":"Work.ensureAutomaticJob","anchor":"enqueueJob({ type = \"trap_supply\", assignedId = id, target = target, recipeId = recipe"}
+      ]
+    ]
+  },
+  "unload_vehicle": {
+    "owner": ["SCVehicleUnload"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.releaseJob","BaseLife.blockJob","BaseLife.claimJob","jobScore","BaseLife.jobAllowsWorkReach","BaseWork.cancel","BaseWork.cancelJob"],
+    "creators": [
+      [
+        {"file":"client/SCVehicleUnload.lua","function":"Unload.queue","anchor":"enqueueJob({ type = \"unload_vehicle\", priority = 3"}
+      ]
+    ]
+  },
+  "wash_dressings": {
+    "owner": ["SCBandageWashing"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.releaseJob","jobScore","transientJobDelay","BaseWork.cancelJob","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCBandageWashing.lua","function":"W.audit","anchor":"enqueueJob({ type = 'wash_dressings', priority = 4"}
+      ]
+    ]
+  },
+  "wash_vehicle": {
+    "owner": ["SCVehicleUpkeep"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.releaseJob","BaseLife.blockJob","BaseLife.claimJob","transientJobDelay","BaseLife.jobAllowsWorkReach","BaseWork.cancel","BaseWork.cancelJob","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCVehicleUpkeep.lua","function":"Upkeep.queue","anchor":"enqueueJob({ type = kind, priority = manual == true and 5 or 2"},
+        {"file":"client/SCVehicleUpkeep.lua","function":"Upkeep.audit","anchor":"for _, kind in ipairs({ \"inflate_tires\", \"wash_vehicle\" }) do"}
+      ]
+    ]
+  }
+}

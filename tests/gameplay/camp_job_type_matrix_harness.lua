@@ -1,0 +1,422 @@
+-- SPDX-License-Identifier: MIT
+
+local SC = LivingFellows
+local Life, Work, U, Call = SC.BaseLife, SC.BaseWork, SC.GameplayUtil, SC.Call
+local probes = assert(SC_TEST_CAPTURED_LOCALS.SCBaseLife)
+local workProbes = assert(SC_TEST_CAPTURED_LOCALS.SCBaseWork)
+local worker, other, patient = "worker", "other", "patient"
+local actors = {}
+for _, id in ipairs({worker, other, patient}) do
+    actors[id] = {id = id, x = 100, y = 100, z = 0}
+end
+SC.Registry = {
+    idOf = function(actor) return actor.id end,
+    byId = function(id)
+        if actors[id] then return {id = id, actor = actors[id], recruited = true} end
+    end,
+}
+function U.gridSquare()
+    return {haveStains = function() return false end}
+end
+
+local calls, gone, ownerFailure, retainFuelCargo, releaseFuelAffinity, job
+local rows = {}
+
+local function keys(values)
+    local result = {}
+    for key in pairs(values) do result[#result + 1] = key end
+    table.sort(result)
+    return result
+end
+
+-- The job is identified in tuples and owner arguments by identity. Its
+-- persisted fields are recorded separately after every call.
+local function encode(value)
+    if value == nil then return "-" end
+    if value == job then return "@job" end
+    if value == -math.huge then return "-inf" end
+    local kind = type(value)
+    if kind == "string" then return string.format("%q", value) end
+    if kind ~= "table" then
+        assert(kind == "boolean" or kind == "number", "unexpected observation " .. kind)
+        return tostring(value)
+    end
+    if value.id and value == actors[value.id] then return "@" .. value.id end
+    local fields = {}
+    for _, key in ipairs(keys(value)) do
+        fields[#fields + 1] = tostring(key) .. "=" .. encode(value[key])
+    end
+    return "{" .. table.concat(fields, ",") .. "}"
+end
+
+local function tuple(...)
+    local values = Call.pack(...)
+    local parts = {}
+    for index = 1, values.n do parts[index] = encode(values[index]) end
+    return values.n .. "(" .. table.concat(parts, ",") .. ")"
+end
+
+local function trace(name, ...)
+    calls[#calls + 1] = name .. tuple(...)
+end
+
+local function action(name, reply)
+    return function(...)
+        trace(name, ...)
+        if ownerFailure then return false, "matrix_owner_refused" end
+        return true, reply or name
+    end
+end
+
+local function query(name, result)
+    return function(...)
+        trace(name, ...)
+        return result
+    end
+end
+
+for _, name in ipairs({
+    "LogYard", "VehicleUnload", "VehicleRefuel", "GeneratorServices", "GeneratorRefuel", "VehicleUpkeep",
+}) do
+    SC[name] = {
+        cancel = function(...)
+            trace(name .. ".cancel", ...)
+            if ownerFailure then return false, "matrix_owner_refused" end
+            return true, retainFuelCargo and "base_cargo_retained" or name .. ".cancel"
+        end,
+        releaseAffinity = function(actor, row)
+            trace(name .. ".releaseAffinity", actor, row)
+            if ownerFailure then return false, "matrix_owner_refused" end
+            if releaseFuelAffinity then row.assignedId = nil end
+            return true, name .. ".releaseAffinity"
+        end,
+    }
+end
+SC.LogYard.canClaim = query("LogYard.canClaim", true)
+function SC.LogYard.tile(x, y, z)
+    trace("LogYard.tile", x, y, z)
+    if x == 100 and y == 100 and z == 0 then return {} end
+end
+function SC.LogYard.cancelUnstack(actor, row)
+    trace("LogYard.cancelUnstack", actor, row)
+    if ownerFailure then return false, "matrix_owner_refused" end
+    row.target.yardUnstack = nil
+    return true, "log_yard_unstack_cancelled"
+end
+SC.LogYard.releaseUnstackAffinity = action("LogYard.releaseUnstackAffinity")
+for _, name in ipairs({"TrapperWork", "TrapCraftWork", "ForagerWork", "FloorSort", "BandageWashing"}) do
+    SC[name] = {cancel = action(name .. ".cancel")}
+end
+SC.FloorSort.retryReady = query("FloorSort.retryReady", true)
+function SC.BandageWashing.needsReview(row)
+    trace("BandageWashing.needsReview", row)
+    return row.type == "wash_dressings" and row.target.dressingBatch ~= nil
+        and row.target.dressingReview == true
+end
+function SC.BandageWashing.cancel(actor, row, reason)
+    trace("BandageWashing.cancel", actor, row, reason)
+    if ownerFailure then return false, "matrix_owner_refused" end
+    if row.target.dressingReview then return true, "dressing_wash_quarantined" end
+    row.target.dressingBatch = nil
+    return true, "dressings_returned"
+end
+function SC.BandageWashing.reconcileExpiredJob(row, ownerId)
+    trace("BandageWashing.reconcileExpiredJob", row, ownerId)
+    if ownerFailure then return false, "matrix_owner_refused" end
+    row.target.dressingBatch = nil
+    return true, "expired_dressing_job_settled"
+end
+SC.ChefWork = {
+    cancelJob = action("ChefWork.cancelJob"),
+    reconcileExpiredJob = action("ChefWork.reconcileExpiredJob"),
+    forgetGoneJob = action("ChefWork.forgetGoneJob"),
+}
+SC.FarmWork = {
+    cancelJob = action("FarmWork.cancelJob"),
+    forgetGoneJob = action("FarmWork.forgetGoneJob"),
+}
+SC.Commands = {cancelBaseJob = action("Commands.cancelBaseJob")}
+SC.RadioWork = {pause = action("RadioWork.pause")}
+SC.Production = {
+    reconcileExpiredJob = action("Production.reconcileExpiredJob"),
+    forgetGoneWorker = action("Production.forgetGoneWorker"),
+}
+SC.WorkTransport = {forgetGoneWorker = action("WorkTransport.forgetGoneWorker")}
+SC.MedicalVisits = {
+    isJob = function(row) return row and row.target and row.target.medicalVisit ~= nil end,
+    cancel = action("MedicalVisits.cancel"),
+    releaseGoneMedic = action("MedicalVisits.releaseGoneMedic"),
+    reconcileExpiredJob = action("MedicalVisits.reconcileExpiredJob"),
+    cancelActor = action("MedicalVisits.cancelActor"),
+}
+SC.Lifecycle = {isGone = function(id) return gone[id] == true end}
+SC.NativeActions = {isWorkActive = function() return false end}
+SC.CampCraft = {allows = query("CampCraft.allows", true)}
+SC.SortBatch = {
+    releaseGone = query("SortBatch.releaseGone", false),
+    savedForActor = function() return nil end,
+}
+SC.AnimalWork = {
+    allowsWorkReach = query("AnimalWork.allowsWorkReach", true),
+    retryDelay = function() return nil end,
+}
+
+-- Keep the real work routes and record where BaseLife crosses into them.
+for _, name in ipairs({"cancelJob", "reconcileExpiredJob"}) do
+    local run = Work[name]
+    Work[name] = function(...)
+        trace("BaseWork." .. name, ...)
+        return run(...)
+    end
+end
+
+local kindTargets = {
+    clean = function(target) target.cleanLoans = {tool = {id = 7}} end,
+    wash_dressings = function(target) target.dressingBatch = {owner = worker, id = "batch"} end,
+    sort_floor = function(target) target.floorCargo = {owner = worker, id = "floor"} end,
+    farm = function(target) target.zoneId = "farm" end,
+    unload_vehicle = function(target) target.zoneId = "parking" end,
+    gather_materials = function(target) target.orderId = "gather" end,
+    production = function(target) target.orderId = "production" end,
+}
+
+local function setup(kind, options)
+    options = options or {}
+    SC_TEST_CLOCK = 1000
+    Life.reset()
+    local created, base = Life.create({x = 100, y = 100, z = 0}, "Matrix camp")
+    assert(created)
+    base.zones[#base.zones + 1] = {id = "parking", kind = "parking", x1 = 100, x2 = 100, y1 = 100, y2 = 100, z = 0}
+    base.zones[#base.zones + 1] = {id = "farm", kind = "farm", x1 = 113, x2 = 113, y1 = 100, y2 = 100, z = 0}
+    assert(Life.setTrapSites({{x = 100, y = 100, z = 0}}))
+    assert(Life.restoreResident(worker, {present = true, value = {
+        baseId = base.id, role = options.role or "generalist", duty = true,
+    }}))
+
+    local target = {x = 100, y = 100, z = 0, objectId = "generator", vehicleId = 1}
+    if kindTargets[kind] then kindTargets[kind](target) end
+    if options.receipt == "medical" then
+        target.patientId = patient
+        target.medicalVisit = {owner = worker}
+    elseif options.receipt == "unstack" then
+        target.yardUnstack = {ownerId = worker}
+    elseif options.receipt == "fuel" then
+        target.stage = "selected"
+    elseif options.receipt == "no_dressings" then
+        target.dressingBatch = nil
+    elseif options.receipt == "dressing_review" then
+        target.dressingReview = true
+    elseif options.receipt == "animal" then
+        target.animal = true
+    elseif options.receipt == "broken_target" then
+        target.x, target.z, target.objectId, target.vehicleId, target.zoneId = 900, 1, nil, -1, "missing"
+    end
+
+    job = {
+        id = "job", type = kind, target = target, priority = 2, recipeId = "recipe",
+        state = options.state or "active", assignedId = worker, reservedBy = worker,
+        attempts = 2, retryAt = 0, leaseUntil = SC_TEST_CLOCK + 5000, blocker = "prior",
+    }
+    if options.state == "pending" or options.state == "blocked" then job.reservedBy = nil end
+    if options.unassigned then job.assignedId = nil end
+    if options.otherAssignment then job.assignedId = other end
+    if options.otherHolder then job.reservedBy = other end
+    base.jobs[1] = job
+    local orderWorker = options.otherAssignment and other or worker
+    -- Keep a second worker for the death path so order retirement removes one
+    -- assignment without going through unrelated whole-order shutdown.
+    base.production.orders[1] = {id = "production", state = "running", operation = "collect_bodies",
+        workers = {orderWorker, patient}, settings = {fromLumber = true}}
+    base.work.orders[1] = {id = "gather", state = "running", zoneId = "lumber",
+        workers = {orderWorker, patient}}
+    base.zones[#base.zones + 1] = {id = "lumber", kind = "lumber", x1 = 113, x2 = 113, y1 = 100, y2 = 100, z = 0}
+    if options.missingOrder then job.target.orderId = "absent" end
+
+    calls, gone, ownerFailure = {}, {}, options.ownerFailure
+    retainFuelCargo, releaseFuelAffinity = options.retainFuelCargo, options.releaseFuelAffinity
+    if options.gone then gone[options.gone] = true end
+    workProbes.states[actors[worker]] = options.workState and {jobId = job.id} or nil
+    return base
+end
+
+local function observe(kind, operation, scenario, options, invoke)
+    local base = setup(kind, options)
+    local missing = options.missingOwner
+    local original = missing and SC[missing]
+    if missing then SC[missing] = nil end
+    local result = tuple(invoke(base, job))
+    if missing then SC[missing] = original end
+    local fields = {}
+    local order = kind == "production" and base.production.orders[1]
+        or kind == "gather_materials" and base.work.orders[1] or nil
+    local state = {
+        attached = base.jobs[1] == job, state = job.state, reservedBy = job.reservedBy,
+        assignedId = job.assignedId, blocker = job.blocker, attempts = job.attempts,
+        retryAt = job.retryAt, leaseUntil = job.leaseUntil,
+    }
+    if order then state.order = {state = order.state, workers = order.workers} end
+    if job.target.dressingBatch then state.dressingBatch = job.target.dressingBatch end
+    if job.target.dressingReview then state.dressingReview = job.target.dressingReview end
+    if job.target.cleanLoans then state.cleanLoans = job.target.cleanLoans end
+    if job.target.yardUnstack then state.yardUnstack = job.target.yardUnstack end
+    for _, key in ipairs({
+        "attached", "state", "reservedBy", "assignedId", "blocker", "attempts", "retryAt",
+        "leaseUntil", "order", "dressingBatch", "dressingReview", "cleanLoans", "yardUnstack",
+    }) do
+        fields[#fields + 1] = key .. "=" .. encode(state[key])
+    end
+    rows[#rows + 1] = table.concat({
+        kind, operation, scenario, "return=" .. result,
+        "calls=" .. table.concat(calls, ","), table.concat(fields, " "),
+    }, " | ")
+end
+
+local blockReasons = {
+    "animal_action_incomplete", "animal_audit_pending", "animal_care_unavailable",
+    "animal_carry_capacity_low", "animal_device_unavailable", "animal_zone_unavailable",
+    "base_storage_changed", "base_storage_unloaded", "base_storage_withdrawals_disabled",
+    "base_supply_moved", "base_supply_reserved", "base_tire_pump_missing",
+    "base_wash_sink_missing", "base_wash_sink_unreachable", "base_wash_water_missing",
+    "car_unload_storage_full_or_missing", "cleaning_carry_capacity_low", "cleaning_cleaner_missing",
+    "cleaning_supply_changed", "cleaning_tool_missing", "cleaning_transfer_no_progress",
+    "cleaning_water_or_bucket_missing", "cleaning_water_source_changed",
+    "cleaning_water_unreachable", "computer_no_access", "computer_unavailable",
+    "destination_full", "dressing_stock_missing", "dressing_storage_missing",
+    "dressing_wash_uncertain", "farm_outside_night", "farm_supply_missing",
+    "farm_target_unloaded", "farm_water_plot_unreachable", "floor_source_unloaded",
+    "floor_storage_full", "floor_storage_missing", "floor_storage_unavailable",
+    "floor_trash_pile_missing", "floor_trash_pile_unavailable", "floor_worker_full",
+    "haul_cargo_returned", "haul_destinations_full", "log_yard_rope_missing",
+    "log_yard_rope_moved", "log_yard_unloaded", "matrix_unrecognized", "no_sortable_supply",
+    "no_water_for_bandages", "radio_work_computer_missing", "radio_work_interrupted",
+    "radio_work_locked", "radio_work_no_power", "radio_work_radio_missing",
+    "trapper_approach_unavailable", "trapper_knife_missing", "trapper_site_obstructed",
+    "trapper_site_unloaded", "trapper_storage_full_or_unavailable", "trapper_trap_missing",
+    "unsafe_area", "upkeep_supply_route_no_candidates", "upkeep_supply_route_unreachable",
+    "work_side_blocked", "work_side_busy",
+}
+
+local function cancelJob() return Life.cancelJob(job.id) end
+local function releaseJob() return Life.releaseJob(job.id, job.reservedBy, "matrix_release") end
+local function claimJob() return Life.claimJob(worker) end
+local function workReach() return Life.jobAllowsWorkReach(job) end
+local function retireResidentJob(base) return probes.retireResidentJob(base, job, 1, worker) end
+local function releaseGoneWorkerJob() return Life.releaseGoneWorkerJob(job) end
+local function workCancelJob() return Work.cancelJob(job.id, job.reservedBy, "base_job_cancelled") end
+local function workCancelActor() return Work.cancel(actors[worker], "matrix_cancel") end
+local function reconcileExpiredJob() return Work.reconcileExpiredJob(job, worker) end
+
+local operations = {
+    {name = "cancelJob", run = cancelJob},
+    {name = "releaseJob", run = releaseJob},
+    {name = "claimJob", run = claimJob, pending = true},
+    {name = "jobAllowsWorkReach", run = workReach},
+    {name = "retireResidentJob", run = retireResidentJob, gone = worker},
+    {name = "releaseGoneWorkerJob", run = releaseGoneWorkerJob, gone = worker},
+    {name = "BaseWork.cancelJob", run = workCancelJob},
+    {name = "BaseWork.reconcileExpiredJob", run = reconcileExpiredJob},
+}
+
+local types, roles = keys(Life.JOB_TYPES), keys(Life.ROLES)
+assert(#types > 0 and #roles > 0)
+for _, kind in ipairs(types) do
+    for _, operation in ipairs(operations) do
+        observe(kind, operation.name, "ordinary", {
+            state = operation.pending and "pending" or "active",
+            gone = operation.gone, workState = operation.run == cancelJob or operation.run == workCancelJob,
+        }, operation.run)
+    end
+    observe(kind, "cancelJob", "owner-refused", {ownerFailure = true, workState = true}, cancelJob)
+    observe(kind, "cancelJob", "pending-no-owner", {state = "pending", unassigned = true}, cancelJob)
+    observe(kind, "cancelJob", "gone-worker", {gone = worker, workState = true}, cancelJob)
+    observe(kind, "releaseJob", "owner-refused", {ownerFailure = true}, releaseJob)
+    observe(kind, "releaseJob", "pending-no-owner", {state = "pending", unassigned = true}, releaseJob)
+    observe(kind, "claimJob", "different-assignment", {state = "pending", otherAssignment = true}, claimJob)
+    observe(kind, "claimJob", "retry-due", {state = "blocked"}, claimJob)
+    observe(kind, "jobAllowsWorkReach", "bad-target", {receipt = "broken_target"}, workReach)
+    observe(kind, "retireResidentJob", "different-live-holder", {gone = worker, otherHolder = true}, retireResidentJob)
+    observe(kind, "retireResidentJob", "different-assignment", {gone = worker, otherAssignment = true}, retireResidentJob)
+    observe(kind, "releaseGoneWorkerJob", "still-live", {}, releaseGoneWorkerJob)
+    observe(kind, "BaseWork.cancelJob", "without-driver-state", {}, workCancelJob)
+    observe(kind, "BaseWork.cancel", "ordinary", {workState = true}, workCancelActor)
+    observe(kind, "BaseWork.reconcileExpiredJob", "gone-worker", {gone = worker}, reconcileExpiredJob)
+    for _, role in ipairs(roles) do
+        observe(kind, "jobScore", role, {role = role, state = "pending"}, function()
+            return probes.jobScore(worker, job)
+        end)
+        observe(kind, "jobScore", role .. "-unassigned",
+            {role = role, state = "pending", unassigned = true}, function()
+                return probes.jobScore(worker, job)
+            end)
+    end
+    for _, reason in ipairs(blockReasons) do
+        observe(kind, "blockJob", reason, {}, function() return Life.blockJob(job.id, worker, reason) end)
+    end
+    observe(kind, "blockJob", "no-reason", {}, function() return Life.blockJob(job.id, worker) end)
+end
+
+for _, operation in ipairs(operations) do
+    observe("replace_bandage", operation.name, "medical-visit", {
+        receipt = "medical", state = operation.pending and "pending" or "active", gone = operation.gone,
+    }, operation.run)
+end
+observe("replace_bandage", "retireResidentJob", "medical-patient", {receipt = "medical", gone = patient},
+    function(base) return probes.retireResidentJob(base, job, 1, patient) end)
+observe("replace_bandage", "blockJob", "medical-visit", {receipt = "medical"},
+    function() return Life.blockJob(job.id, worker, "unsafe_area") end)
+observe("wash_dressings", "releaseJob", "no-batch", {receipt = "no_dressings"}, releaseJob)
+observe("wash_dressings", "releaseJob", "quarantined-batch", {receipt = "dressing_review", state = "blocked"}, releaseJob)
+observe("wash_dressings", "BaseWork.reconcileExpiredJob", "owner-refused", {ownerFailure = true}, reconcileExpiredJob)
+for _, recovery in ipairs({
+    {name = "transient-with-batch", reason = "base_storage_unloaded", receipt = nil},
+    {name = "uncertain-with-batch", reason = "dressing_wash_uncertain", receipt = nil},
+    {name = "uncertain-review", reason = "dressing_wash_uncertain", receipt = "dressing_review"},
+}) do
+    observe("wash_dressings", "blockJob+claimJob", recovery.name, {receipt = recovery.receipt}, function()
+        local blocked, row = Life.blockJob(job.id, worker, recovery.reason)
+        assert(blocked and row == job)
+        SC_TEST_CLOCK = job.retryAt + 1
+        return Life.claimJob(worker)
+    end)
+end
+for _, pair in ipairs({{"trap", "trapper"}, {"trap_supply", "trapper"}, {"forage", "forager"}, {"cook", "chef"}}) do
+    observe(pair[1], "claimJob", pair[2], {state = "pending", role = pair[2]}, claimJob)
+end
+for _, kind in ipairs({"production", "gather_materials"}) do
+    observe(kind, "jobAllowsWorkReach", "missing-order", {missingOrder = true}, workReach)
+end
+observe("wash_dressings", "BaseWork.reconcileExpiredJob", "no-batch", {receipt = "no_dressings"}, reconcileExpiredJob)
+observe("farm", "jobAllowsWorkReach", "animal", {receipt = "animal"}, workReach)
+local fuelOwners = {
+    stack_logs = "LogYard", unload_vehicle = "VehicleUnload", refuel_vehicle = "VehicleRefuel",
+    refuel_generator = "GeneratorRefuel", generator_service = "GeneratorServices",
+    inflate_tires = "VehicleUpkeep", wash_vehicle = "VehicleUpkeep",
+}
+for _, kind in ipairs(keys(fuelOwners)) do
+    local owner = fuelOwners[kind]
+    observe(kind, "BaseWork.reconcileExpiredJob", "fuel-receipt-live", {receipt = "fuel"}, reconcileExpiredJob)
+    observe(kind, "BaseWork.reconcileExpiredJob", "fuel-receipt-gone", {receipt = "fuel", gone = worker}, reconcileExpiredJob)
+    observe(kind, "BaseWork.cancelJob", "owner-module-missing", {missingOwner = owner}, workCancelJob)
+    observe(kind, "releaseJob", "owner-module-missing", {missingOwner = owner}, releaseJob)
+    observe(kind, "BaseWork.cancel", "owner-module-missing", {missingOwner = owner, workState = true}, workCancelActor)
+    observe(kind, "releaseJob", "cargo-retained", {retainFuelCargo = true}, releaseJob)
+    observe(kind, "BaseWork.cancel", "cargo-retained", {retainFuelCargo = true, workState = true}, workCancelActor)
+    observe(kind, "claimJob", "cleared-affinity",
+        {state = "pending", otherAssignment = true, releaseFuelAffinity = true}, claimJob)
+    observe(kind, "blockJob", "cleared-affinity", {releaseFuelAffinity = true},
+        function() return Life.blockJob(job.id, worker, "matrix_unrecognized") end)
+end
+for _, kind in ipairs({"inflate_tires", "wash_vehicle"}) do
+    observe(kind, "blockJob", "upkeep-receipt-keeps-long-retry", {receipt = "fuel"}, function()
+        return Life.blockJob(job.id, worker, "upkeep_supply_route_unreachable", 3600000)
+    end)
+end
+for _, kind in ipairs({"stack_logs", "fetch"}) do
+    observe(kind, "cancelJob", "yard-unstack", {receipt = "unstack", workState = true}, cancelJob)
+    observe(kind, "claimJob", "yard-unstack", {receipt = "unstack", state = "pending"}, claimJob)
+    observe(kind, "BaseWork.reconcileExpiredJob", "yard-unstack", {receipt = "unstack"}, reconcileExpiredJob)
+end
+
+SC_TEST_GOLDEN = table.concat(rows, "\n")
+SC_TEST_REPORT = "CAMP_JOB_TYPE_MATRIX types=" .. #types .. " roles=" .. #roles
+    .. " blocker_reasons=" .. #blockReasons .. " rows=" .. #rows

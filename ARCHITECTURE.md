@@ -90,6 +90,47 @@ A recognized marked claim stays held when its deciding owner or required service
 | `SC_TailoringLoan` | SCTailoring | `SCTailoring.lua:Tailoring.withdraw` | Verified return or proven replacement of the holder clears the loan. | **Settle** (runtime actor reset, active tailoring). Cancellation returns only verified stock items and may encounter pending transfer. An unresolved restored loan can retain the physical receipt. | Personal, Foreign via Personal, Logistics via Personal, Trade via Personal, tailoring, medical medicines/procedures, Habit stock via Personal | The tailoring operation can use a matching live action token and exact borrower. |
 <!-- END GENERATED ITEM CUSTODY -->
 
+## Camp job types
+
+BaseLife accepts these job types when it creates or restores a camp job.
+The table lists the shipped creation sites and the operations with rules or
+dispatch for that type. All types also use the shared job state, lease, retry,
+and role scoring logic. Operation names without a module prefix belong to
+SCBaseLife.
+
+<!-- BEGIN GENERATED CAMP JOB TYPES -->
+| Type | Owner | Creation | Type-specific handling |
+| --- | --- | --- | --- |
+| `barricade` | `SCBaseWork`, `SCCommands` | `SCBaseLife.enqueueBarricadePlan`, `SCBaseWork.auditMaintenanceStep` | `BaseWork.update`, `cancelJob`, `jobScore`, `retireResidentJob` |
+| `build` | `SCBaseWork` | `SCBaseLife.enqueueBuildPlan`, `SCProduction.placeMarker`, `SCUIContext.baseAction` | `BaseWork.update`, `cancelJob`, `jobScore`, `BaseWork.cancel`, `BaseWork.cancelJob` |
+| `camp_craft` | `SCTrapCraftWork`, `SCCampCraft` | `SCTrapCraftWork.ensureCampJob` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `jobScore`, `transientJobDelay`, `retireResidentJob`, `releaseGoneWorkerJob`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
+| `clean` | `SCBaseWork`, `SCDowntime` | `SCBaseLife.requestCleaning` | `BaseWork.update`, `cancelJob`, `jobScore`, `transientJobDelay`, `BaseWork.cancel`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
+| `cook` | `SCChefWork` | `SCChefWork.ensureFireCleanup`, `SCChefWork.ensureAutomaticJob`, `SCChefWork.requestMeal` | `BaseWork.update`, `cancelJob`, `jobScore`, `retireResidentJob`, `releaseGoneWorkerJob`, `BaseWork.cancel`, `BaseWork.reconcileExpiredJob` |
+| `craft_supply` | `SCDowntime` | `SCBaseWork.auditRoutine` | `BaseWork.update`, `jobScore`, `retireResidentJob` |
+| `farm` | `SCFarmWork`, `SCAnimalWork` | `SCFarmWork.audit` | `BaseWork.update`, `cancelJob`, `claimJob`, `jobScore`, `transientJobDelay`, `jobAllowsWorkReach`, `retireResidentJob`, `releaseGoneWorkerJob`, `BaseWork.cancel`, `BaseWork.reconcileExpiredJob` |
+| `fetch` | `SCBaseWork` | Legacy fetch rows remain valid in saves and through the public enqueue API. The shipped scheduler creates `sort` jobs. | `BaseWork.update`, `cancelJob`, `jobScore` |
+| `forage` | `SCForagerWork` | `SCForagerWork.schedule` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `jobScore`, `transientJobDelay`, `jobAllowsWorkReach`, `retireResidentJob`, `releaseGoneWorkerJob`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
+| `gather_materials` | `SCGatherWork` | `SCBaseLife.ensureGatherJobs` | `BaseWork.update`, `cancelJob`, `jobScore`, `transientJobDelay`, `jobAllowsWorkReach`, `retireResidentJob`, `releaseGoneWorkerJob`, `BaseWork.cancel`, `BaseWork.reconcileExpiredJob` |
+| `generator_service` | `SCGeneratorServices` | `SCGeneratorServices.request` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `claimJob`, `jobAllowsWorkReach`, `BaseWork.cancel`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
+| `haul` | `SCBaseWork` | Legacy haul rows remain valid in saves and through the public enqueue API. The shipped scheduler creates `sort` jobs. | `BaseWork.update`, `cancelJob`, `jobScore` |
+| `inflate_tires` | `SCVehicleUpkeep` | `SCVehicleUpkeep.queue` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `claimJob`, `transientJobDelay`, `jobAllowsWorkReach`, `BaseWork.cancel`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
+| `maintain` | `SCDowntime` | Legacy maintenance rows remain valid in saves and through the public enqueue API. The chore runs as a repair. | `BaseWork.update`, `jobScore` |
+| `production` | `SCProduction` | `SCBaseLife.ensureProductionJobs` | `BaseWork.update`, `cancelJob`, `claimJob`, `jobScore`, `jobAllowsWorkReach`, `retireResidentJob`, `releaseGoneWorkerJob`, `BaseWork.cancel`, `BaseWork.reconcileExpiredJob` |
+| `radio_work` | `SCRadioWork` | `SCRadioWork.assign` | `BaseWork.update`, `cancelJob`, `transientJobDelay`, `BaseWork.cancel`, `BaseWork.cancelJob` |
+| `refuel_generator` | `SCGeneratorRefuel` | `SCGeneratorRefuel.queue` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `claimJob`, `jobAllowsWorkReach`, `BaseWork.cancel`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
+| `refuel_vehicle` | `SCVehicleRefuel` | `SCVehicleRefuel.queue` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `claimJob`, `jobAllowsWorkReach`, `BaseWork.cancel`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
+| `repair` | `SCDowntime` | `SCBaseWork.auditRoutine` | `BaseWork.update`, `jobScore`, `retireResidentJob` |
+| `replace_bandage` | `SCMedical`, `SCMedicalVisits` | `SCBaseWork.auditMedical`, `SCMedicalVisits.audit` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `jobScore`, `retireResidentJob`, `BaseWork.cancel`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
+| `sort` | `SCBaseWork`, `SCWorkTransport` | `SCBaseWork.auditSorting` | `BaseWork.update`, `cancelJob`, `jobScore`, `transientJobDelay`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
+| `sort_floor` | `SCFloorSort` | `SCFloorSort.audit` | `BaseWork.update`, `cancelJob`, `blockJob`, `claimJob`, `jobScore`, `transientJobDelay`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
+| `stack_logs` | `SCLogYard` | `SCLogYard.bundleAt` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `claimJob`, `jobScore`, `transientJobDelay`, `jobAllowsWorkReach`, `BaseWork.cancel`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
+| `trap` | `SCTrapperWork` | `SCTrapperWork.ensureAutomaticJob` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `jobScore`, `transientJobDelay`, `jobAllowsWorkReach`, `retireResidentJob`, `releaseGoneWorkerJob`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
+| `trap_supply` | `SCTrapCraftWork` | `SCTrapCraftWork.ensureAutomaticJob` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `jobScore`, `transientJobDelay`, `retireResidentJob`, `releaseGoneWorkerJob`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
+| `unload_vehicle` | `SCVehicleUnload` | `SCVehicleUnload.queue` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `claimJob`, `jobScore`, `jobAllowsWorkReach`, `BaseWork.cancel`, `BaseWork.cancelJob` |
+| `wash_dressings` | `SCBandageWashing` | `SCBandageWashing.audit` | `BaseWork.update`, `cancelJob`, `releaseJob`, `jobScore`, `transientJobDelay`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
+| `wash_vehicle` | `SCVehicleUpkeep` | `SCVehicleUpkeep.queue` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `claimJob`, `transientJobDelay`, `jobAllowsWorkReach`, `BaseWork.cancel`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
+<!-- END GENERATED CAMP JOB TYPES -->
+
 ## Core boundaries
 
 - `SCActor` selects a version-pinned provider, validates native components, owns transactional spawn/removal, and is the only gameplay movement/action entry point.
