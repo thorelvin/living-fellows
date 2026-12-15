@@ -2,6 +2,8 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.Custody then require "SCCustody" end
+local Custody = SC.Custody
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 if not SC.InventoryIndex and type(require) == "function" then
     pcall(require, "SCInventoryIndex")
@@ -31,6 +33,24 @@ local weaponSkill
 
 local function U()
     return SC.GameplayUtil
+end
+
+local function manualEquipCustody(_, data, ctx)
+    if type(data) ~= "table" or data.SC_ManualEquipFor == nil then return false end
+    local actor = ctx.actor
+    local owner = tostring(data.SC_ManualEquipFor) == tostring(U().idOf(actor)) and actor
+        or U().resolveActor and U().resolveActor(tostring(data.SC_ManualEquipFor))
+    if not owner then return true end
+    local ownerData = select(1, U().call(owner, "getModData"))
+    return type(ownerData) ~= "table" or (tonumber(data.SC_ManualEquipSerial) or 0)
+        == (tonumber(ownerData.SC_ManualWeaponSerial) or 0)
+end
+
+if not Custody.registered("manual-equip", "SCCombat") then
+    Custody.claim {
+        name = "manual-equip", owner = "SCCombat", marks = { "SC_ManualEquipFor", "SC_ManualEquipSerial" },
+        check = manualEquipCustody,
+    }
 end
 
 local function actionSupervisor()
