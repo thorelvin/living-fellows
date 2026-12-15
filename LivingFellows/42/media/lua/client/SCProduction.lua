@@ -1,6 +1,8 @@
 -- SPDX-License-Identifier: MIT
 
 if type(require) == "function" then
+    require "SCCustody"
+    require "SCCustodyWorkChecks"
     pcall(require, "SCBaseLife")
     pcall(require, "SCWorkTransport")
     pcall(require, "SCDialogue")
@@ -11,6 +13,8 @@ LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 SC.Production = SC.Production or {}
 local Production = SC.Production
+local Custody = SC.Custody
+local Checks = SC.CustodyWorkChecks
 
 -- Base production runs finite, player-visible orders (fell trees, saw planks,
 -- dig graves, bury the dead) on top of the ordinary base job queue. Every
@@ -6237,5 +6241,19 @@ Production.register({ id = "bury_bodies", family = "disposal", update = updateBu
 Production.register({ id = "collect_bodies", family = "disposal", update = Disposal.updateCollect })
 Production.register({ id = "burn_bodies", family = "disposal", update = Disposal.updateBurn })
 registerDialogue()
+
+if not Custody.registered("production-tool", "SCProduction") then
+    Custody.claim {
+        name = "production-tool", owner = "SCProduction", marks = { "LF_ProductionToolKey" },
+        check = Checks.productionToolCargo,
+        variants = { foreign = Checks.productionToolForeign },
+    }
+end
+if not Custody.registered("production-order", "SCProduction") then
+    Custody.claim {
+        name = "production-order", owner = "SCProduction", marks = { "LF_ProductionOrderId" },
+        check = Checks.productionOrderCargo,
+    }
+end
 
 return Production

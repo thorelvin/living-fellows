@@ -327,11 +327,6 @@ do
             and SC.BaseWork.choreReserved(item, ctx.exceptWashJobId) then return true end
     end
 
-    local function productionToolHeld(item)
-        return not SC.Production or type(SC.Production.toolReserved) ~= "function"
-            or SC.Production.toolReserved(item) ~= false
-    end
-
     local function receiptHeld(id)
         local receipt = SC.BaseLife and SC.BaseLife.workReceipt
             and SC.BaseLife.workReceipt(id) or nil
@@ -355,35 +350,6 @@ do
                 return true
             end
         end,
-    })
-    register({
-        name = "production-tool", owner = "SCProduction", marks = { "LF_ProductionToolKey" },
-        check = function(item, data, ctx)
-            if data.LF_ProductionToolKey == nil then return nil end
-            return productionToolHeld(item) and ctx.operation ~= "production_deposit"
-                and ctx.operation ~= "production_release"
-        end,
-        variants = {
-            foreign = function(item, data)
-                if data.LF_ProductionToolKey ~= nil then return productionToolHeld(item) end
-            end,
-        },
-    })
-    register({
-        name = "production-order", owner = "SCProduction", marks = { "LF_ProductionOrderId" },
-        check = function(_, data, ctx)
-            if data.LF_ProductionOrderId == nil then return nil end
-            local live = SC.BaseLife and SC.BaseLife.productionOrderLive
-                and SC.BaseLife.productionOrderLive(data.LF_ProductionOrderId)
-            if live == false then data.LF_ProductionOrderId = nil return false end
-            return ctx.operation ~= "production_deposit" and ctx.operation ~= "production_release"
-        end,
-        variants = {
-            foreign = function(item, data, ctx)
-                if data.LF_ProductionOrderId ~= nil and data.LF_ProductionToolKey == nil
-                    and Transport.isCargoProtected(item, ctx.actor, "surplus_sort") then return true end
-            end,
-        },
     })
     register({
         name = "work-receipt", owner = "SCWorkTransport",
@@ -443,8 +409,8 @@ do
             { name = "log-yard-bundle", fallback = WorkChecks.logYardBundle },
             { name = "floor-sort", fallback = WorkChecks.floorSortCargo },
             { name = "field-work", stopOnFalse = true, fallback = WorkChecks.fieldCargo },
-            { name = "production-tool", stopOnFalse = true },
-            { name = "production-order", stopOnFalse = true },
+            { name = "production-tool", stopOnFalse = true, fallback = WorkChecks.productionToolCargo },
+            { name = "production-order", stopOnFalse = true, fallback = WorkChecks.productionOrderCargo },
             { name = "farm-receipt", stopOnFalse = true, fallback = WorkChecks.farmReceiptCargo },
             "work-receipt",
         } },
@@ -470,8 +436,11 @@ do
             { name = "floor-sort", variant = "foreign", fallback = WorkChecks.floorSortForeign },
             { name = "field-work", variant = "foreign", reason = "field_item_owned", fallback = WorkChecks.fieldForeign },
             { name = "refuel-or-upkeep", reason = "refuel_item_owned" },
-            { name = "production-tool", variant = "foreign", reason = "production_tool_owned" },
-            { name = "production-order", variant = "foreign", reason = "production_item_owned" },
+            { name = "production-tool", variant = "foreign", reason = "production_tool_owned", fallback = WorkChecks.productionToolForeign },
+            { reason = "production_item_owned", check = function(item, data, ctx)
+                if data.LF_ProductionOrderId ~= nil and data.LF_ProductionToolKey == nil
+                    and Transport.isCargoProtected(item, ctx.actor, "surplus_sort") then return true end
+            end },
             { name = "work-receipt", variant = "foreign" },
             { reason = "favorite_item", check = function(item)
                 local favorite, okay = invoke(item, "isFavorite")
