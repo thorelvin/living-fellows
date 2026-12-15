@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Group boundaries are fresh Lua environments in the shared serial runner.
+& {
 @{ Name = 'behaviour.ladder-native'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCall.lua'),
@@ -364,7 +365,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCForage.lua'),
     (Join-Path $Client 'SCForagerWork.lua'),
     (Join-Path $Essential 'forager_role_harness.lua')) }
-@{ Name = 'behaviour.camp-resident-consumers'; Files = @(Get-ScGameplayFiles) + @(
+@{ Name = 'behaviour.camp-resident-consumers'; ResetLua = 'SCUIBasePolicyFixture.lua'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Essential 'camp_resident_consumers_harness.lua'),
     (Join-Path $UI 'SCUIBasePolicyFixture.lua'),
     (Join-Path $Shared 'SCCampJobs.lua'),
@@ -3358,3 +3359,4 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCBaseLife.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $Gameplay 'camp_job_type_matrix_harness.lua')) }
+} | ForEach-Object { Set-ScTestGroupGameOrder $_ }

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Ordered production files and observable cases; the shared runner owns execution.
+& {
 @{ Name = 'interface-bug-report-draft'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
@@ -1105,32 +1106,38 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCGridControl.lua'),
     (Join-Path $Client 'SCTerminalGridUI.lua'),
     (Join-Path $UI 'SCGridControlUITests.lua')) }
-@{ Name = 'scinteraction'; Extended = $true; Files = @(
+@{ Name = 'scinteraction-format-and-medical'; Extended = $true; Files = @(
     (Join-Path $Client 'SCUIFormat.lua'),
     (Join-Path $UI 'SCUIFormatTests.lua'),
     (Join-Path $Client 'SCUIBridge.lua'),
     (Join-Path $UI 'SCUIBridgeTests.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCMedicalUI.lua'),
-    (Join-Path $UI 'SCMedicalUITests.lua'),
+    (Join-Path $UI 'SCMedicalUITests.lua')) }
+@{ Name = 'scinteraction-visuals-and-planner'; Extended = $true; Files = @(
     (Join-Path $UI 'SCBaseVisualsFixture.lua'),
     (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCBaseVisuals.lua'),
     (Join-Path $UI 'SCBaseVisualsTests.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCConstructionPlanner.lua'),
-    (Join-Path $UI 'SCConstructionPlannerTests.lua'),
+    (Join-Path $UI 'SCConstructionPlannerTests.lua')) }
+@{ Name = 'scinteraction-build-recipes'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $UI 'SCBuildRecipeFixture.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
-    (Join-Path $UI 'SCBuildRecipeTests.lua'),
+    (Join-Path $UI 'SCBuildRecipeTests.lua')) }
+@{ Name = 'scinteraction-companion-map'; Extended = $true; Files = @(
     (Join-Path $UI 'SCCompanionMapFixture.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Client 'SCCompanionMap.lua'),
-    (Join-Path $UI 'SCCompanionMapTests.lua'),
+    (Join-Path $UI 'SCCompanionMapTests.lua')) }
+@{ Name = 'scinteraction'; Extended = $true; Files = @(
     (Join-Path $UI 'SCInteractionFixture.lua'),
     (Join-Path $Client 'SCInteraction.lua'),
     (Join-Path $UI 'SCInteractionTests.lua')) }
@@ -1156,3 +1163,4 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCPickupUILayoutFixture.lua'),
     (Join-Path $Client 'SCPickupUI.lua'),
     (Join-Path $UI 'SCPickupUILayoutTests.lua')) }
+} | ForEach-Object { Set-ScTestGroupGameOrder $_ }

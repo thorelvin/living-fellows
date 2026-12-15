@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # These are ordered source lists, consumed by the shared fresh-environment runner.
+& {
 @{ Name = 'camp-roster-migration'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Essential 'roster_migration_harness.lua')
 ) }
@@ -786,7 +787,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCRegistry.lua'),
     (Join-Path $Client 'SCFolkIdentity.lua'),
     (Join-Path $Core 'registry_transaction_harness.lua')) }
-@{ Name = 'config-reload'; Extended = $true; Files = @(
+@{ Name = 'config-reload'; ReplayLua = 'SCConfig.lua'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
@@ -1007,3 +1008,4 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Core 'radio_hotbar_harness.lua')) }
+} | ForEach-Object { Set-ScTestGroupGameOrder $_ }

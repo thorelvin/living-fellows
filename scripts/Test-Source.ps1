@@ -60,5 +60,6 @@ foreach ($test in $tests) {
 }
 if ($Scope -ne 'Metadata') {
     & (Join-Path $ProjectRoot 'tests\source\Test-CustodyLoadOrder.ps1')
+    & (Join-Path $ProjectRoot 'tests\source\Test-GameLoadOrder.ps1')
 }
 Write-Output "SOURCE_TEST_PASS scope=$Scope native=false game=false installer=false"

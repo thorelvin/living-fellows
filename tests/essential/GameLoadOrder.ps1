@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: MIT
+# Sort the production slots while retaining fixture sequence and setup boundaries.
+$script:ScGameLuaRanks = @{}
+foreach ($path in [IO.File]::ReadLines((Join-Path $PSScriptRoot 'GameLuaOrder.txt'))) {
+    $script:ScGameLuaRanks[$path] = $script:ScGameLuaRanks.Count
+}
+
+$script:ScFixtureAfter = @{
+    'gameplay_fixture.lua' = @('SCGameplayUtil.lua')
+    'farming_lifecycle_fixture.lua' = @('SCGameplayUtil.lua')
+    'home_trip_fixture.lua' = @('SCHomeTrip.lua', 'SCExpedition.lua', 'SCExpeditionIntegration.lua')
+    'needs_priority_harness.lua' = @('SCNeeds.lua')
+    'interface_commands.lua' = @('SCUI.lua')
+    'SCTerminalLockCardTests.lua' = @('SCTerminal.lua', 'SCControlUtil.lua')
+    'SCUIBasePolicyTests.lua' = @('SCUI.lua')
+    'SCUIFormatTests.lua' = @('SCUIFormat.lua')
+    'SCUIBridgeTests.lua' = @('SCUIBridge.lua')
+    'SCMedicalUITests.lua' = @('SCMedicalUI.lua')
+    'SCBaseVisualsTests.lua' = @('SCBaseVisuals.lua')
+    'SCConstructionPlannerTests.lua' = @('SCConstructionPlanner.lua')
+    'SCCompanionMapTests.lua' = @('SCCompanionMap.lua')
+}
+$script:ScFixtureBefore = @{
+    'base_work_fixture.lua' = @('SCBaseWork.lua')
+    'base_guard_patrol_fixture.lua' = @('SCBaseWork.lua')
+    'work_transport_fixture.lua' = @('SCBaseWork.lua')
+    'production_fixture.lua' = @('SCBaseWork.lua')
+    'SCBuildRecipeFixture.lua' = @('SCBaseWork.lua')
+    'faction_lifecycle_fixture.lua' = @('SCConfig.lua')
+    'oddball_wade_fixture.lua' = @('SCOddballWade.lua')
+    'oddball_evacuation_fixture.lua' = @('SCOddballEvacuation.lua')
+}
+
+function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
+    $root = [IO.Path]::GetFullPath($ProjectRoot).TrimEnd('\') + '\'
+    $privatePrefix = 'build/private-playtest/'
+    $production = [Collections.Generic.List[object]]::new()
+    $fixtures = [Collections.Generic.List[object]]::new()
+    $loaded = @{}
+    foreach ($file in $Files) {
+        $full = [IO.Path]::GetFullPath($file)
+        $relative = if ($full.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
+            $full.Substring($root.Length).Replace('\', '/')
+        } else { '' }
+        if ($relative.StartsWith($privatePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+            $relative = $relative.Substring($privatePrefix.Length)
+        }
+        $relative = $relative.ToLowerInvariant()
+        $name = [IO.Path]::GetFileName($full)
+        $replay = $loaded.ContainsKey($full) -and $Group.ReplayLua -contains $name
+        if ($script:ScGameLuaRanks.ContainsKey($relative) -and -not $replay) {
+            $production.Add(@{ Path = $file; Name = $name; Rank = $script:ScGameLuaRanks[$relative]; Slot = $production.Count })
+            $loaded[$full] = $true
+        } elseif ($relative -match '^LivingFellows/42/media/lua/(shared|client|server)/.*\.lua$' -and -not $replay) {
+            throw "$($Group.Name) references Lua outside the generated order: $relative"
+        } else {
+            $fixtures.Add(@{ Path = $file; Name = $name; Slot = $production.Count })
+        }
+    }
+    $ordered = @($production | Sort-Object -Property @{Expression = {$_.Rank}}, @{Expression = {$_.Slot}})
+    $positions = @{}
+    for ($index = 0; $index -lt $ordered.Count; $index++) {
+        $positions[$ordered[$index].Name] = $index
+    }
+    $fixturesAt = @{}
+    $previous = 0
+    foreach ($fixture in $fixtures) {
+        $minimum = $previous
+        $maximum = $ordered.Count
+        foreach ($module in $script:ScFixtureAfter[$fixture.Name]) {
+            if ($positions.ContainsKey($module)) { $minimum = [Math]::Max($minimum, $positions[$module] + 1) }
+        }
+        foreach ($module in $script:ScFixtureBefore[$fixture.Name]) {
+            if ($positions.ContainsKey($module)) { $maximum = [Math]::Min($maximum, $positions[$module]) }
+        }
+        if ($minimum -gt $maximum) {
+            throw "$($Group.Name) cannot preserve setup order for $($fixture.Name)"
+        }
+        $slot = [Math]::Min([Math]::Max($fixture.Slot, $minimum), $maximum)
+        # These two shared modules use a single setup boundary in every harness.
+        if ($slot -gt 0 -and $slot -lt $ordered.Count -and
+                $ordered[$slot - 1].Name -eq 'SCCustody.lua' -and
+                $ordered[$slot].Name -eq 'SCCustodyWorkChecks.lua') {
+            if ($slot -lt $maximum) { $slot++ }
+            elseif ($slot -gt $minimum) { $slot-- }
+            else { throw "$($Group.Name) splits the custody pair at $($fixture.Name)" }
+        }
+        if (-not $fixturesAt.ContainsKey($slot)) { $fixturesAt[$slot] = [Collections.Generic.List[string]]::new() }
+        $fixturesAt[$slot].Add($fixture.Path)
+        $previous = $slot
+    }
+    for ($index = 0; $index -le $ordered.Count; $index++) {
+        if ($fixturesAt.ContainsKey($index)) { $fixturesAt[$index] }
+        if ($index -lt $ordered.Count) { $ordered[$index].Path }
+    }
+}
+
+function Set-ScTestGroupGameOrder([hashtable]$Group) {
+    # A namespace-reset fixture can boot a second client phase while
+    # retaining the previous scenario's plain Lua result for assertions.
+    $sources = [Collections.Generic.List[string]]::new()
+    $Group.Files = @(foreach ($file in $Group.Files) {
+        if ($Group.ResetLua -contains [IO.Path]::GetFileName($file) -and $sources.Count -gt 0) {
+            Get-ScOrderedTestLua $Group $sources.ToArray()
+            $sources.Clear()
+        }
+        $sources.Add($file)
+    }
+    Get-ScOrderedTestLua $Group $sources.ToArray())
+    return $Group
+}

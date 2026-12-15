@@ -2435,6 +2435,11 @@ do
         "loose jewelry waits when every valuables marker is full")
 end
 
+-- The transport scenarios below cover the fallback when the supplier is
+-- unavailable. Restore the real module before the separate mixture tests.
+local cleaningSupplies = SC.CleaningSupplies
+SC.CleaningSupplies = nil
+
 -- A cleaner borrows the exact tool and liquid from marked storage, performs
 -- the targeted action, then returns those same objects. Personal inventory
 -- must remain separate from the loan receipt.
@@ -2743,6 +2748,8 @@ do
         1, false, false)
     ItemTag, Fluid, ZomboidGlobals, SC.Downtime = oldTag, oldFluid, oldGlobals, oldDowntime
 end
+
+SC.CleaningSupplies = cleaningSupplies
 
 -- A reusable sorting-floor job may abandon an unreadable/oversized cargo
 -- claim when its worker leaves duty. Only the exact current claim remains

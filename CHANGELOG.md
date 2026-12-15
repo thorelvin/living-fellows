@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.214 - Stock game order for Lua tests
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Load test modules in the same order as Project Zomboid while preserving fixture setup and intentional reload tests.
+- Check for future order regressions. All 419 stock Lua test groups now follow the game order in each load phase.
+
 ## 0.27.213 - Shared camp job registry
 
 Bridge protocol 42.22-isocompanion-41.

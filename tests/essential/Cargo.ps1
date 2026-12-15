@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Ordered production sources and compact outcomes; each group gets a fresh Lua environment.
+& {
 @{ Name = 'expedition-boarding-active-clock'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
@@ -35,7 +36,7 @@
     (Join-Path $Client 'SCOddballRoadside.lua'),
     (Join-Path $Core 'oddball_roadside_harness.lua')) }
 
-@{ Name = 'sorting-receipts-and-expedition-departure'; Files = @(
+@{ Name = 'sorting-receipts-and-expedition-departure'; ReplayLua = 'SCBaseWork.lua'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCall.lua'),
@@ -800,7 +801,7 @@
     (Join-Path $Client 'SCFloorSort.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $Gameplay 'floor_cargo_logistics_harness.lua')) }
-@{ Name = 'floor-stack-reload'; Extended = $true; Files = @(
+@{ Name = 'floor-stack-reload'; ReplayLua = 'SCFloorSort.lua'; Extended = $true; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCNativeList.lua'),
@@ -1261,3 +1262,4 @@
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCRadioOrders.lua'),
     (Join-Path $Core 'radio_orders_harness.lua')) }
+} | ForEach-Object { Set-ScTestGroupGameOrder $_ }
