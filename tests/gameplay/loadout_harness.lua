@@ -205,7 +205,7 @@ local function testSparePadFit()
             return not rejected
         end,
     }
-    for _, scenario in ipairs({ "equip", "manual-race", "failed-effect" }) do
+    for _, scenario in ipairs({ "equip", "manual-race", "failed-effect", "quest-mid-pose" }) do
         local knee = scenario == "manual-race"
         local originalType = knee and "Base.Kneepad_Right" or "Base.ElbowPad_Right"
         local right, left = knee and kneeRight or elbowRight, knee and kneeLeft or elbowLeft
@@ -243,6 +243,9 @@ local function testSparePadFit()
         spare:setFavorite(true)
         spare:setName("Spare pad")
         spare:getModData().padMark = scenario
+        local selected = sc.Logistics.status(fellow).clothingUpgrade
+        check(selected and selected.item == spare,
+            "the favourite spare remains an eligible exact owned clothing upgrade")
         made, visual, rejected = nil, "active", scenario == "failed-effect"
         check(sc.Logistics.update(fellow, nil, safe) and made == nil,
             "the spare is fitted only after the supervised wear pose")
@@ -252,6 +255,9 @@ local function testSparePadFit()
             fellow.inventory:AddItem(manual)
             fellow:setWornItem(left, manual)
             manual:getModData().SC_ManualWearFor = fellow.id
+        end
+        if scenario == "quest-mid-pose" then
+            spare:getModData().LF_QuestItem = true
         end
         visual = "completed"
         local equipped = sc.Logistics.update(fellow, nil, safe)

@@ -1425,7 +1425,7 @@ local function selectOwnedClothingUpgrade(actor, audit)
         -- Favourite is a disposal guard, not a veto against wearing a gift.
         -- Personal keepsakes remain outside autonomous loadout choices.
         local personal = SC.PersonalItems and SC.PersonalItems.isProtected
-            and SC.PersonalItems.isProtected(record.item, actor, "loadout")
+            and SC.PersonalItems.isProtected(record.item, actor, "equip")
         if record.category == "clothing" and not personal
             and not isWorn(actor, record.item) then
             local accepted, difference, current, location, extraType =
@@ -1530,7 +1530,7 @@ local function commitSparePad(actor, record, transaction, root)
     if not accepted or extraType ~= record.extraType or location ~= record.location
         or utility.containerContainsIdentity(source, item) ~= true
         or (SC.PersonalItems and SC.PersonalItems.isProtected
-            and SC.PersonalItems.isProtected(item, actor, "loadout")) then
+            and SC.PersonalItems.isProtected(item, actor, "equip")) then
         return false, "spare_pad_fit_changed"
     end
     local made, fitted = pcall(instanceItem, extraType)

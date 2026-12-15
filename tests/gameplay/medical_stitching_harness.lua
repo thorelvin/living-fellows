@@ -70,7 +70,8 @@ for _,kind in ipairs({'thread','needle','suture','fresh'}) do
     local actor,part,fresh,consume,needle=F.patient(nil,kind=='suture' and 'suture' or 'thread')
     local chosen=kind=='needle' and needle or kind=='fresh' and fresh or consume
     chosen.favorite=true
-    check(not SC.PersonalItems.isProtected(chosen,actor,'medical_consume'),'ordinary favorite has no personal marker for '..kind)
+    check(SC.PersonalItems.personalRecord(chosen)==nil and SC.PersonalItems.isProtected(chosen,actor,'medical_consume'),
+        'plain favorite '..kind..' is protected without a personal record')
     local okay,why=M.treat(actor,actor)
     check(not okay and not part.stitchCalls and part.isBandaged and consume.useCalls==nil,
         'plain favorite '..kind..' is refused before stitching or consumption')

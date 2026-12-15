@@ -72,13 +72,13 @@ local holderKeys = {
 local operationKeys = {
     "<nil>", "bandit_raid_loot", "base_build", "base_clean", "base_haul",
     "base_return_deposit", "build_material", "camp_fire", "camp_reading_borrow",
-    "camp_supply", "chef_fire", "clothing_tear", "craft_material", "dry_self",
+    "camp_supply", "chef_fire", "clothing_tear", "craft_material", "dry_self", "equip",
     "farm_borrow", "farm_deposit", "farm_return", "farm_tool", "force_open",
     "habit_consume", "kept_harvest_deposit", "loadout", "logistics_take",
     "medical_consume", "needs_consume", "player_move", "production_deposit",
     "production_release", "read", "release_work_cargo", "repair", "restore",
     "return_to_owner", "surplus_sort", "tailoring", "transactional_move",
-    "trade", "trap_craft", "wash_bandage", "work_gather", "work_transport", "workout",
+    "trade", "trap_craft", "wash_bandage", "wash_favorite_bandage", "work_gather", "work_transport", "workout",
 }
 
 local entries = {

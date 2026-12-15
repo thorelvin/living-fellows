@@ -403,6 +403,13 @@ local function checkPersonalRecord(_, data, ctx)
     return operation ~= "return_to_owner" or requester ~= record.ownerId
 end
 
+local function checkRoutineProtection(item, data, ctx)
+    local operation = ctx.operation
+    local allowFavorite = allowedOperations[operation]
+        or (operation == "return_to_owner" and checkPersonalRecord(item, data, ctx) == false)
+    return SC.CustodyWorkChecks.routineHold(item, data, ctx, allowFavorite)
+end
+
 local Custody = SC.Custody
 if not Custody.registered("personal-record", "SCPersonalItems") then
     Custody.claim {
@@ -424,6 +431,7 @@ Custody.define("personal", {
         "expedition-wood",
         { check = checkCampCargo },
         "personal-record",
+        { check = checkRoutineProtection },
     } },
 })
 

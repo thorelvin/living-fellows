@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.201 - Routine item custody protections
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Routine companion item checks protect trade recovery, quest items, another carrier's expedition fuel, and favourites.
+- Companions can still equip favourite clothing, use favourite towels for drying and wash favourite dirty dressings. Keepsakes retain their existing read, repair and return allowances.
+
 ## 0.27.200 - Owner-registered item custody
 
 Bridge protocol 42.22-isocompanion-41.

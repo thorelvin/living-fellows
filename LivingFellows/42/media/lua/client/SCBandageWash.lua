@@ -68,8 +68,9 @@ function W.carriedEntry(actor, item, entries)
     end
 end
 local function strict(actor, item, allowFavorite)
+    local operation = allowFavorite and "wash_favorite_bandage" or "wash_bandage"
     if not SC.PersonalItems or type(SC.PersonalItems.isProtected) ~= "function"
-        or SC.PersonalItems.isProtected(item, actor, "wash_bandage") == true then return false end
+        or SC.PersonalItems.isProtected(item, actor, operation) == true then return false end
     if SC.WorkTransport and SC.WorkTransport.foreignProtected then
         local protected, reason = SC.WorkTransport.foreignProtected(item, actor)
         if protected == true and not (allowFavorite and reason == "favorite_item") then return false end

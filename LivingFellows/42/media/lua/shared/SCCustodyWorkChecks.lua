@@ -207,4 +207,26 @@ function Checks.carUnloadMarker(_, data)
     return data.LF_CarUnloadJob ~= nil
 end
 
+-- Routine item protection follows the existing Personal custody claims.
+function Checks.routineHold(item, data, ctx, allowFavorite)
+    if not data then return end
+    if Checks.tradeRecovery(item, data) then return true, "trade_recovery_owned" end
+    if Checks.questItem(item, data) or Checks.questReward(item, data) then
+        return true, "quest_item_owned"
+    end
+    local actor = ctx.actor
+    local fuel = data.LF_ExpeditionFuel
+    if type(fuel) == "table" and SC.ExpeditionFuel then
+        local requester = type(actor) == "string" and actor or SC.GameplayUtil.idOf(actor)
+        if tostring(fuel.ownerId or "") ~= tostring(requester or "") and SC.ExpeditionFuel.reserved(item) then
+            return true, "expedition_fuel_owned"
+        end
+    end
+    local operation = ctx.operation
+    if allowFavorite or operation == "equip" or operation == "wash_favorite_bandage"
+        or operation == "dry_self" then return end
+    local favorite, available = SC.GameplayUtil.call(item, "isFavorite")
+    if available and favorite == true then return true, "favorite_item" end
+end
+
 return Checks

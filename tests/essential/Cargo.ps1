@@ -61,6 +61,21 @@
     (Join-Path $Core 'item_custody_registry_harness.lua')
 ) }
 
+@{ Name = 'item-custody-routine'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCWorkTransport.lua'),
+    (Join-Path $Client 'SCPersonalItems.lua'),
+    (Join-Path $Client 'SCBandageWash.lua'),
+    (Join-Path $Client 'SCBandageWashing.lua'),
+    (Join-Path $Core 'item_custody_routine_harness.lua')
+) }
+
 @{ Name = 'item-custody-matrix'; Extended = $true
     Golden = (Join-Path $Core 'item_custody_matrix.golden.txt'); Files = @(
     (Join-Path $Core 'core_fixture.lua'),

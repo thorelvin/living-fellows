@@ -279,8 +279,8 @@
       }
     ],
     "clearOnHolderGone": false,
-    "views": "Foreign, Logistics expedition receipt, conditional BaseFuel reservation",
-    "exceptions": "Foreign allows the tagged owner and continues. The standalone Cargo and Personal views do not check this key."
+    "views": "Personal, Foreign, Logistics expedition receipt, conditional BaseFuel reservation",
+    "exceptions": "The tagged carrier can use their own fuel. Other callers hold fuel while the expedition still reserves it."
   },
   "LF_ExpeditionFuelGenerator": {
     "kind": "not_item",
@@ -965,8 +965,8 @@
       }
     ],
     "clearOnHolderGone": false,
-    "views": "Foreign, Logistics, Habit stock, Bandit raid, extortion, Trade",
-    "exceptions": "Trade lets known inactive quests go after clearing and holds unknown factions. Shared Cargo and Personal do not check the tags directly. Taxi checks the native isQuestItem flag. These writers only set Lua item modData."
+    "views": "Personal, Foreign, Logistics, Habit stock, Bandit raid, extortion, Trade",
+    "exceptions": "Trade clears known inactive quest tags and holds unknown factions. Taxi checks the separate native quest flag."
   },
   "LF_QuestReward": {
     "kind": "custody",
@@ -992,8 +992,8 @@
       }
     ],
     "clearOnHolderGone": false,
-    "views": "Foreign, Logistics, Habit stock, Bandit raid, extortion, Trade",
-    "exceptions": "Trade lets known inactive quests go after clearing and holds unknown factions. Shared Cargo and Personal do not check the tags directly. Taxi checks the native isQuestItem flag. These writers only set Lua item modData."
+    "views": "Personal, Foreign, Logistics, Habit stock, Bandit raid, extortion, Trade",
+    "exceptions": "Trade clears known inactive quest tags and holds unknown factions. Taxi checks the separate native quest flag."
   },
   "LF_QuestRewardChoice": {
     "kind": "item_info",
@@ -1202,8 +1202,8 @@
       }
     ],
     "clearOnHolderGone": false,
-    "views": "Foreign, Logistics, Habit stock, Taxi, Bandit raid, extortion, Trade",
-    "exceptions": "The shared Cargo and Personal views do not check trade recovery."
+    "views": "Personal, Foreign, Logistics, Habit stock, Taxi, Bandit raid, extortion, Trade",
+    "exceptions": "Presence of this mark keeps the item with the pending recovery."
   },
   "LF_TradeRecoveryId": {
     "kind": "custody",
@@ -1237,8 +1237,8 @@
       }
     ],
     "clearOnHolderGone": false,
-    "views": "Foreign, Logistics, Habit stock, Taxi, Bandit raid, extortion, Trade",
-    "exceptions": "The shared Cargo and Personal views do not check trade recovery."
+    "views": "Personal, Foreign, Logistics, Habit stock, Taxi, Bandit raid, extortion, Trade",
+    "exceptions": "Presence of this mark keeps the item with the pending recovery."
   },
   "LF_TradeRecoveryState": {
     "kind": "custody",
