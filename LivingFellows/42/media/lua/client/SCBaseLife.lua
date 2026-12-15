@@ -5192,6 +5192,9 @@ local function retireResidentJob(base, job, index, id)
         if base == activeBase() then return BaseLife.cancelJob(job.id) end
     else
         if job.assignedId ~= id and job.reservedBy ~= id then return true end
+        if SC.CampJobs.waitsForOwner(job, "releaseAffinity") then
+            return false, "base_work_cancel_unavailable"
+        end
         if job.state == "manual" or job.reservedBy and job.reservedBy ~= id then
             -- The current lease (or player build) belongs to someone else.
             if job.assignedId == id then
@@ -5276,6 +5279,9 @@ local function releaseExpiredJob(job)
     if job.reservedBy and hotwire and hotwire.defersCampWork
         and hotwire.defersCampWork(U().resolveActor(job.reservedBy)) then
         return false, "camp_return_deferred"
+    end
+    if SC.CampJobs.waitsForOwner(job, "releaseAffinity") then
+        return false, "base_work_cancel_unavailable"
     end
     if job.state == "reserved" then
         if BaseLife.releaseGoneWorkerJob(job) then return true end
@@ -5539,6 +5545,9 @@ function BaseLife.claimJob(actorId, accept)
     local existing = BaseLife.jobFor(actorId)
     if existing then
         if not BaseLife.workPermitted(actorId, existing) then return nil, "infection_restriction" end
+        if SC.CampJobs.waitsForOwner(existing, "releaseAffinity") then
+            return nil, "base_work_cancel_unavailable"
+        end
         return existing, "existing_job"
     end
     local actor = U().resolveActor and U().resolveActor(actorId)
@@ -5554,14 +5563,16 @@ function BaseLife.claimJob(actorId, accept)
     end
     local best, bestScore
     for _, job in ipairs(base.jobs) do
+        local waiting = SC.CampJobs.waitsForOwner(job, "releaseAffinity", true)
         -- Older saves may already have parked a farm job after repeated
         -- streaming/supply failures. Migrate it on the next work scan.
-        if job.state == "blocked" and (job.attempts or 0) > 0
+        if not waiting and job.state == "blocked" and (job.attempts or 0) > 0
             and transientJobDelay(job, job.blocker) then
             job.attempts, job.retryAt, job.updatedAt = 0, current, current
         end
         if (job.state == "pending" or (job.state == "blocked" and job.retryAt <= current
             and (not BaseLife.jobParked(job) or BaseLife.jobAutoRetry(job))))
+            and not waiting
             and (accept==nil or accept(job)==true) then
             -- A restored or expired unload may still name its first worker.
             -- Let another resident claim it once that worker is loaded and
@@ -5631,6 +5642,9 @@ end
 function BaseLife.releaseJob(id, actorId, reason)
     local job = BaseLife.job(id)
     if not job or (actorId ~= nil and job.reservedBy ~= actorId) then return false, "job_not_owned" end
+    if SC.CampJobs.waitsForOwner(job, "cancel") then
+        return false, "base_work_cancel_unavailable"
+    end
     local policy = SC.CampJobs.definition(job.type)
     if policy.pauseOnRelease then
         local paused, why = operations.pauseJobLease(job, policy, reason or "job_released")
@@ -5645,7 +5659,7 @@ function BaseLife.releaseJob(id, actorId, reason)
     end
     local fuelWork = SC.CampJobs.exactCargoOwner(job.type)
     local retainedCargo
-    if fuelWork and job.assignedId ~= nil then
+    if fuelWork and job.assignedId ~= nil and type(job.target) == "table" then
         local owner = U().resolveActor(job.assignedId)
         if type(fuelWork.cancel) ~= "function" then
             return false, "fuel_work_cancel_unavailable"
@@ -5681,6 +5695,9 @@ end
 function BaseLife.blockJob(id, actorId, reason, retryMs)
     local job = BaseLife.job(id)
     if not job or (actorId ~= nil and job.reservedBy ~= actorId) then return false, "job_not_owned" end
+    if SC.CampJobs.waitsForOwner(job, "releaseAffinity") then
+        return false, "base_work_cancel_unavailable"
+    end
     local policy = SC.CampJobs.definition(job.type)
     if policy.pauseOnBlock then
         local paused, why = operations.pauseJobLease(job, policy, reason or "job_blocked")
@@ -5697,7 +5714,7 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
     -- out twice but not whose approach failed.
     local worker = actorId or job.reservedBy
     local fuelWork = SC.CampJobs.exactCargoOwner(job.type)
-    if worker ~= nil and fuelWork
+    if worker ~= nil and fuelWork and type(job.target) == "table"
         and type(fuelWork.releaseAffinity) == "function" then
         fuelWork.releaseAffinity(U().resolveActor(worker), job)
     end
@@ -5796,6 +5813,9 @@ function BaseLife.completeJob(id, actorId, result)
     if not base or not job or (actorId ~= nil and job.reservedBy ~= actorId) then
         return false, "job_not_owned"
     end
+    if SC.CampJobs.waitsForOwner(job, "update") then
+        return false, "base_work_cancel_unavailable"
+    end
     if SC.MedicalVisits and SC.MedicalVisits.isJob(job) then
         local stopped, why = SC.BaseWork.cancelJob(id, actorId or job.reservedBy, "medical_visit_completed")
         if stopped ~= true then return false, why end
@@ -5820,6 +5840,9 @@ function BaseLife.cancelJob(id)
     if base then job, index = findById(base.jobs, id) end
     if not job then return false, "unknown_job" end
     if job.state == "manual" then return false, "player_build_in_progress" end
+    if SC.CampJobs.waitsForOwner(job, "cancel") then
+        return false, "base_work_cancel_unavailable"
+    end
     if BaseLife.releaseGoneWorkerJob(job, index) then return true, job end
     if type(job.target) == "table" and job.target.yardUnstack and SC.LogYard then
         local actor = U().resolveActor(job.target.yardUnstack.ownerId)
@@ -5998,6 +6021,9 @@ function BaseLife.retryJob(id)
         return BaseLife.retryProductionOrder(job.target.orderId)
     end
     if job.state ~= "blocked" then return false, "job_not_blocked" end
+    if SC.CampJobs.waitsForOwner(job, "releaseAffinity") then
+        return false, "base_work_cancel_unavailable"
+    end
     if SC.BandageWashing and SC.BandageWashing.needsReview(job) then
         -- Settle with the original owner even when they no longer work here.
         -- An uncertain receipt must stay visible and cannot perform a wash.
@@ -6164,7 +6190,8 @@ function BaseLife.auditJobRecovery()
     for _ = 1, #base.jobs do
         BaseLife._navigationRecoveryCursor = BaseLife._navigationRecoveryCursor % #base.jobs + 1
         local job = base.jobs[BaseLife._navigationRecoveryCursor]
-        if BaseLife.jobParked(job) and BaseLife.navigationFailure(job.blocker) then
+        if BaseLife.jobParked(job) and BaseLife.navigationFailure(job.blocker)
+            and not SC.CampJobs.waitsForOwner(job, "releaseAffinity") then
             local recovery = type(job.navigationRecovery) == "table" and job.navigationRecovery or {}
             job.navigationRecovery = recovery
             local target = type(job.target) == "table" and job.target or {}

@@ -603,6 +603,139 @@ for _, exit in ipairs({"block", "release"}) do
         and job.target.cleanLoans == loans and loans.tool.id == 7, "cleaning lease exit retains exact loans")
 end
 
+-- An unavailable exact owner must not be replaced by another controller or
+-- lose its recorded work. Retry the same receipt once its owner returns.
+do
+    local unavailable = "base_work_cancel_unavailable"
+    local function retained(kind, operation, options, invoke, result)
+        observe(kind, operation, "exact-owner-unavailable-with-claim", options, function(base, row)
+            local state, holder, assigned, lease, retry, blocker = row.state, row.reservedBy,
+                row.assignedId, row.leaseUntil, row.retryAt, row.blocker
+            local target = row.target
+            local stage = target.stage
+            local reply = Call.pack(invoke(base, row))
+            assert(reply[1] == result and (operation == "claimJob" or reply[2] == unavailable),
+                kind .. " " .. operation .. " must refuse a missing exact owner")
+            assert(base.jobs[1] == row and row.state == state and row.reservedBy == holder
+                and row.assignedId == assigned and row.target == target and target.stage == stage
+                and row.leaseUntil == lease and row.retryAt == retry and row.blocker == blocker,
+                kind .. " " .. operation .. " changed outstanding work")
+            return Call.unpack(reply)
+        end)
+    end
+    for _, kind in ipairs(keys(fuelOwners)) do
+        local name = fuelOwners[kind]
+        retained(kind, "cancelJob", {missingOwner = name, receipt = "fuel"}, cancelJob, false)
+        retained(kind, "blockJob", {missingOwner = name, receipt = "fuel"},
+            function() return Life.blockJob(job.id, worker, "matrix_unrecognized", 1000) end, false)
+        retained(kind, "claimJob", {missingOwner = name, receipt = "fuel", state = "blocked"}, claimJob, nil)
+        retained(kind, "retireResidentJob", {missingOwner = name, receipt = "fuel", gone = worker},
+            retireResidentJob, false)
+        retained(kind, "BaseWork.reconcileExpiredJob", {missingOwner = name, receipt = "fuel", gone = worker},
+            reconcileExpiredJob, false)
+        -- The item/native token can be in the owner's own saved fields even
+        -- when BaseWork has no local actor state left after loading a save.
+        retained(kind, "BaseWork.cancel", {missingOwner = name, receipt = "fuel", state = "pending"},
+            workCancelActor, false)
+
+        observe(kind, "cancelJob", "exact-owner-unavailable-idle", {
+            missingOwner = name, state = "pending", unassigned = true,
+        }, function()
+            local okay, row = cancelJob()
+            assert(okay == true and row == job, kind .. " idle job could not be cancelled")
+            return okay, row
+        end)
+
+        observe(kind, "cancelJob", "exact-owner-returns", {receipt = "fuel"}, function(_, row)
+            local owner = SC[name]
+            SC[name] = nil
+            local stopped, why = Life.cancelJob(row.id)
+            assert(stopped == false and why == unavailable and row.target.stage == "selected")
+            SC[name] = owner
+            local okay, result = Life.cancelJob(row.id)
+            assert(okay == true and result == row and calls[#calls] == name .. ".cancel" .. tuple(actors[worker], row),
+                kind .. " recovered through a different owner")
+            return okay, result
+        end)
+    end
+
+    local savedFields = {
+        generator_service = "serviceStarted", stack_logs = "outputNativeId",
+        refuel_generator = "canBefore", wash_vehicle = "fillBefore",
+    }
+    for _, kind in ipairs(keys(savedFields)) do
+        local field = savedFields[kind]
+        -- The native receipt can survive save normalization without its lease.
+        observe(kind, "releaseJob", "exact-owner-missing-saved-field", {
+            missingOwner = fuelOwners[kind], state = "blocked", unassigned = true,
+        }, function(_, row)
+            local value = field == "serviceStarted" and true or 71
+            row.target[field] = value
+            row.retryAt = 80000
+            local okay, why = Life.releaseJob(row.id, nil, "matrix_release")
+            assert(okay == false and why == unavailable and row.state == "blocked"
+                and row.retryAt == 80000 and row.target[field] == value)
+            okay, why = Life.retryJob(row.id)
+            assert(okay == false and why == unavailable and row.retryAt == 80000)
+            return okay, why
+        end)
+    end
+
+    for _, kind in ipairs({"build", "fetch"}) do
+        for _, probe in ipairs({
+            {name = "cancelJob", run = cancelJob, expect = false},
+            {name = "BaseWork.reconcileExpiredJob", run = reconcileExpiredJob, expect = false},
+            {name = "claimJob", run = claimJob},
+            {name = "BaseWork.cancel", run = workCancelActor, expect = false},
+        }) do
+            observe(kind, probe.name, "independent-yard-owner-missing", {
+                receipt = "unstack", missingOwner = "LogYard", state = "pending", unassigned = true,
+            }, function(base, row)
+                local reply = Call.pack(probe.run(base, row))
+                assert(reply[1] == probe.expect and (probe.name == "claimJob" or reply[2] == unavailable))
+                assert(base.jobs[1] == row and row.target.yardUnstack.ownerId == worker
+                    and row.state == "pending" and row.assignedId == nil and row.reservedBy == nil,
+                    "independent yard claim changed while its owner was missing")
+                return Call.unpack(reply)
+            end)
+        end
+    end
+
+    observe("refuel_vehicle", "completeJob", "exact-updater-available-without-cancel", {
+        receipt = "fuel",
+    }, function(base, row)
+        local owner = SC.VehicleRefuel
+        SC.VehicleRefuel = {update = function() end}
+        local okay, result = Life.completeJob(row.id, worker, "verified_refuel_complete")
+        SC.VehicleRefuel = owner
+        assert(okay == true and result == row and base.jobs[1] == nil)
+        return okay, result
+    end)
+    observe("refuel_vehicle", "BaseWork.cancelJob", "actorless-malformed-idle", {
+        state = "pending", unassigned = true,
+    }, function(_, row)
+        local target = row.target
+        row.target = 7
+        local okay, why = workCancelJob()
+        row.target = target
+        assert(okay == true and why == "base_job_not_started")
+        return okay, why
+    end)
+end
+
+do
+    setup("stack_logs", {state = "pending", unassigned = true})
+    local yard = SC.LogYard
+    SC.LogYard = nil
+    job.target.logs = {{id = 71}}
+    local cancelled, why = Life.cancelJob(job.id)
+    assert(cancelled == false and why == "base_work_cancel_unavailable"
+        and Life.job(job.id) == job, "saved log receipts wait for the exact yard owner")
+    job.target.logs = {}
+    assert(Life.cancelJob(job.id) == true, "an empty saved log list needs no settlement")
+    SC.LogYard = yard
+end
+
 SC_TEST_GOLDEN = table.concat(rows, "\n")
 SC_TEST_REPORT = "CAMP_JOB_TYPE_MATRIX types=" .. #types .. " roles=" .. #roles
     .. " blocker_reasons=" .. #blockReasons .. " rows=" .. #rows

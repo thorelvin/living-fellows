@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.223 - Wait for the exact cargo owner
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Keep active fuel, unloading, upkeep and log-yard receipts attached when their own module is unavailable. Resume recovery through that same owner when it returns.
+
 ## 0.27.222 - Free the radio computer when a job pauses
 
 Bridge protocol 42.22-isocompanion-41.

@@ -414,10 +414,82 @@ function Jobs.isSingleItemTransfer(job)
     return job.type == "haul" or job.singleItemTransfer == true
 end
 
-function Jobs.exactCargoOwner(kind, fallback)
+function Jobs.exactCargoOwner(kind)
     local entry = Jobs.definition(kind)
-    if entry.exactCargo then
-        return SC[entry.owner] or fallback
+    local owner = entry.exactCargo and SC[entry.owner]
+    return type(owner) == "table" and owner or nil
+end
+
+local function hasWorker(id)
+    return type(id) == "string" and id ~= ""
+end
+
+local function hasEntries(value)
+    if type(value) ~= "table" then return false end
+    for _ in pairs(value) do return true end
+    return false
+end
+
+local function carriesExactWork(job)
+    if hasWorker(job.assignedId) or hasWorker(job.reservedBy)
+        or job.state == "active" or job.state == "reserved" then return true end
+    local target = job.target
+    return type(target) == "table" and (hasWorker(target.stage)
+        and target.stage ~= "selecting" and target.stage ~= "preparing"
+        or type(target.itemId) == "number" or hasWorker(target.itemId)
+        or type(target.receipt) == "table" or target.serviceStarted == true
+        or hasWorker(target.sourceStorageId) or type(target.canBefore) == "number"
+        or type(target.tankBefore) == "number" or type(target.waterBefore) == "number"
+        or type(target.fillBefore) == "number" or type(target.actionStartedAt) == "number"
+        or hasWorker(target.outputId) or type(target.outputNativeId) == "number"
+        or type(target.yardUnstack) == "table"
+        or hasEntries(target.logs)
+        or hasEntries(target.ropes)
+        or target.attempted == true)
+end
+
+local cancelOwners = {}
+for _, entry in pairs(definitions) do
+    if entry.exactCargo then cancelOwners[entry.owner] = "cancel" end
+end
+
+local function methodUnavailable(name, method)
+    local owner = SC[name]
+    return type(owner) ~= "table" or type(owner[method]) ~= "function"
+end
+
+function Jobs.needsCancelCheck()
+    if methodUnavailable("LogYard", "cancelUnstack") then return true end
+    for name, method in pairs(cancelOwners) do
+        if methodUnavailable(name, method) then return true end
     end
-    return nil
+    return false
+end
+
+local function yardReceipt(job)
+    local target = type(job) == "table" and job.target
+    return type(target) == "table" and type(target.yardUnstack) == "table" and target.yardUnstack or nil
+end
+
+local function waitsForYard(job, method)
+    return yardReceipt(job) ~= nil and (
+        methodUnavailable("LogYard", "cancelUnstack")
+        or method == "releaseAffinity" and methodUnavailable("LogYard", "releaseUnstackAffinity"))
+end
+
+function Jobs.involvesActor(job, id)
+    if job.assignedId == id or job.reservedBy == id then return true end
+    local receipt = yardReceipt(job)
+    return receipt ~= nil and receipt.ownerId == id
+end
+
+-- An idle row needs no settlement. A lease, assigned worker or saved
+-- receipt must wait until that chore can settle its own work.
+function Jobs.waitsForOwner(job, method, includeUnstarted)
+    if waitsForYard(job, method) then return true end
+    local entry = type(job) == "table" and Jobs.definition(job.type)
+    if not entry or not entry.exactCargo then return false end
+    local owner = Jobs.exactCargoOwner(job.type)
+    return (not owner or type(owner[method]) ~= "function" or type(job.target) ~= "table")
+        and (includeUnstarted == true or carriesExactWork(job)) or false
 end

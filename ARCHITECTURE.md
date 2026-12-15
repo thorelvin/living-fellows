@@ -107,6 +107,8 @@ Releasing or blocking a stock transfer keeps its exact item or batch for retry. 
 
 A cleaner keeps the exact borrowed tools and mixture through a release or block. The owner returns verified loans during the ordinary cleanup or cancellation path.
 
+Vehicle and fuel receipts wait for their registered owners when recovery is unavailable. A log-yard withdrawal also keeps its own owner when it belongs to another job type.
+
 <!-- BEGIN GENERATED CAMP JOB TYPES -->
 | Type | Owner | Creation | Type-specific handling |
 | --- | --- | --- | --- |

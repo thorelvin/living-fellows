@@ -2909,6 +2909,9 @@ function BaseWork.update(actor, player, runtime)
     end
     reportBlockedTool(actor, player, state, runtime)
     local job = SC.BaseLife.jobFor(id)
+    if SC.CampJobs.waitsForOwner(job, "update", true) then
+        return true, "base_work_cancel_unavailable"
+    end
     if SC.BaseLife.restriction(id) ~= nil then
         clearGuardPatrol(actor, state, "infection_restriction")
         if job and not SC.BaseLife.workPermitted(id, job) then
@@ -3192,6 +3195,9 @@ function BaseWork.update(actor, player, runtime)
     end
     if not job and (not (activeGuard and resident.role == "guard") or namedJobWaiting(id)) then
         job = select(1, SC.BaseLife.claimJob(id))
+    end
+    if SC.CampJobs.waitsForOwner(job, "update", true) then
+        return true, "base_work_cancel_unavailable"
     end
     if job then clearGuardPatrol(actor, state, "guard_job_assigned") end
     if not job then
@@ -3835,6 +3841,24 @@ function BaseWork.isDutyDeparture(reason)
 end
 
 function BaseWork.cancel(actor, reason)
+    local id = actor and actorId(actor)
+    local life = SC.BaseLife
+    local current = actor and states[actor]
+    local job = current and current.jobId and life and life.job(current.jobId)
+    if SC.CampJobs.waitsForOwner(job, "cancel")
+        and (job.reservedBy == id or job.assignedId == id
+            or job.reservedBy == nil and job.assignedId == nil) then
+        return false, "base_work_cancel_unavailable"
+    end
+    if type(id) == "string" and SC.CampJobs.needsCancelCheck() and life and type(life.active) == "function" then
+        local base = life.active()
+        for _, pending in ipairs(base and base.jobs or {}) do
+            if SC.CampJobs.involvesActor(pending, id)
+                and SC.CampJobs.waitsForOwner(pending, "cancel") then
+                return false, "base_work_cancel_unavailable"
+            end
+        end
+    end
     local retainedCargo = false
     local departing = BaseWork.isDutyDeparture(reason)
     if SC.MedicalVisits then
@@ -3922,7 +3946,7 @@ function BaseWork.cancel(actor, reason)
             if returned ~= true then return false, why or "cleaning_return_pending" end
         end
         local fuelWork = job and SC.CampJobs.exactCargoOwner(job.type)
-        if fuelWork then
+        if fuelWork and type(fuelWork.cancel) == "function" and type(job.target) == "table" then
             local returned, returnReason = fuelWork.cancel(actor, job,
                 SC.CampJobs.definition(job.type).forwardReleaseReason and reason or nil)
             if returned ~= true then return false, returnReason end
@@ -3960,7 +3984,6 @@ function BaseWork.cancel(actor, reason)
         end
     end
     if not state then return true, retainedCargo and "base_cargo_retained" or nil end
-    local id = actorId(actor)
     if state.action then
         local cancelled, cancelReason = cancelBuildAction(actor, state,
             reason or "base_work_cancelled")
@@ -4014,7 +4037,7 @@ end
 local function settleExpiredFuelReceipt(job, ownerId)
     if type(job.target) ~= "table" or job.target.stage == nil then return true end
     -- Only the chore can release a receipt whose worker is gone for good.
-    local work = SC.CampJobs.exactCargoOwner(job.type, SC.VehicleUpkeep)
+    local work = SC.CampJobs.exactCargoOwner(job.type)
     if not BaseWork.workerUnregistered(ownerId) or not work
         or type(work.releaseAffinity) ~= "function"
         or work.releaseAffinity(nil, job) ~= true then
@@ -4027,6 +4050,11 @@ end
 -- report success while the exact accepted native action is still executable.
 function BaseWork.cancelJob(jobId, ownerId, reason)
     local visitJob = SC.BaseLife.job(jobId)
+    if SC.CampJobs.waitsForOwner(visitJob, "cancel") then
+        return false, "base_work_cancel_unavailable"
+    end
+    if visitJob and SC.CampJobs.definition(visitJob.type).exactCargo
+        and type(visitJob.target) ~= "table" then return true, "base_job_not_started" end
     if visitJob and SC.CampJobs.definition(visitJob.type).cancelWork == "field" then
         return cancelFieldJob(visitJob, jobId, ownerId, reason)
     end
@@ -4158,11 +4186,11 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
     if unloadJob and SC.CampJobs.definition(unloadJob.type).exactCargo then
         local worker = ownerId or unloadJob.assignedId
         local owner = worker and U().resolveActor(worker) or nil
-        local fuelWork = SC.CampJobs.exactCargoOwner(unloadJob.type, SC.VehicleUpkeep)
+        local fuelWork = SC.CampJobs.exactCargoOwner(unloadJob.type)
         if fuelWork and type(fuelWork.cancel) == "function" then
             return fuelWork.cancel(owner, unloadJob)
         end
-        return false, "fuel_work_cancel_unavailable"
+        return true, "base_job_not_started"
     end
     local actor = U().resolveActor(ownerId)
     local state = actor and states[actor] or nil
@@ -4273,6 +4301,9 @@ end
 function BaseWork.reconcileExpiredJob(job, ownerId)
     if type(job) ~= "table" or type(ownerId) ~= "string" then
         return false, "expired_job_owner_missing"
+    end
+    if SC.CampJobs.waitsForOwner(job, "releaseAffinity") then
+        return false, "base_work_cancel_unavailable"
     end
     local policy = SC.CampJobs.definition(job.type)
     if policy.expiredWork == "field" then
