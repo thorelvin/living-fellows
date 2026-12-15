@@ -2,6 +2,8 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.Custody and type(require) == "function" then require "SCCustody" end
+local Custody = SC.Custody
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 if not SC.Background and type(require) == "function" then pcall(require, "SCBackground") end
 if not SC.NativeCareActions and type(require) == "function" then pcall(require, "SCNativeCareActions") end
@@ -6904,6 +6906,22 @@ if SC.GameplayUtil and SC.GameplayUtil.addSleepProbe then
         local active = state and state.active
         return active ~= nil and active.kind == "rest_bed" and active.sleepStarted == true
     end, 10)
+end
+
+if Custody and not Custody.registered("book-loan", "SCDowntime") then
+    Custody.claim {
+        name = "book-loan", owner = "SCDowntime", marks = { "SC_BookLoan" },
+        check = function(item, _, ctx)
+            local category = select(1, U().call(item, "getCategory"))
+            local fullType = U().itemType(item)
+            if tostring(category) == "Literature" or string.find(string.lower(fullType), "book", 1, true) then
+                local data = select(1, U().call(item, "getModData"))
+                local loan = type(data) == "table" and data.SC_BookLoan or nil
+                if type(loan) == "table" and loan.finished ~= true
+                    and loan.actorId == U().idOf(ctx.actor) then return true end
+            end
+        end,
+    }
 end
 
 return Downtime
