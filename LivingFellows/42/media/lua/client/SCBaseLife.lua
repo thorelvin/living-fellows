@@ -5645,6 +5645,8 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
     local job = BaseLife.job(id)
     if not job or (actorId ~= nil and job.reservedBy ~= actorId) then return false, "job_not_owned" end
     local policy = SC.CampJobs.definition(job.type)
+    -- A blocked dressing wash keeps its exact batch for the same medic.
+    -- The washing controller pins an ambiguous batch for review separately.
     if (SC.MedicalVisits and SC.MedicalVisits.isJob(job))
         or (policy.cancelOnLeaseExit and job.reservedBy) then
         local stopped, why = SC.BaseWork.cancelJob(id, actorId or job.reservedBy, reason or "job_blocked")

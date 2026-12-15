@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.215 - Dressings stay with the medic for retry
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Keep the exact dressing batch when a supply shortage blocks washing. Preserve the review path for ambiguous native receipts.
+
 ## 0.27.214 - Stock game order for Lua tests
 
 Bridge protocol 42.22-isocompanion-41.

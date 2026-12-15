@@ -99,6 +99,8 @@ creation sites and the operations with rules or dispatch for that type. All type
 and role scoring logic. Operation names without a module prefix belong to
 SCBaseLife.
 
+Ordinary dressing-wash supply blocks retain the exact batch for its assigned medic. Ambiguous native wash receipts use the bandage workflow's review and recovery path.
+
 <!-- BEGIN GENERATED CAMP JOB TYPES -->
 | Type | Owner | Creation | Type-specific handling |
 | --- | --- | --- | --- |

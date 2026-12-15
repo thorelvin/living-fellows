@@ -373,10 +373,18 @@ for _, recovery in ipairs({
     {name = "uncertain-review", reason = "dressing_wash_uncertain", receipt = "dressing_review"},
 }) do
     observe("wash_dressings", "blockJob+claimJob", recovery.name, {receipt = recovery.receipt}, function()
+        local batch = job.target.dressingBatch
         local blocked, row = Life.blockJob(job.id, worker, recovery.reason)
-        assert(blocked and row == job)
+        assert(blocked and row == job and row.target.dressingBatch == batch
+            and row.assignedId == worker and row.reservedBy == nil, "blocked wash keeps its exact batch")
         SC_TEST_CLOCK = job.retryAt + 1
-        return Life.claimJob(worker)
+        local resumed, why = Life.claimJob(worker)
+        if recovery.receipt then
+            assert(not resumed and job.state == "blocked", "wash under review stays parked")
+        else
+            assert(resumed == row and resumed.target.dressingBatch == batch, "the medic resumes the same batch")
+        end
+        return resumed, why
     end)
 end
 for _, pair in ipairs({{"trap", "trapper"}, {"trap_supply", "trapper"}, {"forage", "forager"}, {"cook", "chef"}}) do
