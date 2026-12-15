@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.221 - Retain borrowed cleaning supplies for retry
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Preserve exact cleaning loans across an ordinary release or block and keep verified cleanup under the cleaning owner.
+
 ## 0.27.220 - Pause floor pickup before releasing the job
 
 Bridge protocol 42.22-isocompanion-41.

@@ -590,6 +590,16 @@ for _, kind in ipairs({"fetch", "sort"}) do
     end
 end
 
+for _, exit in ipairs({"block", "release"}) do
+    setup("clean")
+    local loans = job.target.cleanLoans
+    local released, row
+    if exit == "block" then released, row = Life.blockJob(job.id, worker, "cleaning_tool_missing")
+    else released, row = Life.releaseJob(job.id, worker, "matrix_release") end
+    assert(released and row == job and job.assignedId == worker and job.reservedBy == nil
+        and job.target.cleanLoans == loans and loans.tool.id == 7, "cleaning lease exit retains exact loans")
+end
+
 SC_TEST_GOLDEN = table.concat(rows, "\n")
 SC_TEST_REPORT = "CAMP_JOB_TYPE_MATRIX types=" .. #types .. " roles=" .. #roles
     .. " blocker_reasons=" .. #blockReasons .. " rows=" .. #rows

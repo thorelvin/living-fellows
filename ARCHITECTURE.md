@@ -105,6 +105,8 @@ Fetch remains a supported single-item job for existing saves and external caller
 
 Releasing or blocking a stock transfer keeps its exact item or batch for retry. Explicit cancellation still settles cargo before removing the job.
 
+A cleaner keeps the exact borrowed tools and mixture through a release or block. The owner returns verified loans during the ordinary cleanup or cancellation path.
+
 <!-- BEGIN GENERATED CAMP JOB TYPES -->
 | Type | Owner | Creation | Type-specific handling |
 | --- | --- | --- | --- |
