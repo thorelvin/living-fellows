@@ -1,8 +1,18 @@
 -- SPDX-License-Identifier: MIT
 
 local SC = LivingFellows
+if not SC.Custody then require "SCCustody" end
+local Custody = SC.Custody
+local WorkChecks = SC.CustodyWorkChecks
 local Loot = {}
 SC.BanditRaidLoot = Loot
+
+if not Custody.registered("legacy-personal-item", "SCBanditRaidLoot") then
+    Custody.claim {
+        name = "legacy-personal-item", owner = "SCBanditRaidLoot", marks = { "LF_PersonalItem" },
+        check = WorkChecks.legacyPersonalMarked,
+    }
+end
 
 local ACTION = "bandit_raid_loot"
 local MAX_ITEMS = 8
@@ -146,7 +156,7 @@ end
 local function protected(item, actor)
     if U().call(item, "isFavorite") == true then return true end
     local data = U().call(item, "hasModData") == true and U().modData(item) or nil
-    if data and (data.LF_QuestItem or data.LF_QuestReward or data.LF_PersonalItem
+    if data and (data.LF_QuestItem or data.LF_QuestReward or WorkChecks.legacyPersonalMarked(item, data)
         or data.LF_TradeRecoveryId or data.LF_TradeRecoveryBuildId) then return true end
     if SC.PersonalItems and SC.PersonalItems.isProtected
         and SC.PersonalItems.isProtected(item, actor, "bandit_raid_loot") then return true end
