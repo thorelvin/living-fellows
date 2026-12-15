@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.217 - Migrate Haul jobs to Sort
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Restore and enqueue old Haul jobs as Sort. Preserve saved job IDs, targeted transfers, and existing stock receipts, including a full saved batch.
+
 ## 0.27.216 - Fetch job compatibility
 
 Bridge protocol 42.22-isocompanion-41.

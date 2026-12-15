@@ -167,6 +167,7 @@ finish()
 check(#dest.items==20 and #source.items==95,
     "bounded rotating shelf search collects a full stack beyond the first eighty objects")
 reset(7);update();phase="completed";update()
+job.singleItemTransfer = true
 SC.GameplayUtil.resolveActor=function() return nil end
 check(not SC.BaseWork.cancelJob(job.id,actor.id) and #root.items==7 and job.target.stockBatch~=nil,
     "temporarily unloaded workers retain cargo and the persistent receipt")
@@ -176,6 +177,55 @@ check(SC.BaseWork.cancelJob(job.id,actor.id) and #root.items==7 and job.target.s
     and job.assignedId==nil, "confirmed death releases work affinity while leaving every native corpse item untouched")
 check(not SC.BaseWork.storageInUse(from.id),"a confirmed dead carrier cannot lock its source marker indefinitely")
 SC.Lifecycle.isGone=savedIsGone
+do
+    reset(4)
+    local previous = source.items[1]
+    check(update(), "ordinary Sort starts before the targeted Haul migration")
+    phase="completed"
+    check(update() and #root.items==4, "ordinary Sort carries its own exact batch")
+    local firstJob, lookup = job, SC.BaseLife.job
+    firstJob.state, firstJob.reservedBy = "blocked", nil
+    job = {id="job:702",type="sort",state="active",reservedBy=actor.id,singleItemTransfer=true,
+        target={sourceCategory="general",destinationCategory="tools"}}
+    activeJob=job
+    SC.BaseLife.job=function(id) return id==firstJob.id and firstJob or lookup(id) end
+    to.category="tools"
+    phase="completed"
+    check(update() and #root.items==0 and #source.items==4 and #dest.items==0 and contains(source,previous),
+        "targeted Haul returns earlier Sort cargo to its own source before taking custody")
+    check(firstJob.target.stockBatch==nil and job.target.stockBatch==nil,
+        "the old receipt settles without creating a receipt for unrelated stock")
+    phase="active"
+    check(update() and #source.items==4 and job.target.stockBatch==nil,
+        "the targeted migrated job selects one item using the single-item route")
+    phase="completed"
+    check(update() and #root.items==1 and #source.items==3,
+        "the targeted job takes one exact item with no batch")
+    local selected = root.items[1]
+    phase="completed"
+    check(update() and #root.items==0 and #dest.items==1 and dest.items[1]==selected,
+        "the targeted job carries the same item to its explicitly requested category")
+    SC.BaseLife.job, to.category = lookup, "valuables"
+end
+
+do
+    reset(4)
+    job.singleItemTransfer = true
+    job.target.sourceCategory, job.target.destinationCategory = "general", "valuables"
+    check(update(), "the prior one-item transfer begins its approach")
+    phase="completed"
+    check(update() and #root.items==1 and #source.items==3, "the prior transfer leaves one item in custody")
+    local priorItem = root.items[1]
+    job = {id="job:702",type="sort",state="active",reservedBy=actor.id,singleItemTransfer=true,
+        target={sourceCategory="general",destinationCategory="tools"}}
+    activeJob=job
+    to.category="tools"
+    phase="completed"
+    check(update() and #root.items==0 and #source.items==4 and #dest.items==0 and contains(source,priorItem),
+        "a migrated Haul returns an unrelated single-item receipt before using its requested destination")
+    to.category="valuables"
+end
+
 local audit={counts={},profile={target={food=2,water=2,crafting=1},keep={}},capacity=50,weight=0,hardRatio=.95}
 local cash=item("Base.Money")
 check(SC.Logistics.canTake(actor,cash,"valuables",audit)==true,"money can still be collected away from marked camp storage")
@@ -388,7 +438,7 @@ SORTING_BATCH_TEST={resume=function()
         job.target.stockBatch.ids[2]=second
         check(SC.BaseWork.cancel(actor,"cancel_after_reload") and #root.items==0 and #source.items==7,
             "cancel immediately after reload reconciles and returns the entire saved stack")
-        reset(7);update();phase="completed";update();checkpoint();reloadPhase=1;return
+        reset(7);update();phase="completed";update();job.singleItemTransfer=true;checkpoint();reloadPhase=1;return
     elseif reloadPhase==1 then
         phase="completed";update();phase="completed";update()
         check(#dest.items==7 and #root.items==0 and job.target.stockBatch==nil,"reloaded controller delivers the exact saved identities")

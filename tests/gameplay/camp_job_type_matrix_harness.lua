@@ -442,6 +442,66 @@ do
         and recovered.target.destinationStorageId == "destination", "saved Fetch identity and route survive reload")
 end
 
+do
+    Life.reset()
+    local made, base = Life.create({x = 100, y = 100, z = 0}, "Haul compatibility")
+    assert(made)
+    local spec = {type = "haul", priority = 4, assignedId = worker,
+        target = {sourceCategory = "general", destinationCategory = "tools"}}
+    local accepted = Call.pack(Life.enqueueJob(spec))
+    local targeted = accepted[2]
+    assert(accepted.n == 2 and accepted[1] == true and targeted.type == "sort"
+        and targeted.singleItemTransfer == true and spec.type == "haul",
+        "the public Haul request keeps its return shape and explicit transfer route")
+    local okay, ordinary = Life.enqueueJob({type = "haul", target = {}})
+    assert(okay and ordinary.type == "sort" and ordinary.singleItemTransfer == nil,
+        "an untargeted Haul uses ordinary Sort")
+    local valid, malformed = Life.enqueueJob({type = "haul", target = 7})
+    assert(valid and malformed.type == "sort" and malformed.target == 7
+        and malformed.singleItemTransfer == nil, "scalar legacy targets remain readable")
+
+    local saved = Life.export()
+    local oldRows = saved.bases[base.id].jobs
+    oldRows[1].type, oldRows[1].singleItemTransfer, oldRows[1].state = "haul", nil, "blocked"
+    oldRows[1].blocker, oldRows[1].retryAt = "haul_cargo_owner_unknown", 8000
+    local ids, metadata = {}, {}
+    for index = 1, 20 do ids[index] = 70 + index end
+    for index = 1, 40 do metadata["value" .. index] = index end
+    oldRows[1].target.stockBatch = {owner = worker, sourceId = "storage:source",
+        destinationId = "storage:destination", ids = ids, phase = "deposit", assigned = true}
+    oldRows[1].target.metadata = metadata
+    oldRows[2].type = "haul"
+    oldRows[3].type = "haul"
+    Life.reset()
+    local restored, why = Life.restore(saved)
+    assert(restored, why)
+    local recovered = assert(Life.job(targeted.id))
+    assert(recovered.type == "sort" and recovered.singleItemTransfer == true
+        and recovered.state == "blocked" and recovered.assignedId == worker
+        and recovered.reservedBy == nil and recovered.retryAt == 8000
+        and recovered.target.sourceCategory == "general" and recovered.target.destinationCategory == "tools",
+        "cold Haul restore preserves job identity, targeted transfer and lease recovery")
+    local batch = recovered.target.stockBatch
+    assert(batch.owner == worker and batch.sourceId == "storage:source"
+        and batch.destinationId == "storage:destination" and batch.ids[1] == 71
+        and #batch.ids == 20 and batch.ids[20] == 90 and batch.phase == "deposit"
+        and recovered.target.metadata.value40 == 40 and oldRows[1].type == "haul",
+        "the saved receipt retains exact native IDs without mutating the input save")
+    SC.SortBatch.waitingForOwner = function() return false end
+    local queued, blocked = workProbes.auditSorting(Life.active(), nil, {})
+    assert(queued == false and blocked == "sorting_already_queued"
+        and #Life.active().jobs == 3 and Life.job(ordinary.id).type == "sort",
+        "overlapping saved rows keep both IDs and the audit adds no duplicate Sort")
+    local secondSave = Life.export()
+    Life.reset()
+    assert(Life.restore(secondSave))
+    recovered = assert(Life.job(targeted.id))
+    assert(recovered.type == "sort" and recovered.singleItemTransfer == true
+        and recovered.target.stockBatch.ids[2] == 72
+        and Life.job(ordinary.id).singleItemTransfer == nil and Life.job(malformed.id).target == 7,
+        "repeated save normalization preserves routing and the original receipt")
+end
+
 SC_TEST_GOLDEN = table.concat(rows, "\n")
 SC_TEST_REPORT = "CAMP_JOB_TYPE_MATRIX types=" .. #types .. " roles=" .. #roles
     .. " blocker_reasons=" .. #blockReasons .. " rows=" .. #rows

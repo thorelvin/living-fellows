@@ -2000,7 +2000,7 @@ local function findTransfer(job, actor)
         or "general"
     local requestedCategory = type(job.target) == "table" and job.target.destinationCategory
     local entry = jobEntry(job)
-    local sorting = entry and entry.stockBatch
+    local sorting = entry and entry.stockBatch and not SC.CampJobs.isSingleItemTransfer(job)
     if sorting then sourceCategory = nil end
     local scan = transferScans[job]
     if not scan or scan.actor ~= actor or scan.sourceCategory ~= sourceCategory then
@@ -2277,7 +2277,14 @@ end
 
 local function updateTransfer(actor, state, job)
     local entry = jobEntry(job)
+    local singleItem = SC.CampJobs.isSingleItemTransfer(job)
+    if singleItem and state.cargo and state.cargo.jobId ~= job.id then
+        -- A targeted transfer cannot take custody of stock from an older job.
+        local settled, reason = settleCargo(actor, state)
+        return settled, settled and "haul_cargo_returned" or reason, not settled
+    end
     if SC.SortBatch and (entry and entry.stockBatch and not state.cargo
+        and (not singleItem or type(job.target) == "table" and job.target.stockBatch)
         or state.cargo and state.cargo.batch) then
         return SC.SortBatch.update(actor,state,job)
     end
@@ -3521,7 +3528,8 @@ local function auditSorting(base, remainingBudget, scan)
     end
     for _, job in ipairs(base.jobs or {}) do
         local entry = jobEntry(job)
-        if entry and entry.stockBatch and job.state ~= "completed" and job.state ~= "cancelled"
+        if entry and entry.stockBatch and not SC.CampJobs.isSingleItemTransfer(job)
+            and job.state ~= "completed" and job.state ~= "cancelled"
             and not (SC.SortBatch and SC.SortBatch.waitingForOwner(job)) then
             return false, "sorting_already_queued"
         end

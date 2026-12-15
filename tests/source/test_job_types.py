@@ -201,6 +201,15 @@ def validate(inventory, sources):
             errors.append(f"{label} has invalid operations")
         creators = row.get("creators", [])
         legacy = row.get("legacy")
+        alias_field = registry.get(name, {}).get("aliasOf")
+        alias = None
+        if alias_field is not None:
+            alias = type_name(sources["shared/SCCampJobs.lua"].tokens[alias_field[0]])
+            if alias not in schema or "aliasOf" in registry[alias]:
+                errors.append(f"{label} must point directly to a canonical type")
+        canonical = legacy.get("canonical") if legacy else None
+        if alias != canonical:
+            errors.append(f"{label} canonical type differs from SCCampJobs alias")
         if creators and legacy:
             errors.append(f"{label} declares both current and legacy creators")
         elif creators:

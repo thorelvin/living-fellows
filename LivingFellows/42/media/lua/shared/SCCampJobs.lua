@@ -206,16 +206,7 @@ local definitions = {
         update = "generator_service",
     },
     haul = {
-        owner = "BaseWork",
-        cancelRoute = "stockTransfer",
-        giveWayToBodies = true,
-        watchDuty = true,
-        affinity = {
-            generalist = 4, guard = 1, quartermaster = 10, medic = 1, farmer = 3,
-            trapper = 2, forager = 3, chef = 2, angler = 3, woodcutter = 3,
-        },
-        update = "transfer",
-        workVoiceGroup = "store",
+        aliasOf = "sort",
     },
     inflate_tires = {
         owner = "VehicleUpkeep",
@@ -407,13 +398,24 @@ for kind, entry in pairs(definitions) do
     if entry.upkeepOrder then Jobs.upkeepKinds[entry.upkeepOrder] = kind end
 end
 
+function Jobs.canonicalType(kind)
+    local entry = definitions[kind]
+    return entry and entry.aliasOf or kind
+end
+
 function Jobs.definition(kind)
-    return definitions[kind] or unknown
+    return definitions[Jobs.canonicalType(kind)] or unknown
+end
+
+-- A running legacy Haul keeps its single-item driver. Restore and enqueue
+-- use the Sort driver unless the old request specified a source or destination.
+function Jobs.isSingleItemTransfer(job)
+    return job.type == "haul" or job.singleItemTransfer == true
 end
 
 function Jobs.exactCargoOwner(kind, fallback)
-    local entry = definitions[kind]
-    if entry and entry.exactCargo then
+    local entry = Jobs.definition(kind)
+    if entry.exactCargo then
         return SC[entry.owner] or fallback
     end
     return nil

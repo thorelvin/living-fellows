@@ -539,12 +539,20 @@ local function normalizeTarget(source)
     }
 end
 
+function operations.sortTargetLimit(kind, target)
+    local batch = type(target) == "table" and (target.stockBatch or target.floorStack)
+    if (kind == "sort" or kind == "sort_floor") and type(batch) == "table"
+        and type(batch.ids) == "table" and #batch.ids <= 20 then return 96 end
+    return 64
+end
+
 local function normalizeJob(source)
-    if type(source) ~= "table" or not validId(source.id, "job:")
-        or not BaseLife.JOB_TYPES[source.type] then return nil end
-    if (source.type == "trap_supply" or source.type == "camp_craft") and (type(source.assignedId) ~= "string"
+    if type(source) ~= "table" or not validId(source.id, "job:") then return nil end
+    local kind = SC.CampJobs.canonicalType(source.type)
+    if not BaseLife.JOB_TYPES[kind] then return nil end
+    if (kind == "trap_supply" or kind == "camp_craft") and (type(source.assignedId) ~= "string"
         or type(source.recipeId) ~= "string" or not normalizePoint(source.target)) then return nil end
-    if source.type == "forage" and (type(source.assignedId) ~= "string"
+    if kind == "forage" and (type(source.assignedId) ~= "string"
         or not normalizePoint(source.target)) then return nil end
     local state = JOB_STATES[source.state] and source.state or "pending"
     if state == "reserved" or state == "active" or state == "manual" then
@@ -556,21 +564,22 @@ local function normalizeJob(source)
             and #stages < 2 then stages[#stages + 1] = recipeId end
     end
     local stageIndex = integer(source.stageIndex, 1, 1, math.max(1, #stages))
-    local targetLimit = source.type == "cook" and 192 or 64
-    local batch=type(source.target)=="table" and (source.target.stockBatch or source.target.floorStack)
-    if (source.type=="sort" or source.type=="sort_floor") and type(batch)=="table"
-        and type(batch.ids)=="table" and #batch.ids<=20 then targetLimit=96 end
+    local target = source.target
+    local targetLimit = kind == "cook" and 192 or operations.sortTargetLimit(kind, target)
+    local explicitHaul = source.type ~= kind and type(target) == "table"
+        and (type(target.sourceCategory) == "string" or type(target.destinationCategory) == "string")
     return {
-        id = source.id, type = source.type, priority = integer(source.priority, 3, 1, 5),
-        state = state, target = stableCopy(source.target, 3, { count = targetLimit }),
+        id = source.id, type = kind, priority = integer(source.priority, 3, 1, 5),
+        state = state, target = stableCopy(target, 3, { count = targetLimit }),
+        singleItemTransfer = kind == "sort" and (source.singleItemTransfer == true or explicitHaul) or nil,
         recipeId = type(source.recipeId) == "string" and cleanText(source.recipeId, "", 128) or nil,
         stages = stages, stageIndex = stageIndex,
         planId = type(source.planId) == "string" and cleanText(source.planId, "", 64) or nil,
         buildKind = type(source.buildKind) == "string"
             and cleanText(source.buildKind, "", 32) or nil,
-        fallenName = source.type == "build" and type(source.fallenName) == "string"
+        fallenName = kind == "build" and type(source.fallenName) == "string"
             and source.fallenName ~= "" and cleanText(source.fallenName, "", 128) or nil,
-        fallenDisplayName = source.type == "build"
+        fallenDisplayName = kind == "build"
             and type(source.fallenDisplayName) == "string"
             and source.fallenDisplayName ~= ""
             and cleanText(source.fallenDisplayName, "", 128) or nil,
@@ -5440,7 +5449,8 @@ local function jobScore(actorId, job, settlementId)
     if job.id == settlementId then score = score + 500 end
     if job.assignedId == actorId then score = score + 100 end
     if job.assignedId ~= nil and job.assignedId ~= actorId then return -math.huge end
-    if policy.stockBatch and not (job.target and job.target.stockBatch)
+    if policy.stockBatch and not SC.CampJobs.isSingleItemTransfer(job)
+        and not (job.target and job.target.stockBatch)
         and SC.SortBatch and SC.SortBatch.pendingInventory
         and SC.SortBatch.pendingInventory(actorId) then return -math.huge end
     if policy.checkClaimAffinity and SC.LogYard and not SC.LogYard.canClaim(job, actorId) then
@@ -7289,7 +7299,9 @@ local function validBaseSource(source, id, path)
                     return restoreFailure(rowPath .. ".state", "terminal job belongs in completed history")
                 end
                 if row.target ~= nil then
-                    local targetCopy, targetReason = stableCopy(row.target, 3, { count = 64 })
+                    local limit = normalized.type == "sort"
+                        and operations.sortTargetLimit(normalized.type, row.target) or 64
+                    local targetCopy, targetReason = stableCopy(row.target, 3, { count = limit })
                     if targetCopy == nil then
                         return restoreFailure(rowPath .. ".target", targetReason or "invalid target")
                     end

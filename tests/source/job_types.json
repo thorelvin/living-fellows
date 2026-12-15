@@ -87,7 +87,7 @@
   "fetch": {
     "owner": ["SCBaseWork"],
     "operations": ["BaseWork.update","BaseLife.cancelJob","jobScore"],
-    "legacy": {"file":"client/SCBaseLife.lua","function":"normalizeJob","anchor":"id = source.id, type = source.type","reason":"Legacy fetch rows remain valid in saves and through the public enqueue API. The shipped scheduler creates `sort` jobs."}
+    "legacy": {"file":"client/SCBaseLife.lua","function":"normalizeJob","anchor":"id = source.id, type = kind","reason":"Legacy fetch rows remain valid in saves and through the public enqueue API. The shipped scheduler creates `sort` jobs."}
   },
   "forage": {
     "owner": ["SCForagerWork"],
@@ -119,7 +119,7 @@
   "haul": {
     "owner": ["SCBaseWork"],
     "operations": ["BaseWork.update","BaseLife.cancelJob","jobScore"],
-    "legacy": {"file":"client/SCBaseLife.lua","function":"normalizeJob","anchor":"id = source.id, type = source.type","reason":"Legacy haul rows remain valid in saves and through the public enqueue API. The shipped scheduler creates `sort` jobs."}
+    "legacy": {"file":"client/SCBaseLife.lua","function":"normalizeJob","anchor":"local kind = SC.CampJobs.canonicalType(source.type)","reason":"Saved and newly requested Haul jobs use the Sort type. Explicit source or destination requests keep the single-item route. Existing stock receipts keep their job and item IDs.","canonical":"sort"}
   },
   "inflate_tires": {
     "owner": ["SCVehicleUpkeep"],
@@ -134,7 +134,7 @@
   "maintain": {
     "owner": ["SCDowntime"],
     "operations": ["BaseWork.update","jobScore"],
-    "legacy": {"file":"client/SCBaseLife.lua","function":"normalizeJob","anchor":"id = source.id, type = source.type","reason":"Legacy maintenance rows remain valid in saves and through the public enqueue API. The chore runs as a repair."}
+    "legacy": {"file":"client/SCBaseLife.lua","function":"normalizeJob","anchor":"id = source.id, type = kind","reason":"Legacy maintenance rows remain valid in saves and through the public enqueue API. The chore runs as a repair."}
   },
   "production": {
     "owner": ["SCProduction"],
