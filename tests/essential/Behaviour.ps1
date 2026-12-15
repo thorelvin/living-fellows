@@ -3346,6 +3346,44 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCTraderSocial.lua'),
     (Join-Path $Core 'trader_social_harness.lua')) }
 
+@{ Name = 'banter-cpu-matrix'; Extended = $true
+    Golden = (Join-Path $Gameplay 'banter_cpu_matrix.golden.txt')
+    Files = @((Join-Path $Gameplay 'banter_cpu_matrix_fixture.lua')) + @(Get-ScGameplayFiles) + @(
+        (Join-Path $Gameplay 'banter_cpu_matrix_harness.lua')) }
+
+@{ Name = 'rescue-matrix'; Extended = $true
+    Golden = (Join-Path $Gameplay 'rescue_matrix.golden.txt'); Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Gameplay 'rescue_matrix_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCMedical.lua'),
+    (Join-Path $Client 'SCDecision.lua'),
+    (Join-Path $Gameplay 'rescue_matrix_harness.lua')) }
+
+@{ Name = 'allegiance-matrix'; Extended = $true
+    Golden = (Join-Path $Gameplay 'allegiance_matrix.golden.txt'); Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Gameplay 'allegiance_matrix_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCAllegiance.lua'),
+    (Join-Path $Client 'SCBanditRaidParty.lua'),
+    (Join-Path $Client 'SCPerformance.lua'),
+    (Join-Path $Client 'SCFactions.lua'),
+    (Join-Path $Client 'SCFactionCollection.lua'),
+    (Join-Path $Client 'SCFactionExtortion.lua'),
+    (Join-Path $Gameplay 'allegiance_matrix_harness.lua')) }
+
 @{ Name = 'decision-matrix'; Extended = $true
     Golden = (Join-Path $Gameplay 'decision_matrix.golden.txt'); Files = @(
     (Join-Path $Core 'core_fixture.lua'),

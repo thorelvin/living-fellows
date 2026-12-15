@@ -1,0 +1,251 @@
+healthy | no-splint | - |  |  | - | 0
+healthy | no-splint | stationary |  |  | - | 0
+healthy | no-splint | jog |  |  | - | 0
+bleeding | no-splint | - | bleeding:18 | bleeding | bleeding | 18
+bleeding | no-splint | stationary | bleeding:18 | bleeding | bleeding | 18
+bleeding | no-splint | jog | bleeding:18 | bleeding | bleeding | 18
+open-wound | no-splint | - | open-wound:24 | open-wound | open-wound | 24
+open-wound | no-splint | stationary | open-wound:24 | open-wound | open-wound | 24
+open-wound | no-splint | jog | open-wound:24 | open-wound | open-wound | 24
+fracture-count | no-splint | - |  |  | - | 0
+fracture-count | no-splint | stationary |  |  | - | 0
+fracture-count | no-splint | jog |  |  | - | 0
+fracture-default-count | no-splint | - |  |  | - | 0
+fracture-default-count | no-splint | stationary |  |  | - | 0
+fracture-default-count | no-splint | jog |  |  | - | 0
+critical-dirty | no-splint | - | critical-dirty:25 | critical-dirty | critical-dirty | 25
+critical-dirty | no-splint | stationary | critical-dirty:25 | critical-dirty | critical-dirty | 25
+critical-dirty | no-splint | jog | critical-dirty:25 | critical-dirty | critical-dirty | 25
+critical-only | no-splint | - |  |  | - | 0
+critical-only | no-splint | stationary |  |  | - | 0
+critical-only | no-splint | jog |  |  | - | 0
+dirty-but-stable | no-splint | - |  |  | - | 0
+dirty-but-stable | no-splint | stationary |  |  | - | 0
+dirty-but-stable | no-splint | jog |  |  | - | 0
+downed-only | no-splint | - |  |  | - | 0
+downed-only | no-splint | stationary |  |  | - | 0
+downed-only | no-splint | jog |  |  | - | 0
+downed-bleeding | no-splint | - | downed-bleeding:76 | downed-bleeding | downed-bleeding | 76
+downed-bleeding | no-splint | stationary | downed-bleeding:76 | downed-bleeding | downed-bleeding | 76
+downed-bleeding | no-splint | jog | downed-bleeding:76 | downed-bleeding | downed-bleeding | 76
+dead-bleeding | no-splint | - |  |  | - | 0
+dead-bleeding | no-splint | stationary |  |  | - | 0
+dead-bleeding | no-splint | jog |  |  | - | 0
+terminal-knox | no-splint | - |  |  | - | 0
+terminal-knox | no-splint | stationary |  |  | - | 0
+terminal-knox | no-splint | jog |  |  | - | 0
+different-care-group | no-splint | - |  |  | - | 0
+different-care-group | no-splint | stationary |  |  | - | 0
+different-care-group | no-splint | jog |  |  | - | 0
+no-longer-allied | no-splint | - |  |  | - | 0
+no-longer-allied | no-splint | stationary |  |  | - | 0
+no-longer-allied | no-splint | jog |  |  | - | 0
+unknown-relationship | no-splint | - | unknown-relationship:36 | unknown-relationship | unknown-relationship | 36
+unknown-relationship | no-splint | stationary | unknown-relationship:36 | unknown-relationship | unknown-relationship | 36
+unknown-relationship | no-splint | jog | unknown-relationship:36 | unknown-relationship | unknown-relationship | 36
+different-follow-squad | no-splint | - | different-follow-squad:36 | different-follow-squad | different-follow-squad | 36
+different-follow-squad | no-splint | stationary | different-follow-squad:36 | different-follow-squad | different-follow-squad | 36
+different-follow-squad | no-splint | jog |  |  | - | 0
+too-far-during-jog | no-splint | - | too-far-during-jog:36 | too-far-during-jog | too-far-during-jog | 36
+too-far-during-jog | no-splint | stationary | too-far-during-jog:36 | too-far-during-jog | too-far-during-jog | 36
+too-far-during-jog | no-splint | jog |  |  | - | 0
+other-floor-during-jog | no-splint | - | other-floor-during-jog:36 | other-floor-during-jog | other-floor-during-jog | 36
+other-floor-during-jog | no-splint | stationary | other-floor-during-jog:36 | other-floor-during-jog | other-floor-during-jog | 36
+other-floor-during-jog | no-splint | jog |  |  | - | 0
+blocked-route-during-jog | no-splint | - | blocked-route-during-jog:36 | blocked-route-during-jog | blocked-route-during-jog | 36
+blocked-route-during-jog | no-splint | stationary | blocked-route-during-jog:36 | blocked-route-during-jog | blocked-route-during-jog | 36
+blocked-route-during-jog | no-splint | jog |  |  | - | 0
+assessment-error | no-splint | - |  |  | - | 0
+assessment-error | no-splint | stationary |  |  | - | 0
+assessment-error | no-splint | jog |  |  | - | 0
+healthy | with-splint | - |  |  | - | 0
+healthy | with-splint | stationary |  |  | - | 0
+healthy | with-splint | jog |  |  | - | 0
+bleeding | with-splint | - | bleeding:18 | bleeding | bleeding | 18
+bleeding | with-splint | stationary | bleeding:18 | bleeding | bleeding | 18
+bleeding | with-splint | jog | bleeding:18 | bleeding | bleeding | 18
+open-wound | with-splint | - | open-wound:24 | open-wound | open-wound | 24
+open-wound | with-splint | stationary | open-wound:24 | open-wound | open-wound | 24
+open-wound | with-splint | jog | open-wound:24 | open-wound | open-wound | 24
+fracture-count | with-splint | - | fracture-count:50 | fracture-count | fracture-count | 50
+fracture-count | with-splint | stationary | fracture-count:50 | fracture-count | fracture-count | 50
+fracture-count | with-splint | jog | fracture-count:50 | fracture-count | fracture-count | 50
+fracture-default-count | with-splint | - | fracture-default-count:25 | fracture-default-count | fracture-default-count | 25
+fracture-default-count | with-splint | stationary | fracture-default-count:25 | fracture-default-count | fracture-default-count | 25
+fracture-default-count | with-splint | jog | fracture-default-count:25 | fracture-default-count | fracture-default-count | 25
+critical-dirty | with-splint | - | critical-dirty:25 | critical-dirty | critical-dirty | 25
+critical-dirty | with-splint | stationary | critical-dirty:25 | critical-dirty | critical-dirty | 25
+critical-dirty | with-splint | jog | critical-dirty:25 | critical-dirty | critical-dirty | 25
+critical-only | with-splint | - |  |  | - | 0
+critical-only | with-splint | stationary |  |  | - | 0
+critical-only | with-splint | jog |  |  | - | 0
+dirty-but-stable | with-splint | - |  |  | - | 0
+dirty-but-stable | with-splint | stationary |  |  | - | 0
+dirty-but-stable | with-splint | jog |  |  | - | 0
+downed-only | with-splint | - |  |  | - | 0
+downed-only | with-splint | stationary |  |  | - | 0
+downed-only | with-splint | jog |  |  | - | 0
+downed-bleeding | with-splint | - | downed-bleeding:76 | downed-bleeding | downed-bleeding | 76
+downed-bleeding | with-splint | stationary | downed-bleeding:76 | downed-bleeding | downed-bleeding | 76
+downed-bleeding | with-splint | jog | downed-bleeding:76 | downed-bleeding | downed-bleeding | 76
+dead-bleeding | with-splint | - |  |  | - | 0
+dead-bleeding | with-splint | stationary |  |  | - | 0
+dead-bleeding | with-splint | jog |  |  | - | 0
+terminal-knox | with-splint | - |  |  | - | 0
+terminal-knox | with-splint | stationary |  |  | - | 0
+terminal-knox | with-splint | jog |  |  | - | 0
+different-care-group | with-splint | - |  |  | - | 0
+different-care-group | with-splint | stationary |  |  | - | 0
+different-care-group | with-splint | jog |  |  | - | 0
+no-longer-allied | with-splint | - |  |  | - | 0
+no-longer-allied | with-splint | stationary |  |  | - | 0
+no-longer-allied | with-splint | jog |  |  | - | 0
+unknown-relationship | with-splint | - | unknown-relationship:36 | unknown-relationship | unknown-relationship | 36
+unknown-relationship | with-splint | stationary | unknown-relationship:36 | unknown-relationship | unknown-relationship | 36
+unknown-relationship | with-splint | jog | unknown-relationship:36 | unknown-relationship | unknown-relationship | 36
+different-follow-squad | with-splint | - | different-follow-squad:36 | different-follow-squad | different-follow-squad | 36
+different-follow-squad | with-splint | stationary | different-follow-squad:36 | different-follow-squad | different-follow-squad | 36
+different-follow-squad | with-splint | jog |  |  | - | 0
+too-far-during-jog | with-splint | - | too-far-during-jog:36 | too-far-during-jog | too-far-during-jog | 36
+too-far-during-jog | with-splint | stationary | too-far-during-jog:36 | too-far-during-jog | too-far-during-jog | 36
+too-far-during-jog | with-splint | jog |  |  | - | 0
+other-floor-during-jog | with-splint | - | other-floor-during-jog:36 | other-floor-during-jog | other-floor-during-jog | 36
+other-floor-during-jog | with-splint | stationary | other-floor-during-jog:36 | other-floor-during-jog | other-floor-during-jog | 36
+other-floor-during-jog | with-splint | jog |  |  | - | 0
+blocked-route-during-jog | with-splint | - | blocked-route-during-jog:36 | blocked-route-during-jog | blocked-route-during-jog | 36
+blocked-route-during-jog | with-splint | stationary | blocked-route-during-jog:36 | blocked-route-during-jog | blocked-route-during-jog | 36
+blocked-route-during-jog | with-splint | jog |  |  | - | 0
+assessment-error | with-splint | - |  |  | - | 0
+assessment-error | with-splint | stationary |  |  | - | 0
+assessment-error | with-splint | jog |  |  | - | 0
+healthy | expedition | - |  |  | - | 0
+healthy | expedition | stationary |  |  | - | 0
+healthy | expedition | jog |  |  | - | 0
+bleeding | expedition | - | bleeding:18 | bleeding | bleeding | 18
+bleeding | expedition | stationary | bleeding:18 | bleeding | bleeding | 18
+bleeding | expedition | jog | bleeding:18 | bleeding | bleeding | 18
+open-wound | expedition | - | open-wound:24 | open-wound | open-wound | 24
+open-wound | expedition | stationary | open-wound:24 | open-wound | open-wound | 24
+open-wound | expedition | jog | open-wound:24 | open-wound | open-wound | 24
+fracture-count | expedition | - | fracture-count:50 | fracture-count | fracture-count | 50
+fracture-count | expedition | stationary | fracture-count:50 | fracture-count | fracture-count | 50
+fracture-count | expedition | jog | fracture-count:50 | fracture-count | fracture-count | 50
+fracture-default-count | expedition | - | fracture-default-count:25 | fracture-default-count | fracture-default-count | 25
+fracture-default-count | expedition | stationary | fracture-default-count:25 | fracture-default-count | fracture-default-count | 25
+fracture-default-count | expedition | jog | fracture-default-count:25 | fracture-default-count | fracture-default-count | 25
+critical-dirty | expedition | - | critical-dirty:25 | critical-dirty | critical-dirty | 25
+critical-dirty | expedition | stationary | critical-dirty:25 | critical-dirty | critical-dirty | 25
+critical-dirty | expedition | jog | critical-dirty:25 | critical-dirty | critical-dirty | 25
+critical-only | expedition | - |  |  | - | 0
+critical-only | expedition | stationary |  |  | - | 0
+critical-only | expedition | jog |  |  | - | 0
+dirty-but-stable | expedition | - |  |  | - | 0
+dirty-but-stable | expedition | stationary |  |  | - | 0
+dirty-but-stable | expedition | jog |  |  | - | 0
+downed-only | expedition | - |  |  | - | 0
+downed-only | expedition | stationary |  |  | - | 0
+downed-only | expedition | jog |  |  | - | 0
+downed-bleeding | expedition | - | downed-bleeding:76 | downed-bleeding | downed-bleeding | 76
+downed-bleeding | expedition | stationary | downed-bleeding:76 | downed-bleeding | downed-bleeding | 76
+downed-bleeding | expedition | jog | downed-bleeding:76 | downed-bleeding | downed-bleeding | 76
+dead-bleeding | expedition | - |  |  | - | 0
+dead-bleeding | expedition | stationary |  |  | - | 0
+dead-bleeding | expedition | jog |  |  | - | 0
+terminal-knox | expedition | - |  |  | - | 0
+terminal-knox | expedition | stationary |  |  | - | 0
+terminal-knox | expedition | jog |  |  | - | 0
+different-care-group | expedition | - |  |  | - | 0
+different-care-group | expedition | stationary |  |  | - | 0
+different-care-group | expedition | jog |  |  | - | 0
+no-longer-allied | expedition | - |  |  | - | 0
+no-longer-allied | expedition | stationary |  |  | - | 0
+no-longer-allied | expedition | jog |  |  | - | 0
+unknown-relationship | expedition | - | unknown-relationship:36 | unknown-relationship | unknown-relationship | 36
+unknown-relationship | expedition | stationary | unknown-relationship:36 | unknown-relationship | unknown-relationship | 36
+unknown-relationship | expedition | jog | unknown-relationship:36 | unknown-relationship | unknown-relationship | 36
+different-follow-squad | expedition | - | different-follow-squad:36 | different-follow-squad | different-follow-squad | 36
+different-follow-squad | expedition | stationary | different-follow-squad:36 | different-follow-squad | different-follow-squad | 36
+different-follow-squad | expedition | jog |  |  | - | 0
+too-far-during-jog | expedition | - | too-far-during-jog:36 | too-far-during-jog | too-far-during-jog | 36
+too-far-during-jog | expedition | stationary | too-far-during-jog:36 | too-far-during-jog | too-far-during-jog | 36
+too-far-during-jog | expedition | jog |  |  | - | 0
+other-floor-during-jog | expedition | - | other-floor-during-jog:36 | other-floor-during-jog | other-floor-during-jog | 36
+other-floor-during-jog | expedition | stationary | other-floor-during-jog:36 | other-floor-during-jog | other-floor-during-jog | 36
+other-floor-during-jog | expedition | jog |  |  | - | 0
+blocked-route-during-jog | expedition | - | blocked-route-during-jog:36 | blocked-route-during-jog | blocked-route-during-jog | 36
+blocked-route-during-jog | expedition | stationary | blocked-route-during-jog:36 | blocked-route-during-jog | blocked-route-during-jog | 36
+blocked-route-during-jog | expedition | jog |  |  | - | 0
+assessment-error | expedition | - |  |  | - | 0
+assessment-error | expedition | stationary |  |  | - | 0
+assessment-error | expedition | jog |  |  | - | 0
+healthy | no-dressing | - |  |  | - | 0
+healthy | no-dressing | stationary |  |  | - | 0
+healthy | no-dressing | jog |  |  | - | 0
+bleeding | no-dressing | - | bleeding:18 | bleeding | - | 0
+bleeding | no-dressing | stationary | bleeding:18 | bleeding | - | 0
+bleeding | no-dressing | jog | bleeding:18 | bleeding | - | 0
+open-wound | no-dressing | - | open-wound:24 | open-wound | - | 0
+open-wound | no-dressing | stationary | open-wound:24 | open-wound | - | 0
+open-wound | no-dressing | jog | open-wound:24 | open-wound | - | 0
+fracture-count | no-dressing | - |  |  | - | 0
+fracture-count | no-dressing | stationary |  |  | - | 0
+fracture-count | no-dressing | jog |  |  | - | 0
+fracture-default-count | no-dressing | - |  |  | - | 0
+fracture-default-count | no-dressing | stationary |  |  | - | 0
+fracture-default-count | no-dressing | jog |  |  | - | 0
+critical-dirty | no-dressing | - | critical-dirty:25 | critical-dirty | - | 0
+critical-dirty | no-dressing | stationary | critical-dirty:25 | critical-dirty | - | 0
+critical-dirty | no-dressing | jog | critical-dirty:25 | critical-dirty | - | 0
+critical-only | no-dressing | - |  |  | - | 0
+critical-only | no-dressing | stationary |  |  | - | 0
+critical-only | no-dressing | jog |  |  | - | 0
+dirty-but-stable | no-dressing | - |  |  | - | 0
+dirty-but-stable | no-dressing | stationary |  |  | - | 0
+dirty-but-stable | no-dressing | jog |  |  | - | 0
+downed-only | no-dressing | - |  |  | - | 0
+downed-only | no-dressing | stationary |  |  | - | 0
+downed-only | no-dressing | jog |  |  | - | 0
+downed-bleeding | no-dressing | - | downed-bleeding:76 | downed-bleeding | - | 0
+downed-bleeding | no-dressing | stationary | downed-bleeding:76 | downed-bleeding | - | 0
+downed-bleeding | no-dressing | jog | downed-bleeding:76 | downed-bleeding | - | 0
+dead-bleeding | no-dressing | - |  |  | - | 0
+dead-bleeding | no-dressing | stationary |  |  | - | 0
+dead-bleeding | no-dressing | jog |  |  | - | 0
+terminal-knox | no-dressing | - |  |  | - | 0
+terminal-knox | no-dressing | stationary |  |  | - | 0
+terminal-knox | no-dressing | jog |  |  | - | 0
+different-care-group | no-dressing | - |  |  | - | 0
+different-care-group | no-dressing | stationary |  |  | - | 0
+different-care-group | no-dressing | jog |  |  | - | 0
+no-longer-allied | no-dressing | - |  |  | - | 0
+no-longer-allied | no-dressing | stationary |  |  | - | 0
+no-longer-allied | no-dressing | jog |  |  | - | 0
+unknown-relationship | no-dressing | - | unknown-relationship:36 | unknown-relationship | - | 0
+unknown-relationship | no-dressing | stationary | unknown-relationship:36 | unknown-relationship | - | 0
+unknown-relationship | no-dressing | jog | unknown-relationship:36 | unknown-relationship | - | 0
+different-follow-squad | no-dressing | - | different-follow-squad:36 | different-follow-squad | - | 0
+different-follow-squad | no-dressing | stationary | different-follow-squad:36 | different-follow-squad | - | 0
+different-follow-squad | no-dressing | jog |  |  | - | 0
+too-far-during-jog | no-dressing | - | too-far-during-jog:36 | too-far-during-jog | - | 0
+too-far-during-jog | no-dressing | stationary | too-far-during-jog:36 | too-far-during-jog | - | 0
+too-far-during-jog | no-dressing | jog |  |  | - | 0
+other-floor-during-jog | no-dressing | - | other-floor-during-jog:36 | other-floor-during-jog | - | 0
+other-floor-during-jog | no-dressing | stationary | other-floor-during-jog:36 | other-floor-during-jog | - | 0
+other-floor-during-jog | no-dressing | jog |  |  | - | 0
+blocked-route-during-jog | no-dressing | - | blocked-route-during-jog:36 | blocked-route-during-jog | - | 0
+blocked-route-during-jog | no-dressing | stationary | blocked-route-during-jog:36 | blocked-route-during-jog | - | 0
+blocked-route-during-jog | no-dressing | jog |  |  | - | 0
+assessment-error | no-dressing | - |  |  | - | 0
+assessment-error | no-dressing | stationary |  |  | - | 0
+assessment-error | no-dressing | jog |  |  | - | 0
+tie-player-before-allies | with-splint | player | player:36,first:36,second:36,open-wound:12 | player | player | 36
+player-self-care | with-splint | player | first:36,second:36,open-wound:12 | first | first | 36
+avoid-player-unavailable-first | with-splint | player | first:36,second:36,open-wound:12 | first,second | second | 36
+ties-fall-through-unavailable | with-splint | player | player:36,first:36,second:36,open-wound:12 | player,first,second | second | 36
+no-dressings | no-dressing | player | player:36,first:36,second:36,open-wound:12 | player,first,second,open-wound | - | 0
+jogging-player-out-of-reach | with-splint | jogging | second:36 | second | second | 36
+jogging-player-next-to-helper | with-splint | jogging | jogging:44,second:36 | jogging | jogging | 44
+in-frame-healthy | with-splint | - |  |  | - | 0
+in-frame-bleeding | with-splint | - | changed-in-frame:18 | changed-in-frame | changed-in-frame | 18
+in-frame-fracture-no-splint | no-splint | - |  |  | - | 0
+in-frame-fracture-equipped | no-splint | - | changed-in-frame:25 | changed-in-frame | changed-in-frame | 25

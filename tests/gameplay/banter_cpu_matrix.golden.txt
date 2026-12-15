@@ -1,0 +1,42 @@
+camp-open | priority-scene | 3:false,no_priority_scene,nil | observePlace,a > observePlace,b > observePlace,c
+camp-open | ordinary-scene | 3:true,scene.chores.open,true | observePlace,a > observePlace,b > observePlace,c > observePlace,a > start,a,b,c,scene.chores.open
+camp-closed-field-third | priority-scene | 3:false,no_priority_scene,nil | observePlace,a > observePlace,b > observePlace,c
+camp-closed-field-third | ordinary-scene | 3:true,scene.visitors.open,true | observePlace,a > observePlace,b > observePlace,c > observePlace,b > start,b,c,a,scene.visitors.open
+mixed-open-field-first | priority-scene | 3:false,no_priority_scene,nil | observePlace,a > observePlace,b > observePlace,c
+mixed-open-field-first | ordinary-scene | 3:true,scene.chores.open,true | observePlace,a > observePlace,b > observePlace,c > start,a,b,c,scene.chores.open
+mixed-closed-one-camp | priority-scene | 3:false,no_priority_scene,nil | observePlace,a > observePlace,b > observePlace,c
+mixed-closed-one-camp | ordinary-scene | 3:false,scene_no_pair,nil | observePlace,a > observePlace,b > observePlace,c
+field-open | priority-scene | 3:false,no_priority_scene,nil | observePlace,a > observePlace,b > observePlace,c
+field-open | ordinary-scene | 3:true,scene.chores.open,true | observePlace,a > observePlace,b > observePlace,c > start,a,b,c,scene.chores.open
+field-closed | priority-scene | 3:false,no_priority_scene,nil | observePlace,party-1 > observePlace,party-2 > observePlace,party-3 > observePlace,party-4 > observePlace,party-5 > observePlace,party-6 > observePlace,party-7 > observePlace,party-8 > observePlace,party-9 > observePlace,party-10 > observePlace,party-11 > observePlace,party-12 > observePlace,party-13 > observePlace,party-14 > observePlace,party-15 > observePlace,party-16
+field-closed | ordinary-scene | 3:false,scene_no_pair,nil | observePlace,party-1 > observePlace,party-2 > observePlace,party-3 > observePlace,party-4 > observePlace,party-5 > observePlace,party-6 > observePlace,party-7 > observePlace,party-8 > observePlace,party-9 > observePlace,party-10 > observePlace,party-11 > observePlace,party-12 > observePlace,party-13 > observePlace,party-14 > observePlace,party-15 > observePlace,party-16
+range | priority-scene | 3:false,no_priority_scene,nil | observePlace,a > observePlace,b > observePlace,c
+range | ordinary-scene | 3:true,scene.chores.open,true | observePlace,a > observePlace,b > observePlace,c > start,b,c,-,scene.chores.open
+visibility | priority-scene | 3:false,no_priority_scene,nil | observePlace,a > observePlace,b > observePlace,c
+visibility | ordinary-scene | 3:true,scene.chores.open,true | observePlace,a > observePlace,b > observePlace,c > start,a,c,-,scene.chores.open
+visibility-one-way | priority-scene | 3:false,no_priority_scene,nil | observePlace,a > observePlace,b > observePlace,c
+visibility-one-way | ordinary-scene | 3:true,scene.chores.open,true | observePlace,a > observePlace,b > observePlace,c > start,a,b,c,scene.chores.open
+hostile-camp-order | priority-scene | 3:false,no_priority_scene,nil | observePlace,a > observePlace,b > observePlace,c > observePlace,d
+hostile-camp-order | ordinary-scene | 3:true,scene.visitors.open,true | observePlace,a > observePlace,b > observePlace,c > observePlace,d > observePlace,b > start,b,d,a,scene.visitors.open
+separate-floors | priority-scene | 3:false,no_priority_scene,nil | observePlace,a > observePlace,c
+separate-floors | ordinary-scene | 3:true,scene.chores.open,true | observePlace,a > observePlace,c > start,a,c,-,scene.chores.open
+camp-comfort | priority-scene | 3:false,no_priority_scene,nil | observePlace,a > observePlace,b > observePlace,c
+camp-comfort | ordinary-scene | 3:true,scene.quiet.open,true | observePlace,a > observePlace,b > observePlace,c > start,a,b,c,scene.quiet.open
+sleep-move-strangers | priority-scene | 3:false,no_priority_scene,nil | observePlace,d > observePlace,e
+sleep-move-strangers | ordinary-scene | 3:true,scene.route.open,true | observePlace,d > observePlace,e > start,d,e,-,scene.route.open
+selected-pose-rejected | priority-scene | 3:false,no_priority_scene,nil | observePlace,a > observePlace,b > observePlace,c
+selected-pose-rejected | ordinary-scene | 3:false,scene_pose_unavailable,nil | observePlace,a > observePlace,b > observePlace,c > start,a,b,c,scene.chores.open
+danger | priority-scene | 3:false,scene_danger,nil | -
+danger | ordinary-scene | 3:false,scene_danger,nil | -
+recruited-only | greeting | 2:false,no_new_survivor_nearby | maybeCoin,party-1,player > maybeCoin,party-2,player > maybeCoin,party-3,player > maybeCoin,party-4,player > maybeCoin,party-5,player > maybeCoin,party-6,player > maybeCoin,party-7,player > maybeCoin,party-8,player > maybeCoin,party-9,player > maybeCoin,party-10,player > maybeCoin,party-11,player > maybeCoin,party-12,player > maybeCoin,party-13,player > maybeCoin,party-14,player > maybeCoin,party-15,player > maybeCoin,party-16,player
+one-stranger | greeting | 2:true,banter.meeting.hello | maybeCoin,a,player > beginExchange,a,b,banter.meeting.hello,banter.meeting.reply
+registry-flag-disagrees | greeting | 2:true,banter.meeting.hello | maybeCoin,a,player > beginExchange,a,b,banter.meeting.hello,banter.meeting.reply
+fresh-stranger | greeting | 2:true,banter.meeting.hello | maybeCoin,a,player > beginExchange,a,b,banter.meeting.hello,banter.meeting.reply
+range-order | greeting | 2:true,banter.meeting.hello | maybeCoin,a,player > beginExchange,a,d,banter.meeting.hello,banter.meeting.reply
+visible-order | greeting | 2:true,banter.meeting.hello | maybeCoin,a,player > beginExchange,a,c,banter.meeting.hello,banter.meeting.reply
+hostility-order | greeting | 2:true,banter.meeting.hello | maybeCoin,a,player > beginExchange,a,c,banter.meeting.hello,banter.meeting.reply
+busy-sleep-order | greeting | 2:true,banter.meeting.hello | maybeCoin,a,player > beginExchange,a,d,banter.meeting.hello,banter.meeting.reply
+coin-first | greeting | 2:true,nickname_coin_player | maybeCoin,a,player
+coin-without-stranger | greeting | 2:true,nickname_coin_player | maybeCoin,a,player > maybeCoin,b,player
+selected-pose-rejected | greeting | 2:false,conversation_position_unavailable | maybeCoin,a,player > beginExchange,a,b,banter.meeting.hello,banter.meeting.reply
+only-strangers | greeting | 2:false,no_new_survivor_nearby | -

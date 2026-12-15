@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.239 - Companion CPU behavior baselines
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Capture allegiance, rescue, and banter behavior and verify pair-scan counts with stock game Lua.
+
 ## 0.27.238 - Consistent companion frame budget defaults
 
 Bridge protocol 42.22-isocompanion-41.

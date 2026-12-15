@@ -97,8 +97,11 @@ public final class KahluaTestRunner {
             Path file = Path.of(argument).toAbsolutePath().normalize();
             Object closure;
             Object captures = rawget.invoke(environment, "SC_TEST_LOCAL_CAPTURES");
-            Object names = captures == null ? null : rawget.invoke(captures, file.getFileName().toString());
-            try (Reader reader = openLuaSource(file, names)) {
+            String fileName = file.getFileName().toString();
+            Object captureNames = captures == null ? null : rawget.invoke(captures, fileName);
+            Object wrappers = rawget.invoke(environment, "SC_TEST_LOCAL_WRAPPERS");
+            Object wrapperNames = wrappers == null ? null : rawget.invoke(wrappers, fileName);
+            try (Reader reader = openLuaSource(file, captureNames, wrapperNames)) {
                 closure = load.invoke(null, reader, file.toString(), environment);
             }
             Object[] result = (Object[]) pcall.invoke(thread, closure, new Object[0]);
@@ -132,27 +135,45 @@ public final class KahluaTestRunner {
     }
 
 
-    private static Reader openLuaSource(Path file, Object requestedCaptures) throws Exception {
-        if (requestedCaptures == null) return Files.newBufferedReader(file, StandardCharsets.UTF_8);
-
-        // Give fixtures read access to lexically scoped code without adding
-        // test hooks to the distributed Lua files.
-        String fileName = file.getFileName().toString();
-        String module = fileName.substring(0, fileName.length() - 4);
-        String names = requestedCaptures.toString();
-        if (!module.matches("[A-Za-z_]\\w*") || !fileName.endsWith(".lua")
-                || !names.matches("[A-Za-z_]\\w*( [A-Za-z_]\\w*)*")) {
-            throw new IllegalArgumentException("Invalid Lua test local capture for " + fileName);
+    private static Reader openLuaSource(Path file, Object requestedCaptures, Object requestedWrappers) throws Exception {
+        if (requestedCaptures == null && requestedWrappers == null) {
+            return Files.newBufferedReader(file, StandardCharsets.UTF_8);
         }
 
+        // Fixtures may inspect lexical functions or wrap the production body
+        // for call counts without distributing test hooks in the mod.
+        String fileName = file.getFileName().toString();
+        if (!fileName.matches("[A-Za-z_]\\w*\\.lua")) {
+            throw new IllegalArgumentException("Invalid Lua test instrumentation for " + fileName);
+        }
+        String module = fileName.substring(0, fileName.length() - 4);
+        String[] captures = testLocalNames(fileName, requestedCaptures);
+        String[] wrappers = testLocalNames(fileName, requestedWrappers);
         String source = Files.readString(file, StandardCharsets.UTF_8);
         var end = Pattern.compile("(?m)^return [A-Za-z_]\\w*\\s*\\z").matcher(source);
         if (!end.find()) throw new IllegalArgumentException("Expected a final module return in " + fileName);
-        var captured = new StringBuilder("SC_TEST_CAPTURED_LOCALS = SC_TEST_CAPTURED_LOCALS or {}\n")
-                .append("SC_TEST_CAPTURED_LOCALS.").append(module).append(" = {");
-        for (String name : names.split(" ")) captured.append(name).append(" = ").append(name).append(",");
-        captured.append("}\n");
-        return new StringReader(source.substring(0, end.start()) + captured + source.substring(end.start()));
+
+        var setup = new StringBuilder();
+        for (String name : wrappers) {
+            setup.append(name).append(" = SC_TEST_WRAP_LOCAL(\"").append(module)
+                    .append("\", \"").append(name).append("\", ").append(name).append(")\n");
+        }
+        if (captures.length > 0) {
+            setup.append("SC_TEST_CAPTURED_LOCALS = SC_TEST_CAPTURED_LOCALS or {}\n")
+                    .append("SC_TEST_CAPTURED_LOCALS.").append(module).append(" = {");
+            for (String name : captures) setup.append(name).append(" = ").append(name).append(",");
+            setup.append("}\n");
+        }
+        return new StringReader(source.substring(0, end.start()) + setup + source.substring(end.start()));
+    }
+
+    private static String[] testLocalNames(String fileName, Object requested) {
+        if (requested == null) return new String[0];
+        String names = requested.toString();
+        if (!names.matches("[A-Za-z_]\\w*( [A-Za-z_]\\w*)*")) {
+            throw new IllegalArgumentException("Invalid Lua test local names for " + fileName);
+        }
+        return names.split(" ");
     }
 
 
