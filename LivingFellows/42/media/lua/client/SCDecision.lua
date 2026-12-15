@@ -3981,12 +3981,18 @@ local function quietSurroundings(actor, snapshot)
         and not (route and route.goalSquare)
 end
 
+local function checkDecisionCleanup(label, callback, ...)
+    -- A refusal is advisory here. A thrown cleanup error still exits the decision.
+    local called, failure = SC.Call.checked("decision", label, callback, ...)
+    if not called then error(failure, 0) end
+end
+
 DECISION_KINDS.field_work.leave = {
     slot = "early",
     run = function(selected, recheck, actor)
         if selected.kind ~= "field_work"
             and not recheck and SC.FieldWork and SC.FieldWork.interrupt then
-            SC.FieldWork.interrupt(actor)
+            checkDecisionCleanup("leave-field-work", SC.FieldWork.interrupt, actor)
         end
         return true
     end,
@@ -4021,7 +4027,7 @@ DECISION_KINDS.fishing.leave = {
     run = function(selected, recheck, actor)
         if selected.kind ~= "fishing" and not recheck
             and SC.Fishing and type(SC.Fishing.cancel) == "function" then
-            SC.Fishing.cancel(actor, "fishing_preempted")
+            checkDecisionCleanup("leave-fishing", SC.Fishing.cancel, actor, "fishing_preempted")
         end
         return true
     end,
@@ -4095,7 +4101,8 @@ DECISION_KINDS.water_refill.leave = {
                 and type(SC.NativeActions.needsStatus) == "function"
                 and SC.NativeActions.needsStatus(actor) == true
             if not nativeActive then
-                SC.Needs.cancelRefill(actor, "water_refill_deferred")
+                checkDecisionCleanup("leave-water-refill",
+                    SC.Needs.cancelRefill, actor, "water_refill_deferred")
             end
         end
         return true
@@ -4712,7 +4719,8 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         and (previous == "fishing_preparation" or (SC.Expedition
             and type(SC.Expedition.fishingPreparationFor) == "function"
             and SC.Expedition.fishingPreparationFor(actor) ~= nil)) then
-        SC.Fishing.cancelPreparation(actor, "fishing_preparation_preempted")
+        checkDecisionCleanup("leave-fishing-preparation",
+            SC.Fishing.cancelPreparation, actor, "fishing_preparation_preempted")
     end
     if state.workAction and not recheck
         and (selected.kind ~= "tactical" or commands.order ~= "work") then
@@ -4750,7 +4758,8 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         if treatment and treatment.patient ~= actor
             and not SC.Medical.travelRescueEligible(
                 actor, treatment.patient, player) then
-            SC.Medical.cancel(actor, "travel_rescue_deferred")
+            checkDecisionCleanup("leave-travel-rescue",
+                SC.Medical.cancel, actor, "travel_rescue_deferred")
         end
     end
     local navigationSerial = SC.Navigation

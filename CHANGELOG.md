@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.236 - Companion decision cleanup diagnostics
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Log refused field work, fishing, fishing preparation, water refill, and travel rescue cleanups while the next decision continues.
+- Preserve exception propagation when a cleanup throws.
+
 ## 0.27.235 - Handle unavailable decision controllers
 
 Bridge protocol 42.22-isocompanion-41.

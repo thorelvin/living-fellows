@@ -1357,4 +1357,81 @@ do
     check(D.update(companion, player, runtime, clock) and table.concat(calls, ",") == "work,downtime",
         "work cancellation runs before downtime cancellation")
 end
+-- Leaving any of these activities reports a refusal and still runs Follow.
+do
+    local originalPrint, stop = print, SC.GameplayUtil.stop
+    local cases = {
+        {"field_work", "FieldWork", "interrupt", "leave-field-work"},
+        {"fishing", "Fishing", "cancel", "leave-fishing", "fishing_preempted"},
+        {"fishing_preparation", "Fishing", "cancelPreparation", "leave-fishing-preparation",
+            "fishing_preparation_preempted"},
+        {"water_refill", "Needs", "cancelRefill", "leave-water-refill", "water_refill_deferred"},
+        {"medical", "Medical", "cancel", "leave-travel-rescue", "travel_rescue_deferred"},
+    }
+    for _, case in ipairs(cases) do
+        local previous, module, method, label, reason = unpack(case)
+        local acceptedReason
+        for _, outcome in ipairs({"accepted", "refused", "threw"}) do
+            modules()
+            local companion = person("cleanup-" .. label .. "-" .. outcome, 0)
+            local commands, runtime = order(), {snapshot = quiet()}
+            SC.Commands = {effective = function() return commands end}
+            SC.Expedition.isMember = function() return false end
+            clock = clock + 1000
+            check(D.update(companion, player, runtime, clock), "set up " .. label .. " decision")
+            D.peek(companion).current = previous
+            if module == "Medical" then
+                SC.Medical.peek = function() return {patient = player} end
+                SC.Medical.travelRescueEligible = function() return false end
+            end
+            local trace, messages = {}, {}
+            SC[module][method] = function(...)
+                local owner, why = ...
+                check(select("#", ...) == (reason and 2 or 1) and owner == companion and why == reason,
+                    label .. " preserves its exact cleanup arguments")
+                trace[#trace + 1] = "cleanup"
+                if outcome == "threw" then error("cleanup_exception", 0) end
+                if outcome == "refused" then return false, "cleanup_still_owned" end
+                return true
+            end
+            SC.GameplayUtil.stop = function(...)
+                trace[#trace + 1] = "follow"
+                return stop(...)
+            end
+            print = function(message)
+                if string.find(message, "[LivingFellows][cleanup]", 1, true) then
+                    messages[#messages + 1] = message
+                    trace[#trace + 1] = "log"
+                end
+            end
+            clock = clock + 61000
+            local called, handled, why = pcall(D.update, companion, player, runtime, clock)
+            print, SC.GameplayUtil.stop = originalPrint, stop
+
+            if outcome == "accepted" then
+                acceptedReason = why
+                check(called and handled == true and D.peek(companion).current == "follow"
+                    and #messages == 0 and table.concat(trace, ",") == "cleanup,follow",
+                    label .. " accepted cleanup is silent and runs before Follow")
+            else
+                if outcome == "threw" then
+                    check(not called and table.concat(trace, ",") == "cleanup,log",
+                        label .. " still propagates thrown errors before Follow")
+                else
+                    check(called and handled == true and why == acceptedReason
+                        and D.peek(companion).current == "follow",
+                        label .. " refusal leaves the same Follow result")
+                end
+                local failure = outcome == "threw" and tostring(handled) or "cleanup_still_owned"
+                check(#messages == 1
+                    and messages[1] == "[LivingFellows][cleanup] decision " .. label .. " failed: " .. failure,
+                    label .. " emits the cleanup diagnostic")
+                if outcome == "refused" then
+                    check(table.concat(trace, ",") == "cleanup,log,follow",
+                        label .. " logs the refusal before Follow runs")
+                end
+            end
+        end
+    end
+end
 SC_TEST_REPORT = "DECISION_ARBITRATION_PASS checks=" .. checks .. " kinds=" .. #rows
