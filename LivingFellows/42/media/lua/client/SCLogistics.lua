@@ -2,6 +2,19 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.Custody then require "SCCustody" end
+local Custody = SC.Custody
+
+local function manualWearCustody(_, data)
+    return type(data) == "table" and data.SC_ManualWearFor ~= nil
+end
+
+if not Custody.registered("manual-wear", "SCLogistics") then
+    Custody.claim {
+        name = "manual-wear", owner = "SCLogistics", marks = { "SC_ManualWearFor" },
+        check = manualWearCustody,
+    }
+end
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 
 SC.Logistics = SC.Logistics or {}
@@ -1341,7 +1354,7 @@ Logistics._isProtected = isProtected
 
 function Preparation.manualItem(actor, data)
     if type(data) ~= "table" then return false end
-    if data.SC_ManualWearFor ~= nil then return true end
+    if manualWearCustody(nil, data) then return true end
     if data.SC_ManualEquipFor ~= nil then
         local owner = tostring(data.SC_ManualEquipFor) == tostring(U().idOf(actor)) and actor
             or U().resolveActor and U().resolveActor(tostring(data.SC_ManualEquipFor))
