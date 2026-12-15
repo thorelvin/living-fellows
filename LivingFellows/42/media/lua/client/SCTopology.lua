@@ -719,6 +719,8 @@ function Topology.barrierBetween(fromSquare, toSquare)
     return nil, "blocked"
 end
 
+local ordinaryBarrierBetween = Topology.barrierBetween
+
 -- A visible zombie is not necessarily reachable by a swing. Build 42's hit
 -- list checks the native LOS ray and a separate transparent-wall rule; its
 -- shove list also rejects blocked windows. Keep this geometry in topology so
@@ -751,8 +753,8 @@ local function strikePiercesTransparentWall(actor, weapon, action)
     return known and pierces == true
 end
 
-local function strikeEdgeBarrier(fromSquare, toSquare, canPierce, allowClosedWindow)
-    local object, kind = Topology.barrierBetween(fromSquare, toSquare)
+local function strikeEdgeBarrier(fromSquare, toSquare, canPierce, allowClosedWindow, readBarrier)
+    local object, kind = (readBarrier or Topology.barrierBetween)(fromSquare, toSquare)
     -- The transparent-wall probe may still report an opened gate. The concrete
     -- edge object is authoritative for the door's current state.
     if kind == "door" and object ~= nil and Topology.objectOpen(object)
@@ -799,7 +801,7 @@ end
 -- around it; the attack dispatcher uses the same result before DoAttack.
 -- The short grid ray catches doors/windows/fences between a long weapon and a
 -- zombie more than one tile away, including both legs of a diagonal corner.
-function Topology.strikeBarrier(actor, target, action, weapon, options)
+function Topology.strikeBarrier(actor, target, action, weapon, options, readBarrier)
     options = type(options) == "table" and options or {}
     local fromSquare, toSquare = U().squareOf(actor), U().squareOf(target)
     if fromSquare == nil or toSquare == nil then return false end
@@ -810,7 +812,7 @@ function Topology.strikeBarrier(actor, target, action, weapon, options)
     if fx == tx and fy == ty then return false end
     local directOpenDoor = math.abs(fx - tx) + math.abs(fy - ty) == 1
     if directOpenDoor then
-        local door, kind = Topology.barrierBetween(fromSquare, toSquare)
+        local door, kind = (readBarrier or Topology.barrierBetween)(fromSquare, toSquare)
         directOpenDoor = kind == "door" and door ~= nil
             and Topology.objectOpen(door) and not Topology.objectBarricaded(door)
     end
@@ -871,7 +873,7 @@ function Topology.strikeBarrier(actor, target, action, weapon, options)
         if first == nil or second == nil then return true, "unloaded_edge" end
         local windowStrike = options.allowClosedWindow == true
             and (action == "melee" or action == "attack_melee")
-        return strikeEdgeBarrier(first, second, canPierce, windowStrike)
+        return strikeEdgeBarrier(first, second, canPierce, windowStrike, readBarrier)
     end
     for _ = 1, 12 do
         if x == tx and y == ty then return false end
@@ -899,6 +901,45 @@ function Topology.strikeBarrier(actor, target, action, weapon, options)
         end
     end
     return true, "strike_ray_too_long"
+end
+
+local ordinaryStrikeBarrier = Topology.strikeBarrier
+
+-- Share only directed boundary geometry for one synchronous visual slice.
+-- Native LOS and the strike's weapon, window and object-state policy stay live.
+function Topology.newStrikeBarrierReadScope()
+    if Topology.barrierBetween ~= ordinaryBarrierBetween
+        or Topology.strikeBarrier ~= ordinaryStrikeBarrier then return nil end
+    local bySource, count, stock = {}, 0, true
+    local function between(fromSquare, toSquare)
+        stock = stock and Topology.barrierBetween == ordinaryBarrierBetween
+        if not stock or fromSquare == nil or toSquare == nil then
+            return Topology.barrierBetween(fromSquare, toSquare)
+        end
+        local destinations = bySource[fromSquare]
+        local found = destinations and destinations[toSquare]
+        if found then return found.object, found.kind end
+        local object, kind = ordinaryBarrierBetween(fromSquare, toSquare)
+        if count < 128 then
+            if not destinations then
+                destinations = {}
+                bySource[fromSquare] = destinations
+            end
+            destinations[toSquare] = { object = object, kind = kind }
+            count = count + 1
+        end
+        return object, kind
+    end
+    local function strike(actor, target, action, ...)
+        local read = Topology.strikeBarrier
+        if read ~= ordinaryStrikeBarrier then
+            stock = false
+            return read(actor, target, action, ...)
+        end
+        local weapon, options = ...
+        return read(actor, target, action, weapon, options, between)
+    end
+    return { topology = Topology, between = between, strike = strike }
 end
 
 local function thumpableBlocker(actor, fromSquare, toSquare)

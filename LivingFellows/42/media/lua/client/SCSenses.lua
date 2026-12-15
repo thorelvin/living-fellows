@@ -78,7 +78,7 @@ end
 
 Senses._breachingZombieForTests = breachingZombie
 
-local function protectedEdgeBetween(actor, zombie)
+local function protectedEdgeBetween(actor, zombie, reads)
     local topology = SC.Topology
     if not topology or type(topology.strikeBarrier) ~= "function" then return false end
     local actorSquare, zombieSquare = util().squareOf(actor), util().squareOf(zombie)
@@ -88,7 +88,7 @@ local function protectedEdgeBetween(actor, zombie)
     if ax == nil or zx == nil or az ~= zz then return false end
     if math.abs(ax - zx) + math.abs(ay - zy) == 1
         and type(topology.barrierBetween) == "function" then
-        local object, kind = topology.barrierBetween(actorSquare, zombieSquare)
+        local object, kind = (reads and reads.between or topology.barrierBetween)(actorSquare, zombieSquare)
         if kind == "door" and object
             and (not topology.objectOpen(object)
                 or topology.objectBarricaded(object)) then
@@ -101,24 +101,25 @@ local function protectedEdgeBetween(actor, zombie)
             if lowKnown and low == false then return true end
         end
     end
-    local blocked, reason = topology.strikeBarrier(actor, zombie, "shove")
+    local blocked, reason = (reads and reads.strike or topology.strikeBarrier)(actor, zombie, "shove")
     return blocked == true and (reason == "closed_door"
         or reason == "high_fence" or reason == "fence")
 end
 
-local function safelySeparated(actor, player, zombie, facts, breaching)
-    if breaching or not protectedEdgeBetween(actor, zombie) then return false end
+local function safelySeparated(actor, player, zombie, facts, breaching, reads)
+    if reads and reads.topology ~= SC.Topology then reads = nil end
+    if breaching or not protectedEdgeBetween(actor, zombie, reads) then return false end
     -- A zombie pursuing another companion may already be on that companion's
     -- side. Keep it actionable until the squad geometry can prove otherwise.
     if facts.target ~= nil and facts.target ~= actor and facts.target ~= player then
         return false
     end
     if player == nil then return true end
-    local blocked = SC.Topology.strikeBarrier(player, zombie, "shove")
+    local blocked = (reads and reads.strike or SC.Topology.strikeBarrier)(player, zombie, "shove")
     return blocked == true
 end
 
-local function threatRecord(actor, player, zombie, actorSquare)
+local function threatRecord(actor, player, zombie, actorSquare, reads)
     local U = util()
     local facts = SC.ZombieFacts.get(zombie)
     local zombieSquare = facts.square
@@ -150,7 +151,7 @@ local function threatRecord(actor, player, zombie, actorSquare)
     local posture = facts.posture or "dead"
     local breaching = breachingZombie(zombie, posture, facts.climbing)
     local safeBarrier = distanceSq <= 36
-        and safelySeparated(actor, player, zombie, facts, breaching)
+        and safelySeparated(actor, player, zombie, facts, breaching, reads)
     local playerDistanceSq = math.huge
     if player ~= nil and zombieX ~= nil then
         local px, py, pz = U.position(player)
@@ -503,13 +504,26 @@ local function collectRelationships(actor, player, alifeNpcs, now)
         if ok and type(value) == "table" then living = value end
     end
     living = living or U.registryLiving(limit * 2 + 1)
+    local plainAlly
     for _, candidate in ipairs(living) do
         if candidate ~= actor and U.isValidActor(candidate) then
+            if plainAlly == nil then
+                local prepare = SC.Factions and SC.Factions.preparePartyAllyCheck
+                local ok, check = false, nil
+                if type(prepare) == "function" then ok, check = pcall(prepare, actor, player) end
+                plainAlly = ok and type(check) == "function" and check or false
+            end
+            local ok, allied = false, false
+            if plainAlly then ok, allied = pcall(plainAlly, candidate) end
             local relationship = "unknown"
-            if SC.Factions and type(SC.Factions.relationshipBetween) == "function" then
-                local ok, value = pcall(
-                    SC.Factions.relationshipBetween, actor, candidate, player)
-                if ok and type(value) == "string" then relationship = value end
+            if ok and allied == true then
+                relationship = "party_ally"
+            elseif SC.Factions and type(SC.Factions.relationshipBetween) == "function" then
+                -- The full relation can run foreign hooks or settle player conflict.
+                -- Resolve the observer again before taking another shortcut.
+                if plainAlly then plainAlly = nil end
+                local read, value = pcall(SC.Factions.relationshipBetween, actor, candidate, player)
+                if read and type(value) == "string" then relationship = value end
             end
             local row = {
                 actor = candidate,
@@ -1073,6 +1087,12 @@ local function validateVisualCandidates(actor, player, actorSquare, state, curre
         + (tonumber(U.config("perceptionVisualSliceMs")) or 1.0)
     local priority, ordinary = visualCandidateLists(
         state, currentSnapshot, discovered, combatTarget)
+    local topology = SC.Topology
+    local reads
+    if (#priority > 0 or #ordinary > 0) and topology
+        and type(topology.newStrikeBarrierReadScope) == "function" then
+        reads = topology.newStrikeBarrierReadScope()
+    end
     local pending = {}
     local pendingCap = math.max(16, math.min(128,
         math.floor(tonumber(U.config("perceptionVisualQueueHardCap")) or 64)))
@@ -1092,7 +1112,7 @@ local function validateVisualCandidates(actor, player, actorSquare, state, curre
         if not isActiveZombie(zombie) then return end
         checks = checks + 1
         if urgent then urgentChecks = urgentChecks + 1 end
-        local record = threatRecord(actor, player, zombie, actorSquare)
+        local record = threatRecord(actor, player, zombie, actorSquare, reads)
         record.visualValidatedAt = current
         if record.visible and not record.obstructed then
             threatSets().add(set, record, entry.discovered)

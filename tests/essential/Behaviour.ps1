@@ -3404,6 +3404,12 @@ $allegianceMatrixFiles = @(
     (Join-Path $Client 'SCFactionBehavior.lua'),
     (Join-Path $Gameplay 'allegiance_call_counts_harness.lua')) }
 
+@{ Name = 'perception-ally-mix'; Extended = $true
+    Golden = (Join-Path $Gameplay 'perception_ally_mix.golden.txt')
+    Files = $allegianceMatrixFiles + @(
+    (Join-Path $Client 'SCSenses.lua'),
+    (Join-Path $Gameplay 'perception_ally_mix_harness.lua')) }
+
 @{ Name = 'decision-matrix'; Extended = $true
     Golden = (Join-Path $Gameplay 'decision_matrix.golden.txt'); Files = @(
     (Join-Path $Core 'core_fixture.lua'),

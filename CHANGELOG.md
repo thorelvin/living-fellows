@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.247 - Reduce repeated perception checks
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Reuse the stock observer party check while collecting nearby allies, with the normal relationship path for other actors.
+- Share directed barrier facts across a visual validation slice and recheck native sight and attack rules for every contact.
+
 ## 0.27.246 - Reuse melee kiting proofs
 
 Bridge protocol 42.22-isocompanion-41.

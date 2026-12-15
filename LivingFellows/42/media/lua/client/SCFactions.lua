@@ -2793,6 +2793,26 @@ function Factions.relationshipBetween(source, target, player)
     return SC.Allegiance.relationship(allegianceFacts(source, target, player))
 end
 
+local ordinaryRelationship = Factions.relationshipBetween
+
+-- The observer proof lives only for a read-only roster pass. Recheck the
+-- public providers and the target's exact registration on each comparison.
+function Factions.preparePartyAllyCheck(source, player)
+    if not player or source == player
+        or Factions.relationshipBetween ~= ordinaryRelationship
+        or Factions.affiliation ~= ordinaryAffiliation
+        or not plainPartyRecord(source, recordForSubject(source))
+        or U().isExternalHuman(source) then return nil end
+    return function(target)
+        return SC.Factions == Factions
+            and Factions.relationshipBetween == ordinaryRelationship
+            and Factions.affiliation == ordinaryAffiliation
+            and target ~= player and target ~= source
+            and plainPartyRecord(target, recordForSubject(target))
+            and not U().isExternalHuman(target)
+    end
+end
+
 function Factions.areAlliesBetween(source, target, player)
     player = player or localPlayer()
     if plainPartyPair(source, target, player) then return true end

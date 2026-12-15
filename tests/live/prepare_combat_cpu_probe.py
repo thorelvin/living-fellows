@@ -12,6 +12,14 @@ def insert(text, anchor, extra):
     return text.replace(anchor, anchor + "\n" + extra)
 
 
+def insert_hook(text, function_name, hook):
+    pattern = rf"(?m)^(?:local )?function {re.escape(function_name)}[(].*[)]$"
+    found = re.search(pattern, text)
+    if found is None:
+        raise ValueError(f"Missing counter seam {function_name!r}")
+    return insert(text, found[0], hook)
+
+
 def instrument_topology(package):
     """Observe actual classification calls and outer batches in the copied package."""
     topology = package / "42/media/lua/client/SCTopology.lua"
@@ -28,14 +36,14 @@ def instrument_topology(package):
     )
     lua = insert(lua, "function Topology.barrierBetween(fromSquare, toSquare)",
                  f"    if {hooks} then {hooks}.barrier(fromSquare, toSquare) end")
-    lua = insert(lua, "function Topology.strikeBarrier(actor, target, action, weapon, options)",
+    lua = insert_hook(lua, "Topology.strikeBarrier",
                  f"    if {hooks} then {hooks}.strike() end")
     topology.write_text(lua, encoding="utf-8")
     senses = package / "42/media/lua/client/SCSenses.lua"
     lua = senses.read_text(encoding="utf-8")
     lua = insert(lua, "        discovered, threatLimit, immediateRadiusSq, current, combatTarget)",
                  f"    if {hooks} then {hooks}.beginVisual() end")
-    lua = insert(lua, "local function protectedEdgeBetween(actor, zombie)",
+    lua = insert_hook(lua, "protectedEdgeBetween",
                  f"    if {hooks} then {hooks}.protectedEdge() end")
     lua = insert(lua, "    result.visualChecks, result.visualDeferred = checks, deferred",
                  f"    if {hooks} then {hooks}.endVisual(checks, deferred) end")
@@ -85,7 +93,7 @@ end
 '''
 
 
-def prepare_probe(path, release, counters):
+def prepare_probe(path, release, counters, hold_reanimation):
     probe = path.read_text(encoding="utf-8")
     match = r'SC\.Identity\.release == "\d+\.\d+\.\d+"'
     probe, replaced = re.subn(match, f'SC.Identity.release == "{release}"', probe)
@@ -96,6 +104,14 @@ def prepare_probe(path, release, counters):
         "            beginWindow(s.plan)",
         "            if not s.plan.combat then logFurnitureCensus() end\n            beginWindow(s.plan)", 1,
     )
+    if hold_reanimation:
+        probe = insert(probe, "            configureFixture()", """
+            local option = assert(getSandboxOptions():getOptionByName("ZombieLore.Reanimate"))
+            local previous = option:getValue()
+            option:setValue(5)
+            assert(option:getValue() == 5, "native reanimation delay was refused")
+            note("sandbox_reanimation previous=" .. previous .. " test_value=" .. option:getValue())
+""".rstrip())
     if counters:
         # A companion can reanimate into an extra zombie late in the full wave.
         # Record independent shorter counter samples and keep full FPS runs separate.
@@ -121,13 +137,15 @@ def main():
     parser.add_argument("--probe", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--counters", action="store_true")
+    parser.add_argument("--hold-reanimation", action="store_true",
+                        help="Delay corpse reanimation beyond the timed wave in the cloned save")
     args = parser.parse_args()
 
     source = args.package.resolve(strict=True)
     output = args.output.resolve()
     if output.is_relative_to(source):
         parser.error("The output must stay outside the regular package")
-    probe = prepare_probe(args.probe, args.release, args.counters)
+    probe = prepare_probe(args.probe, args.release, args.counters, args.hold_reanimation)
     output.mkdir(parents=True, exist_ok=False)
     if args.counters:
         package = output / "package"

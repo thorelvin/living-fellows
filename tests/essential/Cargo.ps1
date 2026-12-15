@@ -1196,7 +1196,7 @@
     (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Gameplay 'navigation_stability_regression_harness.lua')) }
-@{ Name = 'perception-topology-regression'; Extended = $true; Files = @(
+$perceptionTopologyFiles = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCall.lua'),
@@ -1211,8 +1211,13 @@
     (Join-Path $Client 'SCCombatThreatModel.lua'),
     (Join-Path $Client 'SCPerceptionScan.lua'),
     (Join-Path $Client 'SCZombieFacts.lua'),
-    (Join-Path $Client 'SCSenses.lua'),
-    (Join-Path $Gameplay 'perception_topology_regression_harness.lua')) }
+    (Join-Path $Client 'SCSenses.lua'))
+@{ Name = 'perception-topology-regression'; Extended = $true
+    Files = $perceptionTopologyFiles + (Join-Path $Gameplay 'perception_topology_regression_harness.lua') }
+@{ Name = 'visual-barrier-read-scope'; Extended = $true
+    Golden = (Join-Path $Gameplay 'visual_barrier_read_scope.golden.txt')
+    Files = @((Join-Path $Gameplay 'visual_barrier_read_scope_fixture.lua')) + $perceptionTopologyFiles + @(
+    (Join-Path $Gameplay 'visual_barrier_read_scope_harness.lua')) }
 
 @{ Name = 'cargo.native-fishing-net-actions'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Essential 'native_fishing_net_actions_harness.lua')) }

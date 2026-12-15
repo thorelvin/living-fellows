@@ -1,0 +1,5 @@
+closed_door|true|0|2|0
+removed_door_next_slice|false|2|2|0
+public_boundary_reads|2
+window_and_native_los|closed_window|false|blocked_los
+actor_specific_fence|false|high_fence
