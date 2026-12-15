@@ -2,6 +2,8 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.Custody and type(require) == "function" then require "SCCustody" end
+local Custody = SC.Custody
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 if not SC.Performance and type(require) == "function" then pcall(require, "SCPerformance") end
 require "SCScavengeLoot"
@@ -1412,6 +1414,11 @@ function Encounter._settleUncertainLoot(actor, item, itemData, node)
     return true
 end
 
+local function uncertainLootHeld(actor, item, itemData, node)
+    return type(itemData) == "table" and itemData.SC_LootTransferUncertain
+        and not Encounter._settleUncertainLoot(actor, item, itemData, node)
+end
+
 function Encounter._canSwapLoot(actor, commands, storage, extras)
     return extras and not storage and commands.recruited == true
         and not commands.scavengeRequestedCategory and not commands.scavengeMissionId
@@ -1436,8 +1443,7 @@ end
 local function lootEvaluation(actor, item, node, needs, commands, audit, projection, storages, ordinaryField)
     if manualEquipmentOnly(item) then return 0 end
     local itemData = select(1, U().call(item, "getModData"))
-    if type(itemData) == "table" and itemData.SC_LootTransferUncertain
-        and not Encounter._settleUncertainLoot(actor, item, itemData, node) then return 0 end
+    if uncertainLootHeld(actor, item, itemData, node) then return 0 end
     local allowed, access, storage = Encounter.mayTakeFrom(node.root, storages)
     if not allowed or storage and not storageAllows(storage, item) then return 0 end
     local score, category, supplyCategory, band
@@ -4048,6 +4054,18 @@ if SC.GameplayUtil and SC.GameplayUtil.onContainerChanged then
             encounter.noteScavengeContainerChanged(container)
         end
     end, 20)
+end
+
+if Custody and not Custody.registered("loot-transfer-uncertain", "SCEncounter") then
+    Custody.claim {
+        name = "loot-transfer-uncertain", owner = "SCEncounter", marks = { "SC_LootTransferUncertain" },
+        -- Only the local loot check has the source node needed to reconcile.
+        check = function(item, data, ctx)
+            if ctx.lootSource then
+                return uncertainLootHeld(ctx.actor, item, data, ctx.lootSource)
+            end
+        end,
+    }
 end
 
 return Encounter
