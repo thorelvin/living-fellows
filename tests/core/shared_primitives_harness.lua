@@ -33,6 +33,37 @@ do
         "an unindexable static target is refused without indexing")
 end
 
+-- Invalid names must be refused before any lookup, even if a receiver's
+-- metatable could resolve one to a callable method.
+do
+    local seen = {}
+    local object = setmetatable({}, {
+        __index = function(_, key)
+            seen[#seen + 1] = { key = key }
+            return function() return "invalid name reached the callback" end
+        end,
+    })
+    local operations = {
+        { name = "resolve", first = false, second = "method name must be a string" },
+        { name = "method", first = false, second = "method name must be a string" },
+        { name = "static", first = false, second = "static method name must be a string" },
+        { name = "value", first = nil, second = false },
+    }
+    local names = Call.pack(nil, 7, 0/0, {}, true)
+    local labels = { "nil", "number", "NaN", "table", "boolean" }
+    local failures = {}
+    for _, operation in ipairs(operations) do
+        for index = 1, names.n do
+            local result = Call.pack(Call[operation.name](object, names[index]))
+            if result.n ~= 2 or result[1] ~= operation.first or result[2] ~= operation.second then
+                failures[#failures + 1] = operation.name .. " refused tuple for " .. labels[index]
+            end
+        end
+    end
+    if #seen ~= 0 then failures[#failures + 1] = "non-string names reached lookup" end
+    expect(#failures == 0, table.concat(failures, ", "))
+end
+
 -- Protected calls and transactions must preserve nil holes and trailing nils.
 local noReturns = Call.pack(Call.protected(function() end))
 expectEqual(noReturns.n, 1, "no-return protected tuple count")

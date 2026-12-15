@@ -32,6 +32,7 @@ end
 -- instance-specific functions, so only Java lookups are cached. A bridge
 -- exposure generation resets both successful and missing-method entries.
 local function resolveMethod(object, name)
+    if type(name) ~= "string" then return false, "method name must be a string" end
     if object == nil then return false, "object unavailable" end
     if type(object) ~= "table" then
         local metatable = getmetatable(object)
@@ -77,6 +78,7 @@ function Call.resolve(object, name)
 end
 
 local function resolveStatic(object, name)
+    if type(name) ~= "string" then return false, "static method name must be a string" end
     if object == nil then return false, "object unavailable" end
     if type(object) ~= "table" then
         local metatable = getmetatable(object)

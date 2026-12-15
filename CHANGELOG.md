@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.211 - Safe Lua method lookup names
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Reject non-string method names before checking or caching an object or static method. Keep the existing Lua return conventions.
+
 ## 0.27.210 - Camp order rollback reporting
 
 Bridge protocol 42.22-isocompanion-41.
