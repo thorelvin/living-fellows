@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.199 - Item custody contracts
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Documented which systems protect marked items and added tests for ownership, release, and transfer decisions.
+
 ## 0.27.198 - Camp job recovery and compiler headroom
 
 Bridge protocol 42.22-isocompanion-41.

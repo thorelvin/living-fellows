@@ -154,6 +154,8 @@ local function protected(item, actor)
     return nested ~= nil and #U().inventoryItems(nested, 1) > 0
 end
 
+Loot._protected = protected
+
 local function pickItem(actor, source, category)
     local trade, inventory = SC.Trade, U().inventory(actor)
     if not trade or not trade.itemCategory or not trade.usableTollSupply or not inventory then

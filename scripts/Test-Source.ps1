@@ -45,6 +45,7 @@ if ($Scope -ne 'Metadata') { $tests += @(
     'tests\source\test_kahlua_headroom.py',
     'tests\source\test_cleanup_checks.py',
     'tests\source\test_decision_priorities.py',
+    'tests\source\test_item_marks.py',
     # Source-only contracts that used to run only inside on-demand suites.
     'tests\core\test_core_static.py',
     'tests\core\voice_action_labels_test.py',

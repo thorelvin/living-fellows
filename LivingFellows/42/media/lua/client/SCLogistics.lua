@@ -469,6 +469,8 @@ local function workCargo(actor, item, keptHarvestDeposit, baseReturnDeposit)
     return false
 end
 
+Logistics._workCargo = workCargo
+
 -- A favorite, a loan, or another owner's reserved unit does not count as
 -- available stock for personal consumption.
 function HabitStock.available(actor, item)
@@ -486,6 +488,8 @@ function HabitStock.available(actor, item)
     end
     return true
 end
+
+Logistics._habitStockAvailable = HabitStock.available
 
 function HabitStock.usable(actor, item, kind, predicate, storage)
     if not item then return false end
@@ -1332,6 +1336,8 @@ local function isProtected(actor, item, keptHarvestDeposit, baseReturnDeposit)
     if nestedOk and nested and #U().inventoryItems(nested, 1) > 0 then return true end
     return false
 end
+
+Logistics._isProtected = isProtected
 
 function Preparation.manualItem(actor, data)
     if type(data) ~= "table" then return false end

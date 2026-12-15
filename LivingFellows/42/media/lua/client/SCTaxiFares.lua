@@ -100,6 +100,8 @@ local function protected(item, data)
         or data.LF_CarUnloadJob ~= nil
 end
 
+Fare._protected = protected
+
 function Fare.valueFor(item)
     return values[call(item, "getFullType")]
 end

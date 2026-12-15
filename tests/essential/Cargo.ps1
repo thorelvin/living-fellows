@@ -51,6 +51,35 @@
             (Join-Path $Gameplay 'sorting_batch_reload_harness.lua')
         }) }
 
+@{ Name = 'item-custody-matrix'; Extended = $true
+    Golden = (Join-Path $Core 'item_custody_matrix.golden.txt'); Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Shared 'SCForceEntryState.lua'),
+    (Join-Path $Client 'SCForceEntry.lua'),
+    (Join-Path $Client 'SCBandageWashing.lua'),
+    (Join-Path $Client 'SCFarmWork.lua'),
+    (Join-Path $Client 'SCWorkTransport.lua'),
+    (Join-Path $Client 'SCPersonalItems.lua'),
+    (Join-Path $Gameplay 'base_work_fixture.lua'),
+    (Join-Path $Client 'SCBaseWork.lua'),
+    (Join-Path $Client 'SCMedicKit.lua'),
+    (Join-Path $Client 'SCLogistics.lua'),
+    (Join-Path $Client 'SCProduction.lua'),
+    (Join-Path $Client 'SCTaxiFares.lua'),
+    (Join-Path $Client 'SCBanditRaidLoot.lua'),
+    (Join-Path $Client 'SCFactionExtortion.lua'),
+    (Join-Path $Client 'SCTrade.lua'),
+    (Join-Path $Client 'SCBaseFuel.lua'),
+    (Join-Path $Core 'item_custody_policy_fixture.lua'),
+    (Join-Path $Core 'item_custody_matrix_harness.lua')) }
+
 @{ Name = 'camp-worker-retirement'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Essential 'camp_worker_loss_harness.lua')) }
 

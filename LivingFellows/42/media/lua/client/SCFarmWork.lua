@@ -269,6 +269,15 @@ local function legacyReceiptConflict(item, receipt)
     return false
 end
 
+function FarmWork._carriedWaterStateForTests(actor)
+    local state = states[actor]
+    if not state then
+        state = {}
+        states[actor] = state
+    end
+    return state
+end
+
 function FarmWork.isItemProtected(item, actorOrId, operation)
     for actor, state in pairs(states) do
         if state.carriedWaterSupply and state.carriedWaterSupply.item == item then

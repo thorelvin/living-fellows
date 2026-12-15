@@ -127,6 +127,7 @@ function Invoke-EssentialLua([string]$Domain) {
     $lines = foreach ($group in $groups) {
         if (-not $group.Name -or -not $group.Files) { throw "Invalid $Domain source group." }
         "--group $($group.Name)"
+        if ($group.Golden) { "--golden $([IO.Path]::GetFullPath($group.Golden))" }
         foreach ($file in $group.Files) {
             if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $Domain source: $file" }
             [IO.Path]::GetFullPath($file)

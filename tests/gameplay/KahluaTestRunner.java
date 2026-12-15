@@ -5,7 +5,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /** Runs clean-room Lua sources with the Kahlua compiler bundled by the game. */
 public final class KahluaTestRunner {
@@ -16,33 +18,51 @@ public final class KahluaTestRunner {
             throw new IllegalArgumentException("Pass Lua files in execution order");
         }
 
-        if (args.length == 2 && args[0].equals("--groups")) {
+        if (args[0].equals("--groups")) {
+            boolean benchmark = args.length == 3 && args[2].equals("--benchmark-golden");
+            boolean record = (args.length == 4 || args.length == 5) && args[2].equals("--record-golden");
+            if (args.length != 2 && !benchmark && !record
+                    || args.length == 5 && !args[4].equals("--expand-golden")) {
+                throw new IllegalArgumentException(
+                    "Usage: --groups list [--benchmark-golden | --record-golden output [--expand-golden]]");
+            }
+            Path recording = record ? Path.of(args[3]) : null;
+            boolean expand = args.length == 5;
             String name = null;
+            Path golden = null;
             List<String> files = new ArrayList<>();
             int groups = 0;
             for (String line : Files.readAllLines(Path.of(args[1]), StandardCharsets.UTF_8)) {
                 if (line.isBlank()) continue;
                 if (line.startsWith("--group ")) {
                     if (name != null) {
-                        runGroup(name, files);
+                        if (record || benchmark) throw new IllegalArgumentException("Select one golden group");
+                        runGroup(name, files, golden, null, false, false);
                         groups++;
                     }
                     name = line.substring(8).trim();
+                    golden = null;
                     files = new ArrayList<>();
+                } else if (line.startsWith("--golden ")) {
+                    if (name == null || golden != null || !files.isEmpty()) {
+                        throw new IllegalArgumentException("A golden path belongs directly after its group");
+                    }
+                    golden = Path.of(line.substring(9));
                 } else {
                     if (name == null) throw new IllegalArgumentException("A file precedes its group");
                     files.add(line);
                 }
             }
             if (name == null) throw new IllegalArgumentException("No Lua groups were supplied");
-            runGroup(name, files);
+            runGroup(name, files, golden, recording, expand, benchmark);
             System.out.println("Kahlua groups PASS count=" + (groups + 1));
         } else {
-            runGroup("files", List.of(args));
+            runGroup("files", List.of(args), null, null, false, false);
         }
     }
 
-    private static void runGroup(String name, List<String> files) throws Exception {
+    private static void runGroup(String name, List<String> files, Path golden,
+                                 Path recording, boolean expand, boolean benchmark) throws Exception {
         if (name.isBlank() || files.isEmpty()) {
             throw new IllegalArgumentException("A Lua group requires a name and files");
         }
@@ -61,6 +81,7 @@ public final class KahluaTestRunner {
         var rawset = tableType.getMethod("rawset", Object.class, Object.class);
         rawset.invoke(environment, "SC_TEST_BOXED_FLOAT", Float.valueOf(0.75f));
         rawset.invoke(environment, "SC_TEST_JAVA_OBJECT", new Object());
+        if (expand) rawset.invoke(environment, "SC_TEST_MATRIX_RAW", true);
         Object thread = threadType.getConstructor(platformInterface, tableType).newInstance(platform, environment);
         var ownerField = threadType.getDeclaredField("debugOwnerThread");
         ownerField.setAccessible(true);
@@ -89,12 +110,100 @@ public final class KahluaTestRunner {
             }
             completed.add(file.getFileName().toString());
         }
-        Object report = tableType.getMethod("rawget", Object.class)
-            .invoke(environment, "SC_TEST_REPORT");
+        var rawget = tableType.getMethod("rawget", Object.class);
+        Object report = rawget.invoke(environment, "SC_TEST_REPORT");
         if (report != null) {
             System.out.println(String.valueOf(report));
         }
+        Object observations = rawget.invoke(environment, "SC_TEST_GOLDEN");
+        if (golden != null || recording != null || observations != null) {
+            if (golden == null || !(observations instanceof String rows) || rows.isEmpty()) {
+                throw new AssertionError("[" + name + "] golden scenario requires a path and non-empty observations");
+            }
+            checkGolden(name, golden, recording, rows.endsWith("\n") ? rows : rows + "\n");
+        }
+        if (benchmark) benchmarkCustody(tableType, rawget, pcall, thread, environment);
         System.out.println("Kahlua PASS [" + name + "]: "
             + (name.equals("files") ? String.join(", ", completed) : completed.size() + " files"));
+    }
+
+    private static void checkGolden(String name, Path golden, Path recording, String actual) throws Exception {
+        if (recording != null) {
+            Files.writeString(recording, actual, StandardCharsets.UTF_8);
+            System.out.println("Recorded " + name + " observations to " + recording);
+            return;
+        }
+        String expected = Files.readString(golden, StandardCharsets.UTF_8);
+        if (expected.equals(actual)) return;
+
+        String[] oldRows = expected.split("\n");
+        String[] newRows = actual.split("\n");
+        int oldIndex = 0;
+        int newIndex = 0;
+        int differences = 0;
+        System.err.println("First 20 differences for " + golden);
+        while (differences < 20 && (oldIndex < oldRows.length || newIndex < newRows.length)) {
+            if (oldIndex == oldRows.length) {
+                System.err.println("+ " + newRows[newIndex++]);
+            } else if (newIndex == newRows.length) {
+                System.err.println("- " + oldRows[oldIndex++]);
+            } else {
+                String oldRow = oldRows[oldIndex];
+                String newRow = newRows[newIndex];
+                if (oldRow.equals(newRow)) {
+                    oldIndex++;
+                    newIndex++;
+                    continue;
+                }
+                int order = observationKey(oldRow).compareTo(observationKey(newRow));
+                if (order <= 0) System.err.println("- " + oldRows[oldIndex++]);
+                if (order >= 0) System.err.println("+ " + newRows[newIndex++]);
+            }
+            differences++;
+        }
+        throw new AssertionError("[" + name + "] observations differ from " + golden
+            + " (" + oldRows.length + " expected rows, " + newRows.length + " actual)");
+    }
+
+    private static void benchmarkCustody(Class<?> tableType, java.lang.reflect.Method rawget,
+                                         java.lang.reflect.Method pcall, Object thread,
+                                         Object environment) throws Exception {
+        Object timings = rawget.invoke(environment, "SC_TEST_TIMINGS");
+        if (!tableType.isInstance(timings)) throw new AssertionError("Custody timing probes are missing");
+        String[] checks = { "chore", "cargo", "personal", "foreign" };
+        Object[] callbacks = new Object[checks.length];
+        Object[] warmCounts = new Object[checks.length];
+        long[][] samples = new long[checks.length][7];
+        for (int index = 0; index < checks.length; index++) {
+            callbacks[index] = rawget.invoke(timings, checks[index]);
+            if (callbacks[index] == null) throw new AssertionError("Missing timing probe " + checks[index]);
+        }
+        Object[] noArgs = new Object[0];
+        for (int round = -2; round < samples[0].length; round++) {
+            for (int phase = 0; phase < checks.length; phase++) {
+                int index = Math.floorMod(phase + round, checks.length);
+                long start = System.nanoTime();
+                Object[] result = (Object[]) pcall.invoke(thread, callbacks[index], noArgs);
+                long elapsed = System.nanoTime() - start;
+                if (result.length != 2 || !Boolean.TRUE.equals(result[0]) || !(result[1] instanceof Number)) {
+                    throw new AssertionError("Timing probe " + checks[index] + " failed: " + Arrays.toString(result));
+                }
+                if (warmCounts[index] == null) warmCounts[index] = result[1];
+                if (!warmCounts[index].equals(result[1])) throw new AssertionError("Probe state drift " + checks[index]);
+                if (round >= 0) samples[index][round] = elapsed;
+            }
+        }
+        for (int index = 0; index < checks.length; index++) {
+            long[] sorted = samples[index].clone();
+            Arrays.sort(sorted);
+            System.out.printf(Locale.ROOT,
+                "CUSTODY_TIMING check=%s calls=100000 median_ms=%.3f held=%s samples_ns=%s%n",
+                checks[index], sorted[sorted.length / 2] * 1e-6, warmCounts[index], Arrays.toString(samples[index]));
+        }
+    }
+
+    private static String observationKey(String row) {
+        int separator = row.indexOf(" -> ");
+        return separator < 0 ? row : row.substring(0, separator);
     }
 }

@@ -14,7 +14,10 @@ param(
     [ValidateSet('Lifecycle', 'Behaviour', 'Cargo', 'Interface')]
     [string[]]$Domain = @('Lifecycle', 'Behaviour', 'Cargo', 'Interface'),
     [string]$GameRoot = 'C:\Program Files (x86)\Steam\steamapps\common\ProjectZomboid',
-    [switch]$List
+    [switch]$List,
+    [string]$RecordGoldenPath,
+    [switch]$ExpandGolden,
+    [switch]$BenchmarkGolden
 )
 $ErrorActionPreference = 'Stop'
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
@@ -38,6 +41,12 @@ foreach ($domainName in $Domain) {
     }
 }
 if ($selected.Count -eq 0) { throw "No gate group matches: $($Pattern -join ', ')" }
+if (($RecordGoldenPath -or $BenchmarkGolden) -and
+        ($selected.Count -ne 1 -or -not $selected[0].Group.Golden -or $List)) {
+    throw 'Recording and timing expect exactly one golden test group.'
+}
+if ($RecordGoldenPath -and $BenchmarkGolden) { throw 'Run recording and timing separately.' }
+if ($ExpandGolden -and -not $RecordGoldenPath) { throw '-ExpandGolden requires -RecordGoldenPath.' }
 if ($List) {
     $selected | ForEach-Object {
         '{0,-10} {1}{2}' -f $_.Domain, $_.Group.Name, $(if ($_.Group.Extended) { '  (extended)' } else { '' })
@@ -57,6 +66,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Kahlua test runner compilation failed.' }
     $lines = foreach ($row in $selected) {
         "--group $($row.Group.Name)"
+        if ($row.Group.Golden) { "--golden $([IO.Path]::GetFullPath($row.Group.Golden))" }
         foreach ($file in $row.Group.Files) {
             if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing source for $($row.Group.Name): $file" }
             [IO.Path]::GetFullPath($file)
@@ -64,10 +74,13 @@ try {
     }
     $listFile = Join-Path $tools 'selected.groups'
     [IO.File]::WriteAllLines($listFile, [string[]]$lines, (New-Object Text.UTF8Encoding($false)))
+    $javaArgs = @('-cp', "$tools;$(Join-Path $GameRoot 'projectzomboid.jar')", 'KahluaTestRunner', '--groups', $listFile)
+    if ($RecordGoldenPath) { $javaArgs += @('--record-golden', [IO.Path]::GetFullPath($RecordGoldenPath)) }
+    if ($ExpandGolden) { $javaArgs += '--expand-golden' }
+    if ($BenchmarkGolden) { $javaArgs += '--benchmark-golden' }
     Push-Location -LiteralPath $GameRoot
     try {
-        & (Join-Path $GameRoot 'jre64\bin\java.exe') -cp "$tools;$(Join-Path $GameRoot 'projectzomboid.jar')" `
-            KahluaTestRunner --groups $listFile
+        & (Join-Path $GameRoot 'jre64\bin\java.exe') @javaArgs
         $code = $LASTEXITCODE
     } finally { Pop-Location }
     if ($code -ne 0) { throw "Selected gate groups failed (exit $code)." }

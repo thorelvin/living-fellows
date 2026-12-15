@@ -1250,6 +1250,8 @@ local function protectedItem(item, actor)
     return type(data) == "table" and data[Production.CARGO_MARKER] ~= nil
 end
 
+Production._protectedItem = protectedItem
+
 local function toolScore(item, key)
     if key ~= "choptree" then return 0 end
     local damage, ok = invoke(item, "getTreeDamage")

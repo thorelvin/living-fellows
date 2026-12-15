@@ -231,6 +231,8 @@ local function eligibleStock(item, preference)
     end
 end
 
+Extortion._eligibleStock = eligibleStock
+
 local function moveTribute(home, camp, state, leader, collector, collectorMember)
     local stash = SC.HouseholdStash and SC.HouseholdStash.container(home)
     if not stash then return false, "empty" end

@@ -255,6 +255,8 @@ local function protected(actor, item, allowHeld)
     return false
 end
 
+Trade._protected = protected
+
 local function hasContents(item)
     local ok, nested = invoke(item, "getInventory")
     if not ok or nested == nil then return false end
