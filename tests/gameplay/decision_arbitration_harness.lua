@@ -3,6 +3,7 @@
 -- reach their controllers, and release control for independent emergencies.
 local SC, checks = LivingFellows, 0
 local D, Supervisor = SC.Decision, SC.ActionSupervisor
+local expeditionOffers = assert(SC.Expedition.decisionCandidates)
 local holdDowntime = SC.Downtime.holdOwned
 local clock, delegated, interrupted = 10000, nil, 0
 local nativePhase, nativeOwner, nativeName = "none", nil, nil
@@ -88,7 +89,8 @@ local function modules()
     SC.Encounter = { update = record("encounter"), peek = function() return nil end }
     SC.Logistics = { update = record("logistics") }
     SC.FieldWork = { update = record("field_work"), wants = function() return false end }
-    SC.Expedition = { updateIntegration = record("expedition_delivery"),
+    SC.Expedition = { decisionCandidates = expeditionOffers,
+        updateIntegration = record("expedition_delivery"),
         updateFishingPreparation = record("fishing_preparation") }
     SC.Fishing = { update = record("fishing") }
     SC.InfectionCrisis = { updateActor = record("infection_crisis") }

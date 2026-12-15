@@ -54,6 +54,7 @@ SC.GameplayUtil = {
 SC.Commands = { effective = function() return commands end }
 SC.Medical = { assessCached = function() return assessment end }
 SC.Expedition = {
+    decisionCandidates = assert(SC.Expedition.decisionCandidates),
     isMember = function() return false end,
     woodPreparationFor = function() return preparation end,
     woodRequestFor = function() return work end,

@@ -247,6 +247,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCSpeechColors.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCActionSupervisor.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
     (Join-Path $Client 'SCDecision.lua'),
     (Join-Path $Client 'SCDowntime.lua'),
     (Join-Path $Gameplay 'decision_arbitration_harness.lua')) }
@@ -3358,6 +3359,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCActionSupervisor.lua'),
     (Join-Path $Client 'SCPersonality.lua'),
     (Join-Path $Client 'SCDowntime.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
     (Join-Path $Client 'SCDecision.lua'),
     (Join-Path $Gameplay 'decision_matrix_dispatch.lua'),
     (Join-Path $Gameplay 'decision_matrix_ownership.lua'),

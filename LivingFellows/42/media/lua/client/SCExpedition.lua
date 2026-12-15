@@ -7001,6 +7001,49 @@ function Expedition.forageRequestFor(actor)
     if member and alive(member) and (not mission.survivors or mission.survivors[member.id]) then return scout end
 end
 
+local function appendDecisionCandidate(candidates, kind, detail)
+    candidates = candidates or {}
+    candidates[#candidates + 1] = { kind = kind, detail = detail }
+    return candidates
+end
+
+function Expedition.decisionCandidates(context)
+    local expedition = SC.Expedition
+    local actor = context.actor
+    local candidates
+    local force = expedition.forceEntryRequestFor and expedition.forceEntryRequestFor(actor)
+    if force then candidates = appendDecisionCandidate(candidates, "expedition_force_entry", force) end
+    local fuel = type(expedition.fuelRequestFor) == "function" and expedition.fuelRequestFor(actor)
+    if fuel then candidates = appendDecisionCandidate(candidates, "expedition_fuel", fuel) end
+    local trapLine = expedition.trapLineRequestFor and expedition.trapLineRequestFor(actor)
+    if trapLine then candidates = appendDecisionCandidate(candidates, "expedition_trap_line", trapLine) end
+    local forage = expedition.forageRequestFor and expedition.forageRequestFor(actor)
+    if forage then candidates = appendDecisionCandidate(candidates, "expedition_forage", forage) end
+    local departure = type(expedition.departurePreparationFor) == "function"
+        and expedition.departurePreparationFor(actor) or nil
+    local woodPreparation = type(expedition.woodPreparationFor) == "function"
+        and expedition.woodPreparationFor(actor) or nil
+    local woodRequest = type(expedition.woodRequestFor) == "function"
+        and expedition.woodRequestFor(actor) or nil
+    if woodPreparation then
+        candidates = appendDecisionCandidate(candidates, "wood_preparation", woodPreparation)
+    elseif woodRequest then
+        candidates = appendDecisionCandidate(candidates, "wood", woodRequest)
+    end
+    local preparation = type(expedition.fishingPreparationFor) == "function"
+        and expedition.fishingPreparationFor(actor) or nil
+    if preparation then
+        candidates = appendDecisionCandidate(candidates, "fishing_preparation", preparation)
+    elseif type(expedition.fishingRequestFor) == "function" then
+        local request = expedition.fishingRequestFor(actor)
+        if request then candidates = appendDecisionCandidate(candidates, "fishing", request) end
+    end
+    if departure and not woodPreparation and not preparation and not fuel and not trapLine and not forage then
+        candidates = appendDecisionCandidate(candidates, "departure_preparation", departure)
+    end
+    return candidates
+end
+
 function Expedition._stopForageWork(active, reason)
     local scout = active and active.scout
     if not scout or not scout.forage then return true end

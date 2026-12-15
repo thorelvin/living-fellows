@@ -5,6 +5,7 @@ local SC = LivingFellows
 local Decision = SC.Decision
 local sortCandidates = assert(SC.GameplayUtil.sortByScoreDescending)
 local Personality = assert(SC.Personality)
+local expeditionOffers = assert(SC.Expedition.decisionCandidates)
 
 local modules = {
     "GameplayUtil", "Personality", "Objectives", "Background", "Autonomy",
@@ -96,7 +97,7 @@ local expeditionGetters = {
 }
 
 local function expedition(context, offered)
-    SC.Expedition = {}
+    SC.Expedition = { decisionCandidates = expeditionOffers }
     context.providerCalls = {}
     for _, getter in ipairs(expeditionGetters) do
         -- Bind the actual getter to this closure on the stock Lua VM.

@@ -303,6 +303,7 @@
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCPersonalItems.lua'),
     (Join-Path $Client 'SCExpeditionWood.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
     (Join-Path $Client 'SCDecision.lua'),
     (Join-Path $Core 'wood_decision_harness.lua')) }
 

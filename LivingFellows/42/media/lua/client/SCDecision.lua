@@ -699,6 +699,42 @@ local function stayScavengeHabit(actor, commands, snapshot, state, current)
     return state.stayHabitKind
 end
 
+local CANDIDATE_PROVIDERS = {
+    {
+        module = "Expedition",
+        method = "decisionCandidates",
+        gate = function(context)
+            return context.threatCount == 0 and not context.bleeding and context.humanThreat == nil
+        end,
+        scores = {
+            expedition_force_entry = PRIORITY.expedition_force_entry,
+            expedition_fuel = PRIORITY.expedition_fuel,
+            expedition_trap_line = PRIORITY.expedition_trap_line,
+            expedition_forage = PRIORITY.expedition_forage,
+            departure_preparation = PRIORITY.departure_preparation,
+            wood_preparation = PRIORITY.wood_preparation,
+            wood = PRIORITY.wood,
+            fishing_preparation = PRIORITY.fishing_preparation,
+            fishing = PRIORITY.fishing,
+        },
+    },
+}
+
+local function addProviderCandidates(context, add)
+    for _, provider in ipairs(CANDIDATE_PROVIDERS) do
+        local module = SC[provider.module]
+        local offer = module and module[provider.method]
+        if type(offer) == "function" and provider.gate(context) then
+            local candidates = offer(context)
+            if candidates then
+                for _, candidate in ipairs(candidates) do
+                    add(candidate.kind, provider.scores[candidate.kind], false, candidate.detail)
+                end
+            end
+        end
+    end
+end
+
 local function evaluate(actor, player, snapshot, commands, assessment, needs, state, current)
     local candidates = {}
     local downtimeAdded = false
@@ -1165,38 +1201,17 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
                 end
             end
         end
-        if threatCount == 0 and not bleeding and humanThreat == nil and SC.Expedition then
-            local force = SC.Expedition.forceEntryRequestFor
-                and SC.Expedition.forceEntryRequestFor(actor)
-            if force then add("expedition_force_entry", PRIORITY.expedition_force_entry, false, force) end
-            local fuel=type(SC.Expedition.fuelRequestFor)=="function" and SC.Expedition.fuelRequestFor(actor)
-            if fuel then add("expedition_fuel", PRIORITY.expedition_fuel, false, fuel) end
-            local trapLine = SC.Expedition.trapLineRequestFor
-                and SC.Expedition.trapLineRequestFor(actor)
-            if trapLine then add("expedition_trap_line", PRIORITY.expedition_trap_line, false, trapLine) end
-            local forage = SC.Expedition.forageRequestFor
-                and SC.Expedition.forageRequestFor(actor)
-            if forage then add("expedition_forage", PRIORITY.expedition_forage, false, forage) end
-            local departure = type(SC.Expedition.departurePreparationFor) == "function"
-                and SC.Expedition.departurePreparationFor(actor) or nil
-            local woodPreparation = type(SC.Expedition.woodPreparationFor) == "function"
-                and SC.Expedition.woodPreparationFor(actor) or nil
-            local woodRequest = type(SC.Expedition.woodRequestFor) == "function"
-                and SC.Expedition.woodRequestFor(actor) or nil
-            if woodPreparation then add("wood_preparation", PRIORITY.wood_preparation, false, woodPreparation)
-            elseif woodRequest then add("wood", PRIORITY.wood, false, woodRequest) end
-            local preparation = type(SC.Expedition.fishingPreparationFor) == "function"
-                and SC.Expedition.fishingPreparationFor(actor) or nil
-            if preparation then
-                add("fishing_preparation", PRIORITY.fishing_preparation, false, preparation)
-            elseif type(SC.Expedition.fishingRequestFor) == "function" then
-                local request = SC.Expedition.fishingRequestFor(actor)
-                if request then add("fishing", PRIORITY.fishing, false, request) end
-            end
-            if departure and not woodPreparation and not preparation and not fuel and not trapLine and not forage then
-                add("departure_preparation", PRIORITY.departure_preparation, false, departure)
-            end
+        local context = state.candidateProviderContext
+        if not context then
+            context = {}
+            state.candidateProviderContext = context
         end
+        context.actor, context.player, context.snapshot, context.commands = actor, player, snapshot, commands
+        context.current, context.threatCount, context.immediate = current, threatCount, immediate
+        context.bleeding, context.humanThreat, context.selfMedicalNeed = bleeding, humanThreat, selfMedicalNeed
+        addProviderCandidates(context, add)
+        -- The reused context is only valid during the offer pass.
+        context.actor, context.player, context.snapshot, context.commands, context.humanThreat = nil, nil, nil, nil, nil
         if threatCount == 0 and not bleeding and humanThreat == nil and not selfMedicalNeed
             and (commands.order == "base_duty" or commands.order == "stay")
             and SC.ForceEntry and SC.ForceEntry.pendingReturn(actor) then

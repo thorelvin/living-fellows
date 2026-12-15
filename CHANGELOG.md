@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.234 - Expedition decision candidates
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Let Expedition offer its own decisions while preserving their admission rules, scores, and preparation order.
+
 ## 0.27.233 - Downtime owns its activity holds
 
 Bridge protocol 42.22-isocompanion-41.
