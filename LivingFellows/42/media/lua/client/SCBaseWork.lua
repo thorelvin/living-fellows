@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 
 if type(require) == "function" then
-    require "SCCustody"
+    if not LivingFellows or not LivingFellows.Custody then require "SCCustody" end
     pcall(require, "SCBaseLife")
     pcall(require, "SCWorkTransport")
     pcall(require, "SCFloorSort")
