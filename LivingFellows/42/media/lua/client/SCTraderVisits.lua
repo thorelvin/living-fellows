@@ -2,6 +2,16 @@
 -- session-local; the save lane owns the schedule and exact native identities.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.Custody then require "SCCustody" end
+local Custody = SC.Custody
+local WorkChecks = SC.CustodyWorkChecks
+
+if not Custody.registered("trader-key", "SCTraderVisits") then
+    Custody.claim {
+        name = "trader-key", owner = "SCTraderVisits", marks = { "LF_TraderKey" },
+        check = WorkChecks.traderKeyMarked,
+    }
+end
 if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 SC.TraderVisits = SC.TraderVisits or {}
 local Visits = SC.TraderVisits
@@ -167,7 +177,7 @@ function Visits.mayDrive(actor, car)
 end
 function Visits.isPrivateKey(item)
     local data = item and call(item, "getModData")
-    return type(data) == "table" and type(data.LF_TraderKey) == "string"
+    return WorkChecks.traderKeyMarked(item, data)
 end
 local function exactKey(item, owned)
     local data = item and call(item, "getModData")
