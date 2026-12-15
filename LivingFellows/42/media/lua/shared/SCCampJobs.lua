@@ -296,6 +296,7 @@ local definitions = {
     },
     sort_floor = {
         owner = "FloorSort",
+        pauseOnRelease = true,
         cancelRoute = "stockTransfer",
         cancelWork = "floor",
         expiredWork = "floorCargo",

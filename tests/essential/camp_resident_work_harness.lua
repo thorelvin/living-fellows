@@ -254,4 +254,55 @@ do
         oldGrid, oldLoaded, oldFree, oldSame
     util.nowMs = oldClock
 end
+do
+    camp()
+    local floorJob = enqueue("sort_floor", alive, {
+        floorCargo = {zoneId = "zone:floor", itemId = 371, x = 2, y = 3, z = 0},
+    })
+    local originalPause = SC.FloorSort.pauseJob
+    local receipt, leaseUntil = floorJob.target.floorCargo, f.clock + 60000
+    floorJob.reservedBy, floorJob.state, floorJob.leaseUntil = alive, "active", leaseUntil
+    local calls = 0
+    SC.FloorSort.pauseJob = function(row, workerId, reason)
+        calls = calls + 1
+        check(row == floorJob and workerId == alive and reason == "floor_test"
+            and row.reservedBy == alive and row.state == "active",
+            "floor release verifies the exact lease before its pickup pauses")
+        return false, "floor_native_stop_pending"
+    end
+    check(B.releaseJob(floorJob.id, dead, "floor_test") == false and calls == 0,
+        "floor release refuses a different lease holder before calling the controller")
+    local released, reason = B.releaseJob(floorJob.id, nil, "floor_test")
+    check(released == false and reason == "floor_native_stop_pending" and calls == 1
+        and floorJob.reservedBy == alive and floorJob.leaseUntil == leaseUntil
+        and floorJob.state == "active" and floorJob.target.floorCargo == receipt,
+        "floor release keeps the exact lease and cargo on native pause refusal")
+    SC.FloorSort.pauseJob = function(row)
+        row.reservedBy, row.leaseUntil = dead, leaseUntil + 1
+        return true
+    end
+    released, reason = B.releaseJob(floorJob.id, alive, "floor_test")
+    check(released == false and reason == "camp_job_changed_during_pause"
+        and floorJob.reservedBy == dead and floorJob.leaseUntil == leaseUntil + 1,
+        "floor release cannot overwrite a lease changed inside native cleanup")
+    floorJob.reservedBy = alive
+    SC.FloorSort.pauseJob = function() return true end
+    check(B.releaseJob(floorJob.id, alive, "floor_test") == true
+        and floorJob.state == "pending" and floorJob.reservedBy == nil
+        and floorJob.assignedId == alive and floorJob.target.floorCargo == receipt,
+        "floor release retains exact picked-up cargo for the original worker")
+    local unleased = enqueue("sort_floor", alive, {})
+    SC.FloorSort.pauseJob = function(row, workerId)
+        check(row == unleased and workerId == alive and row.reservedBy == nil,
+            "unleased floor release scopes cleanup to the assigned worker and exact row")
+        row.assignedId = dead
+        return true
+    end
+    released, reason = B.releaseJob(unleased.id, nil, "unleased_floor_test")
+    check(released == false and reason == "camp_job_changed_during_pause"
+        and unleased.assignedId == dead and unleased.blocker == nil,
+        "floor release preserves an assignment changed inside the unleased pause")
+    SC.FloorSort.pauseJob = originalPause
+end
+
 SC_TEST_REPORT = "CAMP_RESIDENT_WORK_PASS checks=" .. checks

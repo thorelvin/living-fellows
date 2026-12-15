@@ -858,6 +858,17 @@ function Floor.pause(actor, job, reason)
     return true
 end
 
+-- A saved assignment alone has no visual. Match the leased worker and
+-- exact runtime pickup, including when its registry entry is dormant.
+function Floor.pauseJob(job, workerId, reason)
+    for actor, visual in pairs(visuals) do
+        if visual.jobId == job.id and visual.workerId == workerId then
+            return Floor.pause(actor, job, reason)
+        end
+    end
+    return true
+end
+
 -- Decision must poll this controller before a generic visual hold consumes
 -- the turn, including the native action's unclaimed completion result.
 function Floor.pendingPickup(actor)
@@ -925,7 +936,7 @@ local function pickupVisual(actor, job, selected)
         targetSquare = selected.square, lootPosition = "Low", floorSort = true,
     })
     if accepted ~= true then return false, "floor_pickup_animation_rejected", true end
-    visuals[actor] = { item = item, jobId = job.id, startedAt = now(),
+    visuals[actor] = { item = item, jobId = job.id, workerId = U().idOf(actor), startedAt = now(),
         token = SC.NativeActions and type(SC.NativeActions.visualToken) == "function"
             and SC.NativeActions.visualToken(actor, "loot_container") or nil }
     return false, "floor_pickup_animation", false

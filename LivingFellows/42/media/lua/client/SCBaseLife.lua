@@ -5606,10 +5606,31 @@ function BaseLife.touchJob(id, actorId, state)
     return true, job
 end
 
+function operations.pauseJobLease(job, policy, reason)
+    local id, state, leaseUntil = job.id, job.state, job.leaseUntil
+    local holder, assignee = job.reservedBy, job.assignedId
+    local worker = holder or assignee
+    if worker == nil then return true end
+    local owner = SC[policy.owner]
+    if not owner or type(owner.pauseJob) ~= "function" then return true end
+    local paused, why = owner.pauseJob(job, worker, reason)
+    if paused ~= true then return false, why or "camp_job_pause_pending" end
+    -- A native cleanup can synchronously give an urgent action the actor.
+    if BaseLife.job(id) ~= job or job.reservedBy ~= holder or job.assignedId ~= assignee
+        or job.state ~= state or job.leaseUntil ~= leaseUntil then
+        return false, "camp_job_changed_during_pause"
+    end
+    return true
+end
+
 function BaseLife.releaseJob(id, actorId, reason)
     local job = BaseLife.job(id)
     if not job or (actorId ~= nil and job.reservedBy ~= actorId) then return false, "job_not_owned" end
     local policy = SC.CampJobs.definition(job.type)
+    if policy.pauseOnRelease then
+        local paused, why = operations.pauseJobLease(job, policy, reason or "job_released")
+        if paused ~= true then return false, why end
+    end
     if (SC.MedicalVisits and SC.MedicalVisits.isJob(job))
         or (policy.cancelBatchOnRelease and job.target and job.target.dressingBatch)
         or (policy.cancelOnLeaseExit and job.reservedBy) then

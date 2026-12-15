@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.220 - Pause floor pickup before releasing the job
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Stop the exact floor pickup on direct release, hold its current lease if cancellation is pending, and keep carried cargo for the assigned worker.
+
 ## 0.27.219 - Retain exact stock cargo on pause
 
 Bridge protocol 42.22-isocompanion-41.

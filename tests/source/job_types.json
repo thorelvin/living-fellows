@@ -205,7 +205,7 @@
   },
   "sort_floor": {
     "owner": ["SCFloorSort"],
-    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.blockJob","BaseLife.claimJob","jobScore","transientJobDelay","BaseWork.cancelJob","BaseWork.reconcileExpiredJob"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.releaseJob","BaseLife.blockJob","BaseLife.claimJob","jobScore","transientJobDelay","BaseWork.cancelJob","BaseWork.reconcileExpiredJob"],
     "creators": [
       [
         {"file":"client/SCFloorSort.lua","function":"Floor.audit","anchor":"enqueueJob({ type = \"sort_floor\", priority = 2"}

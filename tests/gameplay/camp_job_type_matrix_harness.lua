@@ -108,6 +108,7 @@ for _, name in ipairs({"TrapperWork", "TrapCraftWork", "ForagerWork", "FloorSort
     SC[name] = {cancel = action(name .. ".cancel")}
 end
 SC.FloorSort.retryReady = query("FloorSort.retryReady", true)
+SC.FloorSort.pauseJob = action("FloorSort.pauseJob")
 function SC.BandageWashing.needsReview(row)
     trace("BandageWashing.needsReview", row)
     return row.type == "wash_dressings" and row.target.dressingBatch ~= nil

@@ -920,6 +920,40 @@ check(Floor.pause(actor, job, "old_job_blocked") == true
     "an old floor job never cancels another job's replacement visual")
 currentVisual = nil
 
+do
+    local pausedItem, pausedState = queueVisualItem(127)
+    check(select(2, Floor.update(actor, pausedState, job)) == "floor_pickup_animation",
+        "floor lease pause fixture owns a pickup visual")
+    local pausedToken = currentVisual
+    local roleId = actor.id
+    local renamed = roleId .. ":old"
+    check(Floor.pauseJob(job, renamed, "different_worker") == true
+        and currentVisual == pausedToken, "floor lease pause ignores a different worker")
+    check(Floor.pauseJob({ id = "job:older" }, roleId, "different_job") == true
+        and currentVisual == pausedToken, "floor lease pause ignores a different job")
+    canCancelVisual = false
+    local paused, pauseReason = Floor.pauseJob(job, roleId, "test_release")
+    check(paused == false and pauseReason == "cancel_pending"
+        and Floor.pendingPickup(actor) == job.id and currentVisual == pausedToken,
+        "floor lease pause keeps its exact visual when vanilla refuses cancellation")
+    canCancelVisual = true
+    check(Floor.pauseJob(job, roleId, "test_release") == true
+        and Floor.pendingPickup(actor) == nil and currentVisual == nil and pausedItem.worldItem ~= nil,
+        "floor lease pause stops the original token without taking the ground item")
+    check(select(2, Floor.update(actor, pausedState, job)) == "floor_pickup_animation"
+        and currentVisual ~= pausedToken, "reclaimed floor work starts a fresh pickup")
+    currentVisual.status = "completed"
+    check(select(2, Floor.update(actor, pausedState, job)) == "floor_item_carried",
+        "reclaimed floor pickup carries its original item")
+    local exactCargo = job.target.floorCargo
+    check(Floor.pauseJob(job, roleId, "test_release_carrying") == true
+        and job.target.floorCargo == exactCargo and contains(inventory, pausedItem)
+        and pausedItem.modData.LF_FloorSortJob == job.id,
+        "floor lease pause never drops or unmarks exact carried cargo")
+    check(select(2, Floor.update(actor, pausedState, job)) == "floor_item_stored"
+        and contains(storage, pausedItem), "resumed floor work deposits the same exact item")
+end
+
 -- A base job first releases an opportunistic scavenger's owner. If release
 -- must wait, it keeps the job lease instead of consuming a failed attempt.
 local handoffCalls, leaseTouches, blocks = 0, 0, {}
