@@ -384,10 +384,10 @@ do
             { name = "log-yard-split", fallback = WorkChecks.logYardSplit },
             { name = "log-yard-bundle", fallback = WorkChecks.logYardBundle },
             { name = "floor-sort", fallback = WorkChecks.floorSortCargo },
-            { name = "field-work", stopOnFalse = true, fallback = WorkChecks.fieldCargo },
-            { name = "production-tool", stopOnFalse = true, fallback = WorkChecks.productionToolCargo },
-            { name = "production-order", stopOnFalse = true, fallback = WorkChecks.productionOrderCargo },
-            { name = "farm-receipt", stopOnFalse = true, fallback = WorkChecks.farmReceiptCargo },
+            { name = "field-work", fallback = WorkChecks.fieldCargo },
+            { name = "production-tool", fallback = WorkChecks.productionToolCargo },
+            { name = "production-order", fallback = WorkChecks.productionOrderCargo },
+            { name = "farm-receipt", fallback = WorkChecks.farmReceiptCargo },
             "work-receipt",
         } },
     })
@@ -414,8 +414,9 @@ do
             { name = "refuel-or-upkeep", reason = "refuel_item_owned", fallback = WorkChecks.refuelOrUpkeep },
             { name = "production-tool", variant = "foreign", reason = "production_tool_owned", fallback = WorkChecks.productionToolForeign },
             { reason = "production_item_owned", check = function(item, data, ctx)
-                if data.LF_ProductionOrderId ~= nil and data.LF_ProductionToolKey == nil
-                    and Transport.isCargoProtected(item, ctx.actor, "surplus_sort") then return true end
+                if data.LF_ProductionOrderId ~= nil
+                    and Transport.isCargoProtected(item, ctx.actor, "surplus_sort")
+                    and data.LF_ProductionOrderId ~= nil then return true end
             end },
             { name = "work-receipt", variant = "foreign" },
             { reason = "favorite_item", check = function(item)

@@ -409,7 +409,7 @@
     ],
     "clearOnHolderGone": false,
     "views": "Cargo, Personal, Logistics, Habit stock, Foreign, field work, wood expedition gear, medical medicines/procedures",
-    "exceptions": "Cargo returns the owner answer immediately. Foreign continues if the owner does not hold it."
+    "exceptions": "Cargo and Foreign consider later marks when FieldWork allows the item."
   },
   "LF_FieldCarryWorker": {
     "kind": "custody",
@@ -450,7 +450,7 @@
     ],
     "clearOnHolderGone": false,
     "views": "Cargo, Personal, Logistics, Habit stock, Foreign, field work",
-    "exceptions": "Cargo allows kept_harvest_deposit for the exact carrier with no field order or axe mark. Foreign checks later marks when the field answer is free."
+    "exceptions": "Cargo allows kept_harvest_deposit for the exact carrier with no field order or axe mark. Other active claims can still hold the item."
   },
   "LF_FieldGeneratorServices": {
     "kind": "not_item"
@@ -479,7 +479,7 @@
     ],
     "clearOnHolderGone": false,
     "views": "Cargo, Personal, Logistics, Habit stock, Foreign, field work",
-    "exceptions": "Cargo returns the owner answer immediately. Foreign continues if the owner does not hold it."
+    "exceptions": "Cargo and Foreign consider later marks when FieldWork allows the item."
   },
   "LF_FieldReturnCleanup": {
     "kind": "not_item"
@@ -861,7 +861,7 @@
     ],
     "clearOnHolderGone": false,
     "views": "Cargo, Personal, Logistics, Habit stock, Foreign, Production",
-    "exceptions": "Cargo allows production_deposit and production_release and returns before work receipts."
+    "exceptions": "Cargo permits production_deposit and production_release for this claim. A definite stale order is cleared. Later active claims can still hold the item."
   },
   "LF_ProductionSawReceipt": {
     "kind": "not_item",

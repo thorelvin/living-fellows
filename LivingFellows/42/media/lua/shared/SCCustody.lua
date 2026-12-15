@@ -108,8 +108,8 @@ local function run(phases, item, data, ctx)
             local check = step.callback
             if check then
                 local held, reason = check(item, data, ctx)
-                if held or (held == false and step.stopOnFalse) then
-                    return not not held, reason or step.reason
+                if held then
+                    return true, reason or step.reason
                 end
             end
         end

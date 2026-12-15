@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.203 - Overlapping item claims
+
+Bridge protocol 42.22-isocompanion-41.
+
+- An earlier claim allowing an item no longer hides a later active hold. Stale production orders release before the remaining checks run.
+
 ## 0.27.202 - Unavailable item data
 
 Bridge protocol 42.22-isocompanion-41.
