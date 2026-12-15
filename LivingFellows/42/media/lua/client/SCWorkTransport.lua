@@ -500,15 +500,6 @@ do
         },
     })
     register({
-        name = "expedition-fuel", owner = "SCExpeditionFuel", marks = { "LF_ExpeditionFuel" },
-        check = function(item, data, ctx)
-            local actor = ctx.actor
-            if data and data.LF_ExpeditionFuel and SC.ExpeditionFuel and SC.ExpeditionFuel.reserved(item)
-                and tostring(data.LF_ExpeditionFuel.ownerId or "")
-                    ~= tostring(actor and SC.GameplayUtil.idOf(actor) or "") then return true end
-        end,
-    })
-    register({
         name = "trade-recovery", owner = "SCTrade",
         marks = { "LF_TradeRecoveryId", "LF_TradeRecoveryState", "LF_TradeRecoveryBuildId" },
         check = function(_, data)
@@ -561,7 +552,7 @@ do
         } },
         -- These owner probes can change the item. Read its general data after them.
         { read = itemData, steps = {
-            { name = "expedition-fuel", reason = "expedition_fuel_owned" },
+            { name = "expedition-fuel", reason = "expedition_fuel_owned", fallback = WorkChecks.expeditionFuel },
             { check = choreReserved, reason = "chore_item_owned" },
             { name = "farm-reserved", reason = "farm_item_owned", fallback = WorkChecks.farmReserved },
         } },

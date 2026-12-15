@@ -1,10 +1,16 @@
 -- SPDX-License-Identifier: MIT
 -- Physical fuel collection. This module owns no player slot, engine, global
 -- action wrapper or background service. Travel remains with ExpeditionCar.
+if type(require) == "function" then
+    require "SCCustody"
+    require "SCCustodyWorkChecks"
+end
 LivingFellows = LivingFellows or {}
 local SC=LivingFellows
 SC.ExpeditionFuel=SC.ExpeditionFuel or {}
 local F=SC.ExpeditionFuel
+local Custody = SC.Custody
+local Checks = SC.CustodyWorkChecks
 local runtime=setmetatable({}, {__mode="k"})
 local MARK,EPS,LIMIT="LF_ExpeditionFuel",0.02,256
 local function U() return SC.GameplayUtil end
@@ -80,6 +86,13 @@ function F.reserved(item)
     return data and data[MARK] and SC.Expedition and SC.Expedition.fuelMarkerLive
         and SC.Expedition.fuelMarkerLive(data[MARK])==true or false
 end
+if not Custody.registered("expedition-fuel", "SCExpeditionFuel") then
+    Custody.claim {
+        name = "expedition-fuel", owner = "SCExpeditionFuel", marks = { "LF_ExpeditionFuel" },
+        check = Checks.expeditionFuel,
+    }
+end
+
 local function carFor(active)
     local descriptor=active.scout and active.scout.vehicle
     return descriptor and SC.Vehicle.loadedBySqlId(descriptor.sqlId)
