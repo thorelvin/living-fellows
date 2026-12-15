@@ -2,6 +2,8 @@
 -- Exact ground-item intake for marked camp sorting floors. The world item,
 -- carrier inventory and destination are the only owners; no item is created.
 if type(require) == "function" then
+    require "SCCustody"
+    require "SCCustodyWorkChecks"
     pcall(require, "SCBaseLife")
     pcall(require, "SCWorkTransport")
     pcall(require, "SCNativeList")
@@ -12,6 +14,8 @@ LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 SC.FloorSort = SC.FloorSort or {}
 local Floor = SC.FloorSort
+local Custody = SC.Custody
+local Checks = SC.CustodyWorkChecks
 
 local MARKER = "LF_FloorSortJob"
 local scans = {}
@@ -1264,6 +1268,14 @@ function Floor.zoneInUse(id)
         end
     end
     return false
+end
+
+if not Custody.registered("floor-sort", "SCFloorSort") then
+    Custody.claim {
+        name = "floor-sort", owner = "SCFloorSort", marks = { "LF_FloorSortJob" },
+        check = Checks.floorSortCargo,
+        variants = { foreign = Checks.floorSortForeign },
+    }
 end
 
 return Floor

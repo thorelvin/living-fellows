@@ -327,27 +327,6 @@ do
             and SC.BaseWork.choreReserved(item, ctx.exceptWashJobId) then return true end
     end
 
-    local function floorSortHeld(item, data, includeStack)
-        if data.LF_FloorSortJob == nil then return nil end
-        if not SC.BaseLife or type(SC.BaseLife.job) ~= "function" then
-            return true, "floor_sort_owner_unavailable"
-        end
-        local job = SC.BaseLife.job(data.LF_FloorSortJob)
-        local claim = job and job.type == "sort_floor" and type(job.target) == "table"
-            and job.target.floorCargo or nil
-        local nativeId = tonumber(itemNativeId(item))
-        -- Only the exact claim holds a foreign item. Cargo also keeps its stack.
-        if type(claim) == "table" and nativeId ~= nil then
-            if tonumber(claim.itemId) == nativeId then return true, "floor_sort_item_owned" end
-            if includeStack then
-                local stack = job.target.floorStack
-                for _, id in ipairs(stack and stack.ids or {}) do
-                    if id == nativeId then return true end
-                end
-            end
-        end
-    end
-
     local function fieldMarked(data)
         return data.LF_FieldOrder ~= nil or data.LF_FieldBorrowedAxe ~= nil
             or data.LF_FieldCarryWorker ~= nil
@@ -381,17 +360,6 @@ do
                 return true
             end
         end,
-    })
-    register({
-        name = "floor-sort", owner = "SCFloorSort", marks = { "LF_FloorSortJob" },
-        check = function(item, data)
-            return (floorSortHeld(item, data, true))
-        end,
-        variants = {
-            foreign = function(item, data)
-                return floorSortHeld(item, data, false)
-            end,
-        },
     })
     register({
         name = "field-work", owner = "SCFieldWork",
@@ -500,7 +468,8 @@ do
             { name = "chef-supply", reason = "chef_supply_owned", fallback = WorkChecks.chefSupply },
             { name = "base-return", reason = "base_return_stock" },
             { name = "log-yard-split", fallback = WorkChecks.logYardSplit },
-            { name = "log-yard-bundle", fallback = WorkChecks.logYardBundle }, "floor-sort",
+            { name = "log-yard-bundle", fallback = WorkChecks.logYardBundle },
+            { name = "floor-sort", fallback = WorkChecks.floorSortCargo },
             { name = "field-work", stopOnFalse = true },
             { name = "production-tool", stopOnFalse = true },
             { name = "production-order", stopOnFalse = true },
@@ -526,7 +495,7 @@ do
             { name = "quest-item", reason = "quest_item_owned" },
             { name = "quest-reward", reason = "quest_item_owned" },
             { name = "farm-receipt", variant = "foreign", reason = "farm_item_owned", fallback = WorkChecks.farmReceiptForeign },
-            { name = "floor-sort", variant = "foreign" },
+            { name = "floor-sort", variant = "foreign", fallback = WorkChecks.floorSortForeign },
             { name = "field-work", variant = "foreign", reason = "field_item_owned" },
             { name = "refuel-or-upkeep", reason = "refuel_item_owned" },
             { name = "production-tool", variant = "foreign", reason = "production_tool_owned" },
