@@ -2,6 +2,7 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 if not SC.Lifecycle and type(require) == "function" then pcall(require, "SCLifecycle") end
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 if not SC.LifeEvents and type(require) == "function" then pcall(require, "SCLifeEvents") end
@@ -1496,5 +1497,7 @@ if SC.Lifecycle then
         end
     end, { order = 10 })
 end
+
+if SC.SaveSections then SC.SaveSections.publish("Community", Community) end
 
 return Community

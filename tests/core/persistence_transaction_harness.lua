@@ -318,6 +318,90 @@ check(SC.Persistence.retrySubsystem("tradeRecovery") == true
     "manual trade recovery retry resolves through its canonical owner")
 SC.Trade = priorTrade
 
+-- Field Work rejection gets its own diagnostic and retains the exact raw
+-- envelope while unrelated sections keep their existing restore policy.
+do
+    local persistence = SC.Persistence
+    local fieldWork = assert(SC.FieldWork, "field-work fixture must load the actual adapter")
+    local previousFieldWork = fieldWork.export()
+    local previousFirstMeeting = SC.FirstMeeting
+    local restoreFieldWork = fieldWork.restore
+    local sibling, siblingRestores = nil, 0
+    SC.FirstMeeting = {
+        restore = function(input)
+            sibling, siblingRestores = input, siblingRestores + 1
+            return true
+        end,
+        export = function() return sibling end,
+    }
+    check(persistence.reset() and restoreFieldWork({ schema = 1, serial = 5, recentVehicleId = 91 }),
+        "field-work fixture seeds live progress before restoring an invalid section")
+
+    local raw = { schema = 987, serial = 41, recentVehicleId = 7, marker = { count = 17 } }
+    local siblingRaw = { sentinel = "sibling accepted" }
+    local fieldPlayer = playerFor({
+        schema = SC.Identity.saveSchema, companions = {}, factionActors = {},
+        fieldWork = raw, firstMeeting = siblingRaw,
+    })
+    local priorDiagnostics = SC.Diagnostics.snapshot()
+    check(persistence.restore(fieldPlayer), "invalid field work does not block the surrounding save")
+    local quarantined = persistence.quarantineSnapshot().subsystems
+    check(quarantined.fieldWork and quarantined.fieldWork.path == "$.fieldWork"
+        and quarantined.fieldWork.reason == "invalid_field_work_save" and not quarantined.firstMeeting,
+        "only the malformed field-work section enters quarantine")
+    local diagnostics = SC.Diagnostics.snapshot()
+    local fieldDiagnostic = diagnostics["field-work:global"]
+    check(fieldDiagnostic and fieldDiagnostic.lastMessage == "subsystem save quarantined"
+        and fieldDiagnostic.lastDetail == "invalid_field_work_save"
+        and fieldDiagnostic.count == (priorDiagnostics["field-work:global"]
+            and priorDiagnostics["field-work:global"].count or 0) + 1
+        and deepEqual(diagnostics["core:global"], priorDiagnostics["core:global"]),
+        "field-work rejection has its own diagnostic and leaves core cooldown state alone")
+    check(fieldWork.recentVehicleId() == 91 and siblingRestores == 1 and deepEqual(sibling, siblingRaw),
+        "rejection preserves current field work and restores the independent sibling once")
+    local saved, outgoing = persistence.save(fieldPlayer)
+    check(saved and deepEqual(outgoing.fieldWork, raw) and deepEqual(outgoing.firstMeeting, siblingRaw),
+        "save preserves the quarantined raw section and the accepted sibling")
+    check(persistence.retrySubsystem("fieldWork") == false
+        and persistence.quarantineSnapshot().subsystems.fieldWork ~= nil,
+        "unchanged field-work validation cannot release the quarantine")
+
+    fieldWork.restore = function(input)
+        input.schema, input.marker.count = 1, -1
+        return restoreFieldWork(input)
+    end
+    check(persistence.retrySubsystem("fieldWork")
+        and persistence.quarantineSnapshot().subsystems.fieldWork == nil
+        and fieldWork.recentVehicleId() == 7 and raw.schema == 987 and raw.marker.count == 17,
+        "a successful retry publishes repaired state through the real adapter without mutating raw")
+    fieldWork.restore = restoreFieldWork
+    saved, outgoing = persistence.save(fieldPlayer)
+    check(saved and outgoing.fieldWork.schema == 1 and outgoing.fieldWork.serial == 41
+        and outgoing.fieldWork.recentVehicleId == 7 and outgoing.fieldWork.marker == nil,
+        "save uses current field-work state once quarantine clears")
+
+    check(persistence.reset(), "missing-section fixture starts a fresh persistence transaction")
+    local absentPlayer = playerFor({ schema = SC.Identity.saveSchema, companions = {}, factionActors = {} })
+    check(persistence.restore(absentPlayer) and fieldWork.recentVehicleId() == 7
+        and sibling == nil and siblingRestores == 2,
+        "an absent field-work section stays untouched while an absent First Meeting resets")
+
+    check(persistence.reset(), "missing-owner fixture starts cleanly")
+    SC.FieldWork = nil
+    local unavailablePlayer = playerFor({
+        schema = SC.Identity.saveSchema, companions = {}, factionActors = {}, fieldWork = raw,
+    })
+    check(persistence.restore(unavailablePlayer)
+        and persistence.quarantineSnapshot().subsystems.fieldWork.reason == "subsystem restore adapter is unavailable",
+        "opaque field work still enters quarantine when its adapter is absent")
+    saved, outgoing = persistence.save(unavailablePlayer)
+    check(saved and deepEqual(outgoing.fieldWork, raw),
+        "an unavailable field-work adapter does not remove the section from the envelope")
+
+    SC.FieldWork, SC.FirstMeeting = fieldWork, previousFirstMeeting
+    check(restoreFieldWork(previousFieldWork), "restore the real field-work fixture state")
+end
+
 -- Accepted actor records use a normalized working record for activation, but
 -- must retain and re-emit their untouched accepted raw value until activation
 -- succeeds. A legacy inventory makes any accidental normalized write visible.

@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
 
 local SC = LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 if not SC.Lifecycle and type(require) == "function" then pcall(require, "SCLifecycle") end
 if not SC.SpeechColors then require "SCSpeechColors" end
 if not SC.Performance and type(require) == "function" then pcall(require, "SCPerformance") end
@@ -5399,5 +5400,7 @@ function Factions.reset()
     restored = false
     if SC.FactionLife and type(SC.FactionLife.reset) == "function" then SC.FactionLife.reset() end
 end
+
+if SC.SaveSections then SC.SaveSections.publish("Factions", Factions) end
 
 return Factions

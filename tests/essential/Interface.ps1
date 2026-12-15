@@ -83,6 +83,7 @@ $interfacePanelFiles = @(
 
 @{ Name = 'interface-expedition-notes-map'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCExpeditionNotes.lua'),
     (Join-Path $Client 'SCUIExpeditionNotes.lua'),
     (Join-Path $Client 'SCCompanionMap.lua'),
@@ -97,6 +98,7 @@ $interfacePanelFiles = @(
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCUIFormat.lua'),
     (Join-Path $Client 'SCExpeditionRoute.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCExpeditionPrototype.lua'),
     (Join-Path $Client 'SCUIProfile.lua'),
     (Join-Path $Client 'SCUIExpeditionPresets.lua'),
@@ -257,6 +259,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
     (Join-Path $Client 'SCViewUI.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCViewSession.lua'),
     (Join-Path $Core 'view_session_restore_harness.lua'),
     (Join-Path $Core 'view_ui_harness.lua')) }
@@ -304,6 +307,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCLifeEvents.lua'),
     (Join-Path $Client 'SCSharedHistory.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCCommunity.lua'),
     (Join-Path $Client 'SCBackground.lua'),
     (Join-Path $Client 'SCThreatSet.lua'),

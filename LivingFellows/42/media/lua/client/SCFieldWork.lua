@@ -3,6 +3,7 @@
 -- this coordinator only chooses targets and moves exact items to the car.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 SC.FieldWork = SC.FieldWork or {}
 local Field = SC.FieldWork
 
@@ -1762,5 +1763,7 @@ function Field.update(actor, player, snapshot)
     end
     return handled, reason, extra
 end
+
+if SC.SaveSections then SC.SaveSections.publish("FieldWork", Field) end
 
 return Field

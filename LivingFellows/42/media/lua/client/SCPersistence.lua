@@ -5,6 +5,7 @@ require "SCLifecycle"
 require "SCNamespace"
 require "SCCall"
 require "SCStableValue"
+require "SCSaveSections"
 require "SCNativeList"
 require "SCConfig"
 require "SCRegistry"
@@ -2027,56 +2028,8 @@ local function excludeHandoverRecords(document)
     end
 end
 
--- The infection-crisis subsystem derives its own copy budget from the limits
--- it enforces. The envelope allowance has to follow it: an allowance below the
--- subsystem's own budget would reject a document the subsystem considers
--- valid, and abort the whole save transaction with it.
-local function infectionCrisisEntries()
-    local owner = SC.InfectionCrisis
-    local derived = type(owner) == "table" and type(owner.documentBudget) == "function"
-        and tonumber(owner.documentBudget()) or nil
-    if derived == nil or derived ~= derived or derived <= 0
-        or derived == math.huge then
-        return 16384
-    end
-    return math.max(16384, math.floor(derived) + 1024)
-end
-
-local function scheduledSubsystemDefinitions()
-    return {
-        { field = "firstMeeting", owner = SC.FirstMeeting, depth = 3, entries = 32 },
-        { field = "factions", owner = SC.Factions, depth = 12, entries = 131072 },
-        { field = "oddballs", owner = SC.Oddballs, depth = 6, entries = 1024 },
-        { field = "factionWorld", owner = SC.FactionWorld, depth = 8, entries = 16384 },
-        { field = "baseLife", owner = SC.BaseLife, depth = 24, entries = 65536 },
-        { field = "infectionCrisis", owner = SC.InfectionCrisis,
-            depth = 10, entries = infectionCrisisEntries() },
-        { field = "community", owner = SC.Community, depth = 10, entries = 32768 },
-        { field = "diaries", owner = SC.Diary, depth = 10, entries = 16384 },
-        { field = "tradeRecovery", owner = SC.Trade, depth = 14, entries = 16384 },
-        { field = "viewSlot", owner = SC.ViewSession, depth = 2, entries = 16 },
-        -- Load the journal before an expedition replays a completed report.
-        { field = "expeditionNotes", owner = SC.ExpeditionNotes,
-            depth = 7, entries = 32768 },
-        { field = "expedition", owner = SC.ExpeditionPrototype,
-            depth = 12, entries = 32768 },
-        { field = "taxiBooking", owner = SC.TaxiBooking,
-            depth = 4, entries = 32 },
-        { field = "taxiCab", owner = SC.TaxiCab,
-            depth = 4, entries = 32 },
-        { field = "taxiFares", owner = SC.TaxiFares,
-            depth = 8, entries = 2048 },
-        { field = "taxiService", owner = SC.TaxiService,
-            depth = 6, entries = 128 },
-        { field = "traderVisits", owner = SC.TraderVisits, depth = 20, entries = 32768 },
-        { field = "pickup", owner = SC.PickupService, depth = 14, entries = 8192 },
-        { field = "baseWatch", owner = SC.BaseWatch, depth = 3, entries = 32 },
-        { field = "fieldWork", owner = SC.FieldWork, depth = 9, entries = 4096 },
-    }
-end
-
 local function subsystemDefinition(field)
-    for _, definition in ipairs(scheduledSubsystemDefinitions()) do
+    for _, definition in ipairs(SC.SaveSections.definitions()) do
         if definition.field == field then return definition end
     end
     return nil
@@ -2361,7 +2314,7 @@ local function requestScheduledSave(player, onComplete, remoteCamp, campReturn)
     -- Every tracked actor adds its own capture allowance, within the active
     -- capture cap. Time during which the background lane is not scheduled is
     -- credited back in pulse(), including against that cap.
-    local definitions = scheduledSubsystemDefinitions()
+    local definitions = SC.SaveSections.definitions()
     if remoteCamp then
         -- The controller and slot are finalized only by the native arrival.
         for index = #definitions, 1, -1 do
@@ -2842,7 +2795,7 @@ local function restartScheduledCapture(job, current, reason)
     local records, _, allowance = scheduledRecordsAndAllowance()
     job.restartAttempts = attempts
     job.records = records
-    job.definitions = scheduledSubsystemDefinitions()
+    job.definitions = SC.SaveSections.definitions()
     job.phase, job.index = "subsystems", 1
     job.document = scheduledDocument(current)
     job.actorAttempts, job.actorProofs = {}, {}
@@ -3150,7 +3103,7 @@ local function saveWorld(arrival)
     }
     local subsystemEntries = 0
     local reusedSubsystems = 0
-    local subsystemDefinitions = scheduledSubsystemDefinitions()
+    local subsystemDefinitions = SC.SaveSections.definitions()
     for _, definition in ipairs(subsystemDefinitions) do
         local source
         local quarantine = quarantined.subsystems[definition.field]
@@ -5632,20 +5585,7 @@ function persistence.restore(player)
     local cancelled, cancelReason = preparePendingCancellation("document restore")
     if not cancelled then return blockSave(document, cancelReason) end
 
-    local subsystemDefinitions = scheduledSubsystemDefinitions()
-    local subsystemDiagnostics = {
-        firstMeeting="first-meeting",
-        factions = "factions", oddballs = "oddballs",
-        factionWorld = "faction-world", baseLife = "base-life",
-        infectionCrisis = "infection-crisis", community = "community",
-        diaries = "diary", tradeRecovery = "trade-recovery",
-        viewSlot = "companion-view", expedition = "expedition", expeditionNotes = "expedition-notes",
-        taxiBooking = "taxi-booking",
-        taxiCab = "taxi-cab", taxiFares = "taxi-fares",
-        taxiService = "taxi-service", traderVisits = "trader-visits",
-        pickup = "camp-pickup",
-        baseWatch = "base-watch",
-    }
+    local subsystemDefinitions = SC.SaveSections.definitions()
     for _, definition in ipairs(subsystemDefinitions) do
         local raw = candidateDocument[definition.field]
         if raw ~= nil then
@@ -5671,32 +5611,11 @@ function persistence.restore(player)
                     raw = raw, reason = failure,
                     path = "$." .. definition.field, firstSeenAt = current,
                 }
-                SC.Diagnostics.report(subsystemDiagnostics[definition.field], nil,
+                SC.Diagnostics.report(definition.diagnostic, nil,
                     "subsystem save quarantined", failure)
             end
-        elseif definition.field == "expeditionNotes" and SC.ExpeditionNotes then
-            SC.ExpeditionNotes.restore(nil)
-        elseif definition.field=="pickup" and SC.PickupService then
-            SC.PickupService.restore(nil)
-        elseif definition.field=="firstMeeting" and SC.FirstMeeting then
-            SC.FirstMeeting.restore(nil)
-        elseif definition.field == "oddballs" and SC.Oddballs
-            and type(SC.Oddballs.restore) == "function" then
-            SC.Oddballs.restore(nil)
-        elseif definition.field == "taxiBooking" and SC.TaxiBooking
-            and type(SC.TaxiBooking.restore) == "function" then
-            SC.TaxiBooking.restore(nil)
-        elseif definition.field == "taxiCab" and SC.TaxiCab
-            and type(SC.TaxiCab.restore) == "function" then
-            SC.TaxiCab.restore(nil)
-        elseif definition.field == "taxiFares" and SC.TaxiFares
-            and type(SC.TaxiFares.restore) == "function" then
-            SC.TaxiFares.restore(nil)
-        elseif definition.field == "taxiService" and SC.TaxiService
-            and type(SC.TaxiService.restore) == "function" then
-            SC.TaxiService.restore(nil)
-        elseif definition.field == "traderVisits" and definition.owner then
-            definition.owner.restore(nil)
+        else
+            SC.SaveSections.resetAbsent(definition)
         end
     end
 

@@ -2,6 +2,7 @@
 require "SCNamespace"
 require "SCGameplayUtil"
 local SC=LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 SC.FirstMeeting=SC.FirstMeeting or {}
 local F=SC.FirstMeeting
 local state={phase="new",attempts=0,rearms=0,called=false,hadRecruit=false}
@@ -183,4 +184,7 @@ function F.reset()
     state={phase="new",attempts=0,rearms=0,called=false,hadRecruit=false}
     lastAttempt,holdUntil=-math.huge,-math.huge;restoreBlocked=false
 end
+
+if SC.SaveSections then SC.SaveSections.publish("FirstMeeting", F) end
+
 return F

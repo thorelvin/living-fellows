@@ -4,6 +4,7 @@ if type(require) == "function" then require "SCLifecycle" end
 if type(require) == "function" then pcall(require, "SCNativeList") end
 
 local SC = LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 SC.Trade = SC.Trade or {}
 
 local Trade = SC.Trade
@@ -2650,5 +2651,7 @@ SC.Lifecycle.on("actor-retiring", "trade", function(actor)
 end, {
     order = 20, veto = true, prefix = "dead actor trade ownership could not be finalized: ",
 })
+
+if SC.SaveSections then SC.SaveSections.publish("Trade", Trade) end
 
 return Trade

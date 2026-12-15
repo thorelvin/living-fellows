@@ -2,6 +2,7 @@
 -- One LF-owned local companion view, shared by expeditions and Base Watch.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 SC.ViewSession = SC.ViewSession or {}
 local View = SC.ViewSession
 
@@ -423,5 +424,7 @@ function View.reset()
     owner, reusableSlotSqlId, reservation = nil, nil, nil
     return true
 end
+
+if SC.SaveSections then SC.SaveSections.publish("ViewSession", View) end
 
 return View

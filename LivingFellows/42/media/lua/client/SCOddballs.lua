@@ -2,6 +2,7 @@
 if type(require) == "function" then require "SCBedGeometry" end
 
 local SC = LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 SC.Oddballs = SC.Oddballs or {}
 
 local Oddballs = SC.Oddballs
@@ -4847,5 +4848,7 @@ function Oddballs.reset()
     nextScanAt, nextRecruitedPulseAt, scanSerial = 0, 0, 0
     return true
 end
+
+if SC.SaveSections then SC.SaveSections.publish("Oddballs", Oddballs) end
 
 return Oddballs

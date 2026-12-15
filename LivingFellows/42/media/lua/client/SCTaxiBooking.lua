@@ -3,6 +3,7 @@
 -- handset cannot invent arrival or consume a fare on its own.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 SC.TaxiBooking = SC.TaxiBooking or {}
 local Booking = SC.TaxiBooking
 
@@ -205,5 +206,7 @@ function Booking.reset()
     active, nextGeneration = nil, 1
     return true
 end
+
+if SC.SaveSections then SC.SaveSections.publish("TaxiBooking", Booking) end
 
 return Booking

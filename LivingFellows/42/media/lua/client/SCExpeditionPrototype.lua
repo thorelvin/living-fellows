@@ -6,6 +6,7 @@ require "SCExpeditionNotes"
 require "SCForceEntry"
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 SC.ExpeditionPrototype = SC.ExpeditionPrototype or {}
 local Expedition = SC.ExpeditionPrototype
 
@@ -9761,3 +9762,5 @@ function Expedition.pulse()
     lastOutcome = "all_dead"
     return true, lastOutcome
 end
+
+if SC.SaveSections then SC.SaveSections.publish("ExpeditionPrototype", Expedition) end

@@ -848,7 +848,16 @@ def main() -> int:
             and "nextEventHour" in faction_world and "word_travels:" in faction_world,
             "bounded persistent faction-world relations or consequence propagation missing")
     persistence_source = (CLIENT / "SCPersistence.lua").read_text(encoding="utf-8")
-    require('{ field = "factionWorld", owner = SC.FactionWorld' in persistence_source
+    save_sections_source = (SHARED / "SCSaveSections.lua").read_text(encoding="utf-8")
+    section_owners = re.findall(r'ownerKey = "([^"]+)", field = "([^"]+)"', save_sections_source)
+    require(len(section_owners) == 20 and len(set(section_owners)) == 20,
+            "every canonical field must have one save section owner")
+    for owner, field in section_owners:
+        source = (CLIENT / f"SC{owner}.lua").read_text(encoding="utf-8")
+        require(re.search(r'SC\.SaveSections\.publish\(["\']' + owner + r'["\'],\s*\w+\)', source),
+                f"{field} save descriptor is not published by {owner}")
+    require(("FactionWorld", "factionWorld") in section_owners
+            and "SC.SaveSections.definitions()" in persistence_source
             and re.search(r"SC\.Call\.protected\(\s*definition\.owner\.restore",
                           persistence_source) is not None,
             "faction-world state is not part of the transactional save document")
@@ -1080,7 +1089,7 @@ def main() -> int:
             < diary_body.find("pcall(Diary.noteAuthorDeath, record)")
             < diary_body.find("pcall(Diary.noteCompanionDeath, record)"),
             "author death must freeze the diary once after grief and before reporting the loss")
-    require('field = "diaries", owner = SC.Diary' in persistence_source
+    require(("Diary", "diaries") in section_owners
             and "job.diaryContentRevision" in persistence_source
             and "diary content changed during scheduled capture" in persistence_source,
             "diary page content is not bound to the scheduled save barrier")

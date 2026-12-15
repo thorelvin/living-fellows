@@ -3,6 +3,7 @@
 -- companions travelling with the caller keep their ordinary Follow orders.
 LivingFellows = LivingFellows or {}
 local SC=LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 local S={}
 SC.PickupService=S
 local active,preview,outcome,preferred
@@ -772,4 +773,7 @@ function S.setJournal(value,last,pair,serial)
     end
     return true
 end
+
+if SC.SaveSections then SC.SaveSections.publish("PickupService", S) end
+
 return S

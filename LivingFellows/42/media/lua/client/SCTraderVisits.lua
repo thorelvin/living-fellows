@@ -2,6 +2,7 @@
 -- session-local; the save lane owns the schedule and exact native identities.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 SC.TraderVisits = SC.TraderVisits or {}
 local Visits = SC.TraderVisits
 
@@ -1103,3 +1104,5 @@ function Visits.restore(saved)
     if activeRecord then state.active.actorData = activeRecord end
     return true
 end
+
+if SC.SaveSections then SC.SaveSections.publish("TraderVisits", Visits) end

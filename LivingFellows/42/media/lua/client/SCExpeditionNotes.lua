@@ -2,6 +2,7 @@
 -- A save-owned journal of reported field work. Map drawing never inspects the world.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 local Notes = {}
 SC.ExpeditionNotes = Notes
 
@@ -343,5 +344,7 @@ function Notes.restore(saved)
     for _, row in pairs(validated) do put(row) end
     return true
 end
+
+if SC.SaveSections then SC.SaveSections.publish("ExpeditionNotes", Notes) end
 
 return Notes

@@ -3,6 +3,7 @@
 -- source of truth; this journal only resumes a particular booking/driver/car.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 SC.TaxiService = SC.TaxiService or {}
 local Service = SC.TaxiService
 
@@ -1767,5 +1768,7 @@ function Service.reset()
     serviceRounds, driverGun, lastDefenseTrace = SERVICE_ROUNDS, nil, nil
     return true
 end
+
+if SC.SaveSections then SC.SaveSections.publish("TaxiService", Service) end
 
 return Service

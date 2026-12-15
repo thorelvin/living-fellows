@@ -3,6 +3,7 @@
 require "SCViewSession"
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 SC.BaseWatch = SC.BaseWatch or {}
 local Watch = SC.BaseWatch
 
@@ -847,5 +848,7 @@ function Watch.reset()
     session = nil
     return true
 end
+
+if SC.SaveSections then SC.SaveSections.publish("BaseWatch", Watch) end
 
 return Watch

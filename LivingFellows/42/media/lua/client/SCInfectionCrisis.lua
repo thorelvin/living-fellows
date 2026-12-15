@@ -3,6 +3,7 @@
 if type(require) == "function" then require "SCLifecycle" end
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 if not SC.Medical and type(require) == "function" then pcall(require, "SCMedical") end
 if not SC.BaseLife and type(require) == "function" then pcall(require, "SCBaseLife") end
@@ -2303,4 +2304,7 @@ SC.Lifecycle.on("actor-death-detected", "infection-crisis", function(id)
     local owner = SC.InfectionCrisis
     if owner and owner.actorDied then return owner.actorDied(id) end
 end, { order = 10 })
+
+if SC.SaveSections then SC.SaveSections.publish("InfectionCrisis", Crisis) end
+
 return Crisis

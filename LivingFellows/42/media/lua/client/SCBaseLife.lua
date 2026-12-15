@@ -2,6 +2,7 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 if not SC.StableValue and type(require) == "function" then pcall(require, "SCStableValue") end
 if not SC.BaseObjectRef and type(require) == "function" then pcall(require, "SCBaseObjectRef") end
@@ -7567,5 +7568,7 @@ function BaseLife.reset()
 end
 
 BaseLife.reset()
+
+if SC.SaveSections then SC.SaveSections.publish("BaseLife", BaseLife) end
 
 return BaseLife

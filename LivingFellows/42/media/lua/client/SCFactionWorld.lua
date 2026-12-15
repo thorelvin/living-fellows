@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
 
 local SC = LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 if not SC.StableValue and type(require) == "function" then pcall(require, "SCStableValue") end
 SC.FactionWorld = SC.FactionWorld or {}
 
@@ -578,5 +579,7 @@ end
 function World.version()
     return state.version
 end
+
+if SC.SaveSections then SC.SaveSections.publish("FactionWorld", World) end
 
 return World

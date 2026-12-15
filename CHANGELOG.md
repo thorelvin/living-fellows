@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.193 - Save section ownership
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Faulty Field Work data now appears under Field Work in save quarantine diagnostics.
+- Unified save section policies while keeping the existing save schema and restore order.
+
 ## 0.27.192 - Cancellation and release diagnostics
 
 Bridge protocol 42.22-isocompanion-41.

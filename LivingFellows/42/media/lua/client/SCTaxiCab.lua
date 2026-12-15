@@ -4,6 +4,7 @@
 -- unloaded or uncertain cab must be recovered, never cloned from this record.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 SC.TaxiCab = SC.TaxiCab or {}
 local Cab = SC.TaxiCab
 
@@ -339,5 +340,7 @@ function Cab.reset()
     record, nextVisit, bloodAppearance = nil, 1, nil
     return true
 end
+
+if SC.SaveSections then SC.SaveSections.publish("TaxiCab", Cab) end
 
 return Cab

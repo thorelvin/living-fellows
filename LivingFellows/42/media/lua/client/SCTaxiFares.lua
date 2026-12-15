@@ -3,6 +3,7 @@
 -- removed from the player, or accepted merely because it appeared in a car.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 SC.TaxiFares = SC.TaxiFares or {}
 local Fare = SC.TaxiFares
 
@@ -600,5 +601,7 @@ function Fare.reset()
     baselineSqlId = nil
     return true
 end
+
+if SC.SaveSections then SC.SaveSections.publish("TaxiFares", Fare) end
 
 return Fare
