@@ -3,6 +3,8 @@
 -- worker inventory, or marked destination at every step; no virtual cargo.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.Custody and type(require) == "function" then require "SCCustody" end
+local Custody = SC.Custody
 SC.VehicleUnload = SC.VehicleUnload or {}
 local Unload = SC.VehicleUnload
 
@@ -561,6 +563,17 @@ function Unload.cancel(actor, job)
     if ownedState then states[actor] = nil end
     if job.assignedId == U().idOf(actor) then job.assignedId = nil end
     return true
+end
+
+if Custody and not Custody.registered("vehicle-unload", "SCVehicleUnload") then
+    local function taxiHeld(_, data)
+        return data[MARKER] ~= nil
+    end
+    Custody.claim {
+        name = "vehicle-unload", owner = "SCVehicleUnload", marks = { MARKER },
+        check = taxiHeld, variants = { taxi = taxiHeld },
+        clearOnHolderGone = true, deathOrder = 4,
+    }
 end
 
 return Unload
