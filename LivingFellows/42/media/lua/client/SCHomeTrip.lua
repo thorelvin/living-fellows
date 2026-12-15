@@ -3,6 +3,7 @@
 -- menu eligibility and card reads never ask the road planner to do work.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 SC.HomeTrip = SC.HomeTrip or {}
 local Home = SC.HomeTrip
 local cachedKey, cachedDraft
@@ -1344,4 +1345,11 @@ function Home.reset()
     for request,proof in pairs(radioRequests) do queued[#queued+1]={request=request,active=proof.active} end
     for _,entry in ipairs(queued) do Home.cancelRadio(entry.active,entry.request) end
     cachedKey,cachedDraft=nil,nil radioRequests=setmetatable({}, {__mode="k"})
+end
+
+if SC.GameplayUtil and SC.GameplayUtil.addTransferGuard then
+    SC.GameplayUtil.addTransferGuard("home-trip", function(container)
+        local home = SC.HomeTrip
+        return home and home.inventoryContainerFrozen and home.inventoryContainerFrozen(container)
+    end, 10)
 end

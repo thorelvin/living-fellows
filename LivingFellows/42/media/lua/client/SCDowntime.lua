@@ -6883,4 +6883,15 @@ end
 Study.register()
 Respect.register()
 
+if SC.GameplayUtil and SC.GameplayUtil.addSleepProbe then
+    SC.GameplayUtil.addSleepProbe("downtime", function(actor)
+        -- Native wake-up and game-clock rest can settle on different ticks.
+        -- Reading on a bed and the approach/get-up phases remain able to speak.
+        local downtime = SC.Downtime
+        local state = downtime and type(downtime.peek) == "function" and downtime.peek(actor) or nil
+        local active = state and state.active
+        return active ~= nil and active.kind == "rest_bed" and active.sleepStarted == true
+    end, 10)
+end
+
 return Downtime

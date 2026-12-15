@@ -7571,4 +7571,22 @@ BaseLife.reset()
 
 if SC.SaveSections then SC.SaveSections.publish("BaseLife", BaseLife) end
 
+if SC.GameplayUtil and SC.GameplayUtil.onWorkOwnershipMutation then
+    SC.GameplayUtil.onWorkOwnershipMutation("base-life", function()
+        local base = SC.BaseLife
+        if base and type(base.noteWorkOwnershipMutation) == "function" then
+            base.noteWorkOwnershipMutation()
+        end
+    end, 10)
+end
+
+if SC.GameplayUtil and SC.GameplayUtil.onContainerChanged then
+    SC.GameplayUtil.onContainerChanged("base-life", function(container)
+        local base = SC.BaseLife
+        if base and type(base.noteStockContainerChanged) == "function" then
+            base.noteStockContainerChanged(container)
+        end
+    end, 10)
+end
+
 return BaseLife

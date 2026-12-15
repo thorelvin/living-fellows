@@ -13,6 +13,53 @@ local SC = LivingFellows
 SC.GameplayUtil = SC.GameplayUtil or {}
 local U = SC.GameplayUtil
 
+-- Feature modules register during load. Keep the sorted lists on the utility
+-- table so reloading this file does not forget the loaded producers.
+U._featureHooks = U._featureHooks or {
+    workOwnership = {}, containerChanged = {}, transferGuard = {}, sleepProbe = {},
+}
+local featureHooks = U._featureHooks
+
+local function registerFeatureHook(group, name, callback, order)
+    local handlers = {}
+    for _, entry in ipairs(featureHooks[group]) do
+        if entry.name ~= name then handlers[#handlers + 1] = entry end
+    end
+    handlers[#handlers + 1] = { name = name, callback = callback, order = order or 0 }
+    table.sort(handlers, function(first, second)
+        if first.order ~= second.order then return first.order < second.order end
+        return first.name < second.name
+    end)
+    featureHooks[group] = handlers
+end
+
+function U.onWorkOwnershipMutation(name, callback, order)
+    registerFeatureHook("workOwnership", name, callback, order)
+end
+
+function U.onContainerChanged(name, callback, order)
+    registerFeatureHook("containerChanged", name, callback, order)
+end
+
+function U.addTransferGuard(name, callback, order)
+    registerFeatureHook("transferGuard", name, callback, order)
+end
+
+function U.addSleepProbe(name, callback, order)
+    registerFeatureHook("sleepProbe", name, callback, order)
+end
+
+local function notifyFeatureHooks(handlers, ...)
+    for _, handler in ipairs(handlers) do pcall(handler.callback, ...) end
+end
+
+local function anyFeatureHook(handlers, value)
+    for _, handler in ipairs(handlers) do
+        if handler.callback(value) then return true end
+    end
+    return false
+end
+
 -- Gameplay code reads the canonical shared configuration. Keep this proxy
 -- immutable and dynamic so development hot reloads retain one source of truth.
 local readOnlyDefaults = {}
@@ -236,9 +283,7 @@ function U.itemStableId(item, create)
         .. tostring(U.stableHash(tostring(item) .. ":" .. tostring(nativeId)))
     data[ITEM_IDENTITY_KEY] = token
     if data[ITEM_IDENTITY_KEY] ~= token then return nil end
-    if SC.BaseLife and type(SC.BaseLife.noteWorkOwnershipMutation) == "function" then
-        pcall(SC.BaseLife.noteWorkOwnershipMutation)
-    end
+    notifyFeatureHooks(featureHooks.workOwnership)
     return token
 end
 
@@ -1284,18 +1329,7 @@ function U.containedInventory(item)
 end
 
 function U.touchInventoryIndex(container)
-    if container then
-        local base, encounter, medical = SC.BaseLife, SC.Encounter, SC.Medical
-        if base and type(base.noteStockContainerChanged) == "function" then
-            pcall(base.noteStockContainerChanged, container)
-        end
-        if encounter and type(encounter.noteScavengeContainerChanged) == "function" then
-            pcall(encounter.noteScavengeContainerChanged, container)
-        end
-        if medical and type(medical.noteInventoryChanged) == "function" then
-            pcall(medical.noteInventoryChanged, container)
-        end
-    end
+    if container then notifyFeatureHooks(featureHooks.containerChanged, container) end
     local index = SC.InventoryIndex
     if index and type(index.touchContainer) == "function" then
         return index.touchContainer(container)
@@ -1801,9 +1835,8 @@ function U.transferItemVerified(source, destination, item, pendingVisuals)
         return false, "destination_already_contains_item"
     end
 
-    local home = SC.HomeTrip
-    if home and home.inventoryContainerFrozen
-        and (home.inventoryContainerFrozen(source) or home.inventoryContainerFrozen(destination)) then
+    local guards = featureHooks.transferGuard
+    if anyFeatureHook(guards, source) or anyFeatureHook(guards, destination) then
         return false, "home_finish_busy"
     end
 
@@ -1854,7 +1887,7 @@ function U.dropItem(source, square, item, xOffset, yOffset, zOffset)
     if not source or not square or not item or not U.inventoryContains(source, item) then
         return false, "invalid_drop"
     end
-    if SC.HomeTrip and SC.HomeTrip.inventoryContainerFrozen and SC.HomeTrip.inventoryContainerFrozen(source) then
+    if anyFeatureHook(featureHooks.transferGuard, source) then
         return false, "home_finish_busy"
     end
     local removeResult, removeCalled = U.call(source, "Remove", item)
@@ -2139,7 +2172,7 @@ end
 -- delete it when a destination rejects the add.
 function U.takeWorldItemVerified(worldItem, destination, expectedItem)
     if not worldItem or not destination then return false, "invalid_world_pickup" end
-    if SC.HomeTrip and SC.HomeTrip.inventoryContainerFrozen and SC.HomeTrip.inventoryContainerFrozen(destination) then
+    if anyFeatureHook(featureHooks.transferGuard, destination) then
         return false, "home_finish_busy"
     end
     local item, itemOk = U.call(worldItem, "getItem")
@@ -2342,12 +2375,7 @@ function U.isSleeping(actor)
         and select(1, U.call(actor, "getVariableString", "OnBedAnim")) == "Asleep" then
         return true
     end
-    -- Native wake-up and our game-clock rest can settle on different ticks.
-    -- Reading on a bed and the approach/get-up phases remain able to speak.
-    local state = SC.Downtime and type(SC.Downtime.peek) == "function"
-        and SC.Downtime.peek(actor) or nil
-    local active = state and state.active
-    return active ~= nil and active.kind == "rest_bed" and active.sleepStarted == true
+    return anyFeatureHook(featureHooks.sleepProbe, actor)
 end
 
 function U.say(actor, textValue, requestedMillis)

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.195 - Inventory and sleep hook ownership
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Moved inventory change, transfer, and sleep callbacks to the features that own them. Home Trip retains its inventory hold until custody settles.
+
 ## 0.27.194 - Named companion decision priorities
 
 Bridge protocol 42.22-isocompanion-41.

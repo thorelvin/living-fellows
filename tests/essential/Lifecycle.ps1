@@ -3,6 +3,15 @@
 @{ Name = 'camp-roster-migration'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Essential 'roster_migration_harness.lua')
 ) }
+@{ Name = 'gameplay-feature-hooks'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'), (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'), (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'), (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'), (Join-Path $Client 'SCInventoryIndex.lua'),
+    (Join-Path $Client 'SCBaseLife.lua'), (Join-Path $Client 'SCEncounter.lua'),
+    (Join-Path $Client 'SCMedical.lua'), (Join-Path $Client 'SCDowntime.lua'),
+    (Join-Path $Client 'SCHomeTrip.lua'), (Join-Path $Core 'gameplay_hooks_harness.lua')) }
 @{ Name = 'save-section-definitions'; Files = @(
     (Join-Path $Core 'core_fixture.lua'), (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'), (Join-Path $Core 'save_sections_harness.lua')) }

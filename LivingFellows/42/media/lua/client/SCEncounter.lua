@@ -4041,4 +4041,13 @@ function Encounter.reset(actor)
     end
 end
 
+if SC.GameplayUtil and SC.GameplayUtil.onContainerChanged then
+    SC.GameplayUtil.onContainerChanged("encounter", function(container)
+        local encounter = SC.Encounter
+        if encounter and type(encounter.noteScavengeContainerChanged) == "function" then
+            encounter.noteScavengeContainerChanged(container)
+        end
+    end, 20)
+end
+
 return Encounter

@@ -149,6 +149,12 @@ do
     local notified
     SC.Encounter = {noteScavengeContainerChanged = function() error("advisory observer failed") end}
     SC.Medical = {noteInventoryChanged = function(container) notified = container end}
+    U.onContainerChanged("test-encounter", function(container)
+        if SC.Encounter then SC.Encounter.noteScavengeContainerChanged(container) end
+    end, 20)
+    U.onContainerChanged("test-medical", function(container)
+        if SC.Medical then SC.Medical.noteInventoryChanged(container) end
+    end, 30)
     SC.InventoryIndex = {touchContainer = function(container) return container == medical end}
     check(U.touchInventoryIndex(medical) and notified == medical and B.stockRevision() == stockVersion + 1,
         "the shared hook preserves index results and other notifications if one observer fails")

@@ -3706,4 +3706,13 @@ if SC.Lifecycle then
     end)
 end
 
+if SC.GameplayUtil and SC.GameplayUtil.onContainerChanged then
+    SC.GameplayUtil.onContainerChanged("medical", function(container)
+        local medical = SC.Medical
+        if medical and type(medical.noteInventoryChanged) == "function" then
+            medical.noteInventoryChanged(container)
+        end
+    end, 30)
+end
+
 return Medical
