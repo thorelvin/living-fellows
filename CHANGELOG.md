@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.227 - Decision behavior baseline
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Record companion evaluation, selection, dispatch and owned actions in a stock-game decision matrix.
+- Replace source-shape assertions for companion decisions with runtime checks.
+
 ## 0.27.226 - Retry tables without hidden entries
 
 Bridge protocol 42.22-isocompanion-41.

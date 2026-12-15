@@ -524,9 +524,8 @@ def main() -> int:
             and "conversation_interrupted_by_danger" in positioning_source,
             "bounded interruptible conversation zone missing")
     require('"conversation_pose"' in positioning_source
-            and '"face_conversation"' in positioning_source
-            and 'candidate.kind == "conversation"' in sources["SCDecision.lua"],
-            "conversation movement arbitration or partner-facing contract missing")
+            and '"face_conversation"' in positioning_source,
+            "conversation partner-facing contract missing")
     require("stressPosture" in positioning_source and 'return "sneak", "guarded"' in positioning_source
             and "conversationPose" in native_actions_source,
             "human stress locomotion or atomic conversation pose missing")
@@ -637,9 +636,6 @@ def main() -> int:
     require("if Combat.atStairs(target) and not Combat.atStairs(actor) then" in sources["SCCombat.lua"]
             and 'return nil, "stomp_followup_on_stairs"' in sources["SCCombat.lua"],
             "the shove follow-up can chase a downed zombie onto the stairs")
-    require('candidate.kind == "logistics"' in sources["SCDecision.lua"]
-            and 'SC.Logistics.update(actor, player, rootRuntime)' in sources["SCDecision.lua"],
-            "load management is not integrated into decision arbitration")
     require("SC.Autonomy.intentFor" in sources["SCDecision.lua"]
             and 'callSubsystem("autonomy"' in sources["SCDecision.lua"]
             and 'safeSubsystem("autonomy-observe"' in sources["SCDecision.lua"],
@@ -721,7 +717,6 @@ def main() -> int:
     require(all(f'"{ritual}"' in quirks_source for ritual in (
                 "spiffo_salute", "bourbon_blessing", "mannequin_apology",
                 "gnome_commander", "sports_pep_talk", "rubber_duck_oracle"))
-            and 'candidate.kind == "ritual"' in sources["SCDecision.lua"]
             and "SC.Quirks.ritualIntent" in sources["SCAutonomy.lua"],
             "persistent personality ritual catalogue is not integrated into autonomy")
     require("duckSearches" in quirks_source
@@ -894,12 +889,6 @@ def main() -> int:
     require("dead_stop_rejected" in decision_source and "idle_stop_rejected" in decision_source,
             "SCDecision stop rejection reasons missing")
     require("selectedFailure" in decision_source, "selected Decision failure reason may be masked by fallbacks")
-    require('candidate.kind == "needs"' in decision_source
-            and 'action = "hand_signal"' in decision_source
-            and "faceTargetBeforeEmote" in decision_source
-            and "interruptForFollow = false" in decision_source
-            and "dangerSignalImmediateRadius" in decision_source,
-            "needs arbitration or context-aware silent danger signal missing")
     downtime_source = sources["SCDowntime.lua"]
     require("function Downtime.considerCurtain" in downtime_source
             and 'config("curtainSearchRadius") or 5' in downtime_source
