@@ -2,6 +2,7 @@
 
 require "SCNamespace"
 require "SCLifecycle"
+require "SCCustody"
 require "SCCall"
 require "SCStableValue"
 require "SCSaveSections"

@@ -57,4 +57,7 @@ foreach ($test in $tests) {
     & $Python -B (Join-Path $ProjectRoot $test)
     if ($LASTEXITCODE -ne 0) { throw "Source test failed: $test" }
 }
+if ($Scope -ne 'Metadata') {
+    & (Join-Path $ProjectRoot 'tests\source\Test-CustodyLoadOrder.ps1')
+}
 Write-Output "SOURCE_TEST_PASS scope=$Scope native=false game=false installer=false"

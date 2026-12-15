@@ -3,6 +3,7 @@
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
+if not SC.Custody and type(require) == "function" then require "SCCustody" end
 
 SC.PersonalItems = SC.PersonalItems or {}
 local PersonalItems = SC.PersonalItems
@@ -382,43 +383,93 @@ end
 
 local function heldByCampTrapper(item) return heldByCampRole(item, "trapper") end
 
-function PersonalItems.isProtected(item, actorOrId, operation, exceptWashJobId, chefFireJobId)
-    local data = U().modData and U().modData(item) or itemData(item)
+local function readCustodyData(item)
+    return U().modData and U().modData(item) or itemData(item)
+end
+
+local function checkTailoringLoan(item, data, ctx)
     if data and data.SC_TailoringLoan and SC.Tailoring
-        and SC.Tailoring.isLoanProtected(item, actorOrId, operation) then return true end
-    if data and data.LF_WorkoutLoan and SC.NativeWorkout and SC.NativeWorkout.borrowedWeight(item) then return true end
-    if data and data.LF_TrapperCarry then
-        if SC.TrapLineWork and type(SC.TrapLineWork.reserved) == "function"
-            and SC.TrapLineWork.reserved(item, data) then return true end
-        if SC.TrapperWork and type(SC.TrapperWork.reserved) == "function"
-            and SC.TrapperWork.reserved(item, data) and heldByCampTrapper(item) then return true end
-    end
-    -- Reserve the exact carrier's finds for camp storage, including in bags.
+        and SC.Tailoring.isLoanProtected(item, ctx.actor, ctx.operation) then return true end
+end
+
+local function checkWorkoutLoan(item, data)
+    if data and data.LF_WorkoutLoan and SC.NativeWorkout
+        and SC.NativeWorkout.borrowedWeight(item) then return true end
+end
+
+local function checkTrapperCarry(item, data)
+    if not (data and data.LF_TrapperCarry) then return end
+    if SC.TrapLineWork and type(SC.TrapLineWork.reserved) == "function"
+        and SC.TrapLineWork.reserved(item, data) then return true end
+    if SC.TrapperWork and type(SC.TrapperWork.reserved) == "function"
+        and SC.TrapperWork.reserved(item, data) and heldByCampTrapper(item) then return true end
+end
+
+-- Reserve the exact carrier's finds for camp storage, including in bags.
+local function checkForageFind(item, data)
     local forageFind = data and data.LF_ForageFind
     if type(forageFind) == "table" and type(forageFind.owner) == "string"
         and SC.ForagerWork and type(SC.ForagerWork.reserved) == "function"
         and SC.ForagerWork.reserved(item, data)
         and heldByCampRole(item, "forager", forageFind.owner) then return true end
+end
+
+local function checkTrapSupplies(item, data, ctx)
     local craftLoan = data and data.LF_TrapSupply
-    if type(craftLoan) == "table" and operation ~= "trap_craft"
+    if type(craftLoan) == "table" and ctx.operation ~= "trap_craft"
         and SC.TrapCraftWork and type(SC.TrapCraftWork.reserved) == "function"
         and SC.TrapCraftWork.reserved(craftLoan)
         and (craftLoan.camp == true and heldByCampRole(item, craftLoan.role, craftLoan.owner)
             or craftLoan.camp ~= true and heldByCampTrapper(item)) then return true end
+end
+
+local function checkExpeditionWood(item, _, ctx)
     if SC.ExpeditionWood and type(SC.ExpeditionWood.reserved) == "function"
-        and SC.ExpeditionWood.reserved(item, actorOrId, operation) then
-        return true
-    end
+        and SC.ExpeditionWood.reserved(item, ctx.actor, ctx.operation) then return true end
+end
+
+local function checkCampCargo(item, _, ctx)
     if SC.WorkTransport and type(SC.WorkTransport.isCargoProtected) == "function"
-        and SC.WorkTransport.isCargoProtected(item, actorOrId, operation, exceptWashJobId, chefFireJobId) then
-        return true
-    end
-    local personal = personalRecordFromData(data)
-    if not personal then return false end
+        and SC.WorkTransport.isCargoProtected(item, ctx.actor, ctx.operation,
+            ctx.exceptWashJobId, ctx.chefFireJobId) then return true end
+end
+
+local function checkPersonalRecord(_, data, ctx)
+    local record = personalRecordFromData(data)
+    if not record then return end
+    local operation = ctx.operation
     if allowedOperations[operation] then return false end
-    local requester = type(actorOrId) == "string" and actorOrId or U().idOf(actorOrId)
-    if operation == "return_to_owner" and requester == personal.ownerId then return false end
-    return true
+    local actor = ctx.actor
+    local requester = type(actor) == "string" and actor or U().idOf(actor)
+    return operation ~= "return_to_owner" or requester ~= record.ownerId
+end
+
+local Custody = SC.Custody
+Custody._stageOnePersonalChecks = {
+    tailoringLoan = checkTailoringLoan,
+    workoutLoan = checkWorkoutLoan,
+    trapperCarry = checkTrapperCarry,
+    forageFind = checkForageFind,
+    trapSupplies = checkTrapSupplies,
+    expeditionWood = checkExpeditionWood,
+    personalRecord = checkPersonalRecord,
+}
+
+Custody.define("personal", {
+    { read = readCustodyData, steps = {
+        { name = "tailoring-loan", fallback = checkTailoringLoan },
+        { name = "workout-loan", fallback = checkWorkoutLoan },
+        { name = "trapper-carry", fallback = checkTrapperCarry },
+        { name = "forage-find", fallback = checkForageFind },
+        { name = "trap-supplies", fallback = checkTrapSupplies },
+        { name = "expedition-wood", fallback = checkExpeditionWood },
+        { check = checkCampCargo },
+        { name = "personal-record", fallback = checkPersonalRecord },
+    } },
+})
+
+function PersonalItems.isProtected(item, actorOrId, operation, exceptWashJobId, chefFireJobId)
+    return (Custody.check("personal", item, actorOrId, operation, exceptWashJobId, chefFireJobId))
 end
 
 function PersonalItems.restoreMarker(item, personal, favorite)

@@ -65,6 +65,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCTrade.lua'),
     (Join-Path $Client 'SCBanditToll.lua'),
     (Join-Path $Core 'bandit_toll_harness.lua')) }
@@ -77,6 +78,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCTrade.lua'),
     (Join-Path $Client 'SCWorkTransport.lua'),
     (Join-Path $Client 'SCBanditToll.lua'),
@@ -94,6 +96,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCFishing.lua'),
     (Join-Path $Client 'SCFactionRumours.lua'),
     (Join-Path $Client 'SCFactionLife.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCFactionContracts.lua'),
     (Join-Path $Core 'household_rumours_harness.lua')) }
 @{ Name = 'bandit-contract'; Files = @(
@@ -106,6 +109,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCTrade.lua'),
     (Join-Path $Client 'SCFactionContracts.lua'),
     (Join-Path $Core 'bandit_contract_harness.lua')) }
@@ -140,10 +144,12 @@ $nativeHabitActionFixtures = @(
 @{ Name = 'native-drink-action'; Files = $nativeHabitActionFixtures + (Join-Path $Core 'native_drink_harness.lua') }
 @{ Name = 'trapper-work'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCTrapperWork.lua'),
     (Join-Path $Core 'trapper_work_harness.lua')) }
 @{ Name = 'trap-line-work'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCTrapperWork.lua'),
     (Join-Path $Client 'SCTrapLineWork.lua'),
     (Join-Path $Client 'SCPersonalItems.lua'),
@@ -155,6 +161,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'trapping_xp_harness.lua')) }
 @{ Name = 'forage-pick'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCForage.lua'),
     (Join-Path $Client 'SCForageExpedition.lua'),
     (Join-Path $Core 'forage_pick_harness.lua')) }
@@ -164,17 +171,20 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'forage_expedition_work_harness.lua')) }
 @{ Name = 'forage-camp-job'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCPersonalItems.lua'),
     (Join-Path $Client 'SCForage.lua'),
     (Join-Path $Client 'SCForagerWork.lua'),
     (Join-Path $Core 'forager_work_harness.lua')) }
 @{ Name = 'trap-craft-work'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCPersonalItems.lua'),
     (Join-Path $Client 'SCTrapCraftWork.lua'),
     (Join-Path $Core 'trap_craft_work_harness.lua')) }
 @{ Name = 'camp-craft-runner'; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCPersonalItems.lua'),
     (Join-Path $Client 'SCCampCraft.lua'),
     (Join-Path $Client 'SCTrapCraftWork.lua'),
@@ -366,6 +376,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCConfig.lua'),
     (Join-Path $Gameplay 'reading_session_fixture.lua'),
     (Join-Path $Client 'SCActionSupervisor.lua'), (Join-Path $Client 'SCLighting.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCDowntime.lua'),
     (Join-Path $Gameplay 'reading_session_harness.lua'),
     (Join-Path $Gameplay 'passenger_reading_harness.lua')) }
@@ -503,6 +514,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCPerformance.lua'),
     (Join-Path $Client 'SCScheduler.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCTopology.lua'),
@@ -545,6 +557,7 @@ $nativeHabitActionFixtures = @(
 @{ Name = 'home-integration-reach'; Extended = $true; Files = @(
     (Join-Path $Core 'expedition_integration_fixture.lua'),
     (Join-Path $Client 'SCHomeTrip.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCVehicleUnload.lua'),
     (Join-Path $Client 'SCExpeditionIntegration.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
@@ -598,6 +611,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCPerformance.lua'),
     (Join-Path $Client 'SCScheduler.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCTopology.lua'),
@@ -652,6 +666,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCPerformance.lua'),
     (Join-Path $Client 'SCScheduler.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCTopology.lua'),
@@ -706,6 +721,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCPerformance.lua'),
     (Join-Path $Client 'SCScheduler.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCTopology.lua'),
@@ -746,6 +762,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCFactionLife.lua'),
     (Join-Path $Client 'SCFactionWorld.lua'),
     (Join-Path $Gameplay 'base_work_fixture.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $Gameplay 'background_budget_harness.lua')) }
 @{ Name = 'cleaning-mixtures'; Extended = $true; Files = @(
@@ -778,6 +795,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCPerformance.lua'),
     (Join-Path $Client 'SCScheduler.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCTopology.lua'),
@@ -844,6 +862,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCPerformance.lua'),
     (Join-Path $Client 'SCScheduler.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCTopology.lua'),
@@ -886,6 +905,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCLoggingWork.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCFieldWork.lua'),
     (Join-Path $Client 'SCMedicKit.lua'),
     (Join-Path $Client 'SCLogistics.lua'),
@@ -899,6 +919,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCConfig.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCFarmWork.lua'),
     (Join-Path $Core 'farming_harness.lua')) }
 @{ Name = 'shared-primitives'; Extended = $true; Files = @(
@@ -925,6 +946,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'strict_copy_boundary_fixture.lua'),
     (Join-Path $Client 'SCGuardPost.lua'),
     (Join-Path $Client 'SCCommands.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCFactionContracts.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCFactionRecruitment.lua'),
@@ -1022,6 +1044,7 @@ $nativeHabitActionFixtures = @(
 @{ Name = 'oddball-final-four'; Extended = $true; Files = @(
     (Join-Path $Core 'oddball_final_four_fixture.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballExchange.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCPersonalItems.lua'),
     (Join-Path $Client 'SCOddballGordon.lua'),
     (Join-Path $Client 'SCOddballMorton.lua'),
@@ -1237,6 +1260,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'oddball_lonnie_virgil_harness.lua')) }
 @{ Name = 'oddball-milli'; Extended = $true; Files = @(
     (Join-Path $Core 'oddball_milli_fixture.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCFactionContracts.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballMilli.lua'),
     (Join-Path $Core 'oddball_milli_harness.lua')) }
@@ -1322,6 +1346,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCPositioning.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Client 'SCMeleeKiting.lua'),
     (Join-Path $Client 'SCMedicalProcedures.lua'),
@@ -1447,6 +1472,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCPositioning.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Client 'SCMeleeKiting.lua'),
     (Join-Path $Client 'SCMedicalProcedures.lua'),
@@ -1572,6 +1598,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCPositioning.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Client 'SCMeleeKiting.lua'),
     (Join-Path $Client 'SCMedicalProcedures.lua'),
@@ -1697,6 +1724,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCPositioning.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Client 'SCMeleeKiting.lua'),
     (Join-Path $Client 'SCMedicalProcedures.lua'),
@@ -1822,6 +1850,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCPositioning.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Client 'SCMeleeKiting.lua'),
     (Join-Path $Client 'SCMedicalProcedures.lua'),
@@ -1952,6 +1981,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCPositioning.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Client 'SCMeleeKiting.lua'),
     (Join-Path $Client 'SCMedicalProcedures.lua'),
@@ -2077,6 +2107,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCPositioning.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Client 'SCMeleeKiting.lua'),
     (Join-Path $Client 'SCMedicalProcedures.lua'),
@@ -2202,6 +2233,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCPositioning.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Client 'SCMeleeKiting.lua'),
     (Join-Path $Client 'SCMedicalProcedures.lua'),
@@ -2327,6 +2359,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCPositioning.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Client 'SCMeleeKiting.lua'),
     (Join-Path $Client 'SCMedicalProcedures.lua'),
@@ -2452,6 +2485,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCPositioning.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Client 'SCMeleeKiting.lua'),
     (Join-Path $Client 'SCMedicalProcedures.lua'),
@@ -2577,6 +2611,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCPositioning.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Client 'SCMeleeKiting.lua'),
     (Join-Path $Client 'SCMedicalProcedures.lua'),
@@ -2702,6 +2737,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCPositioning.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Client 'SCMeleeKiting.lua'),
     (Join-Path $Client 'SCMedicalProcedures.lua'),
@@ -2828,6 +2864,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCPositioning.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Client 'SCMeleeKiting.lua'),
     (Join-Path $Client 'SCMedicalProcedures.lua'),
@@ -2955,6 +2992,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCNavRequest.lua'),
     (Join-Path $Client 'SCNavigation.lua'),
     (Join-Path $Client 'SCPositioning.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Client 'SCMeleeKiting.lua'),
     (Join-Path $Client 'SCMedicalProcedures.lua'),
@@ -3041,6 +3079,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCNativeList.lua'),
     (Join-Path $Gameplay 'base_guard_patrol_fixture.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $Gameplay 'base_guard_patrol_harness.lua')) }
 @{ Name = 'follow-order-handoff'; Extended = $true; Files = @(
@@ -3052,6 +3091,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCNativeList.lua'),
     (Join-Path $Gameplay 'base_guard_patrol_fixture.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $Client 'SCGuardPost.lua'),
     (Join-Path $Client 'SCCommands.lua'),
@@ -3063,6 +3103,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCSpeechColors.lua'),
     (Join-Path $Client 'SCScavengeLoot.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCEncounter.lua'),
     (Join-Path $Gameplay 'encounter_handoff_harness.lua')) }
 @{ Name = 'home-trip'; Extended = $true; Files = @(
@@ -3073,6 +3114,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCHomeTrip.lua'),
     (Join-Path $Shared 'SCForceEntryState.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCForceEntry.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCExpedition.lua'),
@@ -3093,6 +3135,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCSpeechColors.lua'),
     (Join-Path $Client 'SCScavengeLoot.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCEncounter.lua'),
     (Join-Path $Client 'SCNeeds.lua'),
     (Join-Path $Gameplay 'needs_priority_harness.lua')) }
@@ -3103,6 +3146,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCConfig.lua'),
     (Join-Path $Gameplay 'reading_session_fixture.lua'),
     (Join-Path $Client 'SCActionSupervisor.lua'), (Join-Path $Client 'SCLighting.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCDowntime.lua'),
     (Join-Path $Gameplay 'reading_session_harness.lua')) }
 @{ Name = 'autonomy-ground'; Extended = $true; Files = @(
@@ -3127,6 +3171,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCDiagnostics.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCNames.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCPersonalItems.lua'),
     (Join-Path $Client 'SCDiaryText.lua'),
     (Join-Path $Client 'SCDiaryCatalog.lua'),
@@ -3146,6 +3191,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCCommunity.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCProduction.lua'),
     (Join-Path $Gameplay 'nickname_memorial_harness.lua')) }
 @{ Name = 'grave-marker-name'; Extended = $true; Files = @(
@@ -3153,6 +3199,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $Shared 'SCSaveSections.lua'),
     (Join-Path $Client 'SCInfectionCrisis.lua'),
@@ -3190,6 +3237,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCConfig.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCTopology.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCCombat.lua'),
     (Join-Path $Gameplay 'strike_barrier_regression_harness.lua')) }
 
@@ -3199,6 +3247,7 @@ $nativeHabitActionFixtures = @(
 @{ Name = 'behaviour.native-workout'; Files = @(
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Client 'SCNativeWorkout.lua'),
     (Join-Path $Gameplay 'native_workout_harness.lua')) }
 

@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
 
 if type(require) == "function" then
+    require "SCCustody"
     pcall(require, "SCBaseLife")
     pcall(require, "SCWorkTransport")
     pcall(require, "SCFloorSort")
@@ -4232,20 +4233,49 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
     return true, "base_job_cancelled"
 end
 
--- Refuel and car-upkeep chores reserve one exact item by job id. A marker
--- whose job no longer names that item is stale and reserves nothing.
-function BaseWork.choreReserved(item, exceptWashJobId)
-    if SC.BandageWashing and SC.BandageWashing.reserved(item, exceptWashJobId) then return true end
+local function checkDressingReservation(item, _, ctx)
+    if SC.BandageWashing and SC.BandageWashing.reserved(item, ctx.exceptWashJobId) then return true end
+end
+
+local function checkSortReservation(item)
     if SC.SortBatch and SC.SortBatch.protected(item) then return true end
-    local data = U().modData(item) or {}
+end
+
+local function readChoreData(item)
+    return U().modData(item) or nil
+end
+
+local function checkCleaningLoans(item, data)
     for kind, marker in pairs(CLEAN_MARKERS) do
         local jobId = data[marker]
         local job = jobId and SC.BaseLife and SC.BaseLife.job(jobId) or nil
         if job and cleaningMarked(item, job, kind) then return true end
     end
-    if data.LF_RefuelJobId == nil and data.LF_UpkeepJobId == nil then return false end
+end
+
+-- A refuel or upkeep marker reserves an item only while its job still names it.
+local function checkFuelReservation(item, data)
+    if data.LF_RefuelJobId == nil and data.LF_UpkeepJobId == nil then return end
     return not SC.BaseFuel or type(SC.BaseFuel.reserved) ~= "function"
         or SC.BaseFuel.reserved(item) == true
+end
+
+local Custody = SC.Custody
+Custody._stageOneChoreChecks = { cleaningLoans = checkCleaningLoans }
+
+Custody.define("chore", {
+    { steps = {
+        { name = "bandage-wash", fallback = checkDressingReservation },
+        { name = "sort-batch", fallback = checkSortReservation },
+    } },
+    { read = readChoreData, missing = false, steps = {
+        { name = "cleaning-loans", fallback = checkCleaningLoans },
+        { name = "refuel-or-upkeep", fallback = checkFuelReservation },
+    } },
+})
+
+function BaseWork.choreReserved(item, exceptWashJobId)
+    return (Custody.check("chore", item, nil, nil, exceptWashJobId))
 end
 
 -- Compatibility entry point for camp callers that still use this name.

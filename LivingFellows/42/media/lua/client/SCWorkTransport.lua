@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
 
 if type(require) == "function" then require "SCLifecycle" end
+if type(require) == "function" then require "SCCustody" end
 if type(require) == "function" then
     pcall(require, "SCBaseLife")
     pcall(require, "SCLogYard")
@@ -335,119 +336,22 @@ local function ownsChefFireSupply(item, data, actor, jobId)
     return false
 end
 
-function Transport.isCargoProtected(item, actorOrId, operation, exceptWashJobId, chefFireJobId)
-    if SC.BandageWashing and SC.BandageWashing.reserved(item, exceptWashJobId) then
-        return true, "dressing_wash_owned"
-    end
-    if SC.ForceEntry and SC.ForceEntry.protected(item) then return true, "force_entry_tool" end
-    if SC.SortBatch and SC.SortBatch.protected(item) then return true,"sort_batch_owned" end
-    if SC.BaseWork and SC.BaseWork.choreReserved and SC.BaseWork.choreReserved(item, exceptWashJobId) then return true end
-    if SC.FarmWork and SC.FarmWork.isItemProtected
-        and SC.FarmWork.isItemProtected(item, actorOrId, operation) then return true end
-    local data = itemData(item)
-    if not data then return false end
-    if data.SC_ChefSupplyReceipt ~= nil and not ownsChefFireSupply(item, data, actorOrId, chefFireJobId)
-        and (not SC.BaseLife or not SC.BaseLife.chefSupplyReserved
-            or SC.BaseLife.chefSupplyReserved(data)) then return true, "chef_supply_owned" end
-    if data.LF_BaseReturnOwner ~= nil
-        and (actorOrId == nil or data.LF_BaseReturnOwner == tostring(type(actorOrId) == "string"
-            and actorOrId or U().idOf(actorOrId) or ""))
-        and operation ~= "base_return_deposit" and not allowedProtectedOperations[operation] then
-        return true, "base_return_stock"
-    end
-    if data.LF_LogYardSplit ~= nil and (not SC.LogYard or not SC.LogYard.splitReserved
-        or SC.LogYard.splitReserved(item)) then return true end
-    if data.LF_LogYardBundle ~= nil and SC.LogYard and SC.LogYard.reserved
-        and SC.LogYard.reserved(item) then return true end
-    if data.LF_FloorSortJob ~= nil then
-        if not SC.BaseLife or type(SC.BaseLife.job) ~= "function" then return true end
-        local job = SC.BaseLife.job(data.LF_FloorSortJob)
-        local claim = job and job.type == "sort_floor" and type(job.target) == "table"
-            and job.target.floorCargo or nil
-        local nativeId = tonumber(itemNativeId(item))
-        -- The intake controller stages its exact cargo at inventory root.
-        -- Packing it away again interrupts delivery with another Loot pose.
-        -- A stale marker must not reserve a later item carried by this job.
-        if type(claim) == "table" and nativeId ~= nil then
-            if tonumber(claim.itemId) == nativeId then return true end
-            local stack=job.target.floorStack
-            for _,id in ipairs(stack and stack.ids or {}) do if id==nativeId then return true end end
+
+local Custody = SC.Custody
+do
+    local function register(claim)
+        if not Custody.registered(claim.name, claim.owner) then
+            Custody.claim(claim)
         end
     end
-    if data.LF_FieldOrder ~= nil or data.LF_FieldBorrowedAxe ~= nil
-        or data.LF_FieldCarryWorker ~= nil then
-        -- A harvest kept for pickup may be shelved in camp storage by the
-        -- companion carrying it (Logistics' kept-harvest deposit). Without
-        -- this the carrier's own shelving was refused here and the harvest
-        -- rode in the pack until it rotted.
-        if operation == "kept_harvest_deposit" and data.LF_FieldOrder == nil
-            and data.LF_FieldBorrowedAxe == nil and actorOrId ~= nil
-            and data.LF_FieldCarryWorker == tostring(type(actorOrId) == "string"
-                and actorOrId or U().idOf(actorOrId) or "") then
-            return false
-        end
-        return SC.FieldWork ~= nil and SC.FieldWork.reserved ~= nil
-            and SC.FieldWork.reserved(item) == true
-    end
-    if data.LF_ProductionToolKey ~= nil then
-        local reserved = not SC.Production or type(SC.Production.toolReserved) ~= "function"
-            or SC.Production.toolReserved(item) ~= false
-        return reserved and operation ~= "production_deposit" and operation ~= "production_release"
-    end
-    if data.LF_ProductionOrderId ~= nil then
-        local live = SC.BaseLife and SC.BaseLife.productionOrderLive
-            and SC.BaseLife.productionOrderLive(data.LF_ProductionOrderId)
-        if live == false then data.LF_ProductionOrderId = nil return false end
-        return operation ~= "production_deposit" and operation ~= "production_release"
-    end
-    if data.LF_FarmReceiptId ~= nil then
-        return not (operation == "farm_return" or operation == "farm_deposit")
-    end
-    local receiptId = markerOf(item, data) or data[Transport.MARKERS.build]
-    if receiptId == nil then return false end
-    if allowedProtectedOperations[operation] then return false end
-    local receipt = SC.BaseLife and SC.BaseLife.workReceipt
-        and SC.BaseLife.workReceipt(receiptId) or nil
-    return receipt == nil or not terminal(receipt)
-end
 
-function Transport.marker(item)
-    return markerOf(item), markerState(item)
-end
+    local function choreReserved(item, _, ctx)
+        if SC.BaseWork and SC.BaseWork.choreReserved
+            and SC.BaseWork.choreReserved(item, ctx.exceptWashJobId) then return true end
+    end
 
-function Transport.foreignProtected(item, actor, exceptWashJobId, chefFireJobId)
-    if SC.BandageWashing and SC.BandageWashing.reserved(item, exceptWashJobId) then
-        return true, "dressing_wash_owned"
-    end
-    local fuelData=itemData(item)
-    if fuelData and fuelData.LF_ExpeditionFuel and SC.ExpeditionFuel and SC.ExpeditionFuel.reserved(item)
-        and tostring(fuelData.LF_ExpeditionFuel.ownerId or "")~=tostring(actor and SC.GameplayUtil.idOf(actor) or "") then
-        return true,"expedition_fuel_owned"
-    end
-    if SC.BaseWork and SC.BaseWork.choreReserved and SC.BaseWork.choreReserved(item, exceptWashJobId) then
-        return true, "chore_item_owned"
-    end
-    if SC.FarmWork and SC.FarmWork.isItemProtected
-        and SC.FarmWork.isItemProtected(item, actor, "work_gather") then
-        return true, "farm_item_owned"
-    end
-    local data = itemData(item)
-    if not data then return true, "item_mod_data_unavailable" end
-    if data.SC_ChefSupplyReceipt ~= nil and not ownsChefFireSupply(item, data, actor, chefFireJobId)
-        and (not SC.BaseLife or not SC.BaseLife.chefSupplyReserved
-            or SC.BaseLife.chefSupplyReserved(data)) then return true, "chef_supply_owned" end
-    if data.LF_LogYardSplit ~= nil and (not SC.LogYard or not SC.LogYard.splitReserved
-        or SC.LogYard.splitReserved(item)) then return true, "log_yard_split_pending" end
-    if data.LF_LogYardBundle ~= nil and SC.LogYard and SC.LogYard.reserved
-        and SC.LogYard.reserved(item) then return true, "log_yard_work_pending" end
-    if data.LF_TradeRecoveryId ~= nil or data.LF_TradeRecoveryBuildId ~= nil then
-        return true, "trade_recovery_owned"
-    end
-    if data.LF_QuestItem == true or data.LF_QuestReward == true then
-        return true, "quest_item_owned"
-    end
-    if data.LF_FarmReceiptId ~= nil then return true, "farm_item_owned" end
-    if data.LF_FloorSortJob ~= nil then
+    local function floorSortHeld(item, data, includeStack)
+        if data.LF_FloorSortJob == nil then return nil end
         if not SC.BaseLife or type(SC.BaseLife.job) ~= "function" then
             return true, "floor_sort_owner_unavailable"
         end
@@ -455,51 +359,319 @@ function Transport.foreignProtected(item, actor, exceptWashJobId, chefFireJobId)
         local claim = job and job.type == "sort_floor" and type(job.target) == "table"
             and job.target.floorCargo or nil
         local nativeId = tonumber(itemNativeId(item))
-        -- The job survives a cancelled claim and can take on different cargo.
-        -- Only the exact current item remains reserved by its saved marker.
-        if type(claim) == "table" and nativeId ~= nil
-            and tonumber(claim.itemId) == nativeId then
-            return true, "floor_sort_item_owned"
+        -- Only the exact claim holds a foreign item. Cargo also keeps its stack.
+        if type(claim) == "table" and nativeId ~= nil then
+            if tonumber(claim.itemId) == nativeId then return true, "floor_sort_item_owned" end
+            if includeStack then
+                local stack = job.target.floorStack
+                for _, id in ipairs(stack and stack.ids or {}) do
+                    if id == nativeId then return true end
+                end
+            end
         end
     end
-    if data.LF_FieldOrder ~= nil or data.LF_FieldBorrowedAxe ~= nil
-        or data.LF_FieldCarryWorker ~= nil then
-        if SC.FieldWork and SC.FieldWork.reserved
-            and SC.FieldWork.reserved(item) == true then
-            return true, "field_item_owned"
-        end
+
+    local function fieldMarked(data)
+        return data.LF_FieldOrder ~= nil or data.LF_FieldBorrowedAxe ~= nil
+            or data.LF_FieldCarryWorker ~= nil
     end
-    -- Refuel and car-upkeep chores reserve one exact item by job id; a marker
-    -- whose job no longer names that item is stale and reserves nothing.
-    if (data.LF_RefuelJobId ~= nil or data.LF_UpkeepJobId ~= nil)
-        and (not SC.BaseFuel or type(SC.BaseFuel.reserved) ~= "function"
-            or SC.BaseFuel.reserved(item) == true) then
-        return true, "refuel_item_owned"
+
+    local function productionToolHeld(item)
+        return not SC.Production or type(SC.Production.toolReserved) ~= "function"
+            or SC.Production.toolReserved(item) ~= false
     end
-    if data.LF_ProductionToolKey ~= nil and (not SC.Production
-        or type(SC.Production.toolReserved) ~= "function"
-        or SC.Production.toolReserved(item) ~= false) then
-        return true, "production_tool_owned"
-    end
-    if data.LF_ProductionOrderId ~= nil and data.LF_ProductionToolKey == nil then
-        if Transport.isCargoProtected(item, actor, "surplus_sort") then
-            return true, "production_item_owned"
-        end
-    end
-    local workReceiptId = markerOf(item, data)
-    if workReceiptId ~= nil then
+
+    local function receiptHeld(id)
         local receipt = SC.BaseLife and SC.BaseLife.workReceipt
-            and SC.BaseLife.workReceipt(workReceiptId) or nil
-        if receipt == nil or not terminal(receipt) then return true, "work_item_owned" end
+            and SC.BaseLife.workReceipt(id) or nil
+        return receipt == nil or not terminal(receipt)
     end
-    if data[Transport.MARKERS.build] ~= nil then return true, "work_item_building" end
-    local favorite, favoriteOk = invoke(item, "isFavorite")
-    if favoriteOk and favorite == true then return true, "favorite_item" end
-    if SC.PersonalItems and type(SC.PersonalItems.isProtected) == "function"
-        and SC.PersonalItems.isProtected(item, actor, "work_gather", exceptWashJobId, chefFireJobId) then
-        return true, "personal_item_owned"
+
+    register({
+        name = "bandage-wash", owner = "SCBandageWashing", marks = { "LF_DressingWashJob" },
+        check = function(item, _, ctx)
+            if SC.BandageWashing and SC.BandageWashing.reserved(item, ctx.exceptWashJobId) then
+                return true
+            end
+        end,
+    })
+    register({
+        name = "force-entry-tool", owner = "SCForceEntry", marks = { "LF_ForceEntryTool" },
+        check = function(item)
+            if SC.ForceEntry and SC.ForceEntry.protected(item) then return true end
+        end,
+    })
+    register({
+        name = "sort-batch", owner = "SCWorkTransport", marks = { "LF_SortBatchJob" },
+        check = function(item)
+            if SC.SortBatch and SC.SortBatch.protected(item) then return true end
+        end,
+    })
+    register({
+        name = "farm-reserved", owner = "SCFarmWork", marks = {},
+        check = function(item, _, ctx)
+            if SC.FarmWork and SC.FarmWork.isItemProtected
+                and SC.FarmWork.isItemProtected(item, ctx.actor, ctx.operation) then return true end
+        end,
+    })
+    register({
+        name = "chef-supply", owner = "SCChefWork", marks = { "SC_ChefSupplyReceipt" },
+        check = function(item, data, ctx)
+            if data.SC_ChefSupplyReceipt ~= nil
+                and not ownsChefFireSupply(item, data, ctx.actor, ctx.chefFireJobId)
+                and (not SC.BaseLife or not SC.BaseLife.chefSupplyReserved
+                    or SC.BaseLife.chefSupplyReserved(data)) then return true end
+        end,
+    })
+    register({
+        name = "base-return", owner = "SCWorkTransport", marks = { "LF_BaseReturnOwner" },
+        check = function(_, data, ctx)
+            local actorOrId, operation = ctx.actor, ctx.operation
+            if data.LF_BaseReturnOwner ~= nil
+                and (actorOrId == nil or data.LF_BaseReturnOwner == tostring(type(actorOrId) == "string"
+                    and actorOrId or U().idOf(actorOrId) or ""))
+                and operation ~= "base_return_deposit" and not allowedProtectedOperations[operation] then
+                return true
+            end
+        end,
+    })
+    register({
+        name = "log-yard-split", owner = "SCLogYard", marks = { "LF_LogYardSplit" },
+        check = function(item, data)
+            if data.LF_LogYardSplit ~= nil and (not SC.LogYard or not SC.LogYard.splitReserved
+                or SC.LogYard.splitReserved(item)) then return true end
+        end,
+    })
+    register({
+        name = "log-yard-bundle", owner = "SCLogYard", marks = { "LF_LogYardBundle" },
+        check = function(item, data)
+            if data.LF_LogYardBundle ~= nil and SC.LogYard and SC.LogYard.reserved
+                and SC.LogYard.reserved(item) then return true end
+        end,
+    })
+    register({
+        name = "floor-sort", owner = "SCFloorSort", marks = { "LF_FloorSortJob" },
+        check = function(item, data)
+            return (floorSortHeld(item, data, true))
+        end,
+        variants = {
+            foreign = function(item, data)
+                return floorSortHeld(item, data, false)
+            end,
+        },
+    })
+    register({
+        name = "field-work", owner = "SCFieldWork",
+        marks = { "LF_FieldOrder", "LF_FieldBorrowedAxe", "LF_FieldCarryWorker" },
+        check = function(item, data, ctx)
+            if not fieldMarked(data) then return nil end
+            -- The carrier can shelve its kept harvest without admitting a borrowed axe.
+            local actorOrId = ctx.actor
+            if ctx.operation == "kept_harvest_deposit" and data.LF_FieldOrder == nil
+                and data.LF_FieldBorrowedAxe == nil and actorOrId ~= nil
+                and data.LF_FieldCarryWorker == tostring(type(actorOrId) == "string"
+                    and actorOrId or U().idOf(actorOrId) or "") then
+                return false
+            end
+            return SC.FieldWork ~= nil and SC.FieldWork.reserved ~= nil
+                and SC.FieldWork.reserved(item) == true
+        end,
+        variants = {
+            foreign = function(item, data)
+                if fieldMarked(data) and SC.FieldWork and SC.FieldWork.reserved
+                    and SC.FieldWork.reserved(item) == true then return true end
+            end,
+        },
+    })
+    register({
+        name = "production-tool", owner = "SCProduction", marks = { "LF_ProductionToolKey" },
+        check = function(item, data, ctx)
+            if data.LF_ProductionToolKey == nil then return nil end
+            return productionToolHeld(item) and ctx.operation ~= "production_deposit"
+                and ctx.operation ~= "production_release"
+        end,
+        variants = {
+            foreign = function(item, data)
+                if data.LF_ProductionToolKey ~= nil then return productionToolHeld(item) end
+            end,
+        },
+    })
+    register({
+        name = "production-order", owner = "SCProduction", marks = { "LF_ProductionOrderId" },
+        check = function(_, data, ctx)
+            if data.LF_ProductionOrderId == nil then return nil end
+            local live = SC.BaseLife and SC.BaseLife.productionOrderLive
+                and SC.BaseLife.productionOrderLive(data.LF_ProductionOrderId)
+            if live == false then data.LF_ProductionOrderId = nil return false end
+            return ctx.operation ~= "production_deposit" and ctx.operation ~= "production_release"
+        end,
+        variants = {
+            foreign = function(item, data, ctx)
+                if data.LF_ProductionOrderId ~= nil and data.LF_ProductionToolKey == nil
+                    and Transport.isCargoProtected(item, ctx.actor, "surplus_sort") then return true end
+            end,
+        },
+    })
+    register({
+        name = "farm-receipt", owner = "SCFarmWork", marks = { "LF_FarmReceiptId" },
+        check = function(_, data, ctx)
+            if data.LF_FarmReceiptId ~= nil then
+                return not (ctx.operation == "farm_return" or ctx.operation == "farm_deposit")
+            end
+        end,
+        variants = {
+            foreign = function(_, data)
+                return data.LF_FarmReceiptId ~= nil
+            end,
+        },
+    })
+    register({
+        name = "work-receipt", owner = "SCWorkTransport",
+        marks = { "LF_WorkReceiptId", "LF_WorkReceiptBuildId" },
+        check = function(item, data, ctx)
+            local id = markerOf(item, data) or data[Transport.MARKERS.build]
+            if id == nil or allowedProtectedOperations[ctx.operation] then return false end
+            return receiptHeld(id)
+        end,
+        variants = {
+            foreign = function(item, data)
+                local id = markerOf(item, data)
+                if id ~= nil and receiptHeld(id) then return true, "work_item_owned" end
+                if data[Transport.MARKERS.build] ~= nil then return true, "work_item_building" end
+            end,
+        },
+    })
+    register({
+        name = "expedition-fuel", owner = "SCExpeditionFuel", marks = { "LF_ExpeditionFuel" },
+        check = function(item, data, ctx)
+            local actor = ctx.actor
+            if data and data.LF_ExpeditionFuel and SC.ExpeditionFuel and SC.ExpeditionFuel.reserved(item)
+                and tostring(data.LF_ExpeditionFuel.ownerId or "")
+                    ~= tostring(actor and SC.GameplayUtil.idOf(actor) or "") then return true end
+        end,
+    })
+    register({
+        name = "trade-recovery", owner = "SCTrade",
+        marks = { "LF_TradeRecoveryId", "LF_TradeRecoveryState", "LF_TradeRecoveryBuildId" },
+        check = function(_, data)
+            return data.LF_TradeRecoveryId ~= nil or data.LF_TradeRecoveryBuildId ~= nil
+        end,
+    })
+    register({
+        name = "quest-item", owner = "SCFactionContracts", marks = { "LF_QuestItem" },
+        check = function(_, data) return data.LF_QuestItem == true end,
+    })
+    register({
+        name = "quest-reward", owner = "SCTrade", marks = { "LF_QuestReward" },
+        check = function(_, data) return data.LF_QuestReward == true end,
+    })
+    register({
+        name = "refuel-or-upkeep", owner = "SCBaseFuel",
+        marks = { "LF_RefuelJobId", "LF_UpkeepJobId" },
+        check = function(item, data)
+            if (data.LF_RefuelJobId ~= nil or data.LF_UpkeepJobId ~= nil)
+                and (not SC.BaseFuel or type(SC.BaseFuel.reserved) ~= "function"
+                    or SC.BaseFuel.reserved(item) == true) then return true end
+        end,
+    })
+
+    -- Resolve each policy on the checking module the same way as its standalone fallback.
+    local function personalClaimCheck(method)
+        return function(item, data, ctx)
+            local checks = Custody._stageOnePersonalChecks
+            if checks then return checks[method](item, data, ctx) end
+        end
     end
-    return false
+
+    register { name = "tailoring-loan", owner = "SCTailoring",
+        marks = { "SC_TailoringLoan" }, check = personalClaimCheck("tailoringLoan") }
+    register { name = "workout-loan", owner = "SCNativeWorkout",
+        marks = { "LF_WorkoutLoan" }, check = personalClaimCheck("workoutLoan") }
+    register { name = "trapper-carry", owner = "SCTrapperWork",
+        marks = { "LF_TrapperCarry" }, check = personalClaimCheck("trapperCarry") }
+    register { name = "forage-find", owner = "SCForage",
+        marks = { "LF_ForageFind" }, check = personalClaimCheck("forageFind") }
+    register { name = "trap-supplies", owner = "SCTrapCraftWork",
+        marks = { "LF_TrapSupply" }, check = personalClaimCheck("trapSupplies") }
+    register { name = "expedition-wood", owner = "SCExpeditionWood",
+        marks = { "LF_ExpeditionWood", "LF_ExpeditionWoodTool" }, check = personalClaimCheck("expeditionWood") }
+    register { name = "personal-record", owner = "SCPersonalItems",
+        marks = { "SC_PersonalOwnerId" }, check = personalClaimCheck("personalRecord") }
+
+    register { name = "cleaning-loans", owner = "SCBaseWork",
+        marks = { "LF_CleanToolJobId", "LF_CleanLiquidJobId", "LF_CleanConcentrateJobId", "LF_CleanWaterJobId" },
+        check = function(item, data)
+            local checks = Custody._stageOneChoreChecks
+            if checks then return checks.cleaningLoans(item, data) end
+        end,
+    }
+
+    Custody.define("work-cargo", {
+        { steps = {
+            { name = "bandage-wash", reason = "dressing_wash_owned" },
+            { name = "force-entry-tool", reason = "force_entry_tool" },
+            { name = "sort-batch", reason = "sort_batch_owned" },
+            { check = choreReserved },
+            "farm-reserved",
+        } },
+        { read = itemData, missing = false, steps = {
+            { name = "chef-supply", reason = "chef_supply_owned" },
+            { name = "base-return", reason = "base_return_stock" },
+            "log-yard-split", "log-yard-bundle", "floor-sort",
+            { name = "field-work", stopOnFalse = true },
+            { name = "production-tool", stopOnFalse = true },
+            { name = "production-order", stopOnFalse = true },
+            { name = "farm-receipt", stopOnFalse = true },
+            "work-receipt",
+        } },
+    })
+    Custody.define("work-foreign", {
+        { steps = {
+            { name = "bandage-wash", reason = "dressing_wash_owned" },
+        } },
+        -- These owner probes can change the item. Read its general data after them.
+        { read = itemData, steps = {
+            { name = "expedition-fuel", reason = "expedition_fuel_owned" },
+            { check = choreReserved, reason = "chore_item_owned" },
+            { name = "farm-reserved", reason = "farm_item_owned" },
+        } },
+        { read = itemData, missing = true, missingReason = "item_mod_data_unavailable", steps = {
+            { name = "chef-supply", reason = "chef_supply_owned" },
+            { name = "log-yard-split", reason = "log_yard_split_pending" },
+            { name = "log-yard-bundle", reason = "log_yard_work_pending" },
+            { name = "trade-recovery", reason = "trade_recovery_owned" },
+            { name = "quest-item", reason = "quest_item_owned" },
+            { name = "quest-reward", reason = "quest_item_owned" },
+            { name = "farm-receipt", variant = "foreign", reason = "farm_item_owned" },
+            { name = "floor-sort", variant = "foreign" },
+            { name = "field-work", variant = "foreign", reason = "field_item_owned" },
+            { name = "refuel-or-upkeep", reason = "refuel_item_owned" },
+            { name = "production-tool", variant = "foreign", reason = "production_tool_owned" },
+            { name = "production-order", variant = "foreign", reason = "production_item_owned" },
+            { name = "work-receipt", variant = "foreign" },
+            { reason = "favorite_item", check = function(item)
+                local favorite, okay = invoke(item, "isFavorite")
+                return okay and favorite == true
+            end },
+            { reason = "personal_item_owned", check = function(item, _, ctx)
+                if SC.PersonalItems and type(SC.PersonalItems.isProtected) == "function"
+                    and SC.PersonalItems.isProtected(item, ctx.actor, "work_gather",
+                        ctx.exceptWashJobId, ctx.chefFireJobId) then return true end
+            end },
+        } },
+    })
+end
+
+function Transport.isCargoProtected(item, actorOrId, operation, exceptWashJobId, chefFireJobId)
+    return Custody.check("work-cargo", item, actorOrId, operation, exceptWashJobId, chefFireJobId)
+end
+
+function Transport.marker(item)
+    return markerOf(item), markerState(item)
+end
+
+function Transport.foreignProtected(item, actor, exceptWashJobId, chefFireJobId)
+    return Custody.check("work-foreign", item, actor, "work_gather", exceptWashJobId, chefFireJobId)
 end
 
 -- Only the exact current dirty input may ignore its own washing reservation.
