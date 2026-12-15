@@ -28,6 +28,8 @@ General custody queries hold an item when its modData cannot be read. An empty r
 
 A claim's operation exception allows the scan to continue. A later claim can still hold the item. A stale production order clears before the remaining checks can report their own reason.
 
+The public work-receipt check recognizes \`read\`, \`player_move\`, \`release_work_cargo\` and \`work_transport\`. The public personal-record check recognizes \`read\`, \`repair\`, \`restore\` and \`transactional_move\`. The exact personal owner can also use \`return_to_owner\`. Each exception applies to its own claim. Other holds still apply.
+
 <!-- BEGIN GENERATED ITEM CUSTODY -->
 | Mark | Owner | Writers | Settlement | BaseFuel death list | Views | Exceptions |
 | --- | --- | --- | --- | --- | --- | --- |

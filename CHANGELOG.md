@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.204 - Public custody operation exceptions
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Documented the public operation exceptions for work receipts and personal records. Existing callers can continue using these operations.
+
 ## 0.27.203 - Overlapping item claims
 
 Bridge protocol 42.22-isocompanion-41.
