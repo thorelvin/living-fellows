@@ -3,11 +3,24 @@
 -- removed from the player, or accepted merely because it appeared in a car.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.Custody then require "SCCustody" end
+local Custody = SC.Custody
 if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 SC.TaxiFares = SC.TaxiFares or {}
 local Fare = SC.TaxiFares
 
 local OFFER, RECEIPT, PAID = "LF_TaxiOffer", "LF_TaxiReceipt", "LF_TaxiPaid"
+
+local function settledFare(_, data)
+    return data and (data[PAID] ~= nil or data[RECEIPT] ~= nil)
+end
+
+if not Custody.registered("taxi-fare-payment", "SCTaxiFares") then
+    Custody.claim {
+        name = "taxi-fare-payment", owner = "SCTaxiFares", marks = { "LF_TaxiPaid", "LF_TaxiReceipt" },
+        check = settledFare,
+    }
+end
 local firstRideUsed, credit, nextReceipt = false, 0, 1
 local offers, paidItems, receipt = {}, {}, nil
 local serviceItems, baselineSqlId = {}, nil
@@ -165,8 +178,7 @@ function Fare.offer(actor, vehicle, item)
     local data = call(item, "getModData")
     if type(data) ~= "table" or protected(item, data)
         or serviceItems[tostring(row.itemId)] ~= nil
-        or paidItems[tostring(row.itemId)] ~= nil or data[PAID] ~= nil
-        or data[RECEIPT] ~= nil then return false, "fare_item_protected" end
+        or paidItems[tostring(row.itemId)] ~= nil or settledFare(item, data) then return false, "fare_item_protected" end
     local existing = offers[tostring(row.itemId)]
     if existing and existing.bookingGeneration == booking.generation then
         return true, "already_offered", copyEntry(existing)
