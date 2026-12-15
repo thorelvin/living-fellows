@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.209 - Checked holder-death declarations
+
+Bridge protocol 42.22-isocompanion-41.
+
+- The source check now reads each clear position and death-handler order from the Lua source. The custody table labels the two numbers separately, and hand-written order numbers are rejected.
+- Each holder-death declaration records a fingerprint of the code it cites. When that code changes, the check fails until someone re-reads the declaration and accepts it again.
+
 ## 0.27.208 - Declared custody outcomes on holder death
 
 Bridge protocol 42.22-isocompanion-41.

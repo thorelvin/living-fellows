@@ -39,7 +39,8 @@
         {
           "file": "client/SCWorkTransport.lua",
           "function": "Transport.retainBaseCargo",
-          "anchor": "fields.LF_BaseReturnOwner = id"
+          "anchor": "fields.LF_BaseReturnOwner = id",
+          "codeHash": "502016663560bba7"
         },
         {
           "file": "client/SCLogYard.lua",
@@ -82,13 +83,18 @@
     "exceptions": "An active exact unload job holds cargo through pending restoration and blocked transfers. Its own verified deposit and cancellation can settle the claim. A proved stale marker can be superseded. Missing job authority holds a valid marked receipt.",
     "deathOutcome": {
       "kind": "clear",
-      "trigger": "actor-retired-items order 4",
+      "handler": {
+        "event": "actor-retired-items",
+        "name": "base-fuel"
+      },
+      "trigger": "BaseFuel sweeps the dead holder's inventory",
       "effect": "Remove only the marker from the body. The owner independently reconciles saved unload affinity when its worker is gone.",
       "evidence": [
         {
           "file": "client/SCBaseFuel.lua",
           "function": "Fuel.prepareActorRetirement",
-          "anchor": "for _, key in ipairs(marks) do data[key] = nil end"
+          "anchor": "for _, key in ipairs(marks) do data[key] = nil end",
+          "codeHash": "9017ecfd8b3ead30"
         },
         {
           "file": "client/SCVehicleUnload.lua",
@@ -124,13 +130,18 @@
     "exceptions": "The reserved job must own the exact item.",
     "deathOutcome": {
       "kind": "clear",
-      "trigger": "actor-retired-items order 7",
+      "handler": {
+        "event": "actor-retired-items",
+        "name": "base-fuel"
+      },
+      "trigger": "BaseFuel sweeps the dead holder's inventory",
       "effect": "Remove only the marker from the body. Cleaning receipt reconciliation remains owner-specific.",
       "evidence": [
         {
           "file": "client/SCBaseFuel.lua",
           "function": "Fuel.prepareActorRetirement",
-          "anchor": "for _, key in ipairs(marks) do data[key] = nil end"
+          "anchor": "for _, key in ipairs(marks) do data[key] = nil end",
+          "codeHash": "9017ecfd8b3ead30"
         },
         {
           "file": "client/SCBaseWork.lua",
@@ -166,13 +177,18 @@
     "exceptions": "The reserved job must own the exact item.",
     "deathOutcome": {
       "kind": "clear",
-      "trigger": "actor-retired-items order 6",
+      "handler": {
+        "event": "actor-retired-items",
+        "name": "base-fuel"
+      },
+      "trigger": "BaseFuel sweeps the dead holder's inventory",
       "effect": "Remove only the marker from the body. Cleaning receipt reconciliation remains owner-specific.",
       "evidence": [
         {
           "file": "client/SCBaseFuel.lua",
           "function": "Fuel.prepareActorRetirement",
-          "anchor": "for _, key in ipairs(marks) do data[key] = nil end"
+          "anchor": "for _, key in ipairs(marks) do data[key] = nil end",
+          "codeHash": "9017ecfd8b3ead30"
         },
         {
           "file": "client/SCBaseWork.lua",
@@ -208,13 +224,18 @@
     "exceptions": "The reserved job must own the exact item.",
     "deathOutcome": {
       "kind": "clear",
-      "trigger": "actor-retired-items order 5",
+      "handler": {
+        "event": "actor-retired-items",
+        "name": "base-fuel"
+      },
+      "trigger": "BaseFuel sweeps the dead holder's inventory",
       "effect": "Remove only the marker from the body. Cleaning receipt reconciliation remains owner-specific.",
       "evidence": [
         {
           "file": "client/SCBaseFuel.lua",
           "function": "Fuel.prepareActorRetirement",
-          "anchor": "for _, key in ipairs(marks) do data[key] = nil end"
+          "anchor": "for _, key in ipairs(marks) do data[key] = nil end",
+          "codeHash": "9017ecfd8b3ead30"
         },
         {
           "file": "client/SCBaseWork.lua",
@@ -250,13 +271,18 @@
     "exceptions": "The reserved job must own the exact item.",
     "deathOutcome": {
       "kind": "clear",
-      "trigger": "actor-retired-items order 8",
+      "handler": {
+        "event": "actor-retired-items",
+        "name": "base-fuel"
+      },
+      "trigger": "BaseFuel sweeps the dead holder's inventory",
       "effect": "Remove only the marker from the body. Cleaning receipt reconciliation remains owner-specific.",
       "evidence": [
         {
           "file": "client/SCBaseFuel.lua",
           "function": "Fuel.prepareActorRetirement",
-          "anchor": "for _, key in ipairs(marks) do data[key] = nil end"
+          "anchor": "for _, key in ipairs(marks) do data[key] = nil end",
+          "codeHash": "9017ecfd8b3ead30"
         },
         {
           "file": "client/SCBaseWork.lua",
@@ -326,7 +352,8 @@
         {
           "file": "client/SCBandageWashing.lua",
           "function": "W.reconcileExpiredJob",
-          "anchor": "if SC.BaseWork.workerUnregistered(ownerId) == true then"
+          "anchor": "if SC.BaseWork.workerUnregistered(ownerId) == true then",
+          "codeHash": "c20867fcd31f5c4d"
         },
         {
           "file": "client/SCBandageWashing.lua",
@@ -405,7 +432,8 @@
         {
           "file": "client/SCExpeditionFuel.lua",
           "function": "worker",
-          "anchor": "row.released,row.reason=true,\"fuel_lost_with_worker\""
+          "anchor": "row.released,row.reason=true,\"fuel_lost_with_worker\"",
+          "codeHash": "3d51edf4c9aa13ce"
         },
         {
           "file": "client/SCExpeditionFuel.lua",
@@ -461,7 +489,8 @@
         {
           "file": "client/SCExpeditionWood.lua",
           "function": "Wood.reserved",
-          "anchor": "expedition.woodMarkerLive"
+          "anchor": "expedition.woodMarkerLive",
+          "codeHash": "10301a7bb95e5164"
         }
       ]
     }
@@ -507,7 +536,8 @@
         {
           "file": "client/SCExpeditionWood.lua",
           "function": "Wood.reserved",
-          "anchor": "expedition.woodMarkerLive"
+          "anchor": "expedition.woodMarkerLive",
+          "codeHash": "10301a7bb95e5164"
         }
       ]
     }
@@ -560,7 +590,8 @@
         {
           "file": "client/SCFarmWork.lua",
           "function": "settleLostCarrier",
-          "anchor": "config(\"farmCarrierLostMs\", 120000)"
+          "anchor": "config(\"farmCarrierLostMs\", 120000)",
+          "codeHash": "04ecee2a6e50026d"
         },
         {
           "file": "client/SCFarmWork.lua",
@@ -602,7 +633,8 @@
         {
           "file": "client/SCFieldWork.lua",
           "function": "completeIfFinished",
-          "anchor": "elseif not workerGone(id) then"
+          "anchor": "elseif not workerGone(id) then",
+          "codeHash": "56b939f1f7a2eadb"
         },
         {
           "file": "client/SCFieldWork.lua",
@@ -611,12 +643,14 @@
         {
           "file": "client/SCFieldWork.lua",
           "function": "Field.reserved",
-          "anchor": "if dead then carrier = nil record = nil end"
+          "anchor": "if dead then carrier = nil record = nil end",
+          "codeHash": "7e5d4e5d5096bcc7"
         },
         {
           "file": "client/SCFieldWork.lua",
           "function": "Field.update",
-          "anchor": "local pending = pendingAxeReturns[returnId]"
+          "anchor": "local pending = pendingAxeReturns[returnId]",
+          "codeHash": "bb12bfea39d00533"
         }
       ]
     }
@@ -669,7 +703,8 @@
         {
           "file": "client/SCFieldWork.lua",
           "function": "Field.reserved",
-          "anchor": "if dead then carrier = nil record = nil end"
+          "anchor": "if dead then carrier = nil record = nil end",
+          "codeHash": "7e5d4e5d5096bcc7"
         },
         {
           "file": "client/SCLogistics.lua",
@@ -714,12 +749,14 @@
         {
           "file": "client/SCFieldWork.lua",
           "function": "completeIfFinished",
-          "anchor": "elseif not workerGone(id) then"
+          "anchor": "elseif not workerGone(id) then",
+          "codeHash": "56b939f1f7a2eadb"
         },
         {
           "file": "client/SCFieldWork.lua",
           "function": "Field.reserved",
-          "anchor": "if dead then carrier = nil record = nil end"
+          "anchor": "if dead then carrier = nil record = nil end",
+          "codeHash": "7e5d4e5d5096bcc7"
         }
       ]
     }
@@ -772,12 +809,14 @@
         {
           "file": "client/SCFloorSort.lua",
           "function": "Floor.audit",
-          "anchor": "Floor.cancel(nil, job)"
+          "anchor": "Floor.cancel(nil, job)",
+          "codeHash": "e3996e50c50120fa"
         },
         {
           "file": "client/SCFloorSort.lua",
           "function": "Floor.cancel",
-          "anchor": "if not workerGone(job.assignedId) then"
+          "anchor": "if not workerGone(job.assignedId) then",
+          "codeHash": "01fc94d1bf151baa"
         }
       ]
     }
@@ -819,7 +858,8 @@
         {
           "file": "client/SCForage.lua",
           "function": "Forage.clearReceipt",
-          "anchor": "data[Forage.RECEIPT] = nil"
+          "anchor": "data[Forage.RECEIPT] = nil",
+          "codeHash": "40806965c741a821"
         }
       ]
     }
@@ -869,7 +909,8 @@
         {
           "file": "client/SCForceEntry.lua",
           "function": "F.protected",
-          "anchor": "SC.Lifecycle.isGone(m.actorId)"
+          "anchor": "SC.Lifecycle.isGone(m.actorId)",
+          "codeHash": "b80ecf329c74ffe1"
         },
         {
           "file": "client/SCForceEntry.lua",
@@ -988,13 +1029,18 @@
     "exceptions": "A recognized bundle stays held when the log-yard reservation query is unavailable. An answering owner can release a stale claim.",
     "deathOutcome": {
       "kind": "clear",
-      "trigger": "actor-retired-items order 1",
+      "handler": {
+        "event": "actor-retired-items",
+        "name": "base-fuel"
+      },
+      "trigger": "BaseFuel sweeps the dead holder's inventory",
       "effect": "Remove the bundle marker on the body, then let the yard settle saved affinity in its existing workflow.",
       "evidence": [
         {
           "file": "client/SCBaseFuel.lua",
           "function": "Fuel.prepareActorRetirement",
-          "anchor": "for _, key in ipairs(marks) do data[key] = nil end"
+          "anchor": "for _, key in ipairs(marks) do data[key] = nil end",
+          "codeHash": "9017ecfd8b3ead30"
         },
         {
           "file": "client/SCLogYard.lua",
@@ -1040,7 +1086,8 @@
         {
           "file": "client/SCLogYard.lua",
           "function": "Yard.cancelUnstack",
-          "anchor": "SC.BaseFuel.workerGone(job)"
+          "anchor": "SC.BaseFuel.workerGone(job)",
+          "codeHash": "330f789309bd514e"
         },
         {
           "file": "client/SCLogYard.lua",
@@ -1111,7 +1158,8 @@
         {
           "file": "client/SCMedicKit.lua",
           "function": "K.cancel",
-          "anchor": "if held.actor==actor then claims[item]=nil end"
+          "anchor": "if held.actor==actor then claims[item]=nil end",
+          "codeHash": "b2088d36a4b90bee"
         },
         {
           "file": "client/SCMedicKit.lua",
@@ -1209,7 +1257,8 @@
         {
           "file": "client/SCProduction.lua",
           "function": "Production.forgetGoneWorker",
-          "anchor": "releaseQuota(orderId, id)"
+          "anchor": "releaseQuota(orderId, id)",
+          "codeHash": "02aad9704c20f5c4"
         },
         {
           "file": "client/SCProduction.lua",
@@ -1259,7 +1308,8 @@
         {
           "file": "client/SCProduction.lua",
           "function": "Production.toolReserved",
-          "anchor": "data[Production.CARGO_MARKER], data.LF_ProductionToolKey = nil, nil"
+          "anchor": "data[Production.CARGO_MARKER], data.LF_ProductionToolKey = nil, nil",
+          "codeHash": "a252d954265f03b5"
         },
         {
           "file": "client/SCProduction.lua",
@@ -1297,7 +1347,8 @@
         {
           "file": "client/SCExpeditionWood.lua",
           "function": "toolAllowed",
-          "anchor": "value.LF_ProductionToolLoan"
+          "anchor": "value.LF_ProductionToolLoan",
+          "codeHash": "ca525ac1536b636b"
         }
       ]
     }
@@ -1366,7 +1417,8 @@
         {
           "file": "client/SCTrade.lua",
           "function": "clearQuestTags",
-          "anchor": "data.LF_QuestItem"
+          "anchor": "data.LF_QuestItem",
+          "codeHash": "671bd6667e925a06"
         }
       ]
     }
@@ -1405,7 +1457,8 @@
         {
           "file": "client/SCTrade.lua",
           "function": "clearQuestTags",
-          "anchor": "data.LF_QuestItem"
+          "anchor": "data.LF_QuestItem",
+          "codeHash": "671bd6667e925a06"
         }
       ]
     }
@@ -1445,13 +1498,18 @@
     "exceptions": "Missing BaseFuel holds it in Foreign and Logistics. Its live receipt must name the item.",
     "deathOutcome": {
       "kind": "clear",
-      "trigger": "actor-retired-items order 2",
+      "handler": {
+        "event": "actor-retired-items",
+        "name": "base-fuel"
+      },
+      "trigger": "BaseFuel sweeps the dead holder's inventory",
       "effect": "Remove only the marker from the body. Saved fuel receipt reconciles independently.",
       "evidence": [
         {
           "file": "client/SCBaseFuel.lua",
           "function": "Fuel.prepareActorRetirement",
-          "anchor": "for _, key in ipairs(marks) do data[key] = nil end"
+          "anchor": "for _, key in ipairs(marks) do data[key] = nil end",
+          "codeHash": "9017ecfd8b3ead30"
         },
         {
           "file": "client/SCBaseWork.lua",
@@ -1530,7 +1588,8 @@
         {
           "file": "client/SCWorkTransport.lua",
           "function": "Batch.releaseGone",
-          "anchor": "not SC.BaseWork.workerUnregistered(saved.owner)"
+          "anchor": "not SC.BaseWork.workerUnregistered(saved.owner)",
+          "codeHash": "ed11480c5eb500d5"
         },
         {
           "file": "client/SCWorkTransport.lua",
@@ -1592,7 +1651,8 @@
         {
           "file": "client/SCTaxiFares.lua",
           "function": "Fare.cancel",
-          "anchor": "data[PAID] = nil"
+          "anchor": "data[PAID] = nil",
+          "codeHash": "1e221585b74d4b53"
         },
         {
           "file": "client/SCTaxiFares.lua",
@@ -1640,7 +1700,8 @@
         {
           "file": "client/SCTaxiFares.lua",
           "function": "Fare.cancel",
-          "anchor": "data[RECEIPT] = nil"
+          "anchor": "data[RECEIPT] = nil",
+          "codeHash": "1e221585b74d4b53"
         },
         {
           "file": "client/SCTaxiFares.lua",
@@ -1689,13 +1750,18 @@
     "exceptions": "Presence of this mark keeps the item with the pending recovery.",
     "deathOutcome": {
       "kind": "settle",
-      "trigger": "actor-retiring trade order 20",
+      "handler": {
+        "event": "actor-retiring",
+        "name": "trade"
+      },
+      "trigger": "the retiring holder's open trade transfers",
       "effect": "Recover exact transfers in serial order or quarantine with retired endpoint; proof controls detached-build cleanup. Unresolved markers can remain.",
       "evidence": [
         {
           "file": "client/SCTrade.lua",
           "function": "Trade.prepareActorDeath",
-          "anchor": "quarantineRecovery(transfer, \"owner_retired:\" .. tostring(reason))"
+          "anchor": "quarantineRecovery(transfer, \"owner_retired:\" .. tostring(reason))",
+          "codeHash": "dec1f7034ca2dd3d"
         },
         {
           "file": "client/SCTrade.lua",
@@ -1748,13 +1814,18 @@
     "exceptions": "Presence of this mark keeps the item with the pending recovery.",
     "deathOutcome": {
       "kind": "settle",
-      "trigger": "actor-retiring trade order 20",
+      "handler": {
+        "event": "actor-retiring",
+        "name": "trade"
+      },
+      "trigger": "the retiring holder's open trade transfers",
       "effect": "Recover exact transfers in serial order or quarantine with retired endpoint. Unresolved markers can remain.",
       "evidence": [
         {
           "file": "client/SCTrade.lua",
           "function": "Trade.prepareActorDeath",
-          "anchor": "quarantineRecovery(transfer, \"owner_retired:\" .. tostring(reason))"
+          "anchor": "quarantineRecovery(transfer, \"owner_retired:\" .. tostring(reason))",
+          "codeHash": "dec1f7034ca2dd3d"
         },
         {
           "file": "client/SCTrade.lua",
@@ -1803,13 +1874,18 @@
     "exceptions": "No shared Cargo hold. Taxi treats recovery state alone as held.",
     "deathOutcome": {
       "kind": "settle",
-      "trigger": "actor-retiring trade order 20",
+      "handler": {
+        "event": "actor-retiring",
+        "name": "trade"
+      },
+      "trigger": "the retiring holder's open trade transfers",
       "effect": "Recover exact transfers in serial order or quarantine with retired endpoint. Unresolved markers can remain.",
       "evidence": [
         {
           "file": "client/SCTrade.lua",
           "function": "Trade.prepareActorDeath",
-          "anchor": "quarantineRecovery(transfer, \"owner_retired:\" .. tostring(reason))"
+          "anchor": "quarantineRecovery(transfer, \"owner_retired:\" .. tostring(reason))",
+          "codeHash": "dec1f7034ca2dd3d"
         },
         {
           "file": "client/SCTrade.lua",
@@ -1854,7 +1930,8 @@
         {
           "file": "client/SCTraderVisits.lua",
           "function": "Visits.onActorDeath",
-          "anchor": "if key then call(inventory,\"Remove\",key) end"
+          "anchor": "if key then call(inventory,\"Remove\",key) end",
+          "codeHash": "b22cc61978692768"
         },
         {
           "file": "client/SCTraderVisits.lua",
@@ -1899,7 +1976,8 @@
         {
           "file": "client/SCTrapCraftWork.lua",
           "function": "Work.reserved",
-          "anchor": "marker.base == base.id"
+          "anchor": "marker.base == base.id",
+          "codeHash": "5642e81d02ec060a"
         },
         {
           "file": "client/SCTrapCraftWork.lua",
@@ -1944,7 +2022,8 @@
         {
           "file": "client/SCTrapperWork.lua",
           "function": "Trapper.reserved",
-          "anchor": "Life().isTrapSite(carry) == true"
+          "anchor": "Life().isTrapSite(carry) == true",
+          "codeHash": "0c52d97e9c5ffda3"
         },
         {
           "file": "client/SCTrapperWork.lua",
@@ -2000,13 +2079,18 @@
     "exceptions": "Missing BaseFuel holds it in Foreign and Logistics. Its live receipt must name the item.",
     "deathOutcome": {
       "kind": "clear",
-      "trigger": "actor-retired-items order 3",
+      "handler": {
+        "event": "actor-retired-items",
+        "name": "base-fuel"
+      },
+      "trigger": "BaseFuel sweeps the dead holder's inventory",
       "effect": "Remove only the marker from the body. The upkeep receipt is separately reconciled.",
       "evidence": [
         {
           "file": "client/SCBaseFuel.lua",
           "function": "Fuel.prepareActorRetirement",
-          "anchor": "for _, key in ipairs(marks) do data[key] = nil end"
+          "anchor": "for _, key in ipairs(marks) do data[key] = nil end",
+          "codeHash": "9017ecfd8b3ead30"
         },
         {
           "file": "client/SCBaseWork.lua",
@@ -2067,13 +2151,18 @@
     "exceptions": "Cargo allows read, work_transport, release_work_cargo, player_move and releases known terminal receipts. Foreign holds a build tag regardless of receipt state.",
     "deathOutcome": {
       "kind": "settle",
-      "trigger": "actor-retiring work-transport order 10, then gone-worker reconciliation",
+      "handler": {
+        "event": "actor-retiring",
+        "name": "work-transport"
+      },
+      "trigger": "then gone-worker reconciliation",
       "effect": "Release exact proven selected cargo, otherwise quarantine unresolved/held items; proof controls detached-build cleanup. Preserve exact native item ownership during retries.",
       "evidence": [
         {
           "file": "client/SCWorkTransport.lua",
           "function": "Transport.prepareActorRetirement",
-          "anchor": "quarantine(receipt, \"worker_retired_with_native_cargo\", \"retired\")"
+          "anchor": "quarantine(receipt, \"worker_retired_with_native_cargo\", \"retired\")",
+          "codeHash": "e7026ba3d84946da"
         },
         {
           "file": "client/SCWorkTransport.lua",
@@ -2126,13 +2215,18 @@
     "exceptions": "Cargo allows read, work_transport, release_work_cargo, player_move and releases known terminal receipts. A missing receipt holds.",
     "deathOutcome": {
       "kind": "settle",
-      "trigger": "actor-retiring work-transport order 10, then gone-worker reconciliation",
+      "handler": {
+        "event": "actor-retiring",
+        "name": "work-transport"
+      },
+      "trigger": "then gone-worker reconciliation",
       "effect": "Release exact proven selected cargo, otherwise quarantine unresolved/held items. Preserve exact native item ownership during retries.",
       "evidence": [
         {
           "file": "client/SCWorkTransport.lua",
           "function": "Transport.prepareActorRetirement",
-          "anchor": "quarantine(receipt, \"worker_retired_with_native_cargo\", \"retired\")"
+          "anchor": "quarantine(receipt, \"worker_retired_with_native_cargo\", \"retired\")",
+          "codeHash": "e7026ba3d84946da"
         },
         {
           "file": "client/SCWorkTransport.lua",
@@ -2178,7 +2272,8 @@
         {
           "file": "client/SCExpeditionWood.lua",
           "function": "toolAllowed",
-          "anchor": "value.LF_WorkTransport"
+          "anchor": "value.LF_WorkTransport",
+          "codeHash": "ca525ac1536b636b"
         }
       ]
     }
@@ -2212,7 +2307,8 @@
         {
           "file": "client/SCNativeWorkout.lua",
           "function": "Workout.returnLoan",
-          "anchor": "if not item or Workout.isActive(actor) then return end"
+          "anchor": "if not item or Workout.isActive(actor) then return end",
+          "codeHash": "0be0529cf8206c96"
         },
         {
           "file": "client/SCNativeWorkout.lua",
@@ -2293,7 +2389,8 @@
         {
           "file": "client/SCDowntime.lua",
           "function": "returnBorrowedReadingItem",
-          "anchor": "if not activity.recipeReading then return true end"
+          "anchor": "if not activity.recipeReading then return true end",
+          "codeHash": "b347e1c8b1304f63"
         },
         {
           "file": "client/SCLogistics.lua",
@@ -2353,13 +2450,18 @@
     "exceptions": "Cargo/Foreign allow only the matching chef fire job receipt. Logistics has no comparable bypass.",
     "deathOutcome": {
       "kind": "settle",
-      "trigger": "actor-retired-items order 20 for exact cook job",
+      "handler": {
+        "event": "actor-retired-items",
+        "name": "chef"
+      },
+      "trigger": "the dead holder's exact cook job",
       "effect": "Settle verified supply receipts and retire the job-owned heat state. Leave unproven/working artifacts to the cook owner; no generic sweep.",
       "evidence": [
         {
           "file": "client/SCChefWork.lua",
           "function": "Chef.prepareActorRetirement",
-          "anchor": "releaseSupplyTokens(actor, state and state.jobId == job.id and state or nil, job)"
+          "anchor": "releaseSupplyTokens(actor, state and state.jobId == job.id and state or nil, job)",
+          "codeHash": "db9e7b8dc4795079"
         },
         {
           "file": "client/SCChefWork.lua",
@@ -2459,7 +2561,8 @@
         {
           "file": "client/SCCompanionGifts.lua",
           "function": "stillGiftable",
-          "anchor": "data.SC_GivenByPlayer"
+          "anchor": "data.SC_GivenByPlayer",
+          "codeHash": "c67eee7ab4f9aafe"
         }
       ]
     }
@@ -2527,7 +2630,8 @@
         {
           "file": "client/SCEncounter.lua",
           "function": "Encounter._settleUncertainLoot",
-          "anchor": "and SC.Lifecycle.isGone(mark)"
+          "anchor": "and SC.Lifecycle.isGone(mark)",
+          "codeHash": "3724a137aa21ea0e"
         },
         {
           "file": "shared/SCLifecycle.lua",
@@ -2575,12 +2679,14 @@
         {
           "file": "client/SCCombat.lua",
           "function": "Combat.clearManualWeapon",
-          "anchor": "SC_ManualEquipSerial"
+          "anchor": "SC_ManualEquipSerial",
+          "codeHash": "1d93078b3ab7eebb"
         },
         {
           "file": "client/SCUIBridge.lua",
           "function": "releaseTransferredEquipment",
-          "anchor": "data.SC_ManualWearFor = nil"
+          "anchor": "data.SC_ManualWearFor = nil",
+          "codeHash": "86dadd9f75fa6bd1"
         }
       ]
     }
@@ -2618,7 +2724,8 @@
         {
           "file": "client/SCCombat.lua",
           "function": "Combat.clearManualWeapon",
-          "anchor": "SC_ManualEquipSerial"
+          "anchor": "SC_ManualEquipSerial",
+          "codeHash": "1d93078b3ab7eebb"
         }
       ]
     }
@@ -2656,7 +2763,8 @@
         {
           "file": "client/SCUIBridge.lua",
           "function": "releaseTransferredEquipment",
-          "anchor": "data.SC_ManualWearFor = nil"
+          "anchor": "data.SC_ManualWearFor = nil",
+          "codeHash": "86dadd9f75fa6bd1"
         }
       ]
     }
@@ -2726,7 +2834,8 @@
         {
           "file": "client/SCPersonalItems.lua",
           "function": "mark",
-          "anchor": "data.SC_PersonalOwnerId ="
+          "anchor": "data.SC_PersonalOwnerId =",
+          "codeHash": "1fe8b0b7e3daec02"
         }
       ]
     }
@@ -2830,7 +2939,8 @@
         {
           "file": "client/SCTailoring.lua",
           "function": "Tailoring.release",
-          "anchor": "returnLoan(actor, item)"
+          "anchor": "returnLoan(actor, item)",
+          "codeHash": "f8b79577e7d482e2"
         },
         {
           "file": "client/SCTailoring.lua",

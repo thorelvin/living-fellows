@@ -3,12 +3,13 @@
 
 import argparse
 from collections import Counter
+import hashlib
 import json
 from pathlib import Path
 import re
 import sys
 
-from custody_registrations import expected_owner, skip_function, tokenize
+from custody_registrations import expected_owner, named_fields, nesting, skip_function, tokenize
 from custody_registrations import verify as verify_registrations
 
 
@@ -22,6 +23,11 @@ DEATH_LABELS = {"clear": "Clear", "settle": "Settle", "retain": "Retain"}
 BEGIN = "<!-- BEGIN GENERATED ITEM CUSTODY -->"
 END = "<!-- END GENERATED ITEM CUSTODY -->"
 READ_ONLY = {"LF_ProductionToolLoan", "LF_WorkTransport"}
+# BaseFuel's sweep of a dead holder's inventory runs inside this Lifecycle handler.
+CLEAR_HANDLER = {"event": "actor-retired-items", "name": "base-fuel"}
+# Order numbers come from the Lua source, never from hand-written text.
+HAND_WRITTEN_ORDER = re.compile(r"\b(?:order|position)\s+\d", re.IGNORECASE)
+LIFECYCLE_ON = ["SC", ".", "Lifecycle", ".", "on", "("]
 
 
 
@@ -88,6 +94,60 @@ def has_death_anchor(body, anchor):
     )
 
 
+def code_fingerprint(body):
+    # Comments and layout are not tokens, so only a code change moves the print.
+    return hashlib.sha256("\x1f".join(body).encode("utf-8")).hexdigest()[:16]
+
+
+def call_arguments(tokens, ends, opening):
+    start, cursor, closing = opening + 1, opening + 1, ends[opening]
+    while cursor < closing:
+        word = tokens[cursor].text
+        if word == ",":
+            yield start, cursor
+            start, cursor = cursor + 1, cursor + 1
+        elif cursor in ends:
+            cursor = ends[cursor] + 1
+        elif word == "function":
+            cursor = skip_function(tokens, cursor)
+        else:
+            cursor += 1
+    if start < closing:
+        yield start, closing
+
+
+def lifecycle_handlers(sources):
+    """Map (event, name) to the order of each literal SC.Lifecycle.on registration."""
+    handlers = {}
+    width = len(LIFECYCLE_ON)
+    for file, source in sources.items():
+        if "Lifecycle.on(" not in source:
+            continue
+        tokens = list(tokenize(source))
+        ends = nesting(tokens)
+        for index in range(len(tokens) - width):
+            if [token.text for token in tokens[index:index + width]] != LIFECYCLE_ON:
+                continue
+            opening = index + width - 1
+            arguments = list(call_arguments(tokens, ends, opening))
+            if len(arguments) < 3 or any(stop != first + 1 for first, stop in arguments[:2]):
+                continue
+            event, name = (tokens[first] for first, _ in arguments[:2])
+            if event.kind != "string" or name.kind != "string":
+                continue
+            order = 0
+            if len(arguments) > 3 and tokens[arguments[3][0]].text == "{":
+                span = named_fields(tokens, ends, arguments[3][0]).get("order")
+                if span is not None:
+                    value = tokens[span[0]]
+                    if span[1] != span[0] + 1 or value.kind != "number" or not value.text.isdecimal():
+                        raise ValueError(f"{file}: Lifecycle handler order must be one whole number")
+                    order = int(value.text)
+            key = event.text[1:-1], name.text[1:-1]
+            handlers.setdefault(key, []).append((order, file))
+    return handlers
+
+
 def death_function_body(tokens, name, anchor):
     words = re.findall(r"[A-Za-z_][A-Za-z0-9_]*|[.:]", name)
     if not words or "".join(words) != name:
@@ -108,7 +168,7 @@ def death_function_body(tokens, name, anchor):
     return bodies[0] if len(bodies) == 1 else None
 
 
-def death_outcome_errors(name, row, sources, tokens_by_file):
+def death_outcome_errors(name, row, sources, tokens_by_file, handlers):
     outcome = row.get("deathOutcome")
     if not isinstance(outcome, dict) or not text_field(outcome, "kind") or outcome["kind"] not in DEATH_LABELS:
         return [f"{name}: custody requires a clear, settle or retain death outcome"]
@@ -118,6 +178,22 @@ def death_outcome_errors(name, row, sources, tokens_by_file):
         errors.append(f"{name}: death outcome disagrees with clearOnHolderGone")
     if not text_field(outcome, "trigger") or not text_field(outcome, "effect"):
         errors.append(f"{name}: death outcome requires a trigger and an effect")
+    for field in ("trigger", "effect"):
+        if text_field(outcome, field) and HAND_WRITTEN_ORDER.search(outcome[field]):
+            errors.append(f"{name}: the death {field} states an order or position by hand; name the handler instead")
+    handler = outcome.get("handler")
+    if kind == "clear" and handler != CLEAR_HANDLER:
+        errors.append(f"{name}: a direct clear runs in the {CLEAR_HANDLER['event']} handler {CLEAR_HANDLER['name']}")
+    if handler is not None:
+        if not isinstance(handler, dict) or set(handler) != {"event", "name"} or not all(
+            text_field(handler, key) for key in ("event", "name")
+        ):
+            errors.append(f"{name}: death handler requires only an event and a name")
+        elif len(handlers.get((handler["event"], handler["name"]), [])) != 1:
+            errors.append(
+                f"{name}: no single SC.Lifecycle.on registration for "
+                f"{handler['event']} handler {handler['name']}"
+            )
     evidence = outcome.get("evidence")
     if not isinstance(evidence, list) or not evidence:
         return errors + [f"{name}: death outcome requires source evidence"]
@@ -146,6 +222,20 @@ def death_outcome_errors(name, row, sources, tokens_by_file):
                 errors.append(f"{name}: death evidence anchor missing within {file} ({function})")
             else:
                 anchors.add(identity)
+                recorded = site.get("codeHash")
+                if not isinstance(recorded, str):
+                    errors.append(
+                        f"{name}: {file} ({function}) has no code fingerprint; review the outcome, "
+                        f"then run test_item_marks.py --accept-death-outcome {name}"
+                    )
+                elif recorded != code_fingerprint(body):
+                    errors.append(
+                        f"{name}: {file} ({function}) changed since its holder-death outcome was written; "
+                        f"re-read it, correct the trigger or effect if needed, then run "
+                        f"test_item_marks.py --accept-death-outcome {name}"
+                    )
+        elif "codeHash" in site:
+            errors.append(f"{name}: only anchored death evidence carries a code fingerprint")
     if not anchors:
         errors.append(f"{name}: death outcome requires evidence inside a named function")
     if kind == "clear" and ("client/SCBaseFuel.lua", "Fuel.prepareActorRetirement") not in anchors:
@@ -157,6 +247,8 @@ def death_outcome_errors(name, row, sources, tokens_by_file):
 
 def validate(marks, sources):
     tokens_by_file = {}
+    handlers = lifecycle_handlers(sources)
+    facts = {"handlers": handlers, "positions": {}}
     observed = Counter()
     for source in sources.values():
         observed.update(MARK.findall(source))
@@ -178,7 +270,7 @@ def validate(marks, sources):
             errors.append(f"{name}: custody must record its owner, views and exceptions")
         if type(row.get("clearOnHolderGone")) is not bool:
             errors.append(f"{name}: custody must state whether BaseFuel clears it")
-        errors.extend(death_outcome_errors(name, row, sources, tokens_by_file))
+        errors.extend(death_outcome_errors(name, row, sources, tokens_by_file, handlers))
         if name in READ_ONLY:
             if not text_field(row, "knownReadOnly"):
                 errors.append(f"{name}: known read-only exception requires its source evidence")
@@ -191,16 +283,53 @@ def validate(marks, sources):
             errors.extend(evidence_errors(name, "writer", row.get("writers"), sources))
             errors.extend(evidence_errors(name, "settlement", row.get("settles"), sources))
     if not errors:
-        registration_issues, _, _ = verify_registrations(marks, sources)
+        registration_issues, claims, _ = verify_registrations(marks, sources)
         errors.extend(registration_issues)
-    return errors
+        for claim in claims:
+            facts["positions"].update(claim.order)
+    return errors, facts
+
+
+def accept_death_outcomes(marks, sources, names):
+    """Record the cited code for each named, re-read holder-death outcome."""
+    tokens_by_file = {}
+    for name in names:
+        row = marks.get(name)
+        if not isinstance(row, dict) or row.get("kind") != "custody":
+            raise ValueError(f"{name}: --accept-death-outcome needs a custody mark")
+        for site in row["deathOutcome"]["evidence"]:
+            if "anchor" not in site:
+                continue
+            file = site["file"]
+            if file not in sources:
+                raise ValueError(f"{name}: death evidence file missing in payload ({file})")
+            if file not in tokens_by_file:
+                tokens_by_file[file] = list(tokenize(sources[file]))
+            body = death_function_body(tokens_by_file[file], site["function"], site["anchor"])
+            if body is None or not has_death_anchor(body, site["anchor"]):
+                raise ValueError(f"{name}: cannot fingerprint {file} ({site['function']}); fix its evidence first")
+            site["codeHash"] = code_fingerprint(body)
+
+
+def death_trigger(name, outcome, facts):
+    parts = []
+    handler = outcome.get("handler")
+    if handler is not None:
+        order = facts["handlers"][(handler["event"], handler["name"])][0][0]
+        parts.append(f"`{handler['event']}` handler `{handler['name']}`, handler order {order}")
+    if outcome["kind"] == "clear":
+        positions = facts["positions"]
+        parts.append(f"clear position {positions[name]} of {len(positions)}")
+    if not parts:
+        return outcome["trigger"]
+    return ", ".join(parts) + "; " + outcome["trigger"]
 
 
 def cell(value):
     return value.replace("|", r"\|").replace("\n", " ")
 
 
-def render(marks):
+def render(marks, facts):
     lines = [
         "| Mark | Owner | Writers | Settlement | Holder death | Views | Exceptions |",
         "| --- | --- | --- | --- | --- | --- | --- |",
@@ -213,7 +342,7 @@ def render(marks):
         ) or "No payload writer"
         settles = " ".join(site["outcome"] for site in row["settles"]) or row.get("knownReadOnly", "")
         outcome = row["deathOutcome"]
-        death = f"**{DEATH_LABELS[outcome['kind']]}** ({outcome['trigger']}). {outcome['effect']}"
+        death = f"**{DEATH_LABELS[outcome['kind']]}** ({death_trigger(name, outcome, facts)}). {outcome['effect']}"
         cells = (
             f"`{name}`", row["owner"], writers, settles, death, row["views"], row["exceptions"],
         )
@@ -227,10 +356,19 @@ def main():
     parser.add_argument("--marks", type=Path, default=MARKS)
     parser.add_argument("--architecture", type=Path, default=ARCHITECTURE)
     parser.add_argument("--update-architecture", action="store_true")
+    parser.add_argument(
+        "--accept-death-outcome", action="append", default=[], metavar="MARK",
+        help="after re-reading a holder-death outcome, record the code it cites (repeat per mark)",
+    )
     args = parser.parse_args()
     try:
         marks = json.loads(args.marks.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_object)
-        errors = validate(marks, payload(args.lua_root))
+        sources = payload(args.lua_root)
+        if args.accept_death_outcome:
+            accept_death_outcomes(marks, sources, args.accept_death_outcome)
+            with args.marks.open("w", encoding="utf-8", newline="\n") as output:
+                output.write(json.dumps(marks, indent=2, ensure_ascii=False) + "\n")
+        errors, facts = validate(marks, sources)
         if not errors:
             document = args.architecture.read_text(encoding="utf-8-sig")
             if document.count(BEGIN) != 1 or document.count(END) != 1:
@@ -238,7 +376,7 @@ def main():
             else:
                 before, remainder = document.split(BEGIN + "\n", 1)
                 current, after = remainder.split(END, 1)
-                generated = render(marks)
+                generated = render(marks, facts)
                 if args.update_architecture:
                     with args.architecture.open("w", encoding="utf-8", newline="\n") as output:
                         output.write(before + BEGIN + "\n" + generated + END + after)
