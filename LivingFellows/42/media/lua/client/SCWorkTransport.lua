@@ -312,12 +312,6 @@ end
 
 local Custody = SC.Custody
 do
-    local function register(claim)
-        if not Custody.registered(claim.name, claim.owner) then
-            Custody.claim(claim)
-        end
-    end
-
     local function dressingReservation(item, _, ctx)
         if SC.BandageWashing and SC.BandageWashing.reserved(item, ctx.exceptWashJobId) then return true end
     end
@@ -333,40 +327,46 @@ do
         return receipt == nil or not terminal(receipt)
     end
 
-    register({
-        name = "sort-batch", owner = "SCWorkTransport", marks = { "LF_SortBatchJob" },
-        check = function(item)
-            if SC.SortBatch and SC.SortBatch.protected(item) then return true end
-        end,
-    })
-    register({
-        name = "base-return", owner = "SCWorkTransport", marks = { "LF_BaseReturnOwner" },
-        check = function(_, data, ctx)
-            local actorOrId, operation = ctx.actor, ctx.operation
-            if data.LF_BaseReturnOwner ~= nil
-                and (actorOrId == nil or data.LF_BaseReturnOwner == tostring(type(actorOrId) == "string"
-                    and actorOrId or U().idOf(actorOrId) or ""))
-                and operation ~= "base_return_deposit" and not allowedProtectedOperations[operation] then
-                return true
-            end
-        end,
-    })
-    register({
-        name = "work-receipt", owner = "SCWorkTransport",
-        marks = { "LF_WorkReceiptId", "LF_WorkReceiptBuildId" },
-        check = function(item, data, ctx)
-            local id = markerOf(item, data) or data[Transport.MARKERS.build]
-            if id == nil or allowedProtectedOperations[ctx.operation] then return false end
-            return receiptHeld(id)
-        end,
-        variants = {
-            foreign = function(item, data)
-                local id = markerOf(item, data)
-                if id ~= nil and receiptHeld(id) then return true, "work_item_owned" end
-                if data[Transport.MARKERS.build] ~= nil then return true, "work_item_building" end
+    if not Custody.registered("sort-batch", "SCWorkTransport") then
+        Custody.claim {
+            name = "sort-batch", owner = "SCWorkTransport", marks = { "LF_SortBatchJob" },
+            check = function(item)
+                if SC.SortBatch and SC.SortBatch.protected(item) then return true end
             end,
-        },
-    })
+        }
+    end
+    if not Custody.registered("base-return", "SCWorkTransport") then
+        Custody.claim {
+            name = "base-return", owner = "SCWorkTransport", marks = { "LF_BaseReturnOwner" },
+            check = function(_, data, ctx)
+                local actorOrId, operation = ctx.actor, ctx.operation
+                if data.LF_BaseReturnOwner ~= nil
+                    and (actorOrId == nil or data.LF_BaseReturnOwner == tostring(type(actorOrId) == "string"
+                        and actorOrId or U().idOf(actorOrId) or ""))
+                    and operation ~= "base_return_deposit" and not allowedProtectedOperations[operation] then
+                    return true
+                end
+            end,
+        }
+    end
+    if not Custody.registered("work-receipt", "SCWorkTransport") then
+        Custody.claim {
+            name = "work-receipt", owner = "SCWorkTransport",
+            marks = { "LF_WorkReceiptId", "LF_WorkReceiptBuildId" },
+            check = function(item, data, ctx)
+                local id = markerOf(item, data) or data[Transport.MARKERS.build]
+                if id == nil or allowedProtectedOperations[ctx.operation] then return false end
+                return receiptHeld(id)
+            end,
+            variants = {
+                foreign = function(item, data)
+                    local id = markerOf(item, data)
+                    if id ~= nil and receiptHeld(id) then return true, "work_item_owned" end
+                    if data[Transport.MARKERS.build] ~= nil then return true, "work_item_building" end
+                end,
+            },
+        }
+    end
 
     Custody.define("work-cargo", {
         { steps = {
