@@ -162,4 +162,49 @@ function Checks.refuelOrUpkeep(item, data)
             or SC.BaseFuel.reserved(item) == true) then return true end
 end
 
+function Checks.tradeRecovery(_, data)
+    return data and (data.LF_TradeRecoveryId ~= nil or data.LF_TradeRecoveryBuildId ~= nil)
+end
+
+function Checks.tradeRecoveryTruthy(_, data)
+    return data and (data.LF_TradeRecoveryId or data.LF_TradeRecoveryBuildId)
+end
+
+function Checks.tradeRecoveryTaxi(_, data)
+    return data and (data.LF_TradeRecoveryId ~= nil or data.LF_TradeRecoveryState ~= nil
+        or data.LF_TradeRecoveryBuildId ~= nil)
+end
+
+function Checks.questItem(_, data)
+    return data and data.LF_QuestItem == true
+end
+
+function Checks.questItemTruthy(_, data)
+    return data and data.LF_QuestItem
+end
+
+function Checks.questReward(_, data)
+    return data and data.LF_QuestReward == true
+end
+
+function Checks.questRewardTruthy(_, data)
+    return data and data.LF_QuestReward
+end
+
+function Checks.traderKeyMarked(_, data)
+    return type(data) == "table" and type(data.LF_TraderKey) == "string"
+end
+
+function Checks.legacyPersonalMarked(_, data)
+    return data and data.LF_PersonalItem
+end
+
+function Checks.personalOwnerMarker(_, data)
+    return data.SC_PersonalOwnerId ~= nil
+end
+
+function Checks.carUnloadMarker(_, data)
+    return data.LF_CarUnloadJob ~= nil
+end
+
 return Checks

@@ -375,10 +375,6 @@ do
         end,
     })
     register({
-        name = "quest-item", owner = "SCFactionContracts", marks = { "LF_QuestItem" },
-        check = function(_, data) return data.LF_QuestItem == true end,
-    })
-    register({
         name = "quest-reward", owner = "SCTrade", marks = { "LF_QuestReward" },
         check = function(_, data) return data.LF_QuestReward == true end,
     })
@@ -421,7 +417,7 @@ do
             { name = "log-yard-split", reason = "log_yard_split_pending", fallback = WorkChecks.logYardSplit },
             { name = "log-yard-bundle", reason = "log_yard_work_pending", fallback = WorkChecks.logYardBundle },
             { name = "trade-recovery", reason = "trade_recovery_owned" },
-            { name = "quest-item", reason = "quest_item_owned" },
+            { name = "quest-item", reason = "quest_item_owned", fallback = WorkChecks.questItem },
             { name = "quest-reward", reason = "quest_item_owned" },
             { name = "farm-receipt", variant = "foreign", reason = "farm_item_owned", fallback = WorkChecks.farmReceiptForeign },
             { name = "floor-sort", variant = "foreign", fallback = WorkChecks.floorSortForeign },

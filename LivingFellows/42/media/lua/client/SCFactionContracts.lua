@@ -1,10 +1,21 @@
 -- SPDX-License-Identifier: MIT
 
 local SC = LivingFellows
+if not SC.Custody then require "SCCustody" end
+local Custody = SC.Custody
+local WorkChecks = SC.CustodyWorkChecks
 if not SC.StableValue and type(require) == "function" then pcall(require, "SCStableValue") end
 SC.FactionContracts = SC.FactionContracts or {}
 
 local Contracts = SC.FactionContracts
+
+if not Custody.registered("quest-item", "SCFactionContracts") then
+    Custody.claim {
+        name = "quest-item", owner = "SCFactionContracts", marks = { "LF_QuestItem" },
+        check = WorkChecks.questItem,
+        variants = { truthy = WorkChecks.questItemTruthy },
+    }
+end
 local SOCIAL_SCHEMA = 3
 local actorStates = setmetatable({}, { __mode = "k" })
 local localThreatDeathCredits = setmetatable({}, { __mode = "k" })
