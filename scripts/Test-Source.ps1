@@ -43,6 +43,7 @@ if ($Scope -ne 'Metadata') { $tests += @(
     'tests\source\test_terminal_lock_assets.py',
     'tests\source\test_no_playtest_output.py',
     'tests\source\test_kahlua_headroom.py',
+    'tests\source\test_cleanup_checks.py',
     # Source-only contracts that used to run only inside on-demand suites.
     'tests\core\test_core_static.py',
     'tests\core\voice_action_labels_test.py',
@@ -51,7 +52,7 @@ if ($Scope -ne 'Metadata') { $tests += @(
     'tests\live\test_live_harness_static.py'
 ) }
 foreach ($test in $tests) {
-    & $Python (Join-Path $ProjectRoot $test)
+    & $Python -B (Join-Path $ProjectRoot $test)
     if ($LASTEXITCODE -ne 0) { throw "Source test failed: $test" }
 }
 Write-Output "SOURCE_TEST_PASS scope=$Scope native=false game=false installer=false"

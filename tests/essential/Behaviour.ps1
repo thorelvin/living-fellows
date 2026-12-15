@@ -46,6 +46,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCBanditEncounter.lua'),
     (Join-Path $Core 'bandit_encounter_harness.lua')) }
 @{ Name = 'bandit-captivity'; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCAllegiance.lua'),
@@ -84,6 +85,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCFactionLife.lua'),
     (Join-Path $Core 'bandit_tipoffs_harness.lua')) }
 @{ Name = 'household-rumours'; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Client 'SCFishing.lua'),
@@ -863,6 +865,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCBaseFuel.lua'),
     (Join-Path $Core 'production_harness.lua')) }
 @{ Name = 'field-work'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
@@ -899,6 +902,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Core 'speech_colors_harness.lua')) }
 @{ Name = 'strict-copy-boundary'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
@@ -1245,6 +1249,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCZombieTargeting.lua'),
     (Join-Path $Core 'strange_folk_behavior_harness.lua')) }
 @{ Name = 'needs-rate-regression'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCNeeds.lua'),
     (Join-Path $Gameplay 'needs_rate_regression_harness.lua')) }
 @{ Name = 'scpzoptimizer-adapter'; Extended = $true; Files = @(
@@ -3016,6 +3021,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCCommands.lua'),
     (Join-Path $Gameplay 'follow_order_handoff_harness.lua')) }
 @{ Name = 'encounter-handoff'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
@@ -3038,11 +3044,13 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'radio_handset_fixture.lua'),
     (Join-Path $Gameplay 'home_trip_harness.lua')) }
 @{ Name = 'needs-trip'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
     (Join-Path $Client 'SCNeeds.lua'),
     (Join-Path $Gameplay 'needs_trip_harness.lua')) }
 @{ Name = 'needs-priority'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
@@ -3091,6 +3099,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Gameplay 'diary_harness.lua'),
     (Join-Path $Gameplay 'nickname_diary_harness.lua')) }
 @{ Name = 'nickname-memorial'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Gameplay 'nickname_memorial_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
@@ -3102,6 +3111,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Gameplay 'nickname_memorial_harness.lua')) }
 @{ Name = 'grave-marker-name'; Extended = $true; Files = @(
     (Join-Path $Gameplay 'grave_marker_name_fixture.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
@@ -3147,6 +3157,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Gameplay 'camp_fishing_nets_harness.lua')) }
 
 @{ Name = 'behaviour.native-workout'; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCNativeWorkout.lua'),
     (Join-Path $Gameplay 'native_workout_harness.lua')) }

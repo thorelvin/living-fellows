@@ -172,7 +172,7 @@ end
 
 local function clearNativeVisual(actor)
     if SC.NativeActions and type(SC.NativeActions.clearVisual) == "function" then
-        pcall(SC.NativeActions.clearVisual, actor)
+        SC.Call.checked("encounter", "clear-visual", SC.NativeActions.clearVisual, actor)
     end
 end
 
@@ -1937,10 +1937,11 @@ end
 
 stopScavengeMovement = function(actor)
     if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-        pcall(SC.Navigation.cancel, actor, "scavenge_interaction")
+        SC.Call.checkedUnless("encounter", "scavenge-interaction-path", false,
+            SC.Navigation.cancel, actor, "scavenge_interaction")
     end
     if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
-        pcall(SC.NativeActions.stopDirect, actor)
+        SC.Call.checked("encounter", "scavenge-interaction-motion", SC.NativeActions.stopDirect, actor)
     else
         U().stop(actor)
     end

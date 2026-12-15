@@ -537,9 +537,10 @@ local function storageVisualReady(actor, state, storage, object, source, destina
     end
     if current ~= nil then return false, "base_storage_animation_replaced" end
     if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-        pcall(SC.Navigation.cancel, actor, "base_storage_interaction")
+        SC.Call.checkedUnless("base-work", "storage-interaction-path", false,
+            SC.Navigation.cancel, actor, "base_storage_interaction")
     end
-    if native and type(native.stopDirect) == "function" then pcall(native.stopDirect, actor)
+    if native and type(native.stopDirect) == "function" then SC.Call.checked("base-work", "storage-interaction-motion", native.stopDirect, actor)
     else U().stop(actor) end
     local accepted = U().move(actor, "walk", {
         action = "loot_container", container = container, item = item, baseStorage = true,
@@ -1398,7 +1399,9 @@ local function cancelBuildAction(actor, state, reason)
     if action.action ~= nil then
         invoke(actor, "cancelCompanionPendingAction", action.action)
     end
-    if type(action.forceStop) == "function" then pcall(action.forceStop, action) end
+    if type(action.forceStop) == "function" then
+        SC.Call.checked("base-work", "cancel-build-action", action.forceStop, action)
+    end
     if type(queue) == "table" and type(queue.removeFromQueue) == "function" then
         pcall(queue.removeFromQueue, queue, action)
         if queue.current == action then
@@ -1407,7 +1410,8 @@ local function cancelBuildAction(actor, state, reason)
     end
     if state.entity and state.entity.buildPanelLogic
         and type(state.entity.buildPanelLogic.stopCraftAction) == "function" then
-        pcall(state.entity.buildPanelLogic.stopCraftAction, state.entity.buildPanelLogic)
+        SC.Call.checked("base-work", "cancel-craft-action",
+            state.entity.buildPanelLogic.stopCraftAction, state.entity.buildPanelLogic)
     end
     if actionActive(actor, action) then return false, "build_action_cancel_failed" end
     state.action, state.entity, state.buildSpriteName = nil, nil, nil
@@ -3909,7 +3913,8 @@ function BaseWork.cancel(actor, reason)
         SC.Fishing.cancel(actor, reason or "base_work_cancelled")
     end
     if SC.GatherWork and type(SC.GatherWork.cancelActor) == "function" then
-        pcall(SC.GatherWork.cancelActor, actor, reason or "base_work_cancelled")
+        SC.Call.checked("base-work", "cancel-gather-task",
+            SC.GatherWork.cancelActor, actor, reason or "base_work_cancelled")
     end
     if SC.Production and type(SC.Production.cancelActor) == "function" then
         local called, cancelled, cancelReason = pcall(SC.Production.cancelActor, actor,

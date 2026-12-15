@@ -1790,7 +1790,8 @@ local function startAction(actor, job, state, square, plant, operation)
         harvestPrepared = true
     end
     if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-        pcall(SC.Navigation.cancel, actor, "farm_interaction")
+        SC.Call.checkedUnless("farm-work", "farm-interaction-path", false,
+            SC.Navigation.cancel, actor, "farm_interaction")
     end
     local stopped, stopReason
     if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
@@ -2338,7 +2339,7 @@ function FarmWork.releaseForAbandon(reason)
     local actors = {}
     for actor in pairs(states) do actors[#actors + 1] = actor end
     for _, actor in ipairs(actors) do
-        pcall(FarmWork.cancelActor, actor, reason)
+        SC.Call.checked("farm-work", "abandon-farm-task", FarmWork.cancelActor, actor, reason)
         local kind = SC.NativeActions and type(SC.NativeActions.workKind) == "function"
             and SC.NativeActions.workKind(actor) or nil
         if type(kind) == "string" and string.sub(kind, 1, 5) == "farm_" then

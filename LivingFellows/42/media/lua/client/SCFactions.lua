@@ -5373,7 +5373,7 @@ end
 
 function Factions.reset()
     if spawnTicket and SC.Actor and type(SC.Actor.cancelSpawn) == "function" then
-        pcall(SC.Actor.cancelSpawn, spawnTicket)
+        SC.Call.checked("factions", "reset-spawn-ticket", SC.Actor.cancelSpawn, spawnTicket)
     end
     groups, groupOrder, membersByActorId = {}, {}, {}
     sequence, lastWorldSpawnDay, lastProductionCheckDay = 0, -math.huge, -math.huge

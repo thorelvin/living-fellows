@@ -1262,9 +1262,11 @@ function Transport.yieldActor(actorId, reason)
     local affectedOrders = {}
     local actor = U().resolveActor(actorId)
     if actor and SC.BaseWork and type(SC.BaseWork.cancel) == "function" then
-        pcall(SC.BaseWork.cancel, actor, reason or "left_base_duty")
+        SC.Call.checked("work-transport", "yield-base-work",
+            SC.BaseWork.cancel, actor, reason or "left_base_duty")
     elseif actor and SC.GatherWork and type(SC.GatherWork.cancelActor) == "function" then
-        pcall(SC.GatherWork.cancelActor, actor, reason or "left_base_duty")
+        SC.Call.checked("work-transport", "yield-gather-work",
+            SC.GatherWork.cancelActor, actor, reason or "left_base_duty")
     end
     for _, order in ipairs(SC.BaseLife.workOrders(false)) do
         for _, workerId in ipairs(type(order.workers) == "table" and order.workers or {}) do

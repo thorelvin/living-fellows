@@ -338,12 +338,13 @@ local function serviceRecord(record, current, currentPlayer)
         record.runtime.lastDecision = "grabbed_by_zombies"
         record.runtime.lastDecisionHandled = false
         if SC.Driving and type(SC.Driving.stop) == "function" then
-            pcall(SC.Driving.stop, record.actor, "survival_priority")
+            SC.Call.checked("runtime", "survival-priority-driving",
+                SC.Driving.stop, record.actor, "survival_priority")
         end
         -- Stop once when the pin begins. Stopping on every critical beat reset
         -- the native animation each time and made the pinned companion jerk.
         if record.runtime.grabStopped ~= true then
-            pcall(SC.Actor.stop, record.actor)
+            SC.Call.checked("runtime", "stop-grabbed-companion", SC.Actor.stop, record.actor)
             record.runtime.grabStopped = true
         end
         if not trader and SC.Banter ~= nil and type(SC.Banter.grabbedPulse) == "function" then

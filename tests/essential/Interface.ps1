@@ -180,6 +180,7 @@ foreach ($module in @(
     (Join-Path $UI 'SCTerminalLocksTests.lua')
 ) }
 @{ Name = 'interface-terminal-access-and-keys'; Files = @($interfaceTerminalFiles) + @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $UI 'SCTerminalLockCardTests.lua'),
     (Join-Path $UI 'SCTerminalLockCardUITests.lua'),
     (Join-Path $UI 'SCTerminalLockCardDirectorTests.lua'),
@@ -1088,6 +1089,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCConstructionPlanner.lua'),
     (Join-Path $UI 'SCConstructionPlannerTests.lua'),
     (Join-Path $UI 'SCBuildRecipeFixture.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $UI 'SCBuildRecipeTests.lua'),

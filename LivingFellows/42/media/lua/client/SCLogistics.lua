@@ -2682,7 +2682,7 @@ end
 
 local function clearVisual(actor)
     if SC.NativeActions and type(SC.NativeActions.clearVisual) == "function" then
-        pcall(SC.NativeActions.clearVisual, actor)
+        SC.Call.checked("logistics", "clear-visual", SC.NativeActions.clearVisual, actor)
     end
 end
 
@@ -2694,11 +2694,13 @@ local function cleanupTransaction(actor, state, reason)
         -- End exactly the pose this move started, whatever phase it reached.
         -- A Loot pose left completed but unclaimed keeps the actor owned and
         -- refuses every later action, a car seat included.
-        pcall(native.cancelVisualOwned, actor, transaction.visualToken,
+        SC.Call.checked("logistics", "cancel-owned-transfer-visual",
+            native.cancelVisualOwned, actor, transaction.visualToken,
             reason or "logistics_cancelled")
     elseif transaction and transaction.phase == "visual" and native
         and type(native.cancelVisual) == "function" then
-        pcall(native.cancelVisual, actor, reason or "logistics_cancelled")
+        SC.Call.checked("logistics", "cancel-transfer-visual",
+            native.cancelVisual, actor, reason or "logistics_cancelled")
     end
     if state then state.transaction = nil end
 end
@@ -2741,7 +2743,8 @@ local function terminalTransaction(actor, state, succeeded, reason, receipt)
     end
     cleanupTransaction(actor, state, reason)
     if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-        pcall(SC.Navigation.cancel, actor, "logistics_interaction")
+        SC.Call.checkedUnless("logistics", "terminal-transfer-path", false,
+            SC.Navigation.cancel, actor, "logistics_interaction")
     end
     states[actor] = nil
     local service = supervisor()
@@ -2804,7 +2807,8 @@ local function beginTransaction(actor, state, transaction)
             cleanupTransaction(cancelActor, state,
                 cancelReason or "logistics_cancelled")
             if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-                pcall(SC.Navigation.cancel, cancelActor, "logistics_interaction")
+                SC.Call.checkedUnless("logistics", "cancel-transfer-path", false,
+                    SC.Navigation.cancel, cancelActor, "logistics_interaction")
             end
             return true, cancelReason
         end,
@@ -2852,10 +2856,11 @@ end
 
 local function stopForInventoryAction(actor)
     if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-        pcall(SC.Navigation.cancel, actor, "logistics_interaction")
+        SC.Call.checkedUnless("logistics", "inventory-action-path", false,
+            SC.Navigation.cancel, actor, "logistics_interaction")
     end
     if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
-        pcall(SC.NativeActions.stopDirect, actor)
+        SC.Call.checked("logistics", "inventory-action-motion", SC.NativeActions.stopDirect, actor)
     else
         U().stop(actor)
     end

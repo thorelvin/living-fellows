@@ -384,7 +384,8 @@ function Workout.status(actor, activity)
     if not record.result and record.queue.current ~= record.action then settle(record, record.action, false) end
     if not record.result and not valid(record, true) then
         record.cancelReason = "workout_interrupted"
-        pcall(record.action.forceStop, record.action)
+        SC.Call.checked("native-workout", "stop-interrupted-workout",
+            record.action.forceStop, record.action)
     end
     if record.result then
         sessions[actor] = nil
@@ -409,7 +410,7 @@ function Workout.cancel(actor, activity, reason)
     if not record or record.activity ~= activity then return true end
     record.cancelReason = reason or "workout_cancelled"
     if not record.result and record.queue.current == record.action and record.action.action then
-        pcall(record.action.forceStop, record.action)
+        SC.Call.checked("native-workout", "stop-cancelled-workout", record.action.forceStop, record.action)
     end
     if record.queue.current == record.action and not record.result then return false, "workout_cancel_pending" end
     settle(record, record.action, false)

@@ -283,7 +283,8 @@ end
 local function cancelVisual(actor, reason)
     actorVisuals[actor] = nil
     if SC.NativeActions and type(SC.NativeActions.cancelVisual) == "function" then
-        pcall(SC.NativeActions.cancelVisual, actor, reason or "gather_cancelled")
+        SC.Call.checked("gather-work", "cancel-visual",
+            SC.NativeActions.cancelVisual, actor, reason or "gather_cancelled")
     end
 end
 
@@ -314,17 +315,19 @@ local function runVisual(actor, receipt, kind, context)
         actorVisuals[actor] = nil
         if status == "completed" then
             if SC.NativeActions and type(SC.NativeActions.clearVisual) == "function" then
-                pcall(SC.NativeActions.clearVisual, actor)
+                SC.Call.checked("gather-work", "clear-completed-visual",
+                    SC.NativeActions.clearVisual, actor)
             end
             return true, "gather_interaction_complete"
         end
         if status ~= nil then return false, "gather_interaction_" .. tostring(status), true end
     end
     if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-        pcall(SC.Navigation.cancel, actor, "gather_interaction")
+        SC.Call.checkedUnless("gather-work", "gather-interaction-path", false,
+            SC.Navigation.cancel, actor, "gather_interaction")
     end
     if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
-        pcall(SC.NativeActions.stopDirect, actor)
+        SC.Call.checked("gather-work", "gather-interaction-motion", SC.NativeActions.stopDirect, actor)
     else U().stop(actor) end
     if not settled then
         actorVisuals[actor] = {
@@ -347,7 +350,7 @@ local function runVisual(actor, receipt, kind, context)
     end
     if status == "completed" then
         if SC.NativeActions and type(SC.NativeActions.clearVisual) == "function" then
-            pcall(SC.NativeActions.clearVisual, actor)
+            SC.Call.checked("gather-work", "clear-polled-visual", SC.NativeActions.clearVisual, actor)
         end
         return true, "gather_interaction_complete"
     end
@@ -584,7 +587,8 @@ function Gather.cancelActor(actor, reason)
     cancelVisual(actor, reason)
     actorVisuals[actor] = nil
     if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-        pcall(SC.Navigation.cancel, actor, reason or "gather_cancelled")
+        SC.Call.checkedUnless("gather-work", "cancel-gather-path", false,
+            SC.Navigation.cancel, actor, reason or "gather_cancelled")
     end
     return true
 end

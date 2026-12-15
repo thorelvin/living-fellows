@@ -3,6 +3,9 @@
 @{ Name = 'camp-roster-migration'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Essential 'roster_migration_harness.lua')
 ) }
+@{ Name = 'checked-cleanup'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'), (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'), (Join-Path $Core 'checked_cleanup_harness.lua')) }
 @{ Name = 'lifecycle-channel'; Files = @(
     (Join-Path $Core 'core_fixture.lua'), (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'), (Join-Path $Client 'SCChefWork.lua'),
@@ -127,6 +130,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSpeechColor
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Core 'evacuation_pending_restore_harness.lua')) }
 @{ Name = 'wade-riverbank-site'; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCFishing.lua'),
@@ -765,6 +769,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSpeechColor
     (Join-Path $Client 'SCFactionCollection.lua'),
     (Join-Path $Core 'faction_collection_harness.lua')) }
 @{ Name = 'household-crises'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),
@@ -787,6 +792,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSpeechColor
     (Join-Path $Client 'SCOddballs.lua'),
     (Join-Path $Core 'evacuation_faction_harness.lua')) }
 @{ Name = 'subsystem-restore-integrity'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
@@ -830,6 +836,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSpeechColor
     (Join-Path $Client 'SCOddballBigChris.lua'),
     (Join-Path $Core 'oddball_animal_spawn_harness.lua')) }
 @{ Name = 'bed-geometry-tight-2'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCBedGeometry.lua'),
     (Join-Path $Client 'SCOddballs.lua'),

@@ -12,6 +12,7 @@ local lastGroupThreatWarningAt = -math.huge
 -- The last sitting zombie any companion called out, so the party names it once.
 local lastSittingCallout
 local workReservations = {}
+local inactiveDragReleaseReasons = { not_hauling = true, not_towing = true }
 local targetedWorkKinds = { barricade = true, remove_barricade = true, dismantle = true, force_open = true }
 
 Decision.SafetyTier = Decision.SafetyTier or {
@@ -2513,7 +2514,8 @@ local function delegate(candidate, actor, player, rootRuntime, commands, snapsho
         and SC.Oddballs.ownsCorpseDrag(actor) == true
     if candidate.kind ~= "base_work" and candidate.kind ~= "combat" and not sceneDrag
         and SC.Production and type(SC.Production.releaseDrag) == "function" then
-        pcall(SC.Production.releaseDrag, actor, "decision_" .. tostring(candidate.kind))
+        SC.Call.checkedUnless("decision", "change-task-release-drag", inactiveDragReleaseReasons,
+            SC.Production.releaseDrag, actor, "decision_" .. tostring(candidate.kind))
     end
     if candidate.kind == "mental_episode" or candidate.kind == "grief_response"
         or candidate.kind == "purposeful_idle"
@@ -3686,7 +3688,8 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
                 -- otherwise its retained native lease can mask the combat handoff
                 -- when ordinary navigation resumes later.
                 if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-                    pcall(SC.Navigation.cancel, actor, "survival_priority")
+                    SC.Call.checkedUnless("decision", "survival-priority-path", false,
+                        SC.Navigation.cancel, actor, "survival_priority")
                 end
                 return false
             end

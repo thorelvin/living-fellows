@@ -4490,18 +4490,21 @@ local function releaseDowntimeResources(actor, state, activity, reason)
     end
     if activity.kind == "clean_base" and SC.NativeActions
         and type(SC.NativeActions.cancelWork) == "function" then
-        pcall(SC.NativeActions.cancelWork, actor, reason or "downtime_cancelled")
+        SC.Call.checked("downtime", "release-work-action",
+            SC.NativeActions.cancelWork, actor, reason or "downtime_cancelled")
     end
     if SC.NativeActions and type(SC.NativeActions.cancelVisual) == "function"
         and activity.startedAt and activity.kind ~= "shower" then
-        pcall(SC.NativeActions.cancelVisual, actor, reason or "downtime_cancelled")
+        SC.Call.checked("downtime", "release-visual-action",
+            SC.NativeActions.cancelVisual, actor, reason or "downtime_cancelled")
     end
     if activity.kind == "sit" or activity.kind == "rest_bed" then
         local retired, why = Downtime._retireFurnitureApproach(actor, activity,
             reason or "downtime_cancelled")
         if retired ~= true then return false, why end
     elseif activity.approaching and SC.Navigation and type(SC.Navigation.cancel) == "function" then
-        pcall(SC.Navigation.cancel, actor, reason or "downtime_cancelled")
+        SC.Call.checkedUnless("downtime", "release-path", false,
+            SC.Navigation.cancel, actor, reason or "downtime_cancelled")
     end
     releaseActivity(actor, activity, reason)
     -- An interrupted diary entry leaves no page behind.
@@ -5110,7 +5113,8 @@ local function startCleanBase(actor, activity, now)
         return false, "native_cleaning_unavailable"
     end
     if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-        pcall(SC.Navigation.cancel, actor, "cleaning_interaction")
+        SC.Call.checkedUnless("downtime", "cleaning-interaction-path", false,
+            SC.Navigation.cancel, actor, "cleaning_interaction")
     end
     local amount = cleaningLiquidAmount(activity.material)
     local started, reason = SC.NativeActions.startCleanBlood(actor,

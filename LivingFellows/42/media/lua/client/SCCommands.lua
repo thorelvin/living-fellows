@@ -759,13 +759,13 @@ local function markCommand(actor, entry, state)
         if episode and episode.paused then SC.Autonomy.interrupt(actor, "new_command") end
     end
     if SC.Downtime and type(SC.Downtime.cancel) == "function" then
-        pcall(SC.Downtime.cancel, actor, "command")
+        SC.Call.checked("commands", "command-downtime", SC.Downtime.cancel, actor, "command")
     end
     if SC.Decision and type(SC.Decision.cancelWork) == "function" then
-        pcall(SC.Decision.cancelWork, actor, "new_command")
+        SC.Call.checked("commands", "command-work", SC.Decision.cancelWork, actor, "new_command")
     end
     if SC.Encounter and type(SC.Encounter.cancelScavenge) == "function" then
-        pcall(SC.Encounter.cancelScavenge, actor, "new_command")
+        SC.Call.checked("commands", "command-scavenge", SC.Encounter.cancelScavenge, actor, "new_command")
     end
     if SC.Logistics and type(SC.Logistics.reset) == "function" then
         pcall(SC.Logistics.reset, actor)
@@ -1711,7 +1711,8 @@ local function handleDismiss(actor, entry, state, payload, player)
     end
     local native = SC.NativeActions
     if native and type(native.cancelPacing) == "function" then
-        pcall(native.cancelPacing, actor, "dismissed")
+        SC.Call.checkedUnless("commands", "dismiss-pacing", "dismissed",
+            native.cancelPacing, actor, "dismissed")
     end
     if native and type(native.interruptOwnedActivity) == "function" then
         local ok, interrupted, reason = pcall(native.interruptOwnedActivity, actor, "dismissed")
@@ -2845,10 +2846,15 @@ local function issueMemberSetAtomic(members, command, payload, player)
         end
     end
     if SC.Downtime and type(SC.Downtime.cancel) == "function" then
-        for _, plan in ipairs(plans) do pcall(SC.Downtime.cancel, plan.actor, "command") end
+        for _, plan in ipairs(plans) do
+            SC.Call.checked("commands", "squad-command-downtime", SC.Downtime.cancel, plan.actor, "command")
+        end
     end
     if SC.Decision and type(SC.Decision.cancelWork) == "function" then
-        for _, plan in ipairs(plans) do pcall(SC.Decision.cancelWork, plan.actor, "group_command") end
+        for _, plan in ipairs(plans) do
+            SC.Call.checked("commands", "squad-command-work",
+                SC.Decision.cancelWork, plan.actor, "group_command")
+        end
     end
     if command == "set_ride_with_player" and SC.Vehicle
         and type(SC.Vehicle.invalidateManifests) == "function" then
@@ -2859,7 +2865,7 @@ local function issueMemberSetAtomic(members, command, payload, player)
         -- must not clear manual choices or partially change held weapons.
         for _, plan in ipairs(plans) do
             if type(SC.Combat.clearManualWeapon) == "function" then
-                pcall(SC.Combat.clearManualWeapon, plan.actor)
+                SC.Call.checked("commands", "squad-manual-weapon", SC.Combat.clearManualWeapon, plan.actor)
             end
             if type(SC.Combat.equipPreferred) == "function" then
                 pcall(SC.Combat.equipPreferred, plan.actor, plan.staged.weaponPriority)
@@ -3334,26 +3340,29 @@ end
 local function stopForTemporaryStay(actor, opening)
     if opening then
         if SC.Downtime and type(SC.Downtime.cancel) == "function" then
-            pcall(SC.Downtime.cancel, actor, "inventory_opened")
+            SC.Call.checked("commands", "inventory-downtime", SC.Downtime.cancel, actor, "inventory_opened")
         end
         if SC.Decision and type(SC.Decision.cancelWork) == "function" then
-            pcall(SC.Decision.cancelWork, actor, "inventory_opened")
+            SC.Call.checked("commands", "inventory-work", SC.Decision.cancelWork, actor, "inventory_opened")
         end
         if SC.Encounter and type(SC.Encounter.cancelScavenge) == "function" then
-            pcall(SC.Encounter.cancelScavenge, actor, "inventory_opened")
+            SC.Call.checked("commands", "inventory-scavenge",
+                SC.Encounter.cancelScavenge, actor, "inventory_opened")
         end
         if SC.Logistics and type(SC.Logistics.reset) == "function" then
             pcall(SC.Logistics.reset, actor)
         end
         if SC.BaseWork and type(SC.BaseWork.cancel) == "function" then
-            pcall(SC.BaseWork.cancel, actor, "inventory_opened")
+            SC.Call.checked("commands", "inventory-base-work",
+                SC.BaseWork.cancel, actor, "inventory_opened")
         end
         if SC.Autonomy and type(SC.Autonomy.interrupt) == "function" then
             pcall(SC.Autonomy.interrupt, actor, "inventory_opened")
         end
     end
     if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-        pcall(SC.Navigation.cancel, actor, opening and "inventory_opened" or "inventory_closed")
+        SC.Call.checkedUnless("commands", "inventory-path", false,
+            SC.Navigation.cancel, actor, opening and "inventory_opened" or "inventory_closed")
     end
     U().stop(actor)
 end
@@ -3531,10 +3540,12 @@ local function transitionFactionMembership(actor, specification, player)
         pcall(SC.BaseLife.setDuty, id, false)
     end
     if SC.Downtime and type(SC.Downtime.cancel) == "function" then
-        pcall(SC.Downtime.cancel, actor, "faction_transition")
+        SC.Call.checked("commands", "faction-transition-downtime",
+            SC.Downtime.cancel, actor, "faction_transition")
     end
     if SC.Decision and type(SC.Decision.cancelWork) == "function" then
-        pcall(SC.Decision.cancelWork, actor, "faction_transition")
+        SC.Call.checked("commands", "faction-transition-work",
+            SC.Decision.cancelWork, actor, "faction_transition")
     end
     if SC.Vehicle and type(SC.Vehicle.invalidateManifests) == "function" then
         SC.Vehicle.invalidateManifests()

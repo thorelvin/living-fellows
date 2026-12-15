@@ -1911,7 +1911,9 @@ end
 
 local function clearVisual(actor)
     local native = natives()
-    if native and type(native.clearVisual) == "function" then pcall(native.clearVisual, actor) end
+    if native and type(native.clearVisual) == "function" then
+        SC.Call.checked("production", "clear-visual", native.clearVisual, actor)
+    end
 end
 
 -- The same effect-free loot pose base hauling plays before a verified
@@ -1926,10 +1928,11 @@ local function lootPose(actor, state, context)
         return "failed", "production_storage_animation_" .. tostring(status)
     end
     if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-        pcall(SC.Navigation.cancel, actor, "production_storage_interaction")
+        SC.Call.checkedUnless("production", "storage-loot-path", false,
+            SC.Navigation.cancel, actor, "production_storage_interaction")
     end
     local native = natives()
-    if native and type(native.stopDirect) == "function" then pcall(native.stopDirect, actor)
+    if native and type(native.stopDirect) == "function" then SC.Call.checked("production", "storage-loot-motion", native.stopDirect, actor)
     else U().stop(actor) end
     local accepted = U().move(actor, "walk", context)
     if accepted ~= true then return "failed", "production_storage_action_rejected" end
@@ -4091,7 +4094,7 @@ function Disposal.fireEmergency(actor, order, state, context)
         cancelWork(actor, "production_fire_spread")
     end
     if native and type(native.isDraggingCorpse) == "function" and native.isDraggingCorpse(actor) then
-        pcall(native.releaseCorpse, actor)
+        SC.Call.checked("production", "fire-emergency-release-corpse", native.releaseCorpse, actor)
     end
     speak(actor, "burn.fire_spread", nil, tostring(order.id) .. ":" .. tostring(now()),
         context.runtime)
@@ -4558,7 +4561,9 @@ end
 -- haul tag is harmless and is overwritten by the next grab.
 function Disposal.dropHere(actor, order, state, context, reason, block)
     local native = natives()
-    if native and type(native.releaseCorpse) == "function" then pcall(native.releaseCorpse, actor) end
+    if native and type(native.releaseCorpse) == "function" then
+        SC.Call.checked("production", "drop-here-release-corpse", native.releaseCorpse, actor)
+    end
     Disposal.abandonHaul(state, context)
     if block == true then return blockOrder(order, reason) end
     return false, reason
@@ -5497,7 +5502,9 @@ function Disposal.pollThrow(actor, order, state, context)
         return false, "thrown_body_lost"
     end
     state.work = nil
-    if native and type(native.settleDrag) == "function" then pcall(native.settleDrag, actor) end
+    if native and type(native.settleDrag) == "function" then
+        SC.Call.checked("production", "settle-after-window-throw", native.settleDrag, actor)
+    end
     releaseClaim(haul.key, context.actorId)
     haul.body, haul.square, haul.key = body, square, bodyKey(body)
     claim(haul.key, order.id, context.actorId)
@@ -5575,7 +5582,9 @@ function Disposal.pollDrop(actor, order, state, context, options)
         return Disposal.dropHere(actor, order, state, context, "drop_unverified")
     end
     state.work = nil
-    if native and type(native.settleDrag) == "function" then pcall(native.settleDrag, actor) end
+    if native and type(native.settleDrag) == "function" then
+        SC.Call.checked("production", "settle-after-drop", native.settleDrag, actor)
+    end
     haul.body, haul.square, haul.key = body, square, bodyKey(body)
     haul.stage = "placed"
     -- A missed drop can land on the other side of the room or beyond a
@@ -5671,9 +5680,11 @@ function Disposal.settleIdle(actor)
     local native = natives()
     if not native or type(native.dragSessionActive) ~= "function" then return end
     if type(native.isDraggingCorpse) == "function" and native.isDraggingCorpse(actor) then
-        pcall(native.releaseCorpse, actor)
+        SC.Call.checked("production", "idle-release-corpse", native.releaseCorpse, actor)
     end
-    if native.dragSessionActive(actor) then pcall(native.settleDrag, actor) end
+    if native.dragSessionActive(actor) then
+        SC.Call.checked("production", "idle-settle-drag", native.settleDrag, actor)
+    end
 end
 
 -- Only a running haul may move a companion with a corpse in tow. A hauler
@@ -5700,14 +5711,16 @@ function Production.releaseDrag(actor, reason)
     local dragging = native.isDraggingCorpse(actor) == true
     local towing = dragging or (haul ~= nil and haul.stage == "dragging")
     if towing then
-        if dragging then pcall(native.releaseCorpse, actor) end
+        if dragging then
+            SC.Call.checked("production", "release-owned-corpse", native.releaseCorpse, actor)
+        end
         if haulWork then state.work = nil end
         if haul then Disposal.abandonHaul(state, { actorId = actorId(actor) }) end
         if state then state.phase = "seeking" end
     end
     if session and native.isDraggingCorpse(actor) ~= true
         and type(native.settleDrag) == "function" then
-        pcall(native.settleDrag, actor)
+        SC.Call.checked("production", "settle-released-drag", native.settleDrag, actor)
     end
     if not towing then return false, "not_towing" end
     return true, reason or "drag_released"
@@ -6142,11 +6155,14 @@ function Production.cancelActor(actor, reason)
     -- Never leave a companion holding a body: let go, then hand back the
     -- items the grab put away once the grapple has ended.
     if native and type(native.isDraggingCorpse) == "function" and native.isDraggingCorpse(actor) then
-        pcall(native.releaseCorpse, actor)
+        SC.Call.checked("production", "cancel-release-corpse", native.releaseCorpse, actor)
     end
-    if native and type(native.settleDrag) == "function" then pcall(native.settleDrag, actor) end
+    if native and type(native.settleDrag) == "function" then
+        SC.Call.checked("production", "cancel-settle-drag", native.settleDrag, actor)
+    end
     if state and state.visualAt ~= nil and native and type(native.cancelVisual) == "function" then
-        pcall(native.cancelVisual, actor, reason or "production_cancelled")
+        SC.Call.checked("production", "cancel-visual",
+            native.cancelVisual, actor, reason or "production_cancelled")
     end
     if state and state.job and state.job.target.productionTools then
         -- Cancellation releases movement immediately. The saved job retains

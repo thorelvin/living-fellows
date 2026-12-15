@@ -4090,14 +4090,16 @@ local function clearMovementTransients(actor, state)
     if state.nativeLease then state.nativeLeaseEndReason = "route_transients_cleared" end
     resetRouteProjection(state)
     if state.pendingDoorBash and SC.NativeActions then
-        pcall(SC.NativeActions.cancelWork, actor, "navigation_owner_changed")
+        SC.Call.checked("navigation", "change-owner-work",
+            SC.NativeActions.cancelWork, actor, "navigation_owner_changed")
         V().release(state.pendingDoorBash.door, actor)
         state.pendingDoorBash = nil
     end
     state.pathDoorBashTool = nil
     if state.nativeLease and SC.NativeActions
         and type(SC.NativeActions.stopDirect) == "function" then
-        pcall(SC.NativeActions.stopDirect, actor, { preservePosture = true })
+        SC.Call.checked("navigation", "change-owner-motion",
+            SC.NativeActions.stopDirect, actor, { preservePosture = true })
     end
     if state.pendingInteraction then V().release(state.pendingInteraction.object, actor) end
     state.pendingInteraction = nil
@@ -5416,7 +5418,8 @@ local function maintainNativeLease(actor, state, goalSquare, now)
         -- frames. Stop the engine-owned path first so a follower cannot walk far
         -- away in a straight line during recalculation.
         if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
-            pcall(SC.NativeActions.stopDirect, actor, { preservePosture = true })
+            SC.Call.checked("navigation", "native-goal-changed",
+                SC.NativeActions.stopDirect, actor, { preservePosture = true })
         end
         state.nativeLease = nil
         return "cancelled", "native_goal_changed"
@@ -5439,7 +5442,8 @@ local function maintainNativeLease(actor, state, goalSquare, now)
             lease.multiGoal and arrived or lease.toSquare,
             true, lease.reason, nil, now)
         if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
-            pcall(SC.NativeActions.stopDirect, actor, { preservePosture = true })
+            SC.Call.checked("navigation", "native-goal-arrived",
+                SC.NativeActions.stopDirect, actor, { preservePosture = true })
         end
         state.nativeLease = nil
         state.lastProgressAt = now
@@ -5450,7 +5454,8 @@ local function maintainNativeLease(actor, state, goalSquare, now)
     if activeNow ~= nil and state.chokeReservationKeys
         and not SC.NavTraffic.ownsChoke(state, actor, now) then
         if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
-            pcall(SC.NativeActions.stopDirect, actor, { preservePosture = true })
+            SC.Call.checked("navigation", "native-choke-expired",
+                SC.NativeActions.stopDirect, actor, { preservePosture = true })
         end
         state.nativeLease = nil
         state.nativeLeaseEndReason = "native_choke_expired"
@@ -5465,7 +5470,8 @@ local function maintainNativeLease(actor, state, goalSquare, now)
             -- request can reopen/reclassify the threshold without a stall timeout
             -- or a false static-edge blacklist.
             if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
-                pcall(SC.NativeActions.stopDirect, actor, { preservePosture = true })
+                SC.Call.checked("navigation", "native-door-closed",
+                    SC.NativeActions.stopDirect, actor, { preservePosture = true })
             end
             state.nativeLease = nil
             state.openDoorDirectKey, state.openDoorDirectUntil = nil, nil
@@ -5489,7 +5495,8 @@ local function maintainNativeLease(actor, state, goalSquare, now)
         and not Navigation._campStairLanding(actor, lease)
         and not Navigation._betweenFloorHeights(actor) then
         if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
-            pcall(SC.NativeActions.stopDirect, actor, { preservePosture = true })
+            SC.Call.checked("navigation", "native-work-area-exit",
+                SC.NativeActions.stopDirect, actor, { preservePosture = true })
         end
         state.nativeLease = nil
         state.nativeLeaseEndReason = "work_path_outside_camp"
@@ -5539,7 +5546,8 @@ local function maintainNativeLease(actor, state, goalSquare, now)
                 end
                 if not allowed then
                     if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
-                        pcall(SC.NativeActions.stopDirect, actor, { preservePosture = true })
+                        SC.Call.checked("navigation", "native-drag-edge-blocked",
+                            SC.NativeActions.stopDirect, actor, { preservePosture = true })
                     end
                     state.nativeLease = nil
                     return "failed", "path_blocked:" .. tostring(dragReason)
@@ -5567,7 +5575,8 @@ local function maintainNativeLease(actor, state, goalSquare, now)
                     if accepted == false then
                         if SC.NativeActions
                             and type(SC.NativeActions.stopDirect) == "function" then
-                            pcall(SC.NativeActions.stopDirect, actor, {
+                            SC.Call.checked("navigation", "native-stair-passage-rejected",
+                                SC.NativeActions.stopDirect, actor, {
                                 preservePosture = true,
                             })
                         end
@@ -5632,7 +5641,8 @@ local function maintainNativeLease(actor, state, goalSquare, now)
         if objectLocked(aheadDoor)
             and not actorCanUnlock(actor, aheadDoor, doorFrom) then
             if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
-                pcall(SC.NativeActions.stopDirect, actor, { preservePosture = true })
+                SC.Call.checked("navigation", "native-door-locked",
+                    SC.NativeActions.stopDirect, actor, { preservePosture = true })
             end
             state.nativeLease = nil
             -- A door this companion cannot unlock stays shut. The edge was
@@ -5664,7 +5674,8 @@ local function maintainNativeLease(actor, state, goalSquare, now)
                 doorFrom, doorTo, now, traversalContext)
             if opened == false then
                 if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
-                    pcall(SC.NativeActions.stopDirect, actor, { preservePosture = true })
+                    SC.Call.checked("navigation", "native-door-open-failed",
+                        SC.NativeActions.stopDirect, actor, { preservePosture = true })
                 end
                 state.nativeLease = nil
                 return "failed", openStatus or "door_open_failed"
@@ -5774,10 +5785,11 @@ local function maintainNativeLease(actor, state, goalSquare, now)
     }
     if wallClimbTimedOut and SC.NativeActions
         and type(SC.NativeActions.cancelStuckClimb) == "function" then
-        pcall(SC.NativeActions.cancelStuckClimb, actor)
+        SC.Call.checked("navigation", "cancel-stuck-climb", SC.NativeActions.cancelStuckClimb, actor)
     end
     if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
-        pcall(SC.NativeActions.stopDirect, actor, { preservePosture = true })
+        SC.Call.checked("navigation", "stop-ended-native-lease",
+            SC.NativeActions.stopDirect, actor, { preservePosture = true })
     end
     state.nativeLease = nil
     state.nativeLeaseEndReason = wallClimbTimedOut and "native_path_wall_climb_timeout"
@@ -5840,7 +5852,8 @@ function Navigation._retainStairCrossingForRequest(actor, state, goalSquare,
         end
         if lease and lease.affordance == "stair_recovery" then
             if SC.NativeActions and type(SC.NativeActions.stopDirect) == "function" then
-                pcall(SC.NativeActions.stopDirect, actor, { preservePosture = true })
+                SC.Call.checked("navigation", "stop-retained-stair-crossing",
+                    SC.NativeActions.stopDirect, actor, { preservePosture = true })
             end
             state.nativeLease = nil
             state.path, state.pathSearch, state.pathGoalSquare = nil, nil, nil
@@ -8509,7 +8522,8 @@ function Navigation.requestAny(actor, candidates, movementMode, intent)
                 end
                 if existing.nativeLease and SC.NativeActions
                     and type(SC.NativeActions.stopDirect) == "function" then
-                    pcall(SC.NativeActions.stopDirect, actor, { preservePosture = true })
+                    SC.Call.checked("navigation", "stop-arrived-multi-goal-route",
+                        SC.NativeActions.stopDirect, actor, { preservePosture = true })
                 end
                 existing.nativeLease = nil
                 existing.multiGoalKey, existing.multiGoalSelected = nil, nil
@@ -8941,7 +8955,8 @@ function Navigation.cancel(actor, reason)
     T().cancel(actor, state, trafficContext)
     if not state then return false end
     if state.pendingDoorBash and SC.NativeActions then
-        pcall(SC.NativeActions.cancelWork, actor, reason or "navigation_cancelled")
+        SC.Call.checked("navigation", "cancel-door-bash",
+            SC.NativeActions.cancelWork, actor, reason or "navigation_cancelled")
         V().release(state.pendingDoorBash.door, actor)
         state.pendingDoorBash = nil
     end

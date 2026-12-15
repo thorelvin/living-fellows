@@ -2611,7 +2611,7 @@ function vehicleService.reset()
     for _, stored in pairs(storedById) do
         if stored.spawnTicket ~= nil and SC.Actor ~= nil
             and type(SC.Actor.cancelSpawn) == "function" then
-            pcall(SC.Actor.cancelSpawn, stored.spawnTicket)
+            SC.Call.checked("vehicle", "reset-spawn-ticket", SC.Actor.cancelSpawn, stored.spawnTicket)
         end
     end
     storedById = {}

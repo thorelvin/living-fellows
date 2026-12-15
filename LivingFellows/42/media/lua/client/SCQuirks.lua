@@ -750,7 +750,7 @@ end
 
 local function clearVisual(actor)
     if SC.NativeActions and type(SC.NativeActions.clearVisual) == "function" then
-        pcall(SC.NativeActions.clearVisual, actor)
+        SC.Call.checked("quirks", "clear-visual", SC.NativeActions.clearVisual, actor)
     end
 end
 
@@ -1069,10 +1069,12 @@ function Quirks.interrupt(actor, reason)
         persist(actor)
     end
     if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-        pcall(SC.Navigation.cancel, actor, reason or "ritual_interrupted")
+        SC.Call.checkedUnless("quirks", "interrupt-ritual-path", false,
+            SC.Navigation.cancel, actor, reason or "ritual_interrupted")
     end
     if SC.NativeActions and type(SC.NativeActions.cancelVisual) == "function" then
-        pcall(SC.NativeActions.cancelVisual, actor, reason or "ritual_interrupted")
+        SC.Call.checked("quirks", "interrupt-ritual-visual",
+            SC.NativeActions.cancelVisual, actor, reason or "ritual_interrupted")
     end
     if episode.square and shrineReservations[episode.square] == actor then
         shrineReservations[episode.square] = nil

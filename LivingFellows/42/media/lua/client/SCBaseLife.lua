@@ -3279,9 +3279,9 @@ local function interruptGatherWorkers(order, reason)
     for _, workerId in ipairs(order and order.workers or {}) do
         local actor = U().resolveActor(workerId)
         if actor and SC.BaseWork and type(SC.BaseWork.cancel) == "function" then
-            pcall(SC.BaseWork.cancel, actor, reason)
+            SC.Call.checked("base-life", "interrupt-gather-base-work", SC.BaseWork.cancel, actor, reason)
         elseif actor and SC.GatherWork and type(SC.GatherWork.cancelActor) == "function" then
-            pcall(SC.GatherWork.cancelActor, actor, reason)
+            SC.Call.checked("base-life", "interrupt-gather-task", SC.GatherWork.cancelActor, actor, reason)
         end
     end
 end
@@ -5140,7 +5140,8 @@ function BaseLife.takeOverBuild(id)
         if okay ~= true then return false, reason or "build_action_cancel_failed" end
         local actor = U().resolveActor and U().resolveActor(job.reservedBy) or nil
         if actor and SC.Navigation and type(SC.Navigation.cancel) == "function" then
-            pcall(SC.Navigation.cancel, actor, "player_takeover")
+            SC.Call.checkedUnless("base-life", "player-takeover-path", false,
+                SC.Navigation.cancel, actor, "player_takeover")
         end
     end
     job.state, job.reservedBy, job.leaseUntil = "manual", nil, 0

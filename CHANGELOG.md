@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.192 - Cancellation and release diagnostics
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Log refused or failed companion cleanup operations with a cooldown. Existing cancellation and retry behavior stays in place.
+
 ## 0.27.191 - Companion lifecycle ownership
 
 Bridge protocol 42.22-isocompanion-41.

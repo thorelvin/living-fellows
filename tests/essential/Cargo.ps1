@@ -218,6 +218,7 @@
     (Join-Path $Core 'expedition_forests_harness.lua')) }
 
 @{ Name = 'wood-controller-ownership'; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCPersonalItems.lua'),
@@ -625,6 +626,7 @@
     (Join-Path $Core 'wood_collection_fixture.lua'),
     (Join-Path $Core 'expedition_wood_harness.lua')) }
 @{ Name = 'oddball-loretta-vehicle'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Core 'oddball_loretta_fixture.lua'),
     (Join-Path $Client 'SCVehicle.lua'),
@@ -948,6 +950,7 @@
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $Gameplay 'vehicle_policy_harness.lua')) }
 @{ Name = 'expedition-container-search'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
@@ -956,6 +959,7 @@
     (Join-Path $Client 'SCEncounter.lua'),
     (Join-Path $Gameplay 'expedition_container_search_harness.lua')) }
 @{ Name = 'expedition-forage-trip'; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
@@ -968,6 +972,7 @@
     (Join-Path $Client 'SCForageExpedition.lua'),
     (Join-Path $Gameplay 'expedition_forage_trip_harness.lua')) }
 @{ Name = 'expedition-search-deadline'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
@@ -979,6 +984,7 @@
     (Join-Path $Client 'SCExpeditionCar.lua'),
     (Join-Path $Gameplay 'expedition_search_deadline_harness.lua')) }
 @{ Name = 'camp-supply-budget'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
@@ -991,6 +997,7 @@
     (Join-Path $Client 'SCPerformance.lua'),
     (Join-Path $Gameplay 'camp_supply_budget_harness.lua')) }
 @{ Name = 'supply-policy'; Extended = $true; Files = @(
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),

@@ -12,6 +12,8 @@ local methodCache = {}
 local missingMethodCache = {}
 local staticCache = {}
 local nativeCallTracer = nil
+local nextCleanupLog = {}
+local cleanupLogCooldownMs = 60000
 
 local function lookupMember(object, name)
     return object[name]
@@ -130,6 +132,43 @@ function Call.protected(callback, ...)
         return false, values[2]
     end
     return true, Call.unpack(values, 2, values.n)
+end
+
+local function logCleanupFailure(subsystem, label, reason)
+    local key = subsystem .. ":" .. label
+    local now = type(getTimestampMs) == "function" and tonumber(getTimestampMs()) or 0
+    if now < (nextCleanupLog[key] or 0) then return end
+    nextCleanupLog[key] = now + cleanupLogCooldownMs
+    if reason == nil then reason = "returned false" end
+    print("[LivingFellows][cleanup] " .. subsystem .. " " .. label .. " failed: " .. tostring(reason))
+end
+
+local function checkedResult(subsystem, label, expectedReason, called, ...)
+    local success, reason = ...
+    if not called then
+        pcall(logCleanupFailure, subsystem, label, success)
+    elseif success == false then
+        local expected = expectedReason ~= nil and (
+            (expectedReason == false and reason == nil)
+            or (type(expectedReason) == "string" and expectedReason == reason)
+            or (type(expectedReason) == "table" and reason ~= nil and expectedReason[reason] == true)
+        )
+        if not expected then pcall(logCleanupFailure, subsystem, label, reason) end
+    end
+    return called, ...
+end
+
+-- Preserve the complete protected-call tuple, including nils. A refused
+-- release remains the caller's responsibility after it has been logged.
+function Call.checked(subsystem, label, callback, ...)
+    return checkedResult(subsystem, label, nil, pcall(callback, ...))
+end
+
+-- Some cleanup APIs return false when the resource is already absent. Exempt
+-- only the known refusal reason, with false standing for no supplied reason.
+-- Exceptions always log, even if the error happens to match an exempt reason.
+function Call.checkedUnless(subsystem, label, expectedReason, callback, ...)
+    return checkedResult(subsystem, label, expectedReason, pcall(callback, ...))
 end
 
 function Call.method(object, name, ...)

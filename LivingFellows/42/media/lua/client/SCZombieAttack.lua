@@ -610,7 +610,7 @@ local function resolveGrapple(actor, current, attackers, evidence)
                 knockCompanionDown(actor)
                 -- Drop whatever it was doing; a pinned companion cannot act.
                 if SC.Actor and type(SC.Actor.stop) == "function" then
-                    pcall(SC.Actor.stop, actor)
+                    SC.Call.checked("zombie-attack", "stop-pinned-companion", SC.Actor.stop, actor)
                 end
                 grabState[actor] = { pinned = true, pinnedAt = current,
                     nextDragAt = current + 700 }

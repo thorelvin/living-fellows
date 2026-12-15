@@ -1271,12 +1271,15 @@ local function releaseTreatmentResources(helper, state, reason)
     if SC.NativeActions and type(SC.NativeActions.cancelVisual) == "function" then
         local visual = state.phase == "ripping" and "rip_clothing_for_bandage"
             or state.phase == "bandaging" and (state.visualAction or "kneel_treat") or nil
-        if visual then pcall(SC.NativeActions.cancelVisual, helper,
-            reason or "medical_cancelled") end
+        if visual then
+            SC.Call.checked("medical", "release-treatment-visual",
+                SC.NativeActions.cancelVisual, helper, reason or "medical_cancelled")
+        end
     end
     if state.phase == "approaching" and SC.Navigation
         and type(SC.Navigation.cancel) == "function" then
-        pcall(SC.Navigation.cancel, helper, reason or "medical_cancelled")
+        SC.Call.checkedUnless("medical", "release-treatment-path", false,
+            SC.Navigation.cancel, helper, reason or "medical_cancelled")
     end
     if rolledBack then
         if SC.MedicalMaintenance then SC.MedicalMaintenance.handoff(state) end

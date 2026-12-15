@@ -782,7 +782,7 @@ function Needs.assess(actor, runtime)
         active = ok and value == true
         if ok and value ~= true and kind ~= nil
             and type(SC.NativeActions.finishNeeds) == "function" then
-            pcall(SC.NativeActions.finishNeeds, actor)
+            SC.Call.checked("needs", "finish-needs-action", SC.NativeActions.finishNeeds, actor)
             actionFinished = true
         end
     end
@@ -1522,7 +1522,8 @@ function Needs.cancelRefill(actor, reason)
     clearRefillSearch(state)
     state.refillInventoryDue, state.nextRefillInventoryAt = false, 0
     if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-        pcall(SC.Navigation.cancel, actor, reason or "water_refill_deferred")
+        SC.Call.checkedUnless("needs", "cancel-refill-path", false,
+            SC.Navigation.cancel, actor, reason or "water_refill_deferred")
     end
     return true
 end
@@ -1879,7 +1880,8 @@ function Needs.pauseRoutine(actor,reason,assessment)
         state.routineWork,state.foodTier,state.foodPending=nil,nil,nil
         state.waterSource,state.waterCandidateList,state.waterOriginSquare=nil,nil,nil
         if SC.Navigation and type(SC.Navigation.cancel)=="function" then
-            pcall(SC.Navigation.cancel,actor,reason or "leader_moving")
+            SC.Call.checkedUnless("needs", "pause-routine-path", false,
+                SC.Navigation.cancel,actor,reason or "leader_moving")
         end
     end
     return released,why
@@ -1912,7 +1914,8 @@ function Needs.cancel(actor, reason)
             if restored~=true then return false,why or "bathroom_clothing_restore_pending" end
         end
         if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-            pcall(SC.Navigation.cancel, actor, reason or "bathroom_break_cancelled")
+            SC.Call.checkedUnless("needs", "cancel-bathroom-path", false,
+                SC.Navigation.cancel, actor, reason or "bathroom_break_cancelled")
         end
         state.pee = nil
     end

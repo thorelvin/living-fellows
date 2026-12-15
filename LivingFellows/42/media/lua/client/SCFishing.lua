@@ -683,7 +683,8 @@ local function stopPreparation(actor, state)
     if not state then return end
     if state.visualToken and SC.NativeActions
         and type(SC.NativeActions.cancelVisualOwned) == "function" then
-        pcall(SC.NativeActions.cancelVisualOwned, actor, state.visualToken,
+        SC.Call.checked("fishing", "cancel-preparation-visual",
+            SC.NativeActions.cancelVisualOwned, actor, state.visualToken,
             "fishing_preparation_cancelled")
     end
     local navigation = SC.Navigation
@@ -693,7 +694,8 @@ local function stopPreparation(actor, state)
         and current.goalAction == "move_to_base_storage"
         and current.approachRequestSerial == state.navigationSerial
         and type(navigation.cancel) == "function" then
-        pcall(navigation.cancel, actor, "fishing_preparation_cancelled")
+        SC.Call.checkedUnless("fishing", "cancel-preparation-path", false,
+            navigation.cancel, actor, "fishing_preparation_cancelled")
     end
     state.source, state.transaction, state.scan = nil, nil, nil
     state.navigationState, state.navigationSerial, state.visualToken = nil, nil, nil
@@ -882,11 +884,12 @@ local function cancelBaitAction(actor, state)
     if not queued then return end
     if action.action then
         if type(actor.cancelCompanionPendingAction) == "function" then
-            pcall(actor.cancelCompanionPendingAction, actor, action.action)
+            SC.Call.checkedUnless("fishing", "cancel-bait-pending-start", false,
+                actor.cancelCompanionPendingAction, actor, action.action)
         end
-        pcall(action.forceStop, action)
+        SC.Call.checked("fishing", "stop-bait-action", action.forceStop, action)
     elseif type(action.forceCancel) == "function" then
-        pcall(action.forceCancel, action)
+        SC.Call.checked("fishing", "cancel-bait-action", action.forceCancel, action)
     end
     if type(queue.removeFromQueue) == "function" then
         pcall(queue.removeFromQueue, queue, action)
@@ -898,11 +901,13 @@ local function cleanFishing(actor, state, reason)
     cancelBaitAction(actor, state)
     if state.visualAt ~= nil and SC.NativeActions
         and type(SC.NativeActions.cancelVisual) == "function" then
-        pcall(SC.NativeActions.cancelVisual, actor, reason or "fishing_cancelled")
+        SC.Call.checked("fishing", "cancel-fishing-visual",
+            SC.NativeActions.cancelVisual, actor, reason or "fishing_cancelled")
     end
     if state.delivering and SC.Navigation
         and type(SC.Navigation.cancel) == "function" then
-        pcall(SC.Navigation.cancel, actor, reason or "fishing_cancelled")
+        SC.Call.checkedUnless("fishing", "cancel-fishing-path", false,
+            SC.Navigation.cancel, actor, reason or "fishing_cancelled")
     end
     if state.bobber then pcall(state.bobber.destroy, state.bobber) end
     if state.rodSim and state.rodSim.resetItemModel then

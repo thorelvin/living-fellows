@@ -1075,7 +1075,7 @@ end
 
 function spawn.reset()
     if pendingSpawn ~= nil and pendingSpawn.ticket ~= nil and SC.Actor ~= nil and type(SC.Actor.cancelSpawn) == "function" then
-        pcall(SC.Actor.cancelSpawn, pendingSpawn.ticket)
+        SC.Call.checked("spawn", "reset-spawn-ticket", SC.Actor.cancelSpawn, pendingSpawn.ticket)
     end
     pendingSpawn = nil
     lastDebugAttempt = -math.huge

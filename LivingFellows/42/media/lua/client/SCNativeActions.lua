@@ -1741,7 +1741,7 @@ cancelOwnedTimedAction = function(queue, timedAction)
         invoke(timedAction.character, "cancelCompanionPendingAction", timedAction.action)
     end
     if timedAction ~= nil and timedAction.action ~= nil then
-        pcall(timedAction.forceStop, timedAction)
+        SC.Call.checked("native-actions", "cancel-owned-timed-action", timedAction.forceStop, timedAction)
     end
     if type(queue) == "table" and type(queue.removeFromQueue) == "function" then
         pcall(queue.removeFromQueue, queue, timedAction)
@@ -8294,13 +8294,15 @@ function actions.releaseActor(actor)
     pcall(actions.interruptOwnedActivity, actor, "actor_released")
     if SC.NativeFireActions then SC.NativeFireActions.reset(actor, "actor_released") end
     if SC.NativeFishingNets then SC.NativeFishingNets.reset(actor, "actor_released") end
-    pcall(actions.cancelWeaponEquip, actor, nil, "actor_released")
+    SC.Call.checked("native-actions", "retire-weapon-equip",
+        actions.cancelWeaponEquip, actor, nil, "actor_released")
     equip.records[actor] = nil
-    pcall(actions.cancelFirstAid, actor, nil, "actor_released")
+    SC.Call.checked("native-actions", "retire-first-aid",
+        actions.cancelFirstAid, actor, nil, "actor_released")
     firstAid.records[actor] = nil
-    pcall(actions.cancelSmoke, actor, "actor_released")
+    SC.Call.checked("native-actions", "retire-smoke", actions.cancelSmoke, actor, "actor_released")
     smoke.records[actor] = nil
-    pcall(actions.cancelHabitDrink, actor, "actor_released")
+    SC.Call.checked("native-actions", "retire-drink", actions.cancelHabitDrink, actor, "actor_released")
     drink.records[actor] = nil
     activeWork[actor] = nil
     activeNeeds[actor] = nil

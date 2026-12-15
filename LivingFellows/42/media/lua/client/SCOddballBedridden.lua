@@ -247,7 +247,8 @@ local function cancelLie(actor)
         end
         if owned then
             if queue.current and type(queue.current.forceCancel) == "function" then
-                pcall(queue.current.forceCancel, queue.current)
+                SC.Call.checked("oddball-bedridden", "cancel-lie-down",
+                    queue.current.forceCancel, queue.current)
             end
             if type(queue.resetQueue) == "function" then
                 pcall(queue.resetQueue, queue)
