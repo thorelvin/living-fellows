@@ -421,20 +421,6 @@ do
         end,
     })
     register({
-        name = "log-yard-split", owner = "SCLogYard", marks = { "LF_LogYardSplit" },
-        check = function(item, data)
-            if data.LF_LogYardSplit ~= nil and (not SC.LogYard or not SC.LogYard.splitReserved
-                or SC.LogYard.splitReserved(item)) then return true end
-        end,
-    })
-    register({
-        name = "log-yard-bundle", owner = "SCLogYard", marks = { "LF_LogYardBundle" },
-        check = function(item, data)
-            if data.LF_LogYardBundle ~= nil and SC.LogYard and SC.LogYard.reserved
-                and SC.LogYard.reserved(item) then return true end
-        end,
-    })
-    register({
         name = "floor-sort", owner = "SCFloorSort", marks = { "LF_FloorSortJob" },
         check = function(item, data)
             return (floorSortHeld(item, data, true))
@@ -560,7 +546,8 @@ do
         { read = itemData, missing = false, steps = {
             { name = "chef-supply", reason = "chef_supply_owned" },
             { name = "base-return", reason = "base_return_stock" },
-            "log-yard-split", "log-yard-bundle", "floor-sort",
+            { name = "log-yard-split", fallback = WorkChecks.logYardSplit },
+            { name = "log-yard-bundle", fallback = WorkChecks.logYardBundle }, "floor-sort",
             { name = "field-work", stopOnFalse = true },
             { name = "production-tool", stopOnFalse = true },
             { name = "production-order", stopOnFalse = true },
@@ -580,8 +567,8 @@ do
         } },
         { read = itemData, missing = true, missingReason = "item_mod_data_unavailable", steps = {
             { name = "chef-supply", reason = "chef_supply_owned" },
-            { name = "log-yard-split", reason = "log_yard_split_pending" },
-            { name = "log-yard-bundle", reason = "log_yard_work_pending" },
+            { name = "log-yard-split", reason = "log_yard_split_pending", fallback = WorkChecks.logYardSplit },
+            { name = "log-yard-bundle", reason = "log_yard_work_pending", fallback = WorkChecks.logYardBundle },
             { name = "trade-recovery", reason = "trade_recovery_owned" },
             { name = "quest-item", reason = "quest_item_owned" },
             { name = "quest-reward", reason = "quest_item_owned" },

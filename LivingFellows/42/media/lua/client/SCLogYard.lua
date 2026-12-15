@@ -1,9 +1,15 @@
 -- SPDX-License-Identifier: MIT
 
+if type(require) == "function" then
+    require "SCCustody"
+    require "SCCustodyWorkChecks"
+end
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 SC.LogYard = SC.LogYard or {}
 local Yard = SC.LogYard
+local Custody = SC.Custody
+local Checks = SC.CustodyWorkChecks
 
 local function U() return SC.GameplayUtil end
 local SPLIT_MARK = "LF_LogYardSplit"
@@ -551,6 +557,13 @@ function Yard.reserved(item)
     unmark(item, id)
     return false
 end
+if not Custody.registered("log-yard-bundle", "SCLogYard") then
+    Custody.claim {
+        name = "log-yard-bundle", owner = "SCLogYard", marks = { "LF_LogYardBundle" },
+        check = Checks.logYardBundle, clearOnHolderGone = true, deathOrder = 1,
+    }
+end
+
 local itemSearches = setmetatable({}, { __mode = "k" })
 local function findItem(container, id, nativeId)
     if not container or not id then return nil, false end
@@ -1024,6 +1037,13 @@ end
 -- New unstack receipts belong to the existing build/production job. Output
 -- tokens describe only items returned by the stock recipe, never replacements.
 function Yard.splitReserved(item) return splitOf(item) ~= nil end
+
+if not Custody.registered("log-yard-split", "SCLogYard") then
+    Custody.claim {
+        name = "log-yard-split", owner = "SCLogYard", marks = { "LF_LogYardSplit" },
+        check = Checks.logYardSplit,
+    }
+end
 
 local function unstackRows(actor, square, receipt)
     local ground, rows, pending = {}, {}, false
