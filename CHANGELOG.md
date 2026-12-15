@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.231 - Decision cleanup registry
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Register cleanup handlers with their existing early, after-work and after-needs slots.
+
 ## 0.27.230 - Decision dispatch adapters
 
 Bridge protocol 42.22-isocompanion-41.

@@ -3959,46 +3959,95 @@ local function quietSurroundings(actor, snapshot)
         and not (route and route.goalSquare)
 end
 
-local function leaveDecisionAt(slot, previous, selected, recheck, actor, state)
-    if slot == "early" then
-        if previous == "field_work" and selected.kind ~= "field_work"
+DECISION_KINDS.field_work.leave = {
+    slot = "early",
+    run = function(selected, recheck, actor)
+        if selected.kind ~= "field_work"
             and not recheck and SC.FieldWork and SC.FieldWork.interrupt then
             SC.FieldWork.interrupt(actor)
         end
-        if previous == "expedition_force_entry" and selected.kind ~= "expedition_force_entry"
+        return true
+    end,
+}
+
+DECISION_KINDS.expedition_force_entry.leave = {
+    slot = "early",
+    run = function(selected, recheck, actor)
+        if selected.kind ~= "expedition_force_entry"
             and not recheck and SC.Expedition.cancelForceEntry then
             local stopped, why = SC.Expedition.cancelForceEntry(actor, "force_open_interrupted")
             if stopped ~= true then return false, why end
         end
-        if previous == "force_tool_return" and selected.kind ~= "force_tool_return"
+        return true
+    end,
+}
+
+DECISION_KINDS.force_tool_return.leave = {
+    slot = "early",
+    run = function(selected, recheck, actor)
+        if selected.kind ~= "force_tool_return"
             and not recheck and SC.ForceEntry then
             local stopped, why = SC.ForceEntry.cancel(actor, "force_tool_return_interrupted")
             if stopped ~= true then return false, why end
         end
-        if previous == "fishing" and selected.kind ~= "fishing" and not recheck
+        return true
+    end,
+}
+
+DECISION_KINDS.fishing.leave = {
+    slot = "early",
+    run = function(selected, recheck, actor)
+        if selected.kind ~= "fishing" and not recheck
             and SC.Fishing and type(SC.Fishing.cancel) == "function" then
             SC.Fishing.cancel(actor, "fishing_preempted")
         end
-        if previous == "expedition_forage" and selected.kind ~= "expedition_forage"
+        return true
+    end,
+}
+
+DECISION_KINDS.expedition_forage.leave = {
+    slot = "early",
+    run = function(selected, recheck, actor)
+        if selected.kind ~= "expedition_forage"
             and not recheck and SC.Expedition.cancelForage then
             local stopped, why = SC.Expedition.cancelForage(actor, "forage_preempted")
             if stopped ~= true then return false, why end
         end
-        if previous == "expedition_trap_line" and selected.kind ~= "expedition_trap_line"
+        return true
+    end,
+}
+
+DECISION_KINDS.expedition_trap_line.leave = {
+    slot = "early",
+    run = function(selected, recheck, actor)
+        if selected.kind ~= "expedition_trap_line"
             and not recheck and SC.TrapLineWork then
             local stopped, why = SC.TrapLineWork.cancel(actor, "trap_line_preempted")
             if stopped ~= true then return false, why end
         end
-        if previous == "expedition_delivery" and selected.kind ~= "expedition_delivery" and not recheck
+        return true
+    end,
+}
+
+DECISION_KINDS.expedition_delivery.leave = {
+    slot = "early",
+    run = function(selected, recheck, actor)
+        if selected.kind ~= "expedition_delivery" and not recheck
             and SC.Expedition and SC.Expedition.cancelTrapLineDelivery then
             local stopped, why = SC.Expedition.cancelTrapLineDelivery(actor, "trap_line_delivery_preempted")
             if stopped ~= true then return false, why end
         end
-    elseif slot == "afterWork" then
+        return true
+    end,
+}
+
+DECISION_KINDS.downtime.leave = {
+    slot = "afterWork",
+    run = function(selected, recheck, actor, state)
         -- Downtime owns a timed animation and sometimes a reserved object. Release
         -- both before another decision may translate the actor; otherwise the old
         -- kneeling pose can move with the new follow path.
-        if previous == "downtime" and selected.kind ~= "downtime" and not recheck
+        if selected.kind ~= "downtime" and not recheck
             and SC.Downtime and type(SC.Downtime.peek) == "function"
             and type(SC.Downtime.cancel) == "function" then
             local downtimeState = SC.Downtime.peek(actor)
@@ -4010,8 +4059,14 @@ local function leaveDecisionAt(slot, previous, selected, recheck, actor, state)
                 end
             end
         end
-    elseif slot == "afterNeeds" then
-        if previous == "water_refill" and selected.kind ~= "water_refill"
+        return true
+    end,
+}
+
+DECISION_KINDS.water_refill.leave = {
+    slot = "afterNeeds",
+    run = function(selected, recheck, actor)
+        if selected.kind ~= "water_refill"
             and not recheck and SC.Needs
             and type(SC.Needs.cancelRefill) == "function" then
             local nativeActive = SC.NativeActions
@@ -4021,7 +4076,14 @@ local function leaveDecisionAt(slot, previous, selected, recheck, actor, state)
                 SC.Needs.cancelRefill(actor, "water_refill_deferred")
             end
         end
-    end
+        return true
+    end,
+}
+
+local function leaveDecisionAt(slot, previous, selected, recheck, actor, state)
+    local entry = DECISION_KINDS[previous]
+    local leave = entry and entry.leave
+    if leave and leave.slot == slot then return leave.run(selected, recheck, actor, state) end
     return true
 end
 
