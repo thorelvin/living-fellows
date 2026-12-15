@@ -2065,6 +2065,14 @@ local function greetingPulse(player, records, current)
     if not budgetAllows(current) then return false, "flavor_budget" end
     local radius = config("meetingGreetingDistance", 6)
     local playerRadius = config("meetingGreetingPlayerDistance", 14)
+    local candidates, checkedCommands = {}, {}
+    local peekExisting = SC.Commands and SC.Commands.peekExisting
+    for _, record in ipairs(records or {}) do
+        local commands = type(peekExisting) == "function" and peekExisting(record.actor)
+        if type(commands) ~= "table" or commands.recruited ~= true then
+            candidates[#candidates + 1] = record
+        end
+    end
     for _, firstRecord in ipairs(records or {}) do
         local first = firstRecord.actor
         local firstCommands = available(firstRecord, player, current, playerRadius)
@@ -2080,10 +2088,15 @@ local function greetingPulse(player, records, current)
                     return true, "nickname_coin_player"
                 end
             end
-            for _, secondRecord in ipairs(records or {}) do
+            for _, secondRecord in ipairs(candidates) do
                 local second = secondRecord.actor
-                local secondCommands = second ~= first and freeSurvivor(secondRecord, current) or nil
-                if secondCommands and secondCommands.recruited ~= true
+                local secondCommands = checkedCommands[secondRecord]
+                if second ~= first and secondCommands == nil then
+                    -- Keep refusals so later speakers do not repeat eligibility checks.
+                    secondCommands = freeSurvivor(secondRecord, current) or false
+                    checkedCommands[secondRecord] = secondCommands
+                end
+                if second ~= first and secondCommands and secondCommands.recruited ~= true
                     and U().sameFloor(first, second) and U().distance(first, second) <= radius
                     and U().canSee(first, second)
                     and not (SC.Factions and type(SC.Factions.isHostileBetween) == "function"

@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.241 - Check greeting candidates once per pulse
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Skip recruited companions when choosing a stranger to greet.
+- Reuse eligibility checks across eligible speakers during one greeting pulse and preserve player nickname opportunities.
+
 ## 0.27.240 - Skip ineligible companion scene pairs
 
 Bridge protocol 42.22-isocompanion-41.

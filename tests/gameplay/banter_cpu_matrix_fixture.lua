@@ -8,7 +8,7 @@ SC_TEST_LOCAL_WRAPPERS = {
     ["SCBanter.lua"] = "freeSurvivor beginExchange",
     ["SCScenes.lua"] = "together start",
 }
-SC_TEST_BANTER_COST = { scenes = true, greeting = false }
+SC_TEST_BANTER_COST = { scenes = true, greeting = true }
 
 local function actorId(actor)
     return actor and actor.id or "-"
