@@ -1,6 +1,8 @@
 -- SPDX-License-Identifier: MIT
 -- Medic equipment uses the existing logistics decision; no event/timer service.
 local SC=LivingFellows
+if not SC.Custody and type(require) == "function" then require "SCCustody" end
+local Custody = SC.Custody
 SC.MedicKit=SC.MedicKit or {}
 local K=SC.MedicKit
 local states=setmetatable({},{__mode="k"})
@@ -419,4 +421,14 @@ function K.step(actor,audit)
     return wait(state,blocked == "kit" and "medic_kit_unavailable"
         or blocked and "medic_kit_supplies_missing" or "medic_kit_ready")
 end
+
+if Custody and not Custody.registered("medic-kit-loan", "SCMedicKit") then
+    Custody.claim {
+        name = "medic-kit-loan", owner = "SCMedicKit", marks = { MARKER },
+        check = function(item, _, ctx)
+            return SC.MedicKit.retained(ctx.actor, item)
+        end,
+    }
+end
+
 return K
