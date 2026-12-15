@@ -2,6 +2,7 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.Call and type(require) == "function" then require "SCCall" end
 SC.ConstructionPlanner = SC.ConstructionPlanner or {}
 local Planner = SC.ConstructionPlanner
 
@@ -56,13 +57,8 @@ function Planner.acceptedText()
 end
 
 local function call(object, method, ...)
-    if not object then return nil end
-    local found, callable = pcall(function() return object[method] end)
-    if not found or type(callable) ~= "function" then return nil end
-    local okay, result = pcall(callable, object, ...)
     -- Keep a real false: getNorth() == false is a west-facing object.
-    if not okay then return nil end
-    return result
+    return (SC.Call.value(object, method, ...))
 end
 
 local function loadedSquare(x, y, z)

@@ -1,17 +1,14 @@
 -- SPDX-License-Identifier: MIT
 -- Bounded day-offset reads from the native forecaster. Its raw list starts
 -- ten days in the past; getForecast(1), not getForecasts().get(1), is tomorrow.
+
 local SC = LivingFellows
+if not SC.Call and type(require) == "function" then require "SCCall" end
 SC.OddballForecast = SC.OddballForecast or {}
 local Forecast = SC.OddballForecast
 
 local function invoke(object, method, ...)
-    if object == nil then return nil end
-    local okay, value = pcall(function(...)
-        return object[method](object, ...)
-    end, ...)
-    if okay then return value end
-    return nil
+    return (SC.Call.value(object, method, ...))
 end
 
 local function number(value,lo,hi)

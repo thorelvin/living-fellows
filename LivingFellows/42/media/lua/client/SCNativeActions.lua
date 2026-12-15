@@ -317,16 +317,8 @@ local function isUrgentAction(action, intent)
 end
 
 local function method(object, name)
-    if object == nil then
-        return nil
-    end
-    local ok, value = pcall(function()
-        return object[name]
-    end)
-    if not ok or type(value) ~= "function" then
-        return nil
-    end
-    return value
+    local ok, callback = SC.Call.resolve(object, name)
+    return ok and callback or nil
 end
 
 local function invoke(object, name, ...)

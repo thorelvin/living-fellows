@@ -427,9 +427,8 @@ local weakStarterMeleeWeapons = {
 }
 
 local function method(object, name)
-    if object == nil then return nil end
-    local ok, value = pcall(function() return object[name] end)
-    return ok and type(value) == "function" and value or nil
+    local ok, callback = SC.Call.resolve(object, name)
+    return ok and callback or nil
 end
 
 local function invoke(object, name, ...)

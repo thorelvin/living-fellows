@@ -49,6 +49,7 @@
     (Join-Path $Client 'SCExpeditionRoute.lua'),
     (Join-Path $Client 'SCStairTransition.lua'),
     (Join-Path $Client 'SCExpeditionCar.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCExpeditionTargets.lua'),
     (Join-Path $Shared 'SCForceEntryState.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),

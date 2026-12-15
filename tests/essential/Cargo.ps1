@@ -208,6 +208,7 @@
     (Join-Path $Shared 'SCSpeechColors.lua'),
     (Join-Path $Client 'SCLoggingWork.lua'),
     (Join-Path $Client 'SCExpeditionWood.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCExpeditionTargets.lua'),
     (Join-Path $Core 'wood_collection_fixture.lua'),
     (Join-Path $Essential 'wood_collection_harness.lua')) }
@@ -232,6 +233,7 @@
     (Join-Path $Client 'SCExpeditionRoute.lua'),
     (Join-Path $Client 'SCExpeditionForests.lua'),
     (Join-Path $Client 'SCExpeditionWood.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCExpeditionTargets.lua'),
     (Join-Path $Client 'SCExpeditionFuel.lua'),
     (Join-Path $Shared 'SCForceEntryState.lua'),

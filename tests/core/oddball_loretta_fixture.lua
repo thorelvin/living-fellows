@@ -345,15 +345,16 @@ end
 SC.Registry = { records = {}, byId = function(id) return SC.Registry.records[id] end,
     idOf = function(actor) return actor and actor.id end }
 SC.Registry.living = function() return SC.Registry.livingActors or {} end
-SC.Call = { method = function(object, name, ...)
+SC.Call = SC.Call or {}
+function SC.Call.method(object, name, ...)
     if not object or type(object[name]) ~= "function" then return false, nil end
     local okay, value = pcall(object[name], object, ...)
     return okay, value
-end,
-    static = function(object, name, ...)
-        if not object or type(object[name]) ~= "function" then return false, nil end
-        return pcall(object[name], ...)
-    end }
+end
+function SC.Call.static(object, name, ...)
+    if not object or type(object[name]) ~= "function" then return false, nil end
+    return pcall(object[name], ...)
+end
 SCBridge = { setStoryZombieIgnored = function(actor, enabled)
     C.bridgeCalls = C.bridgeCalls + 1
     C.bridgeHistory[#C.bridgeHistory + 1] = { actor = actor,

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.196 - Shared engine call adapters
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Routed equivalent engine method lookups through the shared call helper. This reduces Lua stack traces when a game object exposes no callable method.
+
 ## 0.27.195 - Inventory and sleep hook ownership
 
 Bridge protocol 42.22-isocompanion-41.

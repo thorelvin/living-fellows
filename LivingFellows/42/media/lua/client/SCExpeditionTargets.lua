@@ -1,18 +1,16 @@
 -- SPDX-License-Identifier: MIT
 -- Manual map targets are plain data. Knowledge and geometry are read again at
 -- review/dispatch; a UI label or saved distance never grants permission.
+
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.Call and type(require) == "function" then require "SCCall" end
 SC.ExpeditionTargets = SC.ExpeditionTargets or {}
 local T = SC.ExpeditionTargets
 local kinds = { scout = true, search = true, fish = true, wood = true, fuel = true }
 
 local function call(object, method, ...)
-    if object == nil then return nil end
-    local ok, fn = pcall(function() return object[method] end)
-    if not ok or type(fn) ~= "function" then return nil end
-    local success, value = pcall(fn, object, ...)
-    return success and value or nil
+    return SC.Call.value(object, method, ...) or nil
 end
 
 local function tile(value)

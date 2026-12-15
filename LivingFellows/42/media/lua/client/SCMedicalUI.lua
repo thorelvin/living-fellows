@@ -2,8 +2,10 @@
 -- A native companion can be treated by the vanilla other-player health panel,
 -- but cannot answer the consent request used for two human players. Own the
 -- short-lived movement hold while the local player checks or treats them.
+
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.Call and type(require) == "function" then require "SCCall" end
 SC.MedicalUI = SC.MedicalUI or {}
 local MedicalUI = SC.MedicalUI
 
@@ -14,9 +16,7 @@ MedicalUI.CHECK_TIMEOUT_MS = 20000
 local session
 
 local function call(object, method, ...)
-    if not object then return nil end
-    local ok, value = pcall(function(...) return object[method](object, ...) end, ...)
-    return ok and value or nil
+    return SC.Call.value(object, method, ...) or nil
 end
 
 local function nowMs()

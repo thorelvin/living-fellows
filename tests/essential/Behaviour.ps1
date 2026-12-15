@@ -1114,6 +1114,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'oddball_smoker_harness.lua')) }
 @{ Name = 'oddball-soldier'; Extended = $true; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballForecast.lua'),
     (Join-Path $Client 'SCOddballDistressRadio.lua'),
     (Join-Path $Client 'SCOddballSoldier.lua'),
@@ -1124,6 +1125,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Core 'oddball_tupelo_harness.lua')) }
 @{ Name = 'oddball-velma'; Extended = $true; Files = @(
     (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballForecast.lua'),
     (Join-Path $Client 'SCOddballVelma.lua'),
     (Join-Path $Core 'oddball_velma_harness.lua')) }

@@ -62,6 +62,7 @@ $interfacePanelFiles = @(
     (Join-Path $UI 'SCUICrisisControlsTests.lua'),
     (Join-Path $UI 'SCUISocialTests.lua'),
     (Join-Path $UI 'SCHomeTripObservationTests.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCExpeditionTargets.lua'),
     (Join-Path $Client 'SCExpeditionMap.lua'),
     (Join-Path $Client 'SCCompanionMap.lua'),
@@ -113,6 +114,7 @@ $interfaceContextFiles = @(
     (Join-Path $GameRoot 'media\lua\server\BuildingObjects\ISBuildingObject.lua'),
     (Join-Path $GameRoot 'media\lua\client\ISUI\ISContextMenu.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCMedicalUI.lua'),
     (Join-Path $Client 'SCUIContext.lua')
 )
@@ -135,6 +137,7 @@ $interfaceContextFiles = @(
 ) }
 
 $interfaceTerminalFiles = @((Join-Path $UI 'SCTerminalFixture.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Shared 'SCEmmaAccess.lua'),
     (Join-Path $Shared 'SCEmmaCareData.lua'),
@@ -182,7 +185,6 @@ foreach ($module in @(
     (Join-Path $UI 'SCTerminalLocksTests.lua')
 ) }
 @{ Name = 'interface-terminal-access-and-keys'; Files = @($interfaceTerminalFiles) + @(
-    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $UI 'SCTerminalLockCardTests.lua'),
     (Join-Path $UI 'SCTerminalLockCardUITests.lua'),
     (Join-Path $UI 'SCTerminalLockCardDirectorTests.lua'),
@@ -440,6 +442,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCUIBasePolicyTests.lua'),
     (Join-Path $UI 'SCUIBaseRefreshTests.lua'),
     (Join-Path $UI 'SCHomeTripObservationTests.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCExpeditionTargets.lua'),
     (Join-Path $Client 'SCExpeditionMap.lua'),
     (Join-Path $Client 'SCCompanionMap.lua'),
@@ -451,6 +454,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $GameRoot 'media\lua\server\BuildingObjects\ISBuildingObject.lua'),
     (Join-Path $GameRoot 'media\lua\client\ISUI\ISContextMenu.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCMedicalUI.lua'),
     (Join-Path $Client 'SCUIContext.lua'),
     (Join-Path $UI 'SCMedicalContextTests.lua')) }
@@ -461,6 +465,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $GameRoot 'media\lua\server\BuildingObjects\ISBuildingObject.lua'),
     (Join-Path $GameRoot 'media\lua\client\ISUI\ISContextMenu.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCMedicalUI.lua'),
     (Join-Path $Client 'SCUIContext.lua'),
     (Join-Path $UI 'SCHomeTripContextTests.lua')) }
@@ -471,6 +476,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $GameRoot 'media\lua\server\BuildingObjects\ISBuildingObject.lua'),
     (Join-Path $GameRoot 'media\lua\client\ISUI\ISContextMenu.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCMedicalUI.lua'),
     (Join-Path $Client 'SCUIContext.lua'),
     (Join-Path $UI 'SCNicknameContextTests.lua')) }
@@ -481,6 +487,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $GameRoot 'media\lua\server\BuildingObjects\ISBuildingObject.lua'),
     (Join-Path $GameRoot 'media\lua\client\ISUI\ISContextMenu.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCMedicalUI.lua'),
     (Join-Path $Client 'SCUIContext.lua'),
     (Join-Path $UI 'SCStorageContextTests.lua')) }
@@ -491,6 +498,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $GameRoot 'media\lua\server\BuildingObjects\ISBuildingObject.lua'),
     (Join-Path $GameRoot 'media\lua\client\ISUI\ISContextMenu.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCMedicalUI.lua'),
     (Join-Path $Client 'SCUIContext.lua'),
     (Join-Path $UI 'SCTerminalContextTests.lua')) }
@@ -753,6 +761,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCGeneratorServices.lua'),
     (Join-Path $Client 'SCBuildingSecurity.lua'),
     (Join-Path $Client 'SCBuildingCircuits.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCExpeditionTargets.lua'),
     (Join-Path $Client 'SCTerminalServices.lua'),
     (Join-Path $UI 'SCBuildingServicesTests.lua'),
@@ -939,6 +948,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCGeneratorServices.lua'),
     (Join-Path $Client 'SCBuildingSecurity.lua'),
     (Join-Path $Client 'SCBuildingCircuits.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCExpeditionTargets.lua'),
     (Join-Path $Client 'SCTerminalServices.lua'),
     (Join-Path $Client 'SCTerminalScanUI.lua'),
@@ -1085,15 +1095,16 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCUIFormatTests.lua'),
     (Join-Path $Client 'SCUIBridge.lua'),
     (Join-Path $UI 'SCUIBridgeTests.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCMedicalUI.lua'),
     (Join-Path $UI 'SCMedicalUITests.lua'),
     (Join-Path $UI 'SCBaseVisualsFixture.lua'),
     (Join-Path $Client 'SCBaseVisuals.lua'),
     (Join-Path $UI 'SCBaseVisualsTests.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCConstructionPlanner.lua'),
     (Join-Path $UI 'SCConstructionPlannerTests.lua'),
     (Join-Path $UI 'SCBuildRecipeFixture.lua'),
-    (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $UI 'SCBuildRecipeTests.lua'),
