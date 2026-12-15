@@ -875,7 +875,8 @@ local function carriedCleaningItem(actor, kind, job)
     for _, item in ipairs(U().inventoryItemsDeep(inventory, 180, 12)) do
         if cleaningItemUsable(item, kind)
             and (not BaseWork.choreReserved(item)
-                or job and cleaningMarked(item, job, kind)) then
+                or job and cleaningMarked(item, job, kind))
+            and U().modData(item) ~= nil then
             return item
         end
     end

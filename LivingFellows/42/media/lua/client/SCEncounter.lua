@@ -402,6 +402,7 @@ end
 -- Marked storage keeps its reserve: never take an item below it.
 local function storageAllows(storage, item)
     if SC.BaseWork and SC.BaseWork.choreReserved and SC.BaseWork.choreReserved(item) then return false end
+    if U().modData(item) == nil then return false end
     local base = SC.BaseLife
     local kind = U().itemType(item)
     if base and type(base.storageReserve)=="function" and base.storageReserve(storage,kind)==0 then return true end

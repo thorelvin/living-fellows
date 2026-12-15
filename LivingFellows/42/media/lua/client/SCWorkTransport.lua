@@ -378,7 +378,7 @@ do
             { check = choreReserved },
             { name = "farm-reserved", fallback = WorkChecks.farmReserved },
         } },
-        { read = itemData, missing = false, steps = {
+        { read = itemData, missing = true, missingReason = "item_mod_data_unavailable", steps = {
             { name = "chef-supply", reason = "chef_supply_owned", fallback = WorkChecks.chefSupply },
             { name = "base-return", reason = "base_return_stock" },
             { name = "log-yard-split", fallback = WorkChecks.logYardSplit },

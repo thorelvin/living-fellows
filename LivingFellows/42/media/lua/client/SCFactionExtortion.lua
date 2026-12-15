@@ -240,7 +240,8 @@ Custody.define("extortion-stock", {
 local function eligibleStock(item, preference)
     if Custody.check("extortion-stock", item) then return nil end
     local category = SC.Trade.itemCategory(item)
-    if (category == preference or pressureKinds[category]) and SC.Trade.usableTollSupply(item, category) then
+    if (category == preference or pressureKinds[category])
+        and SC.Trade.usableTollSupply(item, category) and U().modData(item) ~= nil then
         return category
     end
 end

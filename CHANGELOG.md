@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.202 - Unavailable item data
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Companions hold items when the metadata needed to verify custody is unreadable. Readable, empty metadata remains usable.
+
 ## 0.27.201 - Routine item custody protections
 
 Bridge protocol 42.22-isocompanion-41.

@@ -387,10 +387,11 @@ local function readCustodyData(item)
     return U().modData and U().modData(item) or itemData(item)
 end
 
-local function checkCampCargo(item, _, ctx)
+local function checkCampCargo(item, data, ctx)
     if SC.WorkTransport and type(SC.WorkTransport.isCargoProtected) == "function"
         and SC.WorkTransport.isCargoProtected(item, ctx.actor, ctx.operation,
             ctx.exceptWashJobId, ctx.chefFireJobId) then return true end
+    return data == nil
 end
 
 local function checkPersonalRecord(_, data, ctx)

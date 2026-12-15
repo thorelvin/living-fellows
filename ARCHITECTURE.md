@@ -24,6 +24,8 @@ The source gate verifies one registration per classified custody mark, resolves 
 
 Routine Personal custody checks protect trade recovery, quest items, foreign expedition fuel and favourites. Cargo classifies job ownership independently. Companions can equip favourite items they already carry, use favourite towels for native drying, and wash favourite dirty dressings where the native action allows it. Keepsakes retain their operation exceptions and exact-owner return. Separate quest, recovery and fuel claims still apply.
 
+General custody queries hold an item when its modData cannot be read. An empty readable table has no marks. Chore remains the narrower query for known camp receipts, while the use and movement checks verify readable item data.
+
 <!-- BEGIN GENERATED ITEM CUSTODY -->
 | Mark | Owner | Writers | Settlement | BaseFuel death list | Views | Exceptions |
 | --- | --- | --- | --- | --- | --- | --- |
