@@ -4,6 +4,9 @@ if type(require) == "function" then require "SCLifecycle" end
 if type(require) == "function" then pcall(require, "SCNativeList") end
 
 local SC = LivingFellows
+if not SC.Custody then require "SCCustody" end
+local Custody = SC.Custody
+local WorkChecks = SC.CustodyWorkChecks
 if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 SC.Trade = SC.Trade or {}
 
@@ -16,6 +19,23 @@ local recoveryCursorSerial = 0
 local recoveryMarker = "LF_TradeRecoveryId"
 local recoveryStateMarker = "LF_TradeRecoveryState"
 local recoveryBuildMarker = "LF_TradeRecoveryBuildId"
+
+if not Custody.registered("trade-recovery", "SCTrade") then
+    Custody.claim {
+        name = "trade-recovery", owner = "SCTrade",
+        marks = { "LF_TradeRecoveryId", "LF_TradeRecoveryState", "LF_TradeRecoveryBuildId" },
+        check = WorkChecks.tradeRecovery,
+        variants = { truthy = WorkChecks.tradeRecoveryTruthy, taxi = WorkChecks.tradeRecoveryTaxi },
+    }
+end
+
+if not Custody.registered("quest-reward", "SCTrade") then
+    Custody.claim {
+        name = "quest-reward", owner = "SCTrade", marks = { "LF_QuestReward" },
+        check = WorkChecks.questReward,
+        variants = { truthy = WorkChecks.questRewardTruthy },
+    }
+end
 
 local values = {
     ["Base.Plank"] = 4, ["Base.Nails"] = 1, ["Base.NailsBox"] = 20,

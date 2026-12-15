@@ -367,17 +367,6 @@ do
             end,
         },
     })
-    register({
-        name = "trade-recovery", owner = "SCTrade",
-        marks = { "LF_TradeRecoveryId", "LF_TradeRecoveryState", "LF_TradeRecoveryBuildId" },
-        check = function(_, data)
-            return data.LF_TradeRecoveryId ~= nil or data.LF_TradeRecoveryBuildId ~= nil
-        end,
-    })
-    register({
-        name = "quest-reward", owner = "SCTrade", marks = { "LF_QuestReward" },
-        check = function(_, data) return data.LF_QuestReward == true end,
-    })
 
     Custody.define("work-cargo", {
         { steps = {
@@ -416,9 +405,9 @@ do
             { name = "chef-supply", reason = "chef_supply_owned", fallback = WorkChecks.chefSupply },
             { name = "log-yard-split", reason = "log_yard_split_pending", fallback = WorkChecks.logYardSplit },
             { name = "log-yard-bundle", reason = "log_yard_work_pending", fallback = WorkChecks.logYardBundle },
-            { name = "trade-recovery", reason = "trade_recovery_owned" },
+            { name = "trade-recovery", reason = "trade_recovery_owned", fallback = WorkChecks.tradeRecovery },
             { name = "quest-item", reason = "quest_item_owned", fallback = WorkChecks.questItem },
-            { name = "quest-reward", reason = "quest_item_owned" },
+            { name = "quest-reward", reason = "quest_item_owned", fallback = WorkChecks.questReward },
             { name = "farm-receipt", variant = "foreign", reason = "farm_item_owned", fallback = WorkChecks.farmReceiptForeign },
             { name = "floor-sort", variant = "foreign", fallback = WorkChecks.floorSortForeign },
             { name = "field-work", variant = "foreign", reason = "field_item_owned", fallback = WorkChecks.fieldForeign },
