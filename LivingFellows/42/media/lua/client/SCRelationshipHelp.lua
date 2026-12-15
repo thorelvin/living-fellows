@@ -5,6 +5,8 @@ require "SCNeeds"
 require "SCRelationship"
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.Custody and type(require) == "function" then require "SCCustody" end
+local Custody = SC.Custody
 SC.RelationshipHelp = SC.RelationshipHelp or {}
 local Help = SC.RelationshipHelp
 local function U() return SC.GameplayUtil end
@@ -114,6 +116,15 @@ function Help.give(id, kind, selected, player)
             return accepted, why
         end,
     })
+end
+
+if Custody and not Custody.registered("given-by-player", "SCRelationshipHelp") then
+    Custody.claim {
+        name = "given-by-player", owner = "SCRelationshipHelp", marks = { "SC_GivenByPlayer" },
+        check = function(_, data)
+            return type(data) == "table" and data.SC_GivenByPlayer == true
+        end,
+    }
 end
 
 return Help
