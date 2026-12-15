@@ -595,8 +595,6 @@ do
         marks = { "LF_TrapSupply" }, check = personalClaimCheck("trapSupplies") }
     register { name = "expedition-wood", owner = "SCExpeditionWood",
         marks = { "LF_ExpeditionWood", "LF_ExpeditionWoodTool" }, check = personalClaimCheck("expeditionWood") }
-    register { name = "personal-record", owner = "SCPersonalItems",
-        marks = { "SC_PersonalOwnerId" }, check = personalClaimCheck("personalRecord") }
 
     register { name = "cleaning-loans", owner = "SCBaseWork",
         marks = { "LF_CleanToolJobId", "LF_CleanLiquidJobId", "LF_CleanConcentrateJobId", "LF_CleanWaterJobId" },

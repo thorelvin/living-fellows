@@ -452,8 +452,16 @@ Custody._stageOnePersonalChecks = {
     forageFind = checkForageFind,
     trapSupplies = checkTrapSupplies,
     expeditionWood = checkExpeditionWood,
-    personalRecord = checkPersonalRecord,
 }
+
+if not Custody.registered("personal-record", "SCPersonalItems") then
+    Custody.claim {
+        name = "personal-record", owner = "SCPersonalItems",
+        marks = { "SC_PersonalOwnerId" },
+        check = checkPersonalRecord,
+        mayIgnore = allowedOperations,
+    }
+end
 
 Custody.define("personal", {
     { read = readCustodyData, steps = {
@@ -464,7 +472,7 @@ Custody.define("personal", {
         { name = "trap-supplies", fallback = checkTrapSupplies },
         { name = "expedition-wood", fallback = checkExpeditionWood },
         { check = checkCampCargo },
-        { name = "personal-record", fallback = checkPersonalRecord },
+        "personal-record",
     } },
 })
 
