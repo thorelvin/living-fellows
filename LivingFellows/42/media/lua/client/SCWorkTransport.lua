@@ -575,8 +575,6 @@ do
 
     register { name = "trapper-carry", owner = "SCTrapperWork",
         marks = { "LF_TrapperCarry" }, check = personalClaimCheck("trapperCarry") }
-    register { name = "forage-find", owner = "SCForage",
-        marks = { "LF_ForageFind" }, check = personalClaimCheck("forageFind") }
 
     Custody.define("work-cargo", {
         { steps = {

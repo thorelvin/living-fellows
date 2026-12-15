@@ -291,4 +291,26 @@ function Forage._resetForTests()
     toppedUp = setmetatable({}, { __mode = "k" })
 end
 
+-- Reserve the exact carrier's finds for camp storage, including in bags.
+local function checkForageFind(item, data)
+    local forageFind = data and data.LF_ForageFind
+    if type(forageFind) == "table" and type(forageFind.owner) == "string"
+        and SC.ForagerWork and type(SC.ForagerWork.reserved) == "function"
+        and SC.ForagerWork.reserved(item, data) then
+        local personal = SC.PersonalItems
+        if personal and type(personal.heldByCampRole) == "function"
+            and personal.heldByCampRole(item, "forager", forageFind.owner) then return true end
+    end
+end
+
+if not SC.Custody and type(require) == "function" then require "SCCustody" end
+local Custody = SC.Custody
+if not Custody.registered("forage-find", "SCForage") then
+    Custody.claim {
+        name = "forage-find", owner = "SCForage",
+        marks = { "LF_ForageFind" },
+        check = checkForageFind,
+    }
+end
+
 return Forage
