@@ -780,4 +780,26 @@ Trapper.field = {
     inventorySet = inventorySet, markNewInventory = markNewInventory,
 }
 
+local function checkTrapperCarry(item, data)
+    if not (data and data.LF_TrapperCarry) then return end
+    if SC.TrapLineWork and type(SC.TrapLineWork.reserved) == "function"
+        and SC.TrapLineWork.reserved(item, data) then return true end
+    if SC.TrapperWork and type(SC.TrapperWork.reserved) == "function"
+        and SC.TrapperWork.reserved(item, data) then
+        local personal = SC.PersonalItems
+        if personal and type(personal.heldByCampRole) == "function"
+            and personal.heldByCampRole(item, "trapper") then return true end
+    end
+end
+
+if not SC.Custody and type(require) == "function" then require "SCCustody" end
+local Custody = SC.Custody
+if not Custody.registered("trapper-carry", "SCTrapperWork") then
+    Custody.claim {
+        name = "trapper-carry", owner = "SCTrapperWork",
+        marks = { "LF_TrapperCarry" },
+        check = checkTrapperCarry,
+    }
+end
+
 return Trapper

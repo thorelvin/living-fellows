@@ -565,17 +565,6 @@ do
         end,
     })
 
-    -- Resolve each policy on the checking module the same way as its standalone fallback.
-    local function personalClaimCheck(method)
-        return function(item, data, ctx)
-            local checks = Custody._stageOnePersonalChecks
-            if checks then return checks[method](item, data, ctx) end
-        end
-    end
-
-    register { name = "trapper-carry", owner = "SCTrapperWork",
-        marks = { "LF_TrapperCarry" }, check = personalClaimCheck("trapperCarry") }
-
     Custody.define("work-cargo", {
         { steps = {
             { name = "bandage-wash", reason = "dressing_wash_owned", fallback = dressingReservation },
