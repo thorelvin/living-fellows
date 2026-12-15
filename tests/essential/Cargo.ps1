@@ -95,6 +95,8 @@
     (Join-Path $Client 'SCTrapCraftWork.lua'),
     (Join-Path $Client 'SCForage.lua'),
     (Join-Path $Client 'SCTrapperWork.lua'),
+    (Join-Path $Client 'SCLogYard.lua'),
+    (Join-Path $Client 'SCVehicleUnload.lua'),
     (Join-Path $Core 'item_custody_policy_fixture.lua'),
     (Join-Path $Core 'item_custody_matrix_harness.lua')) }
 

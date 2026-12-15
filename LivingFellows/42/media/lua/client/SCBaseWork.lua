@@ -4273,7 +4273,11 @@ if not Custody.registered("cleaning-loans", "SCBaseWork") then
     Custody.claim {
         name = "cleaning-loans", owner = "SCBaseWork",
         marks = { "LF_CleanToolJobId", "LF_CleanLiquidJobId", "LF_CleanConcentrateJobId", "LF_CleanWaterJobId" },
-        check = checkCleaningLoans,
+        check = checkCleaningLoans, clearOnHolderGone = true,
+        deathOrder = {
+            LF_CleanToolJobId = 5, LF_CleanLiquidJobId = 6,
+            LF_CleanConcentrateJobId = 7, LF_CleanWaterJobId = 8,
+        },
     }
 end
 
