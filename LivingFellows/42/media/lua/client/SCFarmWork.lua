@@ -1,6 +1,8 @@
 -- SPDX-License-Identifier: MIT
 
 if type(require) == "function" then
+    require "SCCustody"
+    require "SCCustodyWorkChecks"
     pcall(require, "SCBaseLife")
     pcall(require, "SCWorkTransport")
     pcall(require, "SCNativeList")
@@ -10,6 +12,8 @@ LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 SC.FarmWork = SC.FarmWork or {}
 local FarmWork = SC.FarmWork
+local Custody = SC.Custody
+local Checks = SC.CustodyWorkChecks
 
 -- Farm jobs use stock Build 42 timed actions through SCNativeActions. If a
 -- companion's completed water action consumes a use without updating the
@@ -297,6 +301,19 @@ function FarmWork.isItemProtected(item, actorOrId, operation)
         or SC.BaseLife.farmReceiptLive(receiptId) ~= false then return true end
     unmark(item, receiptId)
     return false
+end
+
+if not Custody.registered("farm-reserved", "SCFarmWork") then
+    Custody.claim {
+        name = "farm-reserved", owner = "SCFarmWork", marks = {}, check = Checks.farmReserved,
+    }
+end
+if not Custody.registered("farm-receipt", "SCFarmWork") then
+    Custody.claim {
+        name = "farm-receipt", owner = "SCFarmWork", marks = { "LF_FarmReceiptId" },
+        check = Checks.farmReceiptCargo,
+        variants = { foreign = Checks.farmReceiptForeign },
+    }
 end
 
 -- Reuse the existing exact native-ID inventory snapshot while a milk loan is

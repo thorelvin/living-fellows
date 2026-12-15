@@ -11,6 +11,8 @@ end
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.CustodyWorkChecks then require "SCCustodyWorkChecks" end
+local WorkChecks = SC.CustodyWorkChecks
 SC.WorkTransport = SC.WorkTransport or {}
 local Transport = SC.WorkTransport
 
@@ -398,13 +400,6 @@ do
         end,
     })
     register({
-        name = "farm-reserved", owner = "SCFarmWork", marks = {},
-        check = function(item, _, ctx)
-            if SC.FarmWork and SC.FarmWork.isItemProtected
-                and SC.FarmWork.isItemProtected(item, ctx.actor, ctx.operation) then return true end
-        end,
-    })
-    register({
         name = "chef-supply", owner = "SCChefWork", marks = { "SC_ChefSupplyReceipt" },
         check = function(item, data, ctx)
             if data.SC_ChefSupplyReceipt ~= nil
@@ -503,19 +498,6 @@ do
         },
     })
     register({
-        name = "farm-receipt", owner = "SCFarmWork", marks = { "LF_FarmReceiptId" },
-        check = function(_, data, ctx)
-            if data.LF_FarmReceiptId ~= nil then
-                return not (ctx.operation == "farm_return" or ctx.operation == "farm_deposit")
-            end
-        end,
-        variants = {
-            foreign = function(_, data)
-                return data.LF_FarmReceiptId ~= nil
-            end,
-        },
-    })
-    register({
         name = "work-receipt", owner = "SCWorkTransport",
         marks = { "LF_WorkReceiptId", "LF_WorkReceiptBuildId" },
         check = function(item, data, ctx)
@@ -573,7 +555,7 @@ do
             end },
             { name = "sort-batch", reason = "sort_batch_owned" },
             { check = choreReserved },
-            "farm-reserved",
+            { name = "farm-reserved", fallback = WorkChecks.farmReserved },
         } },
         { read = itemData, missing = false, steps = {
             { name = "chef-supply", reason = "chef_supply_owned" },
@@ -582,7 +564,7 @@ do
             { name = "field-work", stopOnFalse = true },
             { name = "production-tool", stopOnFalse = true },
             { name = "production-order", stopOnFalse = true },
-            { name = "farm-receipt", stopOnFalse = true },
+            { name = "farm-receipt", stopOnFalse = true, fallback = WorkChecks.farmReceiptCargo },
             "work-receipt",
         } },
     })
@@ -594,7 +576,7 @@ do
         { read = itemData, steps = {
             { name = "expedition-fuel", reason = "expedition_fuel_owned" },
             { check = choreReserved, reason = "chore_item_owned" },
-            { name = "farm-reserved", reason = "farm_item_owned" },
+            { name = "farm-reserved", reason = "farm_item_owned", fallback = WorkChecks.farmReserved },
         } },
         { read = itemData, missing = true, missingReason = "item_mod_data_unavailable", steps = {
             { name = "chef-supply", reason = "chef_supply_owned" },
@@ -603,7 +585,7 @@ do
             { name = "trade-recovery", reason = "trade_recovery_owned" },
             { name = "quest-item", reason = "quest_item_owned" },
             { name = "quest-reward", reason = "quest_item_owned" },
-            { name = "farm-receipt", variant = "foreign", reason = "farm_item_owned" },
+            { name = "farm-receipt", variant = "foreign", reason = "farm_item_owned", fallback = WorkChecks.farmReceiptForeign },
             { name = "floor-sort", variant = "foreign" },
             { name = "field-work", variant = "foreign", reason = "field_item_owned" },
             { name = "refuel-or-upkeep", reason = "refuel_item_owned" },
