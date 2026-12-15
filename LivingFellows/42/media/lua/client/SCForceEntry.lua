@@ -2,7 +2,9 @@
 -- On-demand forcing: native outcomes, exact tool loans and no update service.
 require "SCGameplayUtil"
 require "SCForceEntryState"
+require "SCCustody"
 local SC = LivingFellows
+local Custody = SC.Custody
 SC.ForceEntry = SC.ForceEntry or {}
 local F = SC.ForceEntry
 local MARKER = "LF_ForceEntryTool"
@@ -97,6 +99,15 @@ function F.protected(item)
     -- or put it away. Nothing will bring it back, so the loan is over.
     if live and not inFlight then clearMarker(item) return false end
     return true
+end
+
+if not Custody.registered("force-entry-tool", "SCForceEntry") then
+    Custody.claim {
+        name = "force-entry-tool", owner = "SCForceEntry", marks = { "LF_ForceEntryTool" },
+        check = function(item)
+            if SC.ForceEntry and SC.ForceEntry.protected(item) then return true end
+        end,
+    }
 end
 
 function F.tool(actor)

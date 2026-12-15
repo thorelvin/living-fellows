@@ -396,12 +396,6 @@ do
         end,
     })
     register({
-        name = "force-entry-tool", owner = "SCForceEntry", marks = { "LF_ForceEntryTool" },
-        check = function(item)
-            if SC.ForceEntry and SC.ForceEntry.protected(item) then return true end
-        end,
-    })
-    register({
         name = "sort-batch", owner = "SCWorkTransport", marks = { "LF_SortBatchJob" },
         check = function(item)
             if SC.SortBatch and SC.SortBatch.protected(item) then return true end
@@ -607,7 +601,9 @@ do
     Custody.define("work-cargo", {
         { steps = {
             { name = "bandage-wash", reason = "dressing_wash_owned" },
-            { name = "force-entry-tool", reason = "force_entry_tool" },
+            { name = "force-entry-tool", reason = "force_entry_tool", fallback = function(item)
+                if SC.ForceEntry and SC.ForceEntry.protected(item) then return true end
+            end },
             { name = "sort-batch", reason = "sort_batch_owned" },
             { check = choreReserved },
             "farm-reserved",
