@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.229 - Decision kind metadata
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Register companion decision safety tiers and evaluation intervals together, with mode-specific safety rules preserved.
+
 ## 0.27.228 - Decision cleanup order
 
 Bridge protocol 42.22-isocompanion-41.

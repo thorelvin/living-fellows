@@ -107,15 +107,56 @@ local PRIORITY = {
     combat_targetless_follow_cap = 28,
 }
 
-local idleDecisionKinds = {
-    downtime = true, conversation = true, mental_episode = true,
-    grief_response = true, purposeful_idle = true, joy_response = true,
-    social_participant = true, ritual = true,
+local DECISION_KINDS = {
+    alert = { tier = "TACTICAL", interval = { default = 167 } },
+    base_alert = { tier = "TACTICAL", interval = { default = 167 } },
+    base_work = { tier = "ROUTINE" },
+    combat = {
+        tier = "TACTICAL",
+        interval = {
+            default = 100, configKey = "combatDecisionIntervalMs",
+            emergency = { default = 50, configKey = "combatReflexIntervalMs" },
+        },
+    },
+    conversation = { tier = "IDLE", interval = { default = 167, configKey = "followIntervalMs" } },
+    departure_preparation = { tier = "ROUTINE" },
+    downtime = { tier = "IDLE", interval = { default = 1500, configKey = "downtimeIntervalMs" } },
+    encounter = { tier = "ROUTINE", interval = { default = 1000, configKey = "encounterIntervalMs" } },
+    expedition_delivery = { tier = "ROUTINE" },
+    expedition_forage = { tier = "ROUTINE", interval = { default = 1000 } },
+    expedition_force_entry = { tier = "ROUTINE" },
+    expedition_fuel = { tier = "ROUTINE" },
+    expedition_trap_line = { tier = "ROUTINE" },
+    faction = { tier = "ROUTINE" },
+    field_work = { tier = "ROUTINE" },
+    fishing = { tier = "ROUTINE" },
+    fishing_preparation = { tier = "ROUTINE" },
+    follow = { tier = "ROUTINE", interval = { default = 167, configKey = "followIntervalMs" } },
+    force_tool_return = { tier = "ROUTINE" },
+    grief_response = { tier = "IDLE", interval = { default = 167 } },
+    infection_crisis = { tier = "TACTICAL", interval = { default = 500, configKey = "infectionCrisisIntervalMs" } },
+    joy_response = { tier = "IDLE" },
+    logistics = { tier = "ROUTINE", interval = { default = 750, configKey = "logisticsUpdateIntervalMs" } },
+    medical = {
+        tier = "TACTICAL",
+        interval = {
+            default = 250,
+            emergency = { default = 100 },
+        },
+    },
+    mental_episode = { tier = "IDLE", interval = { default = 167 } },
+    needs = { tier = "ROUTINE" },
+    purposeful_idle = { tier = "IDLE" },
+    retreat = { tier = "TACTICAL", interval = { default = 100 } },
+    ritual = { tier = "IDLE" },
+    scavenge = { tier = "ROUTINE", interval = { default = 1000, configKey = "encounterIntervalMs" } },
+    social_participant = { tier = "IDLE", interval = { default = 167 } },
+    tactical = { tier = "TACTICAL", interval = { default = 167, configKey = "followIntervalMs" } },
+    water_refill = { tier = "ROUTINE" },
+    wood = { tier = "ROUTINE" },
+    wood_preparation = { tier = "ROUTINE" },
 }
-local tacticalDecisionKinds = {
-    combat = true, retreat = true, medical = true, tactical = true,
-    alert = true, infection_crisis = true, base_alert = true,
-}
+
 -- Orders that give a companion its own task to carry on with while combat
 -- has nothing it may engage.
 local ownTaskOrders = {
@@ -133,13 +174,12 @@ local function safetyTierFor(kind, emergency, detail)
     if kind == "medical" and type(detail) == "table" and detail.mode == "wound_care" then
         return Decision.SafetyTier.ROUTINE
     end
-    if tacticalDecisionKinds[kind] then return Decision.SafetyTier.TACTICAL end
     if kind == "faction" and type(detail) == "table"
         and (detail.mode == "hostile" or detail.mode == "bandit_human") then
         return Decision.SafetyTier.SURVIVAL
     end
-    if idleDecisionKinds[kind] then return Decision.SafetyTier.IDLE end
-    return Decision.SafetyTier.ROUTINE
+    local entry = DECISION_KINDS[kind]
+    return Decision.SafetyTier[entry and entry.tier or "ROUTINE"]
 end
 
 local function U()
@@ -3005,51 +3045,11 @@ function Decision._noteSafetyHold(actor, player, snapshot, kind, failure, state,
 end
 
 local function candidateInterval(candidate)
-    if candidate.kind == "combat" then
-        return candidate.emergency
-            and (U().config("combatReflexIntervalMs") or 50)
-            or (U().config("combatDecisionIntervalMs") or 100)
-    elseif candidate.kind == "medical" then
-        return candidate.emergency and 100 or 250
-    elseif candidate.kind == "retreat" then
-        return 100
-    elseif candidate.kind == "follow" or candidate.kind == "tactical"
-        or candidate.kind == "conversation" then
-        return U().config("followIntervalMs") or 167
-    elseif candidate.kind == "alert" or candidate.kind == "base_alert" then
-        return 167
-    elseif candidate.kind == "mental_episode" or candidate.kind == "grief_response"
-        or candidate.kind == "social_participant" then
-        return 167
-    elseif candidate.kind == "purposeful_idle" or candidate.kind == "joy_response" then
-        return 250
-    elseif candidate.kind == "ritual" then
-        return 250
-    elseif candidate.kind == "needs" or candidate.kind == "water_refill" then
-        return 250
-    elseif candidate.kind == "base_work"
-        or candidate.kind == "expedition_delivery" then
-        return 250
-    elseif candidate.kind == "field_work" then
-        return 250
-    elseif candidate.kind == "departure_preparation"
-        or candidate.kind == "fishing" or candidate.kind == "fishing_preparation"
-        or candidate.kind == "wood" or candidate.kind == "wood_preparation" then
-        return 250
-    elseif candidate.kind == "expedition_forage" then
-        return 1000
-    elseif candidate.kind == "logistics" then
-        return U().config("logisticsUpdateIntervalMs") or 750
-    elseif candidate.kind == "infection_crisis" then
-        return U().config("infectionCrisisIntervalMs") or 500
-    elseif candidate.kind == "faction" then
-        return 250
-    elseif candidate.kind == "downtime" then
-        return U().config("downtimeIntervalMs") or 1500
-    elseif candidate.kind == "encounter" or candidate.kind == "scavenge" then
-        return U().config("encounterIntervalMs") or 1000
-    end
-    return 250
+    local entry = DECISION_KINDS[candidate.kind]
+    local interval = entry and entry.interval
+    if not interval then return 250 end
+    local rule = candidate.emergency and interval.emergency or interval
+    return rule.configKey and U().config(rule.configKey) or rule.default
 end
 
 local retainedApproachKinds = {
