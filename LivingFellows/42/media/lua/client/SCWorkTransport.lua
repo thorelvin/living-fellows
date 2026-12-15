@@ -573,8 +573,6 @@ do
         end
     end
 
-    register { name = "workout-loan", owner = "SCNativeWorkout",
-        marks = { "LF_WorkoutLoan" }, check = personalClaimCheck("workoutLoan") }
     register { name = "trapper-carry", owner = "SCTrapperWork",
         marks = { "LF_TrapperCarry" }, check = personalClaimCheck("trapperCarry") }
     register { name = "forage-find", owner = "SCForage",

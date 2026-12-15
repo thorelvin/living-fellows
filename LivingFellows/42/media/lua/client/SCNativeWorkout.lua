@@ -417,3 +417,18 @@ function Workout.cancel(actor, activity, reason)
     sessions[actor] = nil
     return true
 end
+
+local function checkWorkoutLoan(item, data)
+    if data and data.LF_WorkoutLoan and SC.NativeWorkout
+        and SC.NativeWorkout.borrowedWeight(item) then return true end
+end
+
+if not SC.Custody and type(require) == "function" then require "SCCustody" end
+local Custody = SC.Custody
+if not Custody.registered("workout-loan", "SCNativeWorkout") then
+    Custody.claim {
+        name = "workout-loan", owner = "SCNativeWorkout",
+        marks = { "LF_WorkoutLoan" },
+        check = checkWorkoutLoan,
+    }
+end
