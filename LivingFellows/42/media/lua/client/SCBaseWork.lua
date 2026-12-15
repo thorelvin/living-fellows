@@ -4234,14 +4234,6 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
     return true, "base_job_cancelled"
 end
 
-local function checkDressingReservation(item, _, ctx)
-    if SC.BandageWashing and SC.BandageWashing.reserved(item, ctx.exceptWashJobId) then return true end
-end
-
-local function checkSortReservation(item)
-    if SC.SortBatch and SC.SortBatch.protected(item) then return true end
-end
-
 local function readChoreData(item)
     return U().modData(item) or nil
 end
@@ -4257,8 +4249,12 @@ end
 local function checkCleaningLoans(item, data)
     for index = 1, #cleanMarkerNames do
         local jobId = data[cleanMarkerNames[index]]
-        local job = jobId and SC.BaseLife and SC.BaseLife.job(jobId) or nil
-        if job and cleaningMarked(item, job, cleanMarkerKinds[index]) then return true end
+        if jobId then
+            local life = SC.BaseLife
+            if not life or type(life.job) ~= "function" then return true, "item_owner_unavailable" end
+            local job = life.job(jobId)
+            if job and cleaningMarked(item, job, cleanMarkerKinds[index]) then return true end
+        end
     end
 end
 
@@ -4284,8 +4280,8 @@ end
 
 Custody.define("chore", {
     { steps = {
-        { name = "bandage-wash", fallback = checkDressingReservation },
-        { name = "sort-batch", fallback = checkSortReservation },
+        { name = "bandage-wash", fallback = SC.CustodyWorkChecks.dressingReservation },
+        { name = "sort-batch", fallback = SC.CustodyWorkChecks.sortBatch },
     } },
     { read = readChoreData, missing = false, steps = {
         "cleaning-loans",

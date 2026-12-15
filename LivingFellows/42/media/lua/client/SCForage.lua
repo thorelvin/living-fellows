@@ -293,14 +293,14 @@ end
 
 -- Reserve the exact carrier's finds for camp storage, including in bags.
 local function checkForageFind(item, data)
-    local forageFind = data and data.LF_ForageFind
-    if type(forageFind) == "table" and type(forageFind.owner) == "string"
-        and SC.ForagerWork and type(SC.ForagerWork.reserved) == "function"
-        and SC.ForagerWork.reserved(item, data) then
-        local personal = SC.PersonalItems
-        if personal and type(personal.heldByCampRole) == "function"
-            and personal.heldByCampRole(item, "forager", forageFind.owner) then return true end
-    end
+    local find = data and data.LF_ForageFind
+    if type(find) ~= "table" or type(find.owner) ~= "string" then return end
+    local forager = SC.ForagerWork
+    if not forager or type(forager.reserved) ~= "function" then return true, "item_owner_unavailable" end
+    if not forager.reserved(item, data) then return end
+    local personal = SC.PersonalItems
+    if not personal or type(personal.heldByCampRole) ~= "function" then return true, "item_owner_unavailable" end
+    if personal.heldByCampRole(item, "forager", find.owner) then return true end
 end
 
 if not SC.Custody and type(require) == "function" then require "SCCustody" end

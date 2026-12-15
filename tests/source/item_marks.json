@@ -59,7 +59,7 @@
     ],
     "clearOnHolderGone": true,
     "views": "Cargo, Personal, Foreign via Personal, Logistics, Habit stock, Taxi, vehicle unload",
-    "exceptions": "An active exact unload job holds cargo through pending restoration and blocked transfers. Its own verified deposit and cancellation can settle the claim. A proved stale marker can be superseded."
+    "exceptions": "An active exact unload job holds cargo through pending restoration and blocked transfers. Its own verified deposit and cancellation can settle the claim. A proved stale marker can be superseded. Missing job authority holds a valid marked receipt."
   },
   "LF_CleanConcentrateJobId": {
     "kind": "custody",
@@ -280,7 +280,7 @@
     ],
     "clearOnHolderGone": false,
     "views": "Personal, Foreign, Logistics expedition receipt, conditional BaseFuel reservation",
-    "exceptions": "The tagged carrier can use their own fuel. Other callers hold fuel while the expedition still reserves it."
+    "exceptions": "The tagged carrier can use their own fuel. A missing authority holds a marked can whose requester is unproven or differs from the tagged carrier."
   },
   "LF_ExpeditionFuelGenerator": {
     "kind": "not_item",
@@ -693,7 +693,7 @@
     ],
     "clearOnHolderGone": true,
     "views": "Cargo, Personal, Logistics, Habit stock, Foreign, log yard",
-    "exceptions": "Free when the log-yard reservation query is absent."
+    "exceptions": "A recognized bundle stays held when the log-yard reservation query is unavailable. An answering owner can release a stale claim."
   },
   "LF_LogYardSplit": {
     "kind": "custody",

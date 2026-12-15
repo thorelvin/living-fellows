@@ -312,10 +312,6 @@ end
 
 local Custody = SC.Custody
 do
-    local function dressingReservation(item, _, ctx)
-        if SC.BandageWashing and SC.BandageWashing.reserved(item, ctx.exceptWashJobId) then return true end
-    end
-
     local function choreReserved(item, _, ctx)
         if SC.BaseWork and SC.BaseWork.choreReserved
             and SC.BaseWork.choreReserved(item, ctx.exceptWashJobId) then return true end
@@ -330,9 +326,7 @@ do
     if not Custody.registered("sort-batch", "SCWorkTransport") then
         Custody.claim {
             name = "sort-batch", owner = "SCWorkTransport", marks = { "LF_SortBatchJob" },
-            check = function(item)
-                if SC.SortBatch and SC.SortBatch.protected(item) then return true end
-            end,
+            check = WorkChecks.sortBatch,
         }
     end
     if not Custody.registered("base-return", "SCWorkTransport") then
@@ -370,10 +364,8 @@ do
 
     Custody.define("work-cargo", {
         { steps = {
-            { name = "bandage-wash", reason = "dressing_wash_owned", fallback = dressingReservation },
-            { name = "force-entry-tool", reason = "force_entry_tool", fallback = function(item)
-                if SC.ForceEntry and SC.ForceEntry.protected(item) then return true end
-            end },
+            { name = "bandage-wash", reason = "dressing_wash_owned", fallback = WorkChecks.dressingReservation },
+            { name = "force-entry-tool", reason = "force_entry_tool", fallback = WorkChecks.forceEntryTool },
             { name = "sort-batch", reason = "sort_batch_owned" },
             { check = choreReserved },
             { name = "farm-reserved", fallback = WorkChecks.farmReserved },
@@ -384,7 +376,8 @@ do
             { name = "log-yard-split", fallback = WorkChecks.logYardSplit },
             { name = "log-yard-bundle", fallback = WorkChecks.logYardBundle },
             { name = "floor-sort", fallback = WorkChecks.floorSortCargo },
-            { name = "vehicle-unload", variant = "routine", reason = "car_unload_item_owned" },
+            { name = "vehicle-unload", variant = "routine", reason = "car_unload_item_owned",
+                fallback = WorkChecks.unregisteredVehicleUnload },
             { name = "field-work", fallback = WorkChecks.fieldCargo },
             { name = "production-tool", fallback = WorkChecks.productionToolCargo },
             { name = "production-order", fallback = WorkChecks.productionOrderCargo },
@@ -394,7 +387,7 @@ do
     })
     Custody.define("work-foreign", {
         { steps = {
-            { name = "bandage-wash", reason = "dressing_wash_owned", fallback = dressingReservation },
+            { name = "bandage-wash", reason = "dressing_wash_owned", fallback = WorkChecks.dressingReservation },
         } },
         -- These owner probes can change the item. Read its general data after them.
         { read = itemData, steps = {
@@ -1385,7 +1378,11 @@ function Batch.releaseGone(job)
 end
 function Batch.protected(item,actor)
     local fields=item and itemData(item)
-    local job=fields and fields[BATCH_MARKER] and SC.BaseLife and SC.BaseLife.job(fields[BATCH_MARKER])
+    local jobId=fields and fields[BATCH_MARKER]
+    if not jobId then return false end
+    local life=SC.BaseLife
+    if not life or type(life.job)~="function" then return true end
+    local job=life.job(jobId)
     if job and Batch.releaseGone(job) then return false end
     local saved=job and type(job.target)=="table" and job.target.stockBatch
     if actor and saved and saved.owner~=U().idOf(actor) then return false end

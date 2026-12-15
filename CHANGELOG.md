@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.207 - Unavailable custody owners
+
+Bridge protocol 42.22-isocompanion-41.
+
+- A recognized item claim stays held when its owner cannot answer. A valid owner response can still release or settle the item.
+
 ## 0.27.206 - Pending vehicle unload custody
 
 Bridge protocol 42.22-isocompanion-41.

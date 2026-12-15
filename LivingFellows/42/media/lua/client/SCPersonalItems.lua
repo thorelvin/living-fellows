@@ -4,6 +4,7 @@ LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 if not SC.Custody and type(require) == "function" then require "SCCustody" end
+if not SC.CustodyWorkChecks and type(require) == "function" then require "SCCustodyWorkChecks" end
 
 SC.PersonalItems = SC.PersonalItems or {}
 local PersonalItems = SC.PersonalItems
@@ -424,12 +425,12 @@ end
 
 Custody.define("personal", {
     { read = readCustodyData, steps = {
-        "tailoring-loan",
-        "workout-loan",
-        "trapper-carry",
-        "forage-find",
-        "trap-supplies",
-        "expedition-wood",
+        { name = "tailoring-loan", fallback = SC.CustodyWorkChecks.unregisteredTailoringLoan },
+        { name = "workout-loan", fallback = SC.CustodyWorkChecks.unregisteredWorkoutLoan },
+        { name = "trapper-carry", fallback = SC.CustodyWorkChecks.unregisteredTrapperCarry },
+        { name = "forage-find", fallback = SC.CustodyWorkChecks.unregisteredForageFind },
+        { name = "trap-supplies", fallback = SC.CustodyWorkChecks.unregisteredTrapSupplies },
+        { name = "expedition-wood", fallback = SC.CustodyWorkChecks.unregisteredExpeditionWood },
         { check = checkCampCargo },
         "personal-record",
         { check = checkRoutineProtection },

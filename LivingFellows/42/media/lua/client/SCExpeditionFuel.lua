@@ -82,9 +82,12 @@ function F.departureCargoWeight()
 end
 
 function F.reserved(item)
-    local data=item and U().modData(item)
-    return data and data[MARK] and SC.Expedition and SC.Expedition.fuelMarkerLive
-        and SC.Expedition.fuelMarkerLive(data[MARK])==true or false
+    local data = item and U().modData(item)
+    local mark = data and data[MARK]
+    if type(mark) ~= "table" then return false end
+    local expedition = SC.Expedition
+    if not expedition or type(expedition.fuelMarkerLive) ~= "function" then return true end
+    return expedition.fuelMarkerLive(mark) == true
 end
 if not Custody.registered("expedition-fuel", "SCExpeditionFuel") then
     Custody.claim {

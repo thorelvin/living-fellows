@@ -547,7 +547,9 @@ function Yard.reserved(item)
     local data = item and U().modData(item)
     local id = data and data.LF_LogYardBundle
     if not id then return false end
-    local job = SC.BaseLife.job(id)
+    local life = SC.BaseLife
+    if not life or type(life.job) ~= "function" then return true end
+    local job = life.job(id)
     local token = U().itemStableId(item)
     if job and job.type == "stack_logs" and job.state ~= "cancelled" and job.state ~= "completed" then
         if job.target.outputId == token then return true end

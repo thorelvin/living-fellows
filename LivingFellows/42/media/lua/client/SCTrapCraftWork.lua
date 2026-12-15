@@ -604,11 +604,12 @@ end
 
 local function checkTrapSupplies(item, data, ctx)
     local craftLoan = data and data.LF_TrapSupply
-    if type(craftLoan) ~= "table" or ctx.operation == "trap_craft"
-        or not SC.TrapCraftWork or type(SC.TrapCraftWork.reserved) ~= "function"
-        or not SC.TrapCraftWork.reserved(craftLoan) then return end
+    if type(craftLoan) ~= "table" or ctx.operation == "trap_craft" then return end
+    local craft = SC.TrapCraftWork
+    if not craft or type(craft.reserved) ~= "function" then return true, "item_owner_unavailable" end
+    if not craft.reserved(craftLoan) then return end
     local personal = SC.PersonalItems
-    if not personal or type(personal.heldByCampRole) ~= "function" then return end
+    if not personal or type(personal.heldByCampRole) ~= "function" then return true, "item_owner_unavailable" end
     if craftLoan.camp == true then
         if personal.heldByCampRole(item, craftLoan.role, craftLoan.owner) then return true end
     elseif personal.heldByCampRole(item, "trapper") then

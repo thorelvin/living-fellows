@@ -28,15 +28,24 @@ function Checks.logYardSplit(item, data)
 end
 
 function Checks.logYardBundle(item, data)
-    if data.LF_LogYardBundle ~= nil and SC.LogYard and SC.LogYard.reserved
-        and SC.LogYard.reserved(item) then return true end
+    if data.LF_LogYardBundle == nil then return end
+    local yard = SC.LogYard
+    if not yard or type(yard.reserved) ~= "function" then return true, "item_owner_unavailable" end
+    if yard.reserved(item) then return true end
 end
 
 function Checks.expeditionFuel(item, data, ctx)
-    local actor = ctx.actor
-    if data and data.LF_ExpeditionFuel and SC.ExpeditionFuel and SC.ExpeditionFuel.reserved(item)
-        and tostring(data.LF_ExpeditionFuel.ownerId or "")
+    local mark = data and data.LF_ExpeditionFuel
+    if type(mark) ~= "table" then return end
+    local fuel, actor = SC.ExpeditionFuel, ctx.actor
+    if fuel and type(fuel.reserved) == "function" then
+        if fuel.reserved(item) and tostring(mark.ownerId or "")
             ~= tostring(actor and SC.GameplayUtil.idOf(actor) or "") then return true end
+        return
+    end
+    local requester = type(actor) == "string" and actor or actor and SC.GameplayUtil.idOf(actor)
+    if type(mark.ownerId) == "string" and mark.ownerId ~= "" and requester == mark.ownerId then return end
+    return true, "item_owner_unavailable"
 end
 
 function Checks.itemNativeId(item)
@@ -121,13 +130,16 @@ function Checks.fieldCargo(item, data, ctx)
             and actorOrId or SC.GameplayUtil.idOf(actorOrId) or "") then
         return false
     end
-    return SC.FieldWork ~= nil and SC.FieldWork.reserved ~= nil
-        and SC.FieldWork.reserved(item) == true
+    local field = SC.FieldWork
+    if not field or type(field.reserved) ~= "function" then return true, "item_owner_unavailable" end
+    return field.reserved(item) == true
 end
 
 function Checks.fieldForeign(item, data)
-    if fieldMarked(data) and SC.FieldWork and SC.FieldWork.reserved
-        and SC.FieldWork.reserved(item) == true then return true end
+    if not fieldMarked(data) then return end
+    local field = SC.FieldWork
+    if not field or type(field.reserved) ~= "function" then return true, "item_owner_unavailable" end
+    if field.reserved(item) == true then return true end
 end
 
 local function productionToolHeld(item)
@@ -212,10 +224,15 @@ function Checks.routineHold(item, data, ctx, allowFavorite)
     end
     local actor = ctx.actor
     local fuel = data.LF_ExpeditionFuel
-    if type(fuel) == "table" and SC.ExpeditionFuel then
+    if type(fuel) == "table" then
         local requester = type(actor) == "string" and actor or SC.GameplayUtil.idOf(actor)
-        if tostring(fuel.ownerId or "") ~= tostring(requester or "") and SC.ExpeditionFuel.reserved(item) then
-            return true, "expedition_fuel_owned"
+        local owner = SC.ExpeditionFuel
+        if owner and type(owner.reserved) == "function" then
+            if tostring(fuel.ownerId or "") ~= tostring(requester or "") and owner.reserved(item) then
+                return true, "expedition_fuel_owned"
+            end
+        elseif type(fuel.ownerId) ~= "string" or fuel.ownerId == "" or requester ~= fuel.ownerId then
+            return true, "item_owner_unavailable"
         end
     end
     local operation = ctx.operation
@@ -223,6 +240,113 @@ function Checks.routineHold(item, data, ctx, allowFavorite)
         or operation == "dry_self" then return end
     local favorite, available = SC.GameplayUtil.call(item, "isFavorite")
     if available and favorite == true then return true, "favorite_item" end
+end
+
+local function nonemptyId(value)
+    return type(value) == "string" and value ~= ""
+end
+
+function Checks.unregisteredTailoringLoan(_, data)
+    local mark = data and data.SC_TailoringLoan
+    if type(mark) == "table" and nonemptyId(mark.actorId)
+        and nonemptyId(mark.baseId) and nonemptyId(mark.storageId) then
+        return true, "item_owner_unavailable"
+    end
+end
+
+function Checks.unregisteredWorkoutLoan(_, data)
+    local mark = data and data.LF_WorkoutLoan
+    if type(mark) == "table" and nonemptyId(mark.actorId)
+        and nonemptyId(mark.baseId) and nonemptyId(mark.storageId) then
+        return true, "item_owner_unavailable"
+    end
+end
+
+function Checks.unregisteredTrapperCarry(_, data)
+    local mark = data and data.LF_TrapperCarry
+    if type(mark) == "table" and nonemptyId(mark.base)
+        and (mark.base:find(":trapline:", 1, true)
+            or type(mark.x) == "number" and type(mark.y) == "number" and type(mark.z) == "number") then
+        return true, "item_owner_unavailable"
+    end
+end
+
+function Checks.unregisteredForageFind(_, data)
+    local mark = data and data.LF_ForageFind
+    if type(mark) == "table" and nonemptyId(mark.owner) and nonemptyId(mark.base) then
+        return true, "item_owner_unavailable"
+    end
+end
+
+function Checks.unregisteredTrapSupplies(_, data, ctx)
+    local mark = data and data.LF_TrapSupply
+    if ctx.operation ~= "trap_craft" and type(mark) == "table" and nonemptyId(mark.base) then
+        return true, "item_owner_unavailable"
+    end
+end
+
+function Checks.unregisteredExpeditionWood(_, data)
+    local cargo = data and data.LF_ExpeditionWood
+    local tool = data and data.LF_ExpeditionWoodTool
+    if type(cargo) == "table" and nonemptyId(cargo.tripId)
+        and nonemptyId(cargo.id) and nonemptyId(cargo.memberId)
+        or type(tool) == "table" and nonemptyId(tool.id)
+            and nonemptyId(tool.memberId) then
+        return true, "item_owner_unavailable"
+    end
+end
+
+local function fallbackItemData(item)
+    local util = SC.GameplayUtil
+    if not util then return nil end
+    if type(util.modData) == "function" then return util.modData(item) end
+    if type(util.call) ~= "function" then return nil end
+    local data, available = util.call(item, "getModData")
+    if available and type(data) == "table" then return data end
+end
+
+function Checks.dressingReservation(item, _, ctx)
+    local wash = SC.BandageWashing
+    if wash and type(wash.reserved) == "function" then
+        if wash.reserved(item, ctx.exceptWashJobId) then return true end
+        return
+    end
+    local data = fallbackItemData(item)
+    local id = data and data.LF_DressingWashJob
+    if not id then return end
+    local life = SC.BaseLife
+    if id == ctx.exceptWashJobId and life and type(life.job) == "function" then
+        local job = life.job(id)
+        if job and job.id == id and job.type == "wash_dressings"
+            and job.state ~= "completed" and job.state ~= "cancelled"
+            and type(job.target) == "table" and job.target.dressingBatch then return end
+    end
+    return true, "item_owner_unavailable"
+end
+
+function Checks.forceEntryTool(item)
+    local force = SC.ForceEntry
+    if force and type(force.protected) == "function" then
+        if force.protected(item) then return true end
+        return
+    end
+    local data = fallbackItemData(item)
+    if data and type(data.LF_ForceEntryTool) == "table" then return true, "item_owner_unavailable" end
+end
+
+function Checks.sortBatch(item)
+    local batch = SC.SortBatch
+    if batch and type(batch.protected) == "function" then
+        if batch.protected(item) then return true end
+        return
+    end
+    local data = fallbackItemData(item)
+    if data and data.LF_SortBatchJob then return true, "item_owner_unavailable" end
+end
+
+function Checks.unregisteredVehicleUnload(_, data)
+    local jobId = data and data.LF_CarUnloadJob
+    if type(jobId) == "string" and jobId ~= "" then return true, "item_owner_unavailable" end
 end
 
 return Checks

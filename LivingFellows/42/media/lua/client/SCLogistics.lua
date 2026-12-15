@@ -1376,7 +1376,13 @@ Custody.define("logistics-protected", {
 
 -- A carrier may deposit its kept harvest, but never drops it as surplus.
 local function isProtected(actor, item, keptHarvestDeposit, baseReturnDeposit)
-    if SC.MedicKit.retained(actor, item) then return true end
+    local kit = SC.MedicKit
+    if kit and type(kit.retained) == "function" then
+        if kit.retained(actor, item) then return true end
+    else
+        local data = U().modData(item)
+        if data and type(data.LF_MedicKitLoan) == "table" then return true end
+    end
     if not actor or not item then return true end
     return Custody.check("logistics-protected", item, actor,
         nil, nil, nil, keptHarvestDeposit, baseReturnDeposit)

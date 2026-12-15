@@ -419,8 +419,10 @@ function Workout.cancel(actor, activity, reason)
 end
 
 local function checkWorkoutLoan(item, data)
-    if data and data.LF_WorkoutLoan and SC.NativeWorkout
-        and SC.NativeWorkout.borrowedWeight(item) then return true end
+    if not (data and data.LF_WorkoutLoan) then return end
+    local workout = SC.NativeWorkout
+    if not workout or type(workout.borrowedWeight) ~= "function" then return true, "item_owner_unavailable" end
+    if workout.borrowedWeight(item) then return true end
 end
 
 if not SC.Custody and type(require) == "function" then require "SCCustody" end

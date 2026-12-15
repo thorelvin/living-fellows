@@ -1070,9 +1070,15 @@ function Wood.toolsPending(wood, memberId)
 end
 Wood._tests = { carryDestination = carryDestination, freeCapacity = freeCapacity,
     addDrops = addDrops, quota = quota, toolAllowed = toolAllowed }
-local function checkExpeditionWood(item, _, ctx)
-    if SC.ExpeditionWood and type(SC.ExpeditionWood.reserved) == "function"
-        and SC.ExpeditionWood.reserved(item, ctx.actor, ctx.operation) then return true end
+local function checkExpeditionWood(item, data, ctx)
+    local wood = SC.ExpeditionWood
+    if wood and type(wood.reserved) == "function" then
+        if wood.reserved(item, ctx.actor, ctx.operation) then return true end
+        return
+    end
+    if data and (type(data.LF_ExpeditionWood) == "table" or type(data.LF_ExpeditionWoodTool) == "table") then
+        return true, "item_owner_unavailable"
+    end
 end
 
 if not SC.Custody and type(require) == "function" then require "SCCustody" end

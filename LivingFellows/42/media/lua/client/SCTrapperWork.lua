@@ -781,15 +781,20 @@ Trapper.field = {
 }
 
 local function checkTrapperCarry(item, data)
-    if not (data and data.LF_TrapperCarry) then return end
-    if SC.TrapLineWork and type(SC.TrapLineWork.reserved) == "function"
-        and SC.TrapLineWork.reserved(item, data) then return true end
-    if SC.TrapperWork and type(SC.TrapperWork.reserved) == "function"
-        and SC.TrapperWork.reserved(item, data) then
-        local personal = SC.PersonalItems
-        if personal and type(personal.heldByCampRole) == "function"
-            and personal.heldByCampRole(item, "trapper") then return true end
+    local carry = data and data.LF_TrapperCarry
+    if not carry then return end
+    local line = SC.TrapLineWork
+    if line and type(line.reserved) == "function" then
+        if line.reserved(item, data) then return true end
+    elseif type(carry) == "table" and type(carry.base) == "string" and carry.base:find(":trapline:", 1, true) then
+        return true, "item_owner_unavailable"
     end
+    local trapper = SC.TrapperWork
+    if not trapper or type(trapper.reserved) ~= "function" then return true, "item_owner_unavailable" end
+    if not trapper.reserved(item, data) then return end
+    local personal = SC.PersonalItems
+    if not personal or type(personal.heldByCampRole) ~= "function" then return true, "item_owner_unavailable" end
+    if personal.heldByCampRole(item, "trapper") then return true end
 end
 
 if not SC.Custody and type(require) == "function" then require "SCCustody" end

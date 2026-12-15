@@ -51,7 +51,9 @@ function W.reserved(item, exceptJobId)
     local fields = data(item)
     local id = fields and fields[MARKER]
     if not id then return false end
-    local job = SC.BaseLife.job(id)
+    local life = SC.BaseLife
+    if not life or type(life.job) ~= "function" then return true end
+    local job = life.job(id)
     local batch = receipt(job)
     if not batch or job.state == 'completed' or job.state == 'cancelled' then
         -- Items outside the worker and camp stores can surface after the
@@ -73,11 +75,7 @@ end
 if not Custody.registered("bandage-wash", "SCBandageWashing") then
     Custody.claim {
         name = "bandage-wash", owner = "SCBandageWashing", marks = { "LF_DressingWashJob" },
-        check = function(item, _, ctx)
-            if SC.BandageWashing and SC.BandageWashing.reserved(item, ctx.exceptWashJobId) then
-                return true
-            end
-        end,
+        check = SC.CustodyWorkChecks.dressingReservation,
     }
 end
 

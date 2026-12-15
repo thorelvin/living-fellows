@@ -104,9 +104,7 @@ end
 if not Custody.registered("force-entry-tool", "SCForceEntry") then
     Custody.claim {
         name = "force-entry-tool", owner = "SCForceEntry", marks = { "LF_ForceEntryTool" },
-        check = function(item)
-            if SC.ForceEntry and SC.ForceEntry.protected(item) then return true end
-        end,
+        check = SC.CustodyWorkChecks.forceEntryTool,
     }
 end
 

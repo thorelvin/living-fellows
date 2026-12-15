@@ -621,7 +621,10 @@ if Custody and not Custody.registered("vehicle-unload", "SCVehicleUnload") then
             taxi = taxiHeld,
             routine = function(item, data)
                 local jobId = data and data[MARKER]
-                if jobId ~= nil then return pendingOwnership(item, jobId) == true end
+                if type(jobId) ~= "string" or jobId == "" then return end
+                local held = pendingOwnership(item, jobId)
+                if held == nil then return true, "item_owner_unavailable" end
+                return held
             end,
         },
         clearOnHolderGone = true, deathOrder = 4,

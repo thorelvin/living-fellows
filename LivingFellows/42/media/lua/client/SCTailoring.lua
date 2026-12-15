@@ -359,8 +359,10 @@ function Tailoring.after(actor, activity)
 end
 
 local function checkTailoringLoan(item, data, ctx)
-    if data and data.SC_TailoringLoan and SC.Tailoring
-        and SC.Tailoring.isLoanProtected(item, ctx.actor, ctx.operation) then return true end
+    if not (data and data.SC_TailoringLoan) then return end
+    local tailoring = SC.Tailoring
+    if not tailoring or type(tailoring.isLoanProtected) ~= "function" then return true, "item_owner_unavailable" end
+    if tailoring.isLoanProtected(item, ctx.actor, ctx.operation) then return true end
 end
 
 if not SC.Custody and type(require) == "function" then require "SCCustody" end
