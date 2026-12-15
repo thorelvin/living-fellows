@@ -579,8 +579,6 @@ do
         marks = { "LF_ForageFind" }, check = personalClaimCheck("forageFind") }
     register { name = "trap-supplies", owner = "SCTrapCraftWork",
         marks = { "LF_TrapSupply" }, check = personalClaimCheck("trapSupplies") }
-    register { name = "expedition-wood", owner = "SCExpeditionWood",
-        marks = { "LF_ExpeditionWood", "LF_ExpeditionWoodTool" }, check = personalClaimCheck("expeditionWood") }
 
     Custody.define("work-cargo", {
         { steps = {

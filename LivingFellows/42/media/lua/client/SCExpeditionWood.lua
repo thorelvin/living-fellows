@@ -1070,4 +1070,40 @@ function Wood.toolsPending(wood, memberId)
 end
 Wood._tests = { carryDestination = carryDestination, freeCapacity = freeCapacity,
     addDrops = addDrops, quota = quota, toolAllowed = toolAllowed }
+local function checkExpeditionWood(item, _, ctx)
+    if SC.ExpeditionWood and type(SC.ExpeditionWood.reserved) == "function"
+        and SC.ExpeditionWood.reserved(item, ctx.actor, ctx.operation) then return true end
+end
+
+if not SC.Custody and type(require) == "function" then require "SCCustody" end
+local Custody = SC.Custody
+if not Custody.registered("expedition-wood", "SCExpeditionWood") then
+    Custody.claim {
+        name = "expedition-wood", owner = "SCExpeditionWood",
+        marks = { "LF_ExpeditionWood", "LF_ExpeditionWoodTool" },
+        check = checkExpeditionWood,
+    }
+end
+
+-- Legacy axe-selection markers are registered only for this owner. The
+-- existing toolAllowed check still applies them at the exact loan boundary.
+if not Custody.registered("legacy-production-tool-loan", "SCExpeditionWood") then
+    Custody.claim {
+        name = "legacy-production-tool-loan", owner = "SCExpeditionWood",
+        marks = { "LF_ProductionToolLoan" },
+        check = function(_, data)
+            if data and data.LF_ProductionToolLoan then return true end
+        end,
+    }
+end
+if not Custody.registered("legacy-work-transport-tool", "SCExpeditionWood") then
+    Custody.claim {
+        name = "legacy-work-transport-tool", owner = "SCExpeditionWood",
+        marks = { "LF_WorkTransport" },
+        check = function(_, data)
+            if data and data.LF_WorkTransport then return true end
+        end,
+    }
+end
+
 return Wood
