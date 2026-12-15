@@ -579,40 +579,47 @@ local function tryDeepBackground(player, rows, current, host)
 end
 
 local function tryOrdinary(player, rows, current, host)
-    for firstIndex=1,#rows do
-        local first=rows[firstIndex]
-        for secondIndex=firstIndex+1,#rows do
-            local second=rows[secondIndex]
+    if #rows < 2 then return nil, "scene_no_pair" end
+    local pairRows = rows
+    if hash(tostring(math.floor(gameMs() / 3600000))) % 3 ~= 0 then
+        pairRows = {}
+        for _, row in ipairs(rows) do
+            if row.atCamp then pairRows[#pairRows + 1] = row end
+        end
+    end
+    -- These are companion pairs, so together cannot reach player conflict handling.
+    for firstIndex = 1, #pairRows do
+        local first = pairRows[firstIndex]
+        for secondIndex = firstIndex + 1, #pairRows do
+            local second = pairRows[secondIndex]
             if together(first,second) then
                 local pair=SC.Community.relation(id(first.actor),id(second.actor),false) or {}
                 local camp=first.atCamp and second.atCamp
-                if camp or hash(tostring(math.floor(gameMs()/3600000)))%3==0 then
-                    local stressed=(tonumber(first.commands.stress) or 0)>=45 or SC.Community.activeGrief(first.actor)~=nil
-                    local helpful=second.commands.personality=="caring" or (pair.opinion or 0)>=35
+                local stressed=(tonumber(first.commands.stress) or 0)>=45 or SC.Community.activeGrief(first.actor)~=nil
+                local helpful=second.commands.personality=="caring" or (pair.opinion or 0)>=35
 
-                    if camp and SC.Recall and selection%4~=3 and not (stressed and helpful) then
-                        local third=thirdFor(rows,first,second)
-                        local story,settings=SC.Recall.scene(first.actor,{salt=selection,listener=second.actor,
-                            closer=third and third.actor or second.actor,addDetail=selection%4==0})
-                        if story then return start(first,second,third,story,player,current,host,settings) end
-                    end
-                    local choices={}
-                    for _,card in ipairs(SC.SceneLines.cards) do
-                        if card.kind=="plans" or card.kind=="comfort" and stressed and helpful
-                            or card.kind=="joke" and not stressed and S.griefAge()>=3 and (pair.familiarity or 0)>=20 then
-                            choices[#choices+1]=card
-                        end
-                    end
-                    local card
-                    if stressed and helpful then
-                        local comfort={} for _,entry in ipairs(choices) do if entry.kind=="comfort" then comfort[#comfort+1]=entry end end
-                        if #comfort>0 then card=comfort[hash(id(first.actor)..gameMs())%#comfort+1] end
-                    end
-                    card=card or (SC.VoiceMemory and SC.VoiceMemory.chooseKey(first.actor,choices,
-                        id(first.actor)..":"..gameMs()..":"..selection))
-                        or choices[hash(id(first.actor)..":"..gameMs()..":"..selection)%#choices+1]
-                    return start(first,second,thirdFor(rows,first,second),card,player,current,host)
+                if camp and SC.Recall and selection%4~=3 and not (stressed and helpful) then
+                    local third=thirdFor(rows,first,second)
+                    local story,settings=SC.Recall.scene(first.actor,{salt=selection,listener=second.actor,
+                        closer=third and third.actor or second.actor,addDetail=selection%4==0})
+                    if story then return start(first,second,third,story,player,current,host,settings) end
                 end
+                local choices={}
+                for _,card in ipairs(SC.SceneLines.cards) do
+                    if card.kind=="plans" or card.kind=="comfort" and stressed and helpful
+                        or card.kind=="joke" and not stressed and S.griefAge()>=3 and (pair.familiarity or 0)>=20 then
+                        choices[#choices+1]=card
+                    end
+                end
+                local card
+                if stressed and helpful then
+                    local comfort={} for _,entry in ipairs(choices) do if entry.kind=="comfort" then comfort[#comfort+1]=entry end end
+                    if #comfort>0 then card=comfort[hash(id(first.actor)..gameMs())%#comfort+1] end
+                end
+                card=card or (SC.VoiceMemory and SC.VoiceMemory.chooseKey(first.actor,choices,
+                    id(first.actor)..":"..gameMs()..":"..selection))
+                    or choices[hash(id(first.actor)..":"..gameMs()..":"..selection)%#choices+1]
+                return start(first,second,thirdFor(rows,first,second),card,player,current,host)
             end
         end
     end

@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.240 - Skip ineligible companion scene pairs
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Check the field scene hour once and skip pairs that cannot start an ordinary scene.
+- Preserve companion ordering and let nearby companions outside camp join an eligible camp scene.
+
 ## 0.27.239 - Companion CPU behavior baselines
 
 Bridge protocol 42.22-isocompanion-41.
