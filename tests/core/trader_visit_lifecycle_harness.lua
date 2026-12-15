@@ -2,7 +2,7 @@
 if not TRADER_VISIT_TEST then
     local T = { hour=600, time=0, roi=true, actorIndex=0, carIndex=0, records={}, vehicles={} }
     TRADER_VISIT_TEST = T
-    LivingFellows = {}
+    LivingFellows = LivingFellows or {}
     local SC = LivingFellows
     local function p(x,y) return {x=x,y=y,z=0} end
     local function list(values)
@@ -183,7 +183,6 @@ if not TRADER_VISIT_TEST then
             return true
         end,
     }
-    SC.Trade={prepareActorLifecycle=function() return true end}
     T.stockEvents={}
     SC.TraderCatalog = {
         tradeDistance=4,
@@ -209,6 +208,7 @@ if not TRADER_VISIT_TEST then
 end
 
 local T, V = TRADER_VISIT_TEST, LivingFellows.TraderVisits
+LivingFellows.Lifecycle.on("actor-transfer", "trade", function() return true end, { order = 10 })
 local function due(rotation)
     return {version=1,serial=0,rotation=rotation,wagonNumber=0,baseId="base:1",
         profiles={},notices={},nextCampHour=T.hour-1}

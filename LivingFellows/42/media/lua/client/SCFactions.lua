@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
 
 local SC = LivingFellows
+if not SC.Lifecycle and type(require) == "function" then pcall(require, "SCLifecycle") end
 if not SC.SpeechColors then require "SCSpeechColors" end
 if not SC.Performance and type(require) == "function" then pcall(require, "SCPerformance") end
 if not SC.StableValue and type(require) == "function" then pcall(require, "SCStableValue") end
@@ -3431,9 +3432,8 @@ function Factions.memberDied(record)
         and type(SC.FactionContracts.noteAction) == "function" then
         SC.FactionContracts.noteAction(group, "member_died", record.id)
     end
-    if Factions.supports(group, "recruitment") and SC.FactionRecruitment
-        and type(SC.FactionRecruitment.actorDied) == "function" then
-        pcall(SC.FactionRecruitment.actorDied, record.id, factionId)
+    if Factions.supports(group, "recruitment") and SC.Lifecycle then
+        SC.Lifecycle.notify("faction-actor-death", record.id, factionId)
     end
     return true
 end
@@ -3549,9 +3549,9 @@ local function hibernateMember(group, member, player, allowDetachedRecovery)
         wakePosition = { x = math.floor(x), y = math.floor(y),
             z = math.floor(tonumber(z) or 0) }
     end
-    if SC.Trade ~= nil and type(SC.Trade.prepareActorLifecycle) == "function" then
+    if SC.Lifecycle and SC.Lifecycle.has("actor-transfer") then
         local called, released, releaseReason = pcall(
-            SC.Trade.prepareActorLifecycle, record.actor, player)
+            SC.Lifecycle.call, "actor-transfer", record.actor, player)
         if not called or released ~= true then
             return false, "member_trade_recovery_pending:" .. tostring(
                 called and releaseReason or released)

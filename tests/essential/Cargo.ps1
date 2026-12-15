@@ -41,6 +41,7 @@
     (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Gameplay 'base_work_fixture.lua'),
     (Join-Path $Client 'SCMedicKit.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCWorkTransport.lua'),
     (Join-Path $Client 'SCLogistics.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
@@ -92,6 +93,7 @@
 
 @{ Name = 'fuel-inlet-and-camp-refuel-recovery'; Files = @(
     (Join-Path $Core 'vehicle_refuel_fixture.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCBaseFuel.lua'),
     (Join-Path $Client 'SCVehicleRefuel.lua'),
     (Join-Path $Core 'vehicle_refuel_harness.lua')) }
@@ -147,6 +149,7 @@
     (Join-Path $Client 'SCExpeditionIntegration.lua'),
     (Join-Path $Client 'SCHomeTrip.lua'),
     (Join-Path $Shared 'SCForceEntryState.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCForceEntry.lua'),
     (Join-Path $Client 'SCExpeditionPrototype.lua'),
     (Join-Path $Gameplay 'home_trip_fixture.lua'),
@@ -173,6 +176,7 @@
     (Join-Path $Client 'SCGuardPost.lua'),
     (Join-Path $Client 'SCCommands.lua'),
     (Join-Path $Client 'SCDecision.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCRuntime.lua'),
     (Join-Path $Client 'SCExpeditionCar.lua'),
     (Join-Path $Core 'driving_harness.lua')) }
@@ -193,6 +197,7 @@
     (Join-Path $Client 'SCGuardPost.lua'),
     (Join-Path $Client 'SCCommands.lua'),
     (Join-Path $Client 'SCDecision.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCRuntime.lua'),
     (Join-Path $Core 'convoy_parking_harness.lua')) }
 
@@ -228,6 +233,7 @@
     (Join-Path $Client 'SCExpeditionTargets.lua'),
     (Join-Path $Client 'SCExpeditionFuel.lua'),
     (Join-Path $Shared 'SCForceEntryState.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCForceEntry.lua'),
     (Join-Path $Client 'SCExpeditionPrototype.lua'),
     (Join-Path $Core 'expedition_wood_mission_harness.lua')) }
@@ -239,6 +245,7 @@
     (Join-Path $Client 'SCExpeditionWood.lua'),
     (Join-Path $Client 'SCExpeditionIntegration.lua'),
     (Join-Path $Shared 'SCForceEntryState.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCForceEntry.lua'),
     (Join-Path $Client 'SCExpeditionPrototype.lua'),
     (Join-Path $Core 'wood_expedition_integration_fixture.lua'),
@@ -305,6 +312,7 @@
     (Join-Path $Client 'SCActionSupervisor.lua'),
     (Join-Path $Client 'SCBackground.lua'),
     (Join-Path $Client 'SCNames.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCActor.lua'),
     (Join-Path $Client 'SCVehicle.lua'),
     (Join-Path $Client 'SCDriving.lua'),
@@ -343,6 +351,7 @@
     (Join-Path $Shared 'SCConfig.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCScavengeLoot.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCEncounter.lua'),
     (Join-Path $Core 'camp_supply_search_harness.lua')) }
 @{ Name = 'home-car'; Extended = $true; Files = @(
@@ -362,17 +371,20 @@
     (Join-Path $Core 'vehicle_cargo_harness.lua')) }
 @{ Name = 'vehicle-unload'; Extended = $true; Files = @(
     (Join-Path $Core 'vehicle_unload_fixture.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCBaseFuel.lua'),
     (Join-Path $Client 'SCVehicleUnload.lua'),
     (Join-Path $Core 'vehicle_unload_harness.lua')) }
 @{ Name = 'vehicle-upkeep'; Extended = $true; Files = @(
     (Join-Path $Core 'vehicle_refuel_fixture.lua'),
     (Join-Path $Core 'vehicle_upkeep_fixture.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCBaseFuel.lua'),
     (Join-Path $Client 'SCVehicleUpkeep.lua'),
     (Join-Path $Core 'vehicle_upkeep_harness.lua')) }
 @{ Name = 'generator-refuel'; Extended = $true; Files = @(
     (Join-Path $Core 'generator_refuel_fixture.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCBaseFuel.lua'),
     (Join-Path $Client 'SCGeneratorRefuel.lua'),
     (Join-Path $Core 'generator_refuel_harness.lua')) }
@@ -439,6 +451,7 @@
     (Join-Path $Client 'SCActionSupervisor.lua'),
     (Join-Path $Client 'SCBackground.lua'),
     (Join-Path $Client 'SCNames.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCActor.lua'),
     (Join-Path $Client 'SCVehicle.lua'),
     (Join-Path $Client 'SCDriving.lua'),
@@ -500,6 +513,7 @@
     (Join-Path $Client 'SCActionSupervisor.lua'),
     (Join-Path $Client 'SCBackground.lua'),
     (Join-Path $Client 'SCNames.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCActor.lua'),
     (Join-Path $Client 'SCVehicle.lua'),
     (Join-Path $Client 'SCDriving.lua'),
@@ -562,6 +576,7 @@
     (Join-Path $Client 'SCActionSupervisor.lua'),
     (Join-Path $Client 'SCBackground.lua'),
     (Join-Path $Client 'SCNames.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCActor.lua'),
     (Join-Path $Client 'SCVehicle.lua'),
     (Join-Path $Client 'SCDriving.lua'),
@@ -646,6 +661,7 @@
     (Join-Path $Shared 'SCNativeList.lua'),
     (Join-Path $Gameplay 'base_work_fixture.lua'),
     (Join-Path $Client 'SCMedicKit.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCWorkTransport.lua'),
     (Join-Path $Client 'SCLogistics.lua'),
     (Join-Path $Client 'SCFloorSort.lua'),
@@ -658,6 +674,7 @@
     (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Gameplay 'base_work_fixture.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCWorkTransport.lua'),
     (Join-Path $Client 'SCFloorSort.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
@@ -670,6 +687,7 @@
     (Join-Path $Shared 'SCNativeList.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCBaseLife.lua'),
     (Join-Path $Gameplay 'sorting_storage_harness.lua')) }
 @{ Name = 'fishing-scripted-cast'; Files = @(
@@ -712,6 +730,7 @@
     (Join-Path $Client 'SCAllegiance.lua'),
     (Join-Path $Client 'SCLifeEvents.lua'),
     (Join-Path $Client 'SCSharedHistory.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCCommunity.lua'),
     (Join-Path $Client 'SCBackground.lua'),
     (Join-Path $Client 'SCThreatSet.lua'),
@@ -835,6 +854,7 @@
     (Join-Path $Client 'SCAllegiance.lua'),
     (Join-Path $Client 'SCLifeEvents.lua'),
     (Join-Path $Client 'SCSharedHistory.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCCommunity.lua'),
     (Join-Path $Client 'SCBackground.lua'),
     (Join-Path $Client 'SCThreatSet.lua'),
@@ -932,6 +952,7 @@
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
     (Join-Path $Client 'SCScavengeLoot.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCEncounter.lua'),
     (Join-Path $Gameplay 'expedition_container_search_harness.lua')) }
 @{ Name = 'expedition-forage-trip'; Files = @(
@@ -939,6 +960,7 @@
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
     (Join-Path $Client 'SCScavengeLoot.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCEncounter.lua'),
     (Join-Path $Client 'SCExpeditionPrototype.lua'),
     (Join-Path $Client 'SCExpeditionIntegration.lua'),
@@ -950,6 +972,7 @@
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
     (Join-Path $Client 'SCScavengeLoot.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCEncounter.lua'),
     (Join-Path $Client 'SCExpeditionPrototype.lua'),
     (Join-Path $Client 'SCExpeditionIntegration.lua'),
@@ -960,6 +983,7 @@
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
     (Join-Path $Client 'SCScavengeLoot.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCEncounter.lua'),
     (Join-Path $Client 'SCNeeds.lua'),
     (Join-Path $Gameplay 'needs_priority_harness.lua'),
@@ -1038,6 +1062,7 @@
     (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Shared 'SCNativeList.lua'),
     (Join-Path $Core 'faction_lifecycle_fixture.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCFactions.lua'),
     (Join-Path $Client 'SCHouseholdStash.lua'),
     (Join-Path $Core 'household_stash_harness.lua')) }
@@ -1056,6 +1081,7 @@
     (Join-Path $Shared 'SCNativeList.lua'),
     (Join-Path $Shared 'SCConfig.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCTrade.lua'),
     (Join-Path $Client 'SCTraderCatalog.lua'),
     (Join-Path $Client 'SCPersistence.lua'),

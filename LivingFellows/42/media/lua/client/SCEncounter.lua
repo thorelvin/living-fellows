@@ -1404,8 +1404,8 @@ function Encounter._settleUncertainLoot(actor, item, itemData, node)
             record = ok and value or nil
         end
         carrier = type(record) == "table" and (record.actor or record) or nil
-        if carrier == nil and not (SC.BaseFuel and type(SC.BaseFuel.workerIdGone) == "function"
-            and SC.BaseFuel.workerIdGone(mark)) then return false end
+        if carrier == nil and not (SC.Lifecycle and type(SC.Lifecycle.isGone) == "function"
+            and SC.Lifecycle.isGone(mark)) then return false end
     end
     if carrier ~= nil and carrierHolds(carrier, item) ~= false then return false end
     itemData.SC_LootTransferUncertain = nil

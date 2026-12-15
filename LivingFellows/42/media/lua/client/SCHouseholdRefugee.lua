@@ -8,6 +8,7 @@
 -- loaded, is retired for good.
 
 local SC = LivingFellows
+if not SC.Lifecycle and type(require) == "function" then pcall(require, "SCLifecycle") end
 local Refugee = {}
 SC.HouseholdRefugee = Refugee
 
@@ -111,6 +112,12 @@ function Refugee.update(actor, player, state)
         return false, "household_refugee_departure_unavailable"
     end
     return SC.BanditCaptivity.walkAway(actor, player, "household_refugee_leave")
+end
+
+if SC.Lifecycle then
+    SC.Lifecycle.on("household-refugee-departure", "refugee", function(record)
+        return Refugee.finishDeparture(record)
+    end)
 end
 
 return Refugee

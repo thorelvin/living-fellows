@@ -499,6 +499,14 @@ do
     getCell,SCSplitScreenProbe.primaryAreaContains,P.restoreAt=oldCell,oldCoverage,oldRestore
     assert(P.reset())
 end
+local function prepareArrivalTrade(actor)
+    local trade = SC.Trade
+    if trade == nil then return true end
+    return trade.prepareActorLifecycle(actor)
+end
+SC.Lifecycle.on("actor-transfer", "trade", prepareArrivalTrade, { order = 10 })
+SC.Lifecycle.on("actor-removing", "trade", prepareArrivalTrade, { order = 10, veto = true })
+
 for index,journalAt in ipairs({"capture","acknowledgement"}) do
     local worker=makeActor("sc-trade-arrival-guard-"..journalAt,200)
     actors,records={worker},{[worker.id]={id=worker.id,actor=worker,recruited=true,runtime={}}}

@@ -659,10 +659,10 @@ local function loadCar(actor, worker, order)
 end
 -- A dead or dismissed worker can never report done. "No living actor" alone
 -- is not proof: a saved companion has no registry record until its
--- asynchronous respawn, so use the shared base-work rule.
+-- asynchronous respawn, so use the shared lifecycle rule.
 local function workerGone(id)
-    return SC.BaseFuel ~= nil and type(SC.BaseFuel.workerIdGone) == "function"
-        and SC.BaseFuel.workerIdGone(id) == true
+    return SC.Lifecycle ~= nil and type(SC.Lifecycle.isGone) == "function"
+        and SC.Lifecycle.isGone(id) == true
 end
 local function completeIfFinished(order)
     -- Check every worker before marking any cargo, so a worker who is still

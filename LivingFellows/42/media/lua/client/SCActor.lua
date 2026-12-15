@@ -5,6 +5,7 @@ require "SCCall"
 require "SCConfig"
 require "SCDiagnostics"
 require "SCRegistry"
+require "SCLifecycle"
 require "SCNativeActions"
 require "SCBackground"
 
@@ -1588,14 +1589,8 @@ function actorService.remove(actor, remoteArrivalToken)
         -- normal cleanup call below, so persistence proves reuse beforehand.
         durableSnapshot, snapshotOwner = SC.Persistence.remoteRemovalSnapshot(actor, remoteArrivalToken)
     end
-    if SC.Trade ~= nil and type(SC.Trade.prepareActorLifecycle) == "function" then
-        local called, released, releaseReason = pcall(
-            SC.Trade.prepareActorLifecycle, actor)
-        if not called or released ~= true then
-            return false, "actor removal blocked by unresolved trade ownership: "
-                .. tostring(called and releaseReason or released)
-        end
-    end
+    local released, releaseReason = SC.Lifecycle.prepare("actor-removing", actor)
+    if released ~= true then return false, releaseReason end
     local id = SC.Registry.idOf(actor)
     local activeRecord = id and SC.Registry.byId(id) or nil
     if activeRecord ~= nil and (activeRecord.recruited == true
@@ -1643,37 +1638,16 @@ function actorService.retireDead(actor)
     end
     local deadOk, dead = invoke(actor, "isDead")
     if not deadOk or dead ~= true then return false, "actor is still alive" end
-    if SC.InfectionCrisis and SC.InfectionCrisis.actorDied then
-        SC.InfectionCrisis.actorDied(SC.Registry.idOf(actor))
+    if SC.Lifecycle.has("actor-death-detected") then
+        SC.Lifecycle.call("actor-death-detected", SC.Registry.idOf(actor))
     end
     if cachedProvider == nil or type(cachedProvider.retireDead) ~= "function" then
         return false, "actor provider cannot finalize a permanent death"
     end
-    if SC.WorkTransport ~= nil
-        and type(SC.WorkTransport.prepareActorRetirement) == "function" then
-        local called, prepared, workReason = pcall(
-            SC.WorkTransport.prepareActorRetirement, actor)
-        if not called or prepared ~= true then
-            return false, "dead actor work cargo could not be finalized: "
-                .. tostring(called and workReason or prepared)
-        end
-    end
-    if SC.Trade ~= nil and type(SC.Trade.prepareActorDeath) == "function" then
-        local called, prepared, tradeReason = pcall(SC.Trade.prepareActorDeath, actor)
-        if not called or prepared ~= true then
-            return false, "dead actor trade ownership could not be finalized: "
-                .. tostring(called and tradeReason or prepared)
-        end
-    end
-    -- Camp chore items on the body lose their job markers. That is tidying,
-    -- not ownership, so a failure here never holds up a companion's death.
-    if SC.BaseFuel ~= nil
-        and type(SC.BaseFuel.prepareActorRetirement) == "function" then
-        pcall(SC.BaseFuel.prepareActorRetirement, actor)
-    end
-    if SC.ChefWork and SC.ChefWork.prepareActorRetirement then
-        pcall(SC.ChefWork.prepareActorRetirement, actor)
-    end
+    local prepared, prepareReason = SC.Lifecycle.prepare("actor-retiring", actor)
+    if prepared ~= true then return false, prepareReason end
+    -- Item markers on the body can be tidied after ownership is settled.
+    SC.Lifecycle.notify("actor-retired-items", actor)
     local id = SC.Registry.idOf(actor)
     retainActorCleanup(actor, cachedProvider, {
         operation = "retireDead",

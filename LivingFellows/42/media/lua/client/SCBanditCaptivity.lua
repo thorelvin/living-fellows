@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
 
 local SC = LivingFellows
+if not SC.Lifecycle and type(require) == "function" then pcall(require, "SCLifecycle") end
 SC.BanditCaptivity = SC.BanditCaptivity or {}
 local Captivity = SC.BanditCaptivity
 
@@ -386,6 +387,12 @@ function Captivity.updatePrisoner(actor, player, formerBandit)
         if record and record.actor == actor then return Captivity.finishPrisonerDeparture(record) end
     end
     return walkAway(actor, player)
+end
+
+if SC.Lifecycle then
+    SC.Lifecycle.on("bandit-prisoner-departure", "captivity", function(record)
+        return Captivity.finishPrisonerDeparture(record)
+    end)
 end
 
 return Captivity

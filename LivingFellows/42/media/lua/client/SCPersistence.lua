@@ -1,5 +1,7 @@
 -- SPDX-License-Identifier: MIT
 
+require "SCLifecycle"
+
 require "SCNamespace"
 require "SCCall"
 require "SCStableValue"
@@ -6035,8 +6037,8 @@ do
                 local seated,car = SC.Vehicle.isNativeSeated(actor)
                 if seated or car ~= nil then return nil,"remote_arrival_member_seated" end
             end
-            if SC.Trade and SC.Trade.prepareActorLifecycle then
-                local called,ready,reason = pcall(SC.Trade.prepareActorLifecycle,actor)
+            if SC.Lifecycle.has("actor-transfer") then
+                local called,ready,reason = pcall(SC.Lifecycle.call, "actor-transfer", actor)
                 if not called or ready ~= true then return nil,reason or "remote_arrival_trade_pending" end
             end
             -- Unlike health-gate recovery, arrival never accepts an old

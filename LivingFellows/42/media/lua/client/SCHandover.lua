@@ -1,4 +1,6 @@
 -- SPDX-License-Identifier: MIT
+
+if type(require) == "function" then require "SCLifecycle" end
 -- After-death succession. Native player admission and world persistence are
 -- separate commits; the journal owns recovery until the player row is durable.
 LivingFellows=LivingFellows or {}
@@ -204,8 +206,8 @@ function H.chooseCompanion(id)
     if not actor or not alive(actor) then return false,'That companion is no longer alive.' end
     local ready,why=SC.HandoverRescue.prepareChoice(id)
     if not ready then return fail(why) end
-    if SC.Trade and SC.Trade.prepareActorLifecycle then
-        local settled,reason=SC.Trade.prepareActorLifecycle(actor);if settled~=true then return fail(reason) end
+    if SC.Lifecycle.has("actor-transfer") then
+        local settled,reason=SC.Lifecycle.call("actor-transfer", actor);if settled~=true then return fail(reason) end
     end
     local cancelled,reason=SC.ActionSupervisor.cancel(actor,'handover')
     if cancelled==false then return fail(reason) end

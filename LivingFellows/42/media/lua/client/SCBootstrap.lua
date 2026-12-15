@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
 
 require "SCNamespace"
+require "SCLifecycle"
 require "SCCall"
 require "SCStableValue"
 require "SCTransaction"

@@ -3960,11 +3960,10 @@ function BaseLife.productionCounters()
 end
 
 local function residentPresent(id, needRecord)
-    if SC.BaseWork and SC.BaseWork.workerUnregistered then
-        local gone, record = SC.BaseWork.workerUnregistered(id)
-        if gone or not needRecord or SC.BaseFuel and SC.BaseFuel.workerIdGone then
-            return not gone, record
-        end
+    local isGone = SC.BaseWork and SC.Lifecycle and SC.Lifecycle.isGone
+    if type(isGone) == "function" then
+        local gone, record = isGone(id)
+        return not gone, record
     end
     -- Before the camp-work modules load, keep saved rows and use any known name.
     if needRecord and SC.Registry and type(SC.Registry.byId) == "function" then
@@ -5224,9 +5223,9 @@ local workerJobs = { cook = true, production = true, gather_materials = true, fa
 function BaseLife.releaseGoneWorkerJob(job, index, base)
     if not workerJobs[job.type] then return false end
     local owner = job.assignedId or job.reservedBy
-    local gone = SC.BaseWork and SC.BaseWork.workerUnregistered
-    if not owner or not gone or not gone(owner)
-        or job.reservedBy and job.reservedBy ~= owner and not gone(job.reservedBy) then return false end
+    local isGone = SC.BaseWork and SC.Lifecycle and SC.Lifecycle.isGone
+    if not owner or not isGone or not isGone(owner)
+        or job.reservedBy and job.reservedBy ~= owner and not isGone(job.reservedBy) then return false end
     base = base or BaseLife.active()
     if not base then return false end
     if not index then
@@ -5260,7 +5259,7 @@ local function retireResidentJob(base, job, index, id)
                 job.assignedId = nil
                 local holder = job.reservedBy
                 if (job.state == "reserved" or job.state == "active") and workerJobs[job.type]
-                    and holder and not SC.BaseWork.workerUnregistered(holder) then
+                    and holder and not SC.Lifecycle.isGone(holder) then
                     job.assignedId = holder
                     local orderId = job.target and job.target.orderId
                     local order = job.type == "production" and productionOrderIn(base, orderId)
@@ -5312,7 +5311,8 @@ end
 function BaseLife.forgetGoneResident(id)
     local state = ensure()
     local resident = state.residents[id]
-    if not resident or not SC.BaseWork or not SC.BaseWork.workerUnregistered(id) then return false end
+    local isGone = SC.BaseWork and SC.Lifecycle and SC.Lifecycle.isGone
+    if not resident or not isGone or not isGone(id) then return false end
     local base = state.bases[resident.baseId]
     if base then
         for index = #base.jobs, 1, -1 do
@@ -6215,8 +6215,9 @@ function BaseLife.auditJobRecovery()
         return true, "expired_job_worker_gone"
     end
     local owner = candidate.reservedBy or candidate.assignedId
+    local isGone = SC.BaseWork and SC.Lifecycle and SC.Lifecycle.isGone
     if not workerJobs[candidate.type] and candidate.state ~= "manual" and owner and not ensure().residents[owner]
-        and SC.BaseWork and SC.BaseWork.workerUnregistered(owner) and retireResidentJob(base, candidate, index, owner) then
+        and isGone and isGone(owner) and retireResidentJob(base, candidate, index, owner) then
         bumpWorkConsistencyRevision()
         return true, "expired_job_worker_gone"
     end

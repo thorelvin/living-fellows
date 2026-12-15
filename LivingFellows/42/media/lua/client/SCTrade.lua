@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: MIT
 
+if type(require) == "function" then require "SCLifecycle" end
 if type(require) == "function" then pcall(require, "SCNativeList") end
 
 local SC = LivingFellows
@@ -2631,5 +2632,23 @@ function Trade.reset()
     recoveryCursorSerial = 0
     return true
 end
+
+local function prepareActorTransfer(...)
+    local owner = SC.Trade
+    if owner == nil or type(owner.prepareActorLifecycle) ~= "function" then return true end
+    return owner.prepareActorLifecycle(...)
+end
+
+SC.Lifecycle.on("actor-removing", "trade", prepareActorTransfer, {
+    order = 10, veto = true, prefix = "actor removal blocked by unresolved trade ownership: ",
+})
+SC.Lifecycle.on("actor-transfer", "trade", prepareActorTransfer, { order = 10 })
+SC.Lifecycle.on("actor-retiring", "trade", function(actor)
+    local owner = SC.Trade
+    if owner == nil or type(owner.prepareActorDeath) ~= "function" then return true end
+    return owner.prepareActorDeath(actor)
+end, {
+    order = 20, veto = true, prefix = "dead actor trade ownership could not be finalized: ",
+})
 
 return Trade

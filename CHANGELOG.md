@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.191 - Companion lifecycle ownership
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Centralized companion retirement and death notifications, keeping cargo and trade settlement ahead of retirement.
+- Camp jobs share one rule for retaining claims while a companion is in a vehicle or waiting for restore.
+
 ## 0.27.190 - Navigation refactor and compiler headroom
 
 Bridge protocol 42.22-isocompanion-41.

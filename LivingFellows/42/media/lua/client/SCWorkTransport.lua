@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: MIT
 
+if type(require) == "function" then require "SCLifecycle" end
 if type(require) == "function" then
     pcall(require, "SCBaseLife")
     pcall(require, "SCLogYard")
@@ -1824,5 +1825,13 @@ function Batch.update(actor,state,job)
     if SC.NativeActions and SC.NativeActions.noteResult then SC.NativeActions.noteResult(actor,"base_transfer","hauled_stack") end
     return true,"base_transfer_complete"
 end
+
+SC.Lifecycle.on("actor-retiring", "work-transport", function(actor)
+    local owner = SC.WorkTransport
+    if owner == nil or type(owner.prepareActorRetirement) ~= "function" then return true end
+    return owner.prepareActorRetirement(actor)
+end, {
+    order = 10, veto = true, prefix = "dead actor work cargo could not be finalized: ",
+})
 
 return Transport

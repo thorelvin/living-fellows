@@ -190,6 +190,7 @@ foreach ($module in @(
     (Join-Path $UI 'SCEmmaConversationTests.lua'),
     (Join-Path $UI 'SCEmmaMindTests.lua'),
     (Join-Path $UI 'SCEmmaReadingsTests.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCRuntime.lua'),
     (Join-Path $Essential 'interface_terminal_idle.lua')
 ) }
@@ -301,6 +302,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCAllegiance.lua'),
     (Join-Path $Client 'SCLifeEvents.lua'),
     (Join-Path $Client 'SCSharedHistory.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCCommunity.lua'),
     (Join-Path $Client 'SCBackground.lua'),
     (Join-Path $Client 'SCThreatSet.lua'),
@@ -1086,6 +1088,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $Client 'SCConstructionPlanner.lua'),
     (Join-Path $UI 'SCConstructionPlannerTests.lua'),
     (Join-Path $UI 'SCBuildRecipeFixture.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $UI 'SCBuildRecipeTests.lua'),
     (Join-Path $UI 'SCCompanionMapFixture.lua'),

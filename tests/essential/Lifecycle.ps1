@@ -3,11 +3,16 @@
 @{ Name = 'camp-roster-migration'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Essential 'roster_migration_harness.lua')
 ) }
+@{ Name = 'lifecycle-channel'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'), (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'), (Join-Path $Client 'SCChefWork.lua'),
+    (Join-Path $Core 'lifecycle_channel_harness.lua')) }
 @{ Name = 'runtime-final-death'; Files = @(
     (Join-Path $Core 'core_fixture.lua'), (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'), (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCConfig.lua'), (Join-Path $Shared 'SCDiagnostics.lua'),
     (Join-Path $Core 'runtime_hook_fixture.lua'), (Join-Path $Client 'SCScheduler.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCRuntime.lua'), (Join-Path $Core 'decision_scheduler_harness.lua')
 ) }
 @{ Name = 'shelter-candidate-exclusions'; Files = @(
@@ -30,6 +35,7 @@
     (Join-Path $Client 'SCExpeditionCar.lua'),
     (Join-Path $Client 'SCExpeditionTargets.lua'),
     (Join-Path $Shared 'SCForceEntryState.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCForceEntry.lua'),
     (Join-Path $Client 'SCExpeditionPrototype.lua'),
     (Join-Path $Client 'SCExpeditionNotes.lua'),
@@ -40,6 +46,7 @@
 
 @{ Name = 'handover-recovery'; Files = @(
     (Join-Path $Core 'handover_fixture.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCHandover.lua'),
     (Join-Path $Core 'handover_harness.lua')
 ) }
@@ -50,6 +57,7 @@
 ) }
 @{ Name = 'handover-cold-loader-recovery'; Files = @(
     (Join-Path $Core 'handover_fixture.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCHandover.lua'),
     (Join-Path $Client 'SCHandoverRescue.lua'),
     (Join-Path $Core 'handover_loader_recovery_harness.lua')
@@ -75,7 +83,7 @@
     (Join-Path $Core 'first_meeting_harness.lua')
 ) }
 $lifecycleOwnerFiles = @((Join-Path $Core 'core_fixture.lua'))
-$lifecycleOwnerFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua',
+$lifecycleOwnerFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSpeechColors.lua', 'SCCall.lua',
     'SCStableValue.lua', 'SCTransaction.lua', 'SCNativeList.lua', 'SCConfig.lua',
     'SCDiagnostics.lua', 'SCForceEntryState.lua', 'SCRegistry.lua') | ForEach-Object { Join-Path $Shared $_ }
 $lifecycleOwnerFiles += @('SCNativeTraversalActions.lua', 'SCNativeVisualActions.lua',
@@ -94,7 +102,7 @@ $lifecycleOwnerFiles += @('SCNativeTraversalActions.lua', 'SCNativeVisualActions
     (Join-Path $Core 'pickup_boarding_contract_harness.lua')) }
 
 $lifecycleArrivalFiles = @((Join-Path $Core 'core_fixture.lua'))
-$lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua',
+$lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSpeechColors.lua', 'SCCall.lua',
     'SCStableValue.lua', 'SCNativeList.lua', 'SCConfig.lua', 'SCDiagnostics.lua', 'SCForceEntryState.lua') |
     ForEach-Object { Join-Path $Shared $_ }
 @{ Name = 'arrival-exact-reload'; Files = @($lifecycleArrivalFiles) + @(
@@ -190,6 +198,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCTerminalLockPhone.lua'),
     (Join-Path $Client 'SCTerminalLockRadio.lua'),
     (Join-Path $Client 'SCTerminalLamp.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCHandover.lua'),
     (Join-Path $Client 'SCTrappingXP.lua'),
     (Join-Path $Client 'SCHouseholdStash.lua'),
@@ -232,6 +241,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCActionSupervisor.lua'),
     (Join-Path $Client 'SCBackground.lua'),
     (Join-Path $Client 'SCNames.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCActor.lua'),
     (Join-Path $Client 'SCVehicle.lua'),
     (Join-Path $Client 'SCDriving.lua'),
@@ -285,6 +295,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCNativeMovementActions.lua'),
     (Join-Path $Client 'SCNativeActions.lua'),
     (Join-Path $Core 'work_transport_fixture.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCBaseWork.lua'),
     (Join-Path $Core 'container_visuals_harness.lua')) }
 @{ Name = 'bed-geometry-tight'; Extended = $true; Files = @(
@@ -322,6 +333,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Shared 'SCNativeList.lua'),
     (Join-Path $Shared 'SCConfig.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCWorkTransport.lua'),
     (Join-Path $Core 'container_capacity_harness.lua')) }
 @{ Name = 'view-control'; Extended = $true; Files = @(
@@ -354,6 +366,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCActionSupervisor.lua'),
     (Join-Path $Client 'SCBackground.lua'),
     (Join-Path $Client 'SCNames.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCActor.lua'),
     (Join-Path $Client 'SCVehicle.lua'),
     (Join-Path $Client 'SCDriving.lua'),
@@ -403,6 +416,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCNativeActions.lua'),
     (Join-Path $Client 'SCActionSupervisor.lua'),
     (Join-Path $Client 'SCBackground.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCActor.lua'),
     (Join-Path $Core 'actor_ownership_harness.lua')) }
 @{ Name = 'farm-xp-sharing'; Files = @(
@@ -445,6 +459,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCActionSupervisor.lua'),
     (Join-Path $Client 'SCBackground.lua'),
     (Join-Path $Client 'SCNames.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCActor.lua'),
     (Join-Path $Client 'SCVehicle.lua'),
     (Join-Path $Client 'SCDriving.lua'),
@@ -497,6 +512,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCActionSupervisor.lua'),
     (Join-Path $Client 'SCBackground.lua'),
     (Join-Path $Client 'SCNames.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCActor.lua'),
     (Join-Path $Client 'SCVehicle.lua'),
     (Join-Path $Client 'SCDriving.lua'),
@@ -552,6 +568,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCActionSupervisor.lua'),
     (Join-Path $Client 'SCBackground.lua'),
     (Join-Path $Client 'SCNames.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCActor.lua'),
     (Join-Path $Client 'SCVehicle.lua'),
     (Join-Path $Client 'SCDriving.lua'),
@@ -594,6 +611,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Core 'farming_lifecycle_fixture.lua'),
     (Join-Path $Client 'SCActionSupervisor.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCFarmWork.lua'),
     (Join-Path $Client 'SCBaseFuel.lua'),
     (Join-Path $Core 'farming_lifecycle_harness.lua')) }
@@ -619,6 +637,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCActionSupervisor.lua'),
     (Join-Path $Client 'SCBackground.lua'),
     (Join-Path $Client 'SCNames.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCActor.lua'),
     (Join-Path $Client 'SCVehicle.lua'),
     (Join-Path $Client 'SCDriving.lua'),
@@ -657,6 +676,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Shared 'SCConfig.lua'),
     (Join-Path $Shared 'SCDiagnostics.lua'),
     (Join-Path $Core 'runtime_hook_fixture.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCRuntime.lua'),
     (Join-Path $Client 'SCUIBridge.lua'),
     (Join-Path $Core 'runtime_hook_harness.lua')) }
@@ -668,6 +688,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Shared 'SCConfig.lua'),
     (Join-Path $Shared 'SCDiagnostics.lua'),
     (Join-Path $Core 'runtime_hook_fixture.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCRuntime.lua'),
     (Join-Path $Core 'runtime_transaction_harness.lua')) }
 @{ Name = 'registry-transaction'; Extended = $true; Files = @(
@@ -706,6 +727,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCPowerNight.lua'),
     (Join-Path $Client 'SCTerminalLockPhone.lua'),
     (Join-Path $Client 'SCTerminalLockRadio.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCFactions.lua'),
     (Join-Path $Client 'SCFactionContracts.lua'),
     (Join-Path $Client 'SCRuntime.lua'),
@@ -727,6 +749,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCNativeList.lua'),
     (Join-Path $Client 'SCAllegiance.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCFactions.lua'),
     (Join-Path $Client 'SCFactionCollection.lua'),
     (Join-Path $Client 'SCBanditRaidParty.lua'),
@@ -737,6 +760,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCFactions.lua'),
     (Join-Path $Client 'SCFactionCollection.lua'),
     (Join-Path $Core 'faction_collection_harness.lua')) }
@@ -745,6 +769,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCFactions.lua'),
     (Join-Path $Client 'SCFactionLife.lua'),
     (Join-Path $Client 'SCFactionContracts.lua'),
@@ -757,6 +782,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Shared 'SCNativeList.lua'),
     (Join-Path $Core 'faction_lifecycle_fixture.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCFactions.lua'),
     (Join-Path $Client 'SCOddballs.lua'),
     (Join-Path $Core 'evacuation_faction_harness.lua')) }
@@ -767,6 +793,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Shared 'SCNativeList.lua'),
     (Join-Path $Core 'subsystem_restore_integrity_fixture.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCBaseLife.lua'),
     (Join-Path $Client 'SCInfectionCrisis.lua'),
     (Join-Path $Client 'SCCommunity.lua'),
@@ -854,6 +881,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
 
 @{ Name = 'trader-visit-lifecycle'; Files = @(
     (Join-Path $Core 'trader_visit_lifecycle_harness.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCTraderVisits.lua'),
     (Join-Path $Core 'trader_visit_lifecycle_harness.lua')) }
 
@@ -871,5 +899,6 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCSpeechColors.lua', 'SCCall.lua
     (Join-Path $Client 'SCControlUtil.lua'),
     (Join-Path $Client 'SCTaxiBooking.lua'),
     (Join-Path $Client 'SCRadioEndpoints.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Core 'radio_hotbar_harness.lua')) }

@@ -3,6 +3,7 @@
 function Get-ScGameplayFiles {
     @((Join-Path $Core 'core_fixture.lua'))
     (Join-Path $Shared 'SCNamespace.lua')
+    (Join-Path $Shared 'SCLifecycle.lua')
     (Join-Path $Shared 'SCForceEntryState.lua')
     (Join-Path $Shared 'SCSpeechColors.lua')
     (Join-Path $Shared 'SCCall.lua')

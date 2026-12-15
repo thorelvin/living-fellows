@@ -2,6 +2,7 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.Lifecycle and type(require) == "function" then pcall(require, "SCLifecycle") end
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 if not SC.Dialogue and type(require) == "function" then pcall(require, "SCDialogue") end
 if not SC.MedicalProcedures and type(require) == "function" then pcall(require, "SCMedicalProcedures") end
@@ -3694,6 +3695,12 @@ function Medical.releaseActor(actor)
     if SC.MedicalProcedures then SC.MedicalProcedures.release(actor,U().isDead(actor)) end
     if SC.MedicalMedicines then SC.MedicalMedicines.releaseActor(actor) end
     return true
+end
+
+if SC.Lifecycle then
+    SC.Lifecycle.on("death-report", "medical", function(actor)
+        return Medical.deathSummary(actor)
+    end)
 end
 
 return Medical

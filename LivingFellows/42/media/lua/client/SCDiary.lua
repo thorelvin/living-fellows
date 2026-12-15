@@ -17,6 +17,7 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.Lifecycle and type(require) == "function" then pcall(require, "SCLifecycle") end
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 if not SC.DiaryText and type(require) == "function" then pcall(require, "SCDiaryText") end
 if not SC.DiaryCatalog and type(require) == "function" then pcall(require, "SCDiaryCatalog") end
@@ -1887,6 +1888,26 @@ function Diary.reset()
     pulseCursor = 0
     preparedPackets, catalogReported = nil, nil
     return true
+end
+
+if SC.Lifecycle then
+    SC.Lifecycle.on("companion-death", "diary", function(record)
+        local runtime = record.runtime
+        if runtime.griefNotified ~= true or runtime.diaryNotified == true
+            or type(Diary.noteAuthorDeath) ~= "function" then return end
+        -- Once grief is known, finish the author's record and let other
+        -- diarists hear the news even if either of the two writes fails.
+        runtime.diaryNotified = true
+        local authorOk, authorFailure = pcall(Diary.noteAuthorDeath, record)
+        local companionOk, companionFailure = pcall(Diary.noteCompanionDeath, record)
+        if authorOk and companionOk then return end
+        local failure = authorOk and "" or "diary author death: " .. tostring(authorFailure)
+        if not companionOk then
+            failure = failure .. (authorOk and "" or " | ")
+                .. "diary companion death: " .. tostring(companionFailure)
+        end
+        error(failure, 0)
+    end, { order = 20 })
 end
 
 return Diary

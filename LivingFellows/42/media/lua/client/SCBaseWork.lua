@@ -4167,14 +4167,10 @@ function BaseWork.choreReserved(item, exceptWashJobId)
         or SC.BaseFuel.reserved(item) == true
 end
 
--- A worker that died or was removed for good (SCBaseFuel owns the rule: a
--- dormant or not-yet-restored companion still counts as present).
+-- Compatibility entry point for camp callers that still use this name.
 function BaseWork.workerUnregistered(id)
-    if SC.BaseFuel and type(SC.BaseFuel.workerIdGone) == "function" then
-        local gone, record = SC.BaseFuel.workerIdGone(id)
-        return gone == true, record
-    end
-    return false
+    local gone, record = SC.Lifecycle.isGone(id)
+    return gone == true, record
 end
 
 function BaseWork.reconcileExpiredJob(job, ownerId)

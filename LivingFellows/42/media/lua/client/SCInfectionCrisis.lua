@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: MIT
 
+if type(require) == "function" then require "SCLifecycle" end
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
@@ -2298,4 +2299,8 @@ function Crisis.reset()
 end
 
 Crisis.reset()
+SC.Lifecycle.on("actor-death-detected", "infection-crisis", function(id)
+    local owner = SC.InfectionCrisis
+    if owner and owner.actorDied then return owner.actorDied(id) end
+end, { order = 10 })
 return Crisis

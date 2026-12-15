@@ -1011,8 +1011,8 @@ do
         if value == two then twoIndex = index end
     end
     table.remove(actors, twoIndex)
-    local savedFuel, gone = SC.BaseFuel, false
-    SC.BaseFuel = { workerIdGone = function(id) return gone and id == "two" end }
+    local savedIsGone, gone = SC.Lifecycle.isGone, false
+    SC.Lifecycle.isGone = function(id) return gone and id == "two" end
     for _ = 1, 60 do
         Field.update(one, player)
         if one.pending and one.pending.operation == "harvest" then break end
@@ -1031,7 +1031,7 @@ do
         "a worker who is gone for good no longer holds the order open: "
             .. tostring(Field.status().phase))
     table.insert(actors, twoIndex, two)
-    SC.BaseFuel = savedFuel
+    SC.Lifecycle.isGone = savedIsGone
     two.follow = false
 end
 Field.restore(nil)

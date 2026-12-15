@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- One meal per persisted base job. Native recipe actions own the actual food
 -- conversion; exact-item transfers and the job receipt own the surrounding work.
+if type(require) == "function" then require "SCLifecycle" end
 if type(require) == "function" then
     pcall(require, "SCBaseLife")
     pcall(require, "SCChefHeat")
@@ -3258,5 +3259,10 @@ function Chef.reset(actor)
         autoChecks = setmetatable({}, { __mode = "k" })
     end
 end
+
+SC.Lifecycle.on("actor-retired-items", "chef", function(actor)
+    local owner = SC.ChefWork
+    if owner and owner.prepareActorRetirement then return owner.prepareActorRetirement(actor) end
+end, { order = 20 })
 
 return Chef

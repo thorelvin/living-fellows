@@ -2,6 +2,7 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.Lifecycle and type(require) == "function" then pcall(require, "SCLifecycle") end
 if not SC.StableValue and type(require) == "function" then pcall(require, "SCStableValue") end
 SC.FactionRecruitment = SC.FactionRecruitment or {}
 
@@ -790,6 +791,12 @@ function Recruitment.validate(groupOrId)
     if (state.status == "candidate" or state.status == "trial")
         and memberFor(group, state.candidateKey) == nil then return false end
     return true
+end
+
+if SC.Lifecycle then
+    SC.Lifecycle.on("faction-actor-death", "recruitment", function(actorId, factionId)
+        return Recruitment.actorDied(actorId, factionId)
+    end)
 end
 
 return Recruitment

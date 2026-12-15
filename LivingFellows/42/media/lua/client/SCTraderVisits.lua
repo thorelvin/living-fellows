@@ -552,7 +552,7 @@ local function spawn(visit)
     if not visit.actorId then return nil,"trader_registration_missing" end
     live.actor = actor
     if owned.pendingStock then
-        if SC.Trade and SC.Trade.prepareActorLifecycle(actor,getPlayerActor()) ~= true then
+        if SC.Lifecycle.has("actor-transfer") and SC.Lifecycle.call("actor-transfer", actor, getPlayerActor()) ~= true then
             return actor,"deferred_trader_trade_recovery_pending"
         end
         local cleared,why = SC.TraderCatalog.clearStock(actor,owned.pendingStock)
@@ -698,7 +698,7 @@ local function finishRetirement(visit,actor,hour)
 end
 local function retire(visit,actor,player,hour)
     if call(actor,"getVehicle") ~= nil or not offscreen(point(actor)) then return false end
-    if SC.Trade and SC.Trade.prepareActorLifecycle(actor,player) ~= true then return false end
+    if SC.Lifecycle.has("actor-transfer") and SC.Lifecycle.call("actor-transfer", actor, player) ~= true then return false end
     if visit.manifest and not visit.stockCleared then
         if not SC.TraderCatalog.clearStock(actor,visit) then return false end
         visit.stockCleared = true

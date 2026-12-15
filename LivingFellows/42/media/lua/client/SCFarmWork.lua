@@ -840,7 +840,7 @@ local carrierLostSince = {}
 -- enough to rule out load ordering, settle the receipt so it cannot block
 -- the farm zone or the camp forever.
 local function settleLostCarrier(receipt, now)
-    if not SC.BaseFuel or not SC.BaseFuel.workerIdGone(receipt.actorId) then
+    if not SC.Lifecycle or not SC.Lifecycle.isGone(receipt.actorId) then
         carrierLostSince[receipt.id] = nil
         return false
     end
@@ -962,7 +962,7 @@ local function reopenCarriedWaterJobs(base)
                     -- An unloaded farmer may still own the can. When permanent
                     -- loss is confirmed, a source-only plan may reopen, while
                     -- a plan with an exact receipt stays for the retirement audit.
-                    able[id] = not (SC.BaseFuel and SC.BaseFuel.workerIdGone(id))
+                    able[id] = not (SC.Lifecycle and SC.Lifecycle.isGone(id))
                 else
                     able[id] = resident ~= nil and resident.role == "farmer" and resident.duty == true
                         and SC.BaseLife.isInside(actor) == true and FarmWork.carriedWaterContainer(actor) ~= nil

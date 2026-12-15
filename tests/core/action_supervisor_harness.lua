@@ -632,13 +632,13 @@ local deathToken = assert(Supervisor.begin(deadActor, {
 Supervisor.reserve(deathToken, {}, "death-resource")
 -- Camp chore items on the body are unmarked at death; a failure there is
 -- tidying only and must never hold up the death itself.
-local priorBaseFuel, choreSwept = SC.BaseFuel, nil
-SC.BaseFuel = { prepareActorRetirement = function(actor)
+local choreSwept
+SC.Lifecycle.on("actor-retired-items", "base-fuel", function(actor)
+    if actor ~= deadActor then return end
     choreSwept = actor
     error("fixture chore sweep failure")
-end }
+end, { order = 10 })
 local deadRetired = SC.Actor.retireDead(deadActor)
-SC.BaseFuel = priorBaseFuel
 check(choreSwept == deadActor,
     "permanent death unmarks the camp chore items its body carries")
 check(deadRetired == true

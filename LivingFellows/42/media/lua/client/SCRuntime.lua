@@ -5,6 +5,7 @@ require "SCCall"
 require "SCConfig"
 require "SCDiagnostics"
 require "SCRegistry"
+require "SCLifecycle"
 require "SCBanditsAdapter"
 require "SCALifeAdapter"
 require "SCStayWithMeAdapter"
@@ -718,6 +719,7 @@ local function vitalsTask(current)
     record, vitalsCursor = nextRecord(vitalsCursor, serviceRoster())
     if record == nil or record.actor == nil then return end
     if not SC.Scheduler.dueFor(record.id, "vitals", 1000, current) then return end
+    local lifecycle = SC.Lifecycle
     if type(record.runtime) == "table" and record.runtime.inactive == true then
         -- retireDead quarantines a dying actor until vanilla creates its
         -- corpse. Keep polling that exact pending cleanup instead of skipping
@@ -725,10 +727,12 @@ local function vitalsTask(current)
         if record.runtime.dying == true
             and record.runtime.removalPending == true then
             finishNativeDeath(record)
-        elseif record.runtime.banditDepartureActor == record.actor and SC.BanditCaptivity then
-            SC.BanditCaptivity.finishPrisonerDeparture(record)
-        elseif record.runtime.refugeeDepartureActor == record.actor and SC.HouseholdRefugee then
-            SC.HouseholdRefugee.finishDeparture(record)
+        elseif record.runtime.banditDepartureActor == record.actor
+            and lifecycle and lifecycle.has("bandit-prisoner-departure") then
+            lifecycle.call("bandit-prisoner-departure", record)
+        elseif record.runtime.refugeeDepartureActor == record.actor
+            and lifecycle and lifecycle.has("household-refugee-departure") then
+            lifecycle.call("household-refugee-departure", record)
         end
         return
     end
@@ -742,31 +746,13 @@ local function vitalsTask(current)
             record.runtime.deathReported = true
             local utility = SC.GameplayUtil
             if utility and type(utility.diagnostic) == "function"
-                and SC.Medical and type(SC.Medical.deathSummary) == "function" then
-                local summaryOk, summary = pcall(SC.Medical.deathSummary, record.actor)
+                and lifecycle and lifecycle.has("death-report") then
+                local summaryOk, summary = pcall(lifecycle.call, "death-report", record.actor)
                 utility.diagnostic("death", record.actor,
                     summaryOk and tostring(summary) or "died summary_unavailable")
             end
         end
-        if record.runtime.griefNotified ~= true and SC.Community
-            and type(SC.Community.noteCompanionDeath) == "function" then
-            local callOk, handled, griefReason = pcall(SC.Community.noteCompanionDeath, record)
-            if callOk and (handled == true or griefReason == "not_recruited_death"
-                or griefReason == "death_already_recorded") then
-                record.runtime.griefNotified = true
-            elseif not callOk then
-                SC.Diagnostics.report("community-grief", record.id,
-                    "companion death grief notification failed", handled)
-            end
-        end
-        -- Confirmed native death only: the author's diary stops exactly where
-        -- it is, and diarists who now grieve may write about the loss.
-        if record.runtime.griefNotified == true and record.runtime.diaryNotified ~= true
-            and SC.Diary ~= nil and type(SC.Diary.noteAuthorDeath) == "function" then
-            record.runtime.diaryNotified = true
-            pcall(SC.Diary.noteAuthorDeath, record)
-            pcall(SC.Diary.noteCompanionDeath, record)
-        end
+        if lifecycle then lifecycle.notify("companion-death", record) end
         finishNativeDeath(record)
         return
     end
@@ -874,11 +860,13 @@ local function vitalsTask(current)
             SC.Diagnostics.report("expedition", record.id,
                 "remote member placement retained for native recovery", healthReason)
             return
-        elseif not healthy and prisoner and SC.BanditCaptivity.isExpired(state.formerBandit) then
-            SC.BanditCaptivity.finishPrisonerDeparture(record)
+        elseif not healthy and prisoner and SC.BanditCaptivity.isExpired(state.formerBandit)
+            and lifecycle and lifecycle.has("bandit-prisoner-departure") then
+            lifecycle.call("bandit-prisoner-departure", record)
             return
-        elseif not healthy and SC.HouseholdRefugee and SC.HouseholdRefugee.isLeaving(state) then
-            SC.HouseholdRefugee.finishDeparture(record)
+        elseif not healthy and SC.HouseholdRefugee and SC.HouseholdRefugee.isLeaving(state)
+            and lifecycle and lifecycle.has("household-refugee-departure") then
+            lifecycle.call("household-refugee-departure", record)
             return
         elseif not healthy and (state.recruited == true or prisoner or state.householdRefugee == true) then
             local currentPlayer = player()

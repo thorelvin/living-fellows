@@ -1057,12 +1057,29 @@ def main() -> int:
             "a diary page must commit only from a completed supervised downtime action")
     require(re.search(r"\bwrite_diary\s*=\s*\{\s*animation", native_source) is not None,
             "diary writing lacks its verified human visual action")
-    require(runtime_source.index("SC.Diary.noteAuthorDeath")
-            > runtime_source.index("SC.Community.noteCompanionDeath")
-            and runtime_source.index("SC.Diary.noteAuthorDeath")
-            < runtime_source.rindex("finishNativeDeath(record)")
+    vitals = runtime_source.split("local function vitalsTask(", 1)[1].split("runtime._vitalsTaskForTests", 1)[0]
+    death_report = vitals.find('pcall(lifecycle.call, "death-report", record.actor)')
+    death_notice = vitals.find('lifecycle.notify("companion-death", record)')
+    death_finish = vitals.find("finishNativeDeath(record)", max(0, death_notice))
+    require(0 <= death_report < death_notice < death_finish
             and "SC.Actor.retireDead(record.actor)" in runtime_source,
-            "author death must freeze the diary after grief and before actor retirement")
+            "native death must report the body, notify the owners, and then retire the actor")
+    death_hooks = {}
+    for owner, source in (("community", sources["SCCommunity.lua"]), ("diary", diary)):
+        registration = re.search(
+            rf'SC\.Lifecycle\.on\("companion-death", "{owner}", function\(record\)'
+            r'(.*?)end, \{ order = (\d+) \}\)', source, re.DOTALL)
+        require(registration is not None, f"missing {owner} companion death subscription")
+        death_hooks[owner] = registration.group(1), int(registration.group(2))
+    grief_body, grief_order = death_hooks["community"]
+    diary_body, diary_order = death_hooks["diary"]
+    require(grief_order < diary_order
+            and "record.runtime.griefNotified = true" in grief_body
+            and "runtime.griefNotified ~= true or runtime.diaryNotified == true" in diary_body
+            and 0 <= diary_body.find("runtime.diaryNotified = true")
+            < diary_body.find("pcall(Diary.noteAuthorDeath, record)")
+            < diary_body.find("pcall(Diary.noteCompanionDeath, record)"),
+            "author death must freeze the diary once after grief and before reporting the loss")
     require('field = "diaries", owner = SC.Diary' in persistence_source
             and "job.diaryContentRevision" in persistence_source
             and "diary content changed during scheduled capture" in persistence_source,

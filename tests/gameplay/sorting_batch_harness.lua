@@ -170,11 +170,12 @@ reset(7);update();phase="completed";update()
 SC.GameplayUtil.resolveActor=function() return nil end
 check(not SC.BaseWork.cancelJob(job.id,actor.id) and #root.items==7 and job.target.stockBatch~=nil,
     "temporarily unloaded workers retain cargo and the persistent receipt")
-SC.BaseFuel={workerIdGone=function(id) return id==actor.id end}
+local savedIsGone=SC.Lifecycle.isGone
+SC.Lifecycle.isGone=function(id) return id==actor.id end
 check(SC.BaseWork.cancelJob(job.id,actor.id) and #root.items==7 and job.target.stockBatch==nil
     and job.assignedId==nil, "confirmed death releases work affinity while leaving every native corpse item untouched")
 check(not SC.BaseWork.storageInUse(from.id),"a confirmed dead carrier cannot lock its source marker indefinitely")
-SC.BaseFuel=nil
+SC.Lifecycle.isGone=savedIsGone
 local audit={counts={},profile={target={food=2,water=2,crafting=1},keep={}},capacity=50,weight=0,hardRatio=.95}
 local cash=item("Base.Money")
 check(SC.Logistics.canTake(actor,cash,"valuables",audit)==true,"money can still be collected away from marked camp storage")

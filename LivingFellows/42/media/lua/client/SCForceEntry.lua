@@ -74,7 +74,7 @@ function F.protected(item)
     -- A borrower that died or was dismissed can never return the tool. It
     -- stays wherever it is (on the body, or where the player put it) as an
     -- ordinary crowbar. A saved borrower still loading is not gone.
-    if SC.BaseFuel and SC.BaseFuel.workerIdGone and SC.BaseFuel.workerIdGone(m.actorId) then
+    if SC.Lifecycle and SC.Lifecycle.isGone and SC.Lifecycle.isGone(m.actorId) then
         clearMarker(item) return false
     end
     local record = SC.Registry and SC.Registry.byId and SC.Registry.byId(m.actorId)

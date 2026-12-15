@@ -2,6 +2,7 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.Lifecycle and type(require) == "function" then pcall(require, "SCLifecycle") end
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 if not SC.LifeEvents and type(require) == "function" then pcall(require, "SCLifeEvents") end
 if not SC.SharedHistory and type(require)=="function" then pcall(require,"SCSharedHistory") end
@@ -1482,4 +1483,18 @@ function Community.reset()
 end
 
 Community.reset()
+if SC.Lifecycle then
+    SC.Lifecycle.on("companion-death", "community", function(record)
+        if record.runtime.griefNotified == true or type(Community.noteCompanionDeath) ~= "function" then return end
+        local callOk, handled, griefReason = pcall(Community.noteCompanionDeath, record)
+        if callOk and (handled == true or griefReason == "not_recruited_death"
+            or griefReason == "death_already_recorded") then
+            record.runtime.griefNotified = true
+        elseif not callOk then
+            SC.Diagnostics.report("community-grief", record.id,
+                "companion death grief notification failed", handled)
+        end
+    end, { order = 10 })
+end
+
 return Community
