@@ -1,0 +1,345 @@
+decision | phase | actor | observed values
+- | context | sc-open-ground | 5.950,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | context | sc-open-ground | 5.950,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | overrun | sc-open-ground | 5.950,4.500,0 | false | - | 46.04 | 62.00 | 0 | true
+- | context | sc-open-ground | 5.950,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | overrun | sc-open-ground | 5.950,4.500,0 | false | - | 46.04 | 62.00 | 0 | true
+- | context | sc-open-ground | 5.950,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 5.950,4.500,0 | - | - | - | - | false | false | false | - | -
+- | context | sc-open-ground | 5.950,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 5.950,4.500,0 | hold_range | 150.00 | - | - | false | true | false | - | -
+- | offer | sc-open-ground | 5.950,4.500,0 | hold_range | 150.00 | - | - | false | true | false | - | -
+- | context | sc-open-ground | 5.570,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 5.570,4.500,0 | melee | 160.00 | - | - | false | true | false | - | -
+- | offer | sc-open-ground | 5.570,4.500,0 | melee | 160.00 | - | - | false | true | false | - | -
+- | context | sc-open-ground | 5.570,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 5.570,4.500,0 | melee | 160.00 | - | - | false | true | false | - | -
+- | offer | sc-open-ground | 5.570,4.500,0 | approach | 45.00 | - | - | false | false | true | - | -
+- | context | sc-open-ground | 5.570,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 5.570,4.500,0 | hold_range | 150.00 | - | - | false | true | false | - | -
+- | offer | sc-open-ground | 5.570,4.500,0 | hold_range | 150.00 | - | - | false | true | false | - | -
+- | context | sc-open-ground | 5.570,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 5.570,4.500,0 | hold_range | 150.00 | - | - | false | true | false | - | -
+- | offer | sc-open-ground | 5.570,4.500,0 | hold_range | 150.00 | - | - | false | true | false | - | -
+- | context | sc-open-ground | 5.570,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | context | sc-open-ground | 5.700,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 5.700,4.500,0 | hold_range | 150.00 | - | - | false | true | false | - | -
+- | context | sc-open-ground | 5.600,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 5.600,4.500,0 | shove | 175.00 | - | - | false | true | false | - | -
+- | context | sc-open-ground | 5.600,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 5.600,4.500,0 | hold_range | 150.00 | - | - | false | true | false | - | -
+- | context | sc-open-ground | 5.600,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 5.600,4.500,0 | shove | 175.00 | - | - | false | true | false | - | -
+- | context | sc-open-ground | 5.600,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 5.600,4.500,0 | melee | 160.00 | - | - | false | true | false | - | -
+- | context | sc-open-ground | 5.600,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 5.600,4.500,0 | melee | 160.00 | - | - | false | true | false | - | -
+- | context | sc-open-ground | 7.970,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 7.970,4.500,0 | hold_range | 150.00 | - | - | false | true | false | - | -
+- | context | sc-open-ground | 7.970,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 7.970,4.500,0 | hold_range | 150.00 | - | - | false | true | false | - | -
+- | context | sc-open-ground | 7.970,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 7.970,4.500,0 | approach | 150.00 | - | - | false | true | false | - | -
+- | context | sc-open-ground | 7.600,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 7.600,4.500,0 | hold_range | 150.00 | - | - | false | true | false | - | -
+- | context | sc-open-ground | 7.600,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 7.600,4.500,0 | hold_range | 150.00 | - | - | false | true | false | - | -
+- | context | sc-open-ground | 5.850,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 5.850,4.500,0 | backstep | 160.00 | -1.000 | 0.000 | false | true | false | - | -
+- | context | sc-open-ground | 6.150,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | overrun | sc-open-ground | 6.150,4.500,0 | false | - | 46.04 | 62.00 | 0 | true
+- | context | sc-open-ground | 6.150,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 6.150,4.500,0 | - | - | - | - | false | false | false | - | -
+- | context | sc-open-ground | 5.950,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 5.950,4.500,0 | backstep | 160.00 | -1.000 | 0.000 | false | true | false | - | -
+- | pair | sc-open-ground | 5.950,4.500,0 | backstep | 191.50 | -1.000 | 0.000 | false | true | false | - | -
+- | execute | sc-open-ground | 5.850,4.500,0 | backstep | 160.00 | -1.000 | 0.000 | false | true | false | true | kite_run
+- | context | sc-open-ground | 5.850,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 5.850,4.500,0 | backstep | 160.00 | -1.000 | 0.000 | false | true | false | - | -
+- | context | sc-open-ground | 5.850,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | kite-action | sc-open-ground | 5.850,4.500,0 | backstep | 160.00 | -1.000 | 0.000 | false | true | false | - | -
+- | context | sc-open-ground | 5.850,4.500,0 | false | fatigue | - | - | - | -
+- | context | sc-open-ground | 5.850,4.500,0 | false | fatigue | - | - | - | -
+- | overrun | sc-open-ground | 5.850,4.500,0 | true | immediate_count | 46.04 | 62.00 | 0 | false
+- | context | sc-open-ground | 5.850,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | context | sc-open-ground | 5.850,4.500,0 | false | injury | - | - | - | -
+- | context | sc-open-ground | 5.850,4.500,0 | false | injury | - | - | - | -
+- | overrun | sc-open-ground | 5.850,4.500,0 | true | health | 46.04 | 62.00 | 0 | false
+- | context | sc-open-ground | 5.850,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | context | sc-open-ground | 5.850,4.500,0 | false | indoors_or_support | - | - | - | -
+- | context | sc-open-ground | 5.850,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | context | sc-open-ground | 5.850,4.500,0 | false | unsafe_ground_or_crowd | - | - | - | -
+- | context | sc-open-ground | 5.850,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | context | sc-open-ground | 5.850,4.500,0 | false | unsafe_ground_or_crowd | - | - | - | -
+- | context | sc-open-ground | 5.850,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | context | sc-open-ground | 5.850,4.500,0 | false | lane_blocked | - | - | - | -
+- | context | sc-open-ground | 5.850,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | context | sc-open-ground | 5.850,4.500,0 | false | flank | - | - | - | -
+- | context | sc-open-ground | 5.850,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | context | sc-open-ground | 5.850,4.500,0 | false | indoors_or_support | - | - | - | -
+- | context | sc-open-ground | 5.850,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | context | sc-open-ground | 5.850,4.500,0 | false | lane_terrain | - | - | - | -
+- | context | sc-open-ground | 5.850,4.500,0 | false | lane_terrain | - | - | - | -
+- | context | sc-open-ground | 5.850,4.500,0 | false | lane_terrain | - | - | - | -
+- | context | sc-open-ground | 5.850,4.500,0 | true | open | 0.000 | 1.000 | true | false
+- | context | sc-open-ground | 5.850,4.500,0 | false | lane_terrain | - | - | - | -
+- | context | sc-open-ground | 5.850,4.500,0 | false | lane_blocked | - | - | - | -
+- | context | sc-open-ground | 5.850,4.500,0 | false | lane_blocked | - | - | - | -
+- | context | sc-open-ground | 5.850,4.500,0 | true | open | -0.707 | 0.707 | true | true
+- | kite-action | sc-open-ground | 5.850,4.500,0 | backstep | 160.00 | -0.707 | 0.707 | true | true | false | - | -
+- | context | sc-open-ground | 5.850,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | context | sc-open-ground | 5.850,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | support | squad-a | -0.500,0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | -0.500,0.500,0 | engage | 1 | engage | false | false
+- | support | squad-a | -0.500,0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | -0.500,0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | -0.500,0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | -0.500,0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | -0.500,0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | -0.500,0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | -0.500,0.500,0 | engage | 1 | engage | false | false
+- | support | squad-a | -0.500,0.500,0 | engage | 0 | engage | false | false
+- | support | squad-b | 1.500,0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | 3.500,0.500,0 | engage | 1 | cover | false | false
+- | support | squad-a | - | engage | 0 | engage | false | false
+- | support | squad-b | 6.500,0.500,0 | engage | 1 | engage | false | false
+- | support | squad-a | - | - | - | - | - | -
+- | support | squad-a | 2.500,0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | - | engage | 1 | engage | false | false
+- | support | squad-c | - | engage | 1 | engage | false | false
+- | support | squad-b | 2.500,2.500,0 | engage | 2 | engage | false | false
+- | support | squad-a | - | engage | 1 | engage | false | false
+- | support | squad-c | - | engage | 1 | engage | false | false
+- | support | squad-b | 2.500,2.500,0 | engage | 2 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | give_ground | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | give_ground | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | give_ground | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | give_ground | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | give_ground | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 3.500,1.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | -0.500,3.500,0 | give_ground | 0 | engage | false | false
+- | support | squad-a | -0.500,3.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 3.500,1.500,0 | give_ground | 0 | engage | false | false
+- | support | squad-a | -0.500,3.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | 3.500,1.500,0 | give_ground | 0 | engage | false | false
+- | support | squad-a | 3.500,1.500,0 | give_ground | 0 | engage | false | false
+- | support | squad-a | 3.500,1.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | -0.500,3.500,0 | give_ground | 0 | engage | false | false
+- | support | squad-a | - | - | - | - | - | -
+- | support | squad-a | 2.500,-0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | engage | 0 | engage | false | false
+- | support | squad-a | 2.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | - | engage | 0 | engage | false | false
+- | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-b | 3.500,0.500,0 | give_ground | 0 | engage | true | true
+- | support | squad-c | 3.500,1.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 3.500,-0.500,0 | give_ground | 0 | engage | true | true
+- | support | squad-b | 3.500,0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-b | 3.500,0.500,0 | disengage | 0 | engage | true | false
+- | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-b | 3.500,0.500,0 | disengage | 0 | engage | true | false
+- | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-b | 3.500,0.500,0 | disengage | 0 | engage | true | false
+- | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
+- | support | squad-a | 3.500,1.500,0 | disengage | 0 | engage | false | false
+- | support | squad-b | 3.500,0.500,0 | give_ground | 0 | engage | true | true
+- | retreat | retreat-route-a | - | true | true | path_pending | 28:30:0 | -
+- | retreat | retreat-route-b | - | true | true | path_pending | 28:31:0 | -
+1 | support | retreat-pinned | - | - | - | - | - | -
+1 | doctrine | retreat-pinned | 41.500,40.500,0 | 35.71
+1 | context | retreat-pinned | 41.500,40.500,0 | false | indoors_or_support | - | - | - | -
+1 | overrun | retreat-pinned | 41.500,40.500,0 | true | immediate_count | 55.24 | 60.32 | 0 | false
+1 | retreat | retreat-pinned | 41.500,40.500,0 | true | true | path_pending | 28:30:0 | -
+1 | decision | retreat-pinned | 41.500,40.500,0 | true | overrun_retreat | retreat | overrun_retreat | true | 28:30:0
+2 | support | retreat-pinned | - | - | - | - | - | -
+2 | doctrine | retreat-pinned | 41.500,40.500,0 | 43.71
+2 | context | retreat-pinned | 41.500,40.500,0 | false | indoors_or_support | - | - | - | -
+2 | overrun | retreat-pinned | 41.500,40.500,0 | true | immediate_count | 55.24 | 60.32 | 0 | false
+2 | decision | retreat-pinned | 41.500,40.500,0 | true | last_stand_melee | last_stand_melee | last_stand_melee | true | 28:30:0
+3 | support | retreat-pinned | - | - | - | - | - | -
+3 | doctrine | retreat-pinned | 41.500,40.500,0 | 35.71
+3 | context | retreat-pinned | 41.500,40.500,0 | false | indoors_or_support | - | - | - | -
+3 | overrun | retreat-pinned | 41.500,40.500,0 | true | immediate_count | 55.24 | 60.32 | 0 | false
+3 | retreat | retreat-pinned | 41.500,40.500,0 | true | true | path_pending | 28:30:0 | -
+3 | decision | retreat-pinned | 41.500,40.500,0 | true | overrun_retreat | retreat | overrun_retreat | true | 28:30:0
+4 | support | retreat-pinned | - | - | - | - | - | -
+4 | doctrine | retreat-pinned | 41.500,40.500,0 | 43.71
+4 | context | retreat-pinned | 41.500,40.500,0 | false | indoors_or_support | - | - | - | -
+4 | overrun | retreat-pinned | 41.500,40.500,0 | true | immediate_count | 55.24 | 60.32 | 0 | false
+4 | retreat | retreat-pinned | 41.500,40.500,0 | true | true | path_pending | 28:30:0 | -
+4 | decision | retreat-pinned | 41.500,40.500,0 | true | overrun_retreat | retreat | overrun_retreat | true | 28:30:0
+5 | support | retreat-pinned | - | - | - | - | - | -
+5 | doctrine | retreat-pinned | 41.500,40.500,0 | 35.71
+5 | context | retreat-pinned | 41.500,40.500,0 | false | indoors_or_support | - | - | - | -
+5 | overrun | retreat-pinned | 41.500,40.500,0 | true | immediate_count | 72.24 | 60.32 | 0 | false
+5 | decision | retreat-pinned | 41.500,40.500,0 | true | last_stand_melee | last_stand_melee | last_stand_melee | true | -
+6 | support | retreat-pinned | - | - | - | - | - | -
+6 | doctrine | retreat-pinned | 45.500,40.500,0 | 17.20
+6 | context | retreat-pinned | 45.500,40.500,0 | false | indoors_or_support | - | - | - | -
+6 | overrun | retreat-pinned | 45.500,40.500,0 | true | immediate_count | 55.24 | 60.32 | 0 | false
+6 | retreat | retreat-pinned | 45.500,40.500,0 | true | true | path_pending | 28:30:0 | -
+6 | decision | retreat-pinned | 45.500,40.500,0 | true | overrun_retreat | retreat | overrun_retreat | true | 28:30:0
+7 | support | retreat-pinned | - | - | - | - | - | -
+7 | doctrine | retreat-pinned | 45.500,40.500,0 | 25.20
+7 | context | retreat-pinned | 45.500,40.500,0 | false | indoors_or_support | - | - | - | -
+7 | overrun | retreat-pinned | 45.500,40.500,0 | true | immediate_count | 55.24 | 60.32 | 0 | false
+7 | retreat | retreat-pinned | 45.500,40.500,0 | true | true | path_pending | 28:31:0 | -
+7 | decision | retreat-pinned | 45.500,40.500,0 | true | overrun_retreat | retreat | overrun_retreat | true | 28:31:0
+8 | support | draw-on-approach | - | - | - | - | - | -
+8 | doctrine | draw-on-approach | 11.500,50.500,0 | 19.47
+8 | context | draw-on-approach | 11.500,50.500,0 | false | unsafe_ground_or_crowd | - | - | - | -
+8 | overrun | draw-on-approach | 11.500,50.500,0 | false | - | 23.70 | 62.00 | 0 | false
+8 | context | draw-on-approach | 11.500,50.500,0 | false | target_or_weapon | - | - | - | -
+8 | pair | draw-on-approach | 11.500,50.500,0 | approach | 78.73 | 1.000 | 0.000 | false | false | false | - | -
+8 | execute | draw-on-approach | 11.500,50.500,0 | approach | 71.91 | 1.000 | 0.000 | false | false | false | true | equip
+8 | decision | draw-on-approach | 11.500,50.500,0 | true | equip | approach | equip | false | -
+9 | support | held-at-contact | - | - | - | - | - | -
+9 | doctrine | held-at-contact | 25.500,50.500,0 | 34.32
+9 | context | held-at-contact | 25.500,50.500,0 | false | unsafe_ground_or_crowd | - | - | - | -
+9 | overrun | held-at-contact | 25.500,50.500,0 | false | - | 23.70 | 60.62 | 0 | false
+9 | pair | held-at-contact | 25.500,50.500,0 | melee | 82.26 | - | - | false | false | false | - | -
+9 | execute | held-at-contact | 25.500,50.500,0 | melee | 70.25 | - | - | false | false | false | true | melee
+9 | decision | held-at-contact | 25.500,50.500,0 | true | melee | melee | melee | false | -
+10 | support | broken-at-contact | - | - | - | - | - | -
+10 | doctrine | broken-at-contact | 44.500,50.500,0 | 34.32
+10 | context | broken-at-contact | 44.500,50.500,0 | false | unsafe_ground_or_crowd | - | - | - | -
+10 | overrun | broken-at-contact | 44.500,50.500,0 | false | - | 23.70 | 62.00 | 0 | false
+10 | context | broken-at-contact | 44.500,50.500,0 | false | target_or_weapon | - | - | - | -
+10 | pair | broken-at-contact | 44.500,50.500,0 | shove | 166.01 | - | - | false | false | false | - | -
+10 | execute | broken-at-contact | 44.500,50.500,0 | shove | 154.00 | - | - | false | false | false | true | shove
+10 | decision | broken-at-contact | 44.500,50.500,0 | true | shove | shove | shove | false | -
+- | context | sc-horde-fighter | z-early-swing | false | lane_terrain | - | - | - | -
+- | offer | sc-horde-fighter | z-early-swing | backstep | 132.00 | -1.000 | 0.000 | false | false | false | - | -
+- | offer | sc-horde-fighter | z-early-swing | melee | 104.00 | - | - | false | false | false | - | -
+- | offer | sc-horde-fighter | z-early-swing | retreat | 26.00 | - | - | false | false | false | - | -
+- | context | sc-horde-fighter | z-near-a | false | flank | - | - | - | -
+- | offer | sc-horde-fighter | z-near-a | shove | 160.00 | - | - | false | false | false | - | -
+- | offer | sc-horde-fighter | z-near-a | retreat | 62.00 | - | - | false | false | false | - | -
+- | offer | sc-horde-fighter | z-near-a | melee | 58.00 | - | - | false | false | false | - | -
+- | context | sc-horde-fighter | z-near-a | false | flank | - | - | - | -
+- | offer | sc-horde-fighter | z-near-a | shove | 160.00 | - | - | false | false | false | - | -
+- | offer | sc-horde-fighter | z-near-a | retreat | 62.00 | - | - | false | false | false | - | -
+- | offer | sc-horde-fighter | z-near-a | melee | 58.00 | - | - | false | false | false | - | -
+- | context | sc-horde-fighter | z-near-a | false | flank | - | - | - | -
+- | offer | sc-horde-fighter | z-near-a | shove | 160.00 | - | - | false | false | false | - | -
+- | offer | sc-horde-fighter | z-near-a | retreat | 62.00 | - | - | false | false | false | - | -
+- | offer | sc-horde-fighter | z-near-a | melee | 58.00 | - | - | false | false | false | - | -
+- | context | sc-horde-fighter | - | false | target_or_weapon | - | - | - | -
+- | overrun | sc-horde-fighter | - | false | - | 12.00 | 62.00 | 0 | false
+- | context | sc-horde-fighter | - | false | target_or_weapon | - | - | - | -
+- | overrun | sc-horde-fighter | - | false | - | 24.00 | 62.00 | 0 | false
+- | context | sc-horde-fighter | - | false | target_or_weapon | - | - | - | -
+- | overrun | sc-horde-fighter | - | false | - | 37.04 | 72.00 | 1 | false
+- | context | sc-horde-fighter | - | false | target_or_weapon | - | - | - | -
+- | overrun | sc-horde-fighter | - | false | - | 52.04 | 62.00 | 0 | false
+- | context | sc-horde-fighter | - | false | target_or_weapon | - | - | - | -
+- | overrun | sc-horde-fighter | - | false | - | 43.54 | 62.00 | 1 | false
+- | context | sc-horde-fighter | z-near-a | false | unsafe_ground_or_crowd | - | - | - | -
+- | offer | sc-horde-fighter | z-near-a | shove | 164.20 | - | - | false | false | false | - | -
+- | offer | sc-horde-fighter | z-near-a | retreat | 95.60 | - | - | false | false | false | - | -
+- | offer | sc-horde-fighter | z-near-a | melee | 51.70 | - | - | false | false | false | - | -
+- | support | squad-solo | - | - | - | - | - | -
+- | support | squad-leader-140 | squad-zombie-140:3 | engage | 0 | engage | false | false
+- | context | sc-horde-fighter | z-near-a | false | indoors_or_support | - | - | - | -
+- | offer | sc-horde-fighter | z-near-a | shove | 157.00 | - | - | false | false | false | - | -
+- | offer | sc-horde-fighter | z-near-a | melee | 62.50 | - | - | false | false | false | - | -
+- | offer | sc-horde-fighter | z-near-a | retreat | 42.00 | - | - | false | false | false | - | -
+- | support | squad-leader-160 | squad-zombie-160:8 | give_ground | 0 | engage | false | false
+- | support | squad-leader-170 | squad-zombie-170:8 | give_ground | 0 | engage | false | false
+- | support | squad-leader-170 | squad-zombie-170:1 | disengage | 0 | engage | false | false
+- | support | squad-leader-180 | squad-zombie-180:10 | engage | 0 | engage | false | false
+- | support | squad-leader-200 | squad-zombie-200:12 | give_ground | 0 | engage | false | false
+- | support | squad-leader-200 | squad-zombie-200:12 | give_ground | 0 | engage | false | false
+- | support | squad-leader-200 | squad-zombie-200:12 | give_ground | 0 | engage | false | false
+- | support | squad-leader-220 | squad-zombie-220:13 | disengage | 0 | engage | false | false
+- | execute | budget-support | budget-target | approach | - | 0.100 | 0.000 | true | false | false | true | approach
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-east | 41.08
+- | doctrine | facing-stability | facing-west | 95.08
+- | doctrine | facing-stability | facing-east | 73.08
+- | doctrine | facing-stability | facing-west | 100.00
+- | execute | forward-gait-handoff | forward-gait-enemy | approach | - | -0.400 | 0.300 | false | false | false | true | approach
+- | execute | forward-gait-handoff | forward-gait-enemy | kite | - | -0.400 | 0.300 | false | false | false | true | kite
+- | execute | forward-gait-handoff | forward-gait-enemy | backstep | - | -0.400 | 0.300 | false | false | false | true | backstep
+- | execute | forward-gait-handoff | forward-gait-enemy | backstep | - | -1.000 | 0.000 | false | false | false | true | backstep
+- | execute | forward-gait-handoff | forward-gait-enemy | melee | - | - | - | false | false | false | true | melee
+- | ranged-spacing | sc-ranged-spacing | z-ranged-spacing | backstep | 80.00 | -1.000 | 0.000 | true | false | false | - | -
+- | ranged-spacing | sc-ranged-spacing | z-ranged-spacing | backstep | 80.00 | -1.000 | 0.000 | true | false | false | - | -
+- | ranged-spacing | sc-ranged-spacing | z-ranged-spacing | backstep | 80.00 | -1.000 | 0.000 | true | false | false | - | -
+- | ranged-spacing | sc-ranged-spacing | z-ranged-spacing | backstep | 80.00 | -1.000 | 0.000 | true | false | false | - | -
+- | ranged-spacing | sc-ranged-spacing | z-ranged-spacing | shoot | 80.00 | - | - | false | false | false | - | -
+- | ranged-spacing | sc-ranged-spacing | z-ranged-spacing | shoot | 80.00 | - | - | false | false | false | - | -
+- | ranged-spacing | sc-ranged-spacing | z-ranged-spacing | backstep | - | -1.000 | 0.000 | true | false | false | - | -
+- | ranged-spacing | sc-ranged-spacing | z-ranged-spacing | unjam | - | - | - | false | false | false | - | -
+- | ranged-spacing | sc-ranged-spacing | z-ranged-spacing | unjam | - | - | - | false | false | false | - | -
+- | ranged-spacing | sc-ranged-spacing | z-ranged-spacing | shoot | 80.00 | - | - | false | false | false | - | -
+- | ranged-spacing | sc-ranged-spacing | z-ranged-spacing | retreat | - | - | - | false | false | false | - | -
+- | context | sc-nearer-gun-target | z-shot-distance-4 | false | target_or_weapon | - | - | - | -
+- | offer | sc-nearer-gun-target | z-shot-distance-4 | shoot | 78.00 | - | - | false | false | false | - | -
+- | offer | sc-nearer-gun-target | z-shot-distance-4 | retreat | 36.00 | - | - | false | false | false | - | -
+- | context | sc-nearer-gun-target | z-shot-distance-10 | false | target_or_weapon | - | - | - | -
+- | offer | sc-nearer-gun-target | z-shot-distance-10 | shoot | 66.00 | - | - | false | false | false | - | -
+- | offer | sc-nearer-gun-target | z-shot-distance-10 | retreat | 36.00 | - | - | false | false | false | - | -
+- | context | cpu-melee-kite | cpu-kite-target | true | open | -1.000 | 0.000 | false | false
+- | kite-action | cpu-melee-kite | cpu-kite-target | hold_range | 150.00 | - | - | false | true | false | - | -
+- | support | cpu-support-fighter | cpu-support-target | engage | 1 | engage | false | false
+11 | support | cpu-ranged-fighter | - | - | - | - | - | -
+11 | doctrine | cpu-ranged-fighter | cpu-ranged-target | 17.83
+11 | context | cpu-ranged-fighter | cpu-ranged-target | false | target_or_weapon | - | - | - | -
+11 | overrun | cpu-ranged-fighter | cpu-ranged-target | false | - | 18.20 | 59.66 | 0 | false
+11 | pair | cpu-ranged-fighter | cpu-ranged-target | shoot | 85.28 | - | - | false | false | false | - | -
+11 | decision | cpu-ranged-fighter | cpu-ranged-target | true | aiming | aiming | aiming | false | -

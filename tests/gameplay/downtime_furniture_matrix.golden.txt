@@ -1,0 +1,14 @@
+open_ground|none|-|-|false|stable_idle|idle
+free_chair|sit|free_chair|10,10,0|true|sit|approaching
+occupied_only|none|-|-|false|stable_idle|idle
+occupied_chair|sit|outdoor_bench|11,10,0|true|sit|approaching
+reserved_chair|sit|chair_on_grass|11,10,0|true|sit|approaching
+cooling_chair|sit|other_chair|11,10,0|true|sit|approaching
+bed_tier_one|rest_bed|bed_mattress|12,10,0|true|rest_bed|approaching
+bed_tier_two|rest_bed|sleeping_bag|11,11,0|true|rest_bed|approaching
+bed_tier_three|rest_bed|sofa|10,10,0|true|rest_bed|approaching
+fresh_sofa|sit|sofa|10,10,0|true|sit|approaching
+budget_last_chair|sit|chair_at_200|11,17,0|true|sit|approaching
+budget_excluded_chair|none|-|-|false|stable_idle|idle
+catalogue_floor_seat|sit|grass_floor|10,10,0|true|sit|approaching
+catalogue_vegetation_seat|sit|tall_grass|10,10,0|true|sit|approaching

@@ -313,6 +313,16 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Gameplay 'voice_soak_harness.lua')) }
 @{ Name = 'behaviour.combat-coordination'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'combat_coordination_regression_harness.lua')) }
+@{ Name = 'behaviour.combat-scoring-matrix'
+    Golden = (Join-Path $Gameplay 'combat_scoring_matrix.golden.txt')
+    Files = @((Join-Path $Gameplay 'combat_scoring_matrix_fixture.lua')) + @(Get-ScGameplayFiles) + @(
+        (Join-Path $Gameplay 'combat_scoring_matrix_observer.lua'),
+        (Join-Path $Gameplay 'open_ground_melee_harness.lua'),
+        (Join-Path $Gameplay 'combat_squad_harness.lua'),
+        (Join-Path $Client 'SCPZOptimizerAdapter.lua'),
+        (Join-Path $Essential 'combat_harness.lua'),
+        (Join-Path $Gameplay 'combat_coordination_regression_harness.lua'),
+        (Join-Path $Gameplay 'combat_scoring_matrix_harness.lua')) }
 @{ Name = 'behaviour.open-ground-melee'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'open_ground_melee_harness.lua')) }
 @{ Name = 'behaviour.melee-weapon-readiness'; Files = @(Get-ScGameplayFiles) + @(

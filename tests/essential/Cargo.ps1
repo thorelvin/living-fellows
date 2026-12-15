@@ -786,6 +786,18 @@
     (Join-Path $Client 'SCDowntime.lua'),
     (Join-Path $Gameplay 'downtime_seat_route_harness.lua'),
     (Join-Path $Gameplay 'follower_sitting_harness.lua')) }
+@{ Name = 'downtime-furniture-matrix'; Extended = $true
+    Golden = (Join-Path $Gameplay 'downtime_furniture_matrix.golden.txt'); Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Gameplay 'reading_session_fixture.lua'),
+    (Join-Path $Client 'SCActionSupervisor.lua'),
+    (Join-Path $Client 'SCBedGeometry.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Client 'SCDowntime.lua'),
+    (Join-Path $Gameplay 'downtime_furniture_matrix_harness.lua')) }
 @{ Name = 'floor-cargo-logistics'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

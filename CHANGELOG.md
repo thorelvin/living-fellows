@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.244 - Record combat and downtime behavior baselines
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Record combat scoring and Stay furniture choices in the stock game test suite.
+- Measure repeated topology and kiting work in an isolated combat benchmark.
+
 ## 0.27.243 - Reduce companion faction checks
 
 Bridge protocol 42.22-isocompanion-41.

@@ -654,7 +654,7 @@ end
 local bystander = character("sc-bystander", 28.5, 30.5)
 local allySnapshot = { allies = { { actor = victim } }, threats = {} }
 if type(remembered) == "function" then
-    remembered(biter, victim, 2000)
+    remembered(biter, victim, U.nowMs())
     local pinned = SC.Combat._pinnedAllies(bystander, allySnapshot)
     local sawVictim = false
     for _, ally in ipairs(pinned) do if ally == victim then sawVictim = true end end

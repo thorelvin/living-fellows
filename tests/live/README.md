@@ -853,3 +853,17 @@ every item's native owner. This is a focused departure check, not a complete
 wood harvesting/return trip. `-BaselineBaseWork` stages the published 0.27.46
 controller as a causal control; it is expected to remain blocked and fail.
 Pass `-PzoJar`, `-SeedSave` and `-MediaSnapshotRoot` as for the other PZO checks.
+
+## Combat CPU counters
+
+Run the cleared-arena probe on a cloned save with a fixed zombie population.
+Give `prepare_combat_cpu_probe.py` the existing arena probe, standalone package,
+release number and a fresh output directory. The script prints the package path
+to give the launcher and saves the prepared Lua as `probe.lua`.
+
+Use regular mode for the 30-second frame measurements. Use `--counters` in
+separate runs to count full edge classifications, unique directed edges, opened
+topology batches and kiting inputs in 15 seconds of combat. The counter hooks
+only enter a copy of the package. The census of furniture cells runs before
+timing. Collect `combat-counters.csv` and discard runs with changed wave
+populations or observer interference.
