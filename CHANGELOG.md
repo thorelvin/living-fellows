@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.226 - Retry tables without hidden entries
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Remove gather's only per-type retry entry. The shared 30-second rule for full storage always answered first, so gathering still retries after 30 seconds.
+- The job-type matrix now fails when a shared retry rule answers before a per-type retry entry, even when the two delays agree.
+
 ## 0.27.225 - Keep the thirty-second sort retry
 
 Bridge protocol 42.22-isocompanion-41.

@@ -991,6 +991,24 @@ for _, kind in ipairs({"sort", "sort_floor"}) do
     end
 end
 
+-- A per-type retry entry must decide the delay for its reason. An entry that
+-- a shared rule answers first is dead, even when the two delays agree.
+local sentinel = 123457
+for _, kind in ipairs(types) do
+    local policy = SC.CampJobs.definition(kind)
+    for _, field in ipairs({"earlyRetryByReason", "retryByReason"}) do
+        local delays = policy[field]
+        for _, reason in ipairs(delays and keys(delays) or {}) do
+            local delay = delays[reason]
+            delays[reason] = sentinel
+            local decided = probes.transientJobDelay({id = "probe", type = kind, target = {}}, reason)
+            delays[reason] = delay
+            assert(decided == sentinel, kind .. " " .. field .. "." .. reason
+                .. " is answered first by a shared retry rule")
+        end
+    end
+end
+
 SC_TEST_GOLDEN = table.concat(rows, "\n")
 SC_TEST_REPORT = "CAMP_JOB_TYPE_MATRIX types=" .. #types .. " roles=" .. #roles
     .. " blocker_reasons=" .. #blockReasons .. " rows=" .. #rows

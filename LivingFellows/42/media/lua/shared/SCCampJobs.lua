@@ -30,9 +30,6 @@ local sortRetry = {
     floor_worker_full = 30000,
     floor_trash_pile_unavailable = 30000,
 }
-local gatherRetry = {
-    destination_full = 30000,
-}
 local washDressingsRetry = {
     no_water_for_bandages = 180000,
     dressing_stock_missing = 180000,
@@ -196,7 +193,6 @@ local definitions = {
         retireManaged = true,
         orderFamily = "gather",
         expiredWork = "goneWorker",
-        retryByReason = gatherRetry,
         affinity = { generalist = 5, guard = 1, builder = 6, quartermaster = 8, woodcutter = 8 },
         update = "gather_materials",
         workVoiceGroup = "gather",

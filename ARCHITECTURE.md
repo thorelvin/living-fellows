@@ -112,6 +112,7 @@ Vehicle and fuel receipts wait for their registered owners when recovery is unav
 Active field, farm, cooking, dressings, floor sorting and medical work waits for the owner that can recover its claim.
 
 Full sorting destinations retry after 30 seconds unless the configured or requested delay is longer.
+That 30-second rule covers every job type, and other shared rules answer some reasons before any per-type table. A per-type retry entry must therefore name a reason no shared rule answers first. The job-type matrix sets each entry to a probe value and fails if the computed delay ignores it.
 
 <!-- BEGIN GENERATED CAMP JOB TYPES -->
 | Type | Owner | Creation | Type-specific handling |
@@ -125,7 +126,7 @@ Full sorting destinations retry after 30 seconds unless the configured or reques
 | `farm` | `SCFarmWork`, `SCAnimalWork` | `SCFarmWork.audit` | `BaseWork.update`, `cancelJob`, `claimJob`, `jobScore`, `transientJobDelay`, `jobAllowsWorkReach`, `retireResidentJob`, `releaseGoneWorkerJob`, `BaseWork.cancel`, `BaseWork.reconcileExpiredJob` |
 | `fetch` | `SCBaseWork` | Legacy fetch rows remain valid in saves and through the public enqueue API. The shipped scheduler creates `sort` jobs. | `BaseWork.update`, `cancelJob`, `jobScore` |
 | `forage` | `SCForagerWork` | `SCForagerWork.schedule` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `jobScore`, `transientJobDelay`, `jobAllowsWorkReach`, `retireResidentJob`, `releaseGoneWorkerJob`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
-| `gather_materials` | `SCGatherWork` | `SCBaseLife.ensureGatherJobs` | `BaseWork.update`, `cancelJob`, `jobScore`, `transientJobDelay`, `jobAllowsWorkReach`, `retireResidentJob`, `releaseGoneWorkerJob`, `BaseWork.cancel`, `BaseWork.reconcileExpiredJob` |
+| `gather_materials` | `SCGatherWork` | `SCBaseLife.ensureGatherJobs` | `BaseWork.update`, `cancelJob`, `jobScore`, `jobAllowsWorkReach`, `retireResidentJob`, `releaseGoneWorkerJob`, `BaseWork.cancel`, `BaseWork.reconcileExpiredJob` |
 | `generator_service` | `SCGeneratorServices` | `SCGeneratorServices.request` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `claimJob`, `jobAllowsWorkReach`, `BaseWork.cancel`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
 | `haul` | `SCBaseWork` | Saved and newly requested Haul jobs use the Sort type. Explicit source or destination requests keep the single-item route. Existing stock receipts keep their job and item IDs. | `BaseWork.update`, `cancelJob`, `jobScore` |
 | `inflate_tires` | `SCVehicleUpkeep` | `SCVehicleUpkeep.queue` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `claimJob`, `transientJobDelay`, `jobAllowsWorkReach`, `BaseWork.cancel`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |

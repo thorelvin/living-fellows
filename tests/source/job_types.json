@@ -100,7 +100,7 @@
   },
   "gather_materials": {
     "owner": ["SCGatherWork"],
-    "operations": ["BaseWork.update","BaseLife.cancelJob","jobScore","transientJobDelay","BaseLife.jobAllowsWorkReach","retireResidentJob","BaseLife.releaseGoneWorkerJob","BaseWork.cancel","BaseWork.reconcileExpiredJob"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","jobScore","BaseLife.jobAllowsWorkReach","retireResidentJob","BaseLife.releaseGoneWorkerJob","BaseWork.cancel","BaseWork.reconcileExpiredJob"],
     "creators": [
       [
         {"file":"client/SCBaseLife.lua","function":"ensureGatherJobs","anchor":"enqueueJob({ type = \"gather_materials\", priority = 3, assignedId = workerId"}
