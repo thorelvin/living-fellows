@@ -381,6 +381,8 @@ local function heldByCampRole(item, role, expectedOwner)
     return type(resident) == "table" and resident.role == role
 end
 
+PersonalItems.heldByCampRole = heldByCampRole
+
 local function heldByCampTrapper(item) return heldByCampRole(item, "trapper") end
 
 local function readCustodyData(item)

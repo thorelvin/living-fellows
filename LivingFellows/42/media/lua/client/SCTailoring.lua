@@ -357,3 +357,18 @@ function Tailoring.after(actor, activity)
         and tonumber(value(activity.needle, "getCondition")) == activity.needleCondition
         and xp ~= nil and xp > activity.xpBefore
 end
+
+local function checkTailoringLoan(item, data, ctx)
+    if data and data.SC_TailoringLoan and SC.Tailoring
+        and SC.Tailoring.isLoanProtected(item, ctx.actor, ctx.operation) then return true end
+end
+
+if not SC.Custody and type(require) == "function" then require "SCCustody" end
+local Custody = SC.Custody
+if not Custody.registered("tailoring-loan", "SCTailoring") then
+    Custody.claim {
+        name = "tailoring-loan", owner = "SCTailoring",
+        marks = { "SC_TailoringLoan" },
+        check = checkTailoringLoan,
+    }
+end
