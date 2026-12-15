@@ -602,4 +602,29 @@ function Work.cancel(actor, reason, job)
     return true
 end
 
+local function checkTrapSupplies(item, data, ctx)
+    local craftLoan = data and data.LF_TrapSupply
+    if type(craftLoan) ~= "table" or ctx.operation == "trap_craft"
+        or not SC.TrapCraftWork or type(SC.TrapCraftWork.reserved) ~= "function"
+        or not SC.TrapCraftWork.reserved(craftLoan) then return end
+    local personal = SC.PersonalItems
+    if not personal or type(personal.heldByCampRole) ~= "function" then return end
+    if craftLoan.camp == true then
+        if personal.heldByCampRole(item, craftLoan.role, craftLoan.owner) then return true end
+    elseif personal.heldByCampRole(item, "trapper") then
+        return true
+    end
+end
+
+if not SC.Custody and type(require) == "function" then require "SCCustody" end
+local Custody = SC.Custody
+if not Custody.registered("trap-supplies", "SCTrapCraftWork") then
+    Custody.claim {
+        name = "trap-supplies", owner = "SCTrapCraftWork",
+        marks = { "LF_TrapSupply" },
+        check = checkTrapSupplies,
+        mayIgnore = { trap_craft = true },
+    }
+end
+
 return Work
