@@ -97,5 +97,6 @@ utility.config = productionConfig
 assert(SC_TEST_DECISION_DISPATCH)(emit, utility, kinds)
 assert(SC_TEST_DECISION_OWNERSHIP)(emit, kinds)
 assert(SC_TEST_DECISION_EVALUATE)(emit, kinds)
+assert(SC_TEST_DECISION_LEAVE)(emit, kinds)
 SC_TEST_GOLDEN = table.concat(rows, "\n")
 SC_TEST_REPORT = "DECISION_MATRIX_PASS kinds=" .. #kinds .. " rows=" .. #rows

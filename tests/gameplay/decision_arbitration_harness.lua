@@ -1318,4 +1318,40 @@ do
 end
 SC.HandoverRescue=priorRescue
 SC.Navigation=priorNavigation
+-- A refused work cancellation must leave the active downtime receipt intact.
+do
+    modules()
+    SC.Expedition.isMember = function() return false end
+    local companion = person("work-before-downtime", 0)
+    local commands = order()
+    local runtime = { snapshot = quiet() }
+    SC.Commands = { effective = function() return commands end }
+    clock = clock + 1000
+    check(D.update(companion, player, runtime, clock), "set up the companion decision state")
+    local state = D.peek(companion)
+    state.current, state.workAction = "downtime", { kind = "dismantle" }
+    local calls, allowWorkCancel = {}, false
+    SC.NativeActions.cancelWork = function(value, reason)
+        assert(value == companion and reason == "work_preempted")
+        calls[#calls + 1] = "work"
+        return allowWorkCancel, "busy"
+    end
+    SC.Downtime.peek = function(value)
+        assert(value == companion)
+        return { active = { kind = "sit" } }
+    end
+    SC.Downtime.cancel = function(value, reason)
+        assert(value == companion and reason == "decision_preempted")
+        calls[#calls + 1] = "downtime"
+        return true
+    end
+    clock = clock + 1000
+    local handled, reason = D.update(companion, player, runtime, clock)
+    check(handled == false and reason == "work_cancel_failed:busy"
+        and table.concat(calls, ",") == "work", "refused work cancel leaves downtime active")
+    calls, allowWorkCancel = {}, true
+    clock = clock + 1000
+    check(D.update(companion, player, runtime, clock) and table.concat(calls, ",") == "work,downtime",
+        "work cancellation runs before downtime cancellation")
+end
 SC_TEST_REPORT = "DECISION_ARBITRATION_PASS checks=" .. checks .. " kinds=" .. #rows

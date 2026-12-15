@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.228 - Decision cleanup order
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Extract the three decision cleanup slots and record their cancellation results.
+- Verify that work cancellation runs before releasing an active downtime action.
+
 ## 0.27.227 - Decision behavior baseline
 
 Bridge protocol 42.22-isocompanion-41.

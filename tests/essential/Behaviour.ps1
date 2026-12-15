@@ -3358,6 +3358,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Gameplay 'decision_matrix_dispatch.lua'),
     (Join-Path $Gameplay 'decision_matrix_ownership.lua'),
     (Join-Path $Gameplay 'decision_matrix_evaluate.lua'),
+    (Join-Path $Gameplay 'decision_matrix_leave.lua'),
     (Join-Path $Gameplay 'decision_matrix_harness.lua')) }
 
 @{ Name = 'camp-job-type-matrix'; Extended = $true

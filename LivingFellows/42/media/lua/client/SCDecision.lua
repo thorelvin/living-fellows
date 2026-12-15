@@ -3897,6 +3897,72 @@ local function quietSurroundings(actor, snapshot)
         and not (route and route.goalSquare)
 end
 
+local function leaveDecisionAt(slot, previous, selected, recheck, actor, state)
+    if slot == "early" then
+        if previous == "field_work" and selected.kind ~= "field_work"
+            and not recheck and SC.FieldWork and SC.FieldWork.interrupt then
+            SC.FieldWork.interrupt(actor)
+        end
+        if previous == "expedition_force_entry" and selected.kind ~= "expedition_force_entry"
+            and not recheck and SC.Expedition.cancelForceEntry then
+            local stopped, why = SC.Expedition.cancelForceEntry(actor, "force_open_interrupted")
+            if stopped ~= true then return false, why end
+        end
+        if previous == "force_tool_return" and selected.kind ~= "force_tool_return"
+            and not recheck and SC.ForceEntry then
+            local stopped, why = SC.ForceEntry.cancel(actor, "force_tool_return_interrupted")
+            if stopped ~= true then return false, why end
+        end
+        if previous == "fishing" and selected.kind ~= "fishing" and not recheck
+            and SC.Fishing and type(SC.Fishing.cancel) == "function" then
+            SC.Fishing.cancel(actor, "fishing_preempted")
+        end
+        if previous == "expedition_forage" and selected.kind ~= "expedition_forage"
+            and not recheck and SC.Expedition.cancelForage then
+            local stopped, why = SC.Expedition.cancelForage(actor, "forage_preempted")
+            if stopped ~= true then return false, why end
+        end
+        if previous == "expedition_trap_line" and selected.kind ~= "expedition_trap_line"
+            and not recheck and SC.TrapLineWork then
+            local stopped, why = SC.TrapLineWork.cancel(actor, "trap_line_preempted")
+            if stopped ~= true then return false, why end
+        end
+        if previous == "expedition_delivery" and selected.kind ~= "expedition_delivery" and not recheck
+            and SC.Expedition and SC.Expedition.cancelTrapLineDelivery then
+            local stopped, why = SC.Expedition.cancelTrapLineDelivery(actor, "trap_line_delivery_preempted")
+            if stopped ~= true then return false, why end
+        end
+    elseif slot == "afterWork" then
+        -- Downtime owns a timed animation and sometimes a reserved object. Release
+        -- both before another decision may translate the actor; otherwise the old
+        -- kneeling pose can move with the new follow path.
+        if previous == "downtime" and selected.kind ~= "downtime" and not recheck
+            and SC.Downtime and type(SC.Downtime.peek) == "function"
+            and type(SC.Downtime.cancel) == "function" then
+            local downtimeState = SC.Downtime.peek(actor)
+            if downtimeState and (downtimeState.active or downtimeState.curtainTask) then
+                local cancelled, cancelReason = SC.Downtime.cancel(actor, "decision_preempted")
+                if cancelled ~= true then
+                    state.intent = cancelReason or "downtime_preempt_failed"
+                    return false, state.intent
+                end
+            end
+        end
+    elseif slot == "afterNeeds" then
+        if previous == "water_refill" and selected.kind ~= "water_refill"
+            and not recheck and SC.Needs
+            and type(SC.Needs.cancelRefill) == "function" then
+            local nativeActive = SC.NativeActions
+                and type(SC.NativeActions.needsStatus) == "function"
+                and SC.NativeActions.needsStatus(actor) == true
+            if not nativeActive then
+                SC.Needs.cancelRefill(actor, "water_refill_deferred")
+            end
+        end
+    end
+    return true
+end
+
 function Decision.update(actor, player, runtime, roundTimestamp)
     local utility = U()
     if not utility or not utility.isValidActor(actor) then return false, "invalid_actor" end
@@ -4493,39 +4559,8 @@ function Decision.update(actor, player, runtime, roundTimestamp)
             state.baseWorkEmergencyPending = nil
         end
     end
-    if previous == "field_work" and selected.kind ~= "field_work"
-        and not recheck and SC.FieldWork and SC.FieldWork.interrupt then
-        SC.FieldWork.interrupt(actor)
-    end
-    if previous == "expedition_force_entry" and selected.kind ~= "expedition_force_entry"
-        and not recheck and SC.Expedition.cancelForceEntry then
-        local stopped, why = SC.Expedition.cancelForceEntry(actor, "force_open_interrupted")
-        if stopped ~= true then return false, why end
-    end
-    if previous == "force_tool_return" and selected.kind ~= "force_tool_return"
-        and not recheck and SC.ForceEntry then
-        local stopped, why = SC.ForceEntry.cancel(actor, "force_tool_return_interrupted")
-        if stopped ~= true then return false, why end
-    end
-    if previous == "fishing" and selected.kind ~= "fishing" and not recheck
-        and SC.Fishing and type(SC.Fishing.cancel) == "function" then
-        SC.Fishing.cancel(actor, "fishing_preempted")
-    end
-    if previous == "expedition_forage" and selected.kind ~= "expedition_forage"
-        and not recheck and SC.Expedition.cancelForage then
-        local stopped, why = SC.Expedition.cancelForage(actor, "forage_preempted")
-        if stopped ~= true then return false, why end
-    end
-    if previous == "expedition_trap_line" and selected.kind ~= "expedition_trap_line"
-        and not recheck and SC.TrapLineWork then
-        local stopped, why = SC.TrapLineWork.cancel(actor, "trap_line_preempted")
-        if stopped ~= true then return false, why end
-    end
-    if previous == "expedition_delivery" and selected.kind ~= "expedition_delivery" and not recheck
-        and SC.Expedition and SC.Expedition.cancelTrapLineDelivery then
-        local stopped, why = SC.Expedition.cancelTrapLineDelivery(actor, "trap_line_delivery_preempted")
-        if stopped ~= true then return false, why end
-    end
+    local canLeave, leaveReason = leaveDecisionAt("early", previous, selected, recheck, actor, state)
+    if canLeave ~= true then return false, leaveReason end
     if selected.kind ~= "fishing_preparation" and not recheck and SC.Fishing
         and type(SC.Fishing.cancelPreparation) == "function"
         and (previous == "fishing_preparation" or (SC.Expedition
@@ -4541,21 +4576,8 @@ function Decision.update(actor, player, runtime, roundTimestamp)
             return false, cancelReason
         end
     end
-    -- Downtime owns a timed animation and sometimes a reserved object. Release
-    -- both before another decision may translate the actor; otherwise the old
-    -- kneeling pose can move with the new follow path.
-    if previous == "downtime" and selected.kind ~= "downtime" and not recheck
-        and SC.Downtime and type(SC.Downtime.peek) == "function"
-        and type(SC.Downtime.cancel) == "function" then
-        local downtimeState = SC.Downtime.peek(actor)
-        if downtimeState and (downtimeState.active or downtimeState.curtainTask) then
-            local cancelled, cancelReason = SC.Downtime.cancel(actor, "decision_preempted")
-            if cancelled ~= true then
-                state.intent = cancelReason or "downtime_preempt_failed"
-                return false, state.intent
-            end
-        end
-    end
+    canLeave, leaveReason = leaveDecisionAt("afterWork", previous, selected, recheck, actor, state)
+    if canLeave ~= true then return false, leaveReason end
     local releaseRaidNeeds = selected.kind == "faction" and selected.detail
         and selected.detail.mode == "bandit_night_party"
         and type(needs) == "table" and (previous == "needs" or needs.active)
@@ -4570,16 +4592,8 @@ function Decision.update(actor, player, runtime, roundTimestamp)
             end
         end
     end
-    if previous == "water_refill" and selected.kind ~= "water_refill"
-        and not recheck and SC.Needs
-        and type(SC.Needs.cancelRefill) == "function" then
-        local nativeActive = SC.NativeActions
-            and type(SC.NativeActions.needsStatus) == "function"
-            and SC.NativeActions.needsStatus(actor) == true
-        if not nativeActive then
-            SC.Needs.cancelRefill(actor, "water_refill_deferred")
-        end
-    end
+    canLeave, leaveReason = leaveDecisionAt("afterNeeds", previous, selected, recheck, actor, state)
+    if canLeave ~= true then return false, leaveReason end
     -- A running leader can leave a medic's old approach behind. Release its
     -- route before Follow requests a new one, including the patient claim.
     if selected.kind ~= "medical" and SC.Medical
