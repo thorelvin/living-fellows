@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.219 - Retain exact stock cargo on pause
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Keep an exact carried item or stock batch through ordinary job release and block, so the original worker can retry.
+
 ## 0.27.218 - Migrate Maintain jobs to Repair
 
 Bridge protocol 42.22-isocompanion-41.

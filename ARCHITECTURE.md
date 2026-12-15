@@ -103,6 +103,8 @@ Ordinary dressing-wash supply blocks retain the exact batch for its assigned med
 
 Fetch remains a supported single-item job for existing saves and external callers.
 
+Releasing or blocking a stock transfer keeps its exact item or batch for retry. Explicit cancellation still settles cargo before removing the job.
+
 <!-- BEGIN GENERATED CAMP JOB TYPES -->
 | Type | Owner | Creation | Type-specific handling |
 | --- | --- | --- | --- |

@@ -572,6 +572,23 @@ do
         "a restored scalar target does not interrupt unrelated claims or block cancellation")
 end
 
+for _, kind in ipairs({"fetch", "sort"}) do
+    for _, exit in ipairs({"block", "release"}) do
+        setup(kind)
+        local cargo = {owner = worker, ids = {7}, sourceStorageId = "source"}
+        if kind == "sort" then job.target.stockBatch = cargo end
+        local runtime = {jobId = job.id, cargo = cargo}
+        workProbes.states[actors[worker]] = runtime
+        local released, row
+        if exit == "block" then released, row = Life.blockJob(job.id, worker, "destination_full")
+        else released, row = Life.releaseJob(job.id, worker, "matrix_release") end
+        assert(released and row == job and job.assignedId == worker and job.reservedBy == nil)
+        assert(workProbes.states[actors[worker]] == runtime and runtime.cargo == cargo
+            and (kind ~= "sort" or job.target.stockBatch == cargo), "lease exit keeps exact stock cargo")
+        workProbes.states[actors[worker]] = nil
+    end
+end
+
 SC_TEST_GOLDEN = table.concat(rows, "\n")
 SC_TEST_REPORT = "CAMP_JOB_TYPE_MATRIX types=" .. #types .. " roles=" .. #roles
     .. " blocker_reasons=" .. #blockReasons .. " rows=" .. #rows
