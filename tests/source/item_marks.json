@@ -30,7 +30,27 @@
     ],
     "clearOnHolderGone": false,
     "views": "Cargo, Personal, Foreign via Personal, Logistics, Habit stock",
-    "exceptions": "Cargo exempts base_return_deposit and read, work_transport, release_work_cargo, player_move. It guards this carrier or a nil actor. Logistics guards its own carrier except for base-return deposit."
+    "exceptions": "Cargo exempts base_return_deposit and read, work_transport, release_work_cargo, player_move. It guards this carrier or a nil actor. Logistics guards its own carrier except for base-return deposit.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "verified return deposit",
+      "effect": "Item already assigned to camp return keeps its carrier token through death. A checked deposit or field return clears it. No death scrub.",
+      "evidence": [
+        {
+          "file": "client/SCWorkTransport.lua",
+          "function": "Transport.retainBaseCargo",
+          "anchor": "fields.LF_BaseReturnOwner = id"
+        },
+        {
+          "file": "client/SCLogYard.lua",
+          "function": "Yard.cancel"
+        },
+        {
+          "file": "client/SCLogistics.lua",
+          "function": "executeTransaction"
+        }
+      ]
+    }
   },
   "LF_BuildingControls": {
     "kind": "not_item"
@@ -59,7 +79,23 @@
     ],
     "clearOnHolderGone": true,
     "views": "Cargo, Personal, Foreign via Personal, Logistics, Habit stock, Taxi, vehicle unload",
-    "exceptions": "An active exact unload job holds cargo through pending restoration and blocked transfers. Its own verified deposit and cancellation can settle the claim. A proved stale marker can be superseded. Missing job authority holds a valid marked receipt."
+    "exceptions": "An active exact unload job holds cargo through pending restoration and blocked transfers. Its own verified deposit and cancellation can settle the claim. A proved stale marker can be superseded. Missing job authority holds a valid marked receipt.",
+    "deathOutcome": {
+      "kind": "clear",
+      "trigger": "actor-retired-items order 4",
+      "effect": "Remove only the marker from the body. The owner independently reconciles saved unload affinity when its worker is gone.",
+      "evidence": [
+        {
+          "file": "client/SCBaseFuel.lua",
+          "function": "Fuel.prepareActorRetirement",
+          "anchor": "for _, key in ipairs(marks) do data[key] = nil end"
+        },
+        {
+          "file": "client/SCVehicleUnload.lua",
+          "function": "Unload.releaseAffinity"
+        }
+      ]
+    }
   },
   "LF_CleanConcentrateJobId": {
     "kind": "custody",
@@ -85,7 +121,23 @@
     ],
     "clearOnHolderGone": true,
     "views": "Chore, Cargo, Personal, Foreign, Logistics, Habit stock",
-    "exceptions": "The reserved job must own the exact item."
+    "exceptions": "The reserved job must own the exact item.",
+    "deathOutcome": {
+      "kind": "clear",
+      "trigger": "actor-retired-items order 7",
+      "effect": "Remove only the marker from the body. Cleaning receipt reconciliation remains owner-specific.",
+      "evidence": [
+        {
+          "file": "client/SCBaseFuel.lua",
+          "function": "Fuel.prepareActorRetirement",
+          "anchor": "for _, key in ipairs(marks) do data[key] = nil end"
+        },
+        {
+          "file": "client/SCBaseWork.lua",
+          "function": "clearCleaningLoan"
+        }
+      ]
+    }
   },
   "LF_CleanLiquidJobId": {
     "kind": "custody",
@@ -111,7 +163,23 @@
     ],
     "clearOnHolderGone": true,
     "views": "Chore, Cargo, Personal, Foreign, Habit stock, Logistics directly",
-    "exceptions": "The reserved job must own the exact item."
+    "exceptions": "The reserved job must own the exact item.",
+    "deathOutcome": {
+      "kind": "clear",
+      "trigger": "actor-retired-items order 6",
+      "effect": "Remove only the marker from the body. Cleaning receipt reconciliation remains owner-specific.",
+      "evidence": [
+        {
+          "file": "client/SCBaseFuel.lua",
+          "function": "Fuel.prepareActorRetirement",
+          "anchor": "for _, key in ipairs(marks) do data[key] = nil end"
+        },
+        {
+          "file": "client/SCBaseWork.lua",
+          "function": "clearCleaningLoan"
+        }
+      ]
+    }
   },
   "LF_CleanToolJobId": {
     "kind": "custody",
@@ -137,7 +205,23 @@
     ],
     "clearOnHolderGone": true,
     "views": "Chore, Cargo, Personal, Foreign, Habit stock, Logistics directly",
-    "exceptions": "The reserved job must own the exact item."
+    "exceptions": "The reserved job must own the exact item.",
+    "deathOutcome": {
+      "kind": "clear",
+      "trigger": "actor-retired-items order 5",
+      "effect": "Remove only the marker from the body. Cleaning receipt reconciliation remains owner-specific.",
+      "evidence": [
+        {
+          "file": "client/SCBaseFuel.lua",
+          "function": "Fuel.prepareActorRetirement",
+          "anchor": "for _, key in ipairs(marks) do data[key] = nil end"
+        },
+        {
+          "file": "client/SCBaseWork.lua",
+          "function": "clearCleaningLoan"
+        }
+      ]
+    }
   },
   "LF_CleanWaterJobId": {
     "kind": "custody",
@@ -163,7 +247,23 @@
     ],
     "clearOnHolderGone": true,
     "views": "Chore, Cargo, Personal, Foreign, Logistics, Habit stock",
-    "exceptions": "The reserved job must own the exact item."
+    "exceptions": "The reserved job must own the exact item.",
+    "deathOutcome": {
+      "kind": "clear",
+      "trigger": "actor-retired-items order 8",
+      "effect": "Remove only the marker from the body. Cleaning receipt reconciliation remains owner-specific.",
+      "evidence": [
+        {
+          "file": "client/SCBaseFuel.lua",
+          "function": "Fuel.prepareActorRetirement",
+          "anchor": "for _, key in ipairs(marks) do data[key] = nil end"
+        },
+        {
+          "file": "client/SCBaseWork.lua",
+          "function": "clearCleaningLoan"
+        }
+      ]
+    }
   },
   "LF_ComputerBrand": {
     "kind": "not_item"
@@ -217,7 +317,23 @@
     ],
     "clearOnHolderGone": false,
     "views": "Chore, Cargo, Personal, Foreign, Logistics, Habit stock",
-    "exceptions": "An exact exceptWashJobId may bypass its own hold."
+    "exceptions": "An exact exceptWashJobId may bypass its own hold.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "expired dressing job, known gone",
+      "effect": "Clear batch/review/assignment and runtime for proven gone worker. Item remains. A reviewed stale mark clears on later observation.",
+      "evidence": [
+        {
+          "file": "client/SCBandageWashing.lua",
+          "function": "W.reconcileExpiredJob",
+          "anchor": "if SC.BaseWork.workerUnregistered(ownerId) == true then"
+        },
+        {
+          "file": "client/SCBandageWashing.lua",
+          "function": "W.reserved"
+        }
+      ]
+    }
   },
   "LF_Emma": {
     "kind": "item_info",
@@ -280,7 +396,23 @@
     ],
     "clearOnHolderGone": false,
     "views": "Personal, Foreign, Logistics expedition receipt, conditional BaseFuel reservation",
-    "exceptions": "The tagged carrier can use their own fuel. A missing authority holds a marked can whose requester is unproven or differs from the tagged carrier."
+    "exceptions": "The tagged carrier can use their own fuel. A missing authority holds a marked can whose requester is unproven or differs from the tagged carrier.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "proof of a dead fuel worker while choosing replacement",
+      "effect": "Release exact lost acquisitions and clear located dead-holder items. Mark located donor as lost/returned. Absent or streamed-out member alone gives no proof. Delivery settlement still owns exact later work.",
+      "evidence": [
+        {
+          "file": "client/SCExpeditionFuel.lua",
+          "function": "worker",
+          "anchor": "row.released,row.reason=true,\"fuel_lost_with_worker\""
+        },
+        {
+          "file": "client/SCExpeditionFuel.lua",
+          "function": "F.settleDelivery"
+        }
+      ]
+    }
   },
   "LF_ExpeditionFuelGenerator": {
     "kind": "not_item",
@@ -316,7 +448,23 @@
     ],
     "clearOnHolderGone": false,
     "views": "Personal, Foreign via Personal, Logistics via Personal, Trade via Personal, wood gathering, Habit stock via Personal",
-    "exceptions": "Without the expedition liveness query, the tag remains held."
+    "exceptions": "Without the expedition liveness query, the tag remains held.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "mission or delivery row liveness",
+      "effect": "An individual death does not scrub the cargo mark. Shared mission/delivery can outlive its carrier. A positively stale mark is cleared on owner observation.",
+      "evidence": [
+        {
+          "file": "client/SCExpedition.lua",
+          "function": "Expedition.woodMarkerLive"
+        },
+        {
+          "file": "client/SCExpeditionWood.lua",
+          "function": "Wood.reserved",
+          "anchor": "expedition.woodMarkerLive"
+        }
+      ]
+    }
   },
   "LF_ExpeditionWoodTool": {
     "kind": "custody",
@@ -342,7 +490,27 @@
     ],
     "clearOnHolderGone": false,
     "views": "Personal, Foreign via Personal, Logistics via Personal, Trade via Personal, wood gathering, Habit stock via Personal",
-    "exceptions": "The exact active borrowing member may use its own axe."
+    "exceptions": "The exact active borrowing member may use its own axe.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "mission loan liveness and verified return",
+      "effect": "Keep the exact known tool loan until the wood mission/returned job resolves it or proves it stale. No blanket removal on carrier death.",
+      "evidence": [
+        {
+          "file": "client/SCExpedition.lua",
+          "function": "Expedition.woodMarkerLive"
+        },
+        {
+          "file": "client/SCExpeditionWood.lua",
+          "function": "Wood.returnTools"
+        },
+        {
+          "file": "client/SCExpeditionWood.lua",
+          "function": "Wood.reserved",
+          "anchor": "expedition.woodMarkerLive"
+        }
+      ]
+    }
   },
   "LF_FallenDisplayName": {
     "kind": "not_item"
@@ -383,7 +551,23 @@
     ],
     "clearOnHolderGone": false,
     "views": "Cargo, Personal, Foreign via Personal, Logistics, Habit stock, farm work",
-    "exceptions": "Cargo allows farm_return and farm_deposit. Foreign holds any tagged item."
+    "exceptions": "Cargo allows farm_return and farm_deposit. Foreign holds any tagged item.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "known gone carrier after configured wait",
+      "effect": "At default 120000 ms exact saved receipt is consumed as carrier_lost. Separate staged milk/wool recovery remains in place. The check need not physically reach the dead carrier's item.",
+      "evidence": [
+        {
+          "file": "client/SCFarmWork.lua",
+          "function": "settleLostCarrier",
+          "anchor": "config(\"farmCarrierLostMs\", 120000)"
+        },
+        {
+          "file": "client/SCFarmWork.lua",
+          "function": "unmark"
+        }
+      ]
+    }
   },
   "LF_FieldBorrowedAxe": {
     "kind": "custody",
@@ -409,7 +593,33 @@
     ],
     "clearOnHolderGone": false,
     "views": "Cargo, Personal, Logistics, Habit stock, Foreign, field work, wood expedition gear, medical medicines/procedures",
-    "exceptions": "Cargo and Foreign consider later marks when FieldWork allows the item."
+    "exceptions": "Cargo and Foreign consider later marks when FieldWork allows the item.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "end of field work, deferred axe return, or proven stale claim",
+      "effect": "A live active-order worker row can hold the tag; known death releases only the pending axe-return proof path. Missing identities retain restore or bounded 30000 ms grace. Clear exact stale tags when no live order owns them.",
+      "evidence": [
+        {
+          "file": "client/SCFieldWork.lua",
+          "function": "completeIfFinished",
+          "anchor": "elseif not workerGone(id) then"
+        },
+        {
+          "file": "client/SCFieldWork.lua",
+          "function": "Field.stop"
+        },
+        {
+          "file": "client/SCFieldWork.lua",
+          "function": "Field.reserved",
+          "anchor": "if dead then carrier = nil record = nil end"
+        },
+        {
+          "file": "client/SCFieldWork.lua",
+          "function": "Field.update",
+          "anchor": "local pending = pendingAxeReturns[returnId]"
+        }
+      ]
+    }
   },
   "LF_FieldCarryWorker": {
     "kind": "custody",
@@ -450,7 +660,23 @@
     ],
     "clearOnHolderGone": false,
     "views": "Cargo, Personal, Logistics, Habit stock, Foreign, field work",
-    "exceptions": "Cargo allows kept_harvest_deposit for the exact carrier with no field order or axe mark. Other active claims can still hold the item."
+    "exceptions": "Cargo allows kept_harvest_deposit for the exact carrier with no field order or axe mark. Other active claims can still hold the item.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "item observed by field owner",
+      "effect": "A dead/unrecoverable observed holder bypasses absent-worker grace; stale owner marker is cleared. Dormant registry/pending restore preserves it and an unproven absence gets 30000 ms grace.",
+      "evidence": [
+        {
+          "file": "client/SCFieldWork.lua",
+          "function": "Field.reserved",
+          "anchor": "if dead then carrier = nil record = nil end"
+        },
+        {
+          "file": "client/SCLogistics.lua",
+          "function": "Logistics.update"
+        }
+      ]
+    }
   },
   "LF_FieldGeneratorServices": {
     "kind": "not_item"
@@ -479,7 +705,24 @@
     ],
     "clearOnHolderGone": false,
     "views": "Cargo, Personal, Logistics, Habit stock, Foreign, field work",
-    "exceptions": "Cargo and Foreign consider later marks when FieldWork allows the item."
+    "exceptions": "Cargo and Foreign consider later marks when FieldWork allows the item.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "field order completes after all workers resolve or are proven gone",
+      "effect": "Completion does not need a dead worker returned. Current order/worker row can hold the mark until settled. Lazy stale-tag clear does not move any item.",
+      "evidence": [
+        {
+          "file": "client/SCFieldWork.lua",
+          "function": "completeIfFinished",
+          "anchor": "elseif not workerGone(id) then"
+        },
+        {
+          "file": "client/SCFieldWork.lua",
+          "function": "Field.reserved",
+          "anchor": "if dead then carrier = nil record = nil end"
+        }
+      ]
+    }
   },
   "LF_FieldReturnCleanup": {
     "kind": "not_item"
@@ -520,7 +763,24 @@
     ],
     "clearOnHolderGone": false,
     "views": "Cargo, Personal, Logistics, Habit stock, Foreign, floor sort",
-    "exceptions": "Cargo checks the claimed item and stack. Foreign checks the exact item first and can later reach Cargo. Missing BaseLife is held."
+    "exceptions": "Cargo checks the claimed item and stack. Foreign checks the exact item first and can later reach Cargo. Missing BaseLife is held.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "audit proves worker gone",
+      "effect": "Release the verified original ground claim and saved job affinity. A corpse-held item is not relocated or scanned just to clear its marker.",
+      "evidence": [
+        {
+          "file": "client/SCFloorSort.lua",
+          "function": "Floor.audit",
+          "anchor": "Floor.cancel(nil, job)"
+        },
+        {
+          "file": "client/SCFloorSort.lua",
+          "function": "Floor.cancel",
+          "anchor": "if not workerGone(job.assignedId) then"
+        }
+      ]
+    }
   },
   "LF_ForageFind": {
     "kind": "custody",
@@ -546,7 +806,23 @@
     ],
     "clearOnHolderGone": false,
     "views": "Personal, Foreign via Personal, Logistics via Personal, Trade via Personal, forager work, Habit stock via Personal",
-    "exceptions": "Narrow hold requires the matching forager still carrying the find, including in a nested bag."
+    "exceptions": "Narrow hold requires the matching forager still carrying the find, including in a nested bag.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "verified delivery or ordinary receipt clear",
+      "effect": "Receipt belongs to active camp and survives actor death. The camp role check can change as native holder changes. Exact receipt clears on ordinary deposit.",
+      "evidence": [
+        {
+          "file": "client/SCForagerWork.lua",
+          "function": "Forager.reserved"
+        },
+        {
+          "file": "client/SCForage.lua",
+          "function": "Forage.clearReceipt",
+          "anchor": "data[Forage.RECEIPT] = nil"
+        }
+      ]
+    }
   },
   "LF_ForceEntryAttempt": {
     "kind": "not_item"
@@ -584,7 +860,23 @@
     ],
     "clearOnHolderGone": false,
     "views": "Cargo, Personal, Foreign via Personal, Logistics, Habit stock, force entry",
-    "exceptions": "Foreign reaches the check through Personal and Cargo."
+    "exceptions": "Foreign reaches the check through Personal and Cargo.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "owner check proves borrower gone",
+      "effect": "Clear the mark on the observed exact tool. Crowbar stays on body or wherever it was moved. A restoring borrower preserves the claim.",
+      "evidence": [
+        {
+          "file": "client/SCForceEntry.lua",
+          "function": "F.protected",
+          "anchor": "SC.Lifecycle.isGone(m.actorId)"
+        },
+        {
+          "file": "client/SCForceEntry.lua",
+          "function": "clearMarker"
+        }
+      ]
+    }
   },
   "LF_GRID_": {
     "kind": "not_item",
@@ -693,7 +985,23 @@
     ],
     "clearOnHolderGone": true,
     "views": "Cargo, Personal, Logistics, Habit stock, Foreign, log yard",
-    "exceptions": "A recognized bundle stays held when the log-yard reservation query is unavailable. An answering owner can release a stale claim."
+    "exceptions": "A recognized bundle stays held when the log-yard reservation query is unavailable. An answering owner can release a stale claim.",
+    "deathOutcome": {
+      "kind": "clear",
+      "trigger": "actor-retired-items order 1",
+      "effect": "Remove the bundle marker on the body, then let the yard settle saved affinity in its existing workflow.",
+      "evidence": [
+        {
+          "file": "client/SCBaseFuel.lua",
+          "function": "Fuel.prepareActorRetirement",
+          "anchor": "for _, key in ipairs(marks) do data[key] = nil end"
+        },
+        {
+          "file": "client/SCLogYard.lua",
+          "function": "Yard.releaseAffinity"
+        }
+      ]
+    }
   },
   "LF_LogYardSplit": {
     "kind": "custody",
@@ -719,7 +1027,31 @@
     ],
     "clearOnHolderGone": false,
     "views": "Cargo, Personal, Logistics, Habit stock, Foreign, log yard",
-    "exceptions": "Held when the log-yard reservation query is absent."
+    "exceptions": "Held when the log-yard reservation query is absent.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "verified split cancellation or expiration",
+      "effect": "Known lost/dead worker can release affinity after source square is loaded. Exact reachable world/actor marks may clear. Stale elsewhere is lazy. Do not replay work or reassign corpse items.",
+      "evidence": [
+        {
+          "file": "client/SCLogYard.lua",
+          "function": "Yard.releaseUnstackAffinity"
+        },
+        {
+          "file": "client/SCLogYard.lua",
+          "function": "Yard.cancelUnstack",
+          "anchor": "SC.BaseFuel.workerGone(job)"
+        },
+        {
+          "file": "client/SCLogYard.lua",
+          "function": "clearUnstack"
+        },
+        {
+          "file": "client/SCLogYard.lua",
+          "function": "splitOf"
+        }
+      ]
+    }
   },
   "LF_LootReturnPending": {
     "kind": "not_item",
@@ -766,7 +1098,31 @@
     ],
     "clearOnHolderGone": false,
     "views": "Logistics, medical medicines/procedures, medic kit",
-    "exceptions": "Authorized medic can use contents of their own live loan."
+    "exceptions": "Authorized medic can use contents of their own live loan.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "ordinary exact return",
+      "effect": "Runtime reset cancels the active operation and in-memory claims; it does not erase the loan receipt. Verified ordinary return remains the mark-clearing condition.",
+      "evidence": [
+        {
+          "file": "client/SCLogistics.lua",
+          "function": "Logistics.reset"
+        },
+        {
+          "file": "client/SCMedicKit.lua",
+          "function": "K.cancel",
+          "anchor": "if held.actor==actor then claims[item]=nil end"
+        },
+        {
+          "file": "client/SCMedicKit.lua",
+          "function": "K.retained"
+        },
+        {
+          "file": "client/SCMedicKit.lua",
+          "function": "K.step"
+        }
+      ]
+    }
   },
   "LF_OddballBride": {
     "kind": "not_item"
@@ -844,7 +1200,27 @@
     ],
     "clearOnHolderGone": false,
     "views": "Cargo, Personal, Logistics, Habit stock, Foreign, Production",
-    "exceptions": "Cargo permits production_deposit and production_release for this claim. A definite stale order is cleared. Later active claims can still hold the item."
+    "exceptions": "Cargo permits production_deposit and production_release for this claim. A definite stale order is cleared. Later active claims can still hold the item.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "order and exact cargo disposition",
+      "effect": "Worker loss releases quota/runtime claims, while order cargo can outlive the worker. Visible settlement or proven ended order can clear the mark.",
+      "evidence": [
+        {
+          "file": "client/SCProduction.lua",
+          "function": "Production.forgetGoneWorker",
+          "anchor": "releaseQuota(orderId, id)"
+        },
+        {
+          "file": "client/SCProduction.lua",
+          "function": "clearCargo"
+        },
+        {
+          "file": "shared/SCCustodyWorkChecks.lua",
+          "function": "Checks.productionOrderCargo"
+        }
+      ]
+    }
   },
   "LF_ProductionSawReceipt": {
     "kind": "not_item",
@@ -870,7 +1246,27 @@
     ],
     "clearOnHolderGone": false,
     "views": "Cargo, Personal, Logistics, Habit stock, Foreign, Production",
-    "exceptions": "Cargo allows production_deposit and production_release. Missing owner query holds it."
+    "exceptions": "Cargo allows production_deposit and production_release. Missing owner query holds it.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "owner/job affinity release, then tool probe",
+      "effect": "An exact production tool receipt survives if still live. With sufficient job/order proof the next probe can clear stale tool and order marks. Unknown order state retains both.",
+      "evidence": [
+        {
+          "file": "client/SCBaseLife.lua",
+          "function": "BaseLife.releaseGoneWorkerJob"
+        },
+        {
+          "file": "client/SCProduction.lua",
+          "function": "Production.toolReserved",
+          "anchor": "data[Production.CARGO_MARKER], data.LF_ProductionToolKey = nil, nil"
+        },
+        {
+          "file": "client/SCProduction.lua",
+          "function": "Disposal.clearToolLoan"
+        }
+      ]
+    }
   },
   "LF_ProductionToolLoan": {
     "kind": "custody",
@@ -892,7 +1288,19 @@
         "function": "claim check",
         "anchor": "if data and data.LF_ProductionToolLoan then return true end"
       }
-    ]
+    ],
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "legacy read only",
+      "effect": "Historical guard has no writer or known clear path. Leave payload untouched.",
+      "evidence": [
+        {
+          "file": "client/SCExpeditionWood.lua",
+          "function": "toolAllowed",
+          "anchor": "value.LF_ProductionToolLoan"
+        }
+      ]
+    }
   },
   "LF_PurdyGroupId": {
     "kind": "not_item"
@@ -949,7 +1357,19 @@
     ],
     "clearOnHolderGone": false,
     "views": "Personal, Foreign, Logistics, Habit stock, Bandit raid, extortion, Trade",
-    "exceptions": "Trade clears known inactive quest tags and holds unknown factions. Taxi checks the separate native quest flag."
+    "exceptions": "Trade clears known inactive quest tags and holds unknown factions. Taxi checks the separate native quest flag.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "quest cancellation/completion or verified stale quest",
+      "effect": "Quest ownership is not a carrier death contract. The separate native taxi quest check is outside this mark's fate.",
+      "evidence": [
+        {
+          "file": "client/SCTrade.lua",
+          "function": "clearQuestTags",
+          "anchor": "data.LF_QuestItem"
+        }
+      ]
+    }
   },
   "LF_QuestReward": {
     "kind": "custody",
@@ -976,7 +1396,19 @@
     ],
     "clearOnHolderGone": false,
     "views": "Personal, Foreign, Logistics, Habit stock, Bandit raid, extortion, Trade",
-    "exceptions": "Trade clears known inactive quest tags and holds unknown factions. Taxi checks the separate native quest flag."
+    "exceptions": "Trade clears known inactive quest tags and holds unknown factions. Taxi checks the separate native quest flag.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "quest cancellation/completion or verified stale quest",
+      "effect": "Quest ownership is not a carrier death contract. The separate native taxi quest check is outside this mark's fate.",
+      "evidence": [
+        {
+          "file": "client/SCTrade.lua",
+          "function": "clearQuestTags",
+          "anchor": "data.LF_QuestItem"
+        }
+      ]
+    }
   },
   "LF_QuestRewardChoice": {
     "kind": "item_info",
@@ -1010,7 +1442,23 @@
     ],
     "clearOnHolderGone": true,
     "views": "Chore, Cargo, Personal, Foreign, Logistics, Habit stock, Vehicle refuel, generator refuel",
-    "exceptions": "Missing BaseFuel holds it in Foreign and Logistics. Its live receipt must name the item."
+    "exceptions": "Missing BaseFuel holds it in Foreign and Logistics. Its live receipt must name the item.",
+    "deathOutcome": {
+      "kind": "clear",
+      "trigger": "actor-retired-items order 2",
+      "effect": "Remove only the marker from the body. Saved fuel receipt reconciles independently.",
+      "evidence": [
+        {
+          "file": "client/SCBaseFuel.lua",
+          "function": "Fuel.prepareActorRetirement",
+          "anchor": "for _, key in ipairs(marks) do data[key] = nil end"
+        },
+        {
+          "file": "client/SCBaseWork.lua",
+          "function": "settleExpiredFuelReceipt"
+        }
+      ]
+    }
   },
   "LF_Respected": {
     "kind": "not_item"
@@ -1073,7 +1521,27 @@
     ],
     "clearOnHolderGone": false,
     "views": "Chore, Cargo, Personal, Foreign, Logistics, Habit stock, batch sort",
-    "exceptions": "Owner check may settle a gone worker's batch."
+    "exceptions": "Owner check may settle a gone worker's batch.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "known gone saved batch owner",
+      "effect": "Release saved batch and matching assignment. The native corpse retains contents and possibly marks. A dormant owner keeps the recovery receipt.",
+      "evidence": [
+        {
+          "file": "client/SCWorkTransport.lua",
+          "function": "Batch.releaseGone",
+          "anchor": "not SC.BaseWork.workerUnregistered(saved.owner)"
+        },
+        {
+          "file": "client/SCWorkTransport.lua",
+          "function": "Batch.protected"
+        },
+        {
+          "file": "client/SCWorkTransport.lua",
+          "function": "batchRemove"
+        }
+      ]
+    }
   },
   "LF_SpiffoMannequin": {
     "kind": "not_item"
@@ -1115,7 +1583,23 @@
     ],
     "clearOnHolderGone": false,
     "views": "Taxi fare offer and cab retirement",
-    "exceptions": "Fare-only exact item reservation. Unrelated item checks do not use it."
+    "exceptions": "Fare-only exact item reservation. Unrelated item checks do not use it.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "fare cancellation rollback or verified cab retirement",
+      "effect": "Cab/fare transaction tag is independent of the current holder. Existing cancel/retirement decides the receipt outcome.",
+      "evidence": [
+        {
+          "file": "client/SCTaxiFares.lua",
+          "function": "Fare.cancel",
+          "anchor": "data[PAID] = nil"
+        },
+        {
+          "file": "client/SCTaxiFares.lua",
+          "function": "Fare.retireRemoved"
+        }
+      ]
+    }
   },
   "LF_TaxiReceipt": {
     "kind": "custody",
@@ -1147,7 +1631,23 @@
     ],
     "clearOnHolderGone": false,
     "views": "Taxi fare offer and verification",
-    "exceptions": "Fare-only exact item reservation. Unrelated item checks do not use it."
+    "exceptions": "Fare-only exact item reservation. Unrelated item checks do not use it.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "fare cancellation rollback or verified cab retirement",
+      "effect": "Cab/fare transaction tag is independent of the current holder. Existing cancel/retirement decides the receipt outcome.",
+      "evidence": [
+        {
+          "file": "client/SCTaxiFares.lua",
+          "function": "Fare.cancel",
+          "anchor": "data[RECEIPT] = nil"
+        },
+        {
+          "file": "client/SCTaxiFares.lua",
+          "function": "Fare.retireRemoved"
+        }
+      ]
+    }
   },
   "LF_TerminalHardware": {
     "kind": "item_info",
@@ -1186,7 +1686,31 @@
     ],
     "clearOnHolderGone": false,
     "views": "Personal, Foreign, Logistics, Habit stock, Taxi, Bandit raid, extortion, Trade",
-    "exceptions": "Presence of this mark keeps the item with the pending recovery."
+    "exceptions": "Presence of this mark keeps the item with the pending recovery.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "actor-retiring trade order 20",
+      "effect": "Recover exact transfers in serial order or quarantine with retired endpoint; proof controls detached-build cleanup. Unresolved markers can remain.",
+      "evidence": [
+        {
+          "file": "client/SCTrade.lua",
+          "function": "Trade.prepareActorDeath",
+          "anchor": "quarantineRecovery(transfer, \"owner_retired:\" .. tostring(reason))"
+        },
+        {
+          "file": "client/SCTrade.lua",
+          "function": "recoverTransfer"
+        },
+        {
+          "file": "client/SCTrade.lua",
+          "function": "clearMarker"
+        },
+        {
+          "file": "client/SCPersistence.lua",
+          "function": "clearCreatedBuildMarkers"
+        }
+      ]
+    }
   },
   "LF_TradeRecoveryId": {
     "kind": "custody",
@@ -1221,7 +1745,27 @@
     ],
     "clearOnHolderGone": false,
     "views": "Personal, Foreign, Logistics, Habit stock, Taxi, Bandit raid, extortion, Trade",
-    "exceptions": "Presence of this mark keeps the item with the pending recovery."
+    "exceptions": "Presence of this mark keeps the item with the pending recovery.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "actor-retiring trade order 20",
+      "effect": "Recover exact transfers in serial order or quarantine with retired endpoint. Unresolved markers can remain.",
+      "evidence": [
+        {
+          "file": "client/SCTrade.lua",
+          "function": "Trade.prepareActorDeath",
+          "anchor": "quarantineRecovery(transfer, \"owner_retired:\" .. tostring(reason))"
+        },
+        {
+          "file": "client/SCTrade.lua",
+          "function": "recoverTransfer"
+        },
+        {
+          "file": "client/SCTrade.lua",
+          "function": "clearMarker"
+        }
+      ]
+    }
   },
   "LF_TradeRecoveryState": {
     "kind": "custody",
@@ -1256,7 +1800,27 @@
     ],
     "clearOnHolderGone": false,
     "views": "Taxi, trade recovery",
-    "exceptions": "No shared Cargo hold. Taxi treats recovery state alone as held."
+    "exceptions": "No shared Cargo hold. Taxi treats recovery state alone as held.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "actor-retiring trade order 20",
+      "effect": "Recover exact transfers in serial order or quarantine with retired endpoint. Unresolved markers can remain.",
+      "evidence": [
+        {
+          "file": "client/SCTrade.lua",
+          "function": "Trade.prepareActorDeath",
+          "anchor": "quarantineRecovery(transfer, \"owner_retired:\" .. tostring(reason))"
+        },
+        {
+          "file": "client/SCTrade.lua",
+          "function": "recoverTransfer"
+        },
+        {
+          "file": "client/SCTrade.lua",
+          "function": "clearMarker"
+        }
+      ]
+    }
   },
   "LF_TraderId": {
     "kind": "not_item"
@@ -1281,7 +1845,23 @@
     ],
     "clearOnHolderGone": false,
     "views": "Trade, trader vehicle/key handling",
-    "exceptions": "The trader can retain or reacquire its exact key. Trade refuses any string marker."
+    "exceptions": "The trader can retain or reacquire its exact key. Trade refuses any string marker.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "known active visiting trader dies",
+      "effect": "Existing visit policy stops and locks the parked car and attempts exact pocketed-key recovery or deletion. It does not scrub keys by marker across other items.",
+      "evidence": [
+        {
+          "file": "client/SCTraderVisits.lua",
+          "function": "Visits.onActorDeath",
+          "anchor": "if key then call(inventory,\"Remove\",key) end"
+        },
+        {
+          "file": "client/SCTraderVisits.lua",
+          "function": "retireCar"
+        }
+      ]
+    }
   },
   "LF_TraderVehicle": {
     "kind": "not_item"
@@ -1310,7 +1890,23 @@
     ],
     "clearOnHolderGone": false,
     "views": "Personal, Foreign via Personal, Logistics via Personal, Trade via Personal, trap craft, Habit stock via Personal",
-    "exceptions": "Personal allows trap_craft, and requires the appropriate camp carrier otherwise."
+    "exceptions": "Personal allows trap_craft, and requires the appropriate camp carrier otherwise.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "ordinary job receipt settlement",
+      "effect": "The mark belongs to the active base/job receipt. Existing refunds/verified placement settle it; there is no death item scrub.",
+      "evidence": [
+        {
+          "file": "client/SCTrapCraftWork.lua",
+          "function": "Work.reserved",
+          "anchor": "marker.base == base.id"
+        },
+        {
+          "file": "client/SCTrapCraftWork.lua",
+          "function": "settle"
+        }
+      ]
+    }
   },
   "LF_TrapperBody": {
     "kind": "not_item"
@@ -1339,7 +1935,31 @@
     ],
     "clearOnHolderGone": false,
     "views": "Personal, Foreign via Personal, Logistics via Personal, Trade via Personal, trapper/expedition receipt, Habit stock via Personal",
-    "exceptions": "Camp branch holds only when a camp trapper carries it. Expedition branch checks a live receipt."
+    "exceptions": "Camp branch holds only when a camp trapper carries it. Expedition branch checks a live receipt.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "trap site or live expedition/delivery, then verified store",
+      "effect": "The site or delivery owns the receipt. It may outlive the assigned carrier, and normal storage clears it.",
+      "evidence": [
+        {
+          "file": "client/SCTrapperWork.lua",
+          "function": "Trapper.reserved",
+          "anchor": "Life().isTrapSite(carry) == true"
+        },
+        {
+          "file": "client/SCTrapperWork.lua",
+          "function": "store"
+        },
+        {
+          "file": "client/SCTrapLineWork.lua",
+          "function": "Work.reserved"
+        },
+        {
+          "file": "client/SCExpedition.lua",
+          "function": "Expedition.trapLineMarkerLive"
+        }
+      ]
+    }
   },
   "LF_TrapperSite": {
     "kind": "not_item"
@@ -1377,7 +1997,23 @@
     ],
     "clearOnHolderGone": true,
     "views": "Chore, Cargo, Personal, Foreign, Logistics, Habit stock, Vehicle upkeep",
-    "exceptions": "Missing BaseFuel holds it in Foreign and Logistics. Its live receipt must name the item."
+    "exceptions": "Missing BaseFuel holds it in Foreign and Logistics. Its live receipt must name the item.",
+    "deathOutcome": {
+      "kind": "clear",
+      "trigger": "actor-retired-items order 3",
+      "effect": "Remove only the marker from the body. The upkeep receipt is separately reconciled.",
+      "evidence": [
+        {
+          "file": "client/SCBaseFuel.lua",
+          "function": "Fuel.prepareActorRetirement",
+          "anchor": "for _, key in ipairs(marks) do data[key] = nil end"
+        },
+        {
+          "file": "client/SCBaseWork.lua",
+          "function": "settleExpiredFuelReceipt"
+        }
+      ]
+    }
   },
   "LF_VirgilAuthorized": {
     "kind": "item_info",
@@ -1428,7 +2064,31 @@
     ],
     "clearOnHolderGone": false,
     "views": "Cargo, Personal, Logistics, Habit stock, Foreign, transport",
-    "exceptions": "Cargo allows read, work_transport, release_work_cargo, player_move and releases known terminal receipts. Foreign holds a build tag regardless of receipt state."
+    "exceptions": "Cargo allows read, work_transport, release_work_cargo, player_move and releases known terminal receipts. Foreign holds a build tag regardless of receipt state.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "actor-retiring work-transport order 10, then gone-worker reconciliation",
+      "effect": "Release exact proven selected cargo, otherwise quarantine unresolved/held items; proof controls detached-build cleanup. Preserve exact native item ownership during retries.",
+      "evidence": [
+        {
+          "file": "client/SCWorkTransport.lua",
+          "function": "Transport.prepareActorRetirement",
+          "anchor": "quarantine(receipt, \"worker_retired_with_native_cargo\", \"retired\")"
+        },
+        {
+          "file": "client/SCWorkTransport.lua",
+          "function": "Transport.forgetGoneWorker"
+        },
+        {
+          "file": "client/SCWorkTransport.lua",
+          "function": "clearMarker"
+        },
+        {
+          "file": "client/SCPersistence.lua",
+          "function": "clearCreatedBuildMarkers"
+        }
+      ]
+    }
   },
   "LF_WorkReceiptId": {
     "kind": "custody",
@@ -1463,7 +2123,27 @@
     ],
     "clearOnHolderGone": false,
     "views": "Cargo, Personal, Logistics, Habit stock, Foreign, transport",
-    "exceptions": "Cargo allows read, work_transport, release_work_cargo, player_move and releases known terminal receipts. A missing receipt holds."
+    "exceptions": "Cargo allows read, work_transport, release_work_cargo, player_move and releases known terminal receipts. A missing receipt holds.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "actor-retiring work-transport order 10, then gone-worker reconciliation",
+      "effect": "Release exact proven selected cargo, otherwise quarantine unresolved/held items. Preserve exact native item ownership during retries.",
+      "evidence": [
+        {
+          "file": "client/SCWorkTransport.lua",
+          "function": "Transport.prepareActorRetirement",
+          "anchor": "quarantine(receipt, \"worker_retired_with_native_cargo\", \"retired\")"
+        },
+        {
+          "file": "client/SCWorkTransport.lua",
+          "function": "Transport.forgetGoneWorker"
+        },
+        {
+          "file": "client/SCWorkTransport.lua",
+          "function": "clearMarker"
+        }
+      ]
+    }
   },
   "LF_WorkReceiptState": {
     "kind": "item_info",
@@ -1489,7 +2169,19 @@
         "function": "claim check",
         "anchor": "if data and data.LF_WorkTransport then return true end"
       }
-    ]
+    ],
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "legacy read only",
+      "effect": "Historical guard has no writer or known clear path. Leave payload untouched.",
+      "evidence": [
+        {
+          "file": "client/SCExpeditionWood.lua",
+          "function": "toolAllowed",
+          "anchor": "value.LF_WorkTransport"
+        }
+      ]
+    }
   },
   "LF_WorkoutLoan": {
     "kind": "custody",
@@ -1511,7 +2203,31 @@
     ],
     "clearOnHolderGone": false,
     "views": "Personal, Foreign via Personal, Logistics via Personal, Trade via Personal, native workout, medical medicines/procedures, Habit stock via Personal",
-    "exceptions": "Only the verified borrowed weight is held."
+    "exceptions": "Only the verified borrowed weight is held.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "ordinary observed loan return",
+      "effect": "Workout check can clear a proven holder mismatch, and live actor updates can return a loan. Actor reset has no Workout.returnLoan hook. No proof during restore preserves the receipt.",
+      "evidence": [
+        {
+          "file": "client/SCNativeWorkout.lua",
+          "function": "Workout.returnLoan",
+          "anchor": "if not item or Workout.isActive(actor) then return end"
+        },
+        {
+          "file": "client/SCNativeWorkout.lua",
+          "function": "Workout.borrowedWeight"
+        },
+        {
+          "file": "client/SCDowntime.lua",
+          "function": "Downtime.update"
+        },
+        {
+          "file": "client/SCActor.lua",
+          "function": "releaseRuntimeState"
+        }
+      ]
+    }
   },
   "SC_ALIFE_VICTIM_UNAVAILABLE": {
     "kind": "not_item"
@@ -1560,7 +2276,31 @@
     ],
     "clearOnHolderGone": false,
     "views": "Logistics, reading loan, medical medicines/procedures",
-    "exceptions": "Shared views do not consult this marker."
+    "exceptions": "Shared views do not consult this marker.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "runtime actor reset, active borrowed reading",
+      "effect": "A verified return can clear a finished book or interrupted recipe magazine. Unfinished skill books or unreadable stock can keep the tag.",
+      "evidence": [
+        {
+          "file": "client/SCActor.lua",
+          "function": "releaseRuntimeState"
+        },
+        {
+          "file": "client/SCDowntime.lua",
+          "function": "Downtime.reset"
+        },
+        {
+          "file": "client/SCDowntime.lua",
+          "function": "returnBorrowedReadingItem",
+          "anchor": "if not activity.recipeReading then return true end"
+        },
+        {
+          "file": "client/SCLogistics.lua",
+          "function": "executeTransaction"
+        }
+      ]
+    }
   },
   "SC_CampFishingCatch": {
     "kind": "item_info",
@@ -1610,7 +2350,31 @@
     ],
     "clearOnHolderGone": false,
     "views": "Cargo, Personal, Logistics, Habit stock, Foreign, Chef, wood expedition gear",
-    "exceptions": "Cargo/Foreign allow only the matching chef fire job receipt. Logistics has no comparable bypass."
+    "exceptions": "Cargo/Foreign allow only the matching chef fire job receipt. Logistics has no comparable bypass.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "actor-retired-items order 20 for exact cook job",
+      "effect": "Settle verified supply receipts and retire the job-owned heat state. Leave unproven/working artifacts to the cook owner; no generic sweep.",
+      "evidence": [
+        {
+          "file": "client/SCChefWork.lua",
+          "function": "Chef.prepareActorRetirement",
+          "anchor": "releaseSupplyTokens(actor, state and state.jobId == job.id and state or nil, job)"
+        },
+        {
+          "file": "client/SCChefWork.lua",
+          "function": "Chef.forgetGoneJob"
+        },
+        {
+          "file": "client/SCChefWork.lua",
+          "function": "releaseSupplyTokens"
+        },
+        {
+          "file": "client/SCBaseLife.lua",
+          "function": "BaseLife.chefSupplyReserved"
+        }
+      ]
+    }
   },
   "SC_CitationFactionId": {
     "kind": "item_info",
@@ -1686,7 +2450,19 @@
     ],
     "clearOnHolderGone": false,
     "views": "Companion gifting",
-    "exceptions": "Regular cargo, trade, and medical checks do not use this marker."
+    "exceptions": "Regular cargo, trade, and medical checks do not use this marker.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "gift provenance",
+      "effect": "Gift provenance survives death without moving the item.",
+      "evidence": [
+        {
+          "file": "client/SCCompanionGifts.lua",
+          "function": "stillGiftable",
+          "anchor": "data.SC_GivenByPlayer"
+        }
+      ]
+    }
   },
   "SC_Group": {
     "kind": "not_item"
@@ -1738,7 +2514,27 @@
     ],
     "clearOnHolderGone": false,
     "views": "Encounter loot scoring only",
-    "exceptions": "No shared check protects this tag."
+    "exceptions": "No shared check protects this tag.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "verified exact source and absent/or separate carrier",
+      "effect": "Only the exact source-container check and proven nonownership can clear the item mark. Do not assume corpse contents or transfer result from death.",
+      "evidence": [
+        {
+          "file": "client/SCEncounter.lua",
+          "function": "uncertainLootHeld"
+        },
+        {
+          "file": "client/SCEncounter.lua",
+          "function": "Encounter._settleUncertainLoot",
+          "anchor": "and SC.Lifecycle.isGone(mark)"
+        },
+        {
+          "file": "shared/SCLifecycle.lua",
+          "function": "Lifecycle.isGone"
+        }
+      ]
+    }
   },
   "SC_ManualEquipFor": {
     "kind": "custody",
@@ -1766,7 +2562,28 @@
     ],
     "clearOnHolderGone": false,
     "views": "Logistics, medical medicines/procedures, Combat manual selection",
-    "exceptions": "Logistics validates the serial against the owner. MedicalProcedures rejects either field directly."
+    "exceptions": "Logistics validates the serial against the owner. MedicalProcedures rejects either field directly.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "deliberate equip clear or verified UI transfer",
+      "effect": "Actor release clears combat state without clearing this item mark. Existing explicit command/transfer may clear it.",
+      "evidence": [
+        {
+          "file": "client/SCCombat.lua",
+          "function": "Combat.releaseActor"
+        },
+        {
+          "file": "client/SCCombat.lua",
+          "function": "Combat.clearManualWeapon",
+          "anchor": "SC_ManualEquipSerial"
+        },
+        {
+          "file": "client/SCUIBridge.lua",
+          "function": "releaseTransferredEquipment",
+          "anchor": "data.SC_ManualWearFor = nil"
+        }
+      ]
+    }
   },
   "SC_ManualEquipSerial": {
     "kind": "custody",
@@ -1788,7 +2605,23 @@
     ],
     "clearOnHolderGone": false,
     "views": "Logistics, medical medicines/procedures, Combat manual selection",
-    "exceptions": "Logistics validates the serial against the owner. MedicalProcedures rejects either field directly. Player take clears the equip-owner field only."
+    "exceptions": "Logistics validates the serial against the owner. MedicalProcedures rejects either field directly. Player take clears the equip-owner field only.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "deliberate equip clear",
+      "effect": "Actor release clears combat state without clearing this item mark. Keep the serial's behavior distinct from UI transfer's owner mark clear.",
+      "evidence": [
+        {
+          "file": "client/SCCombat.lua",
+          "function": "Combat.releaseActor"
+        },
+        {
+          "file": "client/SCCombat.lua",
+          "function": "Combat.clearManualWeapon",
+          "anchor": "SC_ManualEquipSerial"
+        }
+      ]
+    }
   },
   "SC_ManualWeaponSerial": {
     "kind": "not_item",
@@ -1814,7 +2647,19 @@
     ],
     "clearOnHolderGone": false,
     "views": "Logistics, medical medicines/procedures, manual outfit selection",
-    "exceptions": "Prevents automatic replacement of the marked garment."
+    "exceptions": "Prevents automatic replacement of the marked garment.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "verified UI transfer",
+      "effect": "A manual wear owner mark is left on the body unless the current native transfer policy clears it.",
+      "evidence": [
+        {
+          "file": "client/SCUIBridge.lua",
+          "function": "releaseTransferredEquipment",
+          "anchor": "data.SC_ManualWearFor = nil"
+        }
+      ]
+    }
   },
   "SC_MedicalCare": {
     "kind": "not_item"
@@ -1872,7 +2717,19 @@
     ],
     "clearOnHolderGone": false,
     "views": "Personal, Foreign via Personal, Logistics via Personal, Trade via Personal, Taxi, Companion gifting, Habit stock via Personal, Bandit raid via Personal, extortion personal record",
-    "exceptions": "Personal allows read, repair, transactional_move, restore and return_to_owner for the exact owner."
+    "exceptions": "Personal allows read, repair, transactional_move, restore and return_to_owner for the exact owner.",
+    "deathOutcome": {
+      "kind": "retain",
+      "trigger": "durable personal keepsake",
+      "effect": "Personal ownership on a surviving keepsake persists. Existing write failure rollback remains local to that operation.",
+      "evidence": [
+        {
+          "file": "client/SCPersonalItems.lua",
+          "function": "mark",
+          "anchor": "data.SC_PersonalOwnerId ="
+        }
+      ]
+    }
   },
   "SC_PersonalVersion": {
     "kind": "item_info",
@@ -1956,7 +2813,31 @@
     ],
     "clearOnHolderGone": false,
     "views": "Personal, Foreign via Personal, Logistics via Personal, Trade via Personal, tailoring, medical medicines/procedures, Habit stock via Personal",
-    "exceptions": "The tailoring operation can use a matching live action token and exact borrower."
+    "exceptions": "The tailoring operation can use a matching live action token and exact borrower.",
+    "deathOutcome": {
+      "kind": "settle",
+      "trigger": "runtime actor reset, active tailoring",
+      "effect": "Cancellation returns only verified stock items and may encounter pending transfer. An unresolved restored loan can retain the physical receipt.",
+      "evidence": [
+        {
+          "file": "client/SCActor.lua",
+          "function": "releaseRuntimeState"
+        },
+        {
+          "file": "client/SCDowntime.lua",
+          "function": "releaseDowntimeResources"
+        },
+        {
+          "file": "client/SCTailoring.lua",
+          "function": "Tailoring.release",
+          "anchor": "returnLoan(actor, item)"
+        },
+        {
+          "file": "client/SCTailoring.lua",
+          "function": "loan"
+        }
+      ]
+    }
   },
   "SC_TeamCombatDoctrine": {
     "kind": "not_item"

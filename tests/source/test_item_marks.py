@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import sys
 
+from custody_registrations import expected_owner, skip_function, tokenize
 from custody_registrations import verify as verify_registrations
 
 
@@ -17,6 +18,7 @@ MARKS = Path(__file__).with_name("item_marks.json")
 ARCHITECTURE = PROJECT / "ARCHITECTURE.md"
 MARK = re.compile(r"\b(?:LF|SC)_[A-Za-z0-9_]+\b")
 KINDS = {"custody", "item_info", "not_item"}
+DEATH_LABELS = {"clear": "Clear", "settle": "Settle", "retain": "Retain"}
 BEGIN = "<!-- BEGIN GENERATED ITEM CUSTODY -->"
 END = "<!-- END GENERATED ITEM CUSTODY -->"
 READ_ONLY = {"LF_ProductionToolLoan", "LF_WorkTransport"}
@@ -78,8 +80,83 @@ def evidence_errors(name, group, source_sites, sources):
             errors.append(f"{name}: settlement has no recorded outcome")
     return errors
 
+def has_death_anchor(body, anchor):
+    words = [token.text for token in tokenize(anchor)]
+    return bool(words) and any(
+        body[index:index + len(words)] == words for index in range(len(body))
+        if body[index] == words[0]
+    )
+
+
+def death_function_body(tokens, name, anchor):
+    words = re.findall(r"[A-Za-z_][A-Za-z0-9_]*|[.:]", name)
+    if not words or "".join(words) != name:
+        return None
+    signature = ["function", *words, "("]
+    width = len(signature)
+    sites = [
+        index for index, token in enumerate(tokens)
+        if token.text == "function"
+        and [value.text for value in tokens[index:index + width]] == signature
+    ]
+    bodies = [
+        [token.text for token in tokens[start:skip_function(tokens, start)]]
+        for start in sites
+    ]
+    if len(bodies) > 1 and isinstance(anchor, str):
+        bodies = [body for body in bodies if has_death_anchor(body, anchor)]
+    return bodies[0] if len(bodies) == 1 else None
+
+
+def death_outcome_errors(name, row, sources, tokens_by_file):
+    outcome = row.get("deathOutcome")
+    if not isinstance(outcome, dict) or not text_field(outcome, "kind") or outcome["kind"] not in DEATH_LABELS:
+        return [f"{name}: custody requires a clear, settle or retain death outcome"]
+    kind = outcome["kind"]
+    errors = []
+    if (kind == "clear") != (row.get("clearOnHolderGone") is True):
+        errors.append(f"{name}: death outcome disagrees with clearOnHolderGone")
+    if not text_field(outcome, "trigger") or not text_field(outcome, "effect"):
+        errors.append(f"{name}: death outcome requires a trigger and an effect")
+    evidence = outcome.get("evidence")
+    if not isinstance(evidence, list) or not evidence:
+        return errors + [f"{name}: death outcome requires source evidence"]
+    anchors, sites = set(), set()
+    for site in evidence:
+        if not isinstance(site, dict) or not all(text_field(site, key) for key in ("file", "function")):
+            errors.append(f"{name}: incomplete death outcome evidence")
+            continue
+        file, function = site["file"], site["function"]
+        identity = file, function
+        if identity in sites:
+            errors.append(f"{name}: duplicate death evidence site {file} ({function})")
+            continue
+        sites.add(identity)
+        source = sources.get(file)
+        if source is None:
+            errors.append(f"{name}: death evidence file missing in payload ({file})")
+            continue
+        if file not in tokens_by_file:
+            tokens_by_file[file] = list(tokenize(source))
+        body = death_function_body(tokens_by_file[file], function, site.get("anchor"))
+        if body is None:
+            errors.append(f"{name}: death evidence function missing or ambiguous in {file} ({function})")
+        if "anchor" in site:
+            if body is None or not text_field(site, "anchor") or not has_death_anchor(body, site["anchor"]):
+                errors.append(f"{name}: death evidence anchor missing within {file} ({function})")
+            else:
+                anchors.add(identity)
+    if not anchors:
+        errors.append(f"{name}: death outcome requires evidence inside a named function")
+    if kind == "clear" and ("client/SCBaseFuel.lua", "Fuel.prepareActorRetirement") not in anchors:
+        errors.append(f"{name}: direct clear must cite the BaseFuel retirement sweep")
+    if kind == "settle" and not any(Path(file).stem == expected_owner(name, row) for file, _ in anchors):
+        errors.append(f"{name}: death settlement must cite the canonical owner")
+    return errors
+
 
 def validate(marks, sources):
+    tokens_by_file = {}
     observed = Counter()
     for source in sources.values():
         observed.update(MARK.findall(source))
@@ -92,6 +169,8 @@ def validate(marks, sources):
         if row.get("prefix", False) is not name.endswith("_"):
             errors.append(f"{name}: prefix classification does not match the source token")
         if row["kind"] != "custody":
+            if "deathOutcome" in row:
+                errors.append(f"{name}: only custody may declare a death outcome")
             if name in READ_ONLY:
                 errors.append(f"{name}: read-only custody exception must be audited as custody")
             continue
@@ -99,6 +178,7 @@ def validate(marks, sources):
             errors.append(f"{name}: custody must record its owner, views and exceptions")
         if type(row.get("clearOnHolderGone")) is not bool:
             errors.append(f"{name}: custody must state whether BaseFuel clears it")
+        errors.extend(death_outcome_errors(name, row, sources, tokens_by_file))
         if name in READ_ONLY:
             if not text_field(row, "knownReadOnly"):
                 errors.append(f"{name}: known read-only exception requires its source evidence")
@@ -122,7 +202,7 @@ def cell(value):
 
 def render(marks):
     lines = [
-        "| Mark | Owner | Writers | Settlement | BaseFuel death list | Views | Exceptions |",
+        "| Mark | Owner | Writers | Settlement | Holder death | Views | Exceptions |",
         "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for name, row in sorted(marks.items()):
@@ -132,9 +212,10 @@ def render(marks):
             f"`{Path(site['file']).name}:{site['function']}`" for site in row["writers"]
         ) or "No payload writer"
         settles = " ".join(site["outcome"] for site in row["settles"]) or row.get("knownReadOnly", "")
+        outcome = row["deathOutcome"]
+        death = f"**{DEATH_LABELS[outcome['kind']]}** ({outcome['trigger']}). {outcome['effect']}"
         cells = (
-            f"`{name}`", row["owner"], writers, settles,
-            "Yes" if row["clearOnHolderGone"] else "No", row["views"], row["exceptions"],
+            f"`{name}`", row["owner"], writers, settles, death, row["views"], row["exceptions"],
         )
         lines.append("| " + " | ".join(cell(value) for value in cells) + " |")
     return "\n".join(lines) + "\n"

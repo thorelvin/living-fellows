@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.208 - Declared custody outcomes on holder death
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Declared the outcome for each custody mark when its holder dies. Eight chore marks clear in the existing order. Other marks follow their owner cleanup or stay with the item.
+
 ## 0.27.207 - Unavailable custody owners
 
 Bridge protocol 42.22-isocompanion-41.
