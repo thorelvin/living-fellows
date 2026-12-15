@@ -19,17 +19,17 @@ function SC_TEST_DECISION_DISPATCH(emit, realUtility, expectedKinds)
         departure_preparation = {"Expedition", "updateDeparturePreparation"},
         downtime = {"Downtime", "update"},
         encounter = {"Encounter", "update"},
-        expedition_delivery = {"Expedition", "updateIntegration", unchecked = true},
-        expedition_forage = {"Expedition", "updateForage", unchecked = true},
-        expedition_force_entry = {"Expedition", "updateForceEntry", unchecked = true},
-        expedition_fuel = {"Expedition", "updateFuel", unchecked = true},
-        expedition_trap_line = {"Expedition", "updateTrapLine", unchecked = true},
+        expedition_delivery = {"Expedition", "updateIntegration", uncheckedMethod = true},
+        expedition_forage = {"Expedition", "updateForage", uncheckedMethod = true},
+        expedition_force_entry = {"Expedition", "updateForceEntry", uncheckedMethod = true},
+        expedition_fuel = {"Expedition", "updateFuel", uncheckedMethod = true},
+        expedition_trap_line = {"Expedition", "updateTrapLine", uncheckedMethod = true},
         faction = {"FactionBehavior", "update"},
-        field_work = {"FieldWork", "update", unchecked = true},
+        field_work = {"FieldWork", "update", uncheckedMethod = true},
         fishing = {"Fishing", "update"},
         fishing_preparation = {"Expedition", "updateFishingPreparation"},
         follow = {"Positioning", "formationTarget"},
-        force_tool_return = {"ForceEntry", "returnPending", unchecked = true},
+        force_tool_return = {"ForceEntry", "returnPending", uncheckedMethod = true},
         grief_response = {"Autonomy", "update"},
         infection_crisis = {"InfectionCrisis", "updateActor"},
         joy_response = {"Autonomy", "update"},
@@ -74,7 +74,7 @@ function SC_TEST_DECISION_DISPATCH(emit, realUtility, expectedKinds)
         for name in pairs(modules) do SC[name] = nil end
     end
 
-    local function fixture(kind, variant)
+    local function fixture(kind, variant, caseName)
         clearModules()
         SC_TEST_CLOCK = 1000
         local actor = {x = 0, y = 0, z = 0}
@@ -131,7 +131,7 @@ function SC_TEST_DECISION_DISPATCH(emit, realUtility, expectedKinds)
                 local category
                 if failure == "disabled" then category = "disabled"
                 elseif failure:find("dispatch_injected_fault", 1, true) then category = "controller_error"
-                elseif variant == "module_missing" or variant == "method_missing" or variant == "unchecked_breaker" then
+                elseif variant == "module_missing" or variant == "method_missing" then
                     category = "unavailable_controller_error"
                 else error("Unexpected dispatch failure in " .. kind .. "/" .. variant .. ": " .. failure) end
                 faults[#faults + 1] = category
@@ -171,7 +171,7 @@ function SC_TEST_DECISION_DISPATCH(emit, realUtility, expectedKinds)
                     return true, "following_route"
                 end}
             end
-            if variant ~= "method_missing" and variant ~= "module_missing" and variant ~= "unchecked_breaker" then
+            if variant ~= "method_missing" and variant ~= "module_missing" then
                 owner[method] = function(...)
                     if kind == "follow" then
                         local accepted, reason = reply(module .. "." .. method, ...)
@@ -180,7 +180,7 @@ function SC_TEST_DECISION_DISPATCH(emit, realUtility, expectedKinds)
                     return reply(module .. "." .. method, ...)
                 end
             end
-            if variant == "module_missing" or variant == "unchecked_breaker" then
+            if variant == "module_missing" then
                 SC[module] = nil
             else
                 SC[module] = owner
@@ -194,7 +194,7 @@ function SC_TEST_DECISION_DISPATCH(emit, realUtility, expectedKinds)
             candidate = candidate, detail = detail, runtime = runtime, state = state, destination = destination,
             humanThreat = humanThreat, describe = describe, record = record, faults = faults}
         local function write(result)
-            emit("run", kind, variant, describe(result), calls, dragged, faults, state.stayHabitKind,
+            emit("run", kind, caseName or variant, describe(result), calls, dragged, faults, state.stayHabitKind,
                 state.lastHandledAlertTime)
         end
         return run, write, fields
@@ -207,11 +207,13 @@ function SC_TEST_DECISION_DISPATCH(emit, realUtility, expectedKinds)
             local run, write, info = fixture(kind, variant)
             local result = run()
             if variant == "method_missing" or variant == "module_missing" then
-                assert(#info.faults == (entry.unchecked and 1 or 0),
+                local methodFailed = entry.uncheckedMethod and variant == "method_missing"
+                assert(#info.faults == (methodFailed and 1 or 0),
                     kind .. "/" .. variant .. " changed its circuit-breaker behavior")
-                if entry.unchecked then
-                    assert(result.n == 2 and result[1] == false and result[2] == nil,
-                        kind .. " must preserve the guarded exception tuple")
+                if entry.uncheckedMethod then
+                    local reason = variant == "module_missing" and kind .. "_unavailable" or nil
+                    assert(result.n == 2 and result[1] == false and result[2] == reason,
+                        kind .. "/" .. variant .. " returned the wrong refusal tuple")
                 end
             end
             write(result)
@@ -328,9 +330,10 @@ function SC_TEST_DECISION_DISPATCH(emit, realUtility, expectedKinds)
     extra("unknown_decision", "no-controller", function() end)
 
     for _, kind in ipairs({"expedition_forage", "logistics"}) do
-        local variant = kind == "logistics" and "guarded_breaker" or "unchecked_breaker"
-        local run, write, info = fixture(kind, variant)
-        SC.Logistics = nil
+        local missingModule = kind == "logistics"
+        local variant = missingModule and "module_missing" or "method_missing"
+        local caseName = missingModule and "guarded_breaker" or "unchecked_breaker"
+        local run, write, info = fixture(kind, variant, caseName)
         local results = {}
         for attempt = 1, 4 do results[attempt] = run() end
         if kind == "logistics" then
@@ -338,8 +341,28 @@ function SC_TEST_DECISION_DISPATCH(emit, realUtility, expectedKinds)
                 "guarded missing controller stays outside the subsystem breaker")
         else
             assert(#info.faults == 4 and info.faults[3] == "unavailable_controller_error"
-                and info.faults[4] == "disabled", "three unchecked failures disable the subsystem")
+                and info.faults[4] == "disabled", "three missing-method faults disable the subsystem")
         end
+        write(results)
+        count = count + 1
+    end
+
+    do
+        local run, write, info = fixture("expedition_forage", "module_missing", "module_recovery")
+        local results = {}
+        for attempt = 1, 4 do
+            local result = run()
+            assert(result[1] == false and result[2] == "expedition_forage_unavailable",
+                "an absent forage module must give a normal refusal")
+            results[attempt] = result
+        end
+        SC.Expedition = {updateForage = function(...)
+            info.record("Expedition.updateForage", ...)
+            return true, "controller_restored"
+        end}
+        results[5] = run()
+        assert(#info.faults == 0 and results[5][1] == true and results[5][2] == "controller_restored",
+            "a restored forage module must run immediately after repeated absence")
         write(results)
         count = count + 1
     end

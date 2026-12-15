@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.235 - Handle unavailable decision controllers
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Seven companion decision adapters report an unavailable controller when its module is absent, so a returning module can resume immediately.
+- Missing methods and controller errors still use the existing circuit breaker. The decision matrix verifies both cases and recovery after repeated absence.
+
 ## 0.27.234 - Expedition decision candidates
 
 Bridge protocol 42.22-isocompanion-41.

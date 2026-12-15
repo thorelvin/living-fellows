@@ -2761,30 +2761,35 @@ function DECISION_KINDS.base_work.run(candidate, actor, player, rootRuntime)
 end
 
 function DECISION_KINDS.expedition_delivery.run(candidate, actor, player, rootRuntime)
+    if not SC.Expedition then return false, "expedition_delivery_unavailable" end
     return callSubsystem("expedition-delivery", actor, function()
         return SC.Expedition.updateIntegration(actor, player, rootRuntime)
     end)
 end
 
 function DECISION_KINDS.force_tool_return.run(candidate, actor, player, rootRuntime, commands, snapshot)
+    if not SC.ForceEntry then return false, "force_tool_return_unavailable" end
     return callSubsystem("force-tool-return", actor, function()
         return SC.ForceEntry.returnPending(actor, snapshot)
     end)
 end
 
 function DECISION_KINDS.expedition_force_entry.run(candidate, actor, player, rootRuntime, commands, snapshot)
+    if not SC.Expedition then return false, "expedition_force_entry_unavailable" end
     return callSubsystem("expedition-force-entry", actor, function()
         return SC.Expedition.updateForceEntry(actor, snapshot)
     end)
 end
 
 function DECISION_KINDS.field_work.run(candidate, actor, player)
+    if not SC.FieldWork then return false, "field_work_unavailable" end
     return callSubsystem("field-work", actor, function()
         return SC.FieldWork.update(actor, player)
     end)
 end
 
 function DECISION_KINDS.expedition_fuel.run(candidate, actor, player, rootRuntime, commands, snapshot)
+    if not SC.Expedition then return false, "expedition_fuel_unavailable" end
     return callSubsystem("fuel-expedition",actor,function() return SC.Expedition.updateFuel(actor,snapshot) end)
 end
 
@@ -2799,12 +2804,14 @@ function DECISION_KINDS.departure_preparation.run(candidate, actor, player, root
 end
 
 function DECISION_KINDS.expedition_forage.run(candidate, actor, player)
+    if not SC.Expedition then return false, "expedition_forage_unavailable" end
     return callSubsystem("expedition-forage", actor, function()
         return SC.Expedition.updateForage(actor, player)
     end)
 end
 
 function DECISION_KINDS.expedition_trap_line.run(candidate, actor, player, rootRuntime)
+    if not SC.Expedition then return false, "expedition_trap_line_unavailable" end
     return callSubsystem("expedition-trap-line", actor, function()
         return SC.Expedition.updateTrapLine(actor, player, rootRuntime)
     end)
