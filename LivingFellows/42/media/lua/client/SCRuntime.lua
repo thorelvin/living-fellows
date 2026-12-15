@@ -1288,119 +1288,122 @@ end
 
 local function registerTasks()
     SC.Scheduler.reset(true)
-    local generatorPulseAt=-math.huge
+    local generatorPulseAt = -math.huge
+    -- Advance the startup scans onto different frames without changing the
+    -- intervals between later runs or continuations.
     local definitions = {
-        { "decision", 1, 100, decisionTask, "critical" },
-        { "vitals", 25, 80, vitalsTask, "critical" },
-        { "vehicle", 250, 70, vehicleTask, "critical" },
-        { "looped-emotes", 500, 65, loopedEmoteTask, "normal" },
-        { "driving", 250, 60, function(current)
+        { name = "decision", intervalMs = 1, priority = 100, run = decisionTask, lane = "critical" },
+        { name = "vitals", intervalMs = 25, priority = 80, run = vitalsTask, lane = "critical" },
+        { name = "vehicle", intervalMs = 250, priority = 70, run = vehicleTask, lane = "critical" },
+        { name = "looped-emotes", intervalMs = 500, priority = 65, run = loopedEmoteTask, lane = "normal" },
+        { name = "driving", intervalMs = 250, priority = 60, lane = "normal", run = function(current)
             if SC.Driving and type(SC.Driving.tick) == "function" then
                 return SC.Driving.tick(current)
             end
             return true
-        end, "normal" },
-        { "convoy", 250, 60, function(current)
+        end },
+        { name = "convoy", intervalMs = 250, priority = 60, lane = "normal", run = function(current)
             return SC.Convoy.tick(current)
-        end, "normal" },
-        { "taxi-service", 250, 59, function(current)
+        end },
+        { name = "taxi-service", intervalMs = 250, priority = 59, lane = "normal", run = function(current)
             if SC.TaxiService and type(SC.TaxiService.tick) == "function" then
                 return SC.TaxiService.tick(current)
             end
             return true
-        end, "normal" },
-        { "trader-visits", 250, 59, function(current)
+        end },
+        { name = "trader-visits", intervalMs = 250, priority = 59, lane = "normal", run = function(current)
             return not SC.TraderVisits or SC.TraderVisits.tick(current)
-        end, "normal" },
-        { "roadside-encounters", 100, 59, function(current)
+        end },
+        { name = "roadside-encounters", intervalMs = 100, priority = 59, lane = "normal", run = function(current)
             return not SC.OddballRoadside or SC.OddballRoadside.tick(current, player())
-        end, "normal" },
-        { "camp-pickup", 250, 59, function(current)
+        end },
+        { name = "camp-pickup", intervalMs = 250, priority = 59, lane = "normal", run = function(current)
             return not SC.PickupService or SC.PickupService.tick(current)
-        end, "normal" },
-        { "restore", 1000, 50, restoreTask, "high" },
-        { "trade-recovery", SC.Config.get("tradeRecoveryIntervalMs"), 45,
-            tradeRecoveryTask, "high" },
-        { "spawn-completion", 100, 32, spawnCompletionTask, "normal" },
-        { "encounter-spawn", SC.Config.get("productionSpawnCheckIntervalMs"), 31,
-            productionSpawnTask, "background" },
-        { "first-hour-guidance", 1000, 10, function(current)
+        end },
+        { name = "restore", intervalMs = 1000, priority = 50, run = restoreTask, lane = "high" },
+        { name = "trade-recovery", intervalMs = SC.Config.get("tradeRecoveryIntervalMs"), priority = 45,
+            run = tradeRecoveryTask, lane = "high" },
+        { name = "spawn-completion", intervalMs = 100, priority = 32, run = spawnCompletionTask, lane = "normal" },
+        { name = "encounter-spawn", intervalMs = SC.Config.get("productionSpawnCheckIntervalMs"), priority = 31,
+            run = productionSpawnTask, lane = "background" },
+        { name = "first-hour-guidance", intervalMs = 1000, priority = 10, lane = "background", run = function(current)
             if SC.FirstMeeting then SC.FirstMeeting.pulse() end
             if SC.Guidance then return SC.Guidance.pulse(player(),current) end
             return true
-        end, "background" },
-        { "factions", SC.Config.get("factionPulseIntervalMs"), 30, factionTask, "normal" },
+        end },
+        { name = "factions", intervalMs = SC.Config.get("factionPulseIntervalMs"), priority = 30,
+            run = factionTask, lane = "normal", continuations = true },
         -- A larger roster needs several small panel slices. Admit each due
         -- slice promptly so a complete pass stays responsive at 16 members.
-        { "ui-refresh", 50, 20, uiTask, "background", false, true, 1 },
-        { "nearby-inventory", 250, 22, nearbyInventoryTask, "background" },
-        { "computer-services", 1000, 21, function(current,remaining)
-            current=tonumber(current) or nowMs()
-            local budget=backgroundBudget(remaining)
-            if SC.TerminalHardware then SC.TerminalHardware.pulse() end
-            if SC.RadioWork then SC.RadioWork.pulse() end
-            if SC.GridControl then SC.GridControl.pulse() end
-            if SC.PowerNight then SC.PowerNight.pulse() end
-            if current-generatorPulseAt>=1000 or current<generatorPulseAt then
-                generatorPulseAt=current
-                if SC.GeneratorServices then SC.GeneratorServices.pulse() end
-            end
-            if SC.BuildingControls then SC.BuildingControls.pulse(budget) end
-            return true
-        end, "background" },
-        { "building-scan", 100, 21, function(_,remaining)
-            if SC.BuildingScan then SC.BuildingScan.pulse(backgroundBudget(remaining)) end
-            return true
-        end, "background", false, true },
-        { "terminal-callback", 100, 21, function(current)
-            if SC.TerminalLockPhone then SC.TerminalLockPhone.pulse(current) end
-            if SC.TerminalLockRadio then SC.TerminalLockRadio.pulse(current) end
-            return true
-        end, "background", false, true },
-        { "bridge-generation", 1000, 21, bridgeGenerationTask, "background" },
-        { "base-maintenance", SC.Config.get("baseAuditIntervalMs"), 19,
-            baseMaintenanceTask, "background" },
-        { "infection-crisis", SC.Config.get("infectionCrisisIntervalMs"), 18,
-            infectionCrisisTask, "normal" },
-        { "community", SC.Config.get("communityPulseIntervalMs"), 17,
-            communityTask, "background" },
-        { "banter", SC.Config.get("banterPulseIntervalMs"), 16,
-            banterTask, "background", false, false, 5000 },
-        { "companion-gifts", 5000, 15, companionGiftTask, "background" },
-        { "key-spotting", 1000, 15, keySpottingTask, "background" },
-        { "gestures", SC.Config.get("gesturesPulseIntervalMs"), 15,
-            gesturesTask, "background" },
-        { "diary", SC.Config.get("diaryPulseIntervalMs"), 14,
-            diaryTask, "background" },
-        { "persistence-request", SC.Config.get("persistenceIntervalMs"), 10,
-            saveRequestTask, "background", true },
-        { "persistence", SC.Config.get("persistencePulseIntervalMs"), 9,
-            savePulseTask, "background", true, true },
-    }
-    -- Start these scans on different frames without adding delay to the first
-    -- run or changing the time between later runs and continuations.
-    local startupAdvanceMs = {
-        ["nearby-inventory"] = 30,
-        ["computer-services"] = 110,
-        ["base-maintenance"] = 190,
+        { name = "ui-refresh", intervalMs = 50, priority = 20, run = uiTask, lane = "background",
+            fixedInterval = true, maxDelayMs = 1, enabled = function()
+                return SC.UI ~= nil and type(SC.UI.isOpen) == "function" and SC.UI.isOpen()
+            end },
+        { name = "nearby-inventory", intervalMs = 250, priority = 22, run = nearbyInventoryTask,
+            lane = "background", startupAdvanceMs = 30 },
+        { name = "computer-services", intervalMs = 1000, priority = 21, lane = "background",
+            startupAdvanceMs = 110, run = function(current, remaining)
+                current = tonumber(current) or nowMs()
+                local budget = backgroundBudget(remaining)
+                local guard = SC.Diagnostics.guard
+                if SC.TerminalHardware then guard("terminal-hardware", nil, SC.TerminalHardware.pulse) end
+                if SC.RadioWork then guard("radio-work", nil, SC.RadioWork.pulse) end
+                if SC.GridControl then guard("grid-control", nil, SC.GridControl.pulse) end
+                if SC.PowerNight then guard("power-night", nil, SC.PowerNight.pulse) end
+                if current - generatorPulseAt >= 1000 or current < generatorPulseAt then
+                    generatorPulseAt = current
+                    if SC.GeneratorServices then guard("generator-services", nil, SC.GeneratorServices.pulse) end
+                end
+                if SC.BuildingControls then guard("building-controls", nil, SC.BuildingControls.pulse, budget) end
+                return true
+            end },
+        { name = "building-scan", intervalMs = 100, priority = 21, lane = "background", fixedInterval = true,
+            run = function(_, remaining)
+                if SC.BuildingScan then SC.BuildingScan.pulse(backgroundBudget(remaining)) end
+                return true
+            end },
+        { name = "terminal-callback", intervalMs = 100, priority = 21, lane = "background", fixedInterval = true,
+            run = function(current)
+                local guard = SC.Diagnostics.guard
+                if SC.TerminalLockPhone then guard("terminal-lock-phone", nil, SC.TerminalLockPhone.pulse, current) end
+                if SC.TerminalLockRadio then guard("terminal-lock-radio", nil, SC.TerminalLockRadio.pulse, current) end
+                return true
+            end },
+        { name = "bridge-generation", intervalMs = 1000, priority = 21, run = bridgeGenerationTask, lane = "background" },
+        { name = "base-maintenance", intervalMs = SC.Config.get("baseAuditIntervalMs"), priority = 19,
+            run = baseMaintenanceTask, lane = "background", startupAdvanceMs = 190, continuations = true },
+        { name = "infection-crisis", intervalMs = SC.Config.get("infectionCrisisIntervalMs"), priority = 18,
+            run = infectionCrisisTask, lane = "normal" },
+        { name = "community", intervalMs = SC.Config.get("communityPulseIntervalMs"), priority = 17,
+            run = communityTask, lane = "background" },
+        { name = "banter", intervalMs = SC.Config.get("banterPulseIntervalMs"), priority = 16,
+            run = banterTask, lane = "background", maxDelayMs = 5000 },
+        { name = "companion-gifts", intervalMs = 5000, priority = 15, run = companionGiftTask, lane = "background" },
+        { name = "key-spotting", intervalMs = 1000, priority = 15, run = keySpottingTask, lane = "background" },
+        { name = "gestures", intervalMs = SC.Config.get("gesturesPulseIntervalMs"), priority = 15,
+            run = gesturesTask, lane = "background" },
+        { name = "diary", intervalMs = SC.Config.get("diaryPulseIntervalMs"), priority = 14,
+            run = diaryTask, lane = "background" },
+        { name = "persistence-request", intervalMs = SC.Config.get("persistenceIntervalMs"), priority = 10,
+            run = saveRequestTask, lane = "background", reportFailure = true },
+        { name = "persistence", intervalMs = SC.Config.get("persistencePulseIntervalMs"), priority = 9,
+            run = savePulseTask, lane = "background", reportFailure = true, fixedInterval = true, continuations = true },
     }
     for _, definition in ipairs(definitions) do
-        local advance = startupAdvanceMs[definition[1]]
-        local called, ok, reason = pcall(SC.Scheduler.register, definition[1],
-            definition[2], definition[3], definition[4], {
-                lane = definition[5], reportFailure = definition[6] == true,
-                fixedInterval = definition[7] == true,
-                maxDelayMs = definition[8],
-                initialDelayMs = advance and math.max(1, definition[2] - advance) or nil,
-                enabled = definition[1] ~= "ui-refresh"
-                    or (SC.UI ~= nil and type(SC.UI.isOpen) == "function" and SC.UI.isOpen()),
-                continuations = definition[1] == "factions"
-                    or definition[1] == "base-maintenance" or definition[1] == "persistence",
+        local advance = definition.startupAdvanceMs
+        local called, ok, reason = pcall(SC.Scheduler.register, definition.name,
+            definition.intervalMs, definition.priority, definition.run, {
+                lane = definition.lane, reportFailure = definition.reportFailure == true,
+                fixedInterval = definition.fixedInterval == true,
+                maxDelayMs = definition.maxDelayMs,
+                initialDelayMs = advance and math.max(1, definition.intervalMs - advance) or nil,
+                enabled = not definition.enabled or definition.enabled(),
+                continuations = definition.continuations == true,
             })
         if not called or ok ~= true then
             SC.Scheduler.reset(true)
             tasksRegistered = false
-            return false, "scheduler task " .. definition[1] .. " failed: "
+            return false, "scheduler task " .. definition.name .. " failed: "
                 .. tostring(called and reason or ok)
         end
     end

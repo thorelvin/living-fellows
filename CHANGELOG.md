@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.197 - Isolated runtime service failures
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Camp computer and terminal services now handle failures independently. A problem in one service leaves the others running, and the failing service can retry on its own.
+- Named the scheduler task settings while keeping their existing cadence.
+
 ## 0.27.196 - Shared engine call adapters
 
 Bridge protocol 42.22-isocompanion-41.

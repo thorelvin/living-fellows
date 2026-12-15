@@ -196,6 +196,8 @@ foreach ($module in @(
     (Join-Path $UI 'SCEmmaMindTests.lua'),
     (Join-Path $UI 'SCEmmaReadingsTests.lua'),
     (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Shared 'SCDiagnostics.lua'),
     (Join-Path $Client 'SCRuntime.lua'),
     (Join-Path $Essential 'interface_terminal_idle.lua')
 ) }
