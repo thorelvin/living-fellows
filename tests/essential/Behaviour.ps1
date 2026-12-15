@@ -3351,16 +3351,19 @@ $nativeHabitActionFixtures = @(
     Files = @((Join-Path $Gameplay 'banter_cpu_matrix_fixture.lua')) + @(Get-ScGameplayFiles) + @(
         (Join-Path $Gameplay 'banter_cpu_matrix_harness.lua')) }
 
-@{ Name = 'rescue-matrix'; Extended = $true
-    Golden = (Join-Path $Gameplay 'rescue_matrix.golden.txt'); Files = @(
+$rescueMatrixFiles = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Gameplay 'rescue_matrix_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Client 'SCGameplayUtil.lua'),
     (Join-Path $Client 'SCMedical.lua'),
-    (Join-Path $Client 'SCDecision.lua'),
-    (Join-Path $Gameplay 'rescue_matrix_harness.lua')) }
+    (Join-Path $Client 'SCDecision.lua'))
+@{ Name = 'rescue-matrix'; Extended = $true
+    Golden = (Join-Path $Gameplay 'rescue_matrix.golden.txt')
+    Files = $rescueMatrixFiles + (Join-Path $Gameplay 'rescue_matrix_harness.lua') }
+@{ Name = 'rescue-pair-counts'; Extended = $true
+    Files = $rescueMatrixFiles + (Join-Path $Gameplay 'rescue_matrix_counts.lua') }
 
 @{ Name = 'allegiance-matrix'; Extended = $true
     Golden = (Join-Path $Gameplay 'allegiance_matrix.golden.txt'); Files = @(

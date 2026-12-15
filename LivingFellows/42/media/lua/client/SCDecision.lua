@@ -404,33 +404,34 @@ local function rescueNeed(actor, player, snapshot, avoidPlayer)
     end
     if snapshot and type(snapshot.allies) == "table" then
         for _, ally in ipairs(snapshot.allies) do
-            local stillAllied = true
-            if ally.relationship ~= nil and SC.Factions
+            -- Healthy allies need no relationship, care group or route checks.
+            local assessment = medicalAssessment(ally.actor, nil, 500)
+            local splintCount = assessment.needsSplint
+                and SC.Medical and SC.Medical.hasSplint
+                and SC.Medical.hasSplint(actor)
+                and (tonumber(assessment.unsplintedFractures) or 1) or 0
+            local treatable = (tonumber(assessment.bleedingCount) or 0) > 0
+                or splintCount > 0
+                or (tonumber(assessment.openWounds) or 0) > 0
+                or assessment.critical and assessment.needsBandageChange
+            local eligible = treatable
+            if eligible and ally.relationship ~= nil and SC.Factions
                 and type(SC.Factions.areAlliesBetween) == "function" then
                 local ok, value = pcall(SC.Factions.areAlliesBetween,
                     actor, ally.actor, player)
-                stillAllied = ok and value == true
+                eligible = ok and value == true
             end
-            if stillAllied and (not SC.Medical
+            if eligible and (not SC.Medical
                 or type(SC.Medical.sameCareGroup) ~= "function"
                 or SC.Medical.sameCareGroup(actor, ally.actor))
                 and (not SC.Medical
                     or type(SC.Medical.travelRescueEligible) ~= "function"
                     or SC.Medical.travelRescueEligible(actor, ally.actor, player)) then
-                local assessment = medicalAssessment(ally.actor, nil, 500)
-                local splintCount = assessment.needsSplint
-                    and SC.Medical and SC.Medical.hasSplint
-                    and SC.Medical.hasSplint(actor)
-                    and (tonumber(assessment.unsplintedFractures) or 1) or 0
-                local treatable = (tonumber(assessment.bleedingCount) or 0) > 0
-                    or splintCount > 0
-                    or (tonumber(assessment.openWounds) or 0) > 0
-                    or assessment.critical and assessment.needsBandageChange
-                local allyScore = treatable and ((assessment.critical and 25 or 0)
+                local allyScore = (assessment.critical and 25 or 0)
                     + (assessment.bleedingCount or 0) * 18
                     + (assessment.openWounds or 0) * 12
                     + (assessment.downed and 40 or 0)
-                    + splintCount * 25) or 0
+                    + splintCount * 25
                 if livingPatient(ally.actor, assessment)
                     and (actionableMedical(ally.actor, assessment, false)
                         or (tonumber(assessment.openWounds) or 0) > 0)

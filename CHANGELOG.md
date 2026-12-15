@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.242 - Faster companion rescue checks
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Read nearby allies with the existing assessment cache before checking casualty relationships, care groups and travel routes.
+
 ## 0.27.241 - Check greeting candidates once per pulse
 
 Bridge protocol 42.22-isocompanion-41.
