@@ -50,7 +50,10 @@ local function squareAt(x, y, z)
     if not tiles[key] then
         local square = {
             x = x, y = y, z = z, objects = {},
-            getRoom = function() return nil end,
+            getRoom = function()
+                if counters then counters.rooms = counters.rooms + 1 end
+                return nil
+            end,
             getFloor = function(self) return self.floor end,
             getObjects = function(self) return self.objects end,
         }
@@ -157,13 +160,17 @@ local function observe(id, actor, expected, desired)
 end
 
 local actor = fixture("open_ground")
-counters = { squares = 0, objects = 0, names = 0, properties = 0, counts = {} }
+counters = { squares = 0, objects = 0, names = 0, properties = 0, rooms = 0, counts = {} }
 local activity, status = seatActivity(actor, stateFor(actor), SC_READING_CLOCK)
 local open = counters
 counters = nil
 assert(not activity and not status, "plain floor and grass never select a seat")
 assert(open.squares == 200 and open.counts[1] + open.counts[2] == 200,
     "open fixture census must cover exactly the 200-square furniture budget")
+assert(open.names == 0 and open.properties == 0,
+    "ordinary terrain must bypass furniture metadata")
+assert(open.rooms <= open.squares + 1,
+    "the scan must share the observer room read")
 observe("open_ground", actor)
 
 actor = fixture("free_chair")
@@ -227,8 +234,50 @@ assert(vegetationSeat:getType() == "vegetation")
 vegetationSeat.seats = 1
 observe("catalogue_vegetation_seat", actor, vegetationSeat)
 
+do
+    actor = fixture("live_catalogue")
+    local receiveDirection = seating.getFacingDirection
+    local directionReads = 0
+    seating.getFacingDirection = function()
+        directionReads = directionReads + 1
+        return "S"
+    end
+    local classify = D._furnitureForTests()
+    local decorative = actor.square:getFloor()
+    assert(classify(decorative) == nil, "a default facing does not admit a seat")
+    decorative.seats = 1
+    assert(classify(decorative) == "sit", "catalogue changes take effect on the next proof")
+    decorative.seats = 0
+    assert(classify(decorative) == nil, "catalogue removal takes effect on the next proof")
+    assert(directionReads == 0, "furniture discovery leaves direction to the seating action")
+    seating.getFacingDirection = receiveDirection
+
+    actor = fixture("indoor_context")
+    local ownBuilding, otherBuilding = {}, {}
+    local function roomAt(building)
+        return { getBuilding = function() return building end }
+    end
+    local ownRoom = roomAt(ownBuilding)
+    actor.square.getRoom = function() return ownRoom end
+    local outdoor = chairAt(9, 9, "outdoor")
+    local unknown = chairAt(9, 10, "room_query_failed")
+    unknown.square.getRoom = nil
+    local different = chairAt(9, 11, "different_building")
+    different.square.getRoom = function() return roomAt(otherBuilding) end
+    local sameBuilding = chairAt(11, 10, "same_building")
+    sameBuilding.square.getRoom = function() return roomAt(ownBuilding) end
+    local candidate = seatActivity(actor, stateFor(actor), SC_READING_CLOCK, true)
+    assert(candidate and candidate.object == sameBuilding,
+        "indoor furniture must be in the observer's building")
+    actor.square.getRoom = function() return nil end
+    candidate = seatActivity(actor, stateFor(actor), SC_READING_CLOCK, true)
+    assert(candidate and candidate.object == outdoor,
+        "outdoor observation continues to skip indoor and unreadable tiles")
+end
+
 SC_TEST_GOLDEN = table.concat(rows, "\n")
 SC_TEST_REPORT = "DOWNTIME_FURNITURE_MATRIX_PASS rows=" .. #rows
     .. " open_squares=" .. open.squares .. " open_objects=" .. open.objects
     .. " floor_only=" .. open.counts[1] .. " floor_and_vegetation=" .. open.counts[2]
     .. " native_names_read=" .. open.names .. " sprite_properties_read=" .. open.properties
+    .. " room_reads=" .. open.rooms

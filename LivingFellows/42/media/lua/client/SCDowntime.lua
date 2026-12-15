@@ -425,17 +425,21 @@ end
 
 local orderAllowsIdle
 
+local function roomsShareBuilding(actorRoom, candidateRoom)
+    if actorRoom == candidateRoom then return true end
+    local actorBuilding, actorBuildingOk = U().call(actorRoom, "getBuilding")
+    local candidateBuilding, candidateBuildingOk = U().call(candidateRoom, "getBuilding")
+    return actorBuildingOk and candidateBuildingOk and actorBuilding ~= nil
+        and actorBuilding == candidateBuilding
+end
+
 local function sameBuilding(actorSquare, candidateSquare)
     local actorRoom, actorRoomOk = U().call(actorSquare, "getRoom")
     local candidateRoom, candidateRoomOk = U().call(candidateSquare, "getRoom")
     if not actorRoomOk or not candidateRoomOk or actorRoom == nil or candidateRoom == nil then
         return false
     end
-    if actorRoom == candidateRoom then return true end
-    local actorBuilding, actorBuildingOk = U().call(actorRoom, "getBuilding")
-    local candidateBuilding, candidateBuildingOk = U().call(candidateRoom, "getBuilding")
-    return actorBuildingOk and candidateBuildingOk and actorBuilding ~= nil
-        and actorBuilding == candidateBuilding
+    return roomsShareBuilding(actorRoom, candidateRoom)
 end
 
 local function campFloorRoute(source, destination)
@@ -1575,9 +1579,18 @@ end
 
 local function furnitureKind(object)
     local utility = U()
+    local sprite, spriteOk = utility.call(object, "getSprite")
+    local grid
+    if spriteOk and sprite then grid = select(1, utility.call(sprite, "getSpriteGrid")) end
+    -- Ungridded tiles need a native seating entry. A gridded bed can
+    -- still qualify through its bed metadata with zero seating positions.
+    local positions
+    if grid == nil then
+        positions = seatingPositionCount(object)
+        if positions <= 0 then return nil end
+    end
     local name, nameOk = utility.call(object, "getName")
     local namedBed = isNamedBed(nameOk and name or nil)
-    local sprite, spriteOk = utility.call(object, "getSprite")
     if spriteOk and sprite then
         local spriteName, spriteNameOk = utility.call(sprite, "getName")
         local loweredSprite = spriteNameOk and restFurnitureText(spriteName) or ""
@@ -1604,13 +1617,13 @@ local function furnitureKind(object)
             -- A native mattress can have zero seating positions. Check its
             -- grid and BedType before falling back to the seating catalogue.
             if namedBed and bedType ~= nil
-                and select(1, utility.call(sprite, "getSpriteGrid")) ~= nil then
+                and grid ~= nil then
                 return "rest_bed"
             end
         end
     end
     -- Native seating positions distinguish real seats from decorative tiles.
-    if seatingPositionCount(object) <= 0 then return nil end
+    if (positions or seatingPositionCount(object)) <= 0 then return nil end
     return namedBed and "rest_bed" or "sit"
 end
 
@@ -1623,14 +1636,11 @@ function Downtime.sleepPriority(object, knownKind)
     return knownKind == "rest_bed" and 1 or nil
 end
 
-local function sameFurnitureContext(actorSquare, candidateSquare)
-    local actorRoom, actorRoomOk = U().call(actorSquare, "getRoom")
+local function sameFurnitureContext(actorRoom, candidateSquare)
     local candidateRoom, candidateRoomOk = U().call(candidateSquare, "getRoom")
-    if not actorRoomOk or not candidateRoomOk then return false end
-    if actorRoom == nil or candidateRoom == nil then
-        return actorRoom == nil and candidateRoom == nil
-    end
-    return sameBuilding(actorSquare, candidateSquare)
+    if not candidateRoomOk then return false end
+    if actorRoom == nil or candidateRoom == nil then return actorRoom == candidateRoom end
+    return roomsShareBuilding(actorRoom, candidateRoom)
 end
 
 local function furnitureCooling(state, object, current)
@@ -1985,6 +1995,7 @@ local function seatActivityAtTier(actor, state, current, seatOnly, tier)
         math.floor(tonumber(utility.config("downtimeFurnitureRadius")) or 8)))
     local budget = math.max(16,
         math.floor(tonumber(utility.config("downtimeFurnitureSquareBudget")) or 200))
+    local actorRoom, actorRoomOk = utility.call(actorSquare, "getRoom")
     local scanned = 0
     local chairFallback
     for distance = 0, radius do
@@ -1994,7 +2005,7 @@ local function seatActivityAtTier(actor, state, current, seatOnly, tier)
                     local square = utility.gridSquare(x + dx, y + dy, z)
                     scanned = scanned + 1
                     local found, kind
-                    if sameFurnitureContext(actorSquare, square) then
+                    if actorRoomOk and sameFurnitureContext(actorRoom, square) then
                         utility.squareObjects(square, function(object)
                             local value = furnitureKind(object)
                             local rank = tired and Downtime.sleepPriority(object, value or false)

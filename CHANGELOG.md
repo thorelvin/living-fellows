@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.248 - Reduce Stay furniture scan work
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Skip furniture metadata reads when the native seating catalogue and bed geometry rule out the object.
+- Read the observer room once per scan while preserving chair reservations, sleep tiers and scan limits.
+
 ## 0.27.247 - Reduce repeated perception checks
 
 Bridge protocol 42.22-isocompanion-41.
