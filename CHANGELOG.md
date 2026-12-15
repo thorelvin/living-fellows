@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.225 - Keep the thirty-second sort retry
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Keep the 30-second retry for full sorting destinations. Remove unreachable per-sort entries for the same reasons and verify both floor and container sorting.
+
 ## 0.27.224 - Preserve outstanding camp work for its owner
 
 Bridge protocol 42.22-isocompanion-41.

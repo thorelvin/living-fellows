@@ -982,6 +982,15 @@ do
         end)
 end
 
+for _, kind in ipairs({"sort", "sort_floor"}) do
+    for _, reason in ipairs({"destination_full", "haul_destinations_full"}) do
+        setup(kind)
+        local blocked, row = Life.blockJob(job.id, worker, reason)
+        assert(blocked and row.retryAt == SC_TEST_CLOCK + 30000,
+            kind .. " retries a full destination after thirty seconds")
+    end
+end
+
 SC_TEST_GOLDEN = table.concat(rows, "\n")
 SC_TEST_REPORT = "CAMP_JOB_TYPE_MATRIX types=" .. #types .. " roles=" .. #roles
     .. " blocker_reasons=" .. #blockReasons .. " rows=" .. #rows

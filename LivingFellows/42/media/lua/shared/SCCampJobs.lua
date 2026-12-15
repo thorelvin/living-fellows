@@ -21,9 +21,7 @@ local farmRetry = {
 }
 local sortRetry = {
     no_sortable_supply = 60000,
-    haul_destinations_full = 60000,
     haul_cargo_returned = 30000,
-    destination_full = 60000,
     floor_storage_full = 30000,
     floor_storage_missing = 30000,
     floor_trash_pile_missing = 30000,

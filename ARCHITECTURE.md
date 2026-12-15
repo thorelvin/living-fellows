@@ -111,6 +111,8 @@ Vehicle and fuel receipts wait for their registered owners when recovery is unav
 
 Active field, farm, cooking, dressings, floor sorting and medical work waits for the owner that can recover its claim.
 
+Full sorting destinations retry after 30 seconds unless the configured or requested delay is longer.
+
 <!-- BEGIN GENERATED CAMP JOB TYPES -->
 | Type | Owner | Creation | Type-specific handling |
 | --- | --- | --- | --- |
