@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.232 - Ordered activity ownership
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Poll companion activity owners in their established priority order, retaining the rollback marker and controller-specific release rules.
+
 ## 0.27.231 - Decision cleanup registry
 
 Bridge protocol 42.22-isocompanion-41.

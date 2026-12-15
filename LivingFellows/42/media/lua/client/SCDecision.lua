@@ -3478,6 +3478,147 @@ local function queueUrgentReassessment(actor, state, source)
     })
 end
 
+local function ownedTokenIntent(ctx)
+    return tostring(ctx.token.owner) .. ":" .. tostring(ctx.token.action)
+end
+
+local function pollChefHeat(ctx)
+    return SC.ChefWork.pollOutdoorHeat, ctx.actor
+end
+
+local function pollCombatLoadout(ctx)
+    return SC.Combat.updateWeaponEquip, ctx.actor, ctx.rootRuntime
+end
+
+local function pollMedical(ctx)
+    return SC.Medical.update, ctx.actor, ctx.player, ctx.rootRuntime or {}
+end
+
+local function pollDeparturePreparation(ctx)
+    return SC.Expedition.updateDeparturePreparation, ctx.actor, ctx.rootRuntime or {}
+end
+
+local function pollRadioWork(ctx)
+    return SC.BaseWork.update, ctx.actor, ctx.player, ctx.rootRuntime or {}
+end
+
+local function releaseFinishedPoll(safe, handled)
+    return safe and handled ~= true
+end
+
+-- Controllers above the rollback marker may finish or reconcile owned work.
+-- Downtime and radio yielding must stay below that marker.
+local DECISION_OWNERS = {
+    {
+        owner = "chef-heat",
+        applies = function()
+            return SC.ChefWork and SC.ChefWork.pollOutdoorHeat
+        end,
+        label = "chef-heat",
+        poll = pollChefHeat,
+        current = "activity",
+        currentKey = "chef-heat",
+        failedIntent = "chef_heat_update_failed",
+        release = releaseFinishedPoll,
+    },
+    {
+        owner = "combat-loadout",
+        applies = function()
+            return SC.Combat and type(SC.Combat.updateWeaponEquip) == "function"
+        end,
+        label = "combat-loadout",
+        poll = pollCombatLoadout,
+        current = "activity",
+        currentKey = "combat-loadout",
+        failedIntent = "equip_update_failed",
+        release = releaseFinishedPoll,
+    },
+    {
+        owner = "medical",
+        applies = function(ctx)
+            -- A healthy helper still owns its patient's procedure.
+            return SC.Medical and type(SC.Medical.peek) == "function"
+                and SC.Medical.peek(ctx.actor) and type(SC.Medical.update) == "function"
+        end,
+        label = "medical",
+        poll = pollMedical,
+        current = "medical",
+        currentKey = "medical",
+        intent = "owned_medical_polled",
+        failedIntent = "owned_medical_poll_failed",
+        release = function(safe, handled, ctx)
+            return safe and handled ~= true and not SC.Medical.peek(ctx.actor)
+        end,
+    },
+    {
+        owner = "logistics",
+        applies = function(ctx)
+            -- Preparation owns transfer through verification and reconciliation.
+            return SC.Expedition and type(SC.Expedition.departurePreparationFor) == "function"
+                and type(SC.Expedition.updateDeparturePreparation) == "function"
+                and SC.Expedition.departurePreparationFor(ctx.actor) ~= nil
+        end,
+        label = "departure-preparation",
+        poll = pollDeparturePreparation,
+        current = "departure_preparation",
+        currentKey = "departure_preparation",
+        intent = "preparing_loadout",
+        failedIntent = "departure_preparation_failed",
+    },
+    {
+        applies = function(ctx) return ctx.token.rollbackObligation ~= nil end,
+        current = "activity",
+        intent = ownedTokenIntent,
+    },
+    {
+        owner = "downtime",
+        applies = function()
+            return SC.Downtime and type(SC.Downtime.update) == "function"
+        end,
+        inline = true,
+    },
+    {
+        owner = "radio_work",
+        applies = function(ctx)
+            -- Poll the radio job while its child typing pose owns the actor.
+            return ctx.commands.order == "base_duty"
+                and SC.BaseWork and type(SC.BaseWork.update) == "function"
+        end,
+        label = "radio-work",
+        poll = pollRadioWork,
+        current = "base_work",
+        currentKey = "base_work",
+        intent = "radio_work_listening",
+        failedIntent = "radio_work_poll_failed",
+    },
+    {
+        applies = function(ctx)
+            local token = ctx.token
+            return token.owner == "player_control"
+                or token.phase == "committing" or token.phase == "verifying"
+        end,
+        current = "activity",
+        intent = ownedTokenIntent,
+    },
+}
+
+local function holdDecisionOwner(entry, ctx)
+    local intent
+    if entry.poll then
+        local safe, handled, reason = U().safeSubsystem(entry.label, ctx.actor, entry.poll(ctx))
+        if entry.release and entry.release(safe, handled, ctx) then return false end
+        intent = safe and (reason or entry.intent) or entry.failedIntent
+    else
+        intent = entry.intent(ctx)
+    end
+    local state = ctx.state
+    state.current = entry.current
+    if entry.currentKey then state.currentKey = entry.currentKey end
+    state.intent = intent
+    state.lastHandledAt = ctx.current
+    return true, state.intent
+end
+
 local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
         needs, commands, state, current, rootRuntime)
     local native = SC.NativeActions
@@ -3568,162 +3709,113 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
                     return true, state.intent
                 end
                 supervisedOwner = nil
-            elseif token.owner == "chef-heat" and SC.ChefWork and SC.ChefWork.pollOutdoorHeat then
-                local safe, working, why = U().safeSubsystem("chef-heat", actor, SC.ChefWork.pollOutdoorHeat, actor)
-                if safe and working ~= true then return false end
-                state.current, state.currentKey = "activity", "chef-heat"
-                state.intent = safe and why or "chef_heat_update_failed"
-                state.lastHandledAt = current
-                return true, state.intent
-            elseif token.owner == "combat-loadout" and SC.Combat
-                and type(SC.Combat.updateWeaponEquip) == "function" then
-                local safe, drawing, why = U().safeSubsystem("combat-loadout", actor,
-                    SC.Combat.updateWeaponEquip, actor, rootRuntime)
-                if safe and drawing ~= true then return false end
-                state.current, state.currentKey = "activity", "combat-loadout"
-                state.intent = safe and why or "equip_update_failed"
-                state.lastHandledAt = current
-                return true, state.intent
-            elseif token.owner == "medical" and SC.Medical
-                and type(SC.Medical.peek)=="function" and SC.Medical.peek(actor)
-                and type(SC.Medical.update)=="function" then
-                -- A healthy helper still owns its patient's procedure. Poll
-                -- that controller before the generic native visual hold.
-                local safe,handled,reason=U().safeSubsystem("medical",actor,
-                    SC.Medical.update,actor,player,rootRuntime or {})
-                if safe and handled~=true and not SC.Medical.peek(actor) then return false end
-                state.current,state.currentKey="medical","medical"
-                state.intent=safe and (reason or "owned_medical_polled") or "owned_medical_poll_failed"
-                state.lastHandledAt=current
-                return true,state.intent
-            elseif token.owner == "logistics" and SC.Expedition
-                and type(SC.Expedition.departurePreparationFor) == "function"
-                and type(SC.Expedition.updateDeparturePreparation) == "function"
-                and SC.Expedition.departurePreparationFor(actor) ~= nil then
-                -- Preparation owns the whole transfer, including verification
-                -- and reconciliation. Poll that controller before the generic
-                -- activity hold so its own native action can finish.
-                local safe, _, reason = U().safeSubsystem("departure-preparation", actor,
-                    SC.Expedition.updateDeparturePreparation, actor, rootRuntime or {})
-                state.current, state.currentKey = "departure_preparation", "departure_preparation"
-                state.intent = safe and (reason or "preparing_loadout")
-                    or "departure_preparation_failed"
-                state.lastHandledAt = current
-                return true, state.intent
-            elseif token.rollbackObligation ~= nil then
-                state.current = "activity"
-                state.intent = tostring(token.owner) .. ":" .. tostring(token.action)
-                state.lastHandledAt = current
-                return true, state.intent
-            elseif token.owner == "downtime" and SC.Downtime
-                and type(SC.Downtime.update) == "function" then
-                -- An ordinary pause must not hide a job already assigned to
-                -- this resident. BaseWork cancels ambient activity for that
-                -- job, but cannot reach its cancellation branch while this
-                -- early ownership gate keeps polling a long sit/read instead.
-                -- Sleep, stamina recovery and the current cleaning job keep their lease.
-                local quiet = type(SC.Downtime.peek) == "function"
-                    and SC.Downtime.peek(actor) or nil
-                local activity = quiet and quiet.active
-                if activity and (activity.kind == "sit" or activity.kind == "read")
-                    and commands.recruited and commands.temporaryStay ~= true
-                    and ((snapshot and snapshot.threatCount)
-                        or #(snapshot and snapshot.threats or {})) == 0
-                    and (tonumber(assessment and assessment.bleedingCount) or 0) == 0
-                    and SC.Expedition
-                    and type(SC.Expedition.integrationFor) == "function"
-                    and SC.Expedition.integrationFor(actor)
-                    and type(SC.Downtime.cancel) == "function" then
-                    local safe, cancelled = U().safeSubsystem("downtime", actor,
-                        SC.Downtime.cancel, actor, "expedition_delivery_ready")
-                    -- Re-enter ordinary selection so medicine and other urgent
-                    -- needs still outrank delivery. A pending cleanup keeps its
-                    -- controller until it can safely release the borrowed item.
-                    if safe and cancelled == true then return false end
-                end
-                local canResumeWork = commands.order == "base_duty" and activity
-                    and activity.kind ~= "rest_bed" and activity.recoveryEndurance == nil
-                local job = canResumeWork
-                    and SC.BaseLife and type(SC.BaseLife.jobFor) == "function"
-                    and SC.BaseLife.jobFor(U().idOf(actor)) or nil
-                if not job and canResumeWork and activity.kind ~= "clean_base"
-                    and SC.BaseLife and SC.BaseLife.priorityWorkFor and SC.AnimalWork
-                    and U().isDue(actor,"ambient_animal_priority",1000,current) then
-                    local priority=SC.BaseLife.priorityWorkFor(U().idOf(actor))
-                    if SC.AnimalWork.doorJob(priority)
-                        or SC.AnimalWork.urgentMilkJob(priority) then
-                        job=select(1,SC.BaseLife.claimJob(U().idOf(actor),function(candidate)
-                            return candidate==priority
-                        end))
+            else
+                local ctx = {
+                    actor = actor, player = player, commands = commands, token = token,
+                    state = state, current = current, rootRuntime = rootRuntime,
+                }
+                local inlineDowntime
+                for _, entry in ipairs(DECISION_OWNERS) do
+                    if (not entry.owner or entry.owner == token.owner) and entry.applies(ctx) then
+                        if entry.inline then
+                            inlineDowntime = true
+                            break
+                        end
+                        return holdDecisionOwner(entry, ctx)
                     end
                 end
-                if not job and canResumeWork and (activity.kind == "sit"
-                    or SC.Habits and SC.Habits.handles(activity))
-                    and SC.BaseWork
-                    and type(SC.BaseWork.claimDuringAmbientPause) == "function"
-                    and U().isDue(actor, "ambient_sit_base_job", 1000, current) then
-                    job = SC.BaseWork.claimDuringAmbientPause(actor)
-                end
-                if job and not (job.type == "clean" and activity.kind == "clean_base")
-                    and SC.BaseWork and type(SC.BaseWork.update) == "function"
-                    and type(SC.Downtime.cancel) == "function" then
-                    local safe, cancelled = U().safeSubsystem("downtime", actor,
-                        SC.Downtime.cancel, actor, "base_job_assigned")
-                    if safe and cancelled == true then
-                        local workSafe, _, workReason = U().safeSubsystem(
-                            "base-work", actor, SC.BaseWork.update,
-                            actor, player, rootRuntime or {})
-                        state.current, state.currentKey = "base_work", "base_work"
-                        state.intent = workSafe and (workReason or "owned_work_polled")
-                            or "owned_work_poll_failed"
-                        state.lastHandledAt = current
-                        return true, state.intent
+                if inlineDowntime then
+                    -- An ordinary pause must not hide a job already assigned to
+                    -- this resident. BaseWork cancels ambient activity for that
+                    -- job, but cannot reach its cancellation branch while this
+                    -- early ownership gate keeps polling a long sit/read instead.
+                    -- Sleep, stamina recovery and the current cleaning job keep their lease.
+                    local quiet = type(SC.Downtime.peek) == "function"
+                        and SC.Downtime.peek(actor) or nil
+                    local activity = quiet and quiet.active
+                    if activity and (activity.kind == "sit" or activity.kind == "read")
+                        and commands.recruited and commands.temporaryStay ~= true
+                        and ((snapshot and snapshot.threatCount)
+                            or #(snapshot and snapshot.threats or {})) == 0
+                        and (tonumber(assessment and assessment.bleedingCount) or 0) == 0
+                        and SC.Expedition
+                        and type(SC.Expedition.integrationFor) == "function"
+                        and SC.Expedition.integrationFor(actor)
+                        and type(SC.Downtime.cancel) == "function" then
+                        local safe, cancelled = U().safeSubsystem("downtime", actor,
+                            SC.Downtime.cancel, actor, "expedition_delivery_ready")
+                        -- Re-enter ordinary selection so medicine and other urgent
+                        -- needs still outrank delivery. A pending cleanup keeps its
+                        -- controller until it can safely release the borrowed item.
+                        if safe and cancelled == true then return false end
                     end
-                    -- A controller that cannot release its resources yet
-                    -- still needs its ordinary poll to finish that cleanup.
-                end
-                local positioning = SC.Positioning
-                local watchingTV = activity and activity.kind == "tv_watch"
-                    and activity.actionAccepted == true and not activity.approaching
-                if positioning and activity and activity.startedAt and (watchingTV
-                    or activity.kind == "read"
-                    or activity.kind == "sit" and activity.furnitureEntered == true) then
-                    local reply = watchingTV and positioning.replyWhileWatchingTV or positioning.replyWhileSeated
-                    if type(reply) == "function" and positioning.activeConversation(actor) then
-                        U().safeSubsystem("conversation", actor, reply, actor, snapshot, activity.seated == true)
+                    local canResumeWork = commands.order == "base_duty" and activity
+                        and activity.kind ~= "rest_bed" and activity.recoveryEndurance == nil
+                    local job = canResumeWork
+                        and SC.BaseLife and type(SC.BaseLife.jobFor) == "function"
+                        and SC.BaseLife.jobFor(U().idOf(actor)) or nil
+                    if not job and canResumeWork and activity.kind ~= "clean_base"
+                        and SC.BaseLife and SC.BaseLife.priorityWorkFor and SC.AnimalWork
+                        and U().isDue(actor,"ambient_animal_priority",1000,current) then
+                        local priority=SC.BaseLife.priorityWorkFor(U().idOf(actor))
+                        if SC.AnimalWork.doorJob(priority)
+                            or SC.AnimalWork.urgentMilkJob(priority) then
+                            job=select(1,SC.BaseLife.claimJob(U().idOf(actor),function(candidate)
+                                return candidate==priority
+                            end))
+                        end
                     end
+                    if not job and canResumeWork and (activity.kind == "sit"
+                        or SC.Habits and SC.Habits.handles(activity))
+                        and SC.BaseWork
+                        and type(SC.BaseWork.claimDuringAmbientPause) == "function"
+                        and U().isDue(actor, "ambient_sit_base_job", 1000, current) then
+                        job = SC.BaseWork.claimDuringAmbientPause(actor)
+                    end
+                    if job and not (job.type == "clean" and activity.kind == "clean_base")
+                        and SC.BaseWork and type(SC.BaseWork.update) == "function"
+                        and type(SC.Downtime.cancel) == "function" then
+                        local safe, cancelled = U().safeSubsystem("downtime", actor,
+                            SC.Downtime.cancel, actor, "base_job_assigned")
+                        if safe and cancelled == true then
+                            local workSafe, _, workReason = U().safeSubsystem(
+                                "base-work", actor, SC.BaseWork.update,
+                                actor, player, rootRuntime or {})
+                            state.current, state.currentKey = "base_work", "base_work"
+                            state.intent = workSafe and (workReason or "owned_work_polled")
+                                or "owned_work_poll_failed"
+                            state.lastHandledAt = current
+                            return true, state.intent
+                        end
+                        -- A controller that cannot release its resources yet
+                        -- still needs its ordinary poll to finish that cleanup.
+                    end
+                    local positioning = SC.Positioning
+                    local watchingTV = activity and activity.kind == "tv_watch"
+                        and activity.actionAccepted == true and not activity.approaching
+                    if positioning and activity and activity.startedAt and (watchingTV
+                        or activity.kind == "read"
+                        or activity.kind == "sit" and activity.furnitureEntered == true) then
+                        local reply = watchingTV and positioning.replyWhileWatchingTV or positioning.replyWhileSeated
+                        if type(reply) == "function" and positioning.activeConversation(actor) then
+                            U().safeSubsystem("conversation", actor, reply, actor, snapshot, activity.seated == true)
+                        end
+                    end
+                    -- Downtime owns a controller, not just an animation.  Poll it
+                    -- while its supervisor token is live so approaches, bed entry,
+                    -- washing and their completion proofs advance to a terminal
+                    -- state.  Falling through to the ordinary candidate pass used
+                    -- to select follow/stay again and cancel these actions every
+                    -- few seconds as "decision_preempted".
+                    local safe, _, downtimeReason = U().safeSubsystem(
+                        "downtime", actor, SC.Downtime.update,
+                        actor, player, rootRuntime or {})
+                    state.current, state.currentKey = "downtime", "downtime"
+                    state.intent = safe and (downtimeReason or "owned_downtime_polled")
+                        or "owned_downtime_poll_failed"
+                    state.lastHandledAt = current
+                    return true, state.intent
                 end
-                -- Downtime owns a controller, not just an animation.  Poll it
-                -- while its supervisor token is live so approaches, bed entry,
-                -- washing and their completion proofs advance to a terminal
-                -- state.  Falling through to the ordinary candidate pass used
-                -- to select follow/stay again and cancel these actions every
-                -- few seconds as "decision_preempted".
-                local safe, _, downtimeReason = U().safeSubsystem(
-                    "downtime", actor, SC.Downtime.update,
-                    actor, player, rootRuntime or {})
-                state.current, state.currentKey = "downtime", "downtime"
-                state.intent = safe and (downtimeReason or "owned_downtime_polled")
-                    or "owned_downtime_poll_failed"
-                state.lastHandledAt = current
-                return true, state.intent
-            elseif token.owner == "radio_work" and commands.order == "base_duty"
-                and SC.BaseWork and type(SC.BaseWork.update) == "function" then
-                -- The typing pose is a child of the radio job. Keep polling
-                -- its controller while the native visual owns the actor, so
-                -- real work time, power loss and job leases keep advancing.
-                local safe, _, workReason = U().safeSubsystem("radio-work",actor,
-                    SC.BaseWork.update,actor,player,rootRuntime or {})
-                state.current,state.currentKey="base_work","base_work"
-                state.intent=safe and (workReason or "radio_work_listening") or "radio_work_poll_failed"
-                state.lastHandledAt=current
-                return true,state.intent
-            elseif token.owner == "player_control"
-                or token.phase == "committing" or token.phase == "verifying" then
-                state.current = "activity"
-                state.intent = tostring(token.owner) .. ":" .. tostring(token.action)
-                state.lastHandledAt = current
-                return true, state.intent
             end
         end
     end
