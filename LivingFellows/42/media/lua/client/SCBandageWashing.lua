@@ -1,8 +1,10 @@
 -- SPDX-License-Identifier: MIT
 -- Camp stock only. Native washing replaces an item, so the saved receipt
 -- follows the verified replacement rather than searching for a similar rag.
+if type(require) == "function" then require "SCCustody" end
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+local Custody = SC.Custody
 SC.BandageWashing = SC.BandageWashing or {}
 local W = SC.BandageWashing
 local MARKER = 'LF_DressingWashJob'
@@ -68,6 +70,17 @@ function W.reserved(item, exceptJobId)
     fields[MARKER] = nil
     return false
 end
+if not Custody.registered("bandage-wash", "SCBandageWashing") then
+    Custody.claim {
+        name = "bandage-wash", owner = "SCBandageWashing", marks = { "LF_DressingWashJob" },
+        check = function(item, _, ctx)
+            if SC.BandageWashing and SC.BandageWashing.reserved(item, ctx.exceptWashJobId) then
+                return true
+            end
+        end,
+    }
+end
+
 function W.ownsInput(actor, item, jobId)
     local job = SC.BaseLife.job(jobId)
     local batch = receipt(job)

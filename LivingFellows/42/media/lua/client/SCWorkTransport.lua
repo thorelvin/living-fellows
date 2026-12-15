@@ -345,6 +345,10 @@ do
         end
     end
 
+    local function dressingReservation(item, _, ctx)
+        if SC.BandageWashing and SC.BandageWashing.reserved(item, ctx.exceptWashJobId) then return true end
+    end
+
     local function choreReserved(item, _, ctx)
         if SC.BaseWork and SC.BaseWork.choreReserved
             and SC.BaseWork.choreReserved(item, ctx.exceptWashJobId) then return true end
@@ -387,14 +391,6 @@ do
         return receipt == nil or not terminal(receipt)
     end
 
-    register({
-        name = "bandage-wash", owner = "SCBandageWashing", marks = { "LF_DressingWashJob" },
-        check = function(item, _, ctx)
-            if SC.BandageWashing and SC.BandageWashing.reserved(item, ctx.exceptWashJobId) then
-                return true
-            end
-        end,
-    })
     register({
         name = "sort-batch", owner = "SCWorkTransport", marks = { "LF_SortBatchJob" },
         check = function(item)
@@ -592,7 +588,7 @@ do
 
     Custody.define("work-cargo", {
         { steps = {
-            { name = "bandage-wash", reason = "dressing_wash_owned" },
+            { name = "bandage-wash", reason = "dressing_wash_owned", fallback = dressingReservation },
             { name = "force-entry-tool", reason = "force_entry_tool", fallback = function(item)
                 if SC.ForceEntry and SC.ForceEntry.protected(item) then return true end
             end },
@@ -613,7 +609,7 @@ do
     })
     Custody.define("work-foreign", {
         { steps = {
-            { name = "bandage-wash", reason = "dressing_wash_owned" },
+            { name = "bandage-wash", reason = "dressing_wash_owned", fallback = dressingReservation },
         } },
         -- These owner probes can change the item. Read its general data after them.
         { read = itemData, steps = {
