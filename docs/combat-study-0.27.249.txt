@@ -78,29 +78,38 @@ waves only.
   rescue + strike, all tunings    25      25        49 s          0.92            3.3
   rescue + strike, as shipped      8       8        46 s          1.12            4.2
   rescue without the strike        8       7        42 s          1.25            2.9
-  + engaged elsewhere (shipped)    8       8        39 s          0.25            2.0
+  + engaged elsewhere (shipped)   16      16        46 s          0.94            2.8
 
 The rescue clears the wave about 17 s sooner than 0.27.248: 25 fights
 against 7, one-sided permutation p = 0.007.
 
-Engaged elsewhere is the change that cut losses. Eight fights lost two
-fellows in all, against one per fight on 0.27.248 (one-sided permutation
-p = 0.02) and 1.12 per fight for the rescue alone (p = 0.04). The waves fell
-in 39 s against 67 s on 0.27.248 (p = 0.002). Fellows spent 6.7 percent of
-their time in overrun retreat instead of 23 percent, and approached or
-fought instead. Logged under the rescue alone, 40 percent of overrun
-retreats came with no zombie after the fellow and none within 1.6 m. The
-zombies counted as pressure were the pile on a friend, so its neighbours
-backed away and left the friend alone under it.
+Losses did not change. Every build loses about one fellow per fight
+(p = 0.5 and over).
 
-Before that change, losses did not move. Every build lost about one fellow
-per fight (p = 0.5). Most of these deaths are still the first fellow the crowd
-reaches: it is wounded in the first 10 s while boxed in by its friends.
+Engaged elsewhere changes what fellows do but not the outcome. Under the
+rescue alone, 40 percent of overrun retreats came with no zombie after the
+fellow and none within 1.6 m: the zombies counted as pressure were the pile
+on a friend. With the change, fellows spend 7.5 percent of their time in
+overrun retreat instead of 22 percent. The time goes to approaching (29
+percent instead of 13) and holding range (17 instead of 8), not to
+fighting (13.5 percent swinging, against 16). A fellow that walks up to a
+pile mostly finds a friend inside its swing, and the friendly-fire veto
+holds it. Its first eight fights lost 0.25 fellows per fight and the next
+eight 1.62, under the same build, probe and frame rate. Deaths per fight
+run from 0 to 4 with a standard deviation near 1.2, so telling a 0.5
+change apart takes about seventy fights per build.
+
+Dead fellows lose about two thirds of their health in contact and one
+third bleeding with no zombie within 1.6 m. Most of that bleeding time is
+spent in overrun retreat with the nearest zombie 2-3.5 m behind. They
+never stop long enough to bandage.
+
+Most of these deaths are still the first fellow the crowd reaches: it is wounded in the first 10 s while boxed in by its friends.
 Under the rescue it lasts longer, a median of 27 s from first wound to
 death against 21 s with the strike alone. But help does not arrive in time
 to save it.
 
-Fellows hit each other more often: three to four times per fight instead
+Fellows hit each other more often: two to four times per fight instead
 of about once. More fellows fight close together around a pile, and a
 friend who walks into a swing that has already started gets hit. In the
 8 shipped fights, 25 of the 33 friendly hits came from a swing already in
@@ -125,7 +134,11 @@ Open
   degrees) and within MaxRange, measured to the nearest bone; the veto
   refuses any friend within 0.9 m of the line instead. Matching the
   engine's cone would release only 17 percent of the holds, so the veto is
-  mostly right.
+  mostly right. A fellow that cannot swing because of a friend in its cone
+  holds still instead of stepping to a clear lane.
+- A chased, bleeding fellow. A wounded fellow in retreat is followed by its
+  zombies at 2-3.5 m and bleeds out. No helper goes to it, because the
+  rescue waits for a zombie within 1.6 m of the friend.
 
 Kill speed
 
