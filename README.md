@@ -2,7 +2,7 @@
 
 The GitHub Pages site for [Living Fellows](https://github.com/thorelvin/living-fellows): a player's guide to the mod, and a printable quick reference card.
 
-**Release 0.27.125 · Project Zomboid 42.22.2.** The Thirty-Fifth Printing covers the camp Trapper, woodland trap lines on foot or by car, the expedition planner and fishing crew returns, televised lessons and recipe magazines, and four Strange Folk encounters. The printable quick reference is updated for the same release.
+**0.27.250 source · Project Zomboid 42.23.0 Stable.** The Thirty-Ninth Printing covers camp food preservation, forage expeditions, trip presets and belt radios, and updated households, bandits and traveling traders. The quick reference is updated for the same source build.
 
 - Field Manual: https://thorelvin.github.io/living-fellows/
 - Quick Reference Card: https://thorelvin.github.io/living-fellows/quick-reference.html
@@ -22,6 +22,12 @@ The GitHub Pages site for [Living Fellows](https://github.com/thorelvin/living-f
 - Camp Trapper: https://thorelvin.github.io/living-fellows/#ch15c
 - Expedition setup: https://thorelvin.github.io/living-fellows/#ch17_plan
 - Woodland trap lines: https://thorelvin.github.io/living-fellows/#ch17_traps
+- Drying and jarring food: https://thorelvin.github.io/living-fellows/#ch15b_preserve
+- Radio orders: https://thorelvin.github.io/living-fellows/#ch5c_radio
+- Forage expeditions: https://thorelvin.github.io/living-fellows/#ch17_forage
+- Trip presets: https://thorelvin.github.io/living-fellows/#ch17_presets
+- Traveling traders: https://thorelvin.github.io/living-fellows/#ch18_traders
+- Bandit tolls and raids: https://thorelvin.github.io/living-fellows/#ch18_bandits
 - Otto and the roadside encounters: https://thorelvin.github.io/living-fellows/#ch18c_new125
 
 Item icons, moodle icons and general game plates are linked from [PZwiki](https://pzwiki.net); their game art belongs to The Indie Stone. `assets/` holds Living Fellows project art and credited in-game captures, including the building scanner and the cattle and sheep pasture photos. Any Project Zomboid business marks and world art shown in captures remain The Indie Stone's. Full credits are in the guide.
