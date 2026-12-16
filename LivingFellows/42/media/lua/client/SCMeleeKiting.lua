@@ -60,6 +60,10 @@ function Kiting.context(actor, snapshot, target, weapon, readiness)
     if distance < 0.01 or distance > 6 then return nil, "distance" end
     fx, fy = fx / distance, fy / distance
     local second, secondArrival, nearest, count = math.huge, math.huge, distance, 0
+    -- A zombie another member is already fighting is that member's exchange:
+    -- it neither crowds nor flanks this fighter until it is at arm's length.
+    local plan = snapshot.squadPlan
+    local shared = type(plan) == "table" and type(plan.shared) == "table" and plan.shared or nil
     for index = 1, math.min(#(snapshot.threats or {}), 32) do
         local threat = snapshot.threats[index]
         if threat.actor and threat.visible ~= false and threat.obstructed ~= true
@@ -69,7 +73,8 @@ function Kiting.context(actor, snapshot, target, weapon, readiness)
             if zx ~= nil then
                 local dx, dy = zx - ax, zy - ay
                 local gap = math.sqrt(dx * dx + dy * dy)
-                if gap <= 6 then
+                if gap <= 6 and not (shared and threat.actor ~= target.actor
+                    and shared[threat.actor] and gap > 1.1) then
                     count = count + 1
                     -- A clear rear lane is not permission to ignore a flank.
                     if gap < 0.01 or (dx * fx + dy * fy) / gap < 0.2 then return nil, "flank" end
@@ -126,6 +131,10 @@ function Kiting.context(actor, snapshot, target, weapon, readiness)
     return { distance = distance, nearest = nearest, second = second,
         secondArrival = secondArrival, count = count, spacing = spacing,
         curveEscape = curveEscape,
+        -- Fit and quick: the zombie in front takes a swing before the step back.
+        fastStrike = type(SC.Combat.fastStrikeOpening) == "function"
+            and SC.Combat.fastStrikeOpening(actor, nil, snapshot, target, weapon, readiness,
+                Kiting.strikeLead(target, spacing)) == true,
         grounded = floor == true or target.posture == "downed",
         moveX = dx, moveY = dy, microSteered = steered == true, x = ax, y = ay }, "open"
 end
@@ -182,6 +191,16 @@ function Kiting.contextForDecision(memo, actor, snapshot, target, weapon, readin
     return entry.context, entry.reason
 end
 
+-- How far beyond reach a closing pursuer may be when the swing starts: the
+-- hit lands as it walks in. Zero for a zombie that is not closing.
+function Kiting.strikeLead(target, spacing)
+    if type(spacing) ~= "table" then return 0 end
+    local closing = math.max(0, tonumber(target and target.closingSpeed) or 0)
+    local band = math.max(0.08, (tonumber(spacing.maximum) or 0) - (tonumber(spacing.nativeMinimum) or 0))
+    local lead = closing >= 0.65 and math.min(0.32, closing * 0.42, band * 0.65) or 0
+    return lead >= 0.08 and lead or 0
+end
+
 -- Scoring is side-effect free. Only an accepted movement starts a burst.
 function Kiting.action(actor, target, weapon, readiness, context, state, now)
     -- Risk can use this clear lane while target selection catches up. Only the
@@ -196,8 +215,7 @@ function Kiting.action(actor, target, weapon, readiness, context, state, now)
         and distance < spacing.maximum + 1.6
     local closing = math.max(0, tonumber(target.closingSpeed) or 0)
     local band = math.max(0.08, spacing.maximum - spacing.nativeMinimum)
-    local lead = closing >= 0.65 and math.min(0.32, closing * 0.42, band * 0.65) or 0
-    if lead < 0.08 then lead = 0 end
+    local lead = Kiting.strikeLead(target, spacing)
     local strikeSafe = second > math.max(spacing.maximum + 0.55, distance + 0.4)
         -- A short stabbing tool cannot knock the next pursuer back. Leave
         -- enough arrival time to finish the native swing and recover first.
@@ -214,7 +232,7 @@ function Kiting.action(actor, target, weapon, readiness, context, state, now)
         -- break a cluster, then let native knockdown and finisher logic act.
         return { kind = "shove", score = 175, localKite = true, kiteControl = true }
     end
-    if not running and strikeSafe then
+    if not running and (strikeSafe or context.fastStrike) then
         return { kind = "melee", score = 160, localKite = true,
             anticipatorySwing = distance > spacing.maximum,
             anticipatoryLead = lead, closingSpeed = closing }

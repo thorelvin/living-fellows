@@ -257,4 +257,37 @@ check(furthestProbe>0.44 and furthestProbe<0.46,
 actor.isCompanionMovementClear=oldClear
 SC.Combat.readiness=oldReadiness
 SC.Navigation.combatVector,SC.Navigation.openSegment=previousVector,previousSegment
+-- 0.27.249: a zombie a teammate is already fighting neither crowds nor
+-- flanks a kiting fighter until it is at arm's length.
+do
+    local savedVector, savedSegment = SC.Navigation.combatVector, SC.Navigation.openSegment
+    SC.Navigation.combatVector = function() return -1,0,false,"direct" end
+    SC.Navigation.openSegment = function() return true end
+    local savedEnemyX, savedEnemyY = enemy.worldX, enemy.worldY
+    local savedRearX, savedRearY = rear.worldX, rear.worldY
+    local savedPlan = snapshot.squadPlan
+    enemy.worldX, enemy.worldY = actor:getX()+1.45, actor:getY()
+    rear.worldX, rear.worldY = actor:getX(), actor:getY()+2.0
+    snapshot.squadPlan = nil
+    local alone, why = SC.MeleeKiting.context(actor,snapshot,target,weapon,ready)
+    check(alone==nil and why=="flank", "SK01 an unanswered zombie on the flank stops kiting: " .. tostring(why))
+    snapshot.squadPlan = { mode="engage", shared={[rear]=true} }
+    local held = SC.MeleeKiting.context(actor,snapshot,target,weapon,ready)
+    check(held~=nil and held.count==1 and held.second==math.huge,
+        "SK02 a teammate's zombie on the flank neither crowds nor flanks")
+    rear.worldX, rear.worldY = actor:getX(), actor:getY()+1.0
+    check(SC.MeleeKiting.context(actor,snapshot,target,weapon,ready)==nil,
+        "SK03 at arm's length a teammate's zombie is still a flank")
+    rear.worldX, rear.worldY = actor:getX()+2.0, actor:getY()
+    snapshot.squadPlan = nil
+    local crowded = SC.MeleeKiting.context(actor,snapshot,target,weapon,ready)
+    snapshot.squadPlan = { mode="engage", shared={[rear]=true} }
+    local clear = SC.MeleeKiting.context(actor,snapshot,target,weapon,ready)
+    check(crowded~=nil and crowded.second<3 and clear~=nil and clear.second==math.huge,
+        "SK04 a teammate's zombie behind the target does not count as the second pursuer")
+    enemy.worldX, enemy.worldY = savedEnemyX, savedEnemyY
+    rear.worldX, rear.worldY = savedRearX, savedRearY
+    snapshot.squadPlan = savedPlan
+    SC.Navigation.combatVector, SC.Navigation.openSegment = savedVector, savedSegment
+end
 SC_TEST_REPORT="Open-ground melee PASS checks=" .. checks

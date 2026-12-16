@@ -1384,4 +1384,179 @@ if SC_TEST_COMBAT_TRACE == nil then
         "a refused world action falls through to the later tactical read, error=" .. tostring(reason))
     check(appearedOpen == false, "tactical scoring cannot reuse the open gate after a refused handoff")
 end
+-- 0.27.249 own share and the fit, quick strike. Sixteen companions against ten
+-- zombies retreated from zombies their teammates were already fighting, and a
+-- kiting fighter backed off a zombie in reach because another stood nearby.
+do
+    local Combat = SC.Combat
+    local share = character("sc-share-fighter", 30.5, 30.5)
+    local function zombieAt(id, x, y)
+        local value = character(id, x, y, "IsoZombie")
+        return value
+    end
+    local front = zombieAt("z-share-front", 31.5, 30.5)
+    local side = zombieAt("z-share-side", 30.5, 31.6)
+    local back = zombieAt("z-share-back", 29.4, 30.5)
+    local wide = zombieAt("z-share-wide", 32.5, 32.5)
+    local function row(zombie, bearing)
+        local dx, dy = zombie.x - share.x, zombie.y - share.y
+        return { actor = zombie, x = zombie.x, y = zombie.y, z = 0,
+            distanceSq = dx * dx + dy * dy, visible = true, obstructed = false,
+            attacking = false, bearing = bearing or "side", posture = "upright",
+            closingSpeed = 0 }
+    end
+    local function crowd(shared)
+        local rows = { row(front, "front"), row(side), row(back, "rear"), row(wide) }
+        local value = { threats = rows, allies = {}, escapeSquares = {
+            { square = square(28, 28, 0), danger = 0, nearestThreatSq = 9 } },
+            squadPlan = { mode = "engage", supportCount = 0, holds = 2, shared = shared } }
+        SC.CombatThreatModel.apply(value, {
+            actorX = share.x, actorY = share.y, actorZ = 0,
+            immediateCount = 3, closeThreatCount = 4, closeImmediateCount = 3,
+            occupiedThreatSectors = 3, visibleCount = 4, threats = rows,
+            escapeSquares = value.escapeSquares,
+        })
+        return value
+    end
+    local commands = { combatMode = "defensive", morale = 70 }
+    local raw = Combat.assessOverrun(share, crowd(nil), weapon, commands)
+    check(raw.overrun == true and raw.immediate == 3,
+        "OS01 three zombies at arm's length with nobody else on them is an overrun")
+    local shared = { [side] = true, [back] = true, [wide] = true }
+    local mine = Combat.assessOverrun(share, crowd(shared), weapon, commands)
+    check(mine.overrun == false and mine.immediate == 1 and mine.close == 1
+        and mine.rawImmediate == 3 and mine.sharedContacts == 3,
+        "OS02 zombies teammates already fight leave this fighter's count: risk="
+            .. tostring(mine.risk) .. " immediate=" .. tostring(mine.immediate))
+    check(mine.risk < raw.risk, "OS03 the shared crowd lowers the risk score")
+    share.damage.health = 50
+    local hurt = Combat.assessOverrun(share, crowd({ [front] = true, [side] = true,
+        [back] = true, [wide] = true }), weapon, commands)
+    share.damage.health = 100
+    check(hurt.overrun == true and hurt.cause == "health" and hurt.immediate == 0,
+        "OS04 a wounded fighter still judges everything in reach: " .. tostring(hurt.cause))
+
+    -- Fit and quick.
+    local quick = { item = weaponItem, ranged = false, equipped = true, condition = 10,
+        conditionRatio = 1, minRange = 0.3, range = 1.5, weight = 2.0, baseSpeed = 1.0 }
+    local fit = { health = 100, staminaCritical = false, endurance = 0.9,
+        enduranceReserve = 0.3, woundPressure = 0, pain = 0 }
+    check(Combat.fastFitStrike(quick, fit) == true, "OS05 a fit fighter with a crowbar-weight tool is quick")
+    quick.weight = 3.0
+    check(Combat.fastFitStrike(quick, fit) == true, "OS06a an axe-weight tool still strikes first")
+    quick.weight = 6.0
+    check(Combat.fastFitStrike(quick, fit) == false, "OS06 a sledgehammer-weight tool is not quick")
+    quick.weight, quick.baseSpeed = 2.0, 0.8
+    check(Combat.fastFitStrike(quick, fit) == false, "OS07 a slow shovel swing is not quick")
+    quick.baseSpeed = 1.0
+    fit.health = 80
+    check(Combat.fastFitStrike(quick, fit) == false, "OS08 a hurt fighter is not fit for it")
+    fit.health, fit.endurance = 100, 0.35
+    check(Combat.fastFitStrike(quick, fit) == false, "OS09 a winded fighter is not fit for it")
+    fit.endurance = 0.9
+
+    -- The opening: one zombie in front inside the band. One more just behind
+    -- closes it unless a teammate is already fighting that one.
+    local function opening(shared, backX)
+        back.x = backX or 29.0
+        local value = crowd(shared)
+        value.threats = { row(front, "front"), row(back, "rear") }
+        local target = value.threats[1]
+        local result = Combat.fastStrikeOpening(share, nil, value, target, quick, fit)
+        back.x = 29.4
+        return result, value, target
+    end
+    check(opening({ [back] = true }) == true, "OS10 a teammate's zombie 1.5 m behind leaves the swing open")
+    check(opening(nil) == false, "OS11 an unanswered zombie 1.5 m behind closes the swing")
+    check(opening({ [back] = true }, 29.6) == false, "OS12 even a shared zombie at arm's length behind closes it")
+    quick.weight = 6.0
+    check(opening({ [back] = true }) == false, "OS13 a heavy tool never gets the opening")
+    quick.weight = 2.0
+
+    -- Retreat counter: fit and quick strikes first; the old path refuses
+    -- with three contacts at arm's length.
+    local moved
+    local oldMove = U.move
+    U.move = function(actor, mode, intent) moved = intent return true end
+    local _, value, target = opening({ [back] = true })
+    local assessed = { encircled = false, immediate = 1, risk = 90, readiness = fit }
+    local state = {}
+    local ok, action = Combat._executeRetreatCounterForTests(share, nil, value, target,
+        quick, commands, assessed, state, 900000)
+    check(ok == true and action == "retreat_melee" and moved and moved.action == "attack_melee"
+        and moved.target == front, "OS14 a fit, quick fighter swings at the zombie in front before stepping back")
+    moved = nil
+    quick.weight = 6.0
+    ok = Combat._executeRetreatCounterForTests(share, nil, value, target,
+        quick, commands, assessed, {}, 900000)
+    quick.weight = 2.0
+    check(ok == false and moved == nil, "OS15 a heavy tool keeps the old retreat counter rules")
+    U.move = oldMove
+
+    -- Kiting: the strike comes before the step back.
+    local kiteTarget = { actor = front, visible = true, bearing = "front",
+        attacking = false, closingSpeed = 0 }
+    local context = { grounded = false, distance = 1.0, nearest = 1.0, second = 1.3,
+        secondArrival = 0.5, count = 2, x = share.x, y = share.y, moveX = -1, moveY = 0,
+        spacing = { maximum = 1.5, nativeMinimum = 0.45, desired = 1.2, defend = 0.6 } }
+    local planned = SC.MeleeKiting.action(share, kiteTarget, quick, fit, context, {}, 900000)
+    check(planned and planned.kind == "backstep", "OS16 without the opening a crowded kiter backs off")
+    context.fastStrike = true
+    planned = SC.MeleeKiting.action(share, kiteTarget, quick, fit, context, {}, 900000)
+    check(planned and planned.kind == "melee", "OS17 with the opening the kiter swings first")
+
+    -- A closing zombie just beyond reach takes the swing as it walks in.
+    local _, reach = Combat.meleeRange(share, quick.item)
+    front.x = share.x + reach + 0.2
+    check(opening({ [back] = true }) == false, "OS18 without a lead a zombie beyond reach is not struck")
+    local value = crowd({ [back] = true })
+    value.threats = { row(front, "front"), row(back, "rear") }
+    back.x = 29.0
+    value.threats[2] = row(back, "rear")
+    check(Combat.fastStrikeOpening(share, nil, value, value.threats[1], quick, fit, 0.3) == true,
+        "OS19 a short lead lets the swing meet a closing zombie")
+    front.x = share.x + reach + 0.5
+    value.threats[1] = row(front, "front")
+    check(Combat.fastStrikeOpening(share, nil, value, value.threats[1], quick, fit, 5) == false,
+        "OS20 the lead is capped at a third of a metre")
+    front.x, back.x = 31.5, 29.4
+    check(SC.MeleeKiting.strikeLead({ closingSpeed = 1 }, { maximum = 1.5, nativeMinimum = 0.45 }) > 0.08
+        and SC.MeleeKiting.strikeLead({ closingSpeed = 0.2 }, { maximum = 1.5, nativeMinimum = 0.45 }) == 0,
+        "OS21 only a closing zombie gets a lead")
+
+    -- The same share decides whether the front is open and how much pressure
+    -- pushes retreat and spacing scores.
+    local function engaged(sharedSet)
+        local value = crowd(sharedSet)
+        value.squadPlan.target, value.squadPlan.holds = front, 2
+        return value
+    end
+    local rawScene, ownScene = engaged(nil), engaged(shared)
+    local rawReady = Combat.readiness(share, rawScene, weapon, commands)
+    local ownReady = Combat.readiness(share, ownScene, weapon, commands)
+    check(rawReady.immediate == 3 and ownReady.immediate == 1 and ownReady.close == 1
+        and ownReady.rawImmediate == 3 and ownReady.rawClose == 4,
+        "OS22 readiness judges this fighter's own share and keeps the raw count")
+    local frontRow = row(front, "front")
+    check(Combat.openFront(rawScene, frontRow, rawReady) == false
+        and Combat.openFront(ownScene, frontRow, ownReady) == true,
+        "OS23 its own zombie in front is an open front when teammates hold the rest")
+    -- Ringed only by zombies teammates are fighting is not encircled.
+    local north = zombieAt("z-share-north", 30.5, 29.4)
+    local ringed = engaged({ [side] = true, [back] = true, [wide] = true, [north] = true })
+    ringed.threats[#ringed.threats + 1] = row(north)
+    SC.CombatThreatModel.apply(ringed, {
+        actorX = share.x, actorY = share.y, actorZ = 0,
+        immediateCount = 4, closeThreatCount = 5, closeImmediateCount = 4,
+        occupiedThreatSectors = 4, visibleCount = 5, threats = ringed.threats,
+        escapeSquares = ringed.escapeSquares,
+    })
+    local ringReady = Combat.readiness(share, ringed, weapon, commands)
+    check(ringed.encircled == true and ringReady.encircled == false
+        and Combat.openFront(ringed, frontRow, ringReady) == true,
+        "OS23b a ring of teammates' zombies does not close this fighter's front")
+    check(Combat._engagementPressure(ownScene, share) < Combat._engagementPressure(rawScene, share)
+        and Combat._engagementPressure(ownScene) == Combat._engagementPressure(rawScene),
+        "OS24 a teammate's zombies leave this fighter's pressure, not everyone's")
+end
 print("COMBAT_COORDINATION_REGRESSION_PASS checks=" .. tostring(checks))

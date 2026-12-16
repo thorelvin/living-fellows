@@ -89,6 +89,11 @@ decision | phase | actor | observed values
 - | kite-action | sc-open-ground | 5.850,4.500,0 | backstep | 160.00 | -0.707 | 0.707 | true | true | false | - | -
 - | context | sc-open-ground | 5.850,4.500,0 | true | open | -1.000 | 0.000 | false | false
 - | context | sc-open-ground | 5.850,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | context | sc-open-ground | 5.950,4.500,0 | false | flank | - | - | - | -
+- | context | sc-open-ground | 5.950,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | context | sc-open-ground | 5.950,4.500,0 | false | flank | - | - | - | -
+- | context | sc-open-ground | 5.950,4.500,0 | true | open | -1.000 | 0.000 | false | false
+- | context | sc-open-ground | 5.950,4.500,0 | true | open | -1.000 | 0.000 | false | false
 - | support | squad-a | -0.500,0.500,0 | engage | 0 | engage | false | false
 - | support | squad-a | -0.500,0.500,0 | engage | 1 | engage | false | false
 - | support | squad-a | -0.500,0.500,0 | engage | 0 | engage | false | false
@@ -173,6 +178,9 @@ decision | phase | actor | observed values
 - | support | squad-a | 3.500,-0.500,0 | disengage | 0 | engage | false | false
 - | support | squad-a | 3.500,1.500,0 | disengage | 0 | engage | false | false
 - | support | squad-b | 3.500,0.500,0 | give_ground | 0 | engage | true | true
+- | support | share-a | 39.500,40.500,0 | engage | 0 | engage | false | false
+- | support | share-a | 39.500,40.500,0 | engage | 0 | engage | false | false
+- | support | share-a | 39.500,40.500,0 | engage | 0 | engage | false | false
 - | retreat | retreat-route-a | - | true | true | path_pending | 28:30:0 | -
 - | retreat | retreat-route-b | - | true | true | path_pending | 28:31:0 | -
 1 | support | retreat-pinned | - | - | - | - | - | -
@@ -334,6 +342,14 @@ decision | phase | actor | observed values
 - | context | sc-nearer-gun-target | z-shot-distance-10 | false | target_or_weapon | - | - | - | -
 - | offer | sc-nearer-gun-target | z-shot-distance-10 | shoot | 66.00 | - | - | false | false | false | - | -
 - | offer | sc-nearer-gun-target | z-shot-distance-10 | retreat | 36.00 | - | - | false | false | false | - | -
+- | context | sc-share-fighter | - | false | target_or_weapon | - | - | - | -
+- | overrun | sc-share-fighter | - | true | immediate_count | 125.54 | 62.00 | 0 | false
+- | context | sc-share-fighter | - | false | target_or_weapon | - | - | - | -
+- | overrun | sc-share-fighter | - | false | - | 24.00 | 62.00 | 0 | false
+- | context | sc-share-fighter | - | false | target_or_weapon | - | - | - | -
+- | overrun | sc-share-fighter | - | true | health | 12.00 | 62.00 | 0 | false
+- | kite-action | sc-share-fighter | z-share-front | backstep | 160.00 | -1.000 | 0.000 | false | true | false | - | -
+- | kite-action | sc-share-fighter | z-share-front | melee | 160.00 | - | - | false | true | false | - | -
 - | context | cpu-melee-kite | cpu-kite-target | true | open | -1.000 | 0.000 | false | false
 - | kite-action | cpu-melee-kite | cpu-kite-target | hold_range | 150.00 | - | - | false | true | false | - | -
 - | support | cpu-support-fighter | cpu-support-target | engage | 1 | engage | false | false

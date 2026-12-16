@@ -1,0 +1,80 @@
+Squad own share and the fit strike -- 0.27.249
+
+Problem
+
+Sixteen armed fellows on Stay against ten zombies on open ground killed 0 to
+4 zombies in 30 seconds on 0.27.243-0.27.248 (12 trials, mean 1.4). A trace
+of every overrun assessment on 0.27.248 showed the squad plan in "engage"
+for 90 percent of decisions while 30 percent of individual assessments
+declared an overrun. The squad plan gives each zombie its own defender, but
+each fellow still counted every zombie within 4.5 m as its own: immediate,
+close, sector and encirclement counts, the open-front test and the pressure
+behind retreat and spacing scores. Teammates already fighting a zombie are
+not support (support is spent once), so a fellow with four or five friends
+within 3 m saw itself alone against the whole crowd. It retreated, or kited
+away from zombies 3 m off because a teammate's zombie stood near, and
+swung rarely (one 0.27.248 fight: 7 swings, zero kills in 21 s).
+
+Behavior
+
+Own share. The squad plan records which member holds each zombie. A zombie
+held by another capable member who is in the exchange (within 2.5 m of it,
+or nearer to it than the asking fellow) is shared, unless it is going for
+the asking fellow. Combat.ownShare recounts immediate, close, sectors and
+encirclement without shared zombies. Readiness, the overrun risk score,
+the open-front test and engagement pressure use that share. Wounded
+withdrawal and stamina keep counting everything in reach. Melee kiting
+ignores a shared zombie for its crowd, second-pursuer and flank checks until
+it is within 1.1 m. With no shared zombie the counts are unchanged, so a
+lone fellow behaves exactly as before.
+
+Fit strike. A fit fellow (health 85+, above its endurance reserve, no pain
+or wound pressure) with a melee weapon up to 3.0 kg and base speed 0.9 or
+more swings at the zombie in front before stepping back: as a retreat
+counter and as the first choice of a kiting fellow. It needs the target in
+front, in the weapon band (a closing zombie may be up to 0.32 m beyond
+reach), not mid-lunge, no unanswered zombie within 2.25 m beside or behind
+(1.1 m for a shared one), no friendly in the line, an escape square, and at
+most two of its own share at arm's length. A short blade still waits when a
+second unanswered pursuer can arrive within 1.2 s of recovery.
+
+Only companions move differently. Zombie navigation is untouched.
+
+Validation method
+
+Live probe: the 16-v-10 open-ground fixture from the 0.27.243 frame-timing
+work (Stay orders, weapon in hand, player 32 tiles off, ten zombies spawned
+6-9 tiles out, 30 s window, FPS capped), on Build 42.23.0, with a trace of
+every overrun assessment and counters for friendly-fire checks, native move
+requests and kiting choices. A companion that died and rose is counted, not
+treated as an outside zombie.
+
+Kills of ten in 30 s, companions alive of 16:
+
+  crowbar  0.27.248   13 trials  mean 1.5 (0-4)        alive mean 15.1
+  crowbar  0.27.249    5 trials  1 4 3 2 6, mean 3.2   alive 15 15 16 16 16
+  axe      no strike   3 trials  1 4 2, mean 2.3       alive 15 16 13
+  axe      0.27.249    5 trials  8 3 1 5 3, mean 4.0   alive 15 15 16 16 16
+  sledge   no strike   1 trial   2                     alive 16
+  sledge   with strike 1 trial   0                     alive 14
+
+Crowbar improvement: permutation p = 0.036 (one-sided). Crowbar and axe on
+0.27.249 together against the crowbar baseline: p = 0.006. Axe with the
+strike against axe without it: p = 0.23 (direction only). The sledgehammer
+pair is why the strike stops at 3.0 kg. Overrun assessments fell from 23
+percent (0.27.248) to 7-14 percent; successful swings per fight rose from
+26-31 to 34-50.
+
+Harness coverage: combat_squad_harness S01-S05, combat coordination OS01-OS24
+(own share in overrun, readiness, open front and pressure; fit strike
+weights, speed and fitness; opening geometry, shared radius and lead; retreat
+counter; kiting strike), open-ground melee SK01-SK04 (kiting share). Every
+check fails with its piece reverted, and the existing short-blade recovery
+check fails when the fit strike ignores it.
+
+Open
+
+Still only about a third of the zombies fall in 30 s. Friendly-fire lane
+blocks rose with engagement (75-258 per fight, all by teammates) and fellows
+make 400-550 approach moves per fight: the crowd now engages but crowds its
+own lanes. Kills count in 30 s is noisy at this sample size.

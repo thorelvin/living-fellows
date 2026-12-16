@@ -1159,6 +1159,7 @@ local function weaponRecord(item)
     if damage <= 0 or range <= 0 then return nil end
     local minRange = math.max(0, numberCall(item, "getMinRange", 0))
     local swing = math.max(0.2, numberCall(item, "getSwingTime", 1))
+    local baseSpeed = math.max(0.1, numberCall(item, "getBaseSpeed", 1))
     local weight = math.max(0.1, numberCall(item, "getActualWeight",
         numberCall(item, "getWeight", 1)))
     local enduranceMod = math.max(0.1, numberCall(item, "getEnduranceMod", 1))
@@ -1184,6 +1185,7 @@ local function weaponRecord(item)
         range = range,
         minRange = minRange,
         swing = swing,
+        baseSpeed = baseSpeed,
         weight = weight,
         enduranceMod = enduranceMod,
         sharpness = sharpness,
@@ -1195,6 +1197,120 @@ local function weaponRecord(item)
             + conditionRatio * 15 + (ranged and 0 or sharpness * 5)
             - staminaCost * 1.5,
     }
+end
+
+-- This companion's own share of the fight. A zombie another member is
+-- already fighting (the squad plan's shared set) is that member's exchange,
+-- so it leaves this companion's immediate, close, sector and encirclement
+-- counts. Nil when nothing is shared: the snapshot's own counts stand.
+-- Wounds and stamina keep judging everything in reach.
+Combat._ownShareMemo = Combat._ownShareMemo or setmetatable({}, { __mode = "k" })
+function Combat.ownShare(actor, snapshot)
+    if type(snapshot) ~= "table" or snapshot.reachableCloseCount == nil then return nil end
+    local plan = snapshot.squadPlan
+    local shared = type(plan) == "table" and type(plan.shared) == "table" and plan.shared or nil
+    local model = SC.CombatThreatModel
+    if not shared or type(model) ~= "table" or type(model.reachable) ~= "function" then return nil end
+    local memo = Combat._ownShareMemo[snapshot]
+    if memo and memo.actor == actor and memo.shared == shared then return memo.result or nil end
+    local own, count = {}, 0
+    for index, threat in ipairs(snapshot.threats or {}) do
+        if index > 64 then break end
+        if shared[threat.actor] then count = count + 1 else own[#own + 1] = threat end
+    end
+    local result = false
+    if count > 0 then
+        local mine = model.reachable(own, U().position(actor))
+        result = { immediate = mine and mine.immediate or 0, close = mine and mine.close or 0,
+            occupied = mine and mine.occupied or 0,
+            encircled = snapshot.encircled == true and mine ~= nil and mine.surrounded == true,
+            shared = count }
+    end
+    Combat._ownShareMemo[snapshot] = { actor = actor, shared = shared, result = result }
+    return result or nil
+end
+
+-- A fit fighter can land one swing on the zombie in front before giving
+-- ground: one hit is still a hit. Anything up to axe weight with a normal
+-- swing qualifies; a sledgehammer or a slow shovel swing, or a worn or winded
+-- fighter, does not.
+function Combat.fastFitStrike(weapon, readiness)
+    if type(weapon) ~= "table" or type(readiness) ~= "table" or weapon.ranged
+        or weapon.equipped == false or (tonumber(weapon.condition) or 0) <= 0
+        or (tonumber(weapon.conditionRatio) or 0) < 0.2 then return false end
+    local utility = U()
+    if (tonumber(weapon.weight) or math.huge)
+            > (tonumber(utility.config("combatFastWeaponMaxWeight")) or 3.0)
+        or (tonumber(weapon.baseSpeed) or 0)
+            < (tonumber(utility.config("combatFastWeaponMinSpeed")) or 0.9) then return false end
+    return (tonumber(readiness.health) or 0) >= 85
+        and readiness.staminaCritical ~= true
+        and (tonumber(readiness.endurance) or 0)
+            > (tonumber(readiness.enduranceReserve) or 0.3) + 0.08
+        and (tonumber(readiness.woundPressure) or 0) <= 0.5
+        and (tonumber(readiness.pain) or 0) <= 1
+end
+
+-- The swing itself: the target stands in front inside this weapon's band and
+-- is not mid-lunge, no other zombie this fighter must answer stands beside or
+-- behind it within grab reach, nothing friendly is in the line, and there is
+-- still somewhere to step back to. Zombies another member is already
+-- fighting (the squad plan's shared set) only count when at arm's length.
+-- lead lets a closing zombie take the swing as it walks into reach.
+function Combat.fastStrikeOpening(actor, player, snapshot, target, weapon, readiness, lead)
+    snapshot = type(snapshot) == "table" and snapshot or {}
+    if not target or not target.actor or not Combat.fastFitStrike(weapon, readiness)
+        or target.visible ~= true or target.obstructed == true
+        or target.attacking == true or target.bearing ~= "front"
+        or #(snapshot.escapeSquares or {}) == 0 then return false end
+    local utility = U()
+    if utility.isGoneTarget(target.actor) or not utility.sameFloor(actor, target.actor) then
+        return false
+    end
+    local minimum, maximum = Combat.meleeRange(actor, weapon.item)
+    if not maximum then return false end
+    local nativeMinimum = math.max(0.15, tonumber(weapon.minRange)
+        or (minimum and minimum + (utility.config("combatMeleeInnerTolerance") or 0.15))
+        or 0.15)
+    local ax, ay = utility.position(actor)
+    local tx, ty = utility.position(target.actor)
+    if ax == nil or tx == nil then return false end
+    local fx, fy = tx - ax, ty - ay
+    local distance = math.sqrt(fx * fx + fy * fy)
+    if distance < nativeMinimum + 0.05
+        or distance > maximum + math.max(0, math.min(0.32, tonumber(lead) or 0)) then return false end
+    local plan = type(snapshot.squadPlan) == "table" and snapshot.squadPlan or nil
+    local shared = plan and type(plan.shared) == "table" and plan.shared or nil
+    local grab = tonumber(utility.config("combatFastStrikeClearRadius")) or 2.25
+    -- A short blade barely knocks back. As in solo kiting, it never swings
+    -- while a second pursuer can arrive during the native recovery.
+    local shortBand = maximum - nativeMinimum < 0.5
+    for index = 1, math.min(#(snapshot.threats or {}), 32) do
+        local threat = snapshot.threats[index]
+        if threat.actor and threat.actor ~= target.actor and threat.obstructed ~= true
+            and (threat.posture ~= "downed" or threat.gettingUp == true) then
+            local zx, zy = utility.position(threat.actor)
+            if zx then
+                local dx, dy = zx - ax, zy - ay
+                local gapSq = dx * dx + dy * dy
+                local held = shared and shared[threat.actor]
+                local radius = held and 1.1 or grab
+                if gapSq <= radius * radius and (gapSq <= 0.01
+                    or dx * fx + dy * fy <= 0.5 * math.sqrt(gapSq) * distance) then
+                    return false
+                end
+                if shortBand and not held and gapSq <= 36 then
+                    local speed = math.max(0.75, tonumber(threat.closingSpeed) or 0,
+                        tonumber(target.closingSpeed) or 0)
+                    if (math.sqrt(gapSq) - 0.8) / speed <= 1.2 then return false end
+                end
+            end
+        end
+    end
+    player = player or (type(snapshot.player) == "table" and snapshot.player.actor or nil)
+    return not Combat.friendlyFireBlocked(actor, target.actor, {
+        player = player, snapshot = snapshot, kind = "melee",
+    })
 end
 
 -- Return the same tolerant melee band used by the combat decision loop. Other
@@ -1523,7 +1639,9 @@ function Combat.openFront(snapshot, target, readiness)
     if type(snapshot) ~= "table" or type(target) ~= "table" or type(readiness) ~= "table" then
         return false
     end
-    if snapshot.encircled == true or target.bearing == "rear" then return false end
+    local encircled = readiness.encircled
+    if encircled == nil then encircled = snapshot.encircled end
+    if encircled == true or target.bearing == "rear" then return false end
     local close = tonumber(readiness.close) or math.huge
     if close <= 1 and (tonumber(readiness.occupiedSectors) or math.huge) <= 1 then return true end
     local plan = snapshot.squadPlan
@@ -2735,6 +2853,15 @@ function Combat.readiness(actor, snapshot, weapon, commands)
         or tonumber(snapshot.closeThreatCount) or immediate
     local occupied = tonumber(snapshot.reachableThreatSectors)
         or tonumber(snapshot.occupiedThreatSectors) or 0
+    -- Stamina reserve answers to everything in reach; the fight judgement
+    -- below answers to this companion's own share of it.
+    local rawImmediate, rawClose, rawOccupied = immediate, close, occupied
+    local encircled = snapshot.encircled == true
+    local share = Combat.ownShare(actor, snapshot)
+    if share then
+        immediate, close, occupied = share.immediate, share.close, share.occupied
+        encircled = share.encircled
+    end
     local escapeSquares = snapshot.escapeSquares or {}
     local bestEscape = escapeSquares[1]
     local escapeDanger = bestEscape and (tonumber(bestEscape.danger) or 0) or 3
@@ -2746,8 +2873,8 @@ function Combat.readiness(actor, snapshot, weapon, commands)
     local reserve = (utility.config("combatMinimumEnduranceReserve") or 0.18)
         + math.max(0, weaponCost - 1) * 0.035
         + math.max(0, 5 - fitness) * 0.018
-        + math.max(0, immediate - 1) * 0.03
-        + math.max(0, occupied - 1) * 0.035
+        + math.max(0, rawImmediate - 1) * 0.03
+        + math.max(0, rawOccupied - 1) * 0.035
         + (weapon and (tonumber(weapon.weight) or 0) >= heavyThreshold and 0.05 or 0)
         + (#escapeSquares == 0 and 0.1 or math.min(0.08, escapeDanger * 0.02))
     reserve = utility.clamp(reserve,
@@ -2770,7 +2897,7 @@ function Combat.readiness(actor, snapshot, weapon, commands)
     local externalRisk = immediate * 12 + math.max(0, close - capacity) * 8
         + math.max(0, occupied - 1) * 12 + escapeDanger * 5
         + localFootingRisk
-    if snapshot.encircled then externalRisk = externalRisk + 22 end
+    if encircled then externalRisk = externalRisk + 22 end
     if #escapeSquares == 0 then externalRisk = externalRisk + 10 end
     if actorIsIndoor(actor) and occupied >= 2 then externalRisk = externalRisk + 6 end
     local staminaCritical = endurance <= reserve
@@ -2803,6 +2930,9 @@ function Combat.readiness(actor, snapshot, weapon, commands)
         immediate = immediate,
         close = close,
         occupiedSectors = occupied,
+        rawImmediate = rawImmediate,
+        rawClose = rawClose,
+        encircled = encircled,
         escapeCount = #escapeSquares,
         escapeDanger = escapeDanger,
         escapeClearance = escapeClearance,
@@ -2891,6 +3021,17 @@ function Combat.assessOverrun(actor, snapshot, weapon, commands, options)
         or tonumber(snapshot.closeImmediateCount) or math.min(reportedImmediate, close)
     local occupied = tonumber(snapshot.reachableThreatSectors)
         or tonumber(snapshot.occupiedThreatSectors) or 0
+    -- Wounds and stamina judge everything in reach. The risk score judges
+    -- this companion's own share: a zombie another member is already
+    -- fighting is that member's exchange unless it is coming for this one.
+    local rawImmediate, rawClose = immediate, close
+    local encircled = snapshot.encircled == true
+    local share = Combat.ownShare(actor, snapshot)
+    local sharedCount = share and share.shared or 0
+    if share then
+        immediate, close, occupied = share.immediate, share.close, share.occupied
+        encircled = share.encircled
+    end
     local support = readiness.support
     local capacity = readiness.capacity
     local noEscape = #(snapshot.escapeSquares or {}) == 0
@@ -2906,7 +3047,7 @@ function Combat.assessOverrun(actor, snapshot, weapon, commands, options)
         and not readiness.staminaCritical
         and snapshot.squadPlan and (tonumber(snapshot.squadPlan.holds) or 1) >= 2
         and immediate <= 2 and close <= 2
-        and occupied <= 2 and not snapshot.encircled
+        and occupied <= 2 and not encircled
         and not (snapshot.squadPlan and snapshot.squadPlan.mode == "disengage")
         and SC.GuardPost and (SC.GuardPost.coveredStair(actor, guard, snapshot)
             or SC.GuardPost.coveredDoor ~= nil and SC.GuardPost.coveredDoor(actor, guard, snapshot))
@@ -2944,7 +3085,7 @@ function Combat.assessOverrun(actor, snapshot, weapon, commands, options)
         + contribution("footing", readiness.footing and
             ((readiness.footing.tree and 6 or 0)
                 + math.max(0, readiness.footing.crowd - 1) * 3) or 0)
-        + contribution("encircled", snapshot.encircled and 22 or 0)
+        + contribution("encircled", encircled and 22 or 0)
         + contribution("no_escape", noEscape and 8 or 0)
         + contribution("indoors", indoors and not coveredStair and 8 or 0)
         + contribution("health", assessment.health < 45
@@ -2986,7 +3127,7 @@ function Combat.assessOverrun(actor, snapshot, weapon, commands, options)
     -- Give retreat an explicit trigger before a bite drains the last health;
     -- nearby allies and an aggressive doctrine do not cancel this limit.
     local woundedWithdrawal = assessment.health <= 55
-        and (immediate >= 1 or close >= 2)
+        and (rawImmediate >= 1 or rawClose >= 2)
     local squadMode = snapshot.squadPlan and snapshot.squadPlan.mode
     -- With allies beside them and every contact still outside grab range,
     -- front-line fighters can hold the outer weapon edge for one exchange.
@@ -2994,7 +3135,7 @@ function Combat.assessOverrun(actor, snapshot, weapon, commands, options)
     -- group spreads around them, or the only escape lane closes.
     if immediate == 0 and close >= 2 and close <= 4
         and occupied <= 2 and support >= 1 and not noEscape
-        and snapshot.encircled ~= true and squadMode ~= "disengage"
+        and encircled ~= true and squadMode ~= "disengage"
         and assessment.health >= 85 and readiness.staminaCritical ~= true then
         threshold = threshold + 10
     end
@@ -3011,18 +3152,18 @@ function Combat.assessOverrun(actor, snapshot, weapon, commands, options)
         localKite, localKiteReason = meleeKitingContext(
             options.kitingMemo, actor, snapshot, options.target, weapon, readiness)
     end
-    local overrun = woundedWithdrawal or immediate >= 3 or snapshot.encircled == true
+    local overrun = woundedWithdrawal or immediate >= 3 or encircled
         or squadWithdrawal
-        or readiness.staminaCritical and (immediate >= 1 or close >= 2)
+        or readiness.staminaCritical and (rawImmediate >= 1 or rawClose >= 2)
         or risk >= threshold
     if localKite then overrun = false end
     local cause
     if overrun then
         if woundedWithdrawal then cause = "health"
         elseif immediate >= 3 then cause = "immediate_count"
-        elseif snapshot.encircled == true then cause = "encircled"
+        elseif encircled then cause = "encircled"
         elseif squadWithdrawal then cause = "squad_pressure"
-        elseif readiness.staminaCritical and (immediate >= 1 or close >= 2) then
+        elseif readiness.staminaCritical and (rawImmediate >= 1 or rawClose >= 2) then
             cause = "stamina"
         else
             local magnitude = 0
@@ -3039,6 +3180,10 @@ function Combat.assessOverrun(actor, snapshot, weapon, commands, options)
         immediate = immediate,
         close = close,
         occupiedSectors = occupied,
+        rawImmediate = rawImmediate,
+        rawClose = rawClose,
+        sharedContacts = sharedCount,
+        encircled = encircled,
         support = support,
         coveredStair = coveredStair == true,
         indoors = actorIsIndoor(actor),
@@ -3058,8 +3203,13 @@ end
 -- The fight in front of this actor plus what is credibly about to join it.
 -- Held here rather than called directly so a missing model degrades to the old
 -- broad value instead of throwing in the middle of a swing.
-function Combat._engagementPressure(snapshot)
+function Combat._engagementPressure(snapshot, actor)
     local model = SC.CombatThreatModel
+    local share = actor and Combat.ownShare(actor, snapshot) or nil
+    if share and type(model) == "table" and type(model.localPressure) == "function" then
+        return math.max(0, model.localPressure(share.immediate, share.close, share.immediate))
+            + math.max(0, tonumber(snapshot.incomingPressure) or 0)
+    end
     if type(model) == "table" and type(model.engagementPressure) == "function" then
         return model.engagementPressure(snapshot)
     end
@@ -3071,13 +3221,15 @@ local function retreatUtility(actor, snapshot, weapon, readiness)
     local assessment = { health = readiness.health }
     -- The fight in front of this actor, plus what is credibly about to join it.
     -- Zombies that are merely visible are awareness, and awareness does not get
-    -- multiplied by sixteen.
-    local pressure = Combat._engagementPressure(snapshot)
+    -- multiplied by sixteen. Nor is a zombie another member is fighting.
+    local pressure = Combat._engagementPressure(snapshot, actor)
     local value = pressure * 16 + readiness.woundPressure * 12
         + (1 - readiness.endurance) * 28 + readiness.panic * 4
         + readiness.stress * 0.08 + readiness.pain * 3
         + readiness.heavyLoad * 3 + readiness.escapeDanger * 4
-    if snapshot.encircled then value = value + 35 end
+    local encircled = readiness.encircled
+    if encircled == nil then encircled = snapshot.encircled end
+    if encircled then value = value + 35 end
     -- No route out and something already on us: less than proven encirclement,
     -- more than nothing. Previously this produced a full encircled verdict from
     -- an escape search that had merely not finished.
@@ -3578,7 +3730,7 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
                 "melee", weapon.item)
         if not canStrike then return {}, distance end
     end
-    local pressure = Combat._engagementPressure(snapshot)
+    local pressure = Combat._engagementPressure(snapshot, actor)
     readiness = readiness or Combat.readiness(actor, snapshot, weapon, commands)
     local isolatedFront = Combat.openFront(snapshot, target, readiness)
     local fatiguePenalty = (1 - readiness.endurance) * 24
@@ -5062,6 +5214,22 @@ local function executeRetreatCounter(actor, player, snapshot, target, weapon, co
     if utility.isGoneTarget(target.actor) then return false end
     local cooldown = utility.config("combatRetreatCounterCooldownMs") or 1100
     if now - (tonumber(state.lastRetreatCounterAt) or 0) < cooldown then return false end
+    -- Fit and quick: land the swing on the zombie in front, then the next
+    -- pulse steps back. Not when surrounded or with three of its own share
+    -- already at arm's length.
+    if overrun.encircled ~= true
+        and (tonumber(overrun.immediate) or math.huge)
+            <= (utility.config("combatFastStrikeMaxImmediate") or 2)
+        and Combat.fastStrikeOpening(actor, player, snapshot, target, weapon, overrun.readiness)
+        and utility.move(actor, "walk", {
+            action = "attack_melee", weapon = weapon.item,
+            target = target.actor, retreatCounter = true,
+            combatDoctrine = commands.combatDoctrine,
+        }) == true then
+        state.lastRetreatCounterAt = now
+        claimTarget(target.actor, actor, now)
+        return true, "retreat_melee"
+    end
     local immediate = tonumber(snapshot.closeImmediateCount)
         or tonumber(snapshot.immediateCount) or #(snapshot.immediateAttackers or {})
     if snapshot.encircled == true
@@ -5139,6 +5307,7 @@ local function executeRetreatCounter(actor, player, snapshot, target, weapon, co
     end
     return true, action
 end
+Combat._executeRetreatCounterForTests = executeRetreatCounter
 
 -- A pending path is not proof of escape. Defend a pinned actor against the
 -- nearest usable contact, even when target selection is holding another zombie.

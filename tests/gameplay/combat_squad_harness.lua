@@ -424,6 +424,38 @@ local function withdrawalChecks()
 end
 withdrawalChecks()
 
+-- 0.27.249 own share: a zombie another member is already fighting is that
+-- member's exchange, not this companion's overrun count.
+local function sharedChecks()
+    Squad.reset()
+    local sa, sb, sc = fighter("share-a", 40, 40), fighter("share-b", 42, 40), fighter("share-c", 40, 42)
+    local ya, yb, yc = zombie(39, 40), zombie(43, 40), zombie(40, 43)
+    local scene = snapshot({ sb, sc }, { ya, yb, yc })
+    local view = Squad.forActor(sa, nil, scene, "party:share", tick())
+    check(view ~= nil and view.target == ya, "S01 the fighter keeps its own nearest zombie")
+    check(view.shared ~= nil and view.shared[yb] == sb and view.shared[yc] == sc,
+        "S02 zombies held by engaged teammates are shared")
+    check(view.shared[ya] == nil, "S03 the fighter's own zombie is never shared")
+    Squad.reset()
+    scene = snapshot({ sb, sc }, { ya, yb, yc })
+    scene.threats[2].target = sa
+    view = Squad.forActor(sa, nil, scene, "party:share", tick())
+    check(view.shared ~= nil and view.shared[yb] == nil and view.shared[yc] == sc,
+        "S04 a zombie going for this fighter stays in its count")
+    -- An owner still walking in from farther away than this fighter is not
+    -- yet in the exchange.
+    Squad.reset()
+    local far = fighter("share-far", 45.5, 40)
+    local near = zombie(42, 40)
+    scene = snapshot({ far }, { ya, near })
+    view = Squad.forActor(sa, nil, scene, "party:share", tick())
+    check(view ~= nil and view.target == ya, "S05 the fighter holds its own zombie")
+    check(view.shared == nil or view.shared[near] == nil,
+        "S05 a zombie whose holder is farther than this fighter is still counted")
+    Squad.reset()
+end
+sharedChecks()
+
 Squad.reset()
 SC.Combat.primaryWeaponUsable, SC.Navigation.openSegment, SC.ZombieFacts =
     oldUsable, oldOpen, oldFacts
