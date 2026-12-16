@@ -25,7 +25,16 @@ to another companion only when that companion is 0.75 m closer to it than
 its current victim. A helper at reach (about 1.1 m) never draws a zombie
 that is biting someone at 0.3-0.6 m.
 
-2. Fit strike. A fit fellow (health 85+, above its endurance reserve, no
+2. A crowd after somebody else is not pressure. Sensing marks a zombie
+"engaged elsewhere" when it is standing, its live target is somebody else on
+the same floor, and that target is nearer to it than this fellow by more
+than 0.5 m (the 0.75 m targeting switch margin less a quarter metre to
+spare). Such a zombie cannot turn on the fellow yet. It no longer counts
+toward the fellow's immediate, close or encirclement counts, so it cannot
+trigger the overrun retreat. It stays in the threat list: the fellow can
+still choose it as a target and still sees it coming.
+
+3. Fit strike. A fit fellow (health 85+, above its endurance reserve, no
 pain or wound pressure) with a melee weapon up to 3.0 kg and base speed 0.9
 or more swings at the zombie in front before stepping back. It does this as
 a retreat counter and as the first choice of a kiting fellow. Live it is
@@ -69,12 +78,23 @@ waves only.
   rescue + strike, all tunings    25      25        49 s          0.92            3.3
   rescue + strike, as shipped      8       8        46 s          1.12            4.2
   rescue without the strike        8       7        42 s          1.25            2.9
+  + engaged elsewhere (shipped)    8       8        39 s          0.25            2.0
 
 The rescue clears the wave about 17 s sooner than 0.27.248: 25 fights
 against 7, one-sided permutation p = 0.007.
 
-Losses did not change. Every build loses about one fellow per fight
-(p = 0.5). Most of these deaths are still the first fellow the crowd
+Engaged elsewhere is the change that cut losses. Eight fights lost two
+fellows in all, against one per fight on 0.27.248 (one-sided permutation
+p = 0.02) and 1.12 per fight for the rescue alone (p = 0.04). The waves fell
+in 39 s against 67 s on 0.27.248 (p = 0.002). Fellows spent 6.7 percent of
+their time in overrun retreat instead of 23 percent, and approached or
+fought instead. Logged under the rescue alone, 40 percent of overrun
+retreats came with no zombie after the fellow and none within 1.6 m. The
+zombies counted as pressure were the pile on a friend, so its neighbours
+backed away and left the friend alone under it.
+
+Before that change, losses did not move. Every build lost about one fellow
+per fight (p = 0.5). Most of these deaths are still the first fellow the crowd
 reaches: it is wounded in the first 10 s while boxed in by its friends.
 Under the rescue it lasts longer, a median of 27 s from first wound to
 death against 21 s with the strike alone. But help does not arrive in time
@@ -91,11 +111,21 @@ by 0.12 deaths and 4 s.
 
 Open
 
-- The first fellow the crowd reaches is boxed in by its own friends. Its
-  navigation answers "holding personal space", and it often has a single
-  escape square. Making room for it is the next lever on losses.
+- The first fellow the crowd reaches is still sometimes boxed in by its own
+  friends. Its navigation answers "holding personal space", and it often
+  has a single escape square.
 - Friendly hits around a pile. Capping helpers per victim, not per zombie,
   would thin the crowd.
+- A stalled fight. In about one fight in eight, across every build, one
+  zombie stays in its attack on a fellow at 0.2-0.8 m without doing damage,
+  and the fellow and its neighbours hold range until the window closes.
+  Most close-range holds are the friendly-fire veto (253 of 261 holds with
+  the fellow's own zombie under 0.9 m). The engine hits a friend only
+  inside the weapon's cone (MinAngle 0.75 for the crowbar, about 41
+  degrees) and within MaxRange, measured to the nearest bone; the veto
+  refuses any friend within 0.9 m of the line instead. Matching the
+  engine's cone would release only 17 percent of the holds, so the veto is
+  mostly right.
 
 Kill speed
 
@@ -117,5 +147,12 @@ Tried and dropped
 - A 2 s retreat-goal commitment. Wounded fellows re-pick their retreat
   square often, and each new pick restarts the native path search. Holding
   the square did not change the switch rate or the losses.
+- Bleed care beside a melee. A bleeding fellow could dress its wound when
+  every close zombie was busy with someone else 2.5 m or more away, and a
+  critical bleed outranked the fight. Fourteen fights: one death per fight,
+  as without it. Dead fellows spent about 82 percent of their bleeding time
+  in contact, so a clear window rarely came.
+- Intercepting zombies on their way to a pile. Three fights, 1.67 deaths
+  per fight; the piles did not shrink.
 - A 30-second kill count. It favoured early aggression. Judge combat on
   whole 90 s fights, with several fights per arm.

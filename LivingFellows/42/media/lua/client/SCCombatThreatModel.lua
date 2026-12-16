@@ -82,6 +82,9 @@ end
 
 -- The sensing pass already has coordinates, posture and LOS. Classify only
 -- those bounded records; never initiate a new world scan to judge a crowd.
+-- A zombie the sensing pass marked as engaged with somebody else cannot turn
+-- on this companion yet. Counting it sent every fellow beside a friend's
+-- crowd into retreat, leaving the friend alone with it.
 function Model.reachable(threats, x, y, z)
     if x == nil or y == nil then return nil end
     local immediate, close, bearings, sectors, seen = 0, 0, {}, {}, 0
@@ -102,7 +105,8 @@ function Model.reachable(threats, x, y, z)
                     and (not crawler or distanceSq <= 2 * 2)
                 local urgent = distanceSq <= 2.25 * 2.25
                     and (not crawler or distanceSq <= 1.4 * 1.4)
-                if accessible and not grounded and closeEnough then
+                if accessible and not grounded and closeEnough
+                    and threat.engagedElsewhere ~= true then
                     close = close + 1
                     local angle = math.atan2(dy, dx)
                     bearings[#bearings + 1] = angle

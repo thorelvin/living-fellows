@@ -352,6 +352,10 @@ decision | phase | actor | observed values
 - | offer | sc-nearer-gun-target | z-shot-distance-10 | retreat | 36.00 | - | - | false | false | false | - | -
 - | kite-action | sc-share-fighter | z-share-front | backstep | 160.00 | -1.000 | 0.000 | false | true | false | - | -
 - | kite-action | sc-share-fighter | z-share-front | melee | 160.00 | - | - | false | true | false | - | -
+- | context | sc-horde-fighter | - | false | target_or_weapon | - | - | - | -
+- | overrun | sc-horde-fighter | - | true | immediate_count | 58.04 | 62.00 | 0 | false
+- | context | sc-horde-fighter | - | false | target_or_weapon | - | - | - | -
+- | overrun | sc-horde-fighter | - | false | - | 12.00 | 62.00 | 0 | false
 - | context | cpu-melee-kite | cpu-kite-target | true | open | -1.000 | 0.000 | false | false
 - | kite-action | cpu-melee-kite | cpu-kite-target | hold_range | 150.00 | - | - | false | true | false | - | -
 - | support | cpu-support-fighter | cpu-support-target | engage | 1 | engage | false | false

@@ -6,9 +6,10 @@
 
 Bridge protocol 42.22-isocompanion-41.
 
+- Stop fellows fleeing a crowd that is not after them. A zombie on its way to somebody else, who is nearer to it than the fellow by more than the targeting switch margin (0.75 m, plus a quarter metre to spare), no longer counts toward the fellow's overrun, encirclement or close-pressure checks. It is still a target the fellow can strike. Before this, one pile on a friend sent everyone within reach of it into retreat: a quarter of all fellow time in a sixteen-fellow fight was spent backing away, most of it with no zombie after the fellow at all.
 - Send free fellows to a friend under attack. A fit fellow (health 70 or more) with no zombie after it walks up to a zombie biting a friend within 6 m and strikes it from the far side, at the edge of its reach, where the friend is out of the swing. At most two helpers go to one zombie. A zombie that turns on the helper, or a loose one coming near, sends it back to its own defence. Before this, the friendly-fire check refused every swing at a zombie within 0.9 m of a friend, so a fellow under a pile fought alone while healthy friends held range or backed away.
 - Let a fit fellow land a swing on the zombie in front before stepping back, while kiting or withdrawing, with any melee weapon up to axe weight. A short blade still waits when a second zombie could arrive during its recovery; a sledgehammer or a slow shovel steps back without the swing.
-- Sixteen armed fellows against ten zombies on open ground, 90 s fights: the wave falls in about 46-49 s instead of 67 s on 0.27.248. About one fellow is still lost per fight, as before, and fellows now hit each other three to four times per fight instead of about once. Write-up in docs/combat-study-0.27.249.txt.
+- Sixteen armed fellows against ten zombies on open ground, 90 s fights, eight fights: one fellow lost in four fights instead of one per fight on 0.27.248, every wave cleared, in about 39 s instead of 67 s, with about two friendly hits per fight. Write-up in docs/combat-study-0.27.249.txt.
 
 ## 0.27.248 - Reduce Stay furniture scan work
 

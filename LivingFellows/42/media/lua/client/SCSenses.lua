@@ -149,6 +149,21 @@ local function threatRecord(actor, player, zombie, actorSquare, reads)
     local targeting = facts.target ~= nil
         and (facts.target == actor or facts.target == player)
     local posture = facts.posture or "dead"
+    -- A standing zombie on its way to somebody else, who is nearer to it than
+    -- this companion by more than the targeting switch margin, will not turn
+    -- on this companion: it is a fight to join, not a crowd to flee.
+    local engagedElsewhere = false
+    local other = facts.target
+    if other ~= nil and other ~= actor and posture == "standing" and zombieX ~= nil
+        and distanceSq < math.huge and not U.isDead(other) and U.sameFloor(zombie, other) then
+        local ox, oy = U.position(other)
+        if ox ~= nil then
+            local onOther = math.sqrt((ox - zombieX) ^ 2 + (oy - zombieY) ^ 2)
+            engagedElsewhere = math.sqrt(distanceSq) >= onOther
+                - (U.config("zombieTargetSwitchAdvantage") or 0.75)
+                + (U.config("combatEngagedElsewhereMargin") or 0.25)
+        end
+    end
     local breaching = breachingZombie(zombie, posture, facts.climbing)
     local safeBarrier = distanceSq <= 36
         and safelySeparated(actor, player, zombie, facts, breaching, reads)
@@ -181,6 +196,7 @@ local function threatRecord(actor, player, zombie, actorSquare, reads)
         safeBarrier = safeBarrier,
         breaching = breaching,
         targeting = targeting,
+        engagedElsewhere = engagedElsewhere,
         attacking = attacking,
         gettingUp = facts.gettingUp == true,
         posture = posture,

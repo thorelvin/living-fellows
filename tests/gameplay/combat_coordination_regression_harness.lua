@@ -1523,4 +1523,42 @@ do
         "OS21 only a closing zombie gets a lead")
 
 end
+-- Three zombies within arm's reach of a fighter make an overrun -- unless
+-- they are all on a friend and cannot turn on the fighter. Counting them sent
+-- every fellow beside a friend's crowd into retreat, leaving the friend alone.
+do
+    local pile = {}
+    for index = 1, 3 do
+        local px = 11.5 + index * 0.3
+        pile[index] = { actor = character("ee-pile-" .. index, px, 11.2, "IsoZombie"),
+            x = px, y = 11.2, z = 0, posture = "upright", visible = true,
+            obstructed = false, distanceSq = (px - 10.5) ^ 2 + 0.49,
+            engagedElsewhere = true }
+    end
+    local busy = SC.CombatThreatModel.reachable(pile, 10.5, 10.5, 0)
+    check(busy ~= nil and busy.close == 0 and busy.immediate == 0 and busy.surrounded == false,
+        "EE07 zombies engaged elsewhere are seen but not counted as reachable")
+    local function pressed(engaged)
+        local snapshot = snapshotWith(0)
+        for _, threat in ipairs(pile) do threat.engagedElsewhere = engaged end
+        snapshot.threats = pile
+        snapshot.immediateAttackers, snapshot.immediate = pile, pile
+        snapshot.immediateCount, snapshot.closeImmediateCount = 3, 3
+        snapshot.closeThreatCount, snapshot.threatCount = 3, 3
+        SC.CombatThreatModel.apply(snapshot, {
+            actorX = 10.5, actorY = 10.5, actorZ = 0,
+            immediateCount = 3, closeThreatCount = 3, closeImmediateCount = 3,
+            occupiedThreatSectors = 1, visibleCount = 3, threats = pile,
+            escapeSquares = snapshot.escapeSquares,
+        })
+        return SC.Combat.assessOverrun(fighter, snapshot, weapon,
+            { combatMode = "defensive", morale = 70 })
+    end
+    local onMe = pressed(nil)
+    check(onMe.overrun == true, "EE08 three zombies in arm's reach that can turn on the fighter overrun it")
+    local onFriend = pressed(true)
+    check(onFriend.overrun == false,
+        "EE09 the same three on a friend leave the fighter in the fight: " .. tostring(onFriend.cause))
+    pile[1].engagedElsewhere, pile[2].engagedElsewhere = nil, nil
+end
 print("COMBAT_COORDINATION_REGRESSION_PASS checks=" .. tostring(checks))

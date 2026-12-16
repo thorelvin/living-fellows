@@ -1067,6 +1067,9 @@ local valueData = {
     zombieTargetRadius = 18,
     zombieTargetCloseNoticeRadius = 2.5,
     zombieTargetSwitchAdvantage = 0.75,
+    -- A zombie on somebody else is still counted as this companion's threat
+    -- unless it is at least this much farther than the switch advantage allows.
+    combatEngagedElsewhereMargin = 0.25,
     zombieTargetMaxChecks = 128,
     zombieTargetMemoryFrames = 200,
     zombieAttackReach = 1.3,

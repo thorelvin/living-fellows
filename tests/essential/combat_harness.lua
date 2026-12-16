@@ -421,4 +421,43 @@ do
     navigation.request = request
     victim.worldX = nil
 end
+-- A zombie closing on somebody else, who is nearer to it than this fellow by
+-- more than the targeting switch margin, cannot turn on this fellow yet. The
+-- sensing record marks it, so the overrun check does not send the fellow away
+-- from a friend's crowd.
+do
+    local U, Senses = SC.GameplayUtil, SC.Senses
+    LosUtil.openGround(-48, -20, 6)
+    local watcher = f.actor("ee-watcher", -50, -20, {forwardX=1,forwardY=0})
+    local friend = f.actor("ee-friend", -47, -20, {})
+    f.registry[watcher.id], f.registry[friend.id] = watcher, friend
+    local zed = f.zombie(-48, -20, {})
+    local function record()
+        return Senses._threatRecordForTests(watcher, nil, zed, watcher:getSquare())
+    end
+    zed.target = friend
+    local seen = record()
+    check(seen and seen.engagedElsewhere == true,
+        "EE01 a zombie 1 m from a friend and 2 m from this fellow is engaged elsewhere")
+    zed.target = watcher
+    check(record().engagedElsewhere == false, "EE02 a zombie after this fellow is not engaged elsewhere")
+    zed.target = nil
+    check(record().engagedElsewhere == false, "EE03 a zombie with no target is not engaged elsewhere")
+    zed.target, friend.worldX = friend, -44.5
+    check(record().engagedElsewhere == false,
+        "EE04 a zombie 3 m from its target and 2 m from this fellow would turn on it")
+    friend.worldX = -45.6
+    check(record().engagedElsewhere == true,
+        "EE04b at 1.9 m from its target it stays on it")
+    friend.worldX = -44.9
+    check(record().engagedElsewhere == false,
+        "EE04c at 2.6 m the quarter-metre margin still counts it as a threat")
+    friend.worldX = nil
+    zed.animVariables.bCrawling = true
+    check(record().engagedElsewhere == false, "EE05 a crawler is not judged by its target")
+    zed.animVariables.bCrawling = nil
+    friend.dead = true
+    check(record().engagedElsewhere == false, "EE06 a zombie over a dead friend is loose again")
+    friend.dead = nil
+end
 print("BEHAVIOUR_COMBAT_PASS checks=" .. tostring(f.checks()))
