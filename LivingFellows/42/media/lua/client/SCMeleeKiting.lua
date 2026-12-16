@@ -60,10 +60,6 @@ function Kiting.context(actor, snapshot, target, weapon, readiness)
     if distance < 0.01 or distance > 6 then return nil, "distance" end
     fx, fy = fx / distance, fy / distance
     local second, secondArrival, nearest, count = math.huge, math.huge, distance, 0
-    -- A zombie another member is already fighting is that member's exchange:
-    -- it neither crowds nor flanks this fighter until it is at arm's length.
-    local plan = snapshot.squadPlan
-    local shared = type(plan) == "table" and type(plan.shared) == "table" and plan.shared or nil
     for index = 1, math.min(#(snapshot.threats or {}), 32) do
         local threat = snapshot.threats[index]
         if threat.actor and threat.visible ~= false and threat.obstructed ~= true
@@ -73,8 +69,7 @@ function Kiting.context(actor, snapshot, target, weapon, readiness)
             if zx ~= nil then
                 local dx, dy = zx - ax, zy - ay
                 local gap = math.sqrt(dx * dx + dy * dy)
-                if gap <= 6 and not (shared and threat.actor ~= target.actor
-                    and shared[threat.actor] and gap > 1.1) then
+                if gap <= 6 then
                     count = count + 1
                     -- A clear rear lane is not permission to ignore a flank.
                     if gap < 0.01 or (dx * fx + dy * fy) / gap < 0.2 then return nil, "flank" end

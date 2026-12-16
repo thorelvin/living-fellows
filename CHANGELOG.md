@@ -2,13 +2,12 @@
 
 # Changelog
 
-## 0.27.249 - Fight a crowd as one squad
+## 0.27.249 - Swing before stepping back
 
 Bridge protocol 42.22-isocompanion-41.
 
-- Judge each fellow's own share of a crowd. A zombie another fellow is already fighting stays that fellow's exchange unless it comes for this one, so it no longer forces a retreat, closes the front or crowds a kiting fellow. Wounds and stamina still count everything in reach.
-- Let a fit fellow land a swing on the zombie in front before stepping back, while kiting or withdrawing, with any melee weapon up to axe weight. A short blade still waits when a second zombie could arrive during its recovery; a sledgehammer or a shovel steps back without the swing.
-- Sixteen armed fellows against ten zombies on open ground (30 s): crowbars killed 3.2 zombies on average over 5 trials, up from 1.5 over 13 trials on 0.27.248; axes killed 4.0 over 5 trials. Fellows lost no more often.
+- Let a fit fellow land a swing on the zombie in front before stepping back, while kiting or withdrawing, with any melee weapon up to axe weight. A short blade still waits when a second zombie could arrive during its recovery; a sledgehammer or a slow shovel steps back without the swing.
+- Sixteen armed fellows against ten zombies on open ground (90 s, 17 trials): the swing is taken often and costs nothing measurable. On both 0.27.248 and 0.27.249 the wave falls in about a minute and one or two fellows are lost per fight. Write-up in docs/fit-strike-0.27.249.txt.
 
 ## 0.27.248 - Reduce Stay furniture scan work
 

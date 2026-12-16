@@ -1,0 +1,78 @@
+Fit strike and the 16-v-10 combat study -- 0.27.249
+
+What ships
+
+A fit fellow (health 85+, above its endurance reserve, no pain or wound
+pressure) with a melee weapon up to 3.0 kg and base speed 0.9 or more swings
+at the zombie in front before stepping back: as a retreat counter and as the
+first choice of a kiting fellow. It needs the target in front, inside the
+weapon band (a closing zombie may be up to 0.32 m beyond reach), not
+mid-lunge, no other zombie within 2.25 m beside or behind, no friendly in
+the line, an escape square, at most two zombies at arm's length, and no
+encirclement. A short blade still waits when a second pursuer could arrive
+within 1.2 s of its recovery. Sledgehammers and slow shovels step back
+without the swing. Only companions move differently; zombie navigation is
+untouched.
+
+Live result: neutral. The strike is taken often (55-77 kiting swings per
+fight) and costs nothing measurable, but it does not change how fast the
+fight ends or how many fellows fall.
+
+Method
+
+Live probe on Build 42.23.0: sixteen fellows on Stay with crowbars, player
+32 tiles off, ten zombies spawned 6-9 tiles out, FPS capped, 90 s window.
+Each run traces every overrun assessment, native move requests, weapon hits
+(with damage and target), bleeding samples, medical attempts and, for
+wounded fellows, every move and navigation request with its result and the
+fellow's native state. A fellow that died and rose is counted as risen.
+
+  build                       runs  wave cleared   time to clear      dead per fight
+  0.27.248                      7   7              39-89 s, mean 66   1 1 2 1 0 1 1 (1.0)
+  fit strike (shipped)         10   9              45-85 s, mean 62   2 1 2 0 2 0 1 1 3 3 (1.5)
+
+The death difference is within noise at this sample size (one or two deaths
+per fight either way).
+
+Tried and dropped
+
+Own share of the crowd. Each fellow ignored zombies a squad mate was already
+fighting when it judged overrun, readiness, open front, pressure and kiting.
+Over 30 s it doubled kills against Codex's 0.27.243-248 benchmark, but that
+baseline used a different probe; with the same probe 0.27.248 kills 2.4 in
+30 s, not 1.5. Over 90 s it lost about three fellows per fight against one
+(3 3 3 with the strike, 3 2 5 without; 1 0 4 with the share switched off),
+because zombies do not stay with the fellow the plan assigned them to.
+
+Narrow melee friendly-fire lane. Vetoing a swing only for a friend inside
+the weapon's native cone and reach did not raise kills (2 2 1 in 30 s).
+The probe also showed that fellows already hit each other 1-6 times per
+fight on both builds.
+
+Retreat-goal commitment. Wounded fellows in a crowd re-pick their retreat
+square every pulse (16-29 percent of retreat requests switch goal within a
+second) and the native path search restarts each time. Holding a chosen
+square for 2 s while it stayed clear passed its harness, but the live switch
+rate stayed the same and so did losses, so it was removed.
+
+Findings
+
+Kill speed is set by weapon skill, not tactics. Game damage is scaled by
+0.3 + 0.1 x weapon level. All sixteen fixture fellows have Blunt 0, so a
+crowbar does 30 percent damage and a kill takes 7-8 landed hits. A fresh
+player needs the same. Fellows do earn weapon experience from their hits
+through the stock OnWeaponHitXp path (14 of 16 gained Blunt XP in one
+fight), at the stock rate.
+
+Most deaths are mobbed fellows (12 of 16 classified): three to seven
+zombies in reach, dead about 15 s after the first wound. While mobbed, last
+stand swings and shoves are refused by the engine because the fellow is in
+PlayerHitReactionState or getting up from a knockdown, and its retreat goal
+keeps changing. The rest bled out after breaking contact.
+
+Open
+
+Mobbed fellows: knockdowns and hit reactions block their actions, and the
+retreat goal flips for reasons other than ranking alone (clearance, the
+no-progress block, other retreat callers). The next step is to log why each
+retreat goal changes before trying another fix.

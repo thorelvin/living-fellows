@@ -395,11 +395,7 @@ local function build(actor, snapshot, cohort, now, x, y, z, player, previous)
         withdrawal = { since = before and before.since or now, rearGuard = rear and rear.actor or nil }
     end
     local held = assign(members, threats)
-    local owners = setmetatable({}, { __mode = "k" })
-    for member, threat in pairs(held) do
-        threat.covered = true
-        owners[threat.actor] = member
-    end
+    for _, threat in pairs(held) do threat.covered = true end
     local assignments = setmetatable({}, { __mode = "k" })
     for member, threat in pairs(held) do
         assignments[member.actor] = { mode = mode, target = threat.actor,
@@ -418,7 +414,7 @@ local function build(actor, snapshot, cohort, now, x, y, z, player, previous)
         end
     end
     local fresh = { cohort = cohort, x = x, y = y, z = z, members = members,
-        assignments = assignments, owners = owners, threats = threats, mode = mode,
+        assignments = assignments, threats = threats, mode = mode,
         supportProofs = setmetatable({}, { __mode = "k" }),
         active = active, incoming = incoming, capable = capableCount,
         capacity = capacity, forecast = forecast, wanted = wanted, modeSince = modeSince,
@@ -605,34 +601,7 @@ function Squad.forActor(actor, player, snapshot, cohort, now)
         end
     end
     view.supportCount = support
-    view.shared = Squad.sharedContacts(actor, plan, x, y)
     return view
-end
-
--- Zombies another member is already fighting: its owner holds it and is in the
--- exchange (within reach of it, or nearer to it than this companion is). They
--- belong to that fight, not to this companion's overrun count, unless the
--- zombie is going for this companion. Nil when there are none.
-function Squad.sharedContacts(actor, plan, x, y)
-    if type(plan) ~= "table" or type(plan.owners) ~= "table" or x == nil then return nil end
-    local reach = tonumber(U().config("combatSquadEngagedRadius")) or 2.5
-    local shared
-    for index, threat in ipairs(plan.threats or {}) do
-        if index > 64 then break end
-        local owner = plan.owners[threat.actor]
-        if owner and owner.actor ~= actor and owner.capable and threat.victim ~= actor
-            and not threat.stairIncoming and not U().isDead(owner.actor) then
-            local ox, oy = position(owner.actor)
-            if ox then
-                local ownerSq = distanceSq(ox, oy, threat.x, threat.y)
-                if ownerSq <= reach * reach or ownerSq < distanceSq(x, y, threat.x, threat.y) then
-                    shared = shared or setmetatable({}, { __mode = "k" })
-                    shared[threat.actor] = owner.actor
-                end
-            end
-        end
-    end
-    return shared
 end
 
 -- Reject a flank before an expensive route proof when it crosses the crowd.

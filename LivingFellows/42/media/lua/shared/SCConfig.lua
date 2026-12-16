@@ -591,9 +591,6 @@ local valueData = {
     combatSquadArrivalFullMs = 3000,
     combatSquadArrivalZeroMs = 8000,
     combatSquadDisengageMargin = 2,
-    -- A zombie another member holds belongs to that member's exchange once
-    -- the holder is this close to it (or nearer to it than the asker).
-    combatSquadEngagedRadius = 2.5,
     -- A squad mode holds this long before an ordinary change; escalation to
     -- disengage is immediate.
     combatSquadModeDwellMs = 1500,
@@ -725,9 +722,9 @@ local valueData = {
     combatTacticalRetreatMaxImmediate = 1,
     combatRetreatCounterCooldownMs = 1100,
     -- A fit fighter swings at the zombie in front before stepping back, while
-    -- no unanswered zombie is within the clear radius beside or behind it and
-    -- at most two of its own share are at arm's length. Live 16-v-10 trials:
-    -- axes gained from it; a sledgehammer swing is too slow to step out of.
+    -- no other zombie is within the clear radius beside or behind it and at
+    -- most two are at arm's length. Weapons up to axe weight with a normal
+    -- swing qualify; a sledgehammer swing is too slow to step out of.
     combatFastWeaponMaxWeight = 3.0,
     combatFastWeaponMinSpeed = 0.9,
     combatFastStrikeClearRadius = 2.25,
