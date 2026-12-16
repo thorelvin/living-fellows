@@ -1,0 +1,121 @@
+Combat study and friend rescue -- 0.27.249
+
+What ships
+
+1. Help a friend in contact. A fit fellow (health 70 or more, not winded)
+with a usable melee weapon and no zombie of its own walks to a zombie that
+is biting a friend within 6 m and strikes it. "No zombie of its own" means
+no zombie targeting it within 3 m and no loose zombie within 2.25 m. "Biting
+a friend" means the zombie's live target is a companion or the player
+standing within 1.6 m of it.
+
+The helper stands at its usual striking distance on the zombie's far side,
+where the friend is at least 0.15 m beyond the weapon's reach. A crowbar
+swing can hit three targets in a cone of about 41 degrees, and the friend
+right behind the zombie is always inside that cone, so only distance keeps
+it out of the hit. At most two helpers go to one zombie. A claim lapses
+after 1.5 s. A zombie that turns on the helper, or a loose one coming
+within 2.25 m, sends the helper back to its ordinary fighting at once. So
+does a loose zombie within 3.5 m that would rather have the helper than its
+own target: one with no target, or whose target is 0.75 m farther from it
+than the helper is. The strike point keeps 3.5 m from such zombies.
+
+The idea rests on how zombies pick targets here. Targeting moves a zombie
+to another companion only when that companion is 0.75 m closer to it than
+its current victim. A helper at reach (about 1.1 m) never draws a zombie
+that is biting someone at 0.3-0.6 m.
+
+2. Fit strike. A fit fellow (health 85+, above its endurance reserve, no
+pain or wound pressure) with a melee weapon up to 3.0 kg and base speed 0.9
+or more swings at the zombie in front before stepping back. It does this as
+a retreat counter and as the first choice of a kiting fellow. Live it is
+taken often and is neutral on its own.
+
+Only companions move differently. Zombie navigation is untouched.
+
+Why fellows died
+
+The live probe is Build 42.23.0 with sixteen fellows on Stay, all with
+crowbars and all at Blunt 0. Ten zombies are spawned 6-9 tiles out. The
+player stands 32 tiles off, the FPS is capped, and the window is 90 s.
+
+Most deaths were a fellow caught by the first wave of contact. It stood in
+the middle of its friends, so it could not step back ("holding personal
+space"), and the crowd reached it. Then three to seven zombies wore it down
+over 15-20 s. Hit reactions, knockdowns and the crowd pin refused its own
+swings, shoves and steps.
+
+Logging every fellow every half second showed what its friends were doing:
+- about five were fighting their own zombies;
+- about three were holding range or kiting, waiting for a zombie that never
+  came because it was busy with the friend;
+- two or three had no zombie near them at all;
+- some were backing away because of "pressure" from zombies that were not
+  after them.
+
+None struck the zombies on the friend. The melee friendly-fire check
+refuses a swing when any friend is within 0.9 m of the line to the target.
+That line ends at the zombie, and a zombie biting a friend is within 0.6 m
+of that friend, so every such swing was refused.
+
+Results
+
+All fights use the same probe and fixture. Mean clear time counts cleared
+waves only.
+
+  build                         fights  cleared  mean clear  dead per fight  friendly hits
+  0.27.248                         7       7        67 s          1.00            1.0
+  fit strike only                 14      12        62 s          1.50            0.9
+  rescue + strike, all tunings    25      25        49 s          0.92            3.3
+  rescue + strike, as shipped      8       8        46 s          1.12            4.2
+  rescue without the strike        8       7        42 s          1.25            2.9
+
+The rescue clears the wave about 17 s sooner than 0.27.248: 25 fights
+against 7, one-sided permutation p = 0.007.
+
+Losses did not change. Every build loses about one fellow per fight
+(p = 0.5). Most of these deaths are still the first fellow the crowd
+reaches: it is wounded in the first 10 s while boxed in by its friends.
+Under the rescue it lasts longer, a median of 27 s from first wound to
+death against 21 s with the strike alone. But help does not arrive in time
+to save it.
+
+Fellows hit each other more often: three to four times per fight instead
+of about once. More fellows fight close together around a pile, and a
+friend who walks into a swing that has already started gets hit. In the
+8 shipped fights, 25 of the 33 friendly hits came from a swing already in
+progress, and 4 landed on a helper.
+
+The fit strike on its own is neutral. Rescue with and without it differs
+by 0.12 deaths and 4 s.
+
+Open
+
+- The first fellow the crowd reaches is boxed in by its own friends. Its
+  navigation answers "holding personal space", and it often has a single
+  escape square. Making room for it is the next lever on losses.
+- Friendly hits around a pile. Capping helpers per victim, not per zombie,
+  would thin the crowd.
+
+Kill speed
+
+Game damage is scaled by 0.3 + 0.1 x weapon level. All sixteen fixture
+fellows have Blunt 0, so a crowbar does 30 percent damage and a kill takes
+7-8 landed hits. A fresh player needs the same. Fellows do earn weapon
+experience from their hits through the stock OnWeaponHitXp path, at the
+stock rate. Their kill speed rises as they train.
+
+Tried and dropped
+
+- Own share of the crowd. Each fellow ignored zombies the squad plan gave
+  to a squad mate. It cost about two more fellows per fight over 90 s,
+  because zombies do not follow the plan's assignment. The rescue uses each
+  zombie's live target instead, and only for zombies already biting
+  someone.
+- A narrow melee friendly-fire cone for every swing. It did not raise kills
+  on its own.
+- A 2 s retreat-goal commitment. Wounded fellows re-pick their retreat
+  square often, and each new pick restarts the native path search. Holding
+  the square did not change the switch rate or the losses.
+- A 30-second kill count. It favoured early aggression. Judge combat on
+  whole 90 s fights, with several fights per arm.

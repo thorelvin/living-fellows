@@ -238,6 +238,22 @@ decision | phase | actor | observed values
 10 | pair | broken-at-contact | 44.500,50.500,0 | shove | 166.01 | - | - | false | false | false | - | -
 10 | execute | broken-at-contact | 44.500,50.500,0 | shove | 154.00 | - | - | false | false | false | true | shove
 10 | decision | broken-at-contact | 44.500,50.500,0 | true | shove | shove | shove | false | -
+11 | support | rescue-helper | -37.500,-39.500,0 | give_ground | 0 | cover | false | false
+11 | doctrine | rescue-helper | -37.500,-39.500,0 | 45.93
+11 | context | rescue-helper | -37.500,-39.500,0 | false | indoors_or_support | - | - | - | -
+11 | overrun | rescue-helper | -37.500,-39.500,0 | true | immediate_count | 55.24 | 62.00 | 0 | false
+11 | decision | rescue-helper | -37.500,-39.500,0 | true | friend_rescue_strike | friend_rescue_strike | friend_rescue_strike | false | -
+12 | support | rescue-helper | -37.500,-39.500,0 | give_ground | 0 | cover | false | false
+12 | doctrine | rescue-helper | -37.500,-39.500,0 | 41.36
+12 | context | rescue-helper | -37.500,-39.500,0 | false | indoors_or_support | - | - | - | -
+12 | overrun | rescue-helper | -37.500,-39.500,0 | true | immediate_count | 55.24 | 62.00 | 0 | false
+12 | decision | rescue-helper | -36.500,-38.500,0 | true | friend_rescue_approach | friend_rescue_approach | friend_rescue_approach | false | -
+13 | support | rescue-helper | -37.500,-39.500,0 | give_ground | 0 | cover | false | false
+13 | doctrine | rescue-helper | -37.500,-39.500,0 | 41.36
+13 | context | rescue-helper | -37.500,-39.500,0 | false | indoors_or_support | - | - | - | -
+13 | overrun | rescue-helper | -37.500,-39.500,0 | true | immediate_count | 55.24 | 62.00 | 0 | false
+13 | retreat | rescue-helper | -37.500,-39.500,0 | true | true | path_pending | -44:-40:0 | -
+13 | decision | rescue-helper | -37.500,-39.500,0 | true | overrun_retreat | retreat | overrun_retreat | true | -44:-40:0
 - | context | sc-horde-fighter | z-early-swing | false | lane_terrain | - | - | - | -
 - | offer | sc-horde-fighter | z-early-swing | backstep | 132.00 | -1.000 | 0.000 | false | false | false | - | -
 - | offer | sc-horde-fighter | z-early-swing | melee | 104.00 | - | - | false | false | false | - | -
@@ -339,9 +355,9 @@ decision | phase | actor | observed values
 - | context | cpu-melee-kite | cpu-kite-target | true | open | -1.000 | 0.000 | false | false
 - | kite-action | cpu-melee-kite | cpu-kite-target | hold_range | 150.00 | - | - | false | true | false | - | -
 - | support | cpu-support-fighter | cpu-support-target | engage | 1 | engage | false | false
-11 | support | cpu-ranged-fighter | - | - | - | - | - | -
-11 | doctrine | cpu-ranged-fighter | cpu-ranged-target | 17.83
-11 | context | cpu-ranged-fighter | cpu-ranged-target | false | target_or_weapon | - | - | - | -
-11 | overrun | cpu-ranged-fighter | cpu-ranged-target | false | - | 18.20 | 59.66 | 0 | false
-11 | pair | cpu-ranged-fighter | cpu-ranged-target | shoot | 85.28 | - | - | false | false | false | - | -
-11 | decision | cpu-ranged-fighter | cpu-ranged-target | true | aiming | aiming | aiming | false | -
+14 | support | cpu-ranged-fighter | - | - | - | - | - | -
+14 | doctrine | cpu-ranged-fighter | cpu-ranged-target | 17.83
+14 | context | cpu-ranged-fighter | cpu-ranged-target | false | target_or_weapon | - | - | - | -
+14 | overrun | cpu-ranged-fighter | cpu-ranged-target | false | - | 18.20 | 59.66 | 0 | false
+14 | pair | cpu-ranged-fighter | cpu-ranged-target | shoot | 85.28 | - | - | false | false | false | - | -
+14 | decision | cpu-ranged-fighter | cpu-ranged-target | true | aiming | aiming | aiming | false | -

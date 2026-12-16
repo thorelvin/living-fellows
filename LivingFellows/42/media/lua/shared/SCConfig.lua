@@ -631,6 +631,23 @@ local valueData = {
     combatRescueRadius = 15,
     combatRescueReach = 2.0,
     combatRescuePriority = 35,
+    -- A fit fellow (health 70+) with no zombie after it within 3 m and no free
+    -- zombie within 2.25 m strikes a zombie biting a friend within 6 m, from
+    -- the edge of its reach, where the friend is beyond the swing (reach +
+    -- 0.15 m; the swing can hit three targets in its cone).
+    -- At most two helpers per zombie; a claim lasts 1.5 s without renewal.
+    combatRescueMinHealth = 70,
+    combatRescueSelfClearance = 3.0,
+    combatRescueFreeClearance = 2.25,
+    -- A loose zombie within this distance that would rather have the helper
+    -- than its own target (none, or 0.75 m farther than the helper) also
+    -- keeps the helper home, and the strike point this far from it.
+    combatRescueLooseClearance = 3.5,
+    combatRescueHelpRadius = 6,
+    combatRescueVictimClearance = 0.15,
+    combatRescueSwitchMargin = 0.25,
+    combatRescueHelpersPerZombie = 2,
+    combatRescueClaimMs = 1500,
     -- Contacts this close get a live line-of-sight check even when the last
     -- perception pass marked them unseen.
     combatLiveSightRadius = 2.5,

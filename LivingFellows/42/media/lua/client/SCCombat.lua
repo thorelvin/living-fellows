@@ -2396,9 +2396,12 @@ function Combat.friendlyFireBlocked(actor, target, context)
     local primary = melee and select(1, utility.call(actor, "getPrimaryHandItem"))
     local angle = primary and select(1, utility.call(primary, "getMinAngle"))
     local frontArc = melee and type(angle) == "number" and angle >= 0 and length >= 0.3
+    local beyond = melee and tonumber(context.beyondReach) or nil
     local function blocks(friendly)
         if not friendly or friendly == actor or friendly == target then return false end
         if not utility.sameFloor(actor, friendly) then return false end
+        -- The native swing cannot reach a friend farther away than this.
+        if beyond and utility.distanceSq(actor, friendly) >= beyond * beyond then return false end
         if frontArc then
             local x, y = utility.position(friendly)
             -- The native melee cone faces forward. A separated rear guard
@@ -5287,6 +5290,196 @@ local function executeLastStand(actor, player, snapshot, target, weapon)
 end
 Combat._executeLastStandForTests = executeLastStand
 
+-- A zombie biting a friend stays on that friend: targeting moves it to another
+-- companion only when that one is 0.75 m closer than its current victim. So a
+-- free fellow can walk up to it and strike without drawing it. Returns the
+-- friend it is biting and its distances, or nil when it is not that busy.
+function Combat.busyWithFriend(actor, zombie, player, facts)
+    local utility = U()
+    facts = facts or (SC.ZombieFacts and SC.ZombieFacts.get(zombie)) or nil
+    if type(facts) ~= "table" or facts.zombie ~= true or facts.gone == true
+        or facts.posture ~= "standing" then return nil end
+    local victim = facts.target
+    if victim == nil or victim == actor or utility.isDead(victim) then return nil end
+    if victim ~= player and not (SC.Registry and SC.Registry.idOf(victim) ~= nil) then return nil end
+    if not utility.sameFloor(zombie, victim) then return nil end
+    local onVictim = utility.distance(zombie, victim)
+    if onVictim > (utility.config("zombieGrabReach") or 1.6) then return nil end
+    local toActor = utility.distance(actor, zombie)
+    if toActor < onVictim - (utility.config("zombieTargetSwitchAdvantage") or 0.75)
+        + (utility.config("combatRescueSwitchMargin") or 0.25) then return nil end
+    return victim, onVictim, toActor
+end
+
+-- Where to stand to strike a zombie biting a friend: within the weapon's
+-- reach of the zombie, with the friend beyond it, nearest the helper first.
+function Combat.rescueStrikePoint(actor, zombie, victim, maximum, minimum, busy, free)
+    local utility = U()
+    local ax, ay, az = utility.position(actor)
+    local zx, zy = utility.position(zombie)
+    local vx, vy = utility.position(victim)
+    if ax == nil or zx == nil or vx == nil then return nil, nil, "no_position" end
+    -- Stand at the usual striking distance, near the edge of reach: the
+    -- friend just behind the zombie is in the swing's cone, so only distance
+    -- keeps it out of the hit.
+    local reach = maximum - (utility.config("combatMeleeOuterTolerance") or 0.08)
+    local radius = math.max(minimum + 0.1, reach - 0.12)
+    local clear = reach + (utility.config("combatRescueVictimClearance") or 0.15)
+    local base = math.atan2(ay - zy, ax - zx)
+    local why = "victim_in_reach"
+    for _, step in ipairs({ 0, 1, -1, 2, -2, 3, -3, 4 }) do
+        local angle = base + step * math.pi / 4
+        local px, py = zx + math.cos(angle) * radius, zy + math.sin(angle) * radius
+        local ok = (px - vx) ^ 2 + (py - vy) ^ 2 >= clear * clear
+        local victimClear = ok
+        for _, other in ipairs(busy) do
+            if ok and other.actor ~= zombie then
+                local ox, oy = utility.position(other.actor)
+                local keep = other.onVictim - (utility.config("zombieTargetSwitchAdvantage") or 0.75)
+                    + (utility.config("combatRescueSwitchMargin") or 0.25)
+                if ox and (px - ox) ^ 2 + (py - oy) ^ 2 < keep * keep then ok = false end
+            end
+        end
+        if victimClear and not ok and why == "victim_in_reach" then why = "other_busy_zombie" end
+        local beforeFree = ok
+        local freeClear = utility.config("combatRescueFreeClearance") or 2.25
+        local looseClear = utility.config("combatRescueLooseClearance") or 3.5
+        for _, other in ipairs(free) do
+            local ox, oy = utility.position(other.actor)
+            local keep = other.prone and looseClear or freeClear
+            if ok and ox and (px - ox) ^ 2 + (py - oy) ^ 2 < keep * keep then ok = false end
+        end
+        if beforeFree and not ok then why = "free_zombie_near_point" end
+        if ok and (step == 0 and (ax - px) ^ 2 + (ay - py) ^ 2 < 0.04
+            or not SC.Navigation or type(SC.Navigation.openSegment) ~= "function"
+            or SC.Navigation.openSegment(actor, px, py, az)) then
+            return px, py
+        end
+        if ok then why = "blocked_path" end
+    end
+    return nil, nil, why
+end
+
+-- A fit fellow with no zombie of its own helps a friend in contact: it
+-- strikes a zombie biting that friend from the far side, where the friend is
+-- beyond the swing. At most two helpers go to one zombie. Any zombie that
+-- turns on the helper, or comes free near it, ends the help at once.
+function Combat.friendRescue(actor, player, snapshot, weapon, readiness, now)
+    local utility = U()
+    if type(snapshot) ~= "table" or type(snapshot.threats) ~= "table"
+        or not weapon or weapon.ranged or weapon.equipped == false
+        or (tonumber(weapon.condition) or 0) <= 0
+        or (tonumber(weapon.conditionRatio) or 1) < 0.2 then return nil, "no_melee" end
+    readiness = type(readiness) == "table" and readiness or {}
+    if (tonumber(readiness.health) or 0) < (utility.config("combatRescueMinHealth") or 70)
+        or readiness.staminaCritical == true then return nil, "unfit" end
+    local minimum, maximum = Combat.meleeRange(actor, weapon.item)
+    if not minimum or not maximum then return nil, "no_reach" end
+    local selfRadius = utility.config("combatRescueSelfClearance") or 3.0
+    local freeClear = utility.config("combatRescueFreeClearance") or 2.25
+    -- A loose zombie that would rather have this fellow than its own target
+    -- turns on it as soon as it comes near; keep well clear of those.
+    local looseRadius = utility.config("combatRescueLooseClearance") or 3.5
+    local advantage = utility.config("zombieTargetSwitchAdvantage") or 0.75
+    local radius = utility.config("combatRescueHelpRadius") or 6
+    local busy, free = {}, {}
+    for index, threat in ipairs(snapshot.threats) do
+        if index > 32 then break end
+        local zombie = type(threat) == "table" and threat.actor or nil
+        if zombie and not utility.isGoneTarget(zombie) and utility.sameFloor(actor, zombie) then
+            local facts = SC.ZombieFacts and SC.ZombieFacts.get(zombie) or nil
+            local distance = utility.distance(actor, zombie)
+            if type(facts) == "table" and facts.target == actor and distance <= selfRadius then
+                return nil, "targeted"
+            end
+            local victim, onVictim = Combat.busyWithFriend(actor, zombie, player, facts)
+            if victim then
+                if distance <= radius and threat.obstructed ~= true then
+                    busy[#busy + 1] = { actor = zombie, victim = victim,
+                        onVictim = onVictim, distance = distance }
+                end
+            elseif not groundedTarget(zombie) then
+                if distance <= freeClear then return nil, "free_zombie_close" end
+                local own = type(facts) == "table" and facts.target or nil
+                local prone = own == nil or utility.isDead(own)
+                    or utility.distance(zombie, own) > distance + advantage
+                if prone and distance <= looseRadius then return nil, "loose_zombie_near" end
+                free[#free + 1] = { actor = zombie, prone = prone }
+            end
+        end
+    end
+    if #busy == 0 then return nil, "no_busy_zombie" end
+    table.sort(busy, function(a, b) return a.distance < b.distance end)
+    local pointWhy
+    local claims = Combat._rescueClaims
+    local hold = utility.config("combatRescueClaimMs") or 1500
+    local cap = utility.config("combatRescueHelpersPerZombie") or 2
+    for _, candidate in ipairs(busy) do
+        local helpers = 0
+        local held = claims[candidate.actor]
+        if type(held) == "table" then
+            for helper, at in pairs(held) do
+                if helper ~= actor and now - (tonumber(at) or 0) <= hold
+                    and not utility.isDead(helper) then helpers = helpers + 1 end
+            end
+        end
+        if helpers < cap then
+            local clear = maximum - (utility.config("combatMeleeOuterTolerance") or 0.08)
+                + (utility.config("combatRescueVictimClearance") or 0.15)
+            local inReach = candidate.distance >= minimum and candidate.distance <= maximum
+                and utility.distance(actor, candidate.victim) >= clear
+            local px, py, why
+            if not inReach then
+                px, py, why = Combat.rescueStrikePoint(actor, candidate.actor,
+                    candidate.victim, maximum, minimum, busy, free)
+                pointWhy = pointWhy or why
+            end
+            if inReach or px then
+                return { zombie = candidate.actor, victim = candidate.victim,
+                    distance = candidate.distance, inReach = inReach,
+                    x = px, y = py, maximum = maximum }
+            end
+        end
+    end
+    return nil, "no_strike_point:" .. tostring(pointWhy or "claimed")
+end
+
+Combat._rescueClaims = Combat._rescueClaims or setmetatable({}, { __mode = "k" })
+
+function Combat.executeFriendRescue(actor, player, snapshot, weapon, rescue, commands, now)
+    local utility = U()
+    local held = Combat._rescueClaims[rescue.zombie]
+    if type(held) ~= "table" then
+        held = setmetatable({}, { __mode = "k" })
+        Combat._rescueClaims[rescue.zombie] = held
+    end
+    held[actor] = now
+    if attackInProgress(actor) then return true, "friend_rescue_swing" end
+    if rescue.inReach then
+        if Combat.friendlyFireBlocked(actor, rescue.zombie, {
+            player = player, snapshot = snapshot, kind = "melee",
+            beyondReach = rescue.maximum - (utility.config("combatMeleeOuterTolerance") or 0.08)
+                + (utility.config("combatRescueVictimClearance") or 0.15),
+        }) then return false, "friend_rescue_lane" end
+        if not nativeCombatReadiness(actor, "attack_melee") then return true, "friend_rescue_recovering" end
+        local accepted = utility.move(actor, "walk", {
+            action = "attack_melee", weapon = weapon.item, target = rescue.zombie,
+            friendRescue = true,
+            combatDoctrine = commands and commands.combatDoctrine,
+        })
+        return accepted == true, accepted and "friend_rescue_strike" or "friend_rescue_refused"
+    end
+    local ax, ay = utility.position(actor)
+    local dx, dy = rescue.x - ax, rescue.y - ay
+    local accepted = utility.move(actor,
+        math.sqrt(dx * dx + dy * dy) > (utility.config("combatBreachRunDistance") or 2.5)
+            and "jog" or "walk", {
+        action = "combat_approach", dx = dx, dy = dy, target = rescue.zombie,
+        allowMovingTurn = true, friendRescue = true,
+    })
+    return accepted == true, accepted and "friend_rescue_approach" or "friend_rescue_refused"
+end
+
 -- Backpedal for a short pulse while the zombie approaches the outer swing
 -- edge. A full-speed retreat here can keep the target out of reach forever;
 -- an intermittent quarter-speed step preserves the player's facing and gives
@@ -5930,6 +6123,28 @@ function Combat.update(actor, player, runtime)
             local accepted, why = executeRetreat(actor, player, snapshot, target, true, state, commandState(actor))
             rootRuntime.combatAction = "guard_choke_withdrawal"
             return accepted, why or "guard_choke_withdrawal"
+        end
+    end
+    -- A friend in contact comes before falling back: zombies biting that
+    -- friend are not after this fellow (Combat.friendRescue).
+    if not state.guardPost and commands.holdFire ~= true
+        and type(commands.expeditionTravelCombat) ~= "table" then
+        local rescue = Combat.friendRescue(actor, player, snapshot, weapon, overrun.readiness, now)
+        if rescue then
+            local helped, helpAction = Combat.executeFriendRescue(actor, player, snapshot,
+                weapon, rescue, commands, now)
+            if helped then
+                clearAimPreparation(state)
+                state.retreatUntil, state.retreating = nil, false
+                state.active, state.target = true, rescue.zombie
+                state.lastAction, state.lastActionAt = helpAction, now
+                rootRuntime.combatTarget = rescue.zombie
+                rootRuntime.combatAction = helpAction
+                if helpAction == "friend_rescue_strike" then
+                    recordOffensiveAction(actor, state, commands, rescue.zombie, now, false, snapshot)
+                end
+                return true, helpAction
+            end
         end
     end
     if overrun.overrun and not wasOverrun then

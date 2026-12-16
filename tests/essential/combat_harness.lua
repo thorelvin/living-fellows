@@ -280,4 +280,145 @@ do
     combat.reset(backing)
     SC.NativeActions = oldNative
 end
+-- 0.27.249 help a friend in contact: a zombie biting a friend stays on that
+-- friend, so a fit fellow with no zombie of its own walks to the zombie's far
+-- side and strikes it there, out of the friend's way, instead of backing off.
+do
+    local U, Combat = SC.GameplayUtil, SC.Combat
+    LosUtil.openGround(-38, -40, 6)
+    local helper = f.actor("rescue-helper", -40, -40, {forwardX=1,forwardY=0})
+    local victim = f.actor("rescue-victim", -37, -40, {})
+    local bystander = f.actor("rescue-bandit", -30, -30, {})
+    f.registry[helper.id], f.registry[victim.id] = helper, victim
+    local crowbar = f.item("Base.Crowbar", "Weapon", {maxRange=1.5,minRange=0.3})
+    helper.inventory:AddItem(crowbar); helper.primary = crowbar
+    local z1, z2, z3 = f.zombie(-38,-40,{}), f.zombie(-37,-39,{}), f.zombie(-36,-40,{})
+    z1.target, z2.target, z3.target = victim, victim, victim
+    local function rows()
+        local value = {}
+        for _, zed in ipairs({z1,z2,z3}) do value[#value+1] = {
+            actor=zed,x=zed:getX(),y=zed:getY(),z=0,visible=true,obstructed=false,
+            distanceSq=U.distanceSq(helper,zed),bearing="front",posture="upright"} end
+        return value
+    end
+    local function scene()
+        return {threats=rows(),allies={{actor=victim}},escapeSquares={{square=f.cell:getGridSquare(-44,-40,0),danger=0}},
+            immediateCount=3,closeImmediateCount=3,closeThreatCount=3,
+            reachableImmediateCount=3,reachableCloseCount=3,reachableThreatSectors=1}
+    end
+    local weapon = {item=crowbar,equipped=true,ranged=false,condition=10,conditionRatio=1}
+    local fit = {health=100,staminaCritical=false}
+
+    check(Combat.busyWithFriend(helper, z1, nil) == victim, "FR01 a zombie biting a friend is busy with that friend")
+    z1.target = nil
+    check(Combat.busyWithFriend(helper, z1, nil) == nil, "FR02 a zombie with no target is not busy")
+    z1.target = helper
+    check(Combat.busyWithFriend(helper, z1, nil) == nil, "FR03 a zombie after the helper is not busy")
+    z1.target, bystander.worldX, bystander.worldY = bystander, victim:getX(), victim:getY()
+    check(Combat.busyWithFriend(helper, z1, nil) == nil, "FR04 a zombie after a stranger is not busy with a friend")
+    bystander.worldX, bystander.worldY = nil, nil
+    z1.target, victim.worldX = victim, -35.4
+    check(Combat.busyWithFriend(helper, z1, nil) == nil, "FR05 a zombie 2 m from its victim is not yet holding it")
+    victim.worldX = nil
+
+    local rescue = Combat.friendRescue(helper, nil, scene(), weapon, fit, f.clock)
+    check(rescue and rescue.zombie == z1 and not rescue.inReach and rescue.x
+        and (rescue.x - victim:getX())^2 + (rescue.y - victim:getY())^2 >= 1.65^2
+        and math.abs(math.sqrt((rescue.x - z1:getX())^2 + (rescue.y - z1:getY())^2) - 1.38) < 0.01,
+        "FR06 the helper heads for the edge of reach on the zombie's far side")
+    local _, why = Combat.friendRescue(helper, nil, scene(), weapon, {health=60}, f.clock)
+    check(why == "unfit", "FR07 a hurt fellow does not go to help")
+    _, why = Combat.friendRescue(helper, nil, scene(), weapon, {health=100,staminaCritical=true}, f.clock)
+    check(why == "unfit", "FR07b a winded fellow does not go to help")
+    z1.target = helper
+    _, why = Combat.friendRescue(helper, nil, scene(), weapon, fit, f.clock)
+    check(why == "targeted", "FR08 a zombie after the helper ends the help")
+    z1.target = victim
+    local loose = f.zombie(-41,-41,{})
+    local withLoose = scene(); withLoose.threats[#withLoose.threats+1] = {actor=loose,visible=true,obstructed=false,
+        distanceSq=U.distanceSq(helper,loose)}
+    _, why = Combat.friendRescue(helper, nil, withLoose, weapon, fit, f.clock)
+    check(why == "free_zombie_close", "FR09 a free zombie beside the helper ends the help")
+    local stray = f.zombie(-43,-40,{})
+    local other = f.actor("rescue-stray-target", -45, -40, {})
+    local withStray = scene(); withStray.threats[#withStray.threats+1] = {actor=stray,visible=true,obstructed=false,
+        distanceSq=U.distanceSq(helper,stray)}
+    _, why = Combat.friendRescue(helper, nil, withStray, weapon, fit, f.clock)
+    check(why == "loose_zombie_near", "FR09b a loose zombie 3 m off with no one to chase keeps the helper home")
+    stray.target = other
+    local strayRescue, strayWhy = Combat.friendRescue(helper, nil, withStray, weapon, fit, f.clock)
+    check(strayRescue ~= nil, "FR09c one 3 m off chasing someone nearer to it does not: " .. tostring(strayWhy))
+    z3.target = victim
+
+    helper.worldX = -38.9
+    rescue = Combat.friendRescue(helper, nil, scene(), weapon, fit, f.clock)
+    check(rescue and rescue.zombie == z1 and rescue.inReach, "FR10 from the far side, in reach, the helper strikes")
+    victim.worldX = -37.0
+    helper.worldX = -38.5
+    rescue = Combat.friendRescue(helper, nil, scene(), weapon, fit, f.clock)
+    check(rescue and not rescue.inReach and rescue.x and rescue.x < helper:getX(),
+        "FR11 with the friend inside the swing, the helper steps out to the edge of reach first")
+
+    -- Coming from the friend's side, the helper circles to a point that
+    -- keeps the friend beyond the swing.
+    helper.worldX, helper.worldY, victim.worldX = -36.5, -41.5, nil
+    local single = scene(); single.threats = { single.threats[1] }
+    rescue = Combat.friendRescue(helper, nil, single, weapon, fit, f.clock)
+    check(rescue and rescue.x and (rescue.x - victim:getX())^2 + (rescue.y - victim:getY())^2 >= 1.65^2,
+        "FR11c a helper on the friend's side circles out of the friend's way")
+    helper.worldY = nil
+
+    -- Two helpers already on the near zombie: the third takes the next one.
+    local other1, other2 = f.actor("rescue-other-1", -41, -42, {}), f.actor("rescue-other-2", -41, -43, {})
+    Combat._rescueClaims[z1] = { [other1] = f.clock, [other2] = f.clock }
+    helper.worldX = nil; victim.worldX = nil
+    rescue = Combat.friendRescue(helper, nil, scene(), weapon, fit, f.clock)
+    check(rescue and rescue.zombie ~= z1, "FR12 at most two helpers go to one zombie")
+    Combat._rescueClaims[z1] = { [other1] = f.clock - 2000, [other2] = f.clock - 2000 }
+    rescue = Combat.friendRescue(helper, nil, scene(), weapon, fit, f.clock)
+    check(rescue and rescue.zombie == z1, "FR12b a claim lapses after 1.5 s")
+    Combat._rescueClaims[z1] = nil
+
+    -- The friend beyond the swing does not block it; a friend within it does.
+    victim.worldX, helper.worldX = -37.0, -38.9
+    check(Combat.friendlyFireBlocked(helper, z1, {kind="melee", snapshot=scene()}),
+        "FR13 the ordinary melee lane still holds a friend behind the zombie")
+    check(not Combat.friendlyFireBlocked(helper, z1, {kind="melee", snapshot=scene(), beyondReach=1.65}),
+        "FR14 a friend beyond the swing's reach does not block it")
+    local close = f.actor("rescue-close-friend", -39, -40, {})
+    close.worldX = -38.2
+    local crowded = scene(); crowded.allies[#crowded.allies+1] = {actor=close}
+    check(Combat.friendlyFireBlocked(helper, z1, {kind="melee", snapshot=crowded, beyondReach=1.65}),
+        "FR15 a friend inside the swing still blocks it")
+
+    -- Whole pulse: overrun by the zombies on its friend, the helper strikes
+    -- instead of backing off; once one turns on it, it backs off as before.
+    local navigation = SC.Navigation
+    local request = navigation.request
+    navigation.request = function() return true, "path_pending" end
+    local runtime = {senses={current=scene()}}
+    SC.Combat.reset(helper)
+    f.clock = f.clock + 1000
+    check(SC.Combat.update(helper,nil,runtime) and runtime.combatAction == "friend_rescue_strike"
+        and helper.lastIntent and helper.lastIntent.action == "attack_melee" and helper.lastIntent.target == z1,
+        "FR16 an overrun helper with no zombie of its own strikes the zombie on its friend: "
+            .. tostring(runtime.combatAction))
+    SC.Combat.reset(helper)
+    helper.worldX = nil
+    runtime.senses.current = scene()
+    f.clock = f.clock + 1000
+    check(SC.Combat.update(helper,nil,runtime) and runtime.combatAction == "friend_rescue_approach"
+        and helper.lastIntent.action == "combat_approach" and (helper.lastIntent.dx or 0) > 0,
+        "FR17 out of reach, it walks to the far side: " .. tostring(runtime.combatAction))
+    SC.Combat.reset(helper)
+    z2.target = helper
+    runtime.senses.current = scene()
+    f.clock = f.clock + 1000
+    SC.Combat.update(helper,nil,runtime)
+    check(runtime.combatAction ~= "friend_rescue_approach" and runtime.combatAction ~= "friend_rescue_strike",
+        "FR18 a zombie turning on the helper sends it back to its own defence: " .. tostring(runtime.combatAction))
+    SC.Combat.reset(helper)
+    navigation.request = request
+    victim.worldX = nil
+end
 print("BEHAVIOUR_COMBAT_PASS checks=" .. tostring(f.checks()))
