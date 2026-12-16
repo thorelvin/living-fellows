@@ -153,9 +153,12 @@ local baseRows = {
         autoRetry = false, blocker = "fire_spread" },
     { id = "chef", type = "production", state = "blocked", autoRetry = false,
         blocker = "chef_restart_needs_recovery" },
+    { id = "drying", type = "preserve", state = "pending", target = { phase = "drying" } },
+    { id = "jar", type = "preserve", state = "blocked", autoRetry = true, retryRemainingMs = 30000,
+        blocker = "preserve_reserve_full", target = { phase = "ready" } },
 }
 LivingFellows.BaseLife.summary = function()
-    return { configured = true, rows = baseRows, jobs = { blocked = 3 } }
+    return { configured = true, rows = baseRows, jobs = { blocked = 4 } }
 end
 LivingFellows.BaseLife.blueprintsVisible = function() return false end
 UI.humanize = function(value) return tostring(value) end
@@ -188,6 +191,12 @@ for _, action in ipairs(actions) do
 end
 assert(manualRetries.sort and manualRetries.fire and not manualRetries.chef,
     "Retry now remains available while uncertain Chef receipts retain recovery controls")
+assert(string.find(visible, "UI_SC_Base_PreserveProgress:UI_SC_Base_PreserveDrying", 1, true),
+    "a passive drying batch has a player-facing progress row without a worker")
+assert(string.find(visible, "UI_SC_Base_PreserveReserveFull", 1, true) and manualRetries.jar,
+    "a full preservation reserve gives an exact blocker and retains Retry now")
+assert(not string.find(visible, "UI_SC_Base_PreserveProgress:UI_SC_Base_PreserveReady", 1, true),
+    "a blocked batch shows its blocker without a second progress row")
 
 ISButton = ISPanel:derive("ISButton")
 function ISButton:new(x, y, width, height, title, target, callback)

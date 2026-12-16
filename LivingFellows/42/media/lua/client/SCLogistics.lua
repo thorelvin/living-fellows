@@ -469,6 +469,7 @@ Custody.define("logistics-work-cargo", {
             return data.LF_TradeRecoveryId ~= nil or data.LF_TradeRecoveryBuildId ~= nil
         end },
         { name = "chef-supply", fallback = WorkChecks.chefSupply },
+        { name = "preservation", fallback = WorkChecks.preservation },
         { check = function(item, data, ctx)
             if (data.LF_CleanToolJobId ~= nil or data.LF_CleanLiquidJobId ~= nil)
                 and SC.BaseWork and type(SC.BaseWork.choreReserved) == "function"

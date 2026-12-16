@@ -366,6 +366,13 @@ local function insideBase(value)
     return ok and inside == true
 end
 
+local function storageWithdrawable(storage)
+    if not storage then return false end
+    local allowed = SC.BaseLife and SC.BaseLife.withdrawable
+    if allowed then return allowed(storage) end
+    return storage.category ~= "memorial" and storage.withdrawals ~= false
+end
+
 -- Inside the base, companions use the storage the player has marked and
 -- leave every other container to the player, opened or not. Memorial storage
 -- keeps the keepsakes of the dead, and storage with withdrawals turned off
@@ -376,9 +383,7 @@ function Encounter.baseStorageAccess(container, index, inside)
     if inside == nil then inside = insideBase(containerOwner(container)) end
     if not inside then return "outside" end
     local storage = registeredStorage(container, index or storageIndex())
-    if storage and storage.category ~= "memorial" and storage.withdrawals ~= false then
-        return "shared", storage
-    end
+    if storageWithdrawable(storage) then return "shared", storage end
     return "player"
 end
 
@@ -1841,8 +1846,7 @@ local function candidateContainers(actor, player, state, allowCorpses, current, 
                 local baseLife = SC.BaseLife
                 local owners = {}
                 for _, storage in ipairs(storages[storageTileKey(scanX, scanY, scanZ)] or {}) do
-                    if storage.withdrawals ~= false and storage.category ~= "memorial"
-                        and type(baseLife.resolveContainer) == "function" then
+                    if storageWithdrawable(storage) and type(baseLife.resolveContainer) == "function" then
                         local ok, container, object = pcall(baseLife.resolveContainer, storage)
                         if not ok or not container then job.emptyProof = nil end
                         local owner = ok and container and (object or containerOwner(container))

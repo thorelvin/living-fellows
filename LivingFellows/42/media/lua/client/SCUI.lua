@@ -178,6 +178,8 @@ local WEAPON_PRIORITIES = {
 local BASE_STORAGE_CATEGORIES = {
     { id = "food", key = "UI_SC_Base_Storage_food" },
     { id = "fresh_food", key = "UI_SC_Base_Storage_fresh_food" },
+    { id = "preservation_supplies", key = "UI_SC_Base_Storage_preservation_supplies" },
+    { id = "preserved_reserve", key = "UI_SC_Base_Storage_preserved_reserve" },
     { id = "water", key = "UI_SC_Base_Storage_water" },
     { id = "medical", key = "UI_SC_Base_Storage_medical" },
     { id = "tools", key = "UI_SC_Base_Storage_tools" },
@@ -373,9 +375,58 @@ function UI.baseActionSuccess(result)
     return UI.text("UI_SC_Base_ActionAccepted")
 end
 
+local PRESERVE_REASONS = {
+    preserve_recipe_unknown = "UI_SC_Base_PreserveRecipeUnknown",
+    preserve_supplies_missing = "UI_SC_Base_PreserveSuppliesMissing",
+    preserve_oven_unavailable = "UI_SC_Base_PreserveOvenUnavailable",
+    preserve_reserve_full = "UI_SC_Base_PreserveReserveFull",
+    preserve_pantry_full = "UI_SC_Base_PreservePantryFull",
+    preserve_rack_busy = "UI_SC_Base_PreserveRackBusy",
+    preserve_rack_unloaded = "UI_SC_Base_PreserveRackUnloaded",
+    preserve_oven_unloaded = "UI_SC_Base_PreserveOvenUnloaded",
+    preserve_needs_review = "UI_SC_Base_PreserveReview",
+    preserve_destination_missing = "UI_SC_Base_PreserveDestinationMissing",
+    preserve_rack_unavailable = "UI_SC_Base_PreserveRackUnavailable",
+    preserve_rack_limit = "UI_SC_Base_PreserveRackLimit",
+    preserve_rack_unmarked = "UI_SC_Base_PreserveRackUnmarked",
+    preserve_rack_in_use = "UI_SC_Base_PreserveRackBusy",
+    preserve_rack_unreachable = "UI_SC_Base_PreserveRackUnavailable",
+    preserve_supplies_changed = "UI_SC_Base_PreserveSuppliesChanged",
+    preserve_supplies_return_blocked = "UI_SC_Base_PreserveSupplyReturn",
+    preserve_transfer_blocked = "UI_SC_Base_PreserveTransferBlocked",
+    preserve_work_unavailable = "UI_SC_Base_PreserveReview",
+    preserve_oven_no_power = "UI_SC_Base_PreserveOvenUnavailable",
+    preserve_oven_changed = "UI_SC_Base_PreserveReview",
+    preserve_jar_recipe_unknown = "UI_SC_Base_PreserveRecipeUnknown",
+    preserve_jar_recipe_unavailable = "UI_SC_Base_PreserveReview",
+    preserve_jar_missing_knife = "UI_SC_Base_PreserveMissingKnife",
+    preserve_jar_missing_jar = "UI_SC_Base_PreserveMissingJar",
+    preserve_jar_missing_lid = "UI_SC_Base_PreserveMissingLid",
+    preserve_jar_missing_produce = "UI_SC_Base_PreserveSuppliesMissing",
+    preserve_jar_missing_vinegar = "UI_SC_Base_PreserveMissingVinegar",
+    preserve_jar_missing_salt = "UI_SC_Base_PreserveMissingSalt",
+    preserve_jar_missing_water = "UI_SC_Base_PreserveMissingWater",
+    preserve_jar_native_requirements = "UI_SC_Base_PreserveSuppliesChanged",
+    preserve_jar_inputs_changed = "UI_SC_Base_PreserveSuppliesChanged",
+}
+
+local PRESERVE_PHASES = {
+    gather = "UI_SC_Base_PreserveGather",
+    load = "UI_SC_Base_PreserveLoad",
+    starting = "UI_SC_Base_PreserveLoad",
+    heat_load = "UI_SC_Base_PreserveHeatLoad",
+    jarring = "UI_SC_Base_PreserveJarring",
+    drying = "UI_SC_Base_PreserveDrying",
+    heating = "UI_SC_Base_PreserveHeating",
+    ready = "UI_SC_Base_PreserveReady",
+    deliver = "UI_SC_Base_PreserveDeliver",
+    review = "UI_SC_Base_PreserveReview",
+}
+
 -- Terminal advice requests known sentences only. General menu feedback keeps
 -- its existing fallback; internal reason codes remain available in logs.
 function UI.baseFailureReason(reason, knownOnly)
+    if PRESERVE_REASONS[reason] then return UI.text(PRESERVE_REASONS[reason]) end
     if SC.ActionFeedback then
         local feedback = SC.ActionFeedback.reason(reason)
         if feedback.known then return SC.ActionFeedback.describe(feedback) end
@@ -4265,14 +4316,28 @@ function SCUIDetail:buildBase(panel, row)
         -- The count includes every blocked job, including ones that will
         -- retry automatically. Show the same set with their actual reasons.
         local stalled, residentNames = {}, {}
+        local preserveStatus = SC.Preserve and SC.Preserve.status and SC.Preserve.status()
+        local hasPreserveJob = false
         for _, residentRow in ipairs(base.residentRows or {}) do
             residentNames[residentRow.id] = residentRow.name
         end
         for _, job in ipairs(base.rows or {}) do
+            if job.type == "preserve" then
+                hasPreserveJob = true
+                local phase = type(job.target) == "table" and PRESERVE_PHASES[job.target.phase]
+                if phase and job.state ~= "blocked" then
+                    y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
+                        UI.text("UI_SC_Base_PreserveProgress", UI.text(phase)))
+                end
+            end
             if job.state == "blocked" or job.state == "pending"
                 and job.blocker == "expired_job_subsystem_owned" then
                 stalled[#stalled + 1] = job
             end
+        end
+        if not hasPreserveJob and PRESERVE_REASONS[preserveStatus] then
+            y = self:addInformationLine(panel, y, "UI_SC_Info_Message",
+                UI.text("UI_SC_Base_PreserveProgress", UI.text(PRESERVE_REASONS[preserveStatus])))
         end
         if #stalled > 0 then
             y = self:addSection(panel, y + 4, "UI_SC_Base_Section_Stalled")
@@ -4280,7 +4345,8 @@ function SCUIDetail:buildBase(panel, row)
                 UI.text("UI_SC_Base_StalledHint"))
             for _, job in ipairs(stalled) do
                 if UI._focusAttention == job.id then self.scAttentionScroll = y; UI._focusAttention = nil end
-                local kind = UI.humanize(job.kind or job.type)
+                local kind = job.type == "preserve" and UI.text("UI_SC_Base_Preserve")
+                    or UI.humanize(job.kind or job.type)
                 local definition = SC.CampJobs.definition(job.type)
                 local worker = job.assignedId and residentNames[job.assignedId]
                 local storageFull = job.blocker == "destination_full"
@@ -4553,7 +4619,8 @@ function SCUIDetail:buildBase(panel, row)
                             record and SC.FarmStorage.manureCount(record) or UI.text("UI_SC_State_unavailable"))
                         or milk and UI.text("UI_SC_Base_MilkIncompatible") or UI.text("UI_SC_State_unavailable"))
                 end
-                local line = UI.text("UI_SC_Base_StorageRow", UI.humanize(storage.category),
+                local line = UI.text("UI_SC_Base_StorageRow",
+                    UI.text("UI_SC_Base_Storage_" .. storage.category),
                     storage.x, storage.y, storage.z, storage.reserve or 0)
                 if type(storage.containerIndex) == "number" and type(storage.containerType) == "string" then
                     local kind = type(getTextOrNull) == "function"
@@ -4570,9 +4637,11 @@ function SCUIDetail:buildBase(panel, row)
                 y = self:addBaseRecordSelector(panel, y,
                     "UI_SC_Base_StorageCategorySelector", storage.category,
                     BASE_STORAGE_CATEGORIES, "set_storage_category", storage.id, "category")
-                if storage.category~="milk" then y = self:addBaseRecordSelector(panel, y,
-                    "UI_SC_Base_StorageReserveSelector", tonumber(storage.reserve) or 0,
-                    BASE_RESERVE_LEVELS, "set_storage_reserve", storage.id, "amount") end
+                if storage.category ~= "milk" and storage.category ~= "preserved_reserve" then
+                    y = self:addBaseRecordSelector(panel, y, "UI_SC_Base_StorageReserveSelector",
+                        tonumber(storage.reserve) or 0, BASE_RESERVE_LEVELS,
+                        "set_storage_reserve", storage.id, "amount")
+                end
                 y = self:addBaseManagementAction(panel, y,
                     UI.text("UI_SC_Base_RemoveStorage", storage.x, storage.y, storage.z),
                     "remove_storage", { id = storage.id },

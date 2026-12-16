@@ -249,6 +249,23 @@ do
     check(SC.BaseLife.resolveContainer(restored) == nil
         and SC.BaseLife.resolveContainer(SC.BaseLife.storage(primary.id)) == fridge,
         'a missing second compartment cannot redirect to the primary')
+
+    local restoredPrimary = SC.BaseLife.storage(primary.id)
+    restoredPrimary.withdrawals = true
+    for _, category in ipairs({ 'preservation_supplies', 'preserved_reserve' }) do
+        check(SC.BaseLife.setStorageCategory(restoredPrimary.id, category)
+            and SC.BaseLife.resolveContainer(restoredPrimary) == fridge,
+            'relabeling for preservation keeps the exact storage compartment')
+        check(not SC.BaseLife.withdrawable(restoredPrimary)
+            and SC.Encounter.baseStorageAccess(fridge, nil, true) == 'player',
+            'ordinary scavenge cannot withdraw from ' .. category .. ' even with an old permission flag')
+        for _, source in ipairs(SC.BaseLife.storageRows(nil, true)) do
+            check(source ~= restoredPrimary, 'ordinary marked-stock searches skip ' .. category)
+        end
+    end
+    check(SC.BaseLife.setStorageCategory(restoredPrimary.id, 'fresh_food')
+        and SC.Encounter.baseStorageAccess(fridge, nil, true) == 'shared',
+        'relabeling as regular fresh food restores companion access')
 end
 
 do

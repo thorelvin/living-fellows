@@ -372,6 +372,7 @@ do
         } },
         { read = itemData, missing = true, missingReason = "item_mod_data_unavailable", steps = {
             { name = "chef-supply", reason = "chef_supply_owned", fallback = WorkChecks.chefSupply },
+            { name = "preservation", reason = "preserve_item_owned", fallback = WorkChecks.preservation },
             { name = "base-return", reason = "base_return_stock" },
             { name = "log-yard-split", fallback = WorkChecks.logYardSplit },
             { name = "log-yard-bundle", fallback = WorkChecks.logYardBundle },
@@ -397,6 +398,7 @@ do
         } },
         { read = itemData, missing = true, missingReason = "item_mod_data_unavailable", steps = {
             { name = "chef-supply", reason = "chef_supply_owned", fallback = WorkChecks.chefSupply },
+            { name = "preservation", reason = "preserve_item_owned", fallback = WorkChecks.preservation },
             { name = "log-yard-split", reason = "log_yard_split_pending", fallback = WorkChecks.logYardSplit },
             { name = "log-yard-bundle", reason = "log_yard_work_pending", fallback = WorkChecks.logYardBundle },
             { name = "trade-recovery", reason = "trade_recovery_owned", fallback = WorkChecks.tradeRecovery },

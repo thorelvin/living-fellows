@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.250 - Camp food preservation
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Mark preservation supplies, a reserve container and any drying racks at camp. An on-duty Chef can dry herbs and grain or prepare stock jars when meal work allows.
+- Dried culinary ingredients go to the pantry. Grain and cooked sealed jars go to the player-managed reserve.
+- Preservation uses the game's drying and cooking timers. The camp queue tracks unfinished batches and shows when they need storage or player review.
+
 ## 0.27.249 - Help a friend in contact
 
 Bridge protocol 42.22-isocompanion-41.

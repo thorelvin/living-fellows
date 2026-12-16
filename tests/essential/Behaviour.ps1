@@ -3431,6 +3431,24 @@ $allegianceMatrixFiles = @(
     (Join-Path $Gameplay 'decision_matrix_leave.lua'),
     (Join-Path $Gameplay 'decision_matrix_harness.lua')) }
 
+@{ Name = 'preservation-receipt'; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCBaseObjectRef.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
+    (Join-Path $Client 'SCBaseLife.lua'),
+    (Join-Path $Client 'SCPreserveRack.lua'),
+    (Join-Path $Client 'SCPreserve.lua'),
+    (Join-Path $Gameplay 'preservation_receipt_harness.lua')) }
+
 @{ Name = 'camp-job-type-matrix'; Extended = $true
     Golden = (Join-Path $Gameplay 'camp_job_type_matrix.golden.txt'); Files = @(
     (Join-Path $Core 'core_fixture.lua'),

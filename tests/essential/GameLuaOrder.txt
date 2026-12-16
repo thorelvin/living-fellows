@@ -77,6 +77,9 @@ livingfellows/42/media/lua/client/scgatherwork.lua
 livingfellows/42/media/lua/client/scfarmwork.lua
 livingfellows/42/media/lua/client/scchefheat.lua
 livingfellows/42/media/lua/client/scchefwork.lua
+livingfellows/42/media/lua/client/scpreserverack.lua
+livingfellows/42/media/lua/client/scpreservejar.lua
+livingfellows/42/media/lua/client/scpreserve.lua
 livingfellows/42/media/lua/client/scbasework.lua
 livingfellows/42/media/lua/client/scuseroptions.lua
 livingfellows/42/media/lua/client/scnames.lua

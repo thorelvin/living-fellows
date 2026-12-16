@@ -132,6 +132,18 @@ SC.ChefWork = {
     reconcileExpiredJob = action("ChefWork.reconcileExpiredJob"),
     forgetGoneJob = action("ChefWork.forgetGoneJob"),
 }
+local cancelPreserve = action("Preserve.cancelActor")
+SC.Preserve = {
+    claimable = function(row) return row.target.phase ~= "review" end,
+    cancelJob = action("Preserve.cancelJob"),
+    pauseJob = action("Preserve.pauseJob"),
+    retireWorker = action("Preserve.retireWorker"),
+    cancelActor = function(...)
+        -- The real owner does nothing when this actor has no preservation work.
+        if job and job.type == "preserve" then return cancelPreserve(...) end
+        return true
+    end,
+}
 SC.FarmWork = {
     cancelJob = action("FarmWork.cancelJob"),
     forgetGoneJob = action("FarmWork.forgetGoneJob"),
@@ -183,6 +195,7 @@ for _, name in ipairs({"cancelJob", "reconcileExpiredJob"}) do
 end
 
 local kindTargets = {
+    preserve = function(target) target.phase = "load" end,
     clean = function(target) target.cleanLoans = {tool = {id = 7}} end,
     wash_dressings = function(target) target.dressingBatch = {owner = worker, id = "batch"} end,
     sort_floor = function(target) target.floorCargo = {owner = worker, id = "floor"} end,
@@ -399,7 +412,7 @@ for _, recovery in ipairs({
         return resumed, why
     end)
 end
-for _, pair in ipairs({{"trap", "trapper"}, {"trap_supply", "trapper"}, {"forage", "forager"}, {"cook", "chef"}}) do
+for _, pair in ipairs({{"trap", "trapper"}, {"trap_supply", "trapper"}, {"forage", "forager"}, {"cook", "chef"}, {"preserve", "chef"}}) do
     observe(pair[1], "claimJob", pair[2], {state = "pending", role = pair[2]}, claimJob)
 end
 for _, kind in ipairs({"production", "gather_materials"}) do

@@ -216,7 +216,13 @@ function Checks.carUnloadMarker(_, data)
 end
 
 -- Routine item protection follows the existing Personal custody claims.
+function Checks.preservation(_, data)
+    local id = type(data) == "table" and data.SC_PreservationJob
+    return type(id) == "string" and (not SC.BaseLife or not SC.BaseLife.job or SC.BaseLife.job(id) ~= nil)
+end
+
 function Checks.routineHold(item, data, ctx, allowFavorite)
+    if Checks.preservation(item, data) then return true, "preserve_item_owned" end
     if not data then return end
     if Checks.tradeRecovery(item, data) then return true, "trade_recovery_owned" end
     if Checks.questItem(item, data) or Checks.questReward(item, data) then

@@ -33,6 +33,7 @@ BaseLife.STORAGE_CATEGORIES = {
     crafting = true, literature = true, weapons = true, ammunition = true, clothing = true,
     general = true, valuables = true,
     output = true, memorial = true, farming = true, milk = true, manure = true,
+    preservation_supplies = true, preserved_reserve = true,
 }
 BaseLife.JOB_TYPES = SC.CampJobs.types
 BaseLife.GATHER_MATERIALS = {
@@ -546,6 +547,54 @@ function operations.sortTargetLimit(kind, target)
     return 64
 end
 
+function operations.preserveTarget(source)
+    if type(source) ~= "table" or (source.method ~= "rack" and source.method ~= "jar") then return nil end
+    local station = R() and R().normalize(source.station)
+    if not station or not station.objectId then return nil end
+    local phases = {
+        gather = true, load = true, starting = true, drying = true, ready = true,
+        jarring = true, heat_load = true, heating = true, deliver = true, review = true,
+    }
+    if not phases[source.phase] or not storageType(source.outputType)
+        or not storageType(source.recipe) or not storageType(source.produceType)
+        or type(source.entries) ~= "table" then return nil end
+    local entries, seen = {}, {}
+    local limit = source.method == "rack" and 20 or 32
+    for index, entry in pairs(source.entries) do
+        if type(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > limit
+            or type(entry) ~= "table" or not validId(entry.storageId, "storage:")
+            or not validId(entry.id, "lf-item:") or seen[entry.id]
+            or entry.group ~= integer(entry.group, 0, 1, source.method == "rack" and 1 or 7) then return nil end
+        entries[index] = { id = entry.id, storageId = entry.storageId, group = entry.group }
+        seen[entry.id] = true
+    end
+    local count = 0
+    for _ in pairs(entries) do count = count + 1 end
+    if count == 0 then return nil end
+    for index = 1, count do if entries[index] == nil then return nil end end
+    local outputs
+    if source.outputs ~= nil then
+        if type(source.outputs) ~= "table" then return nil end
+        outputs, seen = {}, {}
+        local outputCount = 0
+        local outputLimit = source.method == "rack" and count or 1
+        for index, id in pairs(source.outputs) do
+            if type(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > outputLimit
+                or not validId(id, "lf-item:") or seen[id] then return nil end
+            outputs[index], seen[id], outputCount = id, true, outputCount + 1
+        end
+        for index = 1, outputCount do if outputs[index] == nil then return nil end end
+    end
+    return {
+        method = source.method, phase = source.phase, station = station, entries = entries, outputs = outputs,
+        x = station.x, y = station.y, z = station.z, recipe = source.recipe,
+        outputType = source.outputType, produceType = source.produceType,
+        nextCheck = finite(source.nextCheck, nil), verifiedOven = source.verifiedOven == true or nil,
+        ovenOwned = source.ovenOwned == true or nil, craftQueued = source.craftQueued == true or nil,
+        disturbed = source.disturbed == true or nil, collectPending = source.collectPending == true or nil,
+    }
+end
+
 local function normalizeJob(source)
     if type(source) ~= "table" or not validId(source.id, "job:") then return nil end
     local kind = SC.CampJobs.canonicalType(source.type)
@@ -566,11 +615,18 @@ local function normalizeJob(source)
     local stageIndex = integer(source.stageIndex, 1, 1, math.max(1, #stages))
     local target = source.target
     local targetLimit = kind == "cook" and 192 or operations.sortTargetLimit(kind, target)
+    local savedTarget
+    if kind == "preserve" then
+        savedTarget = operations.preserveTarget(target)
+        if not savedTarget then return nil end
+    else
+        savedTarget = stableCopy(target, 3, { count = targetLimit })
+    end
     local explicitHaul = source.type ~= kind and type(target) == "table"
         and (type(target.sourceCategory) == "string" or type(target.destinationCategory) == "string")
     return {
         id = source.id, type = kind, priority = integer(source.priority, 3, 1, 5),
-        state = state, target = stableCopy(target, 3, { count = targetLimit }),
+        state = state, target = savedTarget,
         singleItemTransfer = kind == "sort" and (source.singleItemTransfer == true or explicitHaul) or nil,
         recipeId = type(source.recipeId) == "string" and cleanText(source.recipeId, "", 128) or nil,
         stages = stages, stageIndex = stageIndex,
@@ -1106,6 +1162,7 @@ local function normalizeBase(source)
         autoFloorDisabled = {},
         cookSpot = normalizePoint(source.cookSpot), chefBuiltHeat = normalizeChefHeater(source.chefBuiltHeat),
         chefOwnedHeat = normalizeChefHeat(source.chefOwnedHeat),
+        preserveRacks = {},
         work = emptyWork(), production = emptyProduction(), farm = emptyFarm(), trapSites = {}, fishingNets = {},
         settings = {
             defense = DEFENSE_POLICIES[settings.defense] and settings.defense or "rotation",
@@ -1182,6 +1239,15 @@ local function normalizeBase(source)
         end
     end
     result.trapLine = operations.trapLine(source.trapLine)
+    local rackIds = {}
+    for _, candidate in ipairs(type(source.preserveRacks) == "table" and source.preserveRacks or {}) do
+        local rack = R() and R().normalize(candidate)
+        if rack and rack.objectId and not rackIds[rack.objectId] then
+            rackIds[rack.objectId] = true
+            result.preserveRacks[#result.preserveRacks + 1] = rack
+            if #result.preserveRacks >= maximumTargets then break end
+        end
+    end
     local maximumJobs = U() and U().config("baseMaxJobs") or 64
     for _, row in ipairs(type(source.jobs) == "table" and source.jobs or {}) do
         local job = normalizeJob(row)
@@ -2575,9 +2641,14 @@ end
 -- Memorial storage keeps the keepsakes of the dead, so nothing that takes
 -- items out may use it: sorting, the Chef, supply fetches and every other
 -- withdrawal ask this, as SCEncounter.baseStorageAccess does for scavenging.
+local function preservationStorage(storage)
+    return storage.category == "preservation_supplies" or storage.category == "preserved_reserve"
+end
+
 function BaseLife.withdrawable(storage)
     return type(storage) == "table" and storage.withdrawals ~= false
         and storage.category ~= "memorial" and storage.category ~= "milk"
+        and not preservationStorage(storage)
 end
 
 function BaseLife.storageRows(category, withdrawals)
@@ -2596,7 +2667,7 @@ function BaseLife.depositStorageRows(category)
     local base, result = activeBase(), {}
     if not base then return result end
     for _, storage in ipairs(base.storages) do
-        if (category == nil or storage.category == category)
+        if (category == nil and not preservationStorage(storage) or storage.category == category)
             and storage.deposits ~= false then result[#result + 1] = storage end
     end
     return result
@@ -2674,13 +2745,15 @@ function BaseLife.storageReserve(storage, itemType)
     return integer(reserve, 0, 0, 9999)
 end
 
-function BaseLife.storageAcceptsDeposit(storage, expectedContainer)
+function BaseLife.storageAcceptsDeposit(storage, expectedContainer, work)
     if type(storage) ~= "table" or type(storage.id) ~= "string" then
         return false, "base_storage_invalid"
     end
     local current = BaseLife.storage(storage.id)
     if current ~= storage then return false, "base_storage_changed" end
-    if current.deposits == false then return false, "base_storage_deposits_disabled" end
+    if current.deposits == false or (preservationStorage(current) and work ~= "preserve") then
+        return false, "base_storage_deposits_disabled"
+    end
     local container = BaseLife.resolveContainer(current)
     if container == nil then return false, "base_storage_unloaded" end
     if expectedContainer ~= nil and container ~= expectedContainer then
@@ -4056,7 +4129,7 @@ local function autonomousStorage(base, category, withdrawal, exclude)
     for _, storage in ipairs(base.storages or {}) do
         if storage.id ~= exclude and (category == nil or storage.category == category)
             and (withdrawal ~= true or BaseLife.withdrawable(storage))
-            and (withdrawal == true or storage.deposits ~= false)
+            and (withdrawal == true or storage.deposits ~= false and not preservationStorage(storage))
             and BaseLife.resolveContainer(storage) then
             return storage
         end
@@ -4849,10 +4922,14 @@ function BaseLife.enqueueJob(spec)
         if job.state ~= "completed" and job.state ~= "cancelled" then activeCount = activeCount + 1 end
     end
     if activeCount >= (U().config("baseMaxJobs") or 64) then return false, "job_limit" end
-    spec = stableCopy(spec, 4, { count = 128 }) or {}
+    if spec.type == "preserve" and not operations.preserveTarget(spec.target) then
+        return false, "invalid_preservation_receipt"
+    end
+    spec = stableCopy(spec, 4, { count = spec.type == "preserve" and 192 or 128 }) or {}
     spec.id = nextId("nextJobSerial", "job:")
     spec.state, spec.createdAt, spec.updatedAt = "pending", now(), now()
     local job = normalizeJob(spec)
+    if not job then return false, "invalid_job" end
     base.jobs[#base.jobs + 1] = job
     return true, job
 end
@@ -5235,6 +5312,11 @@ local function retireResidentJob(base, job, index, id)
             end
             return true
         end
+        if policy.retireWorkerMethod then
+            local owner = SC[policy.owner]
+            if not owner then return false, "base_work_cancel_unavailable" end
+            return owner[policy.retireWorkerMethod](job, id)
+        end
         if policy.retireManaged and job.assignedId and job.assignedId ~= id then
             -- Preserve a different worker's explicit assignment and receipt.
             job.reservedBy, job.leaseUntil, job.state = nil, 0, "pending"
@@ -5426,6 +5508,10 @@ local function jobScore(actorId, job, settlementId)
         and SC.BaseWatch.isLeaderId(actorId)
         and BaseLife.outdoorJob(job) then return -math.huge end
     local policy = SC.CampJobs.definition(job.type)
+    if policy.claimMethod then
+        local owner = SC[policy.owner]
+        if not owner or not owner[policy.claimMethod](job) then return -math.huge end
+    end
     if policy.chefOnlyUnlessCleanup and not (job.target and job.target.outdoorCleanup == true)
         and (ensure().residents[actorId] or {}).role ~= "chef" then
         return -math.huge
@@ -5881,6 +5967,11 @@ function BaseLife.cancelJob(id)
         local okay, reason = SC.ChefWork.cancelJob(job, job.reservedBy)
         if okay ~= true then return false, reason or "chef_recovery_pending" end
     end
+    if route == "preserve" then
+        if not SC.Preserve then return false, "base_work_cancel_unavailable" end
+        local okay, reason = SC.Preserve.cancelJob(job, job.reservedBy)
+        if okay ~= true then return false, reason end
+    end
     local transferJob = route == "stockTransfer"
         or (SC.CampJobs.isMedicalVisit(job)) or route == "baseWork"
     if (route == "leasedBuild" and job.reservedBy ~= nil) or transferJob then
@@ -5910,6 +6001,10 @@ local function cancelRoleJobsFor(actorId, role)
     local jobType = role == "chef" and "cook" or role == "trapper" and "trap"
         or role == "forager" and "forage"
     if not base then return true end
+    if role == "chef" and SC.Preserve then
+        local allowed, reason = SC.Preserve.canLeaveDuty(actorId)
+        if allowed ~= true then return false, reason end
+    end
     local ids = {}
     for _, job in ipairs(base.jobs or {}) do
         if (job.type == jobType or job.type == "camp_craft" or role == "trapper" and job.type == "trap_supply")
@@ -6076,6 +6171,7 @@ function BaseLife.jobAutoRetry(job)
         return false
     end
     local reason = tostring(job.blocker or "")
+    if job.type == "preserve" then return job.target.phase ~= "review" end
     if reason == "haul_scan_changed" and (tonumber(job.haulScanChanges) or 0) >= 3 then return false end
     if BaseLife.upkeepSupplyRetryMs(job, reason) then return true end
     -- Preserve conservative native-effect/receipt recovery. In particular,
@@ -7283,6 +7379,20 @@ local function validBaseSource(source, id, path)
         end
     end
 
+    if source.preserveRacks ~= nil then
+        local rackPath = path .. ".preserveRacks"
+        local valid, count = denseArray(source.preserveRacks, rackPath,
+            configuredLimit("baseMaxMaintenanceTargets", 64))
+        if not valid then return false, count end
+        local ids = {}
+        for index = 1, count do
+            local rack = R() and R().normalize(source.preserveRacks[index])
+            if not rack or not rack.objectId or ids[rack.objectId] then
+                return restoreFailure(rackPath .. "[" .. tostring(index) .. "]", "invalid preservation rack")
+            end
+            ids[rack.objectId] = true
+        end
+    end
     if source.fishingNets ~= nil then
         local netsPath = path .. ".fishingNets"
         local valid, count = denseArray(source.fishingNets, netsPath, 2)
@@ -7369,7 +7479,11 @@ local function validBaseSource(source, id, path)
                 if row.state == "completed" or row.state == "cancelled" then
                     return restoreFailure(rowPath .. ".state", "terminal job belongs in completed history")
                 end
-                if row.target ~= nil then
+                if normalized.type == "preserve" then
+                    if not operations.preserveTarget(row.target) then
+                        return restoreFailure(rowPath .. ".target", "invalid preservation receipt")
+                    end
+                elseif row.target ~= nil then
                     local limit = normalized.type == "sort"
                         and operations.sortTargetLimit(normalized.type, row.target) or 64
                     local targetCopy, targetReason = stableCopy(row.target, 3, { count = limit })

@@ -2427,6 +2427,53 @@
     "kind": "item_info",
     "detail": "Preparation type on the chef receipt."
   },
+  "SC_PreservationJob": {
+    "kind": "custody",
+    "owner": "SCPreserve",
+    "writers": [
+      {
+        "file": "client/SCPreserve.lua",
+        "function": "tag",
+        "anchor": "data[MARK] = job.id",
+        "binding": {
+          "file": "client/SCPreserve.lua",
+          "anchor": "local MARK = \"SC_PreservationJob\""
+        }
+      }
+    ],
+    "settles": [
+      {
+        "file": "client/SCPreserve.lua",
+        "function": "clearTag",
+        "anchor": "data[MARK] = nil",
+        "outcome": "Verified delivery or return clears the mark. A reviewed cancellation releases the saved claim."
+      }
+    ],
+    "clearOnHolderGone": false,
+    "views": "Cargo, Foreign, Logistics, Personal and routine supplies",
+    "exceptions": "Only the preservation job may move its exact batch through the native workstation and marked shelves.",
+    "deathOutcome": {
+      "kind": "settle",
+      "handler": {
+        "event": "actor-retired-items",
+        "name": "preservation"
+      },
+      "trigger": "the preservation owner handles a retiring holder",
+      "effect": "Stop the exact native action and release marks on the body. Preserve reviews lost cargo and another Chef can reclaim a station-held batch.",
+      "evidence": [
+        {
+          "file": "client/SCPreserve.lua",
+          "function": "Preserve.prepareActorRetirement",
+          "anchor": "if data and data[MARK] then clearTag(item) end",
+          "codeHash": "33c5d4e866017fa8"
+        },
+        {
+          "file": "client/SCPreserve.lua",
+          "function": "Preserve.retireWorker"
+        }
+      ]
+    }
+  },
   "SC_ChefSupplyReceipt": {
     "kind": "custody",
     "owner": "SCChefWork",

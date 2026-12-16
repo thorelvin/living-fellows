@@ -254,6 +254,12 @@ function Chef.craftSurfaces(base)
     return scan.craftSurfaces, scan.done
 end
 
+function Chef.preservationOvens(base)
+    if not base then return nil end
+    local scan = campScan(base)
+    return scan.done and scan.ovens or nil
+end
+
 local function markedContainerMap()
     local marked = {}
     for _, storage in ipairs(SC.BaseLife.storageRows(nil, false)) do
@@ -1433,7 +1439,9 @@ end
 -- Outdoor heating shares the cooking job, exact stock sources and meal receipts.
 local function poweredCooker(scan)
     for _, oven in ipairs(scan.ovens) do
-        local container = select(1, call(oven, "getContainer"))
+        local reserved = SC.Preserve and type(SC.Preserve.ovenReserved) == "function"
+            and SC.Preserve.ovenReserved(oven)
+        local container = not reserved and select(1, call(oven, "getContainer"))
         if container and select(1, call(container, "isPowered")) == true then
             return { object = oven, container = container }
         end
@@ -3256,6 +3264,10 @@ function Chef.cancelJob(job, ownerId)
 end
 
 function Chef.canLeaveDuty(actorId)
+    if SC.Preserve then
+        local allowed, reason = SC.Preserve.canLeaveDuty(actorId)
+        if allowed ~= true then return false, reason end
+    end
     local base = SC.BaseLife and SC.BaseLife.active()
     for _, job in ipairs(base and base.jobs or {}) do
         if job.type == "cook" and job.assignedId == actorId then

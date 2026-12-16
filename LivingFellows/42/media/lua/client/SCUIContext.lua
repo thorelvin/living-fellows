@@ -1023,6 +1023,10 @@ local function baseAction(target, action, payload, player)
     elseif action == "room_mark" then ok, result = SC.BaseLife.markRoom(payload.square, payload.kind)
     elseif action == "cook_spot" then ok, result = SC.BaseLife.setCookSpot(payload.square)
     elseif action == "cook_spot_clear" then ok, result = SC.BaseLife.setCookSpot(nil)
+    elseif action == "preserve_rack_mark" then
+        ok, result = SC.Preserve.markRack(payload.object, player)
+    elseif action == "preserve_rack_unmark" then
+        ok, result = SC.Preserve.unmarkRack(payload.object, player)
     elseif action == "abandon" then
         ok, result = SC.BaseLife.abandon()
         if ok and SC.Commands and type(SC.Commands.leaveAbandonedBase) == "function" then
@@ -1064,6 +1068,8 @@ local function baseAction(target, action, payload, player)
                 and text("UI_SC_Base_CleaningQueued")
             or ok and action == "cook_spot" and text("UI_SC_Base_CookSpotMarked")
             or ok and action == "cook_spot_clear" and text("UI_SC_Base_CookSpotCleared")
+            or ok and action == "preserve_rack_mark" and text("UI_SC_Base_PreserveRackMarked")
+            or ok and action == "preserve_rack_unmark" and text("UI_SC_Base_PreserveRackUnmarked")
             or ok and action == "room_mark"
                 and text("UI_SC_Base_RoomMarked", text(payload.kind == "area"
                     and "UI_SC_Base_RoomZone_area" or "UI_SC_Base_Zone_" .. payload.kind))
@@ -1315,12 +1321,15 @@ local function compartmentNames(compartments)
 end
 
 local function addStorageCategories(menu, object, container, inside, player)
-    for _, category in ipairs({ "food", "fresh_food", "water", "medical", "tools", "construction",
-        "crafting", "literature", "weapons", "ammunition", "clothing", "valuables", "general", "output",
-        "memorial", "farming", "manure" }) do
+    for _, category in ipairs({ "food", "fresh_food", "preservation_supplies", "preserved_reserve",
+        "water", "medical", "tools", "construction", "crafting", "literature", "weapons",
+        "ammunition", "clothing", "valuables", "general", "output", "memorial", "farming", "manure" }) do
         if inside or category == "manure" then
-            menu:addOption(text("UI_SC_Base_Storage_" .. category), nil, baseAction, "storage",
+            local option = menu:addOption(text("UI_SC_Base_Storage_" .. category), nil, baseAction, "storage",
                 { object = object, category = category, container = container }, player)
+            if category == "preservation_supplies" or category == "preserved_reserve" then
+                Menus.hint(option, text("UI_SC_Base_StorageHint_" .. category))
+            end
         end
     end
 end
@@ -1443,7 +1452,36 @@ local function addCleanStainOption(context, square, player)
     end
 end
 
-local function addBaseMenu(context, square, containerTarget, barricadeTarget, player, marked, milk)
+local function preservationRackAtClick(worldObjects, square)
+    local preserve = SC.Preserve
+    if not square or not preserve or not SC.BaseLife or not SC.BaseLife.active() then return nil end
+    for _, object in ipairs(worldObjects or {}) do
+        if safeMethod(object, "getSquare") == square and preserve.rackKind(object) then return object end
+    end
+    local rack
+    SC.GameplayUtil.squareObjects(square, function(object)
+        if preserve.rackKind(object) then
+            rack = object
+            return false
+        end
+    end, 24)
+    return rack
+end
+
+local function addPreservationRackOption(menu, rack, inside, player)
+    if not rack then return end
+    local marked = SC.Preserve.isRackMarked(rack)
+    if marked then
+        Menus.action(menu, "camp.preserve.rack", text("UI_SC_Base_PreserveRackUnmark"),
+            nil, baseAction, "preserve_rack_unmark", { object = rack }, player)
+    elseif inside then
+        local option = Menus.action(menu, "camp.preserve.rack", text("UI_SC_Base_PreserveRackMark"),
+            nil, baseAction, "preserve_rack_mark", { object = rack }, player)
+        Menus.hint(option, text("UI_SC_Base_PreserveRackHelp"))
+    end
+end
+
+local function addBaseMenu(context, square, containerTarget, barricadeTarget, player, marked, milk, rack)
     if not square or not SC.BaseLife then return false end
     -- These are already inside Living Fellows. A second Camp wrapper makes
     -- storage marking needlessly deep, especially with native cascading menus.
@@ -1598,6 +1636,7 @@ local function addBaseMenu(context, square, containerTarget, barricadeTarget, pl
     end
     menu:addOption(text("UI_SC_Base_Abandon"), nil, abandonBaseFromContext, player)
     addStorageMenu(menu, containerTarget, square, inside, marked, milk, player)
+    addPreservationRackOption(menu, rack, inside, player)
     return true
 end
 
@@ -2399,7 +2438,9 @@ function Context.fillWorldObjectContextMenu(playerIndex, context, worldObjects, 
         and type(SC.Oddballs.sealedDoorGroup) == "function"
         and SC.Oddballs.sealedDoorGroup(door, player) or nil
     local marked, milk = storagesForObject(containerTarget)
+    local rack = preservationRackAtClick(worldObjects, clickSquare)
     local baseRelevant = baseMenuRelevant(clickSquare) or marked ~= nil or milk ~= nil
+        or rack and SC.Preserve.isRackMarked(rack)
         or containerTarget and SC.BaseLife and SC.BaseLife.active() and SC.BaseLife.withinWorkReach
             and SC.BaseLife.withinWorkReach(clickSquare)
     local watchStatus = SC.ViewControl and type(SC.ViewControl.status) == "function"
@@ -2566,10 +2607,12 @@ function Context.fillWorldObjectContextMenu(playerIndex, context, worldObjects, 
         addOddballConversations(Menus.group(rootMenu, "strange_folk", text("UI_SC_Context_StrangeFolk")), oddballs, player)
     end
     if #bandits > 0 then SC.BanditMenu.add(rootMenu, player, bandits) end
-    if baseRelevant then addBaseMenu(rootMenu, clickSquare, containerTarget, barricadeTarget, player, marked, milk) end
+    if baseRelevant then
+        addBaseMenu(rootMenu, clickSquare, containerTarget, barricadeTarget, player, marked, milk, rack)
+    end
     -- Prioritize the clicked container inside LF without moving storage
     -- commands above the game's own main-menu options.
-    for _, key in ipairs({ "camp.storage.unmark", "camp.storage" }) do
+    for _, key in ipairs({ "camp.storage.unmark", "camp.storage", "camp.preserve.rack" }) do
         for index, option in ipairs(rootMenu.options) do
             if option.scLFContext and option.scMenuKey == key then
                 table.remove(rootMenu.options, index)

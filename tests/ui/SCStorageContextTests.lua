@@ -210,4 +210,38 @@ select(removeMilk)
 pending.execute()
 check(removed[#removed] == milkRow.id and #rows == 1 and rows[1] == fridgeMark,
     "unmarking fluid storage deletes its exact registration only")
+local reserve = find(find(menuFor(appliance), "Food drawer (2)").submenu,
+    "UI_SC_Base_Storage_preserved_reserve")
+local supplies = find(find(menuFor(appliance), "Food drawer (1)").submenu,
+    "UI_SC_Base_Storage_preservation_supplies")
+check(reserve and reserve.param2.container == freezer and supplies and supplies.param2.container == fridge,
+    "preservation category options retain their exact native compartments")
+
+local rack, neighboringRack = container(), container()
+local rackMarks = {}
+SC.GameplayUtil.squareObjects = function(_, visit)
+    visit(rack)
+end
+SC.Preserve = {
+    rackKind = function(object)
+        if object == rack then return "grain" end
+        if object == neighboringRack then return "herb" end
+    end,
+    isRackMarked = function(object) return rackMarks[object] == true end,
+    markRack = function(object) rackMarks[object] = true; return true end,
+    unmarkRack = function(object) rackMarks[object] = nil; return true end,
+}
+local markRack = find(menuFor(neighboringRack), "UI_SC_Base_PreserveRackMark")
+check(markRack and markRack.param2.object == neighboringRack,
+    "an explicitly clicked rack takes precedence over the square fallback")
+select(markRack)
+check(rackMarks[neighboringRack] and not rackMarks[rack], "only the exact clicked rack is marked")
+inside = false
+local unmarkRack = find(menuFor(neighboringRack), "UI_SC_Base_PreserveRackUnmark")
+check(unmarkRack and not find(menuFor(rack), "UI_SC_Base_PreserveRackMark"),
+    "an existing rack mark can be removed after a boundary change")
+select(unmarkRack)
+check(not rackMarks[neighboringRack], "unmark uses the original exact rack")
+SC.Preserve = nil
+
 SC_TEST_REPORT = "Storage world-menu compartments and removal: " .. checks .. " checks passed"

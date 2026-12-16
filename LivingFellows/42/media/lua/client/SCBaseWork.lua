@@ -12,6 +12,7 @@ if type(require) == "function" then
     pcall(require, "SCFarmWork")
     pcall(require, "SCCleaningSupplies")
     pcall(require, "SCChefWork")
+    pcall(require, "SCPreserve")
     pcall(require, "SCNativeList")
     pcall(require, "BuildingObjects/TimedActions/ISBuildAction")
     pcall(require, "TimedActions/ISTimedActionQueue")
@@ -2080,7 +2081,7 @@ local function findTransfer(job, actor)
             scan.index = scan.index % #scan.nodes + 1
         else
             local source = node.source
-            local container = source.withdrawals ~= false and SC.BaseLife.resolveContainer(source) or nil
+            local container = SC.BaseLife.withdrawable(source) and SC.BaseLife.resolveContainer(source) or nil
             opened = opened + 1
             if node.container and node.container ~= container then
                 node.done, scan.changed, scan.lastChange = true, true, "container_changed"
@@ -2995,6 +2996,7 @@ function BaseWork.update(actor, player, runtime)
         local tendingHeat = jobUpdate(job) == "cook" and SC.ChefWork
             and type(SC.ChefWork.mustTendHeat) == "function"
             and SC.ChefWork.mustTendHeat(actor, job) == true
+        tendingHeat = tendingHeat or (SC.Preserve and SC.Preserve.mustTendHeat(actor, job))
         if jobUpdate(job) ~= "farm" and not tendingHeat and not foragePutAway(job)
             and SC.BaseLife.isOutdoorSquare(actor) == true then
             return BaseWork.approachCampShelter(actor, state)
@@ -3144,7 +3146,8 @@ function BaseWork.update(actor, player, runtime)
     -- only a job left for it by name pulls it away.
     if not job and resident.role == "chef" and SC.ChefWork
         and type(SC.ChefWork.ensureAutomaticJob) == "function" then
-        SC.ChefWork.ensureAutomaticJob(actor, resident)
+        local mealQueued = SC.ChefWork.ensureAutomaticJob(actor, resident)
+        if mealQueued ~= true and SC.Preserve then SC.Preserve.ensureAutomaticJob(actor) end
     end
     if not job and resident.role == "trapper" and SC.TrapperWork
         and SC.BaseLife.restriction(id) == nil
@@ -3298,7 +3301,7 @@ function BaseWork.update(actor, player, runtime)
             return true, reason
         end
         if not handled and SC.BaseLife.trapJobRetryMs(reason) then terminal = true end
-    elseif update == "cook" then
+    elseif update == "cook" or update == "preserve" then
         if not owner or type(owner.update) ~= "function" then
             handled, reason, terminal = false, "chef_work_unavailable", true
         else
@@ -3956,6 +3959,10 @@ function BaseWork.cancel(actor, reason)
             if returned ~= true then return false, returnReason end
             retainedCargo = retainedCargo or returnReason == "base_cargo_retained"
         end
+    end
+    if SC.Preserve then
+        local cancelled, cancelReason = SC.Preserve.cancelActor(actor, reason or "base_work_cancelled")
+        if cancelled ~= true then return false, cancelReason end
     end
     if SC.ChefWork and type(SC.ChefWork.cancelActor) == "function" then
         local cancelled, cancelReason = SC.ChefWork.cancelActor(actor,

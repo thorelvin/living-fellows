@@ -51,6 +51,8 @@ local STORAGE_COLORS = {
     manure = { r = 0.58, g = 0.40, b = 0.21 },
     food = { r = 0.25, g = 0.86, b = 0.25 },
     fresh_food = { r = 0.12, g = 0.80, b = 0.62 },
+    preservation_supplies = { r = 0.78, g = 0.63, b = 0.40 },
+    preserved_reserve = { r = 0.96, g = 0.48, b = 0.53 },
     water = { r = 0.12, g = 0.72, b = 1.00 },
     medical = { r = 1.00, g = 0.20, b = 0.20 },
     tools = { r = 0.96, g = 0.78, b = 0.15 },
@@ -854,7 +856,8 @@ end
 
 local LEGEND_ZONES = { "area", "parking", "work", "sorting_floor", "trash_pile", "lumber", "log_yard", "farm", "fishing", "burial", "pyre", "rest", "social",
     "guard", "rally", "quarantine" }
-local LEGEND_STORAGE = { "food", "fresh_food", "water", "medical", "tools", "construction", "crafting",
+local LEGEND_STORAGE = { "food", "fresh_food", "preservation_supplies", "preserved_reserve",
+    "water", "medical", "tools", "construction", "crafting",
     "literature", "weapons", "ammunition", "clothing", "valuables", "general", "output", "memorial", "farming" }
 
 local function layoutKeyName()

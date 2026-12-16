@@ -136,6 +136,15 @@
     "operations": ["BaseWork.update","jobScore"],
     "legacy": {"file":"client/SCBaseLife.lua","function":"normalizeJob","anchor":"local kind = SC.CampJobs.canonicalType(source.type)","reason":"Saved and newly requested Maintain jobs use Repair's work, scoring and retirement rules. Maintenance targets retain their separate maintain kind.","canonical":"repair"}
   },
+  "preserve": {
+    "owner": ["SCPreserve","SCPreserveRack","SCPreserveJar"],
+    "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.releaseJob","BaseLife.blockJob","BaseLife.claimJob","jobScore","retireResidentJob","BaseWork.cancel","BaseWork.cancelJob","BaseWork.reconcileExpiredJob"],
+    "creators": [
+      [
+        {"file":"client/SCPreserve.lua","function":"Preserve.ensureAutomaticJob","anchor":"enqueueJob({ type = \"preserve\", priority = 1, target = target"}
+      ]
+    ]
+  },
   "production": {
     "owner": ["SCProduction"],
     "operations": ["BaseWork.update","BaseLife.cancelJob","BaseLife.claimJob","jobScore","BaseLife.jobAllowsWorkReach","retireResidentJob","BaseLife.releaseGoneWorkerJob","BaseWork.cancel","BaseWork.reconcileExpiredJob"],

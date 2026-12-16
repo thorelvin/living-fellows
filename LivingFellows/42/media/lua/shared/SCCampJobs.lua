@@ -134,6 +134,20 @@ local definitions = {
         update = "cook",
         workVoiceGroup = "cook",
     },
+    preserve = {
+        owner = "Preserve",
+        receiptKind = "preserve",
+        cancelMethod = "cancelJob",
+        cancelRoute = "preserve",
+        claimMethod = "claimable",
+        retireWorkerMethod = "retireWorker",
+        pauseOnRelease = true,
+        pauseOnBlock = true,
+        requirePauseOwner = true,
+        chefOnlyUnlessCleanup = true,
+        affinity = { chef = 30 },
+        update = "preserve",
+    },
     craft_supply = {
         owner = "Downtime",
         retireRoute = "cancel",
@@ -455,7 +469,7 @@ local cancelOwners = {}
 for _, entry in pairs(definitions) do
     if entry.exactCargo or entry.receiptKind then
         local actorCancel = entry.receiptKind == "farm" or entry.receiptKind == "cook"
-            or entry.receiptKind == "dressings" or entry.receiptKind == "floor"
+            or entry.receiptKind == "dressings" or entry.receiptKind == "floor" or entry.receiptKind == "preserve"
         cancelOwners[entry.owner] = actorCancel and "cancelActor" or "cancel"
     end
 end
@@ -516,6 +530,7 @@ local receiptChecks = {
             or type(base) == "table" and type(base.chefOwnedHeat) == "table"
                 and base.chefOwnedHeat.jobId == job.id
     end,
+    preserve = function(_, target) return target.phase ~= "gather" end,
     floor = function(_, target)
         return type(target.floorCargo) == "table" or type(target.floorStack) == "table"
     end,
