@@ -64,6 +64,7 @@ EXPECTED = {
     "medical_receiving_care": 150,
     "medical_rescue_base": 64,
     "medical_self_base": 96,
+    "medical_self_critical_bleed": 114,
     "medical_self_downed": 140,
     "medical_self_per_bleed": 8,
     "medical_wound_care": 60,

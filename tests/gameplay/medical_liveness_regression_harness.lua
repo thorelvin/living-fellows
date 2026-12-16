@@ -522,4 +522,168 @@ do
     getSpecificPlayer = savedPlayer
 end
 
+-- A bleeding companion able to dress its own wound takes it over from a friend
+-- still walking to it. A friend already in reach keeps the patient.
+do
+    local savedNative, savedSupervisor, savedMove, savedStop = SC.NativeActions, SC.ActionSupervisor, U.move, U.stop
+    SC.ActionSupervisor = nil
+    SC.NativeActions = { visualStatus = function() return "active" end,
+        clearVisual = function() end, cancelVisual = function() return true end }
+    U.move, U.stop = function() return true end, function() return true end
+    local savedTargets, savedRequestAny, savedArrived =
+        SC.Navigation.interactionTargets, SC.Navigation.requestAny, U.arrived
+    SC.Navigation.interactionTargets = function() return { square } end
+    SC.Navigation.requestAny = function() return true, "moving" end
+    U.arrived = function() return true end
+    local medic = patient(100, { part(false) })
+    local kit = { getFullType = function() return "Base.Bandage" end }
+    medic.inventory.items = { kit }
+    function medic.inventory:contains(item) return self.items[1] == item end
+    local bleeder = patient(70, { part(false, true) })
+    bleeder.x = 6
+    local quietSnapshot = { threats = {}, immediateAttackers = {}, immediateCount = 0, threatCount = 0,
+        allies = {}, escapeSquares = {}, sounds = {} }
+    local started, startWhy = M.treat(medic, bleeder, { snapshot = quietSnapshot })
+    check(started and M.peek(medic) and M.peek(medic).phase == "approaching"
+        and M.treatmentHolder(bleeder) == medic,
+        "TO00 a friend 5.5 m off claims the bleeding patient and walks over: "
+            .. tostring(M.peek(medic) and M.peek(medic).phase) .. " " .. tostring(startWhy))
+    local _, why = M.canTreatPatient(bleeder, bleeder)
+    check(why ~= "patient_already_treated" and M.selfCareTakesOver(bleeder, medic),
+        "TO01 the bleeding fellow may dress its own wound meanwhile: " .. tostring(why))
+    check(M.claimPatient(bleeder, bleeder) and M.treatmentHolder(bleeder) == bleeder,
+        "TO02 and takes the claim over")
+    M.treat(medic, bleeder, { snapshot = quietSnapshot })
+    check(M.peek(medic) == nil, "TO03 the friend's trip then ends")
+    M.releasePatient(bleeder, bleeder)
+    check(M.treat(medic, bleeder, { snapshot = quietSnapshot }) and M.peek(medic)
+        and M.peek(medic).phase == "approaching", "TO04 a fresh walk-over")
+    bleeder.x = 1.5
+    check(not M.selfCareTakesOver(bleeder, medic) and not M.claimPatient(bleeder, bleeder),
+        "TO05 a friend already in reach keeps the patient")
+    bleeder.x = 6
+    local savedConfig = U.config
+    U.config = function(key)
+        if key == "medicalSelfCareTakesOver" then return false end
+        return savedConfig(key)
+    end
+    check(not M.selfCareTakesOver(bleeder, medic), "TO06 the takeover can be switched off")
+    U.config = savedConfig
+    bleeder.body.parts = { part(false, false) }
+    M.invalidate(bleeder)
+    check(not M.selfCareTakesOver(bleeder, medic), "TO07 a wound no longer bleeding is left to the friend")
+    M.cancel(medic, "test_done")
+    SC.Navigation.interactionTargets, SC.Navigation.requestAny, U.arrived =
+        savedTargets, savedRequestAny, savedArrived
+    SC.NativeActions, SC.ActionSupervisor, U.move, U.stop = savedNative, savedSupervisor, savedMove, savedStop
+end
+
+-- An emergency rip yields the vanilla number of rags: one per covered body
+-- part, less holes and patches, at least two when it can. The first dresses
+-- the wound; the rest stay in the bag for the next one.
+do
+    local savedRand = ZombRand
+    local function highest(low, high) if high == nil then return 0 end return high - 1 end
+    local function lowest(low, high) if high == nil then return 0 end return low end
+    ZombRand = highest
+    local tearer = patient(80, { part(false, true) })
+    local shirt = { type = "Base.Tshirt_DefaultTEXTURE", covered = 5, holes = 1, patches = 0, dirt = 0, blood = 0 }
+    function shirt:getNbrOfCoveredParts() return self.covered end
+    function shirt:getHolesNumber() return self.holes end
+    function shirt:getPatchesNumber() return self.patches end
+    function shirt:getDirtiness() return self.dirt end
+    function shirt:getBloodLevel() return self.blood end
+    check(M.emergencyRagCount(tearer, shirt) == 4, "RG01 five covered parts less a hole give up to four rags")
+    ZombRand = lowest
+    check(M.emergencyRagCount(tearer, shirt) == 2, "RG02 and at least two")
+    shirt.covered = 1
+    check(M.emergencyRagCount(tearer, shirt) == 1, "RG03 a one-part garment gives one")
+    shirt.covered = 5
+    local function bagWith(...)
+        local bag = { items = { ... } }
+        function bag:contains(item)
+            for _, value in ipairs(self.items) do if value == item then return true end end
+            return false
+        end
+        return bag
+    end
+    local function count(bag, wanted)
+        local found = 0
+        for _, value in ipairs(bag.items) do
+            if value ~= shirt and value.type == wanted then found = found + 1 end
+        end
+        return found
+    end
+    ZombRand = highest
+    local bag = bagWith(shirt)
+    local rag, transaction = M._commitEmergencyBandageForTests(bag,
+        { clothing = shirt, character = tearer, material = "Base.RippedSheets" })
+    check(rag and not bag:contains(shirt) and count(bag, "Base.RippedSheets") == 4
+            and #transaction.extras == 3,
+        "RG04 one rip of the shirt leaves four clean rags: " .. tostring(count(bag, "Base.RippedSheets")))
+    check(M._rollbackEmergencyBandageForTests(bag, transaction) and bag:contains(shirt)
+            and count(bag, "Base.RippedSheets") == 0,
+        "RG05 a rolled-back rip returns the shirt and takes every rag back")
+    shirt.dirt, shirt.blood = 40, 60
+    bag = bagWith(shirt)
+    M._commitEmergencyBandageForTests(bag, { clothing = shirt, character = tearer, material = "Base.RippedSheets" })
+    check(count(bag, "Base.RippedSheets") == 1 and count(bag, "Base.RippedSheetsDirty") == 3,
+        "RG06 a filthy shirt's spare rags come out dirty")
+    shirt.dirt, shirt.blood = 0, 0
+    local savedConfig = U.config
+    U.config = function(key)
+        if key == "medicalEmergencyRipVanillaYield" then return false end
+        return savedConfig(key)
+    end
+    bag = bagWith(shirt)
+    M._commitEmergencyBandageForTests(bag, { clothing = shirt, character = tearer, material = "Base.RippedSheets" })
+    check(count(bag, "Base.RippedSheets") == 1, "RG07 the vanilla yield can be switched off")
+    U.config = savedConfig
+    ZombRand = savedRand
+end
+
+-- The fastest bleed is dressed first. A bite counts more than a cut in the
+-- severity order, so a bitten hand used to come before a cut neck.
+do
+    local function bodyPart(name, bleeding, time, bitten)
+        local value = part(false, bleeding)
+        value.kind, value.time, value.isBitten = name, time, bitten == true
+        function value:getType() return self.kind end
+        function value:getBleedingTime() return self.isBleeding and self.time or 0 end
+        function value:bitten() return self.isBitten end
+        return value
+    end
+    local hand = bodyPart("Hand_R", true, 3, true)
+    local neck = bodyPart("Neck", true, 22)
+    local arm = bodyPart("UpperArm_R", true, 6, true)
+    local hurt = patient(25, { hand, bodyPart("Hand_L", false, 0), arm, neck })
+    local assessment = M.assess(hurt)
+    check(assessment.wounds[1].name ~= "Neck", "WB00 the severity order puts a bite before the neck")
+    local chosen = M._chooseWoundForTests(assessment, true, hurt)
+    check(chosen and chosen.name == "Neck", "WB01 the cut neck is dressed before the bitten hand and arm: "
+        .. tostring(chosen and chosen.name))
+    local need = SC.MedicalProcedures.need(hurt, assessment)
+    check(need and need.kind == "bandage" and need.wound and need.wound.name == "Neck",
+        "WB02 the care planner dresses the neck first: " .. tostring(need and need.wound and need.wound.name))
+    neck.time = 1
+    chosen = M._chooseWoundForTests(M.assess(hurt), true, hurt)
+    check(chosen and chosen.name == "UpperArm_R", "WB03 a nearly stopped neck waits for the arm: "
+        .. tostring(chosen and chosen.name))
+    local blind = {
+        { name = "Hand_R", bleeding = true, bandaged = false },
+        { name = "Neck", bleeding = true, bandaged = false },
+        { name = "Torso_Lower", bleeding = true, bandaged = true },
+    }
+    check(M.worstBleed(blind).name == "Neck", "WB04 with no timer the body part decides")
+    check(M.worstBleed(blind, function(w) return w.name ~= "Neck" end).name == "Hand_R",
+        "WB05 a held wound is skipped")
+    local savedConfig = U.config
+    U.config = function(key)
+        if key == "medicalWorstBleedFirst" then return false end
+        return savedConfig(key)
+    end
+    check(M.worstBleed(blind).name == "Hand_R", "WB06 the order can be switched back")
+    U.config = savedConfig
+end
+
 SC_TEST_REPORT = "MEDICAL_LIVENESS_REGRESSION_PASS checks=" .. checks

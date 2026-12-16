@@ -578,6 +578,57 @@ local valueData = {
     friendlyFire = false,
     friendlyFireCorridor = 0.8,
     friendlyFireMeleeCorridor = 0.9,
+    -- Melee swings are vetoed by the engine's own hit test: a friend inside
+    -- the weapon's cone and reach. The slack covers bones and facing error.
+    friendlyFireMeleeEngineCone = true,
+    friendlyFireMeleeAngleSlack = 10,
+    friendlyFireMeleeReachSlack = 0.3,
+    friendlyFireMeleeBodyRadius = 0.25,
+    -- A shove is bare-handed whatever is held: the engine's BareHands arc
+    -- and reach. A friend moving faster than 0.3 m/s is also checked where
+    -- it will be 0.4 s on, when the blow lands, at most 0.8 m ahead.
+    friendlyFireShoveMinAngle = 0.5,
+    friendlyFireShoveRange = 1.1,
+    friendlyFireMeleeLeadMs = 400,
+    friendlyFireMeleeLeadMax = 0.8,
+    friendlyFireMeleeLeadMinSpeed = 0.3,
+    -- An overrun retreat to an exit this near, on open ground with no zombie
+    -- within the clearance of the line, walks straight there without a route.
+    combatDirectRetreatDistance = 3.5,
+    combatDirectRetreatClearance = 0.8,
+    -- A fighter whose swing would catch a friend walks round the zombie to a
+    -- clear spot: spots every 30 degrees on a ring inside its reach, at most
+    -- a quarter turn per step, keeping the chosen side for 1.5 s. Approaching
+    -- a zombie within 3 m that is on a friend aims the same way.
+    -- Zombies busy with a friend only need a 1 m berth from the spot.
+    -- A swing held for a friend first switches to another zombie in reach
+    -- that can be struck cleanly from where the fighter stands, checking at
+    -- most three; only then does it walk round to a clear spot.
+    combatClearRetarget = true,
+    -- A fellow held off a zombie for a friend, with no clear spot and two or
+    -- more others within 1.5 m of it, steps back to 1.8 m and holds there for
+    -- 2 s, unless the zombie is after it.
+    -- A swing at the zombie on a fellow, blocked by a friend, becomes a shove
+    -- when the shorter-reaching bare-handed shove is clear of friends.
+    combatBlockedSwingShove = true,
+    combatMakeRoom = true,
+    combatMakeRoomCrowdRadius = 1.5,
+    combatMakeRoomMinOthers = 2,
+    combatMakeRoomDistance = 1.8,
+    combatMakeRoomHoldMs = 2000,
+    -- Build 42 aims a swing or shove along the body's animated look, which
+    -- turns towards the target over several frames. With a friend anywhere
+    -- the turning body could swing, hold the swing, aimed, until the body is
+    -- within this of the target, for at most this long.
+    combatSwingFacingToleranceDegrees = 30,
+    combatSwingFacingMaxWaitMs = 1200,
+    combatClearRetargetChecks = 3,
+    combatSwingSpotStepDegrees = 30,
+    combatSwingSpotMaxTurnDegrees = 90,
+    combatSwingSpotHoldMs = 1500,
+    combatSwingSpotApproach = true,
+    combatSwingSpotApproachDistance = 3.0,
+    combatSwingSpotEngagedClearance = 1.0,
     combatAllySupportRadius = 6,
     combatAllySupportMax = 12,
     -- Squad capacity (horde plan phase 3): a fit fighter holds this many
@@ -773,6 +824,18 @@ local valueData = {
     -- truthfully marked arrived can enter the treatment animation next tick.
     medicalRange = 1.5,
     medicalCriticalHealth = 35,
+    -- A bleeding companion able to dress its own wound takes it over from a
+    -- friend still walking to it.
+    medicalSelfCareTakesOver = true,
+    -- A companion still in its own fight (not safe to dress a wound) is not
+    -- walked to by a friend unless it is downed.
+    medicalRescueSkipsFightingFriend = true,
+    -- An emergency rip yields the vanilla number of rags (one per covered body
+    -- part, less holes and patches); the spares dress the next wounds.
+    medicalEmergencyRipVanillaYield = true,
+    -- Dress the fastest bleed first (neck before hand), by the engine's
+    -- bleeding time, instead of wound severity order.
+    medicalWorstBleedFirst = true,
     medicalAssessCacheMs = 500,
     medicalApproachTimeoutMs = 8000,
     -- A resident may self-treat if the assigned camp medic cannot start.

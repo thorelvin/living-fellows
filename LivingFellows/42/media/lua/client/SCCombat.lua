@@ -2380,6 +2380,31 @@ local function addNearbyGrounded(actor, player, snapshot, scored)
     end)
 end
 
+-- A friend on the move can walk into a blow that was clear when it began: a
+-- swing takes about 0.4 s to land, and a fellow running in to help covers most
+-- of a metre in that time. Keep each friend's recent velocity and return where
+-- it will be when the blow lands, or nil for one standing still.
+Combat._friendMotion = setmetatable({}, { __mode = "k" })
+function Combat._friendLead(friendly, x, y, now)
+    local utility = U()
+    local motion = Combat._friendMotion
+    local sample = motion[friendly]
+    if sample == nil or now < sample.t or now - sample.t > 1000 then
+        motion[friendly] = { x = x, y = y, t = now, vx = 0, vy = 0 }
+        return nil
+    end
+    if now - sample.t >= 150 then
+        local dt = (now - sample.t) / 1000
+        sample.vx, sample.vy = (x - sample.x) / dt, (y - sample.y) / dt
+        sample.x, sample.y, sample.t = x, y, now
+    end
+    local speed = math.sqrt(sample.vx * sample.vx + sample.vy * sample.vy)
+    if speed < (utility.config("friendlyFireMeleeLeadMinSpeed") or 0.3) then return nil end
+    local lead = (utility.config("friendlyFireMeleeLeadMs") or 400) / 1000
+    local travel = math.min(speed * lead, utility.config("friendlyFireMeleeLeadMax") or 0.8)
+    return x + sample.vx / speed * travel, y + sample.vy / speed * travel
+end
+
 function Combat.friendlyFireBlocked(actor, target, context)
     local utility = U()
     if utility.config("friendlyFire") == true then return false end
@@ -2390,18 +2415,96 @@ function Combat.friendlyFireBlocked(actor, target, context)
         or (utility.config("friendlyFireCorridor") or 0.8)
     local corridorSq = corridor * corridor
     local ax, ay = utility.position(actor)
+    -- A side step asks the same question from the spot it would stand on.
+    local origin = tonumber(context.originX) ~= nil and tonumber(context.originY) ~= nil
+    if origin then ax, ay = tonumber(context.originX), tonumber(context.originY) end
     local tx, ty = utility.position(target)
     local dx, dy = ax and tx and tx - ax, ay and ty and ty - ay
     local length = dx and math.sqrt(dx * dx + dy * dy) or 0
     local primary = melee and select(1, utility.call(actor, "getPrimaryHandItem"))
     local angle = primary and select(1, utility.call(primary, "getMinAngle"))
+    -- A shove is always a bare-handed blow in Build 42, whatever is held:
+    -- a wider arc (MinAngle 0.5) and a shorter reach (1.1 m).
+    local shove = melee and context.shove == true
+    if shove then angle = utility.config("friendlyFireShoveMinAngle") or 0.5 end
     local frontArc = melee and type(angle) == "number" and angle >= 0 and length >= 0.3
     local beyond = melee and tonumber(context.beyondReach) or nil
+    -- The native melee hit list holds only characters inside the weapon's
+    -- cone (facing dot at least MinAngle) and within MaxRange x RangeMod,
+    -- measured to the nearest bone. A standing swing drops every prone body;
+    -- a floor attack (stomp or swing at a downed zombie) keeps only prone
+    -- ones. Test exactly that, with slack for bones and facing, instead of a
+    -- corridor along the line: the line ends at the zombie, so a friend in
+    -- contact with it vetoed every swing from every side, and a crowd round
+    -- a downed zombie held one another off it for the rest of the fight.
+    local reach
+    if frontArc and utility.config("friendlyFireMeleeEngineCone") ~= false then
+        if shove then
+            reach = utility.config("friendlyFireShoveRange") or 1.1
+        else
+            local maxRange = tonumber((select(1, utility.call(primary, "getMaxRange", actor))))
+            local rangeMod = tonumber((select(1, utility.call(primary, "getRangeMod", actor)))) or 1
+            if maxRange and maxRange > 0 then reach = maxRange * (rangeMod > 0 and rangeMod or 1) end
+        end
+    end
+    local coneLimit, reachLimit, bodyRadius, floorSwing
+    if reach then
+        coneLimit = math.acos(math.min(1, angle))
+            + math.rad(utility.config("friendlyFireMeleeAngleSlack") or 10)
+        reachLimit = reach + (utility.config("friendlyFireMeleeReachSlack") or 0.3)
+        bodyRadius = utility.config("friendlyFireMeleeBodyRadius") or 0.25
+        floorSwing = context.floorAttack == true or boolCall(target, "isOnFloor")
+    end
+    local now = reach and utility.nowMs() or 0
+    -- A body still turning to the target swings somewhere along the way:
+    -- the blow covers the whole arc from where it looks now to the target.
+    local sweep = reach and tonumber(context.sweepFromAngle) or nil
+    local function wrapAngle(value) return (value + math.pi) % (2 * math.pi) - math.pi end
+    local sweepDelta = sweep and wrapAngle(math.atan2(dy, dx) - sweep)
+    local function inBlow(x, y)
+        local fx, fy = x - ax, y - ay
+        local gap = math.sqrt(fx * fx + fy * fy)
+        if gap >= reachLimit then return false end
+        if gap <= bodyRadius * 2 then return true end
+        local cosine = (fx * dx + fy * dy) / (gap * length)
+        local off = math.acos(math.max(-1, math.min(1, cosine)))
+        if sweep then
+            local rel = wrapAngle(math.atan2(fy, fx) - sweep)
+            local inside = sweepDelta >= 0 and rel >= 0 and rel <= sweepDelta
+                or sweepDelta < 0 and rel <= 0 and rel >= sweepDelta
+            off = inside and 0 or math.min(off, math.abs(rel))
+        end
+        return off <= coneLimit + math.asin(math.min(1, bodyRadius / gap))
+    end
     local function blocks(friendly)
         if not friendly or friendly == actor or friendly == target then return false end
         if not utility.sameFloor(actor, friendly) then return false end
         -- The native swing cannot reach a friend farther away than this.
-        if beyond and utility.distanceSq(actor, friendly) >= beyond * beyond then return false end
+        if beyond then
+            if not origin then
+                if utility.distanceSq(actor, friendly) >= beyond * beyond then return false end
+            else
+                local x, y = utility.position(friendly)
+                if x == nil or (x - ax) ^ 2 + (y - ay) ^ 2 >= beyond * beyond then return false end
+            end
+        end
+        if reach then
+            local x, y = utility.position(friendly)
+            if x == nil then return true end
+            -- On the floor until the get-up animation ends. One already
+            -- rising may stand, and one falling may land, before the swing
+            -- does; either counts for both kinds of swing.
+            local label = utility.objectLabel(select(1, utility.call(friendly, "getCurrentState")))
+            local lying = boolCall(friendly, "isOnFloor")
+            local changing = lying and string.find(label, "GetUp", 1, true) ~= nil
+                or not lying and (boolCall(friendly, "isKnockedDown")
+                    or string.find(label, "KnockedDown", 1, true) ~= nil
+                    or string.find(label, "FallDown", 1, true) ~= nil)
+            if not changing and lying ~= (floorSwing == true) then return false end
+            if inBlow(x, y) then return true end
+            local leadX, leadY = Combat._friendLead(friendly, x, y, now)
+            return leadX ~= nil and inBlow(leadX, leadY)
+        end
         if frontArc then
             local x, y = utility.position(friendly)
             -- The native melee cone faces forward. A separated rear guard
@@ -2410,7 +2513,8 @@ function Combat.friendlyFireBlocked(actor, target, context)
             if x and (x - ax)^2 + (y - ay)^2 >= 0.55^2
                 and (x - ax) * dx + (y - ay) * dy < -0.1 * length then return false end
         end
-        return utility.pointSegmentDistanceSq(friendly, actor, target) <= corridorSq
+        return utility.pointSegmentDistanceSq(friendly,
+            origin and { x = ax, y = ay } or actor, target) <= corridorSq
     end
     local player = context.player
     if blocks(player) then return true, player end
@@ -2483,9 +2587,10 @@ function Combat.firearmCandidateProtected(actor, candidate)
     return SC.Factions.firearmTargetProtected(actor, candidate)
 end
 
-local function lineBlockedByFriendly(actor, target, player, snapshot, kind)
+local function lineBlockedByFriendly(actor, target, player, snapshot, kind, floorAttack, shove)
     return Combat.friendlyFireBlocked(actor, target, {
         player = player, snapshot = snapshot, kind = kind or "ranged",
+        floorAttack = floorAttack == true, shove = shove == true,
     })
 end
 
@@ -2558,43 +2663,219 @@ local function groundedLaneYield(actor, target, partner, snapshot, maximum)
     return nil
 end
 
--- A blocked upright strike must lead to a side step, not an idle companion
--- watching the front fighter take every bite. The real lane veto still runs
--- after movement, so this only picks a place to try the next strike from.
-local function uprightLaneYield(actor, target, blocker, snapshot, now)
-    if not SC.CombatSquad or not blocker then return nil end
+-- Where to stand to strike a zombie with no friend in the blow. Spots lie
+-- on a ring round the zombie inside the weapon's reach, nearest arc first,
+-- and each is judged by the same native hit-list test as the swing itself:
+-- a friend in contact with the zombie is out of the cone only from about a
+-- third of the way round it. A spot more than a quarter turn away is reached
+-- through a waypoint a quarter turn along the ring, so the fighter walks
+-- round the zombie, not through it. Returns the move and the spot.
+function Combat.clearSwingSpot(actor, target, snapshot, now, options)
     local utility = U()
+    options = type(options) == "table" and options or {}
+    if not SC.CombatSquad or type(SC.CombatSquad.safePosition) ~= "function"
+        or type(snapshot) ~= "table" then return nil end
     local ax, ay, az = utility.position(actor)
     local tx, ty = utility.position(target)
-    local bx, by = utility.position(blocker)
-    if ax == nil or tx == nil or bx == nil then return nil end
-    local bearing = math.atan2(by - ty, bx - tx)
-    local corridor = (utility.config("friendlyFireMeleeCorridor") or 0.9) + 0.1
-    local radius = 1.3
-    local candidates = {}
-    for _, side in ipairs({ -1, 1 }) do
-        local angle = bearing + side * math.pi * 0.5
-        local x, y = tx + math.cos(angle) * radius,
-            ty + math.sin(angle) * radius
-        candidates[#candidates + 1] = { x = x, y = y,
-            distance = (x - ax) ^ 2 + (y - ay) ^ 2 }
+    if ax == nil or tx == nil then return nil end
+    local radius = tonumber(options.radius)
+    if radius == nil then
+        local primary = select(1, utility.call(actor, "getPrimaryHandItem"))
+        local maxRange = primary and tonumber((select(1, utility.call(primary, "getMaxRange", actor))))
+        radius = maxRange and maxRange - 0.25 or 1.0
     end
-    table.sort(candidates, function(left, right)
-        return left.distance < right.distance
-    end)
-    for _, candidate in ipairs(candidates) do
-        local point = { x = candidate.x, y = candidate.y, z = az }
-        if utility.pointSegmentDistanceSq(blocker, point, target)
-                > corridor * corridor
-            and SC.CombatSquad.safePosition(actor, target,
-                candidate.x, candidate.y, az, snapshot, now) then
-            return candidate.x - ax, candidate.y - ay
+    radius = utility.clamp(radius, 0.75, 1.2)
+    local here = math.sqrt((ax - tx) ^ 2 + (ay - ty) ^ 2)
+    local mine = math.atan2(ay - ty, ax - tx)
+    local step = math.rad(utility.clamp(tonumber(utility.config("combatSwingSpotStepDegrees")) or 30, 10, 90))
+    local quarter = math.rad(utility.clamp(tonumber(utility.config("combatSwingSpotMaxTurnDegrees")) or 90, 30, 120))
+    -- The nearest clear arc wins, which is the side away from the friend;
+    -- a side already being walked wins a tie, so the fighter does not dither.
+    local first = tonumber(options.side) == -1 and -1 or 1
+    local context = { kind = "melee", player = options.player, allies = options.allies,
+        snapshot = snapshot, floorAttack = options.floorAttack == true }
+    local relaxed = { engagedElsewhere = true }
+    local count = math.floor(math.pi / step + 0.001)
+    for index = 1, count do
+        local arc = index * step
+        for _, side in ipairs(arc >= math.pi - 0.001 and { first } or { first, -first }) do
+            local bearing = mine + side * arc
+            local sx, sy = tx + math.cos(bearing) * radius, ty + math.sin(bearing) * radius
+            context.originX, context.originY = sx, sy
+            if not Combat.friendlyFireBlocked(actor, target, context) then
+                local gx, gy = sx, sy
+                if arc > quarter + 0.001 then
+                    local around = mine + side * quarter
+                    local ring = utility.clamp(here, radius, radius + 0.5)
+                    gx, gy = tx + math.cos(around) * ring, ty + math.sin(around) * ring
+                end
+                if SC.CombatSquad.safePosition(actor, target, gx, gy, az,
+                    snapshot, now, relaxed) then
+                    return gx - ax, gy - ay, sx, sy, side
+                end
+            end
         end
     end
     return nil
 end
 
+-- Walking straight at a zombie that is on a friend ends beside the friend,
+-- with the friend in the blow, and the fighter then stands holding its swing.
+-- When that straight approach would end blocked, aim it at a clear spot.
+-- Returns the spot and the ring radius it lies on.
+function Combat.approachSwingSpot(actor, player, snapshot, target, spacing, now, state)
+    local utility = U()
+    if target == nil or utility.config("combatSwingSpotApproach") == false then return nil end
+    local facts = SC.ZombieFacts and SC.ZombieFacts.get(target) or nil
+    local victim = type(facts) == "table" and facts.target or nil
+    if victim == nil or victim == actor or facts.posture ~= "standing"
+        or utility.isDead(victim) or not utility.sameFloor(victim, target) then return nil end
+    local ax, ay = utility.position(actor)
+    local tx, ty = utility.position(target)
+    local vx, vy = utility.position(victim)
+    if ax == nil or tx == nil or vx == nil then return nil end
+    local here = math.sqrt((ax - tx) ^ 2 + (ay - ty) ^ 2)
+    if here < 0.05 or here > (utility.config("combatSwingSpotApproachDistance") or 3.0) then
+        return nil
+    end
+    local radius = utility.clamp(tonumber(spacing) or 1.0, 0.75, 1.2)
+    local blocked = Combat.friendlyFireBlocked(actor, target, {
+        kind = "melee", player = player, snapshot = snapshot,
+        originX = tx + (ax - tx) / here * radius, originY = ty + (ay - ty) / here * radius,
+    })
+    if not blocked then return nil end
+    local prior = type(state) == "table" and state.swingSpot or nil
+    local side = prior and prior.target == target and (prior.untilAt or 0) > now and prior.side or nil
+    local dx, dy, _, _, chosen = Combat.clearSwingSpot(actor, target, snapshot, now, {
+        player = player, side = side, radius = radius,
+    })
+    if dx == nil then return nil end
+    if type(state) == "table" then
+        state.swingSpot = { target = target, side = chosen,
+            untilAt = now + (utility.config("combatSwingSpotHoldMs") or 1500) }
+    end
+    return ax + dx, ay + dy, radius
+end
+
+-- A blocked upright strike must lead to a side step, not an idle companion
+-- watching the front fighter take every bite. The real lane veto still runs
+-- after movement, so this only picks a place to try the next strike from.
+local function uprightLaneYield(actor, target, blocker, snapshot, now, player, state)
+    if not blocker then return nil end
+    local spot = type(state) == "table" and state.swingSpot or nil
+    local side = spot and spot.target == target and (spot.untilAt or 0) > now and spot.side or nil
+    local dx, dy, _, _, chosen = Combat.clearSwingSpot(actor, target, snapshot, now, {
+        player = player, side = side,
+    })
+    if dx ~= nil and type(state) == "table" then
+        state.swingSpot = { target = target, side = chosen,
+            untilAt = now + (U().config("combatSwingSpotHoldMs") or 1500) }
+    end
+    return dx, dy
+end
+
 Combat._uprightLaneYieldForTests = uprightLaneYield
+
+-- A ring of fellows round one zombie holds every swing for a friend across
+-- it, and nobody strikes: the last zombie of a fight could stand for most of
+-- a minute with six fellows round it. A fellow held off it, with no clear
+-- spot and two or more others close round it, steps back out of the ring for
+-- a moment, unless the zombie is after it. The one being bitten gets room to
+-- shove it down; the others come back once the ring has thinned. A zombie on
+-- the player is left to the ordinary rules.
+-- A fellow whose swing at the zombie on it is blocked by a friend shoves that
+-- zombie instead, when the shove is clear: a shove is bare-handed, with a
+-- 1.1 m reach against a crowbar's 1.65 m, so a friend fighting the same
+-- zombie from its far side is out of it. Its arc is wider, so a friend beside
+-- the fellow still holds it. Live, fellows that died
+-- spent 42-47 percent of the time a zombie was on them holding a blocked
+-- swing, and survivors 22-28 percent.
+function Combat.blockedSwingShove(actor, target, distance, player, snapshot, blockedCheck)
+    local utility = U()
+    if type(target) ~= "table" or target.actor == nil
+        or utility.config("combatBlockedSwingShove") == false then return false end
+    if (tonumber(distance) or math.huge) > (utility.config("combatShoveDistance") or 1.35) then
+        return false
+    end
+    local facts = SC.ZombieFacts and SC.ZombieFacts.get(target.actor) or nil
+    if type(facts) == "table" and facts.posture ~= nil and facts.posture ~= "standing" then
+        return false
+    end
+    local onMe = type(facts) == "table" and facts.target == actor or target.attacking == true
+    if not onMe then return false end
+    return not (blockedCheck or lineBlockedByFriendly)(actor, target.actor, player, snapshot,
+        "melee", false, true)
+end
+
+function Combat.makeRoom(actor, target, player, snapshot, now, state)
+    local utility = U()
+    if target == nil or type(snapshot) ~= "table" or type(state) ~= "table"
+        or utility.config("combatMakeRoom") == false then return nil end
+    local facts = SC.ZombieFacts and SC.ZombieFacts.get(target) or nil
+    local victim = type(facts) == "table" and facts.target or nil
+    if victim == actor or player ~= nil and victim == player
+        or type(facts) == "table" and facts.posture ~= nil and facts.posture ~= "standing" then
+        return nil
+    end
+    local ax, ay, az = utility.position(actor)
+    local tx, ty = utility.position(target)
+    if ax == nil or tx == nil then return nil end
+    local crowd = utility.config("combatMakeRoomCrowdRadius") or 1.5
+    local others = 0
+    for _, row in ipairs(type(snapshot.allies) == "table" and snapshot.allies or {}) do
+        local other = type(row) == "table" and row.actor or nil
+        if other ~= nil and other ~= actor and not utility.isDead(other)
+            and utility.sameFloor(other, target) then
+            local ox, oy = utility.position(other)
+            if ox ~= nil and (ox - tx) ^ 2 + (oy - ty) ^ 2 <= crowd * crowd then
+                others = others + 1
+            end
+        end
+    end
+    if others < (utility.config("combatMakeRoomMinOthers") or 2) then return nil end
+    local here = math.sqrt((ax - tx) ^ 2 + (ay - ty) ^ 2)
+    local back = utility.config("combatMakeRoomDistance") or 1.8
+    if here < 0.05 or here >= back - 0.1 then return nil end
+    local gx, gy = tx + (ax - tx) / here * back, ty + (ay - ty) / here * back
+    if not (SC.CombatSquad and type(SC.CombatSquad.safePosition) == "function"
+        and SC.CombatSquad.safePosition(actor, target, gx, gy, az, snapshot, now,
+            { engagedElsewhere = true })) then
+        return nil
+    end
+    state.makeRoom = { target = target,
+        untilAt = now + (utility.config("combatMakeRoomHoldMs") or 2000) }
+    return gx - ax, gy - ay
+end
+
+-- A swing held for a friend in the way is wasted while another zombie in
+-- reach can be struck cleanly from where the fighter stands. Pick the best
+-- scored of those: upright, seen this pulse, inside the weapon's band and
+-- with no friend in the blow. A few lane checks at most per pulse.
+function Combat.clearAlternativeTarget(actor, player, snapshot, scored, current, weapon)
+    local utility = U()
+    if utility.config("combatClearRetarget") == false or type(scored) ~= "table"
+        or type(weapon) ~= "table" or weapon.ranged or weapon.item == nil then return nil end
+    local swingMin, swingMax = Combat.meleeRange(actor, weapon.item)
+    if swingMin == nil or swingMax == nil then return nil end
+    local currentActor = type(current) == "table" and current.actor or nil
+    local checked = 0
+    for _, record in ipairs(scored) do
+        local other = record.actor
+        if other ~= nil and other ~= currentActor and record.liveLosValidated == true
+            and record.obstructed ~= true and not groundedTarget(other)
+            and not utility.isGoneTarget(other) and utility.sameFloor(actor, other) then
+            local distance = math.sqrt(tonumber(record.distanceSq) or utility.distanceSq(actor, other))
+            if distance >= swingMin + 0.05 and distance <= swingMax then
+                if not lineBlockedByFriendly(actor, other, player, snapshot, "melee") then
+                    return record, distance
+                end
+                checked = checked + 1
+                if checked >= (utility.config("combatClearRetargetChecks") or 3) then return nil end
+            end
+        end
+    end
+    return nil
+end
 
 local function activeGroundedLaneClaim(target, now)
     local claim = target and groundedLaneClaims[target] or nil
@@ -3580,7 +3861,8 @@ local function tryShoveFollowUp(actor, state, snapshot, now, commands)
         groundedAttack = attackKind == "melee", shoveFollowUp = true,
     })
     if not accepted and (nativeReason == "native_melee_recovery"
-        or nativeReason == "native_recoil_recovery" or nativeReason == "native_attack_active") then
+        or nativeReason == "native_recoil_recovery" or nativeReason == "native_attack_active"
+        or nativeReason == "native_body_turning") then
         if not holdCombatPosition(actor) then return nil, "native_combat_stop_failed" end
         return true, "waiting_for_shove_result"
     end
@@ -5013,12 +5295,56 @@ local function executeRetreat(actor, player, snapshot, target, survivalCritical,
         if utility.distance(actor, remembered) > retreatCap
             or not retreatCandidateAllowed(tether, remembered) then remembered = nil end
     end
+    -- A near exit on open ground needs no route. Under a fight's load the
+    -- route search waits for budget while the crowd closes: a quarter of
+    -- retreats took over a second to start moving. Walk straight there when
+    -- the line is open and passes no zombie ahead.
+    local function directRetreat(square)
+        local limit = tonumber(utility.config("combatDirectRetreatDistance")) or 3.5
+        if limit <= 0 or square == nil or not SC.Navigation
+            or type(SC.Navigation.openSegment) ~= "function" then return nil end
+        local ax, ay, az = utility.position(actor)
+        local gx, gy, gz = utility.position(square)
+        if ax == nil or gx == nil or math.floor(gz or 0) ~= math.floor(az or 0) then return nil end
+        gx, gy = gx + 0.5, gy + 0.5
+        local dx, dy = gx - ax, gy - ay
+        local spanSq = dx * dx + dy * dy
+        if spanSq < 0.35 * 0.35 or spanSq > limit * limit then return nil end
+        local clearance = tonumber(utility.config("combatDirectRetreatClearance")) or 0.8
+        for index, threat in ipairs(type(snapshot) == "table"
+            and type(snapshot.threats) == "table" and snapshot.threats or {}) do
+            if index > 16 then break end
+            local other = type(threat) == "table" and threat.actor or nil
+            local ox, oy
+            if other ~= nil and not utility.isDead(other) then ox, oy = utility.position(other) end
+            if ox ~= nil then
+                -- A zombie behind or level with the start is what we are
+                -- leaving; one along the way is not.
+                local along = ((ox - ax) * dx + (oy - ay) * dy) / spanSq
+                if along > 0.05 then
+                    along = math.min(1, along)
+                    local px, py = ax + dx * along - ox, ay + dy * along - oy
+                    if px * px + py * py < clearance * clearance then return nil end
+                end
+            end
+        end
+        if not SC.Navigation.openSegment(actor, gx, gy, az) then return nil end
+        local accepted = utility.move(actor, "jog", {
+            action = "combat_retreat", dx = dx, dy = dy, targetSquare = square,
+            snapshot = snapshot, awayFrom = target and target.actor, urgent = true,
+            escapeSpeedOverride = true, survivalCritical = survivalCritical == true,
+        })
+        if accepted then claimRoute(square); return true, "direct_retreat" end
+        return nil
+    end
     if SC.Navigation and type(SC.Navigation.request) == "function" then
         local tried = {}
         local function trySquare(square, plan)
             local key = square and utility.squareKey(square)
             if not routeAllowed(square) or key and tried[key] then return nil end
             if key then tried[key] = true end
+            local direct, directReason = directRetreat(square)
+            if direct then return true, directReason end
             local ok, reason = SC.Navigation.request(actor, square, "jog", {
                 action = "combat_retreat",
                 snapshot = snapshot,
@@ -5207,7 +5533,7 @@ local function executeRetreatCounter(actor, player, snapshot, target, weapon, co
         action = "retreat_melee"
     elseif distance <= (utility.config("combatShoveDistance") or 1.35)
         and utility.sameFloor(actor, target.actor)
-        and not lineBlockedByFriendly(actor, target.actor, player, snapshot, "melee") then
+        and not lineBlockedByFriendly(actor, target.actor, player, snapshot, "melee", false, true) then
         -- One controlled shove buys the next movement decision room to turn.
         accepted = utility.move(actor, "walk", {
             action = "shove", target = target.actor, retreatCounter = true,
@@ -5280,7 +5606,8 @@ local function executeLastStand(actor, player, snapshot, target, weapon)
         end
     end
     if distance <= (utility.config("combatShoveDistance") or 1.35)
-        and not groundedTarget(target.actor) then
+        and not groundedTarget(target.actor)
+        and not lineBlockedByFriendly(actor, target.actor, player, snapshot, "melee", false, true) then
         local accepted = utility.move(actor, "walk", {
             action = "shove", target = target.actor, lastStand = true,
         })
@@ -5462,11 +5789,14 @@ function Combat.executeFriendRescue(actor, player, snapshot, weapon, rescue, com
                 + (utility.config("combatRescueVictimClearance") or 0.15),
         }) then return false, "friend_rescue_lane" end
         if not nativeCombatReadiness(actor, "attack_melee") then return true, "friend_rescue_recovering" end
-        local accepted = utility.move(actor, "walk", {
+        local accepted, refusal = utility.move(actor, "walk", {
             action = "attack_melee", weapon = weapon.item, target = rescue.zombie,
             friendRescue = true,
             combatDoctrine = commands and commands.combatDoctrine,
         })
+        if accepted ~= true and refusal == "native_body_turning" then
+            return true, "friend_rescue_turning"
+        end
         return accepted == true, accepted and "friend_rescue_strike" or "friend_rescue_refused"
     end
     local ax, ay = utility.position(actor)
@@ -5553,10 +5883,15 @@ local function execute(actor, player, snapshot, target, weapon, action, commands
             return false, "combat_target_dead"
         end
     end
+    -- The same question the choice asked: a shove is judged by its own
+    -- bare-handed reach and a stomp or floor swing by the bodies on the
+    -- floor, not as a standing swing of the weapon in hand.
     if targetActor ~= nil and (action.kind == "shoot" or action.kind == "melee"
         or action.kind == "shove" or action.kind == "stomp")
         and lineBlockedByFriendly(actor, targetActor, player, snapshot,
-            action.kind == "shoot" and "ranged" or "melee") then
+            action.kind == "shoot" and "ranged" or "melee",
+            action.kind == "stomp" or action.floorAttack == true,
+            action.kind == "shove") then
         utility.stop(actor)
         return false, "friendly_in_attack_lane"
     end
@@ -5657,8 +5992,13 @@ local function execute(actor, player, snapshot, target, weapon, action, commands
         local spacing = weapon and Combat.meleeSpacing(actor, weapon.item, target) or nil
         local desired = spacing and spacing.desired or nil
         local now = utility.nowMs()
-        local aimX, aimY, yield = Combat.engagementPlan(actor, targetActor,
-            desired, now, snapshot)
+        local aimX, aimY, swingRing = Combat.approachSwingSpot(actor, player,
+            snapshot, targetActor, desired, now, state)
+        local yield
+        if aimX == nil then
+            aimX, aimY, yield = Combat.engagementPlan(actor, targetActor,
+                desired, now, snapshot)
+        end
         if target.rescue ~= true and yield then
             utility.diagnostic("combat-flank", actor, "action=yield reason=single_lane")
             return false, "approach_yielded:single_lane"
@@ -5717,7 +6057,10 @@ local function execute(actor, player, snapshot, target, weapon, action, commands
             tacticalStrafe = guarded,
             allowMovingTurn = not guarded,
             microSteered = steered == true,
-            combatMinimumDistance = action.minimumDistance
+            -- Walking round to a clear spot stays on the ring, inside the
+            -- ordinary spacing, so let it close to just inside the ring.
+            combatMinimumDistance = swingRing and math.max(0.65, swingRing - 0.25)
+                or action.minimumDistance
                 or (weapon and Combat.meleeSpacing(actor, weapon.item, target) or {}).desired,
         })
     elseif action.kind == "backstep" then
@@ -5773,6 +6116,12 @@ local function execute(actor, player, snapshot, target, weapon, action, commands
             or nativeReason == "native_attack_active" then
             if not holdCombatPosition(actor) then return false, "native_combat_stop_failed" end
             return true, "combat_recovery_wait"
+        end
+        -- The body is still coming round to the zombie: hold, aimed, and swing
+        -- on a later pulse instead of where the body happens to point.
+        if nativeReason == "native_body_turning" then
+            if not holdCombatPosition(actor) then return false, "native_combat_stop_failed" end
+            return true, "combat_turn_wait"
         end
         local prefix = action.kind .. "_rejected"
         return false, nativeReason and (prefix .. ":" .. tostring(nativeReason)) or prefix
@@ -6404,7 +6753,9 @@ function Combat.update(actor, player, runtime)
     if chosen.kind == "shoot" or chosen.kind == "melee"
         or chosen.kind == "shove" or chosen.kind == "stomp" then
         local blocked, blocker = lineBlockedByFriendly(actor, target.actor,
-            player, snapshot, chosen.kind == "shoot" and "ranged" or "melee")
+            player, snapshot, chosen.kind == "shoot" and "ranged" or "melee",
+            chosen.kind == "stomp" or chosen.floorAttack == true,
+            chosen.kind == "shove")
         if blocked then
             local floorFinisher = chosen.kind == "stomp"
                 or (chosen.kind == "melee" and chosen.floorAttack == true)
@@ -6446,19 +6797,53 @@ function Combat.update(actor, player, runtime)
                             .. tostring(dx ~= nil))
                 end
             end
-            if not floorFinisher and chosen.kind ~= "shoot" then
+            local switched
+            if chosen.kind == "melee" and not floorFinisher
+                and Combat.blockedSwingShove(actor, target, distance, player, snapshot) then
+                chosen = { kind = "shove", score = chosen.score, blockedSwingShove = true }
+                switched = true
+            end
+            if chosen.kind == "melee" and not floorFinisher
+                and chosen.anticipatorySwing ~= true then
+                local other, otherDistance = Combat.clearAlternativeTarget(actor, player,
+                    snapshot, scored, target, weapon)
+                if other ~= nil then
+                    target, distance, switched = other, otherDistance, true
+                    utility.call(actor, "setCompanionAimTarget", target.actor)
+                    combatRole, cohortClaimRecord = claimTarget(
+                        target.actor, actor, now, state.cohortKey, nil, "approach", distance)
+                    state.combatRole = combatRole
+                    state.combatRoleTarget = target.actor
+                    rootRuntime.combatRole = combatRole
+                    chosen = { kind = "melee", score = chosen.score, clearRetarget = true }
+                end
+            end
+            if not switched and not floorFinisher and chosen.kind ~= "shoot" then
                 local dx, dy = uprightLaneYield(actor, target.actor,
-                    blocker, snapshot, now)
+                    blocker, snapshot, now, player, state)
                 if dx ~= nil then
                     chosen = { kind = "kite", score = chosen.score,
                         moveX = dx, moveY = dy, uprightLaneYield = true }
                 end
             end
-            if chosen.kind ~= "kite" then
+            if not switched and chosen.kind ~= "kite" and not floorFinisher then
+                local rx, ry = Combat.makeRoom(actor, target.actor, player, snapshot, now, state)
+                if rx ~= nil then
+                    chosen = { kind = "kite", score = chosen.score,
+                        moveX = rx, moveY = ry, makeRoom = true }
+                end
+            end
+            if not switched and chosen.kind ~= "kite" then
                 chosen = { kind = "hold_range", score = chosen.score,
                     friendlyFireHold = true }
             end
         end
+    end
+    -- Having stepped out of a ring, do not walk straight back into it.
+    local room = state.makeRoom
+    if chosen.kind == "approach" and type(room) == "table" and room.target == target.actor
+        and (room.untilAt or 0) > now then
+        chosen = { kind = "hold_range", score = chosen.score, makeRoomHold = true }
     end
 
     if chosen.kind == "shoot" then

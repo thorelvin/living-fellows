@@ -148,6 +148,102 @@ fellows have Blunt 0, so a crowbar does 30 percent damage and a kill takes
 experience from their hits through the stock OnWeaponHitXp path, at the
 stock rate. Their kill speed rises as they train.
 
+Second round: losses
+
+The goal was half a fellow lost per fight or fewer in the same probe,
+proven over a long batch. Per-fight losses have a standard deviation of
+0.6-1.1, so 64 fights give a 95 percent margin of about 0.2.
+
+What was added, in order, with what each build added over the one before:
+
+  build  added                                        fights  dead/fight  mean clear  friendly hits
+  eo     rescue + engaged elsewhere (first round)       16       0.94        46 s          2.8
+  dt     engine-cone veto, direct retreat               32       0.66        41 s           -
+  dv     step round to a clear side                     32       0.44        40 s           -
+  dx     shove arc, look-ahead, clear-target switch      8       0.62         -            2.6
+  dy     wait for the body to turn (always)             13       0.46        51 s          0.8
+  dz     wait only with a friend in the turning arc      8       0.75        50 s          1.8
+  rm     make room round a crowded zombie               10       0.70        42 s          1.6
+  rb     bleed care in a lull, no rescue churn           5       0.80        39 s          1.0
+  rr     full rag yield                                  8       1.00        39 s          1.0
+  sv     fastest bleed first, shove a blocked swing     7       0.71        49 s          0.7
+
+Friendly hits were not logged before dx. sv is the build that ships; it
+cleared six of seven waves (the seventh stalled, below) and was stopped
+after seven fights, so its 0.71 carries a 95 percent margin of about 0.65.
+dv's 0.44 has not been matched: the builds after it average 0.69 over 59
+fights. That gap is not
+significant on these numbers (p about 0.1), but every build after dv
+holds swings more often to spare friends, and the holds are where the
+dead differ from the living (below).
+
+Deaths are counted when the last zombie falls. In dv, 11 fellows were
+still bleeding below health 40 at that moment, 4 of them below 20, so
+from rb on the probe watches 30 s more and counts deaths after the clear
+as well: one death after the clear in the 17 fights watched.
+
+Why fellows still die
+
+1. A swing held for a friend while a zombie is on the fellow. In every
+   build, fellows that died spent 42-47 percent of the time a zombie was
+   on them holding a swing because a friend was in the blow, and
+   survivors 22-28 percent. The dead were also grabbed three to four
+   times as often. The sv build shoves that zombie instead when the shove
+   is clear. A shove reaches 1.1 m against the crowbar's 1.65 m, so a
+   friend fighting the same zombie from its far side is out of it.
+
+2. Bleeding out. About a third of the health the dead lost was lost
+   bleeding with no zombie close. Three causes:
+   - At health 18-35 the critical combat floor (112) outranked dressing
+     one's own wound (104), so a critical fellow kept fighting while it
+     bled. A critical bleed now ranks 114.
+   - Friends' rescue claims churned. About ten fellows in turn claimed
+     each bleeding patient, some 14-16 m away, and every claim blocked
+     the patient's own dressing: 345 helper samples in two fights and no
+     bandage. A patient may now take over from a helper still walking to
+     it, and a helper does not go to a friend that is still fighting.
+     Helper walks fell from 159 samples to 7.
+   - Tearing a garment for a rag gave one rag and lost the rest. A fellow
+     with four bleeding wounds tore four garments, about 6 s a wound, and
+     bled out between them. It now gets the game's yield (one rag per
+     body part the garment covers, less holes and patches) and keeps the
+     spares.
+   - Wounds were dressed in order of a severity score where a bite counts
+     35 and a cut 8, so a bitten hand came before a cut neck. The game
+     scales bleeding by body part (neck 1.5, head 1.0, lower torso 0.9,
+     hands 0.2), so the neck was bleeding about seven times as fast.
+     Fellows now dress the wound with the highest bleeding time first.
+
+3. Stalls. Two kinds:
+   - A ring of fellows 0.4-0.5 m round the last zombie, each holding its
+     swing for the others (dz, 2 of 8 fights). Make-room steps a fellow
+     back out of a crowd of three; rm had no ring stalls in 10 fights.
+   - The last zombie loses its target when that fellow dies and stands
+     14 m off. Fellows on Stay do not go after a zombie that far out, so
+     the window runs out. One fight each in dz and sv. Still open.
+
+Where this leaves the goal
+
+Half a fellow per fight is not proven. The shipped build loses about 0.7,
+against 1.0 on 0.27.248, and hits friends under once per fight instead of
+two to four times after the first round. Next, in order:
+- Run the shipped build for 64 fights (about three hours) to pin its rate.
+- Run it with the body-turning wait off. Every build that holds swings
+  for that wait has lost more than dv, which did not have it.
+- A chased, bleeding fellow. The dead that bleed out mostly retreat with
+  a zombie 2-4.5 m behind, so the 4.5 m clearance a dressing needs never
+  opens.
+- The last zombie standing 14 m off after its target dies, with fellows
+  on Stay, runs out the window.
+
+Considered and dropped
+
+- Dressing a wound with zombies 2.5-4.5 m off when none is after the
+  fellow. Across 18 fights, the dead had such quiet spells of only
+  0.6-3.7 s, mostly under 2.5 s, and a dressing takes 3 s with a spare
+  rag and about 5.5 s when a garment must be torn first. It would mostly
+  start dressings that get cut off.
+
 Tried and dropped
 
 - Own share of the crowd. Each fellow ignored zombies the squad plan gave

@@ -372,6 +372,63 @@ check(rescueOffered(calm), "a calm medic is offered the rescue walk")
 check(D._engagementPressure(pressed) >= 1.5 and not rescueOffered(pressed),
     "zombie pressure that preempts a medical approach holds back a new rescue walk")
 
+-- A critical fellow that is bleeding, with zombies in sight but none close,
+-- dresses the wound before fighting on; without a bleed it still fights.
+do
+    modules()
+    local snapshot = quiet()
+    snapshot.threatCount, snapshot.escapeSquares = 1, { {} }
+    local critical = healthy()
+    critical.health, critical.critical, critical.bleedingCount = 30, true, 1
+    local selected = D._selectWithHysteresisForTests({}, D._evaluateForTests(actor, player, snapshot,
+        order(), critical, {}, {}, clock), clock)
+    check(selected and selected.kind == "medical",
+        "BC01 a critical bleeding fellow with no zombie close dresses the wound: " .. tostring(selected and selected.kind))
+    critical.bleedingCount = 0
+    selected = D._selectWithHysteresisForTests({}, D._evaluateForTests(actor, player, snapshot,
+        order(), critical, {}, {}, clock), clock)
+    check(selected and selected.kind == "combat",
+        "BC02 a critical fellow with no bleed still fights or retreats: " .. tostring(selected and selected.kind))
+end
+
+-- A friend still in its own fight is not walked to; one in a lull, or one
+-- downed, still is.
+do
+    modules()
+    local friend = person("bleeding-friend", 3)
+    local friendDowned = false
+    SC.Medical.assess = function(who)
+        if who == friend then
+            return { alive = true, health = 60, bleedingCount = 1, downed = friendDowned }
+        end
+        return healthy()
+    end
+    local friendSnapshot = quiet()
+    SC.Medical.canTreatNow = function(_, snap)
+        return type(snap) == "table" and (snap.closeThreatCount or 0) == 0
+    end
+    local priorSenses = SC.Senses
+    SC.Senses = { cached = function(who) return who == friend and friendSnapshot or nil end }
+    local helperSnapshot = quiet()
+    helperSnapshot.escapeSquares, helperSnapshot.allies = { {} }, { { actor = friend } }
+    check(rescueOffered(helperSnapshot), "RF01 a friend bleeding in a lull is walked to")
+    friendSnapshot.threatCount, friendSnapshot.closeThreatCount = 1, 1
+    check(not rescueOffered(helperSnapshot), "RF02 a friend still in its own fight is not")
+    friendDowned = true
+    check(rescueOffered(helperSnapshot), "RF03 unless it is downed")
+    friendDowned = false
+    local priorConfig = SC.GameplayUtil.config
+    SC.GameplayUtil.config = function(key)
+        if key == "medicalRescueSkipsFightingFriend" then return false end
+        return priorConfig(key)
+    end
+    check(rescueOffered(helperSnapshot), "RF04 the rule can be switched off")
+    SC.GameplayUtil.config = priorConfig
+    SC.Senses = { cached = function() return nil end }
+    check(rescueOffered(helperSnapshot), "RF05 without the friend's senses the old rule stands")
+    SC.Senses = priorSenses
+end
+
 -- A work order scores below routine shelving, so shelving must stand aside:
 -- a barricade worker otherwise shelves its surplus with the job in hand.
 for _, mode in ipairs({ "shelving", "overload", "weapon" }) do

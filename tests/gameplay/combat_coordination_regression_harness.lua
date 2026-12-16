@@ -981,8 +981,10 @@ local laneX, laneY = SC.Combat._uprightLaneYieldForTests(laneActor,
     laneTarget, laneBlocker, { threats = {}, allies = {
         { actor = laneBlocker },
     } }, 25000)
-check(laneX ~= nil and laneY ~= nil and math.abs(laneY) > 0.5,
-    "a fighter whose melee lane is blocked tries a proven side step")
+check(laneX ~= nil and laneY ~= nil and math.abs(laneY) >= 0.45
+    and not SC.Combat.friendlyFireBlocked(laneActor, laneTarget, { kind = "melee",
+        allies = { laneBlocker }, originX = 260 + laneX, originY = 80 + laneY }),
+    "a fighter whose melee lane is blocked steps to a spot it can swing from")
 squad.reset()
 local granted = 0
 for index = 1, 10 do
@@ -1012,6 +1014,40 @@ do
     check(acted and moved and moved.action == "combat_approach" and moved.dx > 2,
         "an approach retains its proven flank when the final shared proof is consumed")
     check(not squad.positionProbe(30000), "flank retention does not exceed the eight-proof frame budget")
+    U.nowMs, U.move, SC.Combat.meleeSpacing = priorNow, priorMove, priorSpacing
+end
+do
+    -- An approach towards a zombie on a friend walks to the clear spot the
+    -- swing-spot planner gives, and may close to just inside its ring.
+    local target = character("spot-target", 340, 80, "IsoZombie")
+    local actor = character("spot-actor", 338, 80)
+    local priorNow, priorMove, priorSpacing = U.nowMs, U.move, SC.Combat.meleeSpacing
+    local priorSpot = SC.Combat.approachSwingSpot
+    U.nowMs = function() return 50000 end
+    SC.Combat.meleeSpacing = function() return { desired = 1.2 } end
+    local moved, asked
+    U.move = function(_, _, intent) moved = intent return true end
+    SC.Combat.approachSwingSpot = function(who, _, _, zombie, spacing)
+        asked = who == actor and zombie == target and spacing == 1.2
+        return 340, 81, 1.0
+    end
+    local function approach()
+        moved = nil
+        squad.reset()
+        return SC.Combat._executeForTests(actor, nil, { threats = {}, allies = {} },
+            { actor = target }, { item = weaponItem, equipped = true },
+            { kind = "approach", moveX = 2, moveY = 0, microSteered = true }, {}, {})
+    end
+    local acted = approach()
+    check(acted and asked and moved and moved.action == "combat_approach"
+        and math.abs(moved.dx - 2) < 1e-6 and math.abs(moved.dy - 1) < 1e-6
+        and math.abs(moved.combatMinimumDistance - 0.75) < 1e-6,
+        "an approach to a zombie on a friend walks to the clear spot, closing inside its ring")
+    SC.Combat.approachSwingSpot = function() return nil end
+    acted = approach()
+    check(acted and moved and moved.dx == 2 and moved.dy == 0 and moved.combatMinimumDistance == 1.2,
+        "without a clear spot the approach is unchanged")
+    SC.Combat.approachSwingSpot = priorSpot
     U.nowMs, U.move, SC.Combat.meleeSpacing = priorNow, priorMove, priorSpacing
 end
 SC.Combat.primaryWeaponUsable = originalUsable

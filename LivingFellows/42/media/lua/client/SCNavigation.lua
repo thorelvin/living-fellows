@@ -1936,7 +1936,13 @@ local function actualOpenSegmentWithinBatch(actor, targetX, targetY, targetZ, op
                 local openDoor = options.allowOpenDoor == true and edge
                     and edge.kind == "door" and edge.object ~= nil
                     and objectOpen(edge.object)
-                local blocker, blockerKind = U().movingBlocker(square, options.actor)
+                -- `sweptBodies` counts a body only when it stands near the
+                -- line itself, not anywhere on a tile the line clips.
+                local blocker, blockerKind = U().movingBlocker(square, options.actor,
+                    options.sweptBodies == true and {
+                        swept = true, toX = targetX, toY = targetY,
+                        clearance = options.bodyClearance,
+                    } or nil)
                 -- A chair, desk or cooler can leave its tile statically free
                 -- while its collision shape blocks a bare movement vector.
                 -- The full route may weigh a passage around it; an unfinished

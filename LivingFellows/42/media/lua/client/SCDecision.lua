@@ -87,6 +87,9 @@ local PRIORITY = {
     -- Base scores and weights for candidates whose urgency changes.
     medical_self_base = 96,
     medical_self_per_bleed = 8,
+    -- Above combat_critical_floor: a critical fellow that is bleeding and safe
+    -- enough to dress the wound does so before fighting on.
+    medical_self_critical_bleed = 114,
     medical_rescue_base = 64,
     needs_active = 112,
     needs_base = 62,
@@ -360,6 +363,25 @@ local function actionableMedical(actor, assessment, allowRecovery)
             or (tonumber(assessment.dirtyBandages) or 0) > 0))
 end
 
+-- A friend still in its own fight is not walked to. Nobody can dress a wound
+-- beside its zombies: in sixteen-fellow fights, helpers from up to 16 m away
+-- took turns claiming each bleeding fighter and none finished, while the claim
+-- kept the friend from dressing the wound itself in a lull. A downed friend is
+-- still helped. Without senses for the friend the old rule stands.
+function Decision.friendStillFighting(patient, assessment)
+    if patient == nil or type(assessment) == "table" and assessment.downed == true
+        or U().config("medicalRescueSkipsFightingFriend") == false
+        or not SC.Medical or type(SC.Medical.canTreatNow) ~= "function"
+        or not SC.Senses or type(SC.Senses.cached) ~= "function" then
+        return false
+    end
+    local record = SC.Registry and type(SC.Registry.byId) == "function"
+        and type(SC.Registry.idOf) == "function" and SC.Registry.byId(SC.Registry.idOf(patient)) or nil
+    local snapshot = SC.Senses.cached(patient, type(record) == "table" and record.runtime or nil)
+    if type(snapshot) ~= "table" then return false end
+    return SC.Medical.canTreatNow(patient, snapshot) ~= true
+end
+
 local function rescueNeed(actor, player, snapshot, avoidPlayer)
     local performance = SC.Performance
     local started = performance and type(performance.preciseNowMs) == "function"
@@ -435,7 +457,8 @@ local function rescueNeed(actor, player, snapshot, avoidPlayer)
                 if livingPatient(ally.actor, assessment)
                     and (actionableMedical(ally.actor, assessment, false)
                         or (tonumber(assessment.openWounds) or 0) > 0)
-                    and allyScore > 0 then
+                    and allyScore > 0
+                    and not Decision.friendStillFighting(ally.actor, assessment) then
                     candidates[#candidates + 1] = { score = allyScore, target = ally.actor }
                 end
             end
@@ -804,8 +827,14 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             and assessment.health <= (U().config("downedHealth") or 18)) then
             add("medical", PRIORITY.medical_self_downed, true)
         else
-            add("medical", PRIORITY.medical_self_base + (assessment.bleedingCount or 0) * PRIORITY.medical_self_per_bleed,
-                (tonumber(assessment.bleedingCount) or 0) > 0)
+            local selfScore = PRIORITY.medical_self_base
+                + (assessment.bleedingCount or 0) * PRIORITY.medical_self_per_bleed
+            -- The critical combat floor kept a bleeding fellow swinging, with
+            -- no zombie close, until the wound killed it.
+            if assessment.critical and (tonumber(assessment.bleedingCount) or 0) > 0 then
+                selfScore = math.max(selfScore, PRIORITY.medical_self_critical_bleed)
+            end
+            add("medical", selfScore, (tonumber(assessment.bleedingCount) or 0) > 0)
         end
     end
     -- A bleeding companion that cannot dress the wound itself stays with the

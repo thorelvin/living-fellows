@@ -604,25 +604,53 @@ function Squad.forActor(actor, player, snapshot, cohort, now)
     return view
 end
 
+-- A standing zombie on somebody else, who is nearer to it than the spot by
+-- more than the targeting switch margin, will not turn on whoever stands
+-- there. Only its own reach matters then, not the wide berth of a free one.
+local function engagedAwayFrom(actor, threat, x, y, tx, ty)
+    local facts = SC.ZombieFacts and SC.ZombieFacts.get(threat.actor) or nil
+    local other = type(facts) == "table" and facts.target or nil
+    local posture = threat.posture
+    if other == nil or other == actor or threat.gettingUp == true
+        or not (posture == "standing" or posture == "upright") then return false end
+    local utility = U()
+    if utility.isDead(other) or not utility.sameFloor(threat.actor, other) then return false end
+    local ox, oy = position(other)
+    if ox == nil then return false end
+    local onOther = math.sqrt(distanceSq(ox, oy, tx, ty))
+    return math.sqrt(distanceSq(x, y, tx, ty)) >= onOther
+        - (utility.config("zombieTargetSwitchAdvantage") or 0.75)
+        + (utility.config("combatEngagedElsewhereMargin") or 0.25)
+end
+
 -- Reject a flank before an expensive route proof when it crosses the crowd.
-function Squad.safePosition(actor, target, x, y, z, snapshot, now)
+-- `options.engagedElsewhere` lets a fighter stand beside zombies that are
+-- busy with a friend, as long as it keeps out of their reach.
+function Squad.safePosition(actor, target, x, y, z, snapshot, now, options)
     local ax, ay = position(actor)
     if ax == nil then return false end
+    local relaxed = type(options) == "table" and options.engagedElsewhere == true
+    local engagedClearance = relaxed
+        and (U().config("combatSwingSpotEngagedClearance") or 1.0) or nil
     for index, threat in ipairs(snapshot.threats or {}) do
         if index > 64 then break end
         if threat.actor and threat.actor ~= target and threat.obstructed ~= true
             and (threat.posture ~= "downed" or threat.gettingUp == true) then
             local tx, ty, tz = tonumber(threat.x), tonumber(threat.y), tonumber(threat.z)
             if tx and (tz == nil or z == nil or math.floor(tz) == math.floor(z)) then
-                if distanceSq(x, y, tx, ty) < (threat.attacking and 2.25 or 1.65) ^ 2 then
+                local busy = relaxed and engagedAwayFrom(actor, threat, x, y, tx, ty)
+                local berth = busy and engagedClearance
+                    or (threat.attacking and 2.25 or 1.65)
+                if distanceSq(x, y, tx, ty) < berth * berth then
                     return false
                 end
+                local lane = busy and math.min(0.9, engagedClearance * 0.6) or 0.9
                 local dx, dy = x - ax, y - ay
                 local len2 = dx * dx + dy * dy
                 if len2 > 0.01 then
                     local t = math.max(0, math.min(1,
                         ((tx - ax) * dx + (ty - ay) * dy) / len2))
-                    if distanceSq(ax + t * dx, ay + t * dy, tx, ty) < 0.9 * 0.9 then
+                    if distanceSq(ax + t * dx, ay + t * dy, tx, ty) < lane * lane then
                         return false
                     end
                 end
@@ -636,8 +664,13 @@ function Squad.safePosition(actor, target, x, y, z, snapshot, now)
             if ox and distanceSq(x, y, ox, oy) < 0.75 * 0.75 then return false end
         end
     end
+    -- Walking round the zombie it means to strike clips the corner of that
+    -- zombie's own tile; the ring keeps the walk out of its reach. In a
+    -- crowd nearly every line clips somebody's tile, so only a body standing
+    -- near the line itself counts.
     return Squad.positionProbe(now)
-        and SC.Navigation and SC.Navigation.openSegment(actor, x, y, z) == true
+        and SC.Navigation and SC.Navigation.openSegment(actor, x, y, z,
+            relaxed and { allowedBlocker = target, sweptBodies = true } or nil) == true
 end
 
 function Squad.safeFinisher(actor, target, snapshot)

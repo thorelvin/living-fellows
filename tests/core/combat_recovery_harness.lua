@@ -266,6 +266,91 @@ actor:updateFrame()
 actor.attackStarted = false
 actor:updateFrame()
 check(actor.x == before and not actor.moveRequested, "swing exit cannot revive pre-swing input")
+-- Build 42 aims the swing along the body's animated look. A body still
+-- turning to the target waits, aimed at it, instead of swinging where it
+-- points; the wait is bounded.
+do
+    local priorClock, priorRegistry = getTimestampMs, SC.Registry
+    local priorAngle, priorRangeMod = weapon.getMinAngle, weapon.getRangeMod
+    -- An upright zombie: a swing at one on the floor cannot reach a standing friend.
+    local priorFloor, priorProne = target.isOnFloor, target.isProne
+    function target:isOnFloor() return false end
+    function target:isProne() return false end
+    function weapon:getMinAngle() return 0.75 end
+    function weapon:getRangeMod() return 1 end
+    local clock = 300000
+    getTimestampMs = function() return clock end
+    actor.attackStarted, actor.attackAnimation = false, false
+    target.x, target.y = actor.x + 0.9, actor.y
+    -- A friend 35 degrees round, inside the arc a body turning from 70
+    -- degrees sweeps on its way to the zombie.
+    local mate = { z = 0 }
+    function mate:getX() return self.x end
+    function mate:getY() return self.y end
+    function mate:getZ() return self.z end
+    function mate:isDead() return false end
+    local function placeMate(degrees, gap)
+        mate.x = actor.x + (gap or 0.8) * math.cos(math.rad(degrees))
+        mate.y = actor.y + (gap or 0.8) * math.sin(math.rad(degrees))
+    end
+    SC.Registry = { snapshot = function() return { { actor = mate } } end }
+    placeMate(35)
+    actor.look = math.rad(70)
+    function actor:getLookAngleRadians() return self.look end
+    local attacks = actor.attacks
+    local turned, turnReason = dispatch("attack_melee", { weapon = weapon })
+    check(not turned and turnReason == "native_body_turning" and actor.attacks == attacks
+        and actor.aimTarget == target,
+        "TW01 a body turned 70 degrees from its zombie, a friend in the turn, waits, still aimed: "
+            .. tostring(turnReason))
+    local shoved, shoveReason = dispatch("shove")
+    check(not shoved and shoveReason == "native_body_turning" and actor.attacks == attacks,
+        "TW02 so does a shove: " .. tostring(shoveReason))
+    -- 100 degrees round is clear of the blow the zombie's way, but not of
+    -- a body turning to it from 150 degrees.
+    placeMate(100)
+    actor.look = math.rad(150)
+    local swept, sweptReason = dispatch("attack_melee", { weapon = weapon })
+    check(not swept and sweptReason == "native_body_turning" and actor.attacks == attacks,
+        "TW01b a friend in the arc the body turns through, outside the plain swing, also holds it: "
+            .. tostring(sweptReason))
+    placeMate(35)
+    actor.look = math.rad(-20)
+    check(dispatch("attack_melee", { weapon = weapon }) and actor.attacks == attacks + 1,
+        "TW03 within 30 degrees it swings")
+    actor.attackStarted, actor.attackAnimation = false, false
+    actor.look = math.rad(70)
+    clock = 400000
+    check(not dispatch("attack_melee", { weapon = weapon }), "TW04 the wait starts again for a new turn")
+    clock = 401300
+    check(dispatch("attack_melee", { weapon = weapon }) and actor.attacks == attacks + 2,
+        "TW04 past the 1.2 s bound it swings anyway, as before")
+    actor.attackStarted, actor.attackAnimation = false, false
+    local priorGet = SC.Config.get
+    SC.Config.get = function(key)
+        if key == "combatSwingFacingToleranceDegrees" then return 0 end
+        return priorGet(key)
+    end
+    clock = 500000
+    local offStarted = dispatch("attack_melee", { weapon = weapon })
+    SC.Config.get = priorGet
+    check(offStarted and actor.attacks == attacks + 3, "TW05 the wait can be switched off")
+    actor.attackStarted, actor.attackAnimation = false, false
+    clock = 600000
+    placeMate(-100)
+    check(dispatch("attack_melee", { weapon = weapon }) and actor.attacks == attacks + 4,
+        "TW08 with the friend round the other side, clear of the turn, it swings on the turn")
+    actor.attackStarted, actor.attackAnimation = false, false
+    SC.Registry = { snapshot = function() return {} end }
+    check(dispatch("attack_melee", { weapon = weapon }) and actor.attacks == attacks + 5,
+        "TW09 with nobody near it swings on the turn, as before")
+    actor.attackStarted, actor.attackAnimation = false, false
+    actor.getLookAngleRadians, actor.look = nil, nil
+    weapon.getMinAngle, weapon.getRangeMod = priorAngle, priorRangeMod
+    target.isOnFloor, target.isProne = priorFloor, priorProne
+    getTimestampMs, SC.Registry = priorClock, priorRegistry
+    actor:updateFrame()
+end
 
 for _, action in ipairs({ "attack_melee", "attack_firearm", "shove", "stomp" }) do
     actor.attackStarted, actor.meleeDelay, actor.recoilDelay = false, 8, 10

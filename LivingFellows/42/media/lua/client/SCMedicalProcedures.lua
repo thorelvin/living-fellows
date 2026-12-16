@@ -176,14 +176,20 @@ function P.need(patient,assessment)
     local pending=Care and Care.pending(patient)
     -- Bleeding keeps priority. If this exact wound is bleeding after a
     -- verified procedure, treat it through the saved dressing obligation.
-    for _,w in ipairs(wounds) do
-        if w.bleeding and not w.bandaged and not nativeCareHeld(Care, patient, w, "bandage") then
-            if pending and pending.native and pending.redress and not pending.terminalQuarantine
-                and pending.index == w.index then
-                return descriptor(patient,w,pending.kind,1,true)
-            end
-            return descriptor(patient,w,"bandage",1)
+    -- The fastest bleed first (Medical.worstBleed), not severity order.
+    local function free(w) return not nativeCareHeld(Care, patient, w, "bandage") end
+    local w = SC.Medical and SC.Medical.worstBleed and SC.Medical.worstBleed(wounds, free)
+    if not w then
+        for _,candidate in ipairs(wounds) do
+            if candidate.bleeding and not candidate.bandaged and free(candidate) then w=candidate break end
         end
+    end
+    if w then
+        if pending and pending.native and pending.redress and not pending.terminalQuarantine
+            and pending.index == w.index then
+            return descriptor(patient,w,pending.kind,1,true)
+        end
+        return descriptor(patient,w,"bandage",1)
     end
     if pending and not pending.terminalQuarantine then
         local wound=pending.wound

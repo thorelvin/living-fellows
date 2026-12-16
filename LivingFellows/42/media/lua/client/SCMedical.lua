@@ -900,6 +900,27 @@ end
 -- Test seam: which clothing a companion would tear for a dressing, and why not.
 Medical._emergencyClothingForTests = emergencyClothing
 
+-- Vanilla RipClothing (RecipeCodeOnCreate.ripClothing) gives one rag per body
+-- part the garment covers, less its holes and patches: at least two when it
+-- can, plus half the Tailoring level. The emergency rip kept one rag and lost
+-- the rest, so a fellow with four bleeding wounds tore four garments, about
+-- six seconds a wound, and bled out between them.
+function Medical.emergencyRagCount(character, item)
+    local utility = U()
+    local covered = tonumber((utility.call(item, "getNbrOfCoveredParts"))) or 1
+    local holes = tonumber((utility.call(item, "getHolesNumber"))) or 0
+    local patches = tonumber((utility.call(item, "getPatchesNumber"))) or 0
+    local most = math.max(math.floor(covered - holes - patches), 1)
+    local least = most == 1 and 1 or 2
+    local count = least
+    if most > least then
+        count = type(ZombRand) == "function" and ZombRand(least, most + 1)
+            or math.random(least, most)
+    end
+    count = count + math.floor((tonumber(utility.perkLevel(character, "Tailoring", 0)) or 0) / 2)
+    return math.max(1, math.min(count, most))
+end
+
 local function commitEmergencyBandage(inventory, candidate)
     if type(candidate) ~= "table" or not candidate.clothing then
         return nil, nil, "invalid_emergency_clothing"
@@ -929,10 +950,24 @@ local function commitEmergencyBandage(inventory, candidate)
         return nil, nil, restored and "rag_creation_failed"
             or "rag_creation_rollback_failed"
     end
+    -- The other rags of the vanilla yield go in the bag for the next wound,
+    -- each dirty with a chance equal to the garment's dirt plus blood.
+    local extras = {}
+    if utility.config("medicalEmergencyRipVanillaYield") ~= false then
+        local material = candidate.material or "Base.RippedSheets"
+        local grime = (tonumber((utility.call(item, "getDirtiness"))) or 0)
+            + (tonumber((utility.call(item, "getBloodLevel"))) or 0)
+        for _ = 2, Medical.emergencyRagCount(candidate.character, item) do
+            local roll = type(ZombRand) == "function" and ZombRand(99) + 1 or math.random(1, 99)
+            local extra = utility.addItem(inventory, roll <= grime and (material .. "Dirty") or material)
+            if extra then extras[#extras + 1] = extra end
+        end
+    end
     return rag, {
         character = candidate.character,
         clothing = item,
         rag = rag,
+        extras = extras,
         wornLocation = candidate.wornLocation,
     }, nil
 end
@@ -942,6 +977,11 @@ local function rollbackEmergencyBandage(inventory, transaction)
     local ok = true
     if transaction.rag and inventoryContains(inventory, transaction.rag) then
         ok = inventoryRemove(inventory, transaction.rag) and ok
+    end
+    for _, extra in ipairs(transaction.extras or {}) do
+        if inventoryContains(inventory, extra) then
+            ok = inventoryRemove(inventory, extra) and ok
+        end
     end
     if transaction.clothing then
         ok = restoreInventoryItem(inventory, transaction.clothing) and ok
@@ -955,18 +995,55 @@ local function rollbackEmergencyBandage(inventory, transaction)
     end
     return ok
 end
+Medical._commitEmergencyBandageForTests = commitEmergencyBandage
+Medical._rollbackEmergencyBandageForTests = rollbackEmergencyBandage
 
 -- Bleeding first; with care included, then a wound that stopped bleeding
 -- undressed, then a soiled dressing.
+-- An undressed wound costs health in proportion to its bleeding time
+-- (BodyPart.update: 0.2857 * damageScaler * bleedingTime / 10 a tick), and the
+-- engine scales that time by the body part when the wound opens
+-- (BodyPartType bleedingTimeModifier). A neck bleeds about seven times as fast
+-- as a hand. When the timer cannot be read, the part's modifier stands in.
+Medical.BLEED_PART_WEIGHT = {
+    hand_l = 0.2, hand_r = 0.2, forearm_l = 0.3, forearm_r = 0.3,
+    upperarm_l = 0.4, upperarm_r = 0.4, torso_upper = 0.5, torso_lower = 0.9,
+    head = 1.0, neck = 1.5, groin = 0.5, upperleg_l = 0.4, upperleg_r = 0.4,
+    lowerleg_l = 0.3, lowerleg_r = 0.3, foot_l = 0.2, foot_r = 0.2,
+}
+
+function Medical.bleedRate(wound)
+    if type(wound) ~= "table" then return 0 end
+    local time = wound.part and verifiedTimer(wound.part, "getBleedingTime") or nil
+    if time and time > 0 then return time end
+    return 10 * (Medical.BLEED_PART_WEIGHT[string.lower(tostring(wound.name or ""))] or 0.4)
+end
+
+-- The undressed bleeding wound that accept() allows and that bleeds fastest.
+-- Wounds are listed by severity, where a bite counts 35 and a cut 8, so a
+-- fellow with a bitten hand and a cut neck spent its last seconds dressing the
+-- hand while the neck bled seven times as fast.
+function Medical.worstBleed(wounds, accept)
+    local worst, worstRate
+    local byRate = U().config("medicalWorstBleedFirst") ~= false
+    for _, wound in ipairs(wounds or {}) do
+        if wound.bleeding and not wound.bandaged and (not accept or accept(wound)) then
+            if not byRate then return wound end
+            local rate = Medical.bleedRate(wound)
+            if worst == nil or rate > worstRate then worst, worstRate = wound, rate end
+        end
+    end
+    return worst
+end
+
 local function chooseWound(assessment, includeCare, patient)
     local maintenance = SC.MedicalMaintenance
     local function available(wound)
         return not patient or not maintenance or not maintenance.nativeFirstAidHold
             or not maintenance.nativeFirstAidHold(patient, wound.index, "bandage")
     end
-    for _, wound in ipairs(assessment.wounds) do
-        if wound.bleeding and not wound.bandaged and available(wound) then return wound end
-    end
+    local bleeding = Medical.worstBleed(assessment.wounds, available)
+    if bleeding then return bleeding end
     if includeCare then
         for _, wound in ipairs(assessment.wounds) do
             if wound.openWound and available(wound) then return wound end
@@ -977,6 +1054,7 @@ local function chooseWound(assessment, includeCare, patient)
     end
     return nil
 end
+Medical._chooseWoundForTests = chooseWound
 
 local function bandageSnapshot(wound)
     local previous = {
@@ -2674,6 +2752,25 @@ end
 -- every answer is a fresh body assessment plus bandage, splint and clothing
 -- searches. Treatment re-reads the capability itself, so a decision acting on
 -- an answer up to a second old costs one refused treat() at most.
+-- A bleeding companion able to dress its own wound takes it over from a
+-- friend still walking to it: in a fight the friend's walk could take longer
+-- than the wound leaves. The friend's next lease renewal fails and its trip
+-- ends as "patient_taken_over". A friend already in reach, ripping a dressing
+-- or applying it keeps the patient, and so does any camp visit.
+function Medical.selfCareTakesOver(patient, holder)
+    if patient == nil or holder == nil or holder == patient
+        or U().config("medicalSelfCareTakesOver") == false then return false end
+    local state = treatmentState[holder]
+    if type(state) ~= "table" or state.patient ~= patient or state.campVisit
+        or state.removalCommitted or state.recovery or state.phase ~= "approaching" then
+        return false
+    end
+    if Medical.inContact(holder, patient) then return false end
+    local assess = Medical.assessCached or Medical.assess
+    local ok, assessment = pcall(assess, patient, nil, 250)
+    return ok and type(assessment) == "table" and (tonumber(assessment.bleedingCount) or 0) > 0
+end
+
 function Medical.canTreatPatient(helper, patient, options)
     if not Medical.sameCareGroup(helper, patient) then
         return false, "different_expedition_group"
@@ -2691,7 +2788,8 @@ function Medical.canTreatPatient(helper, patient, options)
     -- else owns the patient. Self-care must not win Decision repeatedly when
     -- an ally has already claimed this companion's wound.
     local holder = Medical.treatmentHolder and Medical.treatmentHolder(patient, now)
-    if holder ~= nil and holder ~= helper then
+    if holder ~= nil and holder ~= helper
+        and not (helper == patient and Medical.selfCareTakesOver(patient, holder)) then
         return false, "patient_already_treated"
     end
     local byPatient = treatReadiness[helper]
@@ -2790,7 +2888,10 @@ function Medical.claimPatient(helper, patient, now, scope)
     end
     now = tonumber(now) or U().nowMs()
     local holder = Medical.treatmentHolder(patient, now)
-    if holder ~= nil and holder ~= helper then return false end
+    if holder ~= nil and holder ~= helper
+        and not (helper == patient and Medical.selfCareTakesOver(patient, holder)) then
+        return false
+    end
     patientClaims[patient] = { helper = helper, untilAt = now + patientClaimLease(),
         campVisit=scope and scope.campVisit==true,careKey=scope and scope.careKey }
     return true

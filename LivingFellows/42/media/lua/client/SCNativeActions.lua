@@ -7064,6 +7064,80 @@ function actions.holdCombatPosition(actor)
     return pathStopped and stopped and (not checked or moving ~= true)
 end
 
+-- Build 42 aims a melee swing or a shove along the body's animated look
+-- direction (the animation angle plus the upper-body twist), not along the
+-- forward direction the attack sets, and the body turns towards that over
+-- several frames. A swing started mid-turn lands wherever the body points: it
+-- misses its zombie and strikes whoever stands there. Report how far the body
+-- is still turned from the target; nil when the engine does not say.
+actions._turningSince = setmetatable({}, { __mode = "k" })
+function actions.bodyTurnedFrom(actor, tx, ty)
+    local ok, angle = invoke(actor, "getLookAngleRadians")
+    angle = ok and tonumber(angle) or nil
+    local ax, ay = position(actor)
+    if angle == nil or ax == nil or tx == nil then return nil end
+    local dx, dy = tx - ax, ty - ay
+    local length = math.sqrt(dx * dx + dy * dy)
+    if length < 0.35 then return nil end
+    local cosine = (dx * math.cos(angle) + dy * math.sin(angle)) / length
+    return math.deg(math.acos(math.max(-1, math.min(1, cosine))))
+end
+
+-- A friend anywhere the turning body could swing: the arc from where it
+-- looks now round to the target, widened by the blow's own cone.
+function actions.friendInSwingArc(actor, target, action, floorAttack)
+    local combat = SC.Combat
+    if not combat or type(combat.friendlyFireBlocked) ~= "function" then return true end
+    local ok, angle = invoke(actor, "getLookAngleRadians")
+    angle = ok and tonumber(angle) or nil
+    if angle == nil then return true end
+    local ax, ay = position(actor)
+    local friends = {}
+    local registry = SC.Registry
+    for _, record in ipairs(registry and type(registry.snapshot) == "function"
+        and registry.snapshot() or {}) do
+        local other = type(record) == "table" and record.actor or nil
+        local ox, oy = position(other)
+        if other ~= nil and other ~= actor and ox ~= nil and ax ~= nil
+            and (ox - ax) ^ 2 + (oy - ay) ^ 2 <= 4
+            and not (type(record.runtime) == "table" and record.runtime.inactive == true) then
+            friends[#friends + 1] = other
+        end
+    end
+    local player = type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil
+    local blocked = combat.friendlyFireBlocked(actor, target, {
+        kind = "melee", shove = action == "shove", floorAttack = floorAttack == true,
+        player = player, allies = friends, sweepFromAngle = angle,
+    })
+    return blocked == true
+end
+
+-- Wait, aimed, while the body turns, but only when a friend stands where the
+-- turning body could swing; with nobody there the blow lands on the turn as it
+-- always did, and comes round in time more often than not. The wait is
+-- bounded: past it the swing goes ahead, so a body that never comes round
+-- cannot stop a fellow defending itself.
+function actions.bodyStillTurning(actor, target, tx, ty, action, floorAttack)
+    local tolerance = tonumber(SC.Config.get("combatSwingFacingToleranceDegrees")) or 30
+    local turning = actions._turningSince
+    if tolerance <= 0 or tolerance >= 180 then turning[actor] = nil return false end
+    local off = actions.bodyTurnedFrom(actor, tx, ty)
+    if off == nil or off <= tolerance then turning[actor] = nil return false, off end
+    if not actions.friendInSwingArc(actor, target, action, floorAttack) then
+        turning[actor] = nil
+        return false, off
+    end
+    local now = nowMs()
+    local since = turning[actor]
+    if not since or since.target ~= target or now < since.at then
+        since = { target = target, at = now }
+        turning[actor] = since
+    end
+    local limit = tonumber(SC.Config.get("combatSwingFacingMaxWaitMs")) or 1200
+    if now - since.at > limit then turning[actor] = nil return false, off end
+    return true, off
+end
+
 -- CanAttack and DoAttack do not include the input controller's recovery gates.
 -- The generic native update already decrements these values in game time.
 function actions.combatReadiness(actor, action)
@@ -7223,6 +7297,11 @@ local function attack(actor, action, intent, provider)
     -- pointed at the target every frame through the swing, like a player's mouse
     -- aim; the ordinary per-frame update otherwise resets it and the swing misses.
     invoke(actor, "setCompanionAimTarget", target)
+    -- Keep that aim while the body comes round: it is what turns it.
+    if (action == "attack_melee" or action == "shove")
+        and actions.bodyStillTurning(actor, target, tx, ty, action, floorAttack) then
+        return false, "native_body_turning"
+    end
     -- Structured cleanup for any failure after the aim target is set but before
     -- the swing actually starts: clear the precise aim / floor-aim / downed-target
     -- the Java actor would otherwise keep re-facing every frame (which leaves the

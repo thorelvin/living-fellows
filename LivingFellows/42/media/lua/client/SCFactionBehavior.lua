@@ -503,8 +503,9 @@ end
 local function humanAttack(actor, intent)
     local accepted, reason = U().move(actor, "walk", intent)
     if not accepted and (reason == "native_attack_active" or reason == "native_melee_recovery"
-        or reason == "native_recoil_recovery") then
-        -- Recovery belongs to the native attack, just as in ordinary combat.
+        or reason == "native_recoil_recovery" or reason == "native_body_turning") then
+        -- Recovery, and a body still turning to the target, belong to the
+        -- native attack, just as in ordinary combat.
         -- Returning failure invokes Decision's safety stop, which lowers the
         -- weapon and clears its aim before the next animation/hit can finish.
         local native = SC.NativeActions

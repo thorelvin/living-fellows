@@ -329,13 +329,14 @@ function SC_HUMAN_COMBAT_REGRESSIONS(f)
     end }
     gun.ammo, commands.holdFire = 3, false
     place(enemy, 2, -3)
-    for _, recovery in ipairs({ "native_attack_active", "native_melee_recovery", "native_recoil_recovery" }) do
+    for _, recovery in ipairs({ "native_attack_active", "native_melee_recovery", "native_recoil_recovery",
+        "native_body_turning" }) do
         reject = recovery
         local waiting, why = fight()
         check(waiting and why == "combat_recovery_wait" and intent.action == "attack_firearm",
             "human combat retains native attack ownership during " .. recovery)
     end
-    check(holds == 3, "every native recovery pulse stops translation without lowering or replacing the weapon")
+    check(holds == 4, "every native recovery pulse stops translation without lowering or replacing the weapon")
     SC.NativeActions.holdCombatPosition = function() return false end
     local stopped, stopFailure = fight()
     check(not stopped and stopFailure == "native_combat_stop_failed", "a rejected stationary recovery is still a real failure")

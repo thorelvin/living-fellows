@@ -175,6 +175,12 @@ decision | phase | actor | observed values
 - | support | squad-b | 3.500,0.500,0 | give_ground | 0 | engage | true | true
 - | retreat | retreat-route-a | - | true | true | path_pending | 28:30:0 | -
 - | retreat | retreat-route-b | - | true | true | path_pending | 28:31:0 | -
+- | retreat | retreat-direct-a | - | true | true | direct_retreat | 28:33:0 | -
+- | retreat | retreat-direct-b | - | true | true | direct_retreat | 28:34:0 | -
+- | retreat | retreat-direct-a | - | true | true | path_pending | 28:33:0 | -
+- | retreat | retreat-direct-a | - | true | true | path_pending | 28:33:0 | -
+- | retreat | retreat-direct-a | - | true | true | direct_retreat | 28:33:0 | -
+- | retreat | retreat-direct-a | - | true | true | path_pending | 25:33:0 | -
 1 | support | retreat-pinned | - | - | - | - | - | -
 1 | doctrine | retreat-pinned | 41.500,40.500,0 | 35.71
 1 | context | retreat-pinned | 41.500,40.500,0 | false | indoors_or_support | - | - | - | -
@@ -238,22 +244,79 @@ decision | phase | actor | observed values
 10 | pair | broken-at-contact | 44.500,50.500,0 | shove | 166.01 | - | - | false | false | false | - | -
 10 | execute | broken-at-contact | 44.500,50.500,0 | shove | 154.00 | - | - | false | false | false | true | shove
 10 | decision | broken-at-contact | 44.500,50.500,0 | true | shove | shove | shove | false | -
-11 | support | rescue-helper | -37.500,-39.500,0 | give_ground | 0 | cover | false | false
-11 | doctrine | rescue-helper | -37.500,-39.500,0 | 45.93
-11 | context | rescue-helper | -37.500,-39.500,0 | false | indoors_or_support | - | - | - | -
-11 | overrun | rescue-helper | -37.500,-39.500,0 | true | immediate_count | 55.24 | 62.00 | 0 | false
-11 | decision | rescue-helper | -37.500,-39.500,0 | true | friend_rescue_strike | friend_rescue_strike | friend_rescue_strike | false | -
-12 | support | rescue-helper | -37.500,-39.500,0 | give_ground | 0 | cover | false | false
-12 | doctrine | rescue-helper | -37.500,-39.500,0 | 41.36
-12 | context | rescue-helper | -37.500,-39.500,0 | false | indoors_or_support | - | - | - | -
-12 | overrun | rescue-helper | -37.500,-39.500,0 | true | immediate_count | 55.24 | 62.00 | 0 | false
-12 | decision | rescue-helper | -36.500,-38.500,0 | true | friend_rescue_approach | friend_rescue_approach | friend_rescue_approach | false | -
-13 | support | rescue-helper | -37.500,-39.500,0 | give_ground | 0 | cover | false | false
-13 | doctrine | rescue-helper | -37.500,-39.500,0 | 41.36
-13 | context | rescue-helper | -37.500,-39.500,0 | false | indoors_or_support | - | - | - | -
-13 | overrun | rescue-helper | -37.500,-39.500,0 | true | immediate_count | 55.24 | 62.00 | 0 | false
-13 | retreat | rescue-helper | -37.500,-39.500,0 | true | true | path_pending | -44:-40:0 | -
-13 | decision | rescue-helper | -37.500,-39.500,0 | true | overrun_retreat | retreat | overrun_retreat | true | -44:-40:0
+11 | support | broken-friend-in-arc | - | engage | 0 | engage | false | false
+11 | doctrine | broken-friend-in-arc | -28.500,50.500,0 | 49.32
+11 | context | broken-friend-in-arc | -28.500,50.500,0 | false | indoors_or_support | - | - | - | -
+11 | overrun | broken-friend-in-arc | -28.500,50.500,0 | false | - | 31.70 | 59.24 | 0 | false
+11 | context | broken-friend-in-arc | -28.500,50.500,0 | false | target_or_weapon | - | - | - | -
+11 | pair | broken-friend-in-arc | -28.500,50.500,0 | shove | 171.26 | - | - | false | false | false | - | -
+11 | execute | broken-friend-in-arc | -28.500,50.500,0 | kite | 154.00 | -0.039 | -0.600 | false | false | false | true | kite
+11 | decision | broken-friend-in-arc | -28.500,50.500,0 | true | kite | kite | kite | false | -
+12 | support | turn-wait | - | - | - | - | - | -
+12 | doctrine | turn-wait | -38.500,50.500,0 | 34.32
+12 | context | turn-wait | -38.500,50.500,0 | false | indoors_or_support | - | - | - | -
+12 | overrun | turn-wait | -38.500,50.500,0 | false | - | 31.70 | 60.56 | 0 | false
+12 | pair | turn-wait | -38.500,50.500,0 | melee | 82.26 | - | - | false | false | false | - | -
+12 | execute | turn-wait | -38.500,50.500,0 | melee | 70.25 | - | - | false | false | false | true | combat_turn_wait
+12 | decision | turn-wait | -38.500,50.500,0 | true | combat_turn_wait | melee | combat_turn_wait | false | -
+13 | support | room-wiring | -8.500,50.500,0 | engage | 0 | cover | false | false
+13 | doctrine | room-wiring | -8.500,50.500,0 | 73.32
+13 | context | room-wiring | -8.500,50.500,0 | false | indoors_or_support | - | - | - | -
+13 | overrun | room-wiring | -8.500,50.500,0 | false | - | 31.70 | 62.00 | 0 | false
+13 | pair | room-wiring | -8.500,50.500,0 | melee | 109.66 | - | - | false | false | false | - | -
+13 | execute | room-wiring | -8.500,50.500,0 | kite | 84.00 | -0.800 | 0.000 | false | false | false | true | kite
+13 | decision | room-wiring | -8.500,50.500,0 | true | kite | kite | kite | false | -
+14 | support | room-wiring | - | - | - | - | - | -
+14 | doctrine | room-wiring | -7.000,50.500,0 | 46.85
+14 | context | room-wiring | -7.000,50.500,0 | false | indoors_or_support | - | - | - | -
+14 | overrun | room-wiring | -7.000,50.500,0 | false | - | 26.70 | 62.00 | 1 | false
+14 | pair | room-wiring | -7.000,50.500,0 | approach | 91.41 | 1.000 | 0.000 | false | false | false | - | -
+14 | execute | room-wiring | -7.000,50.500,0 | hold_range | 75.01 | - | - | false | false | false | true | hold_range
+14 | decision | room-wiring | -7.000,50.500,0 | true | hold_range | hold_range | hold_range | false | -
+15 | support | shove-wiring | -48.500,50.500,0 | engage | 0 | cover | false | false
+15 | doctrine | shove-wiring | -48.500,50.500,0 | 73.32
+15 | context | shove-wiring | -48.500,50.500,0 | false | indoors_or_support | - | - | - | -
+15 | overrun | shove-wiring | -48.500,50.500,0 | false | - | 31.70 | 60.44 | 0 | false
+15 | pair | shove-wiring | -48.500,50.500,0 | melee | 109.66 | - | - | false | false | false | - | -
+15 | execute | shove-wiring | -48.500,50.500,0 | shove | 84.00 | - | - | false | false | false | true | shove
+15 | decision | shove-wiring | -48.500,50.500,0 | true | shove | shove | shove | false | -
+16 | support | shove-wiring | -48.500,50.500,0 | engage | 0 | cover | false | false
+16 | doctrine | shove-wiring | -48.500,50.500,0 | 73.32
+16 | context | shove-wiring | -48.500,50.500,0 | false | indoors_or_support | - | - | - | -
+16 | overrun | shove-wiring | -48.500,50.500,0 | false | - | 31.70 | 60.44 | 0 | false
+16 | pair | shove-wiring | -48.500,50.500,0 | melee | 109.66 | - | - | false | false | false | - | -
+16 | execute | shove-wiring | -48.500,50.500,0 | hold_range | 84.00 | - | - | false | false | false | true | hold_range
+16 | decision | shove-wiring | -48.500,50.500,0 | true | hold_range | hold_range | hold_range | false | -
+- | execute | shove-wiring | -48.500,50.500,0 | stomp | 1.00 | - | - | false | false | false | false | friendly_in_attack_lane
+- | execute | shove-wiring | -48.500,50.500,0 | shove | 1.00 | - | - | false | false | false | false | friendly_in_attack_lane
+17 | support | retarget-wiring | -18.500,50.500,0 | engage | 0 | cover | false | false
+17 | doctrine | retarget-wiring | -18.500,50.500,0 | 73.32
+17 | context | retarget-wiring | -18.500,50.500,0 | false | indoors_or_support | - | - | - | -
+17 | overrun | retarget-wiring | -18.500,50.500,0 | false | - | 31.70 | 62.00 | 0 | false
+17 | pair | retarget-wiring | -18.500,50.500,0 | melee | 95.91 | - | - | false | false | false | - | -
+17 | execute | retarget-wiring | -19.500,51.500,0 | melee | 70.25 | - | - | false | false | false | true | melee
+17 | decision | retarget-wiring | -19.500,51.500,0 | true | melee | melee | melee | false | -
+18 | support | rescue-helper | -37.500,-39.500,0 | give_ground | 0 | cover | false | false
+18 | doctrine | rescue-helper | -37.500,-39.500,0 | 45.93
+18 | context | rescue-helper | -37.500,-39.500,0 | false | indoors_or_support | - | - | - | -
+18 | overrun | rescue-helper | -37.500,-39.500,0 | true | immediate_count | 55.24 | 62.00 | 0 | false
+18 | decision | rescue-helper | -37.500,-39.500,0 | true | friend_rescue_strike | friend_rescue_strike | friend_rescue_strike | false | -
+19 | support | rescue-helper | -37.500,-39.500,0 | give_ground | 0 | cover | false | false
+19 | doctrine | rescue-helper | -37.500,-39.500,0 | 45.93
+19 | context | rescue-helper | -37.500,-39.500,0 | false | indoors_or_support | - | - | - | -
+19 | overrun | rescue-helper | -37.500,-39.500,0 | true | immediate_count | 55.24 | 62.00 | 0 | false
+19 | decision | rescue-helper | -37.500,-39.500,0 | true | friend_rescue_turning | friend_rescue_turning | friend_rescue_turning | false | -
+20 | support | rescue-helper | -37.500,-39.500,0 | give_ground | 0 | cover | false | false
+20 | doctrine | rescue-helper | -37.500,-39.500,0 | 41.36
+20 | context | rescue-helper | -37.500,-39.500,0 | false | indoors_or_support | - | - | - | -
+20 | overrun | rescue-helper | -37.500,-39.500,0 | true | immediate_count | 55.24 | 62.00 | 0 | false
+20 | decision | rescue-helper | -36.500,-38.500,0 | true | friend_rescue_approach | friend_rescue_approach | friend_rescue_approach | false | -
+21 | support | rescue-helper | -37.500,-39.500,0 | give_ground | 0 | cover | false | false
+21 | doctrine | rescue-helper | -37.500,-39.500,0 | 41.36
+21 | context | rescue-helper | -37.500,-39.500,0 | false | indoors_or_support | - | - | - | -
+21 | overrun | rescue-helper | -37.500,-39.500,0 | true | immediate_count | 55.24 | 62.00 | 0 | false
+21 | retreat | rescue-helper | -37.500,-39.500,0 | true | true | path_pending | -44:-40:0 | -
+21 | decision | rescue-helper | -37.500,-39.500,0 | true | overrun_retreat | retreat | overrun_retreat | true | -44:-40:0
 - | context | sc-horde-fighter | z-early-swing | false | lane_terrain | - | - | - | -
 - | offer | sc-horde-fighter | z-early-swing | backstep | 132.00 | -1.000 | 0.000 | false | false | false | - | -
 - | offer | sc-horde-fighter | z-early-swing | melee | 104.00 | - | - | false | false | false | - | -
@@ -299,6 +362,8 @@ decision | phase | actor | observed values
 - | support | squad-leader-200 | squad-zombie-200:12 | give_ground | 0 | engage | false | false
 - | support | squad-leader-220 | squad-zombie-220:13 | disengage | 0 | engage | false | false
 - | execute | budget-support | budget-target | approach | - | 0.100 | 0.000 | true | false | false | true | approach
+- | execute | spot-actor | spot-target | approach | - | 2.000 | 0.000 | true | false | false | true | approach
+- | execute | spot-actor | spot-target | approach | - | 2.000 | 0.000 | true | false | false | true | approach
 - | doctrine | facing-stability | facing-east | 41.08
 - | doctrine | facing-stability | facing-east | 41.08
 - | doctrine | facing-stability | facing-east | 41.08
@@ -359,9 +424,9 @@ decision | phase | actor | observed values
 - | context | cpu-melee-kite | cpu-kite-target | true | open | -1.000 | 0.000 | false | false
 - | kite-action | cpu-melee-kite | cpu-kite-target | hold_range | 150.00 | - | - | false | true | false | - | -
 - | support | cpu-support-fighter | cpu-support-target | engage | 1 | engage | false | false
-14 | support | cpu-ranged-fighter | - | - | - | - | - | -
-14 | doctrine | cpu-ranged-fighter | cpu-ranged-target | 17.83
-14 | context | cpu-ranged-fighter | cpu-ranged-target | false | target_or_weapon | - | - | - | -
-14 | overrun | cpu-ranged-fighter | cpu-ranged-target | false | - | 18.20 | 59.66 | 0 | false
-14 | pair | cpu-ranged-fighter | cpu-ranged-target | shoot | 85.28 | - | - | false | false | false | - | -
-14 | decision | cpu-ranged-fighter | cpu-ranged-target | true | aiming | aiming | aiming | false | -
+22 | support | cpu-ranged-fighter | - | - | - | - | - | -
+22 | doctrine | cpu-ranged-fighter | cpu-ranged-target | 17.83
+22 | context | cpu-ranged-fighter | cpu-ranged-target | false | target_or_weapon | - | - | - | -
+22 | overrun | cpu-ranged-fighter | cpu-ranged-target | false | - | 18.20 | 59.66 | 0 | false
+22 | pair | cpu-ranged-fighter | cpu-ranged-target | shoot | 85.28 | - | - | false | false | false | - | -
+22 | decision | cpu-ranged-fighter | cpu-ranged-target | true | aiming | aiming | aiming | false | -

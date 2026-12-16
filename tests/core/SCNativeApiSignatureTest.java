@@ -844,6 +844,10 @@ public final class SCNativeApiSignatureTest {
                 "DoAttack(float) signature changed");
         require(method(player, "CanAttack").getReturnType() == boolean.class,
                 "CanAttack() signature changed");
+        // Combat waits for the body to face its zombie: CombatManager aims a
+        // swing along this look angle, not the forward direction.
+        require(method(player, "getLookAngleRadians").getReturnType() == float.class,
+                "getLookAngleRadians() signature changed");
         require(method(player, "setDoShove", boolean.class).getReturnType() == void.class
                         && method(player, "isDoShove").getReturnType() == boolean.class,
                 "shove action-state signatures changed");
