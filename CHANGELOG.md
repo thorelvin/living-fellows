@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.293 - Check decision context cleanup
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Verify released decision contexts and use a pooled context for Tactical orders. The existing decision results and patrol rules stay the same.
+
 ## 0.27.292 - Organize companion Work setup and actions
 
 Bridge protocol 42.22-isocompanion-41.

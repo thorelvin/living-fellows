@@ -50,6 +50,7 @@ local function summarize(c, name, options)
     contracts.beginUpdate(name)
     local tuple = c:beat(name)
     contracts.endUpdate()
+    contracts.assertPoolsIdle(c.state)
     local state = c.state
     if keyedHolds[name] then holdKeys[name] = state.currentKey end
     local nameK1 = boolGap(name, "K1", options and options.observer and not c.candidates)

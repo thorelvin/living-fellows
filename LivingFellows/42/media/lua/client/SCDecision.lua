@@ -2604,7 +2604,9 @@ function Tactical.guardPatrol(actor, commands, snapshot, state, anchor, allowed,
     return Tactical.stopAtPost(actor, commands, utility)
 end
 
-function Tactical.holdPost(actor, player, commands, snapshot, state, rootRuntime, target, utility)
+function Tactical.holdPost(ctx)
+    local actor, player, commands, snapshot = ctx.actor, ctx.player, ctx.commands, ctx.snapshot
+    local state, rootRuntime, utility = ctx.state, ctx.rootRuntime, ctx.utility
     if commands.handoverShelter then
         local shelter=anchorSquare(commands)
         local handled,reason=false,"shelter_unavailable"
@@ -2652,7 +2654,9 @@ function Tactical.holdPost(actor, player, commands, snapshot, state, rootRuntime
     return Tactical.stopAtPost(actor, commands, utility)
 end
 
-function Tactical.orderedMove(actor, player, commands, snapshot, state, rootRuntime, target, utility)
+function Tactical.orderedMove(ctx)
+    local actor, player, commands, snapshot = ctx.actor, ctx.player, ctx.commands, ctx.snapshot
+    local target, utility = ctx.target, ctx.utility
     if commands.expeditionEntryTargets ~= nil then
         if not SC.Navigation or type(SC.Navigation.requestAny) ~= "function" then
             return false, "navigation_unavailable"
@@ -2713,7 +2717,9 @@ function Tactical.orderedMove(actor, player, commands, snapshot, state, rootRunt
     return ok, status
 end
 
-function Tactical.checkRoom(actor, player, commands, snapshot, state, rootRuntime, target, utility)
+function Tactical.checkRoom(ctx)
+    local actor, player, snapshot, state = ctx.actor, ctx.player, ctx.snapshot, ctx.state
+    local target, utility = ctx.target, ctx.utility
     local _, _, actorZ = utility.position(actor)
     local _, _, targetZ = utility.position(target)
     if math.floor(actorZ or 0) ~= math.floor(targetZ or 0) then return false, "room_check_floor_changed" end
@@ -2751,7 +2757,9 @@ function Tactical.checkRoom(actor, player, commands, snapshot, state, rootRuntim
     return ok, status
 end
 
-function Tactical.interact(actor, player, commands, snapshot, state, rootRuntime, target, utility)
+function Tactical.interact(ctx)
+    local actor, player, commands, snapshot = ctx.actor, ctx.player, ctx.commands, ctx.snapshot
+    local utility = ctx.utility
     if not SC.Navigation then return false, "navigation_unavailable" end
     local pending = commands.pendingInteraction
     local current = utility.nowMs()
@@ -2789,8 +2797,12 @@ function Tactical.interact(actor, player, commands, snapshot, state, rootRuntime
     })
 end
 
+function Tactical.work(ctx)
+    return doWork(ctx.actor, ctx.player, ctx.commands, ctx.snapshot, ctx.state)
+end
+
 Tactical.TACTICAL_ORDERS = {
-    work = { run = doWork },
+    work = { run = Tactical.work },
     stay = { run = Tactical.holdPost },
     guard = { run = Tactical.holdPost },
     move_to = { run = Tactical.orderedMove, requiresTarget = true },
@@ -2798,20 +2810,41 @@ Tactical.TACTICAL_ORDERS = {
     interact = { run = Tactical.interact, requiresInteraction = true },
 }
 
-local function doTactical(actor, player, rootRuntime, commands, snapshot, state)
-    local utility = U()
+function Tactical.run(ctx)
+    local commands = ctx.commands
     local order = Tactical.TACTICAL_ORDERS[commands.order]
     if order and not order.requiresTarget and not order.requiresInteraction then
-        return order.run(actor, player, commands, snapshot, state, rootRuntime, nil, utility)
+        return order.run(ctx)
     end
 
     local tactical = commands.tacticalTarget
-    local target = tactical and utility.loadedSquare(tactical)
+    local target = tactical and ctx.utility.loadedSquare(tactical)
     if not order or order.requiresTarget and not target
         or order.requiresInteraction and not commands.pendingInteraction then
         return false, "no_tactical_target"
     end
-    return order.run(actor, player, commands, snapshot, state, rootRuntime, target, utility)
+    ctx.target = target
+    return order.run(ctx)
+end
+
+function Tactical.finish(ctx, okay, ...)
+    ctx.actor, ctx.player, ctx.rootRuntime, ctx.commands = nil, nil, nil, nil
+    ctx.snapshot, ctx.state, ctx.utility, ctx.target = nil, nil, nil, nil
+    ctx.next = Tactical.available
+    Tactical.available = ctx
+    if not okay then error((...), 0) end
+    return ...
+end
+
+local function doTactical(actor, player, rootRuntime, commands, snapshot, state)
+    -- Keep idle contexts detached from actors and world objects. Taking a
+    -- context out of the pool also leaves a reentrant call its own context.
+    local ctx = Tactical.available or {}
+    Tactical.available = ctx.next
+    ctx.next = nil
+    ctx.actor, ctx.player, ctx.rootRuntime, ctx.commands = actor, player, rootRuntime, commands
+    ctx.snapshot, ctx.state, ctx.utility = snapshot, state, U()
+    return Tactical.finish(ctx, pcall(Tactical.run, ctx))
 end
 
 Decision._doTacticalForTests = doTactical

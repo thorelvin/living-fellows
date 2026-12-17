@@ -87,6 +87,7 @@ function SC_TEST_DECISION_DELEGATE_CASE(family, scenario, prepare)
     end
     local result = Call.pack(pcall(assert(drives[family]), c))
     assert(result[1] == true, name .. ": " .. tostring(result[2]) .. " after " .. table.concat(trace, ";"))
+    SC_TEST_DECISION_LOOP_CONTRACTS.assertPoolsIdle(c.state)
     local state = {}
     for index, key in ipairs(stateFields) do
         state[index] = key .. "=" .. encode(c.state[key], identities, {})
@@ -101,6 +102,8 @@ end
 function SC_TEST_DECISION_DELEGATE_FINISH()
     assert(#rows > 0, "decision delegates recorded no cases")
     SC_TEST_DECISION_LOOP_RESTORE()
+    assert((SC_TEST_DECISION_LOOP_CONTRACTS.idleChecks or 0) == #rows, "delegate pool checks did not run")
     SC_TEST_REPORT = "DECISION_DELEGATES_PASS rows=" .. #rows
+        .. " idle_pool_checks=" .. SC_TEST_DECISION_LOOP_CONTRACTS.idleChecks
     SC_TEST_GOLDEN = table.concat(rows, "\n")
 end

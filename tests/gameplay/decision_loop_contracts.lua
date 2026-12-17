@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- Attach the observers only to the real decision-loop test module.
 SC_TEST_LOCAL_CAPTURES["SCDecision.lua"] = SC_TEST_LOCAL_CAPTURES["SCDecision.lua"]
-    .. " decisionPreamble CANDIDATE_OFFERS DECISION_OWNERS"
+    .. " decisionPreamble CANDIDATE_OFFERS DECISION_OWNERS OwnedActivity Follow Tactical"
 SC_TEST_LOCAL_WRAPPERS = { ["SCDecision.lua"] = "evaluate" }
 
 local Contracts = {}
@@ -31,7 +31,7 @@ local function trackedContext(values)
         values[key] = value
     end
     local context = setmetatable({}, { __index = read, __newindex = write })
-    trackingTables[context] = true
+    trackingTables[context] = values
     return context
 end
 
@@ -129,6 +129,38 @@ local function wrapOffer(entry)
     entry.run = traceOffer
 end
 
+-- A released context keeps only its pool link (and the preamble's bound
+-- fire callback). Anything else would hold actors or world objects between
+-- updates, and could hand a stale value to the next borrower.
+local idleKeeps = { next = true }
+local preambleKeeps = { next = true, settleCampFire = true }
+
+local function assertIdleChain(label, ctx, keeps)
+    local visited = 0
+    while ctx ~= nil do
+        visited = visited + 1
+        assert(visited <= 64, label .. " context pool has a cycle")
+        local fields = trackingTables[ctx] or ctx
+        for key in pairs(fields) do
+            assert(keeps[key], label .. " context kept " .. tostring(key) .. " after release")
+        end
+        ctx = fields.next
+    end
+end
+
+function Contracts.assertPoolsIdle(state)
+    local probes = assert(SC_TEST_CAPTURED_LOCALS.SCDecision)
+    assertIdleChain("owned activity", probes.OwnedActivity.spare, idleKeeps)
+    assertIdleChain("follow", probes.Follow.available, idleKeeps)
+    assertIdleChain("tactical", probes.Tactical.available, idleKeeps)
+    assertIdleChain("spare preamble", probes.decisionPreamble.spareContext, preambleKeeps)
+    if type(state) == "table" then
+        assertIdleChain("preamble", state.preambleContext, preambleKeeps)
+        assertIdleChain("candidate offer", state.candidateProviderContext, idleKeeps)
+    end
+    Contracts.idleChecks = (Contracts.idleChecks or 0) + 1
+end
+
 function Contracts.install()
     local probes = assert(SC_TEST_CAPTURED_LOCALS.SCDecision)
     checkOwners(probes)
@@ -185,4 +217,5 @@ function Contracts.verify()
     return "DECISION_CONTRACTS_PASS updates=" .. #updateTraces .. " hold_stages=" .. holds
         .. " terminated=" .. terminatingHolds .. " preamble_calls=" .. preambleCalls
         .. " preamble_writes=" .. changedFields .. " evaluations=" .. evaluations .. " offer_calls=" .. offerCalls
+        .. " idle_pool_checks=" .. tostring(Contracts.idleChecks or 0)
 end
