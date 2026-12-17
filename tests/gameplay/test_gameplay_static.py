@@ -267,6 +267,16 @@ def check_folk_voice_roster() -> None:
                                f"Profiles without a recruitable actor: {sorted(actual - expected)}.")
 
 
+def guarded_decision_observer(source: str, stage: str, label: str, callback: str) -> bool:
+    method = re.search(
+        rf"^function decisionPreamble\.{stage}\(ctx, step\)\n(.*?)^end$",
+        source, re.MULTILINE | re.DOTALL,
+    )
+    descriptor = f'{{ name = "{stage}", kind = "observer", protect = true,'
+    guarded_call = f'decisionPreamble.call(ctx, step, "{label}", {callback},'
+    return bool(method and guarded_call in method[1] and descriptor in source)
+
+
 def main() -> int:
     check_folk_voice_roster()
     sources: dict[str, str] = {}
@@ -626,8 +636,11 @@ def main() -> int:
             "bounded combat-gated zombie-corpse looting missing")
     # The haul observer runs on every decision pulse. Like the combat observer
     # beside it, an error there must be contained, not end the pulse.
-    require('safeSubsystem("loot-observe", actor, SC.Encounter.observeLoot,' in sources["SCDecision.lua"]
-            and "SC.Encounter.observeLoot(actor, commands" not in sources["SCDecision.lua"],
+    decision_source = sources["SCDecision.lua"]
+    require("if step.protect then\n        local okay, result, reason = ctx.utility.safeSubsystem("
+            in decision_source and guarded_decision_observer(
+                decision_source, "loot_and_combat", "loot-observe", "SC.Encounter.observeLoot")
+            and "SC.Encounter.observeLoot(actor, commands" not in decision_source,
             "loot haul observation is not guarded in the decision pulse")
     # Closing in is decided in one place, which a covered squad plan can open
     # (horde plan phase 3); the old inline isolation test must not return.
@@ -647,7 +660,8 @@ def main() -> int:
             "the shove follow-up can chase a downed zombie onto the stairs")
     require("SC.Autonomy.intentFor" in sources["SCDecision.lua"]
             and 'callSubsystem("autonomy"' in sources["SCDecision.lua"]
-            and 'safeSubsystem("autonomy-observe"' in sources["SCDecision.lua"],
+            and guarded_decision_observer(
+                decision_source, "autonomy", "autonomy-observe", "SC.Autonomy.observe"),
             "bounded living-survivor autonomy is not integrated into decision arbitration")
     require('response == "shutdown"' in sources["SCAutonomy.lua"]
             and 'action = "sit_ground"' in sources["SCAutonomy.lua"]
@@ -660,8 +674,8 @@ def main() -> int:
             and "decisionSafetyHoldLeashMs" in sources["SCDecision.lua"]
             and 'diagnostic("safety-hold"' in sources["SCDecision.lua"],
             "an unresolvable tactical hold must be bounded, leashed to the leader and diagnosed")
-    require("observeRelationship" in sources["SCDecision.lua"]
-            and 'safeSubsystem("relationship"' in sources["SCDecision.lua"],
+    require(guarded_decision_observer(
+                decision_source, "relationship", "relationship", "SC.Commands.observeRelationship"),
             "relationship observation is not integrated into the decision cadence")
     relationship_source = sources["SCRelationship.lua"]
     require("shared_escape" in relationship_source and "rescued_player" in relationship_source
@@ -1162,7 +1176,7 @@ def main() -> int:
             # opens it (Stair.recovery) and picks the guard-line goal.
             and "SC.StairCombat.resetGoal(actor" in sources["SCCombat.lua"]
             and "local recovery = Stair.recovery(actor" in (CLIENT / "SCStairCombat.lua").read_text(encoding="utf-8")
-            and "SC.Combat.forecastStairs(actor" in sources["SCDecision.lua"]
+            and "decisionPreamble.call(ctx, step, nil, SC.Combat.forecastStairs, actor" in decision_source
             and "function Post.stairInset" in guard_post
             and "SC.GuardPost.combatView(actor, player, state.guardPost, snapshot)" in sources["SCCombat.lua"],
             "stair warnings and recovery must connect sensing, combat, decisions and guard positions")

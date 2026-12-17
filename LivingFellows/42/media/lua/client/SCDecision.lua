@@ -4146,26 +4146,98 @@ local function leaveDecisionAt(slot, previous, selected, recheck, actor, state)
     return true
 end
 
-function Decision.update(actor, player, runtime, roundTimestamp)
-    local utility = U()
-    if not utility or not utility.isValidActor(actor) then return false, "invalid_actor" end
-    local current = tonumber(roundTimestamp) or utility.nowMs()
-    local climbProtected = utility.call(actor, "isCompanionVerticalClimbProtected") == true
-    if not climbProtected and SC.Commands and type(SC.Commands.updatePendingOrder) == "function" then
-        utility.safeSubsystem("order-handback", actor,
-            SC.Commands.updatePendingOrder, actor, player, current)
+local decisionPreamble = {}
+
+function decisionPreamble.call(ctx, step, label, callback, ...)
+    if step.protect then
+        local okay, result, reason = ctx.utility.safeSubsystem(label or step.name, ctx.actor, callback, ...)
+        return okay, result, reason
     end
-    local state, rootRuntime = stateFor(actor, runtime)
+    return true, callback(...)
+end
+
+function decisionPreamble.settleCampFire(ctx)
+    local actor, state = ctx.actor, ctx.state
+    if (state.current == "base_work" or state.current == "chef-heat")
+        and SC.BaseWork and SC.BaseWork.cancel
+        and SC.BaseWork.cancel(actor, "camp_fire_priority") ~= true then
+        return false
+    end
+    if state.current == "downtime" and SC.Downtime and SC.Downtime.cancel
+        and SC.Downtime.cancel(actor, "camp_fire_priority") ~= true then
+        return false
+    end
+    return true
+end
+
+function decisionPreamble.borrow(actor, player, runtime, roundTimestamp)
+    local owner = actor and states[actor] or nil
+    local ctx = owner and owner.preambleContext or nil
+    if ctx then
+        owner.preambleContext, ctx.next = ctx.next, nil
+    elseif decisionPreamble.spareContext then
+        ctx, decisionPreamble.spareContext = decisionPreamble.spareContext, nil
+    else
+        ctx = {}
+        -- The fire response calls with no arguments. Bind the adapter once
+        -- to the borrowed context rather than closing over every update.
+        ctx.settleCampFire = function() return decisionPreamble.settleCampFire(ctx) end
+    end
+    ctx.actor, ctx.player, ctx.suppliedRuntime, ctx.roundTimestamp = actor, player, runtime, roundTimestamp
+    ctx.borrowedFrom = owner
+    return ctx
+end
+
+function decisionPreamble.release(ctx)
+    local owner = ctx.actor and states[ctx.actor] or nil
+    local stillOwned = owner ~= nil and (owner == ctx.state or (ctx.state == nil and owner == ctx.borrowedFrom))
+    ctx.actor, ctx.player, ctx.suppliedRuntime, ctx.roundTimestamp, ctx.borrowedFrom = nil, nil, nil, nil, nil
+    ctx.utility, ctx.runtime, ctx.state, ctx.current, ctx.climbProtected = nil, nil, nil, nil, nil
+    ctx.snapshot, ctx.assessment, ctx.needs, ctx.commands = nil, nil, nil, nil
+    ctx.convoyEmergency, ctx.departurePreparation = nil, nil
+    if stillOwned then
+        ctx.next, owner.preambleContext = owner.preambleContext, ctx
+    elseif decisionPreamble.spareContext == nil then
+        decisionPreamble.spareContext = ctx
+    end
+end
+
+function decisionPreamble.valid_actor(ctx)
+    local actor = ctx.actor
+    local utility = U()
+    if not utility or not utility.isValidActor(actor) then return true, false, "invalid_actor" end
+    ctx.utility = utility
+    ctx.current = tonumber(ctx.roundTimestamp) or utility.nowMs()
+    ctx.climbProtected = utility.call(actor, "isCompanionVerticalClimbProtected") == true
+end
+
+function decisionPreamble.order_handback(ctx, step)
+    local climbProtected, actor, player, current = ctx.climbProtected, ctx.actor, ctx.player, ctx.current
+    if not climbProtected and SC.Commands and type(SC.Commands.updatePendingOrder) == "function" then
+        decisionPreamble.call(ctx, step, "order-handback", SC.Commands.updatePendingOrder, actor, player, current)
+    end
+end
+
+function decisionPreamble.initialize_state(ctx)
+    local actor = ctx.actor
+    ctx.state, ctx.runtime = stateFor(actor, ctx.suppliedRuntime)
+end
+
+function decisionPreamble.needs_rate(ctx, step)
+    local actor, rootRuntime, current = ctx.actor, ctx.runtime, ctx.current
     if SC.Needs and type(SC.Needs.updateRates) == "function" then
-        utility.safeSubsystem("needs-rate", actor, SC.Needs.updateRates,
+        decisionPreamble.call(ctx, step, "needs-rate", SC.Needs.updateRates,
             actor, rootRuntime, current)
     end
+end
 
+function decisionPreamble.senses(ctx, step)
+    local rootRuntime, utility, actor, player = ctx.runtime, ctx.utility, ctx.actor, ctx.player
+    local current = ctx.current
     local snapshot = rootRuntime.senses and rootRuntime.senses.current or rootRuntime.snapshot
     if utility.isDue(actor, "perception", utility.config("perceptionIntervalMs") or 500, current) then
         if SC.Senses and type(SC.Senses.snapshot) == "function" then
-            local safe, value = utility.safeSubsystem("senses", actor,
-                SC.Senses.snapshot, actor, player, rootRuntime)
+            local safe, value = decisionPreamble.call(ctx, step, "senses", SC.Senses.snapshot, actor, player, rootRuntime)
             if safe and type(value) == "table" then snapshot = value end
         end
     end
@@ -4175,19 +4247,25 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         player = { danger = 0 },
     }
     if SC.Senses and type(SC.Senses.refreshImmediate) == "function" then
-        local safe, value = utility.safeSubsystem("senses-reflex", actor,
-            SC.Senses.refreshImmediate, actor, player, snapshot, rootRuntime)
+        local safe, value = decisionPreamble.call(ctx, step, "senses-reflex", SC.Senses.refreshImmediate, actor, player, snapshot, rootRuntime)
         if safe and type(value) == "table" then snapshot = value end
     end
-    rootRuntime.snapshot = snapshot
+    ctx.snapshot, rootRuntime.snapshot = snapshot, snapshot
+end
+
+function decisionPreamble.ladder_route(ctx, step)
+    local actor, snapshot, state, current = ctx.actor, ctx.snapshot, ctx.state, ctx.current
     if SC.LadderNavigation and type(SC.LadderNavigation.pulse) == "function" then
-        local ok, held, reason = utility.safeSubsystem("ladder-route", actor,
-            SC.LadderNavigation.pulse, actor, snapshot)
+        local ok, held, reason = decisionPreamble.call(ctx, step, "ladder-route", SC.LadderNavigation.pulse, actor, snapshot)
         if ok and held == true then
             state.intent, state.lastHandledAt = reason or "native_climb_in_progress", current
-            return true, state.intent
+            return true, true, state.intent
         end
     end
+end
+
+function decisionPreamble.native_climb(ctx)
+    local climbProtected, actor, current, state = ctx.climbProtected, ctx.actor, ctx.current, ctx.state
     -- Keep collecting contacts while the native climb owns movement. The
     -- runtime still resolves incoming attacks using this observation.
     if climbProtected then
@@ -4196,28 +4274,42 @@ function Decision.update(actor, player, runtime, roundTimestamp)
             traversal.poll(actor, current)
         end
         state.intent, state.lastHandledAt = "native_climb_in_progress", current
-        return true, state.intent
+        return true, true, state.intent
     end
+end
+
+function decisionPreamble.quiet_hold(ctx)
+    local state, current, actor, snapshot = ctx.state, ctx.current, ctx.actor, ctx.snapshot
     local quietHold = state.quietHold
     if quietHold then
         if current < quietHold.untilAt and quietHold.serial == commandSerialOf(actor)
             and quietSurroundings(actor, snapshot) then
-            return true, state.intent
+            return true, true, state.intent
         end
         state.quietHold = nil
     end
+end
+
+function decisionPreamble.conversation_danger(ctx, step)
+    local actor, snapshot = ctx.actor, ctx.snapshot
     if SC.Positioning and type(SC.Positioning.cancelConversation) == "function"
         and ((tonumber(snapshot.threatCount) or 0) > 0
             or (tonumber(snapshot.immediateCount) or 0) > 0
             or snapshot.humanThreat ~= nil) then
-        SC.Positioning.cancelConversation(actor, "conversation_interrupted_by_danger")
+        decisionPreamble.call(ctx, step, nil, SC.Positioning.cancelConversation,
+            actor, "conversation_interrupted_by_danger")
     end
+end
 
+function decisionPreamble.relationship(ctx, step)
+    local actor, player, snapshot = ctx.actor, ctx.player, ctx.snapshot
     if SC.Commands and type(SC.Commands.observeRelationship) == "function" then
-        utility.safeSubsystem("relationship", actor,
-            SC.Commands.observeRelationship, actor, player, snapshot)
+        decisionPreamble.call(ctx, step, "relationship", SC.Commands.observeRelationship, actor, player, snapshot)
     end
+end
 
+function decisionPreamble.commands_and_human_threat(ctx)
+    local actor, player, snapshot = ctx.actor, ctx.player, ctx.snapshot
     local commands = commandsFor(actor)
     if SC.HandoverRescue and SC.HandoverRescue.commands then
         commands = SC.HandoverRescue.commands(actor, player, commands)
@@ -4234,54 +4326,103 @@ function Decision.update(actor, player, runtime, roundTimestamp)
     else
         snapshot.humanThreat = nil
     end
+    ctx.commands = commands
+end
+
+function decisionPreamble.field_work_interrupt(ctx, step)
+    local actor, snapshot = ctx.actor, ctx.snapshot
     if SC.FieldWork and SC.FieldWork.interrupt
         and ((tonumber(snapshot.threatCount) or 0) > 0
             or (tonumber(snapshot.immediateCount) or 0) > 0
             or snapshot.humanThreat ~= nil) then
-        SC.FieldWork.interrupt(actor)
+        decisionPreamble.call(ctx, step, nil, SC.FieldWork.interrupt, actor)
     end
+end
+
+function decisionPreamble.formation_rejoin(ctx, step)
+    local actor, player, commands = ctx.actor, ctx.player, ctx.commands
     if SC.Encounter and type(SC.Encounter.formationRejoinRequired) == "function"
         and type(SC.Encounter.cancelScavenge) == "function" then
         local rejoin, rejoinReason = SC.Encounter.formationRejoinRequired(
             actor, player, commands)
         if rejoin == true then
-            utility.safeSubsystem("scavenge-formation", actor,
-                SC.Encounter.cancelScavenge, actor,
+            decisionPreamble.call(ctx, step, "scavenge-formation", SC.Encounter.cancelScavenge, actor,
                 rejoinReason or "formation_rejoin")
         end
     end
+end
+
+function decisionPreamble.loot_and_combat(ctx, step)
+    local actor, commands, snapshot, current = ctx.actor, ctx.commands, ctx.snapshot, ctx.current
     if SC.Combat and type(SC.Combat.observe) == "function" then
         if SC.Encounter and SC.Encounter.observeLoot then
-            utility.safeSubsystem("loot-observe", actor, SC.Encounter.observeLoot,
+            decisionPreamble.call(ctx, step, "loot-observe", SC.Encounter.observeLoot,
                 actor, commands, snapshot, current)
         end
-        utility.safeSubsystem("combat-observe", actor, SC.Combat.observe, actor)
+        decisionPreamble.call(ctx, step, "combat-observe", SC.Combat.observe, actor)
     end
-    if SC.Habits then SC.Habits.observe(actor, snapshot, current) end
+end
+
+function decisionPreamble.habits_observe(ctx, step)
+    local actor, snapshot, current = ctx.actor, ctx.snapshot, ctx.current
+    if SC.Habits then
+        decisionPreamble.call(ctx, step, nil, SC.Habits.observe, actor, snapshot, current)
+    end
+end
+
+function decisionPreamble.lighting(ctx, step)
+    local actor, player, rootRuntime, snapshot = ctx.actor, ctx.player, ctx.runtime, ctx.snapshot
+    local commands, current = ctx.commands, ctx.current
     -- Carrying a light is not an activity, so it is upkeep rather than a
     -- behaviour candidate: a companion lights its torch and keeps walking.
     if SC.Lighting and type(SC.Lighting.observe) == "function" then
-        utility.safeSubsystem("lighting", actor, SC.Lighting.observe,
+        decisionPreamble.call(ctx, step, "lighting", SC.Lighting.observe,
             actor, player, rootRuntime, snapshot, commands, current)
     end
+end
+
+function decisionPreamble.autonomy(ctx, step)
+    local actor, player, rootRuntime, snapshot = ctx.actor, ctx.player, ctx.runtime, ctx.snapshot
+    local commands = ctx.commands
     if SC.Autonomy and type(SC.Autonomy.observe) == "function" then
-        utility.safeSubsystem("autonomy-observe", actor, SC.Autonomy.observe,
+        decisionPreamble.call(ctx, step, "autonomy-observe", SC.Autonomy.observe,
             actor, player, rootRuntime, snapshot, commands)
     end
+end
+
+function decisionPreamble.camp_alarm(ctx, step)
+    local actor, player, snapshot, commands = ctx.actor, ctx.player, ctx.snapshot, ctx.commands
+    local current = ctx.current
     -- A resident's own sighting raises or keeps the camp alarm, even while it
     -- is busy; sleepers see nothing (SCBaseAlert).
     if SC.BaseAlert and type(SC.BaseAlert.observe) == "function" then
-        utility.safeSubsystem("base-alert-observe", actor, SC.BaseAlert.observe,
+        decisionPreamble.call(ctx, step, "base-alert-observe", SC.BaseAlert.observe,
             actor, player, snapshot, commands, current)
     end
-    if SC.Combat and SC.Combat.forecastStairs then SC.Combat.forecastStairs(actor, player, snapshot) end
+end
+
+function decisionPreamble.stairs_forecast(ctx, step)
+    local actor, player, snapshot, state = ctx.actor, ctx.player, ctx.snapshot, ctx.state
+    local rootRuntime, current = ctx.runtime, ctx.current
+    if SC.Combat and SC.Combat.forecastStairs then
+        decisionPreamble.call(ctx, step, nil, SC.Combat.forecastStairs, actor, player, snapshot)
+    end
     state.stairReset = rootRuntime.stairCombat and rootRuntime.stairCombat.recovery
         and current < rootRuntime.stairCombat.recovery.expires or false
+end
+
+function decisionPreamble.medical_assessment(ctx)
+    local snapshot, actor, rootRuntime = ctx.snapshot, ctx.actor, ctx.runtime
     local quietMedical = snapshot.valid == true and (tonumber(snapshot.threatCount) or 0) == 0
         and (tonumber(snapshot.immediateCount) or 0) == 0
         and (tonumber(snapshot.closeThreatCount) or 0) == 0 and snapshot.humanThreat == nil
         and (not snapshot.player or (tonumber(snapshot.player.danger) or 0) == 0)
-    local assessment = medicalAssessment(actor, rootRuntime, 100, quietMedical)
+    ctx.assessment = medicalAssessment(actor, rootRuntime, 100, quietMedical)
+end
+
+function decisionPreamble.needs_assessment(ctx, step)
+    local actor, rootRuntime, player, commands = ctx.actor, ctx.runtime, ctx.player, ctx.commands
+    local current = ctx.current
     local needs
     if SC.Needs and type(SC.Needs.assess) == "function" then
         local ok, value = pcall(SC.Needs.assess, actor, rootRuntime)
@@ -4290,9 +4431,14 @@ function Decision.update(actor, player, runtime, roundTimestamp)
     if SC.Needs and type(SC.Needs.routineAllowed)=="function"
         and type(SC.Needs.pauseRoutine)=="function"
         and not SC.Needs.routineAllowed(actor,player,commands,current) then
-        utility.safeSubsystem("needs-travel-pause",actor,SC.Needs.pauseRoutine,
+        decisionPreamble.call(ctx, step, "needs-travel-pause", SC.Needs.pauseRoutine,
             actor,"leader_moving",needs)
     end
+    ctx.needs = needs
+end
+
+function decisionPreamble.dead(ctx)
+    local assessment, actor, utility, state = ctx.assessment, ctx.actor, ctx.utility, ctx.state
     if not assessment.alive or assessment.health <= 0 or assessment.terminalKnox then
         if SC.VehicleHotwire and type(SC.VehicleHotwire.cancel) == "function" then
             SC.VehicleHotwire.cancel(actor, "companion_dead")
@@ -4302,27 +4448,37 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         end
         if not utility.stop(actor) then
             state.intent = "dead_stop_rejected"
-            return false, state.intent
+            return true, false, state.intent
         end
         state.current, state.intent = "dead", "dead"
-        return false, "dead"
+        return true, false, "dead"
     end
+end
 
+function decisionPreamble.combat_banter(ctx, step)
+    local actor, player, snapshot, commands = ctx.actor, ctx.player, ctx.snapshot, ctx.commands
+    local assessment, current = ctx.assessment, ctx.current
     -- Speech-only banter: a surrounded companion's deadpan distraction or a
     -- taunt for a grabbed ally. It never changes what the companion does.
     if SC.Banter and type(SC.Banter.combatPulse) == "function" then
-        utility.safeSubsystem("banter-combat", actor, SC.Banter.combatPulse,
+        decisionPreamble.call(ctx, step, "banter-combat", SC.Banter.combatPulse,
             actor, player, snapshot, commands, assessment, current)
     end
+end
 
+function decisionPreamble.ambient_dialogue(ctx, step)
+    local actor, player, snapshot, commands = ctx.actor, ctx.player, ctx.snapshot, ctx.commands
+    local current = ctx.current
     -- World observations only add a line to this actor's ChatElement. Run
     -- them before an owned scavenge or downtime action returns early; those
     -- activities occupy most calm play and must not silence nearby speakers.
     if SC.Dialogue and type(SC.Dialogue.ambientPulse) == "function" then
-        utility.safeSubsystem("ambient-dialogue", actor,
-            SC.Dialogue.ambientPulse, actor, player, snapshot, commands, current)
+        decisionPreamble.call(ctx, step, "ambient-dialogue", SC.Dialogue.ambientPulse, actor, player, snapshot, commands, current)
     end
+end
 
+function decisionPreamble.medical_panel(ctx)
+    local actor, snapshot, state, current = ctx.actor, ctx.snapshot, ctx.state, ctx.current
     -- The player is examining or treating this companion through the native
     -- health panel. The opening command already stopped its route; do not let
     -- a fresh downtime, need, crowd-yield, or combat recheck move the patient
@@ -4338,10 +4494,14 @@ function Decision.update(actor, player, runtime, roundTimestamp)
             state.current, state.currentKey = "medical", "player_medical_check"
             state.intent = "receiving_player_medical_check"
             state.lastHandledAt = current
-            return true, state.intent
+            return true, true, state.intent
         end
     end
+end
 
+function decisionPreamble.convoy_survival(ctx)
+    local snapshot, assessment, needs, commands = ctx.snapshot, ctx.assessment, ctx.needs, ctx.commands
+    local actor, player = ctx.actor, ctx.player
     -- A convoy emergency must hold its follow-car order suspended until the
     -- survival action releases control. Otherwise the next branch restarts
     -- the wheel immediately after Driving.stop() succeeds.
@@ -4363,7 +4523,12 @@ function Decision.update(actor, player, runtime, roundTimestamp)
     end
 
     if SC.PickupService then SC.PickupService.suspendForSurvival(actor,convoyEmergency) end
+    ctx.convoyEmergency = convoyEmergency
+end
 
+function decisionPreamble.driving(ctx)
+    local actor, player, snapshot, commands = ctx.actor, ctx.player, ctx.snapshot, ctx.commands
+    local convoyEmergency, state, current = ctx.convoyEmergency, ctx.state, ctx.current
     -- A drive owns its parked/waiting seat as well as its moving wheel. Keep
     -- autonomous combat and the stopped-vehicle exit policy behind that lease.
     if SC.Driving and type(SC.Driving.isDriving) == "function"
@@ -4374,7 +4539,7 @@ function Decision.update(actor, player, runtime, roundTimestamp)
                 factionEmergency and "faction_priority" or "survival_priority")
             if not stopped then
                 state.current, state.intent = "driving", stopReason or "drive_stop_pending"
-                return false, state.intent
+                return true, false, state.intent
             end
         else
             state.current, state.currentKey = "driving", "drive_route"
@@ -4382,28 +4547,39 @@ function Decision.update(actor, player, runtime, roundTimestamp)
             warnAboutThreat(actor, snapshot, commands, state, current, true)
             warnAboutHeardThreat(actor, snapshot, state, current)
             Decision.remarkOnNoise(actor, snapshot, state, current)
-            return true, "driving"
+            return true, true, "driving"
         end
     end
+end
 
+function decisionPreamble.camp_pickup(ctx)
+    local convoyEmergency, actor, player, snapshot = ctx.convoyEmergency, ctx.actor, ctx.player, ctx.snapshot
+    local state, current = ctx.state, ctx.current
     if SC.PickupService and not convoyEmergency then
         local handled,reason=SC.PickupService.step(actor,player,snapshot)
         if handled~=nil then
             state.current,state.currentKey="vehicle","camp_pickup"
             state.intent,state.lastHandledAt=reason or "camp_pickup",current
-            return handled==true,state.intent
+            return true, handled==true,state.intent
         end
     end
+end
 
+function decisionPreamble.hotwire(ctx)
+    local actor, snapshot, state, current = ctx.actor, ctx.snapshot, ctx.state, ctx.current
     -- A manual hotwire owns the driver seat until the car resolves its native
     -- attempt. Run before the ordinary exit policy and follow movement.
     if SC.VehicleHotwire and SC.VehicleHotwire.active(actor) then
         local worked, why = SC.VehicleHotwire.step(actor, snapshot)
         state.current, state.currentKey = "vehicle", "hotwire"
         state.intent, state.lastHandledAt = why or "hotwire", current
-        return worked == true, state.intent
+        return true, worked == true, state.intent
     end
+end
 
+function decisionPreamble.field_trunk_unlock(ctx, step)
+    local actor, player, snapshot, state = ctx.actor, ctx.player, ctx.snapshot, ctx.state
+    local current = ctx.current
     -- Field work owns its short trunk-unlock seat until the follower is back
     -- on foot. Run before ordinary vehicle exit and follow movement.
     if SC.FieldWork and SC.FieldWork.unlocking
@@ -4411,18 +4587,24 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         and (tonumber(snapshot.immediateCount) or 0) == 0
         and (tonumber(snapshot.threatCount) or 0) == 0
         and snapshot.humanThreat == nil then
-        local safe, worked, why = utility.safeSubsystem("field-trunk-unlock",
-            actor, SC.FieldWork.update, actor, player, snapshot)
+        local safe, worked, why = decisionPreamble.call(ctx, step, "field-trunk-unlock", SC.FieldWork.update, actor, player, snapshot)
         state.current, state.currentKey = "vehicle", "field_trunk_unlock"
         state.intent, state.lastHandledAt = safe and (why or "field_trunk_unlock")
             or "field_trunk_unlock_failed", current
-        return safe and worked == true, state.intent
+        return true, safe and worked == true, state.intent
     end
+end
 
-    local departurePreparation = SC.Expedition
+function decisionPreamble.departure_preparation(ctx)
+    local actor = ctx.actor
+    ctx.departurePreparation = SC.Expedition
         and type(SC.Expedition.departurePreparationFor) == "function"
         and SC.Expedition.departurePreparationFor(actor) or nil
+end
 
+function decisionPreamble.car_boarding(ctx)
+    local actor, departurePreparation, snapshot, state = ctx.actor, ctx.departurePreparation, ctx.snapshot, ctx.state
+    local current = ctx.current
     -- Car expeditions reserve the exact native seat before motion. Drive
     -- ownership above still wins for the leader once the wheel is engaged.
     local carOrder = SC.ExpeditionCar
@@ -4432,7 +4614,7 @@ function Decision.update(actor, player, runtime, roundTimestamp)
             local moving, why = SC.ExpeditionCar.boardMember(actor, carOrder, snapshot)
             state.current, state.currentKey = "vehicle", "expedition_return_to_car"
             state.intent, state.lastHandledAt = why or "expedition_return_to_car", current
-            return moving == true, state.intent
+            return true, moving == true, state.intent
         end
         -- A shelving or packing move begun at camp holds this actor's action
         -- owner, and this branch returns before logistics could finish it,
@@ -4457,9 +4639,14 @@ function Decision.update(actor, player, runtime, roundTimestamp)
             actor, carOrder, snapshot)
         state.current, state.currentKey = "vehicle", "expedition_board"
         state.intent, state.lastHandledAt = boardReason or "boarding", current
-        return boarded == true, state.intent
+        return true, boarded == true, state.intent
     end
+end
 
+function decisionPreamble.departure_transfer(ctx, step)
+    local commands, departurePreparation, convoyEmergency, snapshot = ctx.commands, ctx.departurePreparation, ctx.convoyEmergency, ctx.snapshot
+    local actor, player, rootRuntime, state = ctx.actor, ctx.player, ctx.runtime, ctx.state
+    local current = ctx.current
     -- A walking departure can inherit one real inventory transfer started at
     -- camp. Cancel its approach or finish that exact in-flight transaction;
     -- never begin another home deposit while the mission owns this actor.
@@ -4469,24 +4656,31 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         and SC.Logistics.busy(actor) and type(SC.Logistics.yieldToWork) == "function" then
         local released, releaseReason = SC.Logistics.yieldToWork(actor)
         if released ~= true then
-            local safe, worked, why = utility.safeSubsystem("logistics", actor,
-                SC.Logistics.update, actor, player, rootRuntime)
+            local safe, worked, why = decisionPreamble.call(ctx, step, "logistics", SC.Logistics.update, actor, player, rootRuntime)
             state.current, state.currentKey = "logistics", "expedition_transfer_settling"
             state.intent, state.lastHandledAt = safe and (why or releaseReason)
                 or "expedition_transfer_failed", current
-            return safe and worked == true, state.intent
+            return true, safe and worked == true, state.intent
         end
     end
+end
 
+function decisionPreamble.convoy(ctx)
+    local snapshot, actor, player, state = ctx.snapshot, ctx.actor, ctx.player, ctx.state
+    local current = ctx.current
     if SC.Convoy and (tonumber(snapshot.immediateCount) or 0) == 0 then
         local convoyHandled, convoyReason = SC.Convoy.step(actor, player, snapshot)
         if convoyHandled ~= nil then
             state.current, state.currentKey = "vehicle", "follow_car"
             state.intent, state.lastHandledAt = convoyReason or "follow_car", current
-            return convoyHandled == true, state.intent
+            return true, convoyHandled == true, state.intent
         end
     end
+end
 
+function decisionPreamble.combat_lease(ctx, step)
+    local assessment, actor, utility, rootRuntime = ctx.assessment, ctx.actor, ctx.utility, ctx.runtime
+    local state, current = ctx.state, ctx.current
     -- A completed hit may remove the final perceived threat before the native
     -- swing exits. Keep that animation owner even though evaluate() would no
     -- longer propose combat. Actionable critical medicine and native hit reactions
@@ -4494,16 +4688,20 @@ function Decision.update(actor, player, runtime, roundTimestamp)
     if not assessment.downed and not (actionableMedical(actor, assessment, false)
         and (assessment.critical or assessment.health <= (utility.config("downedHealth") or 18)))
         and SC.Combat and type(SC.Combat.holdNativeAttack) == "function" then
-        local safe, held, holdReason = utility.safeSubsystem("combat-lease",
-            actor, SC.Combat.holdNativeAttack, actor, rootRuntime)
+        local safe, held, holdReason = decisionPreamble.call(ctx, step, "combat-lease", SC.Combat.holdNativeAttack, actor, rootRuntime)
         if not safe or held ~= nil then
             state.current, state.currentKey = "combat", "combat"
             state.intent = holdReason or "native_combat_hold_failed"
             state.lastHandledAt = current
-            return safe and held == true, state.intent
+            return true, safe and held == true, state.intent
         end
     end
+end
 
+function decisionPreamble.preparation_handoff(ctx, step)
+    local actor, departurePreparation, state, snapshot = ctx.actor, ctx.departurePreparation, ctx.state, ctx.snapshot
+    local assessment, needs, commands, player = ctx.assessment, ctx.needs, ctx.commands, ctx.player
+    local rootRuntime, current = ctx.runtime, ctx.current
     -- A mission changes the effective order without issuing another Commands
     -- serial. Settle the previous camp task before its native owner can hold
     -- this leader indefinitely. Do this once per preparation descriptor so a
@@ -4529,8 +4727,7 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         and (tonumber(snapshot.threatCount) or 0) == 0
         and not ownerNeedsImmediatePreemption("work", snapshot, assessment, needs,
             commands, factionNeedsImmediateControl(actor, player, snapshot, commands), actor, player) then
-        local safe, settled, settleReason = utility.safeSubsystem(
-            preparationKind .. "-handoff", actor, function()
+        local safe, settled, settleReason = decisionPreamble.call(ctx, step, preparationKind .. "-handoff", function()
                 local packing = SC.Logistics and type(SC.Logistics.busy) == "function"
                     and SC.Logistics.busy(actor)
                 local token = packing and SC.ActionSupervisor
@@ -4571,11 +4768,15 @@ function Decision.update(actor, player, runtime, roundTimestamp)
             state.current, state.currentKey = preparationKind, preparationKind
             state.intent = settleReason or preparationKind .. "_handoff_pending"
             state.lastHandledAt = current
-            return true, state.intent
+            return true, true, state.intent
         end
         state.fishingPreparationHandoff = preparation
     end
+end
 
+function decisionPreamble.generator_field_service(ctx)
+    local actor, snapshot, assessment, needs = ctx.actor, ctx.snapshot, ctx.assessment, ctx.needs
+    local commands, player, state, current = ctx.commands, ctx.player, ctx.state, ctx.current
     if SC.GeneratorServices and SC.GeneratorServices.fieldPending(actor) then
         local serviceUrgent = survivalNeedsImmediateControl(snapshot, assessment, needs, commands, actor, player)
             or factionNeedsImmediateControl(actor, player, snapshot, commands)
@@ -4583,29 +4784,29 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         if serviceHandled ~= nil then
             state.current, state.currentKey = "generator_service", "generator_service"
             state.intent, state.lastHandledAt = serviceReason or "generator_service", current
-            return serviceHandled == true, state.intent
+            return true, serviceHandled == true, state.intent
         end
     end
+end
+
+function decisionPreamble.camp_fire(ctx, step)
+    local actor, commands, snapshot, assessment = ctx.actor, ctx.commands, ctx.snapshot, ctx.assessment
+    local needs, state, current = ctx.needs, ctx.state, ctx.current
     if SC.CampFireResponse then
-        local safe, responding, why = utility.safeSubsystem("camp-fire", actor, SC.CampFireResponse.update,
-            actor, commands, snapshot, assessment, needs, function()
-                if (state.current == "base_work" or state.current == "chef-heat")
-                    and SC.BaseWork and SC.BaseWork.cancel
-                    and SC.BaseWork.cancel(actor, "camp_fire_priority") ~= true then
-                    return false
-                end
-                if state.current == "downtime" and SC.Downtime and SC.Downtime.cancel
-                    and SC.Downtime.cancel(actor, "camp_fire_priority") ~= true then
-                    return false
-                end
-                return true
-            end)
+        local safe, responding, why = decisionPreamble.call(ctx, step, "camp-fire", SC.CampFireResponse.update,
+            actor, commands, snapshot, assessment, needs, ctx.settleCampFire)
         if safe and responding == true then
             state.current, state.currentKey = "base_work", "camp_fire"
             state.intent, state.lastHandledAt = why or "fire_extinguishing", current
-            return true, state.intent
+            return true, true, state.intent
         end
     end
+end
+
+function decisionPreamble.owned_activity(ctx)
+    local actor, player, snapshot, assessment = ctx.actor, ctx.player, ctx.snapshot, ctx.assessment
+    local needs, commands, state, current = ctx.needs, ctx.commands, ctx.state, ctx.current
+    local rootRuntime = ctx.runtime
     local held, heldReason = holdOwnedActivityOrPacing(
         actor, player, snapshot, assessment, needs, commands, state, current, rootRuntime)
     if held then
@@ -4623,40 +4824,164 @@ function Decision.update(actor, player, runtime, roundTimestamp)
             and quietSurroundings(actor, snapshot) then
             state.quietHold = { untilAt = current + QUIET_HOLD_MS, serial = commandSerialOf(actor) }
         end
-        return true, heldReason
+        return true, true, heldReason
     end
+end
 
+function decisionPreamble.vehicle_exit(ctx)
+    local actor, player, commands, snapshot = ctx.actor, ctx.player, ctx.commands, ctx.snapshot
+    local state, current = ctx.state, ctx.current
     local vehicleHandled, vehicleReason = enforceVehicleExitPolicy(actor, player, commands, snapshot)
     if vehicleHandled ~= nil then
         state.current = "vehicle"
         state.intent = vehicleReason or "vehicle_policy"
         state.lastHandledAt = current
-        return vehicleHandled == true, state.intent
+        return true, vehicleHandled == true, state.intent
     end
+end
 
+function decisionPreamble.recognition(ctx, step)
+    local actor, snapshot, commands, current = ctx.actor, ctx.snapshot, ctx.commands, ctx.current
     if SC.Quirks and type(SC.Quirks.observeRecognitionResolution) == "function" then
-        utility.safeSubsystem("recognition-resolution", actor,
-            SC.Quirks.observeRecognitionResolution,
+        decisionPreamble.call(ctx, step, "recognition-resolution", SC.Quirks.observeRecognitionResolution,
             actor, snapshot, commands, current)
     end
+end
+
+function decisionPreamble.threat_signal(ctx)
+    local actor, snapshot, commands, state = ctx.actor, ctx.snapshot, ctx.commands, ctx.state
+    local current = ctx.current
     local threatSignalled = warnAboutThreat(actor, snapshot, commands, state, current)
     warnAboutHeardThreat(actor, snapshot, state, current)
     Decision.remarkOnNoise(actor, snapshot, state, current)
     if threatSignalled then
         state.current, state.currentKey, state.intent = "alert", "threat_signal", "threat_signal"
         state.lastHandledAt = current
-        return true, state.intent
+        return true, true, state.intent
     end
+end
+
+function decisionPreamble.crowd_yield(ctx, step)
+    local actor, snapshot, state, current = ctx.actor, ctx.snapshot, ctx.state, ctx.current
     if SC.Navigation and type(SC.Navigation.serviceCrowdYield) == "function" then
-        local safe, moved, moveReason = utility.safeSubsystem("crowd-yield",
-            actor, SC.Navigation.serviceCrowdYield, actor, snapshot)
+        local safe, moved, moveReason = decisionPreamble.call(ctx, step, "crowd-yield", SC.Navigation.serviceCrowdYield, actor, snapshot)
         if safe and moved == true then
             state.current, state.currentKey = "movement", "crowd_yield"
             state.intent = moveReason or "crowd_yield_pathing"
             state.lastHandledAt = current
-            return true, state.intent
+            return true, true, state.intent
         end
     end
+end
+
+decisionPreamble.steps = {
+    { name = "valid_actor", kind = "hold", protect = false, writes = "keeps activity",
+        run = decisionPreamble.valid_actor },
+    { name = "order_handback", kind = "observer", protect = true,
+        run = decisionPreamble.order_handback },
+    { name = "initialize_state", kind = "setup", protect = false,
+        run = decisionPreamble.initialize_state },
+    { name = "needs_rate", kind = "observer", protect = true,
+        run = decisionPreamble.needs_rate },
+    { name = "senses", kind = "observer", protect = true,
+        run = decisionPreamble.senses },
+    { name = "ladder_route", kind = "hold", protect = true, writes = "intent, time",
+        run = decisionPreamble.ladder_route },
+    { name = "native_climb", kind = "hold", protect = false, writes = "intent, time",
+        run = decisionPreamble.native_climb },
+    { name = "quiet_hold", kind = "hold", protect = false, writes = "keeps activity",
+        run = decisionPreamble.quiet_hold },
+    { name = "conversation-danger", kind = "observer", protect = false,
+        run = decisionPreamble.conversation_danger },
+    { name = "relationship", kind = "observer", protect = true,
+        run = decisionPreamble.relationship },
+    { name = "commands_and_human_threat", kind = "setup", protect = false,
+        run = decisionPreamble.commands_and_human_threat },
+    { name = "field-work-interrupt", kind = "observer", protect = false,
+        run = decisionPreamble.field_work_interrupt },
+    { name = "formation_rejoin", kind = "observer", protect = true,
+        run = decisionPreamble.formation_rejoin },
+    { name = "loot_and_combat", kind = "observer", protect = true,
+        run = decisionPreamble.loot_and_combat },
+    { name = "habits-observe", kind = "observer", protect = false,
+        run = decisionPreamble.habits_observe },
+    { name = "lighting", kind = "observer", protect = true,
+        run = decisionPreamble.lighting },
+    { name = "autonomy", kind = "observer", protect = true,
+        run = decisionPreamble.autonomy },
+    { name = "camp_alarm", kind = "observer", protect = true,
+        run = decisionPreamble.camp_alarm },
+    { name = "stairs-forecast", kind = "observer", protect = false,
+        run = decisionPreamble.stairs_forecast },
+    { name = "medical_assessment", kind = "setup", protect = false,
+        run = decisionPreamble.medical_assessment },
+    { name = "needs_assessment", kind = "setup", protect = true,
+        run = decisionPreamble.needs_assessment },
+    { name = "dead", kind = "hold", protect = false, writes = "kind, intent",
+        run = decisionPreamble.dead },
+    { name = "combat_banter", kind = "observer", protect = true,
+        run = decisionPreamble.combat_banter },
+    { name = "ambient_dialogue", kind = "observer", protect = true,
+        run = decisionPreamble.ambient_dialogue },
+    { name = "medical_panel", kind = "hold", protect = false, writes = "kind, key, intent, time",
+        run = decisionPreamble.medical_panel },
+    { name = "convoy_survival", kind = "setup", protect = false,
+        run = decisionPreamble.convoy_survival },
+    { name = "driving", kind = "hold", protect = false, writes = "kind, key, intent, time; pending kind, intent",
+        run = decisionPreamble.driving },
+    { name = "camp_pickup", kind = "hold", protect = false, writes = "kind, key, intent, time",
+        run = decisionPreamble.camp_pickup },
+    { name = "hotwire", kind = "hold", protect = false, writes = "kind, key, intent, time",
+        run = decisionPreamble.hotwire },
+    { name = "field_trunk_unlock", kind = "hold", protect = true, writes = "kind, key, intent, time",
+        run = decisionPreamble.field_trunk_unlock },
+    { name = "departure_preparation", kind = "setup", protect = false,
+        run = decisionPreamble.departure_preparation },
+    { name = "car_boarding", kind = "hold", protect = false, writes = "kind, key, intent, time",
+        run = decisionPreamble.car_boarding },
+    { name = "departure_transfer", kind = "hold", protect = true, writes = "kind, key, intent, time",
+        run = decisionPreamble.departure_transfer },
+    { name = "convoy", kind = "hold", protect = false, writes = "kind, key, intent, time",
+        run = decisionPreamble.convoy },
+    { name = "combat_lease", kind = "hold", protect = true, writes = "kind, key, intent, time",
+        run = decisionPreamble.combat_lease },
+    { name = "preparation_handoff", kind = "hold", protect = true, writes = "kind, key, intent, time",
+        run = decisionPreamble.preparation_handoff },
+    { name = "generator_field_service", kind = "hold", protect = false, writes = "kind, key, intent, time",
+        run = decisionPreamble.generator_field_service },
+    { name = "camp_fire", kind = "hold", protect = true, writes = "kind, key, intent, time",
+        run = decisionPreamble.camp_fire },
+    { name = "owned_activity", kind = "hold", protect = false, writes = "keeps the owner's writes",
+        run = decisionPreamble.owned_activity },
+    { name = "vehicle_exit", kind = "hold", protect = false, writes = "kind, intent, time",
+        run = decisionPreamble.vehicle_exit },
+    { name = "recognition", kind = "observer", protect = true,
+        run = decisionPreamble.recognition },
+    { name = "threat_signal", kind = "hold", protect = false, writes = "kind, key, intent, time",
+        run = decisionPreamble.threat_signal },
+    { name = "crowd_yield", kind = "hold", protect = true, writes = "kind, key, intent, time",
+        run = decisionPreamble.crowd_yield },
+}
+
+function decisionPreamble.run(ctx)
+    for index = 1, #decisionPreamble.steps do
+        local step = decisionPreamble.steps[index]
+        local stopped, handled, reason = step.run(ctx, step)
+        if stopped then return true, handled, reason end
+    end
+end
+
+function Decision.update(actor, player, runtime, roundTimestamp)
+    local ctx = decisionPreamble.borrow(actor, player, runtime, roundTimestamp)
+    local okay, stopped, handled, reason = pcall(decisionPreamble.run, ctx)
+    if not okay or stopped then
+        decisionPreamble.release(ctx)
+        if not okay then error(stopped, 0) end
+        return handled, reason
+    end
+    local utility, state, rootRuntime, current = ctx.utility, ctx.state, ctx.runtime, ctx.current
+    local snapshot, commands, assessment, needs = ctx.snapshot, ctx.commands, ctx.assessment, ctx.needs
+    decisionPreamble.release(ctx)
     local candidates = profiledDecisionPhase("evaluate", actor, evaluate,
         actor, player, snapshot, commands, assessment, needs, state, current)
     local selected = profiledDecisionPhase("targeting", actor,

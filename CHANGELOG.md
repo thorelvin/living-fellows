@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.279 - Order the companion decision preamble
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Companion observers and activity holds run in their original order through named stages.
+
 ## 0.27.278 - Record companion decision behavior
 
 Bridge protocol 42.22-isocompanion-41.
