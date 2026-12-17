@@ -21,6 +21,7 @@ local function stateText(state)
         "floor=" .. value(state.floorCandidate ~= nil), "cargo=" .. value(state.cargo ~= nil),
         "tool=" .. value(tool), "visual=" .. value(state.storageTransferVisual ~= nil),
         "action=" .. value(state.action ~= nil) }, "/")
+        .. (state.floorHandoffJobId and "/handoff=" .. state.floorHandoffJobId or "")
 end
 
 local function jobText(job)
@@ -49,7 +50,8 @@ end
 local function leaseMismatch(ctx, state)
     for _, job in ipairs(ctx.base.jobs) do
         local active = job.state == "reserved" or job.state == "active"
-        if active and job.reservedBy == ctx.id and (not state or state.jobId ~= job.id) then return true end
+        if active and job.reservedBy == ctx.id
+            and (not state or (state.jobId ~= job.id and state.floorHandoffJobId ~= job.id)) then return true end
         if active and job.reservedBy and job.reservedBy ~= ctx.id and state and state.jobId == job.id then
             return true
         end
@@ -198,6 +200,43 @@ end
 
 -- These exercise callbacks and return tuples directly without changing golden rows.
 local stageChecks = {
+    { name = "floor handoff retains the new lease and old cargo", run = function(ctx)
+        local job = ctx.job("repair", { lease = true })
+        local cargo = {}
+        ctx.state.jobId, ctx.state.cargo = "previous_sort", cargo
+        ctx.spy("FloorSort", "pause", false, "floor_pickup_cancel_pending")
+        ctx.spy("Downtime", "update", true, "repair_active")
+
+        local handled, reason = work.update(ctx.actor, ctx.player, ctx.runtime)
+        assert(handled == true and reason == "floor_job_handoff_pending", "floor handoff must be visible")
+        assert(ctx.state.jobId == "previous_sort" and ctx.state.floorHandoffJobId == job.id,
+            "the new reservation must be separate from the old work state")
+        assert(ctx.state.cargo == cargo and job.reservedBy == ctx.id and job.leaseUntil > SC_TEST_CLOCK,
+            "the handoff must keep the new lease and the exact old cargo")
+        assert(ctx.life.claimJob("other") == nil, "another worker must not take the waiting job")
+
+        local floors = ctx.SC.FloorSort
+        ctx.dropModule("FloorSort")
+        local _, unavailable = work.update(ctx.actor, ctx.player, ctx.runtime)
+        assert(unavailable == "floor_job_handoff_pending" and ctx.state.jobId == "previous_sort",
+            "an unavailable Floor Sort module must not bypass a known pending handoff")
+        ctx.override(ctx.SC, "FloorSort", floors)
+        ctx.spy("FloorSort", "pause", true)
+        local _, running = work.update(ctx.actor, ctx.player, ctx.runtime)
+        assert(running == "repair_active" and ctx.state.jobId == job.id and ctx.state.floorHandoffJobId == nil,
+            "the reserved job must start after the old pose releases")
+        assert(ctx.state.cargo == cargo and job.reservedBy == ctx.id, "job adoption changed custody")
+    end },
+    { name = "leaving duty releases a pending floor handoff", run = function(ctx)
+        local job = ctx.job("repair", { lease = true })
+        ctx.state.jobId = "previous_sort"
+        ctx.spy("FloorSort", "pause", false, "floor_pickup_cancel_pending")
+        work.update(ctx.actor, ctx.player, ctx.runtime)
+        assert(ctx.state.floorHandoffJobId == job.id and job.reservedBy == ctx.id)
+        assert(work.cancel(ctx.actor, "left_base_duty") == true)
+        assert(job.reservedBy == nil and job.state == "pending",
+            "settled duty cancellation must release the reserved handoff job")
+    end },
     { name = "same worker recurses", run = function(ctx) sameWorkerReentry(ctx, false, true) end },
     { name = "cold nested stage error", run = function(ctx) sameWorkerReentry(ctx, true, false) end },
     { name = "warm nested stage error", run = function(ctx) sameWorkerReentry(ctx, true, true) end },

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.269 - Show pending sorting handoffs
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Workers keep the next job reserved while their previous sorting pose releases. The status panel shows the handoff.
+
 ## 0.27.268 - Queue floor jobs until Floor Sort is ready
 
 Bridge protocol 42.22-isocompanion-41.

@@ -3008,6 +3008,9 @@ local workerStages = {
         reportBlockedTool(ctx.actor, ctx.player, ctx.state, ctx.runtime)
         local job = SC.BaseLife.jobFor(ctx.id)
         ctx.job = job
+        if ctx.state.floorHandoffJobId and (not job or ctx.state.floorHandoffJobId ~= job.id) then
+            ctx.state.floorHandoffJobId = nil
+        end
         if SC.CampJobs.waitsForOwner(job, "update", true) then
             return true, true, "base_work_cancel_unavailable"
         end
@@ -3371,13 +3374,22 @@ local workerStages = {
         if state.jobId ~= job.id then
             local released, why = cancelStorageVisual(actor, state, "base_job_changed")
             if released ~= true then return true, true, why end
-            if SC.FloorSort and type(SC.FloorSort.pause) == "function" then
-                local released, why = SC.FloorSort.pause(actor, nil, "base_job_changed")
-                if released ~= true then
-                    SC.BaseLife.touchJob(job.id, ctx.id)
+            local floors = SC.FloorSort
+            local canPauseFloor = floors and type(floors.pause) == "function"
+            if canPauseFloor or state.floorHandoffJobId == job.id then
+                local paused, why
+                if canPauseFloor then paused, why = floors.pause(actor, nil, "base_job_changed") end
+                if paused ~= true then
+                    -- Keep the reservation separate from the previous action until its pose releases.
+                    if SC.BaseLife.touchJob(job.id, ctx.id) == true then
+                        state.floorHandoffJobId = job.id
+                        return true, true, "floor_job_handoff_pending"
+                    end
+                    state.floorHandoffJobId = nil
                     return true, true, why or "floor_visual_release_pending"
                 end
             end
+            state.floorHandoffJobId = nil
             state.jobId, state.phase, state.action, state.transfer = job.id, "idle", nil, nil
             state.visualAt, state.requirementsReady, state.cleanStartedAt = nil, nil, nil
             state.cleanFailureReason, state.cleanReplan, state.cleanWaterTravel, state.floorCandidate = nil, nil, nil, nil
@@ -4079,6 +4091,11 @@ function BaseWork.cancel(actor, reason)
         end
     end
 
+    local handoff = state.floorHandoffJobId and SC.BaseLife.job(state.floorHandoffJobId) or nil
+    if handoff and handoff.reservedBy == id then
+        local released, why = SC.BaseLife.releaseJob(handoff.id, id, reason or "base_work_cancelled")
+        if released ~= true then return false, why or "base_duty_change_failed" end
+    end
     clearGuardPatrol(actor, state, reason or "base_work_cancelled")
     states[actor] = nil
     return true, retainedCargo and "base_cargo_retained" or nil

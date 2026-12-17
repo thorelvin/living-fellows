@@ -1538,6 +1538,7 @@
     "UI_SC_State_move_to_fishing_net": "Heading to a fishing net",
     "UI_SC_State_cleaning_supplies_scanning": "Finding cleaning supplies",
     "UI_SC_State_cleaning_finding_supplies": "Finding cleaning supplies",
+    "UI_SC_State_floor_job_handoff_pending": "Finishing the previous sorting action. The next job is reserved.",
     "UI_SC_State_cleaning_finishing": "Finishing cleaning",
     "UI_SC_State_cleaning_preparing_mixture": "Preparing cleaning mixture",
     "UI_SC_State_cleaning_using_mixture": "Using stored cleaning mixture",
