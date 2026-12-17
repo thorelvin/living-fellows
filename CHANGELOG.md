@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.283 - Keep decisions running after observer errors
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Conversation, field work, habits and stair observers can fail without skipping the companion decision.
+
 ## 0.27.282 - Order decision handoffs and cleanup
 
 Bridge protocol 42.22-isocompanion-41.
