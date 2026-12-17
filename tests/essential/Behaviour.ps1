@@ -239,7 +239,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballExchange.lua'),
     (Join-Path $Client 'SCOddballGunShop.lua'),
     (Join-Path $Core 'oddball_gunshop_harness.lua')) }
-@{ Name = 'behaviour.decision-arbitration-and-shelter-entry'; Files = @(
+@{ Name = 'behaviour.decision-arbitration-and-shelter-entry'; Files = @(Get-ScDecisionOfferFiles) + @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
@@ -3412,7 +3412,7 @@ $allegianceMatrixFiles = @(
     (Join-Path $Gameplay 'perception_ally_mix_harness.lua')) }
 
 @{ Name = 'decision-matrix'; Extended = $true
-    Golden = (Join-Path $Gameplay 'decision_matrix.golden.txt'); Files = @(
+    Golden = (Join-Path $Gameplay 'decision_matrix.golden.txt'); Files = @(Get-ScDecisionOfferFiles) + @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Gameplay 'decision_matrix_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
@@ -3445,7 +3445,7 @@ $allegianceMatrixFiles = @(
     (Join-Path $Client 'SCPersonality.lua'),
     (Join-Path $Client 'SCDowntime.lua'),
     (Join-Path $Client 'SCExpedition.lua'),
-    (Join-Path $Client 'SCDecision.lua'),
+    (Join-Path $Client 'SCDecision.lua')) + @(Get-ScDecisionOfferFiles) + @(
     (Join-Path $Gameplay 'decision_matrix_evaluate.lua'),
     (Join-Path $Gameplay 'decision_loop_fixture.lua'),
     (Join-Path $Gameplay 'decision_loop_evaluate.lua'),

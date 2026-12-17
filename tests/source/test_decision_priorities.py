@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: MIT
-"""Pin each named companion candidate score and formula weight."""
+"""Pin candidate scores and verify that each provider declares its offered kinds."""
 
 import argparse
 from collections import Counter
 from pathlib import Path
 import re
 
+from custody_registrations import named_fields, nesting
+from test_job_types import LuaSource, string_field, table_fields
 from test_kahlua_headroom import LUA_ROOT, tokenize
 
 
@@ -127,16 +129,92 @@ def verify(source):
         raise ValueError("\n".join(problems))
 
 
+DYNAMIC_SCORES = {
+    ("BaseAlert", "base_alert"): "score",
+    ("InfectionCrisis", "infection_crisis"): "priority",
+}
+
+
+def emitted_kinds(lua, module, method):
+    name = f"{module}.{method}" if method else f"SC.DecisionCandidateOffers.{module}"
+    ranges = lua.function(name)
+    if len(ranges) != 1:
+        raise ValueError(f"{module}: expected one provider function {name}")
+    first, stop = ranges[0]
+    if method:
+        append = ["appendDecisionCandidate", "(", "candidates", ","]
+        sites = (i + len(append) for i in lua.find(append, first, stop))
+    else:
+        sites = (i + 1 for i in lua.find(["return"], first, stop)
+                 if lua.words[i + 1] not in {"end", "else", "elseif", ";"})
+    kinds = set()
+    for index in sites:
+        token = lua.tokens[index]
+        if token.kind != "string" or lua.words[index + 1] != ",":
+            raise ValueError(f"{module}: provider offer must declare a literal kind")
+        kinds.add(token.text[1:-1])
+    return kinds
+
+
+def verify_provider_score(lua, ends, module, kind, span):
+    first, stop = span
+    words = lua.words[first:stop]
+    dynamic = DYNAMIC_SCORES.get((module, kind))
+    if dynamic and stop == first + 1 and lua.tokens[first].kind == "string":
+        if lua.tokens[first].text[1:-1] == dynamic:
+            return
+    if len(words) == 3 and words[:2] == ["PRIORITY", "."] and words[2] in EXPECTED:
+        return
+    if words and words[0] == "{" and ends[first] == stop - 1:
+        variants = named_fields(lua.tokens, ends, first)
+        if variants and all(len(lua.words[a:b]) == 3
+                            and lua.words[a:a + 2] == ["PRIORITY", "."]
+                            and lua.words[a + 2] in EXPECTED for a, b in variants.values()):
+            return
+    raise ValueError(f"{module}: {kind} has no valid priority entry")
+
+
+def verify_providers(source, lua_root):
+    lua = LuaSource(source)
+    descriptors = table_fields(lua, ["local", "CANDIDATE_PROVIDERS"], "candidate providers")
+    ends = nesting(lua.tokens)
+    for slot, (first, _) in descriptors.items():
+        fields = named_fields(lua.tokens, ends, first)
+        module = string_field(lua, fields, "module")
+        if not module or not re.fullmatch(r"[A-Z][A-Za-z0-9]+", module):
+            raise ValueError(f"{slot}: candidate provider needs its owning module")
+        method = string_field(lua, fields, "method")
+        score_span = fields.get("scores")
+        if not score_span:
+            raise ValueError(f"{module}: provider needs a scores table")
+        scores = named_fields(lua.tokens, ends, score_span[0])
+        owner = LuaSource((lua_root / "client" / f"SC{module}.lua").read_text(encoding="utf-8-sig"))
+        offers = emitted_kinds(owner, module, method)
+        missing = offers - scores.keys()
+        if missing:
+            raise ValueError(f"{module}: provider kind has no priority entry: {', '.join(sorted(missing))}")
+        unused = scores.keys() - offers
+        if unused:
+            raise ValueError(f"{module}: priority has no offered kind: {', '.join(sorted(unused))}")
+        for kind, span in scores.items():
+            verify_provider_score(lua, ends, module, kind, span)
+    return len(descriptors)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", type=Path, default=LUA_ROOT / "client/SCDecision.lua")
+    parser.add_argument("--lua-root", type=Path, default=LUA_ROOT)
+    parser.add_argument("--source", type=Path)
     args = parser.parse_args()
     try:
-        verify(args.source.read_text(encoding="utf-8-sig"))
+        path = args.source or args.lua_root / "client/SCDecision.lua"
+        source = path.read_text(encoding="utf-8-sig")
+        verify(source)
+        providers = verify_providers(source, args.lua_root)
     except (OSError, ValueError) as error:
         print(f"DECISION_PRIORITIES_FAIL {error}")
         return 1
-    print(f"DECISION_PRIORITIES_PASS priorities={len(EXPECTED)}")
+    print(f"DECISION_PRIORITIES_PASS priorities={len(EXPECTED)} providers={providers}")
     return 0
 
 

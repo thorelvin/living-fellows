@@ -1567,6 +1567,18 @@ function Positioning.beginConversation(actor, partner, options)
     return true, "conversation_staged"
 end
 
+SC.DecisionCandidateOffers = SC.DecisionCandidateOffers or {}
+function SC.DecisionCandidateOffers.Positioning(context, scores)
+    local actor, threatCount = context.actor, context.threatCount
+    if threatCount == 0 and SC.Positioning
+        and type(SC.Positioning.activeConversation) == "function"
+        and SC.Positioning.activeConversation(actor) then
+        -- A direct player request must outlast routine scavenging, logistics,
+        -- and formation work while retaining emergency survival priority.
+        return "conversation", scores.conversation
+    end
+end
+
 function Positioning.activeConversation(actor)
     local state = actor and states[actor] or nil
     local conversation = state and state.conversation or nil

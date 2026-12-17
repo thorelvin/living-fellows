@@ -723,42 +723,6 @@ local function stayScavengeHabit(actor, commands, snapshot, state, current)
     return state.stayHabitKind
 end
 
-local CANDIDATE_PROVIDERS = {
-    {
-        module = "Expedition",
-        method = "decisionCandidates",
-        gate = function(context)
-            return context.threatCount == 0 and not context.bleeding and context.humanThreat == nil
-        end,
-        scores = {
-            expedition_force_entry = PRIORITY.expedition_force_entry,
-            expedition_fuel = PRIORITY.expedition_fuel,
-            expedition_trap_line = PRIORITY.expedition_trap_line,
-            expedition_forage = PRIORITY.expedition_forage,
-            departure_preparation = PRIORITY.departure_preparation,
-            wood_preparation = PRIORITY.wood_preparation,
-            wood = PRIORITY.wood,
-            fishing_preparation = PRIORITY.fishing_preparation,
-            fishing = PRIORITY.fishing,
-        },
-    },
-}
-
-local function addProviderCandidates(context, add)
-    for _, provider in ipairs(CANDIDATE_PROVIDERS) do
-        local module = SC[provider.module]
-        local offer = module and module[provider.method]
-        if type(offer) == "function" and provider.gate(context) then
-            local candidates = offer(context)
-            if candidates then
-                for _, candidate in ipairs(candidates) do
-                    add(context, candidate.kind, provider.scores[candidate.kind], false, candidate.detail)
-                end
-            end
-        end
-    end
-end
-
 local EMPTY_CARE = {}
 
 local function isCandidateLeaderSettled(context)
@@ -792,7 +756,55 @@ local function addCandidate(context, kind, score, emergency, detail)
     if kind == "downtime" then context.downtimeAdded = true end
 end
 
+-- Feature files register named offer functions. The original feature API
+-- remains responsible for deciding whether its work is available.
 local Offers = {}
+
+function Offers.registeredCandidate(context, provider)
+    local providers = SC.DecisionCandidateOffers
+    local offer = providers and providers[provider.module]
+    if not offer then return end
+    local kind, score, detail = offer(context, provider.scores, isCandidateLeaderSettled)
+    if kind then addCandidate(context, kind, score, false, detail) end
+end
+
+function Offers.expeditionCandidates(context, provider)
+    if not context.recruitedOffers then return end
+    local module = SC[provider.module]
+    local offer = module and module[provider.method]
+    if type(offer) ~= "function" or context.threatCount ~= 0
+        or context.bleeding or context.humanThreat ~= nil then return end
+    local candidates = offer(context)
+    if candidates then
+        for _, candidate in ipairs(candidates) do
+            addCandidate(context, candidate.kind, provider.scores[candidate.kind], false, candidate.detail)
+        end
+    end
+end
+
+local CANDIDATE_PROVIDERS = {
+    conversation = {
+        run = Offers.registeredCandidate,
+        module = "Positioning",
+        scores = { conversation = PRIORITY.conversation },
+    },
+    expedition = {
+        run = Offers.expeditionCandidates,
+        module = "Expedition",
+        method = "decisionCandidates",
+        scores = {
+            expedition_force_entry = PRIORITY.expedition_force_entry,
+            expedition_fuel = PRIORITY.expedition_fuel,
+            expedition_trap_line = PRIORITY.expedition_trap_line,
+            expedition_forage = PRIORITY.expedition_forage,
+            departure_preparation = PRIORITY.departure_preparation,
+            wood_preparation = PRIORITY.wood_preparation,
+            wood = PRIORITY.wood,
+            fishing_preparation = PRIORITY.fishing_preparation,
+            fishing = PRIORITY.fishing,
+        },
+    },
+}
 
 function Offers.medical(context)
     local actor, player, snapshot = context.actor, context.player, context.snapshot
@@ -903,17 +915,6 @@ function Offers.playerAvoidance(context)
         and (snapshot.humanThreat == nil)
         and U().sameFloor(actor, player) and U().distance(actor, player) < 7 then
         addCandidate(context, "retreat", PRIORITY.retreat_player_avoid, true, { mode = "player_avoid" })
-    end
-end
-
-function Offers.conversation(context)
-    local actor, threatCount = context.actor, context.threatCount
-    if threatCount == 0 and SC.Positioning
-        and type(SC.Positioning.activeConversation) == "function"
-        and SC.Positioning.activeConversation(actor) then
-        -- A direct player request must outlast routine scavenging, logistics,
-        -- and formation work while retaining emergency survival priority.
-        addCandidate(context, "conversation", PRIORITY.conversation, false)
     end
 end
 
@@ -1346,11 +1347,6 @@ function Offers.baseWork(context)
     end
 end
 
-function Offers.expedition(context)
-    if not context.recruitedOffers then return end
-    addProviderCandidates(context, addCandidate)
-end
-
 function Offers.forceToolReturn(context)
     if not context.recruitedOffers then return end
     local actor, commands = context.actor, context.commands
@@ -1438,34 +1434,35 @@ end
 
 -- Offer order preserves both candidate insertion order and the order of feature queries.
 local CANDIDATE_OFFERS = {
-    Offers.medical,
-    readOfferConditions,
-    Offers.playerAvoidance,
-    Offers.conversation,
-    Offers.quietCare,
-    Offers.infectionCrisis,
-    Offers.needs,
-    Offers.waterRefill,
-    Offers.combat,
-    Offers.autonomy,
-    Offers.logistics,
-    Offers.expeditionDelivery,
-    Offers.faction,
-    Offers.encounter,
-    Offers.fieldWork,
-    Offers.sharedAlert,
-    Offers.order,
-    Offers.baseAlert,
-    Offers.baseWork,
-    Offers.expedition,
-    Offers.forceToolReturn,
-    Offers.scavenge,
-    Offers.downtime,
+    { run = Offers.medical },
+    { run = readOfferConditions },
+    { run = Offers.playerAvoidance },
+    CANDIDATE_PROVIDERS.conversation,
+    { run = Offers.quietCare },
+    { run = Offers.infectionCrisis },
+    { run = Offers.needs },
+    { run = Offers.waterRefill },
+    { run = Offers.combat },
+    { run = Offers.autonomy },
+    { run = Offers.logistics },
+    { run = Offers.expeditionDelivery },
+    { run = Offers.faction },
+    { run = Offers.encounter },
+    { run = Offers.fieldWork },
+    { run = Offers.sharedAlert },
+    { run = Offers.order },
+    { run = Offers.baseAlert },
+    { run = Offers.baseWork },
+    CANDIDATE_PROVIDERS.expedition,
+    { run = Offers.forceToolReturn },
+    { run = Offers.scavenge },
+    { run = Offers.downtime },
 }
 
 local function runCandidateOffers(context)
     for i = 1, #CANDIDATE_OFFERS do
-        CANDIDATE_OFFERS[i](context)
+        local offer = CANDIDATE_OFFERS[i]
+        offer.run(context, offer)
     end
     U().sortByScoreDescending(context.candidates)
 end
