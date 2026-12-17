@@ -158,6 +158,11 @@ function BaseLife.upkeepSupplyRetryMs(job, reason)
         or target.actionStartedAt ~= nil then return nil end
     return 180000
 end
+function BaseLife.requestedRetryMs(job, reason, policy)
+    return BaseLife.upkeepSupplyRetryMs(job, reason)
+        or SC.CampJobs.longRetryFor(job, reason, policy)
+end
+
 function BaseLife.trapJobRetryMs(reason)
     return SC.CampJobs.definition("trap").retryByReason[reason]
 end
@@ -5631,8 +5636,7 @@ function BaseLife.priorityWorkFor(actorId)
         local wanted = job.priority >= 4 or policy.prioritize or assigned and policy.prioritizeAssigned
         local due = job.state == "pending" or ((job.state == "reserved" or job.state == "active")
                 and job.reservedBy == actorId and job.leaseUntil > current)
-            or (job.state == "blocked" and job.retryAt <= current
-                and (not BaseLife.jobParked(job) or BaseLife.jobAutoRetry(job)))
+            or BaseLife.jobRetryDue(job, current)
         if (assigned or door or milk) and wanted and due then
             local score = jobScore(actorId, job)
             if score > -math.huge and (not bestScore or score > bestScore) then
@@ -5699,11 +5703,10 @@ function BaseLife.claimJob(actorId, accept)
         -- Older saves may already have parked a farm job after repeated
         -- streaming/supply failures. Migrate it on the next work scan.
         if not waiting and job.state == "blocked" and (job.attempts or 0) > 0
-            and transientJobDelay(job, job.blocker) then
+            and operations.retryVerdict(job, job.blocker, "delay") then
             job.attempts, job.retryAt, job.updatedAt = 0, current, current
         end
-        if (job.state == "pending" or (job.state == "blocked" and job.retryAt <= current
-            and (not BaseLife.jobParked(job) or BaseLife.jobAutoRetry(job))))
+        if (job.state == "pending" or BaseLife.jobRetryDue(job, current))
             and not waiting
             and (accept==nil or accept(job)==true) then
             -- A restored or expired unload may still name its first worker.
@@ -5914,7 +5917,7 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
             if U().say(speaker, line) then job.fullAlertSpoken = true end
         end
     end
-    local transientDelay = transientJobDelay(job, reason)
+    local transientDelay = operations.retryVerdict(job, reason, "delay")
     local animalDelay = SC.AnimalWork and SC.AnimalWork.retryDelay(job, reason)
     if animalDelay then transientDelay, retryMs = animalDelay, animalDelay end
     -- Storage-full and missing-floor warnings above already said their piece.
@@ -5927,14 +5930,11 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
     job.attempts = transientDelay and 0 or (job.attempts or 0) + 1
     -- Nothing a worker does can bring the object back, so stop pulling them off
     -- other work to look. The player can still retry or cancel it.
-    if job.blocker == "barricade_target_gone" then
+    local _, _, parkNow, _, _, rearmed = operations.retryVerdict(job, job.blocker, "forcePark")
+    if parkNow then
         job.attempts = tonumber(U().config("baseJobParkAfterFailures")) or 6
     end
-    if type(job.navigationRecovery) == "table" and job.navigationRecovery.rearmed
-        and BaseLife.navigationFailure and BaseLife.navigationFailure(job.blocker) then
-        job.attempts = tonumber(U().config("baseJobParkAfterFailures")) or 6
-        job.navigationRecovery.rearmed = nil
-    end
+    if rearmed then job.navigationRecovery.rearmed = nil end
     if BaseLife.noteJobNavigationFailure then BaseLife.noteJobNavigationFailure(job, worker) end
     job.updatedAt = now()
     -- Safe ordinary work gets one attempt per longer pause after exhausting
@@ -5943,7 +5943,7 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
     local delay = math.max(1000, integer(retryMs, U().config("baseJobRetryMs") or 10000))
     if transientDelay then
         job.retryAt = now() + math.max(delay, transientDelay)
-    elseif BaseLife.jobParked(job) and BaseLife.jobAutoRetry(job) then
+    elseif operations.parkedJobAutoRetries(job) then
         job.retryAt = now() + math.max(delay,
             tonumber(U().config("baseJobBlockedRetryMs")) or 180000)
     else
@@ -6289,22 +6289,8 @@ end
 -- remains paused until its saved retryAt; other blockers need player review.
 -- Gather and production jobs follow their order's own retry, pause and
 -- cancel controls instead.
-function BaseLife.jobParked(job)
-    return type(job) == "table" and job.state == "blocked"
-        and not orderOwnedJob(job)
-        and not transientJobDelay(job, job.blocker)
-        and ((SC.SortBatch and SC.SortBatch.waitingForOwner and SC.SortBatch.waitingForOwner(job))
-            or (SC.BandageWashing and SC.BandageWashing.needsReview(job))
-            or (job.blocker == "haul_scan_changed" and (tonumber(job.haulScanChanges) or 0) >= 3)
-            or unavailableRadioJob(job, job.blocker)
-            or (tonumber(job.attempts) or 0) >= (tonumber(U().config("baseJobParkAfterFailures")) or 6))
-end
-
-function BaseLife.jobAutoRetry(job)
-    if type(job) ~= "table" or job.state ~= "blocked" or orderOwnedJob(job) then
-        return false
-    end
-    local reason = tostring(job.blocker or "")
+function operations.retryAutomatic(job, reason)
+    reason = tostring(reason or "")
     if unavailableRadioJob(job, reason) then return radioUpdateAvailable() end
     if job.type == "preserve" then return job.target.phase ~= "review" end
     if reason == "haul_scan_changed" and (tonumber(job.haulScanChanges) or 0) >= 3 then return false end
@@ -6323,6 +6309,61 @@ function BaseLife.jobAutoRetry(job)
         or string.find(reason, "missing_build_supply:", 1, true) == 1
         or string.find(reason, "missing_tool:", 1, true) == 1
         or string.find(reason, "missing_supply:", 1, true) == 1
+end
+
+-- The blocking path still classifies the incoming reason for its delay. Claim,
+-- parking and status read the stored blocker. Use the caller's phase so a
+-- simple delay or automatic-retry read does not inspect unrelated owners.
+function operations.retryVerdict(job, reason, phase)
+    if phase == "delay" then
+        local delay = transientJobDelay(job, reason)
+        return delay, delay ~= nil, false, false, false
+    end
+    if phase == "forcePark" then
+        local rearmed = type(job.navigationRecovery) == "table" and job.navigationRecovery.rearmed
+            and BaseLife.navigationFailure and BaseLife.navigationFailure(reason)
+        return nil, false, reason == "barricade_target_gone" or rearmed == true, false, false, rearmed
+    end
+    if type(job) ~= "table" or job.state ~= "blocked" or orderOwnedJob(job) then
+        return nil, false, false, false, false
+    end
+    if phase == "automatic" then
+        return nil, false, false, operations.retryAutomatic(job, reason), false
+    end
+
+    local delay = transientJobDelay(job, reason)
+    local parked = not delay
+        and ((SC.SortBatch and SC.SortBatch.waitingForOwner and SC.SortBatch.waitingForOwner(job))
+            or (SC.BandageWashing and SC.BandageWashing.needsReview(job))
+            or (reason == "haul_scan_changed" and (tonumber(job.haulScanChanges) or 0) >= 3)
+            or unavailableRadioJob(job, reason)
+            or (tonumber(job.attempts) or 0) >= (tonumber(U().config("baseJobParkAfterFailures")) or 6))
+    local automatic = parked and phase ~= "parked" and operations.retryAutomatic(job, reason)
+    return delay, delay ~= nil, false, automatic, parked
+end
+
+function operations.parkedJobAutoRetries(job)
+    local _, _, _, automatic = operations.retryVerdict(job, job.blocker)
+    return automatic
+end
+
+function BaseLife.jobParked(job)
+    local _, _, _, _, parked = operations.retryVerdict(job, type(job) == "table" and job.blocker, "parked")
+    return parked
+end
+
+function BaseLife.jobAutoRetry(job)
+    local _, _, _, automatic = operations.retryVerdict(job, type(job) == "table" and job.blocker, "automatic")
+    return automatic
+end
+
+function BaseLife.jobRetryDue(job, current)
+    if type(job) ~= "table" or job.state ~= "blocked" then return false end
+    -- Summary readers need retry eligibility even while the saved pause is
+    -- still counting down. Claim readers also supply the current clock.
+    if current ~= nil and not (job.retryAt <= current) then return false end
+    local _, _, _, automatic, parked = operations.retryVerdict(job, job.blocker)
+    return not parked or automatic
 end
 
 -- A recovery generation is saved on the job, not inferred from the release or
@@ -7030,8 +7071,7 @@ function BaseLife.summary()
             if job.state ~= "completed" and job.state ~= "cancelled" then
                 local autoRetry
                 if not orderOwnedJob(job) then
-                    autoRetry = job.state == "blocked"
-                        and (not BaseLife.jobParked(job) or BaseLife.jobAutoRetry(job))
+                    autoRetry = BaseLife.jobRetryDue(job)
                 end
                 result.rows[#result.rows + 1] = {
                     id = job.id, type = job.type, priority = job.priority, state = job.state,

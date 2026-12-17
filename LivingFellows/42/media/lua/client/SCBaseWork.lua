@@ -3476,9 +3476,7 @@ function BaseWork.update(actor, player, runtime)
                 return true, why or "floor_visual_release_pending"
             end
         end
-        local supplyRetryMs = SC.BaseLife.upkeepSupplyRetryMs
-            and SC.BaseLife.upkeepSupplyRetryMs(job, reason)
-        local retryMs = supplyRetryMs or SC.CampJobs.longRetryFor(job, reason, entry)
+        local retryMs = SC.BaseLife.requestedRetryMs(job, reason, entry)
             or U().config("baseJobRetryMs") or 10000
         if entry and entry.unstartedCraft
             and not job.target.settle and not job.target.started then

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.272 - Centralize camp job retry decisions
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Camp work shares one retry evaluation and one due check across job claims and status while preserving existing timing.
+
 ## 0.27.271 - Record camp job retry behavior
 
 Bridge protocol 42.22-isocompanion-41.

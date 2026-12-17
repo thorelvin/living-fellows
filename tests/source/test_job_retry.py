@@ -219,6 +219,7 @@ def collect(root):
     collect_retry_functions(inventory, life, BASE_LIFE, (
         "BaseLife.navigationFailure", "BaseLife.jobAutoRetry", "BaseLife.jobParked",
         "BaseLife.blockJob", "transientJobDelay", "unavailableRadioJob",
+        "operations.retryAutomatic", "operations.retryVerdict",
     ))
 
     animals = load(ANIMAL_WORK)
