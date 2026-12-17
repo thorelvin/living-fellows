@@ -1016,7 +1016,7 @@ function spawn.productionDelayMultiplier()
     if SC.Vehicle and type(SC.Vehicle.storedCount) == "function" then
         recruited = recruited + math.max(0, tonumber(SC.Vehicle.storedCount()) or 0)
     end
-    recruited = math.min(recruited, tonumber(SC.Config.get("maxCompanions")) or 16)
+    recruited = math.min(recruited, SC.Config.get("maxCompanions"))
     -- One recruit barely slows new arrivals; a settled group slows them much
     -- more. The sandbox encounter frequency remains the base interval.
     return 1 + recruited / 4 + recruited * recruited / 16

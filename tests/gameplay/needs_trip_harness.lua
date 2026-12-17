@@ -23,7 +23,7 @@ SC.GameplayUtil={
     instanceOf=function() return false end,
     hasMethod=function(value,method) return type(value[method])=="function" end,
     nowMs=function() return now end,
-    config=function() return nil end,
+    config = SC.Config.get,
     isValidActor=function() return true end,
     clamp=function(value,low,high) return math.max(low,math.min(high,value)) end,
     move=function(_,_,options) action=options; return true,options.action end,

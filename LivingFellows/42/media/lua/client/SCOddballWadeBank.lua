@@ -154,7 +154,7 @@ local function unclaimed(bounds, points, player)
     local base = SC.BaseLife and SC.BaseLife.active and SC.BaseLife.active()
     local core = base and base.core
     if core then
-        local radius = tonumber(base.radius) or tonumber(SC.Config.get("baseDefaultAreaRadius")) or 12
+        local radius = tonumber(base.radius) or U().config("baseDefaultAreaRadius")
         if core.x + radius >= bounds.x1 and core.x - radius <= bounds.x2
             and core.y + radius >= bounds.y1 and core.y - radius <= bounds.y2 then return false end
     end

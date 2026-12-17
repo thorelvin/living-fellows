@@ -389,7 +389,7 @@ do
     local timestamp = 10000
     getTimestampMs = function() return timestamp end
     visual = nativeLoot()
-    timestamp = timestamp + (LivingFellows.Config.get("actionAnimationTimeoutMs") or 12000) + 1
+    timestamp = timestamp + (LivingFellows.Config.get("actionAnimationTimeoutMs")) + 1
     check(Actions.visualStatus(searcher, "loot_container") == "stopped"
         and #stack == 0 and visual.action.poseStopped,
         "an overdue loot action releases its exact native pose")

@@ -93,14 +93,6 @@ local function deadlineElapsed(token)
     return nowMs() - (tonumber(token.lastProgressAt) or token.phaseAt)
 end
 
-local function config(key, fallback)
-    if SC.Config and type(SC.Config.get) == "function" then
-        local value = SC.Config.get(key)
-        if value ~= nil then return value end
-    end
-    return fallback
-end
-
 local function invoke(value, methodName, ...)
     local values = SC.Call.pack(SC.Call.method(value, methodName, ...))
     if values[1] ~= true then return nil, false end
@@ -219,7 +211,7 @@ local function append(actor, event, token, reason, detail)
         reason = clean(reason, 128), detail = safeDetail(detail, 0),
     }
     history[#history + 1] = entry
-    local limit = math.max(4, tonumber(config("actionHistoryLimit", 20)) or 20)
+    local limit = math.max(4, SC.Config.get("actionHistoryLimit"))
     while #history > limit do table.remove(history, 1) end
     return entry
 end
@@ -261,18 +253,18 @@ local function deadlineFor(token, phase)
         return math.max(0, tonumber(deadlines[phase]))
     end
     local settings = {
-        selected = { "actionSelectedTimeoutMs", 2500 },
-        reserved = { "actionReservedTimeoutMs", 5000 },
-        approaching = { "actionApproachTimeoutMs", 15000 },
-        settling = { "actionSettleTimeoutMs", 2500 },
-        animating = { "actionAnimationTimeoutMs", 12000 },
-        committing = { "actionCommitTimeoutMs", 1000 },
-        verifying = { "actionVerifyTimeoutMs", 1000 },
-        waiting = { "actionWaitingTimeoutMs", 15000 },
-        recovering = { "actionRecoveryTimeoutMs", 15000 },
+        selected = "actionSelectedTimeoutMs",
+        reserved = "actionReservedTimeoutMs",
+        approaching = "actionApproachTimeoutMs",
+        settling = "actionSettleTimeoutMs",
+        animating = "actionAnimationTimeoutMs",
+        committing = "actionCommitTimeoutMs",
+        verifying = "actionVerifyTimeoutMs",
+        waiting = "actionWaitingTimeoutMs",
+        recovering = "actionRecoveryTimeoutMs",
     }
-    local setting = settings[phase]
-    return setting and math.max(0, tonumber(config(setting[1], setting[2])) or setting[2]) or 0
+    local key = settings[phase]
+    return key and math.max(0, SC.Config.get(key)) or 0
 end
 
 local function failureCategory(reason)
@@ -326,10 +318,10 @@ local function retryKey(action, targetKey, category)
 end
 
 local function retryDelay(attempt)
-    if attempt <= 1 then return tonumber(config("actionRetryBaseMs", 1500)) or 1500 end
-    if attempt == 2 then return tonumber(config("actionRetrySecondMs", 5000)) or 5000 end
-    if attempt == 3 then return tonumber(config("actionRetryThirdMs", 15000)) or 15000 end
-    return tonumber(config("actionRetryMaximumMs", 60000)) or 60000
+    if attempt <= 1 then return SC.Config.get("actionRetryBaseMs") end
+    if attempt == 2 then return SC.Config.get("actionRetrySecondMs") end
+    if attempt == 3 then return SC.Config.get("actionRetryThirdMs") end
+    return SC.Config.get("actionRetryMaximumMs")
 end
 
 local function retryResetState(actor)
@@ -348,7 +340,7 @@ local function noteFailure(actor, token, reason, category)
     local previous = ledger[key]
     local reset = retryResetState(actor)
     local maximum = math.max(1,
-        math.floor(tonumber(config("actionRetryMaxAttempts", 4)) or 4))
+        math.floor(SC.Config.get("actionRetryMaxAttempts")))
     local attempts = math.min(maximum,
         (previous and tonumber(previous.attempts) or 0) + 1)
     local current = nowMs()
@@ -420,8 +412,7 @@ local function retainRollback(token, reason, terminalFailure, errorValue)
         reason = clean(reason, 128) or "cancelled",
         terminalFailure = terminalFailure == true,
         attempts = 0,
-        maximumAttempts = math.max(1, math.floor(tonumber(
-            config("actionRollbackMaxAttempts", 4)) or 4)),
+        maximumAttempts = math.max(1, math.floor(SC.Config.get("actionRollbackMaxAttempts"))),
     }
     obligation.attempts = math.min(obligation.maximumAttempts,
         (tonumber(obligation.attempts) or 0) + 1)
@@ -429,7 +420,7 @@ local function retainRollback(token, reason, terminalFailure, errorValue)
     obligation.failedAt = current
     obligation.exhausted = obligation.attempts >= obligation.maximumAttempts
     obligation.retryAt = obligation.exhausted and nil
-        or current + math.max(1, tonumber(config("actionRollbackRetryMs", 250)) or 250)
+        or current + math.max(1, SC.Config.get("actionRollbackRetryMs"))
     token.rollbackObligation = obligation
     token.phase = "recovering"
     token.phaseAt = current
@@ -456,7 +447,7 @@ end
 local function forceReleaseExhaustedRollback(token, obligation)
     if obligation.forceReleaseAt == nil then
         obligation.forceReleaseAt = (tonumber(obligation.failedAt) or nowMs())
-            + math.max(0, tonumber(config("actionRollbackQuarantineMs", 5000)) or 5000)
+            + math.max(0, SC.Config.get("actionRollbackQuarantineMs"))
     end
     if nowMs() < obligation.forceReleaseAt then
         return false, "rollback_quarantined"
@@ -677,7 +668,7 @@ function Supervisor.queueUrgent(actor, spec)
     end
     urgentSequence = urgentSequence + 1
     local maximumWait = math.max(1, tonumber(spec.expiresMs)
-        or tonumber(config("actionUrgentQueueMs", 5000)) or 5000)
+        or SC.Config.get("actionUrgentQueueMs"))
     local record = {
         serial = "urgent-" .. tostring(urgentSequence),
         actorId = actorId(actor), owner = clean(spec.owner, 48) or "survival",
@@ -1189,7 +1180,7 @@ function Supervisor.update(actor)
     elseif token.protectedPose and token.poseOrigin then
         local displacement = distanceFrom(actor, token.poseOrigin)
         local maximum = token.poseMaximumDisplacement
-            or tonumber(config("actionPoseMaximumDisplacement", 0.25)) or 0.25
+            or SC.Config.get("actionPoseMaximumDisplacement")
         if displacement > maximum and token.poseViolation ~= true then
             token.poseViolation = true
             if SC.Diagnostics and type(SC.Diagnostics.report) == "function" then

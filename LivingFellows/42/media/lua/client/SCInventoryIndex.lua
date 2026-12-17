@@ -63,7 +63,7 @@ end
 
 local function rebuild(actor, inventory, primary, secondary, current)
     local utility = U()
-    local limit = utility.config("combatInventoryScanLimit") or 240
+    local limit = utility.config("combatInventoryScanLimit")
     local items, containers = utility.inventoryItemsDeep(inventory, limit)
     local entry = {
         actor = actor, inventory = inventory, primary = primary,

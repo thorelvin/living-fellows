@@ -82,13 +82,6 @@ local function finite(value, fallback)
     return value
 end
 
-local function cfg(key, fallback)
-    local utility = U()
-    local value = utility and utility.config(key)
-    if value == nil then return fallback end
-    return value
-end
-
 local function report(message, detail, id)
     if SC.Diagnostics and type(SC.Diagnostics.report) == "function" then
         pcall(SC.Diagnostics.report, "diary", id, message, detail)
@@ -243,7 +236,7 @@ local function writerCount()
 end
 
 local function pruneWriters()
-    local limit = math.max(1, math.floor(finite(cfg("diaryMaxWriters", 64), 64)))
+    local limit = math.max(1, math.floor(U().config("diaryMaxWriters")))
     while writerCount() >= limit do
         local oldestId, oldestHours
         for id, writer in pairs(ensure().writers) do
@@ -287,7 +280,7 @@ end
 -- The diarist decision is made once per companion and saved. Loads, failed
 -- spawns and later sandbox changes never reroll a decided companion.
 local function decideWriter(actor, clock)
-    if cfg("diaryEnabled", true) ~= true then return nil, "diaries_disabled" end
+    if U().config("diaryEnabled") ~= true then return nil, "diaries_disabled" end
     local id = U().idOf(actor)
     if type(id) ~= "string" or id == "" then return nil, "companion_id_unavailable" end
     local existing = ensure().writers[id]
@@ -295,7 +288,7 @@ local function decideWriter(actor, clock)
     if not pruneWriters() then return nil, "writer_limit" end
     local state = commandsState(actor) or {}
     local who = identity(actor)
-    local chance = math.max(0, math.min(100, finite(cfg("diaryWriterChancePercent", 35), 35)))
+    local chance = math.max(0, math.min(100, U().config("diaryWriterChancePercent")))
     local roll = Text().stableHash(id .. ":diarist:v1") % 100
     local diarist, reason = roll < chance, roll < chance and "selected" or "not_selected"
     if diarist and illiterate(actor) then diarist, reason = false, "illiterate" end
@@ -414,7 +407,7 @@ local function ensureBook(actor, writer, clock)
     -- An unfinished search is not proof that there is no book yet. Creating
     -- one now could hand the same companion a second diary.
     if bookStatus == "pending" then return false, "book_search_incomplete" end
-    local maximum = math.floor(finite(cfg("diaryBookCreateMaxAttempts", 3), 3))
+    local maximum = math.floor(U().config("diaryBookCreateMaxAttempts"))
     if writer.bookAttempts >= maximum or (clock and clock.hours < finite(writer.bookRetryHours, 0)) then
         return false, "book_creation_deferred"
     end
@@ -453,7 +446,7 @@ end
 local function addReceipt(writer, key)
     if receiptSeen(writer, key) then return end
     writer.receipts[#writer.receipts + 1] = key
-    local limit = math.max(8, math.floor(finite(cfg("diaryReceiptLimit", 48), 48)))
+    local limit = math.max(8, math.floor(U().config("diaryReceiptLimit")))
     while #writer.receipts > limit do table.remove(writer.receipts, 1) end
 end
 
@@ -490,7 +483,7 @@ end
 -- Admits one verified experience into a diarist's bounded inbox. Durable
 -- source keys make a replayed or re-observed outcome a no-op.
 local function admit(writer, specification, clock)
-    if not activeDiarist(writer) or cfg("diaryEnabled", true) ~= true then
+    if not activeDiarist(writer) or U().config("diaryEnabled") ~= true then
         return false, "not_an_active_diarist"
     end
     if clock == nil then return false, "game_clock_unavailable" end
@@ -533,7 +526,7 @@ local function admit(writer, specification, clock)
     end
     writer.candidates[#writer.candidates + 1] = candidate
     addReceipt(writer, key)
-    local limit = math.max(1, math.floor(finite(cfg("diaryMaxCandidates", 8), 8)))
+    local limit = math.max(1, math.floor(U().config("diaryMaxCandidates")))
     while #writer.candidates > limit do
         local lowest, lowestScore = 1, nil
         for index, row in ipairs(writer.candidates) do
@@ -811,7 +804,7 @@ function Diary.observeLifeEvent(row)
     return guarded("life_event", function()
         if type(row) ~= "table" or type(row.kind) ~= "string" then return false end
         local clock = Diary.clock()
-        if clock == nil or cfg("diaryEnabled", true) ~= true then return false end
+        if clock == nil or U().config("diaryEnabled") ~= true then return false end
         local kind, source, target = row.kind, row.sourceId, row.targetId
         local day = tostring(clock.dayKey)
         local admitted = false
@@ -1137,9 +1130,9 @@ end
 
 local function symptomTier(level)
     level = finite(level, 0)
-    if level >= finite(cfg("diarySymptomsLateLevel", 75), 75) then return 3 end
-    if level >= finite(cfg("diarySymptomsMidLevel", 45), 45) then return 2 end
-    if level >= finite(cfg("diarySymptomsEarlyLevel", 20), 20) then return 1 end
+    if level >= U().config("diarySymptomsLateLevel") then return 3 end
+    if level >= U().config("diarySymptomsMidLevel") then return 2 end
+    if level >= U().config("diarySymptomsEarlyLevel") then return 1 end
     return 0
 end
 
@@ -1148,7 +1141,7 @@ local function infectionKnowledge(writer, clock, facts)
     if body.knownBite == true then
         facts["infection.bite_known"] = true
     elseif clock and finite(body.scratchHours, -1) >= 0
-        and clock.hours - body.scratchHours <= finite(cfg("diaryScratchMemoryHours", 96), 96) then
+        and clock.hours - body.scratchHours <= U().config("diaryScratchMemoryHours") then
         facts["infection.scratch_known"] = true
     else
         facts["infection.cause_unknown"] = true
@@ -1241,7 +1234,7 @@ local function observeRelationship(actor, writer, clock, player)
     end
     local anchor = writer.anchors.first_reason_to_stay
     local sustained = writer.trustedSinceHours ~= nil and clock.hours - writer.trustedSinceHours
-        >= finite(cfg("diaryTrustSustainHours", 24), 24)
+        >= U().config("diaryTrustSustainHours")
     if anchor and sustained and writer.trustQueued ~= true
         and clock.hours - finite(anchor.hours, clock.hours) >= CALLBACK_DUE_HOURS.trust then
         writer.trustQueued = true
@@ -1291,9 +1284,9 @@ local function observeTime(actor, writer, clock, player)
     end
     if #writer.candidates > 0 then return end
     local since = writer.entryCount > 0 and writer.lastWrittenHours or finite(writer.decidedHours, 0)
-    if clock.hours - since < finite(cfg("diaryQuietAfterHours", 40), 40) then return end
+    if clock.hours - since < U().config("diaryQuietAfterHours") then return end
     if Text().stableHash(writer.id .. ":quiet:" .. tostring(clock.dayKey)) % 100
-        >= finite(cfg("diaryQuietChancePercent", 50), 50) then
+        >= U().config("diaryQuietChancePercent") then
         return
     end
     admit(writer, { scene = "quiet", importance = 8, facts = {}, tokens = {},
@@ -1303,7 +1296,7 @@ end
 -- One recruited companion per pulse: decide once, provide the book, notice
 -- new wounds and fever, and queue callbacks that became true.
 function Diary.pulse(player, current)
-    if cfg("diaryEnabled", true) ~= true then return false, "diaries_disabled" end
+    if U().config("diaryEnabled") ~= true then return false, "diaries_disabled" end
     local clock = Diary.clock()
     if clock == nil then return false, "game_clock_unavailable" end
     local actors = {}
@@ -1455,7 +1448,7 @@ local function buildContext(actor, writer, candidate, payload, clock, seq)
         if mood == "shaken" or mood == "uneasy" then evidence["writer.shaken"] = true end
     end
     if writer.trustedSinceHours ~= nil and clock.hours - writer.trustedSinceHours
-        >= finite(cfg("diaryTrustSustainHours", 24), 24) then
+        >= U().config("diaryTrustSustainHours") then
         evidence["relationship.trusted_sustained"] = true
     end
     if breachRecent(writer.id, clock) then evidence["relationship.recent_major_breach"] = true end
@@ -1538,15 +1531,15 @@ local function writeEligible(writer, clock)
     for _, candidate in ipairs(writer.candidates) do
         top = math.max(top, finite(candidate.importance, 0))
     end
-    if top >= finite(cfg("diaryMajorImportance", 85), 85) and clock.hours
-        >= finite(writer.lastWrittenHours, 0) + finite(cfg("diaryMajorGapHours", 6), 6) then
+    if top >= U().config("diaryMajorImportance") and clock.hours
+        >= finite(writer.lastWrittenHours, 0) + U().config("diaryMajorGapHours") then
         return true
     end
     return false, "not_due"
 end
 
 local function pruneStale(writer, clock)
-    local maximumAge = finite(cfg("diaryCandidateMaxAgeHours", 120), 120)
+    local maximumAge = U().config("diaryCandidateMaxAgeHours")
     for index = #writer.candidates, 1, -1 do
         local candidate = writer.candidates[index]
         if clock.hours - finite(candidate.occurredHours, clock.hours) > maximumAge
@@ -1561,14 +1554,14 @@ end
 -- truthful passage exists. Preparing a draft never commits anything.
 function Diary.writeActivity(actor, current)
     local utility = U()
-    if cfg("diaryEnabled", true) ~= true or actor == nil then return nil end
+    if U().config("diaryEnabled") ~= true or actor == nil then return nil end
     local id = utility.idOf(actor)
     local writer = id and ensure().writers[id] or nil
     if not activeDiarist(writer) or writer.bookCreated ~= true then return nil end
     local transient = transientFor(id)
     current = finite(current, utility.nowMs())
     if current < finite(transient.nextCheckMs, 0) then return nil end
-    transient.nextCheckMs = current + finite(cfg("diaryWriteCheckIntervalMs", 30000), 30000)
+    transient.nextCheckMs = current + U().config("diaryWriteCheckIntervalMs")
     local clock = Diary.clock()
     if clock == nil or not aliveActor(actor) or not isRecruited(actor) then return nil end
     if writer.entryCount >= DiaryItem().maxEntries() then return nil end
@@ -1603,7 +1596,7 @@ function Diary.writeActivity(actor, current)
                 kind = "write_diary",
                 score = finite(candidate.importance, 0) >= 85 and 48 or 36,
                 item = item, diary = plan,
-                durationMs = cfg("diaryWriteDurationMs", 6000),
+                durationMs = U().config("diaryWriteDurationMs"),
                 fact = { activity = "write_diary" },
             }
         end
@@ -1660,7 +1653,7 @@ function Diary.commitWrite(actor, plan)
             entryId = plan.entryId, seq = plan.seq, quote = plan.draft.anchorQuote,
             hours = clock.hours, day = clock.dayKey,
         }
-        local limit = math.max(1, math.floor(finite(cfg("diaryMaxAnchors", 6), 6)))
+        local limit = math.max(1, math.floor(U().config("diaryMaxAnchors")))
         local count, oldestKey, oldestHours = 0, nil, nil
         for key, anchor in pairs(writer.anchors) do
             count = count + 1
@@ -1672,8 +1665,8 @@ function Diary.commitWrite(actor, plan)
     writer.entryCount = payload.entryCount
     writer.lastWrittenHours = clock.hours
     writer.lastWrittenDay = clock.dayKey
-    local minimum = finite(cfg("diaryMinGapHours", 16), 16)
-    local maximum = math.max(minimum, finite(cfg("diaryMaxGapHours", 60), 60))
+    local minimum = U().config("diaryMinGapHours")
+    local maximum = math.max(minimum, U().config("diaryMaxGapHours"))
     writer.nextWriteHours = clock.hours + minimum
         + Text().stableHash(plan.entryId .. ":gap") % (math.floor(maximum - minimum) + 1)
     DiaryItem().applyName(item, payload)

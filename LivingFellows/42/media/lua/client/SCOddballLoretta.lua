@@ -72,9 +72,8 @@ local function worldHour()
     return read and tonumber(raw) or nil
 end
 
-local function configNumber(key, fallback, low, high)
-    local number = tonumber(U().config(key)) or fallback
-    return math.max(low, math.min(high, number))
+local function clamp(value, minimum, maximum)
+    return math.max(minimum, math.min(maximum, value))
 end
 
 local function loadedVehicles()
@@ -533,13 +532,13 @@ local function seedNeeds(value, actor)
     end
     if value.thirstSeeded ~= true then
         local _, set = U().call(stats, "set", thirst,
-            configNumber("oddballLorettaThirst", 0.8, 0, 1))
+            clamp(U().config("oddballLorettaThirst"), 0, 1))
         if not set then return false, "loretta_thirst_unavailable" end
         value.thirstSeeded = true
     end
     if value.hungerSeeded ~= true then
         local _, set = U().call(stats, "set", hunger,
-            configNumber("oddballLorettaHunger", 0.6, 0, 1))
+            clamp(U().config("oddballLorettaHunger"), 0, 1))
         if not set then return false, "loretta_hunger_unavailable" end
         value.hungerSeeded = true
     end
@@ -589,8 +588,7 @@ local function spawnDarren(group, value, car, player)
         or not player then return false, "darren_spawn_unavailable" end
     local x, y, z = U().position(car)
     if not x then return false, "loretta_car_unloaded" end
-    local radius = math.floor(configNumber("oddballLorettaDarrenRadius",
-        20, 6, 30))
+    local radius = math.floor(clamp(U().config("oddballLorettaDarrenRadius"), 6, 30))
     local directions = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 },
         { -1, 0 }, { -1, -1 }, { 0, -1 }, { 1, -1 } }
     for distance = 6, radius, 3 do
@@ -761,7 +759,7 @@ end
 local function dieIfDue(group, value, actor, hour)
     if value.freed == true or value.dead == true
         or not tonumber(value.firstSeenHour) or not hour then return false end
-    local limit = configNumber("oddballLorettaRescueHours", 72, 1, 720)
+    local limit = clamp(U().config("oddballLorettaRescueHours"), 1, 720)
     if hour - value.firstSeenHour < limit and value.pendingDead ~= true then
         return false
     end
@@ -1421,8 +1419,7 @@ end
 
 local function remark(group, actor, line, now)
     local value = story(group)
-    local cooldown = configNumber("oddballBackseatRemarkMs",
-        90000, 1000, 600000)
+    local cooldown = clamp(U().config("oddballBackseatRemarkMs"), 1000, 600000)
     local last = tonumber(value.lastRemarkAt)
     if last and now >= last and now - last < cooldown then return false end
     value.lastRemarkAt = now
@@ -1447,13 +1444,12 @@ function Loretta.pulseRecruited(group, actor, player, current)
     local speed = math.abs(tonumber(rawSpeed) or 0)
     drivingByActor[actor] = { at = current, speed = speed }
     if sample and current - sample.at <= 1600
-        and sample.speed - speed > configNumber(
-            "oddballBackseatBrakeKmh", 30, 5, 100) then
+        and sample.speed - speed > clamp(U().config("oddballBackseatBrakeKmh"), 5, 100) then
         remark(group, actor,
             U().config("profanityEnabled") == false
                 and "Good Lord on a bicycle. Gently."
                 or "Jesus H. Christ on a bicycle. Gently.", current)
-    elseif speed > configNumber("oddballBackseatSpeedKmh", 80, 20, 200) then
+    elseif speed > clamp(U().config("oddballBackseatSpeedKmh"), 20, 200) then
         remark(group, actor,
             "This is not the Derby, and you are not a horse.", current)
     end

@@ -387,7 +387,7 @@ local function nativeAttackRange(actor, action, intent)
     end
     local dx, dy = tx - ax, ty - ay
     local distance = math.sqrt(dx * dx + dy * dy)
-    local tolerance = tonumber(SC.Config.get("combatMeleeOuterTolerance")) or 0.08
+    local tolerance = SC.Config.get("combatMeleeOuterTolerance")
 
     if action == "attack_melee" then
         local weapon = intent.weapon or heldWeapon(actor)
@@ -404,7 +404,7 @@ local function nativeAttackRange(actor, action, intent)
             maximum = maximum * (rangeMod and rangeMod > 0 and rangeMod or 1.0) + tolerance
             local minOk, minRange = invoke(weapon, "getMinRange")
             minimum = math.max(0.15, (minOk and tonumber(minRange) or 0)
-                - (tonumber(SC.Config.get("combatMeleeInnerTolerance")) or 0.15))
+                - (SC.Config.get("combatMeleeInnerTolerance")))
         end
         -- A player floor swing can reach a prone target beneath the weapon's
         -- standing minimum range. Keep the real outer reach, but do not convert
@@ -425,8 +425,8 @@ local function nativeAttackRange(actor, action, intent)
     end
 
     local maximum = action == "stomp"
-        and (tonumber(SC.Config.get("combatStompDistance")) or 0.72)
-        or (tonumber(SC.Config.get("combatShoveDistance")) or 1.35)
+        and (SC.Config.get("combatStompDistance"))
+        or (SC.Config.get("combatShoveDistance"))
     if distance > maximum + tolerance then
         return false, "attack target is outside " .. tostring(action) .. " range"
     end
@@ -1097,7 +1097,7 @@ local function prepareForwardTurn(actor, actorX, actorY, nx, ny, tactical, inten
     -- which has a generous arrival tolerance and a moving goal -- looked fine.
     -- Facing is still applied by the caller immediately after this returns; all
     -- that is skipped is waiting for the turn animation to finish.
-    local skipDistance = tonumber(SC.Config.get("movementTurnSkipDistance")) or 0.25
+    local skipDistance = SC.Config.get("movementTurnSkipDistance")
     if finite(remaining) and remaining <= skipDistance then forwardTurns[actor] = nil return nil end
     -- A follower keeps walking through a turn already underway; only a change
     -- sharper than the continuous threshold below stops it. Stopping for every
@@ -1118,8 +1118,7 @@ local function prepareForwardTurn(actor, actorX, actorY, nx, ny, tactical, inten
     local facingDot = (forwardX * nx + forwardY * ny) / forwardLength
     local thresholdKey = continuous
         and "movementContinuousTurnBeforeMoveDot" or "movementTurnBeforeMoveDot"
-    local threshold = tonumber(SC.Config.get(thresholdKey))
-        or (thresholdKey == "movementContinuousTurnBeforeMoveDot" and -0.25 or 0.8)
+    local threshold = SC.Config.get(thresholdKey)
     threshold = math.max(-1, math.min(1, threshold))
     local modelOk, model = invoke(actor, "hasAnimationPlayer")
     local angleOk, angle = invoke(actor, "getAnimAngle")
@@ -1135,7 +1134,7 @@ local function prepareForwardTurn(actor, actorX, actorY, nx, ny, tactical, inten
     local current = nowMs()
     local pending = forwardTurns[actor]
     if pending and pending.x * nx + pending.y * ny < 0.985 then pending = nil end
-    if pending and (pending.failed or current - pending.at >= (tonumber(SC.Config.get("movementTurnMaxWaitMs")) or 1600)) then
+    if pending and (pending.failed or current - pending.at >= (SC.Config.get("movementTurnMaxWaitMs"))) then
         pending.failed = true
         forwardTurns[actor] = pending
         return false, "movement_turn_timeout"
@@ -1224,7 +1223,7 @@ local function directMove(actor, mode, dx, dy, intent)
         -- at the zombie itself would undo a lateral detour chosen by navigation.
         -- Travelling no farther than the remaining range gap is safe in any
         -- direction and cannot carry the actor inside the requested range.
-        local travel = math.min(gap, tonumber(SC.Config.get("combatSteeringProbeDistance")) or 0.45)
+        local travel = math.min(gap, SC.Config.get("combatSteeringProbeDistance"))
         endpointX, endpointY, endpointZ = x + nx * travel, y + ny * travel, z
         arrivalTolerance, targetTtlMs = math.min(0.02, travel * 0.25), 250
     end
@@ -1709,9 +1708,9 @@ local function visualActionClass()
         if requestedTicks == nil and tonumber(intent.durationMs) then
             requestedTicks = tonumber(intent.durationMs) * 60 / 1000
         end
-        local minimum = tonumber(SC.Config.get("actionVisualMinTicks")) or 45
+        local minimum = SC.Config.get("actionVisualMinTicks")
         local maximum = tonumber(spec.maxTicks)
-            or tonumber(SC.Config.get("actionVisualMaxTicks")) or 420
+            or SC.Config.get("actionVisualMaxTicks")
         value.maxTime = math.max(minimum, math.min(maximum,
             math.floor((requestedTicks or spec.ticks or 90) + 0.5)))
         return value
@@ -1960,7 +1959,7 @@ local function startVerifiedVisual(actor, actionName, intent, provider)
         if priorState == "active" then
             return false, "visual_action_active:" .. tostring(priorName)
         elseif priorState == "completed" then
-            local grace = tonumber(SC.Config.get("visualEffectClaimMs")) or 2000
+            local grace = SC.Config.get("visualEffectClaimMs")
             if nowMs() - (tonumber(priorAt) or 0) < grace then
                 return false, "visual_effect_pending:" .. tostring(priorName)
             end
@@ -2226,7 +2225,7 @@ boundSeatingTurn = function(action)
         end
         if waiting ~= true then return false end
         self.scSeatingWaitStartedAt = tonumber(self.scSeatingWaitStartedAt) or nowMs()
-        local maximum = tonumber(SC.Config.get("furnitureTurnTimeoutMs")) or 1500
+        local maximum = SC.Config.get("furnitureTurnTimeoutMs")
         if nowMs() - self.scSeatingWaitStartedAt >= math.max(250, maximum) then
             self.scSeatingTurnBounded = true
             return false
@@ -3776,7 +3775,7 @@ function actions.startFarm(actor, intent)
     elseif operation == "sow" then actions.recordCampSowing(actor, timedAction) end
     if intent.farmerRole == true and tonumber(timedAction.maxTime) ~= nil
         and tonumber(timedAction.maxTime) > 1 then
-        local multiplier = tonumber(SC.Config.get("farmFarmerDurationMultiplier")) or 0.60
+        local multiplier = SC.Config.get("farmFarmerDurationMultiplier")
         timedAction.maxTime = math.max(1, math.floor(timedAction.maxTime * multiplier))
         if tonumber(timedAction.maxTimeInit) ~= nil then
             timedAction.maxTimeInit = timedAction.maxTime
@@ -7118,7 +7117,7 @@ end
 -- bounded: past it the swing goes ahead, so a body that never comes round
 -- cannot stop a fellow defending itself.
 function actions.bodyStillTurning(actor, target, tx, ty, action, floorAttack)
-    local tolerance = tonumber(SC.Config.get("combatSwingFacingToleranceDegrees")) or 30
+    local tolerance = SC.Config.get("combatSwingFacingToleranceDegrees")
     local turning = actions._turningSince
     if tolerance <= 0 or tolerance >= 180 then turning[actor] = nil return false end
     local off = actions.bodyTurnedFrom(actor, tx, ty)
@@ -7133,7 +7132,7 @@ function actions.bodyStillTurning(actor, target, tx, ty, action, floorAttack)
         since = { target = target, at = now }
         turning[actor] = since
     end
-    local limit = tonumber(SC.Config.get("combatSwingFacingMaxWaitMs")) or 1200
+    local limit = SC.Config.get("combatSwingFacingMaxWaitMs")
     if now - since.at > limit then turning[actor] = nil return false, off end
     return true, off
 end
@@ -7772,7 +7771,7 @@ function actions.visualStatus(actor, expectedAction)
     end
     if trackedActionIsActive(actor, record) then
         if record.actionName == "loot_container" then
-            local timeout = tonumber(SC.Config.get("actionAnimationTimeoutMs")) or 12000
+            local timeout = SC.Config.get("actionAnimationTimeoutMs")
             if record.timedAction.scLootFacingFailed
                 or nowMs() - record.startedAt >= timeout then
                 local cancelled = actions.cancelVisual(actor, "loot_visual_timed_out")
@@ -7929,7 +7928,7 @@ function actions.activityStatus(actor)
         end
         local current = nowMs()
         work.resultPendingAt = tonumber(work.resultPendingAt) or current
-        local claimMs = tonumber(SC.Config.get("workResultClaimMs")) or 5000
+        local claimMs = SC.Config.get("workResultClaimMs")
         if current - work.resultPendingAt >= claimMs then
             local restored = restoreWorkInventory(actor, work)
             if restored == true then
@@ -7956,14 +7955,14 @@ end
 
 local function pacingRange(kind)
     if kind == "short" then
-        return tonumber(SC.Config.get("actionPacingShortMinMs")) or 350,
-            tonumber(SC.Config.get("actionPacingShortMaxMs")) or 850
+        return SC.Config.get("actionPacingShortMinMs"),
+            SC.Config.get("actionPacingShortMaxMs")
     elseif kind == "long" then
-        return tonumber(SC.Config.get("actionPacingLongMinMs")) or 1000,
-            tonumber(SC.Config.get("actionPacingLongMaxMs")) or 2400
+        return SC.Config.get("actionPacingLongMinMs"),
+            SC.Config.get("actionPacingLongMaxMs")
     end
-    return tonumber(SC.Config.get("actionPacingMinMs")) or 650,
-        tonumber(SC.Config.get("actionPacingMaxMs")) or 1500
+    return SC.Config.get("actionPacingMinMs"),
+        SC.Config.get("actionPacingMaxMs")
 end
 
 function actions.beginPacing(actor, source, options)
@@ -7979,8 +7978,8 @@ function actions.beginPacing(actor, source, options)
     local previous = resultHistory[actor]
     if previous and previous.source == source
         and current - (tonumber(previous.at) or 0)
-            <= (tonumber(SC.Config.get("actionPacingRepeatWindowMs")) or 10000) then
-        maximum = maximum + (tonumber(SC.Config.get("actionPacingRepeatBoostMs")) or 350)
+            <= (SC.Config.get("actionPacingRepeatWindowMs")) then
+        maximum = maximum + (SC.Config.get("actionPacingRepeatBoostMs"))
     end
     pacingSequence = pacingSequence + 1
     local seed = stableHash(actorKey(actor) .. ":" .. tostring(source)
@@ -7988,8 +7987,8 @@ function actions.beginPacing(actor, source, options)
     local duration = minimum
     if maximum > minimum then duration = minimum + seed % math.floor(maximum - minimum + 1) end
     local lookChance = tonumber(options.lookChancePercent)
-        or tonumber(SC.Config.get("actionPacingLookChancePercent")) or 42
-    local lookDelay = tonumber(SC.Config.get("actionPacingLookDelayPercent")) or 45
+        or SC.Config.get("actionPacingLookChancePercent")
+    local lookDelay = SC.Config.get("actionPacingLookDelayPercent")
     local record = {
         source = tostring(source or "activity"),
         result = options.result,
@@ -8472,7 +8471,7 @@ function actions.dispatch(actor, mode, intent, provider)
         and SC.NativeCombatActions.permitsServiceWalk(actor, normalized, intent)
     if activityPhase == "result_pending" and activityOwner == "visual"
         and activityName ~= action and not urgent then
-        local grace = tonumber(SC.Config.get("visualEffectClaimMs")) or 2000
+        local grace = SC.Config.get("visualEffectClaimMs")
         if nowMs() - (tonumber(activityAt) or 0) >= grace then
             actions.clearVisual(actor)
             activityPhase = "none"
@@ -8519,7 +8518,7 @@ function actions.dispatch(actor, mode, intent, provider)
                 "visual_interrupted_for_" .. action)
             if not cancelled then return false, cancelReason end
         elseif visualState == "completed" then
-            local grace = tonumber(SC.Config.get("visualEffectClaimMs")) or 2000
+            local grace = SC.Config.get("visualEffectClaimMs")
             if not urgent and nowMs() - (tonumber(visualStartedAt) or 0) < grace then
                 return false, "visual_effect_pending:" .. tostring(visualName)
             end
@@ -8833,7 +8832,7 @@ function actions.bedStatus(actor)
         return bedEntryFailure(record, record.startedAt, "native_bed_pose_lost")
     end
     if record and record.failed ~= true and trackedActionIsActive(actor, record) then
-        local maximum = tonumber(SC.Config.get("furniturePathTimeoutMs")) or 8000
+        local maximum = SC.Config.get("furniturePathTimeoutMs")
         if nowMs() - (tonumber(record.startedAt) or nowMs()) >= maximum then
             if fallbackSeatingToGround(actor, record,
                 "furniture_path_timeout", true) then
@@ -8877,7 +8876,7 @@ function actions.furnitureStatus(actor)
         return "failed", record.startedAt
     end
     if record and record.failed ~= true and trackedActionIsActive(actor, record) then
-        local maximum = tonumber(SC.Config.get("furniturePathTimeoutMs")) or 8000
+        local maximum = SC.Config.get("furniturePathTimeoutMs")
         if nowMs() - (tonumber(record.startedAt) or nowMs()) >= maximum then
             if fallbackSeatingToGround(actor, record,
                 "furniture_path_timeout", true) then
@@ -8896,7 +8895,7 @@ function actions.groundStatus(actor)
     if groundSeatState(actor) then return "entered" end
     local record = activeGroundActions[actor]
     if record and record.leaving ~= true then
-        local maximum = tonumber(SC.Config.get("bedEntryTimeoutMs")) or 12000
+        local maximum = SC.Config.get("bedEntryTimeoutMs")
         if nowMs() - (tonumber(record.startedAt) or nowMs()) < maximum then
             return "entering", record.startedAt
         end

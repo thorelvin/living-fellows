@@ -40,6 +40,7 @@ end
 
 SC.Config._setForTests("maxCompanions", 16)
 SC.GameplayUtil = {
+    config = SC.Config.get,
     nowMs = function() return clock * 3600000 end,
     position = function(point) if point then return point.x, point.y, point.z end end,
     gridSquare = square,

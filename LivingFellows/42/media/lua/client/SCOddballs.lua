@@ -7,10 +7,7 @@ SC.Oddballs = SC.Oddballs or {}
 
 local Oddballs = SC.Oddballs
 local VERSION = 1
-local SCAN_INTERVAL_MS = 30000
 local SAMPLE_BUDGET = 96
-local MIN_DISTANCE = 35
-local MAX_DISTANCE = 90
 local MAX_UNRESOLVED = 2
 local MAX_SETUP_ATTEMPTS = 5
 local GOLDEN_ANGLE = 2.399963229728653
@@ -3427,8 +3424,7 @@ local function unresolvedCount()
     return count
 end
 
-local function configInteger(key, fallback, minimum, maximum)
-    local value = tonumber(SC.Config and SC.Config.get(key)) or fallback
+local function clampInteger(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, math.floor(value)))
 end
 
@@ -4287,7 +4283,7 @@ local function ambientEligible(definition, currentDay, firstDay, freeSlots)
 end
 
 local function ambientCooldown(currentDay)
-    local days = tonumber(SC.Config and SC.Config.get("oddballEncounterDays")) or 3
+    local days = tonumber(SC.Config and U().config("oddballEncounterDays")) or 3
     return state.lastSeedDay ~= nil and currentDay - state.lastSeedDay < days
 end
 
@@ -4377,7 +4373,7 @@ function Oddballs.pulse(player, current, remainingBudget)
             or (x - pulse.px) ^ 2 + (y - pulse.py) ^ 2 > 64 then
             return finish(false, "oddball_search_moved")
         end
-        if state.disabled or SC.Config and SC.Config.get("oddballsEnabled") == false then
+        if state.disabled or SC.Config and U().config("oddballsEnabled") == false then
             return finish(false, "oddballs_disabled")
         end
         if state.pending then return finish(false, "oddball_spawn_pending") end
@@ -4386,8 +4382,7 @@ function Oddballs.pulse(player, current, remainingBudget)
             or SC.Actor.checkBridge(false) ~= true then
             return finish(false, "actor_provider_unavailable")
         end
-        pulse.freeSlots = configInteger("oddballMaxActive", MAX_UNRESOLVED, 0,
-            MAX_UNRESOLVED) - unresolvedCount()
+        pulse.freeSlots = clampInteger(U().config("oddballMaxActive"), 0, MAX_UNRESOLVED) - unresolvedCount()
         if pulse.freeSlots <= 0 then return finish(false, "oddball_cap_reached") end
     end
     while pulse.phase == "recruited" and pulse.groupIndex <= #pulse.groups do
@@ -4420,10 +4415,9 @@ function Oddballs.pulse(player, current, remainingBudget)
     if pulse.phase == "admit" then
         if not backgroundAvailable(remainingBudget) then return backgroundPending() end
         if current < nextScanAt then return finish(false, "oddball_scan_throttled") end
-        nextScanAt = current + configInteger("oddballScanIntervalMs",
-            SCAN_INTERVAL_MS, 1000, 300000)
+        nextScanAt = current + clampInteger(U().config("oddballScanIntervalMs"), 1000, 300000)
         if state.disabled then return finish(false, "oddball_state_quarantined") end
-        if SC.Config and SC.Config.get("oddballsEnabled") == false then
+        if SC.Config and U().config("oddballsEnabled") == false then
             return finish(false, "oddballs_disabled")
         end
         if (type(isClient) == "function" and isClient() == true)
@@ -4436,7 +4430,7 @@ function Oddballs.pulse(player, current, remainingBudget)
         local ready = SC.Actor.checkBridge(false)
         if ready ~= true then return finish(false, "actor_provider_unavailable") end
         local currentDay = worldDay()
-        local firstDay = configInteger("oddballFirstEligibleDay", 1, 0, 365)
+        local firstDay = clampInteger(U().config("oddballFirstEligibleDay"), 0, 365)
         if currentDay < firstDay then
             return finish(false, "first_day_not_reached")
         end
@@ -4454,8 +4448,7 @@ function Oddballs.pulse(player, current, remainingBudget)
                 return finish(false, "oddball_spawn_pending")
             end
         end
-        local freeSlots = configInteger("oddballMaxActive",
-            MAX_UNRESOLVED, 0, MAX_UNRESOLVED) - unresolvedCount()
+        local freeSlots = clampInteger(U().config("oddballMaxActive"), 0, MAX_UNRESOLVED) - unresolvedCount()
         if freeSlots <= 0 then
             return finish(false, "oddball_cap_reached")
         end
@@ -4464,14 +4457,13 @@ function Oddballs.pulse(player, current, remainingBudget)
         end
         local px, py, pz = U().position(player)
         if px == nil then return finish(false, "player_position_unavailable") end
-        local minimum = configInteger("factionSpawnMinDistance", MIN_DISTANCE, 1, 1000)
-        local maximum = configInteger("factionSpawnMaxDistance", MAX_DISTANCE,
-            minimum, 1000)
+        local minimum = clampInteger(U().config("factionSpawnMinDistance"), 1, 1000)
+        local maximum = clampInteger(U().config("factionSpawnMaxDistance"), minimum, 1000)
         scanSerial = scanSerial + 1
         pulse.px, pulse.py, pulse.pz = px, py, pz
         pulse.minimum, pulse.maximum = minimum, maximum
         pulse.freeSlots, pulse.currentDay, pulse.firstDay = freeSlots, currentDay, firstDay
-        pulse.samples = configInteger("oddballScanSampleBudget", SAMPLE_BUDGET, 1, SAMPLE_BUDGET)
+        pulse.samples = clampInteger(U().config("oddballScanSampleBudget"), 1, SAMPLE_BUDGET)
         pulse.visitedBuildings, pulse.serial = {}, scanSerial
         pulse.candidates, pulse.found = {}, {}
         pulse.index, pulse.definitionIndex, pulse.phase = 1, 1, "vehicle"
@@ -4636,7 +4628,7 @@ end
 -- place an unused character at a real, safe landmark. It never clears the
 -- unique ledger, so clicking repeatedly cannot duplicate a character.
 function Oddballs.debugSpawnRandom(player)
-    if not SC.Config or SC.Config.get("debugSpawnEnabled") ~= true then
+    if not SC.Config or U().config("debugSpawnEnabled") ~= true then
         return false, "debug_tools_disabled"
     end
     if state.disabled then return false, "oddball_state_quarantined" end

@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: MIT
-local Call = LivingFellows.Call
+local SC = LivingFellows
+local Call = SC.Call
 local fixture = assert(SC_TEST_DECISION_LOOP_FIXTURE)
 local contracts = assert(SC_TEST_DECISION_LOOP_CONTRACTS)
 contracts.install()
@@ -302,7 +303,7 @@ for _, row in ipairs({
     c.snapshot.threats, c.snapshot.immediateAttackers = {}, {}
     c.snapshot.threatCount, c.snapshot.immediateCount = 0, 0
     c:set("Driving.isDriving", false)
-    c.config.decisionHysteresis = 50
+    SC.Config._setForTests("decisionHysteresis", 50)
     c:set("Logistics.status", { shouldManage = true, overloaded = true })
     summarize(c, "update/followup_" .. label .. "_next_beat")
 end

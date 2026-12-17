@@ -220,12 +220,7 @@ function U.distance(left, right)
     if not left or not right or left.z ~= right.z then return math.huge end
     return math.sqrt((left.x - right.x) ^ 2 + (left.y - right.y) ^ 2)
 end
-function U.config(key, fallback)
-    local values = { oddballMilliGuardReleaseTiles = 12,
-        oddballMilliStartleTiles = 3, oddballMilliPetTalkMs = 20000,
-        oddballMilliTeaCooldownHours = 24, oddballMilliReimbursement = 5 }
-    return values[key] or fallback
-end
+function U.config(key) return SC.Config.get(key) end
 function U.instanceOf(object, class)
     if class == 'IsoObject' then return object ~= nil end
     return object and object.class == class or false

@@ -762,7 +762,7 @@ do
     local state=N.peek(worker)
     check(status=="waiting_for_visual_result" and moved==0 and not state.multiGoalFailures[U.squareKey(goal)]
         and not state.nativeLease, "a pending loot effect retains the only floor approach without recording a route failure: "..tostring(status))
-    current=completedAt+math.max(SC.Config.get("visualEffectClaimMs") or 2000,SC.Config.get("navigationStuckMs") or 2200)+200
+    current=completedAt+math.max(SC.Config.get("visualEffectClaimMs"),SC.Config.get("navigationStuckMs"))+200
     Perf.beginFrame(3,current)
     local accepted,reason=N.requestAny(worker,{goal},"walk",intent)
     Perf.endFrame(1)
@@ -803,7 +803,7 @@ do
     end
     local nav=N.peek(worker)
     check(nav.yieldBlocker==blocker,"camp route meets the other worker in a single-file corridor")
-    current=nav.yieldSince+(SC.Config.get("navigationTrafficDeadlockMs") or 2200)+200
+    current=nav.yieldSince+(SC.Config.get("navigationTrafficDeadlockMs"))+200
     local accepted,why=request()
     local session=SC.NavTraffic.pollYield(worker,current,{})
     check(accepted and session and session.blocker==blocker,
@@ -849,7 +849,7 @@ do
             if N.peek(worker).yieldBlocker==blocker then break end
             current=current+10
         end
-        current=assert(N.peek(worker).yieldSince)+(SC.Config.get("navigationTrafficDeadlockMs") or 2200)+200
+        current=assert(N.peek(worker).yieldSince)+(SC.Config.get("navigationTrafficDeadlockMs"))+200
         accepted,why=request()
         if i==1 then
             check(attempts==1 and accepted,"a late priority worker checks for a bay once")

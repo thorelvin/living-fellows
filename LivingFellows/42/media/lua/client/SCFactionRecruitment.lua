@@ -209,7 +209,7 @@ local function eligibility(group, forced)
         state.reason = nil
     end
     if forced ~= true then
-        if SC.Config and SC.Config.get("factionRecruitmentEnabled") ~= true then
+        if SC.Config and U().config("factionRecruitmentEnabled") ~= true then
             return false, "faction_recruitment_disabled"
         end
         if group.discovered ~= true and not oddball then
@@ -225,7 +225,7 @@ local function eligibility(group, forced)
             end
         else
             if group.standing ~= "Trusted" then return false, "trusted_standing_required" end
-            local required = tonumber(SC.Config.get("factionRecruitmentContractsRequired")) or 2
+            local required = U().config("factionRecruitmentContractsRequired")
             if completedContracts(group) < required then return false, "more_contracts_required" end
         end
     end
@@ -308,7 +308,7 @@ function Recruitment.ask(groupOrId, player, forced)
         if candidateOrReason == "household_refused_recruitment" then
             state.status = "declined"
             state.cooldownUntilHour = worldHour()
-                + (tonumber(SC.Config.get("factionRecruitmentCooldownHours")) or 72)
+                + (U().config("factionRecruitmentCooldownHours"))
             append(state.history, {
                 hour = worldHour(), kind = "household_refused",
             }, 48)
@@ -359,7 +359,7 @@ function Recruitment.startTrial(groupOrId, player, forced)
     local record = activeRecord(candidate)
     if not candidate or not record then return false, "candidate_not_loaded" end
     if forced ~= true then
-        local maximum = (tonumber(SC.Config.get("factionTradeDistance")) or 6) + 3
+        local maximum = (U().config("factionTradeDistance")) + 3
         if U().distance(player, record.actor) > maximum then return false, "candidate_too_far_away" end
         if U().canSee and U().canSee(player, record.actor) ~= true then
             return false, "candidate_line_of_sight_lost"
@@ -389,8 +389,8 @@ function Recruitment.startTrial(groupOrId, player, forced)
     end
 
     local started = worldHour()
-    local minimum = tonumber(SC.Config.get("factionRecruitmentTrialMinHours")) or 6
-    local maximum = tonumber(SC.Config.get("factionRecruitmentTrialMaxHours")) or 24
+    local minimum = U().config("factionRecruitmentTrialMinHours")
+    local maximum = U().config("factionRecruitmentTrialMaxHours")
     state.status = "trial"
     state.actorId = record.id
     state.origin = stableOrigin
@@ -460,7 +460,7 @@ local function returnToHousehold(group, state, record, reason)
     state.reason = reason or "returned_home"
     state.decidedHour = worldHour()
     state.cooldownUntilHour = worldHour()
-        + (tonumber(SC.Config.get("factionRecruitmentCooldownHours")) or 72)
+        + (U().config("factionRecruitmentCooldownHours"))
     append(state.history, {
         hour = worldHour(), kind = "returned", memberKey = member.key,
         actorId = record.id, reason = state.reason,
@@ -537,7 +537,7 @@ function Recruitment.decide(groupOrId, player, forcedOutcome, automatic)
         if worldHour() < (tonumber(state.readyHour) or math.huge) then
             return false, "trial_not_ready"
         end
-        local maximum = (tonumber(SC.Config.get("factionTradeDistance")) or 6) + 3
+        local maximum = (U().config("factionTradeDistance")) + 3
         if player and U().distance(player, record.actor) > maximum then
             return false, "candidate_too_far_away"
         end
@@ -555,7 +555,7 @@ function Recruitment.decide(groupOrId, player, forcedOutcome, automatic)
     state.extensions = state.extensions + 1
     state.decision = "more_time"
     state.reason = "candidate_needs_more_time"
-    local extension = tonumber(SC.Config.get("factionRecruitmentExtensionHours")) or 12
+    local extension = U().config("factionRecruitmentExtensionHours")
     state.readyHour = worldHour() + extension
     state.deadlineHour = math.max(tonumber(state.deadlineHour) or 0,
         state.readyHour + math.max(3, extension / 2))
@@ -677,7 +677,7 @@ function Recruitment.summary(groupOrId)
         attempts = state.attempts,
         extensions = state.extensions,
         contractsCompleted = completedContracts(group),
-        contractsRequired = tonumber(SC.Config.get("factionRecruitmentContractsRequired")) or 2,
+        contractsRequired = U().config("factionRecruitmentContractsRequired"),
         presentResidents = presentCount(group),
         canAsk = ready == true and state.status == "available",
         canStartTrial = state.status == "candidate" and activeRecord(member) ~= nil
@@ -714,7 +714,7 @@ function Recruitment.requirements(groupOrId, snapshot)
     if summary.status == "joined" then add("household_member_already_joined")
     elseif summary.status == "dead" then add("candidate_died")
     elseif summary.status == "trial" then add("trial_already_active") end
-    if SC.Config and SC.Config.get("factionRecruitmentEnabled") ~= true then add("faction_recruitment_disabled") end
+    if SC.Config and U().config("factionRecruitmentEnabled") ~= true then add("faction_recruitment_disabled") end
     if group.discovered ~= true and not group.oddball then add("faction_not_discovered") end
     if group.standing == "Hostile" or group.lifecycle == "hostile"
         or group.permanentHostility == true then add("faction_hostile") end
@@ -733,7 +733,7 @@ function Recruitment.requirements(groupOrId, snapshot)
 end
 
 function Recruitment.debugPrepare(groupOrId)
-    if not SC.Config or SC.Config.get("debugSpawnEnabled") ~= true then
+    if not SC.Config or U().config("debugSpawnEnabled") ~= true then
         return false, "debug_tools_disabled"
     end
     local group = groupFor(groupOrId)
@@ -746,7 +746,7 @@ function Recruitment.debugPrepare(groupOrId)
         local social = SC.FactionContracts.initialize(group)
         social.trade.completedContracts = math.max(
             tonumber(social.trade.completedContracts) or 0,
-            tonumber(SC.Config.get("factionRecruitmentContractsRequired")) or 2)
+            U().config("factionRecruitmentContractsRequired"))
     end
     local state = Recruitment.initialize(group)
     if state.status ~= "trial" and state.status ~= "joined" then
@@ -774,7 +774,7 @@ function Recruitment.debugTrial(groupOrId, player)
 end
 
 function Recruitment.debugDecision(groupOrId, player, outcome)
-    if not SC.Config or SC.Config.get("debugSpawnEnabled") ~= true then
+    if not SC.Config or U().config("debugSpawnEnabled") ~= true then
         return false, "debug_tools_disabled"
     end
     return Recruitment.decide(groupOrId, player, outcome)

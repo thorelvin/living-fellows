@@ -76,7 +76,7 @@ end
 local function bedSleepEligible(actor, state, fatigue)
     local utility = U()
     fatigue = tonumber(fatigue) or utility.characterStatValue(actor, "FATIGUE", 0)
-    if fatigue <= (tonumber(utility.config("sleepFatigueThreshold")) or 0.30) then
+    if fatigue <= (utility.config("sleepFatigueThreshold")) then
         return false, "not_tired_enough"
     end
     local hour = gameHours()
@@ -218,7 +218,7 @@ local function reserve(value, actor, now)
     if reservationHeldByOther(value, actor, now) then return false end
     reservations[value] = {
         actor = actor,
-        expires = now + (U().config("downtimeReservationMs") or 30000),
+        expires = now + (U().config("downtimeReservationMs")),
     }
     return true
 end
@@ -483,7 +483,7 @@ end
 local function coolCurtain(state, object, now, failed)
     if not object then return end
     state.curtainRetryAt = state.curtainRetryAt or setmetatable({}, { __mode = "k" })
-    local cooldown = tonumber(U().config("curtainCooldownMs")) or 45000
+    local cooldown = U().config("curtainCooldownMs")
     state.curtainRetryAt[object] = now + (failed and math.max(120000, cooldown) or cooldown)
 end
 
@@ -493,11 +493,11 @@ local function nearbyCurtain(actor, desiredOpen, state, now)
     if not x then return nil end
     local actorSquare = utility.squareOf(actor)
     local radius = math.max(1, math.min(8,
-        math.floor(utility.config("curtainSearchRadius") or 5)))
+        math.floor(utility.config("curtainSearchRadius"))))
     local squareBudget = math.max(9, math.min(289,
-        math.floor(utility.config("curtainSearchSquareBudget") or 121)))
+        math.floor(utility.config("curtainSearchSquareBudget"))))
     local objectBudget = math.max(48, math.min(256,
-        math.floor(utility.config("curtainSearchObjectBudget") or 128)))
+        math.floor(utility.config("curtainSearchObjectBudget"))))
     local inspected = 0
     local squaresInspected = 0
     for distance = 0, radius do
@@ -621,7 +621,7 @@ function Downtime.considerCurtain(actor, snapshot, current, player)
     if dangerPresent(snapshot, actor, now) or not orderAllowsIdle(commands, actor, player) then
         return false, false, "curtain_unsafe_or_busy"
     end
-    local interval = utility.config("curtainDecisionIntervalMs") or 12000
+    local interval = utility.config("curtainDecisionIntervalMs")
     if not utility.isDue(actor, "downtime_curtain", interval, now) then
         return false, false, "curtain_deferred"
     end
@@ -661,7 +661,7 @@ function Downtime.considerCurtain(actor, snapshot, current, player)
         desiredOpen = desiredOpen,
         commandSerial = commands.commandSerial or 0,
         startedAt = now,
-        expiresAt = now + (utility.config("curtainTaskTimeoutMs") or 30000),
+        expiresAt = now + (utility.config("curtainTaskTimeoutMs")),
     }
     return processCurtainTask(actor, state, commands, snapshot, now)
 end
@@ -736,7 +736,7 @@ local function followPauseReady(actor, player, commands, state, current)
     end
     state.followStillSince = state.followStillSince or current
     if not state.active and current-state.followStillSince
-        < (tonumber(U().config("followSitDelayMs")) or 15000) then
+        < (U().config("followSitDelayMs")) then
         state.followPauseReason = "leader_pause_too_short"
         return false
     end
@@ -963,11 +963,11 @@ local function campReadingActivity(actor, recipeBudget, recipesOnly)
         or type(base.storageRows) ~= "function"
         or type(base.resolveContainer) ~= "function"
         or base.isInside(actor) ~= true then return nil end
-    local radius = tonumber(utility.config("campReadingStorageRadius")) or 8
+    local radius = utility.config("campReadingStorageRadius")
     local storageLimit = math.max(1,
-        math.floor(tonumber(utility.config("campReadingStorageBudget")) or 8))
+        math.floor(utility.config("campReadingStorageBudget")))
     local remaining = math.max(1,
-        math.floor(tonumber(utility.config("campReadingItemBudget")) or 120))
+        math.floor(utility.config("campReadingItemBudget")))
     if recipesOnly then
         storageLimit, remaining = math.min(storageLimit, 2), math.min(remaining, 24)
     end
@@ -1164,7 +1164,7 @@ local function coolWashSource(state, object, current)
     if type(state) ~= "table" or object == nil then return end
     state.failedWashSources = state.failedWashSources or setmetatable({}, { __mode = "k" })
     state.failedWashSources[object] = (tonumber(current) or U().nowMs())
-        + (tonumber(U().config("downtimeWashFailureCooldownMs")) or 60000)
+        + (U().config("downtimeWashFailureCooldownMs"))
 end
 
 -- A sink, tub or well blocks its own square, so a wash trip walks to a free
@@ -1210,7 +1210,7 @@ local function nearbyWashSource(actor, skip, validator, radiusOverride, skipSame
     local x, y, z = utility.position(actor)
     if not x then return nil, nil end
     local radius = math.max(1, math.min(8,
-        math.floor(radiusOverride or utility.config("downtimeWashRadius") or 4)))
+        math.floor(radiusOverride or utility.config("downtimeWashRadius"))))
     for distance = 0, skipSameFloor and -1 or radius do
         for dx = -distance, distance do
             for dy = -distance, distance do
@@ -1303,7 +1303,7 @@ local function reachableWashSource(actor, state, skip)
             end
         end
         local radius = math.max(1, math.min(8,
-            math.floor(utility.config("downtimeWashRadius") or 4)))
+            math.floor(utility.config("downtimeWashRadius"))))
         survey = {
             originKey = originKey, radius = radius,
             scanIndex = 0, goals = {}, owners = {}, sourcesSeen = 0,
@@ -1653,7 +1653,7 @@ local function coolFurniture(state, object, current)
     if type(state) ~= "table" or object == nil then return end
     state.failedFurniture = state.failedFurniture or setmetatable({}, { __mode = "k" })
     state.failedFurniture[object] = (tonumber(current) or U().nowMs())
-        + (tonumber(U().config("downtimeFurnitureFailureCooldownMs")) or 60000)
+        + (U().config("downtimeFurnitureFailureCooldownMs"))
 end
 
 local function seatingStatus(actor)
@@ -1992,9 +1992,9 @@ local function seatActivityAtTier(actor, state, current, seatOnly, tier)
         if markedStatus == "searching" then return nil, "searching" end
     end
     local radius = math.max(1, math.min(12,
-        math.floor(tonumber(utility.config("downtimeFurnitureRadius")) or 8)))
+        math.floor(utility.config("downtimeFurnitureRadius"))))
     local budget = math.max(16,
-        math.floor(tonumber(utility.config("downtimeFurnitureSquareBudget")) or 200))
+        math.floor(utility.config("downtimeFurnitureSquareBudget")))
     local actorRoom, actorRoomOk = utility.call(actorSquare, "getRoom")
     local scanned = 0
     local chairFallback
@@ -2093,14 +2093,14 @@ local function floorRestActivity(actor, furnitureAvailable, following)
     if furnitureAvailable or seatingStatus(actor) ~= "standing" then return nil end
     local fatigue = utility.clamp(tonumber(
         utility.characterStatValue(actor, "FATIGUE", 0)) or 0, 0, 1)
-    local threshold = tonumber(utility.config("needsFatigueThreshold")) or 0.50
+    local threshold = utility.config("needsFatigueThreshold")
     if following then
         if utility.characterStatValue(actor, "ENDURANCE", 1) >= 0.65 then return nil end
     elseif fatigue < threshold then return nil end
     return {
         kind = "rest_floor",
         score = 36 + math.floor(fatigue * 12),
-        durationMs = tonumber(utility.config("downtimeFloorRestMs")) or 12000,
+        durationMs = utility.config("downtimeFloorRestMs"),
         fact = { activity = "rest_floor", fatigue = fatigue },
     }
 end
@@ -2177,7 +2177,7 @@ local function approachFurniture(actor, activity)
                 local current = U().nowMs()
                 activity.lightSince = activity.lightSince or current
                 if current - activity.lightSince
-                    > (tonumber(U().config("downtimeLightSwitchMs")) or 12000) then
+                    > (U().config("downtimeLightSwitchMs")) then
                     if SC.Navigation and type(SC.Navigation.cancel) == "function" then
                         SC.Navigation.cancel(actor, "light_switch_unreachable")
                     end
@@ -3108,7 +3108,7 @@ function Study.nearbyBody(actor)
     local actorSquare = utility.squareOf(actor)
     local room = utility.call(actorSquare, "getRoom")
     local indoors = room ~= nil
-    local radius = math.max(1, math.min(10, math.floor(utility.config("downtimeStudyRadius") or 6)))
+    local radius = math.max(1, math.min(10, math.floor(utility.config("downtimeStudyRadius"))))
     for distance = 0, radius do
         for dx = -distance, distance do
             for dy = -distance, distance do
@@ -3143,7 +3143,7 @@ function Study.chance(commands)
     commands = type(commands) == "table" and commands or {}
     if (tonumber(commands.stress) or 0) >= 65 then return 0 end
     local profile = type(commands.personalityProfile) == "table" and commands.personalityProfile or {}
-    local chance = (tonumber(utility.config("downtimeStudyChancePercent")) or 18)
+    local chance = (utility.config("downtimeStudyChancePercent"))
         + Study.trait(profile, "practicality") * 10 - Study.trait(profile, "caution") * 8
         + Study.trait(profile, "courage") * 4
     if SC.Background and type(SC.Background.downtimeModifier) == "function" then
@@ -3158,15 +3158,15 @@ end
 
 function Study.activity(actor, commands, state, current)
     local utility = U()
-    if current - (state.safeSince or current) < (utility.config("downtimeStudySafeMs") or 20000) then
+    if current - (state.safeSince or current) < (utility.config("downtimeStudySafeMs")) then
         return nil
     end
     if current - (tonumber(state.studiedAt) or -math.huge)
-            < (utility.config("downtimeStudyActorCooldownMs") or 900000)
-        or current - Study.lastPartyAt < (utility.config("downtimeStudyPartyCooldownMs") or 240000) then
+            < (utility.config("downtimeStudyActorCooldownMs"))
+        or current - Study.lastPartyAt < (utility.config("downtimeStudyPartyCooldownMs")) then
         return nil
     end
-    local window = math.max(10000, tonumber(utility.config("downtimeStudyRollWindowMs")) or 90000)
+    local window = math.max(10000, utility.config("downtimeStudyRollWindowMs"))
     local roll = Study.hash(tostring(utility.idOf(actor)) .. ":study:"
         .. tostring(math.floor(current / window))) % 100
     if roll >= Study.chance(commands) then return nil end
@@ -3254,9 +3254,9 @@ function Study.lines(actor, commands, body, current)
         middle[#middle + 1] = { topic = "study.ours.team", weight = 3 }
     end
     local age = not skeleton and Study.ageHours(body) or nil
-    if age and age < (utility.config("downtimeStudyFreshHours") or 12) then
+    if age and age < (utility.config("downtimeStudyFreshHours")) then
         middle[#middle + 1] = { topic = "study.fresh", weight = 2 }
-    elseif age and age > (utility.config("downtimeStudyOldHours") or 96) then
+    elseif age and age > (utility.config("downtimeStudyOldHours")) then
         middle[#middle + 1] = { topic = "study.old", weight = 2 }
     end
     local profession = Study.PROFESSION_ALIASES[profile.profession] or profile.profession
@@ -3283,7 +3283,7 @@ function Study.lines(actor, commands, body, current)
     if type(ritual) == "table" and ritual.id and has("study.ritual." .. tostring(ritual.id)) then
         closers[#closers + 1] = { topic = "study.ritual." .. tostring(ritual.id), weight = 3 }
     end
-    if Study.hash(seed .. ":closer") % 100 < (utility.config("downtimeStudyCloserPercent") or 75) then
+    if Study.hash(seed .. ":closer") % 100 < (utility.config("downtimeStudyCloserPercent")) then
         local closer = Study.pick(closers, Study.hash(seed .. ":closerPick"))
         if closer then lines[#lines + 1] = { topic = closer.topic } end
     end
@@ -3292,9 +3292,9 @@ end
 
 function Study.duration(kind)
     local utility = U()
-    if kind == "study_corpse" then return utility.config("downtimeStudyMs") or 7000 end
-    if kind == "pay_respects" then return utility.config("downtimeRespectMs") or 6000 end
-    return utility.config("downtimeActivityMs") or 6000
+    if kind == "study_corpse" then return utility.config("downtimeStudyMs") end
+    if kind == "pay_respects" then return utility.config("downtimeRespectMs") end
+    return utility.config("downtimeActivityMs")
 end
 
 -- The start claims the companion and party cooldowns, so an interrupted or
@@ -3310,7 +3310,7 @@ function Study.speakNext(actor, activity, now)
     local queue = activity and activity.lines
     if type(queue) ~= "table" or #queue == 0 or now < (activity.nextLineAt or 0) then return false end
     local line = table.remove(queue, 1)
-    activity.nextLineAt = now + (U().config("downtimeStudyLineGapMs") or 2600)
+    activity.nextLineAt = now + (U().config("downtimeStudyLineGapMs"))
     if not SC.Dialogue or type(SC.Dialogue.say) ~= "function" then return false end
     local spoken = SC.Dialogue.say(actor, line.topic, nil, line.arguments, {
         recentLimit = 6, salt = line.topic .. ":" .. tostring(now),
@@ -3436,18 +3436,18 @@ end
 function Respect.chance(commands, current)
     local utility = U()
     commands = type(commands) == "table" and commands or {}
-    if (tonumber(commands.stress) or 0) >= (tonumber(utility.config("respectStressLimit")) or 72) then
+    if (tonumber(commands.stress) or 0) >= (utility.config("respectStressLimit")) then
         return 0
     end
     local profile = type(commands.personalityProfile) == "table" and commands.personalityProfile or {}
     local voice = SC.Personality and type(SC.Personality.voice) == "function"
         and SC.Personality.voice(profile) or "practical"
-    local chance = (tonumber(utility.config("respectChancePercent")) or 10)
+    local chance = (utility.config("respectChancePercent"))
         * (Respect.VOICE_SCALE[voice] or 1)
     local ended = SC.Tales and type(SC.Tales.lastEpisodeEndedAt) == "function"
         and tonumber(SC.Tales.lastEpisodeEndedAt()) or nil
     if ended and current >= ended
-        and current - ended <= (tonumber(utility.config("respectAfterFightMs")) or 120000) then
+        and current - ended <= (utility.config("respectAfterFightMs")) then
         chance = chance * 2
     end
     return math.max(0, math.min(100, chance))
@@ -3473,15 +3473,15 @@ end
 
 function Respect.activity(actor, commands, state, current)
     local utility = U()
-    if current - (state.safeSince or current) < (utility.config("downtimeStudySafeMs") or 20000) then
+    if current - (state.safeSince or current) < (utility.config("downtimeStudySafeMs")) then
         return nil
     end
     if current - (tonumber(state.respectedAt) or -math.huge)
-            < (utility.config("respectActorCooldownMs") or 2700000)
-        or current - Respect.lastPartyAt < (utility.config("respectPartyCooldownMs") or 1200000) then
+            < (utility.config("respectActorCooldownMs"))
+        or current - Respect.lastPartyAt < (utility.config("respectPartyCooldownMs")) then
         return nil
     end
-    local window = math.max(10000, tonumber(utility.config("downtimeStudyRollWindowMs")) or 90000)
+    local window = math.max(10000, utility.config("downtimeStudyRollWindowMs"))
     local roll = Study.hash(tostring(utility.idOf(actor)) .. ":respect:"
         .. tostring(math.floor(current / window))) % 100
     if roll >= Respect.chance(commands, current) then return nil end
@@ -3513,7 +3513,7 @@ end
 function Respect.react(actor, now)
     local utility = U()
     if Study.hash(tostring(utility.idOf(actor)) .. ":react:" .. tostring(now)) % 100
-        >= (tonumber(utility.config("respectReactionPercent")) or 30) then
+        >= (utility.config("respectReactionPercent")) then
         return nil
     end
     local owner = SC.Banter
@@ -3521,7 +3521,7 @@ function Respect.react(actor, now)
         or not SC.Registry or not SC.Dialogue or type(SC.Dialogue.say) ~= "function" then
         return nil
     end
-    local radius = tonumber(utility.config("respectReactionRadius")) or 8
+    local radius = utility.config("respectReactionRadius")
     for _, record in ipairs(SC.Registry.records()) do
         if record.actor ~= actor and owner.availableSpeaker(record, actor, now, radius) then
             local spoken = SC.Dialogue.say(record.actor, "respects.reaction", nil, nil, {
@@ -4374,7 +4374,7 @@ local function candidates(actor, commands, state, current, desiredKind, requeste
     local lastFact = state and state.lastFact or nil
     if type(lastFact) == "table" and tonumber(lastFact.completedAt) then
         local age = current - tonumber(lastFact.completedAt)
-        if age >= 0 and age < (utility.config("ambientRepeatCooldownMs") or 60000)
+        if age >= 0 and age < (utility.config("ambientRepeatCooldownMs"))
             and (lastFact.activity == "read" or lastFact.activity == "sit") then
             for index = #filtered, 1, -1 do
                 if filtered[index].kind == lastFact.activity then table.remove(filtered, index) end
@@ -4558,12 +4558,12 @@ local function failActivity(actor, state, reason, detail)
                 or reason == "no_interaction_targets")
         if not routeBlocked then
             state.furnitureBackoffUntil = U().nowMs()
-                + (tonumber(U().config("downtimeFurnitureFailureCooldownMs")) or 60000)
+                + (U().config("downtimeFurnitureFailureCooldownMs"))
         end
     end
     local released, releaseReason = releaseDowntimeResources(actor, state, activity, reason)
     if released ~= true then return true, releaseReason or "native_care_release_pending" end
-    state.nextEvaluationAt = U().nowMs() + (U().config("downtimeIntervalMs") or 1500)
+    state.nextEvaluationAt = U().nowMs() + (U().config("downtimeIntervalMs"))
     local service = supervisor()
     if service and activity.supervisorToken
         and service.isCurrent(activity.supervisorToken) then
@@ -5286,12 +5286,11 @@ local function beginActivity(actor, state, activity, commands, now)
             activity.gameDurationHours = nil
             activity.durationMs = activity.fact and activity.fact.seatingFor and 1500
                 or activity.recoveryRest
-                    and (tonumber(U().config("followSitRecoveryMaximumMs")) or 60000)
-                or (tonumber(U().config("followSitDurationMs")) or 15000)
+                    and (U().config("followSitRecoveryMaximumMs"))
+                or (U().config("followSitDurationMs"))
         end
         activity.deadlines = activity.deadlines or {}
-        activity.deadlines.animating = tonumber(
-            U().config("bedEntryTimeoutMs")) or 12000
+        activity.deadlines.animating = U().config("bedEntryTimeoutMs")
         -- Game-time rests can outlast a real-time supervisor deadline. Their
         -- own world-clock completion and the normal danger/order cancels own
         -- the wait instead.
@@ -5583,7 +5582,7 @@ local function beginActivity(actor, state, activity, commands, now)
     state.active = activity
     if activity.followPause and not activity.recoveryRest
         and not (activity.fact and activity.fact.seatingFor) then
-        state.followSitCooldownUntil = now + (tonumber(U().config("followSitCooldownMs")) or 180000)
+        state.followSitCooldownUntil = now + (U().config("followSitCooldownMs"))
     end
     state.idleStopped = false
     debugTrace(actor, "start", activity, activity.approaching and "approaching" or "action_started")
@@ -5879,9 +5878,9 @@ local function finishActivity(actor, state, now)
     state.active = nil
     if activity.followPause and not activity.recoveryRest
         and not (activity.fact and activity.fact.seatingFor) then
-        state.followSitCooldownUntil = now + (tonumber(U().config("followSitCooldownMs")) or 180000)
+        state.followSitCooldownUntil = now + (U().config("followSitCooldownMs"))
     end
-    state.nextEvaluationAt = now + (U().config("downtimeIntervalMs") or 1500)
+    state.nextEvaluationAt = now + (U().config("downtimeIntervalMs"))
     local service = supervisor()
     if service and activity.supervisorToken and service.isCurrent(activity.supervisorToken) then
         service.complete(activity.supervisorToken, "completed", {
@@ -6568,7 +6567,7 @@ function ActivityUpdate.approachAndEnter(actor, state, current, utility)
         end
         local elapsed = current - (tonumber(state.active.entryStartedAt) or current)
         if entryState ~= "entering"
-            or elapsed >= (utility.config("bedEntryTimeoutMs") or 12000) then
+            or elapsed >= (utility.config("bedEntryTimeoutMs")) then
             local prefix = state.active.kind == "rest_bed" and "bed"
                 or floorRest and "floor" or "furniture"
             return failActivity(actor, state, entryState == "entering"
@@ -6739,9 +6738,9 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
     local fatigue=utility.characterStatValue(actor,"FATIGUE",0)
     local active=state.active
     local seekSleep=active and sleepInterruptible[active.kind]
-        and (desiredKind=="rest_bed" or fatigue >= (tonumber(utility.config("needsFatigueEmergency")) or 0.82))
+        and (desiredKind=="rest_bed" or fatigue >= (utility.config("needsFatigueEmergency")))
         or not active and seatingStatus(actor)~="standing"
-            and fatigue > (tonumber(utility.config("sleepFatigueThreshold")) or 0.30)
+            and fatigue > (utility.config("sleepFatigueThreshold"))
     if seekSleep and select(1,utility.call(actor,"getVehicle"))==nil
         and current >= (state.nextSleepEvaluationAt or 0) then
         state.nextSleepEvaluationAt=current+5000
@@ -6771,12 +6770,12 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
 
     local settlingForHabit = fieldBreak
         or commands.order == "stay" and (desiredKind == "smoke_break" or desiredKind == "drink_break")
-    if current - state.safeSince < (utility.config("downtimeSafeMs") or 5000) then
+    if current - state.safeSince < (utility.config("downtimeSafeMs")) then
         if not state.idleStopped then utility.stop(actor) state.idleStopped = true end
         return recoveryRequested or settlingForHabit, "settling"
     end
     if current < state.nextEvaluationAt then return recoveryRequested or settlingForHabit, "cooldown" end
-    state.nextEvaluationAt = current + (utility.config("downtimeIntervalMs") or 1500)
+    state.nextEvaluationAt = current + (utility.config("downtimeIntervalMs"))
     if recoveryRequested then
         -- Native standing recovery can stop entirely under a heavy load.
         -- Sit here instead of asking an exhausted carrier to walk to furniture.

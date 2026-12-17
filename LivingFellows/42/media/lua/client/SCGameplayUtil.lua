@@ -310,7 +310,7 @@ function U.diagnostic(subsystem, actor, message)
     local now = U.nowMs()
     local nextAllowed = diagnostics[key] or 0
     if now < nextAllowed then return end
-    diagnostics[key] = now + (U.config("diagnosticCooldownMs") or 10000)
+    diagnostics[key] = now + (U.config("diagnosticCooldownMs"))
     outputDiagnostic("[LivingFellows/" .. tostring(subsystem) .. "] actor="
         .. tostring(actorId) .. " " .. tostring(message))
 end
@@ -359,8 +359,8 @@ function U.safeSubsystem(subsystem, actor, callback, ...)
     end
     circuit.failures = circuit.failures + 1
     U.diagnostic(subsystem, actor, a)
-    if circuit.failures >= (U.config("circuitBreakerErrors") or 3) then
-        circuit.disabledUntil = now + (U.config("circuitBreakerResetMs") or 30000)
+    if circuit.failures >= (U.config("circuitBreakerErrors")) then
+        circuit.disabledUntil = now + (U.config("circuitBreakerResetMs"))
         circuit.failures = 0
     end
     return false, a
@@ -857,7 +857,7 @@ function U.bodyBlocksSegmentAt(ax, ay, ox, oy, toX, toY, clearance)
     local projection = lengthSq > 0.000001 and ((ox - ax) * dx + (oy - ay) * dy) / lengthSq or 0
     projection = math.max(0, math.min(1, projection))
     local nearX, nearY = ax + dx * projection, ay + dy * projection
-    local radius = tonumber(clearance) or tonumber(U.config("navigationBodyClearance")) or 0.5
+    local radius = tonumber(clearance) or U.config("navigationBodyClearance")
     local distanceSq = (ox - nearX)^2 + (oy - nearY)^2
     local startDistanceSq = (ox - ax)^2 + (oy - ay)^2
     local endDistanceSq = (ox - toX)^2 + (oy - toY)^2
@@ -1608,7 +1608,7 @@ function U.inventoryLoad(actor)
     end
     if not weightOk or type(weight) ~= "number" then
         weight = 0
-        for _, item in ipairs(U.inventoryItems(inventory, U.config("logisticsInventoryItemBudget") or 256)) do
+        for _, item in ipairs(U.inventoryItems(inventory, U.config("logisticsInventoryItemBudget"))) do
             weight = weight + U.itemWeight(item)
         end
     end
@@ -2346,10 +2346,10 @@ function U.speechDisplayMillis(textValue, requestedMillis)
     local line = tostring(textValue)
     -- The ventriloquist's very short opener yields to a reply on the same actor.
     if requestedMillis == 3000 and #line <= 48 then return requestedMillis end
-    local minimum = tonumber(U.config("dialogueDisplayMinMs")) or 8000
-    local maximum = math.max(minimum, tonumber(U.config("dialogueDisplayMaxMs")) or 15000)
-    local base = tonumber(U.config("dialogueDisplayBaseMs")) or 5000
-    local perCharacter = tonumber(U.config("dialogueDisplayPerCharacterMs")) or 70
+    local minimum = U.config("dialogueDisplayMinMs")
+    local maximum = math.max(minimum, U.config("dialogueDisplayMaxMs"))
+    local base = U.config("dialogueDisplayBaseMs")
+    local perCharacter = U.config("dialogueDisplayPerCharacterMs")
     return math.floor(math.max(minimum,
         math.min(maximum, base + #line * perCharacter)))
 end
@@ -2450,7 +2450,7 @@ function U.registryLiving(limit)
     if limit == false then
         maximum = math.huge
     else
-        maximum = limit or U.config("maxCompanions") or 16
+        maximum = limit or U.config("maxCompanions")
     end
     if type(living) == "table" and #living == 0 then
         for _, entry in pairs(living) do

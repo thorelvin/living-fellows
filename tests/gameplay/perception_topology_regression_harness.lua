@@ -419,7 +419,7 @@ local function verifyLocalCoverage(amount)
             .. tostring(seenCount) .. ", pending=" .. tostring(meta and meta.pending)
             .. ", fresh=" .. tostring(meta and meta.freshComplete) .. ")")
     check(peakInspected <= (SC.GameplayUtil.config(
-            "perceptionNativeRosterQueryPerSlice") or 128),
+            "perceptionNativeRosterQueryPerSlice")),
         tostring(amount) .. " local spatial candidates obey the per-slice inspection budget")
 end
 verifyLocalCoverage(65)

@@ -23,12 +23,6 @@ local Banter = SC.Banter
 
 local function U() return SC.GameplayUtil end
 
-local function config(key, fallback)
-    local value = tonumber(U().config(key))
-    if value == nil then return fallback end
-    return value
-end
-
 -- Live Mod Options affect only the start of optional chatter. A conversation
 -- already in progress, a direct greeting, and urgent speech keep their timing.
 function Banter.chatterMultiplier()
@@ -41,8 +35,8 @@ function Banter.chatterMultiplier()
     return 1
 end
 
-local function chatterGap(key, fallback)
-    return math.max(0, config(key, fallback)) * Banter.chatterMultiplier()
+local function scaledChatterGap(gap)
+    return math.max(0, gap) * Banter.chatterMultiplier()
 end
 
 -- ---------------------------------------------------------------------------
@@ -1726,7 +1720,7 @@ local function sleepHasPriority(actor)
     local utility = U()
     local fatigue = type(utility.characterStatValue) == "function"
         and utility.characterStatValue(actor, "FATIGUE", 0) or 0
-    return (tonumber(fatigue) or 0) >= config("needsFatigueEmergency", 0.82)
+    return (tonumber(fatigue) or 0) >= U().config("needsFatigueEmergency")
 end
 
 local function calm(snapshot)
@@ -1774,7 +1768,7 @@ local function available(record, player, current, radius, speechOnly)
         and type(SC.Positioning.activeConversation) == "function"
         and SC.Positioning.activeConversation(actor) ~= nil then return nil end
     local spokenAt = lastSpokenAt(actor)
-    if spokenAt and current - spokenAt < config("banterSpeakerQuietMs", 15000) then return nil end
+    if spokenAt and current - spokenAt < U().config("banterSpeakerQuietMs") then return nil end
     return commands
 end
 
@@ -1825,7 +1819,7 @@ local function freeSurvivor(record, current)
     if SC.Positioning and type(SC.Positioning.activeConversation) == "function"
         and SC.Positioning.activeConversation(actor) ~= nil then return nil end
     local spokenAt = lastSpokenAt(actor)
-    if spokenAt and current - spokenAt < config("banterSpeakerQuietMs", 15000) then return nil end
+    if spokenAt and current - spokenAt < U().config("banterSpeakerQuietMs") then return nil end
     return commandState(actor)
 end
 
@@ -1886,7 +1880,7 @@ local function beginExchange(first, second, openTopic, replyTopic,
         end
         return false, "conversation_speech_rejected"
     end
-    local beatDelay = config("companionConversationReplyMs", 2800)
+    local beatDelay = U().config("companionConversationReplyMs")
     party.exchange = {
         id = exchangeId, first = first, second = second, replyTopic = replyTopic,
         firstCommands = firstCommands, secondCommands = secondCommands,
@@ -1899,7 +1893,7 @@ local function beginExchange(first, second, openTopic, replyTopic,
             or current + (U().speechDisplayMillis and U().speechDisplayMillis(line) or 8000),
         beat = beat, faceToFace = posed,
         nextAt = current + beatDelay,
-        expiresAt = current + math.max(config("companionConversationTimeoutMs", 9000),
+        expiresAt = current + math.max(U().config("companionConversationTimeoutMs"),
             beatDelay + 5000), kind = kind,
     }
     party.lastFlavorAt = current
@@ -1990,7 +1984,7 @@ local function exchangePulse(records, current)
             exchange.secondSpokenTopic)
         or not U().sameFloor(exchange.first, exchange.second)
         or U().distance(exchange.first, exchange.second)
-            > config("campConversationDistance", 8)
+            > U().config("campConversationDistance")
         or (exchange.kind ~= "intrusive" and not (U().canSee(exchange.first,
             exchange.second) or U().canSee(exchange.second, exchange.first)))
         or (exchange.kind ~= "intrusive" and SC.Factions
@@ -2031,7 +2025,7 @@ local function exchangePulse(records, current)
             excludedLines = exchange.kind == "intrusive"
                 and party.intrusiveRecentSet or nil,
             recentLimit = exchange.kind == "intrusive"
-                and config("intrusiveRecentLimit", 60) or nil,
+                and U().config("intrusiveRecentLimit") or nil,
         })
     if not spoken then
         releaseExchangePositions(exchange, "conversation_reply_rejected")
@@ -2051,7 +2045,7 @@ local function exchangePulse(records, current)
     end
     if not closing and exchange.closeTopic then
         exchange.stage = "close"
-        exchange.nextAt = math.max(current + config("companionConversationReplyMs", 2800),
+        exchange.nextAt = math.max(current + U().config("companionConversationReplyMs"),
             tonumber(exchange.firstReadableUntil) or current)
         exchange.expiresAt = exchange.nextAt + 5000
         return true, topic, true
@@ -2063,8 +2057,8 @@ end
 
 local function greetingPulse(player, records, current)
     if not budgetAllows(current) then return false, "flavor_budget" end
-    local radius = config("meetingGreetingDistance", 6)
-    local playerRadius = config("meetingGreetingPlayerDistance", 14)
+    local radius = U().config("meetingGreetingDistance")
+    local playerRadius = U().config("meetingGreetingPlayerDistance")
     local candidates, checkedCommands = {}, {}
     local peekExisting = SC.Commands and SC.Commands.peekExisting
     for _, record in ipairs(records or {}) do
@@ -2109,7 +2103,7 @@ local function greetingPulse(player, records, current)
                         if spoken then
                             party.exchange.player = player
                             rememberPair("metPairs", "metPairCount", key, current,
-                                math.max(16, math.floor(config("meetingGreetingMemoryLimit", 128))))
+                                math.max(16, math.floor(U().config("meetingGreetingMemoryLimit"))))
                             return true, topic
                         end
                         return false, topic
@@ -2258,16 +2252,16 @@ end
 local function campConversationPulse(player, records, current)
     if SC.Scenes then return sceneStartPulse(player, records, current, false) end
     if current - party.lastCampConversationAt
-        < chatterGap("campConversationPartyCooldownMs", 60000) then
+        < scaledChatterGap(U().config("campConversationPartyCooldownMs")) then
         return false, "camp_conversation_cooldown"
     end
     if not Banter.incidentalBudgetAllows(current) then return false, "flavor_budget" end
-    local radius = config("campConversationDistance", 8)
-    local actorCooldown = chatterGap("campConversationActorCooldownMs", 180000)
+    local radius = U().config("campConversationDistance")
+    local actorCooldown = scaledChatterGap(U().config("campConversationActorCooldownMs"))
     local candidates = {}
     for _, record in ipairs(records or {}) do
         local commands, freeToFace = availableForQuietTalk(record, player, current,
-            config("meetingGreetingPlayerDistance", 14))
+            U().config("meetingGreetingPlayerDistance"))
         local moving, movingOk
         if record.actor then moving, movingOk = U().call(record.actor, "isMoving") end
         if commands and (atCamp(record.actor)
@@ -2291,7 +2285,7 @@ local function campConversationPulse(player, records, current)
                 and U().sameFloor(firstActor, secondActor)
                 and U().distance(firstActor, secondActor) <= radius
                 and U().canSee(firstActor, secondActor)
-                and current - prior >= chatterGap("campConversationPairCooldownMs", 600000) then
+                and current - prior >= scaledChatterGap(U().config("campConversationPairCooldownMs")) then
                 local tableObject = conversationTable(firstActor, secondActor)
                 local openTopic = campPair and "banter.camp.open"
                     or "banter.shelter.open"
@@ -2358,10 +2352,10 @@ local function campConversationPulse(player, records, current)
                         party.exchange.firstCommands = first.commands
                         party.exchange.expiresAt = math.max(current + 18000,
                             party.exchange.firstReadableUntil
-                                + config("companionConversationReplyMs", 2800) + 5000)
+                                + U().config("companionConversationReplyMs") + 5000)
                         if SC.Gestures
                             and type(SC.Gestures.seatedConversation) == "function"
-                            and roll(config("tableConversationGestureChancePercent", 40),
+                            and roll(U().config("tableConversationGestureChancePercent"),
                                 firstActor, current) then
                             local gesturer = U().stableHash(key .. ":gesture:"
                                 .. tostring(current)) % 2 == 0
@@ -2383,14 +2377,14 @@ local function campConversationPulse(player, records, current)
 end
 
 budgetAllows = function(current)
-    return current - party.lastFlavorAt >= config("flavorPartySpeechGapMs", 20000)
+    return current - party.lastFlavorAt >= U().config("flavorPartySpeechGapMs")
 end
 
 -- Optional chatter has a longer party gap at lower levels. The ordinary
 -- budget above remains available to combat, interior distress, and replies.
 function Banter.incidentalBudgetAllows(current)
     current = tonumber(current) or U().nowMs()
-    return current - party.lastFlavorAt >= chatterGap("flavorPartySpeechGapMs", 20000)
+    return current - party.lastFlavorAt >= scaledChatterGap(U().config("flavorPartySpeechGapMs"))
 end
 
 local function intrusiveClock()
@@ -2424,7 +2418,7 @@ end
 
 intrusiveRemember = function(key)
     rememberPartyLine(party.intrusiveRecent, party.intrusiveRecentSet, key,
-        math.max(0, math.floor(config("intrusiveRecentLimit", 60))))
+        math.max(0, math.floor(U().config("intrusiveRecentLimit"))))
 end
 
 function Banter.noteKill(actor, current)
@@ -2435,8 +2429,8 @@ end
 
 local function intrusiveSafe(actor, records, current)
     if U().config("intrusiveThoughtsEnabled") == false then return false end
-    if current - party.lastIntrusiveAt < chatterGap("intrusivePartyCooldownMs", 2700000)
-        or current - party.lastRefusalAt < config("interiorRefusalPriorityMs", 5000)
+    if current - party.lastIntrusiveAt < scaledChatterGap(U().config("intrusivePartyCooldownMs"))
+        or current - party.lastRefusalAt < U().config("interiorRefusalPriorityMs")
         or party.exchange ~= nil or not Banter.incidentalBudgetAllows(current) then return false end
     if SC.Tales and type(SC.Tales.isTelling) == "function"
         and SC.Tales.isTelling() == true then return false end
@@ -2446,10 +2440,10 @@ local function intrusiveSafe(actor, records, current)
     local own = actorState(actor)
     if age and own.lastIntrusiveHour
         and age - own.lastIntrusiveHour
-            < chatterGap("intrusiveActorCooldownGameHours", 24) then return false end
+            < scaledChatterGap(U().config("intrusiveActorCooldownGameHours")) then return false end
     for _, record in ipairs(records or {}) do
         if record.actor and U().sameFloor(actor, record.actor)
-            and U().distance(actor, record.actor) <= config("intrusiveReplyDistance", 6)
+            and U().distance(actor, record.actor) <= U().config("intrusiveReplyDistance")
             and (not calm(recordSnapshot(record))
                 or (SC.Positioning
                     and type(SC.Positioning.activeConversation) == "function"
@@ -2520,7 +2514,7 @@ local PRIVATE_INTRUSIVE = {
 }
 
 local function intrusiveReply(actor, records, current)
-    if not intrusiveRoll(config("intrusiveReplyChancePercent", 35),
+    if not intrusiveRoll(U().config("intrusiveReplyChancePercent"),
         actor, current, "reply") then return end
     local best, bestCommands, bestDistance
     for _, record in ipairs(records or {}) do
@@ -2530,7 +2524,7 @@ local function intrusiveReply(actor, records, current)
             and U().sameFloor(actor, other)
             and select(1, U().call(other, "isMoving")) ~= true then
             local distance = U().distance(actor, other)
-            if distance <= config("intrusiveReplyDistance", 6)
+            if distance <= U().config("intrusiveReplyDistance")
                 and (bestDistance == nil or distance < bestDistance) then
                 best, bestCommands, bestDistance = other, commands, distance
             end
@@ -2540,8 +2534,8 @@ local function intrusiveReply(actor, records, current)
     party.exchange = {
         first = actor, second = best, replyTopic = "banter.intrusive.reply",
         secondCommands = bestCommands,
-        nextAt = current + config("companionConversationReplyMs", 2800),
-        expiresAt = current + config("companionConversationTimeoutMs", 9000),
+        nextAt = current + U().config("companionConversationReplyMs"),
+        expiresAt = current + U().config("companionConversationTimeoutMs"),
         kind = "intrusive",
     }
 end
@@ -2551,10 +2545,10 @@ local function intrusivePulse(actor, commands, records, current, kind)
     if not safe then return false end
     local own = actorState(actor)
     local recentKill = own.lastKillAt
-        and current - own.lastKillAt <= config("intrusiveEventWindowMs", 120000)
+        and current - own.lastKillAt <= U().config("intrusiveEventWindowMs")
     local chance = recentKill
-        and config("intrusiveAfterKillChancePercent", 12)
-        or config("intrusiveChancePercent", 3)
+        and U().config("intrusiveAfterKillChancePercent")
+        or U().config("intrusiveChancePercent")
     if not intrusiveRoll(chance, actor, current, "entry") then return false end
     local _, hour = intrusiveClock()
     local night = hour and (hour >= 21 or hour < 5)
@@ -2591,14 +2585,14 @@ local function intrusivePulse(actor, commands, records, current, kind)
     local stress, morale = tonumber(commands.stress) or 0,
         tonumber(commands.morale) or 55
     offer("dark", true, (stress >= 65 or morale <= 28)
-        and config("intrusiveDarkPercent", 35)
-        or config("intrusiveDarkBasePercent", 10))
+        and U().config("intrusiveDarkPercent")
+        or U().config("intrusiveDarkBasePercent"))
     candidates[#candidates + 1] = kind == "camp"
         and "banter.intrusive.camp" or "banter.intrusive.travel"
     for _, topic in ipairs(candidates) do
         local spoken, _, detail = speak(actor, topic, commands, nil, {
             salt = tostring(current), excludedLines = party.intrusiveRecentSet,
-            recentLimit = config("intrusiveRecentLimit", 60),
+            recentLimit = U().config("intrusiveRecentLimit"),
         })
         if spoken then
             intrusiveRemember(type(detail) == "table" and detail.lineKey)
@@ -2630,12 +2624,12 @@ function Banter.crowdYield(actor, blocker, current)
     if episode and episode.blocker == blocker then
         episode.clearSince, episode.lastClearAt = nil, nil
         if current - (tonumber(episode.spokenAt) or -math.huge)
-            < math.max(30000, config("crowdYieldSpeechCooldownMs", 8000)) then
+            < math.max(30000, U().config("crowdYieldSpeechCooldownMs")) then
             return false, "crowd_yield_episode_cooldown"
         end
     end
     if current - (tonumber(own.lastCrowdYieldAt) or -math.huge)
-        < config("crowdYieldSpeechCooldownMs", 8000) then
+        < U().config("crowdYieldSpeechCooldownMs") then
         return false, "crowd_yield_speech_cooldown"
     end
     local salt = pairKey(actor, blocker) .. ":" .. tostring(current)
@@ -2663,7 +2657,7 @@ end
 
 function Banter.availableSpeaker(record, player, current, radius)
     return available(record, player, tonumber(current) or U().nowMs(),
-        tonumber(radius) or config("ambientDialogueDistance", 10))
+        tonumber(radius) or U().config("ambientDialogueDistance"))
 end
 
 function Banter.playerIdleMs(current)
@@ -2678,7 +2672,7 @@ end
 function Banter.normalizeFlavor(value)
     local bucket = { version = 1, placesSeen = {}, storiesTold = {}, lastWorkoutDay = -1 }
     if type(value) ~= "table" then return bucket end
-    local count, limit = 0, math.max(0, math.floor(config("placesSeenLimit", 48)))
+    local count, limit = 0, math.max(0, math.floor(U().config("placesSeenLimit")))
     for key, seen in pairs(type(value.placesSeen) == "table" and value.placesSeen or {}) do
         if type(key) == "string" and key ~= "" and #key <= 48 and seen == true and count < limit then
             bucket.placesSeen[key] = true
@@ -2725,7 +2719,7 @@ end
 
 local function grabbedAllyNear(actor, snapshot)
     if type(snapshot) ~= "table" then return nil end
-    local radius = config("distractionAllyRadius", 8)
+    local radius = U().config("distractionAllyRadius")
     for _, ally in ipairs(snapshot.allies or {}) do
         local other = type(ally) == "table" and ally.actor or nil
         if other ~= nil and other ~= actor and isGrabbed(other)
@@ -2745,33 +2739,33 @@ end
 
 local function tryDistraction(actor, commands, assessment, current, mode)
     local own = actorState(actor)
-    if healthOf(actor, assessment) < config("distractionMinHealth", 40) then
+    if healthOf(actor, assessment) < U().config("distractionMinHealth") then
         return false, "distraction_too_hurt"
     end
     if current < (own.distractionCheckAt or -math.huge) then
         return false, "distraction_check_not_due"
     end
-    own.distractionCheckAt = current + config("distractionCheckMs", 4000)
-    if current - (own.distractionAt or -math.huge) < config("distractionActorCooldownMs", 60000) then
+    own.distractionCheckAt = current + U().config("distractionCheckMs")
+    if current - (own.distractionAt or -math.huge) < U().config("distractionActorCooldownMs") then
         return false, "distraction_actor_cooldown"
     end
-    if current - party.lastDistractionAt < config("distractionPartyCooldownMs", 20000) then
+    if current - party.lastDistractionAt < U().config("distractionPartyCooldownMs") then
         return false, "distraction_party_cooldown"
     end
     -- A fresh plea or warning wins; a distraction only fills the gaps.
     local spokenAt = lastSpokenAt(actor)
-    if spokenAt and current - spokenAt < config("distractionQuietMs", 3000) then
+    if spokenAt and current - spokenAt < U().config("distractionQuietMs") then
         return false, "distraction_recently_spoke"
     end
-    local chance = mode == "ally" and config("distractionAllyChancePercent", 25)
-        or config("distractionChancePercent", 35)
+    local chance = mode == "ally" and U().config("distractionAllyChancePercent")
+        or U().config("distractionChancePercent")
     if not roll(chance, actor, current) then return false, "distraction_not_rolled" end
     local topic = mode == "ally" and "banter.distraction.ally" or "banter.distraction.self"
     if not speak(actor, topic, commands) then return false, "distraction_speech_rejected" end
     own.distractionAt = current
     party.lastDistractionAt = current
     if mode == "self" then
-        own.verdictAt = current + config("distractionVerdictDelayMs", 3500)
+        own.verdictAt = current + U().config("distractionVerdictDelayMs")
     end
     return true, topic
 end
@@ -2794,27 +2788,27 @@ function Banter.overrunRefusal(actor, commands, assessment, current, options)
     local reliable = options.reliable == true
     local own = actorState(actor)
     local actorCooldown = reliable
-        and config("combatRequestedRefusalActorCooldownMs", 5000)
-        or config("combatRefusalActorCooldownMs", 120000)
+        and U().config("combatRequestedRefusalActorCooldownMs")
+        or U().config("combatRefusalActorCooldownMs")
     if current - (own.refusalAt or -math.huge)
         < actorCooldown then
         return false, "refusal_actor_cooldown"
     end
     local partyCooldown = reliable
-        and config("combatRequestedRefusalPartyCooldownMs", 1200)
-        or config("combatRefusalPartyCooldownMs", 30000)
+        and U().config("combatRequestedRefusalPartyCooldownMs")
+        or U().config("combatRefusalPartyCooldownMs")
     if current - party.lastRefusalAt
         < partyCooldown then
         return false, "refusal_party_cooldown"
     end
     local spokenAt = lastSpokenAt(actor)
-    local quiet = reliable and config("combatRequestedRefusalQuietMs", 1000)
-        or config("combatRefusalQuietMs", 5000)
+    local quiet = reliable and U().config("combatRequestedRefusalQuietMs")
+        or U().config("combatRefusalQuietMs")
     if spokenAt and current - spokenAt < quiet then
         return false, "refusal_recently_spoke"
     end
     local chance = reliable and 100
-        or config("combatRefusalChancePercent", 35)
+        or U().config("combatRefusalChancePercent")
     if not roll(chance, actor, current) then return false, "refusal_not_rolled" end
     if not speak(actor, topic, commands, nil, { salt = assessment.cause }) then
         return false, "refusal_speech_rejected"
@@ -2836,7 +2830,7 @@ function Banter.combatPulse(actor, player, snapshot, commands, assessment, curre
         or (type(snapshot) == "table" and snapshot.encircled == true)
     if own.verdictAt and current >= own.verdictAt then
         own.verdictAt = nil
-        if trouble and roll(config("distractionVerdictChancePercent", 50), actor, current) then
+        if trouble and roll(U().config("distractionVerdictChancePercent"), actor, current) then
             speak(actor, "banter.distraction.verdict", commands)
         end
     end
@@ -2887,7 +2881,7 @@ local function interiorEligible(actor, player, commands, current)
         return false, "interior_not_recruited"
     end
     if player == nil or U().isDead(player) or not U().sameFloor(actor, player)
-        or U().distance(actor, player) > config("interiorSpeechDistance", 10) then
+        or U().distance(actor, player) > U().config("interiorSpeechDistance") then
         return false, "interior_player_not_nearby"
     end
     if SC.ActionSupervisor and type(SC.ActionSupervisor.current) == "function"
@@ -2895,7 +2889,7 @@ local function interiorEligible(actor, player, commands, current)
         return false, "interior_actor_busy"
     end
     local spokenAt = lastSpokenAt(actor)
-    if spokenAt and current - spokenAt < config("banterSpeakerQuietMs", 15000) then
+    if spokenAt and current - spokenAt < U().config("banterSpeakerQuietMs") then
         return false, "interior_recently_spoke"
     end
     return true
@@ -2914,46 +2908,46 @@ function Banter.interiorPulse(actor, player, current, suppliedCommands)
     local prior = own.interiorSample
     own.interiorSample = sample
     if type(prior) ~= "table" then
-        own.nicotineArmed = sample.nicotine < config("interiorNicotineThreshold", 0.12)
+        own.nicotineArmed = sample.nicotine < U().config("interiorNicotineThreshold")
         return false, "interior_baseline"
     end
 
-    if sample.nicotine <= config("interiorNicotineResetThreshold", 0.04) then
+    if sample.nicotine <= U().config("interiorNicotineResetThreshold") then
         own.nicotineArmed = true
     end
-    local panicThreshold = config("interiorPanicThreshold", 2)
+    local panicThreshold = U().config("interiorPanicThreshold")
     local topic, chance, diaryKind
     if prior.panic < panicThreshold and sample.panic >= panicThreshold then
         topic, chance, diaryKind = "banter.interior.panic_onset",
-            config("interiorPanicChancePercent", 100), "panic"
+            U().config("interiorPanicChancePercent"), "panic"
     elseif prior.panic >= panicThreshold and sample.panic < panicThreshold then
         topic, chance, diaryKind = "banter.interior.panic_recovery",
-            config("interiorPanicChancePercent", 100), "panic"
+            U().config("interiorPanicChancePercent"), "panic"
     else
         local actorRise = sample.stress - prior.stress
         local playerRise = playerSample.stress - (tonumber(prior.playerStress) or playerSample.stress)
         if not trait(actor, "DEAF")
-            and actorRise >= config("interiorStressRiseThreshold", 0.08)
-            and playerRise <= config("interiorPlayerStressRiseTolerance", 0.03) then
+            and actorRise >= U().config("interiorStressRiseThreshold")
+            and playerRise <= U().config("interiorPlayerStressRiseTolerance") then
             topic, chance, diaryKind = "banter.interior.dread",
-                config("interiorDreadChancePercent", 60), "dread"
+                U().config("interiorDreadChancePercent"), "dread"
         elseif trait(actor, "SMOKER") and own.nicotineArmed ~= false
-            and prior.nicotine < config("interiorNicotineThreshold", 0.12)
-            and sample.nicotine >= config("interiorNicotineThreshold", 0.12) then
+            and prior.nicotine < U().config("interiorNicotineThreshold")
+            and sample.nicotine >= U().config("interiorNicotineThreshold") then
             topic, chance, diaryKind = "banter.interior.nicotine",
-                config("interiorNicotineChancePercent", 65), "nicotine"
+                U().config("interiorNicotineChancePercent"), "nicotine"
             own.nicotineArmed = false
         end
     end
     if topic == nil then return false, "interior_no_transition" end
-    if current - party.lastRefusalAt < config("interiorRefusalPriorityMs", 5000) then
+    if current - party.lastRefusalAt < U().config("interiorRefusalPriorityMs") then
         return false, "interior_refusal_priority"
     end
     if current - (own.interiorSpokenAt or -math.huge)
-        < config("interiorActorCooldownMs", 180000) then
+        < U().config("interiorActorCooldownMs") then
         return false, "interior_actor_cooldown"
     end
-    if current - party.lastInteriorAt < config("interiorPartyCooldownMs", 45000) then
+    if current - party.lastInteriorAt < U().config("interiorPartyCooldownMs") then
         return false, "interior_party_cooldown"
     end
     if not budgetAllows(current) then return false, "flavor_budget" end
@@ -3029,17 +3023,17 @@ local function jokePulse(player, records, current, idle, inVehicle)
     local stillFor = current - idle.since
     local tier
     if idle.firstDone and not idle.secondDone
-        and stillFor >= chatterGap("idleJokeSecondMs", 600000) then
+        and stillFor >= scaledChatterGap(U().config("idleJokeSecondMs")) then
         tier = "second"
-    elseif not idle.firstDone and stillFor >= chatterGap("idleJokeFirstMs", 180000) then
+    elseif not idle.firstDone and stillFor >= scaledChatterGap(U().config("idleJokeFirstMs")) then
         tier = "first"
     end
     if tier == nil then return false, "idle_not_due" end
-    if tier == "first" and current - party.lastJokeAt < chatterGap("idleJokeRearmMs", 300000) then
+    if tier == "first" and current - party.lastJokeAt < scaledChatterGap(U().config("idleJokeRearmMs")) then
         return false, "idle_rearming"
     end
     if not Banter.incidentalBudgetAllows(current) then return false, "flavor_budget" end
-    local radius = config("ambientDialogueDistance", 10)
+    local radius = U().config("ambientDialogueDistance")
     local best, bestCommands, bestJoked
     for _, record in ipairs(records or {}) do
         local commands = available(record, player, current, radius)
@@ -3079,7 +3073,7 @@ end
 
 local function rememberPlace(key)
     if party.placeKeys[key] then return end
-    if party.placeKeyCount >= config("placeCommentMemoryLimit", 256) then
+    if party.placeKeyCount >= U().config("placeCommentMemoryLimit") then
         party.placeKeys, party.placeKeyCount = {}, 0
     end
     party.placeKeys[key] = true
@@ -3100,7 +3094,7 @@ local function rememberSeenPlace(actor, commands, group)
     if type(flavor) ~= "table" or flavor.placesSeen[group] then return false end
     local count = 0
     for _ in pairs(flavor.placesSeen) do count = count + 1 end
-    if count >= math.max(0, math.floor(config("placesSeenLimit", 48))) then return false end
+    if count >= math.max(0, math.floor(U().config("placesSeenLimit"))) then return false end
     flavor.placesSeen[group] = true
     if SC.Commands and type(SC.Commands.persist) == "function" then
         pcall(SC.Commands.persist, actor)
@@ -3117,11 +3111,11 @@ local function placePulse(player, records, current)
     local building = buildingOf(square)
     local key = tostring(building or roomName) .. "|" .. group
     if party.placeKeys[key] then return false, "place_already_commented" end
-    if current - party.lastPlaceAt < chatterGap("placeCommentPartyCooldownMs", 60000) then
+    if current - party.lastPlaceAt < scaledChatterGap(U().config("placeCommentPartyCooldownMs")) then
         return false, "place_cooldown"
     end
     if not Banter.incidentalBudgetAllows(current) then return false, "flavor_budget" end
-    local radius = config("placeCommentRadius", 8)
+    local radius = U().config("placeCommentRadius")
     local lines = PLACE_LINES[group] or {}
     local best, bestCommands, bestTopic, bestScore
     for _, record in ipairs(records or {}) do
@@ -3155,7 +3149,7 @@ end
 -- overhead speech: it never touches that activity, facing, path or posture.
 local function routinePulse(player, records, current)
     if current - party.lastRoutineAt
-        < chatterGap("routineBanterIntervalMs", 90000) then
+        < scaledChatterGap(U().config("routineBanterIntervalMs")) then
         return false, "routine_cooldown"
     end
     if not Banter.incidentalBudgetAllows(current) then return false, "flavor_budget" end
@@ -3167,7 +3161,7 @@ local function routinePulse(player, records, current)
     for _, record in ipairs(records or {}) do
         local actor = record.actor
         local commands = available(record, player, current,
-            config("ambientDialogueDistance", 10), true)
+            U().config("ambientDialogueDistance"), true)
         if commands and supervisor.current(actor) ~= nil then
             local prior = actorState(actor).lastRoutineAt or -math.huge
             if best == nil or prior < oldest then
@@ -3201,10 +3195,10 @@ end
 -- touches the formation, route or posture.
 local function followPulse(player, records, current, inVehicle)
     if inVehicle then return false, "follow_in_vehicle" end
-    if current - party.lastMovedAt >= config("followBanterSettledMs", 30000) then
+    if current - party.lastMovedAt >= U().config("followBanterSettledMs") then
         return false, "follow_leader_settled"
     end
-    if current - party.lastFollowAt < chatterGap("followBanterIntervalMs", 120000) then
+    if current - party.lastFollowAt < scaledChatterGap(U().config("followBanterIntervalMs")) then
         return false, "follow_cooldown"
     end
     if not Banter.incidentalBudgetAllows(current) then return false, "flavor_budget" end
@@ -3213,7 +3207,7 @@ local function followPulse(player, records, current, inVehicle)
     for _, record in ipairs(records or {}) do
         local actor = record.actor
         local commands = available(record, player, current,
-            config("ambientDialogueDistance", 10), true)
+            U().config("ambientDialogueDistance"), true)
         if commands and commands.order == "follow"
             and not (supervisor and type(supervisor.current) == "function"
                 and supervisor.current(actor) ~= nil) then
@@ -3235,14 +3229,14 @@ local function followPulse(player, records, current, inVehicle)
 end
 
 local function passengerPulse(player, records, current)
-    if current - party.lastPassengerAt < chatterGap("followBanterIntervalMs", 120000)
+    if current - party.lastPassengerAt < scaledChatterGap(U().config("followBanterIntervalMs"))
         then return false end
     local vehicle, moving = playerVehicle(player)
     if not moving or not Banter.incidentalBudgetAllows(current) then return false end
     for _, record in ipairs(records or {}) do
         local actor = record.actor
         local commands = available(record, player, current,
-            config("ambientDialogueDistance", 10), true)
+            U().config("ambientDialogueDistance"), true)
         if commands and select(1, U().call(actor, "getVehicle")) == vehicle
             and intrusiveVehicle(actor) == vehicle then
             party.lastPassengerAt = current

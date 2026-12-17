@@ -480,8 +480,8 @@ local function decisionTaskCore(current, budgetRemaining)
         end
     end
 
-    local ordinaryCap = tonumber(SC.Config.get("decisionOrdinaryPerTick")) or 3
-    local ordinaryReserved = tonumber(SC.Config.get("decisionOrdinaryReservedPerTick")) or 1
+    local ordinaryCap = SC.Config.get("decisionOrdinaryPerTick")
+    local ordinaryReserved = SC.Config.get("decisionOrdinaryReservedPerTick")
     local criticalBudget = softBudget
     if criticalBudget ~= nil and hasOrdinary and ordinaryReserved > 0 then
         criticalBudget = math.max(0, criticalBudget - decisionServiceEstimateMs)
@@ -493,8 +493,8 @@ local function decisionTaskCore(current, budgetRemaining)
     -- actors forever. The cursor resumes where the previous callback stopped, so
     -- critical service rotates fairly across the whole set; each critical actor is
     -- reached within one rotation regardless of where the cap or budget cut off.
-    local criticalCap = tonumber(SC.Config.get("decisionCriticalPerTick")) or 6
-    local criticalInterval = tonumber(SC.Config.get("decisionCriticalIntervalMs")) or 50
+    local criticalCap = SC.Config.get("decisionCriticalPerTick")
+    local criticalInterval = SC.Config.get("decisionCriticalIntervalMs")
     local criticalDone = 0
     local criticalScanned = 0
     while criticalDone < criticalCap and criticalScanned < total do
@@ -1005,7 +1005,7 @@ local function vitalsTask(current)
         if record.runtime.healthySince == nil then record.runtime.healthySince = current end
         if SC.Persistence and type(SC.Persistence.clearRecoveryHistory) == "function"
             and current - record.runtime.healthySince
-                >= ((SC.Config and tonumber(SC.Config.get("recoverySustainedHealthMs"))) or 30000) then
+                >= ((SC.Config and SC.Config.get("recoverySustainedHealthMs")) or 30000) then
             SC.Persistence.clearRecoveryHistory(record.id)
         end
     else
@@ -1035,7 +1035,7 @@ local function vitalsTask(current)
             end
         end
         local grace = (SC.Config and type(SC.Config.get) == "function"
-            and tonumber(SC.Config.get("runtimeHealthGraceMs"))) or 1500
+            and SC.Config.get("runtimeHealthGraceMs")) or 1500
         if healthGateDecision(record.runtime, current, grace) ~= "remove" then
             return
         end
@@ -1094,7 +1094,7 @@ end
 local function tradeRecoveryTask()
     if SC.Trade ~= nil and type(SC.Trade.recoverPending) == "function" then
         SC.Trade.recoverPending(player(),
-            tonumber(SC.Config.get("tradeRecoveryPerPulse")) or 8)
+            SC.Config.get("tradeRecoveryPerPulse"))
     end
 end
 
@@ -1266,7 +1266,7 @@ local function vehicleTask()
             local now = nowMs()
             if vehicleRestoreDeadline == nil then
                 vehicleRestoreDeadline = now
-                    + (tonumber(SC.Config.get("vehicleRestoreRetryWindowMs")) or 30000)
+                    + (SC.Config.get("vehicleRestoreRetryWindowMs"))
             end
             if now < vehicleRestoreDeadline then return end
         end

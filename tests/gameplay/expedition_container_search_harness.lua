@@ -27,7 +27,7 @@ local commands = { recruited = true, scavenge = true, order = "stay",
     scavengeMissionId = "store-trip", scavengeRequestedCategory = "useful",
     scavengeSite = { x = 140, y = 100, z = 0, buildingId = "100:100:140:120" } }
 SC.GameplayUtil = {
-    config = function() return nil end, nowMs = function() return clock end,
+    config = SC.Config.get, nowMs = function() return clock end,
     actorState = function(_, runtime) return runtime or {} end,
     position = position, distance = distance, distanceSq = function(a, b) return distance(a, b)^2 end,
     gridSquare = function(x, y, z) probes = probes + 1 return cells[key(x, y, z)] end,

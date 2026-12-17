@@ -115,7 +115,7 @@ local function companionActionEvidence()
         return result
     end
     local living = safeCall(function() return SC.Registry.living() end, {})
-    local maximum = math.max(1, tonumber(SC.Config.get("maxCompanions")) or 16)
+    local maximum = math.max(1, SC.Config.get("maxCompanions"))
     for index = 1, math.min(#living, maximum) do
         local actor = living[index]
         local id = safeCall(function() return SC.Registry.idOf(actor) end, "unknown")

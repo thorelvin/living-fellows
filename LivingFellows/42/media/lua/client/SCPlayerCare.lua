@@ -71,7 +71,7 @@ local function contact(player, patient)
     local accepted, reason = SC.Medical.inContact(player, patient)
     if accepted or reason ~= "out_of_range" then return accepted, reason end
     local utility = SC.GameplayUtil
-    if utility.distance(player, patient) > (tonumber(utility.config("medicalPlayerBandageRange")) or 2.0) then
+    if utility.distance(player, patient) > (utility.config("medicalPlayerBandageRange")) then
         return false, reason
     end
     -- A real adjacent diagonal can be slightly beyond the companion's normal

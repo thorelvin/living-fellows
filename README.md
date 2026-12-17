@@ -8,7 +8,7 @@ Recruit up to 16 persistent companions in Project Zomboid. Build a camp, give pe
 
 [Field Guide][guide] · [Quick reference][quick] · [Steam Workshop][workshop] · [Changelog](CHANGELOG.md)
 
-[![Source 0.27.298](https://img.shields.io/badge/release-0.27.298-blue.svg?label=source)][source-tag] [![Project Zomboid 42.23.0](https://img.shields.io/badge/Project%20Zomboid-42.23.0-red.svg)](#install) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#install)
+[![Source 0.27.299](https://img.shields.io/badge/release-0.27.299-blue.svg?label=source)][source-tag] [![Project Zomboid 42.23.0](https://img.shields.io/badge/Project%20Zomboid-42.23.0-red.svg)](#install) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#install)
 
 ## Install
 
@@ -19,7 +19,7 @@ Living Fellows supports **Project Zomboid 42.23.0 Stable** in **single-player**.
 | **[Steam Workshop][workshop]** | Subscribe to Living Fellows and [ZombieBuddy][zombiebuddy] **2.3.3 or newer**. Complete ZombieBuddy's one-time loader setup, enable both mods and approve the bridge if prompted. See [Workshop Change Notes][workshop-notes] for the packaged version. |
 | **[Windows standalone 0.27.185][standalone]** | Download and extract the full ZIP. Close Project Zomboid, run **Install.bat** from the extracted folder and enable Living Fellows. The installer includes the native bridge. See the [release notes][release]. |
 
-This branch documents the **[0.27.298 source build][source-tag]**. Workshop and standalone downloads follow their own publication schedule.
+This branch documents the **[0.27.299 source build][source-tag]**. Workshop and standalone downloads follow their own publication schedule.
 
 For an existing world, enable the required mods under **Load → More… → Choose Mods** for that save. Updating from before 0.27.102? Clear the old **SurvivorCompanion** entry if it remains listed and enable **Living Fellows**. The same world keeps its companions, gear and camp data.
 
@@ -102,7 +102,7 @@ Living Fellows is an independent Project Zomboid mod. Project Zomboid belongs to
 [workshop]: https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339
 [workshop-notes]: https://steamcommunity.com/sharedfiles/filedetails/changelog/3805760339
 [zombiebuddy]: https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853
-[source-tag]: https://github.com/thorelvin/living-fellows/tree/living_fellows/0.27.298
+[source-tag]: https://github.com/thorelvin/living-fellows/tree/living_fellows/0.27.299
 [standalone]: https://github.com/thorelvin/living-fellows/releases/download/v0.27.185-pz42.23.0/LivingFellows-0.27.185-STANDALONE-WINDOWS.zip
 [release]: https://github.com/thorelvin/living-fellows/releases/tag/v0.27.185-pz42.23.0
 [trapper]: https://thorelvin.github.io/living-fellows/#ch15c

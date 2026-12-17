@@ -72,15 +72,6 @@ local familiarForms = {
     Thomas = "Tommy", Victor = "Vic", William = "Billy",
 }
 
-local function config(key, fallback)
-    local value
-    if SC.Config and type(SC.Config.get) == "function" then
-        value = SC.Config.get(key)
-    end
-    if value == nil then return fallback end
-    return value
-end
-
 local function finite(value)
     value = tonumber(value)
     if value == nil or value ~= value or value == math.huge or value == -math.huge then
@@ -116,7 +107,7 @@ end
 function Names.normalize(value)
     if type(value) ~= "string" then return nil end
     local cleaned = value:gsub("^%s+", ""):gsub("%s+$", "")
-    local limit = math.max(2, math.min(64, math.floor(finite(config("nicknameMaxLength", 16)) or 16)))
+    local limit = math.max(2, math.min(64, math.floor(SC.Config.get("nicknameMaxLength"))))
     if #cleaned < 2 or #cleaned > limit
         or not cleaned:match("^[A-Za-z0-9 .'%-]+$") then return nil end
     return cleaned
@@ -282,7 +273,7 @@ end
 function Names.displayName(actorOrRecord, show)
     local first, last = identityOf(actorOrRecord)
     local record = recordFor(actorOrRecord)
-    local nickname = show ~= false and config("nicknamesEnabled", true) ~= false
+    local nickname = show ~= false and SC.Config.get("nicknamesEnabled") ~= false
         and record and Names.normalizeRecord(record.nickname) or nil
     if nickname then first = first .. ' "' .. nickname.text .. '"' end
     return first .. (last and " " .. last or "")
@@ -314,7 +305,7 @@ end
 function Names.callName(speaker, listener, context)
     context = type(context) == "table" and context or {}
     local first, last = identityOf(listener)
-    if config("nicknamesEnabled", true) == false then return first end
+    if SC.Config.get("nicknamesEnabled") == false then return first end
     local record = recordFor(listener)
     local nickname
     if record then
@@ -328,7 +319,7 @@ function Names.callName(speaker, listener, context)
     local familiarity = finite(pair and pair.familiarity) or 0
     local opinion = finite(pair and pair.opinion) or 0
     local tension = finite(pair and pair.tension) or 0
-    local familiar = familiarity >= (finite(config("nicknameFamiliarForm", 60)) or 60)
+    local familiar = familiarity >= (SC.Config.get("nicknameFamiliarForm"))
         and familiarForms[first] or nil
     local ordinary = familiar or first
     if nickname and context.about then
@@ -343,7 +334,7 @@ function Names.callName(speaker, listener, context)
         end
         return first
     end
-    local rival = tension >= (finite(config("nicknameRivalTension", 50)) or 50)
+    local rival = tension >= (SC.Config.get("nicknameRivalTension"))
         or opinion <= -30
     local seed = tostring(idOf(speaker)) .. ":" .. tostring(idOf(listener))
         .. ":" .. tostring(context.salt or "")
@@ -362,10 +353,10 @@ function Names.callName(speaker, listener, context)
     end
     if nickname == nil then return ordinary end
     local introduced = nickname.source == "intro"
-    local friendly = familiarity >= (finite(config("nicknameFamiliarity", 25)) or 25)
-        and opinion >= (finite(config("nicknameFriendlyOpinion", 15)) or 15)
+    local friendly = familiarity >= (SC.Config.get("nicknameFamiliarity"))
+        and opinion >= (SC.Config.get("nicknameFriendlyOpinion"))
     if nickname.likes == false or not (introduced or friendly) then return ordinary end
-    local chance = finite(config("nicknameAddressChance", 0.4)) or 0.4
+    local chance = SC.Config.get("nicknameAddressChance")
     if chance > 1 then chance = chance / 100 end
     chance = math.max(0, math.min(1, chance))
     if roll < chance * 10000 then
@@ -425,7 +416,7 @@ end
 
 function Names.ensureIntro(recordOrProfile, actor)
     if type(recordOrProfile) ~= "table" or recordOrProfile.restored == true
-        or config("nicknamesEnabled", true) == false then return nil end
+        or SC.Config.get("nicknamesEnabled") == false then return nil end
     if recordOrProfile.factionId and SC.Factions
         and type(SC.Factions.group) == "function" then
         local group = SC.Factions.group(recordOrProfile.factionId)
@@ -440,7 +431,7 @@ function Names.ensureIntro(recordOrProfile, actor)
     local background = type(personality.background) == "table" and personality.background or {}
     local seed = tostring(recordOrProfile.id or identity.visualSeed
         or ((identity.forename or "") .. ":" .. (identity.surname or "")))
-    local chance = finite(config("nicknameIntroChance", 0.12)) or 0.12
+    local chance = SC.Config.get("nicknameIntroChance")
     if chance > 1 then chance = chance / 100 end
     chance = math.max(0, math.min(1, chance))
     if hash(seed .. ":intro-chance") % 10000 >= chance * 10000 then return nil end

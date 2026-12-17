@@ -10,15 +10,8 @@ local Trace = SC.VitalsTrace
 local reportedAt = {}
 local reportedCount = 0
 
-local function config(key, fallback)
-    if SC.Config == nil or type(SC.Config.get) ~= "function" then return fallback end
-    local value = SC.Config.get(key)
-    if value == nil then return fallback end
-    return value
-end
-
 local function enabled()
-    return config("vitalsStatTrace", false) == true
+    return SC.Config.get("vitalsStatTrace") == true
 end
 
 local function actorKey(record)
@@ -42,12 +35,12 @@ function Trace.report(record, current)
     end
     current = tonumber(current) or 0
     local key = actorKey(record)
-    local interval = math.max(1000, tonumber(config("vitalsStatTraceIntervalMs", 10000)) or 10000)
+    local interval = math.max(1000, SC.Config.get("vitalsStatTraceIntervalMs"))
     if current - (tonumber(reportedAt[key]) or -interval) < interval then
         return false, "cooldown"
     end
     if reportedAt[key] == nil then
-        local limit = math.max(1, tonumber(config("vitalsStatTraceActorLimit", 32)) or 32)
+        local limit = math.max(1, SC.Config.get("vitalsStatTraceActorLimit"))
         if reportedCount >= limit then return false, "actor_limit" end
         reportedCount = reportedCount + 1
     end

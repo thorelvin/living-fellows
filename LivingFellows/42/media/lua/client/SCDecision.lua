@@ -320,7 +320,7 @@ local function commandsFor(actor)
     return {
         recruited = false,
         order = "wander",
-        followDistance = U().config("followDistance") or 3,
+        followDistance = U().config("followDistance"),
         moveMode = "walk",
         scavenge = false,
         combatMode = "defensive",
@@ -494,7 +494,7 @@ end
 local function noisyEventFor(actor, snapshot, state, current)
     if type(snapshot) ~= "table" or type(snapshot.sounds) ~= "table" then return nil end
     if SC.Senses == nil or type(SC.Senses.noiseTopic) ~= "function" then return nil end
-    local memory = tonumber(U().config("noiseRemarkMemoryMs")) or 4000
+    local memory = U().config("noiseRemarkMemoryMs")
     local best, bestDistanceSq, bestTopic
     for _, sound in ipairs(snapshot.sounds) do
         local topic = SC.Senses.noiseTopic(sound.kind)
@@ -518,7 +518,7 @@ function Decision.remarkOnNoise(actor, snapshot, state, current)
     if (tonumber(snapshot and snapshot.immediateCount) or 0) > 0 then
         return false, "busy_fighting"
     end
-    local cooldown = tonumber(U().config("noiseRemarkCooldownMs")) or 45000
+    local cooldown = U().config("noiseRemarkCooldownMs")
     if current < (tonumber(state.nextNoiseRemarkAt) or 0) then return false, "noise_remark_cooldown" end
     local sound, topic, soundTime = noisyEventFor(actor, snapshot, state, current)
     if sound == nil then return false, "no_noise_worth_remarking" end
@@ -538,7 +538,7 @@ local function recentSharedAlert(actor, snapshot, state, current)
     for _, sound in ipairs(snapshot.sounds) do
         local soundTime = tonumber(sound.time) or (current - (tonumber(sound.ageMs) or 0))
         if sound.kind == "companion_alert" and sound.source ~= actor
-            and current - soundTime <= (U().config("sharedAlertMemoryMs") or 5000)
+            and current - soundTime <= (U().config("sharedAlertMemoryMs"))
             and soundTime > (state.lastHandledAlertTime or -math.huge)
             and (not newest or soundTime > (tonumber(newest.time) or -math.huge)) then
             newest = sound
@@ -574,8 +574,8 @@ local function leaderSettled(actor, player, current)
     end
     record.x, record.y, record.z = x, y, z
     if record.since == nil then return false end
-    local settle = tonumber(utility.config("followSettleMs")) or 2500
-    local stagger = math.floor(math.max(0, tonumber(utility.config("followSettleStaggerMs")) or 1500))
+    local settle = utility.config("followSettleMs")
+    local stagger = math.floor(math.max(0, utility.config("followSettleStaggerMs")))
     if stagger > 0 then
         settle = settle + math.abs(tonumber(utility.stableHash(
             tostring(utility.idOf(actor)) .. ":follow-settle")) or 0) % stagger
@@ -594,7 +594,7 @@ local function combatRecentlyTargetless(actor, current)
     local ok, record = pcall(combat.peek, actor)
     local at = ok and type(record) == "table" and tonumber(record.noCredibleAt) or nil
     return at ~= nil and current >= at
-        and current - at < (tonumber(U().config("combatNoTargetFollowMs")) or 1500)
+        and current - at < (U().config("combatNoTargetFollowMs"))
 end
 
 -- Every threat in view is one combat just judged it may not engage, and
@@ -658,7 +658,7 @@ local function needsDecisionScore(needs, active)
     needs = type(needs) == "table" and needs or {}
     -- Keep an admitted camp meal ahead of chores between bites until it ends.
     -- Otherwise radio work wins selection and immediately yields to it again.
-    local mealPressure = needs.mealInProgress and (U().config("needsHungerThreshold") or .70) or 0
+    local mealPressure = needs.mealInProgress and (U().config("needsHungerThreshold")) or 0
     local pressure = math.max(needs.hunger or 0, needs.thirst or 0, mealPressure)
     local score = (active or needs.active) and PRIORITY.needs_active
         or (PRIORITY.needs_base + pressure * PRIORITY.needs_pressure_weight)
@@ -715,7 +715,7 @@ local function stayScavengeHabit(actor, commands, snapshot, state, current)
     if not SC.Habits or type(SC.Habits.candidate) ~= "function" then return nil end
     local serial = tonumber(commands.commandSerial) or 0
     if state.stayHabitSerial ~= serial
-        or U().isDue(actor, "decision_stay_habit", U().config("downtimeIntervalMs") or 1500, current) then
+        or U().isDue(actor, "decision_stay_habit", U().config("downtimeIntervalMs"), current) then
         local habit = SC.Habits.candidate(actor, commands, snapshot, current)
         state.stayHabitSerial = serial
         state.stayHabitKind = habit and habit.kind or nil
@@ -885,7 +885,7 @@ function Offers.medical(context)
         and (not SC.Medical or type(SC.Medical.canTreatNow) ~= "function"
             or SC.Medical.canTreatNow(actor, snapshot)) then
         if assessment.downed or (assessment.health > 0
-            and assessment.health <= (U().config("downedHealth") or 18)) then
+            and assessment.health <= (U().config("downedHealth"))) then
             addCandidate(context, "medical", PRIORITY.medical_self_downed, true)
         else
             local selfScore = PRIORITY.medical_self_base
@@ -1194,7 +1194,7 @@ end
 function Offers.sharedAlert(context)
     local actor, alert = context.actor, context.alert
     if alert then
-        local closeRadius = U().config("sharedAlertCloseRadius") or 8
+        local closeRadius = U().config("sharedAlertCloseRadius")
         local distanceSq = tonumber(alert.distanceSq) or U().distanceSq(actor, alert)
         addCandidate(context, "alert", distanceSq <= closeRadius * closeRadius and PRIORITY.alert_close or PRIORITY.alert_distant,
             false, alert)
@@ -1247,7 +1247,7 @@ function Offers.order(context)
     elseif commands.order == "stay" or commands.order == "guard" then
         local post = SC.GuardPost and SC.GuardPost.forActor(actor, state, commands, current)
         local anchor = type(commands.anchor) == "table" and U().loadedSquare(commands.anchor) or nil
-        local allowed = commands.order == "guard" and (U().config("guardRadius") or 5) or 0.7
+        local allowed = commands.order == "guard" and (U().config("guardRadius")) or 0.7
         local outside = anchor and U().squareOf(actor) ~= anchor
             and U().distance(actor, anchor) > allowed
         local patrolDue = commands.order == "guard" and not post and (
@@ -1466,7 +1466,7 @@ local function selectWithHysteresis(state, candidates, now)
             if candidate.key == state.currentKey then currentCandidate = candidate break end
         end
         if currentCandidate and (currentCandidate.safetyRank or 0) >= (best.safetyRank or 0)
-            and best.score < currentCandidate.score + (U().config("decisionHysteresis") or 8) then
+            and best.score < currentCandidate.score + (U().config("decisionHysteresis")) then
             return currentCandidate
         end
     end
@@ -1777,7 +1777,7 @@ function Follow.routeOptions(ctx, posture)
         -- Catch-up speed is selected by Positioning.followMode. Navigation's
         -- urgent flag is reserved for a genuine far-behind regroup because it
         -- intentionally relaxes hazard, room-entry and reservation policy.
-        urgent = ctx.leaderDistance >= (utility.config("followFarDistance") or 18),
+        urgent = ctx.leaderDistance >= (utility.config("followFarDistance")),
         movementPriority = 20,
         stressPosture = posture,
         formationMode = formation and formation.mode or nil,
@@ -1892,7 +1892,7 @@ local function reportRoomCheck(actor, target, snapshot)
     local snapshotAge = snapshot and tonumber(snapshot.time)
         and current - tonumber(snapshot.time) or math.huge
     local coverageFresh = snapshotAge >= 0
-        and snapshotAge <= (U().config("roomCheckCoverageMaxAgeMs") or 750)
+        and snapshotAge <= (U().config("roomCheckCoverageMaxAgeMs"))
     local originSquare = snapshot and type(snapshot.origin) == "table"
         and (snapshot.origin.square or U().loadedSquare(snapshot.origin)) or nil
     local coverageHere = U().squareKey(originSquare) ~= nil
@@ -2042,7 +2042,7 @@ local function reserveWork(actor, commands, state, current)
     end
     workReservations[key] = {
         actor = actor,
-        expires = current + (U().config("workReservationMs") or 45000),
+        expires = current + (U().config("workReservationMs")),
     }
     state.workReservationKey = key
     return true, "work_reserved"
@@ -2186,7 +2186,7 @@ function Work.prepare(ctx)
     state.workAssignedAt = state.workAssignedAt or current
     if not (type(commands.workTarget) == "table"
             and commands.workTarget.kind == "barricade" and state.workAction)
-        and current - state.workAssignedAt > (utility.config("workApproachTimeoutMs") or 90000) then
+        and current - state.workAssignedAt > (utility.config("workApproachTimeoutMs")) then
         return true, finishWork(actor, player, state, "work_timeout")
     end
     -- BaseWork.update stops renewing a job's lease once it hands the job to this
@@ -2558,7 +2558,7 @@ function Tactical.guardPatrol(actor, commands, snapshot, state, anchor, allowed,
     end
     if patrolTarget and utility.distance(actor, patrolTarget) <= 0.8 then
         state.guardPatrolTarget = nil
-        state.guardPatrolDue = current + (utility.config("guardPatrolIntervalMs") or 30000)
+        state.guardPatrolDue = current + (utility.config("guardPatrolIntervalMs"))
         if not utility.stop(actor) then return false, "guard_patrol_stop_rejected" end
         return true, "guard_patrol_complete"
     end
@@ -2586,7 +2586,7 @@ function Tactical.guardPatrol(actor, commands, snapshot, state, anchor, allowed,
             end
         end
         if not patrolTarget then
-            state.guardPatrolDue = current + (utility.config("guardPatrolIntervalMs") or 30000)
+            state.guardPatrolDue = current + (utility.config("guardPatrolIntervalMs"))
             if not utility.stop(actor) then return false, "guard_patrol_stop_rejected" end
             return true, "guard_holding"
         end
@@ -2637,7 +2637,7 @@ function Tactical.holdPost(ctx)
         return SC.GuardPost.move(actor, post, snapshot)
     end
     local anchor = anchorSquare(commands) or utility.squareOf(actor)
-    local allowed = commands.order == "guard" and (utility.config("guardRadius") or 5) or 0.7
+    local allowed = commands.order == "guard" and (utility.config("guardRadius")) or 0.7
     if utility.distance(actor, anchor) > allowed then
         state.guardPatrolTarget = nil
         if SC.Navigation and type(SC.Navigation.request) == "function" then
@@ -2764,7 +2764,7 @@ function Tactical.interact(ctx)
     local pending = commands.pendingInteraction
     local current = utility.nowMs()
     local timedOut = current - (tonumber(pending.startedAt) or current)
-        >= (utility.config("interactionOrderTimeoutMs") or 60000)
+        >= (utility.config("interactionOrderTimeoutMs"))
     local objectSquare = utility.squareOf(pending.object)
     if timedOut or not objectSquare then
         local transitioned, transitionReason = finishInteraction(actor, player)
@@ -3366,9 +3366,9 @@ function Decision._safetyLeashCandidate(actor, player, snapshot, selected, candi
         return nil
     end
     if current - state.safetyHoldSince
-        < (utility.config("decisionSafetyHoldLeashMs") or 4000) then return nil end
-    local leash = (tonumber(commands.followDistance) or utility.config("followDistance") or 3)
-        + (utility.config("decisionSafetyHoldLeashDistance") or 4)
+        < (utility.config("decisionSafetyHoldLeashMs")) then return nil end
+    local leash = (tonumber(commands.followDistance) or utility.config("followDistance"))
+        + (utility.config("decisionSafetyHoldLeashDistance"))
     local leaderDistance = player and tonumber(utility.distance(actor, player)) or nil
     if leaderDistance == nil or leaderDistance <= leash then return nil end
     for _, candidate in ipairs(candidates or {}) do
@@ -3533,7 +3533,7 @@ local function warnAboutThreat(actor, snapshot, commands, state, current, speech
     if count <= 0 then
         if state.threatClearAt == nil then state.threatClearAt = current end
         if current - state.threatClearAt
-            >= (U().config("threatWarningClearMs") or 7000) then
+            >= (U().config("threatWarningClearMs")) then
             state.lastWarnedThreat = nil
             state.lastThreatBand = nil
             state.lastThreatBandRank = nil
@@ -3586,24 +3586,24 @@ local function warnAboutThreat(actor, snapshot, commands, state, current, speech
     local threatDistance = threat and U().distance(actor, threat) or 0
     local quietPreferred = immediate == 0
         and not sittingFresh
-        and threatDistance > (U().config("dangerSignalImmediateRadius") or 4)
-        and threatDistance <= (U().config("dangerSignalMaxThreatDistance") or 12)
+        and threatDistance > (U().config("dangerSignalImmediateRadius"))
+        and threatDistance <= (U().config("dangerSignalMaxThreatDistance"))
         and player ~= nil
-        and U().distance(actor, player) <= (U().config("dangerSignalMaxDistance") or 10)
+        and U().distance(actor, player) <= (U().config("dangerSignalMaxDistance"))
         and U().canSee(player, actor)
         and (tonumber(snapshot.player and snapshot.player.danger) or 0) <= 0
     if speechOnly == true and quietPreferred then return end
     state.lastWarnedThreat = threat
     state.lastThreatBand = band
     state.lastThreatBandRank = bandRank
-    state.nextThreatWarningAt = current + (U().config("threatWarningCooldownMs") or 30000)
+    state.nextThreatWarningAt = current + (U().config("threatWarningCooldownMs"))
     -- Immediate contact is resolved in the same decision by Combat. Reserving
     -- the overhead line lets the more useful Engage or Fall back bark describe
     -- the action instead of first showing a generic warning and then replacing
     -- it. Distant contacts retain the existing hand signal or warning.
     if immediate > 0 then return end
     if current - lastGroupThreatWarningAt
-        < (U().config("threatWarningGroupCooldownMs") or 10000)
+        < (U().config("threatWarningGroupCooldownMs"))
         and not (escalated and band == "horde") then return end
     lastGroupThreatWarningAt = current
     if sittingFresh then
@@ -3662,13 +3662,13 @@ local function warnAboutThreat(actor, snapshot, commands, state, current, speech
     end
     local actorX, actorY, actorZ = U().position(actor)
     if not quietSignal and actorX and type(addSound) == "function" then
-        local radius = U().config("threatWarningSoundRadius") or 10
+        local radius = U().config("threatWarningSoundRadius")
         pcall(addSound, actor, actorX, actorY, actorZ, radius, 12)
     end
     if quietSignal then
         local native = SC.NativeActions
         if type(native) == "table" and type(native.beginPacing) == "function" then
-            local holdMs = U().config("dangerSignalHoldMs") or 900
+            local holdMs = U().config("dangerSignalHoldMs")
             pcall(native.beginPacing, actor, "threat_signal", {
                 minimumMs = holdMs,
                 maximumMs = holdMs,
@@ -3690,7 +3690,7 @@ local function warnAboutHeardThreat(actor, snapshot, state, current)
         or nil
     if not heard then return end
     local heardAt = tonumber(heard.heardAt) or (current - (tonumber(heard.ageMs) or 0))
-    if current - heardAt > (U().config("heardThreatMemoryMs") or 5000) then return end
+    if current - heardAt > (U().config("heardThreatMemoryMs")) then return end
     if SC.Dialogue and type(SC.Dialogue.lastSpokenAt) == "function"
         and current - SC.Dialogue.lastSpokenAt(actor) < 3000 then return end
     if current < (state.nextHeardThreatWarningAt or 0) then return end
@@ -3698,7 +3698,7 @@ local function warnAboutHeardThreat(actor, snapshot, state, current)
 
     state.lastWarnedHeardAt = heardAt
     state.nextHeardThreatWarningAt = current
-        + (U().config("heardThreatWarningCooldownMs") or 15000)
+        + (U().config("heardThreatWarningCooldownMs"))
     if SC.Dialogue and type(SC.Dialogue.say) == "function" then
         SC.Dialogue.say(actor, "danger.heard", nil, nil, {
             fallback = "*listens* I heard a walker.",
@@ -3816,7 +3816,7 @@ local function pacingFollowMustMove(actor, player, commands, record)
     if commands.order ~= "follow" and commands.order ~= "regroup" then return false end
     if not player then return false end
     local moving, movingOk = U().call(player, "isMoving")
-    local slack = U().config("actionPacingFollowSlack") or 2.5
+    local slack = U().config("actionPacingFollowSlack")
     local limit = math.max(3, tonumber(commands.followDistance) or 3) + slack
     return U().distance(actor, player) > limit or (movingOk and moving == true
         and U().distance(actor, player) > math.max(2, limit - 1.5))
@@ -4845,7 +4845,7 @@ function decisionPreamble.senses(ctx, step)
     local rootRuntime, utility, actor, player = ctx.runtime, ctx.utility, ctx.actor, ctx.player
     local current = ctx.current
     local snapshot = rootRuntime.senses and rootRuntime.senses.current or rootRuntime.snapshot
-    if utility.isDue(actor, "perception", utility.config("perceptionIntervalMs") or 500, current) then
+    if utility.isDue(actor, "perception", utility.config("perceptionIntervalMs"), current) then
         if SC.Senses and type(SC.Senses.snapshot) == "function" then
             local safe, value = decisionPreamble.call(ctx, step, "senses", SC.Senses.snapshot, actor, player, rootRuntime)
             if safe and type(value) == "table" then snapshot = value end
@@ -5297,7 +5297,7 @@ function decisionPreamble.combat_lease(ctx, step)
     -- longer propose combat. Actionable critical medicine and native hit reactions
     -- retain precedence; a failed stationary hold must not fall through to Follow.
     if not assessment.downed and not (actionableMedical(actor, assessment, false)
-        and (assessment.critical or assessment.health <= (utility.config("downedHealth") or 18)))
+        and (assessment.critical or assessment.health <= (utility.config("downedHealth"))))
         and SC.Combat and type(SC.Combat.holdNativeAttack) == "function" then
         local safe, held, holdReason = decisionPreamble.call(ctx, step, "combat-lease", SC.Combat.holdNativeAttack, actor, rootRuntime)
         if not safe or held ~= nil then
@@ -5756,7 +5756,7 @@ function Decision.update(actor, player, runtime, roundTimestamp)
         end
         if previousKey ~= selected.key then
             state.enteredAt = current
-            state.minimumUntil = current + (utility.config("decisionMinStateMs") or 900)
+            state.minimumUntil = current + (utility.config("decisionMinStateMs"))
         end
         state.current = selected.kind
         state.currentKey = selected.key

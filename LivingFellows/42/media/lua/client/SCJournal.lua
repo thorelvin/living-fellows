@@ -102,7 +102,7 @@ end
 local function timeline(state)
     local result = {}
     local memories = type(state.memories) == "table" and state.memories or {}
-    local maximum = U().config("maxJournalMemories") or 12
+    local maximum = U().config("maxJournalMemories")
     for index = #memories, math.max(1, #memories - maximum + 1), -1 do
         local memory = memories[index]
         local textValue = type(memory) == "table" and (SC.Relationship

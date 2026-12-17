@@ -18,6 +18,7 @@ local function distance(x1, y1, x2, y2)
 end
 
 SC.GameplayUtil = {
+    config = SC.Config.get,
     call = function(target, name, ...)
         if target and type(target[name]) == "function" then
             return target[name](target, ...), true

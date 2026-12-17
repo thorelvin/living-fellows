@@ -29,7 +29,7 @@ local function changed()
     if SC.BaseLife.noteWorkOwnershipMutation then SC.BaseLife.noteWorkOwnershipMutation() end
 end
 local function waitingMs()
-    return math.max(2000, math.min(60000, tonumber(U().config('medicalCampVisitWaitMs')) or 20000))
+    return math.max(2000, math.min(60000, U().config('medicalCampVisitWaitMs')))
 end
 local function initialize(job, base)
     if not meta(job) then

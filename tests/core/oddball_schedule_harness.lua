@@ -71,22 +71,6 @@ admitted, reason = pulse()
 check(admitted == true and #created == 1,
     "48 world hours remain eligible: " .. tostring(reason))
 
--- Deliberately break a single read to exercise the legacy fallback.
-local configured = SC.Config.get
-SC.Config.get = function(section, key)
-    if section == "oddballFirstEligibleDay" and key == nil then return nil end
-    return configured(section, key)
-end
-fresh(23.999)
-admitted, reason = pulse()
-check(admitted == false and reason == "first_day_not_reached",
-    "missing first-day config keeps the 24-hour lower boundary")
-fresh(24)
-admitted, reason = pulse()
-check(admitted == true and #created == 1,
-    "missing first-day config falls back to the second day: " .. tostring(reason))
-SC.Config.get = configured
-
 -- Existing explicit config values keep their zero-based world-day semantics.
 SC.Config._setForTests("oddballFirstEligibleDay", 0)
 fresh(0)

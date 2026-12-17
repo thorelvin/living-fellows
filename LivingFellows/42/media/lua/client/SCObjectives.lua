@@ -107,7 +107,7 @@ function Objectives.normalize(source)
     }
     if result.active and result.active.status == "completed" then result.active = nil end
     if result.personal and result.personal.status == "completed" then result.personal = nil end
-    local maximum = U().config("maxObjectiveHistory") or 8
+    local maximum = U().config("maxObjectiveHistory")
     for _, row in ipairs(type(source.history) == "table" and source.history or {}) do
         local copy = copyRow(row)
         if copy and copy.status == "completed" then result.history[#result.history + 1] = copy end
@@ -120,7 +120,7 @@ local function eachInventory(actor, callback)
     if SC.PersonalItems and type(SC.PersonalItems.walkActorInventory) == "function" then
         return SC.PersonalItems.walkActorInventory(actor, callback)
     end
-    for _, item in ipairs(U().inventoryItems(U().inventory(actor), U().config("maxInventoryItems") or 256)) do
+    for _, item in ipairs(U().inventoryItems(U().inventory(actor), U().config("maxInventoryItems"))) do
         if callback(item, 0) == false then return false end
     end
     return true
@@ -269,7 +269,7 @@ local function complete(state, objectives, current)
     active.progress = 1
     active.completedAt = current
     objectives.history[#objectives.history + 1] = copyRow(active)
-    local maximum = U().config("maxObjectiveHistory") or 8
+    local maximum = U().config("maxObjectiveHistory")
     while #objectives.history > maximum do table.remove(objectives.history, 1) end
     -- A preserved personal goal the completion already satisfied is dropped
     -- rather than reinstated: the same record promoted by the player, or the
@@ -285,7 +285,7 @@ local function complete(state, objectives, current)
         objectives.personal = nil
     else
         objectives.active = nil
-        objectives.nextEligibleAt = current + (U().config("objectiveCooldownMs") or 21600000)
+        objectives.nextEligibleAt = current + (U().config("objectiveCooldownMs"))
     end
     if SC.Relationship and type(SC.Relationship.noteEvent) == "function" then
         SC.Relationship.noteEvent(state, "goal_completed", {
@@ -384,7 +384,7 @@ end
 function Objectives.update(actor, state, current)
     if not actor or type(state) ~= "table" then return false end
     local auditCurrent = current or U().nowMs()
-    local interval = U().config("objectiveAuditIntervalMs") or 5000
+    local interval = U().config("objectiveAuditIntervalMs")
     if auditCurrent < (audits[actor] or 0) then return false end
     audits[actor] = auditCurrent + interval
     local objectives, changed = Objectives.initialize(actor, state)
@@ -483,10 +483,10 @@ function Objectives.decisionBonus(source, kind)
     if type(active) ~= "table" or active.status ~= "active" then return 0 end
     if kind == "scavenge" and (active.kind == "keep_medical_ready"
         or active.kind == "find_something_to_read" or active.kind == "recover_keepsake") then
-        return U().config("objectiveDecisionModifierCap") or 4
+        return U().config("objectiveDecisionModifierCap")
     end
     if kind == "downtime" and (active.kind == "put_gear_in_order"
-        or active.kind == "improve_shelter") then return U().config("objectiveDecisionModifierCap") or 4 end
+        or active.kind == "improve_shelter") then return U().config("objectiveDecisionModifierCap") end
     return 0
 end
 
@@ -494,7 +494,7 @@ function Objectives.activityBonus(source, activity)
     local active = type(source) == "table" and source.active or nil
     if type(active) ~= "table" or type(activity) ~= "table" then return 0 end
     if active.kind == "put_gear_in_order" and activity.kind == "repair" then
-        return U().config("objectiveActivityModifierCap") or 6
+        return U().config("objectiveActivityModifierCap")
     end
     return 0
 end
@@ -502,7 +502,7 @@ end
 function Objectives.itemBonus(source, item, actor)
     local active = type(source) == "table" and source.active or nil
     if type(active) ~= "table" or not item then return 0 end
-    local cap = U().config("objectiveItemModifierCap") or 12
+    local cap = U().config("objectiveItemModifierCap")
     if active.kind == "keep_medical_ready" and isCleanBandage(item) then return cap end
     if active.kind == "find_something_to_read" and isLiterature(item, actor) then return cap end
     if active.kind == "recover_keepsake" and SC.PersonalItems then

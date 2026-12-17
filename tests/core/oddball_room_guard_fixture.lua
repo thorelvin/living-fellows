@@ -4,6 +4,7 @@
 local SC = LivingFellows
 SC.GameplayUtil = {}
 local U = SC.GameplayUtil
+function U.config(key) return SC.Config.get(key) end
 
 RoomGuardFixture = {
     squares = {}, localPlayers = {}, multiplier = 1, now = 0,

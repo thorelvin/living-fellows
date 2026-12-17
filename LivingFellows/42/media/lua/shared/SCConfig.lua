@@ -981,6 +981,7 @@ local valueData = {
     routineBanterIntervalMs = 90000,
     crowdYieldSpeechCooldownMs = 8000,
     followBanterSettledMs = 30000,
+    followBanterIntervalMs = 120000,
     workVoiceEnabled = true,
     workVoiceAudibleDistance = 40,
     workVoiceNearHomeTiles = 40,

@@ -181,7 +181,7 @@ end
 
 function Quirks.itemDesireBonus(actor, item, suppliedState)
     if not Quirks.acceptsLoot(actor, item, suppliedState) then return 0, nil end
-    return U().config("duckRitualPickupScore") or 140, "personal"
+    return U().config("duckRitualPickupScore"), "personal"
 end
 
 local function atBase(actor)
@@ -309,11 +309,11 @@ function Quirks.recognitionCandidate(actor, threat, snapshot, suppliedState, cur
 
     local grief = SC.Community and type(SC.Community.activeGrief) == "function"
         and SC.Community.activeGrief(actor) or nil
-    local chance = finite(U().config("recognitionChancePercent"), 8)
+    local chance = U().config("recognitionChancePercent")
     if finite(state.stress, 0) >= 65 then
-        chance = chance + finite(U().config("recognitionStressBonusPercent"), 4)
+        chance = chance + U().config("recognitionStressBonusPercent")
     end
-    if grief then chance = chance + finite(U().config("recognitionGriefBonusPercent"), 4) end
+    if grief then chance = chance + U().config("recognitionGriefBonusPercent") end
     local bucket = math.floor((tonumber(current) or U().nowMs()) / 250)
     local roll = U().stableHash(tostring(U().idOf(actor)) .. ":recognize:"
         .. tostring(threat) .. ":" .. tostring(bucket)) % 100
@@ -360,15 +360,15 @@ function Quirks.speakRecognition(actor, candidate, suppliedState, current)
 
     local runtime = recognitionRuntime(actor)
     runtime.recognized[candidate.target] = true
-    runtime.nextAt = simNow() + hours(U().config("recognitionCooldownGameHours") or 6)
+    runtime.nextAt = simNow() + hours(U().config("recognitionCooldownGameHours"))
     local resolveRoll = U().stableHash(tostring(U().idOf(actor)) .. ":resolve:"
         .. tostring(candidate.target) .. ":" .. tostring(current)) % 100
     runtime.pending = {
         target = candidate.target,
         source = candidate.source,
         name = candidate.name,
-        shouldResolve = resolveRoll < (U().config("recognitionResolutionChancePercent") or 25),
-        expiresAt = simNow() + hours(U().config("recognitionResolutionExpiryGameHours") or 4),
+        shouldResolve = resolveRoll < (U().config("recognitionResolutionChancePercent")),
+        expiresAt = simNow() + hours(U().config("recognitionResolutionExpiryGameHours")),
     }
     if SC.Community and type(SC.Community.addThought) == "function" then
         SC.Community.addThought(actor, {
@@ -377,7 +377,7 @@ function Quirks.speakRecognition(actor, candidate, suppliedState, current)
             text = "A walker looked like " .. tostring(candidate.name) .. ".",
             stress = candidate.thoughtStress, morale = candidate.thoughtMorale,
             at = simNow(),
-            expiresAt = simNow() + hours(U().config("recognitionThoughtGameHours") or 4),
+            expiresAt = simNow() + hours(U().config("recognitionThoughtGameHours")),
             sourceId = candidate.subjectId,
             targetId = U().idOf(actor),
         })
@@ -490,9 +490,9 @@ local function genericOpportunity(actor, state, wanted)
     end
     local ax, ay, az = U().position(actor)
     if not ax then return best end
-    local radius = math.max(1, math.floor(U().config("ritualScanRadius") or 4))
-    local squareBudget = math.max(1, math.floor(U().config("ritualSquareBudget") or 25))
-    local objectBudget = math.max(1, math.floor(U().config("ritualObjectBudget") or 40))
+    local radius = math.max(1, math.floor(U().config("ritualScanRadius")))
+    local squareBudget = math.max(1, math.floor(U().config("ritualSquareBudget")))
+    local objectBudget = math.max(1, math.floor(U().config("ritualObjectBudget")))
     local squares, objects = 0, 0
     for distance = 0, radius do
         for dx = -distance, distance do
@@ -654,7 +654,7 @@ local function worldRelic(actor, ritual)
     end
 
     local budget = math.max(1, math.min(256,
-        math.floor(finite(U().config("duckRelicSearchBudget"), 64))))
+        math.floor(U().config("duckRelicSearchBudget"))))
     local processed = 0
     while search.cursor < search.count and processed < budget do
         local worldItem, found = listIdentity(search.list, search.cursor)
@@ -708,7 +708,7 @@ end
 
 local function dueForRitual(ritual, current)
     return current >= finite(ritual.lastAt, 0)
-        + hours(U().config("ritualCooldownGameHours") or 24)
+        + hours(U().config("ritualCooldownGameHours"))
 end
 
 function Quirks.ritualIntent(actor, player, snapshot, suppliedState)
@@ -740,7 +740,7 @@ function Quirks.ritualIntent(actor, player, snapshot, suppliedState)
         return nil
     end
     if ritual.id and not dueForRitual(ritual, current) then return nil end
-    if not U().isDue(actor, "ritual_scan", U().config("ritualScanIntervalMs") or 10000,
+    if not U().isDue(actor, "ritual_scan", U().config("ritualScanIntervalMs"),
         U().nowMs()) then return nil end
     local opportunity = genericOpportunity(actor, state, ritual.id)
     if not opportunity then return nil end
@@ -926,7 +926,7 @@ local function updateDuck(actor, state, episode)
         end
     end
     if episode.stage == "approach" then
-        if U().distance(actor, episode.square) > (U().config("duckRitualApproachRange") or 1.25) then
+        if U().distance(actor, episode.square) > (U().config("duckRitualApproachRange")) then
             if SC.Navigation and type(SC.Navigation.request) == "function" then
                 local accepted, reason = SC.Navigation.request(actor, episode.square, "walk", {
                     purpose = episode.recovery and "duck_recovery" or "duck_worship",
@@ -984,7 +984,7 @@ local function updateDuck(actor, state, episode)
                 pcall(SC.Relationship.playEmote, actor, emote)
             end
             episode.emoteIndex = episode.emoteIndex + 1
-            episode.nextEmoteAt = U().nowMs() + (U().config("ritualEmoteHoldMs") or 1800)
+            episode.nextEmoteAt = U().nowMs() + (U().config("ritualEmoteHoldMs"))
             return true, "duck_worshipping"
         end
         return startLootVisual(actor, episode, "pickup")

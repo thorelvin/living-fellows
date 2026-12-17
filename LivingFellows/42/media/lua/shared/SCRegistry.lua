@@ -278,22 +278,22 @@ local function defaultState(source, recruited)
     end
     local defaultOrder = "wander"
     if recruited == true then
-        defaultOrder = SC.Config.get("orders", "defaultOrder") or "follow"
+        defaultOrder = SC.Config.get("defaultOrder")
     end
     local defaultScavenge = recruited == true
-        and SC.Config.get("orders", "defaultScavenge") == true
+        and SC.Config.get("defaultScavenge") == true
     local currentOrder = orders[order.current] and order.current
         or (orders[defaultOrder] and defaultOrder or (recruited and "follow" or "wander"))
     local followDistance = finite(tonumber(order.followDistance))
         and tonumber(order.followDistance)
-        or boundedNumber(SC.Config.get("orders", "defaultFollowDistance"),
-            3, 2, 8, false)
+        or boundedNumber(SC.Config.get("defaultFollowDistance"),
+            SC.Config.defaults.defaultFollowDistance, 2, 8, false)
     if not followDistances[followDistance] then followDistance = 3 end
     local combatStance = combatStances[order.combatStance] and order.combatStance
-        or SC.Config.get("orders", "defaultCombatStance")
+        or SC.Config.get("defaultCombatStance")
     if not combatStances[combatStance] then combatStance = "defensive" end
     local weaponPriority = weaponPriorities[order.weaponPriority] and order.weaponPriority
-        or SC.Config.get("orders", "defaultWeaponPriority")
+        or SC.Config.get("defaultWeaponPriority")
     if not weaponPriorities[weaponPriority] then weaponPriority = "best" end
 
     local profile, copyReason = ownedCopy(personality.profile,

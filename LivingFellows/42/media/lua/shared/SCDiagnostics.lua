@@ -116,7 +116,7 @@ function diagnostics.report(subsystem, companionId, message, detail)
     entry.lastDetail = detail ~= nil and tostring(detail) or nil
     entry.lastAt = current
 
-    if current - entry.lastPrint >= SC.Config.get("runtime", "diagnosticCooldownMs") then
+    if current - entry.lastPrint >= SC.Config.get("diagnosticCooldownMs") then
         entry.lastPrint = current
         rememberReportLine(subsystem, entry.lastMessage)
         local suffix = entry.lastDetail and (": " .. entry.lastDetail) or ""
@@ -129,7 +129,7 @@ end
 local function openCircuit(subsystem, companionId, entry, current)
     local key = keyFor(subsystem, companionId)
     local resetMs = math.max(1,
-        tonumber(SC.Config.get("runtime", "circuitBreakerResetMs")) or 30000)
+        SC.Config.get("circuitBreakerResetMs"))
     setCircuit(key, {
         state = "open",
         openedAt = current,
@@ -146,7 +146,7 @@ local function recordFailure(subsystem, companionId, message, detail)
     local entry = entries[key]
     setFailureCount(entry, (entry.consecutiveFailures or 0) + 1)
     local threshold = math.max(1,
-        tonumber(SC.Config.get("runtime", "circuitBreakerErrors")) or 3)
+        SC.Config.get("circuitBreakerErrors"))
     if entry.consecutiveFailures >= threshold then
         openCircuit(subsystem, companionId, entry, nowMs())
     end

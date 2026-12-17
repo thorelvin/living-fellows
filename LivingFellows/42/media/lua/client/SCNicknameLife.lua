@@ -47,10 +47,10 @@ local function finite(value)
     return value
 end
 
-local function config(key, fallback)
-    local value = SC.Config and type(SC.Config.get) == "function"
-        and SC.Config.get(key) or nil
-    return value == nil and fallback or value
+local function automaticNicknamesEnabled()
+    -- Match the existing nickname life policy until the separate switch fix.
+    if SC.Config.get("nicknamesEnabled") then return true end
+    return SC.Config.defaults.nicknamesEnabled
 end
 
 local function hash(value)
@@ -212,7 +212,7 @@ local function oddball(record)
 end
 
 function Life.onRecruit(actor, player)
-    if config("nicknamesEnabled", true) == false then return false, "disabled" end
+    if not automaticNicknamesEnabled() then return false, "disabled" end
     local record = recordFor(actor)
     local speaker = actorFor(actor, record)
     if not record or not speaker then return false, "companion_unavailable" end
@@ -226,7 +226,7 @@ function Life.onRecruit(actor, player)
                 x, y = SC.GameplayUtil.position(speaker)
             end
             local town = townAt(x, y)
-            local chance = finite(config("nicknamePlaceChance", 0.05)) or 0.05
+            local chance = SC.Config.get("nicknamePlaceChance")
             if chance > 1 then chance = chance / 100 end
             chance = math.max(0, math.min(1, chance))
             local seed = tostring(record.id) .. ":place:" .. tostring(town or "none")
@@ -246,7 +246,7 @@ function Life.onRecruit(actor, player)
             return true, "intro_spoken"
         end
     end
-    if config("famousNamesakes", false) == true
+    if SC.Config.get("famousNamesakes") == true
         and not meta.offered["recruit.namesake.spoken"]
         and SC.Spawn and type(SC.Spawn.isReservedFullName) == "function"
         and SC.Spawn.isReservedFullName(record.identity and record.identity.forename,
@@ -283,7 +283,7 @@ end
 -- Details are evidence supplied by the verifying hook, not a claim inferred
 -- from a health or damage callback. A rescue needs one stable crisisKey.
 function Life.noteEvent(actor, kind, detail)
-    if config("nicknamesEnabled", true) == false then return false, "disabled" end
+    if not automaticNicknamesEnabled() then return false, "disabled" end
     local record = recordFor(actor)
     if not record then return false, "companion_unavailable" end
     detail = type(detail) == "table" and detail or {}
@@ -393,7 +393,7 @@ end
 -- window always uses the game's world-age clock; detail.stealth is verified by
 -- the hook, and detail.worldAgeHours is only a test/replay override.
 function Life.noteKill(actor, target, now, detail)
-    if config("nicknamesEnabled", true) == false then return false, "disabled" end
+    if not automaticNicknamesEnabled() then return false, "disabled" end
     local record = recordFor(actor)
     if not record then return false, "companion_unavailable" end
     local utility = SC.GameplayUtil
@@ -433,9 +433,9 @@ local function friends(speaker, listener, speakerRecord, listenerRecord)
         local pair = SC.Community and type(SC.Community.relation) == "function"
             and SC.Community.relation(speakerRecord.id, listenerRecord.id, false) or nil
         return pair and (finite(pair.familiarity) or 0)
-            >= (finite(config("nicknameFamiliarity", 25)) or 25)
+            >= (SC.Config.get("nicknameFamiliarity"))
             and (finite(pair.opinion) or 0)
-            >= (finite(config("nicknameFriendlyOpinion", 15)) or 15)
+            >= (SC.Config.get("nicknameFriendlyOpinion"))
     end
     if type(getPlayer) ~= "function" or listener ~= getPlayer() then return false end
     local state = SC.Commands and type(SC.Commands.peek) == "function"
@@ -463,7 +463,7 @@ local function genericName(record, seed)
 end
 
 function Life.maybeCoin(speaker, listener, salt)
-    if config("nicknamesEnabled", true) == false then return false, "disabled" end
+    if not automaticNicknamesEnabled() then return false, "disabled" end
     local speakerRecord, listenerRecord = recordFor(speaker), recordFor(listener)
     local speakerActor = actorFor(speaker, speakerRecord)
     if not speakerRecord or not speakerActor or not listener
@@ -483,7 +483,7 @@ function Life.maybeCoin(speaker, listener, salt)
         return false, "not_friends"
     end
     local now, meta = nowHours(), metaFor(speakerRecord)
-    local cooldown = math.max(1, finite(config("nicknameCoinCooldownHours", 168)) or 168)
+    local cooldown = math.max(1, SC.Config.get("nicknameCoinCooldownHours"))
     if meta.lastCoinHour and now - meta.lastCoinHour < cooldown then
         return false, "cooldown"
     end

@@ -281,8 +281,8 @@ function S.review(window)
         local x,y=SC.GameplayUtil.position(records[1].actor)
         if x==nil or y==nil then return false,"The selected leader is not currently loaded. Review again when they are nearby." end
         local place
-        if draft.kind=="fish" then place,reason=SC.Fishing.bankById(records[1].actor,draft.placeId,SC.Config.get("expeditionFishingRadius") or 1000)
-        else place,reason=SC.ExpeditionPlaces.targetableById(math.floor(x),math.floor(y),SC.Config.get("expeditionDestinationRadius") or 200,draft.placeId) end
+        if draft.kind=="fish" then place,reason=SC.Fishing.bankById(records[1].actor,draft.placeId,SC.Config.get("expeditionFishingRadius"))
+        else place,reason=SC.ExpeditionPlaces.targetableById(math.floor(x),math.floor(y),SC.Config.get("expeditionDestinationRadius"),draft.placeId) end
         if not place then return false,U().error(reason or "Destination unavailable.") end
         local fn=draft.kind=="fish" and expedition.previewAtFishingBank or expedition.previewAtPlace
         if draft.travelMode=="drive" then preview,reason=expedition.previewDrive(records,place,draft.kind=="fish")

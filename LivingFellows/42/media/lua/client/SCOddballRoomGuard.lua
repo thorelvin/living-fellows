@@ -397,7 +397,7 @@ function Guard.register(group, player, nowMs)
         nextScanAt = now + RESCAN_INTERVAL_MS }
     if protectedMilli then
         local distance = finite(SC.Config and SC.Config.get
-            and SC.Config.get("oddballMilliGuardReleaseTiles")) or 12
+            and U().config("oddballMilliGuardReleaseTiles")) or 12
         distance = math.max(1, math.min(64, distance))
         guard.nearDistanceSq = distance * distance
     end

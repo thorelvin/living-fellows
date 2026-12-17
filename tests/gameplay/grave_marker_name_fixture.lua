@@ -7,7 +7,7 @@ SC.StableValue = { copyStrict = function(value) return value end }
 SC.NativeList = { size = function() return 0 end, get = function() return nil end }
 SC.GameplayUtil = {
     nowMs = function() return 1000 end,
-    config = function() return nil end,
+    config = function(key) return SC.Config.get(key) end,
     idOf = function(value) return value and value.id end,
     nameOf = function(value) return value and value.rawName end,
     inventory = function(value) return value and value.inventory end,

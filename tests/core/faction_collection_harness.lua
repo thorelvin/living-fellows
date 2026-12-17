@@ -36,6 +36,7 @@ local function distance(a, b)
 end
 
 SC.GameplayUtil = {
+    config = SC.Config.get,
     nowMs = function() return clock * 3600000 end,
     position = function(value) if value then return value.x, value.y, value.z end end,
     gridSquare = square,

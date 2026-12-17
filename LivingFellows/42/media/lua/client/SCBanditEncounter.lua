@@ -183,7 +183,7 @@ end
 
 local function say(group, actor, topic, fallback, arguments)
     if not actor then return end
-    group.nextBarkAt = U().nowMs() + (tonumber(SC.Config.get("factionBarkCooldownMs")) or 20000)
+    group.nextBarkAt = U().nowMs() + (U().config("factionBarkCooldownMs"))
     if SC.Dialogue and type(SC.Dialogue.say) == "function" then
         SC.Dialogue.say(actor, "faction.bandit." .. topic, nil, arguments, { fallback = fallback })
     else
@@ -219,7 +219,7 @@ local function contactDistance(actor, player)
     if not actor or not player or not U().isValidActor(actor) or U().isDead(player)
         or not U().sameFloor(actor, player) then return nil end
     local distance = U().distance(actor, player)
-    if distance <= (tonumber(SC.Config.get("banditFactionAwarenessRadius")) or 24)
+    if distance <= (U().config("banditFactionAwarenessRadius"))
         and U().canSee(actor, player) then return distance end
 end
 
@@ -343,7 +343,7 @@ function Encounter.advance(group, actor, member, player, humanThreat, inPursuitR
         bandit.engagement = "challenging"
         scene.challengedAt = now
         bandit.challengeRemainingMs = math.max(0, math.min(CHALLENGE_MS,
-            tonumber(SC.Config.get("banditFactionChallengeMs")) or CHALLENGE_MS))
+            U().config("banditFactionChallengeMs") or CHALLENGE_MS))
         SC.Factions.markDiscovered(group.id)
         scene.approaches = setmetatable({}, { __mode = "k" })
         say(group, speaker, "challenge", "Hold it. I see you.")

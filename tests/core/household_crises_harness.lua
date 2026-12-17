@@ -43,6 +43,7 @@ local function distance(a, b)
 end
 
 SC.GameplayUtil = {
+    config = SC.Config.get,
     nowMs = function() return hour * 3600000 end,
     distance = distance,
     position = function(value) if value then return value.x, value.y, value.z end end,

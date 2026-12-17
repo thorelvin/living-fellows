@@ -208,7 +208,7 @@ local function normalizeMind(id, source, state)
     for _, thought in ipairs(type(source.thoughts) == "table" and source.thoughts or {}) do
         local normalized = normalizeThought(thought)
         if normalized then result.thoughts[#result.thoughts + 1] = normalized end
-        if #result.thoughts >= (U().config("mindThoughtLimit") or 12) then break end
+        if #result.thoughts >= (U().config("mindThoughtLimit")) then break end
     end
     for _, expectation in ipairs(type(source.expectations) == "table" and source.expectations or {}) do
         if type(expectation) == "table" and type(expectation.kind) == "string" then
@@ -225,7 +225,7 @@ local function normalizeMind(id, source, state)
     for _, grief in ipairs(type(source.grief) == "table" and source.grief or {}) do
         local normalized = normalizeGrief(grief)
         if normalized then result.grief[#result.grief + 1] = normalized end
-        if #result.grief >= (U().config("griefMemoryLimit") or 8) then break end
+        if #result.grief >= (U().config("griefMemoryLimit")) then break end
     end
     return result
 end
@@ -277,7 +277,7 @@ function Community.addThought(actorOrId, specification)
         if leftImpact == rightImpact then return left.at > right.at end
         return leftImpact > rightImpact
     end)
-    local limit = U().config("mindThoughtLimit") or 12
+    local limit = U().config("mindThoughtLimit")
     while #mind.thoughts > limit do table.remove(mind.thoughts) end
     return thought
 end
@@ -362,7 +362,7 @@ local function rememberDeath(row)
         if left.at == right.at then return left.id < right.id end
         return left.at > right.at
     end)
-    local limit = U().config("griefDeathHistoryLimit") or 32
+    local limit = U().config("griefDeathHistoryLimit")
     for index = limit + 1, #ordered do deaths[ordered[index].id] = nil end
 end
 
@@ -467,7 +467,7 @@ function Community.noteCompanionDeath(record)
     -- Scan a bounded superset so those records cannot push a recruited teammate
     -- out of a maxCompanions-sized prefix.
     for _, actor in ipairs(U().registryLiving(math.max(128,
-        tonumber(U().config("maxCompanions")) or 16))) do
+        U().config("maxCompanions")))) do
         local survivorId = U().idOf(actor)
         local state = commandState(actor)
         if survivorId and survivorId ~= record.id and not U().isDead(actor)
@@ -481,10 +481,10 @@ function Community.noteCompanionDeath(record)
             if witnessed and U().canSee(actor,record.actor) and #ledgerWitnesses<16 then ledgerWitnesses[#ledgerWitnesses+1]=survivorId end
             local intensity = clamp(30 + familiarity * 0.38 + math.max(0, trust) * 0.2
                 + math.max(0, opinion) * 0.08 + (witnessed and 18 or 0), 25, 100)
-            local acuteMin = finite(U().config("griefAcuteMinHours"), 18)
-            local acuteMax = math.max(acuteMin, finite(U().config("griefAcuteMaxHours"), 72))
-            local recoveryMin = finite(U().config("griefRecoveryMinDays"), 5)
-            local recoveryMax = math.max(recoveryMin, finite(U().config("griefRecoveryMaxDays"), 18))
+            local acuteMin = U().config("griefAcuteMinHours")
+            local acuteMax = math.max(acuteMin, U().config("griefAcuteMaxHours"))
+            local recoveryMin = U().config("griefRecoveryMinDays")
+            local recoveryMax = math.max(recoveryMin, U().config("griefRecoveryMaxDays"))
             local acuteHours = acuteMin + (acuteMax - acuteMin) * intensity / 100
             local recoveryDays = recoveryMin + (recoveryMax - recoveryMin) * intensity / 100
             local mind = Community.mindFor(actor, state)
@@ -501,7 +501,7 @@ function Community.noteCompanionDeath(record)
                 reactionPending = true,
                 nextReactionAt = current + minutes(2 + (U().stableHash(
                     survivorId .. ":grief:" .. record.id) % math.max(1,
-                        math.floor(finite(U().config("griefReactionDelayGameMinutes"), 12))))),
+                        math.floor(U().config("griefReactionDelayGameMinutes"))))),
                 reactedAt = 0, resolvedAt = 0,
             }
             local replaced = false
@@ -512,7 +512,7 @@ function Community.noteCompanionDeath(record)
             table.sort(mind.grief, function(left, right)
                 return finite(left.startedAt, 0) > finite(right.startedAt, 0)
             end)
-            while #mind.grief > (U().config("griefMemoryLimit") or 8) do table.remove(mind.grief) end
+            while #mind.grief > (U().config("griefMemoryLimit")) do table.remove(mind.grief) end
             Community.addThought(actor, {
                 key = "grief:" .. record.id, kind = "companion_died",
                 text = displayName .. " died. I am still trying to take that in.",
@@ -562,7 +562,7 @@ local function upsertCondition(actor, key, amount, morale, textValue, current)
     Community.addThought(actor, {
         key = key, kind = "condition", text = textValue,
         stress = amount, morale = morale or 0, at = current,
-        expiresAt = current + minutes((U().config("mindSampleGameMinutes") or 10) * 2.5),
+        expiresAt = current + minutes((U().config("mindSampleGameMinutes")) * 2.5),
     })
 end
 
@@ -584,7 +584,7 @@ local function refreshGrief(actor, mind, current)
                 stress = math.floor((acute and 7 or 2) + intensity * (acute and 0.26 or 0.1)),
                 morale = -math.floor((acute and 6 or 2) + intensity * (acute and 0.28 or 0.12)),
                 at = grief.startedAt, expiresAt = current + minutes(
-                    (U().config("mindSampleGameMinutes") or 10) * 2.5),
+                    (U().config("mindSampleGameMinutes")) * 2.5),
                 sourceId = grief.subjectId, targetId = mind.id,
             })
         end
@@ -618,7 +618,7 @@ function Community.relation(first, second, create)
                 oldestKey, oldestAt = candidateKey, touched
             end
         end
-        local limit = U().config("mindPairLimit") or 64
+        local limit = U().config("mindPairLimit")
         if count > limit and oldestKey then ensure().pairs[oldestKey] = nil end
     end
     return pair
@@ -635,7 +635,7 @@ function Community.adjustRelation(first, second, changes)
     pair.lastInteractionAt = now()
     if type(changes.memory) == "table" then
         pair.memories[#pair.memories + 1] = stableCopy(changes.memory, 3, { count = 32 })
-        local limit = U().config("mindPairMemoryLimit") or 8
+        local limit = U().config("mindPairMemoryLimit")
         while #pair.memories > limit do table.remove(pair.memories, 1) end
     end
     return pair
@@ -690,7 +690,7 @@ history = function(row)
     if SC.SharedHistory then row=SC.SharedHistory.cleanRow(row) end
     local copy = stableCopy(row, 4, { count = 96 }) or {}
     ensure().history[#ensure().history + 1] = copy
-    local limit = math.min(96,U().config("mindHistoryLimit") or 96)
+    local limit = math.min(96,U().config("mindHistoryLimit"))
     while #ensure().history > limit do table.remove(ensure().history, 1) end
     if SC.SharedHistory then SC.SharedHistory.retain(ensure(),copy) end
     if SC.BaseLife and type(SC.BaseLife.noteHistory) == "function" then
@@ -858,7 +858,7 @@ function Community.updateMind(actor, state, snapshot, context)
     local mind = Community.mindFor(actor, state)
     if not mind then return false, "mind_unavailable" end
     local current = now()
-    local interval = minutes(U().config("mindSampleGameMinutes") or 10)
+    local interval = minutes(U().config("mindSampleGameMinutes"))
     if mind.lastEvaluatedAt > 0 and current - mind.lastEvaluatedAt < interval then
         return false, "mind_sample_deferred"
     end
@@ -892,7 +892,7 @@ function Community.updateMind(actor, state, snapshot, context)
 
     context = type(context) == "table" and context or {}
     if context.idle == true and threats <= 0 then
-        mind.boredom = clamp(mind.boredom + elapsed / minutes(U().config("mindBoredGameMinutes") or 45) * 45,
+        mind.boredom = clamp(mind.boredom + elapsed / minutes(U().config("mindBoredGameMinutes")) * 45,
             0, 100)
     else
         mind.boredom = clamp(mind.boredom - elapsed / minutes(20) * 35, 0, 100)
@@ -940,13 +940,13 @@ function Community.updateMind(actor, state, snapshot, context)
     state.stress = approach(state.stress, stressTarget, 3 * sampleScale)
     state.morale = approach(state.morale, moraleTarget, 2 * sampleScale)
 
-    if state.stress >= (U().config("mindMajorStress") or 82) then
+    if state.stress >= (U().config("mindMajorStress")) then
         if mind.criticalSince <= 0 then mind.criticalSince = current end
     else
         mind.criticalSince = 0
     end
-    if state.morale >= (U().config("mindJoyMorale") or 82)
-        and state.stress <= (U().config("mindJoyMaximumStress") or 25) then
+    if state.morale >= (U().config("mindJoyMorale"))
+        and state.stress <= (U().config("mindJoyMaximumStress")) then
         if mind.hopefulSince <= 0 then mind.hopefulSince = current end
     else
         mind.hopefulSince = 0
@@ -1035,8 +1035,8 @@ function Community.beginMajor(actorOrId, kind)
     if not mind then return false end
     local current = now()
     mind.activeEpisode = clean(kind, "breakdown", 48)
-    mind.nextMajorAt = current + hours(U().config("mindMajorCooldownGameHours") or 96)
-    ensure().groupMajorCooldownUntil = current + hours(U().config("mindGroupCooldownGameHours") or 60)
+    mind.nextMajorAt = current + hours(U().config("mindMajorCooldownGameHours"))
+    ensure().groupMajorCooldownUntil = current + hours(U().config("mindGroupCooldownGameHours"))
     return true
 end
 
@@ -1051,7 +1051,7 @@ function Community.joyReady(actorOrId, state)
     local mind = Community.mindFor(actorOrId, state)
     local current = now()
     return mind and mind.hopefulSince > 0
-        and current - mind.hopefulSince >= hours(U().config("mindJoySustainGameHours") or 2)
+        and current - mind.hopefulSince >= hours(U().config("mindJoySustainGameHours"))
         and current >= mind.nextJoyAt
         and current >= finite(ensure().groupJoyCooldownUntil, 0)
 end
@@ -1060,11 +1060,11 @@ function Community.beginJoy(actorOrId)
     local mind = Community.mindFor(actorOrId)
     if not mind then return nil end
     local current = now()
-    mind.nextJoyAt = current + hours(U().config("mindJoyCooldownGameHours") or 36)
-    ensure().groupJoyCooldownUntil = current + hours(U().config("mindJoyCooldownGameHours") or 36)
+    mind.nextJoyAt = current + hours(U().config("mindJoyCooldownGameHours"))
+    ensure().groupJoyCooldownUntil = current + hours(U().config("mindJoyCooldownGameHours"))
     mind.inspiration = {
         kind = mind.joyResponse, startedAt = current,
-        untilAt = current + hours(U().config("mindJoyDurationGameHours") or 6),
+        untilAt = current + hours(U().config("mindJoyDurationGameHours")),
     }
     return mind.inspiration
 end
@@ -1190,7 +1190,7 @@ local function normalize(source)
         if left.at == right.at then return left.id < right.id end
         return left.at > right.at
     end)
-    for index = (U().config("griefDeathHistoryLimit") or 32) + 1, #deathRows do
+    for index = (U().config("griefDeathHistoryLimit")) + 1, #deathRows do
         copy.deaths[deathRows[index].id] = nil
     end
     local pairRows = {}
@@ -1203,10 +1203,10 @@ local function normalize(source)
         if left.touched == right.touched then return left.key < right.key end
         return left.touched > right.touched
     end)
-    for index = (U().config("mindPairLimit") or 64) + 1, #pairRows do
+    for index = (U().config("mindPairLimit")) + 1, #pairRows do
         copy.pairs[pairRows[index].key] = nil
     end
-    local historyLimit = math.min(96,U().config("mindHistoryLimit") or 96)
+    local historyLimit = math.min(96,U().config("mindHistoryLimit"))
     while #copy.history > historyLimit do table.remove(copy.history, 1) end
     return copy
 end
@@ -1221,9 +1221,7 @@ local function denseArray(value, path, maximum)
     return SC.StableValue.denseArray(value, path, restoreFailure, maximum)
 end
 
-local function configuredLimit(key, fallback)
-    return SC.StableValue.limit(U() and U().config and U().config(key), fallback)
-end
+
 
 local stressResponses = { venter = true, restless = true, confronter = true,
     withdrawer = true, shutdown = true }
@@ -1328,7 +1326,7 @@ local function validateMind(mind, id, path)
     end
 
     local thoughtOkay, thoughtCount = denseArray(mind.thoughts, path .. ".thoughts",
-        configuredLimit("mindThoughtLimit", 12))
+        math.floor(U().config("mindThoughtLimit")))
     if not thoughtOkay then return false, thoughtCount end
     for index = 1, thoughtCount do
         local okay, reason = validateThought(mind.thoughts[index],
@@ -1350,7 +1348,7 @@ local function validateMind(mind, id, path)
         end
     end
     local griefOkay, griefCount = denseArray(mind.grief, path .. ".grief",
-        configuredLimit("griefMemoryLimit", 8))
+        math.floor(U().config("griefMemoryLimit")))
     if not griefOkay then return false, griefCount end
     for index = 1, griefCount do
         local okay, reason = validateGrief(mind.grief[index],
@@ -1375,7 +1373,7 @@ local function validatePair(pair, key, path)
         return restoreFailure(path, "invalid pair values")
     end
     local memoryOkay, memoryCount = denseArray(pair.memories, path .. ".memories",
-        configuredLimit("mindPairMemoryLimit", 8))
+        math.floor(U().config("mindPairMemoryLimit")))
     if not memoryOkay then return false, memoryCount end
     for index = 1, memoryCount do
         if type(pair.memories[index]) ~= "table" then
@@ -1416,7 +1414,7 @@ local function validateRestoreSource(source)
     local pairCount = 0
     for key, pair in pairs(source.pairs) do
         pairCount = pairCount + 1
-        if pairCount > configuredLimit("mindPairLimit", 64) then
+        if pairCount > math.floor(U().config("mindPairLimit")) then
             return restoreFailure("$.community.pairs", "too many pairs")
         end
         local okay, reason = validatePair(pair, key,
@@ -1427,7 +1425,7 @@ local function validateRestoreSource(source)
     for id, death in pairs(source.deaths) do
         deathCount = deathCount + 1
         local path = "$.community.deaths[" .. tostring(id) .. "]"
-        if deathCount > configuredLimit("griefDeathHistoryLimit", 32) then
+        if deathCount > math.floor(U().config("griefDeathHistoryLimit")) then
             return restoreFailure("$.community.deaths", "too many deaths")
         end
         if type(id) ~= "string" or id == "" or type(death) ~= "table"
@@ -1437,7 +1435,7 @@ local function validateRestoreSource(source)
         end
     end
     local historyOkay, historyCount = denseArray(source.history, "$.community.history",
-        configuredLimit("mindHistoryLimit", 96))
+        math.floor(U().config("mindHistoryLimit")))
     if not historyOkay then return false, historyCount end
     for index = 1, historyCount do
         if type(source.history[index]) ~= "table" then

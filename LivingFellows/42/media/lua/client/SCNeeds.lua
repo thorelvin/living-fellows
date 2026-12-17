@@ -55,9 +55,9 @@ function Needs.routineAllowed(actor,player,commands,current)
     if own and own.routineWork then
         -- Finish an admitted errand anywhere in the source radius, including
         -- an adjacent interaction square; movement by the leader still cancels.
-        radius=math.max(radius,(tonumber(U().config("needsFollowSourceRadius")) or 6)+2)
+        radius=math.max(radius,(U().config("needsFollowSourceRadius"))+2)
     end
-    return current-record.since>=(tonumber(U().config("needsFollowPauseMs")) or 15000)
+    return current-record.since>=(U().config("needsFollowPauseMs"))
         and U().sameFloor(actor,player)
         and U().distance(actor,player)<=radius
 end
@@ -69,7 +69,7 @@ local function routineContext(actor,player,options)
     local following=not commands.expeditionMember and not (options and options.expeditionMember)
         and commands.recruited and (commands.order=="follow" or commands.order=="regroup")
     local scope=following and player and {origin=player,
-        radius=tonumber(U().config("needsFollowSourceRadius")) or 6} or nil
+        radius=U().config("needsFollowSourceRadius")} or nil
     return allowed,scope,commands
 end
 
@@ -573,18 +573,18 @@ local SEVERITY_NAME = { "noted", "serious", "urgent" }
 
 local function thresholds(kind)
     if kind == "hunger" then
-        return U().config("needsHungerThreshold") or 0.70,
-            U().config("needsHungerSerious") or 0.80,
-            U().config("needsHungerEmergency") or 0.82
+        return U().config("needsHungerThreshold"),
+            U().config("needsHungerSerious"),
+            U().config("needsHungerEmergency")
     end
     if kind == "thirst" then
-        return U().config("needsThirstThreshold") or 0.48,
-            U().config("needsThirstSerious") or 0.62,
-            U().config("needsThirstEmergency") or 0.75
+        return U().config("needsThirstThreshold"),
+            U().config("needsThirstSerious"),
+            U().config("needsThirstEmergency")
     end
-    return U().config("needsFatigueThreshold") or 0.50,
-        U().config("needsFatigueSerious") or 0.68,
-        U().config("needsFatigueEmergency") or 0.82
+    return U().config("needsFatigueThreshold"),
+        U().config("needsFatigueSerious"),
+        U().config("needsFatigueEmergency")
 end
 
 local function severity(kind, value)
@@ -645,12 +645,12 @@ function Needs.narrate(actor, runtime, current, supplied)
     end
     current = tonumber(current) or U().nowMs()
     if current - (tonumber(speech.lastAt) or -math.huge)
-        < (U().config("needsSpeechActorCooldownMs") or 120000) then
+        < (U().config("needsSpeechActorCooldownMs")) then
         return false, "needs_speech_cooldown"
     end
     if type(SC.Dialogue.lastSpokenAt) == "function"
         and current - SC.Dialogue.lastSpokenAt(actor)
-            < (U().config("needsSpeechQuietMs") or 15000) then
+            < (U().config("needsSpeechQuietMs")) then
         return false, "needs_speech_quiet"
     end
     local selectedKind, selectedLevel
@@ -733,11 +733,11 @@ local function compensatePositiveDelta(actor, state, field, statName,
         return currentValue
     end
     local delta = currentValue - previous
-    local limit = U().config("needsNaturalDeltaLimit") or 1.0
+    local limit = U().config("needsNaturalDeltaLimit")
     if delta >= 0 and delta <= limit then
         local nativeOrGameTimeDelta = math.max(delta,
             hourlyNeedGain(actor, statName) * elapsedHours)
-        local multiplier = U().clamp(U().config("needsRateMultiplier") or 0.3333333333333333, 0, 2)
+        local multiplier = U().clamp(U().config("needsRateMultiplier"), 0, 2)
         local adjusted = U().clamp(previous + nativeOrGameTimeDelta * multiplier, 0, 1)
         if adjusted ~= currentValue and setStat(actor, statName, adjusted) then
             currentValue = adjusted
@@ -752,7 +752,7 @@ function Needs.updateRates(actor, runtime, current)
     if not actor then return false, "invalid_actor" end
     local state = stateFor(actor, runtime)
     current = current or U().nowMs()
-    local sampleMs = U().config("needsRateSampleMs") or 1000
+    local sampleMs = U().config("needsRateSampleMs")
     if current < (state.nextRateSampleAt or 0) then return true, "needs_rate_deferred" end
     state.nextRateSampleAt = current + sampleMs
     local hour = worldHour()
@@ -802,7 +802,7 @@ function Needs.assess(actor, runtime)
     -- A camp meal is one needs episode, even when it takes several small
     -- foods. Do not release duty after the first bite drops below the 70%
     -- admission threshold. Orders/travel still own whether eating is allowed.
-    local hungerThreshold = U().config("needsHungerThreshold") or 0.70
+    local hungerThreshold = U().config("needsHungerThreshold")
     local commands = needsCommands(actor)
     local atBase = commands.order == "base_duty" and not commands.expeditionMember
         and not commands.expeditionMoving and SC.BaseLife
@@ -818,14 +818,14 @@ function Needs.assess(actor, runtime)
         fatigue = fatigue,
         mealInProgress = state.baseMeal == true,
         supplyMissing = (state.hungerSupplyMissing == true and (hunger >= hungerThreshold or state.baseMeal == true))
-            or (state.thirstSupplyMissing == true and thirst >= (U().config("needsThirstThreshold") or 0.48)),
+            or (state.thirstSupplyMissing == true and thirst >= (U().config("needsThirstThreshold"))),
         hungry = hunger >= hungerThreshold or state.baseMeal == true,
-        thirsty = thirst >= (U().config("needsThirstThreshold") or 0.48),
-        emergency = hunger >= (U().config("needsHungerEmergency") or 0.82)
-            or thirst >= (U().config("needsThirstEmergency") or 0.75),
-        hungerEmergency = hunger >= (U().config("needsHungerEmergency") or 0.82),
-        thirstEmergency = thirst >= (U().config("needsThirstEmergency") or 0.75),
-        exhausted = fatigue >= (U().config("needsFatigueEmergency") or 0.82),
+        thirsty = thirst >= (U().config("needsThirstThreshold")),
+        emergency = hunger >= (U().config("needsHungerEmergency"))
+            or thirst >= (U().config("needsThirstEmergency")),
+        hungerEmergency = hunger >= (U().config("needsHungerEmergency")),
+        thirstEmergency = thirst >= (U().config("needsThirstEmergency")),
+        exhausted = fatigue >= (U().config("needsFatigueEmergency")),
         active = active or state.pee ~= nil,
         peeDue = hour ~= nil and peeDueAt ~= nil and hour >= peeDueAt
             and not inVehicle,
@@ -894,12 +894,12 @@ end
 
 local function hungerEmergency(assessment)
     return assessment.hungerEmergency==true
-        or (tonumber(assessment.hunger) or 0)>=(U().config("needsHungerEmergency") or 0.82)
+        or (tonumber(assessment.hunger) or 0)>=(U().config("needsHungerEmergency"))
 end
 
 local function thirstEmergency(assessment)
     return assessment.thirstEmergency==true
-        or (tonumber(assessment.thirst) or 0)>=(U().config("needsThirstEmergency") or 0.75)
+        or (tonumber(assessment.thirst) or 0)>=(U().config("needsThirstEmergency"))
 end
 
 local function fluidConstant(name)
@@ -1561,9 +1561,9 @@ local function findWaterSource(actor, state, scope)
     local ax, ay, az = utility.position(scope and scope.origin or actor)
     if not ax then return nil end
     local radius = math.max(1, math.min(18,
-        math.floor(utility.config("needsWaterSourceRadius") or 12)))
+        math.floor(utility.config("needsWaterSourceRadius"))))
     if scope then radius=math.min(radius,scope.radius) end
-    local budget = math.max(1, math.floor(utility.config("needsWaterSquareBudget") or 180))
+    local budget = math.max(1, math.floor(utility.config("needsWaterSquareBudget")))
     if not state.waterCandidateList then
         state.waterScanPhase = ((state.waterScanPhase or 0) + 1) % 4
     end

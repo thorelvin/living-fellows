@@ -51,7 +51,7 @@ function Preserve.markRack(object)
     local ref = life().describeObject(object, true)
     if not ref or not ref.objectId then return false, "preserve_rack_unavailable" end
     base.preserveRacks = base.preserveRacks or {}
-    if #base.preserveRacks >= (util().config("baseMaxMaintenanceTargets") or 64) then
+    if #base.preserveRacks >= (util().config("baseMaxMaintenanceTargets")) then
         return false, "preserve_rack_limit"
     end
     base.preserveRacks[#base.preserveRacks + 1] = ref

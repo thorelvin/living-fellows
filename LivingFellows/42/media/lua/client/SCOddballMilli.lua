@@ -56,8 +56,7 @@ local nextPetSpawnAt = setmetatable({}, { __mode = "k" })
 
 local function U() return SC.GameplayUtil end
 local function number(value) return tonumber(value) end
-local function config(key, fallback, minimum, maximum)
-    local value = number(U().config and U().config(key)) or fallback
+local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
 end
 local function hourNow()
@@ -383,8 +382,8 @@ local function seedToys(group, value)
     if value.toysPlaced == true then return true end
     local posts = value.site and value.site.toySpawns or {}
     if #posts == 0 then return false, "milli_toy_posts_unavailable" end
-    local minimum = config("oddballMilliToysMin", 5, 5, 8)
-    local maximum = config("oddballMilliToysMax", 8, minimum, 8)
+    local minimum = clamp(U().config("oddballMilliToysMin"), 5, 8)
+    local maximum = clamp(U().config("oddballMilliToysMax"), minimum, 8)
     local seed = U().stableHash and U().stableHash(group.id .. ":milli-toys") or 0
     value.toysWanted = value.toysWanted or math.min(maximum,
         minimum + seed % (maximum - minimum + 1))
@@ -430,7 +429,7 @@ local function near(group, player, distance)
     return actor and player and U().distance(actor, player) <= distance
 end
 local function teaReady(value, hour)
-    local cooldown = config("oddballMilliTeaCooldownHours", 24, 1, 168)
+    local cooldown = clamp(U().config("oddballMilliTeaCooldownHours"), 1, 168)
     return hour and value.lastDeclinedDay ~= math.floor(hour / 24)
         and (value.lastTeaHour == nil
             or hour - value.lastTeaHour >= cooldown)
@@ -596,7 +595,7 @@ local function injury(group, value, slot, day)
     value.nextDebtSerial = (number(value.nextDebtSerial) or 0) + 1
     local offense = { kind = "milli_pet_injury", day = day or 0,
         milliDebtSerial = value.nextDebtSerial,
-        restitution = config("oddballMilliReimbursement", 5, 1, 20),
+        restitution = clamp(U().config("oddballMilliReimbursement"), 1, 20),
         forgiven = false, permanent = false }
     group.offenses = type(group.offenses) == "table" and group.offenses or {}
     if #group.offenses >= 64 then
@@ -784,7 +783,7 @@ function Milli.pulse(group, player, current)
         seedPets(group, value)
     end
     local close = near(group, player,
-        config("oddballMilliGuardReleaseTiles", 12, 3, 20))
+        clamp(U().config("oddballMilliGuardReleaseTiles"), 3, 20))
     if value.roomGuardDone == true then value.guardReleased = true end
     if value.guardReleased ~= true and (close or inRoom(group, player)) then
         releaseGuard(group, value)
@@ -792,7 +791,7 @@ function Milli.pulse(group, player, current)
     local fellowEntered = roomEnteredByFellow(group)
     local interrupted = player and (inRoom(group, player)
         or near(group, player,
-            config("oddballMilliStartleTiles", 3, 1, 8))
+            clamp(U().config("oddballMilliStartleTiles"), 1, 8))
         or U().canSee(actor, player) == true) or fellowEntered
     if interrupted and value.startled ~= true then
         value.startled = true
@@ -814,7 +813,7 @@ function Milli.pulse(group, player, current)
         and not inRoom(group, player)
         and current >= (nextTalkAt[group] or 0) then
         nextTalkAt[group] = current
-            + config("oddballMilliPetTalkMs", 20000, 5000, 120000)
+            + clamp(U().config("oddballMilliPetTalkMs"), 5000, 120000)
         speak(group, (math.floor(current / 20000) % 2) == 0
             and "pet1" or "pet2")
     end

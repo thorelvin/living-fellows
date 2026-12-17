@@ -216,8 +216,8 @@ local function stableCqbRoles(leaderState, key, followers, current)
             signature, desiredSignature, current
     end
 
-    local roleStableMs = tonumber(U().config("formationRoleStableMs")) or 2000
-    local vacancyGraceMs = tonumber(U().config("formationVacancyGraceMs")) or 1000
+    local roleStableMs = U().config("formationRoleStableMs")
+    local vacancyGraceMs = U().config("formationVacancyGraceMs")
     local mayReflow = stable.pendingSignature == signature
         and stable.pendingDesiredSignature == desiredSignature
         and current - (stable.pendingSince or current) >= roleStableMs
@@ -575,7 +575,7 @@ local function sampleLeader(leader, current, roster, cohort)
             and type(SC.Navigation.edgeAffordance) == "function"
             and SC.Navigation.edgeAffordance(last.square, square) or nil
         local loopLookback = math.max(12,
-            math.floor(tonumber(utility.config("navigationBreadcrumbLimit")) or 64))
+            math.floor(utility.config("navigationBreadcrumbLimit")))
         local first = math.max(1, #state.trail - loopLookback)
         for index = #state.trail - 1, first, -1 do
             local candidate = state.trail[index]
@@ -617,7 +617,7 @@ local function sampleLeader(leader, current, roster, cohort)
             distance = state.totalDistance, edge = edge,
         }
         state.trail[#state.trail + 1] = point
-        local limit = math.max(12, tonumber(utility.config("navigationBreadcrumbLimit")) or 64)
+        local limit = math.max(12, utility.config("navigationBreadcrumbLimit"))
         while #state.trail > limit do table.remove(state.trail, 1) end
         state.revision = (state.revision or 0) + 1
         if hardPortalEdge(edge) then
@@ -679,7 +679,7 @@ local function canReserve(actor, square, current)
     if existing and existing.actor ~= actor and existing.expires > current then return false end
     targetReservations[key] = {
         actor = actor,
-        expires = current + (U().config("positioningReservationMs") or 650),
+        expires = current + (U().config("positioningReservationMs")),
     }
     local state = stateFor(actor)
     if state.reservationKey and state.reservationKey ~= key then
@@ -772,7 +772,7 @@ local function followTrackTo(leaderState, selectedIndex)
     if type(trail) ~= "table" or tonumber(selectedIndex) == nil then return nil end
     selectedIndex = math.max(1, math.min(#trail, math.floor(selectedIndex)))
     local limit = math.max(2,
-        math.floor(tonumber(U().config("formationTrackMaxSquares")) or 48))
+        math.floor(U().config("formationTrackMaxSquares")))
     local first = math.max(1, selectedIndex - limit + 1)
     local result, previousKey = {}, nil
     for index = first, selectedIndex do
@@ -883,11 +883,11 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
         or math.max(0.75, desiredDistance / 3)
     local predictionX, predictionY = 0, 0
     if movingOk and moving == true then
-        local leadMs = math.max(0, tonumber(utility.config("formationPredictionMs")) or 250)
+        local leadMs = math.max(0, utility.config("formationPredictionMs"))
         predictionX, predictionY = velocityX * leadMs, velocityY * leadMs
         local predictionLength = math.sqrt(predictionX * predictionX + predictionY * predictionY)
         local maximumLead = math.max(0,
-            tonumber(utility.config("formationPredictionMaxDistance")) or 1.25)
+            utility.config("formationPredictionMaxDistance"))
         if predictionLength > maximumLead and predictionLength > 0.001 then
             local scaleDown = maximumLead / predictionLength
             predictionX, predictionY = predictionX * scaleDown, predictionY * scaleDown
@@ -896,7 +896,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
             -- A close column slot must not predict through the player's body.
             local forwardLead = predictionX * forwardX + predictionY * forwardY
             local allowed = math.max(0, localOffset[2]
-                - (tonumber(utility.config("formationSeparation")) or 1.25))
+                - (utility.config("formationSeparation")))
             if forwardLead > allowed and forwardLead > 0 then
                 local factor = allowed / forwardLead
                 predictionX, predictionY = predictionX * factor, predictionY * factor
@@ -926,7 +926,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
         targetY = py + predictionY
             + rightY * localOffset[1] * scale - forwardY * localOffset[2] * scale
     end
-    local minimum = utility.config("formationSeparation") or 1.25
+    local minimum = utility.config("formationSeparation")
     local state = stateFor(actor)
     local distanceToLeader = utility.distance(actor, leader)
     local descent = missionLeader and expedition.scout
@@ -942,8 +942,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
         and followerZ ~= nil and followerZ > descent.lowerZ + 0.05
     local clearOpenFormation = (fanOut or lineTravel)
         and utility.sameFloor(actor, leader)
-        and distanceToLeader <= (tonumber(
-            utility.config("formationOpenInterceptDistance")) or 14)
+        and distanceToLeader <= (utility.config("formationOpenInterceptDistance"))
     local openProofReason = clearOpenFormation and "pending" or "distance_or_floor"
     if road and road.column == true then clearOpenFormation = false end
     -- The road geometry already establishes a common, wide corridor. Two
@@ -984,7 +983,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
             or utility.canSee(actor, utility.squareOf(leader))
         openProofReason = clearOpenFormation and "visible" or "not_visible"
     end
-    local portalHoldMs = tonumber(utility.config("formationPortalHoldMs")) or 1200
+    local portalHoldMs = utility.config("formationPortalHoldMs")
     local passageActive = false
     if leaderState.latestPortal and SC.Navigation
         and type(SC.Navigation.groupPassageActive) == "function" then
@@ -998,7 +997,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
     elseif leaderState.portalPassageActive then
         leaderState.portalPassageActive = false
         leaderState.portalReflowUntil = current
-            + (tonumber(utility.config("formationReflowDelayMs")) or 650)
+            + (utility.config("formationReflowDelayMs"))
     end
     local portalColumnUntil = math.max(
         tonumber(leaderState.portalReflowUntil) or 0,
@@ -1099,7 +1098,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
         end
     end
     local previous = state.targetSquare
-    local retainDistance = tonumber(utility.config("formationTargetHysteresisDistance")) or 1.1
+    local retainDistance = utility.config("formationTargetHysteresisDistance")
     if mode == "open" and target and previous and reservationKey(previous) ~= reservationKey(target)
         and utility.sameFloor(previous, target)
         and utility.distance(previous, target) <= retainDistance
@@ -1184,7 +1183,7 @@ function Positioning.cqbRole(actor, leader)
 end
 
 local function followCatchUpDistance(desiredDistance)
-    local far = U().config("followFarDistance") or 18
+    local far = U().config("followFarDistance")
     local desired = tonumber(desiredDistance) or 3
     return desired == 1 and 5 or math.min(far, math.max(7, desired + 4))
 end
@@ -1223,9 +1222,9 @@ function Positioning.shouldHold(actor, target, formation)
         return false
     end
     local point = moving and formation.interceptPosition or target
-    local enter = moving and 0.35 or (U().config("formationArrivalDistance") or 0.9)
+    local enter = moving and 0.35 or (U().config("formationArrivalDistance"))
     local leave = moving and 0.8
-        or math.max(enter + 0.25, U().config("formationReleaseDistance") or 1.55)
+        or math.max(enter + 0.25, U().config("formationReleaseDistance"))
     local withinLeave, distance = U().arrived(actor, point, {
         targetKind = moving and "world" or "square", distance = leave,
     })
@@ -1358,15 +1357,15 @@ function Positioning.followMode(requested, stress, leaderDistance, player, desir
             -- Keep the requested post-run commitment, including Stealth mode,
             -- but never jog forever beside a player who has settled into a
             -- crouch while the formation slot is unreachable.
-            local stealthMaximum = tonumber(U().config(
-                "formationCatchUpStealthMaximumMs")) or 5000
+            local stealthMaximum = U().config(
+                "formationCatchUpStealthMaximumMs")
             if playerMode == "sneak" and current - (tonumber(
                 state.catchUpStartedAt) or current) >= stealthMaximum then
                 state.catchUpActive = nil
                 state.catchUpReason = nil
                 state.catchUpStartedAt = nil
-                state.catchUpRetryAt = current + (tonumber(U().config(
-                    "formationCatchUpRetryDelayMs")) or 2500)
+                state.catchUpRetryAt = current + (U().config(
+                    "formationCatchUpRetryDelayMs"))
             else
                 return "jog", state.catchUpReason or "catch_up_committed", true
             end
@@ -1428,7 +1427,7 @@ function Positioning.updateHoldAwareness(actor, leader, snapshot)
                 + (actorY - state.rearWatchY)^2 < 0.36 then
             return nil, "rear_guard_already_covering"
         end
-        local interval = utility.config("rearGuardRefreshMs") or 2200
+        local interval = utility.config("rearGuardRefreshMs")
         if not utility.isDue(actor, "formation_rear_guard", interval, current) then
             return nil, "rear_guard_watch_not_due"
         end
@@ -1478,12 +1477,12 @@ function Positioning.updateHoldAwareness(actor, leader, snapshot)
         return nil, "rear_scan_route_not_travelled"
     end
     local dx, dy = leaderX - state.rearScanLeaderX, leaderY - state.rearScanLeaderY
-    local travel = math.max(0, tonumber(utility.config("rearScanTravelTiles")) or 6)
+    local travel = math.max(0, utility.config("rearScanTravelTiles"))
     if dx * dx + dy * dy < travel * travel then
         return nil, "rear_scan_route_not_travelled"
     end
     if current - (state.heldAt or current) < 500 then return nil, "rear_scan_settling" end
-    local interval = utility.config("rearScanIntervalMs") or 30000
+    local interval = utility.config("rearScanIntervalMs")
     if not utility.isDue(actor, "formation_rear_scan", interval, current) then
         return nil, "rear_scan_not_due"
     end
@@ -1503,7 +1502,7 @@ function Positioning.updateHoldAwareness(actor, leader, snapshot)
         awarenessMovement = true,
     })
     if accepted then
-        state.restoreFormationFacingAt = current + (utility.config("rearScanHoldMs") or 350)
+        state.restoreFormationFacingAt = current + (utility.config("rearScanHoldMs"))
         state.rearScanLeaderX, state.rearScanLeaderY = leaderX, leaderY
         state.rearScanSide = -side
     end
@@ -1523,11 +1522,11 @@ local function conversationTarget(actor, partner, snapshot, excludeCurrent)
         local directions = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } }
         awayX, awayY = directions[hash + 1][1], directions[hash + 1][2]
     end
-    local radius = utility.config("conversationPreferredDistance") or 1.65
-    local minimum = utility.config("conversationMinimumDistance") or 1.2
-    local maximum = utility.config("conversationMaximumDistance") or 2.8
+    local radius = utility.config("conversationPreferredDistance")
+    local minimum = utility.config("conversationMinimumDistance")
+    local maximum = utility.config("conversationMaximumDistance")
     return availableTarget(actor, px + awayX * radius, py + awayY * radius, pz,
-        snapshot, utility.config("conversationCompanionSpacing") or 1.15, function(square)
+        snapshot, utility.config("conversationCompanionSpacing"), function(square)
             -- Navigation ends at the tile centre, not the corner exposed by
             -- getX/Y. Leave room for its stopping radius inside talk range.
             local sx, sy = utility.targetPosition(square, "square")
@@ -1556,7 +1555,7 @@ function Positioning.beginConversation(actor, partner, options)
         emote = type(options) == "table" and options.emote or nil,
         stress = type(options) == "table" and tonumber(options.stress) or 0,
         expires = current + (type(options) == "table" and tonumber(options.timeoutMs)
-            or utility.config("conversationHoldMs") or 5000),
+            or utility.config("conversationHoldMs")),
         posed = false,
         allowInPlaceReply = type(options) == "table"
             and (options.allowInPlaceReply == true or options.allowSeatedReply == true),
@@ -1623,7 +1622,7 @@ local function updateConversation(actor, snapshot, posture)
     end
 
     local partner = conversation.partner
-    local maximum = utility.config("conversationMaximumDistance") or 2.8
+    local maximum = utility.config("conversationMaximumDistance")
     local partnerDistance = utility.distance(actor, partner)
     if not utility.sameFloor(actor, partner) then
         Positioning.cancelConversation(actor, "conversation_partner_unavailable")
@@ -1683,7 +1682,7 @@ local function updateConversation(actor, snapshot, posture)
             return false, "conversation_rejected"
         end
         conversation.expires = utility.nowMs()
-            + (utility.config("conversationHoldMs") or 5000)
+            + (utility.config("conversationHoldMs"))
         conversation.onCancel = nil
         if inPlace then
             local state = stateFor(actor)

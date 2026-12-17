@@ -39,12 +39,6 @@ local function finite(value, fallback)
     return value
 end
 
-local function config(key, fallback)
-    local utility = U()
-    if utility == nil or type(utility.config) ~= "function" then return fallback end
-    return finite(utility.config(key), fallback)
-end
-
 local function clamp01(value)
     if value < 0 then return 0 end
     if value > 1 then return 1 end
@@ -81,8 +75,8 @@ local function ambientDarkness()
             hour = called and finite(hour, nil) or nil
             if hour ~= nil then
                 hour = hour % 24
-                local dusk = config("lightingDuskHour", 19)
-                local dawn = config("lightingDawnHour", 6)
+                local dusk = U().config("lightingDuskHour")
+                local dawn = U().config("lightingDawnHour")
                 if hour >= dusk or hour < dawn then return 1, "clock_night" end
                 -- The hour either side of the boundary is the awkward one.
                 if hour >= dusk - 1 or hour < dawn + 1 then return 0.55, "clock_twilight" end
@@ -105,12 +99,12 @@ function Lighting.darkness(actor)
         -- the player's own torch beam -- needs no second torch.
         local level, levelOk = utility.call(square, "getLightLevel", 0)
         level = levelOk and finite(level, nil) or nil
-        if level ~= nil and level >= config("lightingAmbientLitLevel", 0.55) then
+        if level ~= nil and level >= U().config("lightingAmbientLitLevel") then
             return 0, source .. "+already_lit"
         end
         local outside, outsideOk = utility.call(square, "isOutside")
         if outsideOk and outside == false then
-            value = clamp01(value + config("lightingIndoorDarkness", 0.35))
+            value = clamp01(value + U().config("lightingIndoorDarkness"))
             source = source .. "+indoor"
             -- A measured light level is evidence of darkness in its own right,
             -- not only of brightness. It was used to veto a torch and never to
@@ -120,8 +114,8 @@ function Lighting.darkness(actor)
             -- indoors only, where the reading is what the companion can
             -- actually see by; outdoors a stale or uncomputed zero would light
             -- torches in broad daylight.
-            if level ~= nil and level < config("lightingIndoorDarkLevel", 0.35) then
-                value = math.max(value, config("lightingIndoorDarkFloor", 0.7))
+            if level ~= nil and level < U().config("lightingIndoorDarkLevel") then
+                value = math.max(value, U().config("lightingIndoorDarkFloor"))
                 source = source .. "+measured_dark"
             end
         end
@@ -224,7 +218,7 @@ function Lighting.lightSources(actor)
     local utility = U()
     local inventory = utility.inventory(actor)
     if inventory == nil then return {} end
-    local budget = math.floor(config("lightingInventoryBudget", 120))
+    local budget = math.floor(U().config("lightingInventoryBudget"))
     local found = {}
     for _, item in ipairs(utility.inventoryItemsDeep(inventory, budget, 8)) do
         if Lighting.isLight(item) then
@@ -262,7 +256,7 @@ function Lighting.spareBattery(actor)
     local utility = U()
     local inventory = utility.inventory(actor)
     if inventory == nil then return nil end
-    local budget = math.floor(config("lightingInventoryBudget", 120))
+    local budget = math.floor(U().config("lightingInventoryBudget"))
     local best, bestCharge = nil, nil
     for _, item in ipairs(utility.inventoryItemsDeep(inventory, budget, 8)) do
         if Lighting.isBattery(item) then
@@ -413,8 +407,8 @@ end
 -- on and off through the whole of dusk, and every flick is a sound.
 function Lighting.wantsLight(actor, lit)
     local darkness = Lighting.darkness(actor)
-    if lit == true then return darkness > config("lightingDouseDarkness", 0.45) end
-    return darkness >= config("lightingLightDarkness", 0.62)
+    if lit == true then return darkness > U().config("lightingDouseDarkness") end
+    return darkness >= U().config("lightingLightDarkness")
 end
 
 -- The light currently in a hand, if any.
@@ -431,7 +425,7 @@ function Lighting.observe(actor, player, runtime, snapshot, commands, now)
     local utility = U()
     if utility == nil or not utility.isValidActor(actor) then return false, "invalid_actor" end
     now = finite(now, nil) or utility.nowMs()
-    if not utility.isDue(actor, "lighting", config("lightingIntervalMs", 3000), now) then
+    if not utility.isDue(actor, "lighting", U().config("lightingIntervalMs"), now) then
         return false, "not_due"
     end
 

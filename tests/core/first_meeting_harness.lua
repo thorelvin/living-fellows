@@ -37,6 +37,7 @@ local function character(x,y,z,kind)
 end
 local player=character(0,0,0,"player")
 SC.GameplayUtil={
+    config = SC.Config.get,
     nowMs=function() return clock end,position=function(a) if a then return a.x,a.y,a.z end end,
     call=function(a,k,...) if a and type(a[k])=="function" then return a[k](a,...),true end return nil,false end,
     isZombie=function(a) return a and a.kind=="zombie" and not a.foreign end,

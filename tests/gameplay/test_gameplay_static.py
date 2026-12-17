@@ -914,7 +914,7 @@ def main() -> int:
     require("selectedFailure" in decision_source, "selected Decision failure reason may be masked by fallbacks")
     downtime_source = sources["SCDowntime.lua"]
     require("function Downtime.considerCurtain" in downtime_source
-            and 'config("curtainSearchRadius") or 5' in downtime_source
+            and 'math.floor(utility.config("curtainSearchRadius"))' in downtime_source
             and "squaresInspected > squareBudget" in downtime_source
             and "inspected > objectBudget" in downtime_source
             and 'environmentalTask = "curtain"' in downtime_source
@@ -939,7 +939,7 @@ def main() -> int:
             "camp book checkout does not re-read the storage policy at transfer time")
     for module in ("SCPersonality.lua", "SCPersonalItems.lua", "SCObjectives.lua", "SCJournal.lua"):
         require("Events." not in sources[module], f"character-depth module owns a global event hook: {module}")
-    require('config("objectiveAuditIntervalMs") or 5000' in sources["SCPersonalItems.lua"]
+    require('local interval = U().config("objectiveAuditIntervalMs")\n' in sources["SCPersonalItems.lua"]
             and "observations[actor] = current + interval" in sources["SCPersonalItems.lua"],
             "keepsake observation is not bounded to the objective audit cadence")
     # A companion died with two zombies on him and the log could not say

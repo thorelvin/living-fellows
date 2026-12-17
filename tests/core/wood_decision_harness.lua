@@ -33,7 +33,7 @@ SC.GameplayUtil = {
     nativeHealth = function() return 100 end,
     nowMs = function() return 1000 end,
     isDue = function() return false end,
-    config = function() return nil end,
+    config = SC.Config.get,
     call = function(value, method, ...)
         if value and type(value[method]) == "function" then return value[method](value, ...), true end
         return nil, false

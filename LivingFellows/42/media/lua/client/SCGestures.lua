@@ -15,11 +15,9 @@ local Gestures = SC.Gestures
 
 local function U() return SC.GameplayUtil end
 
-local function config(key, fallback)
-    local utility = U()
-    local value = utility and utility.config(key) or nil
-    if value == nil then return fallback end
-    return value
+local function gesturesEnabled()
+    if U().config("gesturesEnabled") then return true end
+    return SC.Config.defaults.gesturesEnabled
 end
 
 local function option(key, fallback)
@@ -334,7 +332,7 @@ local function flavorOf(commands)
 end
 
 local function cooledDown(actor, current)
-    return current - actorState(actor).lastGestureAt >= config("gestureActorCooldownMs", 90000)
+    return current - actorState(actor).lastGestureAt >= U().config("gestureActorCooldownMs")
 end
 
 -- A recruited, calm companion standing still that no other action owns. A
@@ -392,11 +390,11 @@ end
 -- cannot stack a second animation on an already gesturing companion.
 function Gestures.seatedConversation(actor, current)
     current = tonumber(current) or U().nowMs()
-    if actor == nil or config("gesturesEnabled", true) == false
+    if actor == nil or not gesturesEnabled()
         or U().call(actor, "isSittingOnFurniture") ~= true
         or U().call(actor, "isAsleep") == true
         or not cooledDown(actor, current)
-        or current - party.lastGestureAt < config("gesturePartyGapMs", 15000) then
+        or current - party.lastGestureAt < U().config("gesturePartyGapMs") then
         return false, "seated_gesture_unavailable"
     end
     local owner = SC.ActionSupervisor and type(SC.ActionSupervisor.current) == "function"
@@ -489,8 +487,8 @@ end
 -- cold is rolled once per window.
 local function dustAndCold(list, current)
     local utility = U()
-    local window = math.floor(current / math.max(1000, config("sneezeColdWindowMs", 300000)))
-    local lineChance = config("gestureLineChancePercent", 35)
+    local window = math.floor(current / math.max(1000, U().config("sneezeColdWindowMs")))
+    local lineChance = U().config("gestureLineChancePercent")
     local mode = symptomMode()
     local chanceScale = mode == "rare" and 0.2 or 1
     for _, record in ipairs(list) do
@@ -503,7 +501,7 @@ local function dustAndCold(list, current)
             state.room = room
             local id = tostring(utility.idOf(actor))
             if entered then
-                if mode ~= "off" and roll(config("sneezeDustyChancePercent", 5)
+                if mode ~= "off" and roll(U().config("sneezeDustyChancePercent")
                     * chanceScale, id .. ":dust:" .. tostring(current)) then
                     local sneaking = utility.call(actor, "isSneaking") == true
                     schedule(actor, sneezeName(actor, current), current + 1500,
@@ -514,8 +512,8 @@ local function dustAndCold(list, current)
                 state.coldWindow = window
                 local temperature = airTemperature(actor)
                 if mode ~= "off" and temperature ~= nil
-                    and temperature < config("sneezeColdTemperature", 5)
-                    and roll(config("sneezeColdChancePercent", 5) * chanceScale,
+                    and temperature < U().config("sneezeColdTemperature")
+                    and roll(U().config("sneezeColdChancePercent") * chanceScale,
                         id .. ":cold:" .. tostring(window)) then
                     local cough = hash(id .. ":cough:" .. tostring(window)) % 2 == 0
                     schedule(actor, cough and "Cough" or sneezeName(actor, current), current + 500,
@@ -565,7 +563,7 @@ end
 -- The first gesture of the morning at base is a stretch, once a day each.
 local function morningStretch(player, list, current)
     local hour = hourNow()
-    if hour < config("workoutMorningStartHour", 6) or hour >= config("workoutMorningEndHour", 10) then
+    if hour < U().config("workoutMorningStartHour") or hour >= U().config("workoutMorningEndHour") then
         return false
     end
     local day = today()
@@ -578,7 +576,7 @@ local function morningStretch(player, list, current)
                 state.stretchDay = day
                 if perform(actor, "TiredStretch", current) then
                     say(actor, "gestures.stretch", commands, current,
-                        config("gestureLineChancePercent", 35))
+                        U().config("gestureLineChancePercent"))
                     return true
                 end
             end
@@ -591,13 +589,13 @@ end
 -- Neighbours within a few tiles catch it a few seconds later; the chain
 -- stops at yawnChainMax, and the party waits ten minutes for the next one.
 local function yawnPulse(player, list, current)
-    if current - party.lastYawnAt < config("yawnPartyCooldownMs", 600000) then
+    if current - party.lastYawnAt < U().config("yawnPartyCooldownMs") then
         return false, "yawn_cooldown"
     end
-    local window = math.floor(current / math.max(1000, config("gestureRollWindowMs", 60000)))
+    local window = math.floor(current / math.max(1000, U().config("gestureRollWindowMs")))
     if party.yawnWindow == window then return false, "yawn_rolled" end
     local hour = hourNow()
-    local late = hour >= config("yawnEveningHour", 21) or hour < config("yawnMorningHour", 6)
+    local late = hour >= U().config("yawnEveningHour") or hour < U().config("yawnMorningHour")
     local utility = U()
     local best, bestFatigue
     for _, record in ipairs(list) do
@@ -605,7 +603,7 @@ local function yawnPulse(player, list, current)
         local commands = actor and eligible(record, player, current) or nil
         if commands and cooledDown(actor, current) then
             local fatigue = tonumber(utility.characterStatValue(actor, "FATIGUE", 0)) or 0
-            if (late or fatigue >= config("yawnFatigue", 0.5))
+            if (late or fatigue >= U().config("yawnFatigue"))
                 and (best == nil or fatigue > bestFatigue) then
                 best, bestFatigue = actor, fatigue
             end
@@ -613,26 +611,26 @@ local function yawnPulse(player, list, current)
     end
     if best == nil then return false, "yawn_no_one" end
     party.yawnWindow = window
-    if not roll(config("yawnChancePercent", 25), tostring(utility.idOf(best)) .. ":yawn:"
+    if not roll(U().config("yawnChancePercent"), tostring(utility.idOf(best)) .. ":yawn:"
         .. tostring(window)) then
         return false, "yawn_roll"
     end
     if not perform(best, "Yawn", current) then return false, "yawn_rejected" end
     party.lastYawnAt = current
     local caught = 1
-    local limit = math.max(1, math.floor(config("yawnChainMax", 3)))
+    local limit = math.max(1, math.floor(U().config("yawnChainMax")))
     for _, record in ipairs(list) do
         if caught >= limit then break end
         local other = type(record) == "table" and record.actor or nil
         if other ~= nil and other ~= best and utility.sameFloor(best, other)
-            and utility.distance(best, other) <= config("yawnCatchRadius", 6)
+            and utility.distance(best, other) <= U().config("yawnCatchRadius")
             and eligible(record, player, current) and cooledDown(other, current) then
             local id = tostring(utility.idOf(other))
-            if roll(config("yawnCatchChancePercent", 60), id .. ":catch:" .. tostring(current)) then
+            if roll(U().config("yawnCatchChancePercent"), id .. ":catch:" .. tostring(current)) then
                 local delay = 2000 + hash(id .. ":delay:" .. tostring(current)) % 4001
                 if schedule(other, "Yawn", current + delay,
                     caught == 1 and "gestures.yawn.catch" or nil,
-                    { chain = true, lineChance = config("gestureLineChancePercent", 35) }) then
+                    { chain = true, lineChance = U().config("gestureLineChancePercent") }) then
                     caught = caught + 1
                 end
             end
@@ -652,7 +650,7 @@ local function workoutChatter(list, current)
             local active = type(downtime) == "table" and downtime.active or nil
             if not (type(active) == "table" and active.kind == "workout") then
                 state.workout = nil
-            elseif not workout.spoke and current - workout.startedAt >= config("workoutChatterMs", 12000) then
+            elseif not workout.spoke and current - workout.startedAt >= U().config("workoutChatterMs") then
                 workout.spoke = true
                 say(actor, workout.struggle and "gestures.workout.struggle" or "gestures.workout.count",
                     nil, current, 50)
@@ -666,7 +664,7 @@ function Gestures.update(player, list, current)
     current = tonumber(current) or U().nowMs()
     list = type(list) == "table" and list or records()
     Gestures.applyNativeOptions(list)
-    if config("gesturesEnabled", true) == false then return false, "gestures_disabled" end
+    if not gesturesEnabled() then return false, "gestures_disabled" end
     registerPools()
     local byActor = {}
     for _, record in ipairs(list) do
@@ -675,7 +673,7 @@ function Gestures.update(player, list, current)
     processPending(player, byActor, current)
     workoutChatter(list, current)
     dustAndCold(list, current)
-    if current - party.lastGestureAt < config("gesturePartyGapMs", 15000) then
+    if current - party.lastGestureAt < U().config("gesturePartyGapMs") then
         return false, "gesture_party_gap"
     end
     if morningStretch(player, list, current) then return true, "stretch" end
@@ -684,16 +682,16 @@ end
 
 -- SCDowntime calls this when a companion gets up from a seat.
 function Gestures.noteStoodUp(actor, current)
-    if actor == nil or config("gesturesEnabled", true) == false then
+    if actor == nil or not gesturesEnabled() then
         return false, "gestures_disabled"
     end
     current = tonumber(current) or U().nowMs()
     local id = tostring(U().idOf(actor))
-    if not roll(config("stretchAfterSitChancePercent", 40), id .. ":stood:" .. tostring(current)) then
+    if not roll(U().config("stretchAfterSitChancePercent"), id .. ":stood:" .. tostring(current)) then
         return false, "stretch_roll"
     end
-    local scheduled = schedule(actor, "TiredStretch", current + config("stretchDelayMs", 1500),
-        "gestures.stretch", { lineChance = config("gestureLineChancePercent", 35) })
+    local scheduled = schedule(actor, "TiredStretch", current + U().config("stretchDelayMs"),
+        "gestures.stretch", { lineChance = U().config("gestureLineChancePercent") })
     return scheduled, scheduled and "stretch_scheduled" or "stretch_queue_full"
 end
 
@@ -717,7 +715,7 @@ local function nearLeader(actor, session)
     local utility = U()
     return leader ~= nil and leader ~= actor and utility.isValidActor(leader)
         and utility.sameFloor(actor, leader)
-        and utility.distance(actor, leader) <= config("workoutJoinRadius", 10)
+        and utility.distance(actor, leader) <= U().config("workoutJoinRadius")
 end
 
 -- Downtime candidate (SCDowntime kind "workout"). A morning at base draws an
@@ -725,12 +723,12 @@ end
 -- a day, and others nearby may join in the first half minute. After ten idle
 -- minutes the companion making the joke may do a set too (SCBanter).
 function Gestures.workoutActivity(actor, commands, state, current)
-    if config("gesturesEnabled", true) == false then return nil end
+    if not gesturesEnabled() then return nil end
     commands = type(commands) == "table" and commands or {}
     state = type(state) == "table" and state or {}
     current = tonumber(current) or U().nowMs()
     if commands.recruited ~= true then return nil end
-    if current - (tonumber(state.safeSince) or current) < config("workoutSafeMs", 10000) then
+    if current - (tonumber(state.safeSince) or current) < U().config("workoutSafeMs") then
         return nil
     end
     local utility = U()
@@ -748,13 +746,13 @@ function Gestures.workoutActivity(actor, commands, state, current)
         if type(session) == "table" and session.day == day and current <= session.untilAt
             and not session.rolled[id] and nearLeader(actor, session) then
             session.rolled[id] = true
-            if roll(config("workoutJoinChancePercent", 30), id .. ":join:" .. tostring(day)) then
+            if roll(U().config("workoutJoinChancePercent"), id .. ":join:" .. tostring(day)) then
                 mode, score = "join", 34
             end
         end
         local hour = hourNow()
-        if mode == nil and athletic(commands) and hour >= config("workoutMorningStartHour", 6)
-            and hour < config("workoutMorningEndHour", 10) then
+        if mode == nil and athletic(commands) and hour >= U().config("workoutMorningStartHour")
+            and hour < U().config("workoutMorningEndHour") then
             mode, score = "lead", 36
         end
     end
@@ -771,13 +769,13 @@ end
 
 -- SCBanter's ten-minute idle joke may turn into a workout.
 function Gestures.requestIdleWorkout(actor, current)
-    if actor == nil or config("gesturesEnabled", true) == false then return false end
+    if actor == nil or not gesturesEnabled() then return false end
     local commands = commandsOf(actor)
     if type(commands) ~= "table" or commands.recruited ~= true then return false end
     if U().call(actor, "getVehicle") ~= nil then return false end
     current = tonumber(current) or U().nowMs()
     party.idleRequest = { actor = actor,
-        untilAt = current + config("workoutIdleRequestMs", 60000) }
+        untilAt = current + U().config("workoutIdleRequestMs") }
     return true
 end
 
@@ -787,7 +785,7 @@ function Gestures.workoutStarted(actor, activity, current)
     local mode = activity.workout
     if mode == "lead" then
         party.session = { day = today(), leader = actor, rolled = {},
-            untilAt = current + config("workoutJoinWindowMs", 30000) }
+            untilAt = current + U().config("workoutJoinWindowMs") }
     elseif mode == "idle" and type(party.idleRequest) == "table"
         and party.idleRequest.actor == actor then
         party.idleRequest = nil

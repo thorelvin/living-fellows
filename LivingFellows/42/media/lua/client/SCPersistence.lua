@@ -221,16 +221,14 @@ local function stableCopy(value, depth, maximum, path, foreignScalars)
 end
 
 local function documentEntryLimit()
-    return math.max(1, math.floor(tonumber(
-        SC.Config.get("persistence", "maxDocumentEntries")) or 2000000))
+    return math.max(1, math.floor(SC.Config.get("persistenceMaxDocumentEntries")))
 end
 
 local function documentDepthLimit()
     -- Each nested inventory node adds both a node table and a children list
     -- below the document envelope. Honour the configured inventory depth at
     -- its exact boundary rather than imposing a shallower generic copy limit.
-    local inventoryDepth = math.max(1, math.floor(tonumber(
-        SC.Config.get("persistence", "maxSavedInventoryDepth")) or 12))
+    local inventoryDepth = math.max(1, math.floor(SC.Config.get("persistenceMaxInventoryDepth")))
     return math.max(32, 10 + inventoryDepth * 2)
 end
 
@@ -1107,7 +1105,7 @@ local function captureItemCore(item, context)
         -- from Java: torn sheets keep their filterLife as a boxed Float. One
         -- such value must not abort every companion's save.
         local copied, copyReason = stableCopy(modData, 5,
-            SC.Config.get("persistence", "maxItemModDataEntries") or 256,
+            SC.Config.get("persistenceMaxItemModDataEntries"),
             "$.inventory[].modData", true)
         if copyReason ~= nil then return nil, copyReason end
         if hasEntries(copied) then entry.modData = copied end
@@ -1207,8 +1205,8 @@ local function captureInventory(actor, captureContext)
 
     local context = {
         count = 0,
-        maximum = SC.Config.get("persistence", "maxSavedInventoryItems") or 2048,
-        maxDepth = SC.Config.get("persistence", "maxSavedInventoryDepth") or 12,
+        maximum = SC.Config.get("persistenceMaxInventoryItems"),
+        maxDepth = SC.Config.get("persistenceMaxInventoryDepth"),
         seen = {},
         itemIds = {},
         preserveNativeIds = captureContext and captureContext.preserveNativeIds == true,
@@ -1933,7 +1931,7 @@ function persistence.captureRecord(record, vehicleState, options)
                 math.floor(finite(order.movementModeVersion, 0))),
             combatStance = text(order.combatStance, SC.Config.get("defaultCombatStance"), 32),
             combatDoctrine = text(order.combatDoctrine,
-                SC.Config.get("defaultCombatDoctrine") or "close_defense", 32),
+                SC.Config.get("defaultCombatDoctrine"), 32),
             holdFire = order.holdFire == true,
             weaponPriority = text(order.weaponPriority, SC.Config.get("defaultWeaponPriority"), 48),
             manualWeaponSerial = math.max(0, math.floor(finite(anchorDataOk
@@ -2119,7 +2117,7 @@ local function inventoryIdentitySequence(actor)
         -- but do not count or walk the same object graph a second time.
         if expanded[item] then return nil end
         active[item], expanded[item], count = true, true, count + 1
-        if count > (SC.Config.get("persistence", "maxSavedInventoryItems") or 2048) then
+        if count > (SC.Config.get("persistenceMaxInventoryItems")) then
             return "inventory_identity_limit"
         end
         -- Work cargo ownership also lives in item ModData. Object membership
@@ -2241,7 +2239,7 @@ end
 local function abortScheduledSave(job, reason, current)
     scheduledSave = nil
     scheduledSaveRetryAt = current + math.max(100,
-        tonumber(SC.Config.get("persistenceRetryDelayMs")) or 5000)
+        SC.Config.get("persistenceRetryDelayMs"))
     local detail = tostring(reason) .. " phase=" .. tostring(job and job.phase)
         .. " index=" .. tostring(job and job.index)
         .. " copying=" .. tostring(job and job.copyJob ~= nil)
@@ -2271,11 +2269,11 @@ local function scheduledRecordsAndAllowance()
         end
     end
     local hard = math.max(250,
-        tonumber(SC.Config.get("persistenceCaptureHardDeadlineMs")) or 180000)
+        SC.Config.get("persistenceCaptureHardDeadlineMs"))
     local allowance = math.min(hard,
-        math.max(250, tonumber(SC.Config.get("persistenceCaptureDeadlineMs")) or 60000)
+        math.max(250, SC.Config.get("persistenceCaptureDeadlineMs"))
             + tracked * math.max(0,
-                tonumber(SC.Config.get("persistenceCapturePerActorMs")) or 8000))
+                SC.Config.get("persistenceCapturePerActorMs")))
     return records, tracked, allowance, hard
 end
 
@@ -2712,8 +2710,7 @@ local function commitScheduled(job, outgoing)
 end
 
 local function actorRetryLimit()
-    return math.max(0, math.floor(tonumber(
-        SC.Config.get("persistenceActorRetryLimit")) or 2))
+    return math.max(0, math.floor(SC.Config.get("persistenceActorRetryLimit")))
 end
 
 local function retryScheduledActor(job, record, reason, current)
@@ -2783,8 +2780,7 @@ end
 
 local function restartScheduledCapture(job, current, reason)
     local attempts = (tonumber(job.restartAttempts) or 0) + 1
-    local limit = math.max(0, math.floor(tonumber(
-        SC.Config.get("persistenceSnapshotRestartLimit")) or 4))
+    local limit = math.max(0, math.floor(SC.Config.get("persistenceSnapshotRestartLimit")))
     if attempts > limit then
         return false, tostring(reason) .. "; coherent snapshot restart limit exceeded"
     end
@@ -2826,7 +2822,7 @@ function persistence.pulse()
     -- Regular pulses still consume the same bounded active-work allowance.
     local gap = current - (tonumber(job.lastPulseAt) or current)
     job.lastPulseAt = current
-    local grace = math.max(0, tonumber(SC.Config.get("persistencePulseGapGraceMs")) or 100)
+    local grace = math.max(0, SC.Config.get("persistencePulseGapGraceMs"))
     if gap > grace then
         local deferred = gap - grace
         job.deadline = job.deadline + deferred
@@ -2836,7 +2832,7 @@ function persistence.pulse()
     if job.actorRetryAt and current < job.actorRetryAt then return "yielded", "inventory_settling" end
     job.actorRetryAt = nil
     local sliceDeadline = current + math.max(0.1,
-        tonumber(SC.Config.get("persistenceSliceBudgetMs")) or 0.75)
+        SC.Config.get("persistenceSliceBudgetMs"))
     local progressed = false
     repeat
         progressed = true
@@ -3364,7 +3360,7 @@ local function copyInventoryNode(source, context, depth)
         "$.inventory[].personal")
     if copyReason ~= nil then return nil, copyReason end
     clean.modData, copyReason = stableCopy(source.modData, 5,
-        SC.Config.get("persistence", "maxItemModDataEntries") or 256,
+        SC.Config.get("persistenceMaxItemModDataEntries"),
         "$.inventory[].modData")
     if copyReason ~= nil then return nil, copyReason end
     if clean.nativeAnimal then
@@ -3474,8 +3470,8 @@ local function normalizeInventorySnapshot(source, detached)
     end
     local context = {
         count = 0,
-        maximum = SC.Config.get("persistence", "maxSavedInventoryItems") or 2048,
-        maxDepth = SC.Config.get("persistence", "maxSavedInventoryDepth") or 12,
+        maximum = SC.Config.get("persistenceMaxInventoryItems"),
+        maxDepth = SC.Config.get("persistenceMaxInventoryDepth"),
         ids = {}, seen = {},
         preserveNativeIds = type(source) == "table" and source.preserveNativeIds == true,
         nativeIds = {},
@@ -3662,7 +3658,7 @@ local function verifyDetachedItem(item, source, markerKeys, reconstructed)
         for key, expectedValue in pairs(entry.modData or {}) do
             if not ignored[key] then
                 local actualValue, copyReason = stableCopy(data[key], 4,
-                    SC.Config.get("persistence", "maxItemModDataEntries") or 256,
+                    SC.Config.get("persistenceMaxItemModDataEntries"),
                     "$.inventory[].modData." .. tostring(key), true)
                 if copyReason or not detachedEquivalent(expectedValue, actualValue, 0, budget, key, ignored) then
                     return false, copyReason or "decoded animal modData differs at " .. tostring(key)
@@ -4226,7 +4222,7 @@ local function applyItemState(item, entry, restoredKeys, reservedModData)
         local dataOk, data = invoke(item, "getModData")
         if not dataOk or type(data) ~= "table" then return false, "item modData is unavailable" end
         local copy, copyReason = stableCopy(entry.modData, 5,
-            SC.Config.get("persistence", "maxItemModDataEntries") or 256,
+            SC.Config.get("persistenceMaxItemModDataEntries"),
             "$.inventory[].modData")
         if copy == nil then return false, copyReason end
         for key, value in pairs(copy) do
@@ -5301,9 +5297,9 @@ local function classifyRestoreFailure(reason)
 end
 
 local function restoreDelay(attempts)
-    local base = math.max(1, tonumber(SC.Config.get("persistence", "restoreIntervalMs")) or 5000)
+    local base = math.max(1, SC.Config.get("restoreIntervalMs"))
     local maximum = math.max(base,
-        tonumber(SC.Config.get("persistence", "restoreMaximumBackoffMs")) or 300000)
+        SC.Config.get("restoreMaximumBackoffMs"))
     return math.min(maximum, base * (2 ^ math.max(0, (attempts or 1) - 1)))
 end
 
@@ -5321,7 +5317,7 @@ local function failRestore(id, entry, reason, current, failureClass)
     entry.attempts = (entry.attempts or 0) + 1
     entry.firstAttemptAt = entry.firstAttemptAt or current
     local maximumAttempts = math.max(1,
-        tonumber(SC.Config.get("persistence", "restoreMaximumAttempts")) or 6)
+        SC.Config.get("restoreMaximumAttempts"))
     if entry.failureClass == "permanent" or entry.attempts >= maximumAttempts then
         entry.status = "quarantined"
         entry.nextAt = nil
@@ -6245,7 +6241,7 @@ function persistence.retainForRecovery(record)
     local retirements = (recoveryHistory[id] or 0) + 1
     recoveryHistory[id] = retirements
     local maxRetirements = math.max(1,
-        tonumber(SC.Config.get("recoveryMaxRetirements")) or 5)
+        SC.Config.get("recoveryMaxRetirements"))
     -- A companion that keeps failing its native health check shortly after each
     -- successful spawn is quarantined once it exceeds the retirement ceiling: it is
     -- still saved and manually retryable, but restorePulse stops auto-respawning it

@@ -135,6 +135,7 @@ SC.Persistence = {
 }
 
 SC.GameplayUtil = {
+    config = SC.Config.get,
     nowMs = function() return SC_TEST_CLOCK end,
     call = function(object, name, ...)
         if not object or type(object[name]) ~= "function" then return nil, false end

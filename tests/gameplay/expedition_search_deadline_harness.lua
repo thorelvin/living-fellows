@@ -38,14 +38,12 @@ local commands, runtime = {}, { snapshot = { immediateCount = 0, pressure = 0 } 
 SC.BaseLife = { active = function()
     return {}
 end }
+SC.Config._setForTests("performanceScavengeSquaresPerFrame", 28)
+SC.Config._setForTests("scavengeSquareBudget", 100)
+SC.Config._setForTests("expeditionDestinationRadius", 256)
 SC.GameplayUtil = {
     call = call, nowMs = function() return clock end, position = position,
-    config = function(name)
-        if name == "performanceScavengeSquaresPerFrame" then return 28 end
-        if name == "scavengeSquareBudget" then return 100 end
-        if name == "expeditionDestinationRadius" then return 256 end
-        return nil
-    end,
+    config = SC.Config.get,
     nameOf = function() return "Store worker" end, idOf = function(a) return a.id end,
     isDead = function() return false end, actorState = function(_, state) return state or {} end,
     nativeHealth = function() return 100 end, characterStatValue = function() return 0 end,

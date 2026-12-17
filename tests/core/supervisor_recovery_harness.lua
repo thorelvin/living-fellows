@@ -28,9 +28,9 @@ local function testActor(id)
     return value
 end
 
-local quarantineMs = SC.Config.get("actionRollbackQuarantineMs") or 5000
-local rollbackAttempts = SC.Config.get("actionRollbackMaxAttempts") or 4
-local rollbackRetryMs = SC.Config.get("actionRollbackRetryMs") or 250
+local quarantineMs = SC.Config.get("actionRollbackQuarantineMs")
+local rollbackAttempts = SC.Config.get("actionRollbackMaxAttempts")
+local rollbackRetryMs = SC.Config.get("actionRollbackRetryMs")
 
 -- ---------------------------------------------------------------------------
 -- 1. Deferral vocabulary

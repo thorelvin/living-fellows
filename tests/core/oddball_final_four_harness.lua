@@ -61,7 +61,7 @@ function U.canSee() return true end
 function U.isValidActor(a) return a~=nil end
 function U.say(a,line) a.lines[#a.lines+1]=line;return true end
 function U.nowMs() return now end
-function U.config() return true end
+U.config = SC.Config.get
 function U.instanceOf(object,class) return object.class==class end
 local door={class="IsoDoor",open=false,locked=true}
 function door:IsOpen() return self.open end

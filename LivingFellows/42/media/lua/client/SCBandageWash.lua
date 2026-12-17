@@ -194,7 +194,7 @@ function W.returnContainerAllowed(actor, activity, container)
 end
 function W.worldSourceValid(object)
     local amount, okay = U().call(object, "getFluidAmount")
-    return okay and (finite(amount) or 0) >= (tonumber(U().config("downtimeWashMinimumWater")) or 4)
+    return okay and (finite(amount) or 0) >= (U().config("downtimeWashMinimumWater"))
         and value(object, "isTaintedWater") ~= true
 end
 function W.makeActivity(actor, item, options)

@@ -75,7 +75,7 @@ end
 
 local function recruitedActors()
     local result = {}
-    for _, actor in ipairs(U().registryLiving(U().config("maxCompanions") or 16)) do
+    for _, actor in ipairs(U().registryLiving(U().config("maxCompanions"))) do
         local state = commandState(actor)
         if state.recruited == true and not U().isDead(actor) then result[#result + 1] = actor end
     end
@@ -223,9 +223,9 @@ local function majorEligible(actor, state, snapshot)
     local mind = SC.Community.mindFor(actor, state)
     if not mind or not safeContext(actor, snapshot) then return false end
     local current = simNow()
-    return state.stress >= (U().config("mindMajorStress") or 82)
+    return state.stress >= (U().config("mindMajorStress"))
         and mind.criticalSince > 0
-        and current - mind.criticalSince >= minutes(U().config("mindCriticalGameMinutes") or 30)
+        and current - mind.criticalSince >= minutes(U().config("mindCriticalGameMinutes"))
         and current >= finite(mind.nextMajorAt, 0)
         and SC.Community.groupMajorReady(current)
 end
@@ -248,10 +248,10 @@ local function shouldRequestSupply(actor, mind, unmetNeed)
     local current = simNow()
     if mind.pendingRequest ~= nil
         or current < finite(mind.lastSupplyRequestAt, 0)
-            + hours(U().config("mindSupplyRequestCooldownGameHours") or 24) then return false end
+            + hours(U().config("mindSupplyRequestCooldownGameHours")) then return false end
     if unmetNeed then return true end
     local age = current - SC.Community.lastSupplyRunAt()
-    return mind.boredom >= 45 and (age >= hours(U().config("mindSupplyRunAgeGameHours") or 48)
+    return mind.boredom >= 45 and (age >= hours(U().config("mindSupplyRunAgeGameHours"))
         or hasLowSupplies(actor))
 end
 
@@ -266,7 +266,7 @@ end
 function Autonomy.intentFor(actor, player, snapshot, commands, needs)
     if not actor or type(commands) ~= "table" or commands.recruited ~= true then return nil end
     if player and U().sameFloor(actor, player)
-        and U().distance(actor, player) > (U().config("mindDetailedRadius") or 40) then
+        and U().distance(actor, player) > (U().config("mindDetailedRadius")) then
         return nil
     end
     local runtime = runtimeState(actor)
@@ -305,7 +305,7 @@ function Autonomy.intentFor(actor, player, snapshot, commands, needs)
     end
     local mind = SC.Community.mindFor(actor, commands)
     if safeContext(actor, snapshot)
-        and finite(commands.stress, 0) >= (U().config("mindMinorStress") or 55)
+        and finite(commands.stress, 0) >= (U().config("mindMinorStress"))
         and simNow() >= finite(mind.nextMinorAt, 0) then
         return { kind = "purposeful_idle", priority = 56, purpose = "minor_stress" }
     end
@@ -470,7 +470,7 @@ local function approachGroundSpot(actor, episode, reason)
         return "ready"
     end
     episode.groundDeadline = episode.groundDeadline or U().nowMs()
-        + (U().config("mindEpisodeActionTimeoutMs") or 12000) * 3
+        + (U().config("mindEpisodeActionTimeoutMs")) * 3
     if U().nowMs() >= episode.groundDeadline then return "failed", "clear_ground_timeout" end
     if not SC.Navigation or type(SC.Navigation.request) ~= "function" then
         return "failed", "clear_ground_navigation_unavailable"
@@ -497,7 +497,7 @@ end
 local function buildRestlessRoute(actor)
     local ax, ay, az = U().position(actor)
     if not ax then return {} end
-    local radius = U().config("mindRestlessRouteRadius") or 6
+    local radius = U().config("mindRestlessRouteRadius")
     local candidates = {}
     for dx = -radius, radius do
         for dy = -radius, radius do
@@ -522,7 +522,7 @@ local function buildRestlessRoute(actor)
             if U().distance(selected, candidate.square) < 3 then separated = false break end
         end
         if separated then route[#route + 1] = candidate.square end
-        if #route >= (U().config("mindRestlessRoutePoints") or 4) then break end
+        if #route >= (U().config("mindRestlessRoutePoints")) then break end
     end
     return route
 end
@@ -634,7 +634,7 @@ local function startMajor(actor, state)
     local response = mind.stressResponse
     local kind, target, item, object, square
     if response == "confronter" then
-        target = closestCompanion(actor, U().config("mindSocialRadius") or 10, true)
+        target = closestCompanion(actor, U().config("mindSocialRadius"), true)
         local pair = target and SC.Community.relation(id, U().idOf(target), false) or nil
         if target and finite(pair and pair.tension, 0) >= 65 then kind = "argument" end
     elseif response == "venter" then
@@ -656,7 +656,7 @@ local function startMajor(actor, state)
     local participants = { id }
     if target then participants[#participants + 1] = U().idOf(target) end
     local reserved = SC.Community.reserve(id, participants,
-        U().nowMs() + (U().config("mindEpisodeActionTimeoutMs") or 12000) * 3)
+        U().nowMs() + (U().config("mindEpisodeActionTimeoutMs")) * 3)
     if not reserved then return false, "episode_participant_reserved" end
     SC.Community.beginMajor(actor, kind)
     local episode = {
@@ -676,7 +676,7 @@ local function startMourning(actor, grief)
     end
     local id = U().idOf(actor)
     local reserved = SC.Community.reserve(id, { id },
-        U().nowMs() + (U().config("mindEpisodeActionTimeoutMs") or 12000) * 4)
+        U().nowMs() + (U().config("mindEpisodeActionTimeoutMs")) * 4)
     if not reserved then return false, "grief_actor_reserved" end
     local state = commandState(actor)
     local compassion = finite(state.personalityProfile and state.personalityProfile.compassion, 50)
@@ -807,7 +807,7 @@ end
 local function argumentSafe(actor, target, snapshot)
     return target and not U().isDead(target) and threatCount(snapshot) == 0
         and U().nativeHealth(actor) >= 90 and U().nativeHealth(target) >= 90
-        and U().distance(actor, target) <= (U().config("mindSocialRadius") or 10) + 2
+        and U().distance(actor, target) <= (U().config("mindSocialRadius")) + 2
 end
 
 local function updateArgument(actor, runtime, episode, snapshot)
@@ -910,7 +910,7 @@ local function updateShutdown(actor, runtime, episode)
         })
         if accepted ~= true then return false, reason or "ground_sit_rejected" end
         episode.stage = "sitting_down"
-        episode.seatDeadline = U().nowMs() + (U().config("mindEpisodeActionTimeoutMs") or 12000)
+        episode.seatDeadline = U().nowMs() + (U().config("mindEpisodeActionTimeoutMs"))
         return true, "sitting_down"
     end
     if (episode.stage == "sitting_down" or episode.stage == "shutdown")
@@ -922,7 +922,7 @@ local function updateShutdown(actor, runtime, episode)
         if ok and seated == true then
             episode.stage = "shutdown"
             episode.recoverAt = episode.recoverAt
-                or simNow() + hours(U().config("mindShutdownGameHours") or 4)
+                or simNow() + hours(U().config("mindShutdownGameHours"))
             return true, "shutdown_resting"
         end
         if U().nowMs() >= finite(episode.seatDeadline, 0) then
@@ -983,12 +983,12 @@ local function updateMourning(actor, runtime, episode)
             if accepted == true then
                 episode.stage = "sitting_down"
                 episode.seatDeadline = U().nowMs()
-                    + (U().config("mindEpisodeActionTimeoutMs") or 12000)
+                    + (U().config("mindEpisodeActionTimeoutMs"))
                 return true, "mourning_sitting_down"
             end
         end
         episode.stage = "mourning"
-        episode.recoverAt = episode.recoverAt or simNow() + minutes(U().config("griefPauseGameMinutes") or 25)
+        episode.recoverAt = episode.recoverAt or simNow() + minutes(U().config("griefPauseGameMinutes"))
         return true, "mourning_quietly"
     end
     if episode.sit == true and (episode.stage == "sitting_down" or episode.stage == "mourning")
@@ -1000,13 +1000,13 @@ local function updateMourning(actor, runtime, episode)
         if ok and seated == true then
             episode.stage = "mourning"
             episode.recoverAt = episode.recoverAt
-                or simNow() + minutes(U().config("griefPauseGameMinutes") or 25)
+                or simNow() + minutes(U().config("griefPauseGameMinutes"))
             return true, "mourning_quietly"
         end
         if U().nowMs() >= finite(episode.seatDeadline, 0) then
             episode.stage = "mourning"
             episode.sit = false
-            episode.recoverAt = episode.recoverAt or simNow() + minutes(U().config("griefPauseGameMinutes") or 25)
+            episode.recoverAt = episode.recoverAt or simNow() + minutes(U().config("griefPauseGameMinutes"))
             return true, "mourning_standing_fallback"
         end
         return true, "mourning_sitting_down"
@@ -1047,7 +1047,7 @@ local function updateEpisode(actor, player, rootRuntime)
         return interruptEpisode(actor, runtime, "survival_interrupt")
     end
     if episode.kind ~= "shutdown" and episode.kind ~= "mourning"
-        and U().nowMs() - episode.startedAt > (U().config("mindEpisodeActionTimeoutMs") or 12000) * 4 then
+        and U().nowMs() - episode.startedAt > (U().config("mindEpisodeActionTimeoutMs")) * 4 then
         return interruptEpisode(actor, runtime, "episode_timeout")
     end
     if episode.kind == "bottle_smash" then return updateBottle(actor, runtime, episode)
@@ -1082,7 +1082,7 @@ function Autonomy.offerSupport(actorOrId)
     local episode = runtimeState(actor).episode
     if not episode or episode.kind ~= "shutdown" then return false, "not_in_shutdown" end
     episode.recoverAt = math.min(finite(episode.recoverAt, math.huge),
-        simNow() + minutes(U().config("mindShutdownSupportGameMinutes") or 15))
+        simNow() + minutes(U().config("mindShutdownSupportGameMinutes")))
     SC.Community.addThought(actor, {
         key = "support_during_shutdown:" .. tostring(simNow()), kind = "received_support",
         text = "Someone stayed and helped when everything felt hopeless.",
@@ -1104,7 +1104,7 @@ function Autonomy.updatePurposeful(actor, runtime, breakdown)
         local mind = SC.Community.mindFor(actor)
         if mind then
             mind.boredom = clamp(mind.boredom - (breakdown and 20 or 35), 0, 100)
-            mind.nextPurposeAt = simNow() + hours(U().config("mindPurposeCooldownGameHours") or 2)
+            mind.nextPurposeAt = simNow() + hours(U().config("mindPurposeCooldownGameHours"))
         end
         persist(actor)
         return true, "purposeful_route_completed"
@@ -1157,7 +1157,7 @@ local function acknowledgeStress(actor)
         pcall(SC.Relationship.playEmote, actor,
             mind.stressResponse == "confronter" and "ceasefire" or "undecided")
     end
-    mind.nextMinorAt = simNow() + hours(U().config("mindMinorCooldownGameHours") or 6)
+    mind.nextMinorAt = simNow() + hours(U().config("mindMinorCooldownGameHours"))
     persist(actor)
     return true, "minor_stress_acknowledged"
 end
@@ -1243,13 +1243,13 @@ function Autonomy.respond(actorOrId, choice, player)
     local response
     if choice == "soon" then
         SC.Community.addExpectation(actor, "supply_run",
-            simNow() + hours(U().config("mindSupplyPromiseGameHours") or 24))
+            simNow() + hours(U().config("mindSupplyPromiseGameHours")))
         state.trust = clamp(finite(state.trust, 0) + 1, 0, 100)
         response = dialogueLine(actor, "supply.answer.soon", nil,
             "All right. I will hold you to that.", { state = state })
     elseif choice == "come_with_me" then
         SC.Community.addExpectation(actor, "supply_run",
-            simNow() + hours(U().config("mindSupplyPromiseGameHours") or 24))
+            simNow() + hours(U().config("mindSupplyPromiseGameHours")))
         if SC.Commands and type(SC.Commands.issue) == "function" then
             pcall(SC.Commands.issue, U().idOf(actor), "follow", nil, player)
         end

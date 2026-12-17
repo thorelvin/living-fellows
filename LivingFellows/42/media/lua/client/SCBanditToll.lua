@@ -562,7 +562,7 @@ local function announceCollection(actor, group, drop)
     drop.announced = true
     local now = U().nowMs()
     if now < (tonumber(group.nextBarkAt) or 0) then return end
-    group.nextBarkAt = now + (tonumber(SC.Config.get("factionBarkCooldownMs")) or 20000)
+    group.nextBarkAt = now + (U().config("factionBarkCooldownMs"))
     if SC.Dialogue and type(SC.Dialogue.say) == "function" then
         SC.Dialogue.say(actor, "faction.bandit.collect", nil, nil, { fallback = "I've got it." })
     else

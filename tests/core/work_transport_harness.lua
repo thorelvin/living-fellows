@@ -614,8 +614,8 @@ do
     SC.Persistence.restoreDetachedItem = function()
         return nil, "injected_reconstruction_failure", nil, nil, true
     end
-    local maximumAttempts = SC.GameplayUtil.config("workRecoveryMaxAttempts") or 8
-    local maximumDelay = SC.GameplayUtil.config("workRecoveryRetryMaximumMs") or 5000
+    local maximumAttempts = SC.GameplayUtil.config("workRecoveryMaxAttempts")
+    local maximumDelay = SC.GameplayUtil.config("workRecoveryRetryMaximumMs")
     for _ = 1, maximumAttempts do
         SC_TEST_CLOCK = SC_TEST_CLOCK + maximumDelay + 1
         SC.WorkTransport.recoverPending(1)
@@ -853,7 +853,7 @@ do
         ctx.order.id, candidate, "transient_path_failure") == true,
         "cooldown fixture records one transient candidate failure")
     SC_TEST_CLOCK = SC_TEST_CLOCK
-        + (SC.GameplayUtil.config("baseJobRetryMs") or 10000) + 1
+        + (SC.GameplayUtil.config("baseJobRetryMs")) + 1
     local waiting, waitingReason, waitingComplete =
         SC.GatherWork.nextCandidate(ctx.order, ctx.actor)
     check(waiting == nil
@@ -861,8 +861,8 @@ do
             and waitingComplete == false and ctx.order.state == "running",
         "candidate cooling beyond the job retry stays nonterminal and keeps the order running")
     SC_TEST_CLOCK = SC_TEST_CLOCK
-        + math.max(1, (SC.GameplayUtil.config("workGatherCandidateCooldownMs") or 15000)
-            - (SC.GameplayUtil.config("baseJobRetryMs") or 10000))
+        + math.max(1, (SC.GameplayUtil.config("workGatherCandidateCooldownMs"))
+            - (SC.GameplayUtil.config("baseJobRetryMs")))
     local recovered, recoveredReason = SC.GatherWork.nextCandidate(ctx.order, ctx.actor)
     check(recovered ~= nil and recovered.item == item
             and recoveredReason == "gather_candidate_found",
@@ -872,11 +872,11 @@ do
     item = makeItem("Base.Log")
     putOnGround(ctx.source, item)
     candidate = select(1, SC.GatherWork.nextCandidate(ctx.order, ctx.actor))
-    for _ = 1, (SC.GameplayUtil.config("workGatherCandidateMaxAttempts") or 3) do
+    for _ = 1, (SC.GameplayUtil.config("workGatherCandidateMaxAttempts")) do
         SC.GatherWork.noteCandidateFailure(ctx.order.id, candidate, "permanent_path_failure")
     end
     SC_TEST_CLOCK = SC_TEST_CLOCK
-        + (SC.GameplayUtil.config("workGatherCandidateCooldownMs") or 15000) + 1
+        + (SC.GameplayUtil.config("workGatherCandidateCooldownMs")) + 1
     local exhausted, exhaustedReason, exhaustedComplete =
         SC.GatherWork.nextCandidate(ctx.order, ctx.actor)
     check(exhausted == nil and exhaustedReason == "gather_candidates_exhausted"
@@ -1059,7 +1059,7 @@ do
     })
     handled, reason = SC.BaseWork.update(ctx.actor, nil, {})
     SC_TEST_CLOCK = SC_TEST_CLOCK
-        + (SC.GameplayUtil.config("downtimeSafeMs") or 5000) + 3001
+        + (SC.GameplayUtil.config("downtimeSafeMs")) + 3001
     handled, reason = SC.BaseWork.update(ctx.actor, nil, {})
     check(accepted == true and handled == false and reason == "stable_idle"
             and SC.BaseLife.job(job.id).state == "blocked",
@@ -1330,9 +1330,9 @@ do
         check(SC.WorkTransport.runtimeItem(receiptId) == nil,
             "pruned terminal histories must not orphan strong references")
     end
-    check(#ctx.base.work.orders <= (SC.GameplayUtil.config("workOrderRecordLimit") or 32)
+    check(#ctx.base.work.orders <= (SC.GameplayUtil.config("workOrderRecordLimit"))
             and #ctx.base.work.receipts
-                <= (SC.GameplayUtil.config("workRecoveryMaxEntries") or 32),
+                <= (SC.GameplayUtil.config("workRecoveryMaxEntries")),
         "work history stress must remain bounded by configured caps")
 
     ctx = setup("logs", 1)
@@ -1371,7 +1371,7 @@ do
         "unresolved marker cleanup must survive save and restore")
     rejectClear = false
     SC_TEST_CLOCK = SC_TEST_CLOCK
-        + (SC.GameplayUtil.config("workRecoveryRetryMaximumMs") or 5000) + 1
+        + (SC.GameplayUtil.config("workRecoveryRetryMaximumMs")) + 1
     SC.WorkTransport.recoverPending(1)
     receipt = SC.BaseLife.workReceipt(receipt.id)
     check(receipt.markerCleanupPending == false
@@ -1399,8 +1399,8 @@ do
     check(SC.WorkTransport.deposit(receipt, ctx.actor, item) == true
             and receipt.markerCleanupPending == true,
         "bounded cleanup fixture must enter marker recovery")
-    local maximumAttempts = SC.GameplayUtil.config("workRecoveryMaxAttempts") or 8
-    local maximumDelay = SC.GameplayUtil.config("workRecoveryRetryMaximumMs") or 5000
+    local maximumAttempts = SC.GameplayUtil.config("workRecoveryMaxAttempts")
+    local maximumDelay = SC.GameplayUtil.config("workRecoveryRetryMaximumMs")
     for _ = 1, maximumAttempts do
         SC_TEST_CLOCK = SC_TEST_CLOCK + maximumDelay + 1
         SC.WorkTransport.recoverPending(1)

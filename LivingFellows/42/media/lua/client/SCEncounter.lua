@@ -206,7 +206,7 @@ end
 local function coolDownContainer(container, current)
     if container then
         failedContainers[container] = current
-            + (U().config("scavengeFailureCooldownMs") or 15000)
+            + (U().config("scavengeFailureCooldownMs"))
     end
 end
 
@@ -224,7 +224,7 @@ local function reserveContainer(container, actor, time, leaseMs)
     if reservation and reservation.actor ~= actor then return false end
     containerReservations[container] = {
         actor = actor,
-        expires = time + (leaseMs or U().config("scavengeReservationMs") or 12000),
+        expires = time + (leaseMs or U().config("scavengeReservationMs")),
     }
     return true
 end
@@ -619,13 +619,13 @@ local function findPlayerSupply(actor, predicate, options, state, supplyKey)
     end
     local storages = storageIndex()
     local radius = math.max(1, math.min(32,
-        math.floor(tonumber(options.radius) or utility.config("campStorageRadius") or 24)))
+        math.floor(tonumber(options.radius) or utility.config("campStorageRadius"))))
     local squareBudget = math.max(1,
         math.floor(tonumber(options.squareBudget)
-            or utility.config("campStorageSquareBudget") or 220))
+            or utility.config("campStorageSquareBudget")))
     local itemBudget = math.max(1,
         math.floor(tonumber(options.itemBudget)
-            or utility.config("campStorageItemBudget") or 80))
+            or utility.config("campStorageItemBudget")))
     state.supplyScanPhase = ((state.supplyScanPhase or 0) + 1) % 8
     local phase = state.supplyScanPhase
     local scanned = 0
@@ -759,7 +759,7 @@ function Encounter.takePlayerSupply(actor, supplyKey, predicate, options)
         supply = nil
     end
     local current = now()
-    local lease = utility.config("campStorageReservationMs") or 20000
+    local lease = utility.config("campStorageReservationMs")
     if supply and not reserveContainer(supply.container, actor, current, lease) then
         releasePlayerSupply(actor, state)
         supply = nil
@@ -1174,7 +1174,7 @@ local function containerReach(actor, task)
     -- Ownerless test/mod containers still need a positional fallback. One tile
     -- in every direction is a square (Chebyshev) neighbourhood, not a circle;
     -- diagonally adjacent and off-centre positions are therefore legitimate.
-    local reach = tonumber(utility.config("scavengeReachTiles")) or 1.6
+    local reach = utility.config("scavengeReachTiles")
     local dx, dy = cx - ax, cy - ay
     local distance = math.max(math.abs(dx), math.abs(dy))
     if distance > reach then
@@ -1204,7 +1204,7 @@ local function facingContainer(actor, cx, cy)
     local forwardLength = math.sqrt(forwardX * forwardX + forwardY * forwardY)
     if forwardLength > 0.0001 then
         local dot = (forwardX * dx + forwardY * dy) / forwardLength
-        local threshold = tonumber(utility.config("scavengeFacingDot")) or 0.55
+        local threshold = utility.config("scavengeFacingDot")
         if dot >= threshold then return true end
     end
     utility.call(actor, "faceLocationF", cx, cy)
@@ -1214,7 +1214,7 @@ end
 local function containerSignature(container)
     local utility = U()
     local count, hash = 0, 0
-    utility.each(containerItems(container), utility.config("scavengeItemBudget") or 40,
+    utility.each(containerItems(container), utility.config("scavengeItemBudget"),
         function(item)
             count = count + 1
             local id, idOk = utility.call(item, "getID")
@@ -1249,7 +1249,7 @@ local function rememberContainer(state, container, result, current)
                 oldestContainer, oldestExpiry = remembered, expiry
             end
         end
-        if count >= (U().config("scavengeMemoryLimit") or 96) and oldestContainer then
+        if count >= (U().config("scavengeMemoryLimit")) and oldestContainer then
             state.visited[oldestContainer] = nil
         end
     end
@@ -1264,17 +1264,17 @@ local function rememberContainer(state, container, result, current)
     if result == "looted" or result == "nothing_needed" then
         failures = 0
         duration = result == "looted"
-            and (utility.config("scavengeSuccessCooldownMs") or 4000)
-            or (utility.config("scavengeNoUsefulCooldownMs") or 30000)
+            and (utility.config("scavengeSuccessCooldownMs"))
+            or (utility.config("scavengeNoUsefulCooldownMs"))
     elseif result == "navigation_failed" or result == "outside_formation" then
         failures = failures + 1
         local base = result == "outside_formation"
-            and (utility.config("scavengeOutsideFormationCooldownMs") or 30000)
-            or (utility.config("scavengeFailureCooldownMs") or 15000)
+            and (utility.config("scavengeOutsideFormationCooldownMs"))
+            or (utility.config("scavengeFailureCooldownMs"))
         duration = math.min(base * 2 ^ math.min(failures - 1, 16),
-            utility.config("scavengeFailureMaxCooldownMs") or 600000)
+            utility.config("scavengeFailureMaxCooldownMs"))
     else
-        duration = utility.config("scavengeFailureCooldownMs") or 15000
+        duration = utility.config("scavengeFailureCooldownMs")
     end
     state.visited[container] = {
         signature = signature,
@@ -1299,7 +1299,7 @@ end
 function Encounter.blindContainerScore(actor, container, owner, commands, needs)
     local utility = U()
     if container == nil then return 0 end
-    local score = tonumber(utility.config("scavengeBlindBaseScore")) or 20
+    local score = utility.config("scavengeBlindBaseScore")
     -- The room is the one honest clue a shut door gives: kitchens hold food,
     -- garages hold tools. Reuses the affinity the weapon search already had.
     local wanted = Encounter._wantedCategories(actor, commands, needs)
@@ -1376,7 +1376,7 @@ function Encounter._noteContainerOpened(state, container, time)
     state.openedContainers[container] = true
     state.openContainer = container
     state.openContainerUntil = (tonumber(time) or U().nowMs())
-        + (tonumber(U().config("scavengeOpenContainerMs")) or 60000)
+        + (U().config("scavengeOpenContainerMs"))
     return true
 end
 
@@ -1497,7 +1497,7 @@ local function scanVisit(actor, container, needs, commands, audit, state, contex
     local ordinaryField = Encounter._canSwapLoot(actor, commands, nil, true) == true
     local complete, why = Loot.scan(visit, function(item, node)
         return lootEvaluation(actor, item, node, needs, commands, audit, projection, storages, ordinaryField)
-    end, context and context.deadline, U().config("scavengeItemBudget") or 40)
+    end, context and context.deadline, U().config("scavengeItemBudget"))
     visit.reason = why
     if not complete then return 0, nil, nil, owner, false end
     local rows = Loot.rows(visit)
@@ -1659,8 +1659,8 @@ end
 function Encounter.siteDiscoverySeconds(actor, site)
     local x, y = U().position(actor)
     if not x or not y or not siteSearchAxes(site, x, y) then return 0 end
-    local budget = math.max(1, math.min(tonumber(U().config("scavengeSquareBudget")) or 100,
-        tonumber(U().config("performanceScavengeSquaresPerFrame")) or 28))
+    local budget = math.max(1, math.min(U().config("scavengeSquareBudget"),
+        U().config("performanceScavengeSquaresPerFrame")))
     local job = newContainerSearch(actor, {}, false, 0, 14, budget, site, 5)
     return math.min(600, math.ceil(job.total / budget) + 1)
 end
@@ -1718,11 +1718,11 @@ local function countSiteSearch(stage)
 end
 
 local function searchRadius(utility, allowCorpses, player, commands)
-    local radius = math.floor(math.min(math.max(utility.config("scavengeRadius") or 14,
-        allowCorpses and (utility.config("corpseLootRadius") or 10) or 0), 18))
+    local radius = math.floor(math.min(math.max(utility.config("scavengeRadius"),
+        allowCorpses and (utility.config("corpseLootRadius")) or 0), 18))
     if player and commands.recruited == true and commands.order == "follow" then
-        local localRadius = math.max(3, tonumber(utility.config(
-            "scavengeFormationSearchRadius")) or 6)
+        local localRadius = math.max(3, utility.config(
+            "scavengeFormationSearchRadius"))
         radius = math.floor(math.min(radius,
             math.max(localRadius, (tonumber(commands.followDistance) or 3) + 1.5)))
     end
@@ -1751,8 +1751,8 @@ local function candidateContainers(actor, player, state, allowCorpses, current, 
         return {}, true, 1, 1
     end
     local radius = searchRadius(utility, allowCorpses, player, commands)
-    local budget = math.max(utility.config("scavengeSquareBudget") or 100,
-        allowCorpses and (utility.config("corpseLootSquareBudget") or 80) or 0)
+    local budget = math.max(utility.config("scavengeSquareBudget"),
+        allowCorpses and (utility.config("corpseLootSquareBudget")) or 0)
     local siteRadius = math.max(2, math.min(8,
         tonumber(commands and commands.scavengeSiteRadius) or 5))
     local job = state.containerSearch
@@ -1942,7 +1942,7 @@ local function safeForCorpseLoot(actor, snapshot, state, current)
         if combat and combat.active then return false end
         if combat then lastDanger = math.max(lastDanger, tonumber(combat.lastActionAt) or -math.huge) end
     end
-    if current - lastDanger < (U().config("corpseLootGraceMs") or 6000) then return false end
+    if current - lastDanger < (U().config("corpseLootGraceMs")) then return false end
     return true
 end
 
@@ -2013,7 +2013,7 @@ cleanupScavengeTarget = function(actor, state, options)
             sourceKind = task.sourceKind,
             destinationKind = task.destinationKind,
             destinationName = task.destinationName,
-            expires = (options.time or now()) + (U().config("scavengeStatusHoldMs") or 8000),
+            expires = (options.time or now()) + (U().config("scavengeStatusHoldMs")),
         }
         debugTrace(actor, task, state.lastStatus.phase, options.reason)
         if state.lastStatus.phase == "failed" then
@@ -2105,8 +2105,8 @@ local function lootReactionTone(actor, task, commands, sequence)
     local salt = tostring(utility.idOf(actor)) .. ":" .. tostring(task.itemType)
         .. ":" .. tostring(sequence)
     if task.sourceKind == "zombie_corpse" then
-        local chance = math.max(0, math.min(100, tonumber(utility.config(
-            "scavengeLootReactionCorpseGrossChancePercent")) or 45))
+        local chance = math.max(0, math.min(100, utility.config(
+            "scavengeLootReactionCorpseGrossChancePercent")))
         if math.abs(utility.stableHash(salt .. ":corpse")) % 100 < chance then
             return "gross"
         end
@@ -2128,7 +2128,7 @@ local function maybeReactToLoot(actor, state, task, commands, time)
         return false, "loot_reaction_cooldown"
     end
     state.lootReactionSequence = (tonumber(state.lootReactionSequence) or 0) + 1
-    local baseChance = tonumber(utility.config("scavengeLootReactionChancePercent")) or 38
+    local baseChance = utility.config("scavengeLootReactionChancePercent")
     if baseChance <= 0 then return false, "loot_reaction_disabled" end
     local chance = baseChance
     local stress, morale = tonumber(commands and commands.stress) or 0,
@@ -2169,7 +2169,7 @@ local function maybeReactToLoot(actor, state, task, commands, time)
     end
     if spoken ~= true then return false, line or "loot_reaction_rejected" end
     state.nextLootReactionAt = time
-        + (utility.config("scavengeLootReactionCooldownMs") or 10000)
+        + (utility.config("scavengeLootReactionCooldownMs"))
     nextPartyLootAt = time + 15000
     if state.lastHaul then
         state.lastHaul.reactionTopic, state.lastHaul.reactionLine = topic, line
@@ -2284,7 +2284,7 @@ local function beginTask(actor, state, container, item, category, owner, utility
     local _, _, sourceLevel = U().position(actor)
     task.extendedSiteApproach = task.scavengeMissionId ~= nil
         and task.scavengeSiteId ~= nil
-        and (ownerDistance(actor, task.owner) > (U().config("scavengeRadius") or 14)
+        and (ownerDistance(actor, task.owner) > (U().config("scavengeRadius"))
             or sourceLevel ~= nil and task.containerZ ~= nil
                 and math.floor(sourceLevel) ~= math.floor(task.containerZ))
     local service = supervisor()
@@ -2987,7 +2987,7 @@ local function commitTask(actor, state, task, commands, audit, time)
     state.visit, state.lootInventory = nil, nil
     state.lastStatus = { phase = "complete", reason = stopReason or "looted", itemType = task.itemType,
         itemName = task.itemName, count = moved, sourceKind = task.sourceKind,
-        expires = time + (utility.config("scavengeStatusHoldMs") or 8000) }
+        expires = time + (utility.config("scavengeStatusHoldMs")) }
     setTaskPhase(actor, state, task, "complete", stopReason or "looted")
     releaseContainer(task.container, actor)
     clearTaskFields(state)
@@ -3080,7 +3080,7 @@ function Encounter.tryScavenge(actor, player, runtime, neutralOverride)
         })
         return false, formationReason
     end
-    local radius = utility.config("scavengeRadius") or 14
+    local radius = utility.config("scavengeRadius")
     if player and not neutralOverride and commands.scavengeMissionId == nil
         and utility.distanceSq(actor, player) > radius * radius then
         scavengeRetries[actor] = nil
@@ -3327,7 +3327,7 @@ function Encounter.tryScavenge(actor, player, runtime, neutralOverride)
         end
         stopScavengeMovement(actor)
         task.settleUntil = time + (state.visitSettled == task.container and 0
-            or (utility.config("scavengeSettleMs") or 250))
+            or (utility.config("scavengeSettleMs")))
         setTaskPhase(actor, state, task, "settle", "stopping_at_container")
     end
     if task.phase == "settle" and time < (task.settleUntil or time) then
@@ -3533,7 +3533,7 @@ function Encounter.formationRejoinRequired(actor, player, suppliedCommands)
     if not active then return false end
     local moving, movingOk = U().call(player, "isMoving")
     if movingOk and moving == true then return true, "formation_leader_moving" end
-    local leash = math.max(3, tonumber(U().config("scavengeFormationLeash")) or 7,
+    local leash = math.max(3, U().config("scavengeFormationLeash"),
         (tonumber(commands.followDistance) or 3) + 2.5)
     if U().distance(actor, player) > leash then return true, "formation_leash_exceeded" end
     if state.task and state.task.owner and ownerDistance(player, state.task.owner) > leash then
@@ -3576,7 +3576,7 @@ function Encounter._approachExpired(task, time, distance, navigation, mover)
         or tonumber(time) == nil then
         return false
     end
-    local limit = tonumber(U().config("scavengeApproachMaxMs")) or 45000
+    local limit = U().config("scavengeApproachMaxMs")
     if task.scavengeMissionId ~= nil then
         limit = math.min(limit, task.extendedSiteApproach and 45000 or 25000)
         distance = tonumber(distance)
@@ -3679,9 +3679,9 @@ function Encounter.chooseSpawnSquare(player, runtime)
     if not utility.isValidActor(player) then return nil, "invalid_player" end
     local px, py = utility.position(player)
     if px == nil or py == nil then return nil, "invalid_player_position" end
-    local minimum = math.max(1, math.floor(tonumber(utility.config("spawnMinDistance")) or 50))
+    local minimum = math.max(1, math.floor(utility.config("spawnMinDistance")))
     local maximum = math.max(minimum,
-        math.floor(tonumber(utility.config("spawnMaxDistance")) or 110))
+        math.floor(utility.config("spawnMaxDistance")))
     local attempts = 96
     local seed = utility.stableHash(tostring(math.floor(px)) .. ":" .. tostring(math.floor(py)) .. ":" .. tostring(math.floor(now() / 10000)))
     local candidates = {}
@@ -3805,7 +3805,7 @@ local function neutralUpdate(actor, player, rootRuntime, snapshot, state)
     local debugProtected = debugActor and type(spawnService.isDebugProtected) == "function"
         and spawnService.isDebugProtected(actor) == true
     if debugProtected and (playerCanSee
-        or playerDistance <= (utility.config("debugDiscoveryDistance") or 6)) then
+        or playerDistance <= (utility.config("debugDiscoveryDistance"))) then
         if type(spawnService.markDebugDiscovered) == "function"
             and spawnService.markDebugDiscovered(actor) == true
             and type(spawnService.debugLog) == "function" then
@@ -3813,7 +3813,7 @@ local function neutralUpdate(actor, player, rootRuntime, snapshot, state)
         end
         debugProtected = false
     end
-    if player and playerDistance > (utility.config("encounterDespawnRadius") or 150)
+    if player and playerDistance > (utility.config("encounterDespawnRadius"))
         and not playerCanSee and not debugProtected then
         local debugDescription = debugActor and type(spawnService.debugDescription) == "function"
             and spawnService.debugDescription(actor, player) or nil
@@ -3854,8 +3854,8 @@ local function neutralUpdate(actor, player, rootRuntime, snapshot, state)
         local scavenged, reason = Encounter.tryScavenge(actor, player, rootRuntime, true)
         if scavenged then return true, reason or "neutral_scavenge" end
         state.nextNeutralScavengeAt = current + (weaponSearch
-            and (utility.config("neutralWeaponSearchRetryMs") or 4000)
-            or (utility.config("neutralScavengeRetryMs") or 10000))
+            and (utility.config("neutralWeaponSearchRetryMs"))
+            or (utility.config("neutralScavengeRetryMs")))
     end
     -- The first visitor has called out to the player: rescue and nearby
     -- scavenging above still apply, but sounds and cover no longer lead away.
@@ -3876,7 +3876,7 @@ local function neutralUpdate(actor, player, rootRuntime, snapshot, state)
     end
     local choice = (utility.stableHash(utility.idOf(actor))
         + math.floor(current / math.max(1,
-            utility.config("encounterIntervalMs") or 1000))) % 3
+            utility.config("encounterIntervalMs")))) % 3
     if choice == 1 then
         local cover = indoorCover(actor, snapshot)
         if cover and SC.Navigation and type(SC.Navigation.request) == "function" then

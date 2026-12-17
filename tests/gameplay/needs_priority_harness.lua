@@ -76,7 +76,7 @@ SC.BaseLife={
     availableCount=function(row) return row.reserved and 0 or 1 end,
 }
 SC.GameplayUtil={
-    config=function() return nil end, nowMs=function() return now end,
+    config = SC.Config.get, nowMs=function() return now end,
     position=pos,distance=distance,
     sameFloor=function(a,b) local _,_,az=pos(a);local _,_,bz=pos(b);return az==bz end,
     squareOf=function(value) return value and (value.square or value.x and value) end,

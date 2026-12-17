@@ -168,7 +168,7 @@ local function teamDoctrineForPlayer(player)
     local data = rawModData(player)
     local value = type(data) == "table" and data.SC_TeamCombatDoctrine or nil
     if combatDoctrines[value] then return value end
-    return SC.Config and SC.Config.get("defaultCombatDoctrine") or "close_defense"
+    return SC.Config and U().config("defaultCombatDoctrine")
 end
 
 local function teamFollowFanOutForPlayer(player)
@@ -180,7 +180,7 @@ end
 -- default says otherwise. As a neutral it carried scavenge=false, and the
 -- registry default only fills a missing value, so joining has to apply it.
 local function recruitScavengeDefault()
-    return not SC.Config or SC.Config.get("orders", "defaultScavenge") ~= false
+    return U().config("defaultScavenge") ~= false or SC.Config.defaults.defaultScavenge
 end
 
 local function storeTeamDoctrine(player, doctrine)
@@ -283,7 +283,7 @@ local function snapshotState(actor, entry)
         order = valueFrom(data, { "SC_Order" }, flatOrder or persistedOrder.current or defaultOrder),
         followDistance = tonumber(valueFrom(data, { "SC_FollowDistance" },
             valueFrom(entry, { "followDistance" }, persistedOrder.followDistance
-                or utility.config("followDistance") or 3))) or 3,
+                or utility.config("followDistance")))) or 3,
         scavenge = valueFrom(data, { "SC_Scavenge" },
             valueFrom(entry, { "scavenge" }, persistedOrder.scavenge == true)) == true,
         allowOverload = valueFrom(data, { "SC_AllowOverload" },
@@ -1396,14 +1396,14 @@ local function handleTargetDesignation(actor, entry, state, payload, mode)
     if mode == "focus" and state.holdFire == true then
         return false, "hold_fire_active"
     end
-    local maximum = math.max(1, tonumber(U().config("viewPeekMaximumDistance")) or 16)
+    local maximum = math.max(1, U().config("viewPeekMaximumDistance"))
     if U().distanceSq(actor, target) > maximum * maximum then
         return false, "target_too_far"
     end
     local issuedAt = U().nowMs()
     local previous = state.targetDesignation
     local pushWindow = math.max(500,
-        tonumber(U().config("combatPushWindowMs")) or 4000)
+        U().config("combatPushWindowMs"))
     local pushed = mode == "focus" and type(previous) == "table"
         and previous.mode == "focus" and previous.actor == target
         and issuedAt - (tonumber(previous.issuedAt) or -math.huge) <= pushWindow
@@ -1411,8 +1411,8 @@ local function handleTargetDesignation(actor, entry, state, payload, mode)
     if pushed and not alreadyPushed and SC.Relationship
         and type(SC.Relationship.noteEvent) == "function" then
         SC.Relationship.noteEvent(state, "combat_push", {
-            morale = -(tonumber(U().config("combatPushMoraleCost")) or 4),
-            stress = tonumber(U().config("combatPushStressCost")) or 8,
+            morale = -(U().config("combatPushMoraleCost")),
+            stress = U().config("combatPushStressCost"),
             counter = "combatPushes",
         })
     end
@@ -1427,7 +1427,7 @@ local function handleTargetDesignation(actor, entry, state, payload, mode)
         pushed = pushed == true,
         pushIssuedAt = pushed and (tonumber(previous.pushIssuedAt) or issuedAt) or nil,
         untilAt = issuedAt
-            + math.max(1000, tonumber(U().config("combatDesignationDurationMs")) or 12000),
+            + math.max(1000, U().config("combatDesignationDurationMs")),
     }
     markCommand(actor, entry, state)
     if alreadyPushed then return true, "target_push_active" end
@@ -2031,7 +2031,7 @@ function Commands.describe(companionId, player)
             combatMode = "defensive",
             combatDoctrine = teamDoctrineForPlayer(player),
             holdFire = true,
-            followDistance = U().config("followDistance") or 3,
+            followDistance = U().config("followDistance"),
             scavenge = false,
             allowOverload = false,
             rideWithPlayer = true,
@@ -2640,7 +2640,7 @@ end
 
 local function groupMembers(group)
     local members = {}
-    for _, actor in ipairs(U().registryLiving(U().config("maxCompanions") or 16)) do
+    for _, actor in ipairs(U().registryLiving(U().config("maxCompanions"))) do
         local state = states[actor] or snapshotState(actor)
         if state.recruited and state.group == group then
             members[#members + 1] = { actor = actor, id = U().idOf(actor), state = state }
@@ -2652,7 +2652,7 @@ end
 
 local function teamMembers()
     local members = {}
-    for _, actor in ipairs(U().registryLiving(U().config("maxCompanions") or 16)) do
+    for _, actor in ipairs(U().registryLiving(U().config("maxCompanions"))) do
         local state = states[actor] or snapshotState(actor)
         if state.recruited then
             members[#members + 1] = { actor = actor, id = U().idOf(actor), state = state }
@@ -3221,7 +3221,7 @@ function Commands.whistle(player)
         SC.Senses.hear(player, x, y, z, 24, 35, "whistle")
     end
     local results, count = {}, 0
-    for _, actor in ipairs(U().registryLiving(U().config("maxCompanions") or 16)) do
+    for _, actor in ipairs(U().registryLiving(U().config("maxCompanions"))) do
         local state = states[actor] or snapshotState(actor)
         if state.recruited and (state.order == "follow" or state.order == "regroup") then
             local id = U().idOf(actor)
@@ -3254,7 +3254,7 @@ function Commands.handSign(player, sign)
     local _, playerEmoteOk = U().call(player, "playEmote", specification.emote)
     if not playerEmoteOk then return false, "player_emote_unavailable" end
     local results, count = {}, 0
-    for _, actor in ipairs(U().registryLiving(U().config("maxCompanions") or 16)) do
+    for _, actor in ipairs(U().registryLiving(U().config("maxCompanions"))) do
         local state = states[actor] or snapshotState(actor)
         if state.recruited and U().canSee(actor, player) then
             local id = U().idOf(actor)

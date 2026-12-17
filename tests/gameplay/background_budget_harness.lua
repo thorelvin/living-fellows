@@ -290,7 +290,7 @@ do
     check(current.stock[1].count==3 and current.unloadedStores==0 and gets[secondList]==3,
         "a reloaded storage resolves and audits its new container without resurrecting the retired native list")
 
-    local cap=U.config("baseOperationsStorageItemBudget") or 160
+    local cap=U.config("baseOperationsStorageItemBudget")
     B.reset()
     local _,camp=B.create({x=40,y=40,z=0},"Capped native audit camp")
     rows[firstList],retired[firstList],gets[firstList],sizes=values(cap+7),nil,0,0

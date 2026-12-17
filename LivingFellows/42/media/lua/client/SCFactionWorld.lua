@@ -316,8 +316,7 @@ function World.pulse(currentHour, remainingBudget)
         scan.right = scan.right + 1
         if scan.right > #scan.rows then scan.left, scan.right = scan.left + 1, scan.left + 2 end
     end
-    local interval = SC.Config and type(SC.Config.get) == "function"
-        and finite(SC.Config.get("factionWorldEventIntervalHours"), 24) or 24
+    local interval = SC.Config.get("factionWorldEventIntervalHours")
     interval = math.max(1, interval)
     if state.nextEventHour == nil then
         state.nextEventHour = currentHour + interval

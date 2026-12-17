@@ -203,7 +203,7 @@ formation("hold_posture_refused", function(c)
 end)
 formation("regroup_routes_without_holding", function(c)
     c.commands.order = "regroup"
-    c.config.followFarDistance = 18
+    SC.Config._setForTests("followFarDistance", 18)
     c.player.x = 18
 end)
 formation("route_missing", function(c)
@@ -219,7 +219,7 @@ formation("open_route_at_urgent_threshold", function(c)
     c.commands.followDistance, c.commands.stress, c.commands.moveMode = 5, 3, "copy"
     c.commands.expeditionMember, c.commands.expeditionMoving = true, true
     c.commands.expeditionCohesionHold = true
-    c.config.followFarDistance = 20
+    SC.Config._setForTests("followFarDistance", 20)
     c.player.x = 20
     local target = { x = 17, y = 2, z = 0 }
     local positions = { { x = 12, y = 1, z = 0 }, { x = 17, y = 2, z = 0 } }
@@ -237,7 +237,7 @@ formation("open_route_at_urgent_threshold", function(c)
 end)
 formation("route_below_urgent_threshold", function(c)
     c:set("Positioning.shouldHold", false)
-    c.config.followFarDistance = 20
+    SC.Config._setForTests("followFarDistance", 20)
     c.player.x = 19.99
 end)
 formation("closed_formation_does_not_intercept", function(c)

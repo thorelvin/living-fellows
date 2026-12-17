@@ -5167,7 +5167,7 @@ do
             and SC.WorkTransport.foreignProtected(saw, ctx.actor)
             and SC.WorkTransport.isCargoProtected(saw, ctx.actor, "surplus_sort"),
         "cancelled work preserves the carried saw and its independent pending return")
-    for _ = 1, (SC.GameplayUtil.config("productionOrderRecordLimit") or 16) + 2 do
+    for _ = 1, (SC.GameplayUtil.config("productionOrderRecordLimit")) + 2 do
         local newer = start(ctx, { operation = "saw_planks", sourceStorageId = ctx.logs.id,
             destinationStorageId = ctx.planks.id, requested = 1 })
         check(SC.BaseLife.cancelProductionOrder(newer.id), "newer unused history can be cancelled")

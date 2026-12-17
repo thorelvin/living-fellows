@@ -403,7 +403,7 @@ function R.invite(object, player)
     local pendingCount=0
     for _ in pairs(invitations) do pendingCount=pendingCount+1 end
     if not base or #SC.Registry.living() + pendingCount + (SC.Vehicle and SC.Vehicle.storedCount() or 0)
-        >= SC.Config.get("maxCompanions") then return false, "radio_work_roster_full" end
+        >= U().config("maxCompanions") then return false, "radio_work_roster_full" end
     local square,welcome = arrivalSquare(player, base.core)
     if not square then return false, "radio_work_arrival_blocked" end
     -- Save the identity before dispatch. Interrupted native spawns are reconciled

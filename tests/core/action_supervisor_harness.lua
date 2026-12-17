@@ -341,7 +341,7 @@ local cooledDefault, cooledDefaultReason = Supervisor.begin(actor, {
 })
 check(cooledDefault == nil and cooledDefaultReason == "retry_cooldown",
     "default transaction retry policy cannot bypass a differently classified failure")
-SC_TEST_CLOCK = SC_TEST_CLOCK + (SC.Config.get("actionRetryBaseMs") or 1500) + 1
+SC_TEST_CLOCK = SC_TEST_CLOCK + (SC.Config.get("actionRetryBaseMs")) + 1
 check(Supervisor.begin(actor, {
     owner = "logistics", action = "wear_armor", targetKey = "vest:1",
     priority = Supervisor.Priority.WORK, retryCategory = "transaction",
@@ -350,7 +350,7 @@ Supervisor.reset(actor, "fixture_done")
 
 local exhaustionActor = testActor("supervisor-exhaustion")
 local exhaustionAction, exhaustionTarget = "stable_failure", "target:stable"
-local maximumAttempts = tonumber(SC.Config.get("actionRetryMaxAttempts")) or 4
+local maximumAttempts = SC.Config.get("actionRetryMaxAttempts")
 check(maximumAttempts == 4, "retry exhaustion fixture uses the configured four attempts")
 for attempt = 1, maximumAttempts do
     local attemptToken, attemptReason = Supervisor.begin(exhaustionActor, {

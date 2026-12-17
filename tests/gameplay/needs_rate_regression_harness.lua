@@ -12,16 +12,14 @@ function getGameTime()
     return { getWorldAgeHours = function() return hour end }
 end
 
-LivingFellows = LivingFellows or {}
-LivingFellows.GameplayUtil = {
+local SC = LivingFellows
+SC.Config._setForTests("needsRateMultiplier", 1 / 3)
+SC.Config._setForTests("needsRateSampleMs", 1000)
+SC.GameplayUtil = {
     actorState = function(_, runtime) return runtime end,
     characterStatValue = function(actor, name) return actor.values[name] end,
     clamp = function(value, low, high) return math.max(low, math.min(high, value)) end,
-    config = function(name)
-        if name == "needsRateMultiplier" then return 1 / 3 end
-        if name == "needsRateSampleMs" then return 1000 end
-        return nil
-    end,
+    config = SC.Config.get,
     nowMs = function() return now end,
     call = function(object, method, ...)
         if not object or type(object[method]) ~= "function" then return nil, false end

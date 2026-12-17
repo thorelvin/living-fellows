@@ -120,12 +120,8 @@ local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, tonumber(value) or minimum))
 end
 
-local function configuredLimit(key, fallback, maximum)
-    local value = tonumber(SC.Config.get(key))
-    if value == nil or value ~= value or value == math.huge or value == -math.huge then
-        return fallback
-    end
-    return math.max(1, math.min(maximum or 4096, math.floor(value)))
+local function clampLimit(value)
+    return math.max(1, math.min(4096, math.floor(value)))
 end
 
 local function localPlayer()
@@ -225,7 +221,7 @@ local function addMemory(group, kind, detail, memberKey)
     appendBounded(social.memories, {
         hour = worldHour(), day = worldDay(), kind = kind,
         detail = tostring(detail or ""), memberKey = memberKey,
-    }, configuredLimit("factionContractMemoryLimit", 64))
+    }, clampLimit(U().config("factionContractMemoryLimit")))
 end
 
 local function notify(group, player, kind, message, onceKey)
@@ -241,7 +237,7 @@ local function notify(group, player, kind, message, onceKey)
         social.notificationFlags[onceKey] = true
         social.notificationFlagOrder[#social.notificationFlagOrder + 1] = onceKey
         while #social.notificationFlagOrder
-            > configuredLimit("factionNotificationFlagLimit", 96) do
+            > clampLimit(U().config("factionNotificationFlagLimit")) do
             local removed = table.remove(social.notificationFlagOrder, 1)
             social.notificationFlags[removed] = nil
         end
@@ -253,7 +249,7 @@ local function notify(group, player, kind, message, onceKey)
     }
     social.notificationSerial = row.serial
     appendBounded(social.notifications, row,
-        configuredLimit("factionNotificationLimit", 24))
+        clampLimit(U().config("factionNotificationLimit")))
     if player == nil then player = localPlayer() end
     if player then U().call(player, "setHaloNote", row.message, 238, 196, 82, 300) end
     return true
@@ -264,7 +260,7 @@ local function addPromise(group, contract, status)
         id = contract.id, kind = contract.kind, status = status,
         madeHour = contract.acceptedHour, deadlineHour = contract.deadlineHour,
         resolvedHour = status ~= "active" and worldHour() or nil,
-    }, configuredLimit("factionContractPromiseLimit", 24))
+    }, clampLimit(U().config("factionContractPromiseLimit")))
 end
 
 local function relationNames(group, relation)
@@ -276,7 +272,7 @@ end
 local function contractTarget(group, serial)
     local anchor = group.house and group.house.anchor or { x = 0, y = 0, z = 0 }
     local seed = hash(group.id .. ":contract-target:" .. tostring(serial))
-    local distance = tonumber(SC.Config.get("factionContractTargetDistance")) or 24
+    local distance = U().config("factionContractTargetDistance")
     local angle = (seed % 6283) / 1000
     return {
         x = math.floor(anchor.x + math.cos(angle) * distance),
@@ -322,9 +318,9 @@ local function prepareQuestTarget(group, contract, player, cacheClaims)
     end
     local status, house, reason, nextJob = SC.Factions.pollHouseSearch(player, {
         origin = group.house and group.house.anchor or nil,
-        minimumDistance = tonumber(SC.Config.get("factionQuestTargetMinDistance")) or 28,
-        maximumDistance = tonumber(SC.Config.get("factionQuestTargetMaxDistance")) or 85,
-        sampleBudget = tonumber(SC.Config.get("factionQuestHouseSampleBudget")) or 112,
+        minimumDistance = U().config("factionQuestTargetMinDistance"),
+        maximumDistance = U().config("factionQuestTargetMaxDistance"),
+        sampleBudget = U().config("factionQuestHouseSampleBudget"),
         allowSeen = cacheClaims == nil, purpose = "quest", sourceFactionId = group.id,
         excludeHouseIds = cacheClaims,
     }, targetSearchJobs[contract.id])
@@ -367,7 +363,7 @@ end
 
 local function questItemInContainer(container, contractId)
     for _, item in ipairs(U().inventoryItems(container,
-        tonumber(SC.Config.get("factionQuestInventoryScanLimit")) or 4096)) do
+        U().config("factionQuestInventoryScanLimit"))) do
         local data = existingModData(item)
         if type(data) == "table" and data.LF_QuestItem == true
             and data.LF_QuestId == contractId then return item end
@@ -472,7 +468,7 @@ function Contracts.prepareRumourCache(group, cache, player, cacheClaims)
     local existing = {}
     if #receipt.slots < #rumourSupplies then
         for _, item in ipairs(U().inventoryItems(container,
-            tonumber(SC.Config.get("factionQuestInventoryScanLimit")) or 4096)) do
+            U().config("factionQuestInventoryScanLimit"))) do
             local data = existingModData(item)
             if type(data) == "table" and data.LF_RumourCacheId == cache.id
                 and rumourSupplies[data.LF_RumourCacheSlot] == U().itemType(item) then
@@ -754,16 +750,14 @@ local function makeContract(group, forcedKind, forcedComplication)
         contract.progress.recovered = false
         contract.progress.spawn = { state = "pending", attempts = 0 }
     elseif kind == "clear_horde" then
-        local minimum = math.max(1, math.floor(tonumber(
-            SC.Config.get("factionQuestHordeMinSize")) or 8))
-        local maximum = math.max(minimum, math.floor(tonumber(
-            SC.Config.get("factionQuestHordeMaxSize")) or 14))
+        local minimum = math.max(1, math.floor(U().config("factionQuestHordeMinSize")))
+        local maximum = math.max(minimum, math.floor(U().config("factionQuestHordeMaxSize")))
         contract.title = "Break the nearby horde"
         contract.narrative = "A concentrated group of dead is cutting off the nearby houses. "
             .. "Thin it out before it drifts toward us."
         contract.rewardChoices = rewardChoices(contract.id)
         contract.preparation = "pending"
-        contract.radius = tonumber(SC.Config.get("factionContractThreatRadius")) or 18
+        contract.radius = U().config("factionContractThreatRadius")
         contract.horde = {
             state = "dormant", total = minimum + (hash(contract.id .. ":horde")
                 % (maximum - minimum + 1)), spawned = 0, dead = 0,
@@ -773,7 +767,7 @@ local function makeContract(group, forcedKind, forcedComplication)
     else
         contract.title = "Clear a local threat"
         contract.target = contractTarget(group, serial)
-        contract.radius = tonumber(SC.Config.get("factionContractThreatRadius")) or 18
+        contract.radius = U().config("factionContractThreatRadius")
         contract.requiredKills = 2 + (hash(contract.id) % 3)
         contract.progress.kills = 0
         contract.progress.visited = false
@@ -1131,7 +1125,7 @@ function Contracts.accept(groupOrId, player, forced)
         keepMarkedCamp(offer)
     else
         offer.deadlineHour = offer.acceptedHour
-            + (tonumber(SC.Config.get("factionContractDeadlineHours")) or 48)
+            + (U().config("factionContractDeadlineHours"))
     end
     addPromise(group, offer, "active")
     addMemory(group, "promise_made", offer.kind, nil)
@@ -1310,8 +1304,7 @@ function Contracts.progress(groupOrId, player, scanThreat)
         result.requiredKills = tonumber(contract.requiredKills) or 0
         result.remainingThreats = tonumber(contract.progress and contract.progress.lastScanCount)
         result.loadedSquares = tonumber(contract.progress and contract.progress.loadedSquares) or 0
-        result.minimumLoadedSquares = tonumber(SC.Config.get(
-            "factionContractThreatMinLoadedSquares")) or 64
+        result.minimumLoadedSquares = U().config("factionContractThreatMinLoadedSquares")
         if scanThreat == true and player and U().distance(player, contract.target)
             <= math.min(12, tonumber(contract.radius) or 18) then
             result.remainingThreats, result.loadedSquares, result.scanComplete,
@@ -1403,7 +1396,7 @@ local function completeContract(group, contract, forced)
         social.access.hostMemberKey = representative(group) and representative(group).key or nil
         social.access.objectorMemberKey = relation and relation.right or nil
         social.access.invitedUntilHour = worldHour()
-            + (tonumber(SC.Config.get("factionGuestAccessHours")) or 12)
+            + (U().config("factionGuestAccessHours"))
         addMemory(group, "access_contested", relationNames(group, relation),
             social.access.objectorMemberKey)
     elseif complication == "broken_reward" then
@@ -1415,7 +1408,7 @@ local function completeContract(group, contract, forced)
         social.access.hostMemberKey = representative(group) and representative(group).key or nil
         social.access.objectorMemberKey = nil
         social.access.invitedUntilHour = worldHour()
-            + (tonumber(SC.Config.get("factionGuestAccessHours")) or 12)
+            + (U().config("factionGuestAccessHours"))
         social.access.safeRest = contract.reward.safeRest == true
     end
     social.trade.completedContracts = (tonumber(social.trade.completedContracts) or 0) + 1
@@ -1443,11 +1436,11 @@ local function completeContract(group, contract, forced)
         end
     end
     appendBounded(social.contract.history, historyRow,
-        configuredLimit("factionContractHistoryLimit", 32))
+        clampLimit(U().config("factionContractHistoryLimit")))
     threatScanStates[contract.id] = nil
     social.contract.active = nil
     social.contract.cooldownUntilHour = worldHour()
-        + (tonumber(SC.Config.get("factionContractCooldownHours")) or 24)
+        + (U().config("factionContractCooldownHours"))
     if contract.reward.rumour and SC.FactionLife and type(SC.FactionLife.shareRumour) == "function"
         and forced ~= true then
         local player = localPlayer()
@@ -1586,10 +1579,10 @@ function Contracts.declineOffer(groupOrId, player, forced)
     closeContractMarker(contract, "declined")
     targetSearchJobs[contract.id], targetRetryAt[contract.id] = nil, nil
     appendBounded(social.contract.history, historyRow,
-        configuredLimit("factionContractHistoryLimit", 32))
+        clampLimit(U().config("factionContractHistoryLimit")))
     social.contract.offer = nil
     social.contract.cooldownUntilHour = declinedHour + math.min(6,
-        tonumber(SC.Config.get("factionContractCooldownHours")) or 24)
+        U().config("factionContractCooldownHours"))
     return true, "offer_declined"
 end
 
@@ -1608,7 +1601,7 @@ function Contracts.withdraw(groupOrId, player, forced)
     if campStatus == "destroyed" then
         local trade = SC.Trade
         if trade and trade.recoverPending then
-            trade.recoverPending(player, tonumber(SC.Config.get("tradeRecoveryPerPulse")) or 8)
+            trade.recoverPending(player, U().config("tradeRecoveryPerPulse"))
         end
         if trade and trade.hasCampRewardRecovery and trade.hasCampRewardRecovery(group.id, contract.id) then
             return false, "trade_recovery_pending"
@@ -1637,11 +1630,11 @@ function Contracts.withdraw(groupOrId, player, forced)
         SC.Trade.releaseQuestRewards(group, contract)
     end
     appendBounded(social.contract.history, historyRow,
-        configuredLimit("factionContractHistoryLimit", 32))
+        clampLimit(U().config("factionContractHistoryLimit")))
     threatScanStates[contract.id] = nil
     social.contract.active = nil
     social.contract.cooldownUntilHour = worldHour()
-        + (tonumber(SC.Config.get("factionContractCooldownHours")) or 24)
+        + (U().config("factionContractCooldownHours"))
     social.trade.brokenPromises = (tonumber(social.trade.brokenPromises) or 0) + 1
     social.access.state, social.access.reason = "denied", "promise_broken"
     addMemory(group, "promise_broken", contract.kind)
@@ -1673,7 +1666,7 @@ function Contracts.requestAccess(groupOrId, player, forced)
         social.access.hostMemberKey = representative(group) and representative(group).key or nil
         social.access.objectorMemberKey = nil
         social.access.invitedUntilHour = worldHour()
-            + (tonumber(SC.Config.get("factionGuestAccessHours")) or 12)
+            + (U().config("factionGuestAccessHours"))
         social.access.safeRest = completed >= 1
         addMemory(group, "access_granted", "The visitor was invited inside.")
         return true, "guest_access_granted"
@@ -1795,7 +1788,7 @@ local function closeContractWithoutBlame(group, contract, outcome, message)
     contract.status, contract.failedHour, contract.outcome = "failed", failedHour, outcome
     closeContractMarker(contract, outcome)
     appendBounded(group.social.contract.history, historyRow,
-        configuredLimit("factionContractHistoryLimit", 32))
+        clampLimit(U().config("factionContractHistoryLimit")))
     for index = #(group.social.promises or {}), 1, -1 do
         local promise = group.social.promises[index]
         if promise.id == contract.id and promise.status == "active" then
@@ -1926,11 +1919,11 @@ local function failExpiredContract(group, contract)
     end
     local social = group.social
     appendBounded(social.contract.history, historyRow,
-        configuredLimit("factionContractHistoryLimit", 32))
+        clampLimit(U().config("factionContractHistoryLimit")))
     threatScanStates[contract.id] = nil
     social.contract.active = nil
     social.contract.cooldownUntilHour = worldHour()
-        + (tonumber(SC.Config.get("factionContractCooldownHours")) or 24)
+        + (U().config("factionContractCooldownHours"))
     social.trade.brokenPromises = (tonumber(social.trade.brokenPromises) or 0) + 1
     social.access.state, social.access.reason = "denied", "promise_expired"
     addMemory(group, "promise_broken", "The promised help never arrived.")
@@ -1954,7 +1947,7 @@ local function spawnQuestHorde(group, contract, player)
     if horde.state == "active" or horde.state == "cleared" then
         return true, "horde_already_materialized"
     end
-    local activation = tonumber(SC.Config.get("factionQuestHordeActivationRadius")) or 32
+    local activation = U().config("factionQuestHordeActivationRadius")
     if not player or U().distance(player, contract.target) > activation then
         return false, "horde_waiting_for_player"
     end
@@ -2000,7 +1993,7 @@ function Contracts.pulseGroup(group, player, current)
     local social = Contracts.initialize(group)
     current = tonumber(current) or U().nowMs()
     if current < (tonumber(social.nextPulseAt) or 0) then return true, "contract_pulse_throttled" end
-    social.nextPulseAt = current + (tonumber(SC.Config.get("factionContractPulseIntervalMs")) or 2500)
+    social.nextPulseAt = current + (U().config("factionContractPulseIntervalMs"))
     if social.access.state == "guest"
         and worldHour() > (tonumber(social.access.invitedUntilHour) or 0) then
         social.access.state, social.access.reason, social.access.safeRest =
@@ -2227,7 +2220,7 @@ function Contracts.intentFor(actor, group, player)
         or group.standing == "Hostile" then return nil end
     local member = actorMember(group, actor)
     if not member or member.key ~= contact.memberKey then return nil end
-    local outer = tonumber(SC.Config.get("factionPrivateContactRadius")) or 14
+    local outer = U().config("factionPrivateContactRadius")
     if U().distance(player, group.house and group.house.anchor) > outer + 20 then return nil end
     return { priority = 64, mode = "contract_private_contact", memberKey = member.key }
 end
@@ -2332,7 +2325,7 @@ function Contracts.summary(groupOrId)
 end
 
 function Contracts.debugOffer(id, kind)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     local group = groupFor(id)
     if not group or not contractKinds[kind] then return false, "invalid_contract_kind" end
     local social = Contracts.initialize(group)
@@ -2348,7 +2341,7 @@ function Contracts.debugOffer(id, kind)
 end
 
 function Contracts.debugComplication(id, value)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     local group = groupFor(id)
     if not group or not complicationValues[value] then return false, "invalid_complication" end
     local social = Contracts.initialize(group)
@@ -2371,7 +2364,7 @@ function Contracts.debugComplication(id, value)
 end
 
 function Contracts.debugComplete(id)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     local group = groupFor(id)
     if not group then return false, "faction_unavailable" end
     local social = Contracts.initialize(group)
@@ -2383,7 +2376,7 @@ function Contracts.debugComplete(id)
 end
 
 function Contracts.debugExpire(id)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     local group = groupFor(id)
     if not group then return false, "faction_unavailable" end
     local active = Contracts.initialize(group).contract.active
@@ -2395,7 +2388,7 @@ function Contracts.debugExpire(id)
 end
 
 function Contracts.debugAccess(id, state)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     local group = groupFor(id)
     if not group or (state ~= "guest" and state ~= "denied" and state ~= "contested") then
         return false, "invalid_access_state"
@@ -2455,14 +2448,14 @@ function Contracts.validate(group)
         or type(social.dialogue) ~= "table" or type(social.trade) ~= "table"
         or type(social.notifications) ~= "table" or type(social.notificationFlags) ~= "table"
         or type(social.notificationFlagOrder) ~= "table"
-        or #social.contract.history > configuredLimit("factionContractHistoryLimit", 32)
-        or #social.memories > configuredLimit("factionContractMemoryLimit", 64)
-        or #social.promises > configuredLimit("factionContractPromiseLimit", 24) then
+        or #social.contract.history > clampLimit(U().config("factionContractHistoryLimit"))
+        or #social.memories > clampLimit(U().config("factionContractMemoryLimit"))
+        or #social.promises > clampLimit(U().config("factionContractPromiseLimit")) then
         return false
     end
-    if #social.notifications > configuredLimit("factionNotificationLimit", 24)
+    if #social.notifications > clampLimit(U().config("factionNotificationLimit"))
         or #social.notificationFlagOrder
-            > configuredLimit("factionNotificationFlagLimit", 96) then return false end
+            > clampLimit(U().config("factionNotificationFlagLimit")) then return false end
     if not accessStates[social.access.state] then return false end
     local active, offer = social.contract.active, social.contract.offer
     if active and (not contractKinds[active.kind] or active.status ~= "active") then return false end
@@ -2485,17 +2478,17 @@ function Contracts.validate(group)
 end
 
 function Contracts.validateConfiguration()
-    for _, spec in ipairs({
-        { "factionContractHistoryLimit", 32 },
-        { "factionContractMemoryLimit", 64 },
-        { "factionContractPromiseLimit", 24 },
-        { "factionNotificationLimit", 24 },
-        { "factionNotificationFlagLimit", 96 },
+    for _, key in ipairs({
+        "factionContractHistoryLimit",
+        "factionContractMemoryLimit",
+        "factionContractPromiseLimit",
+        "factionNotificationLimit",
+        "factionNotificationFlagLimit",
     }) do
-        local raw = tonumber(SC.Config.get(spec[1]))
-        if raw == nil or raw ~= raw or raw == math.huge or raw == -math.huge
-            or raw < 1 or raw > 4096 or raw ~= math.floor(raw) then
-            return false, "invalid faction limit: " .. spec[1]
+        local value = U().config(key)
+        if type(value) ~= "number" or value ~= value or value < 1
+            or value > 4096 or value ~= math.floor(value) then
+            return false, "invalid faction limit: " .. key
         end
     end
     return true

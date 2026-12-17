@@ -522,7 +522,7 @@ local function buildManifest(vehicle, player)
     if key == nil then return nil, "vehicle identity is unavailable" end
     local countOk, count = invoke(vehicle, "getMaxPassengers")
     count = countOk and math.floor(finite(count, -1)) or -1
-    if count < 2 or count > finite(SC.Config.get("vehicleManifestLimit"), 32) then
+    if count < 2 or count > SC.Config.get("vehicleManifestLimit") then
         return nil, "vehicle has no bounded passenger seat"
     end
 
@@ -939,8 +939,8 @@ function vehicleService.canPassengerFire(actor, target, doctrine)
     if not speedOk then return false, "vehicle_speed_unavailable" end
     speed = math.abs(finite(speed, math.huge))
     local maximum = taxiDriver and 0.5 or doctrine == "ranged_support"
-        and finite(SC.Config.get("vehicleRangedSupportMaxSpeedKph"), 15)
-        or finite(SC.Config.get("vehicleWeaponsFreeMaxSpeedKph"), 30)
+        and SC.Config.get("vehicleRangedSupportMaxSpeedKph")
+        or SC.Config.get("vehicleWeaponsFreeMaxSpeedKph")
     if speed > maximum then return false, "vehicle_too_fast_to_fire" end
     if target == nil then return false, "vehicle_fire_target_unavailable" end
     return true, "vehicle_fire_ready", { vehicle = vehicle, seat = seat, speed = speed }
@@ -952,7 +952,7 @@ function vehicleService.claimPassengerShot(actor, target, doctrine)
     local timestamp = type(getTimestampMs) == "function" and tonumber(getTimestampMs()) or nil
     local now = timestamp or math.floor((os.clock and os.clock() or 0) * 1000)
     local last = tonumber(lastVehicleShotAt[details.vehicle]) or -math.huge
-    local spacing = math.max(0, finite(SC.Config.get("vehicleFireSpacingMs"), 240))
+    local spacing = math.max(0, SC.Config.get("vehicleFireSpacingMs"))
     if now - last < spacing then return false, "vehicle_fire_lane_busy" end
     lastVehicleShotAt[details.vehicle] = now
     return true, "vehicle_fire_lane_claimed", details
@@ -1125,7 +1125,7 @@ function SeatAnimation.emergency(actor, vehicle, intent)
     end
     local _, body = invoke(actor, "getBodyDamage")
     local _, health = invoke(body, "getHealth")
-    return finite(health, math.huge) <= finite(SC.Config.get("downedHealth"), 18)
+    return finite(health, math.huge) <= SC.Config.get("downedHealth")
 end
 
 function SeatAnimation.start(actor, vehicle, seat, action, data)
@@ -1247,10 +1247,10 @@ nearbyVehicleSquares = function(vehicle, seat, actor)
         return nil, "vehicle world position is unavailable"
     end
     local actorX, actorY = coordinates(actor)
-    local radius = math.max(2, math.floor(finite(SC.Config.get("vehicleApproachRadius"), 4)))
+    local radius = math.max(2, math.floor(SC.Config.get("vehicleApproachRadius")))
     local baseX, baseY, floorZ = math.floor(x), math.floor(y), math.floor(z)
     local candidates = {}
-    local boardRange = finite(SC.Config.get("vehicleBoardRangeSquared"), 2.56)
+    local boardRange = SC.Config.get("vehicleBoardRangeSquared")
     for dx = -radius, radius do
         for dy = -radius, radius do
             local ok, square = invoke(cell, "getGridSquare", baseX + dx, baseY + dy, floorZ)
@@ -1395,7 +1395,7 @@ stationary = function(vehicle)
     local speedOk, speed = invoke(vehicle, "getCurrentSpeedKmHour")
     if not speedOk then return false, "vehicle speed is unavailable" end
     speed = math.abs(finite(speed, math.huge))
-    local maximum = math.max(0, finite(SC.Config.get("vehicleBoardMaxSpeedKph"), 0.5))
+    local maximum = math.max(0, SC.Config.get("vehicleBoardMaxSpeedKph"))
     if speed > maximum then return false, "vehicle is moving" end
     return true
 end
@@ -1488,7 +1488,7 @@ function vehicleService.preflightBoard(actor, vehicle, requestedSeat, allowDrive
     end
     local entranceDistance = doorDistanceSquared(vehicle, seat, actorX, actorY)
     if entranceDistance == nil then return nil, "passenger door position is unavailable" end
-    if entranceDistance > finite(SC.Config.get("vehicleBoardRangeSquared"), 2.56) then
+    if entranceDistance > SC.Config.get("vehicleBoardRangeSquared") then
         return nil, "companion is not at the passenger door"
     end
     local reservation = seatKey(identity, seat)

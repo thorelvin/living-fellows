@@ -718,7 +718,7 @@ end
 
 local function configuredOpacity(multiplier, minimum, maximum)
     local configured = SC.Config and type(SC.Config.get) == "function"
-        and tonumber(SC.Config.get("uiPanelOpacity")) or 0.66
+        and SC.Config.get("uiPanelOpacity")
     local value = configured * (tonumber(multiplier) or 1)
     return math.max(tonumber(minimum) or 0.12, math.min(tonumber(maximum) or 0.92, value))
 end
@@ -1606,7 +1606,7 @@ function UI.bandageAvailability(row, activePlayer)
         return false, "UI_SC_Disabled_NoBandage"
     elseif reason == "out_of_range" then
         local limit = SC.Config and type(SC.Config.get) == "function"
-            and tonumber(SC.Config.get("medicalPlayerBandageRange")) or 2
+            and SC.Config.get("medicalPlayerBandageRange")
         return false, "UI_SC_Disabled_TooFar", limit
     elseif reason == "invalid_player" then
         return false, "UI_SC_Disabled_NoPlayer"
@@ -6872,7 +6872,7 @@ local function beginScheduledUIRefresh(root, current)
         SC.Performance.count("ui.refresh.sources", #sources)
     end
     local maximumLag = math.max(50,
-        tonumber(SC.Config.get("uiRefreshMaximumLagMs")) or 500)
+        SC.Config.get("uiRefreshMaximumLagMs"))
     local availablePulses = math.max(1, math.floor(maximumLag / 50))
     UI._scheduledRefreshJob = {
         root = root, sources = sources, index = 1, entries = {},
@@ -6904,7 +6904,7 @@ function UI.scheduledRefresh()
         -- The 50 ms scheduler beat is for slicing an in-progress pass, not
         -- permission to rebuild the same roster ten times per second.
         local cadence = math.max(50,
-            tonumber(SC.Config.get("uiRefreshCadenceMs")) or 500)
+            SC.Config.get("uiRefreshCadenceMs"))
         local last = tonumber(UI.instance.lastScheduledRefreshAt)
         if last ~= nil and current - last < cadence then
             if SC.Performance and type(SC.Performance.count) == "function" then
@@ -6923,7 +6923,7 @@ function UI.scheduledRefresh()
         job = beginScheduledUIRefresh(UI.instance, current)
     end
     local budget = math.max(0.1,
-        tonumber(SC.Config.get("uiRefreshSliceBudgetMs")) or 0.5)
+        SC.Config.get("uiRefreshSliceBudgetMs"))
     local pulseStarted = uiRefreshDurationClock()
     local deadline = pulseStarted + budget
     local processed = 0

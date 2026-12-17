@@ -3,9 +3,8 @@
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 
-SC.ComfortTestConfig = {}
 SC.GameplayUtil = {
-    config = function(key) return SC.ComfortTestConfig[key] end,
+    config = function(key) return SC.Config.get(key) end,
     nowMs = function() return SC.ComfortTestNow or 0 end,
     idOf = function(actor) return actor.id end,
     nameOf = function(actor) return actor.name or actor.id end,

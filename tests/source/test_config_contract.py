@@ -6,7 +6,6 @@ from __future__ import annotations
 from bisect import bisect_left
 from collections import Counter
 from dataclasses import dataclass
-import json
 from pathlib import Path
 import re
 
@@ -17,7 +16,6 @@ from test_kahlua_headroom import BINARY, KEYWORDS, UNARY
 ROOT = Path(__file__).resolve().parents[2]
 LUA = Path("LivingFellows/42/media/lua")
 CATALOG = LUA / "shared/SCConfig.lua"
-EXCEPTIONS = Path("tests/source/config_contract_exceptions.txt")
 # A public flat alias predates the section views.
 FLAT_ALIASES = {"circuitBreakerFailures": "circuitBreakerErrors"}
 # SCNativeActions reads effectiveMode .. "Distance".
@@ -62,12 +60,7 @@ class Issue:
     key: str
     path: str
     line: int
-    anchor: tuple[str, ...]
     detail: str
-
-    def exception(self):
-        # A token anchor survives whitespace, comments and line shifts.
-        return json.dumps((self.kind, self.key, self.path, self.anchor), ensure_ascii=False)
 
     def __str__(self):
         return f"{self.path}:{self.line}: {self.kind} for {self.key!r}: {self.detail}"
@@ -87,8 +80,8 @@ class LuaFile:
         return bisect_left(self.lines, self.tokens[index].start) + 1
 
     def issue(self, kind, key, span, detail):
-        first, stop = span
-        return Issue(kind, key, self.path, self.line(first), tuple(self.words[first:stop]), detail)
+        first, _ = span
+        return Issue(kind, key, self.path, self.line(first), detail)
 
     def literal(self, span):
         first, stop = span
@@ -187,7 +180,7 @@ class LuaFile:
                 continue
             style = self.field_style(field, tables)
             following = self.words[field + 1:field + 2]
-            if style and following not in (["("], ["{"], ["."]) and (
+            if style and following not in (["("], ["{"], ["."]) and not (following and following[0] in BINARY) and (
                 field + 1 == len(self.tokens) or self.tokens[field + 1].kind not in {"string", "long"}
             ):
                 readers[name] = style
@@ -252,6 +245,14 @@ class LuaFile:
                 index -= 2
             else:
                 return index
+
+    def numeric_conversion(self, call):
+        first, stop = self.read_start(call.name), call.stop
+        while first > 0 and self.words[first - 1] == "(" and self.ends[first - 1] == stop:
+            if first >= 2 and self.words[first - 2] == "tonumber":
+                return first - 2, stop + 1
+            first, stop = first - 1, stop + 1
+        return None
 
     def fallback(self, call):
         if call.style == "wrapper" and len(call.args) >= 2:
@@ -356,30 +357,40 @@ def key_options(lua, span):
     return ()
 
 
-def check_site(lua, values, key, fallback, span, issues):
-    if key not in values:
-        detail = "config key does not exist"
-        if fallback is not None:
-            detail += f" (fallback {fallback.value!r})"
-        issues.append(lua.issue("missing-key", key, span, detail))
-    elif fallback is not None and values[key] is not None and values[key] != fallback:
-        detail = f"inline {fallback.value!r} disagrees with catalog {values[key].value!r}"
-        issues.append(lua.issue("inline-default", key, span, detail))
-
-
-def check_reads(lua, values, aliases, stats, issues):
+def check_reads(lua, values, aliases, stats, issues, production):
     tables, readers = lua.config_aliases()
     direct = list(lua.direct_reads(tables, readers))
-    wrappers = tuple(lua.wrappers(direct))
+    calls = direct
+    wrappers = ()
+    while True:
+        discovered = tuple(lua.wrappers(calls))
+        if discovered == wrappers:
+            break
+        wrappers = discovered
+        # A helper can forward to another local wrapper as well as to the
+        # public read functions. Resolve those chains before checking sites.
+        calls = sorted(lua.reads(direct, wrappers), key=lambda call: call.name)
+
     stats["wrappers"] += len(wrappers)
-    for call in lua.reads(direct, wrappers):
+    if production:
+        for index in wrappers:
+            issues.append(lua.issue("config-wrapper", lua.words[index], (index, index + 1),
+                                    "read the flat key at the caller"))
+        for name in readers:
+            index = lua.words.index(name)
+            issues.append(lua.issue("config-reader-alias", name, (index, index + 1),
+                                    "use the canonical live read"))
+
+    for call in calls:
         keys = key_options(lua, call.args[0])
-        if not keys:
-            continue
         if call.style == "get" and len(call.args) >= 2:
-            section = keys[0]
+            section = lua.string(call.args[0])
             key = lua.string(call.args[1])
-            if key is None:
+            stats["sections"] += 1
+            if production:
+                issues.append(lua.issue("internal-section-read", f"{section}.{key}",
+                                        (call.name, call.stop), "read the flat key"))
+            if section is None or key is None:
                 continue
             flat = aliases.get(section, {}).get(key)
             if flat is None:
@@ -387,22 +398,33 @@ def check_reads(lua, values, aliases, stats, issues):
                                         (call.name, call.stop), "alias does not resolve"))
                 continue
             keys = (flat,)
-            stats["sections"] += 1
         else:
-            keys = tuple(FLAT_ALIASES.get(key, key) for key in keys if key not in aliases or key in values)
+            sections = tuple(key for key in keys if key in aliases and key not in values)
+            if production:
+                for section in sections:
+                    issues.append(lua.issue("internal-section-read", section,
+                                            (call.name, call.stop), "read the flat key"))
+            keys = tuple(FLAT_ALIASES.get(key, key) for key in keys if key not in sections)
+
         fallbacks = tuple(lua.fallback(call))
+        conversion = lua.numeric_conversion(call)
         for key in keys:
             stats["reads"] += 1
-            stats["defaults"] += len(fallbacks)
-            if fallbacks:
-                for value, stop in (fallbacks if key in values else fallbacks[:1]):
-                    check_site(lua, values, key, value, (call.name, stop), issues)
-            else:
-                check_site(lua, values, key, None, (call.name, call.stop), issues)
+            if key not in values:
+                issues.append(lua.issue("missing-key", key, (call.name, call.stop),
+                                        "config key does not exist"))
+            elif conversion and values[key] is not None and values[key].kind == "number":
+                stats["coercions"] += 1
+                issues.append(lua.issue("numeric-conversion", key, conversion,
+                                        "catalog value already has number type"))
+            for value, stop in fallbacks:
+                stats["defaults"] += 1
+                issues.append(lua.issue("inline-default", key, (call.name, stop),
+                                        f"remove inline value {value.value!r}"))
 
     for key, value, span in lua.key_tables(values):
         stats["table_defaults"] += 1
-        check_site(lua, values, key, value, span, issues)
+        issues.append(lua.issue("key-table-default", key, span, f"remove inline value {value.value!r}"))
 
 
 def member_chain(lua, start):
@@ -455,7 +477,7 @@ def audit(root):
     referenced = {key for mapping in aliases.values() for key in mapping.values()}
     for key in RUNTIME_KEYS:
         if key not in values:
-            issues.append(Issue("missing-runtime-key", key, catalog.path, 1, (key,), "native Distance lookup"))
+            issues.append(Issue("missing-runtime-key", key, catalog.path, 1, "native Distance lookup"))
         referenced.add(key)
 
     for tree, stats in ((LUA, production), (Path("tests"), tests)):
@@ -468,7 +490,7 @@ def audit(root):
                 referenced.update(
                     lua_string(token) for token in lua.tokens if token.kind in {"string", "long"}
                 )
-            check_reads(lua, values, aliases, stats, issues)
+            check_reads(lua, values, aliases, stats, issues, tree == LUA)
             check_writes(lua, issues)
 
     # Strings elsewhere in SCConfig count as readers too. The
@@ -491,30 +513,15 @@ def audit(root):
 
 def check(root):
     issues, keys, aliases, production, tests = audit(root)
-    exception_file = root / EXCEPTIONS
-    allowed = Counter(
-        line for line in exception_file.read_text(encoding="utf-8-sig").splitlines()
-        if line and not line.startswith("#")
-    )
-    stale = allowed.copy()
-    unexpected = []
     for issue in issues:
-        identity = issue.exception()
-        if stale[identity]:
-            stale[identity] -= 1
-        else:
-            unexpected.append(issue)
-    for issue in unexpected:
         print(issue)
-    for exception, count in sorted((+stale).items()):
-        print(f"stale config exception ({count}): {exception}")
-    if unexpected or +stale:
-        print(f"CONFIG_CONTRACT_FAIL unexpected={len(unexpected)} stale={sum((+stale).values())}")
+    if issues:
+        print(f"CONFIG_CONTRACT_FAIL violations={len(issues)}")
         return 1
-    print(f"CONFIG_CONTRACT_PASS catalog={keys} aliases={aliases} exceptions={len(issues)}")
+    print(f"CONFIG_CONTRACT_PASS catalog={keys} aliases={aliases} strict=true")
     for domain, stats in (("production", production), ("tests", tests)):
         print(domain + " " + " ".join(f"{field}={stats[field]}" for field in
-              ("files", "reads", "defaults", "table_defaults", "wrappers", "sections")))
+              ("files", "reads", "defaults", "table_defaults", "wrappers", "sections", "coercions")))
     return 0
 
 

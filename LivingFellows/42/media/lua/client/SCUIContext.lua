@@ -1910,7 +1910,7 @@ local function addCare(menu, row, player)
         reasonText = text("UI_SC_Disabled_NoBandage")
     elseif reason == "out_of_range" then
         local limit = SC.Config and type(SC.Config.get) == "function"
-            and tonumber(SC.Config.get("medicalPlayerBandageRange")) or 2
+            and SC.Config.get("medicalPlayerBandageRange")
         reasonText = text("UI_SC_Disabled_TooFar", limit)
     else
         return

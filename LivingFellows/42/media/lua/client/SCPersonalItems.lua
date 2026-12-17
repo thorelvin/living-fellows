@@ -150,7 +150,7 @@ function PersonalItems.walkContainer(container, callback, options)
     if container == nil or type(callback) ~= "function" then return false, false end
     options = type(options) == "table" and options or {}
     local maximum = math.max(1, math.floor(tonumber(options.budget)
-        or tonumber(U().config("maxInventoryItems")) or 256))
+        or U().config("maxInventoryItems")))
     local remaining = { count = maximum, skip = math.max(0, math.floor(tonumber(options.skip) or 0)) }
     local stopped = walk(container, remaining, callback, 0)
     return stopped, remaining.exhausted ~= true, remaining.visited or 0
@@ -163,7 +163,7 @@ function PersonalItems.walkActorInventory(actor, callback, options)
     if not actor or type(callback) ~= "function" then return false, false end
     options = type(options) == "table" and options or {}
     local maximum = math.max(1, math.floor(tonumber(options.budget)
-        or tonumber(U().config("maxInventoryItems")) or 256))
+        or U().config("maxInventoryItems")))
     local remaining = { count = maximum, skip = math.max(0, math.floor(tonumber(options.skip) or 0)) }
     local stopped = walk(U().inventory(actor), remaining, callback, 0)
     return stopped, remaining.exhausted ~= true, remaining.visited or 0
@@ -185,7 +185,7 @@ function PersonalItems.searchResumable(actor, predicate, cursor, budget)
     if found then return found, math.max(0, math.floor(tonumber(cursor) or 0)), "found", foundDepth end
     if complete then return nil, 0, "absent" end
     local inspected = math.max(1, math.floor(tonumber(budget)
-        or tonumber(U().config("maxInventoryItems")) or 256))
+        or U().config("maxInventoryItems")))
     return nil, math.max(0, math.floor(tonumber(cursor) or 0)) + inspected, "pending"
 end
 
@@ -343,7 +343,7 @@ end
 
 function PersonalItems.observe(actor, source, force)
     local current = U().nowMs()
-    local interval = U().config("objectiveAuditIntervalMs") or 5000
+    local interval = U().config("objectiveAuditIntervalMs")
     if force ~= true and actor and current < (observations[actor] or 0) then
         return source, false
     end

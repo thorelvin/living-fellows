@@ -153,7 +153,7 @@ local function fadeCloak(group, actor)
     local previous = tonumber(cover.updatedHour) or hour
     local elapsed = math.max(0, math.min(168, hour - previous))
     local multiplier = rainyOutside(actor)
-        and (tonumber(U().config("oddballGoreRainMultiplier")) or 4) or 1
+        and (U().config("oddballGoreRainMultiplier")) or 1
     cover.remainingHours = math.max(0,
         (tonumber(cover.remainingHours) or 0) - elapsed * multiplier)
     cover.updatedHour = hour
@@ -490,7 +490,7 @@ function Red.onSpawn(group, actor)
     if not value or value.id ~= "gut_cloaked_red" then return false end
     seedStartingGear(group, actor)
     value.cloak = type(value.cloak) == "table" and value.cloak or {
-        remainingHours = tonumber(U().config("oddballGoreCloakHours")) or 18,
+        remainingHours = U().config("oddballGoreCloakHours"),
         updatedHour = worldHour(), renewedHour = worldHour(),
     }
     value.cloak.remainingHours = math.max(0,
@@ -678,8 +678,8 @@ local function advanceGut(group, actor, now)
         return clearGut(group, actor, commitReason or "gutting_commit_rejected", true)
     end
     local committed, receipt = service.commit(record.token, function()
-        value.cloak = { remainingHours = tonumber(U().config(
-            "oddballGoreCloakHours")) or 18, updatedHour = worldHour(),
+        value.cloak = { remainingHours = U().config(
+            "oddballGoreCloakHours"), updatedHour = worldHour(),
             renewedHour = worldHour() }
         safeBlood(actor)
         syncImmunity(group, actor)
@@ -975,7 +975,7 @@ function Red.update(actor, player, runtimeState, intent, group)
         end
         if U().nowMs() < record.gutCompleteAt then return true, "gutting_corpse" end
         value.gutting = nil
-        value.cloak = { remainingHours = tonumber(U().config("oddballGoreCloakHours")) or 18,
+        value.cloak = { remainingHours = U().config("oddballGoreCloakHours"),
             updatedHour = worldHour(), renewedHour = worldHour() }
         safeBlood(actor)
         gutByActor[actor] = nil

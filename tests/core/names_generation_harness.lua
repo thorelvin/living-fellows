@@ -113,6 +113,7 @@ SC.Config._setForTests("famousNamesakes", previousNamesakes)
 -- independent 20% chance of being an in-law or friend with another surname.
 SC.Factions.list = originalFactionList
 SC.GameplayUtil = {
+    config = SC.Config.get,
     nowMs = function() return 1000 end,
     stableHash = function() return 0 end,
     gridSquare = function(x, y, z) return { x = x, y = y, z = z } end,

@@ -11,7 +11,7 @@ local actor = { id = "handoff:actor", x = 1, y = 1, z = 0 }
 local currentVisual, canCancel, nativeCancels = nil, true, 0
 SC.GameplayUtil = {
     nowMs = function() return 1000 end,
-    config = function() return nil end,
+    config = SC.Config.get,
     actorState = function(_, runtime) return runtime or {} end,
     idOf = function(value) return value.id end,
     position = function(value) return value.x, value.y, value.z end,

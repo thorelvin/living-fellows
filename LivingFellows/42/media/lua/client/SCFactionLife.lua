@@ -288,7 +288,7 @@ function Life.auditResources(group, force, remainingBudget)
     local life = Life.initialize(group)
     if not life then return false, "faction_unavailable" end
     local hour = worldHour()
-    local interval = tonumber(SC.Config.get("factionResourceAuditHours")) or 1
+    local interval = U().config("factionResourceAuditHours")
     if force ~= true and life.resources.lastAuditHour
         and hour - life.resources.lastAuditHour < interval then
         return true, life.resources
@@ -488,7 +488,7 @@ local function resolveCrisis(group, outcome)
     crisisState.active = nil
     group.life.lastRoutineBlock = nil
     crisisState.nextEligibleHour = worldHour()
-        + (tonumber(SC.Config.get("factionCrisisCooldownHours")) or 72)
+        + (U().config("factionCrisisCooldownHours"))
     return true, active.outcome
 end
 
@@ -671,9 +671,9 @@ local function maybeStartCrisis(group, hour)
     if group.lifecycle == "departed" or crisisState.active
         or hour < (tonumber(crisisState.nextEligibleHour) or 0)
         or hour < (tonumber(crisisState.nextCheckHour) or 0) then return end
-    local interval = tonumber(SC.Config.get("factionCrisisCheckHours")) or 6
+    local interval = U().config("factionCrisisCheckHours")
     crisisState.nextCheckHour = hour + interval
-    local chance = tonumber(SC.Config.get("factionCrisisChancePercent")) or 4
+    local chance = U().config("factionCrisisChancePercent")
     local primary = group.life.personality.primary
     if primary == "Desperate" then chance = chance + 3
     elseif primary == "Resourceful" then chance = math.max(1, chance - 2)
@@ -724,7 +724,7 @@ end
 
 local function updateRepresentative(group, player)
     local state = group.life.representative
-    local outer = tonumber(SC.Config.get("factionRepresentativeApproachRadius")) or 26
+    local outer = U().config("factionRepresentativeApproachRadius")
     local distance = territoryDistance(group, player)
     local aiming, aimingOk = U().call(player, "isAiming")
     -- Even cautious households need a reachable person at the door. Personality
@@ -775,7 +775,7 @@ function Life.pulseGroup(group, player, current, remainingBudget)
     if group.lifecycle ~= "departed" and SC.FactionRumours and budgetAvailable(remainingBudget) then
         SC.FactionRumours.pulseGroup(group, player, nil, current)
     end
-    life.nextPulseAt = current + (tonumber(SC.Config.get("factionLifePulseIntervalMs")) or 2500)
+    life.nextPulseAt = current + (U().config("factionLifePulseIntervalMs"))
     return true, "faction_life_updated"
 end
 
@@ -1545,7 +1545,7 @@ function Life.canTalk(group, player)
     local representative = representativeMember(group)
     local record = recordForMember(representative)
     if not record or not record.actor then return false, "representative_unavailable" end
-    local maximum = tonumber(SC.Config.get("factionTradeDistance")) or 6
+    local maximum = U().config("factionTradeDistance")
     if U().distance(player, record.actor) > maximum then return false, "too_far_to_talk" end
     if U().canSee and U().canSee(player, record.actor) ~= true then return false, "line_of_sight_lost" end
     return true, record.actor
@@ -1725,7 +1725,7 @@ function Life.summary(groupOrId)
 end
 
 function Life.debugSetPersonality(id, primary)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     local group = SC.Factions and SC.Factions.group(id) or nil
     if not group or not personalityDefinitions[primary] then return false, "invalid_personality" end
     local life = Life.initialize(group)
@@ -1744,14 +1744,14 @@ function Life.debugSetPersonality(id, primary)
 end
 
 function Life.debugTriggerCrisis(id, kind)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     local group = SC.Factions and SC.Factions.group(id) or nil
     if not group then return false, "faction_unavailable" end
     return triggerCrisis(group, kind, true)
 end
 
 function Life.debugResolveCrisis(id)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     local group = SC.Factions and SC.Factions.group(id) or nil
     if not group then return false, "faction_unavailable" end
     Life.initialize(group)
@@ -1759,7 +1759,7 @@ function Life.debugResolveCrisis(id)
 end
 
 function Life.debugAdvanceRoutine(id)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     local group = SC.Factions and SC.Factions.group(id) or nil
     if not group then return false, "faction_unavailable" end
     local life = Life.initialize(group)
@@ -1783,7 +1783,7 @@ function Life.debugAdvanceRoutine(id)
 end
 
 function Life.debugAuditResources(id)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     local group = SC.Factions and SC.Factions.group(id) or nil
     if not group then return false, "faction_unavailable" end
     local audited, result = Life.auditResources(group, true)
@@ -1791,7 +1791,7 @@ function Life.debugAuditResources(id)
 end
 
 function Life.debugShareRumour(id, player)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     return Life.shareRumour(id, player, true)
 end
 

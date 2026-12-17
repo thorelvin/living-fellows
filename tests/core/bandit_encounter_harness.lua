@@ -22,6 +22,7 @@ function getGameTime()
 end
 
 SC.GameplayUtil = {
+    config = SC.Config.get,
     nowMs = function() return now end,
     call = function(value, method, ...)
         if value and type(value[method]) == "function" then

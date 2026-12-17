@@ -5373,7 +5373,7 @@ local function partyExclusions(topic, actor)
     end
     local x, y, z = utility.position(actor)
     if x == nil then return result end
-    local radius = tonumber(utility.config("combatBarkSoundRadius")) or 8
+    local radius = utility.config("combatBarkSoundRadius")
     local radiusSq = radius * radius
     for _, row in ipairs(rows) do
         if math.floor(tonumber(row.z) or 0) == math.floor(tonumber(z) or 0) then
@@ -5831,7 +5831,7 @@ function Dialogue.sayLastWords(actor, circumstance, player, options)
     local current = U() and U().nowMs() or 0
     local mortality = mortalityState(actor)
     if circumstance == "pinned" then
-        local cooldown = U().config("lastWordsPinnedCooldownMs") or 30000
+        local cooldown = U().config("lastWordsPinnedCooldownMs")
         if current - (tonumber(mortality.lastPinnedAt) or -math.huge) < cooldown then
             return false, "pinned_words_on_cooldown"
         end
@@ -5840,7 +5840,7 @@ function Dialogue.sayLastWords(actor, circumstance, player, options)
     elseif options.force ~= true and mortality.criticalEpisodeSpoken == true then
         return false, "critical_words_already_spoken"
     elseif options.force == true and current - (tonumber(mortality.lastFinalAt) or -math.huge)
-        < (U().config("lastWordsFinalRepeatGuardMs") or 6000) then
+        < (U().config("lastWordsFinalRepeatGuardMs")) then
         return false, "final_words_repeat_guard"
     end
     player = lastWordsPlayer(player)
@@ -5886,18 +5886,18 @@ function Dialogue.monitorMortality(actor, player, source)
             infectionLevel = tonumber(assessment.infectionLevel) or 0
         end
     end
-    if infected and infectionLevel >= (U().config("lastWordsTurningThreshold") or 97) then
+    if infected and infectionLevel >= (U().config("lastWordsTurningThreshold")) then
         return Dialogue.sayLastWords(actor, "turning", player)
     end
     local health = tonumber(U().nativeHealth(actor)) or 100
-    if health >= (U().config("lastWordsRecoveryThreshold") or 35) then
+    if health >= (U().config("lastWordsRecoveryThreshold")) then
         mortality.criticalEpisodeSpoken = false
     end
-    if health > (U().config("lastWordsHealthThreshold") or 15) then
+    if health > (U().config("lastWordsHealthThreshold")) then
         return false, "health_not_terminal"
     end
     local recentZombie = current - (tonumber(mortality.lastZombieWoundAt) or -math.huge)
-        <= (U().config("lastWordsZombieMemoryMs") or 12000)
+        <= (U().config("lastWordsZombieMemoryMs"))
     return Dialogue.sayLastWords(actor, recentZombie and "zombies" or "health", player)
 end
 
@@ -5985,21 +5985,21 @@ function Dialogue.ambientPulse(actor, player, snapshot, suppliedCommands, curren
         and tonumber(snapshot.player.danger) or 0
     if threatCount > 0 or immediate > 0 or (tonumber(snapshot.pressure) or 0) > 0
         or playerDanger > 0 then return false, "ambient_unsafe" end
-    if utility.distance(actor, player) > (utility.config("ambientDialogueDistance") or 10) then
+    if utility.distance(actor, player) > (utility.config("ambientDialogueDistance")) then
         return false, "ambient_too_far"
     end
     current = tonumber(current) or utility.nowMs()
     if not utility.isDue(actor, "ambient_dialogue",
-        utility.config("ambientDialoguePulseMs") or 5000, current) then
+        utility.config("ambientDialoguePulseMs"), current) then
         return false, "ambient_not_due"
     end
     local runtime = runtimeFor(actor)
     if current - (tonumber(runtime.lastSpokenAt) or -math.huge)
-        < (utility.config("ambientDialogueActorCooldownMs") or 90000) then
+        < (utility.config("ambientDialogueActorCooldownMs")) then
         return false, "ambient_actor_cooldown"
     end
     if current - lastAmbientGroupAt
-        < (utility.config("ambientDialogueGroupCooldownMs") or 30000) then
+        < (utility.config("ambientDialogueGroupCooldownMs")) then
         return false, "ambient_group_cooldown"
     end
     local hour, day, rain, fog = ambientWorldState()

@@ -22,6 +22,7 @@ local function square(x, y)
 end
 
 SC.GameplayUtil = {
+    config = SC.Config.get,
     call = function(object, name, ...)
         if object and type(object[name]) == "function" then
             return object[name](object, ...), true

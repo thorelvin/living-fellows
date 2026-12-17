@@ -446,7 +446,7 @@ function Medical.assess(character, runtime)
         -- Only an explicit legacy state requires recovery. Low body health is
         -- not a downed state and cannot be healed by an empty bandage action.
         downed = state ~= nil or type(runtime) == "table" and runtime.downed == true,
-        critical = health > 0 and health <= (utility.config("medicalCriticalHealth") or 35),
+        critical = health > 0 and health <= (utility.config("medicalCriticalHealth")),
         needsBandage = bleedingCount > 0,
         needsBandageChange = dirtyBandages > 0,
         openWounds = openWounds,
@@ -481,7 +481,7 @@ function Medical.assessCached(character, runtime, maxAgeMs, allowStable)
     local health, body = currentHealth(character)
     local now = utility.nowMs()
     local maxAge = math.max(0, tonumber(maxAgeMs)
-        or tonumber(utility.config("medicalAssessCacheMs")) or 500)
+        or utility.config("medicalAssessCacheMs"))
     local bucket = math.floor(health)
     local infected = body and booleanMethod(body, { "IsInfected", "isInfected" }) or false
     local entry = assessmentCache[character]
@@ -508,7 +508,7 @@ function Medical.assessCached(character, runtime, maxAgeMs, allowStable)
     result.alive = health > 0 and not utility.isDead(character)
     result.downed = state ~= nil or type(runtime) == "table" and runtime.downed == true
     result.critical = health > 0
-        and health <= (utility.config("medicalCriticalHealth") or 35)
+        and health <= (utility.config("medicalCriticalHealth"))
     if infected and body then
         local apparent = numberMethod(body, { "getApparentInfectionLevel" }, 0)
         result.apparentInfectionLevel = apparent
@@ -637,8 +637,8 @@ end
 local function findBandage(character, allowDirty, wound, observeContainer)
     local utility = U()
     local rootInventory = utility.inventory(character)
-    local maxDepth = tonumber(utility.config("medicalBandageSearchDepth")) or 3
-    local maxItems = tonumber(utility.config("medicalBandageSearchLimit")) or 400
+    local maxDepth = utility.config("medicalBandageSearchDepth")
+    local maxItems = utility.config("medicalBandageSearchLimit")
     local best, bestRank, bestContainer
     local scanned = 0
     local seen, complete = {}, rootInventory ~= nil
@@ -676,8 +676,8 @@ Medical._findBandageForTests = findBandage
 local function findSplint(character)
     local utility = U()
     local seen, scanned = {}, 0
-    local limit = tonumber(utility.config("medicalBandageSearchLimit")) or 400
-    local depthLimit = tonumber(utility.config("medicalBandageSearchDepth")) or 3
+    local limit = utility.config("medicalBandageSearchLimit")
+    local depthLimit = utility.config("medicalBandageSearchDepth")
     local function scan(inventory, depth)
         if inventory == nil or seen[inventory] or depth > depthLimit then return nil end
         seen[inventory] = true
@@ -2388,7 +2388,7 @@ end
 
 local function treatmentTargets(helper, patient, navigation, snapshot)
     local utility = U()
-    local range = tonumber(utility.config("medicalRange")) or 1.5
+    local range = utility.config("medicalRange")
     if range ~= range or range <= 0 or range == math.huge then return {}, 0.15 end
     local slack = math.min(0.15, range / 4)
     local targets = {}
@@ -2520,7 +2520,7 @@ function Medical.isCareSnapshotSafe(actor,snapshot)
             observed=math.max(observed or value,value)
         end
     end
-    local maximum=tonumber(U().config("perceptionSafetyFreshMs")) or 1500
+    local maximum=U().config("perceptionSafetyFreshMs")
     if maximum~=maximum or maximum==math.huge or maximum<=0 then maximum=1500 end
     if observed==nil or current-observed>maximum then return false,"danger_check_stale" end
     for _,field in ipairs({"threatCount","immediateCount","closeThreatCount"}) do
@@ -2853,7 +2853,7 @@ end
 local patientClaims = setmetatable({}, { __mode = "k" })
 
 local function patientClaimLease()
-    return math.max(2000, tonumber(U().config("medicalTreatmentClaimMs")) or 12000)
+    return math.max(2000, U().config("medicalTreatmentClaimMs"))
 end
 
 -- Who currently holds this patient, if anybody, and whether the hold is live.
@@ -2912,7 +2912,7 @@ function Medical.inContact(helper, patient)
         return false, "invalid_actor"
     end
     if not utility.sameFloor(helper, patient) then return false, "different_floor" end
-    local range = tonumber(utility.config("medicalRange")) or 1.5
+    local range = utility.config("medicalRange")
     if utility.distance(helper, patient) > range then return false, "out_of_range" end
     local from, to = utility.squareOf(helper), utility.squareOf(patient)
     if from ~= nil and to ~= nil and from ~= to
@@ -3067,7 +3067,7 @@ continueTreatmentApproach = function(helper, state, runtime)
     -- instead of looping.
     if state.phase == "approaching" and state.approachStartedAt
         and utility.nowMs() - state.approachStartedAt
-            > (utility.config("medicalApproachTimeoutMs") or 8000) then
+            > (utility.config("medicalApproachTimeoutMs")) then
         return clearTreatment(helper, state, "approach_timeout")
     end
     local distance = utility.distance(helper, state.patient)
@@ -3219,7 +3219,7 @@ function Medical.playerBandagePreflight(companion, player)
     local bandage, inventory = findBandage(player,
         wound.bleeding == true and wound.bandaged ~= true)
     if not bandage then return false, "no_bandage" end
-    local range = tonumber(utility.config("medicalPlayerBandageRange")) or 2.0
+    local range = utility.config("medicalPlayerBandageRange")
     if utility.distance(player, companion) > range then return false, "out_of_range" end
     return true, "ready", {
         assessment = assessment, wound = wound, bandage = bandage, inventory = inventory,
@@ -3256,7 +3256,7 @@ function Medical.noteReceivingCare(companion, player, current)
     current = tonumber(current) or U().nowMs()
     receivingCare[companion] = {
         player = player,
-        untilAt = current + (tonumber(U().config("medicalReceivingCareHoldMs")) or 6000),
+        untilAt = current + (U().config("medicalReceivingCareHoldMs")),
     }
     return true
 end
@@ -3305,7 +3305,7 @@ function Medical.requestHelp(actor, player, current)
     if not U().isValidActor(actor) then return false, "invalid_actor" end
     current = tonumber(current) or U().nowMs()
     if current - (helpRequestedAt[actor] or -math.huge)
-        < (tonumber(U().config("medicalHelpRequestCooldownMs")) or 45000) then
+        < (U().config("medicalHelpRequestCooldownMs")) then
         return false, "help_request_cooldown"
     end
     helpRequestedAt[actor] = current

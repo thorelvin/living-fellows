@@ -436,7 +436,7 @@ local function nearestStreetFromBridge(api, x, y)
     if bridge == nil or not SC.Call or type(SC.Call.static) ~= "function" then
         return nil, false
     end
-    local maximum = tonumber(SC.Config and SC.Config.get("factionStreetMaxDistance")) or 300
+    local maximum = tonumber(SC.Config and U().config("factionStreetMaxDistance")) or 300
     local called, packed = SC.Call.static(bridge, "nearestStreet", api, x, y, maximum)
     if not called then return nil, false end
     if type(packed) ~= "string" then return nil, true end
@@ -860,9 +860,9 @@ end
 -- request zero radius while still respecting another faction's house claim.
 local function conflictsWithExisting(house, spacing, archetype)
     local ownBandit = archetype == "bandit_camp"
-    local householdSpacing = tonumber(SC.Config.get("factionHouseSpacing")) or 120
-    local mixedSpacing = tonumber(SC.Config.get("banditHouseSpacing")) or 100
-    local campSpacing = tonumber(SC.Config.get("factionMinHouseDistance")) or 300
+    local householdSpacing = U().config("factionHouseSpacing")
+    local mixedSpacing = U().config("banditHouseSpacing")
+    local campSpacing = U().config("factionMinHouseDistance")
     for _, id in ipairs(groupOrder) do
         local group = groups[id]
         if Factions.isActiveGroup(group) and group.house then
@@ -911,7 +911,7 @@ end
 local function overlapsPlayerBase(bounds)
     local base, core = activeCamp()
     if not core then return false end
-    local radius = tonumber(base.radius) or tonumber(SC.Config.get("baseDefaultAreaRadius")) or 12
+    local radius = tonumber(base.radius) or U().config("baseDefaultAreaRadius")
     return core.x + radius >= bounds.x1 and core.x - radius <= bounds.x2
         and core.y + radius >= bounds.y1 and core.y - radius <= bounds.y2
 end
@@ -1041,11 +1041,11 @@ local function newHouseSearch(player, options)
     end
     if px == nil then return nil, "player_position_unavailable" end
     local minimum = tonumber(options.minimumDistance)
-        or tonumber(SC.Config.get("factionSpawnMinDistance")) or 35
+        or U().config("factionSpawnMinDistance")
     local maximum = tonumber(options.maximumDistance)
-        or tonumber(SC.Config.get("factionSpawnMaxDistance")) or 90
+        or U().config("factionSpawnMaxDistance")
     local budget = tonumber(options.sampleBudget)
-        or tonumber(SC.Config.get("factionHouseSampleBudget")) or 96
+        or U().config("factionHouseSampleBudget")
     local allowSeen = options.allowSeen == true
     return {
         player = player,
@@ -1189,7 +1189,7 @@ local function buildJobs(house)
             jobs[#jobs + 1] = {
                 id = house.id .. ":opening:" .. tostring(index) .. ":first",
                 kind = "barricade", phase = "first", targetPlanks =
-                    tonumber(SC.Config.get("factionBarricadeFirstPassPlanks")) or 2,
+                    U().config("factionBarricadeFirstPassPlanks"),
                 target = stableCopy(opening, 2), status = "open", attempts = 0,
             }
         end
@@ -1203,7 +1203,7 @@ local function buildJobs(house)
             jobs[#jobs + 1] = {
                 id = house.id .. ":opening:" .. tostring(index) .. ":final",
                 kind = "barricade", phase = "final", targetPlanks =
-                    tonumber(SC.Config.get("factionBarricadeFinalPlanks")) or 4,
+                    U().config("factionBarricadeFinalPlanks"),
                 target = stableCopy(opening, 2), status = "open", attempts = 0,
             }
         end
@@ -1624,14 +1624,14 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
         and (1 + #oddballSpec.state.site.captiveSpawns)
         or type(oddballSpec.state.site.memberSpawns) == "table"
             and #oddballSpec.state.site.memberSpawns or 1)
-        or math.max(tonumber(SC.Config.get("factionMemberMin")) or 1,
-        math.min(tonumber(SC.Config.get("factionMemberMax")) or 3,
+        or math.max(U().config("factionMemberMin"),
+        math.min(U().config("factionMemberMax"),
             math.floor(tonumber(size) or 1)))
     local active = SC.Registry and type(SC.Registry.living) == "function"
         and #SC.Registry.living() or 0
     local stored = SC.Vehicle and type(SC.Vehicle.storedCount) == "function"
         and SC.Vehicle.storedCount() or 0
-    if active + stored + size > (tonumber(SC.Config.get("maxCompanions")) or 16) then
+    if active + stored + size > (U().config("maxCompanions")) then
         return nil, "native_actor_capacity_reached"
     end
     local profile = archetypeProfile(archetype)
@@ -1678,7 +1678,7 @@ local function createGroup(house, size, debugCreated, archetype, loadoutOverride
             if job.phase == "final" then finalJobs = finalJobs + 1 end
         end
         local totalPlanks = finalJobs
-            * (tonumber(SC.Config.get("factionBarricadeFinalPlanks")) or 4)
+            * (U().config("factionBarricadeFinalPlanks"))
         local seededPerMember = group.shortageKind == "materials" and 1
             or math.max(4, math.ceil(totalPlanks / size))
         group.materialsPerMemberPlanks = seededPerMember
@@ -2861,7 +2861,7 @@ function Factions.hostileTargetFor(actor, player, filter)
         if candidate and candidate ~= actor and (not filter or filter(candidate) == true)
             and Factions.isHostileBetween(actor, candidate, player) then
             local row = visibleHumanCandidate(actor, candidate,
-                tonumber(SC.Config.get("banditFactionAwarenessRadius")) or 24)
+                U().config("banditFactionAwarenessRadius"))
             if row and (not best or row.distance < best.distance) then best = row end
         end
     end
@@ -3347,8 +3347,8 @@ function Factions.canReconcile(id)
         if offense.forgiven ~= true then
             unresolved = unresolved + 1
             local days = offense.kind == "trespass"
-                and (SC.Config.get("factionTrespassForgivenessDays") or 3)
-                or (SC.Config.get("factionOffenseForgivenessDays") or 7)
+                and (U().config("factionTrespassForgivenessDays"))
+                or (U().config("factionOffenseForgivenessDays"))
             waiting = math.max(waiting, (offense.day or worldDay()) + days - worldDay())
         end
     end
@@ -3552,7 +3552,7 @@ local function detachedMemberSafeToHibernate(record, player)
         or z == math.huge or z == -math.huge then return false end
     local distance = U().distance(player, stable)
     local minimum = math.max(120,
-        tonumber(SC.Config.get("factionHibernationDistance")) or 120)
+        U().config("factionHibernationDistance"))
     if distance <= minimum or distance ~= distance
         or distance == math.huge then return false end
     -- A detached actor may still report native coordinates. A far old stable
@@ -3645,7 +3645,7 @@ Factions._hibernateMemberForTests = hibernateMember
 function Factions.collectionCapacity()
     local active = #SC.Registry.living()
     local stored = SC.Vehicle and SC.Vehicle.storedCount and SC.Vehicle.storedCount() or 0
-    return math.max(0, (tonumber(SC.Config.get("maxCompanions")) or 16)
+    return math.max(0, (U().config("maxCompanions"))
         - active - stored - #spawnQueue - (spawnEntry and 1 or 0))
 end
 
@@ -3856,7 +3856,7 @@ function Factions.retireHouseholdMember(group, member, player, detached)
         local home = group.house.bounds
         local x, y = U().position(actor)
         local inside = x and y and x >= home.x1 and x < home.x2 + 1 and y >= home.y1 and y < home.y2 + 1
-        local wakeDistance = tonumber(SC.Config.get("factionWakeDistance")) or 100
+        local wakeDistance = U().config("factionWakeDistance")
         if not detached and (U().distance(player, actor) < 12
             or (inside and U().distance(player, actor) <= wakeDistance)
             or (gate and U().distance(player, gate) <= 24 and U().distance(actor, gate) < wakeDistance)) then
@@ -3881,7 +3881,7 @@ function Factions.stageHouseholdRefugee(group, member, player, gate)
     local active = #SC.Registry.living()
     local stored = SC.Vehicle and SC.Vehicle.storedCount and SC.Vehicle.storedCount() or 0
     if active + stored + #spawnQueue + (spawnEntry and 1 or 0)
-        >= (tonumber(SC.Config.get("maxCompanions")) or 16) then return end
+        >= (U().config("maxCompanions")) then return end
     local index, called = U().call(player, "getPlayerNum")
     local reserved = reservedSpawnPositions(group)
     for _, offset in ipairs({ { 4, 0 }, { -4, 0 }, { 0, 4 }, { 0, -4 },
@@ -4018,8 +4018,8 @@ local function lifecyclePulse(group, player, remainingBudget, cursor)
         if not reference then return end
     end
     local distance = U().distance(player, reference)
-    local hibernateDistance = tonumber(SC.Config.get("factionHibernationDistance")) or 120
-    local wakeDistance = tonumber(SC.Config.get("factionWakeDistance")) or 100
+    local hibernateDistance = U().config("factionHibernationDistance")
+    local wakeDistance = U().config("factionWakeDistance")
     if distance > hibernateDistance or departed then
         cursor.memberIndex = cursor.memberIndex or 1
         while cursor.memberIndex <= #(group.members or {}) do
@@ -4075,7 +4075,7 @@ local function lifecyclePulse(group, player, remainingBudget, cursor)
 end
 
 function Factions.productionPulse(player)
-    if SC.Config.get("factionEnabled") ~= true then return false, "factions_disabled" end
+    if U().config("factionEnabled") ~= true then return false, "factions_disabled" end
     if not SC.Actor or type(SC.Actor.checkBridge) ~= "function" then
         return false, "actor_provider_unavailable"
     end
@@ -4092,7 +4092,7 @@ function Factions.productionPulse(player)
         return false, "faction_world_cap_reached"
     end
     if livingGroupCount("barricaded_household", origin)
-        >= (tonumber(SC.Config.get("factionMaxHouseholds")) or 3) then
+        >= (U().config("factionMaxHouseholds")) then
         productionHouseSearch = nil
         return false, "faction_cap_reached"
     end
@@ -4110,19 +4110,19 @@ function Factions.productionPulse(player)
         return true, group.id
     end
     local day = worldDay()
-    if day < (tonumber(SC.Config.get("factionFirstEligibleDay")) or 7) then
+    if day < (U().config("factionFirstEligibleDay")) then
         return false, "world_too_young"
     end
-    if day - lastWorldSpawnDay < (tonumber(SC.Config.get("factionSpawnCooldownDays")) or 7) then
+    if day - lastWorldSpawnDay < (U().config("factionSpawnCooldownDays")) then
         return false, "faction_spawn_cooldown"
     end
     if day == lastProductionCheckDay then return false, "daily_roll_already_made" end
     lastProductionCheckDay = day
-    if random(100) >= (tonumber(SC.Config.get("factionDailySpawnChancePercent")) or 8) then
+    if random(100) >= (U().config("factionDailySpawnChancePercent")) then
         return false, "daily_roll_missed"
     end
-    local minimum = tonumber(SC.Config.get("factionMemberMin")) or 1
-    local maximum = tonumber(SC.Config.get("factionMemberMax")) or 3
+    local minimum = U().config("factionMemberMin")
+    local maximum = U().config("factionMemberMax")
     local memberCount = minimum + random(maximum - minimum + 1)
     local status, house, reason, job = Factions.pollHouseSearch(player, {
         allowSeen = false, origin = origin,
@@ -4147,7 +4147,7 @@ end
 Factions._banditMemberCountForTests = banditMemberCount
 
 function Factions.banditProductionPulse(player)
-    if SC.Config.get("banditFactionEnabled") ~= true then
+    if U().config("banditFactionEnabled") ~= true then
         banditHouseSearch = nil
         return false, "bandit_factions_disabled"
     end
@@ -4157,15 +4157,15 @@ function Factions.banditProductionPulse(player)
     local ready, providerReason = SC.Actor.checkBridge(false)
     if ready ~= true then return false, providerReason or "actor_provider_unavailable" end
     if livingGroupCount("bandit_camp")
-        >= (tonumber(SC.Config.get("banditFactionMaxCamps")) or 1) then
+        >= (U().config("banditFactionMaxCamps")) then
         banditHouseSearch = nil
         return false, "bandit_camp_cap_reached"
     end
     if banditHouseSearch then
         local status, house, searchReason, nextJob = Factions.pollHouseSearch(player, {
             allowSeen = false,
-            minimumDistance = tonumber(SC.Config.get("banditFactionSpawnMinDistance")) or 55,
-            maximumDistance = tonumber(SC.Config.get("banditFactionSpawnMaxDistance")) or 90,
+            minimumDistance = U().config("banditFactionSpawnMinDistance"),
+            maximumDistance = U().config("banditFactionSpawnMaxDistance"),
         }, banditHouseSearch.job)
         banditHouseSearch.job = nextJob or banditHouseSearch.job
         if status == "pending" then return false, searchReason or "house_searching", true end
@@ -4178,23 +4178,23 @@ function Factions.banditProductionPulse(player)
         return true, group.id
     end
     local day = worldDay()
-    if day < (tonumber(SC.Config.get("banditFactionFirstEligibleDay")) or 4) then
+    if day < (U().config("banditFactionFirstEligibleDay")) then
         return false, "world_too_young_for_bandits"
     end
     if day - lastBanditSpawnDay
-        < (tonumber(SC.Config.get("banditFactionSpawnCooldownDays")) or 10) then
+        < (U().config("banditFactionSpawnCooldownDays")) then
         return false, "bandit_spawn_cooldown"
     end
     if day == lastBanditCheckDay then return false, "bandit_daily_roll_already_made" end
     lastBanditCheckDay = day
-    if random(100) >= (tonumber(SC.Config.get("banditFactionDailySpawnChancePercent")) or 10) then
+    if random(100) >= (U().config("banditFactionDailySpawnChancePercent")) then
         return false, "bandit_daily_roll_missed"
     end
     local memberCount = banditMemberCount(day)
     local status, house, reason, job = Factions.pollHouseSearch(player, {
         allowSeen = false, archetype = "bandit_camp", origin = productionCampOrigin(player),
-        minimumDistance = tonumber(SC.Config.get("banditFactionSpawnMinDistance")) or 55,
-        maximumDistance = tonumber(SC.Config.get("banditFactionSpawnMaxDistance")) or 90,
+        minimumDistance = U().config("banditFactionSpawnMinDistance"),
+        maximumDistance = U().config("banditFactionSpawnMaxDistance"),
     }, nil)
     if status == "pending" then
         banditHouseSearch = { job = job, day = day, memberCount = memberCount }
@@ -4208,7 +4208,7 @@ function Factions.banditProductionPulse(player)
 end
 
 function Factions.debugSpawnHousehold(player, size)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     if not SC.Actor or type(SC.Actor.checkBridge) ~= "function" then
         return false, "actor_provider_unavailable"
     end
@@ -4221,36 +4221,36 @@ function Factions.debugSpawnHousehold(player, size)
         return false, "faction_world_cap_reached"
     end
     if livingGroupCount("barricaded_household", origin)
-        >= (tonumber(SC.Config.get("factionMaxHouseholds")) or 3) then
+        >= (U().config("factionMaxHouseholds")) then
         return false, "faction_cap_reached"
     end
     local house, reason = Factions.findHouse(player, {
         allowSeen = true, minimumDistance = 8, maximumDistance = 55, sampleBudget = 160,
-        factionSpacing = tonumber(SC.Config.get("debugFactionMinHouseDistance")) or 16,
+        factionSpacing = U().config("debugFactionMinHouseDistance"),
     })
     if not house then return false, reason end
-    local minimum = tonumber(SC.Config.get("factionMemberMin")) or 1
-    local maximum = tonumber(SC.Config.get("factionMemberMax")) or 3
+    local minimum = U().config("factionMemberMin")
+    local maximum = U().config("factionMemberMax")
     if size == "random" or size == nil then size = minimum + random(maximum - minimum + 1) end
     local group, createReason = createGroup(house, size, true)
     return group ~= nil, group and group.id or createReason
 end
 
 function Factions.debugSpawnBanditCamp(player, size, loadoutOverride)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     if not SC.Actor or type(SC.Actor.checkBridge) ~= "function" then
         return false, "actor_provider_unavailable"
     end
     local ready, providerReason = SC.Actor.checkBridge(false)
     if ready ~= true then return false, providerReason or "actor_provider_unavailable" end
     if livingGroupCount("bandit_camp")
-        >= (tonumber(SC.Config.get("banditFactionMaxCamps")) or 1) then
+        >= (U().config("banditFactionMaxCamps")) then
         return false, "bandit_camp_cap_reached"
     end
     local house, reason = Factions.findHouse(player, {
         allowSeen = true, minimumDistance = 8, maximumDistance = 55, sampleBudget = 160,
         archetype = "bandit_camp",
-        factionSpacing = tonumber(SC.Config.get("debugFactionMinHouseDistance")) or 16,
+        factionSpacing = U().config("debugFactionMinHouseDistance"),
     })
     if not house then return false, reason end
     if size == "random" or size == nil then size = banditMemberCount(worldDay()) end
@@ -4260,7 +4260,7 @@ function Factions.debugSpawnBanditCamp(player, size, loadoutOverride)
 end
 
 function Factions.debugSetBanditEngagement(id, engagement)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     local group = groups[id]
     if not group or group.archetype ~= "bandit_camp" then
         return false, "bandit_camp_unavailable"
@@ -4281,7 +4281,7 @@ function Factions.debugSetBanditEngagement(id, engagement)
 end
 
 function Factions.debugStartBanditPatrol(id)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     local group = groups[id]
     if not group or group.archetype ~= "bandit_camp" then
         return false, "bandit_camp_unavailable"
@@ -4300,7 +4300,7 @@ function Factions.debugSpawnLone(player)
 end
 
 function Factions.debugDelete(id)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     local group = groups[id]
     if not group or group.debugCreated ~= true then return false, "only_debug_groups_can_be_deleted" end
     if group.recruitment and group.recruitment.status == "trial" then
@@ -4325,7 +4325,7 @@ function Factions.debugDelete(id)
 end
 
 function Factions.debugAdvanceJob(id)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     local group = groups[id]
     if not group then return false, "faction_unavailable" end
     for _, job in ipairs(group.jobs or {}) do
@@ -4338,7 +4338,7 @@ function Factions.debugAdvanceJob(id)
 end
 
 function Factions.debugForceRequest(id, kind)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     local group = groups[id]
     local definition = requestDefinitions[kind]
     if not group or not definition then return false, "invalid_request_kind" end
@@ -4351,7 +4351,7 @@ function Factions.debugForceRequest(id, kind)
 end
 
 function Factions.debugSetBarter(id, unlocked)
-    if SC.Config.get("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
+    if U().config("debugSpawnEnabled") ~= true then return false, "debug_tools_disabled" end
     local group = groups[id]
     if not group then return false, "faction_unavailable" end
     if not Factions.supports(group, "trade") then return false, "faction_does_not_trade" end
@@ -4569,7 +4569,7 @@ local function pulseBackground(player, current, remainingBudget)
             if pulse.productionDue then
                 local _, _, more = Factions.banditProductionPulse(player)
                 if more and type(remainingBudget) == "function" then return pending("house_searching") end
-                Factions._nextProductionAt = current + (tonumber(SC.Config.get("factionProductionCheckIntervalMs")) or 30000)
+                Factions._nextProductionAt = current + (U().config("factionProductionCheckIntervalMs"))
             end
             pulse.phase = "world"
         elseif pulse.phase == "world" then

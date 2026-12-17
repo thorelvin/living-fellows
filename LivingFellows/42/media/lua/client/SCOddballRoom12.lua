@@ -168,7 +168,7 @@ function Room12.onSpawn(group, actor)
     value.nextConsumeHour = value.nextConsumeHour or hour and hour + 24
     if value.stage == "unmet" then value.stage = "fortifying" end
     if value.stage == "fortifying" then
-        local final = number(SC.Config.get("factionBarricadeFinalPlanks")) or 4
+        local final = SC.Config.get("factionBarricadeFinalPlanks")
         addJob(group, value.site.partyDoor, "door", "barricade", final)
         addJob(group, value.site.partyWindow, "window", "barricade", final)
     end

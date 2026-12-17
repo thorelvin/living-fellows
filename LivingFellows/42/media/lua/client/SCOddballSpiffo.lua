@@ -88,7 +88,7 @@ local function watched(player, target)
     if not fxOk or not fyOk then return false end
     local facingLength = math.sqrt(fx * fx + fy * fy)
     if facingLength < 0.05 then return false end
-    local angle = tonumber(U().config("oddballPoseWatchAngle")) or 60
+    local angle = U().config("oddballPoseWatchAngle")
     local dot = (dx * fx + dy * fy) / (length * facingLength)
     if dot < math.cos(math.rad(math.max(0, math.min(89, angle)))) then return false end
     return U().canSee(player, U().loadedSquare(target))
@@ -545,9 +545,9 @@ function Kevin.update(actor, player, runtimeState, intent, group)
             pose.target = nil
         end
         pose.unwatchedAt = nil
-        pose.nextAt = current + (tonumber(U().config("oddballPoseStepCooldownMs")) or 4000)
+        pose.nextAt = current + (U().config("oddballPoseStepCooldownMs"))
         holdMannequin(actor, pose)
-        if U().distance(player, actor) <= (tonumber(U().config("oddballPoseRevealDistance")) or 2) then
+        if U().distance(player, actor) <= (U().config("oddballPoseRevealDistance")) then
             pose.closeWatchedAt = pose.closeWatchedAt or current
             if current - pose.closeWatchedAt >= 5000 then
                 reveal(group, actor, "watched_close")
@@ -570,7 +570,7 @@ function Kevin.update(actor, player, runtimeState, intent, group)
             and U().distance(actor, square) <= 0.8 then
             value.poseIndex = pose.targetIndex
             pose.target = nil
-            pose.nextAt = current + (tonumber(U().config("oddballPoseStepCooldownMs")) or 4000)
+            pose.nextAt = current + (U().config("oddballPoseStepCooldownMs"))
             local px, py = U().position(player)
             if px then U().call(actor, "faceLocationF", px, py) end
             holdMannequin(actor, pose)

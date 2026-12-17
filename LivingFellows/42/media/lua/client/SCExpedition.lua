@@ -1628,9 +1628,8 @@ function Expedition.start(records, plan)
         local destinationRadius = mapTarget and SC.ExpeditionTargets.limit(travelMode)
             or fuelPlan and 5000
             or plan.kind == "home" and (travelMode == "drive" and 5000 or 1000)
-            or (woodPlan or plan.trapLine ~= nil or foragePlan) and 1000 or SC.Config and SC.Config.get(fishingPlan
-            and "expeditionFishingRadius" or "expeditionDestinationRadius")
-            or (fishingPlan and 1000 or 200)
+            or (woodPlan or plan.trapLine ~= nil or foragePlan) and 1000
+            or SC.Config.get(fishingPlan and "expeditionFishingRadius" or "expeditionDestinationRadius")
         if type(plan) ~= "table"
             or (plan.kind ~= "scout" and plan.kind ~= "home" and not searchPlan and not woodPlan and not fuelPlan)
             or (woodPlan and not validWood(plan.wood))
@@ -1943,7 +1942,7 @@ function Expedition.placeCandidates(leaderId, page)
         return nil, "invalid_place_page"
     end
     return places.targetableNearby(math.floor(x), math.floor(y),
-        SC.Config and SC.Config.get("expeditionDestinationRadius") or 200,
+        SC.Config and SC.Config.get("expeditionDestinationRadius"),
         32, (page - 1) * 32)
 end
 
@@ -1964,7 +1963,7 @@ function Expedition.fishingBankCandidates(leaderId, page, refresh)
         return nil, "invalid_place_page"
     end
     return SC.Fishing.bankCandidates(actor,
-        SC.Config and SC.Config.get("expeditionFishingRadius") or 1000,
+        SC.Config and SC.Config.get("expeditionFishingRadius"),
         32, (page - 1) * 32, refresh == true)
 end
 
@@ -2517,12 +2516,12 @@ function Expedition.resolvePlace(leader, id, kind)
     if not leader or not leader.actor then return nil, "leader_unavailable" end
     if kind == "fish" then
         return SC.Fishing.bankById(leader.actor, id,
-            SC.Config and SC.Config.get("expeditionFishingRadius") or 1000)
+            SC.Config and SC.Config.get("expeditionFishingRadius"))
     end
     local x, y = SC.GameplayUtil.position(leader.actor)
     if not x or not y then return nil, "leader_unavailable" end
     return SC.ExpeditionPlaces.targetableById(math.floor(x), math.floor(y),
-        SC.Config and SC.Config.get("expeditionDestinationRadius") or 200, id)
+        SC.Config and SC.Config.get("expeditionDestinationRadius"), id)
 end
 
 function Expedition.repeatReadiness(records, kind, preview)
@@ -2626,7 +2625,7 @@ function Expedition.previewAtFishingBank(leader, bank, travelMode)
         return nil, "leader_unavailable"
     end
     local selected, reason = SC.Fishing.bankById(leader.actor, bank.id,
-        SC.Config and SC.Config.get("expeditionFishingRadius") or 1000)
+        SC.Config and SC.Config.get("expeditionFishingRadius"))
     if not selected then return nil, reason end
     return previewToPoint(leader, selected.anchor, travelMode)
 end
@@ -2646,7 +2645,7 @@ function Expedition.previewDrive(records, place, fishing, parkingZoneId, vehicle
             selected = target and target.place
         else
             selected, reason = SC.Fishing.bankById(records[1].actor,
-                place.id, SC.Config and SC.Config.get("expeditionFishingRadius") or 1000)
+                place.id, SC.Config and SC.Config.get("expeditionFishingRadius"))
         end
         approach = selected and selected.anchor or nil
     else
@@ -8867,8 +8866,8 @@ local function searchDebrief(itinerary)
         and type(SC.Logistics.audit) == "function"
         and type(SC.GameplayUtil.itemStableId) == "function"
     local budget = type(SC.GameplayUtil.config) == "function"
-        and tonumber(SC.GameplayUtil.config(
-            "logisticsInventoryItemBudget")) or 256
+        and SC.GameplayUtil.config(
+            "logisticsInventoryItemBudget")
     if complete then
         for _, record in ipairs(mission.roster) do
             if alive(record) then

@@ -53,13 +53,12 @@ local function U()
     return SC.GameplayUtil
 end
 
-local function recoverySetting(name, fallback, minimum, maximum)
-    local value = tonumber(SC.Config and SC.Config.get and SC.Config.get(name)) or fallback
+local function clampInteger(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, math.floor(value)))
 end
 
 local function recoveryEntryLimit()
-    return recoverySetting("tradeRecoveryMaxEntries", 256, 1, 4096)
+    return clampInteger(U().config("tradeRecoveryMaxEntries"), 1, 4096)
 end
 
 local function pendingRecoveryCount()
@@ -451,7 +450,7 @@ local function selectRequirements(actor, requirements, allowProtected, visitorQu
     if not inventory then return nil, "inventory_unavailable" end
     local rows = {}
     collect(inventory, rows, 0, {
-        count = tonumber(SC.Config.get("factionTradeInventoryScanLimit")) or 4096,
+        count = U().config("factionTradeInventoryScanLimit"),
     })
     local selected, used, progress, firstMissing = {}, {}, {}, nil
     for index, requirement in ipairs(requirements or {}) do
@@ -1169,9 +1168,8 @@ end
 
 local function pruneQuarantined(current, restoring)
     current = tonumber(current) or U().nowMs()
-    local retention = recoverySetting("tradeRecoveryQuarantineRetentionMs",
-        600000, 10000, 86400000)
-    local maximum = recoverySetting("tradeRecoveryMaxQuarantinedEntries", 64, 1, 1024)
+    local retention = clampInteger(U().config("tradeRecoveryQuarantineRetentionMs"), 10000, 86400000)
+    local maximum = clampInteger(U().config("tradeRecoveryMaxQuarantinedEntries"), 1, 1024)
     local rows = {}
     for id, transfer in pairs(pendingRecoveries) do
         if transfer.phase == "recovery_quarantined" and not worldTransfer(transfer)
@@ -1226,11 +1224,10 @@ function Trade.recoverPending(player, maximum, force)
     end
     local processed, visited, now = 0, 0, U().nowMs()
     local limit = math.max(0, math.floor(tonumber(maximum) or #records))
-    local maximumAttempts = recoverySetting("tradeRecoveryMaxAttempts", 8, 1, 64)
-    local maximumAge = recoverySetting("tradeRecoveryMaxAgeMs", 30000, 1000, 3600000)
-    local retryBase = recoverySetting("tradeRecoveryRetryBaseMs", 500, 50, 60000)
-    local retryMaximum = recoverySetting("tradeRecoveryRetryMaximumMs", 5000,
-        retryBase, 300000)
+    local maximumAttempts = clampInteger(U().config("tradeRecoveryMaxAttempts"), 1, 64)
+    local maximumAge = clampInteger(U().config("tradeRecoveryMaxAgeMs"), 1000, 3600000)
+    local retryBase = clampInteger(U().config("tradeRecoveryRetryBaseMs"), 50, 60000)
+    local retryMaximum = clampInteger(U().config("tradeRecoveryRetryMaximumMs"), retryBase, 300000)
     while visited < #records and processed < limit do
         local index = ((start + visited - 1) % #records) + 1
         local record = records[index]
@@ -1493,7 +1490,7 @@ end
 local function proximityOkay(group, player, trader, allowHostile, maximumDistance)
     if player == nil or trader == nil then return false, "trade_actor_unavailable" end
     maximumDistance = tonumber(maximumDistance)
-        or (tonumber(SC.Config.get("factionTradeDistance")) or 6)
+        or (U().config("factionTradeDistance"))
     if U().distance(player, trader) > maximumDistance then
         return false, "too_far_to_trade"
     end
@@ -1516,7 +1513,7 @@ end
 
 local function transaction(group, player, playerRows, factionRows, options)
     options = type(options) == "table" and options or {}
-    Trade.recoverPending(player, tonumber(SC.Config.get("tradeRecoveryPerPulse")) or 8)
+    Trade.recoverPending(player, U().config("tradeRecoveryPerPulse"))
     if Trade.hasPendingFaction(group.id) then return false, "trade_recovery_pending" end
     local possibleRecoveries = #(playerRows or {}) + #(factionRows or {})
     if pendingRecoveryCount() + possibleRecoveries > recoveryEntryLimit() then
@@ -1740,7 +1737,7 @@ local function matchingQuestRows(actor, contractId, rewardChoice)
     if not inventory then return nil, "inventory_unavailable" end
     local rows, selected = {}, {}
     collect(inventory, rows, 0, {
-        count = tonumber(SC.Config.get("factionQuestInventoryScanLimit")) or 4096,
+        count = U().config("factionQuestInventoryScanLimit"),
     })
     for _, row in ipairs(rows) do
         local data = existingModData(row.item)
@@ -2105,7 +2102,7 @@ function Trade.completeCampReward(group, player, contract, choiceIndex, finalize
     local trader = actorForGroup(group, true)
     local ready, reason = proximityOkay(group, player, trader)
     if not ready then return false, reason end
-    Trade.recoverPending(player, tonumber(SC.Config.get("tradeRecoveryPerPulse")) or 8)
+    Trade.recoverPending(player, U().config("tradeRecoveryPerPulse"))
     if Trade.hasPendingFaction(group.id) or Trade.hasCampRewardRecovery(group.id, contract.id) then
         return false, "trade_recovery_pending"
     end
@@ -2344,7 +2341,7 @@ local function currentFactionReserve(group, trader)
     local inventory = actorInventory(trader)
     if inventory == nil then return nil, "trader_inventory_unavailable" end
     local rows, budget = {}, {
-        count = tonumber(SC.Config.get("factionTradeInventoryScanLimit")) or 4096,
+        count = U().config("factionTradeInventoryScanLimit"),
         complete = true,
     }
     collect(inventory, rows, 0, budget)
@@ -2437,7 +2434,7 @@ function Trade.canOfferRestitution(groupId, player)
     local ready, reason = SC.Factions.canReconcile(groupId)
     if ready ~= true then return false, reason end
     return proximityOkay(group, player, actorForGroup(group), true,
-        tonumber(SC.Config.get("factionWarningOuterRadius")) or 18)
+        U().config("factionWarningOuterRadius"))
 end
 
 function Trade.selectionValue(rows)
@@ -2459,7 +2456,7 @@ function Trade.payRestitution(groupId, player, offeredRows)
     if offeredValue < required then return false, "restitution_too_small" end
     return transaction(group, player, offeredRows, {}, {
         allowHostile = true,
-        maximumDistance = tonumber(SC.Config.get("factionWarningOuterRadius")) or 18,
+        maximumDistance = U().config("factionWarningOuterRadius"),
         finalize = function() return SC.Factions.reconcile(groupId, offeredValue) end,
     })
 end

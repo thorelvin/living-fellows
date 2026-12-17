@@ -64,9 +64,9 @@ check(continued and beat == "tales.body" and first.lastTopic == "tales.body",
     "an in-progress tale beat is not delayed by the chatter setting")
 
 options.chatter = "normal"
-SC.ComfortTestConfig.sneezeDustyChancePercent = 100
-SC.ComfortTestConfig.gestureActorCooldownMs = 0
-SC.ComfortTestConfig.gesturePartyGapMs = 0
+SC.Config._setForTests("sneezeDustyChancePercent", 100)
+SC.Config._setForTests("gestureActorCooldownMs", 0)
+SC.Config._setForTests("gesturePartyGapMs", 0)
 local actor = { id = "sneezer", commands = { recruited = true }, moves = 0 }
 function actor:isMoving() return false end
 function actor:isAsleep() return false end
@@ -99,7 +99,7 @@ SC.ComfortTestNow = 110000
 SC.ComfortTestRoom = nil
 gestures.update(nil, list, SC.ComfortTestNow)
 SC.ComfortTestRoom = "storageunit"
-SC.ComfortTestConfig.sneezeDustyChancePercent = 500 -- rare scales this to 100
+SC.Config._setForTests("sneezeDustyChancePercent", 500) -- rare scales this to 100
 SC.ComfortTestNow = 110100
 gestures.update(nil, list, SC.ComfortTestNow)
 SC.ComfortTestNow = 111600

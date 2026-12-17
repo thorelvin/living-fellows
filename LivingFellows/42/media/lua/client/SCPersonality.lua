@@ -104,12 +104,6 @@ local function centered(profile, name)
     return (clamp(profile[name] == nil and 50 or profile[name], 0, 100) - 50) / 50
 end
 
-local function config(name, fallback)
-    local value = SC.GameplayUtil and type(SC.GameplayUtil.config) == "function"
-        and SC.GameplayUtil.config(name) or nil
-    return tonumber(value) or fallback
-end
-
 function Personality.adjustDecision(profile, candidate, context)
     candidate = type(candidate) == "table" and candidate or {}
     context = type(context) == "table" and context or {}
@@ -137,7 +131,7 @@ function Personality.adjustDecision(profile, candidate, context)
     if SC.Background and type(SC.Background.decisionModifier) == "function" then
         delta = delta + SC.Background.decisionModifier(profile, kind)
     end
-    local cap = config("personalityDecisionModifierCap", 8)
+    local cap = SC.GameplayUtil.config("personalityDecisionModifierCap")
     return clamp(delta, -cap, cap)
 end
 
@@ -149,7 +143,7 @@ function Personality.overrunThresholdDelta(profile, context)
     if (tonumber(context.escapeCount) or 0) <= 0 or (tonumber(context.support) or 0) <= 0 then
         delta = math.min(0, delta)
     end
-    local cap = config("personalityOverrunModifierCap", 4)
+    local cap = SC.GameplayUtil.config("personalityOverrunModifierCap")
     return clamp(delta, -cap, cap)
 end
 
@@ -168,7 +162,7 @@ function Personality.adjustDowntime(profile, activity)
     if SC.Background and type(SC.Background.downtimeModifier) == "function" then
         delta = delta + SC.Background.downtimeModifier(profile, kind)
     end
-    local cap = config("personalityDowntimeModifierCap", 6)
+    local cap = SC.GameplayUtil.config("personalityDowntimeModifierCap")
     return clamp(delta, -cap, cap)
 end
 

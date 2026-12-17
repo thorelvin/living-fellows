@@ -106,9 +106,9 @@ end
 
 local function pursuitLeash(group)
     return group and group.archetype == "bandit_camp"
-        and (tonumber(SC.Config.get("banditFactionPursuitLeash")) or 24)
+        and (U().config("banditFactionPursuitLeash"))
         or group and type(group.oddball) == "table" and 20
-        or (tonumber(SC.Config.get("factionPursuitLeash")) or 15)
+        or (U().config("factionPursuitLeash"))
 end
 
 local function speaker(group)
@@ -131,7 +131,7 @@ local function bark(group, topic, fallback, sourceActor)
     if current < (tonumber(group.nextBarkAt) or 0) then return false end
     local actor = sourceActor or speaker(group)
     if not actor then return false end
-    group.nextBarkAt = current + (tonumber(SC.Config.get("factionBarkCooldownMs")) or 20000)
+    group.nextBarkAt = current + (U().config("factionBarkCooldownMs"))
     if SC.Dialogue and type(SC.Dialogue.say) == "function" then
         SC.Dialogue.say(actor, topic, nil, nil, { fallback = fallback })
     else
@@ -176,8 +176,8 @@ end
 
 local function updateTerritory(group, player)
     local distance = territoryDistance(group, player)
-    local outer = tonumber(SC.Config.get("factionWarningOuterRadius")) or 18
-    local inner = tonumber(SC.Config.get("factionWarningInnerRadius")) or 10
+    local outer = U().config("factionWarningOuterRadius")
+    local inner = U().config("factionWarningInnerRadius")
     local current = U().nowMs()
     local hasAccess = SC.FactionContracts
         and type(SC.FactionContracts.hasAccess) == "function"
@@ -541,7 +541,7 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
     local primary, primaryOk = U().call(actor, "getPrimaryHandItem")
     local distance = U().distance(actor, target)
     local visible = U().sameFloor(actor, target) and U().canSee(actor, target)
-    local shoveDistance = tonumber(SC.Config.get("combatShoveDistance")) or 1.35
+    local shoveDistance = U().config("combatShoveDistance")
     if primary and select(1, U().call(primary, "isRanged")) == true
         and visible and distance <= shoveDistance then
         if friendlyInLine(actor, target, group, player, "melee", snapshot, scoped) then
@@ -573,7 +573,7 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
         ranged = rangedOk and rangedValue == true
     end
     if ranged and type(commands) == "table" and commands.holdFire == true then
-        if not visible or distance > (tonumber(SC.Config.get("combatShoveDistance")) or 1.35) then
+        if not visible or distance > (U().config("combatShoveDistance")) then
             -- Let Decision continue an explicit Move here order, or hold
             -- safely. A loaded gun must not turn Hold Fire into a melee
             -- attack intent that the native weapon then fires anyway.
@@ -586,7 +586,7 @@ local function hostile(actor, target, group, state, player, snapshot, commands)
         if maintained ~= nil then return maintained, reason end
     end
     local rangedLimit = group and group.archetype == "bandit_camp"
-        and (tonumber(SC.Config.get("banditFactionFirearmMaxRange")) or 8) or 12
+        and (U().config("banditFactionFirearmMaxRange")) or 12
     if ranged and visible and distance <= rangedLimit then
         if friendlyInLine(actor, target, group, player, "ranged", snapshot, scoped) then
             U().stop(actor)
@@ -649,7 +649,7 @@ local function rememberHumanThreat(actor, player, state, filter)
         return observed
     end
     local memory = state[memoryKey]
-    local memoryMs = tonumber(SC.Config.get("banditFactionLastSeenMs")) or 6000
+    local memoryMs = U().config("banditFactionLastSeenMs")
     if type(memory) == "table" and current - (tonumber(memory.seenAt) or 0) <= memoryMs
         and memory.actor and not U().isDead(memory.actor)
         and (not filter or filter(memory.actor))
@@ -719,7 +719,7 @@ local function hostileSound(actor, player, snapshot)
     if type(sounds) ~= "table" or not SC.Factions
         or type(SC.Factions.isHostileBetween) ~= "function" then return nil end
     local current = U().nowMs()
-    local memoryMs = tonumber(SC.Config.get("banditFactionHeardMemoryMs")) or 8000
+    local memoryMs = U().config("banditFactionHeardMemoryMs")
     local newest
     for _, sound in ipairs(sounds) do
         local soundAt = tonumber(sound.time) or current - (tonumber(sound.ageMs) or 0)
@@ -863,9 +863,9 @@ local function patrolPoints(group, state)
     local anchor = group.house and group.house.anchor
     local points = {}
     if anchor then
-        local minRadius = tonumber(SC.Config.get("banditFactionPatrolMinRadius")) or 8
+        local minRadius = U().config("banditFactionPatrolMinRadius")
         local maxRadius = math.max(minRadius,
-            tonumber(SC.Config.get("banditFactionPatrolMaxRadius")) or 24)
+            U().config("banditFactionPatrolMaxRadius"))
         local span = math.max(1, math.floor(maxRadius - minRadius + 1))
         for index = 1, 3 do
             local seed = U().stableHash(group.id .. ":patrol:" .. tostring(serial)
@@ -898,7 +898,7 @@ local function finishPatrol(group, state)
     bandit.patrolReturnHour = nil
     bandit.patrolPhase = nil
     bandit.nextPatrolHour = worldHour()
-        + (tonumber(SC.Config.get("banditFactionPatrolIntervalHours")) or 2)
+        + (U().config("banditFactionPatrolIntervalHours"))
     state.patrolPoints, state.patrolSerial, state.patrolIndex = nil, nil, 1
 end
 
@@ -1392,7 +1392,7 @@ function Behavior.updateHumanCombat(actor, player, runtime, threat, snapshot)
             -- A failed escape must not suppress contact defence every tick.
             -- Keep distant Stealth contacts passive, but let a cornered actor
             -- defend against a visible close threat or a confirmed attack.
-            local defenceRange = tonumber(SC.Config.get("combatShoveDistance")) or 1.35
+            local defenceRange = U().config("combatShoveDistance")
             if SC.Combat and type(SC.Combat.meleeRange) == "function" then
                 local weapon = select(1, U().call(actor, "getPrimaryHandItem"))
                 local _, reach = SC.Combat.meleeRange(actor, weapon)

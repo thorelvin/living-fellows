@@ -58,9 +58,7 @@ local function stableCopy(value, depth, remaining)
     })
 end
 
-local function configuredLimit(key, fallback)
-    return SC.StableValue.limit(U() and U().config and U().config(key), fallback)
-end
+
 
 -- The widest row each part of the schema can produce, counted the way the
 -- stable copier counts: the row table itself plus one per stored field.
@@ -77,9 +75,9 @@ local HISTORY_ROW_VALUES = HISTORY_FIELD_VALUES + 2
 -- current scan window touched, so the floor is what those two hold at once. A
 -- configured limit below that would prune a row the very next pulse needs.
 local function observationLimit()
-    return math.max(configuredLimit("infectionCrisisObservationLimit", 64),
-        configuredLimit("infectionCrisisMaxRecords", 32)
-            + math.max(1, configuredLimit("maxCompanions", 16)) + 1)
+    return math.max(math.floor(U().config("infectionCrisisObservationLimit")),
+        math.floor(U().config("infectionCrisisMaxRecords"))
+            + math.max(1, math.floor(U().config("maxCompanions"))) + 1)
 end
 
 -- Copy budgets are derived from the limits this module itself enforces rather
@@ -89,13 +87,13 @@ end
 function Crisis.documentBudget()
     local perCrisis = 1 + CRISIS_FIELD_VALUES
         + 1 + ARTIFACT_VALUES
-        + 1 + configuredLimit("infectionCrisisParticipantLimit", 24)
+        + 1 + math.floor(U().config("infectionCrisisParticipantLimit"))
             * (1 + PARTICIPANT_VALUES)
-        + 1 + configuredLimit("infectionCrisisEvidenceLimit", 32) * (1 + EVIDENCE_VALUES)
+        + 1 + math.floor(U().config("infectionCrisisEvidenceLimit")) * (1 + EVIDENCE_VALUES)
     return DOCUMENT_FIELD_VALUES
-        + 1 + configuredLimit("infectionCrisisMaxRecords", 32) * perCrisis
+        + 1 + math.floor(U().config("infectionCrisisMaxRecords")) * perCrisis
         + 1 + observationLimit() * (1 + OBSERVATION_VALUES)
-        + 1 + configuredLimit("infectionCrisisHistoryLimit", 96) * HISTORY_ROW_VALUES
+        + 1 + math.floor(U().config("infectionCrisisHistoryLimit")) * HISTORY_ROW_VALUES
 end
 
 local function documentCopy(value, depth)
@@ -184,7 +182,7 @@ local function livingActors(player)
     -- A stable order for the cursor to walk: registry iteration order may
     -- differ between pulses, and a cursor over a shifting order starves.
     table.sort(rows, function(a, b) return a.id < b.id end)
-    local window = math.max(1, math.floor(tonumber(utility.config("maxCompanions")) or 16))
+    local window = math.max(1, math.floor(utility.config("maxCompanions")))
     if window >= total then
         scanCursor = 0
         for index = 1, total do result[#result + 1] = rows[index].actor end
@@ -250,7 +248,7 @@ local function history(kind, fields)
     row.kind, row.at = cleanText(kind, "event", 48), now()
     local rows = ensure().history
     rows[#rows + 1] = row
-    local limit = U().config("infectionCrisisHistoryLimit") or 96
+    local limit = U().config("infectionCrisisHistoryLimit")
     while #rows > limit do table.remove(rows, 1) end
     if SC.BaseLife and type(SC.BaseLife.noteHistory) == "function" then
         local crisis = row.crisisId and ensure().crises[row.crisisId]
@@ -277,7 +275,7 @@ local function addEvidence(crisis, kind, observerId, certainty, details)
         details = cleanText(details, "", 96),
     }
     crisis.evidence[#crisis.evidence + 1] = row
-    local limit = U().config("infectionCrisisEvidenceLimit") or 32
+    local limit = U().config("infectionCrisisEvidenceLimit")
     while #crisis.evidence > limit do table.remove(crisis.evidence, 1) end
     return row
 end
@@ -388,7 +386,7 @@ end
 -- vanishing quietly.
 local function reserveRecordSlot()
     local crises = ensure().crises
-    local limit = math.max(1, configuredLimit("infectionCrisisMaxRecords", 32))
+    local limit = math.max(1, math.floor(U().config("infectionCrisisMaxRecords")))
     while true do
         local count, retiredId, retiredAt, oldestId, oldestAt = 0, nil, math.huge, nil, math.huge
         for candidateId, candidate in pairs(crises) do
@@ -456,7 +454,7 @@ local function participant(crisis, id)
     }
     local count = 0
     for _ in pairs(crisis.participants) do count = count + 1 end
-    if count >= configuredLimit("infectionCrisisParticipantLimit", 24) then return row end
+    if count >= math.floor(U().config("infectionCrisisParticipantLimit")) then return row end
     crisis.participants[id] = row
     return row
 end
@@ -654,7 +652,7 @@ local function confidantFor(subject, player)
             end
         end
     end
-    if best == nil or bestScore < (utility.config("crisisConfideTrust") or 40) then return nil end
+    if best == nil or bestScore < (utility.config("crisisConfideTrust")) then return nil end
     return best
 end
 Crisis._confidantForTests = confidantFor
@@ -674,8 +672,8 @@ local function newCrisis(subject, subjectId, medical, player, cause)
         id = id, subjectId = subjectId, subjectName = U().nameOf(subject), phase = "discovered",
         strategy = strategyFor(subject, subjectId), outcome = nil,
         createdAt = current, updatedAt = current,
-        irreversibleAfter = current + (U().config("infectionCrisisSafeDelayMs") or 10000),
-        deliberateAfter = current + (U().config("infectionCrisisDeliberationMs") or 12000),
+        irreversibleAfter = current + (U().config("infectionCrisisSafeDelayMs")),
+        deliberateAfter = current + (U().config("infectionCrisisDeliberationMs")),
         biteCount = medical.bites or (witnessedBite and 1 or 0),
         infectionLevel = medical.infectionLevel or 0,
         baseId = SC.BaseLife and SC.BaseLife.active() and SC.BaseLife.active().id or nil,
@@ -977,7 +975,7 @@ end
 local function conversationBeats(crisis, subject, player, current)
     local utility = U()
     if crisis.confideState == "pending" and current - finite(crisis.createdAt, current)
-        > (utility.config("crisisConfideTimeoutMs") or 45000) then
+        > (utility.config("crisisConfideTimeoutMs")) then
         crisis.confideState = "abandoned"
         history("confide_abandoned", { crisisId = crisis.id, subjectId = crisis.subjectId })
     end
@@ -992,7 +990,7 @@ local function conversationBeats(crisis, subject, player, current)
                 say(friend, "crisis.keep", "Okay. It stays between us. For now.")
             else
                 crisis.strategy = "confess"
-                crisis.confessAfter = current + (utility.config("crisisConfessPauseMs") or 4000)
+                crisis.confessAfter = current + (utility.config("crisisConfessPauseMs"))
                 say(friend, "crisis.urge", "You have to tell them. Now. Or I will.")
             end
             history("confidant_answered", {
@@ -1016,8 +1014,8 @@ local fearFallbacks = {
 
 local function fearTier(level)
     local utility = U()
-    if level >= (utility.config("crisisFearLateLevel") or 75) then return "late" end
-    if level >= (utility.config("crisisFearMidLevel") or 40) then return "mid" end
+    if level >= (utility.config("crisisFearLateLevel")) then return "late" end
+    if level >= (utility.config("crisisFearMidLevel")) then return "mid" end
     return "early"
 end
 
@@ -1043,9 +1041,9 @@ local function fearBeat(crisis, subject, player, current)
     local utility = U()
     if isPlayerSubject(crisis.subjectId) or subject == nil or subject == player then return false end
     local level = finite(crisis.infectionLevel, 0)
-    if level >= (utility.config("lastWordsTurningThreshold") or 97) then return false end
+    if level >= (utility.config("lastWordsTurningThreshold")) then return false end
     local known = crisis.confessedAt ~= nil
-        or level >= (utility.config("crisisFearVisibleLevel") or 55)
+        or level >= (utility.config("crisisFearVisibleLevel"))
     if not known then
         for id, member in pairs(crisis.participants) do
             if id ~= crisis.subjectId and type(member) == "table"
@@ -1058,7 +1056,7 @@ local function fearBeat(crisis, subject, player, current)
     if not known then return false end
     local due = fearNext[crisis.id]
     if due == nil then
-        fearNext[crisis.id] = current + (utility.config("crisisFearFirstDelayMs") or 20000)
+        fearNext[crisis.id] = current + (utility.config("crisisFearFirstDelayMs"))
         return false
     end
     if current < due or current < (turns[crisis.id] or 0) then return false end
@@ -1066,12 +1064,12 @@ local function fearBeat(crisis, subject, player, current)
         return false
     end
     local tier = fearTier(level)
-    local interval = tier == "late" and (utility.config("crisisFearLateIntervalMs") or 90000)
-        or (utility.config("crisisFearIntervalMs") or 150000)
+    local interval = tier == "late" and (utility.config("crisisFearLateIntervalMs"))
+        or (utility.config("crisisFearIntervalMs"))
     local jitter = math.abs(tonumber(utility.stableHash(crisis.id .. ":fear:"
         .. tostring(math.floor(current / 1000)))) or 0) % 30000
     fearNext[crisis.id] = current + interval + jitter
-    turns[crisis.id] = current + (utility.config("crisisTurnGapMs") or 3500)
+    turns[crisis.id] = current + (utility.config("crisisTurnGapMs"))
     local name = player ~= nil and tostring(utility.nameOf(player) or "") or ""
     return say(subject, "crisis.fear." .. tier, fearFallbacks[tier], {
         string.match(name, "^(%S+)") or "friend",
@@ -1082,7 +1080,7 @@ local function advance(crisis, subject, player, medical, current)
     crisis.updatedAt = current
     crisis.infectionLevel = medical.knoxInfected == true and (medical.infectionLevel or 0) or 0
     crisis.biteCount = math.max(crisis.biteCount or 0, medical.bites or 0)
-    if crisis.infectionLevel >= (U().config("lastWordsTurningThreshold") or 97)
+    if crisis.infectionLevel >= (U().config("lastWordsTurningThreshold"))
         and SC.Dialogue and type(SC.Dialogue.sayLastWords) == "function" then
         SC.Dialogue.sayLastWords(subject, "turning", player)
     end
@@ -1109,7 +1107,7 @@ local function advance(crisis, subject, player, medical, current)
         crisis.phase = "deliberating"
         local outcome = chooseOutcome(crisis, subject, player)
         if outcome then applyOutcome(crisis, subject, outcome, player)
-        elseif current - crisis.deliberateAfter > (U().config("crisisGatherTimeoutMs") or 20000) then
+        elseif current - crisis.deliberateAfter > (U().config("crisisGatherTimeoutMs")) then
             applyOutcome(crisis, subject, "watch", player)
         end
     end
@@ -1133,7 +1131,7 @@ local function speakReaction(actor, crisis, member, subject)
     say(actor, "crisis." .. tostring(member.stance or "pragmatic"),
         lines[member.stance] or lines.pragmatic)
     if crisis.subjectReplied ~= true and crisis.replyDue == nil then
-        crisis.replyDue = now() + (U().config("crisisReplyDelayMs") or 2500)
+        crisis.replyDue = now() + (U().config("crisisReplyDelayMs"))
     end
     return true
 end
@@ -1147,8 +1145,8 @@ local function approachAndReact(actor, id, crisis, member, subject)
     local key = crisis.id .. "|" .. tostring(id)
     walks[key] = walks[key] or current
     local distance = utility.distance(actor, subject)
-    local near = distance <= (utility.config("crisisTalkDistance") or 2.2)
-    local late = current - walks[key] > (utility.config("crisisGatherTimeoutMs") or 20000)
+    local near = distance <= (utility.config("crisisTalkDistance"))
+    local late = current - walks[key] > (utility.config("crisisGatherTimeoutMs"))
     local canWalk = SC.Navigation and type(SC.Navigation.request) == "function"
     if crisis.phase == "deliberating" then
         if distance > 3 and not late and canWalk then
@@ -1172,7 +1170,7 @@ local function approachAndReact(actor, id, crisis, member, subject)
         return true, "crisis_waiting_turn"
     end
     utility.stop(actor)
-    turns[crisis.id] = current + (utility.config("crisisTurnGapMs") or 3500)
+    turns[crisis.id] = current + (utility.config("crisisTurnGapMs"))
     walks[key] = nil
     speakReaction(actor, crisis, member, subject)
     return true, "crisis_reacting"
@@ -1188,7 +1186,7 @@ local function confideStep(subject, crisis, player)
         crisis.confideState = "abandoned"
         return false, "confidant_unavailable"
     end
-    if utility.distance(subject, confidant) > (utility.config("crisisTalkDistance") or 2.2) then
+    if utility.distance(subject, confidant) > (utility.config("crisisTalkDistance")) then
         if not SC.Navigation or type(SC.Navigation.request) ~= "function" then
             return false, "navigation_unavailable"
         end
@@ -1210,7 +1208,7 @@ local function confideStep(subject, crisis, player)
         say(subject, "crisis.confide", "Keep your voice down. I got bit.")
         discover(crisis, confidant, crisis.confidantId, 100, "confided")
         participant(crisis, crisis.confidantId).spoken = true
-        crisis.confideReplyDue = now() + (utility.config("crisisConfideReplyMs") or 3000)
+        crisis.confideReplyDue = now() + (utility.config("crisisConfideReplyMs"))
     end
     history("confided", {
         crisisId = crisis.id, subjectId = crisis.subjectId, confidantId = crisis.confidantId,
@@ -1240,7 +1238,7 @@ end
 -- recorded as carried out either way, because a pathing failure must never cost
 -- the player a companion.
 local function outcomeRouteExhausted(crisis)
-    local limit = U().config("crisisOutcomeTimeoutMs") or 120000
+    local limit = U().config("crisisOutcomeTimeoutMs")
     return now() - finite(crisis.routeStartedAt, now()) > limit
 end
 
@@ -1428,7 +1426,7 @@ local function pruneObservations(seen, current)
             keep[crisis.subjectId] = true
         end
     end
-    local ttl = configuredLimit("infectionCrisisObservationTtlMs", 1800000)
+    local ttl = math.floor(U().config("infectionCrisisObservationTtlMs"))
     local expendable, total = {}, 0
     for id, observation in pairs(observations) do
         total = total + 1
@@ -1615,7 +1613,7 @@ function Crisis.pulse(player, current)
                     changeStage(crisis, "awaiting_authorization", "mercy_executor_unavailable")
                 end
                 if crisis.finalAuthorized and (crisis.authorizedRevision ~= crisis.decisionRevision
-                    or current - finite(crisis.finalAuthorizedAt, 0) > (U().config("crisisOutcomeTimeoutMs") or 120000)) then
+                    or current - finite(crisis.finalAuthorizedAt, 0) > (U().config("crisisOutcomeTimeoutMs"))) then
                     clearAuthorization(crisis)
                     clearCrisisRuntime(crisis)
                     changeStage(crisis, "awaiting_authorization", "authorization_expired")
@@ -1649,7 +1647,7 @@ local function intentPriority(crisis, id, actor, player, snapshot)
         if crisis.phase == "discovered" and crisis.confideState == "pending" then
             local confidant = resolveActor(crisis.confidantId, player)
             if confidant == nil or not readyToTalk(actor, player, snapshot)
-                or utility.distance(actor, confidant) > (utility.config("crisisConfideRadius") or 25) then
+                or utility.distance(actor, confidant) > (utility.config("crisisConfideRadius")) then
                 return 0
             end
             return 60
@@ -1683,7 +1681,7 @@ local function intentPriority(crisis, id, actor, player, snapshot)
     if not talking or member.spoken == true then return 0 end
     local subject = resolveActor(crisis.subjectId, player)
     if subject == nil
-        or utility.distance(actor, subject) > (utility.config("crisisGatherRadius") or 20) then
+        or utility.distance(actor, subject) > (utility.config("crisisGatherRadius")) then
         return 0
     end
     return 60
@@ -2185,7 +2183,7 @@ local function validateCrisis(crisis, id, path)
         end
     end
     local evidenceOkay, evidenceCount = denseArray(crisis.evidence, path .. ".evidence",
-        configuredLimit("infectionCrisisEvidenceLimit", 32))
+        math.floor(U().config("infectionCrisisEvidenceLimit")))
     if not evidenceOkay then return false, evidenceCount end
     for index = 1, evidenceCount do
         local evidence = crisis.evidence[index]
@@ -2225,7 +2223,7 @@ local function validateRestoreSource(source)
     local crisisCount = 0
     for id, crisis in pairs(source.crises) do
         crisisCount = crisisCount + 1
-        if crisisCount > configuredLimit("infectionCrisisMaxRecords", 32) then
+        if crisisCount > math.floor(U().config("infectionCrisisMaxRecords")) then
             return restoreFailure("$.infectionCrisis.crises", "too many crises")
         end
         local okay, reason = validateCrisis(crisis, id,
@@ -2245,7 +2243,7 @@ local function validateRestoreSource(source)
         end
     end
     local historyOkay, historyCount = denseArray(source.history,
-        "$.infectionCrisis.history", configuredLimit("infectionCrisisHistoryLimit", 96))
+        "$.infectionCrisis.history", math.floor(U().config("infectionCrisisHistoryLimit")))
     if not historyOkay then return false, historyCount end
     for index = 1, historyCount do
         if type(source.history[index]) ~= "table" then

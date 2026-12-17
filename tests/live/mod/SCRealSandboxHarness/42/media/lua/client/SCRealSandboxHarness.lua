@@ -4075,8 +4075,8 @@ local function waitForFaction(current)
     SC.FactionLife.pulseGroup(group, Harness.player, current)
     local representative = SC.Factions.summary(Harness.factionId).life.representative
     local representativeDistance = distance(Harness.player, group.house.anchor)
-    if representativeDistance <= (tonumber(SC.Config.get(
-        "factionRepresentativeApproachRadius")) or 26) then
+    if representativeDistance <= (SC.Config.get(
+        "factionRepresentativeApproachRadius")) then
         check("faction_representative_policy", representative.state == "approaching"
             or representative.state == "at_entry",
             "distance=" .. tostring(representativeDistance) .. " state="

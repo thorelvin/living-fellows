@@ -16,13 +16,6 @@ local Tales = SC.Tales
 
 local function U() return SC.GameplayUtil end
 
-local function config(key, fallback)
-    local utility = U()
-    local value = utility and utility.config(key) or nil
-    if value == nil then return fallback end
-    return value
-end
-
 local POOLS = {
     ["tales.open"] = {
         common = {
@@ -361,7 +354,7 @@ end
 
 local function noteWitnesses(actor, episode, target)
     local utility = U()
-    local radius = config("taleWitnessRadius", 12)
+    local radius = U().config("taleWitnessRadius")
     for _, record in ipairs(records()) do
         local other = type(record) == "table" and record.actor or nil
         if other ~= nil and other ~= actor and record.recruited == true
@@ -466,8 +459,8 @@ end
 function Tales.normalize(value, today)
     local bucket = { version = 1, list = {}, witnessed = {} }
     if type(value) ~= "table" then return bucket end
-    local maximum = math.max(1, math.floor(config("taleMaxPerCompanion", 6)))
-    local fade = config("taleFadeDays", 60)
+    local maximum = math.max(1, math.floor(U().config("taleMaxPerCompanion")))
+    local fade = U().config("taleFadeDays")
     for _, raw in ipairs(type(value.list) == "table" and value.list or {}) do
         local tale = normalizeTale(raw)
         local faded = tale and today ~= nil and today - tale.day > fade and tale.tellings < 5
@@ -502,7 +495,7 @@ end
 
 -- Never-told tales go first, the weakest of them; told ones only after.
 local function evict(bucket)
-    local maximum = math.max(1, math.floor(config("taleMaxPerCompanion", 6)))
+    local maximum = math.max(1, math.floor(U().config("taleMaxPerCompanion")))
     while #bucket.list > maximum do
         local worstIndex, worstWeight, worstTold
         for index, tale in ipairs(bucket.list) do
@@ -569,8 +562,8 @@ end
 -- An episode closes after a quiet gap with the killer out of danger. It
 -- becomes a tale with enough kills, or with a close call and at least one.
 local function closeEpisodes(current)
-    local gap = config("taleEpisodeGapMs", 30000)
-    local minimum = config("taleMinKills", 4)
+    local gap = U().config("taleEpisodeGapMs")
+    local minimum = U().config("taleMinKills")
     local byActor = {}
     for _, record in ipairs(records()) do
         if type(record) == "table" and record.actor ~= nil then byActor[record.actor] = record end
@@ -582,7 +575,7 @@ local function closeEpisodes(current)
             closing[#closing + 1] = { actor = actor, keep = false }
         else
             local health = tonumber(utility.nativeHealth(actor))
-            if health and episode.startHealth - health >= config("taleHurtDrop", 25)
+            if health and episode.startHealth - health >= U().config("taleHurtDrop")
                 and episode.closeCall == nil then
                 episode.closeCall = "hurt"
             end
@@ -662,7 +655,7 @@ end
 
 local function nearbyWitness(tale, teller)
     local utility = U()
-    local radius = config("taleCorrectionRadius", 8)
+    local radius = U().config("taleCorrectionRadius")
     for _, id in ipairs(tale.witnesses or {}) do
         local record = SC.Registry and type(SC.Registry.byId) == "function"
             and SC.Registry.byId(id) or nil
@@ -734,14 +727,14 @@ local function buildBeats(teller, tale, player, current)
     beats[#beats + 1] = beat(teller, "tales.close", story)
     if count > tale.kills then
         local witness, _, stub = nearbyWitness(tale, teller)
-        if witness and roll(config("taleWitnessCorrectChancePercent", 70), seed .. ":witness") then
+        if witness and roll(U().config("taleWitnessCorrectChancePercent"), seed .. ":witness") then
             beats[#beats + 1] = beat(witness, "tales.correction", arguments(tale.place,
                 stub.kills, guest,
                 callName(witness, teller, { about = true, salt = seed .. ":correction" }),
                 tale.weapon))
             local utility = U()
             if tale.playerThere and player ~= nil and utility.sameFloor(teller, player)
-                and utility.distance(teller, player) <= config("ambientDialogueDistance", 10) then
+                and utility.distance(teller, player) <= U().config("ambientDialogueDistance") then
                 beats[#beats + 1] = beat(teller, "tales.appeal", story)
             else
                 beats[#beats + 1] = beat(teller, "tales.doubledown", arguments(tale.place,
@@ -806,7 +799,7 @@ local function advanceTelling(current)
         return false, "tale_finished"
     end
     telling.index = telling.index + 1
-    telling.nextAt = current + config("taleBeatMs", 5000)
+    telling.nextAt = current + U().config("taleBeatMs")
     local speaker = beat.actor
     if speaker ~= nil and utility.isValidActor(speaker) and not utility.isDead(speaker)
         and speak(beat, current) then
@@ -818,7 +811,7 @@ local function advanceTelling(current)
 end
 
 local function readyTale(bucket, hours)
-    local cooldown = config("taleRetellCooldownHours", 48) * chatterMultiplier()
+    local cooldown = U().config("taleRetellCooldownHours") * chatterMultiplier()
     local best, bestScore
     for _, tale in ipairs(bucket and bucket.list or {}) do
         if (tonumber(tale.kills) or 0) > 0
@@ -838,7 +831,7 @@ local function startTelling(player, list, current)
         return false, "tales_no_audience"
     end
     if current - party.lastTellAt
-        < config("taleTellPartyCooldownMs", 1800000) * chatterMultiplier() then
+        < U().config("taleTellPartyCooldownMs") * chatterMultiplier() then
         return false, "tales_cooldown"
     end
     local budgetCheck = type(owner.incidentalBudgetAllows) == "function"
@@ -847,9 +840,9 @@ local function startTelling(player, list, current)
         return false, "flavor_budget"
     end
     local idle = type(owner.playerIdleMs) == "function" and owner.playerIdleMs(current) or 0
-    local settledPlayer = idle >= config("taleIdleMs", 60000)
+    local settledPlayer = idle >= U().config("taleIdleMs")
     local hours = worldHours()
-    local radius = config("ambientDialogueDistance", 10)
+    local radius = U().config("ambientDialogueDistance")
     local best, bestRecord, bestTale, bestScore
     for _, record in ipairs(list) do
         local commands = owner.availableSpeaker(record, player, current, radius)
@@ -877,7 +870,9 @@ end
 -- telling. Returns true while a telling holds the party's flavor voice.
 function Tales.update(player, list, current)
     local utility = U()
-    if config("talesEnabled", true) == false then return false, "tales_disabled" end
+    if U().config("talesEnabled") == false and SC.Config.defaults.talesEnabled == false then
+        return false, "tales_disabled"
+    end
     current = tonumber(current) or utility.nowMs()
     list = type(list) == "table" and list or records()
     closeEpisodes(current)

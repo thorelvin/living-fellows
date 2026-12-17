@@ -33,7 +33,7 @@ assert(shown == "emergency_vehicle_exit" and stateText(shown) == "Emergency vehi
 local urgent = fixture()
 supervisor.reset()
 urgent.state.minimumUntil = urgent.current + 1000
-urgent.config.decisionHysteresis = 50
+SC.Config._setForTests("decisionHysteresis", 50)
 urgent:contact(true)
 urgent:set("NativeActions.activityStatus", "active", "visual", "read")
 urgent:set("NativeActions.interruptOwnedActivity", false, "native_transfer_pending")

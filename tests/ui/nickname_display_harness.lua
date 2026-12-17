@@ -25,7 +25,7 @@ assert(SC.UIBridge.borrowedInventoryLabel(actor) == 'Sarah "Doc" Shaw',
     "companion inventory label must include the public nickname")
 
 SC.GameplayUtil = {
-    config = function() return nil end,
+    config = SC.Config.get,
     idOf = function(value) return value.id end,
     nameOf = function(value) return value == actor and "Sarah Shaw" or "Taylor Reed" end,
     nowMs = function() return 100000 end,

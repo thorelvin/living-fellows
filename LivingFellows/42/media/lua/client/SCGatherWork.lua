@@ -50,7 +50,7 @@ function Gather.validateZone(order)
     local zone = type(order) == "table" and zoneFor(order) or nil
     if not zone then return false, "invalid_gather_work_zone" end
     local tiles = (zone.x2 - zone.x1 + 1) * (zone.y2 - zone.y1 + 1)
-    if tiles < 1 or tiles > (U().config("workGatherMaximumTiles") or 256) then
+    if tiles < 1 or tiles > (U().config("workGatherMaximumTiles")) then
         return false, "gather_work_zone_too_large"
     end
     local reachable = zone.kind == "lumber"
@@ -140,14 +140,14 @@ function Gather.noteCandidateFailure(orderId, candidate, reason)
     local failures = (scan.failures[key] or 0) + 1
     scan.failures[key] = failures
     metrics.candidateFailures = metrics.candidateFailures + 1
-    local maximum = U().config("workGatherCandidateMaxAttempts") or 3
+    local maximum = U().config("workGatherCandidateMaxAttempts")
     if failures >= maximum then
         scan.cooldowns[key] = math.huge
         scan.temporaryCandidateRetries[key] = nil
         scan.exhaustedCandidates = true
         metrics.dormantCandidates = metrics.dormantCandidates + 1
     else
-        local base = U().config("workGatherCandidateCooldownMs") or 15000
+        local base = U().config("workGatherCandidateCooldownMs")
         scan.cooldowns[key] = now() + base * (2 ^ math.max(0, failures - 1))
         scan.temporaryCandidateRetries[key] = scan.cooldowns[key]
     end
@@ -170,8 +170,8 @@ function Gather.nextCandidate(order, actor)
     end
     scan.waitUntil = 0
     scan.completed = false
-    local squareBudget = math.max(1, U().config("workGatherSquaresPerSlice") or 16)
-    local objectBudget = math.max(1, U().config("workGatherObjectsPerSlice") or 32)
+    local squareBudget = math.max(1, U().config("workGatherSquaresPerSlice"))
+    local objectBudget = math.max(1, U().config("workGatherObjectsPerSlice"))
     local squares, objects = 0, 0
     while squares < squareBudget and objects < objectBudget do
         local square = U().gridSquare(scan.x, scan.y, zone.z)
@@ -229,7 +229,7 @@ function Gather.nextCandidate(order, actor)
                                 elseif protectionReason == "work_item_owned"
                                     or protectionReason == "work_item_building" then
                                     local retryAt = current + math.max(1000,
-                                        tonumber(U().config("baseJobRetryMs")) or 10000)
+                                        U().config("baseJobRetryMs"))
                                     scan.temporaryCandidateRetries[key] = retryAt
                                 end
                             elseif present == nil then
@@ -268,7 +268,7 @@ function Gather.nextCandidate(order, actor)
                 scan.waitUntil = math.max(current + 1,
                     earliestRetry and earliestRetry ~= math.huge and earliestRetry
                         or current + math.max(1000,
-                            tonumber(U().config("baseJobRetryMs")) or 10000))
+                            U().config("baseJobRetryMs")))
                 return nil, "gather_candidates_temporarily_unavailable", false
             end
             if retryReady then return nil, "gather_scan_pending", false end
@@ -299,7 +299,7 @@ local function runVisual(actor, receipt, kind, context)
         if now() < (visual.settleUntil or 0) then return false, "gather_settling" end
         local moving, movingReadable = invoke(actor, "isMoving")
         if movingReadable and moving == true then
-            visual.settleUntil = now() + (U().config("workInteractionSettleMs") or 250)
+            visual.settleUntil = now() + (U().config("workInteractionSettleMs"))
             return false, "gather_settling"
         end
         actorVisuals[actor] = nil
@@ -332,7 +332,7 @@ local function runVisual(actor, receipt, kind, context)
     if not settled then
         actorVisuals[actor] = {
             receiptId = receipt.id, kind = kind, phase = "settle", startedAt = now(),
-            settleUntil = now() + (U().config("workInteractionSettleMs") or 250),
+            settleUntil = now() + (U().config("workInteractionSettleMs")),
         }
         return false, "gather_settling"
     end

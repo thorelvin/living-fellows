@@ -151,7 +151,7 @@ function P.disinfectReady(patient,index,alcohol)
     if last==nil and store then last=store[index] end
     if last==nil then return true end
     if type(last)~="number" or last~=last or last<0 or last==math.huge then return false end
-    local minimum=tonumber(U().config("medicalDisinfectMinimumHours")) or 2
+    local minimum=U().config("medicalDisinfectMinimumHours")
     if minimum~=minimum or minimum==math.huge or minimum==-math.huge then minimum=2 end
     return current~=nil and current>=last and current-last>=math.max(2,minimum)
 end

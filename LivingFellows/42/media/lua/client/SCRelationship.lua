@@ -161,7 +161,7 @@ end
 local function earnedThresholdDelta(state, context, configKey, lowScore)
     context = type(context) == "table" and context or {}
     if context.playerRequested ~= true then return 0 end
-    local cap = tonumber(U().config(configKey)) or 4
+    local cap = U().config(configKey)
     local score = Relationship.score(state)
     local delta
     if lowScore == 0 then
@@ -309,7 +309,7 @@ local function recordEvent(state, kind, changes)
     if type(changes.eventId)=="string" then memory.eventId=changes.eventId:sub(1,100) end
     if changes.witnessed ~= nil then memory.witnessed = changes.witnessed == true end
     state.memories[#state.memories + 1] = memory
-    local maximum = tonumber(U().config("maxMemories")) or 64
+    local maximum = U().config("maxMemories")
     while #state.memories > maximum do table.remove(state.memories, 1) end
     state.trust = clamp((state.trust or 0) + (tonumber(changes.trust) or 0), 0, 100)
     state.bond = clamp((state.bond or 0) + (tonumber(changes.bond) or 0), 0, 100)
@@ -436,7 +436,7 @@ function Relationship.coolPlayerStrikes(state)
         care.playerStrikeHour = hours
         return true
     end
-    if hours - last < (tonumber(U().config("playerStrikeMemoryGameHours")) or 6) then
+    if hours - last < (U().config("playerStrikeMemoryGameHours")) then
         return false
     end
     care.playerStrikes, care.playerStrikeHour = 0, nil
@@ -453,7 +453,7 @@ function Relationship.observe(actor, player, snapshot, state)
     Relationship.initialize(actor, state)
     local now = U().nowMs()
     local runtime = observations[actor]
-    local interval = tonumber(U().config("relationshipObservationIntervalMs")) or 1000
+    local interval = U().config("relationshipObservationIntervalMs")
     if runtime and now - (tonumber(runtime.sampledAt) or 0) < interval then return false end
     local strikesCooled = Relationship.coolPlayerStrikes(state)
     local wounds, health = woundCount(actor)

@@ -54,6 +54,9 @@ end
 
 function SC_TEST_DECISION_LOOP_FIXTURE()
     restore()
+    SC.Config._resetForTests()
+    SC.Config._setForTests("followSettleMs", 0)
+    SC.Config._setForTests("followSettleStaggerMs", 0)
     -- Reset real scheduler state (including the group warning cooldown) with
     -- external cancellation adapters detached from the previous scenario.
     SC.ForceEntry, SC.NativeActions, SC.Encounter = nil, nil, nil
@@ -67,7 +70,6 @@ function SC_TEST_DECISION_LOOP_FIXTURE()
             moveMode = "walk", commandSerial = 1, personalityProfile = {} },
         needs = {}, state = { current = "follow", currentKey = "follow",
             intent = "previous", lastHandledAt = 90000 },
-        config = { followSettleMs = 0, followSettleStaggerMs = 0 },
         calls = {}, faults = {}, spies = {},
     }
     c.snapshot = quiet(player)
@@ -124,7 +126,7 @@ function SC_TEST_DECISION_LOOP_FIXTURE()
     end
 
     c:spy("GameplayUtil.nowMs", function() return c.current end)
-    c:spy("GameplayUtil.config", function(key) return c.config[key] end)
+    c:spy("GameplayUtil.config", SC.Config.get)
     c:spy("GameplayUtil.actorState", function(_, runtime) return runtime or c.runtime end)
     c:spy("GameplayUtil.peekActorState", function() return c.runtime end)
     c:spy("GameplayUtil.idOf", function(value) return value and value.id end)
@@ -282,4 +284,5 @@ end
 
 function SC_TEST_DECISION_LOOP_RESTORE()
     restore()
+    SC.Config._resetForTests()
 end

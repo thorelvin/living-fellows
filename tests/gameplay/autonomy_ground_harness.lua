@@ -25,7 +25,7 @@ local function actor(id, x, y, response)
     return value
 end
 local U = {
-    config = function() return nil end,
+    config = SC.Config.get,
     nowMs = function() return tick end,
     idOf = function(value) return value.id end,
     position = function(value) return value.x, value.y, value.z end,

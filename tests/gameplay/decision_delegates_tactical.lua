@@ -105,7 +105,7 @@ for _, offset in ipairs({ -1, 0, 1 }) do
 end
 patrol("rejects_all_offsets_in_order", function(c)
     c.state.guardPatrolIndex = 5
-    c.config.guardPatrolIntervalMs = 32009
+    SC.Config._setForTests("guardPatrolIntervalMs", 32009)
     c:set("Navigation.standingSquareClear", false)
 end)
 patrol("uses_next_clear_offset", function(c)
@@ -140,7 +140,7 @@ patrol("saved_target_without_navigation", function(c)
 end)
 patrol("target_arrived", function(c)
     c.state.guardPatrolTarget = point(0.8, 0)
-    c.config.guardPatrolIntervalMs = 32009
+    SC.Config._setForTests("guardPatrolIntervalMs", 32009)
 end)
 patrol("target_arrived_stop_refused", function(c)
     c.state.guardPatrolTarget = point(0.8, 0)

@@ -19,7 +19,7 @@ local function hours()
     return tonumber((U().call(t,"getWorldAgeHours")))
 end
 local function enabled()
-    return not restoreBlocked and SC.Config.get("productionEncounterEnabled")==true and SC.Config.get("firstMeetingEnabled")~=false
+    return not restoreBlocked and U().config("productionEncounterEnabled")==true and U().config("firstMeetingEnabled")~=false
 end
 local function history()
     if SC.BaseLife and SC.BaseLife.active() then return true end
