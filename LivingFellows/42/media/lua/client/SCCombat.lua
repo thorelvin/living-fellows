@@ -1375,7 +1375,7 @@ function Combat.holdNativeAttack(actor, runtime)
             state.nativeAttackOrphanSince = now
             state.nativeAttackOrphanTarget = target
         elseif now - state.nativeAttackOrphanSince
-            >= (tonumber(U().config("combatDeadTargetAttackLeaseMs")) or 1800) then
+            >= (tonumber(U().config("combatDeadTargetAttackLeaseMs")) or 600) then
             local released, releaseReason = false, "native_attack_release_unavailable"
             if SC.NativeActions and type(SC.NativeActions.releaseStaleAttack) == "function" then
                 local ok, value, reason = pcall(SC.NativeActions.releaseStaleAttack, actor)
@@ -2251,7 +2251,7 @@ function Combat.scoreTargets(actor, player, snapshot, previousTarget)
                     record.playerDesignation = "avoid"
                     local emergency = record.rescue == true or record.attacking == true
                         or record.distanceSq <= (tonumber(utility.config(
-                            "combatStealthEmergencyRadius")) or 1.5) ^ 2
+                            "combatStealthEmergencyRadius")) or 2.5) ^ 2
                     record.designationOverridden = emergency
                     record.designationScore = emergency and 0 or -math.max(0,
                         tonumber(utility.config("combatDesignationAvoidPenalty")) or 80)
@@ -4812,7 +4812,7 @@ end
 function Combat.rangedSpacing(actor, weapon, readiness)
     if not weapon or weapon.ranged ~= true then return nil end
     local utility = U()
-    local configuredScale = tonumber(utility.config("combatRangedSpacingScale")) or 1
+    local configuredScale = tonumber(utility.config("combatRangedSpacingScale")) or 0.7
     if configuredScale <= 0 then return nil end -- Isolated comparison control.
     local reach = numberCall(weapon.item, "getMaxRange", tonumber(weapon.range) or 8, actor)
     local rangeMod = numberCall(weapon.item, "getRangeMod", 1, actor)
@@ -6910,7 +6910,7 @@ function Combat.update(actor, player, runtime)
             target = target.actor,
             startedAt = state.lastActionAt,
             expires = state.lastActionAt
-                + (utility.config("combatShoveFollowupWindowMs") or 1800),
+                + (utility.config("combatShoveFollowupWindowMs") or 3500),
         }
     elseif chosen.kind == "stomp" and reason == "stomp" then
         state.shoveFollowUp = nil

@@ -771,7 +771,7 @@ if type(SC.Combat._claimTargetForTests) == "function" then
     -- Stagger them, so A's claim lapses while B's is still live. Claimed at the
     -- same moment they expire together and no promotion ever happens, which is
     -- how this fixture quietly proved nothing the first time.
-    local lease = SC.Config.get("runtime", "combatEngagementLeaseMs") or 2000
+    local lease = SC.Config.get("combatEngagementLeaseMs")
     SC.Combat._claimTargetForTests(slotZombie, slotA, 0, "cohort-slots", "primary", "attack", 1.0)
     SC.Combat._claimTargetForTests(slotZombie, slotB, lease * 0.5, "cohort-slots", "support", "tracking", 1.1)
     -- Past A's expiry, inside B's: B is promoted to primary.

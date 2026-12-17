@@ -737,7 +737,7 @@ local function compensatePositiveDelta(actor, state, field, statName,
     if delta >= 0 and delta <= limit then
         local nativeOrGameTimeDelta = math.max(delta,
             hourlyNeedGain(actor, statName) * elapsedHours)
-        local multiplier = U().clamp(U().config("needsRateMultiplier") or (1 / 3), 0, 2)
+        local multiplier = U().clamp(U().config("needsRateMultiplier") or 0.3333333333333333, 0, 2)
         local adjusted = U().clamp(previous + nativeOrGameTimeDelta * multiplier, 0, 1)
         if adjusted ~= currentValue and setStat(actor, statName, adjusted) then
             currentValue = adjusted

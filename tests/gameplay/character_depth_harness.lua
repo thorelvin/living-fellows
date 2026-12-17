@@ -547,7 +547,7 @@ do
     local mealActor = actor("sc-capped-meal-objective", 1, 1, { inventory = inventory() })
     mealActor.hunger = 0.6
     local mealMemories = {}
-    local mealMemoryCap = tonumber(LivingFellows.GameplayUtil.config("maxMemories")) or 24
+    local mealMemoryCap = LivingFellows.Config.get("maxMemories")
     for index = 1, mealMemoryCap do
         mealMemories[index] = { kind = "older_memory", at = f.clock - index }
     end

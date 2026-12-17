@@ -2186,7 +2186,7 @@ function Work.prepare(ctx)
     state.workAssignedAt = state.workAssignedAt or current
     if not (type(commands.workTarget) == "table"
             and commands.workTarget.kind == "barricade" and state.workAction)
-        and current - state.workAssignedAt > (utility.config("workApproachTimeoutMs") or 60000) then
+        and current - state.workAssignedAt > (utility.config("workApproachTimeoutMs") or 90000) then
         return true, finishWork(actor, player, state, "work_timeout")
     end
     -- BaseWork.update stops renewing a job's lease once it hands the job to this

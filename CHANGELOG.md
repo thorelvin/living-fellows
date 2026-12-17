@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.295 - Align companion settings with the config catalog
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Record implicit game settings in the catalog, align fallback values and test the Work timeout at the actual 90-second boundary.
+
 ## 0.27.294 - Check the Lua configuration catalog in Source CI
 
 Bridge protocol 42.22-isocompanion-41.

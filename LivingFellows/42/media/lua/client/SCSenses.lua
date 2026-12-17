@@ -849,7 +849,7 @@ local function collectEscapeSquares(actor, threats, state, current, immediateCou
     if SC.Performance then SC.Performance.record("perception.escape.score", nil,
         durationNowMs() - escapeScoreStarted) end
     local limit = math.min(tonumber(U.config("perceptionExitLimit")) or 16,
-        tonumber(U.config("escapeValidatedCandidateLimit")) or 4)
+        tonumber(U.config("escapeValidatedCandidateLimit")) or 1)
     local verified, attempts, rejected = {}, 0, false
     local escapeValidationStarted = durationNowMs()
     for _, candidate in ipairs(candidates) do

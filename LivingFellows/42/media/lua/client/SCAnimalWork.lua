@@ -96,14 +96,14 @@ function A.speciesFor(kind)
 end
 
 function A.speciesEnabled(name)
-    return name=="chicken" or name=="cattle" and C("animalCattleEnabled",0)==1
-        or name=="sheep" and C("animalSheepEnabled",0)==1
+    return name=="chicken" or name=="cattle" and C("animalCattleEnabled",1)==1
+        or name=="sheep" and C("animalSheepEnabled",1)==1
 end
 
 local function animalMilkEnabled(animal)
     local name,profile=A.speciesFor(value(animal,"getAnimalType"))
-    return profile and profile.milk and A.speciesEnabled(name) and C("animalMilkEnabled",0)==1
-        and (name~="sheep" or C("animalSheepMilkEnabled",0)==1)
+    return profile and profile.milk and A.speciesEnabled(name) and C("animalMilkEnabled",1)==1
+        and (name~="sheep" or C("animalSheepMilkEnabled",1)==1)
 end
 
 function A.isFeed(item, species)
@@ -282,7 +282,7 @@ local function zoneFacts(zone)
     local x, y, z, w, h = n(zone, "getX"), n(zone, "getY"), n(zone, "getZ"),
         n(zone, "getW"), n(zone, "getH")
     local id = value(zone, "getId")
-    local limit=C("animalCattleEnabled",0)==1
+    local limit=C("animalCattleEnabled",1)==1
         and math.min(1024,math.max(256,C("animalCattleZoneMaxTiles",1024))) or 256
     if A.speciesEnabled("sheep") then limit=math.max(limit,math.min(1024,math.max(256,C("animalSheepZoneMaxTiles",1024)))) end
     if not id or not x or not y or not z or not w or not h
@@ -693,7 +693,7 @@ function A.milkDestination(actor,item,extra)
 end
 
 local function milkCandidate(row,base)
-    if C("animalMilkEnabled",0)~=1 then return nil end
+    if C("animalMilkEnabled",1)~=1 then return nil end
     local saved=document() and document().zones[row.id]
     local herd=row.herd or row.cattle.animals
     local count=#herd
@@ -904,13 +904,13 @@ function A.doorJob(job)
         return false
     end
     return job.target.operation=="animal_open"
-        or job.target.operation=="animal_close" and C("animalCloseEnabled",0)==1
+        or job.target.operation=="animal_close" and C("animalCloseEnabled",1)==1
 end
 
 function A.urgentMilkJob(job)
-    return enabled() and C("animalMilkEnabled",0)==1
+    return enabled() and C("animalMilkEnabled",1)==1
         and (job and job.target and job.target.species=="sheep"
-            and A.speciesEnabled("sheep") and C("animalSheepMilkEnabled",0)==1
+            and A.speciesEnabled("sheep") and C("animalSheepMilkEnabled",1)==1
             or job and job.target and job.target.species~="sheep" and A.speciesEnabled("cattle"))
         and job and job.type=="farm" and job.target and job.target.operation=="animal_milk"
         and job.target.urgent==true or false
@@ -924,7 +924,7 @@ function A.hutchOperation(hour, closed, inside, total)
     if hour == nil or type(closed) ~= "boolean" then return nil end
     local species = A.species.chicken
     local night = hour >= species.dusk or hour < species.dawn
-    if night and not closed and C("animalCloseEnabled", 0) == 1 then
+    if night and not closed and C("animalCloseEnabled", 1) == 1 then
         -- Grace expiry is a warning, never permission to lock late birds out.
         if type(total)=="number" and total>0 and inside==total then return "animal_close" end
     elseif not night and closed then return "animal_open" end
@@ -1020,7 +1020,7 @@ local function hutchCandidate(row, base, milk)
                 return candidateAt(row, operation, hutch, 4)
             end
             if hour and (hour>=A.species.chicken.dusk or hour<A.species.chicken.dawn)
-                and value(hutch,"isDoorClosed")==false and C("animalCloseEnabled",0)==1 then
+                and value(hutch,"isDoorClosed")==false and C("animalCloseEnabled",1)==1 then
                 waiting=roostWaiting()
             end
         end
@@ -1032,7 +1032,7 @@ local function hutchCandidate(row, base, milk)
     if egg then return egg end
     local wool=SC.AnimalShearing and SC.AnimalShearing.candidate(row,base)
     if wool then return wool end
-    if C("animalCleanEnabled", 0) == 1 then
+    if C("animalCleanEnabled", 1) == 1 then
         for _, hutch in ipairs(row.hutches) do
             if not openJob(base, hutch) and workDay(hutch) then
                 if (n(hutch, "getHutchDirt") or 0) >= 25 then
@@ -1129,7 +1129,7 @@ function A.candidate(base, squareLimit)
     if not advance(scan, squareLimit) then return nil, "animal_audit_pending", true end
     local row = scan
     scan = nil
-    local hasCattle=C("animalCattleEnabled",0)==1 and #row.cattle.animals>0
+    local hasCattle=C("animalCattleEnabled",1)==1 and #row.cattle.animals>0
     local hasSheep=A.speciesEnabled("sheep") and #row.sheep.animals>0
     local actualLimit=256
     if hasCattle then actualLimit=math.max(actualLimit,math.min(1024,C("animalCattleZoneMaxTiles",1024))) end
@@ -1421,7 +1421,7 @@ function A.canUse(actor, job, object, item)
         or job.reservedBy ~= U().idOf(actor)
         or not held or held.actor ~= U().idOf(actor) or held.job ~= job.id
         or held.expires <= now() or support().threat(actor) then return false end
-    if job.target.cattle and (C("animalCattleEnabled",0)~=1 or A.cattleThreat(actor,row)) then return false end
+    if job.target.cattle and (C("animalCattleEnabled",1)~=1 or A.cattleThreat(actor,row)) then return false end
     if job.target.sheep and (not A.speciesEnabled("sheep") or A.cattleThreat(actor,row)) then return false end
     if job.target.operation=="animal_milk" then
         local saved=document() and document().zones[job.target.nativeZoneId]
@@ -1464,7 +1464,7 @@ function A.canHutchWork(actor, job, state, object, operation)
     elseif operation == "animal_hatch_open" then
         return value(object, "isEggHatchDoorClosed") == true
     elseif operation == "animal_clean_floor" then
-        if C("animalCleanEnabled", 0) ~= 1 then return false end
+        if C("animalCleanEnabled", 1) ~= 1 then return false end
         local loans = state.animalLoans or {}
         local tool = loans[1] and loans[1].borrowed and loans[1].borrowed.item
         local water = loans[2] and loans[2].borrowed and loans[2].borrowed.item
@@ -1477,7 +1477,7 @@ function A.canHutchWork(actor, job, state, object, operation)
             and U().inventoryContains(U().inventory(actor), cleaner)
             and (n(object, "getHutchDirt") or 0) > 0
     elseif operation == "animal_clean_nest" then
-        return C("animalCleanEnabled", 0) == 1 and (n(object, "getNestBoxDirt") or 0) > 0
+        return C("animalCleanEnabled", 1) == 1 and (n(object, "getNestBoxDirt") or 0) > 0
     end
     return true
 end
@@ -2177,7 +2177,7 @@ function A.update(actor, baseState, job, runtime, state)
         return true, row
     end -- bounded audit re-establishes native references after load
     if not claim(actor, job) then return true, "animal_work_reserved" end
-    if target.cattle and (C("animalCattleEnabled",0)~=1 or A.cattleThreat(actor,row)) then
+    if target.cattle and (C("animalCattleEnabled",1)~=1 or A.cattleThreat(actor,row)) then
         local stopped,why=A.cancel(actor,job,state,"animal_cattle_unsafe")
         if not stopped then return true,why end
         return fail(actor,job,"animal_cattle_unsafe")
@@ -2316,7 +2316,7 @@ function A.update(actor, baseState, job, runtime, state)
         return begin(actor, job, state, object, nil, target.operation)
     end
     if target.operation == "animal_clean_floor" then
-        if C("animalCleanEnabled", 0) ~= 1 then return fail(actor, job, "animal_clean_disabled") end
+        if C("animalCleanEnabled", 1) ~= 1 then return fail(actor, job, "animal_clean_disabled") end
         local C = SC.CleaningSupplies
         if not C then return fail(actor, job, "animal_clean_supplies_missing") end
         local specs = {

@@ -216,11 +216,13 @@ local function traversalStateBlocker(actor, action)
 end
 
 local function startTimeoutMs(effectOnly)
-    return config("nativeTraversalStartTimeoutMs", effectOnly and 3500 or 1500)
+    if effectOnly then return config("nativeTraversalEffectStartTimeoutMs", 3500) end
+    return config("nativeTraversalStartTimeoutMs", 1500)
 end
 
 local function finishTimeoutMs(rope)
-    return config("nativeTraversalTimeoutMs", rope and 30000 or 15000)
+    if rope then return config("nativeTraversalRopeTimeoutMs", 30000) end
+    return config("nativeTraversalTimeoutMs", 15000)
 end
 
 -- Submit a deferred climb once the stock graph can consume its event. The

@@ -75,7 +75,7 @@ end
 
 local function recruitedActors()
     local result = {}
-    for _, actor in ipairs(U().registryLiving(U().config("maxCompanions") or 8)) do
+    for _, actor in ipairs(U().registryLiving(U().config("maxCompanions") or 16)) do
         local state = commandState(actor)
         if state.recruited == true and not U().isDead(actor) then result[#result + 1] = actor end
     end

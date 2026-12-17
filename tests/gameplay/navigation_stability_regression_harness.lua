@@ -1354,7 +1354,7 @@ end
 -- route costs about one expansion per tile, which holds in the open and not in
 -- woodland, where most neighbours are trees and the frontier has to snake.
 do
-    local base = SC.Config.get("runtime", "navigationNodeBudget") or 220
+    local base = SC.Config.get("navigationNodeBudget")
     check(N._derivedNodeBudget(nil) == base and N._derivedNodeBudget(0) == base
             and N._derivedNodeBudget(-3) == base,
         "an unmeasurable reach keeps the flat budget")
@@ -1363,7 +1363,7 @@ do
     local ten = N._derivedNodeBudget(10)
     check(ten == 600 and ten > base,
         "a ten-tile goal is allowed the area it may have to sweep: " .. tostring(ten))
-    local ceiling = SC.Config.get("runtime", "navigationNodeBudgetMaximum") or 1200
+    local ceiling = SC.Config.get("navigationNodeBudgetMaximum")
     check(N._derivedNodeBudget(400) == ceiling,
         "an impossible goal still gives up at the ceiling: "
             .. tostring(N._derivedNodeBudget(400)))
@@ -1380,7 +1380,7 @@ do
             and retryJob.totalExpanded == 0,
         "a budget-exhausted route continues its frontier without double-counting work")
     check(retryJob.search.nodeBudget
-            >= (SC.Config.get("runtime", "navigationBudgetRetryNodeBudget") or 2400),
+            >= (SC.Config.get("navigationBudgetRetryNodeBudget")),
         "the retry is given room to finish: " .. tostring(retryJob.search.nodeBudget))
     check(N._startBudgetRetrySearch(retryJob) == false,
         "a second exhaustion is a real answer and is not retried again")
@@ -1699,7 +1699,7 @@ do
     check(dx ~= nil and dx > 0 and math.abs(dy) < 0.001 and aim ~= nil,
         "an open bearing produces a vector toward the goal: "
             .. tostring(dx) .. "," .. tostring(dy))
-    local reach = SC.Config.get("runtime", "navigationProvisionalReach") or 3
+    local reach = SC.Config.get("navigationProvisionalReach")
     check(math.sqrt(dx * dx + dy * dy) <= reach + 0.001,
         "the advance never reaches past its bound: " .. tostring(math.sqrt(dx * dx + dy * dy)))
 
@@ -1715,8 +1715,7 @@ do
     check(N._provisionalAdvance(actor, advanceState, square(0, 0), {}, 1000) == nil,
         "a goal already underfoot is not worth advancing toward")
 
-    advanceState.provisionalAdvances = SC.Config.get("runtime",
-        "navigationProvisionalAdvanceLimit") or 3
+    advanceState.provisionalAdvances = SC.Config.get("navigationProvisionalAdvanceLimit")
     check(N._provisionalAdvance(actor, advanceState, square(8, 0), {}, 1000) == nil,
         "the advance stops after its bounded number of attempts")
     advanceState.provisionalAdvances = 0

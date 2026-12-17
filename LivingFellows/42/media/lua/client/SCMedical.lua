@@ -2388,7 +2388,7 @@ end
 
 local function treatmentTargets(helper, patient, navigation, snapshot)
     local utility = U()
-    local range = tonumber(utility.config("medicalRange")) or 1.35
+    local range = tonumber(utility.config("medicalRange")) or 1.5
     if range ~= range or range <= 0 or range == math.huge then return {}, 0.15 end
     local slack = math.min(0.15, range / 4)
     local targets = {}
@@ -2912,7 +2912,7 @@ function Medical.inContact(helper, patient)
         return false, "invalid_actor"
     end
     if not utility.sameFloor(helper, patient) then return false, "different_floor" end
-    local range = tonumber(utility.config("medicalRange")) or 1.35
+    local range = tonumber(utility.config("medicalRange")) or 1.5
     if utility.distance(helper, patient) > range then return false, "out_of_range" end
     local from, to = utility.squareOf(helper), utility.squareOf(patient)
     if from ~= nil and to ~= nil and from ~= to

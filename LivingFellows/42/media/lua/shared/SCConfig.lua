@@ -90,6 +90,8 @@ local valueData = {
     actionVerifyTimeoutMs = 1000,
     actionWaitingTimeoutMs = 15000,
     actionRecoveryTimeoutMs = 15000,
+    -- Urgent requests expire while waiting to claim their owner.
+    actionUrgentQueueMs = 5000,
     actionPoseMaximumDisplacement = 0.25,
     steeringCancelRetryMs = 100,
     -- A completed native work action normally gets claimed by BaseWork on its
@@ -368,6 +370,8 @@ local valueData = {
     navigationClearanceCacheMs = 500,
     navigationEmergencyVegetationScale = 0.2,
     navigationRepathMs = 900,
+    -- Body clearance in tiles when checking the next movement segment.
+    navigationBodyClearance = 0.5,
     navigationStuckMs = 2200,
     navigationObstacleStuckMs = 900,
     navigationBlockedEdgeMs = 4500,
@@ -457,19 +461,23 @@ local valueData = {
     navigationWeaponReadyHoldMs = 1200,
     navigationStairObserveMs = 450,
     navigationStairSpacing = 1.75,
+    navigationStairLegStallMs = 20000,
     navigationChokeReservationMs = 1400,
     navigationChokeCorridorNodes = 3,
     navigationPassageApproachRadius = 2.5,
     navigationPassageHeadLeaseMs = 1100,
     navigationPassageStallMs = 900,
     navigationPassageYieldMs = 500,
-    navigationPersonalSpace = 0.9,
     navigationStepReservationMs = 450,
     navigationYieldMs = 900,
     -- Open ground uses silent lateral avoidance first. A spoken/order-style
     -- request is reserved for a sustained obstruction (doorways remain faster).
     navigationCrowdRequestMs = 1400,
     navigationChokeCrowdRequestMs = 350,
+    navigationCrowdMoveMs = 6000,
+    companionStackDistance = 0.45,
+    companionStackHoldMs = 1500,
+    companionUnstackCooldownMs = 10000,
     navigationTrafficDeadlockMs = 2200,
     navigationTrafficWaiterMs = 5000,
     movementRecorderWindowMs = 30000,
@@ -487,9 +495,14 @@ local valueData = {
     navigationWindowApproachLateralTolerance = 0.10,
     navigationWindowApproachNormalTolerance = 0.12,
     navigationWindowApproachSetback = 0.38,
+    navigationFenceApproachNormalTolerance = 0.12,
     navigationTraversalExitClearance = 0.38,
     navigationTraversalExitTolerance = 0.08,
     navigationTraversalExitTimeoutMs = 2000,
+    nativeTraversalStartTimeoutMs = 1500,
+    nativeTraversalEffectStartTimeoutMs = 3500,
+    nativeTraversalTimeoutMs = 15000,
+    nativeTraversalRopeTimeoutMs = 30000,
     -- High-wall reactions are outcome-driven but intentionally occasional.
     -- Actor and party gates prevent a fence line from becoming a chorus when
     -- several companions traverse it in succession.
@@ -514,7 +527,6 @@ local valueData = {
     navigationContinuousFollowLookahead = 6,
     formationTrackMaxSquares = 48,
     formationTrackJoinCandidates = 12,
-    formationOpenDistance = 6,
     -- A visible leader in open ground is intercepted at the current formation
     -- slot instead of replaying every bend in the leader's breadcrumb trail.
     formationOpenInterceptDistance = 14,
@@ -554,7 +566,6 @@ local valueData = {
     vehicleWeaponsFreeMaxSpeedKph = 30,
     vehicleFireSpacingMs = 240,
 
-    combatRetreatPressure = 3.5,
     combatFirearmMinDistance = 2.2,
     combatRangedSpacingScale = 0.7,
     combatRangedRepositionMaxMs = 2200,
@@ -682,6 +693,9 @@ local valueData = {
     combatRescueRadius = 15,
     combatRescueReach = 2.0,
     combatRescuePriority = 35,
+    combatGroundedPriority = 24,
+    -- Give a nearby companion room to finish a grounded target.
+    combatGroundedLaneYieldMs = 1800,
     -- A fit fellow (health 70+) with no zombie after it within 3 m and no free
     -- zombie within 2.25 m strikes a zombie biting a friend within 6 m, from
     -- the edge of its reach, where the friend is beyond the swing (reach +
@@ -818,7 +832,6 @@ local valueData = {
     combatBarkSoundRadius = 8,
 
     downedHealth = 18,
-    downedRecoverHealth = 25,
     -- Interaction routing includes diagonal neighbour squares (sqrt(2) tiles).
     -- Keep treatment range above that boundary so an actor which Navigation has
     -- truthfully marked arrived can enter the treatment animation next tick.
@@ -846,13 +859,10 @@ local valueData = {
     -- containers to look, and the total item budget across all containers.
     medicalBandageSearchDepth = 3,
     medicalBandageSearchLimit = 400,
-    -- How close the player must be to hand-bandage a companion, and how long the
-    -- player's bandaging timed action takes (game ticks).
+    -- How close the player must be to hand-bandage a companion.
     medicalPlayerBandageRange = 2.0,
-    medicalPlayerBandageActionTicks = 220,
 
     encounterIntervalMs = 1000,
-    encounterActiveRadius = 75,
     encounterDespawnRadius = 150,
     -- Unrecruited survivors scavenge independently around their own position.
     -- Unarmed survivors revisit the search more aggressively until they find a
@@ -907,7 +917,6 @@ local valueData = {
     ritualEmoteHoldMs = 1800,
     duckRitualPickupScore = 140,
     duckRitualApproachRange = 1.25,
-    duckRitualRecoveryRetryMs = 2500,
     duckRelicSearchBudget = 64,
     -- Completed visual actions remain claimable until their gameplay owner has
     -- committed the corresponding inventory or medical transaction.
@@ -970,6 +979,23 @@ local valueData = {
     banterSpeakerQuietMs = 15000,
     flavorPartySpeechGapMs = 20000,
     routineBanterIntervalMs = 90000,
+    crowdYieldSpeechCooldownMs = 8000,
+    followBanterSettledMs = 30000,
+    workVoiceEnabled = true,
+    workVoiceAudibleDistance = 40,
+    workVoiceNearHomeTiles = 40,
+    workVoicePartyGapMs = 6000,
+    workVoiceQuietMs = 12000,
+    workBanterChancePercent = 60,
+    workBanterDistance = 10,
+    workBanterFieldSeenMs = 10000,
+    workBanterFirstDelayMs = 45000,
+    workBanterIntervalMs = 150000,
+    workBanterReplyMs = 3000,
+    workBanterRetryMs = 15000,
+    workBanterSettleMs = 20000,
+    workCampBanterChancePercent = 50,
+    workCampBanterIntervalMs = 210000,
     -- Intrusive thoughts replace an eligible ambient beat. They never add a
     -- new speech timer or interrupt an owned action.
     intrusiveThoughtsEnabled = true,
@@ -1085,8 +1111,6 @@ local valueData = {
     sneezeColdChancePercent = 5,
     sneezeColdTemperature = 5,
     sneezeColdWindowMs = 300000,
-    workoutMinMs = 20000,
-    workoutMaxMs = 40000,
     workoutSafeMs = 10000,
     workoutMorningStartHour = 6,
     workoutMorningEndHour = 10,
@@ -1134,8 +1158,6 @@ local valueData = {
     -- unless it is at least this much farther than the switch advantage allows.
     combatEngagedElsewhereMargin = 0.25,
     zombieTargetMaxChecks = 128,
-    zombieTargetMemoryFrames = 200,
-    zombieAttackReach = 1.3,
     zombieAttackHoldRadius = 3.0,
     zombieAttackReswingMinMs = 300,
     -- A detached non-local IsoPlayer is absent from the stock local-player
@@ -1218,6 +1240,9 @@ local valueData = {
     -- facing can legitimately remain in a deferred turn state, so begin the
     -- final furniture animation after this bounded alignment attempt.
     furnitureTurnTimeoutMs = 1500,
+    downtimeFurnitureFailureCooldownMs = 60000,
+    downtimeFurnitureRadius = 8,
+    downtimeFurnitureSquareBudget = 200,
     ambientRepeatCooldownMs = 60000,
     -- Idle residents may borrow one real, non-reserved literature item from a
     -- nearby marked camp storage. The exact item is returned on every terminal
@@ -1348,7 +1373,7 @@ local valueData = {
 
     -- Companions advance their native hunger/thirst stats at one third of the
     -- player's rate; the native non-local update skips both increases.
-    needsRateMultiplier = 1 / 3,
+    needsRateMultiplier = 0.3333333333333333,
     needsRateSampleMs = 1000,
     needsNaturalDeltaLimit = 1.0,
     needsHungerThreshold = 0.70,
@@ -1377,6 +1402,8 @@ local valueData = {
 
     -- Bounded Base Life state keeps per-pulse work and long-world saves predictable.
     baseDefaultAreaRadius = 12,
+    baseLayoutLegendX = 90,
+    baseLayoutLegendY = 160,
     baseMaxZones = 24,
     baseMaxStorages = 32,
     baseMaxMaintenanceTargets = 64,
@@ -1435,7 +1462,7 @@ local valueData = {
     farmReceiptLimit = 128,
     farmRecoveryPerPulse = 4,
     farmActionMaxMs = 120000,
-    farmBlockedRetryMs = 30000,
+    farmCarrierLostMs = 120000,
     farmSpeechGroupCooldownMs = 12000,
     farmDayStartHour = 6,
     farmDayEndHour = 21,
@@ -1566,12 +1593,12 @@ local valueData = {
     productionChopMaxMs = 180000,
     productionActionMaxMs = 120000,
     productionBlockedRetryMs = 30000,
+    productionRetryBaseMs = 750,
     productionRestMaxMs = 60000,
     productionLoudThreatRadius = 20,
     productionBurialBodyRadius = 2,
     -- Bounded recursive look inside a corpse before an irreversible disposal.
     productionDisposalScanBudget = 256,
-    productionSpeechActorCooldownMs = 45000,
     productionSpeechGroupCooldownMs = 12000,
     burialAmenChancePercent = 50,
     burialAmenDistance = 8,
@@ -1656,8 +1683,6 @@ local valueData = {
     dangerSignalHoldMs = 900,
 
     debugSpawnEnabled = false,
-    debugPersona = nil, -- debug engine only; spiffy / ellis / duty / deep on the next eligible fresh PC
-    debugLockKind = nil, -- debug engine only; consumes the next new locked PC
     debugSpawnIntervalMs = 60000,
     -- Private playtest encounters are deliberately close and may use a visible
     -- square when open terrain offers no unseen candidate. Production spawn
@@ -1718,6 +1743,12 @@ local valueData = {
     oddballMaxActive = 2,
     oddballScanIntervalMs = 30000,
     oddballScanSampleBudget = 96,
+    oddballGoreCloakHours = 18,
+    -- Rain accelerates the loss of Red's gore disguise.
+    oddballGoreRainMultiplier = 4,
+    oddballPoseRevealDistance = 2,
+    oddballPoseStepCooldownMs = 4000,
+    oddballPoseWatchAngle = 60,
     oddballLorettaRescueHours = 72,
     oddballLorettaDarrenRadius = 20,
     oddballLorettaThirst = 0.8,

@@ -384,7 +384,7 @@ local function sustainNativeEngagement(zombie, actor, current, elapsed, distance
     -- obstruction on every call before touching that visibility bit.
     local attackAccepted, attackReason, attackStarted =
         false, "outside_native_start_range", false
-    if distance <= config("zombieAttackNativeStartRadius", 1.0) then
+    if distance <= config("zombieAttackNativeStartRadius", 0.72) then
         attackAccepted, attackReason, attackStarted = requestNativeAttack(zombie, actor)
     end
     if attackAccepted or attackStarted then
@@ -491,7 +491,7 @@ local function resolveGrapple(actor, current, attackers, evidence)
         return "in_vehicle"
     end
     local grabbed = grabState[actor]
-    local threshold = config("zombieGrabThreshold", 2)
+    local threshold = config("zombieGrabThreshold", 3)
     if grabbed and grabbed.pinned then
         -- Once the grace window has expired, the drag-down is fatal. Keep the
         -- living actor in the native death pose just long enough to own its
@@ -557,7 +557,7 @@ local function resolveGrapple(actor, current, attackers, evidence)
         end
         local held = current - (grabbed.pinnedAt or current)
         -- Grace expired while still pinned: the swarm drags it down for good.
-        if held >= config("zombieGrabGraceMs", 9000) then
+        if held >= config("zombieGrabGraceMs", 6000) then
             -- Give the final line a living chat owner before permanent
             -- death cleanup removes the actor from the world.
             if SC.Dialogue and type(SC.Dialogue.sayLastWords) == "function" then
@@ -574,7 +574,7 @@ local function resolveGrapple(actor, current, attackers, evidence)
         if held >= config("zombieGrabMinDurationMs", 1500)
             and current >= (grabbed.nextEscapeAt or 0) then
             grabbed.nextEscapeAt = current + config("zombieGrabEscapeIntervalMs", 1000)
-            local escape = config("zombieGrabEscapeChance", 0.2) * (0.5 + grappleEffectiveness(actor))
+            local escape = config("zombieGrabEscapeChance", 0.45) * (0.5 + grappleEffectiveness(actor))
             if randChance() < escape then
                 grabBark(actor, "grab.escaped")
                 releaseCompanion(actor)
@@ -603,8 +603,8 @@ local function resolveGrapple(actor, current, attackers, evidence)
     end
     if attackers >= threshold and current >= (grabbed and grabbed.immuneUntil or 0) then
         local lastAttempt = grabbed and grabbed.lastAttemptAt or -math.huge
-        if current - lastAttempt >= config("zombieGrabAttemptCooldownMs", 1200) then
-            local chance = config("zombieGrabChance", 0.3)
+        if current - lastAttempt >= config("zombieGrabAttemptCooldownMs", 500) then
+            local chance = config("zombieGrabChance", 0.5)
                 * math.max(0.2, 1.5 - grappleEffectiveness(actor))
             if randChance() < chance then
                 knockCompanionDown(actor)

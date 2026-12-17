@@ -165,9 +165,10 @@ do
         'medical approach requests cardinal goals for the actual shifted patient')
     local arrival=captured.intent.arrivalDistance
     check(arrival>0 and arrival<=0.15,'medical approach uses a tight native arrival radius')
+    local clinicalRange=SC.Config.get('medicalRange')
     for _,target in ipairs(captured.targets) do
         local _,distance=U.arrived(patient,target,{targetKind='square',distance=0})
-        check(distance+arrival<=(tonumber(U.config('medicalRange')) or 1.35)+0.000001,
+        check(distance+arrival<=clinicalRange+0.000001,
             'every shifted-patient goal plus arrival slack lies inside exact clinical contact')
     end
     local target=captured.targets[1]

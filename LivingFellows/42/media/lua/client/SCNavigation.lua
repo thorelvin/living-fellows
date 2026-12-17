@@ -4617,7 +4617,7 @@ local function tryRepairMovingPath(actor, state, sourceSquare, goalSquare, conte
     end
     if existingGoal then return commitRepair({}, existingGoal, "trimmed") end
     local repairSlice = P().newSlice({ clock = utility.nowMs },
-        utility.config("navigationSliceBudgetMs") or 2)
+        utility.config("navigationSliceBudgetMs") or 3)
     local tail, seen = {}, {}
     for index = firstRetained, #state.path do
         local key = squareKey(state.path[index])
@@ -6512,7 +6512,7 @@ local function recoverFromStuck(actor, state, goalSquare, movementMode, intent, 
     if preview.type == "stairs_or_slope" or telemetry.turningToObstacle == true
         or telemetry.pending == true then
         stuckDelay = math.max(stuckDelay,
-            utility.config("navigationNativeTurnGraceMs") or 3200)
+            utility.config("navigationNativeTurnGraceMs") or 900)
     end
     if directRouteNoNetMotion(actor, state, now,
             math.max(5000, stuckDelay * 2)) then
@@ -8917,7 +8917,7 @@ function Navigation.interact(actor, object, action, options)
             V().release(object, actor)
             return false, "curtain_failed"
         end
-        curtainTimes[object] = now + (utility.config("curtainCooldownMs") or 6000)
+        curtainTimes[object] = now + (utility.config("curtainCooldownMs") or 45000)
         V().release(object, actor)
         return true, "done"
     end

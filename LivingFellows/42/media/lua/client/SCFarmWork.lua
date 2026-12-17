@@ -330,11 +330,11 @@ end
 function FarmWork.isFarmingSupply(item)
     if not item then return false end
     if SC.AnimalWork and SC.AnimalWork.isFeed(item) then return true end
-    if config("animalMilkEnabled",0)==1 and SC.AnimalWork
+    if config("animalMilkEnabled",1)==1 and SC.AnimalWork
         and (SC.AnimalWork.milkContainer(item)
-            or config("animalSheepEnabled",0)==1 and config("animalSheepMilkEnabled",0)==1
+            or config("animalSheepEnabled",1)==1 and config("animalSheepMilkEnabled",1)==1
                 and SC.AnimalWork.milkContainer(item,"SheepMilk")) then return true end
-    if config("animalShearEnabled",0)==1 and U().itemHasTag(item,"SHEAR") then return true end
+    if config("animalShearEnabled",1)==1 and U().itemHasTag(item,"SHEAR") then return true end
     local kind = string.lower(U().itemType(item))
     if U().itemHasTag(item, "DIG_PLOW") or U().itemHasTag(item, "COMPOST") then return true end
     if string.find(kind, "wateringcan", 1, true)

@@ -595,7 +595,7 @@ function Performance.cachePut(namespace, key, value, ttlMs, current)
     end
     entry.value = value
     entry.expires = current + math.max(1, tonumber(ttlMs)
-        or configured("performanceCacheTtlMs", 75))
+        or configured("performanceCacheTtlMs", 250))
     local namespaceLimit, totalLimit = cacheLimits()
     while bucket.count > namespaceLimit do
         if not evictBucketOldest(name, bucket) then break end

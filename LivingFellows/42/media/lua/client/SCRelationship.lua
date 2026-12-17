@@ -309,7 +309,7 @@ local function recordEvent(state, kind, changes)
     if type(changes.eventId)=="string" then memory.eventId=changes.eventId:sub(1,100) end
     if changes.witnessed ~= nil then memory.witnessed = changes.witnessed == true end
     state.memories[#state.memories + 1] = memory
-    local maximum = tonumber(U().config("maxMemories")) or 24
+    local maximum = tonumber(U().config("maxMemories")) or 64
     while #state.memories > maximum do table.remove(state.memories, 1) end
     state.trust = clamp((state.trust or 0) + (tonumber(changes.trust) or 0), 0, 100)
     state.bond = clamp((state.bond or 0) + (tonumber(changes.bond) or 0), 0, 100)

@@ -72,7 +72,7 @@ workCase("target_no_barricade_support", "barricade", function(c, _, object)
     object.getBarricadeForCharacter = nil
 end)
 
-for _, elapsed in ipairs({ 59999, 60000, 60001 }) do
+for _, elapsed in ipairs({ 89999, 90000, 90001 }) do
     workCase("approach_timeout_" .. elapsed, "barricade", function(c, target)
         c.state.workCommandSerial = c.commands.commandSerial
         c.state.workProgressKey = "work:" .. target.objectId .. ":barricade:nil"

@@ -13,7 +13,7 @@ local function number(o,m,...) return tonumber((value(o,m,...))) end
 local function config(k,d) return tonumber(U().config(k)) or d end
 local function note() B().noteWorkOwnershipMutation() end
 local function enabled()
-    return A().speciesEnabled("sheep") and config("animalWorkEnabled",1)==1 and config("animalShearEnabled",0)==1
+    return A().speciesEnabled("sheep") and config("animalWorkEnabled",1)==1 and config("animalShearEnabled",1)==1
 end
 
 function W.facts(animal,continuing)

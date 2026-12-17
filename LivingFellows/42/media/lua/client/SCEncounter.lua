@@ -3813,7 +3813,7 @@ local function neutralUpdate(actor, player, rootRuntime, snapshot, state)
         end
         debugProtected = false
     end
-    if player and playerDistance > (utility.config("encounterDespawnRadius") or 95)
+    if player and playerDistance > (utility.config("encounterDespawnRadius") or 150)
         and not playerCanSee and not debugProtected then
         local debugDescription = debugActor and type(spawnService.debugDescription) == "function"
             and spawnService.debugDescription(actor, player) or nil

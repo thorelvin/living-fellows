@@ -276,8 +276,10 @@ local function defaultState(source, recruited)
             z = boundedNumber(order.anchor.z, 0, -128, 128, false),
         }
     end
-    local defaultOrder = recruited == true
-        and SC.Config.get("orders", "defaultOrder") or "wander"
+    local defaultOrder = "wander"
+    if recruited == true then
+        defaultOrder = SC.Config.get("orders", "defaultOrder") or "follow"
+    end
     local defaultScavenge = recruited == true
         and SC.Config.get("orders", "defaultScavenge") == true
     local currentOrder = orders[order.current] and order.current
