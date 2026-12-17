@@ -6026,6 +6026,24 @@ end
 
 -- Steps commit in order. If a later action refuses, keep the completed
 -- settlements and leave the camp in place, so another attempt can continue.
+function operations.settleAbandonedJob(base, job, reason)
+    if SC.CampJobs.ABANDON_SAFETY_REASONS[reason] then return false, reason end
+    local policy = SC.CampJobs.definition(job.type)
+    local method = policy.settleAbandon and policy.settleAbandon[reason]
+    local owner = method and SC[policy.owner]
+    local settle = owner and owner[method]
+    if type(settle) ~= "function" or findById(base.jobs, job.id) ~= job then
+        return false, reason
+    end
+    local settled, why = settle(job, job.reservedBy or job.assignedId)
+    if settled ~= true then return false, why or reason end
+    local current, index = findById(base.jobs, job.id)
+    if current ~= job then return false, "camp_job_changed_during_pause" end
+    job.state, job.reservedBy, job.leaseUntil, job.updatedAt = "cancelled", nil, 0, now()
+    table.remove(base.jobs, index)
+    return true
+end
+
 operations.abandonSteps = {
     function()
         if SC.BaseWatch and SC.BaseWatch.current and SC.BaseWatch.current() then
@@ -6084,7 +6102,10 @@ operations.abandonSteps = {
                 table.remove(base.jobs, index)
             elseif job and job.state ~= "completed" and job.state ~= "cancelled" then
                 local okay, reason = BaseLife.cancelJob(id)
-                if okay ~= true then return false, reason or "base_abandon_cancel_failed" end
+                if okay ~= true then
+                    local settled, why = operations.settleAbandonedJob(base, job, reason)
+                    if settled ~= true then return false, why or "base_abandon_cancel_failed" end
+                end
             end
         end
         return true

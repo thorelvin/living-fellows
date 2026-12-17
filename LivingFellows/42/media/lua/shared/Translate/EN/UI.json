@@ -1029,6 +1029,7 @@
     "UI_SC_Base_CookNight": "Outdoor cooking can start when camp allows work outside.",
     "UI_SC_Base_CookRain": "The Chef is waiting for the rain to stop.",
     "UI_SC_Base_CookRecovery": "Check the last cooking fire and its supplies before retrying.",
+    "UI_SC_Base_CookFinishHeat": "Let the cook take the meal off the heat before trying again.",
     "UI_SC_Base_StorageFullRow": "%1: storage full; waiting for space (%2)",
     "UI_SC_Base_StorageFullSpeech": "The storage is full. I'll wait until there's space.",
     "UI_SC_Base_Readiness": "Readiness: %1%%",

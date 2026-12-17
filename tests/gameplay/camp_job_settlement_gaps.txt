@@ -3,7 +3,6 @@
 SC_TEST_SETTLEMENT_GAPS = [[
 barricade | marked opening | offduty | S2
 barricade | marked opening | role | S2
-build | leased blueprint | abandon | S4
 build | leased blueprint | cancel | S1
 build | leased blueprint | offduty | S2
 build | leased blueprint | role | S2
@@ -14,14 +13,10 @@ clean | tool-return-unloaded | cancel | S1
 clean | tool-return-unloaded | death | S3
 clean | tool-return-unloaded | offduty | S2
 cook | heating-owned-outdoor | cancel | S1
-cook | heating-owned-oven | abandon | S4
 cook | heating-owned-oven | cancel | S1
 cook | heating-owned-oven | death | S3
-cook | heating-preexisting-oven | abandon | S4
 cook | heating-preexisting-oven | cancel | S1
-cook | ingredients-carried-cold | abandon | S4
 cook | ingredients-carried-cold | cancel | S1
-cook | ingredients-carried-work-blocked | abandon | S4
 cook | ingredients-carried-work-blocked | cancel | S1
 craft_supply | assigned supply | offduty | S2
 craft_supply | assigned supply | role | S2
@@ -60,11 +55,9 @@ sort_floor | carrying | role | S2
 stack_logs | borrowed_rope | role | S2
 stack_logs | rope_home_unloaded | cancel | S1
 unload_vehicle | carried_trunk_item | role | S2
-unload_vehicle | trunk_locked | abandon | S4
 unload_vehicle | trunk_locked | cancel | S1
 unload_vehicle | trunk_locked | offduty | S2
 wash_dressings | review | offduty | S2
-wash_dressings | source-unloaded | abandon | S4
 wash_dressings | source-unloaded | cancel | S1
 wash_dressings | source-unloaded | offduty | S2
 wash_dressings | washing | role | S2

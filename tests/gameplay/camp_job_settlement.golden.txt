@@ -7,7 +7,7 @@ build | leased blueprint | cancel | false,base_job_owner_state_missing,- | build
 build | leased blueprint | role | true,record,- | build/active/worker/worker/-/-/- | worker | none | off | S2 | owner
 build | leased blueprint | offduty | true,record,- | build/pending/worker/-/left_base_duty/-/- | none | none | off | S2 | owner
 build | leased blueprint | death | true,-,- | build/pending/-/-/-/-/- | angler,chef,corpsekeeper,farmer,forager,generalist,guard,maintainer,medic,quartermaster,successor,trapper,woodcutter | none | off | - | owner
-build | leased blueprint | abandon | false,base_job_owner_state_missing,- | build/active/worker/worker/-/-/- | worker | none | off | S4 | owner
+build | leased blueprint | abandon | true,record,- | gone | none | none | off | - | owner
 build | player building | cancel | false,player_build_in_progress,- | build/manual/-/-/-/-/- | none | none | off | - | owner
 build | player building | role | true,record,- | build/manual/-/-/-/-/- | none | none | off | - | owner
 build | player building | offduty | true,record,- | build/manual/-/-/-/-/- | none | none | off | - | owner
@@ -48,17 +48,17 @@ cook | heating-owned-oven | cancel | false,chef_hot_cook_recovery_pending,- | co
 cook | heating-owned-oven | role | false,chef_hot_cook_recovery_pending,- | cook/active/worker/worker/-/-/- | worker | none | on | - | fixture
 cook | heating-owned-oven | offduty | false,chef_hot_cook_recovery_pending,- | cook/active/worker/worker/-/-/- | worker | none | on | - | fixture
 cook | heating-owned-oven | death | true,-,- | gone | none | none | on | S3 | fixture
-cook | heating-owned-oven | abandon | false,chef_hot_cook_recovery_pending,- | cook/active/worker/worker/-/-/- | worker | none | on | S4 | fixture
+cook | heating-owned-oven | abandon | false,chef_hot_cook_recovery_pending,- | cook/active/worker/worker/-/-/- | worker | none | on | - | fixture
 cook | heating-preexisting-oven | cancel | false,chef_hot_cook_recovery_pending,- | cook/active/worker/worker/-/-/- | worker | none | off | S1 | fixture
 cook | heating-preexisting-oven | role | false,chef_hot_cook_recovery_pending,- | cook/active/worker/worker/-/-/- | worker | none | off | - | fixture
 cook | heating-preexisting-oven | offduty | false,chef_hot_cook_recovery_pending,- | cook/active/worker/worker/-/-/- | worker | none | off | - | fixture
 cook | heating-preexisting-oven | death | true,-,- | gone | none | none | off | - | fixture
-cook | heating-preexisting-oven | abandon | false,chef_hot_cook_recovery_pending,- | cook/active/worker/worker/-/-/- | worker | none | off | S4 | fixture
+cook | heating-preexisting-oven | abandon | false,chef_hot_cook_recovery_pending,- | cook/active/worker/worker/-/-/- | worker | none | off | - | fixture
 cook | ingredients-carried-cold | cancel | false,chef_return_receipt_recovery_required,- | cook/active/worker/worker/-/-/- | worker | 1:SC_ChefSupplyReceipt=held | off | S1 | fixture
 cook | ingredients-carried-cold | role | false,chef_return_receipt_recovery_required,- | cook/active/worker/worker/-/-/- | worker | 1:SC_ChefSupplyReceipt=held | off | - | fixture
 cook | ingredients-carried-cold | offduty | false,chef_return_receipt_recovery_required,- | cook/active/worker/worker/-/-/- | worker | 1:SC_ChefSupplyReceipt=held | off | - | fixture
 cook | ingredients-carried-cold | death | true,-,- | gone | none | 1:SC_ChefSupplyReceipt=stale-free | off | - | fixture
-cook | ingredients-carried-cold | abandon | false,chef_return_receipt_recovery_required,- | cook/active/worker/worker/-/-/- | worker | 1:SC_ChefSupplyReceipt=held | off | S4 | fixture
+cook | ingredients-carried-cold | abandon | true,record,- | gone | none | 1:SC_ChefSupplyReceipt=clear | off | - | fixture
 cook | ingredients-carried-rebound | cancel | true,record,- | gone | none | 1:SC_ChefSupplyReceipt=clear | off | - | fixture
 cook | ingredients-carried-rebound | role | true,record,- | gone | none | 1:SC_ChefSupplyReceipt=clear | off | - | fixture
 cook | ingredients-carried-rebound | offduty | true,record,- | gone | none | 1:SC_ChefSupplyReceipt=clear | off | - | fixture
@@ -69,7 +69,7 @@ cook | ingredients-carried-work-blocked | retry | true,record,- | cook/pending/w
 cook | ingredients-carried-work-blocked | role | false,chef_return_receipt_recovery_required,- | cook/blocked/worker/-/chef_food_storage_unavailable/-/- | worker | 1:SC_ChefSupplyReceipt=held | off | - | fixture
 cook | ingredients-carried-work-blocked | offduty | false,chef_return_receipt_recovery_required,- | cook/blocked/worker/-/chef_food_storage_unavailable/-/- | worker | 1:SC_ChefSupplyReceipt=held | off | - | fixture
 cook | ingredients-carried-work-blocked | death | true,-,- | gone | none | 1:SC_ChefSupplyReceipt=stale-free | off | - | fixture
-cook | ingredients-carried-work-blocked | abandon | false,chef_return_receipt_recovery_required,- | cook/blocked/worker/-/chef_food_storage_unavailable/-/- | worker | 1:SC_ChefSupplyReceipt=held | off | S4 | fixture
+cook | ingredients-carried-work-blocked | abandon | true,record,- | gone | none | 1:SC_ChefSupplyReceipt=clear | off | - | fixture
 craft_supply | assigned supply | cancel | true,record,- | gone | none | none | off | - | owner
 craft_supply | assigned supply | role | true,record,- | craft_supply/active/worker/worker/-/-/- | worker | none | off | S2 | owner
 craft_supply | assigned supply | offduty | true,record,- | craft_supply/pending/worker/-/left_base_duty/-/- | none | none | off | S2 | owner
@@ -380,7 +380,7 @@ unload_vehicle | trunk_locked | retry | true,record,- | unload_vehicle/pending/w
 unload_vehicle | trunk_locked | role | true,record,- | unload_vehicle/blocked/worker/-/car_trunk_locked/-/- | worker | 1:LF_CarUnloadJob=held | off | - | owner
 unload_vehicle | trunk_locked | offduty | true,record,- | unload_vehicle/blocked/worker/-/car_trunk_locked/-/- | none | 1:LF_CarUnloadJob=held | off | S2 | owner
 unload_vehicle | trunk_locked | death | true,-,- | unload_vehicle/pending/-/-/-/-/- | angler,builder,chef,corpsekeeper,farmer,forager,generalist,guard,maintainer,medic,successor,trapper,woodcutter | 1:LF_CarUnloadJob=stale-free | off | - | owner
-unload_vehicle | trunk_locked | abandon | false,car_trunk_locked,- | unload_vehicle/blocked/worker/-/car_trunk_locked/-/- | worker | 1:LF_CarUnloadJob=held | off | S4 | owner
+unload_vehicle | trunk_locked | abandon | true,record,- | gone | none | 1:LF_CarUnloadJob=clear | off | - | owner
 wash_dressings | review | cancel | true,record,- | gone | none | 1:LF_DressingWashJob=stale-free | off | - | owner
 wash_dressings | review | retry | true,record,- | gone | none | 1:LF_DressingWashJob=stale-free | off | - | owner
 wash_dressings | review | role | true,record,- | wash_dressings/blocked/worker/-/dressing_wash_uncertain/-/review | worker | 1:LF_DressingWashJob=held | off | - | owner
@@ -392,7 +392,7 @@ wash_dressings | source-unloaded | retry | true,record,- | wash_dressings/pendin
 wash_dressings | source-unloaded | role | true,record,- | wash_dressings/blocked/worker/-/base_storage_unloaded/-/- | worker | 1:LF_DressingWashJob=held | off | - | owner
 wash_dressings | source-unloaded | offduty | true,record,- | wash_dressings/blocked/worker/-/base_storage_unloaded/-/- | none | 1:LF_DressingWashJob=held | off | S2 | owner
 wash_dressings | source-unloaded | death | true,-,- | wash_dressings/pending/-/-/-/-/- | angler,builder,chef,corpsekeeper,farmer,forager,generalist,guard,maintainer,quartermaster,successor,trapper,woodcutter | 1:LF_DressingWashJob=stale-free | off | - | owner
-wash_dressings | source-unloaded | abandon | false,dressing_storage_missing,- | wash_dressings/blocked/worker/-/base_storage_unloaded/-/- | worker | 1:LF_DressingWashJob=held | off | S4 | owner
+wash_dressings | source-unloaded | abandon | true,record,- | gone | none | 1:LF_DressingWashJob=clear | off | - | owner
 wash_dressings | washing | cancel | true,record,- | gone | none | 1:LF_DressingWashJob=clear | off | - | owner
 wash_dressings | washing | role | true,record,- | wash_dressings/active/worker/worker/-/-/- | worker | 1:LF_DressingWashJob=held | off | S2 | owner
 wash_dressings | washing | offduty | true,record,- | wash_dressings/pending/-/-/left_base_duty/-/- | angler,builder,chef,corpsekeeper,farmer,forager,generalist,guard,maintainer,quartermaster,successor,trapper,woodcutter | 1:LF_DressingWashJob=clear | off | - | owner

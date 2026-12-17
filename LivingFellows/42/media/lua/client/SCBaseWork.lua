@@ -4248,6 +4248,32 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
     return true, "base_job_cancelled"
 end
 
+-- A missing runtime job record is only useful with independent native and
+-- timed-action queue proof. Never clear or stop another activity here.
+function BaseWork.abandonWorkerIdle(actor)
+    local native = SC.NativeActions
+    if not actor or not native or type(native.isWorkActive) ~= "function"
+        or native.isWorkActive(actor) or native.workKind and native.workKind(actor) ~= nil
+        or type(ISTimedActionQueue) ~= "table"
+        or type(ISTimedActionQueue.getTimedActionQueue) ~= "function" then return false end
+    local known, queue = pcall(ISTimedActionQueue.getTimedActionQueue, actor)
+    if not known or type(queue) ~= "table" or queue.current ~= nil
+        or type(queue.queue) ~= "table" or #queue.queue ~= 0 then return false end
+    local actions, readable = U().call(actor, "getCharacterActions")
+    if not readable or not actions then return false end
+    if type(actions) == "table" then return #actions == 0 end
+    local count, counted = U().call(actions, "size")
+    return counted and count == 0
+end
+
+function BaseWork.abandonBuild(job, ownerId)
+    local actor = ownerId and U().resolveActor(ownerId)
+    if not actor or states[actor] or not BaseWork.abandonWorkerIdle(actor) then
+        return false, "base_abandon_worker_busy"
+    end
+    return true
+end
+
 local function readChoreData(item)
     return U().modData(item) or nil
 end

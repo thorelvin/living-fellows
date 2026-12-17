@@ -17,6 +17,8 @@ Jobs.ABANDON_SAFETY_REASONS = {
     base_watch_active = true,
     player_build_in_progress = true,
     chef_fire_shutdown_pending = true,
+    chef_hot_cook_recovery_pending = true,
+    base_abandon_worker_busy = true,
     preserve_oven_hot = true,
     preserve_oven_unloaded = true,
     chef_cooker_unloaded = true,
@@ -107,6 +109,7 @@ local definitions = {
         workVoiceGroup = "barricade",
     },
     build = {
+        settleAbandon = { base_job_owner_state_missing = "abandonBuild" },
         owner = "BaseWork",
         cancelRoute = "leasedBuild",
         affinity = { generalist = 2, builder = 10 },
@@ -142,6 +145,7 @@ local definitions = {
         workVoiceGroup = "clean",
     },
     cook = {
+        settleAbandon = { chef_return_receipt_recovery_required = "abandonWithdrawnSupplies" },
         roleLoss = { chef = "cancel_assigned" },
         owner = "ChefWork",
         receiptKind = "cook",
@@ -407,6 +411,7 @@ local definitions = {
         unstartedCraft = true,
     },
     unload_vehicle = {
+        settleAbandon = { car_trunk_locked = "abandonLockedTrunk" },
         owner = "VehicleUnload",
         exactCargo = true,
         cancelRoute = "baseWork",
@@ -416,6 +421,8 @@ local definitions = {
         workVoiceGroup = "unload",
     },
     wash_dressings = {
+        settleAbandon = { dressing_storage_missing = "abandonCarriedBatch",
+            destination_full = "abandonCarriedBatch" },
         owner = "BandageWashing",
         receiptKind = "dressings",
         cancelRoute = "stockTransfer",

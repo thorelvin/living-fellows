@@ -113,6 +113,7 @@ local function actorAt(id, square)
     function actor:getModData() return self.data end
     function actor:isDead() return self.dead == true end
     function actor:getVehicle() return nil end
+    function actor:getCharacterActions() return {} end
     function actor:getMaxWeight() return 50 end
     function actor:getMaxWeightBase() return 50 end
     return actor

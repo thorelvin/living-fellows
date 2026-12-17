@@ -3263,6 +3263,47 @@ function Chef.cancelJob(job, ownerId)
     return true
 end
 
+-- This saved phase precedes the first recipe action. In an abandoned
+-- camp the exact known inputs can stay with the cook, without a return trip.
+function Chef.abandonWithdrawnSupplies(job, ownerId)
+    local target = job.target
+    if not target or target.cookPhase ~= "supplies_withdrawn" then
+        return false, "chef_return_receipt_recovery_required"
+    end
+    local actor = ownerId and U().resolveActor(ownerId)
+    local state = actor and states[actor]
+    if not actor or not SC.BaseWork.abandonWorkerIdle(actor) or ownedOutdoorHeat(job)
+        or state and (state.jobId ~= job.id or state.action or state.nativeCommitted
+            or state.fireOperation or state.ownOven) then
+        return false, "base_abandon_worker_busy"
+    end
+    local personal = SC.PersonalItems
+    if not personal or not personal.walkActorInventory then return false end
+    local wanted, found, conflict = {}, {}, false
+    local receipts = target.chefSupplies
+    if type(receipts) ~= "table" or #receipts == 0 then return false end
+    for _, receipt in ipairs(receipts) do
+        if type(receipt) ~= "table" or type(receipt.token) ~= "string" or wanted[receipt.token] or receipt.returned then
+            return false, "chef_return_receipt_recovery_required"
+        end
+        wanted[receipt.token] = true
+    end
+    local _, complete = personal.walkActorInventory(actor, function(item)
+        local data = U().modData(item)
+        local token = data and data.SC_ChefSupplyReceipt
+        if not wanted[token] then return end
+        if found[token] or personal.ownedBy(item, actor) ~= true then conflict = true return false end
+        found[token] = data
+    end, { budget = 4096 })
+    if not complete or conflict then return false, "chef_return_receipt_recovery_required" end
+    for token in pairs(wanted) do
+        if not found[token] then return false, "chef_return_receipt_recovery_required" end
+    end
+    for _, data in pairs(found) do data.SC_ChefSupplyReceipt = nil end
+    states[actor] = nil
+    return true
+end
+
 function Chef.canLeaveDuty(actorId)
     if SC.Preserve then
         local allowed, reason = SC.Preserve.canLeaveDuty(actorId)

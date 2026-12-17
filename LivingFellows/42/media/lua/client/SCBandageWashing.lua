@@ -694,6 +694,33 @@ function W.cancel(actor, job, reason)
     changed()
     return true, 'dressings_returned'
 end
+-- The ordinary return may need its old shelf. Abandon can instead
+-- release a fully identified carried batch without washing or moving it.
+function W.abandonCarriedBatch(job, ownerId)
+    local batch, state = receipt(job), runtime[job]
+    local actor = ownerId and U().resolveActor(ownerId)
+    if not actor or not SC.BaseWork.abandonWorkerIdle(actor) then
+        return false, 'base_abandon_worker_busy'
+    end
+    if not batch or batch.owner ~= U().idOf(actor) or not state or not state.items
+        or batch.phase == 'washing' or nativeOwner(actor, state) ~= 'none' then
+        return false, 'dressing_wash_uncertain'
+    end
+    for index, id in ipairs(batch.ids) do
+        local item = state.items[index]
+        if id ~= 0 and (not marked(item, job, batch, index) or not owned(actor, item)
+            or state.restoreAmbiguous and state.restoreAmbiguous[index]) then
+            return false, state.restoreStoreUnavailable and 'base_storage_unloaded' or 'dressing_wash_uncertain'
+        end
+    end
+    for index, id in ipairs(batch.ids) do
+        if id ~= 0 then clearMarker(state.items[index], job) end
+    end
+    job.target.dressingBatch, job.target.dressingReview, runtime[job] = nil, nil, nil
+    changed()
+    return true
+end
+
 function W.reconcileExpiredJob(job, ownerId)
     local batch = receipt(job)
     if not batch then return true, 'expired_dressing_job_settled' end

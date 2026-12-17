@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.257 - Settle blocked jobs when abandoning camp
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Abandoning camp can settle an idle blueprint, withdrawn Chef supplies, locked trunk cargo and an identified dressing batch. Carried items stay with their worker. Active native work, unverified custody and hot equipment still wait for safe settlement.
+
 ## 0.27.256 - Resolve reviewed preservation batches
 
 Bridge protocol 42.22-isocompanion-41.

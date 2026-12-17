@@ -610,6 +610,29 @@ function Unload.cancel(actor, job)
     return true
 end
 
+-- The ordinary cancel stopped its loot pose before checking the lock.
+-- If the worker is now idle, retire only its exact, ordinary unload stamps.
+function Unload.abandonLockedTrunk(job, ownerId)
+    local actor = ownerId and U().resolveActor(ownerId)
+    local state = actor and states[actor]
+    if not actor or not SC.BaseWork.abandonWorkerIdle(actor)
+        or state and state.jobId ~= job.id then return false, "base_abandon_worker_busy" end
+    local personal = SC.PersonalItems
+    if not personal or not personal.walkActorInventory then return false end
+    local held, conflict = {}, false
+    local _, complete = personal.walkActorInventory(actor, function(item)
+        if itemMarker(item) ~= job.id then return end
+        if personal.ownedBy(item, actor) ~= true then conflict = true return false end
+        held[#held + 1] = item
+    end, { budget = 4096 })
+    if not complete or conflict or #held == 0 then return false end
+    for _, item in ipairs(held) do
+        if not mark(item, nil) then return false end
+    end
+    states[actor] = nil
+    return true
+end
+
 if Custody and not Custody.registered("vehicle-unload", "SCVehicleUnload") then
     local function taxiHeld(_, data)
         return data[MARKER] ~= nil
