@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.264 - Camp worker cancellation
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Camp worker cancellation now declares participant order and checks that each job owner has a cleanup route.
+
 ## 0.27.263 - Camp job retry policy
 
 Bridge protocol 42.22-isocompanion-41.

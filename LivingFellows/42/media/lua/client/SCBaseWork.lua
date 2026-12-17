@@ -3716,6 +3716,150 @@ function BaseWork.isDutyDeparture(reason)
         or reason == "expedition_wood_preparation" or reason == "expedition_fishing_preparation"
 end
 
+local cancelParticipants = {
+    { name = "medicalVisits", module = "MedicalVisits", fn = "cancelActor", tableOwner = true,
+        guard = "function", argument = "raw", failure = "refuse", when = "always" },
+    { name = "bandages", module = "BandageWashing", fn = "cancelActor",
+        guard = "present", argument = "raw", failure = "refuse", when = "always" },
+    { name = "unstack", module = "LogYard", fn = "cancelActorUnstack",
+        guard = "present", argument = "actor", failure = "refuse", when = "always" },
+    { name = "radio", module = "RadioWork", fn = "pause",
+        acceptTruthy = true, failure = "refuse", when = "always" },
+    {
+        name = "transferScans", failure = "refuse", when = "always",
+        internal = function(actor)
+            for job, scan in pairs(transferScans) do
+                if scan.actor == actor then transferScans[job] = nil end
+            end
+            -- An earlier participant may have settled or replaced this state.
+            return true, nil, nil, states[actor]
+        end,
+    },
+    {
+        name = "sortBatch", failure = "refuse", when = "always",
+        internal = function(actor, state, reason, departing)
+            if not SC.SortBatch then return true end
+            local batchJob = SC.SortBatch.savedForActor(actor)
+            if not batchJob then return true end
+            state = state or stateFor(actor)
+            state.jobId = state.jobId or batchJob.id
+            local restored, why = SC.SortBatch.restoreState(actor, state, batchJob)
+            if not restored and departing and staleHaulReference(why) then
+                local staleReason = why
+                -- Walk the existing inventory in bounded slices. Never recreate absent cargo.
+                restored, why = SC.SortBatch.restoreState(actor, state, batchJob, true)
+                if restored then
+                    restored, why = SC.WorkTransport.retainBaseCargo(actor, state.cargo, batchJob, staleReason)
+                    if restored then
+                        state.cargo, state.transfer = nil, nil
+                        return true, nil, true, state
+                    end
+                end
+            end
+            if not restored then return false, why end
+            return true, nil, nil, state
+        end,
+    },
+    { name = "floorActor", module = "FloorSort", fn = "cancelActor", guard = "function",
+        argument = "actor", fallback = "floor_sort_cancel_failed", failure = "refuse", when = "always" },
+    {
+        name = "unleasedStack", failure = "refuse", when = "departing",
+        internal = function(actor, state, reason)
+            if not SC.LogYard or type(SC.BaseLife.releaseUnleasedStackJobs) ~= "function" then return true end
+            local released, why, cargoReason = SC.BaseLife.releaseUnleasedStackJobs(actorId(actor), reason)
+            if released ~= true then return false, why end
+            return true, nil, cargoReason == "base_cargo_retained"
+        end,
+    },
+    -- Settle visuals and exact items while the worker still owns the lease.
+    {
+        name = "storageVisual", failure = "refuse", when = "withState",
+        internal = function(actor, state, reason)
+            return cancelStorageVisual(actor, state, reason or "base_work_cancelled")
+        end,
+    },
+    {
+        name = "floorJob", failure = "refuse", when = "withState",
+        internal = function(actor, state)
+            local job = state.jobId and SC.BaseLife.job(state.jobId) or nil
+            if jobUpdate(job) == "sort_floor" then
+                local okay = SC.FloorSort and SC.FloorSort.cancel(actor, job)
+                if okay ~= true then return false, "floor_sort_cancel_failed" end
+            end
+            return true
+        end,
+    },
+    {
+        name = "cargo", failure = "refuse", when = "withState",
+        internal = function(actor, state, reason, departing)
+            local settled, why = settleCargo(actor, state)
+            if settled ~= true and departing and staleHaulReference(why)
+                and SC.WorkTransport and type(SC.WorkTransport.retainBaseCargo) == "function" then
+                local job = state.jobId and SC.BaseLife.job(state.jobId) or nil
+                settled, why = SC.WorkTransport.retainBaseCargo(actor, state.cargo, job, why)
+                if settled then
+                    state.cargo, state.transfer = nil, nil
+                    return settled == true, why, true
+                end
+            end
+            if settled ~= true then return false, why end
+            return true
+        end,
+    },
+    {
+        name = "jobReceipts", failure = "refuse", when = "withState",
+        internal = function(actor, state, reason)
+            local job = state.jobId and SC.BaseLife.job(state.jobId) or nil
+            if jobUpdate(job) == "clean" then
+                local quiet = SC.Downtime and SC.Downtime.peek and SC.Downtime.peek(actor) or nil
+                if quiet and quiet.active and quiet.active.kind == "clean_base" then
+                    local stopped, why = SC.Downtime.cancel(actor, reason or "base_work_cancelled")
+                    if stopped ~= true then return false, why or "cleaning_busy" end
+                end
+                local returned, why = returnCleaningLoans(actor, state, job, true)
+                if returned ~= true then return false, why or "cleaning_return_pending" end
+            end
+            local fuelWork = job and SC.CampJobs.exactCargoOwner(job.type)
+            if fuelWork and type(fuelWork.cancel) == "function" and type(job.target) == "table" then
+                local returned, why = fuelWork.cancel(actor, job,
+                    SC.CampJobs.definition(job.type).forwardReleaseReason and reason or nil)
+                if returned ~= true then return false, why end
+                return true, nil, why == "base_cargo_retained"
+            end
+            return true
+        end,
+    },
+    { name = "preserve", module = "Preserve", fn = "cancelActor", failure = "refuse", when = "always" },
+    { name = "chef", module = "ChefWork", fn = "cancelActor", guard = "function",
+        failure = "refuse", when = "always" },
+    { name = "fishingNets", module = "FishingNets", fn = "cancel", acceptTruthy = true,
+        failure = "refuse", when = "always" },
+    { name = "fishing", module = "Fishing", fn = "cancel", guard = "function",
+        failure = "ignore", when = "always" },
+    { name = "gather", module = "GatherWork", fn = "cancelActor", guard = "function",
+        logFailure = "cancel-gather-task", failure = "ignore", when = "always" },
+    { name = "production", module = "Production", fn = "cancelActor", guard = "function",
+        fallback = "production_cancel_failed", failure = "protected", when = "always" },
+    { name = "farm", module = "FarmWork", fn = "cancelActor", guard = "function",
+        fallback = "farm_cancel_failed", failure = "protected", when = "always" },
+}
+
+local function callCancelParticipant(participant, actor, reason, cancelReason)
+    local owner = SC[participant.module]
+    if not owner or (participant.tableOwner and type(owner) ~= "table") then return true, true end
+    local callback = owner[participant.fn]
+    if (participant.guard == "function" and type(callback) ~= "function")
+        or (participant.guard == "present" and not callback) then return true, true end
+    local argument = cancelReason
+    if participant.argument == "raw" then argument = reason end
+    if participant.logFailure then
+        return SC.Call.checked("base-work", participant.logFailure, callback, actor, argument)
+    end
+    if participant.failure == "protected" then return pcall(callback, actor, argument) end
+    if participant.argument == "actor" then return true, callback(actor) end
+    return true, callback(actor, argument)
+end
+
 function BaseWork.cancel(actor, reason)
     local id = actor and actorId(actor)
     local life = SC.BaseLife
@@ -3736,132 +3880,27 @@ function BaseWork.cancel(actor, reason)
             end
         end
     end
-    local retainedCargo = false
+    local state, retainedCargo = nil, false
     local departing = BaseWork.isDutyDeparture(reason)
-    if type(SC.MedicalVisits) == "table" and type(SC.MedicalVisits.cancelActor) == "function" then
-        local stopped, why = SC.MedicalVisits.cancelActor(actor, reason)
-        if stopped ~= true then return false, why end
-    end
-    if SC.BandageWashing and SC.BandageWashing.cancelActor then
-        local stopped, why = SC.BandageWashing.cancelActor(actor, reason)
-        if stopped ~= true then return false, why end
-    end
-    if SC.LogYard and SC.LogYard.cancelActorUnstack then
-        local stopped, why = SC.LogYard.cancelActorUnstack(actor)
-        if stopped ~= true then return false, why end
-    end
-    if SC.RadioWork then
-        local okay, why = SC.RadioWork.pause(actor, reason or "base_work_cancelled")
-        if not okay then return false, why end
-    end
-    for job, scan in pairs(transferScans) do
-        if scan.actor == actor then transferScans[job] = nil end
-    end
-    local state = states[actor]
-    if SC.SortBatch then
-        local batchJob=SC.SortBatch.savedForActor(actor)
-        if batchJob then
-            state=state or stateFor(actor);state.jobId=state.jobId or batchJob.id
-            local restored,why=SC.SortBatch.restoreState(actor,state,batchJob)
-            if not restored and departing and staleHaulReference(why) then
-                local staleReason = why
-                -- Cold saves have only native IDs. Resolve carried identities
-                -- in bounded slices; absent members are never recreated.
-                restored,why=SC.SortBatch.restoreState(actor,state,batchJob,true)
-                if restored then
-                    restored,why=SC.WorkTransport.retainBaseCargo(actor,state.cargo,batchJob,staleReason)
-                    if restored then
-                        state.cargo,state.transfer=nil,nil
-                        retainedCargo=true
-                    end
-                end
+    local cancelReason = reason or "base_work_cancelled"
+    for index = 1, #cancelParticipants do
+        local participant = cancelParticipants[index]
+        if participant.when == "always" or (participant.when == "departing" and departing)
+            or (participant.when == "withState" and state) then
+            local called, okay, why, retained, nextState = true
+            if participant.internal then
+                okay, why, retained, nextState = participant.internal(actor, state, reason, departing)
+            else
+                called, okay, why = callCancelParticipant(participant, actor, reason, cancelReason)
             end
-            if not restored then return false,why end
-        end
-    end
-    if SC.FloorSort and type(SC.FloorSort.cancelActor) == "function" then
-        local okay, why = SC.FloorSort.cancelActor(actor)
-        if okay ~= true then return false, why or "floor_sort_cancel_failed" end
-    end
-    if departing and SC.LogYard and type(SC.BaseLife.releaseUnleasedStackJobs) == "function" then
-        local released, why, cargoReason = SC.BaseLife.releaseUnleasedStackJobs(actorId(actor), reason)
-        if released ~= true then return false, why end
-        retainedCargo = retainedCargo or cargoReason == "base_cargo_retained"
-    end
-    -- Do this before releasing the job or cancelling another subsystem. A
-    -- failed exact return leaves the receipt, worker and lease intact.
-    if state then
-        local released, why = cancelStorageVisual(actor, state, reason or "base_work_cancelled")
-        if released ~= true then return false, why end
-        local floorJob = state.jobId and SC.BaseLife.job(state.jobId) or nil
-        if jobUpdate(floorJob) == "sort_floor" then
-            local okay, why = SC.FloorSort and SC.FloorSort.cancel(actor, floorJob)
-            if okay ~= true then return false, why or "floor_sort_cancel_failed" end
-        end
-        local settled, cargoReason = settleCargo(actor, state)
-        if settled ~= true and departing
-            and staleHaulReference(cargoReason)
-            and SC.WorkTransport and type(SC.WorkTransport.retainBaseCargo) == "function" then
-            local job = state.jobId and SC.BaseLife.job(state.jobId) or nil
-            settled, cargoReason = SC.WorkTransport.retainBaseCargo(actor, state.cargo, job, cargoReason)
-            if settled then
-                state.cargo, state.transfer = nil, nil
-                retainedCargo = true
+            if participant.failure ~= "ignore" and (not called
+                or (okay ~= true and not (participant.acceptTruthy and okay))) then
+                if participant.failure == "protected" then return false, why or okay or participant.fallback end
+                if participant.fallback then why = why or participant.fallback end
+                return false, why
             end
-        end
-        if settled ~= true then return false, cargoReason end
-        local job = state.jobId and SC.BaseLife.job(state.jobId) or nil
-        if jobUpdate(job) == "clean" then
-            local quiet = SC.Downtime and SC.Downtime.peek
-                and SC.Downtime.peek(actor) or nil
-            if quiet and quiet.active and quiet.active.kind == "clean_base" then
-                local stopped, why = SC.Downtime.cancel(actor,
-                    reason or "base_work_cancelled")
-                if stopped ~= true then return false, why or "cleaning_busy" end
-            end
-            local returned, why = returnCleaningLoans(actor, state, job, true)
-            if returned ~= true then return false, why or "cleaning_return_pending" end
-        end
-        local fuelWork = job and SC.CampJobs.exactCargoOwner(job.type)
-        if fuelWork and type(fuelWork.cancel) == "function" and type(job.target) == "table" then
-            local returned, returnReason = fuelWork.cancel(actor, job,
-                SC.CampJobs.definition(job.type).forwardReleaseReason and reason or nil)
-            if returned ~= true then return false, returnReason end
-            retainedCargo = retainedCargo or returnReason == "base_cargo_retained"
-        end
-    end
-    if SC.Preserve then
-        local cancelled, cancelReason = SC.Preserve.cancelActor(actor, reason or "base_work_cancelled")
-        if cancelled ~= true then return false, cancelReason end
-    end
-    if SC.ChefWork and type(SC.ChefWork.cancelActor) == "function" then
-        local cancelled, cancelReason = SC.ChefWork.cancelActor(actor,
-            reason or "base_work_cancelled")
-        if cancelled ~= true then return false, cancelReason end
-    end
-    if SC.FishingNets then
-        local stopped, why = SC.FishingNets.cancel(actor, reason or "base_work_cancelled")
-        if not stopped then return false, why end
-    end
-    if SC.Fishing and type(SC.Fishing.cancel) == "function" then
-        SC.Fishing.cancel(actor, reason or "base_work_cancelled")
-    end
-    if SC.GatherWork and type(SC.GatherWork.cancelActor) == "function" then
-        SC.Call.checked("base-work", "cancel-gather-task",
-            SC.GatherWork.cancelActor, actor, reason or "base_work_cancelled")
-    end
-    if SC.Production and type(SC.Production.cancelActor) == "function" then
-        local called, cancelled, cancelReason = pcall(SC.Production.cancelActor, actor,
-            reason or "base_work_cancelled")
-        if not called or cancelled ~= true then
-            return false, cancelReason or cancelled or "production_cancel_failed"
-        end
-    end
-    if SC.FarmWork and type(SC.FarmWork.cancelActor) == "function" then
-        local called, cancelled, cancelReason = pcall(SC.FarmWork.cancelActor, actor,
-            reason or "base_work_cancelled")
-        if not called or cancelled ~= true then
-            return false, cancelReason or cancelled or "farm_cancel_failed"
+            state = nextState or state
+            retainedCargo = retainedCargo or retained == true
         end
     end
     if not state then return true, retainedCargo and "base_cargo_retained" or nil end

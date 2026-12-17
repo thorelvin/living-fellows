@@ -162,6 +162,8 @@ Jobs.UPDATE_KINDS = {
 
 local definitions = {
     barricade = {
+        actorCancel = "none",
+        actorCancelReason = "The active barricade command settles through the command lifecycle.",
         owner = "BaseWork",
         cancelRoute = "workOrder",
         retireRoute = "command",
@@ -171,6 +173,7 @@ local definitions = {
         workVoiceGroup = "barricade",
     },
     build = {
+        actorCancel = "build",
         settleAbandon = { base_job_owner_state_missing = "abandonBuild" },
         owner = "BaseWork",
         cancelRoute = "leasedBuild",
@@ -195,6 +198,7 @@ local definitions = {
         unstartedCraft = true,
     },
     clean = {
+        actorCancel = "jobReceipts",
         owner = "BaseWork",
         cancelRoute = "baseWork",
         cancelWork = "clean",
@@ -246,6 +250,8 @@ local definitions = {
         update = "preserve",
     },
     craft_supply = {
+        actorCancel = "none",
+        actorCancelReason = "Downtime owns the routine action and its cancellation.",
         owner = "Downtime",
         retireRoute = "cancel",
         watchDuty = true,
@@ -274,6 +280,7 @@ local definitions = {
         update = "farm",
     },
     fetch = {
+        actorCancel = "cargo",
         owner = "BaseWork",
         cancelRoute = "baseWork",
         giveWayToBodies = true,
@@ -389,6 +396,8 @@ local definitions = {
         workVoiceGroup = "fuel",
     },
     repair = {
+        actorCancel = "none",
+        actorCancelReason = "Downtime owns the routine action and its cancellation.",
         owner = "Downtime",
         retireRoute = "cancel",
         watchDuty = true,
@@ -396,6 +405,7 @@ local definitions = {
         workVoiceGroup = "repair",
     },
     replace_bandage = {
+        actorCancel = "medicalVisits",
         owner = "Medical",
         retireRoute = "cancel",
         watchDuty = true,
@@ -403,6 +413,7 @@ local definitions = {
         update = "medical",
     },
     sort = {
+        actorCancel = "cargo",
         owner = "BaseWork",
         cancelRoute = "stockTransfer",
         giveWayToBodies = true,

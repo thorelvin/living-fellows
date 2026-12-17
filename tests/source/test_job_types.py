@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import sys
 
-from custody_registrations import named_fields, nesting, skip_function, tokenize
+from custody_registrations import members, named_fields, nesting, skip_function, tokenize
 
 
 PROJECT = Path(__file__).resolve().parents[2]
@@ -113,7 +113,7 @@ def string_field(lua, fields, name):
     return None
 
 
-def defines_owner_update(lua, owner):
+def defines_owner_method(lua, owner, method):
     exported = ["SC", ".", owner]
     assignments = lua.find([*exported, "="])
     if not assignments:
@@ -128,8 +128,8 @@ def defines_owner_update(lua, owner):
         if index >= 2 and lua.words[index - 2] == "local":
             targets.append([lua.words[index - 1]])
     return any(
-        lua.find(["function", *target, ".", "update", "("])
-        or lua.find([*target, ".", "update", "=", "function", "("])
+        lua.find(["function", *target, ".", method, "("])
+        or lua.find([*target, ".", method, "=", "function", "("])
         for target in targets
     )
 
@@ -172,11 +172,120 @@ def validate_update_kinds(sources, registry):
             used.add(kind)
             owner = string_field(jobs, fields, "owner")
             module = owners.get(f"SC{owner}")
-            if module is None or not defines_owner_update(module, owner):
+            if module is None or not defines_owner_method(module, owner, "update"):
                 yield f"{job}: owner {owner!r} does not define update for {kind!r}"
     for kind, handler in sorted(handlers.items()):
         if handler == "owner" and kind not in used:
             yield f"{kind}: owner update kind has no job definition"
+
+
+def cancel_participants(work):
+    sites = work.find(["local", "cancelParticipants", "=", "{"])
+    if len(sites) != 1:
+        raise ValueError("expected one SCBaseWork cancelParticipants table")
+    ends = nesting(work.tokens)
+    names = {}
+    for first, stop in members(work.tokens, ends, sites[0] + 3):
+        if work.words[first] != "{" or ends[first] + 1 != stop:
+            raise ValueError("cancel participant must be a literal descriptor")
+        fields = named_fields(work.tokens, ends, first)
+        name = string_field(work, fields, "name")
+        if not name or name in names:
+            raise ValueError(f"invalid or duplicate cancel participant name {name!r}")
+        names[name] = fields
+    return names
+
+
+def named_callback_ranges(lua, span):
+    first, stop = span
+    if lua.words[first] == "function":
+        return [(first, stop)]
+    if stop == first + 1:
+        return lua.function(lua.words[first])
+    return []
+
+
+def validate_cancel_routes(sources, registry):
+    jobs = sources["shared/SCCampJobs.lua"]
+    work = sources["client/SCBaseWork.lua"]
+    owners = {Path(file).stem: lua for file, lua in sources.items()}
+    participants = cancel_participants(work)
+    actor_routes = {}
+    exact_cargo = False
+
+    def has_method(owner, method):
+        module = owners.get(f"SC{owner}")
+        return module is not None and defines_owner_method(module, owner, method)
+
+    for name, fields in participants.items():
+        if string_field(work, fields, "failure") not in {"refuse", "protected", "ignore"}:
+            yield f"{name}: invalid cancel participant failure policy"
+        if string_field(work, fields, "when") not in {"always", "departing", "withState"}:
+            yield f"{name}: invalid cancel participant condition"
+        module = string_field(work, fields, "module")
+        method = string_field(work, fields, "fn")
+        internal = fields.get("internal")
+        if internal is not None:
+            callbacks = named_callback_ranges(work, internal)
+            if "module" in fields or "fn" in fields or len(callbacks) != 1:
+                yield f"{name}: invalid internal cancel participant"
+            elif name == "jobReceipts":
+                exact_cargo = any(work.find(
+                    ["SC", ".", "CampJobs", ".", "exactCargoOwner", "("], first, stop
+                ) for first, stop in callbacks)
+        elif not module or not method or not has_method(module, method):
+            yield f"{name}: cancel participant has no callable owner method"
+        elif (module, method) != ("LogYard", "cancelActorUnstack"):
+            # The unstack hook is separate from LogYard's exact stack job.
+            actor_routes.setdefault(module, set()).add(name)
+
+    for kind, fields in sorted(registry.items()):
+        if "aliasOf" in fields:
+            continue  # BaseWork always uses the canonical definition.
+        owner = string_field(jobs, fields, "owner")
+        routes = set(actor_routes.get(owner, ()))
+        exact = fields.get("exactCargo")
+        if exact is not None and jobs.words[exact[0]:exact[1]] == ["true"]:
+            if exact_cargo and has_method(owner, "cancel"):
+                routes.add("exactCargo")
+            else:
+                yield f"{kind}: exact cargo actor cancellation has no owner callback"
+        if string_field(jobs, fields, "cancelWork") == "field":
+            release = fields.get("cancelOnLeaseExit")
+            if (release is not None and jobs.words[release[0]:release[1]] == ["true"]
+                    and has_method(owner, "cancel")):
+                routes.add("field")
+            else:
+                yield f"{kind}: field actor cancellation must reach the owner on lease release"
+
+        route = string_field(jobs, fields, "actorCancel")
+        if route == "none":
+            reason = string_field(jobs, fields, "actorCancelReason")
+            if not reason or not reason.strip() or "\n" in reason or "\\n" in reason:
+                yield f"{kind}: no actor cancellation requires a one-line reason"
+            routes.add(route)
+        elif route == "build":
+            closing = work.function("BaseWork.cancel")
+            if (owner == "BaseWork" and string_field(jobs, fields, "constructionKind") == "build"
+                    and any(work.find(["cancelBuildAction", "("], first, stop) for first, stop in closing)):
+                routes.add(route)
+            else:
+                yield f"{kind}: native build actor cancellation has no callback"
+        elif route is not None:
+            participant = participants.get(route)
+            module = string_field(work, participant, "module") if participant else None
+            if (participant is not None
+                    and (route in actor_routes.get(owner, ())
+                         or owner == "BaseWork" and "internal" in participant
+                         or owner == "Medical" and module == "MedicalVisits")):
+                routes.add(route)
+            else:
+                yield f"{kind}: invalid actor cancellation participant {route!r}"
+        elif "actorCancel" in fields:
+            yield f"{kind}: expected a literal actor cancellation route"
+        if len(routes) != 1:
+            declared = ", ".join(sorted(routes)) or "none declared"
+            yield f"{kind}: owner {owner!r} needs one actor cancellation route; {declared}"
 
 
 def unrouted_literals(sources):
@@ -263,6 +372,7 @@ def validate(inventory, sources):
     errors.extend(unrouted_literals(sources))
     registry = registry_entries(sources["shared/SCCampJobs.lua"])
     errors.extend(validate_update_kinds(sources, registry))
+    errors.extend(validate_cancel_routes(sources, registry))
     schema = set(registry)
     for name in sorted(schema - set(inventory)):
         errors.append(f"{name}: SCCampJobs declaration is missing from inventory")
