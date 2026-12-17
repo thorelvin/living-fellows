@@ -813,6 +813,17 @@ local CANDIDATE_PROVIDERS = {
         module = "BaseAlert",
         scores = { base_alert = "score" },
     },
+    base_work = {
+        run = Offers.registeredCandidate,
+        module = "BaseWork",
+        scores = {
+            base_work = {
+                settlement = PRIORITY.base_work_settlement,
+                assigned = PRIORITY.base_work_assigned,
+                routine = PRIORITY.base_work_routine,
+            },
+        },
+    },
     expedition = {
         run = Offers.expeditionCandidates,
         module = "Expedition",
@@ -1260,46 +1271,6 @@ function Offers.order(context)
     end
 end
 
-function Offers.baseWork(context)
-    if not context.campDuty then return end
-    local actor, bleeding, selfMedicalNeed = context.actor, context.bleeding, context.selfMedicalNeed
-    local threatCount, immediate, humanThreat = context.threatCount, context.immediate, context.humanThreat
-    local campDeposit = context.campDeposit
-    if not bleeding then
-        -- Finish verified deposits and borrowed-tool returns before
-        -- ordinary surplus sorting can reclaim this resident forever.
-        local quietHere = not selfMedicalNeed and threatCount == 0 and immediate == 0
-            and humanThreat == nil
-        local settlement = quietHere
-            and SC.Production and type(SC.Production.settlementFor) == "function"
-            and SC.Production.settlementFor(actor) or nil
-        -- These two only lift work above routine upkeep (logistics 74).
-        -- A zombie that is close but not yet attacking scores 72 and an
-        -- alarm 64-70, so neither may apply while either is about. At 77
-        -- a resident with an assigned job still stops to dress a wound
-        -- (rescue starts at 78).
-        local priorityWork = quietHere and not context.baseAlarm
-            and SC.BaseLife and SC.BaseLife.priorityWorkFor
-            and SC.BaseLife.priorityWorkFor(U().idOf(actor))
-        local cleaningSettlement = quietHere and not context.baseAlarm
-            and SC.BaseWork and SC.BaseWork.cleaningSettlement
-            and SC.BaseWork.cleaningSettlement(actor)
-        -- Exact borrowed supplies must finish/return before optional
-        -- loadout searches.
-        -- Pending jobs can win before the next deposit. Once the
-        -- resident reserved an item and started walking to its shelf,
-        -- keep that trip unless work already needs settling or an
-        -- animal needs immediate attention.
-        local urgentAnimalWork = campDeposit and priorityWork and SC.AnimalWork
-            and (SC.AnimalWork.doorJob(priorityWork)
-                or SC.AnimalWork.urgentMilkJob and SC.AnimalWork.urgentMilkJob(priorityWork))
-        if settlement or cleaningSettlement or urgentAnimalWork or not campDeposit then
-            addCandidate(context, "base_work", (settlement or cleaningSettlement) and PRIORITY.base_work_settlement
-                or priorityWork and PRIORITY.base_work_assigned or PRIORITY.base_work_routine, false)
-        end
-    end
-end
-
 function Offers.forceToolReturn(context)
     if not context.recruitedOffers then return end
     local actor, commands = context.actor, context.commands
@@ -1405,7 +1376,7 @@ local CANDIDATE_OFFERS = {
     { run = Offers.sharedAlert },
     { run = Offers.order },
     CANDIDATE_PROVIDERS.base_alert,
-    { run = Offers.baseWork },
+    CANDIDATE_PROVIDERS.base_work,
     CANDIDATE_PROVIDERS.expedition,
     { run = Offers.forceToolReturn },
     { run = Offers.scavenge },

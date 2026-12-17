@@ -962,6 +962,48 @@ function BaseWork.cleaningSuppliesAvailable(actor, job, remainingBudget)
     return true
 end
 
+SC.DecisionCandidateOffers = SC.DecisionCandidateOffers or {}
+function SC.DecisionCandidateOffers.BaseWork(context, scores)
+    if not context.campDuty then return end
+    local actor, bleeding, selfMedicalNeed = context.actor, context.bleeding, context.selfMedicalNeed
+    local threatCount, immediate, humanThreat = context.threatCount, context.immediate, context.humanThreat
+    local campDeposit = context.campDeposit
+    if not bleeding then
+        -- Finish verified deposits and borrowed-tool returns before
+        -- ordinary surplus sorting can reclaim this resident forever.
+        local quietHere = not selfMedicalNeed and threatCount == 0 and immediate == 0
+            and humanThreat == nil
+        local settlement = quietHere
+            and SC.Production and type(SC.Production.settlementFor) == "function"
+            and SC.Production.settlementFor(actor) or nil
+        -- These two only lift work above routine upkeep (logistics 74).
+        -- A zombie that is close but not yet attacking scores 72 and an
+        -- alarm 64-70, so neither may apply while either is about. At 77
+        -- a resident with an assigned job still stops to dress a wound
+        -- (rescue starts at 78).
+        local priorityWork = quietHere and not context.baseAlarm
+            and SC.BaseLife and SC.BaseLife.priorityWorkFor
+            and SC.BaseLife.priorityWorkFor(U().idOf(actor))
+        local cleaningSettlement = quietHere and not context.baseAlarm
+            and SC.BaseWork and SC.BaseWork.cleaningSettlement
+            and SC.BaseWork.cleaningSettlement(actor)
+        -- Exact borrowed supplies must finish/return before optional
+        -- loadout searches.
+        -- Pending jobs can win before the next deposit. Once the
+        -- resident reserved an item and started walking to its shelf,
+        -- keep that trip unless work already needs settling or an
+        -- animal needs immediate attention.
+        local urgentAnimalWork = campDeposit and priorityWork and SC.AnimalWork
+            and (SC.AnimalWork.doorJob(priorityWork)
+                or SC.AnimalWork.urgentMilkJob and SC.AnimalWork.urgentMilkJob(priorityWork))
+        if settlement or cleaningSettlement or urgentAnimalWork or not campDeposit then
+            local work = scores.base_work
+            return "base_work", (settlement or cleaningSettlement) and work.settlement
+                or priorityWork and work.assigned or work.routine
+        end
+    end
+end
+
 function BaseWork.cleaningSettlement(actor)
     local state = actor and states[actor]
     local job = state and state.jobId and SC.BaseLife.job(state.jobId)

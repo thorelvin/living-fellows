@@ -239,7 +239,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCOddballKit.lua'), (Join-Path $Client 'SCOddballExchange.lua'),
     (Join-Path $Client 'SCOddballGunShop.lua'),
     (Join-Path $Core 'oddball_gunshop_harness.lua')) }
-@{ Name = 'behaviour.decision-arbitration-and-shelter-entry'; Files = @(Get-ScDecisionOfferFiles) + @(
+@{ Name = 'behaviour.decision-arbitration-and-shelter-entry'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
@@ -250,7 +250,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCActionSupervisor.lua'),
     (Join-Path $Client 'SCExpedition.lua'),
     (Join-Path $Client 'SCDecision.lua'),
-    (Join-Path $Client 'SCDowntime.lua'),
+    (Join-Path $Client 'SCDowntime.lua')) + @(Get-ScDecisionOfferFiles) + @(
     (Join-Path $Gameplay 'decision_arbitration_harness.lua')) }
 @{ Name = 'behaviour.farming-storage-compatibility'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Core 'farming_lifecycle_fixture.lua'),
@@ -3415,7 +3415,7 @@ $allegianceMatrixFiles = @(
     (Join-Path $Gameplay 'perception_ally_mix_harness.lua')) }
 
 @{ Name = 'decision-matrix'; Extended = $true
-    Golden = (Join-Path $Gameplay 'decision_matrix.golden.txt'); Files = @(Get-ScDecisionOfferFiles) + @(
+    Golden = (Join-Path $Gameplay 'decision_matrix.golden.txt'); Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Gameplay 'decision_matrix_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
@@ -3428,7 +3428,7 @@ $allegianceMatrixFiles = @(
     (Join-Path $Client 'SCPersonality.lua'),
     (Join-Path $Client 'SCDowntime.lua'),
     (Join-Path $Client 'SCExpedition.lua'),
-    (Join-Path $Client 'SCDecision.lua'),
+    (Join-Path $Client 'SCDecision.lua')) + @(Get-ScDecisionOfferFiles) + @(
     (Join-Path $Gameplay 'decision_matrix_dispatch.lua'),
     (Join-Path $Gameplay 'decision_matrix_ownership.lua'),
     (Join-Path $Gameplay 'decision_matrix_evaluate.lua'),
