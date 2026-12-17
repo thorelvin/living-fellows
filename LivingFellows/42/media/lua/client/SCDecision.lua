@@ -1480,6 +1480,41 @@ local function vehicleExitRequested(actor, intent)
         and reason == SC.Vehicle.EXIT_ANIMATING
 end
 
+local Follow = {}
+
+function Follow.waitForVehicleStop(vehicle)
+    if not SC.Vehicle or type(SC.Vehicle.isStationary) ~= "function" then
+        return false, "vehicle_adapter_unavailable"
+    end
+    local stopped, stopReason = SC.Vehicle.isStationary(vehicle)
+    if stopped ~= true then
+        return true, stopReason == "vehicle is moving"
+            and "waiting_for_safe_exit" or "vehicle_speed_unavailable"
+    end
+end
+
+function Follow.requestVehicleExit(actor, vehicle, snapshot, policyDisabled, followPlayer,
+        rejectedReason, exitReason)
+    if not vehicleExitRequested(actor, {
+        action = "exit_vehicle",
+        snapshot = snapshot,
+        vehicle = vehicle,
+        policyDisabled = policyDisabled,
+        followPlayer = followPlayer,
+        transactional = true,
+        restoreByDoor = true,
+    }) then return false, rejectedReason end
+    return true, exitReason
+end
+
+function Follow.exitWhenStopped(actor, vehicle, snapshot, policyDisabled, followPlayer,
+        rejectedReason, exitReason)
+    local handled, reason = Follow.waitForVehicleStop(vehicle)
+    if handled ~= nil then return handled, reason end
+    return Follow.requestVehicleExit(actor, vehicle, snapshot, policyDisabled, followPlayer,
+        rejectedReason, exitReason)
+end
+
 local function enforceVehicleExitPolicy(actor, player, commands, snapshot)
     -- Only the player's party follows the player's vehicle policy. Authored
     -- residents such as Loretta own their seat independently of the observer.
@@ -1514,222 +1549,177 @@ local function enforceVehicleExitPolicy(actor, player, commands, snapshot)
     local mustExit = commands.rideWithPlayer == false
         or not playerVehicleOk or playerVehicle == nil or playerVehicle ~= actorVehicle
     if not mustExit then return nil end
-    if not SC.Vehicle or type(SC.Vehicle.isStationary) ~= "function" then
-        return false, "vehicle_adapter_unavailable"
-    end
-    local stopped, stopReason = SC.Vehicle.isStationary(actorVehicle)
-    if stopped ~= true then
-        return true, stopReason == "vehicle is moving"
-            and "waiting_for_safe_exit" or "vehicle_speed_unavailable"
-    end
+    local handled, reason = Follow.waitForVehicleStop(actorVehicle)
+    if handled ~= nil then return handled, reason end
     local transaction = SC.Vehicle.transactionStatus and SC.Vehicle.transactionStatus(actor)
     if transaction and transaction.action ~= "exit_vehicle" and type(SC.Vehicle.cancelTransaction) == "function" then
         SC.Vehicle.cancelTransaction(actor, "vehicle_exit_policy_changed")
     end
-    if not vehicleExitRequested(actor, {
-        action = "exit_vehicle",
-        snapshot = snapshot,
-        vehicle = actorVehicle,
-        policyDisabled = commands.rideWithPlayer == false,
-        followPlayer = playerVehicle ~= actorVehicle,
-        transactional = true,
-        restoreByDoor = true,
-    }) then return false, "policy_exit_vehicle_rejected" end
-    return true, "exiting_vehicle"
+    return Follow.requestVehicleExit(actor, actorVehicle, snapshot,
+        commands.rideWithPlayer == false, playerVehicle ~= actorVehicle,
+        "policy_exit_vehicle_rejected", "exiting_vehicle")
 end
 
 Decision._enforceVehicleExitPolicyForTests = enforceVehicleExitPolicy
 
-local function doFollow(actor, player, rootRuntime, commands, snapshot, boardingWithdrawal)
-    local utility = U()
-    local trace = SC.Performance and SC.Performance.slowFollowTraceFor
-        and SC.Performance.slowFollowTraceFor(actor)
-    if trace then trace:mark("follow.vehicle_policy") end
-    if not player or not utility.isValidActor(player) then return false, "player_unavailable" end
+function Follow.boardPlayerVehicle(ctx, playerVehicle)
+    local actor, player, commands = ctx.actor, ctx.player, ctx.commands
+    local utility, snapshot, trace = ctx.utility, ctx.snapshot, ctx.trace
+    if not SC.Vehicle or type(SC.Vehicle.preflightBoard) ~= "function"
+        or type(SC.Vehicle.boardingSquares) ~= "function"
+        or type(SC.Vehicle.beginBoarding) ~= "function"
+        or type(SC.Vehicle.isStationary) ~= "function"
+        or type(SC.Vehicle.assignmentFor) ~= "function" then
+        return false, "vehicle_adapter_unavailable"
+    end
+    if commands.rideWithPlayer == false then
+        if type(SC.Vehicle.cancelTransaction) == "function" then
+            SC.Vehicle.cancelTransaction(actor, "ride_with_player_disabled")
+        end
+        if not utility.stop(actor) then return false, "vehicle_opt_out_stop_rejected" end
+        return true, "ride_with_player_disabled"
+    end
+    if trace then trace:mark("follow.vehicle_assignment") end
+    local assignment, assignmentReason = SC.Vehicle.assignmentFor(
+        actor, playerVehicle, player)
+    if assignment == nil then
+        if type(SC.Vehicle.cancelTransaction) == "function" then
+            SC.Vehicle.cancelTransaction(actor, assignmentReason or "vehicle_assignment_lost")
+        end
+        if assignmentReason == "vehicle_capacity_wait"
+            or assignmentReason == "vehicle_entry_seat_wait" then
+            if assignmentReason == "vehicle_capacity_wait" and SC.Convoy then
+                local handled, convoyReason = SC.Convoy.boardOverflow(
+                    actor, player, snapshot)
+                if handled ~= nil then return handled, convoyReason end
+            end
+            if not utility.stop(actor) then return false, "vehicle_capacity_wait_stop_rejected" end
+            return true, assignmentReason
+        end
+        return false, "vehicle_manifest_rejected:" .. tostring(assignmentReason)
+    end
+    local stopped, stopReason = SC.Vehicle.isStationary(playerVehicle)
+    if stopped ~= true then
+        if type(SC.Vehicle.cancelTransaction) == "function" then
+            SC.Vehicle.cancelTransaction(actor, "vehicle_moving_before_board")
+        end
+        if not utility.stop(actor) then return false, "vehicle_wait_stop_rejected" end
+        return true, stopReason == "vehicle is moving"
+            and "waiting_for_vehicle_to_stop" or "vehicle_speed_unavailable"
+    end
+    if trace then trace:mark("follow.vehicle_boarding") end
+    local transaction, transactionReason = SC.Vehicle.beginBoarding(
+        actor, playerVehicle, assignment.seat, { followPlayer = true,commandSerial=commands.commandSerial })
+    if transaction == nil then
+        if transactionReason=="retry_cooldown" or transactionReason=="retry_exhausted" then
+            if not utility.stop(actor) then return false,"vehicle_retry_wait_stop_rejected" end
+            return true,"waiting_to_retry_vehicle_boarding"
+        end
+        return false, "vehicle_transaction_rejected:" .. tostring(transactionReason)
+    end
+    local prepared, prepareReason = SC.Vehicle.preflightBoard(
+        actor, playerVehicle, assignment.seat)
+    if prepared ~= nil then
+        if not utility.stop(actor) then return false, "vehicle_boarding_stop_rejected" end
+        if not utility.move(actor, "walk", {
+            action = "board_vehicle",
+            vehicle = playerVehicle,
+            seat = prepared.seat,
+            preflight = prepared,
+            followPlayer = true,
+            transactional = true,
+            allowVirtualSeat = false,
+            supervisorToken = transaction.supervisorToken,
+        }) then
+            SC.Vehicle.failTransaction(actor, "board_vehicle_dispatch_rejected")
+            return false, "board_vehicle_rejected"
+        end
+        return true, "boarding_vehicle"
+    end
+    if prepareReason ~= "companion is not at the passenger door" then
+        SC.Vehicle.failTransaction(actor, "vehicle_board_preflight_failed", {
+            reason = prepareReason,
+        })
+        return false, "board_vehicle_rejected:" .. tostring(prepareReason)
+    end
+    if trace then trace:mark("follow.vehicle_approach") end
+    local targets, seat, targetReason = SC.Vehicle.boardingSquares(
+        actor, playerVehicle, assignment.seat)
+    if targets == nil then
+        SC.Vehicle.failTransaction(actor, "vehicle_boarding_square_failed", {
+            reason = targetReason,
+        })
+        return false, "vehicle_approach_rejected:" .. tostring(targetReason)
+    end
+    if not SC.Navigation or type(SC.Navigation.requestAny) ~= "function" then
+        SC.Vehicle.failTransaction(actor, "vehicle_navigation_unavailable")
+        return false, "navigation_unavailable"
+    end
+    local distance = utility.distance(actor, targets[1])
+    local accepted, reason = SC.Navigation.requestAny(actor, targets,
+        (ctx.boardingWithdrawal or distance > 8) and "run" or "walk", {
+        action = "approach_vehicle",
+        vehicle = playerVehicle,
+        seat = seat,
+        player = player,
+        snapshot = snapshot,
+        desiredDistance = 0,
+        arrivalDistance = 0.15,
+        urgent = false,
+        continuousApproach = true,
+        movementPriority = 30,
+        supervisorToken = transaction.supervisorToken,
+    })
+    if accepted ~= true then
+        SC.Vehicle.failTransaction(actor, "vehicle_approach_failed", { reason = reason })
+    end
+    return accepted, reason
+end
+
+function Follow.vehicle(ctx)
+    local actor, player, commands = ctx.actor, ctx.player, ctx.commands
+    local utility, snapshot = ctx.utility, ctx.snapshot
+    if ctx.trace then ctx.trace:mark("follow.vehicle_policy") end
+    if not player or not utility.isValidActor(player) then return true, false, "player_unavailable" end
     local playerVehicle, playerVehicleOk = utility.call(player, "getVehicle")
     local actorVehicle, actorVehicleOk = utility.call(actor, "getVehicle")
     if playerVehicleOk and playerVehicle and actorVehicleOk and actorVehicle == playerVehicle then
-        if commands.rideWithPlayer ~= false then return true, "riding_with_player" end
-        if not SC.Vehicle or type(SC.Vehicle.isStationary) ~= "function" then
-            return false, "vehicle_adapter_unavailable"
-        end
-        local stopped, stopReason = SC.Vehicle.isStationary(actorVehicle)
-        if stopped ~= true then
-            return true, stopReason == "vehicle is moving"
-                and "waiting_for_safe_exit" or "vehicle_speed_unavailable"
-        end
-        if not vehicleExitRequested(actor, {
-            action = "exit_vehicle",
-            snapshot = snapshot,
-            vehicle = actorVehicle,
-            policyDisabled = true,
-            transactional = true,
-            restoreByDoor = true,
-        }) then return false, "policy_exit_vehicle_rejected" end
-        return true, "exiting_vehicle"
+        if commands.rideWithPlayer ~= false then return true, true, "riding_with_player" end
+        return true, Follow.exitWhenStopped(actor, actorVehicle, snapshot, true, nil,
+            "policy_exit_vehicle_rejected", "exiting_vehicle")
     elseif playerVehicleOk and playerVehicle and actorVehicleOk and actorVehicle ~= nil then
         if SC.Convoy and SC.Convoy.ownsSeat(actor, actorVehicle, player) then
-            return true, "following_in_other_car"
+            return true, true, "following_in_other_car"
         end
-        if not SC.Vehicle or type(SC.Vehicle.isStationary) ~= "function" then
-            return false, "vehicle_adapter_unavailable"
-        end
-        local stopped, stopReason = SC.Vehicle.isStationary(actorVehicle)
-        if stopped ~= true then
-            return true, stopReason == "vehicle is moving"
-                and "waiting_for_safe_exit" or "vehicle_speed_unavailable"
-        end
-        if not vehicleExitRequested(actor, {
-            action = "exit_vehicle",
-            snapshot = snapshot,
-            vehicle = actorVehicle,
-            followPlayer = true,
-            transactional = true,
-            restoreByDoor = true,
-        }) then return false, "wrong_vehicle_exit_rejected" end
-        return true, "exiting_wrong_vehicle"
+        return true, Follow.exitWhenStopped(actor, actorVehicle, snapshot, nil, true,
+            "wrong_vehicle_exit_rejected", "exiting_wrong_vehicle")
     elseif playerVehicleOk and playerVehicle then
-        if not SC.Vehicle or type(SC.Vehicle.preflightBoard) ~= "function"
-            or type(SC.Vehicle.boardingSquares) ~= "function"
-            or type(SC.Vehicle.beginBoarding) ~= "function"
-            or type(SC.Vehicle.isStationary) ~= "function"
-            or type(SC.Vehicle.assignmentFor) ~= "function" then
-            return false, "vehicle_adapter_unavailable"
-        end
-        if commands.rideWithPlayer == false then
-            if type(SC.Vehicle.cancelTransaction) == "function" then
-                SC.Vehicle.cancelTransaction(actor, "ride_with_player_disabled")
-            end
-            if not utility.stop(actor) then return false, "vehicle_opt_out_stop_rejected" end
-            return true, "ride_with_player_disabled"
-        end
-        if trace then trace:mark("follow.vehicle_assignment") end
-        local assignment, assignmentReason = SC.Vehicle.assignmentFor(
-            actor, playerVehicle, player)
-        if assignment == nil then
-            if type(SC.Vehicle.cancelTransaction) == "function" then
-                SC.Vehicle.cancelTransaction(actor, assignmentReason or "vehicle_assignment_lost")
-            end
-            if assignmentReason == "vehicle_capacity_wait"
-                or assignmentReason == "vehicle_entry_seat_wait" then
-                if assignmentReason == "vehicle_capacity_wait" and SC.Convoy then
-                    local handled, convoyReason = SC.Convoy.boardOverflow(
-                        actor, player, snapshot)
-                    if handled ~= nil then return handled, convoyReason end
-                end
-                if not utility.stop(actor) then return false, "vehicle_capacity_wait_stop_rejected" end
-                return true, assignmentReason
-            end
-            return false, "vehicle_manifest_rejected:" .. tostring(assignmentReason)
-        end
-        local stopped, stopReason = SC.Vehicle.isStationary(playerVehicle)
-        if stopped ~= true then
-            if type(SC.Vehicle.cancelTransaction) == "function" then
-                SC.Vehicle.cancelTransaction(actor, "vehicle_moving_before_board")
-            end
-            if not utility.stop(actor) then return false, "vehicle_wait_stop_rejected" end
-            return true, stopReason == "vehicle is moving"
-                and "waiting_for_vehicle_to_stop" or "vehicle_speed_unavailable"
-        end
-        if trace then trace:mark("follow.vehicle_boarding") end
-        local transaction, transactionReason = SC.Vehicle.beginBoarding(
-            actor, playerVehicle, assignment.seat, { followPlayer = true,commandSerial=commands.commandSerial })
-        if transaction == nil then
-            if transactionReason=="retry_cooldown" or transactionReason=="retry_exhausted" then
-                if not utility.stop(actor) then return false,"vehicle_retry_wait_stop_rejected" end
-                return true,"waiting_to_retry_vehicle_boarding"
-            end
-            return false, "vehicle_transaction_rejected:" .. tostring(transactionReason)
-        end
-        local prepared, prepareReason = SC.Vehicle.preflightBoard(
-            actor, playerVehicle, assignment.seat)
-        if prepared ~= nil then
-            if not utility.stop(actor) then return false, "vehicle_boarding_stop_rejected" end
-            if not utility.move(actor, "walk", {
-                action = "board_vehicle",
-                vehicle = playerVehicle,
-                seat = prepared.seat,
-                preflight = prepared,
-                followPlayer = true,
-                transactional = true,
-                allowVirtualSeat = false,
-                supervisorToken = transaction.supervisorToken,
-            }) then
-                SC.Vehicle.failTransaction(actor, "board_vehicle_dispatch_rejected")
-                return false, "board_vehicle_rejected"
-            end
-            return true, "boarding_vehicle"
-        end
-        if prepareReason ~= "companion is not at the passenger door" then
-            SC.Vehicle.failTransaction(actor, "vehicle_board_preflight_failed", {
-                reason = prepareReason,
-            })
-            return false, "board_vehicle_rejected:" .. tostring(prepareReason)
-        end
-        if trace then trace:mark("follow.vehicle_approach") end
-        local targets, seat, targetReason = SC.Vehicle.boardingSquares(
-            actor, playerVehicle, assignment.seat)
-        if targets == nil then
-            SC.Vehicle.failTransaction(actor, "vehicle_boarding_square_failed", {
-                reason = targetReason,
-            })
-            return false, "vehicle_approach_rejected:" .. tostring(targetReason)
-        end
-        if not SC.Navigation or type(SC.Navigation.requestAny) ~= "function" then
-            SC.Vehicle.failTransaction(actor, "vehicle_navigation_unavailable")
-            return false, "navigation_unavailable"
-        end
-        local distance = utility.distance(actor, targets[1])
-        local accepted, reason = SC.Navigation.requestAny(actor, targets,
-            (boardingWithdrawal or distance > 8) and "run" or "walk", {
-            action = "approach_vehicle",
-            vehicle = playerVehicle,
-            seat = seat,
-            player = player,
-            snapshot = snapshot,
-            desiredDistance = 0,
-            arrivalDistance = 0.15,
-            urgent = false,
-            continuousApproach = true,
-            movementPriority = 30,
-            supervisorToken = transaction.supervisorToken,
-        })
-        if accepted ~= true then
-            SC.Vehicle.failTransaction(actor, "vehicle_approach_failed", { reason = reason })
-        end
-        return accepted, reason
+        return true, Follow.boardPlayerVehicle(ctx, playerVehicle)
     elseif actorVehicleOk and actorVehicle and (not playerVehicleOk or not playerVehicle) then
-        if not SC.Vehicle or type(SC.Vehicle.isStationary) ~= "function" then
-            return false, "vehicle_adapter_unavailable"
-        end
-        local stopped, stopReason = SC.Vehicle.isStationary(actorVehicle)
-        if stopped ~= true then
-            return true, stopReason == "vehicle is moving"
-                and "waiting_for_safe_exit" or "vehicle_speed_unavailable"
-        end
-        if not vehicleExitRequested(actor, {
-            action = "exit_vehicle",
-            snapshot = snapshot,
-            vehicle = actorVehicle,
-            followPlayer = true,
-            transactional = true,
-            restoreByDoor = true,
-        }) then return false, "exit_vehicle_rejected" end
-        return true, "exiting_vehicle"
+        return true, Follow.exitWhenStopped(actor, actorVehicle, snapshot, nil, true,
+            "exit_vehicle_rejected", "exiting_vehicle")
     end
+    return false
+end
+
+function Follow.holdFormation(ctx)
+    local actor, player, commands = ctx.actor, ctx.player, ctx.commands
+    local utility, snapshot, trace = ctx.utility, ctx.snapshot, ctx.trace
     if trace then trace:mark("follow.release_vehicle") end
     if SC.Vehicle and type(SC.Vehicle.cancelTransaction) == "function" then
         SC.Vehicle.cancelTransaction(actor, "player_not_in_vehicle")
     end
     if not SC.Positioning or type(SC.Positioning.formationTarget) ~= "function" then
-        return false, "positioning_unavailable"
+        return true, false, "positioning_unavailable"
     end
     if trace then trace:mark("follow.formation_target") end
     local target, formation = SC.Positioning.formationTarget(actor, player, commands, snapshot)
-    if not target then return false, "no_formation_target" end
+    if not target then return true, false, "no_formation_target" end
     if trace then trace:mark("follow.formation_hold_check") end
     local leaderDistance = utility.distance(actor, player)
     local desired = commands.followDistance or 3
+    ctx.target, ctx.formation = target, formation
+    ctx.leaderDistance, ctx.desired = leaderDistance, desired
     if commands.order ~= "regroup"
         and SC.Positioning.shouldHold(actor, target, formation) then
         -- A formation hold ends the previous follow route. Stopping the native
@@ -1748,7 +1738,7 @@ local function doFollow(actor, player, rootRuntime, commands, snapshot, boarding
         -- posture. Copy the player's posture only after locomotion has stopped
         -- so a crouched companion stays crouched instead of flickering upright.
         if trace then trace:mark("follow.formation_stop") end
-        if not utility.stop(actor) then return false, "formation_stop_rejected" end
+        if not utility.stop(actor) then return true, false, "formation_stop_rejected" end
         local aware, awarenessReason
         if trace then trace:mark("follow.hold_awareness") end
         if type(SC.Positioning.updateHoldAwareness) == "function" then
@@ -1759,18 +1749,18 @@ local function doFollow(actor, player, rootRuntime, commands, snapshot, boarding
         if type(SC.Positioning.syncCopiedPosture) == "function" then
             local synced, syncReason = SC.Positioning.syncCopiedPosture(
                 actor, player, commands.moveMode)
-            if synced == false then return false, syncReason end
+            if synced == false then return true, false, syncReason end
         end
-        if aware ~= nil then return aware == true, awarenessReason end
-        return true, "holding_formation"
+        if aware ~= nil then return true, aware == true, awarenessReason end
+        return true, true, "holding_formation"
     end
-    if trace then trace:mark("follow.mode") end
-    local mode, posture = SC.Positioning.followMode(
-        commands.moveMode or "copy", commands.stress, leaderDistance, player, desired,
-        actor, commands.commandSerial, formation and formation.slotLag)
-    if not SC.Navigation or type(SC.Navigation.request) ~= "function" then return false, "navigation_unavailable" end
-    if trace then trace:mark("follow.route_intent") end
-    return SC.Navigation.request(actor, target, mode, {
+    return false
+end
+
+function Follow.routeOptions(ctx, posture)
+    local actor, player, commands = ctx.actor, ctx.player, ctx.commands
+    local utility, snapshot, formation = ctx.utility, ctx.snapshot, ctx.formation
+    return {
         action = commands.order == "regroup" and "regroup" or "follow_formation",
         player = player,
         snapshot = snapshot,
@@ -1783,11 +1773,11 @@ local function doFollow(actor, player, rootRuntime, commands, snapshot, boarding
         -- certified last-resort breach as the travelling leader. Navigation
         -- still searches ordinary doors and windows first.
         doorBashAsLastResort = commands.expeditionMoving == true,
-        desiredDistance = desired,
+        desiredDistance = ctx.desired,
         -- Catch-up speed is selected by Positioning.followMode. Navigation's
         -- urgent flag is reserved for a genuine far-behind regroup because it
         -- intentionally relaxes hazard, room-entry and reservation policy.
-        urgent = leaderDistance >= (utility.config("followFarDistance") or 18),
+        urgent = ctx.leaderDistance >= (utility.config("followFarDistance") or 18),
         movementPriority = 20,
         stressPosture = posture,
         formationMode = formation and formation.mode or nil,
@@ -1805,7 +1795,54 @@ local function doFollow(actor, player, rootRuntime, commands, snapshot, boarding
         fireteamSize = formation and formation.fireteamSize or nil,
         cohortKey = formation and formation.cohortKey or nil,
         groupParticipants = formation and formation.participants or nil,
-    })
+    }
+end
+
+function Follow.route(ctx)
+    local actor, player, commands = ctx.actor, ctx.player, ctx.commands
+    local trace, formation = ctx.trace, ctx.formation
+    if trace then trace:mark("follow.mode") end
+    local mode, posture = SC.Positioning.followMode(
+        commands.moveMode or "copy", commands.stress, ctx.leaderDistance, player, ctx.desired,
+        actor, commands.commandSerial, formation and formation.slotLag)
+    if not SC.Navigation or type(SC.Navigation.request) ~= "function" then return false, "navigation_unavailable" end
+    if trace then trace:mark("follow.route_intent") end
+    return SC.Navigation.request(actor, ctx.target, mode, Follow.routeOptions(ctx, posture))
+end
+
+function Follow.run(ctx)
+    ctx.utility = U()
+    ctx.trace = SC.Performance and SC.Performance.slowFollowTraceFor
+        and SC.Performance.slowFollowTraceFor(ctx.actor)
+
+    -- Vehicle and formation steps each report whether they own this beat.
+    -- Their result has two values, even when the handled value is nil.
+    local applied, handled, reason = Follow.vehicle(ctx)
+    if applied then return handled, reason end
+    applied, handled, reason = Follow.holdFormation(ctx)
+    if applied then return handled, reason end
+    return Follow.route(ctx)
+end
+
+function Follow.finish(ctx, okay, ...)
+    ctx.actor, ctx.player, ctx.commands, ctx.snapshot, ctx.boardingWithdrawal = nil, nil, nil, nil, nil
+    ctx.utility, ctx.trace, ctx.target, ctx.formation = nil, nil, nil, nil
+    ctx.leaderDistance, ctx.desired = nil, nil
+    ctx.next = Follow.available
+    Follow.available = ctx
+    if not okay then error((...), 0) end
+    return ...
+end
+
+local function doFollow(actor, player, rootRuntime, commands, snapshot, boardingWithdrawal)
+    -- Keep idle contexts detached from actors and world objects. Taking a
+    -- context out of the pool also leaves a reentrant call its own context.
+    local ctx = Follow.available or {}
+    Follow.available = ctx.next
+    ctx.next = nil
+    ctx.actor, ctx.player, ctx.commands, ctx.snapshot = actor, player, commands, snapshot
+    ctx.boardingWithdrawal = boardingWithdrawal
+    return Follow.finish(ctx, pcall(Follow.run, ctx))
 end
 
 -- Test seam for the complete follow/vehicle policy path.  Keeping this on the

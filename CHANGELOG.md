@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.290 - Organize Follow and vehicle exit
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Follow uses named vehicle, formation and route stages. Shared stopped-car checks retain each seat policy and exit reason.
+
 ## 0.27.289 - Order companion activity holds
 
 Bridge protocol 42.22-isocompanion-41.
