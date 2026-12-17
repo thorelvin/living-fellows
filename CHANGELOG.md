@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.281 - Feature-owned decision offers
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Conversation, infection response, water refills, expedition deliveries, field work, camp alarms, camp work, and borrowed-tool returns now offer decisions from their own features. Existing offer order and scores are preserved.
+
 ## 0.27.280 - Order companion decision offers
 
 Bridge protocol 42.22-isocompanion-41.
