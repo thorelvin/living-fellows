@@ -81,7 +81,7 @@ local function pay(group, story, player)
         end
     end
     story.rewardPaid = true
-    U().say(joy, text("Paid"))
+    SC.Oddballs.say(joy, text("Paid"), { id = ID, beat = "paid" })
     return true
 end
 
@@ -180,7 +180,8 @@ function Evacuation.pulse(group, player, current)
         if status == "departed" then return retire(group, player) end
         if status == "replacement" then
             story.stage = "awaiting_car"
-            U().say(SC.OddballKit.livingActor(group, 1), text("Replacement"))
+            SC.Oddballs.say(SC.OddballKit.livingActor(group, 1), text("Replacement"),
+                { id = ID, beat = "emergency_replacement" })
         elseif status == "failed" then
             story.failed = true
             return fail(group, story)
@@ -194,7 +195,7 @@ function Evacuation.pulse(group, player, current)
         and story.injurySeeded and story.rewardItems and #story.rewardItems == #REWARDS then
         story.stage = "awaiting_car"
         group.discovered = true
-        U().say(joy, text("Request"))
+        SC.Oddballs.say(joy, text("Request"), { id = ID, beat = "payment_request" })
     end
     return true, reason or story.stage
 end

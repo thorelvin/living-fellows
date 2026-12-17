@@ -74,8 +74,7 @@ local function speak(group, topic)
     local actor = Wendell.actor(group)
     local choice = lines[topic]
     if not actor or not choice then return false end
-    local clean = U().config and U().config("profanityEnabled") == false
-    return U().say(actor, choice[clean and 2 or 1]) == true
+    return SC.Oddballs.say(actor, choice, { id = ID, beat = topic }) == true
 end
 
 function Wendell.actor(group)

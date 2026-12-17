@@ -193,13 +193,13 @@ function Visitors.pulse(group, player, current)
     if leader and near(group, player) and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(leader,
-            "They came for the Suttons in '55. They're coming back for us.")
+        SC.Oddballs.say(leader,
+            "They came for the Suttons in '55. They're coming back for us.", { id = ID, beat = "greet" })
     end
     if value.stage == "ready" and night() then
         value.stage = "marching"
-        if leader then U().say(leader,
-            "Bring the radio to the hill. They'll hear it.") end
+        if leader then SC.Oddballs.say(leader,
+            "Bring the radio to the hill. They'll hear it.", { id = ID, beat = "bring_radio" }) end
     end
     if value.stage == "marching" then
         local arrived = 0
@@ -212,8 +212,8 @@ function Visitors.pulse(group, player, current)
         if presentCount(group) > 0 and arrived == presentCount(group) then
             value.stage = "vigil"
             value.vigilStartedAt = current
-            if leader then U().say(leader,
-                "The dead aren't a plague. They're the welcome committee.") end
+            if leader then SC.Oddballs.say(leader,
+                "The dead aren't a plague. They're the welcome committee.", { id = ID, beat = "welcome" }) end
         end
     end
     if value.stage == "vigil" and player and value.playerFollowed ~= true
@@ -324,21 +324,23 @@ function Visitors.action(group, action, player)
     local leader = speakerFor(group)
     if not leader then return false, "visitors_unavailable" end
     if action == "ask_visitors" then
-        U().say(leader,
-            "They came for the Suttons in '55. We're not missing the next one.")
+        SC.Oddballs.say(leader,
+            "They came for the Suttons in '55. We're not missing the next one.",
+            { id = ID, beat = "ask_suttons" })
         return true, "visitors_explained"
     end
     if action == "wait_with_them" and value.stage == "vigil"
         and value.playerFollowed then
         value.stage = "returning"
-        U().say(leader,
-            "No lights. Just us, the dead, and that radio. Perhaps that is the answer.")
+        SC.Oddballs.say(leader,
+            "No lights. Just us, the dead, and that radio. Perhaps that is the answer.",
+            { id = ID, beat = "wait_on_hill" })
         return true, "the_sky_stays_empty"
     end
     if action == "call_it_off" and value.stage == "vigil"
         and value.playerFollowed then
         value.stage = "returning"
-        U().say(leader, "All right. Back to the barn before dawn.")
+        SC.Oddballs.say(leader, "All right. Back to the barn before dawn.", { id = ID, beat = "leave_hill" })
         return true, "visitors_turn_back"
     end
     local kind = action == "give_radio" and "Base.HamRadio1"
@@ -360,10 +362,10 @@ function Visitors.action(group, action, player)
     else value.batteries = value.batteries + 1 end
     if value.radioGiven and value.batteries == 2 then
         value.stage = "ready"
-        U().say(leader,
-            "That's the beacon. The pickup happens after dark.")
+        SC.Oddballs.say(leader,
+            "That's the beacon. The pickup happens after dark.", { id = ID, beat = "beacon" })
     else
-        U().say(leader, "One part closer. Keep your eyes on the sky.")
+        SC.Oddballs.say(leader, "One part closer. Keep your eyes on the sky.", { id = ID, beat = "part" })
     end
     return true, "beacon_part_received"
 end

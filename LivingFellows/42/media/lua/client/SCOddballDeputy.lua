@@ -59,8 +59,7 @@ local function speak(group, topic)
     local actor = Deputy.actor(group)
     local choice = lines[topic]
     if not actor or not choice then return false end
-    local clean = U().config and U().config("profanityEnabled") == false
-    return U().say(actor, choice[clean and 2 or 1]) == true
+    return SC.Oddballs.say(actor, choice, { id = ID, beat = topic }) == true
 end
 
 local function nearDeputy(group, player)
@@ -94,7 +93,8 @@ local function companionReaction(player)
     for _, actor in ipairs(SC.Registry.living()) do
         local record = SC.Registry.byId(U().idOf(actor))
         if record and record.recruited == true and U().distance(actor, player) <= 8 then
-            return U().say(actor, "Is she arresting us? Is that what this is?") == true
+            return SC.Oddballs.say(actor, "Is she arresting us? Is that what this is?",
+                { id = ID, beat = "companion" }) == true
         end
     end
     return false

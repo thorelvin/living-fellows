@@ -97,13 +97,14 @@ function Gordon.pulse(group, player)
     if Gordon.canTalkThroughSlot(group, player) and not v.greeted then
         v.greeted = true
         group.discovered = true
-        U().say(actor,
-            "Twenty years I prepped for the bomb. They sent dead people. Decontaminate first!")
+        SC.Oddballs.say(actor,
+            "Twenty years I prepped for the bomb. They sent dead people. Decontaminate first!",
+            { id = ID, beat = "greeting" })
     elseif near(group, player) and not v.metInside then
         v.metInside = true
         group.discovered = true
-        U().say(actor,
-            "Canned goods, alphabetised, rotated monthly. Most prepared man in Kentucky.")
+        SC.Oddballs.say(actor, "Canned goods, alphabetised, rotated monthly. Most prepared man in Kentucky.",
+            { id = ID, beat = "inventory" })
     end
     return true, v.decontaminated and "bunker_open" or "decon_required"
 end
@@ -120,8 +121,8 @@ function Gordon.pulseRecruited(group, actor)
             local assigned = base.assign(id,"quartermaster",true)
             if assigned then
                 v.roleChosen = true
-                U().say(actor,
-                    "These stores need rotating. Beans before bullets. Alphabetical.")
+                SC.Oddballs.say(actor, "These stores need rotating. Beans before bullets. Alphabetical.",
+                    { id = ID, beat = "camp_inventory" })
                 return true,"existing_quartermaster_work"
             end
         else
@@ -173,7 +174,8 @@ function Gordon.action(group, action, player)
     if action == "decon" and not v.decontaminated then
         local washed, reason = clean(player)
         if not washed then
-            U().say(actor, "Wash it off. I can see the blood from here.")
+            SC.Oddballs.say(actor, "Wash it off. I can see the blood from here.",
+                { id = ID, beat = "decontamination" })
             return false, reason
         end
         local entry = door(v)
@@ -187,8 +189,8 @@ function Gordon.action(group, action, player)
         end
         v.decontaminated = true
         SC.Factions.adjustStanding(group.id, 10, "real_decontamination")
-        U().say(actor,
-            "All right. Come in. Duck and cover won't help now; I checked.")
+        SC.Oddballs.say(actor, "All right. Come in. Duck and cover won't help now; I checked.",
+            { id = ID, beat = "entrance" })
         return true, "bunker_opened_after_washing"
     end
     if action == "ask_bomb" then
@@ -198,7 +200,7 @@ function Gordon.action(group, action, player)
             "I'll trade a can of beans for news. Real news. Not radio news.",
         }
         v.line = ((tonumber(v.line) or 0) % #lines) + 1
-        U().say(actor, lines[v.line])
+        SC.Oddballs.say(actor, lines[v.line], { id = ID, beat = "bunker_tale" })
         return true, "gordon_spoke"
     end
     if action == "trade" and v.decontaminated then
@@ -218,15 +220,15 @@ function Gordon.action(group, action, player)
         v.trades = v.trades + 1
         if v.trades >= 3 then SC.Factions.forceStanding(group.id,"Trusted")
         else SC.Factions.adjustStanding(group.id,12,"bunker_trade") end
-        U().say(actor, "A can for your news. Shelves still have a few.")
+        SC.Oddballs.say(actor, "A can for your news. Shelves still have a few.", { id = ID, beat = "trade" })
         return true, "real_bunker_trade"
     end
     if action == "recruit" and Gordon.canRecruit(group)==true
         and SC.FactionRecruitment then
         local asked, reason = SC.FactionRecruitment.ask(group.id,player,false)
         if not asked then return false,reason end
-        U().say(actor,
-            "Fine. But the suit comes. The suit stays on. Don't ask about the suit.")
+        SC.Oddballs.say(actor, "Fine. But the suit comes. The suit stays on. Don't ask about the suit.",
+            { id = ID, beat = "recruit" })
         return SC.FactionRecruitment.startTrial(group.id,player,false)
     end
     return false, "bunker_choice_unavailable"

@@ -84,9 +84,11 @@ function Crabtree.pulse(group, player, current)
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(actorFor(group, 2),
-            "Six sheep, one drunk and the end of the world. Guess who I feed first.")
-        U().say(actorFor(group, 1), "Wake me when the world's fixed.")
+        SC.Oddballs.say(actorFor(group, 2),
+            "Six sheep, one drunk and the end of the world. Guess who I feed first.",
+            { id = ID, beat = "greeting" })
+        SC.Oddballs.say(actorFor(group, 1), "Wake me when the world's fixed.",
+            { id = ID, beat = "lyle_greeting" })
     end
     for slot = 1, 6 do
         local state, sheep = SC.OddballAnimals.status(group, slot)
@@ -132,8 +134,9 @@ function Crabtree.update(actor, player, runtime, intent, group)
         if SC.Actor and SC.Actor.remove and SC.Actor.remove(actor) then
             member.actorId = nil
             member.departed = true
-            U().say(actorFor(group, value.side == "dewayne" and 2 or 1),
-                "He made his choice. The sheep didn't get one.")
+            SC.Oddballs.say(actorFor(group, value.side == "dewayne" and 2 or 1),
+                "He made his choice. The sheep didn't get one.",
+                { id = ID, beat = "departure" })
             return true, "farm_member_walked_away"
         end
     end
@@ -193,17 +196,19 @@ function Crabtree.action(group, action, player)
             and "member-1" or "member-2"
         value.stage = "farm_settled"
         SC.Factions.forceStanding(group.id, "Trusted")
-        U().say(actorFor(group, value.side == "lyle" and 1 or 2),
+        SC.Oddballs.say(actorFor(group, value.side == "lyle" and 1 or 2),
             value.side == "lyle"
                 and "It's my land. I'll try to keep them fed. Try."
-                or "Ewes don't care about zombies. They care about breakfast.")
+                or "Ewes don't care about zombies. They care about breakfast.",
+            { id = ID, beat = "herd_choice" })
         return true, "crabtree_side_chosen"
     end
     local keeper = actorFor(group, value.side == "lyle" and 1 or 2)
     if action == "ask_flock" and keeper then
-        U().say(keeper, value.side == "lyle"
+        SC.Oddballs.say(keeper, value.side == "lyle"
             and "Dewayne left. I reckon the sheep will tell me when they're hungry."
-            or "Six living souls. They need feeding and shearing; you can help with the real work.")
+            or "Six living souls. They need feeding and shearing; you can help with the real work.",
+            { id = ID, beat = "care" })
         return true, "flock_discussed"
     end
     if action == "trade_wool" and value.side == "dewayne"
@@ -225,7 +230,8 @@ function Crabtree.action(group, action, player)
             return false, "milk_transfer_failed"
         end
         value.traded = true
-        U().say(shepherd, "Wool and milk. The rest you earn by helping the flock.")
+        SC.Oddballs.say(shepherd, "Wool and milk. The rest you earn by helping the flock.",
+            { id = ID, beat = "trade" })
         return true, "real_wool_and_milk_traded"
     end
     if action == "lead_lamb" and value.side == "dewayne"
@@ -237,8 +243,9 @@ function Crabtree.action(group, action, player)
         local leash = U().addItem(U().inventory(player), "Base.Leash")
         if not leash then return false, "lamb_leash_unavailable" end
         value.lambOffered = true
-        U().say(actorFor(group, 2),
-            "Little Blue's yours. Put that leash on her yourself; she knows the way out.")
+        SC.Oddballs.say(actorFor(group, 2),
+            "Little Blue's yours. Put that leash on her yourself; she knows the way out.",
+            { id = ID, beat = "adopt_blue" })
         return true, "real_lamb_waits_for_vanilla_lead"
     end
     if action == "recruit" and Crabtree.canRecruit(group) == true

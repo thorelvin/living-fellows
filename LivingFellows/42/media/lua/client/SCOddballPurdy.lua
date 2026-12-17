@@ -61,8 +61,7 @@ local function actorFor(group, index) return SC.OddballKit.actor(group, index) e
 local function speak(group, key, index)
     local actor, choice = actorFor(group, index or 1), lines[key]
     if not actor or not choice then return false end
-    return U().say(actor,
-        choice[U().config("profanityEnabled") == false and 2 or 1]) == true
+    return SC.Oddballs.say(actor, choice, { id = ID, beat = key }) == true
 end
 
 local function siteAnchor(state)

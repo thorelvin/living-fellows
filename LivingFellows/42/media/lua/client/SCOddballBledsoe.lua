@@ -93,8 +93,8 @@ function Bledsoe.pulse(group, player, current)
     if leader and near(group, player) and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(leader,
-            "That ain't whiskey. Whiskey's got a tax stamp.")
+        SC.Oddballs.say(leader, "That ain't whiskey. Whiskey's got a tax stamp.",
+            { id = ID, beat = "greeting" })
     end
     if not leader or not player or group.standing == "Hostile"
         or current < (tonumber(value.nextLawCheckAt) or 0) then
@@ -105,8 +105,8 @@ function Bledsoe.pulse(group, player, current)
         if lawOutfit(fellow) then
             value.stage = "hostile"
             SC.Factions.forceStanding(group.id, "Hostile")
-            U().say(leader,
-                "Is that a deputy? Why'd you bring a deputy?")
+            SC.Oddballs.say(leader, "Is that a deputy? Why'd you bring a deputy?",
+                { id = ID, beat = "deputy_alert" })
             return true, "law_outfit_spotted"
         end
         if value.blessed ~= true and SC.Commands
@@ -115,10 +115,10 @@ function Bledsoe.pulse(group, player, current)
             if state and type(state.ritual) == "table"
                 and state.ritual.id == "bourbon_blessing" then
                 value.blessed = true
-                U().say(fellow,
-                    "Bless this still and the foolish souls keeping it warm.")
-                U().say(leader,
-                    "You know the old words. Have a seat by the creek.")
+                SC.Oddballs.say(fellow, "Bless this still and the foolish souls keeping it warm.",
+                    { id = ID, beat = "blessing" })
+                SC.Oddballs.say(leader, "You know the old words. Have a seat by the creek.",
+                    { id = ID, beat = "welcome" })
             end
         end
     end
@@ -165,8 +165,8 @@ function Bledsoe.action(group, action, player)
     end
     local leader = actorFor(group, 1)
     if action == "ask_still" then
-        U().say(leader,
-            "Sugar, cornmeal, creek water and a little patience. No taxman.")
+        SC.Oddballs.say(leader, "Sugar, cornmeal, creek water and a little patience. No taxman.",
+            { id = ID, beat = "recipe" })
         return true, "still_explained"
     end
     if action ~= "trade_mash" then return false, "unknown_still_choice" end
@@ -200,7 +200,8 @@ function Bledsoe.action(group, action, player)
         return false, "whiskey_transfer_failed"
     end
     value.trades = value.trades + 1
-    U().say(leader, "There. You won't find this bottle in a tax ledger.")
+    SC.Oddballs.say(leader, "There. You won't find this bottle in a tax ledger.",
+        { id = ID, beat = "trade" })
     return true, "exact_mash_for_whiskey_trade"
 end
 

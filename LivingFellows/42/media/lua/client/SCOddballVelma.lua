@@ -74,7 +74,7 @@ function Velma.pulse(group, player)
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(actorFor(group), "Sit. Cut the deck. No, the other way.")
+        SC.Oddballs.say(actorFor(group), "Sit. Cut the deck. No, the other way.", { id = ID, beat = "greet" })
     end
     return true, value.stage
 end
@@ -133,8 +133,8 @@ function Velma.action(group, action, player)
     if not near(group, player) then return false, "seer_too_far" end
     local actor = actorFor(group)
     if action == "repeat_reading" and value.stage == "reading_complete" then
-        U().say(actor, "The cards don't move the cache. "
-            .. tostring(value.cacheAddress))
+        SC.Oddballs.say(actor, "The cards don't move the cache. "
+            .. tostring(value.cacheAddress), { id = ID, beat = "ask_cards" })
         return true, "cache_location_repeated"
     end
     if action ~= "read_cards" then return false, "unknown_seer_choice" end
@@ -168,11 +168,11 @@ function Velma.action(group, action, player)
     value.cacheType = rewardType
     value.cacheLocator = house.questContainer
     value.cacheHouseId = house.id
-    U().say(actor, "The Tower, reversed. A cupboard at "
-        .. value.cacheAddress .. ". Look before the dead do.")
+    SC.Oddballs.say(actor, "The Tower, reversed. A cupboard at "
+        .. value.cacheAddress .. ". Look before the dead do.", { id = ID, beat = "cache" })
     local forecast = weatherForecast()
-    if forecast then U().say(actor,
-        "Tomorrow's sky? " .. forecast .. ". The cards don't lie, sugar.") end
+    if forecast then SC.Oddballs.say(actor,
+        "Tomorrow's sky? " .. forecast .. ". The cards don't lie, sugar.", { id = ID, beat = "forecast" }) end
     return true, "real_cache_reading_complete"
 end
 

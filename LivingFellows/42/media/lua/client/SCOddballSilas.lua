@@ -58,7 +58,7 @@ end
 local function speak(group, topic)
     local actor = Silas.actor(group)
     return actor ~= nil and lines[topic] ~= nil
-        and U().say(actor, lines[topic]) == true
+        and SC.Oddballs.say(actor, lines[topic], { id = ID, beat = topic }) == true
 end
 
 local function nearby(group, player)
@@ -244,7 +244,7 @@ local function askToJoin(group, state, memberKey, actorId, player)
     local record = actorId and SC.Registry and SC.Registry.byId(actorId) or nil
     local actor = record and record.actor
     local spoken = actor and U().isValidActor(actor)
-        and U().say(actor, JOIN_REQUEST) == true
+        and SC.Oddballs.say(actor, JOIN_REQUEST, { id = ID, beat = "join_request" }) == true
     if not spoken and player then
         -- A busy native actor may refuse speech just after a fight. Leave a
         -- visible fallback instead of silently changing it to neutral.
@@ -303,8 +303,9 @@ function Silas.pulse(group, player, current)
                 local record = SC.Registry.byId(U().idOf(fellow))
                 if record and record.recruited == true
                     and U().distance(fellow, player) <= 8 then
-                    U().say(fellow,
-                        "They're praying to them. They're actually praying to them.")
+                    SC.Oddballs.say(fellow,
+                        "They're praying to them. They're actually praying to them.",
+                        { id = ID, beat = "fellow_prayer" })
                     break
                 end
             end

@@ -24,7 +24,8 @@ local function actorFor(group) return SC.OddballKit.actor(group) end
 
 local function say(group, key)
     local actor = actorFor(group)
-    return actor and lines[key] and U().say(actor, lines[key]) == true or false
+    return actor and lines[key] and SC.Oddballs.say(actor, lines[key],
+        { id = ID, beat = key }) == true or false
 end
 
 local function near(group, player) return SC.OddballKit.seenWithin(actorFor(group), player, 6) end

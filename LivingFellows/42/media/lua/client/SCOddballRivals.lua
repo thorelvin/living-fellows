@@ -76,12 +76,12 @@ local function reconcile(group, mediator)
     local second = SC.Factions.forceStanding(other.id, "Trusted")
     if not first or not second then return false, "mediation_standing_failed" end
     local speaker = actorFor(group)
-    if speaker then U().say(speaker,
+    if speaker then SC.Oddballs.say(speaker,
         mediator and "A real person asked us to stop. That's more heroic than either costume."
-            or "The paper called it a publicity stunt. We made it a war.") end
+            or "The paper called it a publicity stunt. We made it a war.", { id = own.id, beat = "mediated" }) end
     local rivalActor = actorFor(other)
-    if rivalActor then U().say(rivalActor,
-        "Justice takes a break. A long, overdue break.") end
+    if rivalActor then SC.Oddballs.say(rivalActor,
+        "Justice takes a break. A long, overdue break.", { id = rival.id, beat = "rival_mediated" }) end
     return true, "rival_feud_mediated"
 end
 
@@ -148,15 +148,16 @@ function Rivals.pulse(group, player)
         value.stage = "victory"
         value.feudActive = false
         SC.Factions.forceStanding(group.id, "Trusted")
-        if actor then U().say(actor,
-            "I wanted the feud to end. I didn't say I wanted a funeral.") end
+        if actor then SC.Oddballs.say(actor,
+            "I wanted the feud to end. I didn't say I wanted a funeral.",
+            { id = value.id, beat = "rival_dead" }) end
     end
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(actor, value.id == PEST
+        SC.Oddballs.say(actor, value.id == PEST
             and "Vermin, vermin everywhere. And the worst wears a cape."
-            or "Justice never sleeps. Justice naps. Briefly. Heroically.")
+            or "Justice never sleeps. Justice naps. Briefly. Heroically.", { id = value.id, beat = "greet" })
     end
     return true, value.stage
 end
@@ -241,9 +242,10 @@ function Rivals.action(group, action, player)
     end
     local actor = actorFor(group)
     if action == "ask_feud" then
-        U().say(actor, value.id == PEST
+        SC.Oddballs.say(actor, value.id == PEST
             and "The Bluegrass Bolt calls himself justice. I call him infestation."
-            or "Doctor Pest calls me a pest. Has he looked in a mirror?")
+            or "Doctor Pest calls me a pest. Has he looked in a mirror?",
+            { id = value.id, beat = "ask_feud" })
         return true, "feud_explained"
     end
     if action == "take_side" then
@@ -254,7 +256,8 @@ function Rivals.action(group, action, player)
         value.feudActive = true
         local rival = story(other)
         if rival then rival.feudActive = true end
-        U().say(actor, "Then meet my rival and settle it. No more costumes after this.")
+        SC.Oddballs.say(actor, "Then meet my rival and settle it. No more costumes after this.",
+            { id = value.id, beat = "feud_started" })
         return true, "feud_live"
     end
     if action == "ask_clipping" and value.id == PEST
@@ -267,15 +270,17 @@ function Rivals.action(group, action, player)
             return false, "clipping_transfer_failed"
         end
         value.clippingGiven = true
-        U().say(actor, "Read what they printed. Then tell me which of us is a hero.")
+        SC.Oddballs.say(actor, "Read what they printed. Then tell me which of us is a hero.",
+            { id = value.id, beat = "read_clipping" })
         return true, "real_clipping_received"
     end
     if action == "mediate_caring" then
         local fellow = caringFellow(player)
         if not fellow then return false, "caring_fellow_required" end
         local resolved, reason = reconcile(group, fellow)
-        if resolved then U().say(fellow,
-            "There are enough dead people. Be ridiculous together, not against each other.") end
+        if resolved then SC.Oddballs.say(fellow,
+            "There are enough dead people. Be ridiculous together, not against each other.",
+            { id = value.id, beat = "fellow_mediation" }) end
         return resolved, reason
     end
     if action == "show_clipping" then

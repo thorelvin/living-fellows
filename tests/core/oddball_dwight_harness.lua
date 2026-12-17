@@ -63,7 +63,7 @@ SC.Factions = { hibernateOddballRoamer = function(id)
     hibernations = hibernations + 1
     return true
 end, forceStanding = function() return true end }
-SC.Oddballs = { findKnightSite = function(_, stage, previous)
+SC.Oddballs = { say = SC.Oddballs and SC.Oddballs.say, findKnightSite = function(_, stage, previous)
     searches[#searches + 1] = stage
     local x = stage * 70
     return { room = stage == 2 and "bedroom" or "basement",

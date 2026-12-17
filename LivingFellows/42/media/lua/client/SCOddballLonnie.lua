@@ -36,7 +36,8 @@ end
 
 local function speak(group, topic)
     local actor = Lonnie.actor(group)
-    return actor and lines[topic] and U().say(actor, lines[topic]) == true or false
+    return actor and lines[topic] and SC.Oddballs.say(actor, lines[topic],
+        { id = ID, beat = topic }) == true or false
 end
 
 local function near(group, player)
@@ -400,7 +401,7 @@ function Lonnie.action(group, action, player, payload)
                 and SC.Registry.living() or {}) do
                 local record = SC.Registry.byId(U().idOf(fellow))
                 if record and record.recruited and U().distance(fellow, player) <= 8 then
-                    U().say(fellow, lines.fellow)
+                    SC.Oddballs.say(fellow, lines.fellow, { id = ID, beat = "fellow" })
                     break
                 end
             end
@@ -458,7 +459,8 @@ function Lonnie.action(group, action, player, payload)
         U().call(actor, "setPrimaryHandItem", nil)
         U().call(actor, "setSecondaryHandItem", nil)
         local priest = clergyNearby(player)
-        if priest then U().say(priest, "Before us, and before God, let them make their vows.")
+        if priest then SC.Oddballs.say(priest, "Before us, and before God, let them make their vows.",
+            { id = ID, beat = "vows" })
             speak(group, "clergy") end
         speak(group, "ceremony")
         return true, "ceremony_started"

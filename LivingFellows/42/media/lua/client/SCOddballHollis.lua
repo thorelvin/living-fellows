@@ -36,8 +36,7 @@ local function actorFor(group) return SC.OddballKit.recordActor(group) end
 local function speak(group, beat)
     local actor, choice = actorFor(group), lines[beat]
     if not actor or not choice then return false end
-    return U().say(actor, choice[U().config("profanityEnabled") == false
-        and 2 or 1]) == true
+    return SC.Oddballs.say(actor, choice, { id = ID, beat = beat }) == true
 end
 
 local function near(group, player, radius)

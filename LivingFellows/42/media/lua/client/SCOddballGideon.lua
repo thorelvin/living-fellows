@@ -116,29 +116,33 @@ function Gideon.pulse(group, player, current)
     local status, hen = henStatus(group, player)
     if status == "carried_by_player" and value.henTaken ~= true then
         value.henTaken = true
-        U().say(actor, "Put Mister Buttons down! She cannot speak through a sack!")
+        SC.Oddballs.say(actor, "Put Mister Buttons down! She cannot speak through a sack!",
+            { id = ID, beat = "bird_carried" })
     elseif status == "present" and value.henTaken == true
         and hen and U().distance(hen, actor) <= 6 then
         value.henTaken = false
         SC.Factions.adjustStanding(group.id, 12, "buttons_returned")
-        U().say(actor, "She forgives you. It was a long argument, but she forgives you.")
+        SC.Oddballs.say(actor, "She forgives you. It was a long argument, but she forgives you.",
+            { id = ID, beat = "bird_returned" })
     elseif status == "dead" and value.henDead ~= true then
         value.henDead = true
         value.stage = "mourning"
-        U().say(actor, "The stars went quiet. So did she.")
+        SC.Oddballs.say(actor, "The stars went quiet. So did she.", { id = ID, beat = "bird_lost" })
     end
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(actor,
-            "Mister Buttons says you can stay. She clucked twice. That means north. Or batteries.")
+        SC.Oddballs.say(actor,
+            "Mister Buttons says you can stay. She clucked twice. That means north. Or batteries.",
+            { id = ID, beat = "greeting" })
     end
     local hours = ageHours()
     if value.stage == "ship_ready" and hours
         and hours >= (tonumber(value.launchHour) or math.huge) then
         value.stage = "no_ship"
-        U().say(actor,
-            "No lights. No ship. She says the weather was poor between worlds. Mostly she says cluck.")
+        SC.Oddballs.say(actor,
+            "No lights. No ship. She says the weather was poor between worlds. Mostly she says cluck.",
+            { id = ID, beat = "signal_failed" })
     end
     if status == "present" then
         SC.OddballAnimals.follow(group, 1, actor, current)
@@ -202,7 +206,8 @@ function Gideon.action(group, action, player)
     if not near(group, player) then return false, "kitchen_too_far" end
     local actor = actorFor(group)
     if action == "ask_buttons" then
-        U().say(actor, "Her people are coming. She just needs a radio and a little faith.")
+        SC.Oddballs.say(actor, "Her people are coming. She just needs a radio and a little faith.",
+            { id = ID, beat = "faith" })
         return true, "buttons_oracle_consulted"
     end
     if action == "bring_parts" and value.stage == "oracle" then
@@ -228,8 +233,8 @@ function Gideon.action(group, action, player)
         value.launchHour = hours and (math.floor(hours / 24) + 1) * 24
             + 20 or nil
         SC.Factions.adjustStanding(group.id, 20, "real_radio_parts_delivered")
-        U().say(actor,
-            "Radio, four batteries, five pieces of scrap. Her people have no excuse now.")
+        SC.Oddballs.say(actor, "Radio, four batteries, five pieces of scrap. Her people have no excuse now.",
+            { id = ID, beat = "parts" })
         return true, "exact_ship_parts_delivered"
     end
     if action == "introduce_cockerel" and value.henDead ~= true
@@ -241,8 +246,9 @@ function Gideon.action(group, action, player)
         if not adopted then return false, reason end
         value.cockerelGiven = true
         SC.Factions.forceStanding(group.id, "Trusted")
-        U().say(actor,
-            "A companion for Mister Buttons. She says you have a place among the stars. And here.")
+        SC.Oddballs.say(actor,
+            "A companion for Mister Buttons. She says you have a place among the stars. And here.",
+            { id = ID, beat = "adopt_bird" })
         return true, "real_cockerel_joined_buttons"
     end
     if action == "recruit" and Gideon.canRecruit(group) == true

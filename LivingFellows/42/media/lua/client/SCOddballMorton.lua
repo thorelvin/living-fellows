@@ -25,9 +25,11 @@ local function chair(v)
     local objects=sq and select(1,U().call(sq,"getObjects"))
     return objects and SC.NativeList and SC.NativeList.get(objects,p.objectIndex)
 end
-local function sayBuster(actor, raw, edited)
-    U().say(actor, "Buster: " .. (U().config("profanityEnabled")==false
-        and (edited or raw) or raw))
+local function sayBuster(actor, beat, raw, edited)
+    SC.Oddballs.say(actor, {
+        "Buster: " .. raw,
+        clean = "Buster: " .. (edited or raw),
+    }, { id = ID, beat = beat })
 end
 local function bloodOnPlayer(player)
     local visual=player and select(1,U().call(player,"getHumanVisual"))
@@ -267,23 +269,25 @@ function Morton.pulse(g,p,current)
         g.discovered=true
         if not v.greeted then
             v.greeted=true
-            sayBuster(a,"Well, look what the dead dragged in. Two of 'em.")
-            U().say(a,"Morton: Buster! Manners! I'm so sorry. He's been cooped up.")
+            sayBuster(a, "buster_greet", "Well, look what the dead dragged in. Two of 'em.")
+            SC.Oddballs.say(a, "Morton: Buster! Manners! I'm so sorry. He's been cooped up.",
+                { id = ID, beat = "morton_greet" })
             v.nextLineAt=current+9000
         elseif v.stage=="performing"
             and current>=(tonumber(v.nextLineAt) or math.huge) then
             local cycle=((tonumber(v.line) or 0)%4)+1
             v.line=cycle
             if cycle==1 then
-                sayBuster(a,"Cooped up with YOU, dipshit. Thirty days. Somebody kill me.",
+                sayBuster(a, "buster_cooped_up", "Cooped up with YOU, dipshit. Thirty days. Somebody kill me.",
                     "Cooped up with YOU, genius. Thirty days. Somebody save me.")
             elseif cycle==2 then
-                U().say(a,"Morton: We did birthday parties. And weddings. And one very sad funeral.")
+                SC.Oddballs.say(a, "Morton: We did birthday parties. And weddings. And one very sad funeral.",
+                    { id = ID, beat = "morton_funeral" })
             elseif cycle==3 then
-                sayBuster(a,"Hell of a funeral. Best crowd we ever had. Nobody heckled.",
+                sayBuster(a, "buster_funeral", "Hell of a funeral. Best crowd we ever had. Nobody heckled.",
                     "Heck of a funeral. Best crowd we ever had. Nobody heckled.")
             else
-                sayBuster(a,"Don't look at his lips. Look at me. I'm the talent here.")
+                sayBuster(a, "buster_talent", "Don't look at his lips. Look at me. I'm the talent here.")
             end
             v.nextLineAt=current+18000
         end
@@ -363,20 +367,22 @@ function Morton.action(g,action,p)
         v.visits=(tonumber(v.visits) or 0)+1
         if v.visits>=3 then
             v.stage="choice"
-            sayBuster(a,"Take me with you. Leave him here. He won't even notice.")
-            U().say(a,"Morton: He doesn't mean it. He never means it. Do you, Buster?")
+            sayBuster(a, "buster_leave_morton", "Take me with you. Leave him here. He won't even notice.")
+            SC.Oddballs.say(a, "Morton: He doesn't mean it. He never means it. Do you, Buster?",
+                { id = ID, beat = "morton_reassure" })
         else
-            U().say(a,"Morton: Come back tomorrow. I'll have a new act.")
+            SC.Oddballs.say(a, "Morton: Come back tomorrow. I'll have a new act.",
+                { id = ID, beat = "morton_next_act" })
         end
         return true,"real_visit_recorded"
     end
     if action=="roast" and v.stage=="performing" then
         if bloodOnPlayer(p) then
-            sayBuster(a,"Nice shirt. Was it red when you bought it?")
+            sayBuster(a, "buster_red_shirt", "Nice shirt. Was it red when you bought it?")
         elseif costumeNear(a) then
-            sayBuster(a,"Love the costume. Dressing for the job you want? Corpse?")
+            sayBuster(a, "buster_costume", "Love the costume. Dressing for the job you want? Corpse?")
         elseif raccoonNear(a) then
-            sayBuster(a,"Is that a raccoon, or did somebody's hat come to life?")
+            sayBuster(a, "buster_raccoon", "Is that a raccoon, or did somebody's hat come to life?")
         else return false,"nothing_to_roast" end
         return true,"visible_roast"
     end
@@ -389,20 +395,21 @@ function Morton.action(g,action,p)
             if puppet then U().call(a,"setPrimaryHandItem",puppet) end
             return false,"buster_transfer_failed" end
         v.stage="silent"
-        U().say(a,"Morton: Buster? Buster, say something. ...Please say something.")
+        SC.Oddballs.say(a, "Morton: Buster? Buster, say something. ...Please say something.",
+            { id = ID, beat = "morton_mourn" })
         return true,"buster_really_taken"
     end
     if action=="refuse" and v.stage=="choice" then
         v.stage="together"
         SC.Factions.forceStanding(g.id,"Trusted")
-        sayBuster(a,"You stayed. Morton, I like this one.")
+        sayBuster(a, "buster_like_player", "You stayed. Morton, I like this one.")
         return true,"pair_kept_together"
     end
     if action=="recruit" and Morton.canRecruit(g)==true
         and SC.FactionRecruitment then
         local asked,reason=SC.FactionRecruitment.ask(g.id,p,false)
         if not asked then return false,reason end
-        sayBuster(a,"Fine, we'll come. But I ride up front, and he carries me.")
+        sayBuster(a, "buster_recruit", "Fine, we'll come. But I ride up front, and he carries me.")
         return SC.FactionRecruitment.startTrial(g.id,p,false)
     end
     return false,"stage_choice_unavailable"

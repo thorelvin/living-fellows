@@ -63,22 +63,23 @@ function Goatman.pulse(group, player, current)
             and current >= (tonumber(value.nextCallAt) or 0) then
             value.nextCallAt = current + 65000
             local name = voiceToMimic(actor)
-            U().say(actor, name and
+            SC.Oddballs.say(actor, name and
                 (name .. "! Help! Over here! I can't move my leg!")
-                or "Help! Over here! I can't move my leg!")
+                or "Help! Over here! I can't move my leg!",
+                { id = ID, beat = "lure" })
             group.discovered = true
         end
     elseif value.nightAggression == true and value.permanentHostile ~= true then
         value.nightAggression = false
         value.stage = "hermit"
         SC.Factions.forceStanding(group.id, "Wary")
-        U().say(actor,
-            "They used to come out on dares. Now nobody comes at all.")
+        SC.Oddballs.say(actor, "They used to come out on dares. Now nobody comes at all.",
+            { id = ID, beat = "dusk" })
     elseif near(group, player) and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(actor,
-            "By daylight I'm just a man with too many bones. Don't come by after dark.")
+        SC.Oddballs.say(actor, "By daylight I'm just a man with too many bones. Don't come by after dark.",
+            { id = ID, beat = "daylight" })
     end
     return true, value.stage
 end
@@ -142,8 +143,8 @@ function Goatman.action(group, action, player)
     end
     local actor = actorFor(group)
     if action == "ask_tracks" then
-        U().say(actor,
-            "They used to dare each other onto the rails. Tracks hold a voice a long way.")
+        SC.Oddballs.say(actor, "They used to dare each other onto the rails. Tracks hold a voice a long way.",
+            { id = ID, beat = "tracks" })
         return true, "trestle_tale_told"
     end
     if action ~= "trade_bones" then return false, "goatman_choice_unavailable" end
@@ -164,7 +165,8 @@ function Goatman.action(group, action, player)
         U().transferItemVerified(hermitInventory, source, beans)
         return false, "trestle_goods_transfer_failed"
     end
-    U().say(actor, "Bones and hide for beans. Not a bad daylight bargain.")
+    SC.Oddballs.say(actor, "Bones and hide for beans. Not a bad daylight bargain.",
+        { id = ID, beat = "trade" })
     return true, "finite_trestle_trade"
 end
 

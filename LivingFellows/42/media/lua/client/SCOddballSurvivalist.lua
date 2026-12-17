@@ -83,7 +83,7 @@ local function flee(group, player, line)
     value.fleeStartedAt = U().nowMs()
     local actor = actorFor(group)
     value.retreat = actor and retreatPost(actor, player) or nil
-    if actor then U().say(actor, line or "I told you. I'm leaving!") end
+    if actor then SC.Oddballs.say(actor, line or "I told you. I'm leaving!", { id = ID, beat = "flee" }) end
     group.discovered = true
     return true
 end
@@ -238,7 +238,7 @@ function Survivalist.pulse(group, player, current)
         group.discovered = true
         local index = ((tonumber(value.warningIndex) or 0) % #WARNINGS) + 1
         value.warningIndex = index
-        U().say(actor, WARNINGS[index])
+        SC.Oddballs.say(actor, WARNINGS[index], { id = ID, beat = "warn" })
         value.nextWarningAt = current + (index == 1 and 12000 or 35000)
     end
     return true, "sealed_room_warning"
@@ -302,10 +302,12 @@ function Survivalist.action(group, action, player)
     if not actor or not near(group, player, 7) then
         return false, "survivalist_too_far" end
     if action == "ask_secret" then
-        U().say(actor, "How? That's a secret. You want to live, leave it alone.")
+        SC.Oddballs.say(actor, "How? That's a secret. You want to live, leave it alone.",
+            { id = ID, beat = "ask_lock" })
         return true, "secret_kept"
     elseif action == "ask_door" then
-        U().say(actor, "Twenty mouths. One lock. Don't make me explain twice.")
+        SC.Oddballs.say(actor, "Twenty mouths. One lock. Don't make me explain twice.",
+            { id = ID, beat = "ask_horde" })
         return true, "door_warning"
     end
     return false, "unknown_survivalist_action"

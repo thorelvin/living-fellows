@@ -293,6 +293,12 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Gameplay 'recall_harness.lua')) }
 @{ Name = 'behaviour.folk-voice'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'folk_voice_harness.lua')) }
+@{ Name = 'behaviour.folk-encounter-speech'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Client 'SCBedGeometry.lua'),
+    (Join-Path $Client 'SCOddballs.lua'),
+    (Join-Path $Client 'SCOddballKit.lua'),
+    (Join-Path $Client 'SCOddballCorey.lua'),
+    (Join-Path $Gameplay 'folk_encounter_speech_harness.lua')) }
 @{ Name = 'behaviour.folk-identity'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCBedGeometry.lua'),
     (Join-Path $Client 'SCOddballs.lua'),

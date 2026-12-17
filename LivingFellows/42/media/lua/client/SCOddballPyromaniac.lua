@@ -206,7 +206,7 @@ local function ignite(group, actor, current, openingAlreadyShouted)
     value.nextLaughAt = current
     value.clearSince = nil
     group.discovered = true
-    if not openingAlreadyShouted then U().say(actor, LAUGHS[1]) end
+    if not openingAlreadyShouted then SC.Oddballs.say(actor, LAUGHS[1], { id = ID, beat = "opening" }) end
     value.laughIndex = openingAlreadyShouted and 0 or 1
     value.nextLaughAt = current + 5500
     return true, "house_ignited"
@@ -239,7 +239,7 @@ function Pyro.pulse(group, player, current)
             value.threatIndex = index
             value.nextThreatAt = current + 38000
             group.discovered = true
-            U().say(actor, THREATS[index])
+            SC.Oddballs.say(actor, THREATS[index], { id = ID, beat = "threats" })
         end
         local thief = stolenCan(group, player)
         if thief then
@@ -247,7 +247,7 @@ function Pyro.pulse(group, player, current)
             value.igniteAt = current + 1800
             group.discovered = true
             local index = (U().stableHash(group.id) % #CURSES) + 1
-            U().say(actor, CURSES[index])
+            SC.Oddballs.say(actor, CURSES[index], { id = ID, beat = "curses" })
         end
     elseif value.stage == "warning" and current >= (value.igniteAt or 0) then
         local lit, reason = ignite(group, actor, current)
@@ -256,7 +256,7 @@ function Pyro.pulse(group, player, current)
     elseif value.stage == "burning" then
         if current >= (tonumber(value.nextLaughAt) or 0) then
             local index = ((tonumber(value.laughIndex) or 0) % #LAUGHS) + 1
-            U().say(actor, LAUGHS[index])
+            SC.Oddballs.say(actor, LAUGHS[index], { id = ID, beat = "laughs" })
             value.laughIndex = index
             value.nextLaughAt = current + 6000
         end
@@ -272,7 +272,7 @@ function Pyro.pulse(group, player, current)
                     value.depressed = true
                     raiseUnhappiness(actor)
                     SC.Factions.forceStanding(group.id, "Trusted")
-                    U().say(actor, AFTER[1])
+                    SC.Oddballs.say(actor, AFTER[1], { id = ID, beat = "extinguished" })
                     value.nextAfterAt = current + 90000
                     return true, "survived_the_fire"
                 end
@@ -281,7 +281,7 @@ function Pyro.pulse(group, player, current)
     elseif value.stage == "survived" and player and near(actor, player, 8)
         and current >= (tonumber(value.nextAfterAt) or 0) then
         local index = ((tonumber(value.afterIndex) or 0) % #AFTER) + 1
-        U().say(actor, AFTER[index])
+        SC.Oddballs.say(actor, AFTER[index], { id = ID, beat = "aftermath" })
         value.afterIndex = index
         value.nextAfterAt = current + 90000
     end
@@ -339,7 +339,7 @@ function Pyro.action(group, action, player)
             if value.attackTriggered ~= true then
                 value.attackTriggered = true
                 local index = (U().stableHash(group.id) % #ATTACK_SHOUTS) + 1
-                if actor then U().say(actor, ATTACK_SHOUTS[index]) end
+                if actor then SC.Oddballs.say(actor, ATTACK_SHOUTS[index], { id = ID, beat = "attacked" }) end
             end
             -- The weapon-hit event is already proof of an attack. Do not wait
             -- for a later encounter pulse before lighting the prepared room.
@@ -351,7 +351,8 @@ function Pyro.action(group, action, player)
     end
     if not near(actor, player, 7) then return false, "pyromaniac_too_far" end
     if action == "ask_cans" and value.stage == "unmet" then
-        U().say(actor, "Mine. You leave them alone and I leave you alone.")
+        SC.Oddballs.say(actor, "Mine. You leave them alone and I leave you alone.",
+            { id = ID, beat = "protect_fire" })
         return true, "fuel_warning"
     elseif action == "recruit" and Pyro.canRecruit(group) == true
         and SC.FactionRecruitment then
@@ -372,7 +373,7 @@ function Pyro.pulseRecruited(group, actor, player, current)
         value.nextRecruitedLineAt = current + 240000
         local index = ((tonumber(value.recruitedLineIndex) or 0) % #AFTER) + 1
         value.recruitedLineIndex = index
-        U().say(actor, AFTER[index])
+        SC.Oddballs.say(actor, AFTER[index], { id = ID, beat = "aftermath" })
     end
     return true, "depressed_survivor"
 end

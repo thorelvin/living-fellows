@@ -12,6 +12,7 @@ $script:ScFixtureAfter = @{
     'strict_copy_boundary_fixture.lua' = @('SCConfig.lua')
     'SCBaseVisualsFixture.lua' = @('SCConfig.lua')
     'oddball_loretta_fixture.lua' = @('SCConfig.lua')
+    'oddball_roadside_harness.lua' = @('SCOddballKit.lua')
     'farming_lifecycle_fixture.lua' = @('SCGameplayUtil.lua')
     'home_trip_fixture.lua' = @('SCHomeTrip.lua', 'SCExpedition.lua', 'SCExpeditionIntegration.lua')
     'needs_priority_harness.lua' = @('SCNeeds.lua')
@@ -61,15 +62,25 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
             $fixtures.Add(@{ Path = $file; Name = $name; Slot = $production.Count })
         }
     }
-    if (!$Group.NoConfig -and $production.Count -gt 0 -and 'SCConfig.lua' -notin $production.Name) {
-        $configRelative = 'LivingFellows/42/media/lua/shared/SCConfig.lua'
-        $configRank = $script:ScGameLuaRanks[$configRelative]
-        $preceding = @($production | Where-Object { $_.Rank -lt $configRank }).Count
+    $providers = @(
+        if (!$Group.NoConfig -and $production.Count -gt 0) {
+            'LivingFellows/42/media/lua/shared/SCConfig.lua'
+        }
+        if ($production.Name -cmatch '^SCOddball[A-Z].*\.lua$') {
+            'LivingFellows/42/media/lua/client/SCDialogue.lua'
+            'LivingFellows/42/media/lua/client/SCOddballKit.lua'
+        }
+    )
+    foreach ($relative in $providers) {
+        $name = [IO.Path]::GetFileName($relative)
+        if ($name -in $production.Name) { continue }
+        $rank = $script:ScGameLuaRanks[$relative]
+        $preceding = @($production | Where-Object { $_.Rank -lt $rank }).Count
         foreach ($fixture in $fixtures) {
             if ($fixture.Slot -gt $preceding) { $fixture.Slot++ }
         }
-        $production.Add(@{ Path = (Join-Path $ProjectRoot $configRelative); Name = 'SCConfig.lua';
-            Rank = $configRank; Slot = $production.Count })
+        $production.Add(@{ Path = (Join-Path $ProjectRoot $relative); Name = $name;
+            Rank = $rank; Slot = $production.Count })
     }
     $ordered = @($production | Sort-Object -Property @{Expression = {$_.Rank}}, @{Expression = {$_.Slot}})
     $positions = @{}

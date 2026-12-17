@@ -157,14 +157,14 @@ function Lester.pulse(group, player)
         value.revealed = true
         value.stage = "revealed"
         group.discovered = true
-        U().say(wife,
-            "Lester died before you arrived. I kept the slot moving. Somebody had to.")
+        SC.Oddballs.say(wife, "Lester died before you arrived. I kept the slot moving. Somebody had to.",
+            { id = ID, beat = "lester_died" })
     elseif player and Lester.canTalkThroughSlot(group, player)
         and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(wife,
-            "Put it in the slot. Slowly. I can hear you breathing.")
+        SC.Oddballs.say(wife, "Put it in the slot. Slowly. I can hear you breathing.",
+            { id = ID, beat = "slot_greeting" })
     end
     return true, value.stage
 end
@@ -236,8 +236,8 @@ function Lester.action(group, action, player)
     local wife = actorFor(group, 2)
     if action == "ask_lester" and wife and value.revealed
         and U().distance(player, wife) <= 6 then
-        U().say(wife,
-            "He wrote the last price list in his robe. The letter's still with him.")
+        SC.Oddballs.say(wife, "He wrote the last price list in his robe. The letter's still with him.",
+            { id = ID, beat = "price_list" })
         return true, "lester_letter_on_corpse"
     end
     if not Lester.canTalkThroughSlot(group, player) or not wife then
@@ -247,13 +247,13 @@ function Lester.action(group, action, player)
         return true, "nothing_moves_behind_the_slot"
     end
     if action == "knock" and value.stage ~= "quiet" then
-        U().say(wife, "No faces. Faces are how it gets in.")
+        SC.Oddballs.say(wife, "No faces. Faces are how it gets in.", { id = ID, beat = "faces" })
         return true, "voice_behind_door"
     end
     if action == "peek" and value.stage ~= "quiet" then
-        U().say(wife, U().config("profanityEnabled") == false
-            and "The slot's for trading, not for your eyeball."
-            or "The slot's for trading, not for your goddamn eyeball.")
+        SC.Oddballs.say(wife, { "The slot's for trading, not for your goddamn eyeball.",
+            clean = "The slot's for trading, not for your eyeball." },
+            { id = ID, beat = "slot_warning" })
         return true, "trader_hides_behind_slot"
     end
     if action ~= "slot_trade" or value.trades >= MAX_TRADES
@@ -279,9 +279,9 @@ function Lester.action(group, action, player)
     value.trades = value.trades + 1
     if value.trades == MAX_TRADES then
         value.stage = "quiet"
-        U().say(wife, "Fair trade. Now go away.")
+        SC.Oddballs.say(wife, "Fair trade. Now go away.", { id = ID, beat = "trade" })
     else
-        U().say(wife, "Fair trade. Now go away.")
+        SC.Oddballs.say(wife, "Fair trade. Now go away.", { id = ID, beat = "trade" })
     end
     return true, value.stage == "quiet"
         and "slot_falls_silent" or "slot_trade_completed"

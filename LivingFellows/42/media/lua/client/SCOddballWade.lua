@@ -42,7 +42,9 @@ end
 
 local function speech(state, actor, key, now)
     local line = TEXT[key]
-    if U().say(actor, line) then state.speechUntil = now + U().speechDisplayMillis(line) end
+    if SC.Oddballs.say(actor, line, { id = ID, beat = key }) then
+        state.speechUntil = now + U().speechDisplayMillis(line)
+    end
 end
 
 local function readyToSpeak(state, now) return now >= (state.speechUntil or 0) end

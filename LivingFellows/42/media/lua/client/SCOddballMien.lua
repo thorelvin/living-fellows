@@ -84,16 +84,18 @@ function Mien.pulse(g,p,current)
     if near(g,p) and not v.greeted then
         v.greeted=true
         g.discovered=true
-        U().say(a,LINES[1])
+        SC.Oddballs.say(a, LINES[1], { id = ID, beat = "greet" })
     end
     if near(g,p) and current>=(tonumber(v.nextRivalCheckAt) or 0) then
         v.nextRivalCheckAt=current+30000
         if not v.bledsoeRemark and nearbyRival(a,"bledsoe_brothers_still") then
             v.bledsoeRemark=true
-            U().say(a,"Moonshine is paint thinner with ambition. Ask me about hops.")
+            SC.Oddballs.say(a, "Moonshine is paint thinner with ambition. Ask me about hops.",
+                { id = ID, beat = "moonshine" })
         elseif not v.tupeloRemark and nearbyRival(a,"tupelo_boys") then
             v.tupeloRemark=true
-            U().say(a,"Elvis versus metal. After this stout, we settle it.")
+            SC.Oddballs.say(a, "Elvis versus metal. After this stout, we settle it.",
+                { id = ID, beat = "elvis_metal" })
         end
     end
     local hour=ageHours()
@@ -110,8 +112,9 @@ function Mien.pulse(g,p,current)
         end
         if v.beerSeeded==6 then
             v.stage="batch_ready"
-            U().say(a,
-                "Behold: Unburied Imperial Stout. Eleven percent. Don't drive. Can't anyway.")
+            SC.Oddballs.say(a,
+                "Behold: Unburied Imperial Stout. Eleven percent. Don't drive. Can't anyway.",
+                { id = ID, beat = "brew_ready" })
         end
     end
     return true,v.stage
@@ -131,9 +134,10 @@ function Mien.intentFor(a,p,s,g)
         local now=U().nowMs()
         if now>=(tonumber(v.nextFightLineAt) or 0) then
             v.nextFightLineAt=now+60000
-            U().say(a,U().config("profanityEnabled")==false
-                and "Horns up, you rotten freaks! Dethroned God forever!"
-                or "Horns up, you rotten bastards! Dethroned God forever!")
+            SC.Oddballs.say(a, {
+                "Horns up, you rotten bastards! Dethroned God forever!",
+                clean = "Horns up, you rotten freaks! Dethroned God forever!",
+            }, { id = ID, beat = "battle" })
         end
         return {mode="zombie_defense",priority=18}
     end
@@ -168,7 +172,7 @@ function Mien.action(g,action,p)
     local a=actorFor(g)
     if action=="ask_hops" then
         v.line=((tonumber(v.line) or 0)%(#LINES-1))+2
-        U().say(a,LINES[v.line])
+        SC.Oddballs.say(a, LINES[v.line], { id = ID, beat = "talk" })
         return true,"hops_again"
     end
     if action=="hops_seed" and not v.seedGiven then
@@ -176,7 +180,8 @@ function Mien.action(g,action,p)
         if not seed then return false,"hops_seed_unavailable" end
         v.seedGiven=true
         SC.Factions.adjustStanding(g.id,8,"hops_seed_gift")
-        U().say(a,"Plant these. Your grandkids will thank you. Mostly for the hops.")
+        SC.Oddballs.say(a, "Plant these. Your grandkids will thank you. Mostly for the hops.",
+            { id = ID, beat = "give_hops" })
         return true,"real_hops_seed_given"
     end
     if action=="start_brew" and v.stage=="hunting_ingredients" then
@@ -186,7 +191,8 @@ function Mien.action(g,action,p)
         if not moved then return false,reason end
         v.stage="fermenting"
         v.brewStartHour=hour
-        U().say(a,"Four hops, two yeast, two sugar, one bucket. Give it seven days.")
+        SC.Oddballs.say(a, "Four hops, two yeast, two sugar, one bucket. Give it seven days.",
+            { id = ID, beat = "give_recipe" })
         return true,"exact_brew_supplies_received"
     end
     if action=="claim_batch" and v.stage=="batch_ready" then
@@ -206,14 +212,16 @@ function Mien.action(g,action,p)
         end
         v.stage="batch_claimed"
         SC.Factions.forceStanding(g.id,"Trusted")
-        U().say(a,"Unburied Imperial Stout. Take all six. Now, about the hops...")
+        SC.Oddballs.say(a, "Unburied Imperial Stout. Take all six. Now, about the hops...",
+            { id = ID, beat = "take_stout" })
         return true,"six_real_beers_delivered"
     end
     if action=="recruit" and Mien.canRecruit(g)==true
         and SC.FactionRecruitment then
         local asked,reason=SC.FactionRecruitment.ask(g.id,p,false)
         if not asked then return false,reason end
-        U().say(a,"I'm in. But we stop at every store. For yeast. Always for yeast.")
+        SC.Oddballs.say(a, "I'm in. But we stop at every store. For yeast. Always for yeast.",
+            { id = ID, beat = "recruit" })
         return SC.FactionRecruitment.startTrial(g.id,p,false)
     end
     return false,"brewer_choice_unavailable"

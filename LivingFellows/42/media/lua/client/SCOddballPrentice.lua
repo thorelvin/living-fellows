@@ -100,7 +100,7 @@ local function fellowReaction(player)
         local record = SC.Registry.byId(U().idOf(actor))
         if record and record.recruited == true
             and U().distance(actor, player) <= 8 then
-            U().say(actor, lines.fellow)
+            SC.Oddballs.say(actor, lines.fellow, { id = ID, beat = "fellow_reaction" })
             return
         end
     end
@@ -148,7 +148,7 @@ function Prentice.pulse(group, player, current)
         value.metThisVisit = value.visitSerial
         value.meetings = math.min(5, (tonumber(value.meetings) or 0) + 1)
         group.discovered = true
-        U().say(actor, clues[value.meetings])
+        SC.Oddballs.say(actor, clues[value.meetings], { id = ID, beat = "clue" })
         if value.meetings >= 2 then fellowReaction(player) end
         if value.meetings == 5 then placeNote(group, value) end
     end
@@ -230,13 +230,13 @@ function Prentice.action(group, action, player)
     local value = story(group)
     if not value then return false, "wrong_oddball" end
     if action == "hurt" then
-        U().say(actorFor(group), lines.hurt)
+        SC.Oddballs.say(actorFor(group), lines.hurt, { id = ID, beat = "hurt" })
         return SC.Factions.forceStanding(group.id, "Hostile")
     end
     if not near(group, player) then return false, "prentice_too_far" end
     if action == "ask_dewey" then
-        U().say(actorFor(group), clues[math.min(5,
-            tonumber(value.meetings) or 1)])
+        SC.Oddballs.say(actorFor(group), clues[math.min(5,
+            tonumber(value.meetings) or 1)], { id = ID, beat = "ask_clue" })
         return true, "dewey_description_repeated"
     end
     if value.meetings < 5 or value.stage ~= "searching" then
@@ -247,11 +247,11 @@ function Prentice.action(group, action, player)
             return false, "dewey_note_required"
         end
         value.stage = "crushed"
-        U().say(actorFor(group), lines.truth)
+        SC.Oddballs.say(actorFor(group), lines.truth, { id = ID, beat = "tell_truth" })
         return true, "prentice_truth_told"
     elseif action == "lie" then
         value.lied = true
-        U().say(actorFor(group), lines.lie)
+        SC.Oddballs.say(actorFor(group), lines.lie, { id = ID, beat = "tell_lie" })
         return true, "prentice_search_continues"
     end
     return false, "unknown_dewey_choice"

@@ -116,10 +116,10 @@ local function stealOnce(group, player)
     value.stolen = true
     value.stolenOwnerId = ownerId
     value.stolenType = U().itemType(item)
-    local clean = U().config and U().config("profanityEnabled") == false
-    U().say(actor, clean
-        and "Aw, heck. You weren't supposed to live through that part."
-        or "Aw, hell. You weren't supposed to live through that part.")
+    SC.Oddballs.say(actor, {
+        "Aw, hell. You weren't supposed to live through that part.",
+        clean = "Aw, heck. You weren't supposed to live through that part.",
+    }, { id = ID, beat = "caught" })
     return true, "one_pack_item_stolen"
 end
 
@@ -233,11 +233,12 @@ function Royce.pulse(group, player, current)
     if near(group, player) and value.metVisit ~= value.visit then
         value.metVisit = value.visit
         group.discovered = true
-        U().say(actor, value.visit == 1
+        SC.Oddballs.say(actor, value.visit == 1
             and "Friend! Got a sweet little spot just over here. Trust me."
             or value.visit == 2
                 and "No hard feelings? Business is business. Here, half price."
-                or "I'm a changed man. Partly. Mostly. I'll keep an eye on the road.")
+                or "I'm a changed man. Partly. Mostly. I'll keep an eye on the road.",
+            { id = ID, beat = "greet" })
     end
     if value.stage == "ambush" then
         local stash = stashPoint(value)
@@ -260,8 +261,8 @@ function Royce.pulse(group, player, current)
             value.stage = "warned"
             value.horde = { x = horde.x, y = horde.y, z = horde.z,
                 count = horde.count }
-            U().say(actor, "Six or more dead at " .. horde.x .. ", "
-                .. horde.y .. ". Take the other road. I owe you that much.")
+            SC.Oddballs.say(actor, "Six or more dead at " .. horde.x .. ", "
+                .. horde.y .. ". Take the other road. I owe you that much.", { id = ID, beat = "warn_horde" })
         end
     end
     local departure = (value.stage == "betrayed" and 2)
@@ -339,21 +340,23 @@ function Royce.action(group, action, player)
     if not value then return false, "wrong_oddball" end
     if action == "hurt" then
         local actor = actorFor(group)
-        local clean = U().config and U().config("profanityEnabled") == false
-        U().say(actor, clean
-            and "Aw, heck. You weren't supposed to live through that part."
-            or "Aw, hell. You weren't supposed to live through that part.")
+        SC.Oddballs.say(actor, {
+            "Aw, hell. You weren't supposed to live through that part.",
+            clean = "Aw, heck. You weren't supposed to live through that part.",
+        }, { id = ID, beat = "caught" })
         return SC.Factions.forceStanding(group.id, "Hostile")
     end
     if not near(group, player) then return false, "royce_too_far" end
     local actor = actorFor(group)
     if action == "follow_stash" and value.stage == "bait" then
         value.stage = "ambush"
-        U().say(actor, "It's just beyond that door. Keep your eyes on the shelves.")
+        SC.Oddballs.say(actor, "It's just beyond that door. Keep your eyes on the shelves.",
+            { id = ID, beat = "point_cache" })
         return true, "royce_guiding_to_stash"
     elseif action == "accept_apology" and value.stage == "apology" then
         value.stage = "apology_done"
-        U().say(actor, "I won't ask you to trust me. You'd be a fool to.")
+        SC.Oddballs.say(actor, "I won't ask you to trust me. You'd be a fool to.",
+            { id = ID, beat = "confess" })
         return true, "apology_heard"
     elseif action == "buy_back" and value.stage == "apology" then
         local item = stolenItem(actor, group.id)
@@ -373,7 +376,8 @@ function Royce.action(group, action, player)
             return false, "buyback_item_transfer_failed"
         end
         value.itemReturned = true
-        U().say(actor, "A dollar. Half what I asked. The thing's yours again.")
+        SC.Oddballs.say(actor, "A dollar. Half what I asked. The thing's yours again.",
+            { id = ID, beat = "refund" })
         return true, "stolen_item_returned_exactly"
     end
     return false, "unknown_royce_choice"

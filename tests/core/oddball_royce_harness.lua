@@ -83,7 +83,7 @@ SC.Factions = { hibernateOddballRoamer = function(id)
     member.hibernated = true
     return true
 end, forceStanding = function() return true end }
-SC.Oddballs = { findRoamerLandmark = function()
+SC.Oddballs = { say = SC.Oddballs and SC.Oddballs.say, findRoamerLandmark = function()
     siteSerial = siteSerial + 1
     local x = siteSerial * 200
     return { spawn = { x = x, y = 0, z = 0 },

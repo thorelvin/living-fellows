@@ -74,8 +74,8 @@ function Tupelo.pulse(group, player, current)
     if leader and near(group, player) and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(leader,
-            "Thank you. Thank you very much. Now state your business.")
+        SC.Oddballs.say(leader,
+            "Thank you. Thank you very much. Now state your business.", { id = ID, beat = "greet" })
     end
     return true, value.stage
 end
@@ -91,9 +91,9 @@ function Tupelo.onZombieDead(group, zombie, attacker)
     local current = U().nowMs()
     if current >= (tonumber(value.nextFightLineAt) or 0) then
         value.nextFightLineAt = current + 30000
-        U().say(attacker,
+        SC.Oddballs.say(attacker,
             memberIndex == 1 and "This block's got rules, son. Rule one: respect."
-                or "Keep the beat. Keep the dead out.")
+                or "Keep the beat. Keep the dead out.", { id = ID, beat = "kill" })
     end
     return true
 end
@@ -160,9 +160,9 @@ function Tupelo.action(group, action, player)
     end
     local leader = actorFor(group, 1)
     if action == "ask_king" then
-        U().say(leader, value.blessing
+        SC.Oddballs.say(leader, value.blessing
             and "You can take what you need. Leave something worth singing about."
-            or "Bring me music. Then this block is yours to walk.")
+            or "Bring me music. Then this block is yours to walk.", { id = ID, beat = "ask_blessing" })
         return true, "king_spoke"
     end
     if action == "offer_music" then
@@ -182,8 +182,9 @@ function Tupelo.action(group, action, player)
             value.blessing, value.stage = false, "unmet"
             return false, "trust_change_failed"
         end
-        U().say(leader,
-            "Now that's a song. You have the King's blessing. Mind the boys.")
+        SC.Oddballs.say(leader,
+            "Now that's a song. You have the King's blessing. Mind the boys.",
+            { id = ID, beat = "accept_record" })
         return true, "block_opened_by_real_music"
     end
     if action == "recruit" then

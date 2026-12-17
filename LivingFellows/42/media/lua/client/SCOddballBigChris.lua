@@ -163,7 +163,8 @@ function Chris.pulse(group, player, current)
         and value.stage ~= "gone" then
         value.stage = "grieving"
         value.griefStartedHour = ageHours()
-        U().say(actor, "Rascal? Rascal, wake up. We still got bins to check.")
+        SC.Oddballs.say(actor, "Rascal? Rascal, wake up. We still got bins to check.",
+            { id = ID, beat = "rascal_died" })
     elseif animalState == "alive" then
         SC.OddballAnimals.follow(group, 1, actor, current)
     end
@@ -181,14 +182,15 @@ function Chris.pulse(group, player, current)
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(actor,
-            "This here's Rascal. He's my best friend and my business partner. Everything's trash, but some trash is useful.")
+        SC.Oddballs.say(actor,
+            "This here's Rascal. He's my best friend and my business partner. Everything's trash, but some trash is useful.",
+            { id = ID, beat = "greeting" })
     end
     if near(group, player) and value.stage == "trash_run"
         and current >= (tonumber(value.nextArtAt) or 0) then
         value.nextArtAt = current + 120000
         value.artIndex = ((tonumber(value.artIndex) or 0) % #ART) + 1
-        U().say(actor, ART[value.artIndex])
+        SC.Oddballs.say(actor, ART[value.artIndex], { id = ID, beat = "art" })
     end
     return true, value.stage
 end
@@ -221,7 +223,8 @@ function Chris.update(actor, player, runtime, intent, group)
     if intent.mode == "chris_chase_rascal" then
         if not player or not SC.Navigation then
             return false, "rascal_carrier_unavailable" end
-        U().say(actor, "Put Rascal down! He hates being carried by strangers!")
+        SC.Oddballs.say(actor, "Put Rascal down! He hates being carried by strangers!",
+            { id = ID, beat = "rascal_carried" })
         return SC.Navigation.request(actor, U().squareOf(player),
             "run", { action = "chris_chase_rascal", arrivalDistance = 2 })
     end
@@ -260,9 +263,11 @@ function Chris.update(actor, player, runtime, intent, group)
                     value.nextSearchHour = hour and hour + 1 / 6 or nil
                     return false, "trash_transfer_failed"
                 end
-                U().say(actor, "Finders keepers! Useful trash right here.")
+                SC.Oddballs.say(actor, "Finders keepers! Useful trash right here.",
+                    { id = ID, beat = "scavenge_found" })
             else
-                U().say(actor, "Nothing in this one. Next lid.")
+                SC.Oddballs.say(actor, "Nothing in this one. Next lid.",
+                    { id = ID, beat = "scavenge_empty" })
             end
         end
         if SC.NativeActions and SC.NativeActions.clearVisual then
@@ -335,15 +340,15 @@ function Chris.action(group, action, player)
     if not value then return false, "wrong_oddball" end
     if action == "hurt" or action == "animal_hurt" then
         value.stage = "hostile"
-        U().say(actorFor(group),
-            "You hurt Rascal? This plunger's got your name on it!")
+        SC.Oddballs.say(actorFor(group), "You hurt Rascal? This plunger's got your name on it!",
+            { id = ID, beat = "rascal_hurt" })
         return SC.Factions.forceStanding(group.id, "Hostile")
     end
     if not near(group, player) then return false, "trash_runner_too_far" end
     local actor = actorFor(group)
     if action == "ask_art" then
         value.artIndex = ((tonumber(value.artIndex) or 0) % #ART) + 1
-        U().say(actor, ART[value.artIndex])
+        SC.Oddballs.say(actor, ART[value.artIndex], { id = ID, beat = "art" })
         return true, "chris_reviewed_art"
     end
     if action == "trade_present" then
@@ -371,8 +376,8 @@ function Chris.action(group, action, player)
         else
             SC.Factions.adjustStanding(group.id, 10, "chris_present")
         end
-        U().say(actor,
-            "Pork rinds? You're my second best friend now. Here, this is good trash.")
+        SC.Oddballs.say(actor, "Pork rinds? You're my second best friend now. Here, this is good trash.",
+            { id = ID, beat = "trade" })
         return true, "real_trash_present_traded"
     end
     if action == "recruit" and Chris.canRecruit(group) == true

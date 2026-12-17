@@ -221,7 +221,7 @@ local function nextBeat(group, player, current)
     local actor = actorFor(group)
     if not beat or not actor or not near(group, player, 9) then return false end
     if beat.player then sayPlayer(player, beat.line)
-    else U().say(actor, beat.line) end
+    else SC.Oddballs.say(actor, beat.line, { id = ID, beat = "story" }) end
     value.storyBeat = index + 1
     value.nextStoryAt = current + 9000
     if index >= #beats then
@@ -266,7 +266,7 @@ function Camp.pulse(group, player, current)
         local anchor = value.site and value.site.anchor or {}
         local greeting = (math.abs((number(anchor.x) or 0)
             + (number(anchor.y) or 0)) % #GREETINGS) + 1
-        U().say(actor, GREETINGS[greeting])
+        SC.Oddballs.say(actor, GREETINGS[greeting], { id = ID, beat = "greeting" })
         return true, "invited_to_fire"
     end
     return true, value.stage
@@ -347,7 +347,11 @@ function Camp.action(group, action, player)
     if not value then return false, "wrong_oddball" end
     local actor = actorFor(group)
     if action == "hurt" then
-        if actor then U().say(actor, "You came to my fire with a fist. Leave.") end
+        if actor then
+            SC.Oddballs.say(actor,
+                "You came to my fire with a fist. Leave.",
+                { id = ID, beat = "aggression" })
+        end
         return SC.Factions.forceStanding(group.id, "Hostile")
     end
     if not actor or not near(group, player, 7) then
@@ -355,12 +359,12 @@ function Camp.action(group, action, player)
     if action == "ask_fishing" and value.stage ~= "telling" then
         value.fishingLineIndex = ((number(value.fishingLineIndex) or 0)
             % #FISHING_LINES) + 1
-        U().say(actor, FISHING_LINES[value.fishingLineIndex])
+        SC.Oddballs.say(actor, FISHING_LINES[value.fishingLineIndex], { id = ID, beat = "fishing" })
         return true, "fishing_discussed"
     elseif action == "ask_fire" and value.stage ~= "telling" then
         value.fireLineIndex = ((number(value.fireLineIndex) or 0)
             % #FIRE_LINES) + 1
-        U().say(actor, FIRE_LINES[value.fireLineIndex])
+        SC.Oddballs.say(actor, FIRE_LINES[value.fireLineIndex], { id = ID, beat = "fire" })
         return true, "campfire_discussed"
     end
     local choice = action == "tell_home_story" and "home"

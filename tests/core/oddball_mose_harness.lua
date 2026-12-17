@@ -67,7 +67,7 @@ SC.Actor = { endLife = function(actor)
     actor.dead = true
     return true
 end }
-SC.Oddballs = { retire = function(value, reason)
+SC.Oddballs = { say = SC.Oddballs and SC.Oddballs.say, retire = function(value, reason)
     assert(value == group)
     retired = reason
     return true

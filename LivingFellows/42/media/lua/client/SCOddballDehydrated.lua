@@ -72,11 +72,11 @@ local function nearDoor(value, player, radius)
     return post ~= nil and x ~= nil and math.floor(z or 0) == (post.z or 0)
         and (x - post.x) ^ 2 + (y - post.y) ^ 2 <= radius * radius
 end
-local function sayIndex(actor, value, list, key)
+local function sayIndex(actor, value, list, key, beat)
     if not actor or #list == 0 then return false end
     local index = ((number(value[key]) or 0) % #list) + 1
     value[key] = index
-    return U().say(actor, list[index])
+    return SC.Oddballs.say(actor, list[index], { id = ID, beat = beat }) == true
 end
 local function thirstStat()
     if CharacterStat == nil then return nil end
@@ -258,7 +258,8 @@ local function applyWater(group, player, actor)
     value.stage = "recovering"
     value.nextRecoveryLineAt = U().nowMs() + 35000
     lastRecoveryPulse[group] = U().nowMs()
-    U().say(actor, "Water. Real water. Give me a minute. My legs haven't forgiven me yet.")
+    SC.Oddballs.say(actor, "Water. Real water. Give me a minute. My legs haven't forgiven me yet.",
+        { id = ID, beat = "water" })
     return true, "water_given"
 end
 local function gamePaused()
@@ -336,7 +337,7 @@ function Dehydrated.pulse(group, player, current)
             if SC.OddballRoomGuard then SC.OddballRoomGuard.release(group.id) end
             syncShelter(actor, false)
             group.discovered = true
-            sayIndex(actor, value, OPEN_LINES, "openLineIndex")
+            sayIndex(actor, value, OPEN_LINES, "openLineIndex", "open_door")
             value.nextWaitLineAt = current + 30000
         else
             syncShelter(actor, true)
@@ -359,20 +360,21 @@ function Dehydrated.pulse(group, player, current)
             if seatedRead and seated == false then
                 value.recovered = true
                 value.stage = "recovered"
-                U().say(actor, "There. I can stand. The room can keep the rest of me.")
+                SC.Oddballs.say(actor, "There. I can stand. The room can keep the rest of me.",
+                    { id = ID, beat = "recovery" })
             end
         elseif value.opened and near(group, player, 6)
             and current >= (number(value.nextRecoveryLineAt) or 0) then
-            sayIndex(actor, value, RECOVER_LINES, "recoveryLineIndex")
+            sayIndex(actor, value, RECOVER_LINES, "recoveryLineIndex", "recovery")
             value.nextRecoveryLineAt = current + 45000
         end
     elseif value.recovered == true and near(group, player, 7)
         and current >= (number(value.nextAfterLineAt) or 0) then
-        sayIndex(actor, value, AFTER_LINES, "afterLineIndex")
+        sayIndex(actor, value, AFTER_LINES, "afterLineIndex", "after_rescue")
         value.nextAfterLineAt = current + 95000
     elseif value.waterReceived ~= true and near(group, player, 7)
         and current >= (number(value.nextWaitLineAt) or 0) then
-        sayIndex(actor, value, WAIT_LINES, "waitLineIndex")
+        sayIndex(actor, value, WAIT_LINES, "waitLineIndex", "waiting_for_water")
         value.nextWaitLineAt = current + 32000
         group.discovered = true
     end
@@ -489,20 +491,29 @@ function Dehydrated.action(group, action, player)
     if not value then return false, "wrong_oddball" end
     local actor = actorFor(group)
     if action == "hurt" then
-        if actor then U().say(actor, "I'm not one of them. Don't make this worse.") end
+        if actor then
+            SC.Oddballs.say(actor,
+                "I'm not one of them. Don't make this worse.",
+                { id = ID, beat = "aggression" })
+        end
         return true, "nate_hurt_warning"
     end
     if not actor or not player or not nearDoor(value, player, 7)
         and not near(group, player, 7) then return false, "nate_too_far" end
     if action == "call_through_door" and value.opened ~= true then
-        U().say(actor, "Nate Duvall. I locked the room. Please, water first. Questions after.")
+        SC.Oddballs.say(actor, "Nate Duvall. I locked the room. Please, water first. Questions after.",
+            { id = ID, beat = "introduction" })
         group.discovered = true
         return true, "nate_answered_door"
     elseif action == "ask_story" then
         if value.waterReceived ~= true then
-            U().say(actor, "Meter reader. I knew every working tap. Found four dry ones before I fell in here.")
+            SC.Oddballs.say(actor,
+                "Meter reader. I knew every working tap. Found four dry ones before I fell in here.",
+                { id = ID, beat = "meter_reader" })
         else
-            U().say(actor, "I walked the water route after the mains died. Left chalk marks where the wells still ran. Then I lost my own bottle.")
+            SC.Oddballs.say(actor,
+                "I walked the water route after the mains died. Left chalk marks where the wells still ran. Then I lost my own bottle.",
+                { id = ID, beat = "water_route" })
         end
         return true, "nate_story_told"
     elseif action == "give_water" then

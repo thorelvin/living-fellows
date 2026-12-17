@@ -141,9 +141,9 @@ local function inDen(group, player)
     return member ~= nil, index
 end
 
-local function speak(group, index, line)
+local function speak(group, index, beat, line)
     local actor = actorFor(group, index) or actorFor(group, 1)
-    return actor and U().say(actor, line) == true or false
+    return actor and SC.Oddballs.say(actor, line, { id = ID, beat = beat }) == true or false
 end
 
 local function reveal(group, value, reason, speakerIndex)
@@ -170,7 +170,7 @@ local function reveal(group, value, reason, speakerIndex)
     group.permanentHostility = true
     group.discovered = true
     local line = REVEAL[(U().stableHash(group.id) % #REVEAL) + 1]
-    speak(group, speakerIndex or 1, line)
+    speak(group, speakerIndex or 1, "reveal", line)
     if actorFor(group, 3) then
         value.nextRangerShoutAt = U().nowMs() + 4500
     end
@@ -227,7 +227,7 @@ function Pack.pulse(group, player, current)
         if value.nextRangerShoutAt
             and current >= value.nextRangerShoutAt then
             value.nextRangerShoutAt = nil
-            speak(group, 3, "Ranger's orders. Nobody gets past us!")
+            speak(group, 3, "ranger", "Ranger's orders. Nobody gets past us!")
         end
         return true, "hostile"
     end
@@ -243,7 +243,7 @@ function Pack.pulse(group, player, current)
         value.invitedAt = current
         value.nextBanterAt = current + 12000
         group.discovered = true
-        speak(group, speakerIndex, INVITATIONS[(U().stableHash(group.id)
+        speak(group, speakerIndex, "invite", INVITATIONS[(U().stableHash(group.id)
             % #INVITATIONS) + 1])
         value.lastStorySpeechAt = current
     end
@@ -257,7 +257,7 @@ function Pack.pulse(group, player, current)
         value.closeSpokenAt = current
         value.lastStorySpeechAt = current
         value.nextBanterAt = current + 30000
-        speak(group, 2, CLOSE_LINES[(U().stableHash(group.id .. ":close")
+        speak(group, 2, "close", CLOSE_LINES[(U().stableHash(group.id .. ":close")
             % #CLOSE_LINES) + 1])
         return true, "guest_invited_inside"
     end
@@ -277,7 +277,7 @@ function Pack.pulse(group, player, current)
         local index = ((tonumber(value.banterIndex) or 0) % #BANTER) + 1
         value.banterIndex = index
         value.nextBanterAt = current + 35000
-        speak(group, (index - 1) % 4 + 1, BANTER[index])
+        speak(group, (index - 1) % 4 + 1, "banter", BANTER[index])
         value.lastStorySpeechAt = current
     end
     return true, value.stage
@@ -326,7 +326,7 @@ function Pack.action(group, action, player)
             value.invitedAt = U().nowMs()
             group.discovered = true
         end
-        speak(group, 4,
+        speak(group, 4, "costumes",
             "We were going to a costume show. Now the den is all we have.")
         value.lastStorySpeechAt = U().nowMs()
         return true, "costumes_explained"
@@ -337,7 +337,7 @@ function Pack.action(group, action, player)
             value.invitedAt = U().nowMs()
             group.discovered = true
         end
-        speak(group, 1,
+        speak(group, 1, "join_game",
             "Then step into the den. Every story needs a lost traveler.")
         value.lastStorySpeechAt = U().nowMs()
         return true, "guest_invited"

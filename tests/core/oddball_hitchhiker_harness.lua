@@ -147,6 +147,7 @@ SC.Registry = {
     living = function() return { ruth, fellow } end,
 }
 SC.Oddballs = {
+    say = SC.Oddballs and SC.Oddballs.say,
     setZombieShelter = function(actor, wanted) actor.shelter = wanted return true end,
     retire = function(group, reason) retiredReason = reason return true end,
     secureScene = function(group, player, options)

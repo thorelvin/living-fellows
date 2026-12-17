@@ -124,11 +124,14 @@ function Corey.noteKill(group, player, zombie)
             openingIndex = previousIndex % #openings + 1
         end
         value.diaryOpeningIndex = openingIndex
-        local opening = openings[openingIndex]
+        local opening, suffix = openings[openingIndex], tale .. "."
+        local line
         if type(opening) == "table" then
-            opening = U().config("profanityEnabled") == false and opening.clean or opening[1]
+            line = { opening[1] .. suffix, clean = opening.clean .. suffix }
+        else
+            line = opening .. suffix
         end
-        U().say(actor, opening .. tale .. ".")
+        SC.Oddballs.say(actor, line, { id = ID, beat = "kill_story" })
     end
     return true, "real_kill_written_in_diary"
 end
@@ -163,8 +166,8 @@ function Corey.pulse(group, player)
         and U().canSee(actor, player) == true then
         value.greeted = true
         group.discovered = true
-        U().say(actor,
-            "I saw what you did back there. Incredible. I'm writing it down.")
+        SC.Oddballs.say(actor, "I saw what you did back there. Incredible. I'm writing it down.",
+            { id = ID, beat = "witnessed_kill" })
     end
     return true, "fan_trailing"
 end
@@ -241,7 +244,8 @@ function Corey.action(group, action, player)
     local value = story(group)
     if not value then return false, "wrong_oddball" end
     if action == "hurt" then
-        U().say(actorFor(group), "I thought you were better than that.")
+        SC.Oddballs.say(actorFor(group), "I thought you were better than that.",
+            { id = ID, beat = "disappointed" })
         return SC.Factions.forceStanding(group.id, "Wary")
     end
     local actor = actorFor(group)
@@ -250,8 +254,9 @@ function Corey.action(group, action, player)
     end
     if action == "ask_diary" then
         local last = value.tales[#value.tales]
-        U().say(actor, last and "I wrote about " .. last .. "."
-            or "Can I carry something? Anything? Your shoes?")
+        SC.Oddballs.say(actor, last and "I wrote about " .. last .. "."
+            or "Can I carry something? Anything? Your shoes?",
+            { id = ID, beat = "fan_story" })
         return true, "fan_diary_recalled"
     end
     return false, "unknown_fan_choice"

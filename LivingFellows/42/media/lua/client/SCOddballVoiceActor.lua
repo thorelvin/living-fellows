@@ -69,7 +69,7 @@ function VoiceActor.pulse(group, player, current)
     if value.confronted and value.lineIndex
         and value.lineIndex <= #STORY and near(group, player, 8)
         and current >= (tonumber(value.nextLineAt) or 0) then
-        U().say(actor, STORY[value.lineIndex])
+        SC.Oddballs.say(actor, STORY[value.lineIndex], { id = ID, beat = "story" })
         value.lineIndex = value.lineIndex + 1
         value.nextLineAt = current + 9500
     elseif value.confronted and value.lineIndex
@@ -77,7 +77,7 @@ function VoiceActor.pulse(group, player, current)
         and current >= (tonumber(value.nextAsideAt) or 0) then
         local index = ((tonumber(value.asideIndex) or 0) % #AFTER) + 1
         value.asideIndex = index
-        U().say(actor, AFTER[index])
+        SC.Oddballs.say(actor, AFTER[index], { id = ID, beat = "aftermath" })
         value.nextAsideAt = current + 90000
     end
     return true, value.confronted and "voice_actor_known" or "zombie_imitation"
@@ -105,7 +105,8 @@ function VoiceActor.action(group, action, player)
     if not value then return false, "wrong_oddball" end
     local actor = actorFor(group)
     if action == "hurt" then
-        if actor then U().say(actor, "I'm alive! That's my voice, not a bite!") end
+        if actor then SC.Oddballs.say(actor, "I'm alive! That's my voice, not a bite!",
+            { id = ID, beat = "rescue" }) end
         return true, "voice_actor_not_hostile"
     end
     if not actor or not near(group, player, 7) then
@@ -116,7 +117,7 @@ function VoiceActor.action(group, action, player)
         value.nextLineAt = U().nowMs()
         value.nextVoiceAt = U().nowMs() + 65000
         group.discovered = true
-        U().say(actor, STORY[1])
+        SC.Oddballs.say(actor, STORY[1], { id = ID, beat = "story" })
         value.lineIndex = 2
         value.nextLineAt = U().nowMs() + 9500
         return true, "voice_actor_revealed"

@@ -60,7 +60,7 @@ end
 local function speak(group, key)
     local actor, line = Clem.actor(group), lines[key]
     if not actor or not line then return false end
-    return U().say(actor, line[U().config("profanityEnabled") == false and 2 or 1]) == true
+    return SC.Oddballs.say(actor, line, { id = ID, beat = key }) == true
 end
 
 local function near(group, player)
@@ -194,7 +194,7 @@ function Clem.pulse(group, player, current)
             local step = math.min(3, math.floor(elapsed / 1000) + 1)
             if step > (tonumber(state.countdownStep) or 0) and step <= 3 then
                 state.countdownStep = step
-                U().say(actor, ({ "Three.", "Two.", "One." })[step])
+                SC.Oddballs.say(actor, ({ "Three.", "Two.", "One." })[step], { id = ID, beat = "countdown" })
             end
             if now >= drawAt then
                 state.stage = "duel_draw_wait"

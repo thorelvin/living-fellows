@@ -6,6 +6,7 @@ if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGa
 
 SC.OddballRed = SC.OddballRed or {}
 local Red = SC.OddballRed
+local ID = "gut_cloaked_red"
 local immunityByActor = setmetatable({}, { __mode = "k" })
 local gutByActor = setmetatable({}, { __mode = "k" })
 local roamByActor = setmetatable({}, { __mode = "k" })
@@ -48,10 +49,14 @@ local function actorFor(group)
 end
 local function speak(actor, topic, fallback)
     if not actor then return end
-    if SC.Dialogue and type(SC.Dialogue.say) == "function" then
-        SC.Dialogue.say(actor, "oddball.red." .. topic, nil, nil,
-            { fallback = fallback })
-    else U().say(actor, fallback) end
+    local dialogue = SC.Dialogue
+    local scriptedTopic = "oddball.red." .. topic
+    if dialogue and type(dialogue.has) == "function"
+        and type(dialogue.say) == "function" and dialogue.has(scriptedTopic) then
+        dialogue.say(actor, scriptedTopic, nil, nil, { fallback = fallback })
+    else
+        SC.Oddballs.say(actor, fallback, { id = ID, beat = topic })
+    end
 end
 local function rainyOutside(actor)
     if not actor or type(getClimateManager) ~= "function" then return false end

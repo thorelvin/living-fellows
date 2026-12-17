@@ -217,13 +217,13 @@ function Caleb.pulse(group, player, current)
         group.discovered = true
         release(actor)
         value.workPhase = nil
-        U().say(actor, TALE[1])
+        SC.Oddballs.say(actor, TALE[1], { id = ID, beat = "greeting" })
     elseif value.stage == "telling" and close(actor, player, 12)
         and current >= (value.nextLineAt or 0) then
         value.taleStep = (value.taleStep or 1) + 1
         local line = TALE[value.taleStep]
         if line then
-            U().say(actor, line)
+            SC.Oddballs.say(actor, line, { id = ID, beat = "tale" })
             value.nextLineAt = current + 6500
         else
             value.taleFinished, value.stage, value.workPhase = true, "gathering", nil
@@ -364,7 +364,7 @@ function Caleb.update(actor, player, runtime, intent, group)
     end
     U().stop(actor)
     value.stage, value.fireAt, value.problem = "farewell", current + 4000, nil
-    U().say(actor, "I WILL JOIN YOU IN DEATH!")
+    SC.Oddballs.say(actor, "I WILL JOIN YOU IN DEATH!", { id = ID, beat = "death" })
     return true, "family_farewell"
 end
 

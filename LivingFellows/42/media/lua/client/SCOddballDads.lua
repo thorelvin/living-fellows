@@ -200,9 +200,7 @@ end
 
 local function other(role) return role == "gary" and "ron" or "gary" end
 
-local function lineText(entry) return SC.OddballKit.lineText(entry) end
-
-local function nextLine(value, pool) return lineText(SC.OddballKit.nextLine(LINES[pool], value, pool)) end
+local function nextLine(value, pool) return SC.OddballKit.nextLine(LINES[pool], value, pool) end
 
 local function runtimeFor(group)
     local entry = runtimeByGroup[group]
@@ -213,22 +211,23 @@ local function runtimeFor(group)
     return entry
 end
 
-local function say(group, role, text)
+local function say(group, role, text, beat)
     local actor = memberActor(group, role)
     if not actor or not text then return false end
-    return U().say(actor, text) == true
+    return SC.Oddballs.say(actor, text, { id = ID, beat = beat }) == true
 end
 
 local function sayPool(group, value, role, pool)
-    return say(group, role, nextLine(value, pool))
+    return say(group, role, nextLine(value, pool), pool)
 end
 
 -- Lines that follow a verdict wait their turn instead of talking over it.
-local function queue(group, role, text, current, delay)
+local function queuePool(group, value, role, pool, current, delay)
+    local text = SC.OddballKit.lineText(nextLine(value, pool))
     local entry = runtimeFor(group)
     local last = entry.queue[#entry.queue]
     local at = math.max(current + (delay or 0), last and last.at + QUEUED_LINE_GAP_MS or 0)
-    entry.queue[#entry.queue + 1] = { role = role, text = text, at = at }
+    entry.queue[#entry.queue + 1] = { role = role, text = text, at = at, beat = pool }
     return at
 end
 
@@ -237,7 +236,7 @@ local function flushQueue(group, current)
     local head = entry.queue[1]
     if head and current >= head.at then
         table.remove(entry.queue, 1)
-        say(group, head.role, head.text)
+        say(group, head.role, head.text, head.beat)
         return true
     end
     return head ~= nil
@@ -252,7 +251,7 @@ local function fellowLine(group, player, value)
             local id = U().idOf(fellow)
             local record = id and SC.Registry.byId(id) or nil
             if record and record.recruited == true then
-                U().say(fellow, nextLine(value, "fellow"))
+                SC.Oddballs.say(fellow, nextLine(value, "fellow"), { id = ID, beat = "fellow" })
                 value.fellowSpoke = true
                 return true
             end
@@ -354,8 +353,8 @@ function Dads.advance(group, player, current)
         value.stage = "contest"
         group.discovered = true
         sayPool(group, value, "gary", "garyGreet")
-        queue(group, "ron", nextLine(value, "ronGreet"), current, QUEUED_LINE_GAP_MS)
-        queue(group, "gary", nextLine(value, "garyRules"), current, 0)
+        queuePool(group, value, "ron", "ronGreet", current, QUEUED_LINE_GAP_MS)
+        queuePool(group, value, "gary", "garyRules", current, 0)
         entry.phase, entry.nextAt = "setup", current + 3 * QUEUED_LINE_GAP_MS + 1500
         return true, "dads_greeted"
     end
@@ -366,7 +365,7 @@ function Dads.advance(group, player, current)
         if count >= PROMPTS_BEFORE_MOVING_ON then
             value.awaitingVerdict, value.promptCount, value.roundJokes = false, 0, 0
             sayPool(group, value, "ron", "ronNoVerdict")
-            queue(group, "gary", nextLine(value, "garyNoVerdict"), current, QUEUED_LINE_GAP_MS)
+            queuePool(group, value, "gary", "garyNoVerdict", current, QUEUED_LINE_GAP_MS)
             entry.phase, entry.nextAt = "setup", current + BETWEEN_JOKES_MS + QUEUED_LINE_GAP_MS
             return true, "dads_gave_up_on_the_judge"
         end
@@ -380,12 +379,12 @@ function Dads.advance(group, player, current)
         local teller = value.turn
         local joke = nextJoke(value, teller)
         entry.joke, entry.teller = joke, teller
-        say(group, teller, joke[1])
+        say(group, teller, joke[1], "joke_setup")
         entry.phase, entry.nextAt = "punch", current + SETUP_TO_PUNCH_MS
         fellowLine(group, player, value)
         return true, "dad_setup"
     elseif phase == "punch" then
-        say(group, entry.teller, entry.joke and entry.joke[2])
+        say(group, entry.teller, entry.joke and entry.joke[2], "joke_punchline")
         entry.phase, entry.nextAt = "groan", current + PUNCH_TO_GROAN_MS
         return true, "dad_punchline"
     elseif phase == "groan" then
@@ -462,9 +461,9 @@ local function crown(group, value, winner, player, current)
     local loser = other(winner)
     value.stage = "exhibition"
     value.champion = winner
-    queue(group, winner, nextLine(value, winner .. "Champion"), current, QUEUED_LINE_GAP_MS)
-    queue(group, loser, nextLine(value, loser .. "Loser"), current, 0)
-    queue(group, winner, nextLine(value, winner .. "Prize"), current, 0)
+    queuePool(group, value, winner, winner .. "Champion", current, QUEUED_LINE_GAP_MS)
+    queuePool(group, value, loser, loser .. "Loser", current, 0)
+    queuePool(group, value, winner, winner .. "Prize", current, 0)
     if value.prizeGiven ~= true then
         -- The exact tagged can, moved and verified. A by-type exchange would
         -- hand over whichever beer he happens to carry first.
@@ -486,7 +485,7 @@ function Dads.action(group, action, player)
         if value.stage ~= "contest" then return false, "no_match_running" end
         local round = value.rounds.gary + value.rounds.ron + 1
         say(group, "ron", string.format(LINES.ronScore[1],
-            value.score.gary, value.score.ron, round))
+            value.score.gary, value.score.ron, round), "score")
         return true, "dads_reported_the_score"
     end
     if value.awaitingVerdict ~= true then return false, "no_round_to_judge" end
@@ -497,16 +496,16 @@ function Dads.action(group, action, player)
     local entry = runtimeFor(group)
     value.awaitingVerdict, value.promptCount, value.roundJokes = false, 0, 0
     if action == "verdict_tie" then
-        say(group, "gary", nextLine(value, "garyTie"))
-        queue(group, "ron", nextLine(value, "ronTie"), current, QUEUED_LINE_GAP_MS)
+        sayPool(group, value, "gary", "garyTie")
+        queuePool(group, value, "ron", "ronTie", current, QUEUED_LINE_GAP_MS)
     elseif action == "verdict_gary" or action == "verdict_ron" then
         local winner = action == "verdict_gary" and "gary" or "ron"
         local loser = other(winner)
         value.score[winner] = value.score[winner] + 1
         value.rounds[winner] = value.rounds[winner] + 1
         writeStandings(group, value)
-        say(group, winner, nextLine(value, winner .. "Win"))
-        queue(group, loser, nextLine(value, loser .. "Lose"), current, QUEUED_LINE_GAP_MS)
+        sayPool(group, value, winner, winner .. "Win")
+        queuePool(group, value, loser, loser .. "Lose", current, QUEUED_LINE_GAP_MS)
         if value.rounds[winner] >= ROUNDS_TO_WIN then
             crown(group, value, winner, player, current)
         end

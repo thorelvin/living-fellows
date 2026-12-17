@@ -58,10 +58,7 @@ local function bedroomDoor(value)
 end
 local function speak(actor, index)
     local line = LINES[index]
-    if type(line) == "table" then
-        line = U().config("profanityEnabled") == false and line.clean or line[1]
-    end
-    return line and U().say(actor, line)
+    return line and SC.Oddballs.say(actor, line, { id = ID, beat = "memory" })
 end
 
 function Elmer.onSpawn(group, actor)
@@ -125,7 +122,7 @@ function Elmer.pulse(group, player, current)
         local nextIndex = ((tonumber(value.fragmentIndex) or 0)
             % #FRAGMENTS) + 1
         value.fragmentIndex = nextIndex
-        U().say(actor, FRAGMENTS[nextIndex])
+        SC.Oddballs.say(actor, FRAGMENTS[nextIndex], { id = ID, beat = "fragment" })
     end
     return true, value.stage
 end
@@ -142,9 +139,10 @@ function Elmer.onZombieDead(group, zombie)
         value.stage = hash % 2 == 0 and "grateful" or "silent"
         local actor = actorFor(group)
         if actor then
-            U().say(actor, value.stage == "grateful"
+            SC.Oddballs.say(actor, value.stage == "grateful"
                 and "She was quiet since Tuesday. Thank you. I think I can leave now."
-                or "I heard the shot. I don't have another story in me.")
+                or "I heard the shot. I don't have another story in me.",
+                { id = ID, beat = "wife_dead" })
         end
     end
     return true, "wife_really_put_to_rest"
@@ -221,7 +219,7 @@ function Elmer.action(group, action, player)
     if not value then return false, "wrong_oddball" end
     local actor = actorFor(group)
     if action == "hurt" then
-        U().say(actor, "Ninth of July. I was mowing the lawn.")
+        SC.Oddballs.say(actor, "Ninth of July. I was mowing the lawn.", { id = ID, beat = "introduction" })
         SC.Factions.forceStanding(group.id, "Wary")
         return true, "elmer_does_not_fight_back"
     end
@@ -229,18 +227,18 @@ function Elmer.action(group, action, player)
     if action == "interrupt" and value.stage == "telling" then
         value.line = 1
         value.nextLineAt = U().nowMs() + 8000
-        U().say(actor, "Where was I? Ninth of July...")
+        SC.Oddballs.say(actor, "Where was I? Ninth of July...", { id = ID, beat = "resume" })
         return true, "elmer_lost_his_place"
     end
     if action == "ask_bedroom" and value.stage == "clear" then
         value.stage = "bedroom_warning"
-        U().say(actor,
-            "Don't open the bedroom. My wife turned on a Tuesday. She is still in there.")
+        SC.Oddballs.say(actor, "Don't open the bedroom. My wife turned on a Tuesday. She is still in there.",
+            { id = ID, beat = "bedroom_warning" })
         return true, "bedroom_truth_told"
     end
     if action == "leave_story" and value.stage == "clear" then
         value.stage = "fragments"
-        U().say(actor, "Lawn still looks good.")
+        SC.Oddballs.say(actor, "Lawn still looks good.", { id = ID, beat = "farewell" })
         return true, "elmer_left_to_fragments"
     end
     if action == "recruit" and Elmer.canRecruit(group) == true

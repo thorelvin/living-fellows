@@ -63,8 +63,9 @@ function Tommy.pulse(group, player, current)
     if near(group, player, 8) and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(actor,
-            "Seen a horse? Any horse? Fourteen years a jockey, and I'm training Belle instead.")
+        SC.Oddballs.say(actor,
+            "Seen a horse? Any horse? Fourteen years a jockey, and I'm training Belle instead.",
+            { id = ID, beat = "greet" })
     end
     local cow = SC.OddballAnimals.find(group, 1)
     if cow then
@@ -77,16 +78,19 @@ function Tommy.pulse(group, player, current)
                 and (tonumber(value.feedStreak) or 0) + 1 or 1
             value.lastFedDay = day
             SC.Factions.adjustStanding(group.id, 12, "belle_really_fed")
-            U().say(actor,
-                "That's it, girl. Three good meals and she'll run like a thoroughbred. Spiritually.")
+            SC.Oddballs.say(actor,
+                "That's it, girl. Three good meals and she'll run like a thoroughbred. Spiritually.",
+                { id = ID, beat = "fed_belle" })
             if value.feedStreak >= 3 and value.derbyComplete ~= true then
                 value.derbyComplete = true
                 value.stage = "derby_day"
                 SC.Factions.forceStanding(group.id, "Trusted")
-                U().say(actor,
-                    "And down the stretch comes Bourbon Belle! Eventually! Any minute now!")
-                U().say(actor,
-                    "Derby's done. I'll come with you, if Belle gets the good seat.")
+                SC.Oddballs.say(actor,
+                    "And down the stretch comes Bourbon Belle! Eventually! Any minute now!",
+                    { id = ID, beat = "announce_race_end" })
+                SC.Oddballs.say(actor,
+                    "Derby's done. I'll come with you, if Belle gets the good seat.",
+                    { id = ID, beat = "can_recruit" })
             end
         end
         if amount then value.lastHunger = amount end
@@ -100,18 +104,21 @@ function Tommy.pulse(group, player, current)
             if playerDistance and playerDistance <= 2.5 then
                 value.race.active = false
                 value.race.winner = "player"
-                U().say(actor,
-                    "Beat by a civilian. Don't you dare tell Belle. Fine run, though.")
+                SC.Oddballs.say(actor,
+                    "Beat by a civilian. Don't you dare tell Belle. Fine run, though.",
+                    { id = ID, beat = "player_won" })
                 SC.Factions.adjustStanding(group.id, 10, "real_race_won")
             elseif runnerDistance and runnerDistance <= 2.5 then
                 value.race.active = false
                 value.race.winner = "tommy"
-                U().say(actor,
-                    "Two lengths! Told you. Belle's got the real talent, though.")
+                SC.Oddballs.say(actor,
+                    "Two lengths! Told you. Belle's got the real talent, though.",
+                    { id = ID, beat = "tommy_won" })
             elseif current - value.race.startedAt > 300000 then
                 value.race.active = false
                 value.race.winner = "no_finish"
-                U().say(actor, "Road's no good today. We'll try again tomorrow.")
+                SC.Oddballs.say(actor, "Road's no good today. We'll try again tomorrow.",
+                    { id = ID, beat = "road_bad" })
             end
         end
     end
@@ -183,8 +190,9 @@ function Tommy.action(group, action, player)
     if not near(group, player, 7) then return false, "jockey_too_far" end
     local actor = actorFor(group)
     if action == "ask_horse" then
-        U().say(actor,
-            "Not one horse left in Kentucky. Belle's a thoroughbred. Spiritually.")
+        SC.Oddballs.say(actor,
+            "Not one horse left in Kentucky. Belle's a thoroughbred. Spiritually.",
+            { id = ID, beat = "ask_belle" })
         return true, "horse_tale_told"
     end
     if action == "race" then
@@ -196,7 +204,8 @@ function Tommy.action(group, action, player)
         end
         value.lastRaceDay = day
         value.race = { active = true, startedAt = U().nowMs() }
-        U().say(actor, "Race you to the road. Loser buys the bourbon. Go!")
+        SC.Oddballs.say(actor, "Race you to the road. Loser buys the bourbon. Go!",
+            { id = ID, beat = "start_race" })
         return true, "real_footrace_started"
     end
     if action == "recruit" and Tommy.canRecruit(group) == true

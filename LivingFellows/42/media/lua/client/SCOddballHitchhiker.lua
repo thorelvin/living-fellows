@@ -107,7 +107,7 @@ local function fellowLine(group, player, value, pool, flag)
             local id = U().idOf(fellow)
             local record = id and SC.Registry.byId(id) or nil
             if record and record.recruited == true then
-                U().say(fellow, nextLine(value, pool))
+                SC.Oddballs.say(fellow, nextLine(value, pool), { id = ID, beat = pool })
                 value[flag] = true
                 return true
             end
@@ -331,7 +331,7 @@ function Hitchhiker.pulse(group, player, current)
                 SC.Relationship.playEmote(actor, "thumbsup")
             end
             if distance <= TALK_DISTANCE and not playerCar(player) then
-                U().say(actor, nextLine(value, "thumb"))
+                SC.Oddballs.say(actor, nextLine(value, "thumb"), { id = ID, beat = "thumb" })
             end
         end
         local car = playerCar(player)
@@ -339,7 +339,7 @@ function Hitchhiker.pulse(group, player, current)
             and SC.Vehicle.isStationary and SC.Vehicle.isStationary(car) == true then
             value.stage = "boarding"
             value.boardingSince = current
-            U().say(actor, LINES.board[1])
+            SC.Oddballs.say(actor, LINES.board[1], { id = ID, beat = "boarding" })
         end
         return true, value.stage
     elseif value.stage == "riding" then
@@ -347,7 +347,8 @@ function Hitchhiker.pulse(group, player, current)
             entry.nextHomeSearchAt = current + RIDE_LINE_MS
             local home = chooseHome(player, value)
             if home then
-                U().say(actor, string.format(LINES.directions[1], home.address))
+                SC.Oddballs.say(actor, string.format(LINES.directions[1], home.address),
+                    { id = ID, beat = "directions" })
                 if SC.FactionLife and type(SC.FactionLife.addMapAnnotation) == "function" then
                     SC.FactionLife.addMapAnnotation("[LF] Ruth Ann's house",
                         home.anchor.x, home.anchor.y, { 0.8, 0.8, 0.85, 1.0 })
@@ -357,7 +358,7 @@ function Hitchhiker.pulse(group, player, current)
         end
         if actor and current >= (number(entry.nextRideLineAt) or 0) then
             entry.nextRideLineAt = current + RIDE_LINE_MS
-            U().say(actor, nextLine(value, "ride"))
+            SC.Oddballs.say(actor, nextLine(value, "ride"), { id = ID, beat = "ride" })
             fellowLine(group, player, value, "fellowRide", "fellowSawRide")
         end
         local car = actor and call(actor, "getVehicle")
@@ -371,10 +372,10 @@ function Hitchhiker.pulse(group, player, current)
                 if home and x and (x - home.x) ^ 2 + (y - home.y) ^ 2 <= ARRIVAL_DISTANCE ^ 2 then
                     value.stage = "walking_home"
                     value.doorsUnlocked = unlockHome(value.home)
-                    U().say(actor, LINES.arrive[1])
+                    SC.Oddballs.say(actor, LINES.arrive[1], { id = ID, beat = "arrives" })
                 else
                     value.stage = "walking_off"
-                    U().say(actor, LINES.walkOff[1])
+                    SC.Oddballs.say(actor, LINES.walkOff[1], { id = ID, beat = "walk_off" })
                 end
             end
             return true, value.stage
@@ -389,7 +390,7 @@ function Hitchhiker.pulse(group, player, current)
                 if exited == true then
                     value.stage = "walking_home"
                     value.doorsUnlocked = unlockHome(value.home)
-                    U().say(actor, LINES.arrive[1])
+                    SC.Oddballs.say(actor, LINES.arrive[1], { id = ID, beat = "arrives" })
                 end
             end
         end
@@ -477,14 +478,14 @@ local function board(group, value, actor, player, current)
     if not car or current - (number(value.boardingSince) or current) > BOARD_TIMEOUT_MS
         or not SC.Vehicle or type(SC.Vehicle.board) ~= "function" then
         value.stage = "walking_off"
-        U().say(actor, LINES.walkOff[1])
+        SC.Oddballs.say(actor, LINES.walkOff[1], { id = ID, beat = "walk_off" })
         return true, "ruth_gives_up_on_the_ride"
     end
     if SC.Vehicle.isStationary(car) ~= true then return true, "ruth_waiting_for_the_car_to_stop" end
     local square, seat = SC.Vehicle.boardingSquare(actor, car)
     if not square then
         value.stage = "walking_off"
-        U().say(actor, LINES.walkOff[1])
+        SC.Oddballs.say(actor, LINES.walkOff[1], { id = ID, beat = "walk_off" })
         return true, "ruth_no_seat"
     end
     -- The convoy's proven boarding: one transaction, the door preflight
@@ -517,7 +518,8 @@ local function board(group, value, actor, player, current)
     value.seat = seat
     local home = value.home or chooseHome(player, value)
     if home then
-        U().say(actor, string.format(LINES.directions[1], home.address))
+        SC.Oddballs.say(actor, string.format(LINES.directions[1], home.address),
+            { id = ID, beat = "directions" })
         if SC.FactionLife and type(SC.FactionLife.addMapAnnotation) == "function" then
             SC.FactionLife.addMapAnnotation("[LF] Ruth Ann's house",
                 home.anchor.x, home.anchor.y, { 0.8, 0.8, 0.85, 1.0 })

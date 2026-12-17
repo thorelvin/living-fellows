@@ -40,6 +40,7 @@ SC.GameplayUtil = {
         return item
     end,
     call = function(item, method, ...)
+        if method == "isAsleep" then return false, true end
         if method == "getContainer" then return item.container, true end
         if method == "setCurrentAmmoCount" then item.ammo = (...) end
         return true, true

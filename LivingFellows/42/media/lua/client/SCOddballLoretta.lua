@@ -9,6 +9,12 @@ local Loretta = SC.OddballLoretta
 
 local ID = "loretta_ten_and_two"
 local CLIPBOARD_LINE = "Day four. Out of water. Out of patience. Whoever finds this: signal."
+local ALARM_LINE = { "Well, shit. Now every one of them heard that.",
+    clean = "Well, shoot. Now every one of them heard that." }
+local REPEATED_HURT_LINE = { "Damn you. Get away from my car.",
+    clean = "You ought to be ashamed. Get away from my car." }
+local BRAKE_REMARK = { "Jesus H. Christ on a bicycle. Gently.",
+    clean = "Good Lord on a bicycle. Gently." }
 local immunityByActor = setmetatable({}, { __mode = "k" })
 local drivingByActor = setmetatable({}, { __mode = "k" })
 local houseSearchByGroup = setmetatable({}, { __mode = "k" })
@@ -55,7 +61,7 @@ local function fellowReaction(group, player, line, flag)
             local id = U().idOf(fellow)
             local record = id and SC.Registry.byId(id) or nil
             if record and record.recruited == true then
-                U().say(fellow, line)
+                SC.Oddballs.say(fellow, line, { id = ID, beat = flag })
                 value[flag] = true
                 return true
             end
@@ -839,15 +845,15 @@ local function advanceFreedomLines(value, actor, hour)
     if not actor or not hour or not value.freedomLine
         or hour < (tonumber(value.freedomLineHour) or hour) then return end
     if value.freedomLine == "alarm" then
-        U().say(actor, U().config("profanityEnabled") == false
-            and "Well, shoot. Now every one of them heard that."
-            or "Well, shit. Now every one of them heard that.")
+        SC.Oddballs.say(actor, ALARM_LINE, { id = ID, beat = "glass_broken" })
         value.freedomLine = "freed"
     elseif value.freedomLine == "freed" then
-        U().say(actor, "I am never sitting in the back of anything again.")
+        SC.Oddballs.say(actor, "I am never sitting in the back of anything again.",
+            { id = ID, beat = "back_seat" })
         value.freedomLine = "water"
     elseif value.freedomLine == "water" then
-        U().say(actor, "Water first, sweetheart. Then we can talk.")
+        SC.Oddballs.say(actor, "Water first, sweetheart. Then we can talk.",
+            { id = ID, beat = "requests_water" })
         value.freedomLine = nil
     end
     value.freedomLineHour = hour + 0.003
@@ -868,12 +874,10 @@ end
 
 local function hurtLine(value, actor)
     value.hurtCount = math.min(2, (tonumber(value.hurtCount) or 0) + 1)
-    local angry = U().config("profanityEnabled") == false
-        and "You ought to be ashamed. Get away from my car."
-        or "Damn you. Get away from my car."
-    U().say(actor, value.hurtCount == 1
+    SC.Oddballs.say(actor, value.hurtCount == 1
         and "Please stop. I can't get away from you."
-        or angry)
+        or REPEATED_HURT_LINE,
+        { id = ID, beat = "hurt" })
 end
 
 local function noteCarDamage(group, value, actor, car, player, current)
@@ -920,7 +924,8 @@ function Loretta.pulse(group, player, current)
     if value.storyFollowup == "student" and actor and hour
         and hour >= (tonumber(value.storyFollowupHour) or hour)
         and value.dead ~= true and value.pendingDead ~= true then
-        U().say(actor, "My student ran out of gas, then ran off. With my keys.")
+        SC.Oddballs.say(actor, "My student ran out of gas, then ran off. With my keys.",
+            { id = ID, beat = "keys_missing" })
         value.storyFollowup = nil
         value.storyFollowupHour = nil
     end
@@ -945,7 +950,8 @@ function Loretta.pulse(group, player, current)
             if target and U().distance(player, target) <= 8
                 and U().distance(actor, target) <= 8 then
                 escort.arrived = true
-                U().say(actor, "Home. I owe you the rest of this conversation.")
+                SC.Oddballs.say(actor, "Home. I owe you the rest of this conversation.",
+                    { id = ID, beat = "escort_arrival" })
             end
         end
         return true, "loretta_freed"
@@ -974,8 +980,8 @@ function Loretta.pulse(group, player, current)
             or U().canSee(player, actor) == true) then
         value.firstSeenHour = hour
         group.discovered = true
-        U().say(actor,
-            "Don't shout. They can't see me if I don't move.")
+        SC.Oddballs.say(actor, "Don't shout. They can't see me if I don't move.",
+            { id = ID, beat = "trapped" })
         fellowReaction(group, player,
             "She's been sitting there for days? I can't sit still for five minutes.",
             "sightFellowSpoken")
@@ -1155,7 +1161,8 @@ local function escortHome(group, player, house)
         address = location and location.address or "the house",
         arrived = false,
     }
-    U().say(actorFor(group), "Take me to " .. value.escort.address .. ".")
+    SC.Oddballs.say(actorFor(group), "Take me to " .. value.escort.address .. ".",
+        { id = ID, beat = "escort_request" })
     return true, "loretta_escort_started"
 end
 
@@ -1217,7 +1224,8 @@ local function stayHome(group, player)
     value.escortProblem = nil
     value.stage = "home_trader"
     group.barterUnlocked = true
-    U().say(actorFor(group), "Thank you, sweetheart. Come by if you need to trade.")
+    SC.Oddballs.say(actorFor(group), "Thank you, sweetheart. Come by if you need to trade.",
+        { id = ID, beat = "escort_thanks" })
     return true, "loretta_stayed_home"
 end
 
@@ -1333,7 +1341,8 @@ function Loretta.action(group, action, player)
             ISSmashVehicleWindow, player, part)
         if not okay or not timed then return false,
             "vehicle_window_action_unavailable" end
-        U().say(actor, "If you break that window, the alarm goes. Be ready.")
+        SC.Oddballs.say(actor, "If you break that window, the alarm goes. Be ready.",
+            { id = ID, beat = "glass_warning" })
         local queued, result = pcall(ISTimedActionQueue.add, timed)
         return queued and result ~= false,
             queued and "loretta_window_smash_queued"
@@ -1343,14 +1352,15 @@ function Loretta.action(group, action, player)
         if value.storyFollowup == "student" then
             return true, "loretta_story_ongoing"
         end
-        U().say(actor,
-            "Child locks. Thirty-one years in the front seat, and I die in the back.")
+        SC.Oddballs.say(actor, "Child locks. Thirty-one years in the front seat, and I die in the back.",
+            { id = ID, beat = "child_lock" })
         value.storyFollowup = "student"
         value.storyFollowupHour = (worldHour() or 0) + 0.003
         return true, "loretta_story_told"
     end
     if action == "ask_darren" and value.freed ~= true then
-        U().say(actor, "That's Darren. My two o'clock. He has my keys.")
+        SC.Oddballs.say(actor, "That's Darren. My two o'clock. He has my keys.",
+            { id = ID, beat = "spot_darren" })
         return true, "darren_identified"
     end
     if value.freed ~= true then return false, "loretta_still_trapped" end
@@ -1390,7 +1400,8 @@ function Loretta.action(group, action, player)
             return false, "thirst_could_not_decrease"
         end
         value.waterReceived = true
-        U().say(actor, "That's better. Now, what were you saying?")
+        SC.Oddballs.say(actor, "That's better. Now, what were you saying?",
+            { id = ID, beat = "water_helped" })
         return true, "water_given"
     end
     if value.waterReceived ~= true then return false, "water_first" end
@@ -1417,13 +1428,13 @@ local function drivingTogether(actor, player)
     return car
 end
 
-local function remark(group, actor, line, now)
+local function remark(group, actor, beat, line, now)
     local value = story(group)
     local cooldown = clamp(U().config("oddballBackseatRemarkMs"), 1000, 600000)
     local last = tonumber(value.lastRemarkAt)
     if last and now >= last and now - last < cooldown then return false end
     value.lastRemarkAt = now
-    U().say(actor, line)
+    SC.Oddballs.say(actor, line, { id = ID, beat = beat })
     return true
 end
 
@@ -1445,12 +1456,9 @@ function Loretta.pulseRecruited(group, actor, player, current)
     drivingByActor[actor] = { at = current, speed = speed }
     if sample and current - sample.at <= 1600
         and sample.speed - speed > clamp(U().config("oddballBackseatBrakeKmh"), 5, 100) then
-        remark(group, actor,
-            U().config("profanityEnabled") == false
-                and "Good Lord on a bicycle. Gently."
-                or "Jesus H. Christ on a bicycle. Gently.", current)
+        remark(group, actor, "braking", BRAKE_REMARK, current)
     elseif speed > clamp(U().config("oddballBackseatSpeedKmh"), 20, 200) then
-        remark(group, actor,
+        remark(group, actor, "speeding",
             "This is not the Derby, and you are not a horse.", current)
     end
     local original = doorPoint(value)
@@ -1458,7 +1466,7 @@ function Loretta.pulseRecruited(group, actor, player, current)
     if original and x and value.oldLotSpoken ~= true
         and math.floor(z or 0) == math.floor(original.z or 0)
         and (x - original.x) ^ 2 + (y - original.y) ^ 2 <= 225
-        and remark(group, actor,
+        and remark(group, actor, "old_parking_lot",
             "Ten and two, sweetheart. Always ten and two.", current) then
         value.oldLotSpoken = true
     end
@@ -1475,7 +1483,7 @@ function Loretta.onZombieDead(group, zombie, attacker, player)
     local rawSpeed = select(1, U().call(car, "getCurrentSpeedKmHour"))
     local speed = math.abs(tonumber(rawSpeed) or 0)
     if speed < 5 then return false end
-    return remark(group, actor, "Pedestrian. That's ten points.", U().nowMs())
+    return remark(group, actor, "pedestrian_hit", "Pedestrian. That's ten points.", U().nowMs())
 end
 
 -- Story rules the faction layer applies to this encounter only

@@ -117,8 +117,8 @@ function Lusk.pulse(group, player, current)
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(actor,
-            "They signal each other. Lights on, lights off. Morse, I'm sure of it.")
+        SC.Oddballs.say(actor, "They signal each other. Lights on, lights off. Morse, I'm sure of it.",
+            { id = ID, beat = "greeting" })
     end
     if value.stage ~= "watching" then return true, value.stage end
     if not isNight() then value.watchStart = nil; value.watchId = nil
@@ -131,8 +131,11 @@ function Lusk.pulse(group, player, current)
             elseif current - value.watchStart >= WATCH_MS then
                 value.watched[target.id] = true
                 value.watchId, value.watchStart = nil, nil
-                if actor then U().say(actor,
-                    "You saw it too? Tell me after you've watched the rest.") end
+                if actor then
+                    SC.Oddballs.say(actor,
+                        "You saw it too? Tell me after you've watched the rest.",
+                        { id = ID, beat = "witness" })
+                end
                 return true, "household_watched"
             end
             return true, "watching_" .. target.id
@@ -198,15 +201,17 @@ function Lusk.action(group, action, player)
     local value = story(group)
     if not value then return false, "wrong_oddball" end
     if action == "hurt" then
-        U().say(actorFor(group), "Don't look at their house. That's what they want.")
+        SC.Oddballs.say(actorFor(group), "Don't look at their house. That's what they want.",
+            { id = ID, beat = "warning" })
         return SC.Factions.forceStanding(group.id, "Hostile")
     end
     if not near(group, player) then return false, "watcher_too_far" end
     local actor = actorFor(group)
     if action == "ask_watch" then
-        U().say(actor, allWatched(value)
+        SC.Oddballs.say(actor, allWatched(value)
             and "You watched them all. Now tell me what you saw."
-            or "Wait until dark. Stay out of their sight for a full minute each.")
+            or "Wait until dark. Stay out of their sight for a full minute each.",
+            { id = ID, beat = "report" })
         return true, "watch_instructions"
     end
     if value.stage ~= "watching" or not allWatched(value) then
@@ -220,7 +225,8 @@ function Lusk.action(group, action, player)
                 if not given then return false, reason end
                 reportToWorld("neighborhood_accusation", value, target.id)
                 value.stage, value.accusedId = "accused", target.id
-                U().say(actor, "Names are on the paper. I knew you saw it too.")
+                SC.Oddballs.say(actor, "Names are on the paper. I knew you saw it too.",
+                    { id = ID, beat = "request_complete" })
                 return true, "neighbor_accused"
             end
         end
@@ -230,11 +236,12 @@ function Lusk.action(group, action, player)
         if not changed then return false, reason end
         value.stage = "reported"
         SC.Factions.forceStanding(group.id, "Wary")
-        U().say(actor, "You told them? Then I'd best lock my door.")
+        SC.Oddballs.say(actor, "You told them? Then I'd best lock my door.", { id = ID, beat = "betrayed" })
         return true, "lusk_reported_to_households"
     elseif action == "clear_all" then
         value.stage = "exposed"
-        U().say(actor, "So you're with them. I knew it. I always know.")
+        SC.Oddballs.say(actor, "So you're with them. I knew it. I always know.",
+            { id = ID, beat = "accusation" })
         SC.Factions.forceStanding(group.id, "Hostile")
         return true, "neighbors_cleared_lusk_hostile"
     end

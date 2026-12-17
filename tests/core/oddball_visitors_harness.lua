@@ -43,7 +43,7 @@ SC.Factions = {
         return true
     end,
 }
-SC.Oddballs = { retire = function(_, reason)
+SC.Oddballs = { say = SC.Oddballs and SC.Oddballs.say, retire = function(_, reason)
     assert(reason == "vanished_in_woods")
     return true
 end }

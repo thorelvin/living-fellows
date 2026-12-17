@@ -117,7 +117,7 @@ SC.Factions = { hibernateOddballRoamer = function(id)
     group.members[1].hibernated = true
     return true
 end }
-SC.Oddballs = { retire = function(value, reason)
+SC.Oddballs = { say = SC.Oddballs and SC.Oddballs.say, retire = function(value, reason)
     assert(value == group)
     retiredReason = reason
     return true

@@ -25,7 +25,7 @@ SC.Actor = { remove = function(actor)
     removed = removed + 1
     return true
 end }
-SC.Oddballs = { retire = function(_, reason)
+SC.Oddballs = { say = SC.Oddballs and SC.Oddballs.say, retire = function(_, reason)
     assert(reason == "turned")
     return true
 end }

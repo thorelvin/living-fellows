@@ -63,14 +63,14 @@ end
 local function answer(actor, story, pool)
     local kit = SC.OddballKit
     story.lines = type(story.lines) == "table" and story.lines or {}
-    U().say(actor, kit.lineText(kit.nextLine(LINES[pool], story, pool)))
+    SC.Oddballs.say(actor, kit.nextLine(LINES[pool], story, pool), { id = ID, beat = pool })
 end
 
 local function callOut(actor, player, story, state, flag, line)
     local now = U().nowMs()
     if story[flag] or now < (state.nextCallout or 0) or not sawOtto(actor, player) then return false end
     story[flag], state.nextCallout = true, now + CALLOUT_INTERVAL_MS
-    U().say(actor, SC.OddballKit.lineText(line))
+    SC.Oddballs.say(actor, line, { id = ID, beat = flag })
     return true
 end
 
@@ -106,7 +106,8 @@ local function complete(group, story, actor)
     story.rescued, story.stage, group.discovered = true, "rescued", true
     runtime[group] = nil
     SC.Factions.forceStanding(group.id, "Trusted")
-    U().say(actor, "I was counting fence posts to stay calm. Glad I don't have to count them again.")
+    SC.Oddballs.say(actor, "I was counting fence posts to stay calm. Glad I don't have to count them again.",
+        { id = ID, beat = "escape" })
     return true, "fenced_survivor_rescued"
 end
 

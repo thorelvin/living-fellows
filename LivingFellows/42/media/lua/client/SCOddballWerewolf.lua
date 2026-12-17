@@ -121,7 +121,8 @@ function Werewolf.pulse(group, player)
         and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(actor, "A raccoon bit me. Full moon Friday. Lock it from outside.")
+        SC.Oddballs.say(actor, "A raccoon bit me. Full moon Friday. Lock it from outside.",
+            { id = ID, beat = "greet" })
     end
     local hours = ageHours()
     if not hours or not actor then return true, "clock_or_actor_unavailable" end
@@ -129,8 +130,8 @@ function Werewolf.pulse(group, player)
     local dusk = clock >= 18 or clock < 5
     if dusk and (value.stage == "daytime" or value.stage == "returned") then
         value.stage = "entering"
-        U().say(actor,
-            "If I start howling, don't you open that door. Board it tight.")
+        SC.Oddballs.say(actor,
+            "If I start howling, don't you open that door. Board it tight.", { id = ID, beat = "board_door" })
     end
     local _, _, actorZ = U().position(actor)
     if value.stage == "entering" and value.site and value.site.cellar
@@ -146,7 +147,7 @@ function Werewolf.pulse(group, player)
     end
     if not dusk and value.stage == "cellar" then
         value.stage = "leaving"
-        U().say(actor, "Morning. Still me. Take those boards down.")
+        SC.Oddballs.say(actor, "Morning. Still me. Take those boards down.", { id = ID, beat = "morning" })
     end
     if value.stage == "leaving" and planksOnDoor(value) == 0
         and value.site and value.site.spawn
@@ -247,15 +248,17 @@ function Werewolf.action(group, action, player)
         return false, "dalton_too_far"
     end
     if action == "ask_bite" then
-        U().say(actor, value.stage == "cellar"
+        SC.Oddballs.say(actor, value.stage == "cellar"
             and "The boards are good. Keep them there until dawn."
-            or "A raccoon, I said. Doesn't explain why the wound went black.")
+            or "A raccoon, I said. Doesn't explain why the wound went black.",
+            { id = ID, beat = "ask_cellar" })
         return true, "dalton_bite_explained"
     end
     if action == "send_to_woods" and value.stage ~= "turned"
         and value.stage ~= "gone" then
         value.stage = "exiling"
-        U().say(actor, "No one has to watch what happens to me out there.")
+        SC.Oddballs.say(actor, "No one has to watch what happens to me out there.",
+            { id = ID, beat = "leave" })
         return true, "dalton_exiled_to_woods"
     end
     return false, "unknown_dalton_choice"

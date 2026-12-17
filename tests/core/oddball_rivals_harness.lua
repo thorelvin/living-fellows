@@ -57,6 +57,7 @@ SC.GameplayUtil = {
         return item
     end,
     call = function(value, method, slot, item)
+        if method == "isAsleep" then return false, true end
         if method == "getContainer" then return value.container, true end
         if method == "setName" then value.name = slot end
         if method == "getWornItem" or method == "setWornItem" then

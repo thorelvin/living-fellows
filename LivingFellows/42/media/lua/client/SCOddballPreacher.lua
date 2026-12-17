@@ -239,7 +239,7 @@ local function watchPlayerSmash(action, player, window, part)
         local value = story(group)
         if actor and value and vanFor(value) == vehicle and not U().isDead(actor)
             and U().sameFloor(actor, vehicle) and U().distance(actor, vehicle) <= NEAR_DISTANCE then
-            U().say(actor, nextLine(value, "windowWarning"))
+            SC.Oddballs.say(actor, nextLine(value, "windowWarning"), { id = ID, beat = "window_warning" })
             startDeparture(value, vehicle)
         end
     end
@@ -722,12 +722,12 @@ function Preacher.pulse(group, player, current)
         and (U().canSee(actor, player) == true or Preacher.canTalkFromVehicle(group, player)) then
         value.met = true
         group.discovered = true
-        U().say(actor, LINES.greet[1])
+        SC.Oddballs.say(actor, LINES.greet[1], { id = ID, beat = "greet" })
         value.pendingGreet = current + 2500
     end
     if actor and value.pendingGreet and current >= value.pendingGreet then
         value.pendingGreet = nil
-        U().say(actor, LINES.greet2[1])
+        SC.Oddballs.say(actor, LINES.greet2[1], { id = ID, beat = "greet_again" })
         Preacher.fellowLine(group, player)
     end
     if type(value.airing) == "table" then
@@ -777,7 +777,7 @@ function Preacher.fellowLine(group, player)
             local id = U().idOf(fellow)
             local record = id and SC.Registry.byId(id) or nil
             if record and record.recruited == true then
-                U().say(fellow, nextLine(value, "fellow"))
+                SC.Oddballs.say(fellow, nextLine(value, "fellow"), { id = ID, beat = "fellow_reaction" })
                 value.fellowSpoke = true
                 return true
             end
@@ -873,14 +873,15 @@ function Preacher.action(group, action, player)
     if value.departure then return false, "dwayne_relocating" end
     if not actor or not near(group, player, MENU_DISTANCE) then return false, "dwayne_out_of_reach" end
     if action == "ask_dwayne_reverend" then
-        U().say(actor, nextLine(value, "reverend"))
+        SC.Oddballs.say(actor, nextLine(value, "reverend"), { id = ID, beat = "reverend" })
         return true, action
     elseif action == "ask_dwayne_why" then
         if value.sermon > LAST_SERMON then
-            U().say(actor, LINES.whyDone[1])
+            SC.Oddballs.say(actor, LINES.whyDone[1], { id = ID, beat = "why_done" })
         else
             local line = nextLine(value, "why")
-            U().say(actor, string.find(line, "%%d") and string.format(line, value.sermon) or line)
+            SC.Oddballs.say(actor, string.find(line, "%%d") and string.format(line, value.sermon) or line,
+                { id = ID, beat = "why_here" })
         end
         return true, action
     elseif action == "give_dwayne_book" then
@@ -889,7 +890,7 @@ function Preacher.action(group, action, player)
         end
         local book = firstBook(player)
         if not book then
-            U().say(actor, LINES.noBook[1])
+            SC.Oddballs.say(actor, LINES.noBook[1], { id = ID, beat = "no_book" })
             return false, "player_has_no_book"
         end
         local kind = U().itemType(book)
@@ -899,7 +900,7 @@ function Preacher.action(group, action, player)
         local moved = SC.OddballExchange.take(player, actor, { [kind] = 1 })
         if moved ~= true then return false, "book_transfer_failed" end
         value.bookCategory = bookCategory(kind)
-        U().say(actor, LINES.book[1])
+        SC.Oddballs.say(actor, LINES.book[1], { id = ID, beat = "accept_book" })
         return true, action
     end
     return false, "unknown_dwayne_choice"

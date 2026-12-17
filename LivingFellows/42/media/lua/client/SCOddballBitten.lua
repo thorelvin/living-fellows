@@ -128,13 +128,11 @@ end
 
 local function actorFor(group) return SC.OddballKit.actor(group) end
 
-local function lineText(entry) return SC.OddballKit.lineText(entry) end
-
-local function nextLine(value, pool) return lineText(SC.OddballKit.nextLine(LINES[pool], value, pool)) end
+local function nextLine(value, pool) return SC.OddballKit.nextLine(LINES[pool], value, pool) end
 
 local function speak(actor, value, pool)
     if not actor then return false end
-    return U().say(actor, nextLine(value, pool)) == true
+    return SC.Oddballs.say(actor, nextLine(value, pool), { id = ID, beat = pool }) == true
 end
 
 local function fellowLine(group, player, pool, flag)
@@ -147,7 +145,7 @@ local function fellowLine(group, player, pool, flag)
             local id = U().idOf(fellow)
             local record = id and SC.Registry.byId(id) or nil
             if record and record.recruited == true then
-                U().say(fellow, nextLine(value, pool))
+                SC.Oddballs.say(fellow, nextLine(value, pool), { id = ID, beat = pool })
                 value[flag] = true
                 return true
             end

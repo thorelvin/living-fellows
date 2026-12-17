@@ -34,7 +34,8 @@ end
 
 local function say(group, key)
     local actor = leader(group)
-    return actor and lines[key] and U().say(actor, lines[key]) == true or false
+    return actor and lines[key] and SC.Oddballs.say(actor, lines[key],
+        { id = ID, beat = key }) == true or false
 end
 
 local function near(group, player)
@@ -185,7 +186,11 @@ function League.pulse(group, player, current)
         group.discovered = true
         say(group, "challenge")
         local fellows = party(player)
-        if fellows[1] then U().say(fellows[1].actor, lines.companion) end
+        if fellows[1] then
+            SC.Oddballs.say(fellows[1].actor,
+                lines.companion,
+                { id = ID, beat = "companion" })
+        end
         return true, "league_stopped_party"
     end
     if value.stage == "demand" and near(group, player)

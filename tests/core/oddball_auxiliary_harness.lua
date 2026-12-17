@@ -85,6 +85,7 @@ SC.GameplayUtil = {
         return item
     end,
     call = function(value, method, x, y)
+        if method == "isAsleep" then return false, true end
         if method == "getContainer" then return value.container, true end
         if method == "getType" then return value.kind, true end
         if method == "isFavorite" then return false, true end

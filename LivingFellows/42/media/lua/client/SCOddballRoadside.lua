@@ -352,7 +352,7 @@ local function say(group, value, actor, player, now, beat)
     end)
     local runtime = jobs[group]
     if not nearby or now < (runtime.nextLineAt or 0) then return false end
-    if U().say(actor, SC.OddballKit.lineText(line)) ~= true then return false end
+    if SC.Oddballs.say(actor, line, { id = group.oddball.id, beat = beat }) ~= true then return false end
     value.spoken[beat], runtime.nextLineAt = true, now + 1900
     return true
 end

@@ -120,6 +120,7 @@ SC.Registry = { byId = function(id)
     return id == "eli" and { actor = actor } or nil
 end }
 SC.Oddballs = {
+    say = SC.Oddballs and SC.Oddballs.say,
     setZombieShelter = function(value, wanted)
         value.sheltered = wanted
         return true

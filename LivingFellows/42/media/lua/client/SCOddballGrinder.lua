@@ -95,7 +95,7 @@ function Grinder.pulse(g,p,current)
     if near(g,p) and not v.greeted then
         v.greeted=true
         g.discovered=true
-        U().say(a,LINES[1])
+        SC.Oddballs.say(a, LINES[1], { id = ID, beat = "greeting" })
     end
     if near(g,p) and current>=(tonumber(v.nextCrosslinkAt) or 0) then
         v.nextCrosslinkAt=current+30000
@@ -103,12 +103,16 @@ function Grinder.pulse(g,p,current)
         local mien=not v.mienRemark and nearbyOddball(a,"mien_ward")
         if gordon then
             v.gordonRemark=true
-            U().say(a,"A reactor isn't a bomb, Gordon. It's a very serious kettle.")
-            U().say(gordon,"That's what they told me about the last kettle.")
+            SC.Oddballs.say(a, "A reactor isn't a bomb, Gordon. It's a very serious kettle.",
+                { id = ID, beat = "reactor_tease" })
+            SC.Oddballs.say(gordon, "That's what they told me about the last kettle.",
+                { id = ID, beat = "kettle_reply" })
         elseif mien then
             v.mienRemark=true
-            U().say(a,"Not now, Mien. I'm counting the batteries.")
-            U().say(mien,"Four batteries? That's nearly enough for a brewery.")
+            SC.Oddballs.say(a, "Not now, Mien. I'm counting the batteries.",
+                { id = ID, beat = "battery_count" })
+            SC.Oddballs.say(mien, "Four batteries? That's nearly enough for a brewery.",
+                { id = ID, beat = "brewery_reply" })
         end
     end
     return true,v.stage
@@ -161,13 +165,13 @@ function Grinder.action(g,action,p)
     local a=actorFor(g)
     if action=="ask_reactor" then
         v.line=((tonumber(v.line) or 0)%(#LINES-1))+2
-        U().say(a,LINES[v.line])
+        SC.Oddballs.say(a, LINES[v.line], { id = ID, beat = "reactor_tale" })
         return true,"reactor_story"
     end
     if action=="ask_screwdriver" then
-        U().say(a,U().config("profanityEnabled")==false
-            and "Nobody touches the screwdriver. Not you, not God, not the dead."
-            or "Nobody touches the screwdriver. Not you, not God, not the goddamn dead.")
+        SC.Oddballs.say(a, { "Nobody touches the screwdriver. Not you, not God, not the goddamn dead.",
+            clean = "Nobody touches the screwdriver. Not you, not God, not the dead." },
+            { id = ID, beat = "screwdriver" })
         return true,"keepsake_guarded"
     end
     if action=="generator_lesson" and not v.lessonGiven then
@@ -186,7 +190,8 @@ function Grinder.action(g,action,p)
         end
         v.lessonGiven=true
         SC.Factions.forceStanding(g.id,"Trusted")
-        U().say(a,"Read this. Ground the generator before you touch it.")
+        SC.Oddballs.say(a, "Read this. Ground the generator before you touch it.",
+            { id = ID, beat = "warning" })
         return true,"real_generator_manual_delivered"
     end
     if action=="trade_spirit" then
@@ -209,14 +214,16 @@ function Grinder.action(g,action,p)
         end
         v.trades=(tonumber(v.trades) or 0)+1
         SC.Factions.adjustStanding(g.id,8,"electrical_spirit_trade")
-        U().say(a,"Saving that for the meltdown. Here's something useful.")
+        SC.Oddballs.say(a, "Saving that for the meltdown. Here's something useful.",
+            { id = ID, beat = "trade" })
         return true,"real_electrical_trade"
     end
     if action=="recruit" and Grinder.canRecruit(g)==true
         and SC.FactionRecruitment then
         local asked,reason=SC.FactionRecruitment.ask(g.id,p,false)
         if not asked then return false,reason end
-        U().say(a,"Fine. Crowbar, screwdriver, vodka. In that order.")
+        SC.Oddballs.say(a, "Fine. Crowbar, screwdriver, vodka. In that order.",
+            { id = ID, beat = "recruit" })
         return SC.FactionRecruitment.startTrial(g.id,p,false)
     end
     return false,"electrician_choice_unavailable"

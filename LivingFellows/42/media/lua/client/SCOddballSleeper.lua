@@ -57,7 +57,8 @@ local function roughWake(group, actor)
     value.stage = "startled"
     value.roughWakeUntil = U().nowMs() + 3000
     SC.Factions.adjustStanding(group.id, -12, "rough_wake")
-    U().say(actor, "Back off! I've thrown bigger drunks than you out of the club!")
+    SC.Oddballs.say(actor, "Back off! I've thrown bigger drunks than you out of the club!",
+        { id = ID, beat = "rough_wake" })
     return true, "dancer_startled_awake"
 end
 local function hasBag(actor, groupId)
@@ -148,20 +149,21 @@ function Sleeper.pulse(group, player, current)
     if value.stage == "startled" and current >=
         (tonumber(value.roughWakeUntil) or 0) then
         value.stage = "bag_quest"
-        U().say(actor, "Sorry. I thought you were somebody from the club.")
+        SC.Oddballs.say(actor, "Sorry. I thought you were somebody from the club.",
+            { id = ID, beat = "apology" })
     end
     if value.stage == "sleeping" then
         if hours and value.spawnHour
             and hours - value.spawnHour >= 24 then
             wake(actor)
             value.stage = "wander_off"
-            U().say(actor,
-                "What day is it? Never mind. I have to get back to the club.")
+            SC.Oddballs.say(actor,
+                "What day is it? Never mind. I have to get back to the club.", { id = ID, beat = "wake" })
         elseif near(group, player, 5)
             and current >= (tonumber(value.nextMumbleAt) or 0) then
             value.nextMumbleAt = current + 45000
-            U().say(actor,
-                "Mmh. Five more minutes. Tell the DJ five more minutes.")
+            SC.Oddballs.say(actor,
+                "Mmh. Five more minutes. Tell the DJ five more minutes.", { id = ID, beat = "drowsy" })
             group.discovered = true
         end
     elseif value.stage == "wander_off" and player
@@ -189,7 +191,7 @@ function Sleeper.intentFor(actor, player, snapshot, group)
         if value.stage == "sleeping" or value.stage == "startled" then
             wake(actor)
             value.stage = "bag_quest"
-            U().say(actor, "That is NOT a customer! Get it off!")
+            SC.Oddballs.say(actor, "That is NOT a customer! Get it off!", { id = ID, beat = "ambushed" })
         end
         return { mode = "zombie_defense", priority = 18 }
     end
@@ -242,7 +244,8 @@ function Sleeper.update(actor, player, runtime, intent, group)
         if swung then
             value.stage = "bag_quest"
             value.roughSwingDone = true
-            U().say(actor, "Sorry. Instinct. My head's still at the club.")
+            SC.Oddballs.say(actor, "Sorry. Instinct. My head's still at the club.",
+                { id = ID, beat = "shove_apology" })
             return true, "single_startled_bottle_swing" end
         return true, reason or "waiting_to_swing"
     end
@@ -325,15 +328,18 @@ function Sleeper.action(group, action, player)
         wake(actor)
         value.stage = "bag_quest"
         group.discovered = true
-        U().say(actor,
-            "Whoa. Whose bed is this? Everybody's what? Eating each other? Coffee first, then I panic.")
-        U().say(actor,
-            "My bag's still at the club. Tips, car keys, real shoes. Walk me there?")
+        SC.Oddballs.say(actor,
+            "Whoa. Whose bed is this? Everybody's what? Eating each other? Coffee first, then I panic.",
+            { id = ID, beat = "explain_outbreak" })
+        SC.Oddballs.say(actor,
+            "My bag's still at the club. Tips, car keys, real shoes. Walk me there?",
+            { id = ID, beat = "ask_escort" })
         return true, "dancer_gently_woken"
     end
     if action == "ask_club" and value.stage == "bag_quest" then
-        U().say(actor,
-            "Last thing I remember is the bachelor party. Find a bar or the strip club. I left my bag there.")
+        SC.Oddballs.say(actor,
+            "Last thing I remember is the bachelor party. Find a bar or the strip club. I left my bag there.",
+            { id = ID, beat = "ask_club" })
         return true, "club_errand_explained"
     end
     if action == "look_for_bag" and value.stage == "bag_quest" then
@@ -350,7 +356,8 @@ function Sleeper.action(group, action, player)
             U().addItem(inside, "Base.Shoes_BlackBoots")
         end
         value.bagSeeded, value.bagContainer = true, locator
-        U().say(actor, "That's it! The bag with my tips. Bring it over.")
+        SC.Oddballs.say(actor, "That's it! The bag with my tips. Bring it over.",
+            { id = ID, beat = "find_bag" })
         return true, "real_club_bag_seeded"
     end
     if action == "return_bag" and value.stage == "bag_quest" then
@@ -360,8 +367,9 @@ function Sleeper.action(group, action, player)
             U().inventory(actor), bag) then return false, "club_bag_not_carried" end
         value.stage = "bag_found"
         SC.Factions.forceStanding(group.id, "Trusted")
-        U().say(actor,
-            "My real shoes. My tips. I slept through the end of the world, but I can work a rough crowd.")
+        SC.Oddballs.say(actor,
+            "My real shoes. My tips. I slept through the end of the world, but I can work a rough crowd.",
+            { id = ID, beat = "return_bag" })
         return true, "exact_club_bag_returned"
     end
     if action == "recruit" and Sleeper.canRecruit(group) == true

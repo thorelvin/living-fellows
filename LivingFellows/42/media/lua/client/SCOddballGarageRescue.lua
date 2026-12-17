@@ -257,7 +257,7 @@ function Rescue.radioRespond(group, player)
         .. tostring(math.floor(post.x)) .. ", "
         .. tostring(math.floor(post.y))
         .. ". I can unlock the door when you arrive. Bring a splint and a clean bandage."
-    U().say(actor, "Somebody answered. Hold together, Eli.")
+    SC.Oddballs.say(actor, "Somebody answered. Hold together, Eli.", { id = ID, beat = "radio_reply" })
     return true, "garage_rescue_location_shared", reply
 end
 
@@ -284,7 +284,8 @@ function Rescue.pulse(group, player, current)
         value.stage = "reached"
         group.discovered = true
         if SC.OddballRoomGuard then SC.OddballRoomGuard.release(group.id) end
-        U().say(actor, "Easy on the threshold. I can't get to you without the splint.")
+        SC.Oddballs.say(actor, "Easy on the threshold. I can't get to you without the splint.",
+            { id = ID, beat = "threshold" })
     end
     local post = value.site and value.site.rescueDoor
     if not value.rescued and door and post and player
@@ -296,7 +297,8 @@ function Rescue.pulse(group, player, current)
             local firstUnlock = value.doorUnlocked ~= true
             value.doorUnlocked = true
             if firstUnlock then
-                U().say(actor, "I'm at the garage. Door's unlocked. Mind the leg.")
+                SC.Oddballs.say(actor, "I'm at the garage. Door's unlocked. Mind the leg.",
+                    { id = ID, beat = "garage_door" })
             end
         end
     end
@@ -307,7 +309,7 @@ function Rescue.pulse(group, player, current)
             local index = (number(value.afterIndex, 0) % #AFTER) + 1
             value.afterIndex = index
             value.nextAfterAt = current + 100000
-            U().say(actor, AFTER[index])
+            SC.Oddballs.say(actor, AFTER[index], { id = ID, beat = "recovery" })
         end
         return true, "garage_rescued"
     end
@@ -339,7 +341,8 @@ function Rescue.pulse(group, player, current)
             if SC.Factions and type(SC.Factions.forceStanding) == "function" then
                 SC.Factions.forceStanding(group.id, "Trusted")
             end
-            U().say(actor, "Splint holds. Bandage is clean. I owe you my next mile.")
+            SC.Oddballs.say(actor, "Splint holds. Bandage is clean. I owe you my next mile.",
+                { id = ID, beat = "treatment_complete" })
             return true, "garage_treated_with_player_supplies"
         end
     end
@@ -349,7 +352,7 @@ function Rescue.pulse(group, player, current)
         local index = (number(value.painIndex, 0) % #PAIN) + 1
         value.painIndex = index
         value.nextLocalLineAt = current + 42000
-        U().say(actor, PAIN[index])
+        SC.Oddballs.say(actor, PAIN[index], { id = ID, beat = "pain" })
     end
     return true, value.stage or "garage_waiting"
 end
@@ -412,12 +415,18 @@ function Rescue.action(group, action, player)
     if not value then return false, "wrong_oddball" end
     local actor = actorFor(group)
     if action == "hurt" then
-        if actor then U().say(actor, "I'm down already. Save the next swing for the dead.") end
+        if actor then
+            SC.Oddballs.say(actor,
+                "I'm down already. Save the next swing for the dead.",
+                { id = ID, beat = "aggression" })
+        end
         return true, "garage_survivor_warned"
     end
     if not nearby(actor, player, 5) then return false, "garage_survivor_too_far" end
     if action == "ask_accident" then
-        U().say(actor, "Engine hoist slipped. My brother would call that poetic justice. He never liked that truck.")
+        SC.Oddballs.say(actor,
+            "Engine hoist slipped. My brother would call that poetic justice. He never liked that truck.",
+            { id = ID, beat = "accident" })
         return true, "garage_accident_explained"
     elseif action == "treat_leg" then
         if value.rescued then return false, "garage_already_treated" end
@@ -427,8 +436,9 @@ function Rescue.action(group, action, player)
         end
         local splint, bandage = hasPlayerSupplies(player)
         if not splint or not bandage then
-            U().say(actor, not splint and "Please find a splint. Bone first."
-                or "Need a clean bandage too. This cut's still open.")
+            SC.Oddballs.say(actor, not splint and "Please find a splint. Bone first."
+                or "Need a clean bandage too. This cut's still open.",
+                { id = ID, beat = "supplies" })
             return false, not splint and "garage_splint_missing"
                 or "garage_bandage_missing"
         end
@@ -437,7 +447,8 @@ function Rescue.action(group, action, player)
         local opened, reason = SC.MedicalUI.open(actor, player)
         if opened ~= true then return false, reason end
         value.treatmentOpenedByPlayer = true
-        U().say(actor, "Easy. It's the left leg. Wrap the cut, then splint the break.")
+        SC.Oddballs.say(actor, "Easy. It's the left leg. Wrap the cut, then splint the break.",
+            { id = ID, beat = "treatment" })
         return true, "garage_medical_panel_opened"
     elseif action == "recruit" then
         if not value.rescued then return false, "garage_treatment_required" end
@@ -446,7 +457,8 @@ function Rescue.action(group, action, player)
             and SC.FactionRecruitment.ask(group.id, player, false)
         if recruited then
             value.stage = "recruited"
-            U().say(actor, "Sure. Somebody ought to keep your wheels turning.")
+            SC.Oddballs.say(actor, "Sure. Somebody ought to keep your wheels turning.",
+                { id = ID, beat = "recruit" })
             return true, "garage_recruitment_started"
         end
         return false, "garage_recruitment_unavailable"

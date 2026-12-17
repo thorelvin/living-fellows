@@ -163,6 +163,7 @@ function S.progress() return true end
 SC.Senses = { cached = function(actor) return { threats = actor.threats or {} } end }
 SC.ZombieAttack = { reset = function() return true end }
 SC.Oddballs = {
+    say = SC.Oddballs and SC.Oddballs.say,
     state = function(group) return group.oddball end,
     actorGroups = {},
     -- Mirrors SC.Oddballs.setZombieShelter: the bridge owns the flag and the

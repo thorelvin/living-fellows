@@ -45,7 +45,7 @@ end
 local function speak(group, topic)
     local actor = Rusty.actor(group)
     return actor ~= nil and lines[topic] ~= nil
-        and U().say(actor, lines[topic]) == true
+        and SC.Oddballs.say(actor, lines[topic], { id = ID, beat = topic }) == true
 end
 
 local function inTheatre(state, player)
@@ -145,7 +145,7 @@ local function startShow(group, player, state, current)
             local record = SC.Registry.byId(U().idOf(fellow))
             if record and record.recruited == true
                 and U().distance(fellow, player) <= 8 then
-                U().say(fellow, "Clap. Just clap. Smile and clap.")
+                SC.Oddballs.say(fellow, "Clap. Just clap. Smile and clap.", { id = ID, beat = "fellow_show" })
                 state.reactionSpoken = true
                 break
             end

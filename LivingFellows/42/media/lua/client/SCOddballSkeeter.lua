@@ -50,8 +50,9 @@ function Skeeter.pulse(group, player)
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(actor,
-            "Ten grand, man. Ten grand and a trip to California. You're on camera.")
+        SC.Oddballs.say(actor,
+            "Ten grand, man. Ten grand and a trip to California. You're on camera.",
+            { id = ID, beat = "greet" })
     end
     return true, value.stage
 end
@@ -77,11 +78,11 @@ function Skeeter.noteKill(group, killer, zombie)
     value.kills = value.kills + 1
     if value.kills >= (value.challenge == "golf" and 1 or 3) then
         value.stage = "prize_ready"
-        U().say(camera,
-            "That's the shot! California can wait. Come get your tape.")
+        SC.Oddballs.say(camera,
+            "That's the shot! California can wait. Come get your tape.", { id = ID, beat = "right_shot" })
     else
-        U().say(camera,
-            "Do the pan thing again. I didn't get the angle.")
+        SC.Oddballs.say(camera,
+            "Do the pan thing again. I didn't get the angle.", { id = ID, beat = "wrong_angle" })
     end
     return true, "verified_challenge_kill"
 end
@@ -185,13 +186,14 @@ function Skeeter.action(group, action, player)
         and (value.stage == "pitch" or value.stage == "unmet") then
         value.stage, value.challenge, value.kills = "filming",
             action == "accept_pan" and "pan" or "golf", 0
-        U().say(actor, action == "accept_pan"
+        SC.Oddballs.say(actor, action == "accept_pan"
             and "Three with a frying pan. Give the camera something to love."
-            or "One with a golf club. Make it a clean swing.")
+            or "One with a golf club. Make it a clean swing.", { id = ID, beat = action })
         return true, "camera_challenge_started"
     end
     if action == "ask_progress" and value.stage == "filming" then
-        U().say(actor, "Keep that weapon out. I need the whole kill on tape.")
+        SC.Oddballs.say(actor, "Keep that weapon out. I need the whole kill on tape.",
+            { id = ID, beat = "ask_weapon" })
         return true, tostring(value.kills) .. "_kills_filmed"
     end
     if action ~= "claim_prize" or value.stage ~= "prize_ready" then
@@ -213,7 +215,8 @@ function Skeeter.action(group, action, player)
         return false, "camera_money_transfer_failed"
     end
     value.stage = "finished"
-    U().say(actor, "We got the shot. Tell California we survived.")
+    SC.Oddballs.say(actor, "We got the shot. Tell California we survived.",
+        { id = ID, beat = "finish_shoot" })
     return true, "exact_camera_prize_received"
 end
 

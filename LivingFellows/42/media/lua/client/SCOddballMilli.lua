@@ -37,8 +37,10 @@ local LINES = {
     money = "I've got two dollars and a dog named Pancho. I'm doing fine.",
     pancho = "Pancho was my grandson's. He'd want me to keep him company.",
     defend = "Not in front of the children!",
-    killed = "You killed my baby. Now I'll kill you, you son of a bitch.",
-    killedClean = "You killed my baby. Now I'll kill you, you son of a gun.",
+    killed = {
+        "You killed my baby. Now I'll kill you, you son of a bitch.",
+        clean = "You killed my baby. Now I'll kill you, you son of a gun.",
+    },
     grief = "He was so small. He was so small.",
     griefQuestion = "You were right there. Why didn't you help him?",
     guest = "The guest room is yours, dear. Mind the toys.",
@@ -98,11 +100,7 @@ end
 local function speak(group, key)
     local actor = actorFor(group)
     local line = LINES[key]
-    if key == "killed" and U().config
-        and U().config("profanityEnabled") == false then
-        line = LINES.killedClean
-    end
-    return actor and line and U().say(actor, line) == true or false
+    return actor and line and SC.Oddballs.say(actor, line, { id = ID, beat = key }) == true or false
 end
 local function point(square)
     local x, y, z = U().position(square)
@@ -465,7 +463,7 @@ local function campTeaOffer(group, value, actor, player)
         or select(1, U().call(player, "isAsleep")) == true then
         return false
     end
-    if U().say(actor, LINES.campTea) ~= true then return false end
+    if SC.Oddballs.say(actor, LINES.campTea, { id = ID, beat = "camp_tea" }) ~= true then return false end
     value.lastCampOfferDay = today
     return true
 end
@@ -1049,7 +1047,8 @@ function Milli.action(group, action, player, payload)
         if SC.Registry and type(SC.Registry.living) == "function" then
             for _, fellow in ipairs(SC.Registry.living()) do
                 if fellow ~= actor and U().distance(fellow, actor) <= 6 then
-                    U().say(fellow, "I've been to worse tea parties. Not many.")
+                    SC.Oddballs.say(fellow, "I've been to worse tea parties. Not many.",
+                        { id = ID, beat = "fellow_tea" })
                     break
                 end
             end

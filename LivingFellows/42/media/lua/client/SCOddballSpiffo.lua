@@ -6,6 +6,7 @@ if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGa
 
 SC.OddballSpiffo = SC.OddballSpiffo or {}
 local Kevin = SC.OddballSpiffo
+local ID = "window_spiffo_kevin"
 local poseByActor = setmetatable({}, { __mode = "k" })
 local immunityByActor = setmetatable({}, { __mode = "k" })
 
@@ -23,10 +24,14 @@ local function actorFor(group)
 end
 local function say(actor, topic, fallback)
     if not actor then return end
-    if SC.Dialogue and type(SC.Dialogue.say) == "function" then
-        SC.Dialogue.say(actor, "oddball.spiffo." .. topic, nil, nil,
-            { fallback = fallback })
-    else U().say(actor, fallback) end
+    local dialogue = SC.Dialogue
+    local scriptedTopic = "oddball.spiffo." .. topic
+    if dialogue and type(dialogue.has) == "function"
+        and type(dialogue.say) == "function" and dialogue.has(scriptedTopic) then
+        dialogue.say(actor, scriptedTopic, nil, nil, { fallback = fallback })
+    else
+        SC.Oddballs.say(actor, fallback, { id = ID, beat = topic })
+    end
 end
 local function posing(group)
     local value = state(group)

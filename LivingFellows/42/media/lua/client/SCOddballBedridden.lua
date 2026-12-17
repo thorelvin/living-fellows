@@ -540,10 +540,10 @@ local function near(group, player, radius)
     return actor ~= nil and player ~= nil
         and U().distance(actor, player) <= radius
 end
-local function sayNext(actor, value, list, key)
+local function sayNext(actor, value, list, key, beat)
     local index = ((tonumber(value[key]) or 0) % #list) + 1
     value[key] = index
-    return U().say(actor, list[index])
+    return SC.Oddballs.say(actor, list[index], { id = ID, beat = beat }) == true
 end
 local function syncShelter(actor, wanted)
     if not actor or not SC.Oddballs
@@ -644,8 +644,8 @@ function Bedridden.pulse(group, player, current)
     if value.stage == "waiting" and close then
         value.stage = "pleading"
         group.discovered = true
-        U().say(actor,
-            "I am Arthur Hale. The pain will not stop. Please, give me a kind ending.")
+        SC.Oddballs.say(actor, "I am Arthur Hale. The pain will not stop. Please, give me a kind ending.",
+            { id = ID, beat = "plea" })
         value.nextPleaAt = current + 22000
     elseif value.stage == "pleading" and not inRoom
         and (player == nil or U().distance(actor, player) >= 8) then
@@ -653,7 +653,7 @@ function Bedridden.pulse(group, player, current)
         value.leftAt = current
     elseif value.stage == "pleading" and close
         and current >= (tonumber(value.nextPleaAt) or 0) then
-        sayNext(actor, value, PLEAS, "pleaIndex")
+        sayNext(actor, value, PLEAS, "pleaIndex", "plea")
         value.nextPleaAt = current + 44000
     end
     if value.stage == "left_alone" and inRoom then
@@ -684,7 +684,7 @@ function Bedridden.pulse(group, player, current)
                         U().call(actor, "noteCompanionScriptedSymptom")
                         if close and value.coughIndex % 2 == 0 then
                             sayNext(actor, value, COUGH_LINES,
-                                "coughLineIndex")
+                                "coughLineIndex", "cough")
                         end
                     end
                 end
@@ -1015,8 +1015,8 @@ function Bedridden.action(group, action, player)
     local actor = actorFor(group)
     if action == "hurt" then
         if actor and not U().isDead(actor) then
-            U().say(actor,
-                "Yes... please. If you have started, do not leave me halfway.")
+            SC.Oddballs.say(actor, "Yes... please. If you have started, do not leave me halfway.",
+                { id = ID, beat = "mercy" })
         end
         -- He does not retaliate or acquire hostile standing for being struck.
         return true, "arthur_does_not_fight_back"
@@ -1031,22 +1031,24 @@ function Bedridden.action(group, action, player)
     if action == "ask_arthur" then
         value.stage = "pleading"
         group.discovered = true
-        U().say(actor,
-            "The doctor called it a long illness. Now each breath cuts like wire. Evelyn went first. I am tired of counting the hours after her.")
+        SC.Oddballs.say(actor,
+            "The doctor called it a long illness. Now each breath cuts like wire. Evelyn went first. I am tired of counting the hours after her.",
+            { id = ID, beat = "illness" })
         return true, "arthur_explained"
     elseif action == "stay_arthur" then
         value.stage = "pleading"
         group.discovered = true
-        U().say(actor,
-            "Then stay until the room goes quiet. Tell me something ordinary. Tell me if the rain has stopped.")
+        SC.Oddballs.say(actor,
+            "Then stay until the room goes quiet. Tell me something ordinary. Tell me if the rain has stopped.",
+            { id = ID, beat = "vigil" })
         value.nextPleaAt = U().nowMs() + 60000
         return true, "arthur_not_alone_yet"
     elseif action == "mercy_arthur" then
         if not SC.Actor or type(SC.Actor.endLife) ~= "function" then
             return false, "native_life_end_unavailable"
         end
-        U().say(actor,
-            "Thank you. Tell Evelyn I was brave, even if you have to lie.")
+        SC.Oddballs.say(actor, "Thank you. Tell Evelyn I was brave, even if you have to lie.",
+            { id = ID, beat = "farewell" })
         local previousOutcome = value.outcome
         value.outcome = "mercy"
         clearBedRenderLift(actor)

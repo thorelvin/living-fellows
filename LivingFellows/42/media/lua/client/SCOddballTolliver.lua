@@ -94,21 +94,23 @@ function Tolliver.pulse(group, player)
     if near(group, player, 12) and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(leader,
-            "They come up to the windows. Little faces, big eyes. Every night.")
+        SC.Oddballs.say(leader,
+            "They come up to the windows. Little faces, big eyes. Every night.", { id = ID, beat = "greet" })
     end
     if value.stage == "watching" then
         local hours = ageHours()
         if not night() or not near(group, player, 15) then
             value.stage = "siege"
             value.watchStartHour = nil
-            U().say(leader, "You left the post. The night doesn't pause for anybody.")
+            SC.Oddballs.say(leader, "You left the post. The night doesn't pause for anybody.",
+                { id = ID, beat = "left_watch" })
         elseif hours and value.watchStartHour
             and hours - value.watchStartHour >= 2 then
             value.stage = "watch_complete"
             SC.Factions.forceStanding(group.id, "Trusted")
-            U().say(leader,
-                "You kept the watch. Whatever's at those windows, it bleeds. Take the supplies.")
+            SC.Oddballs.say(leader,
+                "You kept the watch. Whatever's at those windows, it bleeds. Take the supplies.",
+                { id = ID, beat = "kept_watch" })
         end
     end
     if night() and value.stage ~= "watching"
@@ -116,19 +118,21 @@ function Tolliver.pulse(group, player)
         and fellowNear(player) and not playerHasLight(player) then
         if near(group, player, 16) and value.darkWarning ~= true then
             value.darkWarning = true
-            U().say(leader,
-                "Light your faces! We can't tell you from the little men out there!")
+            SC.Oddballs.say(leader,
+                "Light your faces! We can't tell you from the little men out there!",
+                { id = ID, beat = "light_faces" })
         elseif near(group, player, 7) and value.darkWarning == true
             and value.mistakenHostile ~= true then
             value.mistakenHostile = true
             SC.Factions.forceStanding(group.id, "Hostile")
-            U().say(leader, "At the door! Hold the line!")
+            SC.Oddballs.say(leader, "At the door! Hold the line!", { id = ID, beat = "hold_line" })
         end
     elseif value.mistakenHostile == true and value.playerAttacked ~= true then
         value.mistakenHostile = false
         value.darkWarning = false
         SC.Factions.forceStanding(group.id, "Wary")
-        U().say(leader, "That's a person. Dammit, I almost shot a person.")
+        SC.Oddballs.say(leader, "That's a person. Dammit, I almost shot a person.",
+            { id = ID, beat = "nearly_shot" })
     end
     return true, value.stage
 end
@@ -170,8 +174,9 @@ function Tolliver.action(group, action, player)
     if not near(group, player, 7) then return false, "farm_watch_too_far" end
     local leader = actorFor(group, 1)
     if action == "ask_little_men" then
-        U().say(leader,
-            "Daddy saw 'em in '55. Nobody believed him either. We know now they're dead folk.")
+        SC.Oddballs.say(leader,
+            "Daddy saw 'em in '55. Nobody believed him either. We know now they're dead folk.",
+            { id = ID, beat = "ask_history" })
         return true, "siege_story_told"
     end
     if action == "take_watch" and night()
@@ -181,8 +186,9 @@ function Tolliver.action(group, action, player)
         value.stage = "watching"
         value.watchStartHour = hours
         value.darkWarning = false
-        U().say(leader,
-            "Two hours by the windows. Keep a light on you and watch the tree line.")
+        SC.Oddballs.say(leader,
+            "Two hours by the windows. Keep a light on you and watch the tree line.",
+            { id = ID, beat = "start_watch" })
         return true, "real_night_watch_started"
     end
     if action == "claim_supplies" and value.stage == "watch_complete"
@@ -207,7 +213,8 @@ function Tolliver.action(group, action, player)
             moved[#moved + 1] = item
         end
         value.rewardClaimed = true
-        U().say(leader, "For standing with us. No more little men tonight.")
+        SC.Oddballs.say(leader, "For standing with us. No more little men tonight.",
+            { id = ID, beat = "reward" })
         return true, "exact_farm_supplies_received"
     end
     return false, "farm_watch_choice_unavailable"

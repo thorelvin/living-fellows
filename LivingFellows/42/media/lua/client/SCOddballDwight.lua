@@ -130,9 +130,10 @@ function Dwight.pulse(group, player, current)
         and value.discoveredVisit ~= value.visit then
         value.discoveredVisit = value.visit
         group.discovered = true
-        U().say(actor, value.visit == 3
+        SC.Oddballs.say(actor, value.visit == 3
             and "Mmph. Five more minutes, then glory."
-            or "Quiet, friend. A knight must contemplate.")
+            or "Quiet, friend. A knight must contemplate.",
+            { id = ID, beat = "rest" })
     end
     if value.visit == 3 and (value.stage == "sleeping"
         or value.stage == "awoken")
@@ -143,8 +144,8 @@ function Dwight.pulse(group, player, current)
             value.stage = "rescued"
             if SC.Actor then SC.Actor.setMovement(actor,
                 "walk", { action = "stand_ground" }) end
-            U().say(actor,
-                "You cleared the room. My quest can wait. Let me join yours.")
+            SC.Oddballs.say(actor, "You cleared the room. My quest can wait. Let me join yours.",
+                { id = ID, beat = "quest_success" })
             return true, "knight_rescued"
         end
     end
@@ -236,7 +237,7 @@ function Dwight.action(group, action, player)
     if not near(group, player) then return false, "knight_too_far" end
     local actor = actorFor(group)
     if action == "ask_quest" then
-        U().say(actor, lines[math.min(3, value.visit)])
+        SC.Oddballs.say(actor, lines[math.min(3, value.visit)], { id = ID, beat = "tale" })
         return true, "quest_recounted"
     end
     if action ~= "wake_knight" or value.stage ~= "sleeping" then
@@ -246,7 +247,7 @@ function Dwight.action(group, action, player)
     value.poseStarted = nil
     if SC.Actor then SC.Actor.setMovement(actor,
         "walk", { action = "stand_ground" }) end
-    U().say(actor, lines[math.min(3, value.visit)])
+    SC.Oddballs.say(actor, lines[math.min(3, value.visit)], { id = ID, beat = "quest_answer" })
     return true, value.visit == 3 and "knight_needs_rescue"
         or "knight_awakened"
 end

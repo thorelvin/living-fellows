@@ -241,7 +241,7 @@ local function fellowLine(group, player, value, text)
             local id = U().idOf(fellow)
             local record = id and SC.Registry.byId(id) or nil
             if record and record.recruited == true then
-                U().say(fellow, text)
+                SC.Oddballs.say(fellow, text, { id = ID, beat = "fellow_reaction" })
                 value.fellowSpoke = true
                 return true
             end
@@ -266,19 +266,19 @@ function Soldier.pulse(group, player, current)
         if value.invited == true and value.met ~= true then
             value.met, value.seen = true, true
             group.discovered = true
-            U().say(actor, LINES.invited[1])
+            SC.Oddballs.say(actor, LINES.invited[1], { id = ID, beat = "invited" })
             fellowLine(group, player, value, nextLine(value, "fellow"))
         elseif value.invited ~= true and value.seen ~= true then
             value.seen = true
             group.discovered = true
-            U().say(actor, LINES.uninvited[1])
+            SC.Oddballs.say(actor, LINES.uninvited[1], { id = ID, beat = "uninvited" })
             value.pendingVoice = { text = LINES.frequency[1], at = current + 3000 }
             fellowLine(group, player, value, nextLine(value, "fellow"))
         end
     end
     if actor and type(value.pendingVoice) == "table"
         and current >= (number(value.pendingVoice.at) or 0) then
-        U().say(actor, value.pendingVoice.text)
+        SC.Oddballs.say(actor, value.pendingVoice.text, { id = ID, beat = "frequency" })
         value.pendingVoice = nil
     end
     local slot, slotHour = dueSlot(worldHours())
@@ -564,10 +564,10 @@ function Soldier.action(group, action, player)
         return false, "hatcher_out_of_reach"
     end
     if action == "ask_hatcher_kit" then
-        U().say(actor, nextLine(value, "kit"))
+        SC.Oddballs.say(actor, nextLine(value, "kit"), { id = ID, beat = "kit" })
         return true, action
     elseif action == "ask_hatcher_woods" then
-        U().say(actor, nextLine(value, "woods"))
+        SC.Oddballs.say(actor, nextLine(value, "woods"), { id = ID, beat = "woods" })
         return true, action
     end
     return false, "unknown_hatcher_choice"

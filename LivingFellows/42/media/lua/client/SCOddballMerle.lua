@@ -117,8 +117,9 @@ local function finishDig(group, actor)
         value.rewardSeeded = true
     end
     value.stage = "gold_found"
-    U().say(actor,
-        "Granddaddy lied about the oak, but not the gold. The dead don't need it. Ask 'em.")
+    SC.Oddballs.say(actor,
+        "Granddaddy lied about the oak, but not the gold. The dead don't need it. Ask 'em.",
+        { id = ID, beat = "dig_completed" })
     return true, "real_grave_and_gold_found"
 end
 
@@ -148,8 +149,9 @@ function Merle.pulse(group, player)
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(actor,
-            "Granddaddy buried it under the third oak. Or the fourth. Lend a hand if you fancy gold.")
+        SC.Oddballs.say(actor,
+            "Granddaddy buried it under the third oak. Or the fourth. Lend a hand if you fancy gold.",
+            { id = ID, beat = "greet" })
     end
     return true, value.stage
 end
@@ -211,9 +213,9 @@ function Merle.update(actor, player, runtime, intent, group)
         durationTicks = helped and 75 or nil })
     if accepted and nativeWork(actor) then
         value.digStarted = true
-        U().say(actor, helped and
+        SC.Oddballs.say(actor, helped and
             "Two sets of hands, and granddaddy's secret comes up sooner." or
-            "The dead don't need it. Ask 'em.")
+            "The dead don't need it. Ask 'em.", { id = ID, beat = "help_dig" })
         return true, "granddaddy_grave_digging"
     end
     value.retryAt = U().nowMs() + 30000
@@ -248,8 +250,9 @@ function Merle.action(group, action, player)
     if not near(group, player) then return false, "digger_too_far" end
     local actor = actorFor(group)
     if action == "ask_oak" then
-        U().say(actor,
-            "Third oak, fourth oak, maybe a maple. Granddaddy knew how to keep a story alive.")
+        SC.Oddballs.say(actor,
+            "Third oak, fourth oak, maybe a maple. Granddaddy knew how to keep a story alive.",
+            { id = ID, beat = "ask_where" })
         return true, "merle_told_oak_story"
     end
     if action == "lend_shovel" then
@@ -264,7 +267,8 @@ function Merle.action(group, action, player)
         local data = U().modData(shovel)
         if data then data.lfMerleLoanGroupId = group.id end
         U().call(actor, "setPrimaryHandItem", shovel)
-        U().say(actor, "That'll do. I'll bring it back when granddaddy's secret comes up.")
+        SC.Oddballs.say(actor, "That'll do. I'll bring it back when granddaddy's secret comes up.",
+            { id = ID, beat = "borrow_tool" })
         return true, "shovel_lent_to_merle"
     end
     if action ~= "claim_gold" or value.stage ~= "gold_found"
@@ -292,8 +296,9 @@ function Merle.action(group, action, player)
         U().call(actor, "setPrimaryHandItem", itemFor(actor, "Base.Shovel"))
     end
     value.goldClaimed = true
-    U().say(actor,
-        "He buried one ring and a letter. Said true wealth was a story worth passing on. Damn fool was right.")
+    SC.Oddballs.say(actor,
+        "He buried one ring and a letter. Said true wealth was a story worth passing on. Damn fool was right.",
+        { id = ID, beat = "ask_secret" })
     return true, "granddaddy_ring_received"
 end
 

@@ -106,9 +106,7 @@ end
 
 local function actorFor(group) return SC.OddballKit.livingActor(group) end
 
-local function lineText(entry) return SC.OddballKit.lineText(entry) end
-
-local function nextLine(value, pool) return lineText(SC.OddballKit.nextLine(LINES[pool], value, pool)) end
+local function nextLine(value, pool) return SC.OddballKit.nextLine(LINES[pool], value, pool) end
 
 local function runtimeFor(group)
     local entry = runtimeByGroup[group]
@@ -119,11 +117,12 @@ local function runtimeFor(group)
     return entry
 end
 
-local function queue(group, text, current)
+local function queue(group, line, current, beat)
+    local text = SC.OddballKit.lineText(line)
     local entry = runtimeFor(group)
     local last = entry.queue[#entry.queue]
     local at = last and last.at + LINE_GAP_MS or current
-    entry.queue[#entry.queue + 1] = { text = text, at = at }
+    entry.queue[#entry.queue + 1] = { text = text, at = at, beat = beat }
     return at
 end
 
@@ -133,7 +132,7 @@ local function flush(group, current)
     if head and current >= head.at then
         table.remove(entry.queue, 1)
         local actor = actorFor(group)
-        if actor then U().say(actor, head.text) end
+        if actor then SC.Oddballs.say(actor, head.text, { id = ID, beat = head.beat }) end
     end
 end
 
@@ -146,7 +145,8 @@ local function fellowLine(group, player, value)
             local id = U().idOf(fellow)
             local record = id and SC.Registry.byId(id) or nil
             if record and record.recruited == true then
-                U().say(fellow, nextLine(value, value.siegeVia == "door" and "fellowDoor" or "fellow"))
+                local pool = value.siegeVia == "door" and "fellowDoor" or "fellow"
+                SC.Oddballs.say(fellow, nextLine(value, pool), { id = ID, beat = pool })
                 value.fellowSpoke = true
                 return true
             end
@@ -384,11 +384,11 @@ function GunShop.pulse(group, player, current)
             if SC.Relationship and type(SC.Relationship.playEmote) == "function" then
                 SC.Relationship.playEmote(actor, "freeze")
             end
-            U().say(actor, nextLine(value, "greet"))
-            queue(group, nextLine(value, "greet2"), current + LINE_GAP_MS)
-            queue(group, nextLine(value, "intro"), current)
-            local safeAt = queue(group, nextLine(value,
-                value.site and value.site.partyWindow and "safe" or "safeLocked"), current)
+            SC.Oddballs.say(actor, nextLine(value, "greet"), { id = ID, beat = "greet" })
+            queue(group, nextLine(value, "greet2"), current + LINE_GAP_MS, "greet2")
+            queue(group, nextLine(value, "intro"), current, "intro")
+            local pool = value.site and value.site.partyWindow and "safe" or "safeLocked"
+            local safeAt = queue(group, nextLine(value, pool), current, pool)
             value.smashAt = safeAt + SMASH_DELAY_MS
             value.smashAttempts = 0
         end
@@ -398,18 +398,18 @@ function GunShop.pulse(group, player, current)
         if current < (tonumber(value.smashAt) or 0) then return true, "bob_bragging" end
         local broke, reason, pool = breakIn(group, value, player, current)
         if broke then
-            U().say(actor, nextLine(value, pool))
+            SC.Oddballs.say(actor, nextLine(value, pool), { id = ID, beat = pool })
             entry.nextBarkAt = current + BARK_MS
             return true, reason
         end
         if pool then
-            U().say(actor, nextLine(value, pool))
+            SC.Oddballs.say(actor, nextLine(value, pool), { id = ID, beat = pool })
             return true, reason
         end
         value.smashAttempts = (tonumber(value.smashAttempts) or 0) + 1
         if value.smashAttempts >= SMASH_ATTEMPTS then
             value.stage = "quiet"
-            U().say(actor, nextLine(value, "quiet"))
+            SC.Oddballs.say(actor, nextLine(value, "quiet"), { id = ID, beat = "quiet" })
             return true, "bob_quiet_day"
         end
         value.smashAt = current + SMASH_RETRY_MS
@@ -420,16 +420,16 @@ function GunShop.pulse(group, player, current)
         local expired = current - (tonumber(value.siegeStartedAt) or current) >= SIEGE_LIMIT_MS
         if cleared or expired then
             value.stage = "survived"
-            U().say(actor, LINES.survived[1])
-            queue(group, lineText((value.siegeVia == "door" and LINES.survivedDoor
-                or LINES.survivedGlass)[1]), current + LINE_GAP_MS)
+            SC.Oddballs.say(actor, LINES.survived[1], { id = ID, beat = "survived" })
+            local pool = value.siegeVia == "door" and "survivedDoor" or "survivedGlass"
+            queue(group, LINES[pool][1], current + LINE_GAP_MS, pool)
             fellowLine(group, player, value)
             return true, "bob_survived"
         end
         if current >= (tonumber(entry.nextBarkAt) or 0) and player
             and U().distance(actor, player) <= 20 then
             entry.nextBarkAt = current + BARK_MS
-            U().say(actor, nextLine(value, "bark"))
+            SC.Oddballs.say(actor, nextLine(value, "bark"), { id = ID, beat = "bark" })
         end
         return true, "bob_under_siege"
     end
@@ -441,7 +441,9 @@ function GunShop.pulse(group, player, current)
             and #tagged(actor, group.id) > 0 then
             local moved = SC.OddballExchange.take(actor, player, requirements)
             value.rewardGiven = moved == true
-            if value.rewardGiven then queue(group, LINES.reward[1], current) end
+            if value.rewardGiven then
+                queue(group, LINES.reward[1], current, "reward")
+            end
         end
         return true, "bob_paying_his_debt"
     end
@@ -516,10 +518,10 @@ function GunShop.action(group, action, player)
         return false, "bob_out_of_reach"
     end
     if action == "ask_bob_shop" then
-        U().say(actor, nextLine(value, "shop"))
+        SC.Oddballs.say(actor, nextLine(value, "shop"), { id = ID, beat = "shop" })
         return true, action
     elseif action == "ask_bob_family" then
-        U().say(actor, nextLine(value, "family"))
+        SC.Oddballs.say(actor, nextLine(value, "family"), { id = ID, beat = "family" })
         return true, action
     end
     return false, "unknown_bob_choice"

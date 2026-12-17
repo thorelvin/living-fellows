@@ -82,7 +82,7 @@ local function group(id, withActor, coop)
     return result, resident
 end
 
-SC.Oddballs = { state = function(group) return group.oddball end }
+SC.Oddballs = { say = SC.Oddballs and SC.Oddballs.say, state = function(group) return group.oddball end }
 SC.Registry = { byId = function(id) return records[id] end }
 SC.GameplayUtil = {
     call = function(object, method, ...)

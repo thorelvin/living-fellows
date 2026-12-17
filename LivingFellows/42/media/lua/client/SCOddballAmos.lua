@@ -94,8 +94,8 @@ function Amos.pulse(group, player, current)
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(actor,
-            "Come, come, my children! Ha! Come and be shriven!")
+        SC.Oddballs.say(actor, "Come, come, my children! Ha! Come and be shriven!",
+            { id = ID, beat = "shriving" })
     end
     if player and actor and current >= (tonumber(value.nextHelpCheckAt) or 0) then
         value.nextHelpCheckAt = current + 5000
@@ -113,10 +113,9 @@ function Amos.onZombieDead(group, zombie, attacker)
     local current = U().nowMs()
     if current >= (tonumber(value.nextPreachAt) or 0) then
         value.nextPreachAt = current + 30000
-        local clean = U().config and U().config("profanityEnabled") == false
-        U().say(actor, clean
-            and "Rise, you rotten wretches, and be judged! Ha!"
-            or "Rise, you rotten bastards, and be judged! Ha!")
+        SC.Oddballs.say(actor, { "Rise, you rotten bastards, and be judged! Ha!",
+            clean = "Rise, you rotten wretches, and be judged! Ha!" },
+            { id = ID, beat = "siege" })
     end
     return true
 end
@@ -183,7 +182,8 @@ function Amos.action(group, action, player)
     if not near(group, player) then return false, "preacher_too_far" end
     local actor = actorFor(group)
     if action == "ask_flock" then
-        U().say(actor, "Every one of them was baptized in that font. Every one.")
+        SC.Oddballs.say(actor, "Every one of them was baptized in that font. Every one.",
+            { id = ID, beat = "font" })
         return true, "flock_remembered"
     end
     if action ~= "tithe_food" then return false, "unknown_preacher_choice" end
@@ -206,7 +206,7 @@ function Amos.action(group, action, player)
         return false, "shells_transfer_failed"
     end
     value.trades = (tonumber(value.trades) or 0) + 1
-    U().say(actor, "The Lord provides. Today He provided buckshot.")
+    SC.Oddballs.say(actor, "The Lord provides. Today He provided buckshot.", { id = ID, beat = "buckshot" })
     return true, "tithe_traded_for_real_shells"
 end
 

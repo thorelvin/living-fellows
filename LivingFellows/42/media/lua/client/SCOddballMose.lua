@@ -118,8 +118,8 @@ function Mose.pulse(group, player, current)
         and current >= (tonumber(value.nextWarningAt) or 0) then
         value.nextWarningAt = current + 40000
         U().call(actor, "playSound", "MSR788Shoot")
-        U().say(actor,
-            "That was a warning. I'm ninety-one and I don't miss twice.")
+        SC.Oddballs.say(actor,
+            "That was a warning. I'm ninety-one and I don't miss twice.", { id = ID, beat = "warning" })
         return true, "mose_warning_shot"
     end
     return true, value.stage
@@ -178,13 +178,13 @@ function Mose.action(group, action, player)
     local value = story(group)
     if not value then return false, "wrong_oddball" end
     if action == "hurt" then
-        U().say(actorFor(group), "You chose a fight. I warned you.")
+        SC.Oddballs.say(actorFor(group), "You chose a fight. I warned you.", { id = ID, beat = "attacked" })
         return SC.Factions.forceStanding(group.id, "Hostile")
     end
     if not near(group, player) then return false, "mose_too_far" end
     local actor = actorFor(group)
     if action == "ask_patience" and value.stage == "watching" then
-        U().say(actor, "Patience is the only weapon that never jams.")
+        SC.Oddballs.say(actor, "Patience is the only weapon that never jams.", { id = ID, beat = "patience" })
         return true, "mose_patience"
     elseif action == "stealth_yield" and value.stage == "watching" then
         if not stealthApproach(player) then
@@ -202,10 +202,10 @@ function Mose.action(group, action, player)
         U().call(actor, "setPrimaryHandItem", nil)
         value.stage = "yielded"
         SC.Factions.forceStanding(group.id, "Wary")
-        local clean = U().config and U().config("profanityEnabled") == false
-        U().say(actor, clean
-            and "Ninety-one and still a better shot than you, you little pup."
-            or "Ninety-one and still a better shot than you, you little shit.")
+        SC.Oddballs.say(actor, {
+            "Ninety-one and still a better shot than you, you little shit.",
+            clean = "Ninety-one and still a better shot than you, you little pup.",
+        }, { id = ID, beat = "yield" })
         return true, "mose_yielded_real_rifle"
     end
     return false, "unknown_mose_choice"

@@ -417,7 +417,7 @@ function Smoker.pulse(group, player, current)
         value.greeted = true
         group.discovered = true
         value.nextAmbientAt = current + 45000
-        U().say(actor, lineFor(group, OPENING, "hello"))
+        SC.Oddballs.say(actor, lineFor(group, OPENING, "hello"), { id = ID, beat = "hello" })
         return true, "smoker_greeted"
     end
     if value.greeted == true and near(group, player, 7)
@@ -425,7 +425,7 @@ function Smoker.pulse(group, player, current)
         local index = ((tonumber(value.ambientIndex) or 0) % #AMBIENT) + 1
         value.ambientIndex = index
         value.nextAmbientAt = current + 55000
-        U().say(actor, AMBIENT[index])
+        SC.Oddballs.say(actor, AMBIENT[index], { id = ID, beat = "ambient" })
         return true, "smoker_reflected"
     end
     return true, value.stage
@@ -563,7 +563,7 @@ function Smoker.action(group, action, player)
             local armed, reason = arm(actor)
             value.armed = armed == true
             value.armFailure = armed and nil or reason
-            U().say(actor, lineFor(group, ATTACK_LINES, "attacked"))
+            SC.Oddballs.say(actor, lineFor(group, ATTACK_LINES, "attacked"), { id = ID, beat = "attacked" })
             if SC.Factions and type(SC.Factions.forceStanding) == "function" then
                 SC.Factions.forceStanding(group.id, "Hostile")
             end
@@ -583,7 +583,7 @@ function Smoker.action(group, action, player)
             or action == "ask_past" and "past" or "belief"
         value.asked[key] = true
         group.discovered = true
-        U().say(actor, lineFor(group, lines, action))
+        SC.Oddballs.say(actor, lineFor(group, lines, action), { id = ID, beat = action })
         value.nextAmbientAt = U().nowMs() + 55000
         maybeTrust(group, value)
         return true, "smoker_answered_" .. key

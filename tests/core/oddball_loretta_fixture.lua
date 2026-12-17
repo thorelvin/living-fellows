@@ -381,6 +381,7 @@ SC.Factions = {
     markDiscovered = function(group) group.discovered = true return true end,
 }
 SC.Oddballs = {
+    say = SC.Oddballs and SC.Oddballs.say,
     state = function(group) return group.oddball end,
     groupForActor = function(actor) return actor and actor.group end,
 }

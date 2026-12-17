@@ -93,8 +93,9 @@ function Jedediah.pulse(group, player, current)
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(actorFor(group),
-            "Cholera's bad this year. Worst since '79. Louisville by Sunday, if the trail holds.")
+        SC.Oddballs.say(actorFor(group),
+            "Cholera's bad this year. Worst since '79. Louisville by Sunday, if the trail holds.",
+            { id = ID, beat = "greeting" })
     end
     for slot = 1, 4 do
         if SC.OddballAnimals.status(group, slot) == "alive" then
@@ -162,7 +163,8 @@ function Jedediah.action(group, action, player)
     if not near(group, player) then return false, "cowpoke_too_far" end
     local actor = actorFor(group)
     if action == "ask_drive" then
-        U().say(actor, "Iron wagons everywhere, and not one horse to pull 'em.")
+        SC.Oddballs.say(actor, "Iron wagons everywhere, and not one horse to pull 'em.",
+            { id = ID, beat = "cars" })
         return true, "drive_discussed"
     end
     if action == "scout_trail" and value.truth == nil then
@@ -183,9 +185,10 @@ function Jedediah.action(group, action, player)
         value.lastTrailDay = day
         value.scouts = math.min(3, (tonumber(value.scouts) or 0) + 1)
         SC.Factions.adjustStanding(group.id, 18, "real_cattle_trail_cleared")
-        U().say(actor, value.scouts == 1
+        SC.Oddballs.say(actor, value.scouts == 1
             and "Trail's clear, is it? Good. Rain'll hold us till Sunday."
-            or "You cleared it again? Then the cattle need another day. Always another day.")
+            or "You cleared it again? Then the cattle need another day. Always another day.",
+            { id = ID, beat = "trail_report" })
         return true, "real_road_cleared"
     end
     if action == "show_newspaper" and value.truth == nil
@@ -194,11 +197,12 @@ function Jedediah.action(group, action, player)
         value.truth = hash % 2 == 0 and "broken" or "laughing"
         if value.truth == "broken" then
             SC.Factions.forceStanding(group.id, "Trusted")
-            U().say(actor,
-                "Nineteen ninety-three? That ain't right. I should come with you.")
+            SC.Oddballs.say(actor, "Nineteen ninety-three? That ain't right. I should come with you.",
+                { id = ID, beat = "learns_date" })
         else
-            U().say(actor,
-                "A newspaper? Son, them printers get the year wrong every time. See you Sunday.")
+            SC.Oddballs.say(actor,
+                "A newspaper? Son, them printers get the year wrong every time. See you Sunday.",
+                { id = ID, beat = "doubts_date" })
         end
         return true, "newspaper_shown_to_cowpoke"
     end
@@ -219,7 +223,8 @@ function Jedediah.action(group, action, player)
             return false, "beef_transfer_failed"
         end
         value.traded = true
-        U().say(actor, "Milk's fresh. Beef's from the old girl we lost last spring.")
+        SC.Oddballs.say(actor, "Milk's fresh. Beef's from the old girl we lost last spring.",
+            { id = ID, beat = "trade" })
         return true, "real_cattle_goods_received"
     end
     if action == "lead_cow" and value.truth ~= nil
@@ -230,8 +235,8 @@ function Jedediah.action(group, action, player)
         local leash = U().addItem(U().inventory(player), "Base.Leash")
         if not leash then return false, "leash_unavailable" end
         value.leashGiven = true
-        U().say(actor,
-            "Mary Lou can go with you. Put the leash on her yourself. Mind that bull.")
+        SC.Oddballs.say(actor, "Mary Lou can go with you. Put the leash on her yourself. Mind that bull.",
+            { id = ID, beat = "adopt_cow" })
         return true, "vanilla_cow_lead_offered"
     end
     if action == "recruit" and Jedediah.canRecruit(group) == true

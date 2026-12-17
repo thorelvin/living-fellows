@@ -266,8 +266,8 @@ function Auxiliary.pulse(group, player)
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(leader,
-            "Wipe your feet. We didn't survive the end of the world for mud.")
+        SC.Oddballs.say(leader, "Wipe your feet. We didn't survive the end of the world for mud.",
+            { id = ID, beat = "greeting" })
     end
     return true, value.stage
 end
@@ -390,7 +390,11 @@ function Auxiliary.action(group, action, player)
         local changed = SC.Factions.forceStanding(group.id, "Hostile")
         for index = 1, 3 do
             local actor = actorFor(group, index)
-            if actor then U().say(actor, "Mind your manners, young man!") end
+            if actor then
+                SC.Oddballs.say(actor,
+                    "Mind your manners, young man!",
+                    { id = ID, beat = "reprimand" })
+            end
         end
         return changed, "ladies_defend_their_kitchen"
     end
@@ -399,8 +403,8 @@ function Auxiliary.action(group, action, player)
     end
     local leader = actorFor(group, 1)
     if action == "ask_sale" then
-        U().say(leader,
-            "Two cups of sugar and you'll have a pie by Sunday.")
+        SC.Oddballs.say(leader, "Two cups of sugar and you'll have a pie by Sunday.",
+            { id = ID, beat = "pie_recipe" })
         return true, "bake_sale_explained"
     end
     if action == "buy_bake" then
@@ -440,9 +444,10 @@ function Auxiliary.action(group, action, player)
         if value.trades >= 2 and group.standing ~= "Trusted" then
             SC.Factions.forceStanding(group.id, "Trusted")
         end
-        U().say(leader, value.trades >= 2
+        SC.Oddballs.say(leader, value.trades >= 2
             and "Opal likes you. She doesn't say so. That's how I know."
-            or "There. A proper pie in an improper world.")
+            or "There. A proper pie in an improper world.",
+            { id = ID, beat = "trade" })
         return true, "real_bake_sale_trade"
     end
     if action == "recruit" then

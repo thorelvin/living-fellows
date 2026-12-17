@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.305 - Record Strange Folk encounter speech through Dialogue
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Strange Folk encounter lines now register with the same Dialogue timing and voice memory as camp speech. Existing lines, speakers, profanity variants and encounter timing are preserved.
+
 ## 0.27.304 - Move Strange Folk setup and lifecycle dispatch into their owners
 
 Bridge protocol 42.22-isocompanion-41.

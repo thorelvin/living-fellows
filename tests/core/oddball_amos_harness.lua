@@ -34,6 +34,7 @@ SC.GameplayUtil = {
     isZombie = function(v) return v.zombie == true end,
     config = function() return false end,
     call = function(v, method, argument)
+        if method == "isAsleep" then return false, true end
         if method == "getContainer" then return v.container, true end
         if method == "getMaxAmmo" then return 2, true end
         if method == "haveChamber" then return false, true end

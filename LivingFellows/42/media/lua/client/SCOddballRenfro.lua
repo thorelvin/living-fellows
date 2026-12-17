@@ -83,7 +83,7 @@ function Renfro.pulse(group, player, current)
     if near(group, player) and value.greeted ~= true then
         value.greeted = true
         group.discovered = true
-        U().say(actor, "Every kingdom needs subjects. Mine have tails.")
+        SC.Oddballs.say(actor, "Every kingdom needs subjects. Mine have tails.", { id = ID, beat = "greet" })
     end
     local alive, dead = 0, 0
     for slot = 1, #RATS do
@@ -96,13 +96,15 @@ function Renfro.pulse(group, player, current)
         if alive == 0 then
             value.stage = "vengeance"
             SC.Factions.forceStanding(group.id, "Hostile")
-            U().say(actor,
-                "Every subject gone. You'd best pray I don't find who did it.")
+            SC.Oddballs.say(actor,
+                "Every subject gone. You'd best pray I don't find who did it.",
+                { id = ID, beat = "all_rats_dead" })
         else
             value.stage = "unwelcome"
             SC.Factions.adjustStanding(group.id, -25, "rat_subject_died")
-            U().say(actor,
-                "One of my subjects is dead. You aren't welcome in this court.")
+            SC.Oddballs.say(actor,
+                "One of my subjects is dead. You aren't welcome in this court.",
+                { id = ID, beat = "rat_dead" })
         end
     end
     return true, value.stage
@@ -147,16 +149,17 @@ function Renfro.action(group, action, player)
     if action == "animal_hurt" then
         value.stage = "unwelcome"
         SC.Factions.adjustStanding(group.id, -25, "player_harmed_rat")
-        U().say(actorFor(group),
-            "Step on one of my subjects again and I'll feed you to the rest.")
+        SC.Oddballs.say(actorFor(group),
+            "Step on one of my subjects again and I'll feed you to the rest.", { id = ID, beat = "attacked" })
         return true, "rat_king_warned_player"
     end
     if not near(group, player) or value.stage == "unwelcome"
         or value.stage == "vengeance" then return false, "rat_court_closed" end
     local actor = actorFor(group)
     if action == "ask_court" then
-        U().say(actor,
-            "Rats don't get bit. Rats do the biting. They know when dead folk are near.")
+        SC.Oddballs.say(actor,
+            "Rats don't get bit. Rats do the biting. They know when dead folk are near.",
+            { id = ID, beat = "ask_rats" })
         return true, "subjects_introduced"
     end
     if action ~= "trade_rat" then return false, "rat_choice_unavailable" end
@@ -176,7 +179,7 @@ function Renfro.action(group, action, player)
         U().transferItemVerified(kingInventory, source, food)
         return false, "rat_goods_failed"
     end
-    U().say(actor, "Hungry? I got protein. Don't ask what kind.")
+    SC.Oddballs.say(actor, "Hungry? I got protein. Don't ask what kind.", { id = ID, beat = "offer_food" })
     return true, "finite_real_rat_trade"
 end
 

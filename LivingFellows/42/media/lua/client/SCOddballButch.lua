@@ -26,7 +26,7 @@ local function actorFor(group) return SC.OddballKit.recordActor(group) end
 
 local function speak(group, beat)
     local actor = actorFor(group)
-    return actor and U().say(actor, lines[beat]) == true or false
+    return actor and SC.Oddballs.say(actor, lines[beat], { id = ID, beat = beat }) == true or false
 end
 
 local function distanceToPlayer(group, player)

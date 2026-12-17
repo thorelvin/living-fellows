@@ -161,7 +161,7 @@ SCSplitScreenProbe = {
 }
 SC.HomeTrip = { copyCarReceipt = function(receipt, id) if id == 1 then return receipt end end }
 SC.Registry = { byId = function(id) if context.actor and id == context.actor.id then return { actor = context.actor } end end }
-SC.Oddballs = { definition = function() return context.definition end }
+SC.Oddballs = { say = SC.Oddballs and SC.Oddballs.say, definition = function() return context.definition end }
 SC.OddballKit = { lineText = function(entry) return entry end }
 SC.OddballRoadsideAftermath = { fireAllowed = function() return context.fireAllowed end }
 SC.OddballEvacuationVehicle = { flush = method(true) }

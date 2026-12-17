@@ -108,12 +108,29 @@ function Kit.nextLine(list, value, pool)
     return list[index]
 end
 
--- A line entry's text: a plain string, or { profane, clean = radio edit }.
+-- Resolve a plain line or a pair with a named or positional clean twin.
 function Kit.lineText(entry)
-    if type(entry) == "table" then
-        return U().config("profanityEnabled") == false and entry.clean or entry[1]
+    if type(entry) ~= "table" then return entry end
+    local utility = U()
+    if utility and utility.config and utility.config("profanityEnabled") == false then
+        return entry.clean or entry[2] or entry[1]
     end
-    return entry
+    return entry[1]
+end
+
+SC.Oddballs = SC.Oddballs or {}
+function SC.Oddballs.say(actor, entry, options)
+    if type(options) ~= "table" then return false, "invalid_folk_speech_topic" end
+    local id, beat = options.id, options.beat
+    if type(id) ~= "string" or id == "" or type(beat) ~= "string" or beat == "" then
+        return false, "invalid_folk_speech_topic"
+    end
+    local dialogue = SC.Dialogue
+    if not dialogue or type(dialogue.emitResolved) ~= "function" then
+        return false, "folk_dialogue_unavailable"
+    end
+    return dialogue.emitResolved(actor, "folk." .. id .. "." .. beat,
+        Kit.lineText(entry), { folkLine = true })
 end
 
 -- A saved number that may have come back as text.

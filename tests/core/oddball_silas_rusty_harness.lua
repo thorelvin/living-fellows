@@ -121,6 +121,7 @@ SC.GameplayUtil = {
     move = function() return true, "posed" end,
 }
 SC.Oddballs = {
+    say = SC.Oddballs and SC.Oddballs.say,
     retire = function(group, reason)
         group.oddball.stage, group.oddball.retired = reason, true
         return true
