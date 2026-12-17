@@ -2143,16 +2143,17 @@ local function reportWorkFailure(actor, player, reason, snapshot)
     end
 end
 
-local function doWork(actor, player, commands, snapshot, state)
-    local utility = U()
-    local current = utility.nowMs()
-    local target = commands.workTarget
+local Work = {}
+
+function Work.forceOpen(ctx)
+    local actor, player, commands, snapshot, state = ctx.actor, ctx.player, ctx.commands, ctx.snapshot, ctx.state
+    local target = ctx.target
     if target and target.kind == "force_open" and SC.ForceEntry then
         local object, _, why = resolveWorkObject(commands)
         if not object then
             local stopped, reason = SC.ForceEntry.cancel(actor, why)
-            if stopped ~= true then return false, reason end
-            return finishWork(actor, player, state, why)
+            if stopped ~= true then return true, false, reason end
+            return true, finishWork(actor, player, state, why)
         end
         target.forceEntry = target.forceEntry or {}
         state.workAction = { kind = "force_open" }
@@ -2167,10 +2168,15 @@ local function doWork(actor, player, commands, snapshot, state)
         })
         if done then
             if reason ~= "force_open_succeeded" then reportWorkFailure(actor, player, reason, snapshot) end
-            return finishWork(actor, player, state, reason)
+            return true, finishWork(actor, player, state, reason)
         end
-        return handled, reason
+        return true, handled, reason
     end
+end
+
+function Work.prepare(ctx)
+    local actor, player, commands, state = ctx.actor, ctx.player, ctx.commands, ctx.state
+    local utility, current, target = ctx.utility, ctx.current, ctx.target
     local progressKey = tostring(workKey(commands)) .. ":" .. tostring(target and target.kind)
         .. ":" .. tostring(target and target.baseJobId)
     if state.workCommandSerial ~= commands.commandSerial or state.workProgressKey ~= progressKey then
@@ -2181,7 +2187,7 @@ local function doWork(actor, player, commands, snapshot, state)
     if not (type(commands.workTarget) == "table"
             and commands.workTarget.kind == "barricade" and state.workAction)
         and current - state.workAssignedAt > (utility.config("workApproachTimeoutMs") or 60000) then
-        return finishWork(actor, player, state, "work_timeout")
+        return true, finishWork(actor, player, state, "work_timeout")
     end
     -- BaseWork.update stops renewing a job's lease once it hands the job to this
     -- order. Without this the job is released mid-task and a second worker claims it.
@@ -2196,22 +2202,29 @@ local function doWork(actor, player, commands, snapshot, state)
         local touched = valid and SC.BaseLife.touchJob(commands.workTarget.baseJobId, ownerId)
         if touched ~= true then
             local stopped, reason = cancelWork(actor, state, why or "barricade_job_not_owned")
-            if stopped ~= true then return false, reason end
-            return finishWork(actor, player, state, why or "barricade_job_not_owned")
+            if stopped ~= true then return true, false, reason end
+            return true, finishWork(actor, player, state, why or "barricade_job_not_owned")
         end
     end
     local object, targetSquare, targetReason = resolveWorkObject(commands)
-    if not object then return finishWork(actor, player, state, targetReason) end
+    if not object then return true, finishWork(actor, player, state, targetReason) end
     local reserved, reservationReason = reserveWork(actor, commands, state, current)
     if not reserved then
-        if not utility.stop(actor) then return false, "work_wait_stop_rejected" end
-        return true, reservationReason
+        if not utility.stop(actor) then return true, false, "work_wait_stop_rejected" end
+        return true, true, reservationReason
     end
+    ctx.object, ctx.targetSquare = object, targetSquare
+end
+
+function Work.interactionSquare(ctx)
+    local actor, player, commands, state = ctx.actor, ctx.player, ctx.commands, ctx.state
+    local utility, current = ctx.utility, ctx.current
+    local object, targetSquare = ctx.object, ctx.targetSquare
     local interactionSquare, sideReason
     if commands.workTarget.kind == "barricade"
         or commands.workTarget.kind == "remove_barricade" then
         if not SC.Navigation or type(SC.Navigation.barricadeWorkSquare) ~= "function" then
-            return finishWork(actor, player, state, "work_navigation_unavailable")
+            return true, finishWork(actor, player, state, "work_navigation_unavailable")
         end
         local sideKey = workKey(commands)
         if state.workSideKey ~= sideKey then
@@ -2244,13 +2257,19 @@ local function doWork(actor, player, commands, snapshot, state)
         if sideReason == "work_side_busy" then
             state.workSideBusyAt = state.workSideBusyAt or current
             if current - state.workSideBusyAt < 8000 then
-                if not utility.stop(actor) then return false, "work_wait_stop_rejected" end
-                return true, "work_side_busy"
+                if not utility.stop(actor) then return true, false, "work_wait_stop_rejected" end
+                return true, true, "work_side_busy"
             end
         end
-        return finishWork(actor, player, state, sideReason or "work_side_unloaded")
+        return true, finishWork(actor, player, state, sideReason or "work_side_unloaded")
     end
     state.workSideBusyAt = nil
+    ctx.interactionSquare = interactionSquare
+end
+
+function Work.fetchSupplies(ctx)
+    local actor, player, commands, snapshot, state = ctx.actor, ctx.player, ctx.commands, ctx.snapshot, ctx.state
+    local utility, current, object, targetSquare = ctx.utility, ctx.current, ctx.object, ctx.targetSquare
     -- Fetch materials before walking to the window. A worker sent to storage from
     -- the window's own square would be called straight back by the approach below,
     -- and the two routes would cancel each other until the work timed out.
@@ -2273,17 +2292,22 @@ local function doWork(actor, player, commands, snapshot, state)
                         state.workFetches = (state.workFetches or 0) + 1
                         state.workAssignedAt = current
                     end
-                    return true, supplyReason or "gathering_build_supplies"
+                    return true, true, supplyReason or "gathering_build_supplies"
                 end
                 reportWorkFailure(actor, player, supplyReason, snapshot)
                 -- Camp work waits for materials, and resumes once they are stocked.
                 -- A one-shot order has nothing to come back to, so it just ends.
-                return finishWork(actor, player, state, commands.workTarget.baseJobId ~= nil
+                return true, finishWork(actor, player, state, commands.workTarget.baseJobId ~= nil
                     and "missing_build_supply:" .. tostring(supplyReason or "materials")
                     or "build_supplies_unavailable")
             end
         end
     end
+end
+
+function Work.approach(ctx)
+    local actor, player, commands, snapshot = ctx.actor, ctx.player, ctx.commands, ctx.snapshot
+    local utility, object, interactionSquare = ctx.utility, ctx.object, ctx.interactionSquare
     -- Boarding needs the exact tile. Without this the route calls half a tile
     -- from its centre arrived: on the tile's edge, which is the next square,
     -- so the side check above sends the worker here again until it times out.
@@ -2295,9 +2319,9 @@ local function doWork(actor, player, commands, snapshot, state)
         and utility.squareKey(utility.squareOf(actor)) ~= utility.squareKey(interactionSquare)
     if offWorkTile or not exactTile and utility.distance(actor, object) > 1.75 then
         if not SC.Navigation or type(SC.Navigation.request) ~= "function" then
-            return finishWork(actor, player, state, "work_navigation_unavailable")
+            return true, finishWork(actor, player, ctx.state, "work_navigation_unavailable")
         end
-        return SC.Navigation.request(actor, interactionSquare, commandMoveMode(commands, player), {
+        return true, SC.Navigation.request(actor, interactionSquare, commandMoveMode(commands, player), {
             action = "approach_interaction",
             targetSquare = interactionSquare,
             object = object,
@@ -2308,79 +2332,96 @@ local function doWork(actor, player, commands, snapshot, state)
             workReach = commands.workTarget.baseJobId ~= nil,
         })
     end
+end
 
-    -- ISBarricadeAction closes an open door when the build action starts.
-    -- Closing it here can trap the worker in a loop: supply gathering or other
-    -- residents reopen the door before the timed action is queued.
-    if commands.workTarget.kind == "remove_barricade" then
-        local currentPlanks = selectedBarricadePlanks(object, actor, commands.workTarget)
-        if currentPlanks == nil then
-            return finishWork(actor, player, state, "barricade_removed")
-        end
-        local work = state.workAction
-        if work then
-            if SC.NativeActions and type(SC.NativeActions.isWorkActive) == "function"
-                and SC.NativeActions.isWorkActive(actor) then
-                return true, "removing_barricade"
-            end
-            local elapsed = utility.nowMs() - (work.startedAt or 0)
-            if elapsed <= 500 then return true, "remove_barricade_starting" end
-            if currentPlanks < (work.initialPlanks or currentPlanks) then
-                local cleaned, cleanupReason = SC.NativeActions.finishWork(actor)
-                if cleaned ~= true then return false, cleanupReason end
-                state.workAction = nil
-                return true, "remove_barricade_continuing"
-            end
-            local cancelled, cancelReason = cancelWork(actor, state, "remove_barricade_interrupted")
-            if not cancelled then return false, cancelReason end
-            return finishWork(actor, player, state, "remove_barricade_interrupted")
-        end
-        local accepted, rejectionReason = utility.move(actor, "walk", {
-            action = "remove_barricade",
-            object = object,
-            targetSquare = interactionSquare,
-            transactional = true,
-        })
-        if not accepted then
-            reportWorkFailure(actor, player, rejectionReason, snapshot)
-            return finishWork(actor, player, state, "remove_barricade_rejected")
-        end
-        state.workAction = {
-            startedAt = utility.nowMs(),
-            initialPlanks = currentPlanks,
-            objectIndex = commands.workTarget.objectIndex,
-        }
-        return true, "remove_barricade_started"
-    elseif commands.workTarget.kind == "dismantle" then
-        local work = state.workAction
-        if work then
-            if SC.NativeActions and type(SC.NativeActions.isWorkActive) == "function"
-                and SC.NativeActions.isWorkActive(actor) then
-                return true, "dismantling"
-            end
-            local elapsed = utility.nowMs() - (work.startedAt or 0)
-            if elapsed <= 500 then return true, "dismantle_starting" end
-            local cancelled, cancelReason = cancelWork(actor, state, "dismantle_interrupted")
-            if not cancelled then return false, cancelReason end
-            return finishWork(actor, player, state, "dismantle_interrupted")
-        end
-        local accepted, rejectionReason = utility.move(actor, "walk", {
-            action = "dismantle",
-            object = object,
-            targetSquare = targetSquare,
-            transactional = true,
-        })
-        if not accepted then
-            reportWorkFailure(actor, player, rejectionReason, snapshot)
-            return finishWork(actor, player, state, "dismantle_rejected")
-        end
-        state.workAction = {
-            startedAt = utility.nowMs(),
-            objectIndex = commands.workTarget.objectIndex,
-        }
-        return true, "dismantle_started"
+function Work.prepareRemoval(ctx)
+    local actor, player, commands, state = ctx.actor, ctx.player, ctx.commands, ctx.state
+    local object = ctx.object
+    local currentPlanks = selectedBarricadePlanks(object, actor, commands.workTarget)
+    if currentPlanks == nil then
+        return true, finishWork(actor, player, state, "barricade_removed")
     end
+    ctx.currentPlanks = currentPlanks
+end
 
+function Work.removeProgress(ctx, work)
+    local actor, player, state, utility = ctx.actor, ctx.player, ctx.state, ctx.utility
+    local currentPlanks = ctx.currentPlanks
+    if SC.NativeActions and type(SC.NativeActions.isWorkActive) == "function"
+        and SC.NativeActions.isWorkActive(actor) then
+        return true, "removing_barricade"
+    end
+    local elapsed = utility.nowMs() - (work.startedAt or 0)
+    if elapsed <= 500 then return true, "remove_barricade_starting" end
+    if currentPlanks < (work.initialPlanks or currentPlanks) then
+        local cleaned, cleanupReason = SC.NativeActions.finishWork(actor)
+        if cleaned ~= true then return false, cleanupReason end
+        state.workAction = nil
+        return true, "remove_barricade_continuing"
+    end
+    local cancelled, cancelReason = cancelWork(actor, state, "remove_barricade_interrupted")
+    if not cancelled then return false, cancelReason end
+    return finishWork(actor, player, state, "remove_barricade_interrupted")
+end
+
+function Work.startRemoval(ctx)
+    local actor, player, commands, snapshot, state = ctx.actor, ctx.player, ctx.commands, ctx.snapshot, ctx.state
+    local utility, object, interactionSquare = ctx.utility, ctx.object, ctx.interactionSquare
+    local currentPlanks = ctx.currentPlanks
+    local accepted, rejectionReason = utility.move(actor, "walk", {
+        action = "remove_barricade",
+        object = object,
+        targetSquare = interactionSquare,
+        transactional = true,
+    })
+    if not accepted then
+        reportWorkFailure(actor, player, rejectionReason, snapshot)
+        return finishWork(actor, player, state, "remove_barricade_rejected")
+    end
+    state.workAction = {
+        startedAt = utility.nowMs(),
+        initialPlanks = currentPlanks,
+        objectIndex = commands.workTarget.objectIndex,
+    }
+    return true, "remove_barricade_started"
+end
+
+function Work.dismantleProgress(ctx, work)
+    local actor, player, state, utility = ctx.actor, ctx.player, ctx.state, ctx.utility
+    if SC.NativeActions and type(SC.NativeActions.isWorkActive) == "function"
+        and SC.NativeActions.isWorkActive(actor) then
+        return true, "dismantling"
+    end
+    local elapsed = utility.nowMs() - (work.startedAt or 0)
+    if elapsed <= 500 then return true, "dismantle_starting" end
+    local cancelled, cancelReason = cancelWork(actor, state, "dismantle_interrupted")
+    if not cancelled then return false, cancelReason end
+    return finishWork(actor, player, state, "dismantle_interrupted")
+end
+
+function Work.startDismantle(ctx)
+    local actor, player, commands, snapshot, state = ctx.actor, ctx.player, ctx.commands, ctx.snapshot, ctx.state
+    local utility, object, targetSquare = ctx.utility, ctx.object, ctx.targetSquare
+    local accepted, rejectionReason = utility.move(actor, "walk", {
+        action = "dismantle",
+        object = object,
+        targetSquare = targetSquare,
+        transactional = true,
+    })
+    if not accepted then
+        reportWorkFailure(actor, player, rejectionReason, snapshot)
+        return finishWork(actor, player, state, "dismantle_rejected")
+    end
+    state.workAction = {
+        startedAt = utility.nowMs(),
+        objectIndex = commands.workTarget.objectIndex,
+    }
+    return true, "dismantle_started"
+end
+
+function Work.prepareBarricade(ctx)
+    local actor, player, commands, state = ctx.actor, ctx.player, ctx.commands, ctx.state
+    local utility, object = ctx.utility, ctx.object
     local currentPlanks = selectedBarricadePlanks(object, actor, commands.workTarget) or 0
     local baseBarricade = commands.workTarget.baseJobId ~= nil
     local selected = selectedBarricade(object, actor, commands.workTarget)
@@ -2388,38 +2429,46 @@ local function doWork(actor, player, commands, snapshot, state)
     if baseBarricade and selected and canAdd == false then
         if SC.NativeActions and type(SC.NativeActions.isWorkActive) == "function"
             and SC.NativeActions.isWorkActive(actor) then
+            return true, true, "barricade_finishing"
+        end
+        return true, finishWork(actor, player, state, "barricade_completed")
+    end
+    ctx.currentPlanks, ctx.baseBarricade = currentPlanks, baseBarricade
+end
+
+function Work.barricadeProgress(ctx, work)
+    local actor, player, state, utility = ctx.actor, ctx.player, ctx.state, ctx.utility
+    local currentPlanks, baseBarricade = ctx.currentPlanks, ctx.baseBarricade
+    if currentPlanks > (work.initialPlanks or 0) then
+        if SC.NativeActions and type(SC.NativeActions.isWorkActive) == "function"
+            and SC.NativeActions.isWorkActive(actor) then
             return true, "barricade_finishing"
+        end
+        if baseBarricade then
+            local cleaned, cleanupReason = SC.NativeActions.finishWork(actor)
+            if cleaned ~= true then return false, cleanupReason end
+            state.workAction = nil
+            state.workFetches = nil
+            state.workAssignedAt = utility.nowMs()
+            return true, "barricade_continuing"
         end
         return finishWork(actor, player, state, "barricade_completed")
     end
-    local work = state.workAction
-    if work then
-        if currentPlanks > (work.initialPlanks or 0) then
-            if SC.NativeActions and type(SC.NativeActions.isWorkActive) == "function"
-                and SC.NativeActions.isWorkActive(actor) then
-                return true, "barricade_finishing"
-            end
-            if baseBarricade then
-                local cleaned, cleanupReason = SC.NativeActions.finishWork(actor)
-                if cleaned ~= true then return false, cleanupReason end
-                state.workAction = nil
-                state.workFetches = nil
-                state.workAssignedAt = utility.nowMs()
-                return true, "barricade_continuing"
-            end
-            return finishWork(actor, player, state, "barricade_completed")
-        end
-        local nativeActions, actionsOk = utility.call(actor, "getCharacterActions")
-        local elapsed = utility.nowMs() - (work.startedAt or 0)
-        if actionsOk and utility.listSize(nativeActions) > 0 and elapsed <= 30000 then
-            return true, "barricading"
-        end
-        if elapsed <= 500 then return true, "barricade_starting" end
-        local cancelled, cancelReason = cancelWork(actor, state, "barricade_interrupted")
-        if not cancelled then return false, cancelReason end
-        return finishWork(actor, player, state, "barricade_interrupted")
+    local nativeActions, actionsOk = utility.call(actor, "getCharacterActions")
+    local elapsed = utility.nowMs() - (work.startedAt or 0)
+    if actionsOk and utility.listSize(nativeActions) > 0 and elapsed <= 30000 then
+        return true, "barricading"
     end
+    if elapsed <= 500 then return true, "barricade_starting" end
+    local cancelled, cancelReason = cancelWork(actor, state, "barricade_interrupted")
+    if not cancelled then return false, cancelReason end
+    return finishWork(actor, player, state, "barricade_interrupted")
+end
 
+function Work.startBarricade(ctx)
+    local actor, player, commands, snapshot, state = ctx.actor, ctx.player, ctx.commands, ctx.snapshot, ctx.state
+    local utility, object, targetSquare = ctx.utility, ctx.object, ctx.targetSquare
+    local currentPlanks, baseBarricade = ctx.currentPlanks, ctx.baseBarricade
     -- The baseline is persisted with the one-shot order. If the world already
     -- contains the requested extra plank after a save/load (or another worker
     -- completed the same queued job), finish the role transition without
@@ -2449,6 +2498,40 @@ local function doWork(actor, player, commands, snapshot, state)
     }
     state.workAssignedAt = state.workAction.startedAt
     return true, "barricade_started"
+end
+
+Work.steps = { Work.forceOpen, Work.prepare, Work.interactionSquare, Work.fetchSupplies, Work.approach }
+
+Work.WORK_KINDS = {
+    remove_barricade = { before = Work.prepareRemoval, progress = Work.removeProgress, start = Work.startRemoval },
+    dismantle = { progress = Work.dismantleProgress, start = Work.startDismantle },
+    barricade = { before = Work.prepareBarricade, progress = Work.barricadeProgress, start = Work.startBarricade },
+}
+
+function Work.act(ctx, kind, finished, ...)
+    if finished then return ... end
+    local work = ctx.state.workAction
+    if work then return kind.progress(ctx, work) end
+    return kind.start(ctx)
+end
+
+-- Each step can stop the pass while forwarding its exact result tuple.
+function Work.advance(ctx, index, finished, ...)
+    if finished then return ... end
+    local step = Work.steps[index]
+    if step then return Work.advance(ctx, index + 1, step(ctx)) end
+    local kind = Work.WORK_KINDS[ctx.commands.workTarget.kind] or Work.WORK_KINDS.barricade
+    if kind.before then return Work.act(ctx, kind, kind.before(ctx)) end
+    return Work.act(ctx, kind)
+end
+
+local function doWork(actor, player, commands, snapshot, state)
+    local utility = U()
+    local current = utility.nowMs()
+    return Work.advance({
+        actor = actor, player = player, commands = commands, snapshot = snapshot,
+        state = state, utility = utility, current = current, target = commands.workTarget,
+    }, 1)
 end
 
 local Tactical = {

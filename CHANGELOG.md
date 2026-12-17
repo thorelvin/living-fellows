@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.292 - Organize companion Work setup and actions
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Work runs ordered setup before dispatching barricade, removal and dismantling to their existing progression and start rules.
+
 ## 0.27.291 - Dispatch tactical orders by kind
 
 Bridge protocol 42.22-isocompanion-41.
