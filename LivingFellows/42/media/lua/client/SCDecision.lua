@@ -788,6 +788,11 @@ local CANDIDATE_PROVIDERS = {
         module = "Positioning",
         scores = { conversation = PRIORITY.conversation },
     },
+    infection_crisis = {
+        run = Offers.registeredCandidate,
+        module = "InfectionCrisis",
+        scores = { infection_crisis = "priority" },
+    },
     expedition = {
         run = Offers.expeditionCandidates,
         module = "Expedition",
@@ -942,16 +947,6 @@ function Offers.quietCare(context)
             available=SC.Medical.preferredStitchHelper(actor,snapshot,player,assessment)~=nil
         end
         if available then addCandidate(context, "medical", PRIORITY.medical_wound_care, false, { mode = "wound_care" }) end
-    end
-end
-
-function Offers.infectionCrisis(context)
-    local actor, player, snapshot = context.actor, context.player, context.snapshot
-    if SC.InfectionCrisis and type(SC.InfectionCrisis.intentFor) == "function" then
-        local crisis = SC.InfectionCrisis.intentFor(actor, player, snapshot)
-        if crisis and crisis.priority and crisis.priority > 0 then
-            addCandidate(context, "infection_crisis", crisis.priority, false, crisis)
-        end
     end
 end
 
@@ -1439,7 +1434,7 @@ local CANDIDATE_OFFERS = {
     { run = Offers.playerAvoidance },
     CANDIDATE_PROVIDERS.conversation,
     { run = Offers.quietCare },
-    { run = Offers.infectionCrisis },
+    CANDIDATE_PROVIDERS.infection_crisis,
     { run = Offers.needs },
     { run = Offers.waterRefill },
     { run = Offers.combat },

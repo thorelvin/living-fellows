@@ -246,6 +246,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Shared 'SCSpeechColors.lua'),
     (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
     (Join-Path $Client 'SCActionSupervisor.lua'),
     (Join-Path $Client 'SCExpedition.lua'),
     (Join-Path $Client 'SCDecision.lua'),

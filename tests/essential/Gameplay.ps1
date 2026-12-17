@@ -3,6 +3,9 @@
 # Real providers for arbitration fixtures that substitute individual feature APIs.
 function Get-ScDecisionOfferFiles {
     (Join-Path $Client 'SCPositioning.lua')
+    (Join-Path $Shared 'SCLifecycle.lua')
+    (Join-Path $Shared 'SCSaveSections.lua')
+    (Join-Path $Client 'SCInfectionCrisis.lua')
 }
 
 # Existing gameplay load order, shared by the essential checks and subject runs.
