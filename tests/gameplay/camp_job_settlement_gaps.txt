@@ -40,7 +40,6 @@ maintain | legacy_maintenance_target | offduty | S2
 preserve | heating-owned-hot | death | S3
 preserve | heating-owned-unloaded-oven | cancel | S1
 preserve | heating-owned-unloaded-oven | death | S3
-preserve | review-player | retry | S6
 production | running plank order | offduty | S2
 production | running plank order | role | S2
 radio_work | listening-checkpoint | offduty | S2

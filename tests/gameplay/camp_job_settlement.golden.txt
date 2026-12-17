@@ -244,7 +244,7 @@ preserve | ready-rack | offduty | true,record,- | preserve/pending/-/-/-/ready/-
 preserve | ready-rack | death | true,-,- | preserve/pending/-/-/-/ready/- | successor | 2:SC_PreservationJob=held | off | - | fixture
 preserve | ready-rack | abandon | true,record,- | gone | none | 2:SC_PreservationJob=stale-free | off | - | fixture
 preserve | review-player | cancel | true,record,- | gone | none | 1:SC_PreservationJob=stale-free | off | - | fixture
-preserve | review-player | retry | true,record,- | preserve/pending/worker/-/-/review/review | none | 1:SC_PreservationJob=held | off | S6 | fixture
+preserve | review-player | retry | true,record,- | gone | none | 1:SC_PreservationJob=stale-free | off | - | fixture
 preserve | review-player | role | true,record,- | gone | none | 1:SC_PreservationJob=stale-free | off | - | fixture
 preserve | review-player | offduty | true,record,- | gone | none | 1:SC_PreservationJob=stale-free | off | - | fixture
 preserve | review-player | death | true,-,- | preserve/blocked/-/-/preserve_needs_review/review/review | none | 1:SC_PreservationJob=held | off | - | fixture

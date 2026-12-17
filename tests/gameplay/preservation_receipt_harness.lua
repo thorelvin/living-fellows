@@ -308,6 +308,45 @@ assert(blockedWhy == "preserve_needs_review" and held.data.SC_PreservationJob ==
     "PR05 a live batch keeps its mark")
 for _, stub in ipairs(stubs) do stub[1][stub[2]] = stub[4] end
 
+-- PR07: Retry settles an uncertain batch without moving or repeating its items.
+local reviewed = enqueue("review", { disturbed = true })
+reviewed.assignedId = chef
+local retained, retainedId = herb(4444, reviewed.id)
+reviewed.target.entries = { { id = retainedId, storageId = supplies.id, group = 1 } }
+local carriedIndex = #carried + 1
+carried[carriedIndex] = retained
+assert(Life.blockJob(reviewed.id, nil, "preserve_needs_review"))
+local ended, endedJob = Life.retryJob(reviewed.id)
+assert(ended == true and endedJob.id == reviewed.id and Life.job(reviewed.id) == nil
+    and carried[carriedIndex] == retained and SC.GameplayUtil.itemStableId(retained) == retainedId,
+    "PR07 retrying a preservation review ends the batch and leaves its exact cargo on the Chef")
+
+local retryable = enqueue("gather")
+retryable.assignedId = chef
+assert(Life.blockJob(retryable.id, nil, "preserve_supplies_missing"))
+assert(Life.retryJob(retryable.id) and Life.job(retryable.id) == retryable
+    and retryable.state == "pending" and retryable.target.phase == "gather" and retryable.assignedId == chef,
+    "PR07 an ordinary preservation retry still reopens the same batch")
+assert(Life.cancelJob(retryable.id))
+
+-- PR08: Retry uses the same owned oven safety and streaming checks as Cancel.
+oven.__class, oven.active = "IsoStove", true
+local hotReview = jarBatch()
+hotReview.target.phase = "review"
+assert(Life.blockJob(hotReview.id, nil, "preserve_needs_review"))
+local retried, retryWhy = Life.retryJob(hotReview.id)
+assert(retried == false and retryWhy == "preserve_oven_hot" and Life.job(hotReview.id) == hotReview
+    and hotReview.state == "blocked" and oven.active,
+    "PR08 retry cannot discard a review batch while its own oven is on")
+local ovenSquare = squares["104:100:0"]
+squares["104:100:0"] = nil
+retried, retryWhy = Life.retryJob(hotReview.id)
+assert(retried == false and retryWhy == "preserve_oven_unloaded" and Life.job(hotReview.id) == hotReview
+    and hotReview.state == "blocked", "PR08 retry preserves the review if its own oven is unloaded")
+squares["104:100:0"], oven.active = ovenSquare, false
+assert(Life.retryJob(hotReview.id) and Life.job(hotReview.id) == nil,
+    "PR08 once its oven is loaded and off, retry safely ends the same review")
+
 -- PR06: abandoning the camp does not wait for a drying rack.
 assert(Life.job(holder.id) == holder and holder.target.phase == "drying")
 local abandoned, abandonWhy = Life.abandon()

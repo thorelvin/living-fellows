@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.256 - Resolve reviewed preservation batches
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Retry on a reviewed drying or jarring batch uses normal cancellation and leaves the exact items in place. An owned oven must be loaded and off before the batch ends.
+
 ## 0.27.255 - Shared custody mark writer
 
 Bridge protocol 42.22-isocompanion-41.

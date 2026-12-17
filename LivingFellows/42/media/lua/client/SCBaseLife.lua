@@ -6152,9 +6152,9 @@ function BaseLife.retryJob(id)
     if SC.CampJobs.waitsForOwner(job, "releaseAffinity") then
         return false, "base_work_cancel_unavailable"
     end
-    if SC.BandageWashing and SC.BandageWashing.needsReview(job) then
-        -- Settle with the original owner even when they no longer work here.
-        -- An uncertain receipt must stay visible and cannot perform a wash.
+    if (SC.BandageWashing and SC.BandageWashing.needsReview(job))
+        or (job.type == "preserve" and type(job.target) == "table" and job.target.phase == "review") then
+        -- Let cancellation settle the exact receipt without replaying native work.
         return BaseLife.cancelJob(id)
     end
     if job.type == "stack_logs" and SC.LogYard and SC.LogYard.retrySupplies then
