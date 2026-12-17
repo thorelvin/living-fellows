@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.267 - Recover unavailable batch sorting
+
+Bridge protocol 42.22-isocompanion-41.
+
+- New camp sorting can use ordinary item transfers when SortBatch is unavailable. Existing batches retain their items and claims for recovery.
+
 ## 0.27.266 - Recover unavailable camp radio work
 
 Bridge protocol 42.22-isocompanion-41.

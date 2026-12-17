@@ -56,7 +56,7 @@ local defaults = {
     Fishing = { active = false, update = false, cancel = true },
     Encounter = { cancelScavenge = true },
     FloorSort = { pause = true, pauseJob = true, cancelActor = true, cancel = true, update = false },
-    SortBatch = { restoreState = true },
+    SortBatch = { update = false, restoreState = true, returnCargo = true },
     MedicalVisits = { cancelActor = true, cancel = true, update = false },
     Medical = { update = false },
     BandageWashing = { cancelActor = true, cancel = true, pauseJob = true, update = false },

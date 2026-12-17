@@ -1817,6 +1817,7 @@ do
         end,
     }
     SC.SortBatch = {
+        update = function() end,
         releaseGone = function(job)
             assert(job.target.stockBatch)
             saw("stock")

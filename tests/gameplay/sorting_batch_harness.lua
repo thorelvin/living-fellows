@@ -352,6 +352,81 @@ do
     end
 end
 
+-- Missing or partial batch owners use the normal visible single-item sort
+-- route only for new work. A batch already in someone's custody has priority.
+do
+    local batch = SC.SortBatch
+    for _, mode in ipairs({ "absent", "partial" }) do
+        reset(2)
+        local first, second = source.items[1], source.items[2]
+        SC.SortBatch = mode == "partial" and {} or nil
+        for _ = 1, 16 do
+            phase = "completed"
+            update()
+            if job.state == "completed" then break end
+        end
+        check(job.state == "completed" and job.target.stockBatch == nil and #root.items == 0
+                and #source.items == 1 and #dest.items == 1 and transfers == 2
+                and ((dest.items[1] == first and source.items[1] == second)
+                    or (dest.items[1] == second and source.items[1] == first)),
+            mode .. " batch owner falls back to one visible, verified stock delivery")
+        SC.SortBatch = batch
+
+        reset(4)
+        update()
+        phase = "completed"
+        update()
+        local saved, original, priorTransfers = job.target.stockBatch, {}, transfers
+        for _, value in ipairs(root.items) do original[value.id] = value end
+        check(#root.items == 4 and #saved.ids == 4, "a real batch has been picked up before the outage")
+        SC.SortBatch = mode == "partial" and {} or nil
+        local handled, reason = update()
+        local cancelled, cancelReason = SC.BaseWork.cancel(actor, "left_base_duty")
+        local removed, removeReason = SC.BaseWork.cancelJob(job.id, actor.id)
+        check(handled and reason == "base_work_cancel_unavailable"
+                and cancelled == false and cancelReason == reason
+                and removed == false and removeReason == reason and job.reservedBy == actor.id
+                and job.target.stockBatch == saved and #saved.ids == 4 and transfers == priorTransfers,
+            mode .. " batch owner keeps the current lease and all exact carried IDs")
+        check(SC.BaseWork.storageInUse(from.id) and SC.BaseWork.cargoReserved(actor, root.items[1]),
+            "a batch without its owner protects the source registration and marked stock")
+        SC.SortBatch = batch
+        for _ = 1, 16 do
+            phase = "completed"
+            update()
+            if job.state == "completed" then break end
+        end
+        check(job.state == "completed" and #root.items == 0 and #dest.items == 4,
+            "restoring the module resumes the suspended batch")
+        for _, value in ipairs(dest.items) do
+            check(original[value.id] == value and value.data.LF_SortBatchJob == nil,
+                "resumed sorting delivers the original item and retires its claim")
+        end
+    end
+
+    reset(0)
+    local coldItem = item()
+    add(root, coldItem)
+    coldItem.data.LF_SortBatchJob = job.id
+    local saved = { owner = actor.id, sourceId = from.id, destinationId = to.id,
+        ids = { coldItem.id }, phase = "deposit", assigned = true }
+    job.target.stockBatch, job.assignedId = saved, actor.id
+    SC.SortBatch = nil
+    local cancelled = SC.BaseWork.cancel(actor, "left_base_duty")
+    local retired, reason = SC.BaseWork.reconcileExpiredJob(job, actor.id)
+    check(cancelled == false and retired == false and reason == "base_work_cancel_unavailable"
+            and job.target.stockBatch == saved and coldItem.owner == root and transfers == 0,
+        "an unavailable owner prevents cold cancellation and lease expiry from losing the saved batch")
+    SC.SortBatch = batch
+    for _ = 1, 12 do
+        phase = "completed"
+        update()
+        if job.state == "completed" then break end
+    end
+    check(job.state == "completed" and dest.items[1] == coldItem and job.target.stockBatch == nil,
+        "the returned controller reconstructs and delivers the exact cold receipt")
+end
+
 -- An old saved receipt can outlive the item's original ID. Keep it parked,
 -- allow separate shelf work, and retire it only on an explicit cancellation.
 do

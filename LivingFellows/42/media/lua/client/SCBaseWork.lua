@@ -2203,7 +2203,12 @@ end
 -- inventory decisions must leave that item available until delivery or return.
 function BaseWork.cargoReserved(actor, item)
     local state = actor and states[actor]
-    if SC.SortBatch and SC.SortBatch.protected(item,actor) then return true end
+    local batch = SC.SortBatch
+    if batch and type(batch.protected) == "function" then
+        if batch.protected(item, actor) then return true end
+    elseif SC.CustodyWorkChecks and SC.CustodyWorkChecks.sortBatch(item) then
+        return true
+    end
     return item ~= nil and state ~= nil and type(state.cargo) == "table"
         and state.cargo.item == item
 end
@@ -2211,7 +2216,11 @@ end
 -- Put carried cargo back where it came from, so a blocked job never leaves a
 -- worker quietly holding base stock.
 local function returnCargo(actor, cargo)
-    if cargo and cargo.batch and SC.SortBatch then return SC.SortBatch.returnCargo(actor,cargo) end
+    if cargo and cargo.batch then
+        local batch = SC.CampJobs.sortBatchOwner("returnCargo")
+        if not batch then return false, "base_work_cancel_unavailable" end
+        return batch.returnCargo(actor, cargo)
+    end
     if type(cargo) ~= "table" or cargo.item == nil then return true end
     local sourceInventory, ownership = cargoContainer(actor, cargo)
     if ownership == "absent" then return true end
@@ -2250,9 +2259,19 @@ end
 -- Destination markers remain editable; the worker can choose another one or
 -- return cargo to its still-registered source.
 function BaseWork.storageInUse(storageId)
-    if SC.SortBatch then
-        local used,why=SC.SortBatch.storageInUse(storageId)
-        if used then return true,why end
+    local batch = SC.CampJobs.sortBatchOwner("storageInUse")
+    if batch then
+        local used, why = batch.storageInUse(storageId)
+        if used then return true, why end
+    else
+        local base = SC.BaseLife.active()
+        for index, job in ipairs(base and base.jobs or {}) do
+            if index > 256 then break end
+            local saved = SC.CampJobs.stockBatchReceipt(job)
+            if saved and saved.sourceId == storageId and type(saved.ids) == "table" and #saved.ids > 0 then
+                return true, "sort_cargo_uses_storage"
+            end
+        end
     end
     for actor, state in pairs(states) do
         local cargo = state.cargo
@@ -2279,15 +2298,18 @@ end
 local function updateTransfer(actor, state, job)
     local entry = jobEntry(job)
     local singleItem = SC.CampJobs.isSingleItemTransfer(job)
+    local batch = SC.CampJobs.sortBatchOwner()
+    local savedBatch = SC.CampJobs.stockBatchReceipt(job)
+    local carriedBatch = state.cargo and state.cargo.batch
+    if (savedBatch or carriedBatch) and not batch then return true, "base_work_cancel_unavailable" end
     if singleItem and state.cargo and state.cargo.jobId ~= job.id then
         -- A targeted transfer cannot take custody of stock from an older job.
         local settled, reason = settleCargo(actor, state)
         return settled, settled and "haul_cargo_returned" or reason, not settled
     end
-    if SC.SortBatch and (entry and entry.stockBatch and not state.cargo
-        and (not singleItem or type(job.target) == "table" and job.target.stockBatch)
-        or state.cargo and state.cargo.batch) then
-        return SC.SortBatch.update(actor,state,job)
+    if batch and (carriedBatch or entry and entry.stockBatch and not state.cargo
+        and (savedBatch or not singleItem and not state.transfer)) then
+        return batch.update(actor, state, job)
     end
     -- Cargo from an earlier attempt is still owned by this worker: deliver
     -- that before withdrawing anything else.
@@ -3546,11 +3568,13 @@ local function auditSorting(base, remainingBudget, scan)
         local queued, result = SC.FloorSort.audit(base)
         if queued then return queued, result end
     end
+    local batch = SC.CampJobs.sortBatchOwner("waitingForOwner")
     for _, job in ipairs(base.jobs or {}) do
         local entry = jobEntry(job)
         if entry and entry.stockBatch and not SC.CampJobs.isSingleItemTransfer(job)
             and job.state ~= "completed" and job.state ~= "cancelled"
-            and not (SC.SortBatch and SC.SortBatch.waitingForOwner(job)) then
+            and not SC.CampJobs.waitsForOwner(job, "update")
+            and not (batch and batch.waitingForOwner(job)) then
             return false, "sorting_already_queued"
         end
     end
@@ -3575,7 +3599,7 @@ local function auditSorting(base, remainingBudget, scan)
         if not maintenanceBudget(remainingBudget) then return false, "sorting_audit_pending", true end
         local resident = scan.rows[scan.index]
         if resident.duty == true
-            and not (SC.SortBatch and SC.SortBatch.pendingInventory(resident.id)) then
+            and not SC.CampJobs.stockBatchInventoryPending(resident.id) then
             local record = SC.Registry and SC.Registry.byId
                 and SC.Registry.byId(resident.id) or nil
             if record and record.actor then
@@ -3870,16 +3894,21 @@ local cancelParticipants = {
     {
         name = "sortBatch", failure = "refuse", when = "always",
         internal = function(actor, state, reason, departing)
-            if not SC.SortBatch then return true end
-            local batchJob = SC.SortBatch.savedForActor(actor)
+            local batch = SC.CampJobs.sortBatchOwner("savedForActor")
+            local batchJob
+            if batch then batchJob = batch.savedForActor(actor)
+            else batchJob = SC.CampJobs.savedStockBatchJob(actorId(actor)) end
             if not batchJob then return true end
+            if not batch or type(batch.restoreState) ~= "function" or type(batch.returnCargo) ~= "function" then
+                return false, "base_work_cancel_unavailable"
+            end
             state = state or stateFor(actor)
             state.jobId = state.jobId or batchJob.id
-            local restored, why = SC.SortBatch.restoreState(actor, state, batchJob)
+            local restored, why = batch.restoreState(actor, state, batchJob)
             if not restored and departing and staleHaulReference(why) then
                 local staleReason = why
                 -- Walk the existing inventory in bounded slices. Never recreate absent cargo.
-                restored, why = SC.SortBatch.restoreState(actor, state, batchJob, true)
+                restored, why = batch.restoreState(actor, state, batchJob, true)
                 if restored then
                     restored, why = SC.WorkTransport.retainBaseCargo(actor, state.cargo, batchJob, staleReason)
                     if restored then
@@ -4161,17 +4190,24 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
         local stopped, why = SC.LogYard.cancelUnstack(worker, unloadJob)
         if stopped ~= true then return false, why end
     end
-    if unloadJob and unloadJob.target and unloadJob.target.stockBatch and SC.SortBatch then
-        if SC.SortBatch.releaseGone(unloadJob) then return true,"sort_worker_gone" end
-        local batch = unloadJob.target.stockBatch
-        local worker=batch.owner
+    local savedBatch = SC.CampJobs.stockBatchReceipt(unloadJob)
+    if savedBatch then
+        local batch = SC.CampJobs.sortBatchOwner("releaseGone")
+        if not batch then return false, "base_work_cancel_unavailable" end
+        if batch.releaseGone(unloadJob) then return true, "sort_worker_gone" end
+        if type(batch.restoreState) ~= "function" or type(batch.returnCargo) ~= "function" then
+            return false, "base_work_cancel_unavailable"
+        end
+        local worker = savedBatch.owner
         local actor=worker and U().resolveActor(worker)
         if not actor then return false,"haul_cargo_owner_unknown" end
         local state=stateFor(actor)
-        if reason == "base_job_cancelled" and SC.SortBatch.waitingForOwner(unloadJob) then
-            local released, why = SC.SortBatch.cancelUnknown(actor, unloadJob)
+        if reason == "base_job_cancelled" and type(batch.waitingForOwner) == "function"
+            and batch.waitingForOwner(unloadJob) then
+            if type(batch.cancelUnknown) ~= "function" then return false, "base_work_cancel_unavailable" end
+            local released, why = batch.cancelUnknown(actor, unloadJob)
             if released then
-                if state.cargo and state.cargo.batch == batch then
+                if state.cargo and state.cargo.batch == savedBatch then
                     state.cargo, state.transfer = nil, nil
                 end
                 if state.jobId == jobId then state.jobId = nil end
@@ -4179,7 +4215,7 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
             return released, why
         end
         state.jobId=state.jobId or jobId
-        local restored,why=SC.SortBatch.restoreState(actor,state,unloadJob)
+        local restored, why = batch.restoreState(actor, state, unloadJob)
         if not restored then return false,why end
         ownerId=worker
     end
@@ -4443,7 +4479,8 @@ function BaseWork.reconcileExpiredJob(job, ownerId)
         local settled, why = SC.LogYard.cancelUnstack(actor, job)
         if settled ~= true then return false, why end
     end
-    if SC.SortBatch and SC.SortBatch.releaseGone(job) then return true,"expired_job_worker_gone" end
+    local batch = SC.CampJobs.sortBatchOwner("releaseGone")
+    if batch and batch.releaseGone(job) then return true, "expired_job_worker_gone" end
     policy = SC.CampJobs.definition(job.type)
     local route = policy.expiredWork
     if route == "production" then

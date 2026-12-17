@@ -133,7 +133,7 @@ $lifecycleOwnerFiles += @('SCNativeTraversalActions.lua', 'SCNativeVisualActions
 
 $lifecycleArrivalFiles = @((Join-Path $Core 'core_fixture.lua'))
 $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSections.lua', 'SCSpeechColors.lua', 'SCCall.lua',
-    'SCStableValue.lua', 'SCNativeList.lua', 'SCConfig.lua', 'SCDiagnostics.lua', 'SCForceEntryState.lua') |
+    'SCStableValue.lua', 'SCNativeList.lua', 'SCConfig.lua', 'SCDiagnostics.lua', 'SCForceEntryState.lua', 'SCCampJobs.lua') |
     ForEach-Object { Join-Path $Shared $_ }
 @{ Name = 'arrival-exact-reload'; Files = @($lifecycleArrivalFiles) + @(
     (Join-Path $Shared 'SCCustody.lua'),
@@ -145,7 +145,6 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Gameplay 'home_arrival_persistence_harness.lua')) }
 @{ Name = 'camp-resident-absence'; Files = @($lifecycleArrivalFiles) + @(
     (Join-Path $Shared 'SCRegistry.lua'), (Join-Path $Client 'SCGameplayUtil.lua'),
-    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCBaseLife.lua'), (Join-Path $Gameplay 'base_work_fixture.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
@@ -1006,6 +1005,7 @@ $lifecycleArrivalFiles += @('SCNamespace.lua', 'SCLifecycle.lua', 'SCSaveSection
     (Join-Path $Shared 'SCLifecycle.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Core 'radio_hotbar_harness.lua')) }
 } | ForEach-Object { Set-ScTestGroupGameOrder $_ }

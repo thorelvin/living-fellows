@@ -402,6 +402,7 @@
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCLogistics.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCFloorSort.lua'),
     (Join-Path $Gameplay 'storage_route_yield_regression_harness.lua')
 ) }
@@ -1297,6 +1298,7 @@ $perceptionTopologyFiles = @(
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCTrade.lua'),
     (Join-Path $Client 'SCTraderCatalog.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCPersistence.lua'),
     (Join-Path $Core 'trader_trade_harness.lua')) }
 

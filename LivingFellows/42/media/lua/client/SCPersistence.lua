@@ -3,6 +3,7 @@
 require "SCLifecycle"
 
 require "SCNamespace"
+require "SCCampJobs"
 require "SCCall"
 require "SCStableValue"
 require "SCSaveSections"
@@ -1755,6 +1756,9 @@ function persistence.captureRecord(record, vehicleState, options)
         local called, owned = pcall(sort.pendingInventory, record.id)
         if not called or type(owned) ~= "boolean" then return nil, "Sort inventory ownership is unavailable" end
         context.preserveNativeIds = owned
+    elseif not context.preserveNativeIds and SC.CampJobs
+        and type(SC.CampJobs.stockBatchInventoryPending) == "function" then
+        context.preserveNativeIds = SC.CampJobs.stockBatchInventoryPending(record.id)
     end
     local possessions, possessionsReason = capturePossessions(actor, state.possessions, record.id, context)
     if possessions == nil then return nil, possessionsReason end

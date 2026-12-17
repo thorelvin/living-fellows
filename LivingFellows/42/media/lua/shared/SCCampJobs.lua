@@ -595,6 +595,36 @@ function Jobs.isSingleItemTransfer(job)
     return job.type == "haul" or job.singleItemTransfer == true
 end
 
+function Jobs.sortBatchOwner(method)
+    local batch = SC.SortBatch
+    if type(batch) == "table" and type(batch.update) == "function"
+        and (method == nil or type(batch[method]) == "function") then return batch end
+end
+
+function Jobs.stockBatchReceipt(job)
+    local target = type(job) == "table" and job.target
+    local receipt = type(target) == "table" and target.stockBatch
+    if type(receipt) == "table" then return receipt end
+end
+
+function Jobs.savedStockBatchJob(owner)
+    if type(owner) ~= "string" then return nil end
+    local life = SC.BaseLife
+    local base = life and life.active and life.active()
+    for index, job in ipairs(base and base.jobs or {}) do
+        if index > 256 then break end
+        local saved = Jobs.stockBatchReceipt(job)
+        if saved and saved.owner == owner then return job end
+    end
+end
+
+function Jobs.stockBatchInventoryPending(owner)
+    local batch = SC.SortBatch
+    if batch and type(batch.pendingInventory) == "function" then return batch.pendingInventory(owner) end
+    local saved = Jobs.stockBatchReceipt(Jobs.savedStockBatchJob(owner))
+    return saved ~= nil and type(saved.ids) == "table" and #saved.ids > 0
+end
+
 function Jobs.exactCargoOwner(kind)
     local entry = Jobs.definition(kind)
     local owner = entry.exactCargo and SC[entry.owner]
@@ -665,7 +695,7 @@ local function methodUnavailable(name, method)
 end
 
 function Jobs.needsCancelCheck()
-    if methodUnavailable("LogYard", "cancelUnstack") then return true end
+    if not Jobs.sortBatchOwner() or methodUnavailable("LogYard", "cancelUnstack") then return true end
     for name, method in pairs(cancelOwners) do
         if methodUnavailable(name, method) then return true end
     end
@@ -742,6 +772,7 @@ local function hasOutstandingWork(job, checkReceipt, base)
 end
 
 function Jobs.hasOutstandingWork(job, base)
+    if Jobs.stockBatchReceipt(job) then return true end
     local name, checkReceipt = receiptOwner(job)
     return name ~= nil and hasOutstandingWork(job, checkReceipt, base)
 end
@@ -757,7 +788,7 @@ function Jobs.involvesActor(job, id)
         return type(receipt) == "table" and (receipt.owner == id or receipt.ownerId == id)
     end
     if receiptNamesActor(target.dressingBatch) or receiptNamesActor(target.floorCargo)
-        or receiptNamesActor(target.floorStack) then return true end
+        or receiptNamesActor(target.floorStack) or receiptNamesActor(target.stockBatch) then return true end
     if Jobs.definition(job.type).receiptKind == "farm" then
         if target.harvestStarted == true and target.harvestActorId == id then return true end
         local life = SC.BaseLife
@@ -768,6 +799,7 @@ end
 
 function Jobs.waitsForOwner(job, method, includeUnstarted, base)
     if waitsForYard(job, method) then return true end
+    if Jobs.stockBatchReceipt(job) and not Jobs.sortBatchOwner() then return true end
     local name, checkReceipt, cancelMethod = receiptOwner(job)
     if not name then return false end
     if method == "cancelActor" then

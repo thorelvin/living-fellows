@@ -177,6 +177,7 @@ SC.Lifecycle = {isGone = function(id) return gone[id] == true end}
 SC.NativeActions = {isWorkActive = function() return false end}
 SC.CampCraft = {allows = query("CampCraft.allows", true)}
 SC.SortBatch = {
+    update = function() end,
     releaseGone = query("SortBatch.releaseGone", false),
     savedForActor = function() return nil end,
 }

@@ -5587,9 +5587,8 @@ local function jobScore(actorId, job, settlementId)
     if job.assignedId == actorId then score = score + 100 end
     if job.assignedId ~= nil and job.assignedId ~= actorId then return -math.huge end
     if policy.stockBatch and not SC.CampJobs.isSingleItemTransfer(job)
-        and not (job.target and job.target.stockBatch)
-        and SC.SortBatch and SC.SortBatch.pendingInventory
-        and SC.SortBatch.pendingInventory(actorId) then return -math.huge end
+        and not SC.CampJobs.stockBatchReceipt(job)
+        and SC.CampJobs.stockBatchInventoryPending(actorId) then return -math.huge end
     if policy.checkClaimAffinity and SC.LogYard and not SC.LogYard.canClaim(job, actorId) then
         return -math.huge
     end

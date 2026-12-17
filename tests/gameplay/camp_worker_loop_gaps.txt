@@ -1,6 +1,5 @@
 -- Each listed transition is pinned until the worker-loop refactor addresses it.
 SC_TEST_WORKER_LOOP_GAPS = [[
-dispatch/sort/method-missing | L1
 stage/changed_job_floor_pose/on | L2
 stage/claim_owner/on | L2
 ]]

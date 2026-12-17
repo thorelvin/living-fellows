@@ -1588,6 +1588,21 @@ do
     ordinary = SC.Persistence.captureRecord(other)
     check(ordinary and ordinary.inventory.preserveNativeIds == nil and not hasNative(ordinary.inventory.roots),
         "shelf cargo identity capture is scoped to the worker owning that receipt")
+    local active = SC.BaseLife.active
+    SC.BaseLife.active = function()
+        return { jobs = { { type = "sort", target = {
+            stockBatch = { owner = exact.id, ids = { expectedCargoId } },
+        } } } }
+    end
+    SC.SortBatch = nil
+    local batchUnavailable = SC.Persistence.captureRecord(SC.Registry.byId(exact.id))
+    check(batchUnavailable and batchUnavailable.inventory.preserveNativeIds == true
+            and nativeMap(batchUnavailable.inventory.roots)[expectedCargoId] == restoredKnife:getFullType(),
+        "the saved shelf receipt preserves native IDs while its module is unavailable")
+    ordinary = SC.Persistence.captureRecord(other)
+    check(ordinary and ordinary.inventory.preserveNativeIds == nil and not hasNative(ordinary.inventory.roots),
+        "an unavailable shelf owner only protects the inventory named by its receipt")
+    SC.BaseLife.active = active
     SC.Commands.reset(restored)
     SC.Registry.unregister(restored)
     restored, reason = SC.Persistence.restoreAt(sortingSnapshot, square)

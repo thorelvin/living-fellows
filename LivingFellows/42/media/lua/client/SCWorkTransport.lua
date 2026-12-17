@@ -1529,23 +1529,13 @@ local function batchRestore(actor,state,job,saved,forRelease)
     cargo.item=cargo.items[1];state[scanKey]=nil
     return cargo
 end
-local function savedBatchJob(owner)
-    if type(owner) ~= "string" then return nil end
-    local base=SC.BaseLife.active()
-    for index,job in ipairs(base and base.jobs or {}) do
-        if index>256 then break end
-        local saved=job.target and job.target.stockBatch
-        if type(saved) == "table" and saved.owner == owner then return job end
-    end
-end
 function Batch.savedForActor(actor)
-    return savedBatchJob(U().idOf(actor))
+    return SC.CampJobs.savedStockBatchJob(U().idOf(actor))
 end
 
 -- A cold restore has only the job's exact native IDs for carried cargo.
 function Batch.pendingInventory(owner)
-    local job = savedBatchJob(owner)
-    local saved = job and job.target.stockBatch
+    local saved = SC.CampJobs.stockBatchReceipt(SC.CampJobs.savedStockBatchJob(owner))
     return saved ~= nil and type(saved.ids) == "table" and #saved.ids > 0
 end
 function Batch.storageInUse(storageId)

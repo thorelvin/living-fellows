@@ -4,6 +4,7 @@
 if type(require) == "function" then
     require "SCCustody"
     require "SCCustodyWorkChecks"
+    require "SCCampJobs"
     pcall(require, "SCBaseLife")
     pcall(require, "SCWorkTransport")
     pcall(require, "SCNativeList")
@@ -1145,7 +1146,9 @@ function Floor.update(actor, baseState, job)
     if U().inventoryContains(root, selected.item) ~= true then
         return false, "floor_pickup_unverified", true
     end
-    if chosen.kind=="storage" and chosen.storage.kind~="log_yard" and SC.SortBatch and U().itemType then
+    local batch = SC.CampJobs.sortBatchOwner("compatible")
+    if chosen.kind=="storage" and chosen.storage.kind~="log_yard"
+        and batch and type(batch.roomForExtra) == "function" and U().itemType then
         -- Same tile and destination only. Claim each world object before its
         -- verified pickup; grouping never combines item data or creates items.
         local stack={ids={receipt.itemId}}
@@ -1158,8 +1161,8 @@ function Floor.update(actor, baseState, job)
         for _,wrapper in ipairs(snapshot) do
             if #stack.ids>=20 then break end
             local candidate=call(wrapper,"getItem") or type(wrapper)=="table" and wrapper.item
-            if candidate and eligible(candidate,actor) and SC.SortBatch.compatible(selected.item,candidate)
-                and SC.SortBatch.roomForExtra(actor,candidate)
+            if candidate and eligible(candidate,actor) and batch.compatible(selected.item,candidate)
+                and batch.roomForExtra(actor,candidate)
                 and SC.WorkTransport.hasRoom(root,actor,candidate)==true
                 and U().worldItemPresent(selected.square,wrapper)==true then
                 local nextDestination=destination(actor,candidate,job)
