@@ -10,7 +10,23 @@ assert(Events.OnRenderTick.callback == Visuals.onRenderTick)
 assert(Events.OnPreUIDraw.callback == Visuals.onPreUIDraw)
 assert(Visuals.isInstalled() == true)
 
+local function drawFrame()
+    Events.OnPreUIDraw.callback()
+    fixture.drawWorldNames()
+end
+
+assert(#fixture.worldElements == 0, "name overlays register lazily")
 Events.OnPreUIDraw.callback()
+assert(#fixture.labels == 0, "the UI pass must not draw companion names")
+Events.OnRenderTick.callback()
+assert(#fixture.worldElements == 1 and fixture.worldElements[1].worldPlayer == 0
+        and fixture.worldElements[1].wantMouseEvents == false,
+    "the first render tick registers one non-input overlay for the active viewport")
+local firstOverlay = fixture.worldElements[1]
+Events.OnRenderTick.callback()
+assert(#fixture.worldElements == 1 and fixture.worldElements[1] == firstOverlay,
+    "an unchanged viewport must reuse its registered overlay")
+fixture.drawWorldNames()
 assert(#fixture.labels == 2 and fixture.labels[1].value == "Addy"
         and fixture.labels[2].value == "Addy",
     "a recruited visible companion needs one shadowed first-name label even when base visuals are hidden; labels="
@@ -26,6 +42,35 @@ assert(fixture.labels[2].x == 321 - fixture.companion.renderOffsetX / fixture.zo
 assert(fixture.labels[2].red == 0.84 and fixture.labels[2].green == 0.92,
     "unselected companion names must keep their usual blue color")
 local baseLabelY = fixture.labels[2].y
+
+-- Names must show once in every world frame, even when the UI skips frames.
+local actor = fixture.companion
+local actorX, actorY = actor.x, actor.y
+for frame = 1, 6 do
+    fixture.clock = fixture.clock + 8
+    actor.x, actor.y = actorX + frame / 4, actorY - frame / 8
+    local visible = frame ~= 3
+    actor.square.visible, actor.square.couldSee = visible, visible
+    fixture.cameraShift[0] = 3 * frame
+    fixture.labels = {}
+    if frame == 2 then Events.OnPreUIDraw.callback() end
+    fixture.drawWorldNames()
+    if frame == 5 then Events.OnPreUIDraw.callback() end
+    local sx = isoToScreenX(0, actor.x, actor.y, actor.z) - actor.renderOffsetX / fixture.zoom
+    local sy = isoToScreenY(0, actor.x, actor.y, actor.z)
+        - (actor.renderOffsetY + fixture.config.companionNameLabelHeadClearance) / fixture.zoom
+        - 14 - fixture.config.companionNameLabelOffsetY
+    if visible then
+        assert(#fixture.labels == 2 and fixture.labels[1].x == sx + 1
+                and fixture.labels[1].y == sy + 1 and fixture.labels[2].x == sx
+                and fixture.labels[2].y == sy and fixture.labels[2].view == 0,
+            "every visible world frame needs a name at the current actor and camera position: " .. frame)
+    else
+        assert(#fixture.labels == 0, "occlusion must hide a moving name even without a UI redraw")
+    end
+end
+actor.x, actor.y = actorX, actorY
+fixture.cameraShift[0] = nil
 local originalIsoToScreenY = isoToScreenY
 isoToScreenY = function(index, x, y, z)
     return originalIsoToScreenY(index, x, y, z) - 96 * z
@@ -33,13 +78,13 @@ end
 for _, stairHeight in ipairs({ 0.25, 0.75 }) do
     fixture.companion.z = stairHeight
     fixture.labels = {}
-    Events.OnPreUIDraw.callback()
+    drawFrame()
     assert(#fixture.labels == 2 and fixture.labels[2].y == baseLabelY - 96 * stairHeight,
         "the companion name follows the character's fractional height on stairs")
 end
 fixture.companion.z = 1
 fixture.labels = {}
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(#fixture.labels == 0, "name projection must still respect the viewing player's floor")
 fixture.companion.z = 0
 isoToScreenY = originalIsoToScreenY
@@ -52,39 +97,46 @@ SCBridge = { isViewpoint3DActive = function()
     modeReads = modeReads + 1
     return active3D
 end }
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(#fixture.labels == 2 and modeReads == 1,
     "installed but inactive Viewpoint must retain isometric names")
 fixture.labels = {}
 active3D = true
 fixture.splitScreen = true
+Events.OnRenderTick.callback()
 LivingFellows.UI = { instance = { selectedId = "sc-addy" } }
-Events.OnPreUIDraw.callback()
-assert(#fixture.labels == 0 and modeReads == 2,
-    "active 3D must suppress selected and ordinary names in every viewport with one mode query")
+local modeReadsBeforeSplit = modeReads
+drawFrame()
+assert(#fixture.labels == 0 and modeReads - modeReadsBeforeSplit == 2,
+    "active 3D must suppress both world viewports with one mode query per viewport")
 active3D = false
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(#fixture.labels == 4, "returning to isometric must restore both viewport names immediately")
 fixture.labels = {}
 fixture.config.companionNameLabels = false
 active3D = true
-Events.OnPreUIDraw.callback()
+drawFrame()
 active3D = false
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(#fixture.labels == 0 and fixture.config.companionNameLabels == false,
     "camera toggles must never enable the player's disabled name setting")
 fixture.config.companionNameLabels = true
 fixture.splitScreen = false
+Events.OnRenderTick.callback()
 LivingFellows.UI = nil
 SCBridge.isViewpoint3DActive = function() error("optional renderer unavailable") end
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(#fixture.labels == 2, "an optional compatibility failure must not break ordinary labels")
 fixture.labels = {}
 SCBridge = previousBridge
 
 fixture.splitScreen = true
+Events.OnRenderTick.callback()
+assert(#fixture.worldElements == 2 and fixture.worldElements[1] == firstOverlay
+        and fixture.worldElements[2].worldPlayer == 1,
+    "opening a second view adds only its name overlay")
 LivingFellows.UI = { instance = { selectedId = "sc-addy" } }
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(#fixture.labels == 4 and fixture.labels[2].x == 318
         and fixture.labels[4].x == 1278
         and fixture.labels[2].y == fixture.labels[4].y,
@@ -93,8 +145,18 @@ assert(fixture.labels[2].red == 0.99 and fixture.labels[2].green == 0.86
         and fixture.labels[4].red == 0.99 and fixture.labels[4].green == 0.86,
     "the roster-selected companion's overhead name must be gold in each view")
 fixture.labels = {}
+fixture.viewportTop[1] = 120
+fixture.drawWorldNames()
+assert(#fixture.labels == 4 and fixture.labels[4].view == 1
+        and fixture.labels[4].localX == fixture.labels[2].x
+        and fixture.labels[4].localY == fixture.labels[2].y
+        and fixture.labels[4].x == fixture.labels[2].x + 960
+        and fixture.labels[4].y == fixture.labels[2].y + 120,
+    "world-text submissions subtract both viewport origins exactly once")
+fixture.viewportTop[1] = nil
+fixture.labels = {}
 fixture.cameraShift[0] = 1000
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(#fixture.labels == 2 and fixture.labels[2].x == 1278,
     "a name outside the first viewport must not fly across the second view")
 fixture.cameraShift[0] = nil
@@ -108,7 +170,7 @@ fixture.records[2] = { id = "sc-beth", actor = fixture.otherCompanion,
     recruited = true, identity = { forename = "Beth" }, runtime = {} }
 LivingFellows.UI.instance.selectedId = "sc-beth"
 fixture.labels = {}
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(#fixture.labels == 6 and fixture.labels[2].value == "Addy"
         and fixture.labels[4].value == "Beth"
         and fixture.labels[6].value == "Beth"
@@ -120,15 +182,18 @@ assert(fixture.labels[2].red == 0.84 and fixture.labels[4].red == 0.99
 local originalPlayerX, originalPlayerY = fixture.player.x, fixture.player.y
 fixture.player.x, fixture.player.y = 1000, 1000
 fixture.labels = {}
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(#fixture.labels == 2 and fixture.labels[2].value == "Beth"
         and fixture.labels[2].x > 960,
     "Base Watch labels must follow the camp viewer when the primary player leaves")
 fixture.player.x, fixture.player.y = originalPlayerX, originalPlayerY
 fixture.secondPlayer = originalSecondPlayer
 fixture.splitScreen = false
+Events.OnRenderTick.callback()
+assert(#fixture.worldElements == 1 and fixture.worldElements[1] == firstOverlay,
+    "ending a second view removes only its overlay")
 fixture.labels = {}
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(#fixture.labels == 4 and fixture.labels[2].value == "Addy"
         and fixture.labels[4].value == "Beth" and fixture.labels[2].x < 960,
     "ending Base Watch must restore the former leader's name in the single player view")
@@ -145,23 +210,23 @@ local neighbor=setmetatable({x=20,y=11,z=0},{__index=fixture.companion})
 fixture.otherCompanion=neighbor
 fixture.records[2]={id="sc-beth",actor=neighbor,recruited=true,
     identity={forename="Beth"},runtime={}}
-Events.OnPreUIDraw.callback()
+drawFrame()
 local baseNameY=fixture.labels[4].y
 for shift=0,-40,-1 do
     fixture.cameraShift[0]=shift fixture.labels={}
-    Events.OnPreUIDraw.callback()
+    drawFrame()
     assert(#fixture.labels==4 and fixture.labels[4].y==baseNameY,
         "camera pan must not make non-overlapping names jump; shift="..shift)
 end
 -- Genuine overlap still needs separation, and the spacing must survive panning.
 neighbor.x=13
 fixture.cameraShift[0]=0 fixture.labels={}
-Events.OnPreUIDraw.callback()
+drawFrame()
 local stackedY=fixture.labels[4].y
 assert(stackedY+14<fixture.labels[2].y,"overlapping names retain readable separation")
 for shift=0,-40,-1 do
     fixture.cameraShift[0]=shift fixture.labels={}
-    Events.OnPreUIDraw.callback()
+    drawFrame()
     assert(fixture.labels[4].y==stackedY,"overlap layout stays stable during camera pan")
 end
 fixture.records[2]=nil fixture.otherCompanion=nil fixture.cameraShift[0]=nil fixture.labels={}
@@ -186,6 +251,9 @@ assert(fixture.foodObject.calls[1].name == "setOutlineHighlight"
     "storage highlight must be scoped to the local player")
 
 Events.OnPreUIDraw.callback()
+assert(#fixture.labels == 6 and fixture.labels[6].view == nil,
+    "the UI redraw must retain base labels without a companion name")
+fixture.drawWorldNames()
 assert(#fixture.labels == 8, "base records and the recruited companion need shadowed labels")
 assert(fixture.labels[1].value == "Camp area"
         and fixture.labels[3].value == "Workshop"
@@ -197,7 +265,7 @@ SCBridge = { isViewpoint3DActive = function() return true end }
 fixture.labels = {}
 fixture.legend = {}
 fixture.fills = {}
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(#fixture.labels == 6 and fixture.labels[1].value == "Camp area"
         and fixture.labels[5].value == "Food",
     "3D compatibility must suppress only companion names, preserving base labels")
@@ -233,7 +301,7 @@ fixture.summary.zoneRows[#fixture.summary.zoneRows + 1] = groupedB
 fixture.clock = fixture.clock + 500
 fixture.lines, fixture.fills, fixture.labels = {}, {}, {}
 Events.OnRenderTick.callback()
-Events.OnPreUIDraw.callback()
+drawFrame()
 local bedroomLabels = 0
 for _, label in ipairs(fixture.labels) do
     if label.value == "Bedroom" then bedroomLabels = bedroomLabels + 1 end
@@ -243,7 +311,7 @@ assert(#fixture.fills == 5 and bedroomLabels == 2,
 Visuals.flashRoom("room:visual")
 fixture.fills = {}
 Events.OnRenderTick.callback()
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(fixture.fills[4].alpha > 0.3 and fixture.fills[5].alpha > 0.3,
     "the complete grouped room flashes immediately after marking")
 table.remove(fixture.summary.zoneRows)
@@ -254,12 +322,12 @@ fixture.lines, fixture.fills, fixture.labels = {}, {}, {}
 
 fixture.foodObject.calls = {}
 fixture.clock = fixture.clock + 500
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(#fixture.foodObject.calls == 0,
     "refreshing an unchanged base must not clear its storage outline between frames")
 local foodStorage = table.remove(fixture.summary.storageRows, 1)
 fixture.clock = fixture.clock + 500
-Events.OnPreUIDraw.callback()
+drawFrame()
 local removedOutline = fixture.foodObject.calls[#fixture.foodObject.calls]
 assert(removedOutline and removedOutline.name == "setOutlineHighlight"
         and removedOutline.args[2] == false,
@@ -278,7 +346,7 @@ fixture.summary.zoneRows[#fixture.summary.zoneRows + 1] = parkingVisual
 fixture.clock = fixture.clock + 500
 fixture.lines, fixture.fills, fixture.labels, fixture.legend = {}, {}, {}, {}
 Events.OnRenderTick.callback()
-Events.OnPreUIDraw.callback()
+drawFrame()
 local parkingLabel, parkingLegend = false, false
 for _, label in ipairs(fixture.labels) do
     if label.value == "Parking area" then parkingLabel = true end
@@ -297,7 +365,7 @@ fixture.splitScreen = true
 fixture.config.baseLayoutLegendX = 1100
 fixture.lines, fixture.fills, fixture.labels = {}, {}, {}
 Events.OnRenderTick.callback()
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(#fixture.lines == 0 and #fixture.fills == 3
         and fixture.fills[1].player == 0
         and fixture.fills[2].player == 0
@@ -319,12 +387,13 @@ assert(#fixture.legend == 4 and fixture.legend[1].x < 960
     "the base legend must move inside the narrower primary viewport")
 fixture.splitScreen = false
 fixture.config.baseLayoutLegendX = nil
+Events.OnRenderTick.callback()
 fixture.lines, fixture.fills, fixture.labels, fixture.legend = {}, {}, {}, {}
 
 fixture.companion.square.visible = false
 fixture.companion.square.couldSee = false
 fixture.labels = {}
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(#fixture.labels == 6,
     "companion names must not render through a wall or outside the player's visible squares")
 fixture.companion.square.visible = true
@@ -332,12 +401,12 @@ fixture.companion.square.couldSee = true
 fixture.companion.speech = "One zombie ahead."
 fixture.companion.speaking = true
 fixture.labels = {}
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(#fixture.labels == 8 and fixture.labels[8].value == "Addy",
     "native lifted speech must keep the companion's identifying name visible")
 fixture.companion.speaking = false
 fixture.labels = {}
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(#fixture.labels == 8 and fixture.labels[8].value == "Addy",
     "a retained say line must not hide the name after speech ends")
 fixture.companion.speech = ""
@@ -345,12 +414,12 @@ fixture.companion.square.visible = false
 fixture.companion.alpha = 1
 fixture.companion.targetAlpha = 0
 fixture.labels = {}
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(#fixture.labels == 8 and fixture.labels[8].value == "Addy",
     "line of sight and rendered alpha should keep a visible companion named")
 fixture.companion.alpha = 0
 fixture.labels = {}
-Events.OnPreUIDraw.callback()
+drawFrame()
 assert(#fixture.labels == 6, "a fully faded companion must not receive a name")
 fixture.companion.square.visible = true
 fixture.companion.alpha = 1
@@ -525,8 +594,13 @@ assert(#fixture.lines == 0 and #fixture.fills == 0 and ghosts == 4,
 fixture.reports = {}
 LivingFellows.ConstructionPlanner = nil
 getCell = previousCell
+assert(Visuals.reset() == true and #fixture.worldElements == 0,
+    "reset must detach the world label overlay")
+Events.OnRenderTick.callback()
+assert(#fixture.worldElements == 1, "an installed renderer can register again after reset")
 local removed, removeReason = Visuals.remove()
 assert(removed == true and removeReason == "removed")
 assert(Events.OnRenderTick.callback == nil and Events.OnPreUIDraw.callback == nil)
+assert(#fixture.worldElements == 0, "removal must detach every world label overlay")
 assert(Visuals.isInstalled() == false)
 assert(#fixture.reports == 0, "normal rendering must not emit diagnostics")

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.286 - Keep companion names moving with the world
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Overhead names now use the world-text render pass, so they stay aligned with their companions as the camera moves.
+
 ## 0.27.285 - Finish companion activity handoffs
 
 Bridge protocol 42.22-isocompanion-41.

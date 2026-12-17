@@ -20,6 +20,8 @@ local constructionRefreshDue = 0
 local externalReconcileDue = 0
 local highlightedObjects = {}
 local lastReportAt = {}
+local nameOverlayClass
+local nameOverlays = {}
 
 local REFRESH_MILLIS = 400
 local VIEW_DISTANCE = 48
@@ -636,7 +638,7 @@ local function screenPosition(x, y, z, playerIndex)
     return sx / zoom, sy / zoom, zoom
 end
 
-local function drawScreenLabel(value, sx, sy, color, occupied, alpha, stackDirection, viewport, metrics)
+local function drawScreenLabel(value, sx, sy, color, occupied, alpha, viewport)
     local core = type(getCore) == "function" and getCore() or nil
     local width = core and numberMethod(core, "getScreenWidth") or 0
     local height = core and numberMethod(core, "getScreenHeight") or 0
@@ -646,13 +648,13 @@ local function drawScreenLabel(value, sx, sy, color, occupied, alpha, stackDirec
     end
     local lane = occupied and (math.floor(sx / 96) .. ":" .. math.floor(sy / 14))
     local collision = occupied and tonumber(occupied[lane]) or 0
-    sy = sy + collision * 13 * (tonumber(stackDirection) or 1)
+    sy = sy + collision * 13
     local manager = type(getTextManager) == "function" and getTextManager() or nil
     if not manager or type(manager.DrawStringCentre) ~= "function" then return false end
     if viewport then
-        local measured = metrics and metrics.width or safeMethod(manager, "MeasureStringX", UIFont.Small, value)
+        local measured = safeMethod(manager, "MeasureStringX", UIFont.Small, value)
         local halfWidth = math.max(0, (tonumber(measured) or 0) / 2)
-        local fontHeight = metrics and metrics.height or safeMethod(manager, "getFontHeight", UIFont.Small)
+        local fontHeight = safeMethod(manager, "getFontHeight", UIFont.Small)
         if sx - halfWidth < viewport.left or sx + halfWidth + 1 > viewport.right
             or sy < viewport.top or sy + (tonumber(fontHeight) or 14) + 1 > viewport.bottom then
             return false
@@ -666,31 +668,34 @@ local function drawScreenLabel(value, sx, sy, color, occupied, alpha, stackDirec
     return true
 end
 
-local function drawCompanionScreenLabel(value, sx, sy, color, rectangles, alpha, viewport)
-    local manager = type(getTextManager) == "function" and getTextManager() or nil
-    if not manager then return false end
+local function drawCompanionScreenLabel(value, sx, sy, color, rectangles, alpha, viewport, manager, height)
     local width = safeMethod(manager, "MeasureStringX", UIFont.Small, value)
-    local height = safeMethod(manager, "getFontHeight", UIFont.Small)
-    width, height = math.max(0, tonumber(width) or #value * 8), math.max(1, tonumber(height) or 14)
-    local bounds = { left = sx - width / 2, right = sx + width / 2 + 1,
-        width = width, height = height }
-    -- Equal-height name rectangles are kept bottom-to-top. A single pass
-    -- resolves actual overlap; camera translation cannot change that overlap
-    -- merely by crossing the floor labels' screen-grid boundaries.
+    local halfWidth = math.max(0, tonumber(width) or #value * 8) / 2
+    local left, right = sx - halfWidth, sx + halfWidth + 1
+    if left < viewport.left or right > viewport.right then return false end
+    -- Equal-height name rectangles are kept bottom-to-top. Resolve overlap
+    -- in absolute screen coordinates before drawing into the current viewport.
     for _, other in ipairs(rectangles) do
-        if bounds.left < other.right + 2 and bounds.right + 2 > other.left
+        if left < other.right + 2 and right + 2 > other.left
             and sy < other.bottom + 2 and sy + height + 1 > other.top - 2 then
             sy = other.top - height - 3
         end
     end
-    if not drawScreenLabel(value, sx, sy, color, nil, alpha, -1, viewport, bounds) then return false end
-    bounds.top, bounds.bottom = sy, sy + height + 1
+    local bottom = sy + height + 1
+    if sy < viewport.top or bottom > viewport.bottom then return false end
+
+    local drawX, drawY = sx - viewport.left, sy - viewport.top
+    manager:DrawStringCentre(UIFont.Small, drawX + 1, drawY + 1, value,
+        0.02, 0.02, 0.02, alpha)
+    manager:DrawStringCentre(UIFont.Small, drawX, drawY, value,
+        color.r, color.g, color.b, alpha)
+
     local index = #rectangles + 1
     while index > 1 and rectangles[index - 1].top < sy do
         rectangles[index] = rectangles[index - 1]
         index = index - 1
     end
-    rectangles[index] = bounds
+    rectangles[index] = { left = left, right = right, top = sy, bottom = bottom }
     return true
 end
 
@@ -700,33 +705,20 @@ local function drawLabel(value, x, y, z, color, occupied, alpha, verticalOffset,
     if not sx then return false end
     sy = sy - (tonumber(verticalOffset) or 48) / zoom
     return drawScreenLabel(value, sx, sy, color, occupied, alpha,
-        nil, playerViewport and playerViewport(index))
+        playerViewport and playerViewport(index))
 end
 
-local function companionNamePosition(actor, x, y, z, playerIndex)
-    local zoom = zoomFor(playerIndex)
+local function companionNamePosition(actor, x, y, z, index, zoom, labelRise)
     local offsetX = numberMethod(actor, "getOffsetX") or 0
     local offsetY = numberMethod(actor, "getOffsetY") or 0
-    -- isoToScreenX/Y include the selected player's camera and viewport origin.
-    -- getNameCoords uses the current camera, which can be either split-screen view
-    -- when OnPreUIDraw runs, and its result has no viewport origin.
-    local headClearance = math.max(0,
-        tonumber(configured("companionNameLabelHeadClearance", 120)) or 120)
-    local manager = type(getTextManager) == "function" and getTextManager() or nil
-    local fontHeight = manager and safeMethod(manager, "getFontHeight", UIFont.Small) or nil
-    fontHeight = math.max(1, tonumber(fontHeight) or 14)
-    local bottomGap = math.max(0,
-        tonumber(configured("companionNameLabelOffsetY", 2)) or 2)
-    if type(isoToScreenX) ~= "function" or type(isoToScreenY) ~= "function" then
-        return nil, nil
-    end
-    local xOk, projectedX = pcall(isoToScreenX, playerIndex, x, y, z)
-    local yOk, projectedY = pcall(isoToScreenY, playerIndex, x, y, z)
+    -- isoToScreenX/Y use the selected player's camera and return absolute
+    -- screen coordinates. The world-text draw converts these to viewport space.
+    local xOk, projectedX = pcall(isoToScreenX, index, x, y, z)
+    local yOk, projectedY = pcall(isoToScreenY, index, x, y, z)
     local sx = xOk and tonumber(projectedX) or nil
     local sy = yOk and tonumber(projectedY) or nil
     if sx == nil or sy == nil then return nil, nil end
-    return sx - offsetX / zoom,
-        sy - (offsetY + headClearance) / zoom - fontHeight - bottomGap
+    return sx - offsetX / zoom, sy - offsetY / zoom - labelRise
 end
 
 playerViewport = function(index)
@@ -758,7 +750,7 @@ local function firstName(record)
     return string.sub(value, 1, 48)
 end
 
-local function visibleCompanionLabel(record, subject, px, py, pz, playerIndex)
+local function visibleCompanionLabel(record, subject, px, py, pz, playerIndex, maximum)
     if type(record) ~= "table" or record.recruited ~= true then return nil end
     if type(record.runtime) == "table" and record.runtime.inactive == true then return nil end
     local actor = record.actor
@@ -775,8 +767,6 @@ local function visibleCompanionLabel(record, subject, px, py, pz, playerIndex)
     if x == nil or floor ~= pz then return nil end
     local dx, dy = x - px, y - py
     local distanceSq = dx * dx + dy * dy
-    local maximum = math.max(1,
-        tonumber(configured("companionNameLabelDistance", 20)) or 20)
     if distanceSq > maximum * maximum then return nil end
     local square, squareOk = safeMethod(actor, "getCurrentSquare")
     if not squareOk or square == nil then return nil end
@@ -801,57 +791,99 @@ local function visibleCompanionLabel(record, subject, px, py, pz, playerIndex)
     if name == nil then return nil end
     local distance = math.sqrt(distanceSq)
     local alpha = 0.92 - (distance / maximum) * 0.30
-    return {
-        name = name, actor = actor, x = x, y = y, z = z,
-        alpha = math.max(0.55, alpha),
-    }
+    return name, actor, x, y, z, math.max(0.55, alpha)
 end
 
-local function renderCompanionLabels()
+local function viewPlayer(index)
+    if index == 0 then return player() end
+    if type(getSpecificPlayer) ~= "function" then return nil end
+    local found, subject = pcall(getSpecificPlayer, index)
+    if found then return subject end
+end
+
+local function renderCompanionLabels(index)
     if configured("companionNameLabels", true) ~= true
-        or type(SC.Registry) ~= "table" or type(SC.Registry.records) ~= "function" then
-        return 0
+        or type(isoToScreenX) ~= "function" or type(isoToScreenY) ~= "function" then
+        return
     end
-    -- Our head anchors use isometric projection. Preserve the player's name
-    -- preference and resume drawing when Viewpoint returns to that camera.
+    -- Isometric anchors cannot follow Viewpoint's 3D camera.
     if SCBridge ~= nil then
         local found, query = pcall(function() return SCBridge.isViewpoint3DActive end)
         if found and type(query) == "function" then
             local checked, active = pcall(query)
-            if checked and active == true then return 0 end
+            if checked and active == true then return end
         end
     end
-    local ok, records = pcall(SC.Registry.records)
-    if not ok or type(records) ~= "table" then return 0 end
+
+    local subject = viewPlayer(index)
+    local px, py, pz = playerPosition(subject)
+    local viewport = playerViewport(index)
+    local manager = type(getTextManager) == "function" and getTextManager() or nil
+    local registry = SC.Registry
+    local readRoster = registry and (registry.snapshot or registry.records)
+    if px == nil or not viewport or not manager or type(manager.DrawStringCentre) ~= "function"
+        or type(readRoster) ~= "function" then return end
+    local ok, records = pcall(readRoster)
+    if not ok or type(records) ~= "table" then return end
+
     local selectedId = SC.UI and SC.UI.instance and SC.UI.instance.selectedId or nil
-    local drawn = 0
-    for index = 0, 3 do
-        local subject
-        if type(getSpecificPlayer) == "function" then
-            local found, value = pcall(getSpecificPlayer, index)
-            if found then subject = value end
-        end
-        if index == 0 and subject == nil then subject = player() end
-        local px, py, pz = playerPosition(subject)
-        if subject and px ~= nil then
-            local viewport = playerViewport(index)
-            local rectangles = {}
-            for _, record in ipairs(records) do
-                local row = visibleCompanionLabel(record, subject, px, py, pz, index)
-                if row then
-                    local sx, sy = companionNamePosition(
-                        row.actor, row.x, row.y, row.z, index)
-                    local color = record.id == selectedId
-                        and SELECTED_COMPANION_NAME_COLOR or COMPANION_NAME_COLOR
-                    if sx and drawCompanionScreenLabel(row.name, sx, sy,
-                        color, rectangles, row.alpha, viewport) then
-                        drawn = drawn + 1
-                    end
-                end
+    local rectangles = {}
+    local zoom = zoomFor(index)
+    local measuredHeight = safeMethod(manager, "getFontHeight", UIFont.Small)
+    local fontHeight = math.max(1, tonumber(measuredHeight) or 14)
+    local headClearance = math.max(0, tonumber(configured("companionNameLabelHeadClearance", 120)) or 120)
+    local bottomGap = math.max(0, tonumber(configured("companionNameLabelOffsetY", 2)) or 2)
+    local labelRise = headClearance / zoom + fontHeight + bottomGap
+    local maximum = math.max(1, tonumber(configured("companionNameLabelDistance", 20)) or 20)
+    for _, record in ipairs(records) do
+        local name, actor, x, y, z, alpha = visibleCompanionLabel(record, subject, px, py, pz, index, maximum)
+        if name then
+            local sx, sy = companionNamePosition(actor, x, y, z, index, zoom, labelRise)
+            if sx then
+                local color = record.id == selectedId
+                    and SELECTED_COMPANION_NAME_COLOR or COMPANION_NAME_COLOR
+                drawCompanionScreenLabel(name, sx, sy, color, rectangles, alpha, viewport, manager, fontHeight)
             end
         end
     end
-    return drawn
+end
+
+local function ensureNameOverlays()
+    if nameOverlayClass == nil then
+        require "ISUI/ISUIElement"
+        nameOverlayClass = ISUIElement:derive("SCCompanionNameOverlay")
+        function nameOverlayClass:render()
+            if nameOverlays[self.playerIndex] ~= self then return end
+            local ok, reason = pcall(renderCompanionLabels, self.playerIndex)
+            if not ok then reportFailure("companion-name-labels", reason) end
+        end
+    end
+    for index = 0, 3 do
+        local overlay = nameOverlays[index]
+        local active = viewPlayer(index) ~= nil
+        if active and not overlay then
+            -- Stock world-text elements render for every world frame, even
+            -- when the cached UI texture is reused. Keep world clicks clear.
+            overlay = nameOverlayClass:new(0, 0, 1, 1)
+            overlay:initialise()
+            overlay.playerIndex = index
+            overlay:setWantMouseEvents(false)
+            overlay:setFollowGameWorld(true)
+            overlay:setRenderThisPlayerOnly(index)
+            overlay:addToUIManager()
+            nameOverlays[index] = overlay
+        elseif overlay and not active then
+            overlay:removeFromUIManager()
+            nameOverlays[index] = nil
+        end
+    end
+end
+
+local function removeNameOverlays()
+    for index, overlay in pairs(nameOverlays) do
+        overlay:removeFromUIManager()
+        nameOverlays[index] = nil
+    end
 end
 
 local LEGEND_ZONES = { "area", "parking", "work", "sorting_floor", "trash_pile", "lumber", "log_yard", "farm", "fishing", "burial", "pyre", "rest", "social",
@@ -967,7 +999,6 @@ function Visuals.renderLabels()
         end
         drawLegend()
     end
-    renderCompanionLabels()
     return true
 end
 
@@ -991,6 +1022,8 @@ function Visuals.onRenderTick()
     end
     local ok, reason = pcall(Visuals.renderWorld)
     if not ok then reportFailure("base-visuals-world", reason) end
+    local namesOk, namesReason = pcall(ensureNameOverlays)
+    if not namesOk then reportFailure("companion-name-overlay", namesReason) end
     if SC.HygieneEffects and type(SC.HygieneEffects.ensureOverlay) == "function" then
         local effectOk, ready, effectReason =
             pcall(SC.HygieneEffects.ensureOverlay)
@@ -1051,6 +1084,7 @@ function Visuals.status()
 end
 
 function Visuals.reset()
+    removeNameOverlays()
     Visuals.setEnabled(false)
     refreshDue = 0
     constructionRefreshDue, externalReconcileDue = 0, 0

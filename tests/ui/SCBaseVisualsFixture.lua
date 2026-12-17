@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
 
 require = function(name)
+    if name == "ISUI/ISUIElement" then return ISUIElement end
     error("SCBaseVisuals must not depend on server-side helper modules: " .. tostring(name))
 end
 
@@ -36,8 +37,47 @@ local fixture = {
     draft = nil,
     splitScreen = false,
     cameraShift = {},
+    viewportTop = {},
+    worldElements = {},
 }
 SCBaseVisualsFixture = fixture
+
+ISUIElement = {}
+function ISUIElement:derive(name)
+    return setmetatable({ Type = name }, { __index = self })
+end
+function ISUIElement:new(x, y, width, height)
+    return setmetatable({ x = x, y = y, width = width, height = height }, { __index = self })
+end
+function ISUIElement:initialise() end
+function ISUIElement:setWantMouseEvents(value) self.wantMouseEvents = value end
+function ISUIElement:setFollowGameWorld(value) self.followGameWorld = value end
+function ISUIElement:setRenderThisPlayerOnly(index) self.worldPlayer = index end
+function ISUIElement:addToUIManager()
+    assert(not self.added, "element registered twice")
+    self.added, self.removed = true, false
+    fixture.worldElements[#fixture.worldElements + 1] = self
+end
+function ISUIElement:removeFromUIManager()
+    for index, element in ipairs(fixture.worldElements) do
+        if element == self then
+            table.remove(fixture.worldElements, index)
+            self.added, self.removed = false, true
+            return
+        end
+    end
+    error("removed an unregistered element")
+end
+
+function fixture.drawWorldNames()
+    for _, element in ipairs(fixture.worldElements) do
+        assert(element.followGameWorld == true and element.worldPlayer ~= nil,
+            "companion name elements must be pinned to a world viewport")
+        fixture.worldPlayer = element.worldPlayer
+        element:render()
+        fixture.worldPlayer = nil
+    end
+end
 
 local player = { x = 10, y = 10, z = 0 }
 function player:getX() return self.x end
@@ -99,7 +139,7 @@ function getPlayer() return player end
 function getPlayerScreenLeft(index)
     return fixture.splitScreen and index == 1 and 960 or 0
 end
-function getPlayerScreenTop(index) return 0 end
+function getPlayerScreenTop(index) return fixture.viewportTop[index] or 0 end
 function getPlayerScreenWidth(index) return fixture.splitScreen and 960 or 1920 end
 function getPlayerScreenHeight(index) return 1080 end
 function isoToScreenX(index, x, y, z)
@@ -107,7 +147,7 @@ function isoToScreenX(index, x, y, z)
         + (fixture.cameraShift[index] or 0)
 end
 function isoToScreenY(index, x, y, z)
-    return 222 + (y - 11) * 10
+    return getPlayerScreenTop(index) + 222 + (y - 11) * 10
 end
 function getMouseX() return fixture.mouseX end
 function getMouseY() return fixture.mouseY end
@@ -153,8 +193,13 @@ function textManager:MeasureStringX(font, value)
     return #value * 8
 end
 function textManager:DrawStringCentre(font, x, y, value, red, green, blue, alpha)
+    -- The engine adds the viewport origin during the world text pass.
+    local index = fixture.worldPlayer
+    local left = index ~= nil and getPlayerScreenLeft(index) or 0
+    local top = index ~= nil and getPlayerScreenTop(index) or 0
     fixture.labels[#fixture.labels + 1] = {
-        font = font, x = x, y = y, value = value,
+        font = font, x = x + left, y = y + top, value = value,
+        localX = x, localY = y, view = index,
         red = red, green = green, blue = blue, alpha = alpha,
     }
 end
