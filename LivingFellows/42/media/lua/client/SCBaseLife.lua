@@ -6279,7 +6279,8 @@ function BaseLife.jobAutoRetry(job)
     for _, marker in ipairs(AUTO_RETRY_UNCERTAIN_MARKERS) do
         if string.find(reason, marker, 1, true) then return false end
     end
-    if SC.CampJobs.definition(job.type).longUncertainRetry and string.find(reason, "missing", 1, true) then return false end
+    local _, blocksAutoRetry = SC.CampJobs.longRetryFor(job, reason)
+    if blocksAutoRetry then return false end
     return reason == "generator_service_retry" or reason == "generator_service_unloaded" or transientJobDelay(job, reason) ~= nil or AUTO_RETRY_BLOCKERS[reason] == true
         or BaseLife.navigationFailure(reason)
         or string.find(reason, "missing_build_supply:", 1, true) == 1

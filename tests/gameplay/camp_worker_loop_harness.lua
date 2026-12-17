@@ -106,5 +106,38 @@ end
 
 assert(#errors == 0, table.concat(errors, "\n"))
 assert(#rows > 312, "worker cases did not load")
+-- Job retry eligibility also applies when the worker has no active lease.
+-- Check it separately from the worker tick observations above.
+local missingFuel = "missing_supply:Base.PetrolCan"
+local missingPump = "base_tire_pump_missing"
+local upkeepPreparationMs = 180000
+local parkedRetries = {
+    { kind = "refuel_generator", reason = missingFuel, retry = false },
+    { kind = "repair", reason = missingFuel, retry = true },
+    { kind = "cook", reason = missingFuel, retry = true },
+    { kind = "repair", reason = missingFuel .. ":chef_native_queue_rejected", retry = false },
+    { kind = "generator_service", reason = "generator_service_unloaded", retry = true },
+    { kind = "inflate_tires", reason = missingPump, retry = true,
+        target = {}, supplyDelay = upkeepPreparationMs },
+    { kind = "inflate_tires", reason = missingPump, retry = false, target = { stage = "working" } },
+    { kind = "inflate_tires", reason = missingPump, retry = false,
+        target = { stage = "selecting", before = 0 } },
+}
+for _, case in ipairs(parkedRetries) do
+    local ctx = F.new()
+    local job = ctx.job(case.kind, { target = case.target })
+    job.state, job.attempts, job.blocker = "blocked", 6, case.reason
+    local retry = ctx.life.jobAutoRetry(job)
+    local supplyDelay = ctx.life.upkeepSupplyRetryMs(job, job.blocker)
+    ctx.cleanup()
+    local name = case.kind .. "/" .. case.reason
+    assert(retry == case.retry,
+        "parked retry " .. name .. " expected " .. tostring(case.retry) .. ", got " .. tostring(retry))
+    assert(supplyDelay == case.supplyDelay,
+        "upkeep preparation retry delay " .. name .. " expected " .. tostring(case.supplyDelay)
+            .. ", got " .. tostring(supplyDelay))
+end
+
 SC_TEST_GOLDEN = table.concat(rows, "\n")
 SC_TEST_REPORT = "CAMP_WORKER_LOOP rows=" .. #rows .. " known_gaps=" .. #gaps
+    .. " parked_retry_checks=" .. #parkedRetries

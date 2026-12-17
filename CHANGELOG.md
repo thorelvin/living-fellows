@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.263 - Camp job retry policy
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Camp job definitions now declare their longer retry delays and missing-state recovery rules.
+
 ## 0.27.262 - Camp worker dispatch
 
 Bridge protocol 42.22-isocompanion-41.

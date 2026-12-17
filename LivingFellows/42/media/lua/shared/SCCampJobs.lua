@@ -100,6 +100,14 @@ local trapRetry = {
     trapper_approach_unavailable = 30000,
 }
 
+local LONG_RETRY_MS = 3600000
+local fuelLongRetryReasons = {
+    -- A missing native state must also keep a parked job from retrying.
+    { contains = "missing", blocksAutoRetry = true },
+    { contains = "uncertain" },
+    { contains = "unreadable" },
+}
+
 function Jobs.heatCleanup(job)
     local target = job and job.type == "cook" and job.target
     return target and (target.outdoorCleanup == true or target.ovenCleanup ~= nil)
@@ -212,6 +220,13 @@ local definitions = {
         watchDuty = true,
         affinity = { chef = 30 },
         update = "cook",
+        longRetryReasons = {
+            { exact = "chef_restart_needs_recovery" },
+            { exact = "chef_fire_recovery_required" },
+            { contains = "receipt" },
+            { contains = "outcome_unknown" },
+            { contains = "chef_native" },
+        },
         workVoiceGroup = "cook",
     },
     preserve = {
@@ -317,7 +332,7 @@ local definitions = {
         cancelRoute = "baseWork",
         expiredWork = "fuelReceipt",
         reach = "roadVehicle",
-        longUncertainRetry = true,
+        longRetryReasons = fuelLongRetryReasons,
         upkeepPreparation = true,
         update = "vehicle_upkeep",
         upkeepOrder = 1,
@@ -359,7 +374,7 @@ local definitions = {
         cancelRoute = "baseWork",
         expiredWork = "fuelReceipt",
         reach = "generator",
-        longUncertainRetry = true,
+        longRetryReasons = fuelLongRetryReasons,
         update = "refuel_generator",
         workVoiceGroup = "generator",
     },
@@ -369,7 +384,7 @@ local definitions = {
         cancelRoute = "baseWork",
         expiredWork = "fuelReceipt",
         reach = "roadVehicle",
-        longUncertainRetry = true,
+        longRetryReasons = fuelLongRetryReasons,
         update = "refuel_vehicle",
         workVoiceGroup = "fuel",
     },
@@ -497,7 +512,7 @@ local definitions = {
         cancelRoute = "baseWork",
         expiredWork = "fuelReceipt",
         reach = "roadVehicle",
-        longUncertainRetry = true,
+        longRetryReasons = fuelLongRetryReasons,
         upkeepPreparation = true,
         update = "vehicle_upkeep",
         upkeepOrder = 2,
@@ -530,6 +545,20 @@ end
 
 function Jobs.definition(kind)
     return definitions[Jobs.canonicalType(kind)] or unknown
+end
+
+function Jobs.longRetryFor(job, reason, policy)
+    local rules = (policy or Jobs.definition(job.type)).longRetryReasons
+    if not rules then return nil end
+    local text = tostring(reason or "")
+    for index = 1, #rules do
+        local rule = rules[index]
+        if (rule.exact and reason == rule.exact)
+            or (rule.contains and string.find(text, rule.contains, 1, true)) then
+            return LONG_RETRY_MS, rule.blocksAutoRetry
+        end
+    end
+    return nil
 end
 
 function Jobs.roleLossRule(job, role)

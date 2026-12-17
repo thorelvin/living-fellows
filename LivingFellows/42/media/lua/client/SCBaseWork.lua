@@ -3310,20 +3310,10 @@ function BaseWork.update(actor, player, runtime)
                 return true, why or "floor_visual_release_pending"
             end
         end
-        local uncertainChef = update == "cook" and (reason == "chef_restart_needs_recovery"
-            or reason == "chef_fire_recovery_required"
-            or string.find(tostring(reason or ""), "receipt", 1, true) ~= nil
-            or string.find(tostring(reason or ""), "outcome_unknown", 1, true) ~= nil
-            or string.find(tostring(reason or ""), "chef_native", 1, true) ~= nil
-            or reason == "chef_heating_receipt_missing")
         local supplyRetryMs = SC.BaseLife.upkeepSupplyRetryMs
             and SC.BaseLife.upkeepSupplyRetryMs(job, reason)
-        local uncertainRefuel = not supplyRetryMs and entry and entry.longUncertainRetry
-            and (string.find(tostring(reason or ""), "uncertain", 1, true) ~= nil
-                or string.find(tostring(reason or ""), "unreadable", 1, true) ~= nil
-                or string.find(tostring(reason or ""), "missing", 1, true) ~= nil)
-        local retryMs = supplyRetryMs or (uncertainChef or uncertainRefuel)
-            and 3600000 or (U().config("baseJobRetryMs") or 10000)
+        local retryMs = supplyRetryMs or SC.CampJobs.longRetryFor(job, reason, entry)
+            or U().config("baseJobRetryMs") or 10000
         if entry and entry.unstartedCraft
             and not job.target.settle and not job.target.started then
             local cancelled, why = SC.BaseLife.cancelJob(job.id)
