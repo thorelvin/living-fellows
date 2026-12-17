@@ -79,7 +79,9 @@ def evidence_errors(name, group, source_sites, sources):
             elif name not in MARK.findall(site["anchor"]):
                 errors.append(f"{name}: writer anchor does not identify the mark")
             assigns_value = re.search(r"(?<![=~<>])=(?!=)\s*(?!nil\b)\S", site["anchor"])
-            delegates_mark = binding is not None and "SC.BaseFuel.mark(" in site["anchor"]
+            delegates_mark = binding is not None and any(
+                prefix in site["anchor"] for prefix in ("SC.BaseFuel.mark(", "Custody.mark(")
+            )
             if not assigns_value and not delegates_mark:
                 errors.append(f"{name}: writer anchor is not an assignment or a bound mark call")
         if group == "settlement" and not text_field(site, "outcome"):

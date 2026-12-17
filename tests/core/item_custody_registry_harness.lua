@@ -73,4 +73,29 @@ Custody.define("outer", { { steps = {
 } } })
 assert(Custody.check("outer", {}, "outer", nil, "wash"))
 assert(nestedOkay == false and nestedFailure ~= nil and ownerFailures == 1)
-SC_TEST_REPORT = "CUSTODY_REGISTRY_PASS duplicate_logs=2 rejected_mark_atomic=true late_owner=true nested_error=true"
+local mark = "writer-test-mark"
+local item = { data = {} }
+LivingFellows.GameplayUtil = { modData = function(candidate) return candidate.data end }
+assert(Custody.claim {
+    name = "writer", owner = "Writer", marks = { mark },
+    check = function() return false end,
+    live = function(_, data, key) return data[key] == "current" end,
+})
+assert(not Custody.live(item, mark), "empty slot is free")
+assert(Custody.mark(item, mark, "current") and Custody.live(item, mark), "free slot is writable")
+assert(Custody.mark(item, mark, "current"), "same holder can renew its mark")
+assert(not Custody.mark(item, mark, "next") and item.data[mark] == "current", "live holder keeps its mark")
+assert(not Custody.unmark(item, mark, "next") and item.data[mark] == "current", "foreign holder cannot unmark")
+assert(Custody.unmark(item, mark, "current") and item.data[mark] == nil, "exact holder can unmark")
+item.data[mark] = "retired"
+assert(not Custody.live(item, mark) and Custody.mark(item, mark, "next"), "stale mark is writable")
+assert(not Custody.mark({}, mark, "next") and not Custody.unmark({}, mark, "next"), "missing ModData fails closed")
+
+local foreign = "unregistered-test-mark"
+item.data[foreign] = "current"
+assert(Custody.live(item, foreign) and not Custody.mark(item, foreign, "next"), "unknown ownership stays protected")
+assert(Custody.mark(item, foreign, "next", function() return false end), "legacy writer can prove its private mark is stale")
+item.data[mark] = "current"
+assert(not Custody.mark(item, mark, "next", function() return false end),
+    "registered owner takes precedence over a legacy liveness check")
+SC_TEST_REPORT = "CUSTODY_REGISTRY_PASS duplicate_logs=2 rejected_mark_atomic=true late_owner=true nested_error=true exact_writers=true"

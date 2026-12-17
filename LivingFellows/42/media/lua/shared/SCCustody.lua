@@ -60,6 +60,43 @@ function Custody.claim(spec)
     return true
 end
 
+local function markData(item)
+    local util = SC.GameplayUtil
+    local data = item and util and util.modData(item)
+    return type(data) == "table" and data or nil
+end
+
+local function holderLive(item, data, mark, unregisteredCheck)
+    local owner = ownersByMark[mark]
+    local check = owner and owner.live or not owner and unregisteredCheck
+    -- Without a liveness rule, an occupied slot stays with its holder.
+    return not check or check(item, data, mark) == true
+end
+
+function Custody.live(item, mark)
+    local data = markData(item)
+    return data ~= nil and type(mark) == "string" and data[mark] ~= nil
+        and holderLive(item, data, mark)
+end
+
+-- unregisteredCheck preserves the Fuel API's support for callers with their
+-- own marker. A registered mark always uses its declared owner's rule.
+function Custody.mark(item, mark, value, unregisteredCheck)
+    local data = markData(item)
+    if not data or type(mark) ~= "string" then return false end
+    local holder = data[mark]
+    if holder ~= nil and holder ~= value and holderLive(item, data, mark, unregisteredCheck) then return false end
+    data[mark] = value
+    return data[mark] == value
+end
+
+function Custody.unmark(item, mark, value)
+    local data = markData(item)
+    if not data or type(mark) ~= "string" or data[mark] ~= value then return false end
+    data[mark] = nil
+    return data[mark] == nil
+end
+
 function Custody.define(name, phases)
     -- Some test groups deliberately load the same owner again. Unlink its old
     -- steps so subsequent registrations touch only active views.

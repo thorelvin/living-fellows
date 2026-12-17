@@ -332,19 +332,16 @@ end
 local function tag(item, job)
     local data = item and util().modData(item)
     local id = data and util().itemStableId(item, true)
-    local holder = data and data[MARK]
-    -- A mark left by a cancelled or finished batch no longer holds the item,
-    -- as custody already reports. Only another live batch keeps it.
-    if not id or (holder ~= nil and holder ~= job.id and life().job(holder) ~= nil) then
-        return nil
-    end
-    data[MARK] = job.id
+    if not id or not SC.Custody.mark(item, MARK, job.id) then return nil end
     return id
 end
 
-local function clearTag(item)
-    local data = util().modData(item)
-    if data then data[MARK] = nil end
+local function clearTag(item, id)
+    if id == nil then
+        local data = util().modData(item)
+        id = data and data[MARK]
+    end
+    SC.Custody.unmark(item, MARK, id)
 end
 
 local function at(actor, object, intent)
@@ -423,7 +420,7 @@ local function gather(actor, inventory, job, object)
                 return review(job, "ingredient transfer rollback failed")
             end
             if not moved then
-                if util().inventoryContains(source, item) then clearTag(item) end
+                if util().inventoryContains(source, item) then clearTag(item, job.id) end
                 return false, "preserve_transfer_blocked", true
             end
             job.assignedId = util().idOf(actor)
@@ -720,7 +717,7 @@ local function returnSupplies(actor, inventory, job)
             if not moved then
                 return false, "preserve_supplies_return_blocked", true
             end
-            clearTag(item)
+            clearTag(item, job.id)
             return true, "preserve_return_supplies"
         end
     end
@@ -757,7 +754,7 @@ local function deliver(actor, inventory, job)
             local moved, detail = send(actor, inventory, destination, item)
             if detail == "transfer_rollback_failed" then return review(job, "output transfer rollback failed") end
             if not moved then break end
-            clearTag(item)
+            clearTag(item, job.id)
             table.remove(target.outputs, 1)
             return true, "preserve_delivered"
         end
@@ -851,16 +848,18 @@ if SC.Lifecycle then
     end, { order = 21 })
 end
 
-local function held(_, data)
-    local id = type(data) == "table" and data[MARK]
-    if type(id) ~= "string" then return false end
+local function liveMark(_, data)
     local owner = life()
-    return not owner or owner.job(id) ~= nil
+    return not owner or owner.job(data[MARK]) ~= nil
+end
+
+local function held(item, data)
+    return type(data) == "table" and type(data[MARK]) == "string" and liveMark(item, data)
 end
 
 if SC.Custody and not SC.Custody.registered("preservation", "SCPreserve") then
     SC.Custody.claim {
-        name = "preservation", owner = "SCPreserve", marks = { MARK }, check = held,
+        name = "preservation", owner = "SCPreserve", marks = { MARK }, check = held, live = liveMark,
         clearOnHolderGone = false,
     }
 end

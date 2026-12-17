@@ -1478,7 +1478,7 @@
       {
         "file": "client/SCBaseFuel.lua",
         "function": "Fuel.mark",
-        "anchor": "data[key] = jobId",
+        "anchor": "return Custody.mark(item, key or Fuel.MARKER, jobId, liveMark)",
         "binding": {
           "file": "client/SCBaseFuel.lua",
           "anchor": "Fuel.MARKER = \"LF_RefuelJobId\""
@@ -2050,7 +2050,7 @@
       {
         "file": "client/SCBaseFuel.lua",
         "function": "Fuel.mark",
-        "anchor": "data[key] = jobId",
+        "anchor": "return Custody.mark(item, key or Fuel.MARKER, jobId, liveMark)",
         "binding": {
           "file": "client/SCBaseFuel.lua",
           "anchor": "Fuel.UPKEEP_MARKER = \"LF_UpkeepJobId\""
@@ -2434,7 +2434,7 @@
       {
         "file": "client/SCPreserve.lua",
         "function": "tag",
-        "anchor": "data[MARK] = job.id",
+        "anchor": "SC.Custody.mark(item, MARK, job.id)",
         "binding": {
           "file": "client/SCPreserve.lua",
           "anchor": "local MARK = \"SC_PreservationJob\""
@@ -2445,7 +2445,7 @@
       {
         "file": "client/SCPreserve.lua",
         "function": "clearTag",
-        "anchor": "data[MARK] = nil",
+        "anchor": "SC.Custody.unmark(item, MARK, id)",
         "outcome": "Verified delivery or return clears the mark. Cancelling the batch releases its claim, and a mark whose batch is gone no longer holds the item."
       }
     ],

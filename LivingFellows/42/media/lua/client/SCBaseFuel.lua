@@ -28,9 +28,7 @@ end
 -- item. A cancelled job, a worker who died carrying it or a can the player
 -- took leaves the marker behind, and that must not hide the item from every
 -- camp system for good.
-function Fuel.liveMarker(item, key)
-    local data = item and U().modData(item) or nil
-    local jobId = type(data) == "table" and data[key or Fuel.MARKER] or nil
+local function liveJobForItem(item, jobId)
     local job = jobId ~= nil and SC.BaseLife and type(SC.BaseLife.job) == "function"
         and SC.BaseLife.job(jobId) or nil
     local target = type(job) == "table" and job.target or nil
@@ -40,6 +38,15 @@ function Fuel.liveMarker(item, key)
         return nil
     end
     return jobId
+end
+
+function Fuel.liveMarker(item, key)
+    local data = item and U().modData(item) or nil
+    return liveJobForItem(item, type(data) == "table" and data[key or Fuel.MARKER] or nil)
+end
+
+local function liveMark(item, data, key)
+    return liveJobForItem(item, data[key]) ~= nil
 end
 
 function Fuel.reserved(item)
@@ -52,7 +59,7 @@ if not Custody.registered("refuel-or-upkeep", "SCBaseFuel") then
     Custody.claim {
         name = "refuel-or-upkeep", owner = "SCBaseFuel",
         marks = { "LF_RefuelJobId", "LF_UpkeepJobId" },
-        check = Checks.refuelOrUpkeep, clearOnHolderGone = true,
+        check = Checks.refuelOrUpkeep, live = liveMark, clearOnHolderGone = true,
         deathOrder = { LF_RefuelJobId = 2, LF_UpkeepJobId = 3 },
     }
 end
@@ -214,21 +221,11 @@ function Fuel.marker(item, key)
 end
 
 function Fuel.mark(item, jobId, key)
-    key = key or Fuel.MARKER
-    local data = item and U().modData(item) or nil
-    if type(data) ~= "table" then return false end
-    if data[key] ~= nil and data[key] ~= jobId
-        and Fuel.liveMarker(item, key) ~= nil then return false end
-    data[key] = jobId
-    return data[key] == jobId
+    return Custody.mark(item, key or Fuel.MARKER, jobId, liveMark)
 end
 
 function Fuel.clearMark(item, jobId, key)
-    key = key or Fuel.MARKER
-    local data = item and U().modData(item) or nil
-    if type(data) ~= "table" or data[key] ~= jobId then return false end
-    data[key] = nil
-    return data[key] == nil
+    return Custody.unmark(item, key or Fuel.MARKER, jobId)
 end
 
 function Fuel.gasAmount(item)

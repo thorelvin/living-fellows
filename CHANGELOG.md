@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.255 - Shared custody mark writer
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Write preservation, refuel and upkeep custody markers through a shared exact-holder check. Live holders stay protected and known stale records can be reclaimed.
+
 ## 0.27.254 - Camp abandonment declarations
 
 Bridge protocol 42.22-isocompanion-41.
