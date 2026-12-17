@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.270 - Retry missing Chef actions normally
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Chefs use the normal retry when a native cooking action cannot be created. Queue errors still get the one-hour recovery delay.
+
 ## 0.27.269 - Show pending sorting handoffs
 
 Bridge protocol 42.22-isocompanion-41.

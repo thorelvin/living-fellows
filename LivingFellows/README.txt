@@ -1,4 +1,4 @@
-Living Fellows 0.27.269 - release
+Living Fellows 0.27.270 - release
 
 FIELD GUIDE
 https://thorelvin.github.io/living-fellows/

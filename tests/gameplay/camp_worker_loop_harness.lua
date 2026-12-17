@@ -117,6 +117,8 @@ local parkedRetries = {
     { kind = "refuel_generator", reason = missingFuel, retry = false },
     { kind = "repair", reason = missingFuel, retry = true },
     { kind = "cook", reason = missingFuel, retry = true },
+    { kind = "cook", reason = "chef_native_action_missing", retry = true },
+    { kind = "cook", reason = "chef_native_queue_rejected", retry = false },
     { kind = "repair", reason = missingFuel .. ":chef_native_queue_rejected", retry = false },
     { kind = "generator_service", reason = "generator_service_unloaded", retry = true },
     { kind = "inflate_tires", reason = missingPump, retry = true,

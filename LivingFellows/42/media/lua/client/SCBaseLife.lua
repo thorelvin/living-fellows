@@ -6309,13 +6309,14 @@ function BaseLife.jobAutoRetry(job)
     if job.type == "preserve" then return job.target.phase ~= "review" end
     if reason == "haul_scan_changed" and (tonumber(job.haulScanChanges) or 0) >= 3 then return false end
     if BaseLife.upkeepSupplyRetryMs(job, reason) then return true end
+    local _, blocksAutoRetry, ordinaryRetry = SC.CampJobs.longRetryFor(job, reason)
+    if ordinaryRetry then return true end
     -- Preserve conservative native-effect/receipt recovery. In particular,
     -- vehicle controllers deliberately request a longer check for any missing
     -- native state; the ordinary few-minute policy must never shorten it.
     for _, marker in ipairs(AUTO_RETRY_UNCERTAIN_MARKERS) do
         if string.find(reason, marker, 1, true) then return false end
     end
-    local _, blocksAutoRetry = SC.CampJobs.longRetryFor(job, reason)
     if blocksAutoRetry then return false end
     return reason == "generator_service_retry" or reason == "generator_service_unloaded" or transientJobDelay(job, reason) ~= nil or AUTO_RETRY_BLOCKERS[reason] == true
         or BaseLife.navigationFailure(reason)

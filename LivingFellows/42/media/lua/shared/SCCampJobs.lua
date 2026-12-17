@@ -225,6 +225,7 @@ local definitions = {
         affinity = { chef = 30 },
         update = "cook",
         longRetryReasons = {
+            { exact = "chef_native_action_missing", ordinaryRetry = true },
             { exact = "chef_restart_needs_recovery" },
             { exact = "chef_fire_recovery_required" },
             { contains = "receipt" },
@@ -566,6 +567,7 @@ function Jobs.longRetryFor(job, reason, policy)
         local rule = rules[index]
         if (rule.exact and reason == rule.exact)
             or (rule.contains and string.find(text, rule.contains, 1, true)) then
+            if rule.ordinaryRetry then return nil, nil, true end
             return LONG_RETRY_MS, rule.blocksAutoRetry
         end
     end

@@ -299,7 +299,7 @@ end
 
 for _, reason in ipairs({
     "chef_restart_needs_recovery", "chef_fire_recovery_required", "chef_supply_receipt_unavailable",
-    "chef_pasta_outcome_unknown", "chef_native_queue_rejected", "chef_heating_receipt_missing",
+    "chef_pasta_outcome_unknown", "chef_native_action_missing", "chef_native_queue_rejected", "chef_heating_receipt_missing",
 }) do
     retry(reason, cook, reason)
 end
