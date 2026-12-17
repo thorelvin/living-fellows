@@ -3459,6 +3459,16 @@ $decisionLoopFiles = @(
     (Join-Path $Gameplay 'decision_loop_gaps.txt'),
     (Join-Path $Gameplay 'decision_loop_harness.lua')) }
 
+@{ Name = 'decision-delegates'
+    Golden = (Join-Path $Gameplay 'decision_delegates.golden.txt'); Files = $decisionLoopFiles + @(
+    (Join-Path $Gameplay 'decision_loop_fixture.lua'),
+    (Join-Path $Gameplay 'decision_delegates_fixture.lua'),
+    (Join-Path $Gameplay 'decision_delegates_follow.lua'),
+    (Join-Path $Gameplay 'decision_delegates_hold.lua'),
+    (Join-Path $Gameplay 'decision_delegates_tactical.lua'),
+    (Join-Path $Gameplay 'decision_delegates_work.lua'),
+    (Join-Path $Gameplay 'decision_delegates_harness.lua')) }
+
 @{ Name = 'decision-loop-survival-handoff'; Extended = $true
     Files = $decisionLoopFiles + @(
     (Join-Path $Client 'SCCommands.lua'),

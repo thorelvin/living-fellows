@@ -87,6 +87,7 @@ function SC_TEST_DECISION_LOOP_FIXTURE()
         local module, method = target(name)
         module[method] = function(...)
             self.calls[#self.calls + 1] = name .. "/" .. tostring(select("#", ...))
+            if self.traceArgs then self.traceArgs(name, ...) end
             return callback(...)
         end
     end
@@ -154,7 +155,8 @@ function SC_TEST_DECISION_LOOP_FIXTURE()
     c:spy("GameplayUtil.move", function(_, _, intent) return true, intent and intent.action end)
     -- A wrapper can gain protection without changing normal call order. Trace
     -- the feature callback as usual and record the guard's label on errors.
-    SC.GameplayUtil.safeSubsystem = function(label, _, callback, ...)
+    SC.GameplayUtil.safeSubsystem = function(label, actor, callback, ...)
+        if c.traceArgs then c.traceArgs("GameplayUtil.safeSubsystem", label, actor, callback, ...) end
         local values = Call.pack(pcall(callback, ...))
         if values[1] ~= true then
             c.calls[#c.calls + 1] = "guard(" .. label .. ")"

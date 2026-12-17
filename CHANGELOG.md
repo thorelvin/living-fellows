@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.288 - Record legacy decision delegates
+
+Bridge protocol 42.22-isocompanion-41.
+
+- The stock delegate replay records exact arguments, state and timing for owned activity, Follow, Tactical and Work.
+
 ## 0.27.287 - Verify companion decision and retry contracts
 
 Bridge protocol 42.22-isocompanion-41.

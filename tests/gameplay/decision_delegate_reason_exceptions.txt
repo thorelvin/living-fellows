@@ -1,0 +1,2 @@
+# Scope/literal | Why this is not a separate outcome
+hold/: | Separator in the native owner and action labels.

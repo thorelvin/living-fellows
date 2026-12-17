@@ -45,6 +45,7 @@ if ($Scope -ne 'Metadata') { $tests += @(
     'tests\source\test_kahlua_headroom.py',
     'tests\source\test_cleanup_checks.py',
     'tests\source\test_decision_priorities.py',
+    'tests\source\test_decision_delegate_reasons.py',
     'tests\source\test_item_marks.py',
     'tests\source\test_job_types.py',
     'tests\source\test_job_retry.py',

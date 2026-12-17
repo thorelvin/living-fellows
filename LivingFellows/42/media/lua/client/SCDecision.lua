@@ -1538,6 +1538,8 @@ local function enforceVehicleExitPolicy(actor, player, commands, snapshot)
     return true, "exiting_vehicle"
 end
 
+Decision._enforceVehicleExitPolicyForTests = enforceVehicleExitPolicy
+
 local function doFollow(actor, player, rootRuntime, commands, snapshot, boardingWithdrawal)
     local utility = U()
     local trace = SC.Performance and SC.Performance.slowFollowTraceFor
