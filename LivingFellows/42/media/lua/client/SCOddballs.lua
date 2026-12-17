@@ -19,6 +19,8 @@ local SEARCH_OFFSETS = {
     { 12, 0 }, { -12, 0 }, { 0, 12 }, { 0, -12 },
 }
 
+-- Scene modules supply their signature equipment. Each optional personal kit
+-- belongs to the first named member of its encounter.
 local definitions = {
     { id = "gut_cloaked_red", name = "Red Odell Pruitt",
         archetype = "oddball_roamer", kind = "roamer",
@@ -29,12 +31,19 @@ local definitions = {
         archetype = "oddball_resident", kind = "resident",
         identity = { forename = "Kevin", surname = "Dupree", gender = "male",
             outfit = "Spiffo", extras = { "Base.Hat_Spiffo", "Base.SpiffoTail" },
-            visualSeed = 3100142 }, module = "OddballSpiffo" },
+            visualSeed = 3100142 },
+        roomContains = { "spiff", "clothingstore" },
+        kit = { items = { "Base.Spiffo", "Base.Bandage" } },
+        module = "OddballSpiffo" },
     { id = "shotgun_farmer_wendell", name = "Wendell Skaggs",
+        site = "farm_coop_truck",
         archetype = "oddball_resident", kind = "resident",
         identity = { forename = "Wendell", surname = "Skaggs", gender = "male",
             outfit = "Farmer", extras = { "Base.Hat_StrawHat" },
-            visualSeed = 3100143 }, module = "OddballWendell" },
+            visualSeed = 3100143 },
+        roomContains = { "barn", "farmstorage" },
+        kit = { items = { "Base.CannedCorn", "Base.TinOpener", "Base.WaterBottle" } },
+        module = "OddballWendell" },
     { id = "loretta_ten_and_two", name = "Loretta Biddle",
         archetype = "oddball_resident", kind = "vehicle_resident",
         recruitment = true, trade = true, firstEligibleOffsetDays = 4,
@@ -52,6 +61,7 @@ local definitions = {
             extras = { "Base.Jumper_DiamondPatternTINT",
                 "Base.Trousers_WhiteTINT", "Base.Shoes_Slippers" },
             dirt = 0.1, visualSeed = 3100225 },
+        approachRadius = 12,
         module = "OddballMilli" },
     { id = "evacuation", name = "The Evacuation",
         archetype = "oddball_resident", kind = "resident",
@@ -72,24 +82,32 @@ local definitions = {
         trade = true, recruitment = false, firstEligibleOffsetDays = 3,
         identity = { forename = "Gale", surname = "Mercer", gender = "male",
             outfit = "GigaMart_Employee", visualSeed = 3100156 },
+        rooms = { grocery = true, gigamart = true },
+        kit = { items = { "Base.Pen", "Base.Notebook", "Base.CigarettePack" } },
         module = "OddballGale" },
     { id = "butcher_ambrose_kittredge", name = "Ambrose Kittredge",
         archetype = "oddball_psycho", kind = "resident",
         recruitment = false, firstEligibleOffsetDays = 3,
         identity = { forename = "Ambrose", surname = "Kittredge",
             gender = "male", outfit = "Meat_Master", gore = 0.5,
-            visualSeed = 3100157 }, module = "OddballButch" },
+            visualSeed = 3100157 },
+        rooms = { butcher = true },
+        kit = { items = { "Base.Salt", "Base.Twine" } },
+        module = "OddballButch" },
     { id = "gunshop_cecil_haskins", name = "Cecil Ray Haskins",
         archetype = "oddball_psycho", kind = "resident",
         trade = true, recruitment = false, firstEligibleOffsetDays = 3,
         identity = { forename = "Cecil Ray", surname = "Haskins",
             gender = "male", outfit = "Hunter", visualSeed = 3100158 },
+        rooms = { gunstore = true },
         module = "OddballCecil" },
     { id = "checkpoint_deputy_rhonda", name = "Deputy Rhonda Vance",
         archetype = "oddball_psycho", kind = "resident", captives = true,
         recruitment = true, firstEligibleOffsetDays = 3,
         identity = { forename = "Rhonda", surname = "Vance", gender = "female",
             outfit = "Sheriff_Deputy", visualSeed = 3100144 },
+        rooms = { policestorage = true, policelocker = true },
+        kit = { items = { "Base.Torch", "Base.Whistle" } },
         module = "OddballDeputy" },
     { id = "cult_brother_silas", name = "Brother Silas Crane",
         archetype = "oddball_psycho", kind = "resident",
@@ -107,29 +125,40 @@ local definitions = {
             { forename = "Morris", surname = "Pike", gender = "male",
                 outfit = "Cultist", visualSeed = 3100148 },
         }, memberRoles = { "leader", "cultist", "cultist", "cultist" },
+        rooms = { church = true },
+        kit = { items = { "Base.Book", "Base.Candle" } },
         module = "OddballSilas" },
     { id = "ringmaster_rusty_pell", name = "Rusty Pell",
         archetype = "oddball_psycho", kind = "resident",
         firstEligibleOffsetDays = 3, recruitment = true,
         identity = { forename = "Rusty", surname = "Pell", gender = "male",
             outfit = "CostumeWildWestClown", visualSeed = 3100149 },
+        rooms = { theatre = true, theater = true },
+        kit = { items = { "Base.Dice", "Base.CardDeck" } },
         module = "OddballRusty" },
     { id = "wedding_lonnie_tackett", name = "Lonnie Tackett",
         archetype = "oddball_psycho", kind = "resident", recruitment = false,
         firstEligibleOffsetDays = 3,
         identity = { forename = "Lonnie", surname = "Tackett", gender = "male",
             outfit = "Groom", visualSeed = 3100150 },
+        rooms = { church = true },
+        kit = { items = { "Base.Photo", "Base.Tissue" } },
         module = "OddballLonnie" },
     { id = "postman_virgil_toombs", name = "Virgil Toombs",
         archetype = "oddball_resident", kind = "resident", recruitment = true,
         identity = { forename = "Virgil", surname = "Toombs", gender = "male",
             outfit = "Postal", visualSeed = 3100151 },
+        rooms = { post = true, postoffice = true },
+        kit = { items = { "Base.Pen", "Base.Map" } },
         module = "OddballVirgil" },
     { id = "duelist_clem_sutter", name = "Clem Sutter",
         archetype = "oddball_resident", kind = "resident", recruitment = true,
         identity = { forename = "Clem", surname = "Sutter", gender = "male",
             outfit = "MallSecurity", extras = { "Base.Hat_Cowboy" },
-            visualSeed = 3100152 }, module = "OddballClem" },
+            visualSeed = 3100152 },
+        rooms = { clothingstore = true, bar = true },
+        kit = { items = { "Base.Dice", "Base.Bandage" } },
+        module = "OddballClem" },
     { id = "sniper_purdy_clan", name = "The Purdy Clan",
         archetype = "oddball_psycho", kind = "resident",
         firstEligibleOffsetDays = 3, memberCountMin = 3, memberCountMax = 3,
@@ -144,25 +173,35 @@ local definitions = {
             { forename = "Wade", surname = "Purdy", gender = "male",
                 outfit = "Redneck", visualSeed = 3100155 },
         }, memberRoles = { "leader", "son", "son" },
+        rooms = { barn = true, farmstorage = true },
+        kit = { items = { "Base.CannedSardines", "Base.TinOpener" } },
         module = "OddballPurdy" },
     { id = "duchess_hollis_burkett", name = "Hollis Burkett",
+        site = "farm_coop",
         archetype = "oddball_resident", kind = "resident",
         recruitment = true, firstEligibleOffsetDays = 3,
         identity = { forename = "Hollis", surname = "Burkett",
             gender = "male", outfit = "Farmer", visualSeed = 3100159 },
+        roomContains = { "barn", "farmstorage" },
+        kit = { items = { "Base.SeedBag", "Base.CigarettePack" } },
         module = "OddballHollis" },
     { id = "party_room12_delbert", name = "Delbert Sloan",
+        site = "party_room",
         archetype = "oddball_resident", kind = "resident",
         recruitment = true, firstEligibleOffsetDays = 3,
         identity = { forename = "Delbert", surname = "Sloan",
             gender = "male", outfit = "Bathrobe",
             extras = { "Base.Hat_PartyHat_TINT" },
-            visualSeed = 3100160 }, module = "OddballRoom12" },
+            visualSeed = 3100160 },
+        rooms = { motelroom = true, bedroom = true },
+        module = "OddballRoom12" },
     { id = "ranger_june_whitlock", name = "Ranger June Whitlock",
+        site = "rabbit_ranger",
         archetype = "oddball_resident", kind = "resident",
         recruitment = true, firstEligibleOffsetDays = 3,
         identity = { forename = "June", surname = "Whitlock",
             gender = "female", outfit = "Ranger", visualSeed = 3100161 },
+        rooms = { hunting = true, hunterstorage = true, rangeroffice = true, rangerhall = true },
         module = "OddballJune" },
     { id = "knox_defense_league", name = "Knox Defense League",
         archetype = "oddball_psycho", kind = "patrol",
@@ -186,55 +225,73 @@ local definitions = {
         recruitment = false, firstEligibleOffsetDays = 9,
         identity = { forename = "Vernon", surname = "Ashby", gender = "male",
             outfit = "MadScientist", visualSeed = 3100166 },
+        rooms = { laboratory = true, medical = true, classroom = true, medicalstorage = true },
+        kit = { items = { "Base.Notebook", "Base.Pencil" } },
         module = "OddballAshby" },
     { id = "sin_gluttony_bonnie", name = "Bonnie Mae Leach",
         archetype = "oddball_psycho", kind = "resident", trade = true,
         recruitment = false, firstEligibleOffsetDays = 5,
         identity = { forename = "Bonnie Mae", surname = "Leach",
             gender = "female", outfit = "Waiter_PizzaWhirled",
-            visualSeed = 3100167 }, module = "OddballSins" },
+            visualSeed = 3100167 },
+        rooms = { pizzawhirled = true, bakery = true },
+        kit = { items = { "Base.Salt", "Base.TinOpener" } },
+        module = "OddballSins" },
     { id = "sin_greed_lyman", name = "Lyman Spurlock",
         archetype = "oddball_resident", kind = "resident", trade = true,
         recruitment = false, firstEligibleOffsetDays = 5,
         identity = { forename = "Lyman", surname = "Spurlock",
             gender = "male", outfit = "Classy", visualSeed = 3100168 },
+        rooms = { pawnshop = true },
+        kit = { items = { "Base.Wallet", "Base.MoneyBundle" } },
         module = "OddballSins" },
     { id = "sin_sloth_harlan", name = "Harlan Goode",
         archetype = "oddball_resident", kind = "resident", trade = true,
         recruitment = false, firstEligibleOffsetDays = 5,
         identity = { forename = "Harlan", surname = "Goode",
             gender = "male", outfit = "Bathrobe", visualSeed = 3100169 },
+        rooms = { livingroom = true, lounge = true },
+        kit = { items = { "Base.Pills", "Base.Tissue" } },
         module = "OddballSins" },
     { id = "sin_wrath_duane", name = "Duane Sykes",
         archetype = "oddball_psycho", kind = "resident",
         recruitment = true, firstEligibleOffsetDays = 5,
         identity = { forename = "Duane", surname = "Sykes",
             gender = "male", outfit = "BoxingRed", visualSeed = 3100170 },
+        rooms = { gym = true },
+        kit = { items = { "Base.Bandage", "Base.WaterBottle" } },
         module = "OddballSins" },
     { id = "sin_pride_darlene", name = "Darlene Vickers",
         archetype = "oddball_resident", kind = "resident",
         recruitment = false, firstEligibleOffsetDays = 5,
         identity = { forename = "Darlene", surname = "Vickers",
             gender = "female", outfit = "Classy", visualSeed = 3100171 },
+        rooms = { theatre = true, theater = true },
+        kit = { items = { "Base.Mirror", "Base.Hairspray2" } },
         module = "OddballSins" },
     { id = "christmas_kris_kimbrough", name = "Kris Kimbrough",
         archetype = "oddball_psycho", kind = "resident",
         recruitment = false, firstEligibleOffsetDays = 6,
         identity = { forename = "Kris", surname = "Kimbrough",
             gender = "male", outfit = "Santa", visualSeed = 3100172 },
+        rooms = { toystore = true },
+        kit = { items = { "Base.Card_Christmas", "Base.Charcoal" } },
         module = "OddballKris" },
     { id = "peddler_mister_ebb", name = "Mister Ebb",
+        site = "ebb_roadside",
         archetype = "oddball_roamer", kind = "roamer", trade = true,
         recruitment = false, firstEligibleOffsetDays = 5,
         identity = { forename = "Mister", surname = "Ebb", gender = "male",
             outfit = "Trader", extras = { "Base.Hat_GasMask" },
             visualSeed = 3100173 }, module = "OddballEbb" },
     { id = "dewey_prentice_hollowell", name = "Prentice Hollowell",
+        site = "ebb_anytime_roadside",
         archetype = "oddball_roamer", kind = "roamer",
         recruitment = true, firstEligibleOffsetDays = 6,
         identity = { forename = "Prentice", surname = "Hollowell",
             gender = "male", outfit = "Classy",
             extras = { "Base.Hat_Fedora" }, visualSeed = 3100174 },
+        kit = { items = { "Base.Notebook", "Base.Pen", "Base.CigarettePack" } },
         module = "OddballPrentice" },
     { id = "watcher_pettigrew_lusk", name = "Pettigrew Lusk",
         archetype = "oddball_resident", kind = "resident",
@@ -242,43 +299,56 @@ local definitions = {
         identity = { forename = "Pettigrew", surname = "Lusk",
             gender = "male", outfit = "OfficeWorker",
             extras = { "Base.Hat_TinFoilHat" }, visualSeed = 3100175 },
+        rooms = { livingroom = true, bedroom = true },
+        kit = { items = { "Base.Notebook", "Base.Pencil", "Base.Battery" } },
         module = "OddballLusk" },
     { id = "seer_aunt_velma_crisp", name = "Aunt Velma Crisp",
+        site = "small_bedroom",
         archetype = "oddball_resident", kind = "resident",
         recruitment = true, firstEligibleOffsetDays = 7,
         identity = { forename = "Velma", surname = "Crisp",
             gender = "female", outfit = "Gaudy", visualSeed = 3100176 },
+        rooms = { motelroom = true, bedroom = true },
+        kit = { items = { "Base.Candle", "Base.Matches", "Base.Notebook" } },
         module = "OddballVelma" },
     { id = "fan_corey_biggs", name = "Corey Biggs",
         archetype = "oddball_roamer", kind = "witness",
         recruitment = true, firstEligibleOffsetDays = 0,
         identity = { forename = "Corey", surname = "Biggs",
             gender = "male", outfit = "Student", visualSeed = 3100177 },
+        kit = { items = { "Base.Pencil", "Base.Crisps" } },
         module = "OddballCorey" },
     { id = "knight_sir_dwight", name = "Sir Dwight of Muldraugh",
         archetype = "oddball_roamer", kind = "knight",
         recruitment = true, firstEligibleOffsetDays = 8,
         identity = { forename = "Dwight", surname = "Muldraugh",
             gender = "male", outfit = "ArmorTest_Metal",
-            visualSeed = 3100178 }, module = "OddballDwight" },
+            visualSeed = 3100178 },
+        kit = { items = { "Base.Bandage", "Base.WaterBottle" } },
+        module = "OddballDwight" },
     { id = "trickster_lucky_royce", name = "Lucky Royce Pickett",
         archetype = "oddball_roamer", kind = "trickster",
         recruitment = true, firstEligibleOffsetDays = 9,
         identity = { forename = "Royce", surname = "Pickett",
             gender = "male", outfit = "Thug", visualSeed = 3100179 },
+        kit = { items = { "Base.Dice", "Base.CardDeck", "Base.PokerChips" } },
         module = "OddballRoyce" },
     { id = "sniper_old_mose_calloway", name = "Old Mose Calloway",
         archetype = "oddball_psycho", kind = "mose",
         recruitment = false, firstEligibleOffsetDays = 10,
         identity = { forename = "Mose", surname = "Calloway",
             gender = "male", outfit = "Ghillie", visualSeed = 3100180 },
+        kit = { items = { "Base.CannedSardines", "Base.TinOpener" } },
         module = "OddballMose" },
     { id = "preacher_reverend_amos", name = "Reverend Amos Teague",
+        site = "besieged_church",
         archetype = "oddball_resident", kind = "resident",
         recruitment = false, trade = true,
         firstEligibleOffsetDays = 10,
         identity = { forename = "Amos", surname = "Teague",
             gender = "male", outfit = "Priest", visualSeed = 3100181 },
+        rooms = { church = true },
+        kit = { items = { "Base.Book", "Base.Candle", "Base.Matches" } },
         module = "OddballAmos" },
     { id = "slot_lester_voss", name = "Lester Voss",
         archetype = "oddball_resident", kind = "resident",
@@ -292,6 +362,7 @@ local definitions = {
             { forename = "Martha", surname = "Voss", gender = "female",
                 outfit = "OfficeWorkerSkirt", visualSeed = 3100183 },
         }, memberRoles = { "husband", "trader" },
+        rooms = { bedroom = true },
         module = "OddballLester" },
     { id = "silver_visitors_fellowship", name = "Fellowship of the Silver Visitors",
         archetype = "oddball_resident", kind = "visitors",
@@ -314,6 +385,7 @@ local definitions = {
                 outfit = "Generic05", extras = { "Base.Hat_TinFoilHat" },
                 visualSeed = 3100187 },
         }, memberRoles = { "leader", "believer", "believer", "believer" },
+        kit = { items = { "Base.Notebook", "Base.Pencil" } },
         module = "OddballVisitors" },
     { id = "tupelo_boys", name = "The Tupelo Boys",
         archetype = "oddball_resident", kind = "resident",
@@ -336,12 +408,13 @@ local definitions = {
                 outfit = "Rocker", extras = { "Base.Glasses_Aviators" },
                 visualSeed = 3100191 },
         }, memberRoles = { "leader", "guard", "musician", "guard" },
+        rooms = { bar = true },
         module = "OddballTupelo" },
     { id = "rosewood_auxiliary", name = "Rosewood Baptist Ladies' Auxiliary",
         archetype = "oddball_resident", kind = "resident",
         memberCountMin = 3, memberCountMax = 3,
         trade = true, recruitment = true,
-        firstEligibleOffsetDays = 11,
+        firstEligibleOffsetDays = 11, kitchenGroup = "same_room",
         identity = { forename = "Dorothy", surname = "Raines",
             gender = "female", outfit = "Retiree", visualSeed = 3100192 },
         memberIdentities = {
@@ -352,12 +425,15 @@ local definitions = {
             { forename = "Opal", surname = "Mercer", gender = "female",
                 outfit = "Retiree", visualSeed = 3100194 },
         }, memberRoles = { "leader", "baker", "quiet_baker" },
+        rooms = { kitchen = true },
         module = "OddballAuxiliary" },
     { id = "doctor_pest", name = "Doctor Pest",
         archetype = "oddball_resident", kind = "rival_pair",
         recruitment = true, firstEligibleOffsetDays = 12,
         identity = { forename = "Doctor", surname = "Pest", gender = "male",
             outfit = "ExterminatorSuited", visualSeed = 3100195 },
+        rooms = { medical = true, office = true, classroom = true },
+        kit = { items = { "Base.Bandage", "Base.Tissue" } },
         module = "OddballRivals" },
     { id = "bluegrass_bolt", name = "The Bluegrass Bolt",
         archetype = "oddball_resident", kind = "paired_only",
@@ -365,7 +441,9 @@ local definitions = {
         identity = { forename = "Bluegrass", surname = "Bolt",
             gender = "male", outfit = "CostumeUppermostFirearm",
             extras = { "Base.Glasses_Aviators" },
-            visualSeed = 3100196 }, module = "OddballRivals" },
+            visualSeed = 3100196 },
+        kit = { items = { "Base.Whistle", "Base.Bandage" } },
+        module = "OddballRivals" },
     { id = "bledsoe_brothers_still", name = "The Bledsoe Brothers",
         archetype = "oddball_resident", kind = "resident",
         memberCountMin = 2, memberCountMax = 2,
@@ -379,12 +457,16 @@ local definitions = {
             { forename = "Dale", surname = "Bledsoe", gender = "male",
                 outfit = "Farmer", visualSeed = 3100198 },
         }, memberRoles = { "distiller", "guard" },
+        rooms = { shed = true, farmstorage = true },
+        kit = { items = { "Base.Matchbox", "Base.CigarettePack" } },
         module = "OddballBledsoe" },
     { id = "werewolf_dalton_reese", name = "Dalton Reese",
         archetype = "oddball_resident", kind = "resident",
         recruitment = false, firstEligibleOffsetDays = 12,
         identity = { forename = "Dalton", surname = "Reese",
             gender = "male", outfit = "Hunter", visualSeed = 3100199 },
+        rooms = { bedroom = true },
+        kit = { items = { "Base.Bandage", "Base.Mirror", "Base.Tissue" } },
         module = "OddballWerewolf" },
     { id = "cameraman_skeeter_bowles", name = "Skeeter Bowles",
         archetype = "oddball_roamer", kind = "challenge",
@@ -397,8 +479,10 @@ local definitions = {
         recruitment = false, firstEligibleOffsetDays = 9,
         identity = { forename = "Merle", surname = "Lusby",
             gender = "male", outfit = "Hobbo", visualSeed = 3100201 },
+        rooms = { church = true },
         module = "OddballMerle" },
     { id = "crabtree_sheep_farm", name = "The Crabtree Sheep Farm",
+        site = "farm_coop",
         archetype = "oddball_resident", kind = "resident",
         memberCountMin = 2, memberCountMax = 2,
         recruitment = true, trade = true, firstEligibleOffsetDays = 10,
@@ -410,25 +494,36 @@ local definitions = {
             { forename = "Dewayne", surname = "Crabtree", gender = "male",
                 outfit = "Farmer", visualSeed = 3100203 },
         }, memberRoles = { "owner", "shepherd" },
+        roomContains = { "barn", "farmstorage" },
+        kit = { items = { "Base.Twine", "Base.WaterBottle" } },
         module = "OddballCrabtree" },
     { id = "jedediah_cattle_drive", name = "Jedediah Cole",
+        site = "farm_coop",
         archetype = "oddball_resident", kind = "resident",
         recruitment = true, trade = true, firstEligibleOffsetDays = 10,
         identity = { forename = "Jedediah", surname = "Cole",
             gender = "male", outfit = "CostumeWildWestCowpoke",
-            visualSeed = 3100204 }, module = "OddballJedediah" },
+            visualSeed = 3100204 },
+        roomContains = { "barn", "farmstorage" },
+        kit = { items = { "Base.Rope", "Base.Twine" } },
+        module = "OddballJedediah" },
     { id = "gideon_mister_buttons", name = "Gideon and Mister Buttons",
         archetype = "oddball_resident", kind = "resident",
         recruitment = true, firstEligibleOffsetDays = 10,
         identity = { forename = "Gideon", surname = "Pike",
             gender = "male", outfit = "Generic03",
             extras = { "Base.Hat_TinFoilHat" },
-            visualSeed = 3100205 }, module = "OddballGideon" },
+            visualSeed = 3100205 },
+        rooms = { kitchen = true },
+        kit = { items = { "Base.Screwdriver", "Base.Notebook" } },
+        module = "OddballGideon" },
     { id = "renfro_rat_king", name = "Renfro, the Rat King",
         archetype = "oddball_resident", kind = "resident",
         recruitment = false, trade = true, firstEligibleOffsetDays = 12,
         identity = { forename = "Renfro", surname = "Vail",
             gender = "male", outfit = "Hobbo", visualSeed = 3100206 },
+        rooms = { basement = true, cellar = true, storage = true, utility = true },
+        kit = { items = { "Base.Cheese", "Base.Twine" } },
         module = "OddballRenfro" },
     { id = "trestle_goatman", name = "The Trestle Goatman",
         archetype = "oddball_psycho", kind = "resident",
@@ -436,7 +531,9 @@ local definitions = {
         firstEligibleOffsetDays = 14,
         identity = { forename = "Trestle", surname = "Goatman",
             gender = "male", outfit = "ArmorTest_Bone",
-            visualSeed = 3100207 }, module = "OddballGoatman" },
+            visualSeed = 3100207 },
+        rooms = { shed = true, farmstorage = true },
+        module = "OddballGoatman" },
     { id = "tolliver_farm_siege", name = "The Tolliver Farm Siege",
         archetype = "oddball_resident", kind = "resident",
         memberCountMin = 4, memberCountMax = 4,
@@ -453,19 +550,26 @@ local definitions = {
             { forename = "Nora", surname = "Tolliver", gender = "female",
                 outfit = "Redneck", visualSeed = 3100211 },
         }, memberRoles = { "leader", "watcher", "watcher", "watcher" },
+        rooms = { livingroom = true, kitchen = true },
         module = "OddballTolliver" },
     { id = "sleeping_it_off", name = "Sleeping It Off",
         archetype = "oddball_resident", kind = "resident",
         recruitment = true, firstEligibleOffsetDays = 7,
         identity = { forename = "Darla Jo", surname = "Simms",
             gender = "female", outfit = "StripperPink",
-            visualSeed = 3100212 }, module = "OddballSleeper" },
+            visualSeed = 3100212 },
+        rooms = { bedroom = true, motelroom = true },
+        approachRadius = 12,
+        module = "OddballSleeper" },
     { id = "man_in_the_chair", name = "Elmer Gaskins",
         archetype = "oddball_resident", kind = "resident",
         recruitment = true, firstEligibleOffsetDays = 13,
         identity = { forename = "Elmer", surname = "Gaskins",
             gender = "male", outfit = "OfficeWorker", gore = 0.3,
-            dirt = 0.7, visualSeed = 3100214 }, module = "OddballElmer" },
+            dirt = 0.7, visualSeed = 3100214 },
+        rooms = { livingroom = true },
+        kit = { items = { "Base.Pills", "Base.CigarettePack", "Base.Tissue" } },
+        module = "OddballElmer" },
     { id = "big_chris_rascal", name = "Big Chris and Rascal",
         archetype = "oddball_roamer", kind = "trash_runner",
         recruitment = true, trade = true, firstEligibleOffsetDays = 8,
@@ -474,17 +578,23 @@ local definitions = {
             extras = { "Base.Hat_Raccoon" }, dirt = 0.9,
             visualSeed = 3100215 }, module = "OddballBigChris" },
     { id = "tommy_two_lengths", name = "Tommy Two Lengths Beaumont",
+        site = "farm_coop",
         archetype = "oddball_resident", kind = "resident",
         recruitment = true, firstEligibleOffsetDays = 10,
         identity = { forename = "Tommy", surname = "Beaumont",
             gender = "male", outfit = "Jockey03",
-            visualSeed = 3100216 }, module = "OddballTommy" },
+            visualSeed = 3100216 },
+        rooms = { barn = true, farmstorage = true },
+        kit = { items = { "Base.Dice", "Base.CigarettePack" } },
+        module = "OddballTommy" },
     { id = "gordon_pettibone", name = "Gordon Pettibone",
         archetype = "oddball_resident", kind = "resident",
         recruitment = true, trade = true, firstEligibleOffsetDays = 12,
         identity = { forename = "Gordon", surname = "Pettibone",
             gender = "male", outfit = "HazardSuit",
             extras = { "Base.Hat_GasMask" }, visualSeed = 3100217 },
+        rooms = { livingroom = true, kitchen = true },
+        kit = { items = { "Base.TinOpener", "Base.Bandage" } },
         module = "OddballGordon" },
     { id = "morton_buster", name = "Morton Feeney and Buster",
         archetype = "oddball_resident", kind = "resident",
@@ -492,14 +602,19 @@ local definitions = {
         identity = { forename = "Morton", surname = "Feeney",
             gender = "male", outfit = "Classy",
             extras = { "Base.Tie_BowTieFull" }, visualSeed = 3100218 },
+        rooms = { theatre = true, theater = true, bar = true },
+        kit = { items = { "Base.Pencil", "Base.SheetPaper2" } },
         module = "OddballMorton" },
     { id = "mien_ward", name = "Mien Ward",
+        site = "indoor_roamer",
         archetype = "oddball_roamer", kind = "resident",
         recruitment = true, trade = true, firstEligibleOffsetDays = 8,
         identity = { forename = "Mien", surname = "Ward", gender = "male",
             extras = { "Base.Tshirt_Metal", "Base.Jacket_Black",
                 "Base.Trousers_Black", "Base.Shoes_BlackBoots",
                 "Base.Necklace_Choker" }, visualSeed = 3100219 },
+        rooms = { grocery = true, cornerstore = true, liquorstore = true, brewery = true,
+            whiskeybottling = true, warehouse = true, factory = true, metalshop = true },
         module = "OddballMien" },
     { id = "grinder_berg", name = "Grinder Berg",
         archetype = "oddball_resident", kind = "resident",
@@ -508,8 +623,11 @@ local definitions = {
             gender = "male", outfit = "ConstructionWorker",
             extras = { "Base.Hat_HardHat", "Base.Glasses_SafetyGoggles" },
             keepsakeType = "Base.Screwdriver", visualSeed = 3100220 },
+        rooms = { electronicstore = true, electronicsstorage = true, radiofactory = true,
+            radiostorage = true, radioshipping = true },
         module = "OddballGrinder" },
     { id = "survivalist_locked_horde", name = "Caleb Harker",
+        site = "sealed_residence",
         archetype = "oddball_resident", kind = "resident",
         recruitment = false, firstEligibleOffsetDays = 5,
         identity = { forename = "Caleb", surname = "Harker",
@@ -519,6 +637,7 @@ local definitions = {
         kit = { weapon = "Base.HuntingKnife",
             items = { "Base.Rope", "Base.Twine", "Base.Matchbox",
                 "Base.Bandage", "Base.CannedSardines", "Base.TinOpener" } },
+        rooms = { bedroom = true, storage = true, livingroom = true, kitchen = true },
         module = "OddballSurvivalist" },
     { id = "voice_actor_vera_quill", name = "Vera Quill",
         archetype = "oddball_resident", kind = "resident",
@@ -530,6 +649,8 @@ local definitions = {
         kit = { weapon = "Base.KitchenKnife", equipWeapon = false,
             items = { "Base.Notebook", "Base.Pencil", "Base.Hairspray2",
                 "Base.MakeupEyeshadow", "Base.Mirror" } },
+        rooms = { bedroom = true },
+        approachRadius = 12,
         module = "OddballVoiceActor" },
     { id = "pyromaniac_earl_kessler", name = "Earl Kessler",
         archetype = "oddball_resident", kind = "resident",
@@ -541,6 +662,7 @@ local definitions = {
         kit = { weapon = "Base.PipeWrench",
             items = { "Base.Lighter", "Base.CigarettePack",
                 "Base.Matchbox", "Base.Bandage" } },
+        anyResidentRoom = true,
         module = "OddballPyromaniac" },
     { id = "fenced_rescue_otto_bryant", name = "Otto Bryant",
         archetype = "oddball_resident", kind = "fenced_rescue",
@@ -564,6 +686,7 @@ local definitions = {
             held = { "I ain't opening the damn door.", clean = "I ain't opening the door." },
             passing = "Road's open behind me. Can't speak for what's ahead.",
         },
+        approachRadius = 9,
         module = "OddballRoadside" },
     { id = "roadside_len_brackett", name = "The Last Turn",
         archetype = "oddball_resident", kind = "roadside", roadsideOutcome = "pole",
@@ -577,6 +700,7 @@ local definitions = {
             impact = { "Damn. I thought I had room.", clean = "I thought I had room." },
             standing = "Give me a second. I can stand.",
         },
+        approachRadius = 9,
         module = "OddballRoadside" },
     { id = "roadside_della_baines", name = "Under the Hood",
         archetype = "oddball_resident", kind = "roadside", roadsideOutcome = "fire",
@@ -592,6 +716,7 @@ local definitions = {
             ignition = { "The damn door won't give.", clean = "The door won't give." },
             last = "I can hear you. Stay back.",
         },
+        approachRadius = 9,
         module = "OddballRoadside" },
     { id = "garage_rescue_eli_rourke", name = "Eli Rourke",
         archetype = "oddball_resident", kind = "resident",
@@ -602,6 +727,8 @@ local definitions = {
         kit = { weapon = "Base.Wrench", equipWeapon = false,
             items = { "Base.Torch", "Base.Notebook", "Base.Pencil",
                 "Base.CigarettePack" } },
+        rooms = { garage = true, garagestorage = true },
+        approachRadius = 12,
         module = "OddballGarageRescue" },
     { id = "survivalist05_mid_storyteller", name = "Walt Reed",
         archetype = "oddball_resident", kind = "forest_camp",
@@ -614,6 +741,7 @@ local definitions = {
                 "Base.Worm", "Base.Tacklebox", "Base.Matchbox",
                 "Base.WaterBottle", "Base.CannedSardines",
                 "Base.TinOpener" } },
+        approachRadius = 8,
         module = "OddballCampStoryteller" },
     { id = "wade_hensley", name = "The One That Got Away",
         archetype = "oddball_resident", kind = "fishing_bank", outdoorSite = true,
@@ -625,6 +753,7 @@ local definitions = {
             dirt = 0.18, visualSeed = 3100246 },
         kit = { items = { "Base.FishingRod", "Base.FishingHook", "Base.Worm",
             "Base.Tacklebox", "Base.WaterBottle" } },
+        approachRadius = 8,
         module = "OddballWade" },
     { id = "radio_rescue_nate_duvall", name = "Nate Duvall",
         archetype = "oddball_resident", kind = "resident",
@@ -634,8 +763,11 @@ local definitions = {
             visualSeed = 3100227 },
         kit = { items = { "Base.WaterBottle", "Base.Map",
             "Base.Pencil", "Base.Notebook", "Base.Torch" } },
+        rooms = { bedroom = true, utility = true, storage = true },
+        approachRadius = 12,
         module = "OddballDehydrated" },
     { id = "bedridden_arthur_hale", name = "Arthur Hale",
+        site = "bedside",
         archetype = "oddball_resident", kind = "resident",
         recruitment = false, firstEligibleOffsetDays = 4,
         identity = { forename = "Arthur", surname = "Hale",
@@ -644,13 +776,18 @@ local definitions = {
             dirt = 0.18, visualSeed = 3100229 },
         kit = { items = { "Base.Pills", "Base.Tissue",
             "Base.WaterBottle", "Base.Photo" } },
+        rooms = { bedroom = true },
+        approachRadius = 12,
         module = "OddballBedridden" },
     { id = "window_smoker_mara_voss", name = "Mara Voss",
+        site = "window_smoker",
         archetype = "oddball_resident", kind = "resident",
         recruitment = true, firstEligibleOffsetDays = 4,
         identity = { forename = "Mara", surname = "Voss",
             gender = "female", outfit = "Classy", dirt = 0.08,
             visualSeed = 3100234 },
+        anyResidentRoom = true,
+        approachRadius = 8,
         module = "OddballSmoker" },
     { id = "spiffo_dressup_ambush", name = "The Living Room Pack",
         archetype = "oddball_psycho", kind = "resident",
@@ -668,8 +805,10 @@ local definitions = {
             { forename = "Noel", surname = "Pike", gender = "male",
                 outfit = "Spiffo", visualSeed = 3100233 },
         }, memberRoles = { "leader", "scout", "storyteller", "watcher" },
+        rooms = { livingroom = true },
         module = "OddballFurryPack" },
     { id = "firecracker_bernice_hupp", name = "Bernice \"Miss Liberty\" Hupp",
+        site = "ebb_anytime_roadside",
         archetype = "oddball_roamer", kind = "roamer",
         recruitment = false, firstEligibleOffsetDays = 2,
         identity = { forename = "Bernice", surname = "Hupp",
@@ -679,6 +818,7 @@ local definitions = {
         kit = { items = { "Base.Lighter" } },
         module = "OddballFirecracker" },
     { id = "bitten_hershel_combs", name = "Hershel Combs",
+        site = "infectious_bite",
         archetype = "oddball_resident", kind = "resident",
         recruitment = false, firstEligibleOffsetDays = 9,
         identity = { forename = "Hershel", surname = "Combs",
@@ -686,8 +826,10 @@ local definitions = {
             dirt = 0.6, visualSeed = 3100236 },
         kit = { items = { "Base.WaterBottle", "Base.Pills" } },
         scene = { radius = 12, closeDoors = true },
+        rooms = { bathroom = true },
         module = "OddballBitten" },
     { id = "dad_joke_feud", name = "Gary and Ron",
+        site = "feud_house",
         archetype = "oddball_resident", kind = "resident",
         memberCountMin = 2, memberCountMax = 2,
         recruitment = false, firstEligibleOffsetDays = 4,
@@ -700,6 +842,7 @@ local definitions = {
                 outfit = "Bowling", visualSeed = 3100238 },
         }, memberRoles = { "gary", "ron" },
         scene = { radius = 12, closeDoors = true },
+        rooms = { livingroom = true },
         module = "OddballDads" },
     { id = "radio_preacher_dwayne", name = "Dwayne Stidham",
         archetype = "oddball_resident", kind = "radio_van",
@@ -711,6 +854,7 @@ local definitions = {
         scene = { radius = 15 },
         module = "OddballPreacher" },
     { id = "gunshop_bob_kenley", name = "Bob Kenley",
+        site = "gunshop_defense",
         archetype = "oddball_resident", kind = "resident",
         recruitment = true, firstEligibleOffsetDays = 3,
         identity = { forename = "Bob", surname = "Kenley", gender = "male",
@@ -718,6 +862,7 @@ local definitions = {
             extras = { "Base.Glasses_Normal", "Base.Hat_BaseballCapKY" },
             dirt = 0.2, visualSeed = 3100240 },
         scene = { radius = 12, closeDoors = true },
+        rooms = { gunstore = true },
         module = "OddballGunShop" },
     { id = "forest_soldier_hatcher", name = "Garland Hatcher",
         archetype = "oddball_resident", kind = "forest_soldier",
@@ -730,10 +875,12 @@ local definitions = {
         scene = { radius = 15 },
         module = "OddballSoldier" },
     { id = "hitchhiker_ruth_ann", name = "Ruth Ann Sizemore",
+        site = "ebb_roadside",
         archetype = "oddball_roamer", kind = "roamer",
         recruitment = false, firstEligibleOffsetDays = 3,
         identity = { forename = "Ruth Ann", surname = "Sizemore", gender = "female",
             outfit = "Backpacker", dirt = 0.15, visualSeed = 3100242 },
+        approachRadius = 8,
         module = "OddballHitchhiker" },
     { id = "family_pyre_caleb_hensley", name = "Caleb Hensley",
         archetype = "oddball_resident", kind = "family_pyre",
@@ -742,74 +889,10 @@ local definitions = {
             outfit = "Farmer", dirt = 0.95, visualSeed = 3100243 },
         module = "OddballCaleb" },
 }
--- Scene modules own their signature weapons and reward stock. These small
--- personal kits fill the gaps without changing an encounter's combat script.
--- For a group, the kit belongs to its first named member only.
-local supplementalKits = {
-    window_spiffo_kevin = { items = { "Base.Spiffo", "Base.Bandage" } },
-    shotgun_farmer_wendell = { items = { "Base.CannedCorn", "Base.TinOpener", "Base.WaterBottle" } },
-    grocery_gale_mercer = { items = { "Base.Pen", "Base.Notebook", "Base.CigarettePack" } },
-    butcher_ambrose_kittredge = { items = { "Base.Salt", "Base.Twine" } },
-    checkpoint_deputy_rhonda = { items = { "Base.Torch", "Base.Whistle" } },
-    cult_brother_silas = { items = { "Base.Book", "Base.Candle" } },
-    ringmaster_rusty_pell = { items = { "Base.Dice", "Base.CardDeck" } },
-    wedding_lonnie_tackett = { items = { "Base.Photo", "Base.Tissue" } },
-    postman_virgil_toombs = { items = { "Base.Pen", "Base.Map" } },
-    duelist_clem_sutter = { items = { "Base.Dice", "Base.Bandage" } },
-    sniper_purdy_clan = { items = { "Base.CannedSardines", "Base.TinOpener" } },
-    duchess_hollis_burkett = { items = { "Base.SeedBag", "Base.CigarettePack" } },
-    doctor_vernon_ashby = { items = { "Base.Notebook", "Base.Pencil" } },
-    sin_gluttony_bonnie = { items = { "Base.Salt", "Base.TinOpener" } },
-    sin_greed_lyman = { items = { "Base.Wallet", "Base.MoneyBundle" } },
-    sin_sloth_harlan = { items = { "Base.Pills", "Base.Tissue" } },
-    sin_wrath_duane = { items = { "Base.Bandage", "Base.WaterBottle" } },
-    sin_pride_darlene = { items = { "Base.Mirror", "Base.Hairspray2" } },
-    christmas_kris_kimbrough = { items = { "Base.Card_Christmas", "Base.Charcoal" } },
-    dewey_prentice_hollowell = { items = { "Base.Notebook", "Base.Pen", "Base.CigarettePack" } },
-    watcher_pettigrew_lusk = { items = { "Base.Notebook", "Base.Pencil", "Base.Battery" } },
-    seer_aunt_velma_crisp = { items = { "Base.Candle", "Base.Matches", "Base.Notebook" } },
-    fan_corey_biggs = { items = { "Base.Pencil", "Base.Crisps" } },
-    knight_sir_dwight = { items = { "Base.Bandage", "Base.WaterBottle" } },
-    trickster_lucky_royce = { items = { "Base.Dice", "Base.CardDeck", "Base.PokerChips" } },
-    sniper_old_mose_calloway = { items = { "Base.CannedSardines", "Base.TinOpener" } },
-    preacher_reverend_amos = { items = { "Base.Book", "Base.Candle", "Base.Matches" } },
-    silver_visitors_fellowship = { items = { "Base.Notebook", "Base.Pencil" } },
-    doctor_pest = { items = { "Base.Bandage", "Base.Tissue" } },
-    bluegrass_bolt = { items = { "Base.Whistle", "Base.Bandage" } },
-    bledsoe_brothers_still = { items = { "Base.Matchbox", "Base.CigarettePack" } },
-    werewolf_dalton_reese = { items = { "Base.Bandage", "Base.Mirror", "Base.Tissue" } },
-    crabtree_sheep_farm = { items = { "Base.Twine", "Base.WaterBottle" } },
-    jedediah_cattle_drive = { items = { "Base.Rope", "Base.Twine" } },
-    gideon_mister_buttons = { items = { "Base.Screwdriver", "Base.Notebook" } },
-    renfro_rat_king = { items = { "Base.Cheese", "Base.Twine" } },
-    man_in_the_chair = { items = { "Base.Pills", "Base.CigarettePack", "Base.Tissue" } },
-    tommy_two_lengths = { items = { "Base.Dice", "Base.CigarettePack" } },
-    gordon_pettibone = { items = { "Base.TinOpener", "Base.Bandage" } },
-    morton_buster = { items = { "Base.Pencil", "Base.SheetPaper2" } },
-}
 local byId = {}
 for _, definition in ipairs(definitions) do
-    if not definition.kit then definition.kit = supplementalKits[definition.id] end
     byId[definition.id] = definition
 end
-
--- These introductions rely on a fixed post or a resident who starts unable
--- to fight. Active zombie encounters keep their own setup and threats.
-local approachRadii = {
-    sleeping_it_off = 12,
-    milli_tea_and_trouble = 12,
-    voice_actor_vera_quill = 12,
-    garage_rescue_eli_rourke = 12,
-    radio_rescue_nate_duvall = 12,
-    bedridden_arthur_hale = 12,
-    roadside_dean_holler = 9,
-    roadside_len_brackett = 9,
-    roadside_della_baines = 9,
-    survivalist05_mid_storyteller = 8,
-    wade_hensley = 8,
-    window_smoker_mara_voss = 8,
-    hitchhiker_ruth_ann = 8,
-}
 
 local function freshState()
     return { version = VERSION, lastSeedDay = nil,
@@ -940,140 +1023,14 @@ end
 local function isResidentRoom(id, name)
     if type(name) ~= "string" then return false end
     local definition = byId[id]
-    if definition and definition.residentSite == true then return true end
-    if id == "window_spiffo_kevin" then
-        return string.find(name, "spiff", 1, true) ~= nil
-            or string.find(name, "clothingstore", 1, true) ~= nil
+    if not definition then return false end
+    if definition.residentSite == true or definition.anyResidentRoom == true then return true end
+    if definition.rooms and definition.rooms[name] then return true end
+    if definition.roomContains then
+        for _, fragment in ipairs(definition.roomContains) do
+            if string.find(name, fragment, 1, true) then return true end
+        end
     end
-    if id == "shotgun_farmer_wendell" or id == "duchess_hollis_burkett"
-        or id == "crabtree_sheep_farm"
-        or id == "jedediah_cattle_drive" then
-        return string.find(name, "barn", 1, true) ~= nil
-            or string.find(name, "farmstorage", 1, true) ~= nil
-    end
-    if id == "grocery_gale_mercer" then
-        return name == "grocery" or name == "gigamart"
-    end
-    if id == "butcher_ambrose_kittredge" then return name == "butcher" end
-    if id == "gunshop_cecil_haskins" then return name == "gunstore" end
-    if id == "checkpoint_deputy_rhonda" then
-        return name == "policestorage" or name == "policelocker"
-    end
-    if id == "cult_brother_silas" or id == "wedding_lonnie_tackett"
-        or id == "digger_merle_lusby"
-        or id == "preacher_reverend_amos" then
-        return name == "church"
-    end
-    if id == "ringmaster_rusty_pell" then
-        return name == "theatre" or name == "theater"
-    end
-    if id == "postman_virgil_toombs" then
-        return name == "post" or name == "postoffice"
-    end
-    if id == "duelist_clem_sutter" then
-        return name == "clothingstore" or name == "bar"
-    end
-    if id == "sniper_purdy_clan" then
-        return name == "barn" or name == "farmstorage"
-    end
-    if id == "party_room12_delbert" then
-        return name == "motelroom" or name == "bedroom"
-    end
-    if id == "ranger_june_whitlock" then
-        return name == "hunting" or name == "hunterstorage"
-            or name == "rangeroffice" or name == "rangerhall"
-    end
-    if id == "doctor_vernon_ashby" then
-        return name == "laboratory" or name == "medical"
-            or name == "classroom" or name == "medicalstorage"
-    end
-    if id == "sin_gluttony_bonnie" then
-        return name == "pizzawhirled" or name == "bakery"
-    end
-    if id == "sin_greed_lyman" then return name == "pawnshop" end
-    if id == "sin_sloth_harlan" then
-        return name == "livingroom" or name == "lounge"
-    end
-    if id == "sin_wrath_duane" then return name == "gym" end
-    if id == "sin_pride_darlene" then
-        return name == "theatre" or name == "theater"
-    end
-    if id == "christmas_kris_kimbrough" then return name == "toystore" end
-    if id == "watcher_pettigrew_lusk" then
-        return name == "livingroom" or name == "bedroom"
-    end
-    if id == "seer_aunt_velma_crisp" then
-        return name == "motelroom" or name == "bedroom"
-    end
-    if id == "slot_lester_voss" then return name == "bedroom" end
-    if id == "tupelo_boys" then return name == "bar" end
-    if id == "rosewood_auxiliary" then return name == "kitchen" end
-    if id == "doctor_pest" then
-        return name == "medical" or name == "office"
-            or name == "classroom"
-    end
-    if id == "bledsoe_brothers_still" then
-        return name == "shed" or name == "farmstorage"
-    end
-    if id == "werewolf_dalton_reese" then return name == "bedroom" end
-    if id == "gideon_mister_buttons" then return name == "kitchen" end
-    if id == "renfro_rat_king" then
-        return name == "basement" or name == "cellar"
-            or name == "storage" or name == "utility"
-    end
-    if id == "trestle_goatman" then
-        return name == "shed" or name == "farmstorage"
-    end
-    if id == "tolliver_farm_siege" then
-        return name == "livingroom" or name == "kitchen"
-    end
-    if id == "sleeping_it_off" then
-        return name == "bedroom" or name == "motelroom"
-    end
-    if id == "man_in_the_chair" then return name == "livingroom" end
-    if id == "tommy_two_lengths" then
-        return name == "barn" or name == "farmstorage"
-    end
-    if id == "gordon_pettibone" then
-        return name == "livingroom" or name == "kitchen"
-    end
-    if id == "morton_buster" then
-        return name == "theatre" or name == "theater" or name == "bar"
-    end
-    if id == "mien_ward" then
-        return name == "grocery" or name == "cornerstore"
-            or name == "liquorstore" or name == "brewery"
-            or name == "whiskeybottling" or name == "warehouse"
-            or name == "factory" or name == "metalshop"
-    end
-    if id == "grinder_berg" then
-        return name == "electronicstore" or name == "electronicsstorage"
-            or name == "radiofactory" or name == "radiostorage"
-            or name == "radioshipping"
-    end
-    if id == "survivalist_locked_horde" then
-        return name == "bedroom" or name == "storage"
-            or name == "livingroom" or name == "kitchen"
-    end
-    if id == "garage_rescue_eli_rourke" then
-        return name == "garage" or name == "garagestorage"
-    end
-    if id == "radio_rescue_nate_duvall" then
-        return name == "bedroom" or name == "utility"
-            or name == "storage"
-    end
-    if id == "voice_actor_vera_quill" then return name == "bedroom" end
-    if id == "bedridden_arthur_hale" then return name == "bedroom" end
-    if id == "window_smoker_mara_voss" then
-        -- The sampled tile can be another room in the same house. Her
-        -- selector finds the actual window-side room in that building.
-        return true
-    end
-    if id == "spiffo_dressup_ambush" then return name == "livingroom" end
-    if id == "pyromaniac_earl_kessler" then return true end
-    if id == "bitten_hershel_combs" then return name == "bathroom" end
-    if id == "dad_joke_feud" then return name == "livingroom" end
-    if id == "gunshop_bob_kenley" then return name == "gunstore" end
     return false
 end
 
@@ -2416,7 +2373,7 @@ local function configureResidentCommunity(site, house, spawn, definition, name, 
             spawn, 4, "bar", 2) or cultPositions(house, player,
                 allowSeen, spawn, 3, "bar", 2)
         if not site.memberSpawns then return nil end
-    elseif definition.id == "rosewood_auxiliary" then
+    elseif definition.kitchenGroup == "same_room" then
         local bounds = house.bounds or {}
         local area = ((tonumber(bounds.x2) or 0)
             - (tonumber(bounds.x1) or 0) + 1)
@@ -2797,6 +2754,118 @@ local residentSiteConfigurators = {
     configureResidentCellarAndStage,
 }
 
+local siteRules = {
+    bedside = {
+        resolveResident = function(house, _, player, allowSeen)
+            return bedriddenSite(house, player, allowSeen)
+        end,
+    },
+    window_smoker = {
+        resolveResident = function(house, _, player, allowSeen)
+            return smokerSite(house, player, allowSeen)
+        end,
+    },
+    sealed_residence = {
+        resolveResident = function(house, square, player, allowSeen)
+            return survivalistSite(house, square, player, allowSeen)
+        end,
+    },
+    small_bedroom = {
+        allowsResident = function(house, _, name)
+            if name ~= "bedroom" then return true end
+            local bounds = house.bounds or {}
+            local width = (tonumber(bounds.x2) or 0) - (tonumber(bounds.x1) or 0) + 1
+            local height = (tonumber(bounds.y2) or 0) - (tonumber(bounds.y1) or 0) + 1
+            return not (width * height > 80)
+        end,
+    },
+    besieged_church = {
+        allowsResident = function(_, square)
+            return churchUnderSiege(square)
+        end,
+    },
+    infectious_bite = {
+        -- Skip the request when the sandbox makes bites harmless or
+        -- immediately fatal.
+        allowsResident = function()
+            return SC.OddballBitten and type(SC.OddballBitten.bitesInfect) == "function"
+                and SC.OddballBitten.bitesInfect()
+        end,
+    },
+    farm_coop_truck = {
+        finishResident = function(site, house)
+            site.coop = coopIn(house)
+            if site.coop == nil then return nil end
+            site.truck = nearbyTruck(house)
+            return site
+        end,
+    },
+    farm_coop = {
+        finishResident = function(site, house)
+            site.coop = coopIn(house)
+            if site.coop == nil then return nil end
+            if site.spawn.x == site.coop.x and site.spawn.y == site.coop.y then
+                site.spawn = otherRoomTile(house, site.spawn) or site.spawn
+            end
+            return site
+        end,
+    },
+    party_room = {
+        finishResident = function(site, house, spawn)
+            site.partyDoor = partyOpening(house, spawn, "door")
+            site.partyWindow = partyOpening(house, spawn, "window")
+            site.coop = otherRoomTile(house, spawn)
+            if not site.partyDoor or not site.partyWindow or not site.coop then
+                return nil
+            end
+            site.coop.enclosed = true
+            return site
+        end,
+    },
+    rabbit_ranger = {
+        finishResident = function(site, house, spawn, player, allowSeen)
+            site.animalSpawns = rabbitSpawns(house, spawn, player, allowSeen)
+            if not site.animalSpawns then return nil end
+            return site
+        end,
+    },
+    gunshop_defense = {
+        finishResident = function(site, house, spawn)
+            -- With sound front glass, the dead come through it. Most gun
+            -- stores have none, or have it boarded. Bob locks himself in
+            -- and the dead come at his street door.
+            site.partyWindow = shopWindowToOutside(house, spawn)
+            site.partyDoor = shopDoorToOutside(house, spawn)
+            local glassPosts = streetPostsBeyond(site.partyWindow)
+            if #glassPosts >= 4 then
+                site.hordeSpawns = glassPosts
+            else
+                site.partyWindow = nil
+                site.hordeSpawns = streetPostsBeyond(site.partyDoor)
+            end
+            if not site.partyDoor and not site.partyWindow or #site.hordeSpawns < 4 then
+                return nil
+            end
+            return site
+        end,
+    },
+    feud_house = {
+        finishResident = function(site, house, spawn, player, allowSeen)
+            site.memberSpawns = feudPositions(house, player, allowSeen, spawn)
+            if not site.memberSpawns then return nil end
+            return site
+        end,
+    },
+    indoor_roamer = {
+        finishResident = function(site)
+            -- The initial shop scene uses the normal roamer hibernation
+            -- snapshot after it appears.
+            site.kind = "roamer"
+            return site
+        end,
+    },
+}
+
 local function siteForResident(square, player, definition, name, allowSeen)
     if not isResidentRoom(definition.id, name) then return nil end
     local behavior
@@ -2811,28 +2880,9 @@ local function siteForResident(square, player, definition, name, allowSeen)
     local house = SC.Factions.oddballHouseAt(square, player, allowSeen)
     if not house then return nil end
     if behavior then return behavior.siteFor(house, player, allowSeen) end
-    if definition.id == "bedridden_arthur_hale" then
-        return bedriddenSite(house, player, allowSeen)
-    end
-    if definition.id == "window_smoker_mara_voss" then
-        return smokerSite(house, player, allowSeen)
-    end
-    if definition.id == "survivalist_locked_horde" then
-        return survivalistSite(house, square, player, allowSeen)
-    end
-    if definition.id == "seer_aunt_velma_crisp" and name == "bedroom" then
-        local bounds = house.bounds or {}
-        local width = (tonumber(bounds.x2) or 0) - (tonumber(bounds.x1) or 0) + 1
-        local height = (tonumber(bounds.y2) or 0) - (tonumber(bounds.y1) or 0) + 1
-        if width * height > 80 then return nil end
-    end
-    if definition.id == "preacher_reverend_amos"
-        and not churchUnderSiege(square) then return nil end
-    -- Hershel's whole story is a fatal bite. Where the sandbox makes bites
-    -- harmless or instantly fatal, his request would be false; skip him.
-    if definition.id == "bitten_hershel_combs" and not (SC.OddballBitten
-        and type(SC.OddballBitten.bitesInfect) == "function"
-        and SC.OddballBitten.bitesInfect()) then return nil end
+    local rule = definition.site and siteRules[definition.site]
+    if rule and rule.resolveResident then return rule.resolveResident(house, square, player, allowSeen) end
+    if rule and rule.allowsResident and not rule.allowsResident(house, square, name) then return nil end
     local building = select(1, U().call(square, "getBuilding"))
     local spawn
     local captiveSpawns, distinctCells = {}, {}
@@ -2866,54 +2916,7 @@ local function siteForResident(square, player, definition, name, allowSeen)
         if configured == nil then return nil end
         if configured ~= false then break end
     end
-    if definition.id == "shotgun_farmer_wendell"
-        or definition.id == "duchess_hollis_burkett"
-        or definition.id == "crabtree_sheep_farm"
-        or definition.id == "jedediah_cattle_drive"
-        or definition.id == "tommy_two_lengths" then
-        site.coop = coopIn(house)
-        if site.coop == nil then return nil end
-        if definition.id == "shotgun_farmer_wendell" then
-            site.truck = nearbyTruck(house)
-        elseif site.spawn.x == site.coop.x and site.spawn.y == site.coop.y then
-            site.spawn = otherRoomTile(house, site.spawn) or site.spawn
-        end
-    elseif definition.id == "party_room12_delbert" then
-        site.partyDoor = partyOpening(house, spawn, "door")
-        site.partyWindow = partyOpening(house, spawn, "window")
-        site.coop = otherRoomTile(house, spawn)
-        if not site.partyDoor or not site.partyWindow or not site.coop then
-            return nil
-        end
-        site.coop.enclosed = true
-    elseif definition.id == "ranger_june_whitlock" then
-        site.animalSpawns = rabbitSpawns(house, spawn, player, allowSeen)
-        if not site.animalSpawns then return nil end
-    elseif definition.id == "gunshop_bob_kenley" then
-        -- With sound front glass, the dead come through it. Most gun stores
-        -- have none, or have it boarded: there Bob has locked himself in and
-        -- the dead come at his street door.
-        site.partyWindow = shopWindowToOutside(house, spawn)
-        site.partyDoor = shopDoorToOutside(house, spawn)
-        local glassPosts = streetPostsBeyond(site.partyWindow)
-        if #glassPosts >= 4 then
-            site.hordeSpawns = glassPosts
-        else
-            site.partyWindow = nil
-            site.hordeSpawns = streetPostsBeyond(site.partyDoor)
-        end
-        if not site.partyDoor and not site.partyWindow or #site.hordeSpawns < 4 then
-            return nil
-        end
-    elseif definition.id == "dad_joke_feud" then
-        site.memberSpawns = feudPositions(house, player, allowSeen, spawn)
-        if not site.memberSpawns then return nil end
-    end
-    if definition.id == "mien_ward" then
-        -- He first appears inside a matching shop, then uses the normal
-        -- roamer hibernation snapshot rather than occupying a household.
-        site.kind = "roamer"
-    end
+    if rule and rule.finishResident then return rule.finishResident(site, house, spawn, player, allowSeen) end
     return site
 end
 
@@ -4131,7 +4134,7 @@ local function prepareApproach(group, player, square)
     local scene = definition.scene or {}
     local _, _, prepared = Oddballs.secureScene(group, player, {
         center = square,
-        radius = scene.radius or approachRadii[story.id],
+        radius = scene.radius or definition.approachRadius,
         localOnly = definition.scene == nil,
         closeDoors = scene.closeDoors,
         vehiclePad = definition.roadsideOutcome and site and site.roadside and site.roadside.start,
@@ -4143,7 +4146,7 @@ end
 
 function Oddballs.approachPreparation(id)
     local definition = byId[id]
-    if definition and (definition.scene or approachRadii[id]) then return prepareApproach end
+    if definition and (definition.scene or definition.approachRadius) then return prepareApproach end
     return nil
 end
 
@@ -4293,6 +4296,17 @@ local function outdoorSiteFor(definition, square, player, allowSeen)
     return behavior.siteFor(square, player, allowSeen, definition)
 end
 
+siteRules.ebb_roadside = {
+    resolveRoamer = function(square, player)
+        return siteForEbb(square, player)
+    end,
+}
+siteRules.ebb_anytime_roadside = {
+    resolveRoamer = function(square, player)
+        return siteForEbb(square, player, false, true)
+    end,
+}
+
 local function ambientSiteFor(square, player, definition, name, building, visitedBuildings)
     if definition.kind == "family_pyre" and SC.OddballCaleb
         and type(SC.OddballCaleb.siteFor) == "function" then
@@ -4320,14 +4334,8 @@ local function ambientSiteFor(square, player, definition, name, building, visite
     elseif definition.outdoorSite == true then
         return outdoorSiteFor(definition, square, player, false)
     elseif definition.kind == "roamer" then
-        if definition.id == "peddler_mister_ebb"
-            or definition.id == "hitchhiker_ruth_ann" then
-            -- Both keep to the roadside at dusk.
-            return siteForEbb(square, player)
-        elseif definition.id == "dewey_prentice_hollowell"
-            or definition.id == "firecracker_bernice_hupp" then
-            return siteForEbb(square, player, false, true)
-        end
+        local rule = definition.site and siteRules[definition.site]
+        if rule and rule.resolveRoamer then return rule.resolveRoamer(square, player) end
         return siteForRed(square, player)
     elseif isResidentRoom(definition.id, name) and building then
         if visitedBuildings then

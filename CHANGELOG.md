@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.303 - Move Strange Folk site and equipment rules onto definitions
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Moved Strange Folk room matching, site rules, first-member kits and approach distances onto their definitions. The encounter replay preserves the existing routes and outcomes, and Source CI checks for new hard-coded Folk IDs outside the registry.
+
 ## 0.27.302 - Record the Strange Folk registry baseline
 
 Bridge protocol 42.22-isocompanion-41.
