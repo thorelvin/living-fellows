@@ -109,58 +109,14 @@ local JOB_STATES = {
     pending = true, reserved = true, active = true, blocked = true,
     manual = true, completed = true, cancelled = true,
 }
--- These farm blockers describe changing world conditions, not failed work.
--- These failures occur before a new effect, or after an exact cargo check
--- has settled the previous transfer. A later ordinary attempt can reselect.
-local AUTO_RETRY_BLOCKERS = {
-    base_storage_unloaded = true, base_storage_changed = true,
-    base_storage_withdrawals_disabled = true, base_supply_reserved = true,
-    base_supply_moved = true, hauled_item_missing = true,
-    haul_scan_changed = true,
-    build_target_unloaded = true, build_approach_missing = true,
-    carried_supply_unreachable = true,
-    barricade_target_unloaded = true, maintenance_target_unloaded = true,
-    cleaning_target_unavailable = true, cleaning_supplies_missing = true,
-    cleaning_supply_reserved = true,
-    farm_output_storage_missing = true, farm_food_storage_missing = true,
-    floor_zone_missing = true, floor_worker_unavailable = true,
-    floor_source_changed = true, no_floor_items = true,
-    -- Pickup visuals finish before any item transfer. Interrupted/rejected
-    -- visuals can retry without replaying a native inventory effect.
-    floor_pickup_animation_replaced = true,
-    floor_pickup_animation_failed = true,
-    floor_pickup_animation_rejected = true,
-    chef_supply_missing = true, chef_supply_changed = true,
-    chef_food_storage_unavailable = true, chef_carry_capacity_low = true,
-    chef_craft_surface_missing = true,
-}
-local AUTO_RETRY_UNCERTAIN_MARKERS = {
-    "uncertain", "unverified", "unreadable", "outcome_unknown", "receipt",
-    "owner_unknown", "marker", "ambiguous", "chef_native",
-    "restart_needs_recovery", "fire_spread",
-}
-local UPKEEP_SUPPLY_BLOCKERS = {
-    base_tire_pump_missing = true, base_wash_water_missing = true,
-    base_wash_sink_missing = true, base_wash_sink_unreachable = true,
-    upkeep_supply_route_unreachable = true, upkeep_supply_route_no_candidates = true,
-}
--- Only an empty preparation receipt can use this shorter retry. Missing native
--- state while washing/inflating must retain conservative recovery instead.
 function BaseLife.upkeepSupplyRetryMs(job, reason)
-    if type(job) ~= "table" or not SC.CampJobs.definition(job.type).upkeepPreparation
-        or not UPKEEP_SUPPLY_BLOCKERS[reason] then
-        return nil
-    end
-    local target = job.target
-    if type(target) ~= "table" or (target.stage ~= nil and target.stage ~= "selecting")
-        or target.itemId ~= nil or target.sourceStorageId ~= nil
-        or target.before ~= nil or target.waterBefore ~= nil
-        or target.actionStartedAt ~= nil then return nil end
-    return 180000
+    if type(job) ~= "table" then return nil end
+    local rule = SC.CampJobs.matchRetryRule("upkeep", job, reason)
+    return rule and rule.delayMs
 end
+
 function BaseLife.requestedRetryMs(job, reason, policy)
-    return BaseLife.upkeepSupplyRetryMs(job, reason)
-        or SC.CampJobs.longRetryFor(job, reason, policy)
+    return SC.CampJobs.requestedRetryMs(job, reason, policy)
 end
 
 function BaseLife.trapJobRetryMs(reason)
@@ -169,17 +125,7 @@ end
 
 local function transientJobDelay(job, reason)
     if type(job) ~= "table" then return nil end
-    local policy = SC.CampJobs.definition(job.type)
-    local earlyDelay = policy.earlyRetryByReason and policy.earlyRetryByReason[reason]
-    if earlyDelay then return earlyDelay end
-    if reason == "work_side_blocked" then return 180000 end
-    if reason == "work_side_busy" then return 15000 end
-    local upkeepDelay = BaseLife.upkeepSupplyRetryMs(job, reason)
-    if upkeepDelay then return upkeepDelay end
-    if reason == "destination_full" or reason == "haul_destinations_full"
-        or reason == "car_unload_storage_full_or_missing" then return 30000 end
-    if policy.retryCallback then return BaseLife[policy.retryCallback](reason) end
-    return (policy.retryByReason and policy.retryByReason[reason]) or policy.defaultRetryMs
+    return SC.CampJobs.retryDelay(job, reason)
 end
 
 local WORK_ORDER_STATES = {
@@ -5753,11 +5699,11 @@ function BaseLife.touchJob(id, actorId, state)
 end
 
 local function radioUpdateAvailable()
-    return type(SC.RadioWork) == "table" and type(SC.RadioWork.update) == "function"
+    return SC.CampJobs.radioUpdateAvailable()
 end
 
 local function unavailableRadioJob(job, reason)
-    return reason == "radio_work_unavailable" and SC.CampJobs.definition(job.type).cancelWork == "radio"
+    return SC.CampJobs.matchRetryRule("radio", job, reason) ~= nil
 end
 
 function operations.pauseUnavailableRadio(job, workerId, reason)
@@ -5887,10 +5833,7 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
     job.blocker = cleanText(reason, "blocked", 160)
     job.haulScanChanges = job.blocker == "haul_scan_changed"
         and math.min(3, (tonumber(job.haulScanChanges) or 0) + 1) or 0
-    local storageFull = job.blocker == "floor_storage_full"
-        or job.blocker == "destination_full"
-        or job.blocker == "haul_destinations_full"
-        or job.blocker == "car_unload_storage_full_or_missing"
+    local storageFull = SC.CampJobs.storageFullReason(job.blocker)
     if storageFull and not job.fullAlertSpoken and worker ~= nil then
         local speaker = U().resolveActor(worker)
         local player = type(getPlayer) == "function" and getPlayer() or nil
@@ -5918,7 +5861,7 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
         end
     end
     local transientDelay = operations.retryVerdict(job, reason, "delay")
-    local animalDelay = SC.AnimalWork and SC.AnimalWork.retryDelay(job, reason)
+    local _, animalDelay = SC.CampJobs.matchRetryRule("blockOverride", job, reason, policy)
     if animalDelay then transientDelay, retryMs = animalDelay, animalDelay end
     -- Storage-full and missing-floor warnings above already said their piece.
     if worker ~= nil and not storageFull and not transientDelay
@@ -6289,28 +6232,6 @@ end
 -- remains paused until its saved retryAt; other blockers need player review.
 -- Gather and production jobs follow their order's own retry, pause and
 -- cancel controls instead.
-function operations.retryAutomatic(job, reason)
-    reason = tostring(reason or "")
-    if unavailableRadioJob(job, reason) then return radioUpdateAvailable() end
-    if job.type == "preserve" then return job.target.phase ~= "review" end
-    if reason == "haul_scan_changed" and (tonumber(job.haulScanChanges) or 0) >= 3 then return false end
-    if BaseLife.upkeepSupplyRetryMs(job, reason) then return true end
-    local _, blocksAutoRetry, ordinaryRetry = SC.CampJobs.longRetryFor(job, reason)
-    if ordinaryRetry then return true end
-    -- Preserve conservative native-effect/receipt recovery. In particular,
-    -- vehicle controllers deliberately request a longer check for any missing
-    -- native state; the ordinary few-minute policy must never shorten it.
-    for _, marker in ipairs(AUTO_RETRY_UNCERTAIN_MARKERS) do
-        if string.find(reason, marker, 1, true) then return false end
-    end
-    if blocksAutoRetry then return false end
-    return reason == "generator_service_retry" or reason == "generator_service_unloaded" or transientJobDelay(job, reason) ~= nil or AUTO_RETRY_BLOCKERS[reason] == true
-        or BaseLife.navigationFailure(reason)
-        or string.find(reason, "missing_build_supply:", 1, true) == 1
-        or string.find(reason, "missing_tool:", 1, true) == 1
-        or string.find(reason, "missing_supply:", 1, true) == 1
-end
-
 -- The blocking path still classifies the incoming reason for its delay. Claim,
 -- parking and status read the stored blocker. Use the caller's phase so a
 -- simple delay or automatic-retry read does not inspect unrelated owners.
@@ -6320,25 +6241,21 @@ function operations.retryVerdict(job, reason, phase)
         return delay, delay ~= nil, false, false, false
     end
     if phase == "forcePark" then
-        local rearmed = type(job.navigationRecovery) == "table" and job.navigationRecovery.rearmed
-            and BaseLife.navigationFailure and BaseLife.navigationFailure(reason)
-        return nil, false, reason == "barricade_target_gone" or rearmed == true, false, false, rearmed
+        local rule = SC.CampJobs.matchRetryRule("forcePark", job, reason)
+        return nil, false, rule ~= nil, false, false, rule and rule.consumeRearm
     end
-    if type(job) ~= "table" or job.state ~= "blocked" or orderOwnedJob(job) then
+    if type(job) ~= "table" or job.state ~= "blocked"
+        or SC.CampJobs.matchRetryRule("order", job, reason) then
         return nil, false, false, false, false
     end
     if phase == "automatic" then
-        return nil, false, false, operations.retryAutomatic(job, reason), false
+        return nil, false, false, SC.CampJobs.retryAutomatic(job, reason), false
     end
 
     local delay = transientJobDelay(job, reason)
-    local parked = not delay
-        and ((SC.SortBatch and SC.SortBatch.waitingForOwner and SC.SortBatch.waitingForOwner(job))
-            or (SC.BandageWashing and SC.BandageWashing.needsReview(job))
-            or (reason == "haul_scan_changed" and (tonumber(job.haulScanChanges) or 0) >= 3)
-            or unavailableRadioJob(job, reason)
-            or (tonumber(job.attempts) or 0) >= (tonumber(U().config("baseJobParkAfterFailures")) or 6))
-    local automatic = parked and phase ~= "parked" and operations.retryAutomatic(job, reason)
+    local rule = SC.CampJobs.matchRetryRule("parked", job, reason, nil, delay)
+    local parked = rule ~= nil and rule.park == "now"
+    local automatic = parked and phase ~= "parked" and SC.CampJobs.retryAutomatic(job, reason)
     return delay, delay ~= nil, false, automatic, parked
 end
 
@@ -6392,12 +6309,7 @@ function BaseLife.navigationRecoverySignature(recovery, goal, actor)
 end
 
 function BaseLife.navigationFailure(reason)
-    reason = tostring(reason or "")
-    return reason == "movement_rejected" or reason == "no_interaction_targets"
-        or reason == "no_path" or reason == "approach_timeout"
-        or string.find(reason, "path_blocked:", 1, true) == 1
-        or string.find(reason, "recovery_exhausted:", 1, true) == 1
-        or string.find(reason, "route_unreachable", 1, true) ~= nil
+    return SC.CampJobs.navigationRetryReason(reason)
 end
 
 function BaseLife.noteJobNavigationFailure(job, workerId)

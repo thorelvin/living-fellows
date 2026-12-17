@@ -225,7 +225,6 @@ local definitions = {
         affinity = { chef = 30 },
         update = "cook",
         longRetryReasons = {
-            { exact = "chef_native_action_missing", ordinaryRetry = true },
             { exact = "chef_restart_needs_recovery" },
             { exact = "chef_fire_recovery_required" },
             { contains = "receipt" },
@@ -277,6 +276,8 @@ local definitions = {
         prioritizeAssigned = true,
         outdoorRule = "ifUnknown",
         retryByReason = farmRetry,
+        retryHook = "retryDelay",
+        retryHookOwner = "AnimalWork",
         affinity = { farmer = 30 },
         update = "farm",
     },
@@ -473,7 +474,6 @@ local definitions = {
         requiresReach = true,
         prioritizeAssigned = true,
         outdoorRule = "always",
-        retryCallback = "trapJobRetryMs",
         retryByReason = trapRetry,
         affinity = { trapper = 30 },
         update = "field",
@@ -559,19 +559,276 @@ function Jobs.definition(kind)
     return definitions[Jobs.canonicalType(kind)] or unknown
 end
 
-function Jobs.longRetryFor(job, reason, policy)
-    local rules = (policy or Jobs.definition(job.type)).longRetryReasons
+-- One order for each retry decision. A rule is the first match for the
+-- phases it names. Separate phases preserve overlapping decisions, such as
+-- a long requested delay and an independent restriction on automatic retry.
+local STORAGE_FULL_REASONS = {
+    floor_storage_full = false,
+    destination_full = true,
+    haul_destinations_full = true,
+    car_unload_storage_full_or_missing = true,
+}
+
+Jobs.RETRY_RULES = {
+    { id = "order_owns_retry", phases = { "order" }, policy = "orderFamily" },
+    { id = "type_early_delay", phases = { "transient" }, lookup = "earlyRetryByReason" },
+    { id = "blocked_work_side", phases = { "transient" },
+        exact = { work_side_blocked = true }, delayMs = 180000, transient = true },
+    { id = "busy_work_side", phases = { "transient" },
+        exact = { work_side_busy = true }, delayMs = 15000, transient = true },
+    { id = "empty_upkeep_preparation", phases = { "transient", "requested", "upkeep" },
+        policy = "upkeepPreparation", when = "upkeepPreparationReceipt", exact = {
+            base_tire_pump_missing = true, base_wash_water_missing = true,
+            base_wash_sink_missing = true, base_wash_sink_unreachable = true,
+            upkeep_supply_route_unreachable = true, upkeep_supply_route_no_candidates = true,
+        }, delayMs = 180000, transient = true },
+    { id = "storage_full_delay", phases = { "transient" },
+        when = "storageFullDelay", delayMs = 30000, transient = true },
+    { id = "type_reason_delay", phases = { "transient" }, lookup = "retryByReason" },
+    { id = "type_default_delay", phases = { "transient" }, lookup = "defaultRetryMs" },
+    { id = "animal_retry_override", phases = { "blockOverride" }, lookup = "retryHook" },
+    { id = "transient_never_parks", phases = { "parked" }, when = "transientDelay", park = "never" },
+    { id = "sort_batch_wait", phases = { "parked" }, when = "sortBatchWaiting", park = "now" },
+    { id = "dressing_batch_review", phases = { "parked" }, when = "dressingReview", park = "now" },
+    { id = "expired_haul_scan", phases = { "parked" }, when = "haulScanExhausted",
+        exact = { haul_scan_changed = true }, park = "now" },
+    { id = "radio_owner_wait", phases = { "parked", "automatic", "radio" },
+        policy = "cancelWork", policyValue = "radio", exact = { radio_work_unavailable = true },
+        park = "now", autoRetryCheck = "radioUpdateAvailable" },
+    { id = "attempts_exhausted", phases = { "parked" }, when = "attemptsExhausted", park = "now" },
+    { id = "removed_barricade", phases = { "forcePark" }, exact = { barricade_target_gone = true },
+        park = "now" },
+    { id = "rearmed_navigation", phases = { "forcePark" }, when = "navigationRearmed",
+        park = "now", consumeRearm = true },
+    { id = "preservation_phase", phases = { "automatic" }, jobType = "preserve",
+        autoRetryCheck = "preserveCanRetry" },
+    { id = "expired_haul_scan_no_auto_retry", phases = { "automatic" }, when = "haulScanExhausted",
+        exact = { haul_scan_changed = true }, autoRetry = false },
+    { id = "upkeep_preparation_auto_retry", phases = { "automatic" },
+        when = "upkeepSupplyDelay", autoRetry = true },
+    { id = "chef_action_not_created", phases = { "long", "requested", "automatic" },
+        jobType = "cook", exact = { chef_native_action_missing = true }, autoRetry = true },
+    { id = "type_long_delay", phases = { "long", "requested" }, lookup = "longRetryReasons",
+        delayMs = LONG_RETRY_MS, long = true },
+    -- Keep unresolved effects out of automatic retry, even when the same
+    -- reason would ordinarily be safe to retry for a different job.
+    { id = "uncertain_effect", phases = { "automatic" }, contains = {
+        "uncertain", "unverified", "unreadable", "outcome_unknown", "receipt",
+        "owner_unknown", "marker", "ambiguous", "chef_native",
+        "restart_needs_recovery", "fire_spread",
+    }, autoRetry = false },
+    { id = "long_retry_blocks_automatic", phases = { "automatic" },
+        when = "longRetryBlocksAutomatic", autoRetry = false },
+    { id = "generator_service_auto_retry", phases = { "automatic" },
+        exact = { generator_service_retry = true, generator_service_unloaded = true },
+        autoRetry = true },
+    { id = "transient_auto_retry", phases = { "automatic" },
+        when = "hasTransientDelay", autoRetry = true },
+    -- A later ordinary attempt can reselect. These reasons are raised before
+    -- a new effect, or after an exact cargo check settled the last transfer.
+    { id = "ordinary_auto_retry", phases = { "automatic" }, exact = {
+        base_storage_unloaded = true, base_storage_changed = true,
+        base_storage_withdrawals_disabled = true, base_supply_reserved = true,
+        base_supply_moved = true, hauled_item_missing = true,
+        haul_scan_changed = true,
+        build_target_unloaded = true, build_approach_missing = true,
+        carried_supply_unreachable = true,
+        barricade_target_unloaded = true, maintenance_target_unloaded = true,
+        cleaning_target_unavailable = true, cleaning_supplies_missing = true,
+        cleaning_supply_reserved = true,
+        farm_output_storage_missing = true, farm_food_storage_missing = true,
+        floor_zone_missing = true, floor_worker_unavailable = true,
+        floor_source_changed = true, no_floor_items = true,
+        floor_pickup_animation_replaced = true,
+        floor_pickup_animation_failed = true,
+        floor_pickup_animation_rejected = true,
+        chef_supply_missing = true, chef_supply_changed = true,
+        chef_food_storage_unavailable = true, chef_carry_capacity_low = true,
+        chef_craft_surface_missing = true,
+    }, autoRetry = true },
+    { id = "navigation_auto_retry", phases = { "automatic" },
+        when = "navigationFailure", autoRetry = true },
+    { id = "missing_supply_auto_retry", phases = { "automatic" },
+        prefix = { "missing_build_supply:", "missing_tool:", "missing_supply:" }, autoRetry = true },
+    { id = "navigation_exact", phases = { "navigation" }, exact = {
+        movement_rejected = true, no_interaction_targets = true,
+        no_path = true, approach_timeout = true,
+    } },
+    { id = "navigation_prefix", phases = { "navigation" },
+        prefix = { "path_blocked:", "recovery_exhausted:" } },
+    { id = "navigation_route", phases = { "navigation" }, contains = { "route_unreachable" } },
+}
+
+local retryRulesByPhase = {}
+for _, rule in ipairs(Jobs.RETRY_RULES) do
+    for _, phase in ipairs(rule.phases) do
+        local rules = retryRulesByPhase[phase]
+        if not rules then
+            rules = {}
+            retryRulesByPhase[phase] = rules
+        end
+        rules[#rules + 1] = rule
+    end
+end
+
+local function reasonMatches(text, patterns, prefix)
+    for index = 1, #patterns do
+        local first = string.find(text, patterns[index], 1, true)
+        if first and (not prefix or first == 1) then return true end
+    end
+    return false
+end
+
+local retryChecks = {}
+function retryChecks.upkeepPreparationReceipt(job)
+    local target = job.target
+    return type(target) == "table" and (target.stage == nil or target.stage == "selecting")
+        and target.itemId == nil and target.sourceStorageId == nil
+        and target.before == nil and target.waterBefore == nil and target.actionStartedAt == nil
+end
+
+function retryChecks.storageFullDelay(_, reason)
+    return STORAGE_FULL_REASONS[reason] == true
+end
+
+function retryChecks.transientDelay(_, _, delay)
+    return delay ~= nil
+end
+
+function retryChecks.sortBatchWaiting(job)
+    return SC.SortBatch and SC.SortBatch.waitingForOwner and SC.SortBatch.waitingForOwner(job)
+end
+
+function retryChecks.dressingReview(job)
+    return SC.BandageWashing and SC.BandageWashing.needsReview(job)
+end
+
+function retryChecks.haulScanExhausted(job)
+    return (tonumber(job.haulScanChanges) or 0) >= 3
+end
+
+function retryChecks.attemptsExhausted(job)
+    return (tonumber(job.attempts) or 0) >= (tonumber(SC.GameplayUtil.config("baseJobParkAfterFailures")) or 6)
+end
+
+function retryChecks.navigationRearmed(job, reason)
+    return type(job.navigationRecovery) == "table" and job.navigationRecovery.rearmed
+        and Jobs.navigationRetryReason(reason)
+end
+
+function retryChecks.radioUpdateAvailable()
+    return type(SC.RadioWork) == "table" and type(SC.RadioWork.update) == "function"
+end
+
+function retryChecks.preserveCanRetry(job)
+    return job.target.phase ~= "review"
+end
+
+function retryChecks.upkeepSupplyDelay(job, reason)
+    return Jobs.matchRetryRule("upkeep", job, reason) ~= nil
+end
+
+function retryChecks.longRetryBlocksAutomatic(job, reason)
+    local _, denied = Jobs.longRetryFor(job, reason)
+    return denied
+end
+
+function retryChecks.hasTransientDelay(job, reason)
+    return Jobs.retryDelay(job, reason) ~= nil
+end
+
+function retryChecks.navigationFailure(_, reason)
+    return Jobs.navigationRetryReason(reason)
+end
+
+local retryLookups = {}
+function retryLookups.earlyRetryByReason(_, reason, policy)
+    return policy.earlyRetryByReason and policy.earlyRetryByReason[reason]
+end
+
+function retryLookups.retryByReason(_, reason, policy)
+    return policy.retryByReason and policy.retryByReason[reason]
+end
+
+function retryLookups.defaultRetryMs(_, _, policy)
+    return policy.defaultRetryMs
+end
+
+function retryLookups.retryHook(job, reason, policy)
+    -- Old targets may carry an animal operation on another job type. The
+    -- farm hook still decides whether that operation needs the override.
+    local hookPolicy = policy.retryHook and policy or definitions.farm
+    local owner = SC[hookPolicy.retryHookOwner]
+    local hook = owner and owner[hookPolicy.retryHook]
+    if type(hook) == "function" then return hook(job, reason) end
+end
+
+function retryLookups.longRetryReasons(_, reason, policy, text)
+    local rules = policy.longRetryReasons
     if not rules then return nil end
+    for index = 1, #rules do
+        local item = rules[index]
+        if item.exact and reason == item.exact
+            or item.contains and string.find(text, item.contains, 1, true) then
+            return LONG_RETRY_MS, item.blocksAutoRetry
+        end
+    end
+end
+
+function Jobs.matchRetryRule(phase, job, reason, policy, context)
+    local rules = retryRulesByPhase[phase]
+    if not rules then return nil end
+    policy = policy or Jobs.definition(job and job.type)
     local text = tostring(reason or "")
     for index = 1, #rules do
         local rule = rules[index]
-        if (rule.exact and reason == rule.exact)
-            or (rule.contains and string.find(text, rule.contains, 1, true)) then
-            if rule.ordinaryRetry then return nil, nil, true end
-            return LONG_RETRY_MS, rule.blocksAutoRetry
+        local field = rule.policy and policy[rule.policy]
+        if (not rule.jobType or job and job.type == rule.jobType)
+            and (not rule.policy or field and (rule.policyValue == nil or field == rule.policyValue))
+            and (not rule.exact or rule.exact[reason])
+            and (not rule.prefix or reasonMatches(text, rule.prefix, true))
+            and (not rule.contains or reasonMatches(text, rule.contains, false))
+            and (not rule.when or retryChecks[rule.when](job, reason, context)) then
+            if not rule.lookup then return rule end
+            local value, extra = retryLookups[rule.lookup](job, reason, policy, text)
+            if value then return rule, value, extra end
         end
     end
-    return nil
+end
+
+function Jobs.storageFullReason(reason)
+    return STORAGE_FULL_REASONS[reason] ~= nil
+end
+
+function Jobs.navigationRetryReason(reason)
+    return Jobs.matchRetryRule("navigation", nil, tostring(reason or "")) ~= nil
+end
+
+function Jobs.retryDelay(job, reason)
+    local rule, value = Jobs.matchRetryRule("transient", job, reason)
+    return value or rule and rule.delayMs
+end
+
+function Jobs.retryAutomatic(job, reason)
+    local rule = Jobs.matchRetryRule("automatic", job, tostring(reason or ""))
+    if not rule then return false end
+    if rule.autoRetryCheck then return retryChecks[rule.autoRetryCheck](job) end
+    return rule.autoRetry
+end
+
+function Jobs.radioUpdateAvailable()
+    return retryChecks.radioUpdateAvailable()
+end
+
+function Jobs.requestedRetryMs(job, reason, policy)
+    local rule, value = Jobs.matchRetryRule("requested", job, reason, policy)
+    return value or rule and rule.delayMs
+end
+
+function Jobs.longRetryFor(job, reason, policy)
+    local rule, delay, denied = Jobs.matchRetryRule("long", job, reason, policy)
+    if rule and rule.autoRetry == true then return nil, nil, true end
+    return delay, denied
 end
 
 function Jobs.roleLossRule(job, role)

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.273 - Declare ordered camp job retry rules
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Camp retry reasons now use ordered rules in the shared job registry. The previous retry outcomes still match.
+
 ## 0.27.272 - Centralize camp job retry decisions
 
 Bridge protocol 42.22-isocompanion-41.

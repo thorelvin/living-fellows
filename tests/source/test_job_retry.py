@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
+from itertools import product
 import json
 from pathlib import Path
 import re
@@ -18,6 +19,7 @@ PROJECT = Path(__file__).resolve().parents[2]
 LUA_ROOT = PROJECT / "LivingFellows/42/media/lua"
 INVENTORY = Path(__file__).with_name("job_retry_reasons.json")
 LUA_FIXTURE = PROJECT / "tests/gameplay/camp_job_retry_reasons.txt"
+GOLDEN = PROJECT / "tests/gameplay/camp_job_retry.golden.txt"
 BASE_LIFE = "client/SCBaseLife.lua"
 CAMP_JOBS = "shared/SCCampJobs.lua"
 ANIMAL_WORK = "client/SCAnimalWork.lua"
@@ -200,6 +202,228 @@ def collect_retry_functions(inventory, lua, file, names):
                 inventory.add_match(mode, pattern, file)
 
 
+def retry_value(lua, ends, span):
+    first, stop = span
+    word = lua.words[first]
+    if word == "{" and ends[first] == stop - 1:
+        fields = list(members(lua.tokens, ends, first))
+        if fields and all(lua.words[index + 1] == "=" for index, _ in fields):
+            return {key: retry_value(lua, ends, value)
+                    for key, value in named_fields(lua.tokens, ends, first).items()}
+        return [retry_value(lua, ends, member) for member in fields]
+    if stop != first + 1:
+        raise ValueError(f"expected declarative retry value on line {lua.location(first)}")
+    if (value := literal(lua, first)) is not None:
+        return value
+    if word in {"true", "false"}:
+        return word == "true"
+    if word.isdecimal():
+        return int(word)
+    constants = lua.find(["local", word, "="])
+    if len(constants) == 1:
+        start = constants[0] + 3
+        if lua.words[start].isdecimal():
+            return int(lua.words[start])
+        if lua.words[start] == "{":
+            return retry_value(lua, ends, (start, ends[start] + 1))
+    raise ValueError(f"unexpected retry value {word!r} on line {lua.location(first)}")
+
+
+def translated_retry_rules(lua, ends):
+    sites = lua.find(["Jobs", ".", "RETRY_RULES", "=", "{"])
+    if len(sites) != 1:
+        raise ValueError("expected one Jobs.RETRY_RULES table")
+    opening = sites[0] + 4
+    rules = [retry_value(lua, ends, span)
+             for span in members(lua.tokens, ends, opening)]
+    seen = set()
+    for rule in rules:
+        name = rule["id"]
+        phases = rule["phases"]
+        if name in seen or not phases or len(set(phases)) != len(phases):
+            raise ValueError(f"duplicate rule or non-unique retry phases for {name!r}")
+        seen.add(name)
+    return rules
+
+
+class RuleWitnesses:
+    """Find a first-match witness in each rule's reason, type and state domains."""
+
+    states = ("ordinary", "upkeep preparation", "animal override", "batch waiting",
+              "dressing review", "haul exhausted", "attempt limit", "navigation rearmed")
+
+    def __init__(self, rules, policies, storage_reasons):
+        self.rules = rules
+        self.policies = policies
+        self.storage_reasons = storage_reasons
+        self.by_phase = defaultdict(list)
+        for rule in rules:
+            for phase in rule["phases"]:
+                self.by_phase[phase].append(rule)
+
+    def policy(self, kind):
+        policy = self.policies.get(kind, {})
+        return self.policies.get(policy.get("aliasOf"), policy)
+
+    def canonical_kinds(self):
+        return {kind for kind, policy in self.policies.items() if "aliasOf" not in policy}
+
+    def long_rule(self, policy, reason):
+        for item in policy.get("longRetryReasons", []):
+            pattern = item.get("contains")
+            if item.get("exact") == reason or (pattern and pattern in reason):
+                return item
+        return None
+
+    def lookup(self, name, policy, reason, state):
+        if name in {"earlyRetryByReason", "retryByReason"}:
+            return reason in policy.get(name, {})
+        if name == "defaultRetryMs":
+            return name in policy
+        if name == "retryHook":
+            return name in policy and "retryHookOwner" in policy and state == "animal override"
+        if name == "longRetryReasons":
+            return self.long_rule(policy, reason) is not None
+        raise ValueError(f"retry lookup {name!r} has no witness model")
+
+    def guard(self, name, kind, policy, reason, state):
+        if name == "upkeepPreparationReceipt":
+            return state == "upkeep preparation"
+        if name == "storageFullDelay":
+            return self.storage_reasons.get(reason, False)
+        if name in {"transientDelay", "hasTransientDelay"}:
+            return self.first_match("transient", kind, reason, state) is not None
+        if name == "sortBatchWaiting":
+            return state == "batch waiting" and policy.get("stockBatch") and reason == "haul_cargo_owner_unknown"
+        if name == "dressingReview":
+            return state == "dressing review" and kind == "wash_dressings"
+        if name == "haulScanExhausted":
+            return state == "haul exhausted"
+        if name == "attemptsExhausted":
+            return state == "attempt limit"
+        if name in {"navigationFailure", "navigationRearmed"}:
+            return (name == "navigationFailure" or state == "navigation rearmed") and (
+                self.first_match("navigation", None, reason, state) is not None
+            )
+        if name == "upkeepSupplyDelay":
+            return self.first_match("upkeep", kind, reason, state) is not None
+        if name == "longRetryBlocksAutomatic":
+            matched = self.first_match("long", kind, reason, state)
+            return (matched is not None and matched.get("lookup") == "longRetryReasons"
+                    and self.long_rule(policy, reason).get("blocksAutoRetry", False))
+        raise ValueError(f"retry state check {name!r} has no witness model")
+
+    def matches(self, rule, kind, reason, state):
+        policy = self.policy(kind)
+        if "jobType" in rule and rule["jobType"] != kind:
+            return False
+        if "policy" in rule:
+            field = policy.get(rule["policy"])
+            if not field or ("policyValue" in rule and rule["policyValue"] != field):
+                return False
+        if "exact" in rule and not rule["exact"].get(reason):
+            return False
+        if "prefix" in rule and not reason.startswith(tuple(rule["prefix"])):
+            return False
+        if "contains" in rule and not any(needle in reason for needle in rule["contains"]):
+            return False
+        if "when" in rule and not self.guard(rule["when"], kind, policy, reason, state):
+            return False
+        return "lookup" not in rule or self.lookup(rule["lookup"], policy, reason, state)
+
+    def first_match(self, phase, kind, reason, state):
+        return next((row for row in self.by_phase[phase] if self.matches(row, kind, reason, state)), None)
+
+    def reason_domain(self, reasons):
+        # Exact keys are present in the inventory. A fresh string at each
+        # pattern boundary also witnesses the inputs for which no exact key
+        # applies, including a combined prefix/substring condition.
+        sample = " __retry_rule_witness__ "
+        prefixes = {prefix for rule in self.rules for prefix in rule.get("prefix", [])}
+        substrings = {needle for rule in self.rules for needle in rule.get("contains", [])}
+        return sorted(set(reasons) | {"", sample}
+                      | {prefix + sample for prefix in prefixes}
+                      | {sample + needle + sample for needle in substrings}
+                      | {prefix + sample + needle for prefix in prefixes for needle in substrings})
+
+    def check_shadowing(self, reasons):
+        samples = self.reason_domain(reasons)
+        problems = []
+        for rule in self.rules:
+            winners = set()
+            witnessed = False
+            for phase in rule["phases"]:
+                kinds = [None] if phase == "navigation" else list(self.policies)
+                if "jobType" in rule:
+                    kinds = [kind for kind in kinds if kind == rule["jobType"]]
+                for kind, reason, state in product(kinds, rule.get("exact", samples), self.states):
+                    if self.matches(rule, kind, reason, state):
+                        winner = self.first_match(phase, kind, reason, state)
+                        if winner is rule:
+                            witnessed = True
+                            break
+                        winners.add(winner["id"])
+                if witnessed:
+                    break
+            if not witnessed:
+                if winners:
+                    problems.append(f"fully shadowed retry rule {rule['id']!r} by {', '.join(sorted(winners))}")
+                else:
+                    problems.append(f"retry rule {rule['id']!r} has no matching witness")
+        return problems
+
+
+def retry_model(inventory, lua):
+    ends = nesting(lua.tokens)
+    rules = translated_retry_rules(lua, ends)
+    opening = local_table(lua, "STORAGE_FULL_REASONS")
+    storage = retry_value(lua, ends, (opening, ends[opening] + 1))
+    for reason in storage:
+        inventory.add(reason, CAMP_JOBS)
+    for rule in rules:
+        for reason in rule.get("exact", {}):
+            inventory.add(reason, CAMP_JOBS)
+        for mode in ("contains", "prefix"):
+            for pattern in rule.get(mode, []):
+                inventory.add_match(mode, pattern, CAMP_JOBS)
+
+    model_fields = {
+        "aliasOf", "orderFamily", "upkeepPreparation", "cancelWork", "stockBatch",
+        "earlyRetryByReason", "retryByReason", "defaultRetryMs", "retryHook",
+        "retryHookOwner", "longRetryReasons",
+    }
+    model_fields.update(rule["policy"] for rule in rules if "policy" in rule)
+    policies = {}
+    for kind, fields in registry_entries(lua).items():
+        policies[kind] = {
+            key: retry_value(lua, ends, span) for key, span in fields.items() if key in model_fields
+        }
+    return RuleWitnesses(rules, policies, storage)
+
+
+def verify_golden_coverage(path, kinds, reasons):
+    histories = {"first", "sixth", "after-park"}
+    required = set(product(kinds, reasons, histories))
+    present, duplicates = set(), set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        key, separator, verdict = line.partition(" -> ")
+        fields = tuple(key.split(" | "))
+        if len(fields) != 3 or fields[2] not in histories:
+            continue
+        if not separator or not verdict:
+            raise ValueError(f"retry golden has no verdict for {key}")
+        if fields in present:
+            duplicates.add(fields)
+        present.add(fields)
+    errors = []
+    for label, rows in (("missing", required - present), ("stale", present - required),
+                        ("duplicate", duplicates)):
+        if rows:
+            example = " | ".join(min(rows))
+            errors.append(f"{len(rows)} {label} retry golden rows, including {example!r}")
+    return errors
+
+
 def collect(root):
     files = {file.relative_to(root).as_posix(): file for file in sorted(root.rglob("*.lua"))}
 
@@ -207,19 +431,15 @@ def collect(root):
         return LuaSource(files[file].read_text(encoding="utf-8-sig"))
 
     inventory = ReasonInventory()
-    owners = collect_policy(inventory, load(CAMP_JOBS))
+    jobs = load(CAMP_JOBS)
+    owners = collect_policy(inventory, jobs)
+    model = retry_model(inventory, jobs)
 
     life = load(BASE_LIFE)
-    ends = nesting(life.tokens)
-    for table in ("AUTO_RETRY_BLOCKERS", "UPKEEP_SUPPLY_BLOCKERS"):
-        for reason in exact_table_keys(life, members(life.tokens, ends, local_table(life, table))):
-            inventory.add(reason, BASE_LIFE)
-    for span in members(life.tokens, ends, local_table(life, "AUTO_RETRY_UNCERTAIN_MARKERS")):
-        inventory.add_match("contains", field_literal(life, span), BASE_LIFE)
     collect_retry_functions(inventory, life, BASE_LIFE, (
         "BaseLife.navigationFailure", "BaseLife.jobAutoRetry", "BaseLife.jobParked",
         "BaseLife.blockJob", "transientJobDelay", "unavailableRadioJob",
-        "operations.retryAutomatic", "operations.retryVerdict",
+        "operations.retryVerdict",
     ))
 
     animals = load(ANIMAL_WORK)
@@ -233,7 +453,7 @@ def collect(root):
         file = matches[0]
         for reason in false_returns(load(file)):
             inventory.add(reason, file)
-    return inventory.render()
+    return inventory.render(), model
 
 
 def fixture_text(reasons):
@@ -266,10 +486,11 @@ def main():
     parser.add_argument("--lua-root", type=Path, default=LUA_ROOT)
     parser.add_argument("--inventory", type=Path, default=INVENTORY)
     parser.add_argument("--fixture", type=Path, default=LUA_FIXTURE)
+    parser.add_argument("--golden", type=Path, default=GOLDEN)
     parser.add_argument("--update-inventory", action="store_true")
     args = parser.parse_args()
     try:
-        actual = collect(args.lua_root)
+        actual, model = collect(args.lua_root)
         fixture = fixture_text(actual["reasons"])
         if args.update_inventory:
             render = json.dumps(actual, indent=2, ensure_ascii=False) + "\n"
@@ -281,6 +502,8 @@ def main():
             errors = verify(expected, actual)
             if args.fixture.read_text(encoding="utf-8") != fixture:
                 errors.append("retry reason fixture differs from the source inventory")
+            errors.extend(model.check_shadowing(actual["reasons"]))
+            errors.extend(verify_golden_coverage(args.golden, model.canonical_kinds(), actual["reasons"]))
     except (AttributeError, KeyError, OSError, TypeError, ValueError) as error:
         errors = [str(error)]
     if errors:
@@ -289,7 +512,7 @@ def main():
         print("CAMP_JOB_RETRY_INVENTORY_FAIL", file=sys.stderr)
         return 1
     count = sum(len(patterns) for patterns in actual["matchers"].values())
-    print(f"CAMP_JOB_RETRY_INVENTORY_PASS reasons={len(actual['reasons'])} matchers={count}")
+    print(f"CAMP_JOB_RETRY_INVENTORY_PASS reasons={len(actual['reasons'])} matchers={count} rules={len(model.rules)}")
     return 0
 
 
