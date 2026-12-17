@@ -149,6 +149,29 @@ That 30-second rule covers every job type, and other shared rules answer some re
 | `wash_vehicle` | `SCVehicleUpkeep` | `SCVehicleUpkeep.queue` | `BaseWork.update`, `cancelJob`, `releaseJob`, `blockJob`, `claimJob`, `transientJobDelay`, `jobAllowsWorkReach`, `BaseWork.cancel`, `BaseWork.cancelJob`, `BaseWork.reconcileExpiredJob` |
 <!-- END GENERATED CAMP JOB TYPES -->
 
+### Camp job retries
+
+`SCCampJobs.RETRY_RULES` declares precedence for each retry decision. The
+first applicable rule in that phase wins. The phases keep delay selection,
+automatic eligibility, and player review independent so they can describe
+different outcomes for the same failure. Owner hooks inspect saved work only
+where that phase needs them.
+
+`baseJobRetryMs` sets the default first delay (10 seconds).
+`baseJobRetryMaxMs` caps ordinary backoff (10 minutes).
+`baseJobParkAfterFailures` sets the ordinary parking threshold (six failures).
+`baseJobBlockedRetryMs` sets the minimum delay for a parked job that can
+still retry automatically (three minutes). A type rule or outstanding native
+action may use a different delay.
+
+A parked job has exhausted its normal attempts or is waiting for an owner or
+review. It is automatically claimable only if its policy allows automatic
+retry and the saved delay is due. Camp status and EMMA describe eligibility
+and the remaining delay from the same rules. An actual work-access change
+can rearm a navigation failure. Orders keep ownership of their own retry
+decisions. Manual Retry can refuse a missing owner or settle a batch in
+review through cancellation.
+
 ## Core boundaries
 
 - `SCActor` selects a version-pinned provider, validates native components, owns transactional spawn/removal, and is the only gameplay movement/action entry point.

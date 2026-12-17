@@ -589,7 +589,10 @@ Jobs.RETRY_RULES = {
     { id = "animal_retry_override", phases = { "blockOverride" }, lookup = "retryHook" },
     { id = "transient_never_parks", phases = { "parked" }, when = "transientDelay", park = "never" },
     { id = "sort_batch_wait", phases = { "parked" }, when = "sortBatchWaiting", park = "now" },
-    { id = "dressing_batch_review", phases = { "parked" }, when = "dressingReview", park = "now" },
+    { id = "dressing_batch_review", phases = { "parked", "manualReview" },
+        when = "dressingReview", park = "now" },
+    { id = "preservation_batch_review", phases = { "manualReview" },
+        jobType = "preserve", when = "preservationReview" },
     { id = "expired_haul_scan", phases = { "parked" }, when = "haulScanExhausted",
         exact = { haul_scan_changed = true }, park = "now" },
     { id = "radio_owner_wait", phases = { "parked", "automatic", "radio" },
@@ -701,6 +704,10 @@ end
 
 function retryChecks.dressingReview(job)
     return SC.BandageWashing and SC.BandageWashing.needsReview(job)
+end
+
+function retryChecks.preservationReview(job)
+    return type(job.target) == "table" and job.target.phase == "review"
 end
 
 function retryChecks.haulScanExhausted(job)

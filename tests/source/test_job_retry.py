@@ -250,7 +250,8 @@ class RuleWitnesses:
     """Find a first-match witness in each rule's reason, type and state domains."""
 
     states = ("ordinary", "upkeep preparation", "animal override", "batch waiting",
-              "dressing review", "haul exhausted", "attempt limit", "navigation rearmed")
+              "dressing review", "preservation review", "haul exhausted", "attempt limit",
+              "navigation rearmed")
 
     def __init__(self, rules, policies, storage_reasons):
         self.rules = rules
@@ -297,6 +298,8 @@ class RuleWitnesses:
             return state == "batch waiting" and policy.get("stockBatch") and reason == "haul_cargo_owner_unknown"
         if name == "dressingReview":
             return state == "dressing review" and kind == "wash_dressings"
+        if name == "preservationReview":
+            return state == "preservation review" and kind == "preserve"
         if name == "haulScanExhausted":
             return state == "haul exhausted"
         if name == "attemptsExhausted":

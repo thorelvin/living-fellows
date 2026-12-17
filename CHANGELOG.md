@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.274 - Unify retry status and recovery readers
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Manual Retry, camp access recovery, companion status and EMMA use the shared retry rules. Existing retry behavior is preserved.
+
 ## 0.27.273 - Declare ordered camp job retry rules
 
 Bridge protocol 42.22-isocompanion-41.

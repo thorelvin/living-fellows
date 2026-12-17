@@ -6202,14 +6202,13 @@ function BaseLife.retryJob(id)
         return BaseLife.retryProductionOrder(job.target.orderId)
     end
     if job.state ~= "blocked" then return false, "job_not_blocked" end
-    if unavailableRadioJob(job, job.blocker) and not radioUpdateAvailable() then
-        return false, job.blocker
-    end
+    local _, _, _, _, _, _, radioRefusal = operations.retryVerdict(job, job.blocker, "manualRadio")
+    if radioRefusal then return false, job.blocker end
     if SC.CampJobs.waitsForOwner(job, "releaseAffinity") then
         return false, "base_work_cancel_unavailable"
     end
-    if (SC.BandageWashing and SC.BandageWashing.needsReview(job))
-        or (job.type == "preserve" and type(job.target) == "table" and job.target.phase == "review") then
+    local _, _, _, _, _, _, review = operations.retryVerdict(job, job.blocker, "manualReview")
+    if review then
         -- Let cancellation settle the exact receipt without replaying native work.
         return BaseLife.cancelJob(id)
     end
@@ -6244,6 +6243,15 @@ function operations.retryVerdict(job, reason, phase)
         local rule = SC.CampJobs.matchRetryRule("forcePark", job, reason)
         return nil, false, rule ~= nil, false, false, rule and rule.consumeRearm
     end
+    if phase == "manualRadio" then
+        local unavailable = SC.CampJobs.matchRetryRule("radio", job, reason) ~= nil
+            and not SC.CampJobs.radioUpdateAvailable()
+        return nil, false, false, false, false, nil, unavailable
+    end
+    if phase == "manualReview" then
+        local review = SC.CampJobs.matchRetryRule("manualReview", job, reason) ~= nil
+        return nil, false, false, false, false, nil, review
+    end
     if type(job) ~= "table" or job.state ~= "blocked"
         or SC.CampJobs.matchRetryRule("order", job, reason) then
         return nil, false, false, false, false
@@ -6255,6 +6263,10 @@ function operations.retryVerdict(job, reason, phase)
     local delay = transientJobDelay(job, reason)
     local rule = SC.CampJobs.matchRetryRule("parked", job, reason, nil, delay)
     local parked = rule ~= nil and rule.park == "now"
+    if phase == "navigationRecovery" then
+        return delay, delay ~= nil, false, false, parked, nil,
+            parked and SC.CampJobs.navigationRetryReason(reason)
+    end
     local automatic = parked and phase ~= "parked" and SC.CampJobs.retryAutomatic(job, reason)
     return delay, delay ~= nil, false, automatic, parked
 end
@@ -6334,7 +6346,8 @@ function BaseLife.noteWorkAccessChanged(subject)
     } or position(subject)
     local changed = false
     for _, job in ipairs(base.jobs or {}) do
-        if BaseLife.jobParked(job) and BaseLife.navigationFailure(job.blocker) then
+        local _, _, _, _, _, _, recoverable = operations.retryVerdict(job, job.blocker, "navigationRecovery")
+        if recoverable then
             local recovery = type(job.navigationRecovery) == "table" and job.navigationRecovery or {}
             local target = type(job.target) == "table" and job.target or {}
             local zone = target.zoneId and findById(base.zones, target.zoneId)
@@ -6389,8 +6402,8 @@ function BaseLife.auditJobRecovery()
     for _ = 1, #base.jobs do
         BaseLife._navigationRecoveryCursor = BaseLife._navigationRecoveryCursor % #base.jobs + 1
         local job = base.jobs[BaseLife._navigationRecoveryCursor]
-        if BaseLife.jobParked(job) and BaseLife.navigationFailure(job.blocker)
-            and not SC.CampJobs.waitsForOwner(job, "releaseAffinity") then
+        local _, _, _, _, _, _, recoverable = operations.retryVerdict(job, job.blocker, "navigationRecovery")
+        if recoverable and not SC.CampJobs.waitsForOwner(job, "releaseAffinity") then
             local recovery = type(job.navigationRecovery) == "table" and job.navigationRecovery or {}
             job.navigationRecovery = recovery
             local target = type(job.target) == "table" and job.target or {}
@@ -6410,13 +6423,13 @@ function BaseLife.auditJobRecovery()
                 end
                 if recovery.changed ~= true then return false, "navigation_job_waiting_for_access_change" end
             end
-            if BaseLife.jobAutoRetry(job) and recovery.changed ~= true
-                and (tonumber(job.retryAt) or 0) > 0 then
+            local _, _, _, automatic = operations.retryVerdict(job, job.blocker, "automatic")
+            if automatic and recovery.changed ~= true and (tonumber(job.retryAt) or 0) > 0 then
                 -- A legacy recovery generation must not bypass a saved timed
                 -- pause or reset its exhausted attempt count. claimJob owns
                 -- this due retry; an observed access change may still rearm it.
-                return false, job.retryAt > now() and "navigation_job_waiting_for_retry"
-                    or "navigation_job_retry_due"
+                return false, BaseLife.jobRetryDue(job, now()) and "navigation_job_retry_due"
+                    or "navigation_job_waiting_for_retry"
             end
             if not goal or not U().gridSquare(goal.x, goal.y, goal.z)
                 or SC.CampJobs.definition(job.type).floorStorage and not zone
