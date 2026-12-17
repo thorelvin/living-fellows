@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.302 - Record the Strange Folk registry baseline
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Freeze the existing room, site, setup, equipment, approach, debug-spawn and hook behavior for all 82 Strange Folk definitions.
+
 ## 0.27.301 - Finish the live configuration contract
 
 Bridge protocol 42.22-isocompanion-41.

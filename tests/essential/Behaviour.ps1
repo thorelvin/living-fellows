@@ -1275,6 +1275,37 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCSpawnSafety.lua'),
     (Join-Path $Client 'SCOddballs.lua'),
     (Join-Path $Core 'oddball_budget_harness.lua')) }
+$folkRegistryModules = @(Get-ChildItem -LiteralPath $Client -File -Filter 'SCOddball*.lua' |
+    Where-Object { $_.Name -ne 'SCOddballs.lua' } |
+    ForEach-Object { $_.FullName })
+
+@{ Name = 'folk-registry'; Extended = $true
+    Golden = (Join-Path $Gameplay 'folk_registry.golden.txt'); Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Gameplay 'folk_registry_fixture.lua'),
+    (Join-Path $Gameplay 'folk_registry_basics.lua'),
+    (Join-Path $Gameplay 'folk_registry_sites.lua'),
+    (Join-Path $Gameplay 'folk_registry_setup.lua'),
+    (Join-Path $Gameplay 'folk_registry_debug.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCSpeechColors.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCBedGeometry.lua'),
+    (Join-Path $Client 'SCSpawnSafety.lua'),
+    (Join-Path $Client 'SCFactions.lua'),
+    (Join-Path $Client 'SCFactionRecruitment.lua'),
+    (Join-Path $Client 'SCOddballs.lua')) + $folkRegistryModules + @(
+    (Join-Path $Gameplay 'folk_registry_harness.lua')) }
+
 @{ Name = 'oddball-random-selection'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
