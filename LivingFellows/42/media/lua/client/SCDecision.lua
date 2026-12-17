@@ -803,6 +803,11 @@ local CANDIDATE_PROVIDERS = {
         module = "ExpeditionIntegration",
         scores = { expedition_delivery = PRIORITY.expedition_delivery },
     },
+    field_work = {
+        run = Offers.registeredCandidate,
+        module = "FieldWork",
+        scores = { field_work = PRIORITY.field_work },
+    },
     expedition = {
         run = Offers.expeditionCandidates,
         module = "Expedition",
@@ -1165,19 +1170,6 @@ function Offers.encounter(context)
     end
 end
 
-function Offers.fieldWork(context)
-    if not context.recruitedOffers then return end
-    local actor, player, commands = context.actor, context.player, context.commands
-    local bleeding, selfMedicalNeed = context.bleeding, context.selfMedicalNeed
-    local threatCount, immediate, humanThreat = context.threatCount, context.immediate, context.humanThreat
-    if not bleeding and not selfMedicalNeed and threatCount == 0
-        and immediate == 0 and humanThreat == nil
-        and commands.order == "follow" and SC.FieldWork
-        and SC.FieldWork.wants(actor, player, commands) then
-        addCandidate(context, "field_work", PRIORITY.field_work, false)
-    end
-end
-
 function Offers.sharedAlert(context)
     local actor, alert = context.actor, context.alert
     if alert then
@@ -1417,7 +1409,7 @@ local CANDIDATE_OFFERS = {
     CANDIDATE_PROVIDERS.expedition_delivery,
     { run = Offers.faction },
     { run = Offers.encounter },
-    { run = Offers.fieldWork },
+    CANDIDATE_PROVIDERS.field_work,
     { run = Offers.sharedAlert },
     { run = Offers.order },
     { run = Offers.baseAlert },

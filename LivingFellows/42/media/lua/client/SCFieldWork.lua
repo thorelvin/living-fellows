@@ -1231,6 +1231,20 @@ local function pendingReturnAccess(actor, player, pending, axe)
     return vehicle, part, container
 end
 
+SC.DecisionCandidateOffers = SC.DecisionCandidateOffers or {}
+function SC.DecisionCandidateOffers.FieldWork(context, scores)
+    if not context.recruitedOffers then return end
+    local actor, player, commands = context.actor, context.player, context.commands
+    local bleeding, selfMedicalNeed = context.bleeding, context.selfMedicalNeed
+    local threatCount, immediate, humanThreat = context.threatCount, context.immediate, context.humanThreat
+    if not bleeding and not selfMedicalNeed and threatCount == 0
+        and immediate == 0 and humanThreat == nil
+        and commands.order == "follow" and SC.FieldWork
+        and SC.FieldWork.wants(actor, player, commands) then
+        return "field_work", scores.field_work
+    end
+end
+
 function Field.wants(actor, player, commands)
     local worker = workerFor(actor)
     local id = tostring(U().idOf(actor) or "")

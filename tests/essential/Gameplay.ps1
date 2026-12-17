@@ -8,6 +8,7 @@ function Get-ScDecisionOfferFiles {
     (Join-Path $Client 'SCInfectionCrisis.lua')
     (Join-Path $Client 'SCNeeds.lua')
     (Join-Path $Client 'SCExpeditionIntegration.lua')
+    (Join-Path $Client 'SCFieldWork.lua')
 }
 
 # Existing gameplay load order, shared by the essential checks and subject runs.
