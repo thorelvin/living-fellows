@@ -286,8 +286,7 @@ local function defaultState(source, recruited)
         or (orders[defaultOrder] and defaultOrder or (recruited and "follow" or "wander"))
     local followDistance = finite(tonumber(order.followDistance))
         and tonumber(order.followDistance)
-        or boundedNumber(SC.Config.get("defaultFollowDistance"),
-            SC.Config.defaults.defaultFollowDistance, 2, 8, false)
+        or boundedNumber(SC.Config.get("defaultFollowDistance"), nil, 2, 8, false)
     if not followDistances[followDistance] then followDistance = 3 end
     local combatStance = combatStances[order.combatStance] and order.combatStance
         or SC.Config.get("defaultCombatStance")

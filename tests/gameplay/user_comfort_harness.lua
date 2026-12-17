@@ -47,6 +47,11 @@ check(replied and replyTopic == "banter.camp.reply"
     "an in-progress conversation replies on its original schedule")
 
 tales.reset()
+local previousTales = SC.Config._setForTests("talesEnabled", false)
+local startedTale, disabledTale = tales.update({}, {}, 0)
+SC.Config._setForTests("talesEnabled", previousTales)
+check(not startedTale and disabledTale == "tales_disabled",
+    "the disabled tales switch stops the party pulse")
 local taleParty = tales._partyForTests()
 taleParty.lastTellAt = 0
 local _, beforeTale = tales.update({}, {}, 7199999)
@@ -136,5 +141,19 @@ check(body.catchCold == 0 and body.hasCold == false and body.strength == 0
     "cold off clears only an LF actor's ordinary cold, including unrecruited residents")
 check(actor.coldsEnabled == true,
     "ordinary-cold option remains independent from cough/sneeze mode")
+
+gestures.reset()
+options.coughSneezes = "normal"
+local previousGestures = SC.Config._setForTests("gesturesEnabled", false)
+local movesBeforeDisable = actor.moves
+SC.ComfortTestRoom = "storageunit"
+SC.ComfortTestNow = 900000
+local startedGesture, disabledGesture = gestures.update(nil, list, SC.ComfortTestNow)
+SC.ComfortTestNow = 901500
+gestures.update(nil, list, SC.ComfortTestNow)
+SC.Config._setForTests("gesturesEnabled", previousGestures)
+check(not startedGesture and disabledGesture == "gestures_disabled"
+        and actor.moves == movesBeforeDisable and #gestures._partyForTests().pending == 0,
+    "the disabled gesture switch prevents a scripted sneeze from queuing and starting")
 
 print("USER_COMFORT_PASS checks=" .. tostring(checks))

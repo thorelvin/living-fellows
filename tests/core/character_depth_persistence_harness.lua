@@ -2148,9 +2148,13 @@ do
         and restoredCommands.formerBandit and restoredCommands.formerBandit.takenHour == 100 and restoredCommands.order == "stay",
         "reload preserves the same prisoner identity, order and recruitment clock")
     worldHour = 112
-    check(SC.Commands.conversation(id, "recruit", nil) and restoredRecord.recruited
-        and SC.Commands.peek(restored).formerBandit.joined == true,
+    local previousScavenge = SC.Config._setForTests("defaultScavenge", false)
+    local recruited = SC.Commands.conversation(id, "recruit", nil)
+    SC.Config._setForTests("defaultScavenge", previousScavenge)
+    local joinedCommands = SC.Commands.peek(restored)
+    check(recruited and restoredRecord.recruited and joinedCommands.formerBandit.joined == true,
         "ordinary recruiting now succeeds and leaves durable former-bandit provenance")
+    check(joinedCommands.scavenge == false, "new recruit honors the disabled scavenge default")
     getGameTime = previousTime
 end
 

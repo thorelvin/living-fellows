@@ -180,7 +180,7 @@ end
 -- default says otherwise. As a neutral it carried scavenge=false, and the
 -- registry default only fills a missing value, so joining has to apply it.
 local function recruitScavengeDefault()
-    return U().config("defaultScavenge") ~= false or SC.Config.defaults.defaultScavenge
+    return U().config("defaultScavenge")
 end
 
 local function storeTeamDoctrine(player, doctrine)

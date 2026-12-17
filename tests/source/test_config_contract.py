@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 
 from custody_registrations import NAME, members, nesting, skip_function, tokenize
-from test_kahlua_headroom import BINARY, KEYWORDS, UNARY
+from test_kahlua_headroom import BINARY, KEYWORDS, LuaScopes, UNARY
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -69,9 +69,9 @@ class Issue:
 class LuaFile:
     def __init__(self, root, path):
         self.path = path.relative_to(root).as_posix()
-        source = path.read_text(encoding="utf-8-sig")
-        self.lines = [match.start() for match in re.finditer("\n", source)]
-        self.tokens = list(tokenize(source))
+        self.source = path.read_text(encoding="utf-8-sig")
+        self.lines = [match.start() for match in re.finditer("\n", self.source)]
+        self.tokens = list(tokenize(self.source))
         self.words = [token.text for token in self.tokens]
         self.ends = nesting(self.tokens)
         self.starts = {stop: start for start, stop in self.ends.items()}
@@ -162,12 +162,15 @@ class LuaFile:
             for index, word in enumerate(self.words)
             if word == "local" and self.words[index + 2:index + 3] == ["="]
         ]
-        tables = {
-            name for name, start in local_values
-            if self.words[start] in {"SC", "LivingFellows"}
-            and self.words[start + 1:start + 3] == [".", "Config"]
-            and self.words[start + 3:start + 4] != ["."]
-        }
+        tables = set()
+        for name, start in local_values:
+            fields, stop = member_chain(self, start)
+            if is_config_table(fields, tables) and (
+                stop == len(self.words)
+                or self.words[stop] not in BINARY | {"(", "{", ","}
+                and self.tokens[stop].kind not in {"string", "long"}
+            ):
+                tables.add(name)
         readers = {}
         for name, start in local_values:
             if self.words[start:start + 4] == ["U", "(", ")", "."]:
@@ -288,6 +291,17 @@ class LuaFile:
             if value is not None and (end == len(self.words) or self.words[end] not in {"+", "-", "*", "/", "%", "^", "..", "and"}):
                 yield value, end
 
+    def local_read(self, call):
+        first, stop = self.read_start(call.name), call.stop
+        if self.words[call.name] == "pcall":
+            return None
+        # Grouping parentheses are harmless if they surround the whole read.
+        while first > 0 and self.words[first - 1] == "(" and self.ends[first - 1] == stop:
+            first, stop = first - 1, stop + 1
+        if first >= 3 and self.words[first - 3] == "local" and self.words[first - 1] == "=":
+            return (first - 3, stop), self.words[first - 2]
+        return None
+
     def key_tables(self, catalog):
         # The existing configuration tables use a list of two-member rows.
         # A known catalog key identifies the parent and its sibling rows.
@@ -357,6 +371,93 @@ def key_options(lua, span):
     return ()
 
 
+class StatementBlocks(LuaScopes):
+    """Collect direct statement spans in each Lua block."""
+
+    def __init__(self, source):
+        super().__init__(source)
+        self.groups = []
+        self.active = []
+        self.writes = set()
+
+    def statements(self):
+        group = []
+        self.groups.append(group)
+        self.active.append(group)
+        super().statements()
+        self.active.pop()
+
+    def declare(self, names):
+        self.writes.update(names)
+        super().declare(names)
+
+    def expressions(self, names=()):
+        self.writes.update(name for name in names if name is not None)
+        super().expressions(names)
+
+    def statement(self):
+        start, containing = self.index, self.writes
+        self.writes = set()
+        super().statement()
+        self.active[-1].append((start, self.index, self.writes))
+        containing.update(self.writes)
+        self.writes = containing
+
+
+def nil_default(lua, first, stop):
+    words = lua.words
+    if stop - first < 9 or words[first] != "if" or words[stop - 1] != "end":
+        return None
+    condition = first + 1
+    if words[condition] == "(":
+        then = lua.ends[condition] + 1
+        if then != condition + 5:
+            return None
+        condition += 1
+    else:
+        then = condition + 3
+    if words[then] != "then":
+        return None
+    left, equality, right = words[condition:condition + 3]
+    name, assignment = words[then + 1:then + 3]
+    if equality != "==" or assignment != "=" or (left, right) not in {(name, "nil"), ("nil", name)}:
+        return None
+    end = stop - 1
+    while words[end - 1] == ";":
+        end -= 1
+    value = lua.literal((then + 3, end))
+    return (name, value) if value is not None else None
+
+
+def check_nil_defaults(lua, local_reads, stats, issues):
+    if not local_reads:
+        return
+    names = {name for name, _ in local_reads.values()} | {"nil", "("}
+    if not any(
+        word == "if" and following in names
+        for word, following in zip(lua.words, lua.words[1:])
+    ):
+        return
+    blocks = StatementBlocks(lua.source)
+    blocks.parse()
+    for group in blocks.groups:
+        pending = {}
+        for first, stop, writes in group:
+            guard = nil_default(lua, first, stop)
+            if guard is not None and guard[0] in pending:
+                name, value = guard
+                for key in pending[name]:
+                    stats["defaults"] += 1
+                    issues.append(lua.issue("inline-default", key, (first, stop),
+                                            f"remove nil fallback value {value.value!r}"))
+            # An intervening declaration or assignment can replace the read.
+            for name in writes:
+                pending.pop(name, None)
+            if (first, stop) in local_reads:
+                name, keys = local_reads[first, stop]
+                pending[name] = keys
+
+
 def check_reads(lua, values, aliases, stats, issues, production):
     tables, readers = lua.config_aliases()
     direct = list(lua.direct_reads(tables, readers))
@@ -381,6 +482,7 @@ def check_reads(lua, values, aliases, stats, issues, production):
             issues.append(lua.issue("config-reader-alias", name, (index, index + 1),
                                     "use the canonical live read"))
 
+    local_reads = {}
     for call in calls:
         keys = key_options(lua, call.args[0])
         if call.style == "get" and len(call.args) >= 2:
@@ -408,6 +510,10 @@ def check_reads(lua, values, aliases, stats, issues, production):
 
         fallbacks = tuple(lua.fallback(call))
         conversion = lua.numeric_conversion(call)
+        local_read = lua.local_read(call) if keys and call.style in {"get", "utility"} else None
+        if local_read is not None:
+            span, name = local_read
+            local_reads[span] = name, keys
         for key in keys:
             stats["reads"] += 1
             if key not in values:
@@ -422,9 +528,11 @@ def check_reads(lua, values, aliases, stats, issues, production):
                 issues.append(lua.issue("inline-default", key, (call.name, stop),
                                         f"remove inline value {value.value!r}"))
 
+    check_nil_defaults(lua, local_reads, stats, issues)
     for key, value, span in lua.key_tables(values):
         stats["table_defaults"] += 1
         issues.append(lua.issue("key-table-default", key, span, f"remove inline value {value.value!r}"))
+    return tables
 
 
 def member_chain(lua, start):
@@ -444,8 +552,14 @@ def member_chain(lua, start):
     return names, stop
 
 
-def check_writes(lua, issues):
-    owners, _ = lua.config_aliases()
+def is_config_table(names, owners):
+    return (
+        len(names) == 2 and names[0] in {"SC", "LivingFellows"} and names[1] == "Config"
+        or len(names) == 1 and names[0] in owners
+    )
+
+
+def check_storage(lua, owners, issues, production):
     backing_aliases = {}
     for index, word in enumerate(lua.words):
         if lua.tokens[index].kind != "name" or lua.words[index - 1:index] in (["."], [":"]):
@@ -457,6 +571,15 @@ def check_writes(lua, issues):
             field = names[1]
         else:
             field = backing_aliases.get(word)
+
+        raw_access = index >= 2 and lua.words[index - 2:index] == ["rawget", "("]
+        if production and raw_access and is_config_table(names, owners):
+            call = lua.call(index - 2, "rawget")
+            if len(call.args) == 2 and lua.string(call.args[1]) == "defaults":
+                field = "defaults"
+        if production and field == "defaults":
+            issues.append(lua.issue("config-defaults-read", field, (index, stop),
+                                    "read the live config key inside production Lua"))
         if field not in BACKING_FIELDS:
             continue
 
@@ -490,8 +613,8 @@ def audit(root):
                 referenced.update(
                     lua_string(token) for token in lua.tokens if token.kind in {"string", "long"}
                 )
-            check_reads(lua, values, aliases, stats, issues, tree == LUA)
-            check_writes(lua, issues)
+            owners = check_reads(lua, values, aliases, stats, issues, tree == LUA)
+            check_storage(lua, owners, issues, tree == LUA)
 
     # Strings elsewhere in SCConfig count as readers too. The
     # declarations themselves can't make a key look live.

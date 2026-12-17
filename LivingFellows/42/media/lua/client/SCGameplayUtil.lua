@@ -66,8 +66,8 @@ local readOnlyDefaults = {}
 setmetatable(readOnlyDefaults, {
     __index = function(_, key)
         local config = SC.Config
-        return type(config) == "table" and type(config.defaults) == "table"
-            and config.defaults[key] or nil
+        return type(config) == "table" and type(config._gameplayDefault) == "function"
+            and config._gameplayDefault(key) or nil
     end,
     __newindex = function()
         error("LivingFellows gameplay defaults are immutable", 2)

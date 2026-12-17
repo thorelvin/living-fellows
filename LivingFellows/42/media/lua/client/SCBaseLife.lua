@@ -1168,8 +1168,7 @@ local function normalizeBase(source)
     end
     -- Preserve hand-drawn areas, but grow untouched 13x13 and 15x15 defaults
     -- to the current camp footprint when an existing camp is restored.
-    local desiredRadius = integer(U().config("baseDefaultAreaRadius"),
-        SC.Config.defaults.baseDefaultAreaRadius, 2, 32)
+    local desiredRadius = integer(U().config("baseDefaultAreaRadius"), nil, 2, 32)
     if desiredRadius > LEGACY_DEFAULT_AREA_RADIUS then
         for _, zone in ipairs(result.zones) do
             local oldRadius = core.x - zone.x1
@@ -1572,7 +1571,6 @@ end
 -- tiles on the same floor. Only a job tied to such a zone may path across it.
 local function workReach()
     local value = U().config("productionLumberReach")
-    if type(value) ~= "number" or value ~= value then value = SC.Config.defaults.productionLumberReach end
     return math.max(0, math.min(64, math.floor(value)))
 end
 
@@ -1730,8 +1728,7 @@ function BaseLife.create(square, name)
     end
     local id = nextId("nextBaseSerial", "base:")
     base = normalizeBase({ id = id, name = name or "Main Camp", core = point, createdAt = now() })
-    local radius = integer(U().config("baseDefaultAreaRadius"),
-        SC.Config.defaults.baseDefaultAreaRadius, 2, 32)
+    local radius = integer(U().config("baseDefaultAreaRadius"), nil, 2, 32)
     base.zones[1] = normalizeZone({
         id = nextId("nextZoneSerial", "zone:"), kind = "area", name = "Camp area",
         x1 = point.x - radius, y1 = point.y - radius,
@@ -7203,7 +7200,7 @@ local function validWorkSource(base, path)
         end
     end
     local okay, countOrReason = denseArray(source.orders, path .. ".orders",
-        SC.StableValue.limit(U().config("workOrderRecordLimit"), SC.Config.defaults.workOrderRecordLimit))
+        SC.StableValue.limit(U().config("workOrderRecordLimit")))
     if not okay then return false, countOrReason end
     local orderIds = {}
     for index = 1, countOrReason do
@@ -7245,7 +7242,7 @@ local function validWorkSource(base, path)
         end
     end
     okay, countOrReason = denseArray(source.receipts, path .. ".receipts",
-        SC.StableValue.limit(U().config("workRecoveryMaxEntries"), SC.Config.defaults.workRecoveryMaxEntries))
+        SC.StableValue.limit(U().config("workRecoveryMaxEntries")))
     if not okay then return false, countOrReason end
     local receiptIds = {}
     for index = 1, countOrReason do
@@ -7341,7 +7338,7 @@ local function validProductionSource(base, path)
         return restoreFailure(path .. ".nextOrderSerial", "expected positive integer")
     end
     local okay, countOrReason = denseArray(source.orders, path .. ".orders",
-        SC.StableValue.limit(U().config("productionOrderRecordLimit"), SC.Config.defaults.productionOrderRecordLimit))
+        SC.StableValue.limit(U().config("productionOrderRecordLimit")))
     if not okay then return false, countOrReason end
     local ids = {}
     for index = 1, countOrReason do
@@ -7433,7 +7430,7 @@ local function validFarmSource(base, path)
         return restoreFailure(path .. ".recoveryCursor", "expected positive integer")
     end
     local okay, countOrReason = denseArray(source.receipts, path .. ".receipts",
-        SC.StableValue.limit(U().config("farmReceiptLimit"), SC.Config.defaults.farmReceiptLimit))
+        SC.StableValue.limit(U().config("farmReceiptLimit")))
     if not okay then return false, countOrReason end
     local ids = {}
     for index = 1, countOrReason do
@@ -7504,7 +7501,7 @@ local function validBaseSource(source, id, path)
     if source.preserveRacks ~= nil then
         local rackPath = path .. ".preserveRacks"
         local valid, count = denseArray(source.preserveRacks, rackPath,
-            SC.StableValue.limit(U().config("baseMaxMaintenanceTargets"), SC.Config.defaults.baseMaxMaintenanceTargets))
+            SC.StableValue.limit(U().config("baseMaxMaintenanceTargets")))
         if not valid then return false, count end
         local ids = {}
         for index = 1, count do
@@ -7547,15 +7544,11 @@ local function validBaseSource(source, id, path)
     end
 
     local arrays = {
-        { key = "zones", limit = SC.StableValue.limit(U().config("baseMaxZones"),
-            SC.Config.defaults.baseMaxZones), normalizer = normalizeZone },
-        { key = "storages", limit = SC.StableValue.limit(U().config("baseMaxStorages"),
-            SC.Config.defaults.baseMaxStorages), normalizer = normalizeStorage },
-        { key = "maintenanceTargets", limit = SC.StableValue.limit(U().config("baseMaxMaintenanceTargets"),
-            SC.Config.defaults.baseMaxMaintenanceTargets),
+        { key = "zones", limit = SC.StableValue.limit(U().config("baseMaxZones")), normalizer = normalizeZone },
+        { key = "storages", limit = SC.StableValue.limit(U().config("baseMaxStorages")), normalizer = normalizeStorage },
+        { key = "maintenanceTargets", limit = SC.StableValue.limit(U().config("baseMaxMaintenanceTargets")),
             normalizer = normalizeTarget },
-        { key = "jobs", limit = SC.StableValue.limit(U().config("baseMaxJobs"),
-            SC.Config.defaults.baseMaxJobs), normalizer = normalizeJob },
+        { key = "jobs", limit = SC.StableValue.limit(U().config("baseMaxJobs")), normalizer = normalizeJob },
     }
     local ids = {}
     for _, specification in ipairs(arrays) do
@@ -7711,7 +7704,7 @@ local function validateRestoreSource(source)
         end
     end
     local okay, countOrReason = validRecordArray(source.history, "$.baseLife.history",
-        SC.StableValue.limit(U().config("baseHistoryLimit"), SC.Config.defaults.baseHistoryLimit))
+        SC.StableValue.limit(U().config("baseHistoryLimit")))
     if not okay then return false, countOrReason end
     for index = 1, countOrReason do
         local rowCopy, rowReason = stableCopy(source.history[index], 3, { count = 64 })

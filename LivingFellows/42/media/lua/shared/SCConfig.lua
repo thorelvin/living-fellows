@@ -2183,7 +2183,8 @@ for section, mapping in pairs(aliases) do
         __index = function(_, key)
             local currentMapping = SC.Config._aliases[section]
             local flatKey = currentMapping and currentMapping[key] or nil
-            return flatKey and SC.Config.get(flatKey) or nil
+            if flatKey == nil then return nil end
+            return SC.Config.get(flatKey)
         end,
     })
     sectionViews[section] = readonly(data, "SC.Config.sections." .. section)
@@ -2196,6 +2197,13 @@ SC.Config.defaults = readonly(setmetatable({}, {
     end,
 }), "SC.Config.defaults")
 SC.Config.sections = readonly(sectionViews, "SC.Config.sections")
+
+-- The legacy GameplayUtil.Defaults proxy still reads the catalog after reload.
+function SC.Config._gameplayDefault(key)
+    local defaults = SC.Config.defaults
+    if type(defaults) == "table" then return defaults[key] end
+    return nil
+end
 
 function SC.Config.get(section, key)
     if key == nil then
@@ -2217,7 +2225,8 @@ function SC.Config.get(section, key)
     end
     local mapping = SC.Config._aliases[section]
     local flatKey = mapping and mapping[key] or nil
-    return flatKey and effectiveValue(flatKey) or nil
+    if flatKey == nil then return nil end
+    return effectiveValue(flatKey)
 end
 
 SC.Config.refreshSandbox()

@@ -66,6 +66,16 @@ do
         and SC.Config.get("companionNameLabels") == false
         and SC.Config.get("expeditionDestinationScope") == "known_only",
         "sandbox options override the single canonical runtime configuration")
+    check(SC.Config.get("factions", "enabled") == false,
+        "section getter preserves a disabled sandbox Boolean")
+    check(SC.Config.sections.factions.enabled == false,
+        "section view preserves a disabled sandbox Boolean")
+    check(SC.Config.get("factions", "recruitmentEnabled") == true
+        and SC.Config.sections.factions.recruitmentEnabled == true,
+        "section aliases preserve an enabled Boolean")
+    check(SC.Config.get("factions", "maxHouseholds") == 1
+        and SC.Config.sections.factions.maxHouseholds == 1,
+        "section aliases preserve a sandbox number")
     SandboxVars = priorSandbox
     SC.Config.refreshSandbox()
     check(SC.Config.get("maxCompanions") == 16 and SC.Config.get("factionMaxHouseholds") == 3

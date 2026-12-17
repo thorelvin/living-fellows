@@ -870,7 +870,7 @@ end
 -- telling. Returns true while a telling holds the party's flavor voice.
 function Tales.update(player, list, current)
     local utility = U()
-    if U().config("talesEnabled") == false and SC.Config.defaults.talesEnabled == false then
+    if utility.config("talesEnabled") == false then
         return false, "tales_disabled"
     end
     current = tonumber(current) or utility.nowMs()

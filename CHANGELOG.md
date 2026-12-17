@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.301 - Finish the live configuration contract
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Remove duplicate catalog fallbacks and check for new ones. Public config section reads now preserve false values for add-ons.
+
 ## 0.27.300 - Honor the sandbox Nicknames switch
 
 Bridge protocol 42.22-isocompanion-41.

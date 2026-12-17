@@ -16,8 +16,7 @@ local Gestures = SC.Gestures
 local function U() return SC.GameplayUtil end
 
 local function gesturesEnabled()
-    if U().config("gesturesEnabled") then return true end
-    return SC.Config.defaults.gesturesEnabled
+    return U().config("gesturesEnabled")
 end
 
 local function option(key, fallback)
