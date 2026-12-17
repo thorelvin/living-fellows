@@ -1717,6 +1717,21 @@ local function restock(actor, member, record, state)
     return true, "restock_shortage_" .. category
 end
 
+SC.DecisionCandidateOffers = SC.DecisionCandidateOffers or {}
+function SC.DecisionCandidateOffers.ExpeditionIntegration(context, scores)
+    local actor, commands = context.actor, context.commands
+    local threatCount, bleeding = context.threatCount, context.bleeding
+    if threatCount == 0 and not bleeding and commands.recruited
+        and commands.temporaryStay ~= true
+        and SC.Expedition
+        and type(SC.Expedition.integrationFor) == "function"
+        and SC.Expedition.integrationFor(actor, true) then
+        -- Delivering the reserved exact cargo also relieves overload; generic
+        -- packing and follow field work must not keep it in the carrier's bag.
+        return "expedition_delivery", scores.expedition_delivery
+    end
+end
+
 function Integration.wants(record, actor, includeRecovery)
     -- Each camp actor polls pending deliveries. Only crew need full receipt validation.
     if not actor then return false end

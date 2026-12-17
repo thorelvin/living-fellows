@@ -798,6 +798,11 @@ local CANDIDATE_PROVIDERS = {
         module = "Needs",
         scores = { water_refill = PRIORITY.water_refill },
     },
+    expedition_delivery = {
+        run = Offers.registeredCandidate,
+        module = "ExpeditionIntegration",
+        scores = { expedition_delivery = PRIORITY.expedition_delivery },
+    },
     expedition = {
         run = Offers.expeditionCandidates,
         module = "Expedition",
@@ -1134,20 +1139,6 @@ function Offers.logistics(context)
     context.factionIntent, context.campDeposit = factionIntent, campDeposit
 end
 
-function Offers.expeditionDelivery(context)
-    local actor, commands = context.actor, context.commands
-    local threatCount, bleeding = context.threatCount, context.bleeding
-    if threatCount == 0 and not bleeding and commands.recruited
-        and commands.temporaryStay ~= true
-        and SC.Expedition
-        and type(SC.Expedition.integrationFor) == "function"
-        and SC.Expedition.integrationFor(actor, true) then
-        -- Delivering the reserved exact cargo also relieves overload; generic
-        -- packing and follow field work must not keep it in the carrier's bag.
-        addCandidate(context, "expedition_delivery", PRIORITY.expedition_delivery, false)
-    end
-end
-
 function Offers.faction(context)
     local factionIntent = context.factionIntent
     if factionIntent then
@@ -1423,7 +1414,7 @@ local CANDIDATE_OFFERS = {
     { run = Offers.combat },
     { run = Offers.autonomy },
     { run = Offers.logistics },
-    { run = Offers.expeditionDelivery },
+    CANDIDATE_PROVIDERS.expedition_delivery,
     { run = Offers.faction },
     { run = Offers.encounter },
     { run = Offers.fieldWork },

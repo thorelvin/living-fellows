@@ -341,7 +341,9 @@ $nativeHabitActionFixtures = @(
 @{ Name = 'behaviour.combat-ownership'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCPZOptimizerAdapter.lua'),
     (Join-Path $Essential 'combat_harness.lua')) }
-@{ Name = 'behaviour.needs-and-sleep'; Files = @(Get-ScGameplayFiles) + (Join-Path $Essential 'needs_harness.lua') }
+@{ Name = 'behaviour.needs-and-sleep'; Files = @(Get-ScGameplayFiles) + @(
+    (Join-Path $Client 'SCExpeditionIntegration.lua'),
+    (Join-Path $Essential 'needs_harness.lua')) }
 @{ Name = 'behaviour.medical-summary'; Files = @(Get-ScGameplayFiles) + (Join-Path $Essential 'medical_summary_harness.lua') }
 @{ Name = 'behaviour.medical-maintenance'; Files = @(Get-ScGameplayFiles) + (Join-Path $Gameplay 'medical_procedures_fixture.lua') + (Join-Path $Gameplay 'medical_maintenance_harness.lua') }
 @{ Name = 'behaviour.medical-procedures'; Files = @(Get-ScGameplayFiles) + @(
