@@ -823,6 +823,20 @@ end
 -- What the alarm asks of this resident now, or nil. Decision scores it as an
 -- ordinary candidate, so immediate danger, critical care and the resident's
 -- own combat still come first.
+SC.DecisionCandidateOffers = SC.DecisionCandidateOffers or {}
+function SC.DecisionCandidateOffers.BaseAlert(context, scores)
+    if not context.campDuty then return end
+    local actor, snapshot, current, immediate = context.actor, context.snapshot, context.current, context.immediate
+    -- The camp alarm (SCBaseAlert) comes before chores. A resident
+    -- with zombies close to itself leaves this to its own combat.
+    local alarm = immediate == 0
+        and (tonumber(snapshot.closeThreatCount) or 0) == 0
+        and SC.BaseAlert and type(SC.BaseAlert.directiveFor) == "function"
+        and SC.BaseAlert.directiveFor(actor, current) or nil
+    context.baseAlarm = alarm
+    if alarm then return "base_alert", alarm[scores.base_alert], alarm end
+end
+
 function Alert.directiveFor(actor, current)
     current = current or now()
     Alert.pulse(current)

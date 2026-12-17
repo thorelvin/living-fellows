@@ -808,6 +808,11 @@ local CANDIDATE_PROVIDERS = {
         module = "FieldWork",
         scores = { field_work = PRIORITY.field_work },
     },
+    base_alert = {
+        run = Offers.registeredCandidate,
+        module = "BaseAlert",
+        scores = { base_alert = "score" },
+    },
     expedition = {
         run = Offers.expeditionCandidates,
         module = "Expedition",
@@ -1255,19 +1260,6 @@ function Offers.order(context)
     end
 end
 
-function Offers.baseAlert(context)
-    if not context.campDuty then return end
-    local actor, snapshot, current, immediate = context.actor, context.snapshot, context.current, context.immediate
-    -- The camp alarm (SCBaseAlert) comes before chores. A resident
-    -- with zombies close to itself leaves this to its own combat.
-    local alarm = immediate == 0
-        and (tonumber(snapshot.closeThreatCount) or 0) == 0
-        and SC.BaseAlert and type(SC.BaseAlert.directiveFor) == "function"
-        and SC.BaseAlert.directiveFor(actor, current) or nil
-    if alarm then addCandidate(context, "base_alert", alarm.score, false, alarm) end
-    context.baseAlarm = alarm
-end
-
 function Offers.baseWork(context)
     if not context.campDuty then return end
     local actor, bleeding, selfMedicalNeed = context.actor, context.bleeding, context.selfMedicalNeed
@@ -1412,7 +1404,7 @@ local CANDIDATE_OFFERS = {
     CANDIDATE_PROVIDERS.field_work,
     { run = Offers.sharedAlert },
     { run = Offers.order },
-    { run = Offers.baseAlert },
+    CANDIDATE_PROVIDERS.base_alert,
     { run = Offers.baseWork },
     CANDIDATE_PROVIDERS.expedition,
     { run = Offers.forceToolReturn },
