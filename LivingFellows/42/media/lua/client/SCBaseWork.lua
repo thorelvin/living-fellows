@@ -3476,15 +3476,13 @@ function BaseWork.update(actor, player, runtime)
                 return true, why or "floor_visual_release_pending"
             end
         end
-        local retryMs = SC.BaseLife.requestedRetryMs(job, reason, entry)
-            or U().config("baseJobRetryMs") or 10000
         if entry and entry.unstartedCraft
             and not job.target.settle and not job.target.started then
             local cancelled, why = SC.BaseLife.cancelJob(job.id)
             if cancelled then state.jobId = nil end
             return true, why or reason
         end
-        local blocked, blockReason = SC.BaseLife.blockJob(job.id, id, reason, retryMs)
+        local blocked, blockReason = SC.BaseLife.blockJob(job.id, id, reason, SC.BaseLife.requestedRetryMs)
         if not blocked and entry and entry.pauseOnBlock then
             if blockReason ~= "camp_job_changed_during_pause" then
                 SC.BaseLife.touchJob(job.id, id)

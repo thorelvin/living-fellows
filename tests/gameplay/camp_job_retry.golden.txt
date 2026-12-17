@@ -13496,7 +13496,7 @@ craft_supply | wound_no_longer_treatable | sixth -> 6 | 320000 | true | false | 
 craft_supply | zombies_prevent_sleep | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | zombies_prevent_sleep | - | -
 craft_supply | zombies_prevent_sleep | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | zombies_prevent_sleep | - | -
 craft_supply | zombies_prevent_sleep | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | zombies_prevent_sleep | - | -
-farm | <nil> | nil-reason -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | blocked | - | -
+farm | <nil> | nil-reason -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | blocked | blocked | -
 farm | A starter is already installed. | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | A starter is already installed. | - | -
 farm | A starter is already installed. | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | A starter is already installed. | - | -
 farm | A starter is already installed. | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | A starter is already installed. | - | -
@@ -34814,7 +34814,7 @@ refuel_generator | wound_no_longer_treatable | sixth -> 6 | 320000 | true | fals
 refuel_generator | zombies_prevent_sleep | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | zombies_prevent_sleep | - | -
 refuel_generator | zombies_prevent_sleep | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | zombies_prevent_sleep | - | -
 refuel_generator | zombies_prevent_sleep | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | zombies_prevent_sleep | - | -
-refuel_vehicle | <200-character:missing> | long-reason -> 6 | 3600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx | - | -
+refuel_vehicle | <200-character:missing> | long-reason -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx | - | -
 refuel_vehicle | A starter is already installed. | after-park -> 7 | 600000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | A starter is already installed. | - | -
 refuel_vehicle | A starter is already installed. | first -> 1 | 10000 | false | false | false | true | false | true | 10000 | true | pending | false | true | 0 | A starter is already installed. | - | -
 refuel_vehicle | A starter is already installed. | sixth -> 6 | 320000 | true | false | false | false | true | false | - | true | pending | false | false | 0 | A starter is already installed. | - | -

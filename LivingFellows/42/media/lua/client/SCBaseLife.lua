@@ -5831,6 +5831,12 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
     end
     job.state, job.reservedBy, job.leaseUntil = "blocked", nil, 0
     job.blocker = cleanText(reason, "blocked", 160)
+    local blocker = job.blocker
+    -- The worker requests policy timing after the reason has been saved.
+    -- Numeric overrides and direct calls without a delay retain their meaning.
+    if type(retryMs) == "function" and retryMs == BaseLife.requestedRetryMs then
+        retryMs = retryMs(job, blocker, policy)
+    end
     job.haulScanChanges = job.blocker == "haul_scan_changed"
         and math.min(3, (tonumber(job.haulScanChanges) or 0) + 1) or 0
     local storageFull = SC.CampJobs.storageFullReason(job.blocker)
@@ -5860,8 +5866,8 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
             if U().say(speaker, line) then job.fullAlertSpoken = true end
         end
     end
-    local transientDelay = operations.retryVerdict(job, reason, "delay")
-    local _, animalDelay = SC.CampJobs.matchRetryRule("blockOverride", job, reason, policy)
+    local transientDelay = operations.retryVerdict(job, blocker, "delay")
+    local _, animalDelay = SC.CampJobs.matchRetryRule("blockOverride", job, blocker, policy)
     if animalDelay then transientDelay, retryMs = animalDelay, animalDelay end
     -- Storage-full and missing-floor warnings above already said their piece.
     if worker ~= nil and not storageFull and not transientDelay
@@ -6231,8 +6237,7 @@ end
 -- remains paused until its saved retryAt; other blockers need player review.
 -- Gather and production jobs follow their order's own retry, pause and
 -- cancel controls instead.
--- The blocking path still classifies the incoming reason for its delay. Claim,
--- parking and status read the stored blocker. Use the caller's phase so a
+-- Retry decisions use the saved blocker. Choose the caller's phase so a
 -- simple delay or automatic-retry read does not inspect unrelated owners.
 function operations.retryVerdict(job, reason, phase)
     if phase == "delay" then

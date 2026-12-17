@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.275 - Use the saved camp job blocker for retries
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Retry checks use the failure reason saved on the job. Empty and overlong reasons now follow the same policy in every retry check.
+
 ## 0.27.274 - Unify retry status and recovery readers
 
 Bridge protocol 42.22-isocompanion-41.
