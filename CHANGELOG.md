@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.278 - Record companion decision behavior
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Added end-to-end reference tests for companion decisions, ordered offers, and cleanup behavior.
+
 ## 0.27.277 - Limit trap retry fallback to Trap jobs
 
 Bridge protocol 42.22-isocompanion-41.

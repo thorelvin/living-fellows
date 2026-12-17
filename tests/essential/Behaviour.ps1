@@ -3432,6 +3432,26 @@ $allegianceMatrixFiles = @(
     (Join-Path $Gameplay 'decision_matrix_leave.lua'),
     (Join-Path $Gameplay 'decision_matrix_harness.lua')) }
 
+@{ Name = 'decision-loop'; Extended = $true
+    Golden = (Join-Path $Gameplay 'decision_loop.golden.txt'); Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCActionSupervisor.lua'),
+    (Join-Path $Client 'SCPersonality.lua'),
+    (Join-Path $Client 'SCDowntime.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
+    (Join-Path $Client 'SCDecision.lua'),
+    (Join-Path $Gameplay 'decision_matrix_evaluate.lua'),
+    (Join-Path $Gameplay 'decision_loop_fixture.lua'),
+    (Join-Path $Gameplay 'decision_loop_evaluate.lua'),
+    (Join-Path $Gameplay 'decision_loop_gaps.txt'),
+    (Join-Path $Gameplay 'decision_loop_harness.lua')) }
+
 @{ Name = 'preservation-receipt'; Files = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),

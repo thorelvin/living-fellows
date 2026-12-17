@@ -1,0 +1,27 @@
+-- SPDX-License-Identifier: MIT
+SC_TEST_DECISION_LOOP_GAPS = [[
+update/convoy_survival_stop_refused | K2
+update/convoy_survival_stop_refused_without_reason | K2
+update/dead_with_driving | K2
+update/dead_with_hotwire | K2
+update/followup_death_hold | K2
+update/followup_death_next_beat | K2
+update/followup_drive_stop_hold | K2
+update/followup_drive_stop_next_beat | K2
+update/followup_vehicle_exit_hold | K2
+update/followup_vehicle_exit_next_beat | K2
+update/observer_fault/conversation_danger | K1
+update/observer_fault/field_interrupt | K1
+update/observer_fault/habits | K1
+update/observer_fault/stairs_forecast | K1
+update/owned_activity_player_control | K2
+update/owned_activity_sets_quiet_hold | K2
+update/owned_activity_supervised_cancel_pending | K2
+update/owned_activity_supervised_rollback | K2
+update/owned_activity_with_danger_cancel_pending | K2
+update/owned_episode_release_pending | K2
+update/pacing_holds | K2
+update/vehicle_exit_policy | K2
+update/vehicle_policy_moving | K2
+update/vehicle_policy_owned_seat | K2
+]]
