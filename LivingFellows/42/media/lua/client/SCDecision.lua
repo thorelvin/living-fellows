@@ -824,6 +824,11 @@ local CANDIDATE_PROVIDERS = {
             },
         },
     },
+    force_tool_return = {
+        run = Offers.registeredCandidate,
+        module = "ForceEntry",
+        scores = { force_tool_return = PRIORITY.force_tool_return },
+    },
     expedition = {
         run = Offers.expeditionCandidates,
         module = "Expedition",
@@ -1271,18 +1276,6 @@ function Offers.order(context)
     end
 end
 
-function Offers.forceToolReturn(context)
-    if not context.recruitedOffers then return end
-    local actor, commands = context.actor, context.commands
-    local threatCount, humanThreat = context.threatCount, context.humanThreat
-    local bleeding, selfMedicalNeed = context.bleeding, context.selfMedicalNeed
-    if threatCount == 0 and not bleeding and humanThreat == nil and not selfMedicalNeed
-        and (commands.order == "base_duty" or commands.order == "stay")
-        and SC.ForceEntry and SC.ForceEntry.pendingReturn(actor) then
-        addCandidate(context, "force_tool_return", PRIORITY.force_tool_return, false)
-    end
-end
-
 function Offers.scavenge(context)
     if not context.recruitedOffers then return end
     local actor, player, commands = context.actor, context.player, context.commands
@@ -1378,7 +1371,7 @@ local CANDIDATE_OFFERS = {
     CANDIDATE_PROVIDERS.base_alert,
     CANDIDATE_PROVIDERS.base_work,
     CANDIDATE_PROVIDERS.expedition,
-    { run = Offers.forceToolReturn },
+    CANDIDATE_PROVIDERS.force_tool_return,
     { run = Offers.scavenge },
     { run = Offers.downtime },
 }

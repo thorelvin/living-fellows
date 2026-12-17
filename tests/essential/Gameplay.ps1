@@ -14,6 +14,8 @@ function Get-ScDecisionOfferFiles {
     (Join-Path $Shared 'SCNativeList.lua')
     (Join-Path $Gameplay 'base_work_fixture.lua')
     (Join-Path $Client 'SCBaseWork.lua')
+    (Join-Path $Shared 'SCForceEntryState.lua')
+    (Join-Path $Client 'SCForceEntry.lua')
 }
 
 # Existing gameplay load order, shared by the essential checks and subject runs.

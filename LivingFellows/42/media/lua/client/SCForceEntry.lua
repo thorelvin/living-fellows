@@ -136,6 +136,19 @@ end
 
 function F.canBorrow(actor) return inCamp(actor) == true end
 
+SC.DecisionCandidateOffers = SC.DecisionCandidateOffers or {}
+function SC.DecisionCandidateOffers.ForceEntry(context, scores)
+    if not context.recruitedOffers then return end
+    local actor, commands = context.actor, context.commands
+    local threatCount, humanThreat = context.threatCount, context.humanThreat
+    local bleeding, selfMedicalNeed = context.bleeding, context.selfMedicalNeed
+    if threatCount == 0 and not bleeding and humanThreat == nil and not selfMedicalNeed
+        and (commands.order == "base_duty" or commands.order == "stay")
+        and SC.ForceEntry and SC.ForceEntry.pendingReturn(actor) then
+        return "force_tool_return", scores.force_tool_return
+    end
+end
+
 function F.pendingReturn(actor)
     local r = runtimes[actor]
     return r ~= nil and r.pending == true and (r.returnRetryAt or 0) <= now()
