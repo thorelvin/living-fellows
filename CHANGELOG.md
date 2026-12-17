@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.261 - Camp worker loop baseline
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Added regression coverage for camp worker scheduling, job dispatch, retries and cancellation.
+
 ## 0.27.260 - Cooks notice a cold oven
 
 Bridge protocol 42.22-isocompanion-41.

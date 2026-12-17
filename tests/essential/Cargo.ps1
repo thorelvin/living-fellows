@@ -126,6 +126,31 @@
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Client 'SCLogYard.lua'),
     (Join-Path $Essential 'camp_resident_work_harness.lua')) }
 
+@{ Name = 'camp-worker-loop'; Extended = $true
+    Golden = (Join-Path $Gameplay 'camp_worker_loop.golden.txt'); Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Gameplay 'base_work_fixture.lua'),
+    (Join-Path $Gameplay 'camp_worker_loop_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCNativeList.lua'),
+    (Join-Path $Shared 'SCStableValue.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCConfig.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCBaseObjectRef.lua'),
+    (Join-Path $Shared 'SCCampJobs.lua'),
+    (Join-Path $Client 'SCBaseLife.lua'),
+    (Join-Path $Client 'SCBaseWork.lua'),
+    (Join-Path $Gameplay 'camp_worker_loop_stages.lua'),
+    (Join-Path $Gameplay 'camp_worker_loop_dispatch.lua'),
+    (Join-Path $Gameplay 'camp_worker_loop_cancel.lua'),
+    (Join-Path $Gameplay 'camp_worker_loop_gaps.txt'),
+    (Join-Path $Gameplay 'camp_worker_loop_harness.lua')) }
+
 @{ Name = 'chef-cooking-and-retirement'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Gameplay 'chef_harness.lua')) }
 
