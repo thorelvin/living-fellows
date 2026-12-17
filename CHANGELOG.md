@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.291 - Dispatch tactical orders by kind
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Tactical order handlers keep the existing target, shelter, guard, room and interaction rules.
+
 ## 0.27.290 - Organize Follow and vehicle exit
 
 Bridge protocol 42.22-isocompanion-41.

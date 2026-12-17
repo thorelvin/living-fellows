@@ -2451,252 +2451,284 @@ local function doWork(actor, player, commands, snapshot, state)
     return true, "barricade_started"
 end
 
-local function doTactical(actor, player, rootRuntime, commands, snapshot, state)
-    local utility = U()
-    if commands.order == "work" then
-        return doWork(actor, player, commands, snapshot, state)
+local Tactical = {
+    patrolOffsets = {
+        { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 },
+        { 1, 1, diagonal = true }, { -1, 1, diagonal = true },
+        { -1, -1, diagonal = true }, { 1, -1, diagonal = true },
+    },
+}
+
+function Tactical.stopAtPost(actor, commands, utility)
+    if not utility.stop(actor) then return false, "tactical_stop_rejected" end
+    return true, commands.order
+end
+
+function Tactical.guardPatrol(actor, commands, snapshot, state, anchor, allowed, utility)
+    local current = utility.nowMs()
+    local patrolTarget = state.guardPatrolTarget
+        and utility.loadedSquare(state.guardPatrolTarget) or nil
+    if patrolTarget and SC.Navigation
+        and type(SC.Navigation.standingSquareClear) == "function"
+        and not SC.Navigation.standingSquareClear(actor, patrolTarget) then
+        patrolTarget, state.guardPatrolTarget = nil, nil
     end
-    if commands.order == "stay" or commands.order == "guard" then
-        if commands.handoverShelter then
-            local shelter=anchorSquare(commands)
-            local handled,reason=false,"shelter_unavailable"
-            local point=commands.anchor
-            if not shelter and type(point)=='table' and type(point.x)=='number'
-                and type(point.y)=='number' and type(point.z)=='number' then
-                handled,reason=true,"shelter_unloaded"
+    if patrolTarget and utility.distance(actor, patrolTarget) <= 0.8 then
+        state.guardPatrolTarget = nil
+        state.guardPatrolDue = current + (utility.config("guardPatrolIntervalMs") or 30000)
+        if not utility.stop(actor) then return false, "guard_patrol_stop_rejected" end
+        return true, "guard_patrol_complete"
+    end
+    if not patrolTarget and current >= (state.guardPatrolDue or 0) then
+        local ax, ay, az = utility.position(anchor)
+        local radius = math.max(2, math.min(4, math.floor(allowed)))
+        local offsets = Tactical.patrolOffsets
+        local start = ((state.guardPatrolIndex or utility.stableHash(utility.idOf(actor)))
+            % #offsets) + 1
+        for step = 0, #offsets - 1 do
+            local offset = offsets[((start + step - 1) % #offsets) + 1]
+            local reach = offset.diagonal and radius - 1 or radius
+            local candidate = utility.gridSquare(ax + offset[1] * reach, ay + offset[2] * reach, az)
+            if candidate and SC.Navigation
+                and type(SC.Navigation.standingSquareClear) == "function"
+                and SC.Navigation.standingSquareClear(actor, candidate) then
+                patrolTarget = candidate
+                state.guardPatrolTarget = {
+                    x = select(1, utility.position(candidate)),
+                    y = select(2, utility.position(candidate)),
+                    z = select(3, utility.position(candidate)),
+                }
+                state.guardPatrolIndex = start + step
+                break
             end
-            if shelter and SC.Navigation then
-                handled,reason=SC.Navigation.request(actor,shelter,"walk",{
-                    action="handover_shelter",snapshot=snapshot,
-                    arrivalDistance=0.35,requireSameSquare=true,
-                })
-            end
-            if SC.HandoverRescue and SC.HandoverRescue.navigationResult then
-                SC.HandoverRescue.navigationResult(actor,commands.anchor,handled,reason)
-            end
-            return handled,reason
         end
-        if SC.StairCombat then
-            local held, why = SC.StairCombat.hold(actor, rootRuntime, snapshot, utility.nowMs())
-            if held ~= nil then return held, why end
+        if not patrolTarget then
+            state.guardPatrolDue = current + (utility.config("guardPatrolIntervalMs") or 30000)
+            if not utility.stop(actor) then return false, "guard_patrol_stop_rejected" end
+            return true, "guard_holding"
         end
-        local post = SC.GuardPost and SC.GuardPost.forActor(actor, rootRuntime, commands, utility.nowMs())
-        if post then
-            state.guardPatrolTarget = nil
-            if post.withdrawn and SC.GuardPost.release(actor, player, post) then return true, "guard_choke_withdrawal" end
-            return SC.GuardPost.move(actor, post, snapshot)
-        end
-        local anchor = anchorSquare(commands) or utility.squareOf(actor)
-        local allowed = commands.order == "guard" and (utility.config("guardRadius") or 5) or 0.7
-        if utility.distance(actor, anchor) > allowed then
-            state.guardPatrolTarget = nil
-            if SC.Navigation and type(SC.Navigation.request) == "function" then
-                return SC.Navigation.request(actor, anchor, commandMoveMode(commands, player), {
-                    action = "return_to_" .. commands.order,
-                    snapshot = snapshot,
-                })
-            end
+    end
+    if patrolTarget then
+        if not SC.Navigation or type(SC.Navigation.request) ~= "function" then
             return false, "navigation_unavailable"
         end
-        if commands.order == "guard" then
-            local current = utility.nowMs()
-            local patrolTarget = state.guardPatrolTarget
-                and utility.loadedSquare(state.guardPatrolTarget) or nil
-            if patrolTarget and SC.Navigation
-                and type(SC.Navigation.standingSquareClear) == "function"
-                and not SC.Navigation.standingSquareClear(actor, patrolTarget) then
-                patrolTarget, state.guardPatrolTarget = nil, nil
-            end
-            if patrolTarget and utility.distance(actor, patrolTarget) <= 0.8 then
-                state.guardPatrolTarget = nil
-                state.guardPatrolDue = current + (utility.config("guardPatrolIntervalMs") or 30000)
-                if not utility.stop(actor) then return false, "guard_patrol_stop_rejected" end
-                return true, "guard_patrol_complete"
-            end
-            if not patrolTarget and current >= (state.guardPatrolDue or 0) then
-                local ax, ay, az = utility.position(anchor)
-                local radius = math.max(2, math.min(4, math.floor(allowed)))
-                local offsets = {
-                    { radius, 0 }, { 0, radius }, { -radius, 0 }, { 0, -radius },
-                    { radius - 1, radius - 1 }, { 1 - radius, radius - 1 },
-                    { 1 - radius, 1 - radius }, { radius - 1, 1 - radius },
-                }
-                local start = ((state.guardPatrolIndex or utility.stableHash(utility.idOf(actor)))
-                    % #offsets) + 1
-                for step = 0, #offsets - 1 do
-                    local offset = offsets[((start + step - 1) % #offsets) + 1]
-                    local candidate = utility.gridSquare(ax + offset[1], ay + offset[2], az)
-                    if candidate and SC.Navigation
-                        and type(SC.Navigation.standingSquareClear) == "function"
-                        and SC.Navigation.standingSquareClear(actor, candidate) then
-                        patrolTarget = candidate
-                        state.guardPatrolTarget = {
-                            x = select(1, utility.position(candidate)),
-                            y = select(2, utility.position(candidate)),
-                            z = select(3, utility.position(candidate)),
-                        }
-                        state.guardPatrolIndex = start + step
-                        break
-                    end
-                end
-                if not patrolTarget then
-                    state.guardPatrolDue = current + (utility.config("guardPatrolIntervalMs") or 30000)
-                    if not utility.stop(actor) then return false, "guard_patrol_stop_rejected" end
-                    return true, "guard_holding"
-                end
-            end
-            if patrolTarget then
-                if not SC.Navigation or type(SC.Navigation.request) ~= "function" then
-                    return false, "navigation_unavailable"
-                end
-                return SC.Navigation.request(actor, patrolTarget, "walk", {
-                    action = "guard_patrol",
-                    targetSquare = patrolTarget,
-                    snapshot = snapshot,
-                })
-            end
+        return SC.Navigation.request(actor, patrolTarget, "walk", {
+            action = "guard_patrol",
+            targetSquare = patrolTarget,
+            snapshot = snapshot,
+        })
+    end
+    return Tactical.stopAtPost(actor, commands, utility)
+end
+
+function Tactical.holdPost(actor, player, commands, snapshot, state, rootRuntime, target, utility)
+    if commands.handoverShelter then
+        local shelter=anchorSquare(commands)
+        local handled,reason=false,"shelter_unavailable"
+        local point=commands.anchor
+        if not shelter and type(point)=='table' and type(point.x)=='number'
+            and type(point.y)=='number' and type(point.z)=='number' then
+            handled,reason=true,"shelter_unloaded"
         end
-        if not utility.stop(actor) then return false, "tactical_stop_rejected" end
-        return true, commands.order
+        if shelter and SC.Navigation then
+            handled,reason=SC.Navigation.request(actor,shelter,"walk",{
+                action="handover_shelter",snapshot=snapshot,
+                arrivalDistance=0.35,requireSameSquare=true,
+            })
+        end
+        if SC.HandoverRescue and SC.HandoverRescue.navigationResult then
+            SC.HandoverRescue.navigationResult(actor,commands.anchor,handled,reason)
+        end
+        return handled,reason
+    end
+    if SC.StairCombat then
+        local held, why = SC.StairCombat.hold(actor, rootRuntime, snapshot, utility.nowMs())
+        if held ~= nil then return held, why end
+    end
+    local post = SC.GuardPost and SC.GuardPost.forActor(actor, rootRuntime, commands, utility.nowMs())
+    if post then
+        state.guardPatrolTarget = nil
+        if post.withdrawn and SC.GuardPost.release(actor, player, post) then return true, "guard_choke_withdrawal" end
+        return SC.GuardPost.move(actor, post, snapshot)
+    end
+    local anchor = anchorSquare(commands) or utility.squareOf(actor)
+    local allowed = commands.order == "guard" and (utility.config("guardRadius") or 5) or 0.7
+    if utility.distance(actor, anchor) > allowed then
+        state.guardPatrolTarget = nil
+        if SC.Navigation and type(SC.Navigation.request) == "function" then
+            return SC.Navigation.request(actor, anchor, commandMoveMode(commands, player), {
+                action = "return_to_" .. commands.order,
+                snapshot = snapshot,
+            })
+        end
+        return false, "navigation_unavailable"
+    end
+    if commands.order == "guard" then
+        return Tactical.guardPatrol(actor, commands, snapshot, state, anchor, allowed, utility)
+    end
+    return Tactical.stopAtPost(actor, commands, utility)
+end
+
+function Tactical.orderedMove(actor, player, commands, snapshot, state, rootRuntime, target, utility)
+    if commands.expeditionEntryTargets ~= nil then
+        if not SC.Navigation or type(SC.Navigation.requestAny) ~= "function" then
+            return false, "navigation_unavailable"
+        end
+        local accepted, reason = SC.Navigation.requestAny(actor,
+            commands.expeditionEntryTargets, "walk", {
+                action = "expedition_enter_site", snapshot = snapshot,
+                ladderExpedition = true,
+                preferVerifiedPath = commands.expeditionEntryPortal == true,
+                expeditionEntryPortal = commands.expeditionEntryPortal == true,
+                expeditionEntryFrom = commands.expeditionEntryFrom,
+                targetSignature = commands.expeditionEntryPortal and
+                    (commands.expeditionEntryFrom
+                        and ("site_entry_threshold:" .. tostring(utility.squareKey(commands.expeditionEntryFrom)))
+                        or "site_entry_exterior") or nil,
+                doorBashAsLastResort = not commands.expeditionEntryPortal,
+                arrivalDistance = 0.35, requireSameSquare = true,
+                movementPriority = 60,
+            })
+        if SC.Expedition.noteEntryBlocked then
+            SC.Expedition.noteEntryBlocked(actor, reason, accepted)
+        end
+        return accepted, reason
+    end
+    if not SC.Navigation or type(SC.Navigation.request) ~= "function" then
+        return false, "navigation_unavailable"
+    end
+    local expedition = SC.Expedition
+    local returnReceipt = expedition and expedition.stalledReturnReceiptFor
+        and expedition.stalledReturnReceiptFor(actor, target)
+    local exactApproach = commands.expeditionHomeApproach == true or type(returnReceipt) == "table"
+    local ok, status = SC.Navigation.request(actor, target, commandMoveMode(commands, player), {
+        action = "ordered_move", snapshot = snapshot,
+        ladderOrder = commands.recruited == true and commands.expeditionMember ~= true,
+        ladderExpedition = commands.expeditionMember == true,
+        arrivalDistance = exactApproach and 0.35 or nil,
+        requireSameSquare = exactApproach,
+        stalledReturnReceipt = returnReceipt,
+        continuousApproach = returnReceipt and returnReceipt.shelterPause ~= nil or nil,
+        expeditionHomeApproach = commands.expeditionHomeApproach == true,
+        doorBashAsLastResort = commands.doorBashAsLastResort == true,
+        -- A follower in combat can request priority 80; the mission
+        -- leader needs the right of way to get the whole team through.
+        movementPriority = commands.expeditionTravelCombat and 90 or nil,
+    })
+    if not ok and returnReceipt then
+        expedition.rejectStalledReturnReceipt(actor, returnReceipt, status)
+    end
+    if ok and not commands.expeditionCampRally and navigationArrived(actor, target, status) then
+        if SC.Expedition
+            and SC.Expedition.routeWaypointFor(actor) then
+            SC.Expedition.noteRouteWaypointArrived(actor)
+        else
+            local transitioned, transitionReason = switchToStay(actor, player)
+            if not transitioned then return false, transitionReason end
+        end
+    end
+    return ok, status
+end
+
+function Tactical.checkRoom(actor, player, commands, snapshot, state, rootRuntime, target, utility)
+    local _, _, actorZ = utility.position(actor)
+    local _, _, targetZ = utility.position(target)
+    if math.floor(actorZ or 0) ~= math.floor(targetZ or 0) then return false, "room_check_floor_changed" end
+    if not SC.Navigation or type(SC.Navigation.request) ~= "function" then
+        return false, "navigation_unavailable"
+    end
+    local ok, status = SC.Navigation.request(actor, target, "sneak", {
+        action = "check_room", snapshot = snapshot, orderedFloor = math.floor(targetZ or 0),
+    })
+    if ok and navigationArrived(actor, target, status) then
+        if not state.roomCheckAt then
+            if not utility.move(actor, "walk", {
+                action = "room_sweep",
+                targetSquare = target,
+                stableFacing = true,
+                orderedFloor = targetZ,
+            }) then return false, "room_sweep_rejected" end
+            state.roomCheckAt = utility.nowMs()
+            state.roomCheckReported = nil
+        elseif utility.nowMs() - state.roomCheckAt >= 1500 then
+            -- The completion command can fail transiently (for example while
+            -- persistence is unavailable). Report once, then retain the
+            -- tactical order for a later transition attempt without repeating
+            -- the same speech every decision pass.
+            if state.roomCheckReported ~= true then
+                reportRoomCheck(actor, target, snapshot)
+                state.roomCheckReported = true
+            end
+            local transitioned, transitionReason = finishRoomCheck(actor, player)
+            if not transitioned then return false, transitionReason end
+            state.roomCheckAt = nil
+            state.roomCheckReported = nil
+        end
+    end
+    return ok, status
+end
+
+function Tactical.interact(actor, player, commands, snapshot, state, rootRuntime, target, utility)
+    if not SC.Navigation then return false, "navigation_unavailable" end
+    local pending = commands.pendingInteraction
+    local current = utility.nowMs()
+    local timedOut = current - (tonumber(pending.startedAt) or current)
+        >= (utility.config("interactionOrderTimeoutMs") or 60000)
+    local objectSquare = utility.squareOf(pending.object)
+    if timedOut or not objectSquare then
+        local transitioned, transitionReason = finishInteraction(actor, player)
+        if not transitioned then return false, transitionReason end
+        return false, timedOut and "interaction_timeout" or "interaction_target_removed"
+    end
+    if utility.distance(actor, pending.object) <= 1.75 then
+        if type(SC.Navigation.interact) ~= "function" then return false, "navigation_unavailable" end
+        local accepted, status = SC.Navigation.interact(actor, pending.object, pending.action)
+        local open, openOk = utility.call(pending.object, "IsOpen")
+        if not openOk then open, openOk = utility.call(pending.object, "isOpen") end
+        local desiredOpen = pending.action == "open_door"
+        local verified = openOk and open == desiredOpen
+        local terminalSuccess = accepted == true
+            and (status == "done" or status == "already_set" or verified)
+        local terminalFailure = accepted ~= true and (status == "invalid_target"
+            or status == "locked_door" or status == "obstructed_door"
+            or status == "door_open_failed" or status == "door_close_failed"
+            or status == "action_rejected" or status == "unsupported_door_action")
+        if terminalSuccess or terminalFailure then
+            local transitioned, transitionReason = finishInteraction(actor, player)
+            if not transitioned then return false, transitionReason end
+        end
+        return accepted, status
+    end
+    if type(SC.Navigation.request) ~= "function" then return false, "navigation_unavailable" end
+    return SC.Navigation.request(actor, objectSquare,
+        commandMoveMode(commands, player), {
+        action = "approach_interaction", snapshot = snapshot,
+    })
+end
+
+Tactical.TACTICAL_ORDERS = {
+    work = { run = doWork },
+    stay = { run = Tactical.holdPost },
+    guard = { run = Tactical.holdPost },
+    move_to = { run = Tactical.orderedMove, requiresTarget = true },
+    check_room = { run = Tactical.checkRoom, requiresTarget = true },
+    interact = { run = Tactical.interact, requiresInteraction = true },
+}
+
+local function doTactical(actor, player, rootRuntime, commands, snapshot, state)
+    local utility = U()
+    local order = Tactical.TACTICAL_ORDERS[commands.order]
+    if order and not order.requiresTarget and not order.requiresInteraction then
+        return order.run(actor, player, commands, snapshot, state, rootRuntime, nil, utility)
     end
 
     local tactical = commands.tacticalTarget
     local target = tactical and utility.loadedSquare(tactical)
-    if commands.order == "move_to" and target then
-        if commands.expeditionEntryTargets ~= nil then
-            if not SC.Navigation or type(SC.Navigation.requestAny) ~= "function" then
-                return false, "navigation_unavailable"
-            end
-            local accepted, reason = SC.Navigation.requestAny(actor,
-                commands.expeditionEntryTargets, "walk", {
-                    action = "expedition_enter_site", snapshot = snapshot,
-                    ladderExpedition = true,
-                    preferVerifiedPath = commands.expeditionEntryPortal == true,
-                    expeditionEntryPortal = commands.expeditionEntryPortal == true,
-                    expeditionEntryFrom = commands.expeditionEntryFrom,
-                    targetSignature = commands.expeditionEntryPortal and
-                        (commands.expeditionEntryFrom
-                            and ("site_entry_threshold:" .. tostring(utility.squareKey(commands.expeditionEntryFrom)))
-                            or "site_entry_exterior") or nil,
-                    doorBashAsLastResort = not commands.expeditionEntryPortal,
-                    arrivalDistance = 0.35, requireSameSquare = true,
-                    movementPriority = 60,
-                })
-            if SC.Expedition.noteEntryBlocked then
-                SC.Expedition.noteEntryBlocked(actor, reason, accepted)
-            end
-            return accepted, reason
-        end
-        if not SC.Navigation or type(SC.Navigation.request) ~= "function" then
-            return false, "navigation_unavailable"
-        end
-        local expedition = SC.Expedition
-        local returnReceipt = expedition and expedition.stalledReturnReceiptFor
-            and expedition.stalledReturnReceiptFor(actor, target)
-        local exactApproach = commands.expeditionHomeApproach == true or type(returnReceipt) == "table"
-        local ok, status = SC.Navigation.request(actor, target, commandMoveMode(commands, player), {
-            action = "ordered_move", snapshot = snapshot,
-            ladderOrder = commands.recruited == true and commands.expeditionMember ~= true,
-            ladderExpedition = commands.expeditionMember == true,
-            arrivalDistance = exactApproach and 0.35 or nil,
-            requireSameSquare = exactApproach,
-            stalledReturnReceipt = returnReceipt,
-            continuousApproach = returnReceipt and returnReceipt.shelterPause ~= nil or nil,
-            expeditionHomeApproach = commands.expeditionHomeApproach == true,
-            doorBashAsLastResort = commands.doorBashAsLastResort == true,
-            -- A follower in combat can request priority 80; the mission
-            -- leader needs the right of way to get the whole team through.
-            movementPriority = commands.expeditionTravelCombat and 90 or nil,
-        })
-        if not ok and returnReceipt then
-            expedition.rejectStalledReturnReceipt(actor, returnReceipt, status)
-        end
-        if ok and not commands.expeditionCampRally and navigationArrived(actor, target, status) then
-            if SC.Expedition
-                and SC.Expedition.routeWaypointFor(actor) then
-                SC.Expedition.noteRouteWaypointArrived(actor)
-            else
-                local transitioned, transitionReason = switchToStay(actor, player)
-                if not transitioned then return false, transitionReason end
-            end
-        end
-        return ok, status
+    if not order or order.requiresTarget and not target
+        or order.requiresInteraction and not commands.pendingInteraction then
+        return false, "no_tactical_target"
     end
-    if commands.order == "check_room" and target then
-        local _, _, actorZ = utility.position(actor)
-        local _, _, targetZ = utility.position(target)
-        if math.floor(actorZ or 0) ~= math.floor(targetZ or 0) then return false, "room_check_floor_changed" end
-        if not SC.Navigation or type(SC.Navigation.request) ~= "function" then
-            return false, "navigation_unavailable"
-        end
-        local ok, status = SC.Navigation.request(actor, target, "sneak", {
-            action = "check_room", snapshot = snapshot, orderedFloor = math.floor(targetZ or 0),
-        })
-        if ok and navigationArrived(actor, target, status) then
-            if not state.roomCheckAt then
-                if not utility.move(actor, "walk", {
-                    action = "room_sweep",
-                    targetSquare = target,
-                    stableFacing = true,
-                    orderedFloor = targetZ,
-                }) then return false, "room_sweep_rejected" end
-                state.roomCheckAt = utility.nowMs()
-                state.roomCheckReported = nil
-            elseif utility.nowMs() - state.roomCheckAt >= 1500 then
-                -- The completion command can fail transiently (for example while
-                -- persistence is unavailable). Report once, then retain the
-                -- tactical order for a later transition attempt without repeating
-                -- the same speech every decision pass.
-                if state.roomCheckReported ~= true then
-                    reportRoomCheck(actor, target, snapshot)
-                    state.roomCheckReported = true
-                end
-                local transitioned, transitionReason = finishRoomCheck(actor, player)
-                if not transitioned then return false, transitionReason end
-                state.roomCheckAt = nil
-                state.roomCheckReported = nil
-            end
-        end
-        return ok, status
-    end
-    if commands.order == "interact" and commands.pendingInteraction then
-        if not SC.Navigation then return false, "navigation_unavailable" end
-        local pending = commands.pendingInteraction
-        local current = utility.nowMs()
-        local timedOut = current - (tonumber(pending.startedAt) or current)
-            >= (utility.config("interactionOrderTimeoutMs") or 60000)
-        local objectSquare = utility.squareOf(pending.object)
-        if timedOut or not objectSquare then
-            local transitioned, transitionReason = finishInteraction(actor, player)
-            if not transitioned then return false, transitionReason end
-            return false, timedOut and "interaction_timeout" or "interaction_target_removed"
-        end
-        if utility.distance(actor, pending.object) <= 1.75 then
-            if type(SC.Navigation.interact) ~= "function" then return false, "navigation_unavailable" end
-            local accepted, status = SC.Navigation.interact(actor, pending.object, pending.action)
-            local open, openOk = utility.call(pending.object, "IsOpen")
-            if not openOk then open, openOk = utility.call(pending.object, "isOpen") end
-            local desiredOpen = pending.action == "open_door"
-            local verified = openOk and open == desiredOpen
-            local terminalSuccess = accepted == true
-                and (status == "done" or status == "already_set" or verified)
-            local terminalFailure = accepted ~= true and (status == "invalid_target"
-                or status == "locked_door" or status == "obstructed_door"
-                or status == "door_open_failed" or status == "door_close_failed"
-                or status == "action_rejected" or status == "unsupported_door_action")
-            if terminalSuccess or terminalFailure then
-                local transitioned, transitionReason = finishInteraction(actor, player)
-                if not transitioned then return false, transitionReason end
-            end
-            return accepted, status
-        end
-        if type(SC.Navigation.request) ~= "function" then return false, "navigation_unavailable" end
-        return SC.Navigation.request(actor, objectSquare,
-            commandMoveMode(commands, player), {
-            action = "approach_interaction", snapshot = snapshot,
-        })
-    end
-    return false, "no_tactical_target"
+    return order.run(actor, player, commands, snapshot, state, rootRuntime, target, utility)
 end
 
 Decision._doTacticalForTests = doTactical
