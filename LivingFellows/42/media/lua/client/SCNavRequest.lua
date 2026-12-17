@@ -800,16 +800,19 @@ local function traverseEdge(operations, utility, trace, actor, state, sourceSqua
     else
         requestIntent.direct = false
     end
-    if kind == "open" and (operations.squareNearTree(sourceSquare) or operations.squareNearTree(nextSquare)
-        or operations.squareNearVehicle(sourceSquare) or operations.squareNearVehicle(nextSquare)) then
-        -- Let Build 42's path behavior steer the collision capsule through the
-        -- remaining clearance instead of manually pushing toward the tile centre.
-        requestIntent.direct = false
-        requestIntent.enginePath = true
-        requestIntent.vegetationClearance = operations.squareNearTree(sourceSquare)
+    if kind == "open" then
+        local vegetationClearance = operations.squareNearTree(sourceSquare)
             or operations.squareNearTree(nextSquare)
-        requestIntent.vehicleClearance = operations.squareNearVehicle(sourceSquare)
+        local vehicleClearance = operations.squareNearVehicle(sourceSquare)
             or operations.squareNearVehicle(nextSquare)
+        if vegetationClearance or vehicleClearance then
+            -- Let the stock path behavior steer the collision capsule through
+            -- the remaining clearance instead of pushing toward the tile centre.
+            requestIntent.direct = false
+            requestIntent.enginePath = true
+            requestIntent.vegetationClearance = vegetationClearance
+            requestIntent.vehicleClearance = vehicleClearance
+        end
     end
     if kind == "open" and SC.Navigation._directStallNeedsNativeEdgeForTests(
             state, goalSquare, now, sourceSquare, nextSquare) then

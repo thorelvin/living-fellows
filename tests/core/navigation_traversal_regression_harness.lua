@@ -1831,6 +1831,106 @@ local fastPath = N._fastOpenRouteForTests(
 check(fastPath and #fastPath == 6 and fastPath[1] == fastGrid["0:0"]
         and fastPath[#fastPath] == fastGrid["5:3"],
     "short open follow routes are fully validated and available in the first decision pulse")
+do
+    local function verifyFollowRouteTerrain()
+        local oldBridge, oldFlags, oldSafehouse = SCBridge, IsoFlagType, U.safehouseBlocker
+        local stairsReads, slopeReads, floorReads = 0, 0, 0
+        local edges, permissions = {}, {}
+        local nativeSurface = true
+        local deniedActor, deniedSquare, water, slope, stairs
+        local start, stop = fastGrid["0:0"], fastGrid["5:3"]
+        local function id(tile)
+            return tostring(tile.x) .. ":" .. tostring(tile.y)
+        end
+        local originals = {}
+        IsoFlagType = { water = "water" }
+        for _, tile in pairs(fastGrid) do
+            originals[tile] = { tile.getFloor, tile.HasStairs, tile.hasSlopedSurface }
+            tile.getFloor = function(self)
+                floorReads = floorReads + 1
+                return { hasProperty = function(_, flag) return flag == "water" and self == water end }
+            end
+            tile.HasStairs = function(self)
+                stairsReads = stairsReads + 1
+                return self == stairs
+            end
+            tile.hasSlopedSurface = function(self)
+                slopeReads = slopeReads + 1
+                return self == slope
+            end
+        end
+        local calledUnder = {}
+        U.safehouseBlocker = function(tile, subject)
+            permissions[#permissions + 1] = id(tile)
+            calledUnder[#calledUnder + 1] = subject
+            return tile == deniedSquare and subject == deniedActor
+        end
+        SCBridge = { fillEdgeFacts = function(subject, from, to, out)
+            edges[#edges + 1] = id(from) .. ">" .. id(to)
+            calledUnder[#calledUnder + 1] = subject
+            for key in pairs(out) do out[key] = nil end
+            out.squareFree, out.barrierKind = true, "open"
+            if nativeSurface then
+                out.stairsFrom, out.stairsTo = from == stairs, to == stairs
+                out.slopeFrom, out.slopeTo = from == slope, to == slope
+            end
+            return true
+        end }
+        local function prove(goal, subject)
+            return N._fastOpenRouteForTests(start, goal, {
+                actor = subject or mover, now = current, ignoreLivingCrowds = true,
+            })
+        end
+        local path, reason = prove(stop)
+        local squareOrder = {}
+        for index, tile in ipairs(path or {}) do squareOrder[index] = id(tile) end
+        check(reason == nil and path and path[1] == start and path[#path] == stop
+                and table.concat(squareOrder, " ") == "0:0 1:1 2:1 3:2 4:2 5:3",
+            "the formation proof keeps the same cardinal and diagonal route")
+        check(table.concat(edges, " ") == "0:0>1:0 1:0>1:1 0:0>0:1 0:1>1:1 1:1>2:1 "
+                .. "2:1>3:1 3:1>3:2 2:1>2:2 2:2>3:2 3:2>4:2 4:2>5:2 5:2>5:3 4:2>4:3 4:3>5:3"
+                and table.concat(permissions, " ") == "1:0 1:1 0:1 1:1 2:1 3:1 3:2 2:2 3:2 4:2 5:2 5:3 4:3 5:3",
+            "diagonal leg validation and per-edge permission order are unchanged")
+        for _, subject in ipairs(calledUnder) do
+            check(subject == mover, "every edge and permission check keeps the proof actor")
+        end
+        local nativeStairs, nativeSlopes, nativeFloors = stairsReads, slopeReads, floorReads
+
+        local nextTile = fastGrid["1:0"]
+        local function rejected(goal, subject)
+            local route, why = prove(goal, subject)
+            return route == nil and why == "fast_route_requires_planner"
+        end
+        water = fastGrid["1:1"]
+        check(rejected(stop), "the next proof observes water on a previously open floor")
+        water, stairs = nil, nextTile
+        check(rejected(nextTile), "same-floor stair entry remains blocked with bridge terrain")
+        stairs, slope = nil, nextTile
+        check(rejected(nextTile), "a newly sloped tile remains blocked")
+        slope = nil
+        check(prove(nextTile) ~= nil, "the next proof observes the cleared tile")
+        deniedSquare, deniedActor = nextTile, mover
+        check(rejected(nextTile, mover) and prove(nextTile, actor()) ~= nil,
+            "permission remains live for the exact actor in each proof")
+        deniedSquare, deniedActor = nil, nil
+
+        nativeSurface = false
+        stairs = nextTile
+        check(rejected(nextTile), "missing native stair facts still use the Lua safety check")
+        stairs = nil
+        check(prove(nextTile) ~= nil, "the Lua fallback observes the next cleared proof")
+
+        for tile, original in pairs(originals) do
+            tile.getFloor, tile.HasStairs, tile.hasSlopedSurface = original[1], original[2], original[3]
+        end
+        SCBridge, IsoFlagType, U.safehouseBlocker = oldBridge, oldFlags, oldSafehouse
+
+        check(nativeStairs == 0 and nativeSlopes == 0 and nativeFloors == 11,
+            string.format("one proof reuses exact native stair, slope and floor reads (stairs=%d slope=%d floor=%d)",
+                nativeStairs, nativeSlopes, nativeFloors))
+    end
+    verifyFollowRouteTerrain()
+end
 fastGrid["2:1"].HasTree = function() return true end
 local treeEdge = SC.Topology.classifyEdge(mover, fastGrid["1:1"], fastGrid["2:1"], {})
 check(treeEdge.traversable ~= true and treeEdge.affordance == "tree"

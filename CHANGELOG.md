@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.307 - Cut repeated Follow target and terrain checks
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Follow now checks formation candidates in their original order without building a temporary list, reuses terrain observations inside a single route proof, and checks movement clearance once per step. Formation rules and navigation timing are unchanged.
+
 ## 0.27.306 - Measure Follow decisions by stage
 
 Bridge protocol 42.22-isocompanion-41.

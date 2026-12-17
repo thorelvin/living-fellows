@@ -18,7 +18,7 @@ local edgeFactsScratch = {}
 -- inside the callback; traversal execution always runs outside these batches.
 local function newReadBatch(scoped)
     return { edges = {}, hazards = {}, traps = {}, trees = {}, occupying = {},
-        count = 0, hits = 0, scoped = scoped == true }
+        terrain = not scoped and {} or nil, count = 0, hits = 0, scoped = scoped == true }
 end
 
 function Topology.withReadBatch(callback, ...)
@@ -115,6 +115,26 @@ local function occupyingFurniture(square)
     return blocked
 end
 
+-- Reuse terrain observations only within one immediate read batch.
+-- A resumed scoring scope continues to observe these facts as it did before.
+local function terrainFacts(square)
+    local terrain = readBatch and readBatch.terrain
+    if not terrain or square == nil then return nil end
+    local facts = terrain[square]
+    if not facts then
+        facts = {}
+        terrain[square] = facts
+    end
+    return facts
+end
+
+local function rememberNativeSurface(square, stairs, slope)
+    local facts = terrainFacts(square)
+    if not facts then return end
+    if facts.stairs == nil and type(stairs) == "boolean" then facts.stairs = stairs end
+    if facts.slope == nil and type(slope) == "boolean" then facts.slope = slope end
+end
+
 local function nativeEdgeFacts(actor, fromSquare, toSquare)
     if readBatch == nil or type(_G) ~= "table" or not SC.Call then return nil end
     local bridge = rawget(_G, "SCBridge")
@@ -127,7 +147,14 @@ local function nativeEdgeFacts(actor, fromSquare, toSquare)
     if scope and SC.Performance and SC.Performance.endScope then
         SC.Performance.endScope(scope)
     end
-    return called and filled == true and edgeFactsScratch or nil
+    if not called or filled ~= true then return nil end
+    -- The bridge collected the same HasStairs and hasSlopedSurface readings
+    -- that the planar edge check will ask for. Keep their per-square results.
+    if readBatch.terrain then
+        rememberNativeSurface(fromSquare, edgeFactsScratch.stairsFrom, edgeFactsScratch.slopeFrom)
+        rememberNativeSurface(toSquare, edgeFactsScratch.stairsTo, edgeFactsScratch.slopeTo)
+    end
+    return edgeFactsScratch
 end
 
 local function floorPosition(value)
@@ -184,11 +211,19 @@ local function floorHasFlag(square, flagName)
 end
 
 function Topology.squareIsWater(square)
-    return floorHasFlag(square, "water")
+    local facts = terrainFacts(square)
+    if facts and facts.water ~= nil then return facts.water end
+    local water = floorHasFlag(square, "water")
+    if facts then facts.water = water end
+    return water
 end
 
 function Topology.squareHasSlope(square)
-    return callBoolean(square, "hasSlopedSurface")
+    local facts = terrainFacts(square)
+    if facts and facts.slope ~= nil then return facts.slope end
+    local slope = callBoolean(square, "hasSlopedSurface")
+    if facts then facts.slope = slope end
+    return slope
 end
 
 -- A tile is a tree if it carries the `tree` sprite property, whoever supplied
@@ -541,7 +576,7 @@ function Topology.objectStateSignature(object)
     }, ":")
 end
 
-function Topology.squareHasStairs(square)
+local function probeSquareStairs(square)
     if square == nil then return false end
     local value, ok = U().call(square, "HasStairs")
     if ok then return value == true end
@@ -556,6 +591,14 @@ function Topology.squareHasStairs(square)
             "stairs", 1, true) then found = true return false end
     end, 24)
     return found
+end
+
+function Topology.squareHasStairs(square)
+    local facts = terrainFacts(square)
+    if facts and facts.stairs ~= nil then return facts.stairs end
+    local stairs = probeSquareStairs(square)
+    if facts then facts.stairs = stairs end
+    return stairs
 end
 
 local function cardinalDirection(fromSquare, toSquare)

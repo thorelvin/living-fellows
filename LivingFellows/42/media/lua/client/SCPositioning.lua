@@ -718,23 +718,33 @@ local candidateDeltas = {
     { -2, -2 }, { 2, -2 }, { -2, 2 }, { 2, 2 },
 }
 
-local function availableTarget(actor, x, y, z, snapshot, minimum, predicate)
+local function availableTarget(actor, x, y, z, snapshot, minimum, predicate, freeCenter)
     local utility = U()
     local current = utility.nowMs()
     sweepReservations(current)
-    local hash = utility.stableHash(utility.idOf(actor))
-    local start = (hash % 8) + 2
-    local ordered = { candidateDeltas[1] }
-    for offset = 0, 7 do
-        ordered[#ordered + 1] = candidateDeltas[((start - 2 + offset) % 8) + 2]
-    end
+    local hash
     local outerCount = #candidateDeltas - 9
-    for offset = 0, outerCount - 1 do
-        ordered[#ordered + 1] = candidateDeltas[10 + ((hash + offset) % outerCount)]
-    end
-    for _, delta in ipairs(ordered) do
-        local square = utility.gridSquare(x + delta[1], y + delta[2], z)
-        if square and utility.isSquareFree(square) and allyClear(actor, square, snapshot, minimum)
+    for index = 1, #candidateDeltas do
+        local square
+        if index == 1 and freeCenter ~= nil then
+            -- The column check supplies the free square or false for a blocked center.
+            square = freeCenter
+        else
+            local candidateIndex = index
+            if index > 1 then
+                -- Try the center before computing the original rotated ring order.
+                hash = hash or utility.stableHash(utility.idOf(actor))
+                if index <= 9 then
+                    candidateIndex = 2 + ((hash % 8 + (index - 2)) % 8)
+                else
+                    candidateIndex = 10 + ((hash + (index - 10)) % outerCount)
+                end
+            end
+            local delta = candidateDeltas[candidateIndex]
+            local candidate = utility.gridSquare(x + delta[1], y + delta[2], z)
+            if candidate and utility.isSquareFree(candidate) then square = candidate end
+        end
+        if square and allyClear(actor, square, snapshot, minimum)
             and (type(predicate) ~= "function" or predicate(square))
             and canReserve(actor, square, current) then return square end
     end
@@ -1031,7 +1041,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot, trace)
     local shape = mode == "open" and (lineTravel and "column"
         or travelling and (threatNearby and "combat_spread" or "wedge") or "hold")
         or "column"
-    local target, portal, followTrack, interceptPosition
+    local target, portal, followTrack, interceptPosition, idealSquare
     if stairRejoin then
         -- A long trail lag can leave a follower holding an upper-floor slot
         -- after the leader has descended. Aim one clear tile beyond the
@@ -1083,16 +1093,19 @@ function Positioning.formationTarget(actor, leader, commands, snapshot, trace)
     if not target then
         if mode == "open" then
             if trace then trace:mark("follow.formation.open_target") end
+            local freeCenter
             if lineTravel then
                 -- A moving teammate can briefly occupy the next column slot.
                 -- Keep that slot stable and let Navigation handle the body as
                 -- dynamic traffic; picking a random lateral square on every
                 -- pulse sends the rear follower through repeated replans.
-                local ideal = utility.gridSquare(targetX, targetY, pz)
-                if ideal and utility.isSquareFree(ideal)
-                    and utility.distance(ideal, leader) >= minimum
-                    and canReserve(actor, ideal, current) then
-                    target = ideal
+                idealSquare = utility.gridSquare(targetX, targetY, pz)
+                if idealSquare then
+                    freeCenter = utility.isSquareFree(idealSquare) and idealSquare or false
+                end
+                if freeCenter and utility.distance(freeCenter, leader) >= minimum
+                    and canReserve(actor, freeCenter, current) then
+                    target = freeCenter
                 end
             end
             local roadPredicate = road and road.first and road.last
@@ -1104,10 +1117,10 @@ function Positioning.formationTarget(actor, leader, commands, snapshot, trace)
                             <= road.width * 0.5 - 0.5
                 end or nil
             target = target or (roadPredicate and availableTarget(actor,
-                targetX, targetY, pz, snapshot, minimum, roadPredicate)
+                targetX, targetY, pz, snapshot, minimum, roadPredicate, freeCenter)
                 or availableTarget(actor,
                     targetX, targetY, pz, snapshot, minimum,
-                    sameLeaderRoom))
+                    sameLeaderRoom, freeCenter))
         else
             if trace then trace:mark("follow.formation.bootstrap_target") end
             mode = "bootstrap"
@@ -1133,9 +1146,11 @@ function Positioning.formationTarget(actor, leader, commands, snapshot, trace)
     if trace then trace:mark("follow.formation.result") end
     local slotLag
     if target then
-        local idealSquare = mode == "open"
-            and utility.gridSquare(targetX, targetY, pz) or nil
-        if idealSquare and reservationKey(idealSquare) == reservationKey(target) then
+        local targetKey = reservationKey(target)
+        if mode == "open" and not idealSquare then
+            idealSquare = utility.gridSquare(targetX, targetY, pz)
+        end
+        if idealSquare and (idealSquare == target or reservationKey(idealSquare) == targetKey) then
             interceptPosition = { x = targetX, y = targetY, z = pz }
         end
         if mode == "open" then
@@ -1148,7 +1163,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot, trace)
             end
         end
         state.slot = slot
-        state.targetKey = reservationKey(target)
+        state.targetKey = targetKey
         state.targetSquare = target
         state.predictionX, state.predictionY = predictionX, predictionY
         state.predictionDistance = math.sqrt(predictionX * predictionX + predictionY * predictionY)
