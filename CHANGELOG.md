@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.289 - Order companion activity holds
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Named hold stages and owned work polls preserve the original order, urgency checks and intent.
+
 ## 0.27.288 - Record legacy decision delegates
 
 Bridge protocol 42.22-isocompanion-41.

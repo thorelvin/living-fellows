@@ -3808,254 +3808,340 @@ local function holdDecisionOwner(entry, ctx)
     return true, state.intent
 end
 
-local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
-        needs, commands, state, current, rootRuntime)
-    local native = SC.NativeActions
+local OwnedActivity = {}
+
+function OwnedActivity.borrow(actor, player, snapshot, assessment, needs, commands, state, current, rootRuntime)
+    local ctx = OwnedActivity.spare or {}
+    OwnedActivity.spare, ctx.next = ctx.next, nil
+    ctx.actor, ctx.player, ctx.snapshot, ctx.assessment = actor, player, snapshot, assessment
+    ctx.needs, ctx.commands, ctx.state, ctx.current = needs, commands, state, current
+    ctx.rootRuntime, ctx.native = rootRuntime, SC.NativeActions
+    return ctx
+end
+
+function OwnedActivity.finish(ctx, okay, ...)
+    -- Release the context before returning or rethrowing. A nested call
+    -- borrows another slot and can never overwrite the outer decision.
+    ctx.actor, ctx.player, ctx.snapshot, ctx.assessment = nil, nil, nil, nil
+    ctx.needs, ctx.commands, ctx.state, ctx.current, ctx.rootRuntime = nil, nil, nil, nil, nil
+    ctx.native, ctx.activityKnown, ctx.nativePhase, ctx.nativeOwner, ctx.nativeName = nil, nil, nil, nil, nil
+    ctx.factionEmergency, ctx.urgent, ctx.alarm, ctx.alarmDirective = nil, nil, nil, nil
+    ctx.raidDefersNeeds, ctx.supervisedOwner, ctx.token, ctx.ownerEntry = nil, nil, nil, nil
+    ctx.next, OwnedActivity.spare = OwnedActivity.spare, ctx
+    if not okay then error((...), 0) end
+    return ...
+end
+
+function OwnedActivity.yield()
+    return false
+end
+
+function OwnedActivity.held(ctx)
+    return true, ctx.state.intent
+end
+
+function OwnedActivity.delegateOwner(ctx)
+    return holdDecisionOwner(ctx.ownerEntry, ctx)
+end
+
+function OwnedActivity.resumeDowntime(ctx)
     if SC.Downtime and type(SC.Downtime.resumeFollow) == "function" then
-        U().safeSubsystem("downtime", actor, SC.Downtime.resumeFollow,
-            actor, player, snapshot, current)
+        U().safeSubsystem("downtime", ctx.actor, SC.Downtime.resumeFollow,
+            ctx.actor, ctx.player, ctx.snapshot, ctx.current)
     end
-    -- A hostile household policy is an immediate combat order even before the
-    -- ordinary candidate pass. Without this early check, an existing medical
-    -- owner can indefinitely hide the hostile candidate behind the activity gate.
-    local factionEmergency = factionNeedsImmediateControl(
-        actor, player, snapshot, commands)
-    local urgent = survivalNeedsImmediateControl(snapshot, assessment, needs, commands, actor, player)
-        or factionEmergency
-    local autonomy = SC.Autonomy
+end
+
+function OwnedActivity.prepareUrgency(ctx)
+    local actor, player, snapshot = ctx.actor, ctx.player, ctx.snapshot
+    -- A hostile household must evaluate before a medical owner can mask it.
+    ctx.factionEmergency = factionNeedsImmediateControl(actor, player, snapshot, ctx.commands)
+    ctx.urgent = survivalNeedsImmediateControl(snapshot, ctx.assessment, ctx.needs,
+        ctx.commands, actor, player) or ctx.factionEmergency
+end
+
+function OwnedActivity.pauseEpisode(ctx)
+    local autonomy, actor, commands, needs = SC.Autonomy, ctx.actor, ctx.commands, ctx.needs
     local episode = autonomy and autonomy.episodeStatus and autonomy.episodeStatus(actor)
     local campNeeds = commands.order == "base_duty" and not commands.expeditionMember
         and not commands.expeditionMoving and SC.BaseLife and SC.BaseLife.isInside(actor)
         and needs and (needs.hungry or needs.thirsty or needs.mealInProgress)
-    if episode and not episode.paused and campNeeds and not urgent
+    if episode and not episode.paused and campNeeds and not ctx.urgent
         and type(autonomy.pauseForNeeds) == "function" then
         local released, why = autonomy.pauseForNeeds(actor)
-        if released == true then return false end
+        if released == true then return OwnedActivity.yield end
+        local state = ctx.state
         state.current, state.currentKey = "mental_episode", "episode_release_pending"
-        state.intent, state.lastHandledAt = why or "episode_release_pending", current
-        return true, state.intent
+        state.intent, state.lastHandledAt = why or "episode_release_pending", ctx.current
+        return OwnedActivity.held
     end
-    -- The camp alarm calls a resident away from chores, downtime and meals,
-    -- never from treatment or a player's own control.
-    local alarm = commands.order == "base_duty" and SC.BaseAlert
+end
+
+function OwnedActivity.prepareCampAlarm(ctx)
+    local alarm = ctx.commands.order == "base_duty" and SC.BaseAlert
         and type(SC.BaseAlert.preempts) == "function"
-        and SC.BaseAlert.preempts(actor, current) == true
-    local alarmDirective = alarm and type(SC.BaseAlert.directiveFor) == "function"
-        and SC.BaseAlert.directiveFor(actor, current) or nil
-    local function alarmPreempts(owner)
-        if not alarm or owner == "medical" or owner == "player_control"
-            or owner == "drive" then return false end
-        if owner == "needs" and alarmDirective
-            and alarmDirective.mode ~= "fall_back" and alarmDirective.level ~= "fall_back" then
-            if needs and needs.emergency == true then return false end
-            -- Match the scored decision: a low contact cannot repeatedly
-            -- cancel a meal that will win selection and restart immediately.
-            local ownScore = adjustedDecisionScore(actor, snapshot, commands, "needs",
-                needsDecisionScore(needs, true), false)
-            local alarmScore = adjustedDecisionScore(actor, snapshot, commands, "base_alert",
-                alarmDirective.score or 0, false, alarmDirective)
-            return alarmScore >= ownScore
-        end
-        return true
+        and SC.BaseAlert.preempts(ctx.actor, ctx.current) == true
+    ctx.alarm = alarm
+    ctx.alarmDirective = alarm and type(SC.BaseAlert.directiveFor) == "function"
+        and SC.BaseAlert.directiveFor(ctx.actor, ctx.current) or nil
+end
+
+function OwnedActivity.alarmPreempts(ctx, owner)
+    -- The alarm interrupts chores, downtime and meals. Treatment, driving
+    -- and the player's own control retain their lease.
+    if not ctx.alarm or owner == "medical" or owner == "player_control"
+        or owner == "drive" then return false end
+    local directive, needs = ctx.alarmDirective, ctx.needs
+    if owner == "needs" and directive
+        and directive.mode ~= "fall_back" and directive.level ~= "fall_back" then
+        if needs and needs.emergency == true then return false end
+        -- A low contact should not cancel a meal that would immediately win
+        -- the scored decision and start again.
+        local ownScore = adjustedDecisionScore(ctx.actor, ctx.snapshot, ctx.commands, "needs",
+            needsDecisionScore(needs, true), false)
+        local alarmScore = adjustedDecisionScore(ctx.actor, ctx.snapshot, ctx.commands, "base_alert",
+            directive.score or 0, false, directive)
+        return alarmScore >= ownScore
     end
-    if SC.Vehicle and SC.Vehicle.finishEmergencyExit then
-        if SC.Vehicle.finishEmergencyExit(actor, snapshot) == true then
-            state.intent = "emergency_vehicle_exit"
-            return true, state.intent
-        end
+    return true
+end
+
+function OwnedActivity.emergencyExit(ctx)
+    if SC.Vehicle and SC.Vehicle.finishEmergencyExit
+        and SC.Vehicle.finishEmergencyExit(ctx.actor, ctx.snapshot) == true then
+        ctx.state.intent = "emergency_vehicle_exit"
+        return OwnedActivity.held
     end
-    local raidDefersNeeds = raidDefersRoutineNeeds(actor, commands, needs)
-    local supervisedOwner
-    if SC.ActionSupervisor and type(SC.ActionSupervisor.current) == "function" then
-        local token = SC.ActionSupervisor.current(actor)
-        if token then
-            supervisedOwner = token.owner
-            urgent = ownerNeedsImmediatePreemption(
-                token.owner, snapshot, assessment, needs, commands, factionEmergency, actor, player)
-                or alarmPreempts(token.owner)
-                or raidDefersNeeds and token.owner == "needs"
-                or token.owner=="radio_work" and type(needs)=="table"
-                    and (needs.active or needs.hungry or needs.thirsty or needs.peeDue)
-            local serialChanged = token.owner == "downtime"
-                and type(token.metadata) == "table"
-                and tonumber(token.metadata.commandSerial) ~= (tonumber(commands.commandSerial) or 0)
-            if urgent or serialChanged then
-                local cancelled, cancelReason = SC.ActionSupervisor.cancel(actor,
-                    urgent and "survival_priority" or "command_changed",
-                    urgent and SC.ActionSupervisor.Priority.SURVIVAL
-                        or SC.ActionSupervisor.Priority.PLAYER, false)
-                if cancelled ~= true then
-                    state.current, state.currentKey = "activity", "supervised_cancel_pending"
-                    if urgent then
-                        local queued, queueReason = queueUrgentReassessment(actor,
-                            state, tostring(token.owner) .. ":" .. tostring(token.action)
-                                .. ":" .. tostring(token.phase))
-                        state.intent = queued and (queueReason or "urgent_queued")
-                            or (queueReason or cancelReason or "action_cancel_pending")
-                    else
-                        state.intent = cancelReason or "action_cancel_pending"
-                    end
-                    state.lastHandledAt = current
-                    return true, state.intent
-                end
-                supervisedOwner = nil
-            else
-                local ctx = {
-                    actor = actor, player = player, commands = commands, token = token,
-                    state = state, current = current, rootRuntime = rootRuntime,
-                    snapshot = snapshot, assessment = assessment,
-                }
-                for _, entry in ipairs(DECISION_OWNERS) do
-                    if (not entry.owner or entry.owner == token.owner) and entry.applies(ctx) then
-                        return holdDecisionOwner(entry, ctx)
-                    end
-                end
-            end
+end
+
+function OwnedActivity.supervised(ctx)
+    local actor, player, snapshot = ctx.actor, ctx.player, ctx.snapshot
+    local assessment, needs, commands = ctx.assessment, ctx.needs, ctx.commands
+    ctx.raidDefersNeeds = raidDefersRoutineNeeds(actor, commands, needs)
+    if not SC.ActionSupervisor or type(SC.ActionSupervisor.current) ~= "function" then return end
+
+    local token = SC.ActionSupervisor.current(actor)
+    if not token then return end
+    ctx.supervisedOwner = token.owner
+    local urgent = ownerNeedsImmediatePreemption(
+        token.owner, snapshot, assessment, needs, commands, ctx.factionEmergency, actor, player)
+        or OwnedActivity.alarmPreempts(ctx, token.owner)
+        or ctx.raidDefersNeeds and token.owner == "needs"
+        or token.owner == "radio_work" and type(needs) == "table"
+            and (needs.active or needs.hungry or needs.thirsty or needs.peeDue)
+    ctx.urgent = urgent
+    local serialChanged = token.owner == "downtime"
+        and type(token.metadata) == "table"
+        and tonumber(token.metadata.commandSerial) ~= (tonumber(commands.commandSerial) or 0)
+    if urgent or serialChanged then
+        local cancelled, cancelReason = SC.ActionSupervisor.cancel(actor,
+            urgent and "survival_priority" or "command_changed",
+            urgent and SC.ActionSupervisor.Priority.SURVIVAL
+                or SC.ActionSupervisor.Priority.PLAYER, false)
+        if cancelled == true then
+            ctx.supervisedOwner = nil
+            return
         end
-    end
-    if type(native) ~= "table" then return false end
-    if type(native.activityStatus) == "function" then
-        local phase, owner, name = native.activityStatus(actor)
-        -- A supervised medical action often runs a generic native "visual"
-        -- child. Its surviving parent remains authoritative for preemption;
-        -- only an unsupervised action uses the native owner's own policy.
-        local effectiveOwner = supervisedOwner or owner
-        urgent = ownerNeedsImmediatePreemption(effectiveOwner, snapshot, assessment,
-            needs, commands, factionEmergency, actor, player, name) or alarmPreempts(effectiveOwner)
-            or raidDefersNeeds and effectiveOwner == "needs"
-        local floor = SC.FloorSort
-        local pickupJob, pickupToken
-        if floor and type(floor.pendingPickup) == "function" then
-            pickupJob, pickupToken = floor.pendingPickup(actor)
-        end
-        if pickupJob and pickupToken and type(native.visualToken) == "function"
-            and native.visualToken(actor, "loot_container") == pickupToken then
-            local job = SC.BaseLife and SC.BaseLife.jobFor(U().idOf(actor))
-            local matches = job and job.id == pickupJob and job.type == "sort_floor"
-                and commands.order == "base_duty"
-            if urgent or not matches then
-                local released, why = floor.pause(actor, matches and job or nil,
-                    urgent and "survival_priority" or "floor_job_released")
-                if released == true then return false end
-                state.current, state.currentKey = "base_work", "base_work"
-                state.intent = why or "floor_pickup_cancel_pending"
-                state.lastHandledAt = current
-                return true, state.intent
-            elseif owner == "visual" and (phase == "active" or phase == "result_pending")
-                and SC.BaseWork and type(SC.BaseWork.update) == "function" then
-                local safe, _, why = U().safeSubsystem("floor-sort", actor,
-                    SC.BaseWork.update, actor, player, rootRuntime or {})
-                state.current, state.currentKey = "base_work", "base_work"
-                state.intent = safe and (why or "owned_floor_pickup_polled")
-                    or "owned_floor_pickup_poll_failed"
-                state.lastHandledAt = current
-                return true, state.intent
-            end
-        end
-        -- Production owns an indefinite native action (notably tree chopping).
-        -- Poll its controller while the animation runs so the 45-second base-job
-        -- lease, fallback events and completion proof cannot expire behind this
-        -- otherwise-correct activity hold. This also avoids the heavier generic
-        -- candidate pass while a single known owner is active.
-        if not urgent and owner == "work" and name == "foraging"
-            and (phase == "active" or phase == "result_pending")
-            and SC.Expedition and SC.Expedition.forageRequestFor
-            and SC.Expedition.forageRequestFor(actor) then
-            local safe, _, why = U().safeSubsystem("expedition-forage", actor,
-                SC.Expedition.updateForage, actor, player)
-            state.current, state.currentKey = "expedition_forage", "expedition_forage"
-            state.intent = safe and why or "owned_forage_work_poll_failed"
-            state.lastHandledAt = current
-            return true, state.intent
-        end
-        if not urgent and owner == "work"
-            and (phase == "active" or phase == "result_pending")
-            and SC.Expedition
-            and type(SC.Expedition.woodRequestFor) == "function"
-            and SC.Expedition.woodRequestFor(actor)
-            and type(SC.Expedition.updateWood) == "function" then
-            local safe, _, workReason = U().safeSubsystem("wood-expedition", actor,
-                SC.Expedition.updateWood, actor, snapshot)
-            state.current, state.currentKey = "wood", "wood"
-            state.intent = safe and (workReason or "owned_wood_work_polled")
-                or "owned_wood_work_poll_failed"
-            state.lastHandledAt = current
-            return true, state.intent
-        end
-        if not urgent and owner == "work"
-            and (phase == "active" or phase == "result_pending")
-            and commands.order == "base_duty" and SC.BaseWork
-            and type(SC.BaseWork.update) == "function" then
-            local safe, _, workReason = U().safeSubsystem("base-work", actor,
-                SC.BaseWork.update, actor, player, rootRuntime or {})
-            state.current, state.currentKey = "base_work", "base_work"
-            state.intent = safe and (workReason or "owned_work_polled")
-                or "owned_work_poll_failed"
-            state.lastHandledAt = current
-            return true, state.intent
-        end
-        if not urgent and owner == "work"
-            and (phase == "active" or phase == "result_pending")
-            and commands.order == "follow" and SC.FieldWork
-            and type(SC.FieldWork.wants) == "function"
-            and SC.FieldWork.wants(actor, player, commands)
-            and type(SC.FieldWork.update) == "function" then
-            local safe, _, workReason = U().safeSubsystem("field-work", actor,
-                SC.FieldWork.update, actor, player)
-            state.current, state.currentKey = "field_work", "field_work"
-            state.intent = safe and (workReason or "owned_field_work_polled")
-                or "owned_field_work_poll_failed"
-            state.lastHandledAt = current
-            return true, state.intent
-        end
-        if phase == "active" and not urgent then
-            if owner == "native" and (name == "reload" or name == "unjam")
-                and SC.Combat and type(SC.Combat.updateRangedService) == "function" then
-                U().safeSubsystem("combat-gun-service", actor,
-                    SC.Combat.updateRangedService, actor, snapshot)
-            end
-            state.current, state.currentKey = "activity", "native_activity_hold"
-            state.intent = tostring(owner) .. ":" .. tostring(name)
-            state.lastHandledAt = current
-            return true, state.intent
-        elseif urgent and phase ~= nil and phase ~= "none" then
-            local interrupted, interruptReason = false, "activity_not_interruptible"
-            if type(native.interruptOwnedActivity) == "function" then
-                interrupted, interruptReason = native.interruptOwnedActivity(
-                    actor, "survival_priority")
-            end
-            if interrupted == true then
-                -- Drop a follow/work route whose portal preparation just yielded;
-                -- otherwise its retained native lease can mask the combat handoff
-                -- when ordinary navigation resumes later.
-                if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-                    SC.Call.checkedUnless("decision", "survival-priority-path", false,
-                        SC.Navigation.cancel, actor, "survival_priority")
-                end
-                return false
-            end
-            local queued, queueReason = queueUrgentReassessment(actor, state,
-                tostring(owner) .. ":" .. tostring(name) .. ":" .. tostring(phase))
-            state.current, state.currentKey = "activity", "native_cancel_pending"
+
+        local state = ctx.state
+        state.current, state.currentKey = "activity", "supervised_cancel_pending"
+        if urgent then
+            local queued, queueReason = queueUrgentReassessment(actor,
+                state, tostring(token.owner) .. ":" .. tostring(token.action)
+                    .. ":" .. tostring(token.phase))
             state.intent = queued and (queueReason or "urgent_queued")
-                or (queueReason or interruptReason or "urgent_queue_rejected")
-            state.lastHandledAt = current
-            return true, state.intent
+                or (queueReason or cancelReason or "action_cancel_pending")
+        else
+            state.intent = cancelReason or "action_cancel_pending"
+        end
+        state.lastHandledAt = ctx.current
+        return OwnedActivity.held
+    end
+
+    ctx.token = token
+    for _, entry in ipairs(DECISION_OWNERS) do
+        if (not entry.owner or entry.owner == token.owner) and entry.applies(ctx) then
+            ctx.ownerEntry = entry
+            return OwnedActivity.delegateOwner
         end
     end
-    if type(native.pacingStatus) ~= "function" then return false end
-    local pacing, record = native.pacingStatus(actor, current)
-    if not pacing then return false end
+end
+
+function OwnedActivity.readNativeActivity(ctx)
+    local native = ctx.native
+    if type(native) ~= "table" then return OwnedActivity.yield end
+    if type(native.activityStatus) ~= "function" then return end
+
+    local phase, owner, name = native.activityStatus(ctx.actor)
+    ctx.activityKnown, ctx.nativePhase, ctx.nativeOwner, ctx.nativeName = true, phase, owner, name
+    -- A supervised procedure's native visual child keeps its parent's
+    -- protection. Without a parent, evaluate the native action's own policy.
+    local effectiveOwner = ctx.supervisedOwner or owner
+    ctx.urgent = ownerNeedsImmediatePreemption(effectiveOwner, ctx.snapshot, ctx.assessment,
+        ctx.needs, ctx.commands, ctx.factionEmergency, ctx.actor, ctx.player, name)
+        or OwnedActivity.alarmPreempts(ctx, effectiveOwner)
+        or ctx.raidDefersNeeds and effectiveOwner == "needs"
+end
+
+function OwnedActivity.floorPickup(ctx)
+    if not ctx.activityKnown then return end
+    local floor, actor, native = SC.FloorSort, ctx.actor, ctx.native
+    if not floor or type(floor.pendingPickup) ~= "function" then return end
+    local pickupJob, pickupToken = floor.pendingPickup(actor)
+    if not pickupJob or not pickupToken or type(native.visualToken) ~= "function"
+        or native.visualToken(actor, "loot_container") ~= pickupToken then return end
+
+    local state, phase, owner = ctx.state, ctx.nativePhase, ctx.nativeOwner
+    local job = SC.BaseLife and SC.BaseLife.jobFor(U().idOf(actor))
+    local matches = job and job.id == pickupJob and job.type == "sort_floor"
+        and ctx.commands.order == "base_duty"
+    if ctx.urgent or not matches then
+        local released, why = floor.pause(actor, matches and job or nil,
+            ctx.urgent and "survival_priority" or "floor_job_released")
+        if released == true then return OwnedActivity.yield end
+        state.current, state.currentKey = "base_work", "base_work"
+        state.intent = why or "floor_pickup_cancel_pending"
+        state.lastHandledAt = ctx.current
+        return OwnedActivity.held
+    end
+    if owner == "visual" and (phase == "active" or phase == "result_pending")
+        and SC.BaseWork and type(SC.BaseWork.update) == "function" then
+        local safe, _, why = U().safeSubsystem("floor-sort", actor,
+            SC.BaseWork.update, actor, ctx.player, ctx.rootRuntime or {})
+        state.current, state.currentKey = "base_work", "base_work"
+        state.intent = safe and (why or "owned_floor_pickup_polled") or "owned_floor_pickup_poll_failed"
+        state.lastHandledAt = ctx.current
+        return OwnedActivity.held
+    end
+end
+
+function OwnedActivity.forageApplies(ctx)
+    return ctx.nativeName == "foraging" and SC.Expedition and SC.Expedition.forageRequestFor
+        and SC.Expedition.forageRequestFor(ctx.actor)
+end
+
+function OwnedActivity.pollForage(ctx)
+    return SC.Expedition.updateForage, ctx.actor, ctx.player
+end
+
+function OwnedActivity.woodApplies(ctx)
+    return SC.Expedition and type(SC.Expedition.woodRequestFor) == "function"
+        and SC.Expedition.woodRequestFor(ctx.actor) and type(SC.Expedition.updateWood) == "function"
+end
+
+function OwnedActivity.pollWood(ctx)
+    return SC.Expedition.updateWood, ctx.actor, ctx.snapshot
+end
+
+function OwnedActivity.baseWorkApplies(ctx)
+    return ctx.commands.order == "base_duty" and SC.BaseWork and type(SC.BaseWork.update) == "function"
+end
+
+function OwnedActivity.pollBaseWork(ctx)
+    return SC.BaseWork.update, ctx.actor, ctx.player, ctx.rootRuntime or {}
+end
+
+function OwnedActivity.fieldWorkApplies(ctx)
+    return ctx.commands.order == "follow" and SC.FieldWork
+        and type(SC.FieldWork.wants) == "function" and SC.FieldWork.wants(ctx.actor, ctx.player, ctx.commands)
+        and type(SC.FieldWork.update) == "function"
+end
+
+function OwnedActivity.pollFieldWork(ctx)
+    return SC.FieldWork.update, ctx.actor, ctx.player
+end
+
+-- Poll before the generic native hold so work controllers can advance their
+-- exact leases and completion proofs while the animation still owns the actor.
+OwnedActivity.NATIVE_WORK_POLLS = {
+    {
+        applies = OwnedActivity.forageApplies, label = "expedition-forage", poll = OwnedActivity.pollForage,
+        current = "expedition_forage", currentKey = "expedition_forage", failedIntent = "owned_forage_work_poll_failed",
+    },
+    {
+        applies = OwnedActivity.woodApplies, label = "wood-expedition", poll = OwnedActivity.pollWood,
+        current = "wood", currentKey = "wood",
+        intent = "owned_wood_work_polled", failedIntent = "owned_wood_work_poll_failed",
+    },
+    {
+        applies = OwnedActivity.baseWorkApplies, label = "base-work", poll = OwnedActivity.pollBaseWork,
+        current = "base_work", currentKey = "base_work",
+        intent = "owned_work_polled", failedIntent = "owned_work_poll_failed",
+    },
+    {
+        applies = OwnedActivity.fieldWorkApplies, label = "field-work", poll = OwnedActivity.pollFieldWork,
+        current = "field_work", currentKey = "field_work",
+        intent = "owned_field_work_polled", failedIntent = "owned_field_work_poll_failed",
+    },
+}
+
+function OwnedActivity.workPoll(ctx)
+    if ctx.urgent or ctx.nativeOwner ~= "work"
+        or (ctx.nativePhase ~= "active" and ctx.nativePhase ~= "result_pending") then return end
+    for _, entry in ipairs(OwnedActivity.NATIVE_WORK_POLLS) do
+        if entry.applies(ctx) then
+            local safe, _, reason = U().safeSubsystem(entry.label, ctx.actor, entry.poll(ctx))
+            local state = ctx.state
+            state.current, state.currentKey = entry.current, entry.currentKey
+            state.intent = safe and (reason or entry.intent) or entry.failedIntent
+            state.lastHandledAt = ctx.current
+            return OwnedActivity.held
+        end
+    end
+end
+
+function OwnedActivity.nativeHold(ctx)
+    local phase, owner, name = ctx.nativePhase, ctx.nativeOwner, ctx.nativeName
+    local actor, state, native = ctx.actor, ctx.state, ctx.native
+    if phase == "active" and not ctx.urgent then
+        if owner == "native" and (name == "reload" or name == "unjam")
+            and SC.Combat and type(SC.Combat.updateRangedService) == "function" then
+            U().safeSubsystem("combat-gun-service", actor, SC.Combat.updateRangedService, actor, ctx.snapshot)
+        end
+        state.current, state.currentKey = "activity", "native_activity_hold"
+        state.intent = tostring(owner) .. ":" .. tostring(name)
+        state.lastHandledAt = ctx.current
+        return OwnedActivity.held
+    end
+    if ctx.urgent and phase ~= nil and phase ~= "none" then
+        local interrupted, interruptReason = false, "activity_not_interruptible"
+        if type(native.interruptOwnedActivity) == "function" then
+            interrupted, interruptReason = native.interruptOwnedActivity(actor, "survival_priority")
+        end
+        if interrupted == true then
+            -- Release the old approach before survival can choose a route.
+            if SC.Navigation and type(SC.Navigation.cancel) == "function" then
+                SC.Call.checkedUnless("decision", "survival-priority-path", false,
+                    SC.Navigation.cancel, actor, "survival_priority")
+            end
+            return OwnedActivity.yield
+        end
+        local queued, queueReason = queueUrgentReassessment(actor, state,
+            tostring(owner) .. ":" .. tostring(name) .. ":" .. tostring(phase))
+        state.current, state.currentKey = "activity", "native_cancel_pending"
+        state.intent = queued and (queueReason or "urgent_queued")
+            or (queueReason or interruptReason or "urgent_queue_rejected")
+        state.lastHandledAt = ctx.current
+        return OwnedActivity.held
+    end
+end
+
+OwnedActivity.pacingDirections = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } }
+
+function OwnedActivity.pacing(ctx)
+    local native, actor, player, commands = ctx.native, ctx.actor, ctx.player, ctx.commands
+    if type(native.pacingStatus) ~= "function" then return end
+    local pacing, record = native.pacingStatus(actor, ctx.current)
+    if not pacing then return end
     local serialChanged = tonumber(record.commandSerial) ~= (tonumber(commands.commandSerial) or 0)
     local inVehicle = select(1, U().call(actor, "getVehicle")) ~= nil
-    if urgent or serialChanged or inVehicle
+    if ctx.urgent or serialChanged or inVehicle
         or pacingFollowMustMove(actor, player, commands, record) then
         if type(native.cancelPacing) == "function" then
-            native.cancelPacing(actor, urgent and "survival_priority"
+            native.cancelPacing(actor, ctx.urgent and "survival_priority"
                 or serialChanged and "new_order"
                 or inVehicle and "vehicle_transition" or "follow_resumed")
         end
-        return false
+        return OwnedActivity.yield
     end
 
     if record.stopped ~= true then
@@ -4065,23 +4151,20 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
             or U().stop(actor)
         record.stopped = stopped == true
     end
-    -- Thinking does not make a companion forget the team's movement posture.
-    -- Keep crouch in sync during the pause without starting a path request.
+    -- Keep the team's crouch posture while thinking without starting a route.
     if commands.moveMode == "copy" and SC.Positioning
         and type(SC.Positioning.syncCopiedPosture) == "function" then
         SC.Positioning.syncCopiedPosture(actor, player, "copy")
     end
     local looked = false
     if record.shouldLook == true and record.looked ~= true
-        and current >= (tonumber(record.lookDueAt) or math.huge) then
+        and ctx.current >= (tonumber(record.lookDueAt) or math.huge) then
         local x, y, z = U().position(actor)
         if x ~= nil then
-            local directions = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } }
-            local direction = directions[(tonumber(record.lookDirection) or 0) % 4 + 1]
+            local direction = OwnedActivity.pacingDirections[(tonumber(record.lookDirection) or 0) % 4 + 1]
             local accepted = U().move(actor, "walk", {
                 action = "rear_scan",
-                targetPosition = { x = x + direction[1] * 3,
-                    y = y + direction[2] * 3, z = z or 0 },
+                targetPosition = { x = x + direction[1] * 3, y = y + direction[2] * 3, z = z or 0 },
                 pacingObservation = true,
                 humanAnimationOnly = true,
             })
@@ -4089,11 +4172,40 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
         end
         record.looked = true
     end
+    local state = ctx.state
     state.current, state.currentKey = "pacing", "pacing_hold"
     state.intent = type(record.holdReason) == "string" and record.holdReason
         or (looked and "looking_around" or "thinking")
-    state.lastHandledAt = current
-    return true, state.intent
+    state.lastHandledAt = ctx.current
+    return OwnedActivity.held
+end
+
+OwnedActivity.OWNED_ACTIVITY_STEPS = {
+    OwnedActivity.resumeDowntime,
+    OwnedActivity.prepareUrgency,
+    OwnedActivity.pauseEpisode,
+    OwnedActivity.prepareCampAlarm,
+    OwnedActivity.emergencyExit,
+    OwnedActivity.supervised,
+    OwnedActivity.readNativeActivity,
+    OwnedActivity.floorPickup,
+    OwnedActivity.workPoll,
+    OwnedActivity.nativeHold,
+    OwnedActivity.pacing,
+}
+
+function OwnedActivity.run(ctx)
+    for _, step in ipairs(OwnedActivity.OWNED_ACTIVITY_STEPS) do
+        local terminal = step(ctx)
+        if terminal then return terminal(ctx) end
+    end
+    return false
+end
+
+local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
+        needs, commands, state, current, rootRuntime)
+    local ctx = OwnedActivity.borrow(actor, player, snapshot, assessment, needs, commands, state, current, rootRuntime)
+    return OwnedActivity.finish(ctx, pcall(OwnedActivity.run, ctx))
 end
 Decision._holdOwnedActivityOrPacingForTests = holdOwnedActivityOrPacing
 
