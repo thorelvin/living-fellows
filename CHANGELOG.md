@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.276 - Pause uncertain camp jobs after six failures
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Uncertain camp crafting, forage and trap-supply failures now wait at least one minute between tries. After six failures they wait for the player to review the work and retry.
+
 ## 0.27.275 - Use the saved camp job blocker for retries
 
 Bridge protocol 42.22-isocompanion-41.

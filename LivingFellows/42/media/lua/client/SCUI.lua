@@ -596,6 +596,8 @@ function UI.baseFailureReason(reason, knownOnly)
         barricade_target_unloaded = true,
         barricade_target_gone = true,
         farm_water_plot_unreachable = true,
+        forager_storage_visual_unverified = true,
+        trap_craft_receipt_unavailable = true,
         fire_spread = true,
     }
     if known[reason] then return UI.text("UI_SC_Base_Reason_" .. reason) end
@@ -617,6 +619,12 @@ function UI.baseJobBlocker(job, zones)
                 return UI.text("UI_SC_Base_WaterPlotBlocked", zone.name,
                     target.x - zone.x1, target.y - zone.y1)
             end
+        end
+    end
+    if job.parked then
+        local rule = SC.CampJobs.matchRetryRule("transient", job, reason)
+        if rule and rule.transient == false then
+            return UI.baseFailureReason(reason, true) or UI.text("UI_SC_Base_Reason_work_effect_uncertain")
         end
     end
     return UI.baseFailureReason(reason)

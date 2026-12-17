@@ -170,6 +170,32 @@ for _, scenario in ipairs({
         .. serialize(changed, ran, why, job.state, job.navigationRecovery and job.navigationRecovery.rearmed)
 end
 
+-- A route reason can also match the unresolved-outcome policy. Neither a
+-- fresh access notification nor a saved access change may reopen that job.
+local rejected = {}
+for _, kind in ipairs({ "camp_craft", "forage", "trap_supply" }) do
+    local reason = "path_blocked:marker_probe"
+    local job = fixture.prepare(kind, reason, 5)
+    assert(fixture.block() and Life.jobParked(job) and not Life.jobAutoRetry(job),
+        "expected an uncertain parked route failure for " .. kind)
+    local retryAt = job.retryAt
+    local changed = Life.noteWorkAccessChanged({ x = 100, y = 100, z = 0 })
+    local ran = Life.auditJobRecovery()
+    if changed or ran or job.state ~= "blocked" then
+        rejected[#rejected + 1] = kind .. " access rearmed=" .. tostring(ran)
+    else
+        job.navigationRecovery.changed = true
+        ran = Life.auditJobRecovery()
+        if ran or job.state ~= "blocked" or job.attempts ~= 6 or job.retryAt ~= retryAt or job.blocker ~= reason then
+            rejected[#rejected + 1] = kind .. " saved access change rearmed=" .. tostring(ran)
+        else
+            local retried = Life.retryJob(job.id)
+            assert(retried and job.state == "pending", "manual Retry remains available for " .. kind)
+        end
+    end
+end
+assert(#rejected == 0, "uncertain parked route requires manual Retry: " .. table.concat(rejected, ", "))
+
 table.sort(rows)
 table.sort(gaps)
 local gapRows = table.concat(gaps, "\n")

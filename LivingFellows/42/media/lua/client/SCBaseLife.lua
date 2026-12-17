@@ -5866,9 +5866,12 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
             if U().say(speaker, line) then job.fullAlertSpoken = true end
         end
     end
-    local transientDelay = operations.retryVerdict(job, blocker, "delay")
+    local transientDelay, _, _, _, _, _, _, retryFloor = operations.retryVerdict(job, blocker, "delay")
     local _, animalDelay = SC.CampJobs.matchRetryRule("blockOverride", job, blocker, policy)
-    if animalDelay then transientDelay, retryMs = animalDelay, animalDelay end
+    if animalDelay then
+        retryMs = animalDelay
+        if not retryFloor then transientDelay = animalDelay end
+    end
     -- Storage-full and missing-floor warnings above already said their piece.
     if worker ~= nil and not storageFull and not transientDelay
         and not (policy.floorStorage and (job.blocker == "floor_storage_missing"
@@ -5893,11 +5896,12 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
     if transientDelay then
         job.retryAt = now() + math.max(delay, transientDelay)
     elseif operations.parkedJobAutoRetries(job) then
-        job.retryAt = now() + math.max(delay,
+        job.retryAt = now() + math.max(delay, retryFloor or 0,
             tonumber(U().config("baseJobBlockedRetryMs")) or 180000)
     else
         local cap = math.max(delay, tonumber(U().config("baseJobRetryMaxMs")) or 600000)
-        job.retryAt = now() + math.min(cap, delay * 2 ^ math.min(job.attempts - 1, 16))
+        local backoff = math.min(cap, delay * 2 ^ math.min(job.attempts - 1, 16))
+        job.retryAt = now() + math.max(retryFloor or 0, backoff)
     end
     if SC.Diagnostics and type(SC.Diagnostics.report) == "function" then
         SC.Diagnostics.report("base-job", job.id,
@@ -6241,8 +6245,8 @@ end
 -- simple delay or automatic-retry read does not inspect unrelated owners.
 function operations.retryVerdict(job, reason, phase)
     if phase == "delay" then
-        local delay = transientJobDelay(job, reason)
-        return delay, delay ~= nil, false, false, false
+        local delay, retryFloor = transientJobDelay(job, reason)
+        return delay, delay ~= nil, false, false, false, nil, nil, retryFloor
     end
     if phase == "forcePark" then
         local rule = SC.CampJobs.matchRetryRule("forcePark", job, reason)
@@ -6265,12 +6269,13 @@ function operations.retryVerdict(job, reason, phase)
         return nil, false, false, SC.CampJobs.retryAutomatic(job, reason), false
     end
 
-    local delay = transientJobDelay(job, reason)
+    local delay, retryFloor = transientJobDelay(job, reason)
     local rule = SC.CampJobs.matchRetryRule("parked", job, reason, nil, delay)
     local parked = rule ~= nil and rule.park == "now"
     if phase == "navigationRecovery" then
+        -- Renewed access does not verify an uncertain outcome.
         return delay, delay ~= nil, false, false, parked, nil,
-            parked and SC.CampJobs.navigationRetryReason(reason)
+            parked and retryFloor == nil and SC.CampJobs.navigationRetryReason(reason)
     end
     local automatic = parked and phase ~= "parked" and SC.CampJobs.retryAutomatic(job, reason)
     return delay, delay ~= nil, false, automatic, parked

@@ -293,7 +293,8 @@ class RuleWitnesses:
         if name == "storageFullDelay":
             return self.storage_reasons.get(reason, False)
         if name in {"transientDelay", "hasTransientDelay"}:
-            return self.first_match("transient", kind, reason, state) is not None
+            matched = self.first_match("transient", kind, reason, state)
+            return matched is not None and matched.get("transient") is not False
         if name == "sortBatchWaiting":
             return state == "batch waiting" and policy.get("stockBatch") and reason == "haul_cargo_owner_unknown"
         if name == "dressingReview":

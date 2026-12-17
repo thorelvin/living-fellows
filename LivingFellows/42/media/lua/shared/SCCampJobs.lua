@@ -569,6 +569,12 @@ local STORAGE_FULL_REASONS = {
     car_unload_storage_full_or_missing = true,
 }
 
+local UNCERTAIN_RETRY_MARKERS = {
+    "uncertain", "unverified", "unreadable", "outcome_unknown", "receipt",
+    "owner_unknown", "marker", "ambiguous", "chef_native",
+    "restart_needs_recovery", "fire_spread",
+}
+
 Jobs.RETRY_RULES = {
     { id = "order_owns_retry", phases = { "order" }, policy = "orderFamily" },
     { id = "type_early_delay", phases = { "transient" }, lookup = "earlyRetryByReason" },
@@ -585,6 +591,10 @@ Jobs.RETRY_RULES = {
     { id = "storage_full_delay", phases = { "transient" },
         when = "storageFullDelay", delayMs = 30000, transient = true },
     { id = "type_reason_delay", phases = { "transient" }, lookup = "retryByReason" },
+    -- Count unresolved outcomes toward parking, while keeping the type's
+    -- usual delay as a floor until the worker needs the player's Retry.
+    { id = "uncertain_default_retry", phases = { "transient" }, policy = "defaultRetryMs",
+        contains = UNCERTAIN_RETRY_MARKERS, lookup = "defaultRetryMs", transient = false },
     { id = "type_default_delay", phases = { "transient" }, lookup = "defaultRetryMs" },
     { id = "animal_retry_override", phases = { "blockOverride" }, lookup = "retryHook" },
     { id = "transient_never_parks", phases = { "parked" }, when = "transientDelay", park = "never" },
@@ -615,11 +625,8 @@ Jobs.RETRY_RULES = {
         delayMs = LONG_RETRY_MS, long = true },
     -- Keep unresolved effects out of automatic retry, even when the same
     -- reason would ordinarily be safe to retry for a different job.
-    { id = "uncertain_effect", phases = { "automatic" }, contains = {
-        "uncertain", "unverified", "unreadable", "outcome_unknown", "receipt",
-        "owner_unknown", "marker", "ambiguous", "chef_native",
-        "restart_needs_recovery", "fire_spread",
-    }, autoRetry = false },
+    { id = "uncertain_effect", phases = { "automatic" },
+        contains = UNCERTAIN_RETRY_MARKERS, autoRetry = false },
     { id = "long_retry_blocks_automatic", phases = { "automatic" },
         when = "longRetryBlocksAutomatic", autoRetry = false },
     { id = "generator_service_auto_retry", phases = { "automatic" },
@@ -813,7 +820,9 @@ end
 
 function Jobs.retryDelay(job, reason)
     local rule, value = Jobs.matchRetryRule("transient", job, reason)
-    return value or rule and rule.delayMs
+    local delay = value or rule and rule.delayMs
+    if rule and rule.transient == false then return nil, delay end
+    return delay
 end
 
 function Jobs.retryAutomatic(job, reason)
