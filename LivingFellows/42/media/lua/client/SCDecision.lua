@@ -752,44 +752,52 @@ local function addProviderCandidates(context, add)
             local candidates = offer(context)
             if candidates then
                 for _, candidate in ipairs(candidates) do
-                    add(candidate.kind, provider.scores[candidate.kind], false, candidate.detail)
+                    add(context, candidate.kind, provider.scores[candidate.kind], false, candidate.detail)
                 end
             end
         end
     end
 end
 
-local function evaluate(actor, player, snapshot, commands, assessment, needs, state, current)
-    local candidates = {}
-    local downtimeAdded = false
-    local stayMayRest, stayAtAnchor, stayHabit
-    local settled
-    local function isLeaderSettled()
-        if settled == nil then settled = leaderSettled(actor, player, current) end
-        return settled
+local EMPTY_CARE = {}
+
+local function isCandidateLeaderSettled(context)
+    if context.settled == nil then
+        context.settled = leaderSettled(context.actor, context.player, context.current)
     end
-    local function add(kind, score, emergency, detail)
-        score = adjustedDecisionScore(actor, snapshot, commands, kind, score, emergency, detail)
-        -- Stable decision identity (review 2.4): `kind` is the category used for
-        -- interrupt/cancel policy; `key` distinguishes candidates that share a kind
-        -- but are different decisions (e.g. self- vs rescue-medicine, or rescuing
-        -- different subjects), so hysteresis and fallback act on the exact decision.
-        local mode = type(detail) == "table" and detail.mode or nil
-        local targetId = type(detail) == "table" and detail.targetId or nil
-        local key = kind
-        if mode ~= nil then key = key .. ":" .. tostring(mode) end
-        if targetId ~= nil then key = key .. ":" .. tostring(targetId) end
-        candidates[#candidates + 1] = {
-            kind = kind,
-            key = key,
-            score = score,
-            emergency = emergency == true,
-            safetyTier = safetyTierFor(kind, emergency, detail),
-            detail = detail,
-        }
-        candidates[#candidates].safetyRank = safetyRank[candidates[#candidates].safetyTier]
-        if kind == "downtime" then downtimeAdded = true end
-    end
+    return context.settled
+end
+
+local function addCandidate(context, kind, score, emergency, detail)
+    local candidates = context.candidates
+    score = adjustedDecisionScore(context.actor, context.snapshot, context.commands, kind, score, emergency, detail)
+    -- Stable decision identity (review 2.4): `kind` is the category used for
+    -- interrupt/cancel policy; `key` distinguishes candidates that share a kind
+    -- but are different decisions (e.g. self- vs rescue-medicine, or rescuing
+    -- different subjects), so hysteresis and fallback act on the exact decision.
+    local mode = type(detail) == "table" and detail.mode or nil
+    local targetId = type(detail) == "table" and detail.targetId or nil
+    local key = kind
+    if mode ~= nil then key = key .. ":" .. tostring(mode) end
+    if targetId ~= nil then key = key .. ":" .. tostring(targetId) end
+    candidates[#candidates + 1] = {
+        kind = kind,
+        key = key,
+        score = score,
+        emergency = emergency == true,
+        safetyTier = safetyTierFor(kind, emergency, detail),
+        detail = detail,
+    }
+    candidates[#candidates].safetyRank = safetyRank[candidates[#candidates].safetyTier]
+    if kind == "downtime" then context.downtimeAdded = true end
+end
+
+local Offers = {}
+
+function Offers.medical(context)
+    local actor, player, snapshot = context.actor, context.player, context.snapshot
+    local commands, assessment = context.commands, context.assessment
+    local needs, current = context.needs, context.current
     -- Untreated bleeding: no chores until the wound is dressed.
     local bleeding = (tonumber(assessment.bleedingCount) or 0) > 0
     local selfMedicalNeed = actionableMedical(actor, assessment, true)
@@ -813,7 +821,7 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
     if receivingCare or visitingCare then
         -- Visiting holds validate current danger and their exact owner; player
         -- care keeps its separate existing hold and cancellation semantics.
-        add("medical", PRIORITY.medical_receiving_care, true, { mode = "receiving_care" })
+        addCandidate(context, "medical", PRIORITY.medical_receiving_care, true, { mode = "receiving_care" })
     end
     if selfMedicalNeed and (assessment.downed == true or selfCareBlocked == nil)
         and (assessment.needsSplint ~= true
@@ -825,7 +833,7 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             or SC.Medical.canTreatNow(actor, snapshot)) then
         if assessment.downed or (assessment.health > 0
             and assessment.health <= (U().config("downedHealth") or 18)) then
-            add("medical", PRIORITY.medical_self_downed, true)
+            addCandidate(context, "medical", PRIORITY.medical_self_downed, true)
         else
             local selfScore = PRIORITY.medical_self_base
                 + (assessment.bleedingCount or 0) * PRIORITY.medical_self_per_bleed
@@ -834,7 +842,7 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             if assessment.critical and (tonumber(assessment.bleedingCount) or 0) > 0 then
                 selfScore = math.max(selfScore, PRIORITY.medical_self_critical_bleed)
             end
-            add("medical", selfScore, (tonumber(assessment.bleedingCount) or 0) > 0)
+            addCandidate(context, "medical", selfScore, (tonumber(assessment.bleedingCount) or 0) > 0)
         end
     end
     -- A bleeding companion that cannot dress the wound itself stays with the
@@ -843,9 +851,9 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
     if bleeding and commands.recruited and player
         and selfCareBlocked ~= nil
         and selfCareBlocked ~= "patient_already_treated" then
-        add("follow", PRIORITY.follow_seek_care, false, { mode = "seek_care" })
+        addCandidate(context, "follow", PRIORITY.follow_seek_care, false, { mode = "seek_care" })
     end
-    local care = type(commands.care) == "table" and commands.care or {}
+    local care = type(commands.care) == "table" and commands.care or EMPTY_CARE
     local avoidsPlayer = (tonumber(care.playerStrikes) or 0) >= 2
         or care.playerCeasefire == true or care.playerHostile == true
     -- The same independent pressure that preempts an active medical approach
@@ -861,34 +869,58 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             -- from rescuing a different subject): carry the mode/target so hysteresis
             -- and fallback treat "patch myself", "patch the player" and "patch ally X"
             -- as separate candidates that can fall back to one another (review 2.4).
-            add("medical", PRIORITY.medical_rescue_base + rescue, rescue >= 40, {
+            addCandidate(context, "medical", PRIORITY.medical_rescue_base + rescue, rescue >= 40, {
                 rescue = true,
                 mode = "rescue",
                 targetId = rescueTarget and U().idOf(rescueTarget) or nil,
             })
         end
     end
+    context.bleeding, context.selfMedicalNeed, context.care = bleeding, selfMedicalNeed, care
+end
 
+local function readOfferConditions(context)
+    local actor, player, snapshot = context.actor, context.player, context.snapshot
+    local commands, assessment = context.commands, context.assessment
+    local needs, current = context.needs, context.current
     local threatCount = snapshot.threatCount or #(snapshot.threats or {})
     local immediate = snapshot.immediateCount or #(snapshot.immediateAttackers or {})
     local boarding = withdrawingToPlayerVehicle(actor,player,commands,snapshot,assessment,needs)
     local routineNeeds=not SC.Needs or type(SC.Needs.routineAllowed)~="function"
         or SC.Needs.routineAllowed(actor,player,commands,current)
+    context.threatCount, context.immediate = threatCount, immediate
+    context.boarding, context.routineNeeds = boarding, routineNeeds
+end
+
+function Offers.playerAvoidance(context)
+    local actor, player, snapshot = context.actor, context.player, context.snapshot
+    local commands, care = context.commands, context.care
+    local threatCount, immediate = context.threatCount, context.immediate
     -- After a second player hit, give the companion room even if its current
     -- order is to work or stay. Immediate danger and urgent care still win.
     if commands.recruited and player and (tonumber(care.playerStrikes) or 0) >= 2
         and care.playerHostile ~= true and threatCount == 0 and immediate == 0
         and (snapshot.humanThreat == nil)
         and U().sameFloor(actor, player) and U().distance(actor, player) < 7 then
-        add("retreat", PRIORITY.retreat_player_avoid, true, { mode = "player_avoid" })
+        addCandidate(context, "retreat", PRIORITY.retreat_player_avoid, true, { mode = "player_avoid" })
     end
+end
+
+function Offers.conversation(context)
+    local actor, threatCount = context.actor, context.threatCount
     if threatCount == 0 and SC.Positioning
         and type(SC.Positioning.activeConversation) == "function"
         and SC.Positioning.activeConversation(actor) then
         -- A direct player request must outlast routine scavenging, logistics,
         -- and formation work while retaining emergency survival priority.
-        add("conversation", PRIORITY.conversation, false)
+        addCandidate(context, "conversation", PRIORITY.conversation, false)
     end
+end
+
+function Offers.quietCare(context)
+    local actor, player, snapshot = context.actor, context.player, context.snapshot
+    local commands, assessment = context.commands, context.assessment
+    local bleeding, threatCount, immediate = context.bleeding, context.threatCount, context.immediate
     -- Quiet-time wound care: dress a wound that stopped bleeding before anyone
     -- covered it, or change a soiled dressing, once nothing is around and a
     -- follower's leader has stopped. Offered only when there is something to
@@ -902,27 +934,42 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
     local quietCare = SC.Medical and (SC.Medical.quietCareAvailable or SC.Medical.canReplaceDirtyBandage)
     if careDue and not bleeding and threatCount == 0 and immediate == 0
         and snapshot.humanThreat == nil
-        and (commands.order ~= "follow" or isLeaderSettled())
+        and (commands.order ~= "follow" or isCandidateLeaderSettled(context))
         and type(quietCare) == "function" then
         local available=quietCare(actor,assessment)==true
         if not available and type(SC.Medical.preferredStitchHelper)=="function" then
             available=SC.Medical.preferredStitchHelper(actor,snapshot,player,assessment)~=nil
         end
-        if available then add("medical", PRIORITY.medical_wound_care, false, { mode = "wound_care" }) end
+        if available then addCandidate(context, "medical", PRIORITY.medical_wound_care, false, { mode = "wound_care" }) end
     end
+end
+
+function Offers.infectionCrisis(context)
+    local actor, player, snapshot = context.actor, context.player, context.snapshot
     if SC.InfectionCrisis and type(SC.InfectionCrisis.intentFor) == "function" then
         local crisis = SC.InfectionCrisis.intentFor(actor, player, snapshot)
         if crisis and crisis.priority and crisis.priority > 0 then
-            add("infection_crisis", crisis.priority, false, crisis)
+            addCandidate(context, "infection_crisis", crisis.priority, false, crisis)
         end
     end
+end
+
+function Offers.needs(context)
+    local actor, commands, needs = context.actor, context.commands, context.needs
+    local threatCount, routineNeeds = context.threatCount, context.routineNeeds
     if type(needs) == "table" and (needs.active or needs.hungry or needs.thirsty
         or needs.peeDue)
         and threatCount == 0
         and (routineNeeds or needs.active or needs.emergency or needs.peeDue)
         and not raidDefersRoutineNeeds(actor, commands, needs) then
-        add("needs", needsDecisionScore(needs), needs.emergency)
+        addCandidate(context, "needs", needsDecisionScore(needs), needs.emergency)
     end
+end
+
+function Offers.waterRefill(context)
+    local actor, commands, snapshot = context.actor, context.commands, context.snapshot
+    local current, needs = context.current, context.needs
+    local threatCount, bleeding, routineNeeds = context.threatCount, context.bleeding, context.routineNeeds
     if commands.recruited and commands.temporaryStay ~= true
         and commands.expeditionMoving ~= true
         -- Stay and Guard own their posts; routine water upkeep must not make
@@ -933,13 +980,21 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
         and SC.Needs and type(SC.Needs.refillDue) == "function" then
         local home = SC.BaseLife and SC.BaseLife.isInside(actor) == true
         local following = commands.order == "follow"
-        if (not following or isLeaderSettled())
+        if (not following or isCandidateLeaderSettled(context))
             and routineNeeds and SC.Needs.refillDue(actor, current) then
-            add("water_refill", PRIORITY.water_refill, false,
+            addCandidate(context, "water_refill", PRIORITY.water_refill, false,
                 { mode = home and "home" or "nearby" })
         end
     end
+end
+
+function Offers.combat(context)
+    local actor, player, snapshot = context.actor, context.player, context.snapshot
+    local commands, assessment, current = context.commands, context.assessment, context.current
+    local threatCount, immediate = context.threatCount, context.immediate
+    local boarding, candidates = context.boarding, context.candidates
     local humanThreat = type(snapshot) == "table" and snapshot.humanThreat or nil
+    context.humanThreat = humanThreat
     if (threatCount > 0 or humanThreat) and not boarding then
         local humanUrgent = humanThreat and humanThreat.visible == true
         local externalHuman = humanThreat and (humanThreat.external == "bandits2"
@@ -996,7 +1051,7 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             combatScore = math.min(combatScore, ownTask and PRIORITY.combat_targetless_own_task_cap
                 or PRIORITY.combat_targetless_follow_cap)
         end
-        add("combat", combatScore,
+        addCandidate(context, "combat", combatScore,
             assessment.critical or immediate > 0 or snapshot.encircled
                 or humanUrgent,
             preferHuman and {
@@ -1013,7 +1068,12 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
                 and not (humanThreat and humanThreat.visible == true)
         end
     end
+end
 
+function Offers.autonomy(context)
+    local actor, player, commands = context.actor, context.player, context.commands
+    local snapshot, needs = context.snapshot, context.needs
+    local current, bleeding = context.current, context.bleeding
     if commands.recruited and commands.temporaryStay ~= true
         and SC.Autonomy and type(SC.Autonomy.intentFor) == "function" then
         local okay, intent = pcall(SC.Autonomy.intentFor, actor, player, snapshot, commands, needs)
@@ -1027,11 +1087,16 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             and not (voluntary and bleeding)
             and not (voluntary and commands.expeditionMoving)
             and not (voluntary and commands.order == "follow"
-                and not isLeaderSettled()) then
-            add(intent.kind, tonumber(intent.priority), false, intent)
+                and not isCandidateLeaderSettled(context)) then
+            addCandidate(context, intent.kind, tonumber(intent.priority), false, intent)
         end
     end
+end
 
+function Offers.logistics(context)
+    local actor, player, commands = context.actor, context.player, context.commands
+    local snapshot, threatCount, immediate = context.snapshot, context.threatCount, context.immediate
+    local humanThreat, bleeding = context.humanThreat, context.bleeding
     local factionIntent
     if not commands.recruited and SC.FactionBehavior
         and type(SC.FactionBehavior.intentFor) == "function" then
@@ -1052,7 +1117,7 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
         and factionIntent == nil and not bleeding
         and commands.temporaryStay ~= true and commands.expeditionMember ~= true
         and campDeposit then
-        add("logistics", PRIORITY.logistics_camp_deposit, false)
+        addCandidate(context, "logistics", PRIORITY.logistics_camp_deposit, false)
     elseif threatCount == 0 and factionIntent == nil and not bleeding
         and commands.expeditionMember ~= true
         and SC.Logistics and type(SC.Logistics.status) == "function" then
@@ -1077,17 +1142,22 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
             or load.fieldReturnCargo == true or load.giftPending == true
             or load.weaponReady == true
             or not (commands.recruited and commands.order == "follow")
-            or isLeaderSettled()) then
+            or isCandidateLeaderSettled(context)) then
             -- Overload beats routine follow/work, but never urgent medicine,
             -- needs, retreat, or combat survival.
-            add("logistics", load.fieldReturnCleanup and PRIORITY.logistics_field_return_cleanup
+            addCandidate(context, "logistics", load.fieldReturnCleanup and PRIORITY.logistics_field_return_cleanup
                 or load.fieldReturnCargo and PRIORITY.logistics_field_return_cargo
                 or load.overloaded and PRIORITY.logistics_overloaded
                 or (load.giftPending or load.weaponReady) and PRIORITY.logistics_gift_or_weapon
                 or PRIORITY.logistics_routine, false, load)
         end
     end
+    context.factionIntent, context.campDeposit = factionIntent, campDeposit
+end
 
+function Offers.expeditionDelivery(context)
+    local actor, commands = context.actor, context.commands
+    local threatCount, bleeding = context.threatCount, context.bleeding
     if threatCount == 0 and not bleeding and commands.recruited
         and commands.temporaryStay ~= true
         and SC.Expedition
@@ -1095,218 +1165,335 @@ local function evaluate(actor, player, snapshot, commands, assessment, needs, st
         and SC.Expedition.integrationFor(actor, true) then
         -- Delivering the reserved exact cargo also relieves overload; generic
         -- packing and follow field work must not keep it in the carrier's bag.
-        add("expedition_delivery", PRIORITY.expedition_delivery, false)
+        addCandidate(context, "expedition_delivery", PRIORITY.expedition_delivery, false)
     end
+end
 
+function Offers.faction(context)
+    local factionIntent = context.factionIntent
     if factionIntent then
-        add("faction", tonumber(factionIntent.priority),
+        addCandidate(context, "faction", tonumber(factionIntent.priority),
             factionIntent.mode == "hostile" or factionIntent.mode == "bandit_human"
                 or factionIntent.mode == "bandit_night_defend"
                 or factionIntent.mode == "pyromaniac_stay",
             factionIntent)
     end
+end
 
-    if factionIntent then
+function Offers.encounter(context)
+    local actor, snapshot, state, current = context.actor, context.snapshot, context.state, context.current
+    local commands, threatCount = context.commands, context.threatCount
+    if context.factionIntent then
         -- Faction residents use their territorial policy and can never fall
         -- through to the generic recruitable encounter state.
     elseif not commands.recruited then
-        add("encounter", threatCount > 0 and PRIORITY.encounter_with_threat or PRIORITY.encounter_quiet,
+        addCandidate(context, "encounter", threatCount > 0 and PRIORITY.encounter_with_threat or PRIORITY.encounter_quiet,
             threatCount > 0)
     else
-        local alert = threatCount == 0 and recentSharedAlert(actor, snapshot, state, current) or nil
-        if not bleeding and not selfMedicalNeed and threatCount == 0
-            and immediate == 0 and humanThreat == nil
-            and commands.order == "follow" and SC.FieldWork
-            and SC.FieldWork.wants(actor, player, commands) then
-            add("field_work", PRIORITY.field_work, false)
+        context.recruitedOffers = true
+        context.alert = threatCount == 0 and recentSharedAlert(actor, snapshot, state, current) or nil
+    end
+end
+
+function Offers.fieldWork(context)
+    if not context.recruitedOffers then return end
+    local actor, player, commands = context.actor, context.player, context.commands
+    local bleeding, selfMedicalNeed = context.bleeding, context.selfMedicalNeed
+    local threatCount, immediate, humanThreat = context.threatCount, context.immediate, context.humanThreat
+    if not bleeding and not selfMedicalNeed and threatCount == 0
+        and immediate == 0 and humanThreat == nil
+        and commands.order == "follow" and SC.FieldWork
+        and SC.FieldWork.wants(actor, player, commands) then
+        addCandidate(context, "field_work", PRIORITY.field_work, false)
+    end
+end
+
+function Offers.sharedAlert(context)
+    local actor, alert = context.actor, context.alert
+    if alert then
+        local closeRadius = U().config("sharedAlertCloseRadius") or 8
+        local distanceSq = tonumber(alert.distanceSq) or U().distanceSq(actor, alert)
+        addCandidate(context, "alert", distanceSq <= closeRadius * closeRadius and PRIORITY.alert_close or PRIORITY.alert_distant,
+            false, alert)
+    end
+end
+
+function Offers.order(context)
+    if not context.recruitedOffers then return end
+    local actor, player, snapshot = context.actor, context.player, context.snapshot
+    local commands, state, current = context.commands, context.state, context.current
+    local threatCount, immediate = context.threatCount, context.immediate
+    local humanThreat, boarding = context.humanThreat, context.boarding
+    local bleeding, selfMedicalNeed = context.bleeding, context.selfMedicalNeed
+    -- Retreat runs from something; with nothing in view the order
+    -- regroups on the leader instead of freezing without a direction.
+    local retreatFrom = threatCount > 0 or immediate > 0 or humanThreat ~= nil
+    if boarding then
+        addCandidate(context, "follow", PRIORITY.follow_board_vehicle, false, {mode="board_vehicle"})
+    elseif commands.order == "retreat" and retreatFrom then
+        addCandidate(context, "retreat", PRIORITY.retreat_order, true)
+    elseif commands.order == "retreat" or commands.order == "regroup" then
+        addCandidate(context, "follow", PRIORITY.follow_regroup, false)
+    elseif commands.order == "follow" then
+        local close = player and U().distance(actor, player)
+            <= math.max(3, (commands.followDistance or 3) + 1.5)
+        local passengerReading = threatCount == 0 and not bleeding
+            and SC.Downtime and type(SC.Downtime.canReadOnTrip) == "function"
+            and SC.Downtime.canReadOnTrip(actor, player)
+        -- Indoor downtime only once the leader has settled: a follower
+        -- still stepping into its slot keeps formation.
+        if passengerReading then
+            addCandidate(context, "downtime", PRIORITY.downtime_passenger_reading, false)
+            addCandidate(context, "follow", PRIORITY.follow_during_passenger_reading, false)
+        elseif commands.expeditionMoving then
+            addCandidate(context, "follow", PRIORITY.follow_expedition_moving, false)
+        elseif close and not bleeding and not selfMedicalNeed and snapshot.indoors ~= true
+            and SC.Habits and SC.Habits.canPauseInField(actor, snapshot, current)
+            and isCandidateLeaderSettled(context) then
+            -- A confirmed post-fight break can precede an idle loot survey.
+            -- Exact loot work still has a higher score and keeps its lease.
+            addCandidate(context, "downtime", PRIORITY.downtime_follow_smoke_break, false, { desiredKind = "smoke_break" })
+            addCandidate(context, "follow", PRIORITY.follow_during_smoke_break, false)
+        elseif close and snapshot.indoors == true and not bleeding
+            and isCandidateLeaderSettled(context) then
+            addCandidate(context, "downtime", PRIORITY.downtime_follow_indoors, false)
+            addCandidate(context, "follow", PRIORITY.follow_during_indoor_downtime, false)
+        else
+            addCandidate(context, "follow", PRIORITY.follow_routine, false)
         end
-        if alert then
-            local closeRadius = U().config("sharedAlertCloseRadius") or 8
-            local distanceSq = tonumber(alert.distanceSq) or U().distanceSq(actor, alert)
-            add("alert", distanceSq <= closeRadius * closeRadius and PRIORITY.alert_close or PRIORITY.alert_distant,
-                false, alert)
+    elseif commands.order == "stay" or commands.order == "guard" then
+        local post = SC.GuardPost and SC.GuardPost.forActor(actor, state, commands, current)
+        local anchor = type(commands.anchor) == "table" and U().loadedSquare(commands.anchor) or nil
+        local allowed = commands.order == "guard" and (U().config("guardRadius") or 5) or 0.7
+        local outside = anchor and U().squareOf(actor) ~= anchor
+            and U().distance(actor, anchor) > allowed
+        local patrolDue = commands.order == "guard" and not post and (
+            state.guardPatrolTarget ~= nil or current >= (state.guardPatrolDue or 0))
+        local combat = SC.Combat and SC.Combat.peek and SC.Combat.peek(actor)
+        local stairReset = combat and combat.stairShoves and combat.stairShoves.count >= 2
+            and current - (combat.stairShoves.at or 0) <= 20000
+            or state.stairReset
+        if commands.handoverShelter or post or stairReset or #(snapshot.stairIncoming or {}) > 0 or outside or patrolDue then
+            addCandidate(context, "tactical", PRIORITY.tactical_hold_post, false)
         end
-        -- Retreat runs from something; with nothing in view the order
-        -- regroups on the leader instead of freezing without a direction.
-        local retreatFrom = threatCount > 0 or immediate > 0 or humanThreat ~= nil
-        if boarding then
-            add("follow", PRIORITY.follow_board_vehicle, false, {mode="board_vehicle"})
-        elseif commands.order == "retreat" and retreatFrom then
-            add("retreat", PRIORITY.retreat_order, true)
-        elseif commands.order == "retreat" or commands.order == "regroup" then
-            add("follow", PRIORITY.follow_regroup, false)
-        elseif commands.order == "follow" then
-            local close = player and U().distance(actor, player)
-                <= math.max(3, (commands.followDistance or 3) + 1.5)
-            local passengerReading = threatCount == 0 and not bleeding
-                and SC.Downtime and type(SC.Downtime.canReadOnTrip) == "function"
-                and SC.Downtime.canReadOnTrip(actor, player)
-            -- Indoor downtime only once the leader has settled: a follower
-            -- still stepping into its slot keeps formation.
-            if passengerReading then
-                add("downtime", PRIORITY.downtime_passenger_reading, false)
-                add("follow", PRIORITY.follow_during_passenger_reading, false)
-            elseif commands.expeditionMoving then
-                add("follow", PRIORITY.follow_expedition_moving, false)
-            elseif close and not bleeding and not selfMedicalNeed and snapshot.indoors ~= true
-                and SC.Habits and SC.Habits.canPauseInField(actor, snapshot, current)
-                and isLeaderSettled() then
-                -- A confirmed post-fight break can precede an idle loot survey.
-                -- Exact loot work still has a higher score and keeps its lease.
-                add("downtime", PRIORITY.downtime_follow_smoke_break, false, { desiredKind = "smoke_break" })
-                add("follow", PRIORITY.follow_during_smoke_break, false)
-            elseif close and snapshot.indoors == true and not bleeding
-                and isLeaderSettled() then
-                add("downtime", PRIORITY.downtime_follow_indoors, false)
-                add("follow", PRIORITY.follow_during_indoor_downtime, false)
+        if not post and not commands.handoverShelter and not bleeding and not commands.expeditionMoving
+            and #(snapshot.stairIncoming or {}) == 0 then
+            if commands.order == "stay" and commands.scavenge then
+                context.stayMayRest, context.stayAtAnchor = true, not outside
             else
-                add("follow", PRIORITY.follow_routine, false)
-            end
-        elseif commands.order == "stay" or commands.order == "guard" then
-            local post = SC.GuardPost and SC.GuardPost.forActor(actor, state, commands, current)
-            local anchor = type(commands.anchor) == "table" and U().loadedSquare(commands.anchor) or nil
-            local allowed = commands.order == "guard" and (U().config("guardRadius") or 5) or 0.7
-            local outside = anchor and U().squareOf(actor) ~= anchor
-                and U().distance(actor, anchor) > allowed
-            local patrolDue = commands.order == "guard" and not post and (
-                state.guardPatrolTarget ~= nil or current >= (state.guardPatrolDue or 0))
-            local combat = SC.Combat and SC.Combat.peek and SC.Combat.peek(actor)
-            local stairReset = combat and combat.stairShoves and combat.stairShoves.count >= 2
-                and current - (combat.stairShoves.at or 0) <= 20000
-                or state.stairReset
-            if commands.handoverShelter or post or stairReset or #(snapshot.stairIncoming or {}) > 0 or outside or patrolDue then
-                add("tactical", PRIORITY.tactical_hold_post, false)
-            end
-            if not post and not commands.handoverShelter and not bleeding and not commands.expeditionMoving
-                and #(snapshot.stairIncoming or {}) == 0 then
-                if commands.order == "stay" and commands.scavenge then
-                    stayMayRest, stayAtAnchor = true, not outside
-                else
-                    add("downtime", PRIORITY.downtime_hold_post, false)
-                end
-            end
-        elseif commands.order == "move_to" or commands.order == "check_room"
-            or commands.order == "interact" or commands.order == "work" then
-            add("tactical", commands.order == "work" and PRIORITY.tactical_work_order or PRIORITY.tactical_direct_order,
-                false)
-        elseif commands.order == "base_duty" then
-            -- The camp alarm (SCBaseAlert) comes before chores. A resident
-            -- with zombies close to itself leaves this to its own combat.
-            local alarm = immediate == 0
-                and (tonumber(snapshot.closeThreatCount) or 0) == 0
-                and SC.BaseAlert and type(SC.BaseAlert.directiveFor) == "function"
-                and SC.BaseAlert.directiveFor(actor, current) or nil
-            if alarm then add("base_alert", alarm.score, false, alarm) end
-            if not bleeding then
-                -- Finish verified deposits and borrowed-tool returns before
-                -- ordinary surplus sorting can reclaim this resident forever.
-                local quietHere = not selfMedicalNeed and threatCount == 0 and immediate == 0
-                    and humanThreat == nil
-                local settlement = quietHere
-                    and SC.Production and type(SC.Production.settlementFor) == "function"
-                    and SC.Production.settlementFor(actor) or nil
-                -- These two only lift work above routine upkeep (logistics 74).
-                -- A zombie that is close but not yet attacking scores 72 and an
-                -- alarm 64-70, so neither may apply while either is about. At 77
-                -- a resident with an assigned job still stops to dress a wound
-                -- (rescue starts at 78).
-                local priorityWork = quietHere and not alarm
-                    and SC.BaseLife and SC.BaseLife.priorityWorkFor
-                    and SC.BaseLife.priorityWorkFor(U().idOf(actor))
-                local cleaningSettlement = quietHere and not alarm
-                    and SC.BaseWork and SC.BaseWork.cleaningSettlement
-                    and SC.BaseWork.cleaningSettlement(actor)
-                -- Exact borrowed supplies must finish/return before optional
-                -- loadout searches.
-                -- Pending jobs can win before the next deposit. Once the
-                -- resident reserved an item and started walking to its shelf,
-                -- keep that trip unless work already needs settling or an
-                -- animal needs immediate attention.
-                local urgentAnimalWork = campDeposit and priorityWork and SC.AnimalWork
-                    and (SC.AnimalWork.doorJob(priorityWork)
-                        or SC.AnimalWork.urgentMilkJob and SC.AnimalWork.urgentMilkJob(priorityWork))
-                if settlement or cleaningSettlement or urgentAnimalWork or not campDeposit then
-                    add("base_work", (settlement or cleaningSettlement) and PRIORITY.base_work_settlement
-                        or priorityWork and PRIORITY.base_work_assigned or PRIORITY.base_work_routine, false)
-                end
+                addCandidate(context, "downtime", PRIORITY.downtime_hold_post, false)
             end
         end
-        local context = state.candidateProviderContext
-        if not context then
-            context = {}
-            state.candidateProviderContext = context
-        end
-        context.actor, context.player, context.snapshot, context.commands = actor, player, snapshot, commands
-        context.current, context.threatCount, context.immediate = current, threatCount, immediate
-        context.bleeding, context.humanThreat, context.selfMedicalNeed = bleeding, humanThreat, selfMedicalNeed
-        addProviderCandidates(context, add)
-        -- The reused context is only valid during the offer pass.
-        context.actor, context.player, context.snapshot, context.commands, context.humanThreat = nil, nil, nil, nil, nil
-        if threatCount == 0 and not bleeding and humanThreat == nil and not selfMedicalNeed
-            and (commands.order == "base_duty" or commands.order == "stay")
-            and SC.ForceEntry and SC.ForceEntry.pendingReturn(actor) then
-            add("force_tool_return", PRIORITY.force_tool_return, false)
-        end
-        -- A companion with its own task (an expedition leader searching its
-        -- site) keeps looting while combat has just judged every zombie in
-        -- view out of reach. Encounter still refuses under attack or pressure.
-        local lootBesideUnreachable = ownTaskOrders[commands.order] == true
-            and onlyUnreachableThreats(actor, snapshot, current)
-        -- Follow may fail briefly while a car or wall is being routed around.
-        -- Do not turn that movement failure into a new scavenging excursion.
-        -- Existing transfers retain their supervised commit/rollback ownership
-        -- above; new opportunistic searches require a close, settled leader.
-        local followLootAllowed = commands.order ~= "follow" or player
-            and U().sameFloor(actor, player)
-            and U().distance(actor, player) <= math.max(3,
-                (tonumber(commands.followDistance) or 3) + 1.5)
-            and isLeaderSettled()
-        if commands.scavenge and followLootAllowed
-            and (threatCount == 0 or lootBesideUnreachable)
-            and not bleeding
-            and commands.order ~= "regroup"
-            and commands.order ~= "retreat" then
-            local scavengeScore = PRIORITY.scavenge_survey
-            local ongoing
-            if SC.Encounter and type(SC.Encounter.peek) == "function" then
-                local ok, value = pcall(SC.Encounter.peek, actor)
-                if ok and type(value) == "table" then ongoing = value end
-            end
-            if stayAtAnchor and not commands.temporaryStay and not selfMedicalNeed
-                and threatCount == 0 and immediate == 0 and humanThreat == nil
-                and not commands.scavengeMissionId and not commands.scavengeSite
-                and not commands.scavengeRequestedCategory and not (ongoing and ongoing.task) then
-                -- A routine survey holds no exact loot target. It can wait while a
-                -- ready habit settles. Scored transactions keep their existing lead.
-                stayHabit = stayScavengeHabit(actor, commands, snapshot, state, current)
-            end
-            if ongoing and (ongoing.task or not stayHabit and (ongoing.selectionJob or ongoing.containerSearch)) then
-                scavengeScore = PRIORITY.scavenge_retained_search
-            elseif commands.order == "follow" and player then
-                local close = U().distance(actor, player)
-                    <= math.max(3, (commands.followDistance or 3) + 1.5)
-                if close and isLeaderSettled() then
-                    -- Opportunistic looting beats a no-op formation hold once the
-                    -- leader has settled, but never pulls a follower off a moving
-                    -- or just-stopped leader.
-                    scavengeScore = PRIORITY.scavenge_follow_settled
-                end
-            elseif commands.order == "stay" or commands.order == "guard" then
-                scavengeScore = PRIORITY.scavenge_stay_or_guard
-            end
-            add("scavenge", scavengeScore, false)
-        end
-        if stayMayRest then
-            add("downtime", stayHabit and PRIORITY.downtime_stay_habit or PRIORITY.downtime_stay_without_habit, false,
-                stayHabit and { desiredKind = stayHabit, stayHabit = true } or nil)
-        end
-        if threatCount == 0 and not downtimeAdded and not bleeding
-            and not commands.expeditionMoving
-            and (commands.order ~= "follow" or snapshot.indoors == true) then
-            add("downtime", PRIORITY.downtime_fallback, false)
+    elseif commands.order == "move_to" or commands.order == "check_room"
+        or commands.order == "interact" or commands.order == "work" then
+        addCandidate(context, "tactical", commands.order == "work" and PRIORITY.tactical_work_order or PRIORITY.tactical_direct_order,
+            false)
+    elseif commands.order == "base_duty" then
+        context.campDuty = true
+    end
+end
+
+function Offers.baseAlert(context)
+    if not context.campDuty then return end
+    local actor, snapshot, current, immediate = context.actor, context.snapshot, context.current, context.immediate
+    -- The camp alarm (SCBaseAlert) comes before chores. A resident
+    -- with zombies close to itself leaves this to its own combat.
+    local alarm = immediate == 0
+        and (tonumber(snapshot.closeThreatCount) or 0) == 0
+        and SC.BaseAlert and type(SC.BaseAlert.directiveFor) == "function"
+        and SC.BaseAlert.directiveFor(actor, current) or nil
+    if alarm then addCandidate(context, "base_alert", alarm.score, false, alarm) end
+    context.baseAlarm = alarm
+end
+
+function Offers.baseWork(context)
+    if not context.campDuty then return end
+    local actor, bleeding, selfMedicalNeed = context.actor, context.bleeding, context.selfMedicalNeed
+    local threatCount, immediate, humanThreat = context.threatCount, context.immediate, context.humanThreat
+    local campDeposit = context.campDeposit
+    if not bleeding then
+        -- Finish verified deposits and borrowed-tool returns before
+        -- ordinary surplus sorting can reclaim this resident forever.
+        local quietHere = not selfMedicalNeed and threatCount == 0 and immediate == 0
+            and humanThreat == nil
+        local settlement = quietHere
+            and SC.Production and type(SC.Production.settlementFor) == "function"
+            and SC.Production.settlementFor(actor) or nil
+        -- These two only lift work above routine upkeep (logistics 74).
+        -- A zombie that is close but not yet attacking scores 72 and an
+        -- alarm 64-70, so neither may apply while either is about. At 77
+        -- a resident with an assigned job still stops to dress a wound
+        -- (rescue starts at 78).
+        local priorityWork = quietHere and not context.baseAlarm
+            and SC.BaseLife and SC.BaseLife.priorityWorkFor
+            and SC.BaseLife.priorityWorkFor(U().idOf(actor))
+        local cleaningSettlement = quietHere and not context.baseAlarm
+            and SC.BaseWork and SC.BaseWork.cleaningSettlement
+            and SC.BaseWork.cleaningSettlement(actor)
+        -- Exact borrowed supplies must finish/return before optional
+        -- loadout searches.
+        -- Pending jobs can win before the next deposit. Once the
+        -- resident reserved an item and started walking to its shelf,
+        -- keep that trip unless work already needs settling or an
+        -- animal needs immediate attention.
+        local urgentAnimalWork = campDeposit and priorityWork and SC.AnimalWork
+            and (SC.AnimalWork.doorJob(priorityWork)
+                or SC.AnimalWork.urgentMilkJob and SC.AnimalWork.urgentMilkJob(priorityWork))
+        if settlement or cleaningSettlement or urgentAnimalWork or not campDeposit then
+            addCandidate(context, "base_work", (settlement or cleaningSettlement) and PRIORITY.base_work_settlement
+                or priorityWork and PRIORITY.base_work_assigned or PRIORITY.base_work_routine, false)
         end
     end
-    U().sortByScoreDescending(candidates)
+end
+
+function Offers.expedition(context)
+    if not context.recruitedOffers then return end
+    addProviderCandidates(context, addCandidate)
+end
+
+function Offers.forceToolReturn(context)
+    if not context.recruitedOffers then return end
+    local actor, commands = context.actor, context.commands
+    local threatCount, humanThreat = context.threatCount, context.humanThreat
+    local bleeding, selfMedicalNeed = context.bleeding, context.selfMedicalNeed
+    if threatCount == 0 and not bleeding and humanThreat == nil and not selfMedicalNeed
+        and (commands.order == "base_duty" or commands.order == "stay")
+        and SC.ForceEntry and SC.ForceEntry.pendingReturn(actor) then
+        addCandidate(context, "force_tool_return", PRIORITY.force_tool_return, false)
+    end
+end
+
+function Offers.scavenge(context)
+    if not context.recruitedOffers then return end
+    local actor, player, commands = context.actor, context.player, context.commands
+    local snapshot, state, current = context.snapshot, context.state, context.current
+    local threatCount, immediate, humanThreat = context.threatCount, context.immediate, context.humanThreat
+    local bleeding, selfMedicalNeed = context.bleeding, context.selfMedicalNeed
+    -- A companion with its own task (an expedition leader searching its
+    -- site) keeps looting while combat has just judged every zombie in
+    -- view out of reach. Encounter still refuses under attack or pressure.
+    local lootBesideUnreachable = ownTaskOrders[commands.order] == true
+        and onlyUnreachableThreats(actor, snapshot, current)
+    -- Follow may fail briefly while a car or wall is being routed around.
+    -- Do not turn that movement failure into a new scavenging excursion.
+    -- Existing transfers retain their supervised commit/rollback ownership
+    -- above; new opportunistic searches require a close, settled leader.
+    local followLootAllowed = commands.order ~= "follow" or player
+        and U().sameFloor(actor, player)
+        and U().distance(actor, player) <= math.max(3,
+            (tonumber(commands.followDistance) or 3) + 1.5)
+        and isCandidateLeaderSettled(context)
+    if commands.scavenge and followLootAllowed
+        and (threatCount == 0 or lootBesideUnreachable)
+        and not bleeding
+        and commands.order ~= "regroup"
+        and commands.order ~= "retreat" then
+        local scavengeScore = PRIORITY.scavenge_survey
+        local ongoing
+        if SC.Encounter and type(SC.Encounter.peek) == "function" then
+            local ok, value = pcall(SC.Encounter.peek, actor)
+            if ok and type(value) == "table" then ongoing = value end
+        end
+        if context.stayAtAnchor and not commands.temporaryStay and not selfMedicalNeed
+            and threatCount == 0 and immediate == 0 and humanThreat == nil
+            and not commands.scavengeMissionId and not commands.scavengeSite
+            and not commands.scavengeRequestedCategory and not (ongoing and ongoing.task) then
+            -- A routine survey holds no exact loot target. It can wait while a
+            -- ready habit settles. Scored transactions keep their existing lead.
+            context.stayHabit = stayScavengeHabit(actor, commands, snapshot, state, current)
+        end
+        if ongoing and (ongoing.task or not context.stayHabit and (ongoing.selectionJob or ongoing.containerSearch)) then
+            scavengeScore = PRIORITY.scavenge_retained_search
+        elseif commands.order == "follow" and player then
+            local close = U().distance(actor, player)
+                <= math.max(3, (commands.followDistance or 3) + 1.5)
+            if close and isCandidateLeaderSettled(context) then
+                -- Opportunistic looting beats a no-op formation hold once the
+                -- leader has settled, but never pulls a follower off a moving
+                -- or just-stopped leader.
+                scavengeScore = PRIORITY.scavenge_follow_settled
+            end
+        elseif commands.order == "stay" or commands.order == "guard" then
+            scavengeScore = PRIORITY.scavenge_stay_or_guard
+        end
+        addCandidate(context, "scavenge", scavengeScore, false)
+    end
+end
+
+function Offers.downtime(context)
+    if not context.recruitedOffers then return end
+    local commands, snapshot = context.commands, context.snapshot
+    local threatCount, bleeding = context.threatCount, context.bleeding
+    local stayMayRest, stayHabit = context.stayMayRest, context.stayHabit
+    if stayMayRest then
+        addCandidate(context, "downtime", stayHabit and PRIORITY.downtime_stay_habit or PRIORITY.downtime_stay_without_habit, false,
+            stayHabit and { desiredKind = stayHabit, stayHabit = true } or nil)
+    end
+    if threatCount == 0 and not context.downtimeAdded and not bleeding
+        and not commands.expeditionMoving
+        and (commands.order ~= "follow" or snapshot.indoors == true) then
+        addCandidate(context, "downtime", PRIORITY.downtime_fallback, false)
+    end
+end
+
+-- Offer order preserves both candidate insertion order and the order of feature queries.
+local CANDIDATE_OFFERS = {
+    Offers.medical,
+    readOfferConditions,
+    Offers.playerAvoidance,
+    Offers.conversation,
+    Offers.quietCare,
+    Offers.infectionCrisis,
+    Offers.needs,
+    Offers.waterRefill,
+    Offers.combat,
+    Offers.autonomy,
+    Offers.logistics,
+    Offers.expeditionDelivery,
+    Offers.faction,
+    Offers.encounter,
+    Offers.fieldWork,
+    Offers.sharedAlert,
+    Offers.order,
+    Offers.baseAlert,
+    Offers.baseWork,
+    Offers.expedition,
+    Offers.forceToolReturn,
+    Offers.scavenge,
+    Offers.downtime,
+}
+
+local function runCandidateOffers(context)
+    for i = 1, #CANDIDATE_OFFERS do
+        CANDIDATE_OFFERS[i](context)
+    end
+    U().sortByScoreDescending(context.candidates)
+end
+
+local function evaluate(actor, player, snapshot, commands, assessment, needs, state, current)
+    local candidates = {}
+    local context = state.candidateProviderContext or {}
+    state.candidateProviderContext = context.next
+    context.next = nil
+    context.actor, context.player, context.snapshot, context.commands = actor, player, snapshot, commands
+    context.assessment, context.needs, context.state, context.current = assessment, needs, state, current
+    context.candidates = candidates
+    context.downtimeAdded = false
+
+    local okay, failure = pcall(runCandidateOffers, context)
+    -- Drop offer references even on failure; the caller may retain this state
+    -- after the actor or any of its targets have left the loaded world.
+    context.actor, context.player, context.snapshot, context.commands = nil, nil, nil, nil
+    context.assessment, context.needs, context.state, context.current = nil, nil, nil, nil
+    context.candidates, context.downtimeAdded, context.settled = nil, nil, nil
+    context.bleeding, context.selfMedicalNeed, context.care = nil, nil, nil
+    context.threatCount, context.immediate, context.humanThreat = nil, nil, nil
+    context.boarding, context.routineNeeds, context.factionIntent, context.campDeposit = nil, nil, nil, nil
+    context.recruitedOffers, context.alert, context.campDuty, context.baseAlarm = nil, nil, nil, nil
+    context.stayMayRest, context.stayAtAnchor, context.stayHabit = nil, nil, nil
+    context.next = state.candidateProviderContext
+    state.candidateProviderContext = context
+    if not okay then error(failure, 0) end
     return candidates
 end
 

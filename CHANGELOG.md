@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.280 - Order companion decision offers
+
+Bridge protocol 42.22-isocompanion-41.
+
+- The evaluator runs named candidate offers in their original order with the same priority and tie rules.
+
 ## 0.27.279 - Order the companion decision preamble
 
 Bridge protocol 42.22-isocompanion-41.
