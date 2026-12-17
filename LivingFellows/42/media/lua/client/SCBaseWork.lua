@@ -2882,6 +2882,14 @@ local function foragePutAway(job)
     return job and jobUpdate(job) == "forage" and job.target.store == true
 end
 
+local jobUpdaters = {
+    barricade = function(actor, _, job) return queueBarricade(actor, job) end,
+    build = updateBuild,
+    chore = updateChore,
+    clean = updateCleaning,
+    transfer = updateTransfer,
+}
+
 function BaseWork.update(actor, player, runtime)
     local id, state = actorId(actor), stateFor(actor)
     if SC.Commands and type(SC.Commands.pendingBaseOrder) == "function"
@@ -3249,171 +3257,42 @@ function BaseWork.update(actor, player, runtime)
     end
     local entry = jobEntry(job)
     local update = entry and entry.update
-    local owner = entry and entry.owner and SC[entry.owner]
-    local handled, reason, terminal
-    if update == "radio_work" and owner then
-        local completed
-        handled, reason, terminal, completed = owner.update(actor, state, job)
-        if completed then
-            if SC.BaseLife.job(job.id) then SC.BaseLife.completeJob(job.id, id, reason) end
-            state.jobId = nil
-            return true, reason
-        end
-    elseif update == "build" then handled, reason, terminal = updateBuild(actor, state, job)
-    elseif update == "barricade" then handled, reason, terminal = queueBarricade(actor, job)
-    elseif update == "gather_materials" then
-        if not owner or type(owner.update) ~= "function" then
-            handled, reason, terminal = false, "gather_work_unavailable", true
-        else
-            handled, reason, terminal = owner.update(actor, state, job)
-        end
-    elseif update == "production" then
-        if not owner or type(owner.update) ~= "function" then
-            handled, reason, terminal = false, "production_unavailable", true
-        else
-            handled, reason, terminal = owner.update(actor, state, job, runtime)
-        end
-    elseif update == "farm" then
-        if not owner or type(owner.update) ~= "function" then
-            handled, reason, terminal = false, "farm_work_unavailable", true
-        else
-            handled, reason, terminal = owner.update(actor, state, job, runtime)
-        end
-    elseif update == "forage" then
-        if not owner or type(owner.update) ~= "function" then
-            handled, reason, terminal = false, "forager_work_unavailable", true
-        else
-            local completed
+    local dispatch = SC.CampJobs.UPDATE_KINDS
+    local policy = dispatch[update] or dispatch.chore
+    local handler = policy.handler
+    local handled, reason, terminal, completed
+    if handler == "owner" then
+        local owner = entry.owner and SC[entry.owner]
+        local unavailable = policy.unavailable
+        if unavailable == "fallthrough_chore" and not owner then
+            handled, reason, terminal = jobUpdaters.chore(actor, state, job, player, runtime)
+        elseif unavailable and unavailable ~= "fallthrough_chore"
+            and (not owner or type(owner.update) ~= "function") then
+            handled, reason, terminal = false, unavailable, true
+        elseif policy.arg == "player" then
             handled, reason, terminal, completed = owner.update(actor, state, job, player)
-            if completed then
-                SC.BaseLife.completeJob(job.id, id, reason)
-                state.jobId = nil
-                return true, reason
-            end
-            if not handled then terminal = true end
-        end
-    elseif update == "field" then
-        local work = owner
-        local completed
-        handled, reason, terminal, completed = work.update(actor, state, job, player)
-        if completed then
-            SC.BaseLife.completeJob(job.id, id, reason)
-            state.jobId = nil
-            return true, reason
-        end
-        if not handled and SC.BaseLife.trapJobRetryMs(reason) then terminal = true end
-    elseif update == "cook" or update == "preserve" then
-        if not owner or type(owner.update) ~= "function" then
-            handled, reason, terminal = false, "chef_work_unavailable", true
+        elseif policy.arg == "runtime" then
+            handled, reason, terminal, completed = owner.update(actor, state, job, runtime)
         else
-            local completed
-            handled, reason, terminal, completed = owner.update(actor, state, job, player)
-            if completed then
-                SC.BaseLife.completeJob(job.id, id, reason)
-                state.jobId = nil
-                return true, reason
-            end
-        end
-    elseif update == "clean" then
-        local completed
-        handled, reason, terminal, completed = updateCleaning(actor,
-            state, job, player, runtime)
-        if completed then
-            state.jobId = nil
-            return true, reason
-        end
-    elseif update == "stack_logs" then
-        local complete
-        handled, reason, terminal, complete = owner.update(actor, state, job)
-        if complete then
-            SC.BaseLife.completeJob(job.id, id, reason)
-            state.jobId = nil
-            return true, reason
-        end
-    elseif update == "unload_vehicle" then
-        if not owner or type(owner.update) ~= "function" then
-            handled, reason, terminal = false, "vehicle_unload_unavailable", true
-        else
-            local complete
-            handled, reason, terminal, complete = owner.update(actor, state, job)
-            if complete then
-                SC.BaseLife.completeJob(job.id, id, reason)
-                state.jobId = nil
-                return true, reason
-            end
-        end
-    elseif update == "refuel_vehicle" then
-        if not owner or type(owner.update) ~= "function" then
-            handled, reason, terminal = false, "vehicle_refuel_unavailable", true
-        else
-            local complete
-            handled, reason, terminal, complete = owner.update(actor, state, job)
-            if complete then
-                SC.BaseLife.completeJob(job.id, id, reason)
-                state.jobId = nil
-                return true, reason
-            end
-        end
-    elseif update == "generator_service" then
-        local complete
-        handled, reason, terminal, complete = owner.update(actor, state, job)
-        if complete then
-            SC.BaseLife.completeJob(job.id, id, reason)
-            state.jobId = nil
-            return true, reason
-        end
-    elseif update == "refuel_generator" then
-        if not owner or type(owner.update) ~= "function" then
-            handled, reason, terminal = false, "generator_refuel_unavailable", true
-        else
-            local complete
-            handled, reason, terminal, complete = owner.update(actor, state, job)
-            if complete then
-                SC.BaseLife.completeJob(job.id, id, reason)
-                state.jobId = nil
-                return true, reason
-            end
-        end
-    elseif update == "vehicle_upkeep" then
-        if not owner or type(owner.update) ~= "function" then
-            handled, reason, terminal = false, "vehicle_upkeep_unavailable", true
-        else
-            local complete
-            handled, reason, terminal, complete = owner.update(actor, state, job)
-            if complete then
-                SC.BaseLife.completeJob(job.id, id, reason)
-                state.jobId = nil
-                return true, reason
-            end
-        end
-    elseif update == "wash_dressings" then
-        if not owner or type(owner.update) ~= "function" then
-            handled, reason, terminal = false, "dressing_wash_unavailable", true
-        else
-            local complete
-            handled, reason, terminal, complete = owner.update(actor, state, job, runtime)
-            if complete then
-                SC.BaseLife.completeJob(job.id, id, reason)
-                state.jobId = nil
-                return true, reason
-            end
-        end
-    elseif update == "sort_floor" then
-        if not owner or type(owner.update) ~= "function" then
-            handled, reason, terminal = false, "floor_sort_unavailable", true
-        else
-            local completed
             handled, reason, terminal, completed = owner.update(actor, state, job)
-            if completed then
-                SC.BaseLife.completeJob(job.id, id, reason)
-                state.jobId, state.floorCandidate = nil, nil
-                return true, reason
-            end
         end
-    elseif update == "transfer" then
-        handled, reason, terminal = updateTransfer(actor, state, job)
     else
-        handled, reason, terminal = updateChore(actor, state, job, player, runtime)
+        handled, reason, terminal, completed = jobUpdaters[handler](actor, state, job, player, runtime)
+    end
+    if completed and policy.completes then
+        -- Cleaning settles its own job before reporting completion.
+        if handler == "owner" and (not policy.requireLiveJob or SC.BaseLife.job(job.id)) then
+            SC.BaseLife.completeJob(job.id, id, reason)
+        end
+        state.jobId = nil
+        if policy.onComplete then state[policy.onComplete] = nil end
+        return true, reason
+    end
+    if not handled then
+        local unhandled = policy.terminalWhenUnhandled
+        if unhandled == "always" or (unhandled == "trapRetry" and SC.BaseLife.trapJobRetryMs(reason)) then
+            terminal = true
+        end
     end
     if terminal then
         local released, why = cancelStorageVisual(actor, state, "base_job_blocked")

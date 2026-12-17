@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.262 - Camp worker dispatch
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Camp jobs use one dispatch table for their handlers, completion and retry eligibility.
+
 ## 0.27.261 - Camp worker loop baseline
 
 Bridge protocol 42.22-isocompanion-41.

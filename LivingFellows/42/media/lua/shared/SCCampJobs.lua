@@ -116,6 +116,42 @@ function Jobs.hasHeatCleanup(base)
     return false
 end
 
+-- Dispatch policy for BaseWork's worker loop. Resolve the owners at call
+-- time so a module's existing missing-owner and recovery rules still apply.
+Jobs.UPDATE_KINDS = {
+    barricade = { handler = "barricade" },
+    build = { handler = "build" },
+    chore = { handler = "chore" },
+    clean = { handler = "clean", completes = true },
+    cook = { handler = "owner", arg = "player", unavailable = "chef_work_unavailable", completes = true },
+    farm = { handler = "owner", arg = "runtime", unavailable = "farm_work_unavailable" },
+    field = { handler = "owner", arg = "player", completes = true, terminalWhenUnhandled = "trapRetry" },
+    forage = {
+        handler = "owner", arg = "player", unavailable = "forager_work_unavailable",
+        completes = true, terminalWhenUnhandled = "always",
+    },
+    gather_materials = { handler = "owner", unavailable = "gather_work_unavailable" },
+    generator_service = { handler = "owner", completes = true },
+    medical = { handler = "chore" },
+    preserve = { handler = "owner", arg = "player", unavailable = "chef_work_unavailable", completes = true },
+    production = { handler = "owner", arg = "runtime", unavailable = "production_unavailable" },
+    radio_work = {
+        handler = "owner", unavailable = "fallthrough_chore", completes = true, requireLiveJob = true,
+    },
+    refuel_generator = { handler = "owner", unavailable = "generator_refuel_unavailable", completes = true },
+    refuel_vehicle = { handler = "owner", unavailable = "vehicle_refuel_unavailable", completes = true },
+    sort_floor = {
+        handler = "owner", unavailable = "floor_sort_unavailable", completes = true, onComplete = "floorCandidate",
+    },
+    stack_logs = { handler = "owner", completes = true },
+    transfer = { handler = "transfer" },
+    unload_vehicle = { handler = "owner", unavailable = "vehicle_unload_unavailable", completes = true },
+    vehicle_upkeep = { handler = "owner", unavailable = "vehicle_upkeep_unavailable", completes = true },
+    wash_dressings = {
+        handler = "owner", arg = "runtime", unavailable = "dressing_wash_unavailable", completes = true,
+    },
+}
+
 local definitions = {
     barricade = {
         owner = "BaseWork",

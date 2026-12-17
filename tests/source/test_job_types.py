@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Verify camp job type declarations, creation sites, and their architecture table."""
+"""Verify camp job declarations, dispatchers, creation sites, and their architecture table."""
 
 from __future__ import annotations
 
@@ -92,13 +92,91 @@ def job_type_literals(lua):
                 yield name, lua.location(index)
 
 
-def registry_entries(lua):
-    sites = lua.find(["local", "definitions", "=", "{"])
+def table_fields(lua, declaration, label):
+    sites = lua.find([*declaration, "=", "{"])
     if len(sites) != 1:
-        raise ValueError("expected one SCCampJobs definitions table")
-    table = named_fields(lua.tokens, nesting(lua.tokens), sites[0] + 3)
-    return {name: named_fields(lua.tokens, nesting(lua.tokens), first)
+        raise ValueError(f"expected one {label} table")
+    return named_fields(lua.tokens, nesting(lua.tokens), sites[0] + len(declaration) + 1)
+
+
+def registry_entries(lua):
+    table = table_fields(lua, ["local", "definitions"], "SCCampJobs definitions")
+    ends = nesting(lua.tokens)
+    return {name: named_fields(lua.tokens, ends, first)
             for name, (first, _) in table.items()}
+
+
+def string_field(lua, fields, name):
+    span = fields.get(name)
+    if span is not None and span[1] == span[0] + 1:
+        return type_name(lua.tokens[span[0]])
+    return None
+
+
+def defines_owner_update(lua, owner):
+    exported = ["SC", ".", owner]
+    assignments = lua.find([*exported, "="])
+    if not assignments:
+        return False
+    # Owners either publish a local module or declare an alias of their export.
+    targets = [exported]
+    for index in assignments:
+        first = index + len(exported) + 1
+        if lua.tokens[first].kind == "name" and lua.words[first + 1:first + 2] != ["."]:
+            targets.append([lua.words[first]])
+    for index in lua.find(["=", *exported]):
+        if index >= 2 and lua.words[index - 2] == "local":
+            targets.append([lua.words[index - 1]])
+    return any(
+        lua.find(["function", *target, ".", "update", "("])
+        or lua.find([*target, ".", "update", "=", "function", "("])
+        for target in targets
+    )
+
+
+def validate_update_kinds(sources, registry):
+    jobs = sources["shared/SCCampJobs.lua"]
+    work = sources["client/SCBaseWork.lua"]
+    kinds = table_fields(jobs, ["Jobs", ".", "UPDATE_KINDS"], "SCCampJobs UPDATE_KINDS")
+    updaters = table_fields(work, ["local", "jobUpdaters"], "SCBaseWork jobUpdaters")
+    ends = nesting(jobs.tokens)
+    handlers = {}
+    for kind, (first, stop) in sorted(kinds.items()):
+        if jobs.words[first] != "{" or ends[first] + 1 != stop:
+            yield f"{kind}: update kind must be a literal descriptor"
+            continue
+        fields = named_fields(jobs.tokens, ends, first)
+        handler = string_field(jobs, fields, "handler")
+        handlers[kind] = handler
+        if handler != "owner" and handler not in updaters:
+            yield f"{kind}: update kind has no valid handler"
+        elif handler in updaters:
+            first, stop = updaters[handler]
+            name = work.words[first]
+            if name != "function" and (
+                stop != first + 1 or not work.find(["local", "function", name, "("], stop=first)
+            ):
+                yield f"{kind}: internal update handler {handler!r} has no function"
+    if handlers.get("chore") != "chore":
+        yield "chore: missing internal fallback handler"
+
+    owners = {Path(file).stem: lua for file, lua in sources.items()}
+    used = set()
+    for job, fields in sorted(registry.items()):
+        if "update" not in fields:
+            continue
+        kind = string_field(jobs, fields, "update")
+        if kind not in kinds:
+            yield f"{job}: unknown update kind {kind!r}"
+        elif handlers.get(kind) == "owner":
+            used.add(kind)
+            owner = string_field(jobs, fields, "owner")
+            module = owners.get(f"SC{owner}")
+            if module is None or not defines_owner_update(module, owner):
+                yield f"{job}: owner {owner!r} does not define update for {kind!r}"
+    for kind, handler in sorted(handlers.items()):
+        if handler == "owner" and kind not in used:
+            yield f"{kind}: owner update kind has no job definition"
 
 
 def unrouted_literals(sources):
@@ -184,6 +262,7 @@ def validate(inventory, sources):
     references = Counter()
     errors.extend(unrouted_literals(sources))
     registry = registry_entries(sources["shared/SCCampJobs.lua"])
+    errors.extend(validate_update_kinds(sources, registry))
     schema = set(registry)
     for name in sorted(schema - set(inventory)):
         errors.append(f"{name}: SCCampJobs declaration is missing from inventory")

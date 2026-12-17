@@ -328,16 +328,25 @@ def main() -> int:
             and 'planks = "Base.Plank"' in base_life_source,
             "gathering must use exact installed Build 42 item types")
     jobs_source = (SHARED / "SCCampJobs.lua").read_text(encoding="utf-8")
-    for kind, owner, arguments in (
-        ("gather_materials", "GatherWork", "actor, state, job"),
-        ("production", "Production", "actor, state, job, runtime"),
+    definitions = re.search(r"^local definitions = \{(.*?)^\}", jobs_source, re.M | re.S)
+    dispatch_policy = re.search(r"^Jobs\.UPDATE_KINDS = \{(.*?)^\}", jobs_source, re.M | re.S)
+    require(definitions is not None and dispatch_policy is not None
+            and "local dispatch = SC.CampJobs.UPDATE_KINDS" in base_work_source
+            and "local policy = dispatch[update] or dispatch.chore" in base_work_source
+            and "local owner = entry.owner and SC[entry.owner]" in base_work_source
+            and "owner.update(actor, state, job)" in base_work_source
+            and "owner.update(actor, state, job, runtime)" in base_work_source,
+            "base dispatcher must use the shared owner and argument policies")
+    for kind, owner, argument in (
+        ("gather_materials", "GatherWork", None),
+        ("production", "Production", "runtime"),
     ):
-        entry = re.search(rf"^    {kind} = {{(.*?)^    }},$", jobs_source, re.M | re.S)
-        route = re.search(rf'^    elseif update == "{kind}" then\n(.*?)(?=^    elseif )',
-                          base_work_source, re.M | re.S)
+        entry = re.search(rf"^    {kind} = {{(.*?)^    }},$", definitions[1], re.M | re.S)
+        route = re.search(rf"^    {kind} = {{([^}}]*)}},$", dispatch_policy[1], re.M)
+        arg = re.search(r'\barg = "([^"]+)"', route[1]) if route else None
         require(entry is not None and f'owner = "{owner}"' in entry[1]
                 and f'update = "{kind}"' in entry[1] and route is not None
-                and f"owner.update({arguments})" in route[1],
+                and 'handler = "owner"' in route[1] and (arg[1] if arg else None) == argument,
                 f"base dispatcher does not route {kind} through {owner}")
     production_source = sources["SCProduction.lua"]
     for kind in ("chop_tree", "saw_logs", "dig_grave", "bury_body", "fill_grave",
