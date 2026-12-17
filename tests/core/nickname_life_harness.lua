@@ -6,7 +6,7 @@ local hour = 500
 local millis = 1000
 local records, actors, spoken = {}, {}, {}
 local likeHash, failCoin, chanceBlocked = 0, false, false
-local settings = { nicknamesEnabled = true, nicknamePlaceChance = 1,
+local settings = { nicknamePlaceChance = 1,
     nicknameCoinCooldownHours = 168, famousNamesakes = false }
 
 getGameTime = function()
@@ -185,5 +185,84 @@ local stealthActor, stealth = companion("stealth", "Jay", 9200, 9200)
 stealthActor.doctrine = "stealth"
 for _ = 1, 25 do assert(SC.NicknameLife.noteKill(stealthActor, nil) == true) end
 assert(stealth.nicknameMeta.lastEventKey == "earned.stealth")
+
+
+do
+    local Life, Names = SC.NicknameLife, SC.Names
+    local function setNicknames(enabled)
+        assert(SC.Config.refreshSandbox({ LivingFellows = { NicknamesEnabled = enabled } }))
+        assert(SC.Config.get("nicknamesEnabled") == enabled, "sandbox refresh must publish the live nickname flag")
+    end
+
+    SC.Config._setForTests("nicknamesEnabled", nil)
+    setNicknames(true)
+    while Life.pulse(millis + 2800) do end
+    millis = millis + 10000
+    local queuedSpeaker = companion("toggle-queued-speaker", "Rory", 9200, 9200)
+    local replyActor, reply = companion("toggle-queued-reply", "Sam", 9200, 9200)
+    assert(Life.noteEvent(replyActor, "rescuer", { verified = true, crisisKey = "toggle-saved" }))
+    assert(Life.maybeCoin(queuedSpeaker, replyActor, "before-toggle"))
+    local savedReplyName = reply.nickname
+    assert(savedReplyName.text == "Angel")
+
+    local recruitActor, recruit = companion("toggle-placename", "Tess", 13600, 1800)
+    local savedActor, saved = companion("toggle-intro", "Uma", 9200, 9200)
+    local savedIntro = Names.make("Sparks", "intro", true)
+    saved.nickname = savedIntro
+    local rescueActor, rescue = companion("toggle-event", "Val", 9200, 9200)
+    local killActor, kill = companion("toggle-kill", "Wren", 9200, 9200)
+    local pendingActor, pending = companion("toggle-pending", "Xena", 9200, 9200)
+    local coinActor, coiner = companion("toggle-coiner", "Yuri", 9200, 9200)
+    local rescueDetail = { patientHealth = 20, crisisKey = "toggle-rescued" }
+    assert(Life.noteEvent(pendingActor, "fall", { survived = true, floors = 2 }))
+    local pendingState = pending.nicknameMeta
+    assert(pendingState.lastEventKey == "earned.fall")
+
+    setNicknames(false)
+    local spokenBefore, failures = #spoken, {}
+    local function checkDisabled(label, okay, reason)
+        if okay ~= false or reason ~= "disabled" then
+            failures[#failures + 1] = label .. "=" .. tostring(okay) .. "/" .. tostring(reason)
+        end
+    end
+    checkDisabled("place introduction", Life.onRecruit(recruitActor))
+    checkDisabled("saved introduction", Life.onRecruit(savedActor))
+    checkDisabled("earned event", Life.noteEvent(rescueActor, "rescued", rescueDetail))
+    checkDisabled("kill counter", Life.noteKill(killActor, nil))
+    checkDisabled("pending nickname", Life.maybeCoin(coinActor, pendingActor, "after-toggle"))
+    if recruit.nickname or recruit.nicknameMeta or saved.nicknameMeta then
+        failures[#failures + 1] = "recruitment changed nickname state"
+    end
+    if rescue.nicknameMeta or kill.nicknameMeta then
+        failures[#failures + 1] = "disabled records gained earned progress"
+    end
+    if pending.nickname or pending.nicknameMeta ~= pendingState or pendingState.lastEventKey ~= "earned.fall"
+        or coiner.nicknameMeta then
+        failures[#failures + 1] = "disabled coining changed pending evidence or cooldown"
+    end
+    if #spoken ~= spokenBefore then
+        failures[#failures + 1] = "disabled actions spoke"
+    end
+
+    assert(saved.nickname == savedIntro and reply.nickname == savedReplyName,
+        "disabling nicknames must preserve existing saved names")
+    assert(Names.displayName(savedActor) == "Uma Test")
+    assert(Life.pulse(millis + 2799) == false, "queued reply must keep its due time")
+    assert(Life.pulse(millis + 2800) == true and spoken[#spoken].actor == replyActor
+        and spoken[#spoken].topic == "nickname.coin.accept",
+        "a reply queued before the toggle must still be delivered")
+    assert(#failures == 0, "sandbox nickname toggle failed: " .. table.concat(failures, "; "))
+    assert(Life.pulse(millis + 2800) == false, "queued reply must be delivered once")
+
+    setNicknames(true)
+    assert(Names.displayName(savedActor) == 'Uma "Sparks" Test')
+    assert(Life.onRecruit(savedActor) and spoken[#spoken].topic == "nickname.intro")
+    assert(Life.onRecruit(recruitActor) and recruit.nickname.text == "Louisville")
+    assert(Life.noteEvent(rescueActor, "rescued", rescueDetail) and rescue.nicknameMeta.events.rescued == 1)
+    assert(Life.noteKill(killActor, nil) and kill.nicknameMeta.events["killday." .. math.floor(hour / 24)] == 1)
+    assert(Life.maybeCoin(coinActor, pendingActor, "after-toggle") and pending.nickname.text == "Skydiver",
+        "re-enabling must permit the original pending offer without an extra cooldown")
+    assert(Life.pulse(millis + 2800) == true and spoken[#spoken].actor == pendingActor)
+end
 
 print("nickname life harness passed")

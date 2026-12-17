@@ -47,12 +47,6 @@ local function finite(value)
     return value
 end
 
-local function automaticNicknamesEnabled()
-    -- Match the existing nickname life policy until the separate switch fix.
-    if SC.Config.get("nicknamesEnabled") then return true end
-    return SC.Config.defaults.nicknamesEnabled
-end
-
 local function hash(value)
     if SC.GameplayUtil and type(SC.GameplayUtil.stableHash) == "function" then
         return math.abs(tonumber(SC.GameplayUtil.stableHash(value)) or 0)
@@ -212,7 +206,7 @@ local function oddball(record)
 end
 
 function Life.onRecruit(actor, player)
-    if not automaticNicknamesEnabled() then return false, "disabled" end
+    if SC.Config.get("nicknamesEnabled") == false then return false, "disabled" end
     local record = recordFor(actor)
     local speaker = actorFor(actor, record)
     if not record or not speaker then return false, "companion_unavailable" end
@@ -283,7 +277,7 @@ end
 -- Details are evidence supplied by the verifying hook, not a claim inferred
 -- from a health or damage callback. A rescue needs one stable crisisKey.
 function Life.noteEvent(actor, kind, detail)
-    if not automaticNicknamesEnabled() then return false, "disabled" end
+    if SC.Config.get("nicknamesEnabled") == false then return false, "disabled" end
     local record = recordFor(actor)
     if not record then return false, "companion_unavailable" end
     detail = type(detail) == "table" and detail or {}
@@ -393,7 +387,7 @@ end
 -- window always uses the game's world-age clock; detail.stealth is verified by
 -- the hook, and detail.worldAgeHours is only a test/replay override.
 function Life.noteKill(actor, target, now, detail)
-    if not automaticNicknamesEnabled() then return false, "disabled" end
+    if SC.Config.get("nicknamesEnabled") == false then return false, "disabled" end
     local record = recordFor(actor)
     if not record then return false, "companion_unavailable" end
     local utility = SC.GameplayUtil
@@ -463,7 +457,7 @@ local function genericName(record, seed)
 end
 
 function Life.maybeCoin(speaker, listener, salt)
-    if not automaticNicknamesEnabled() then return false, "disabled" end
+    if SC.Config.get("nicknamesEnabled") == false then return false, "disabled" end
     local speakerRecord, listenerRecord = recordFor(speaker), recordFor(listener)
     local speakerActor = actorFor(speaker, speakerRecord)
     if not speakerRecord or not speakerActor or not listener

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.300 - Honor the sandbox Nicknames switch
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Disabling nicknames now stops automatic introductions and new earned nickname activity. Saved names and replies already in progress are kept.
+
 ## 0.27.299 - Enforce one live configuration catalog
 
 Bridge protocol 42.22-isocompanion-41.
