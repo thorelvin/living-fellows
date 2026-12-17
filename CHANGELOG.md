@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.284 - Stop prior decisions carrying through activity holds
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Vehicle exit policy, death and pending driving stops each publish their own activity key so the previous choice loses its hysteresis bonus.
+
 ## 0.27.283 - Keep decisions running after observer errors
 
 Bridge protocol 42.22-isocompanion-41.

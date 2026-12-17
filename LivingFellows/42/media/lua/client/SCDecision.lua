@@ -4730,7 +4730,7 @@ function decisionPreamble.dead(ctx)
             state.intent = "dead_stop_rejected"
             return true, false, state.intent
         end
-        state.current, state.intent = "dead", "dead"
+        state.current, state.currentKey, state.intent = "dead", "dead", "dead"
         return true, false, "dead"
     end
 end
@@ -4818,7 +4818,8 @@ function decisionPreamble.driving(ctx)
             local stopped, stopReason = SC.Driving.stop(actor,
                 factionEmergency and "faction_priority" or "survival_priority")
             if not stopped then
-                state.current, state.intent = "driving", stopReason or "drive_stop_pending"
+                state.current, state.currentKey = "driving", "drive_stop_pending"
+                state.intent = stopReason or "drive_stop_pending"
                 return true, false, state.intent
             end
         else
@@ -5113,7 +5114,7 @@ function decisionPreamble.vehicle_exit(ctx)
     local state, current = ctx.state, ctx.current
     local vehicleHandled, vehicleReason = enforceVehicleExitPolicy(actor, player, commands, snapshot)
     if vehicleHandled ~= nil then
-        state.current = "vehicle"
+        state.current, state.currentKey = "vehicle", "vehicle_exit_policy"
         state.intent = vehicleReason or "vehicle_policy"
         state.lastHandledAt = current
         return true, vehicleHandled == true, state.intent
@@ -5197,7 +5198,7 @@ decisionPreamble.steps = {
         run = decisionPreamble.medical_assessment },
     { name = "needs_assessment", kind = "setup", protect = true,
         run = decisionPreamble.needs_assessment },
-    { name = "dead", kind = "hold", protect = false, writes = "kind, intent",
+    { name = "dead", kind = "hold", protect = false, writes = "kind, key, intent",
         run = decisionPreamble.dead },
     { name = "combat_banter", kind = "observer", protect = true,
         run = decisionPreamble.combat_banter },
@@ -5207,7 +5208,7 @@ decisionPreamble.steps = {
         run = decisionPreamble.medical_panel },
     { name = "convoy_survival", kind = "setup", protect = false,
         run = decisionPreamble.convoy_survival },
-    { name = "driving", kind = "hold", protect = false, writes = "kind, key, intent, time; pending kind, intent",
+    { name = "driving", kind = "hold", protect = false, writes = "kind, key, intent, time; pending kind, key, intent",
         run = decisionPreamble.driving },
     { name = "camp_pickup", kind = "hold", protect = false, writes = "kind, key, intent, time",
         run = decisionPreamble.camp_pickup },
@@ -5233,7 +5234,7 @@ decisionPreamble.steps = {
         run = decisionPreamble.camp_fire },
     { name = "owned_activity", kind = "hold", protect = false, writes = "keeps the owner's writes",
         run = decisionPreamble.owned_activity },
-    { name = "vehicle_exit", kind = "hold", protect = false, writes = "kind, intent, time",
+    { name = "vehicle_exit", kind = "hold", protect = false, writes = "kind, key, intent, time",
         run = decisionPreamble.vehicle_exit },
     { name = "recognition", kind = "observer", protect = true,
         run = decisionPreamble.recognition },

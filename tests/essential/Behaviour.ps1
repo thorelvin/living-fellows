@@ -3438,6 +3438,7 @@ $allegianceMatrixFiles = @(
 @{ Name = 'decision-loop'; Extended = $true
     Golden = (Join-Path $Gameplay 'decision_loop.golden.txt'); Files = @(
     (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Gameplay 'decision_matrix_fixture.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCCustody.lua'),

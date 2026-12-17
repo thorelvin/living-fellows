@@ -265,8 +265,9 @@ update("no_candidate", function(c)
     c.commands.order, c.commands.expeditionMoving = "unrecognized", true
 end)
 
--- The previous Follow key is deliberately competing with a new routine
--- offer inside its minimum-time window after each stale-key hold.
+-- Keep Follow inside its minimum time while a stronger routine offer
+-- competes on the beat after each hold.
+local holdKeys = {}
 for _, row in ipairs({
     { "vehicle_exit", exitVehicle },
     { "drive_stop", rejectedDrive },
@@ -277,6 +278,7 @@ for _, row in ipairs({
         ctx.state.minimumUntil = ctx.current + 1000
         hold(ctx)
     end)
+    holdKeys[#holdKeys + 1] = { name = label, key = c.state.currentKey }
     c.current = c.current + 100
     c.actor.vehicle = nil
     c.assessment = { health = 100, alive = true, bleedingCount = 0 }
@@ -442,6 +444,16 @@ else
         end
         for gap in pairs(known) do assert(seen[gap], "closed decision-loop gap " .. gap) end
         error("decision-loop gap list is out of order")
+    end
+    -- A bare key can only collide with a kind. Every candidate key with
+    -- a mode or target ID includes a colon.
+    local kinds = assert(SC_TEST_CAPTURED_LOCALS.SCDecision.DECISION_KINDS)
+    local seenKeys = {}
+    for _, hold in ipairs(holdKeys) do
+        local key = hold.key
+        assert(type(key) == "string" and key ~= "" and not string.find(key, ":", 1, true)
+            and not kinds[key] and not seenKeys[key], "hold key collides with a decision: " .. hold.name)
+        seenKeys[key] = true
     end
     SC_TEST_REPORT = "DECISION_LOOP_PASS rows=" .. #rows .. " updates=" .. updateCount
         .. " evaluated=" .. curatedCount .. " legacy_evaluate=" .. legacyCount .. " known_gaps=" .. #gaps
