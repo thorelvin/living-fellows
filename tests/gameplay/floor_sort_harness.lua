@@ -60,6 +60,7 @@ local function addWorld(where, candidate)
 end
 SC.GameplayUtil = {
     call = call, nowMs = function() return now end,
+    config = SC.Config.get,
     idOf = function(value) return value.id end,
     gridSquare = function(x, y, z) return squares[x .. ":" .. y .. ":" .. z] end,
     squareOf = function(value) return squares[value.x .. ":" .. value.y .. ":" .. value.z] end,
@@ -778,7 +779,6 @@ addWorld(otherSource, secondSelection)
 local selectedForVisual, navigationCancels = nil, 0
 SC.GameplayUtil.resolveActor = function() return actor end
 SC.GameplayUtil.characterStatValue = function() return 0 end
-SC.GameplayUtil.config = function() return nil end
 SC.GameplayUtil.move = function(_, _, intent)
     selectedForVisual = intent.item
     return true

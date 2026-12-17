@@ -162,7 +162,7 @@ local function containerMembership(container, item, maximum)
     if not container or not item then return nil end
     if U().containerContainsIdentity then
         local present = U().containerContainsIdentity(container, item,
-            maximum or U().config("workRecoveryInventoryScanLimit") or 4096)
+            maximum or U().config("workRecoveryInventoryScanLimit"))
         if present ~= nil then return present end
     end
     local list, readable = listForContainer(container)
@@ -180,7 +180,7 @@ end
 
 local function verifiedContainerOwner(container, item)
     local present = containerMembership(container, item,
-        U().config("workRecoveryInventoryScanLimit") or 4096)
+        U().config("workRecoveryInventoryScanLimit"))
     local owner, readable = itemOwner(item)
     if present == nil or not readable then return nil end
     return present == true and owner == container
@@ -289,8 +289,8 @@ local function setFailure(receipt, reason, phase)
 end
 
 local function retryDelay(attempts)
-    local base = tonumber(U().config("workRecoveryRetryBaseMs")) or 500
-    local maximum = tonumber(U().config("workRecoveryRetryMaximumMs")) or 5000
+    local base = U().config("workRecoveryRetryBaseMs")
+    local maximum = U().config("workRecoveryRetryMaximumMs")
     return math.min(maximum, base * (2 ^ math.max(0, (attempts or 1) - 1)))
 end
 
@@ -512,7 +512,7 @@ local function findMarkedInContainer(container, receiptId, requiredNativeId)
     local list, readable = listForContainer(container)
     if not readable then return "unavailable" end
     local count, countReadable = listCount(list)
-    local maximum = U().config("workRecoveryInventoryScanLimit") or 4096
+    local maximum = U().config("workRecoveryInventoryScanLimit")
     if not countReadable or count > maximum then return "pending" end
     for index = 0, count - 1 do
         local item, available = listEntry(list, index)
@@ -672,7 +672,7 @@ local function detachedEvidence(receipt, item, worldItem, sourceSquare, actorInv
     end
     local link, linkReadable = itemWorldLink(item)
     local owner, ownerReadable = itemOwner(item)
-    local scanLimit = U().config("workRecoveryInventoryScanLimit") or 4096
+    local scanLimit = U().config("workRecoveryInventoryScanLimit")
     local actorHas = containerMembership(actorInventory, item, scanLimit)
     local destinationHas
     if destinationContainer ~= nil then
@@ -849,9 +849,9 @@ function Transport.deposit(receipt, actor, item)
     local owner, ownerReadable = itemOwner(item)
     if ownerReadable and owner == nil
         and containerMembership(source, item,
-            U().config("workRecoveryInventoryScanLimit") or 4096) == false
+            U().config("workRecoveryInventoryScanLimit")) == false
         and containerMembership(destination, item,
-            U().config("workRecoveryInventoryScanLimit") or 4096) == false then
+            U().config("workRecoveryInventoryScanLimit")) == false then
         receipt.phase, receipt.owner, receipt.detachedProof = "recovery", "detached", true
         receipt.blocker, receipt.updatedAt = clean(reason or "deposit_detached", 160), now()
         touchWorkOwnership()
@@ -1033,13 +1033,13 @@ end
 
 function Transport.recoverPending(maximum)
     maximum = math.max(1, math.floor(tonumber(maximum)
-        or U().config("workRecoveryPerPulse") or 2))
+        or U().config("workRecoveryPerPulse")))
     local allReceipts = SC.BaseLife and SC.BaseLife.workReceipts
         and SC.BaseLife.workReceipts(nil, true) or {}
     local cleanupAttempted = 0
     for _, receipt in ipairs(allReceipts) do
         if cleanupAttempted >= maximum then break end
-        local maximumAttempts = U().config("workRecoveryMaxAttempts") or 8
+        local maximumAttempts = U().config("workRecoveryMaxAttempts")
         if receipt.markerCleanupPending == true
             and (receipt.markerCleanupAttempts or 0) < maximumAttempts
             and now() >= (receipt.markerCleanupNextRetryAt or 0) then
@@ -1048,7 +1048,7 @@ function Transport.recoverPending(maximum)
             if not okay then
                 if incomplete == true then
                     receipt.markerCleanupNextRetryAt = now()
-                        + (U().config("workRecoveryRetryMaximumMs") or 5000)
+                        + (U().config("workRecoveryRetryMaximumMs"))
                 else
                     receipt.markerCleanupAttempts = (receipt.markerCleanupAttempts or 0) + 1
                     receipt.markerCleanupNextRetryAt = now()
@@ -1086,11 +1086,11 @@ function Transport.recoverPending(maximum)
                     -- recovery attempt. Poll sparsely until the relevant chunk
                     -- returns instead of converting unknown into quarantine.
                     receipt.nextRetryAt = now()
-                        + (U().config("workRecoveryRetryMaximumMs") or 5000)
+                        + (U().config("workRecoveryRetryMaximumMs"))
                 else
                     receipt.attempts = (receipt.attempts or 0) + 1
                     receipt.nextRetryAt = now() + retryDelay(receipt.attempts)
-                    if receipt.attempts >= (U().config("workRecoveryMaxAttempts") or 8) then
+                    if receipt.attempts >= (U().config("workRecoveryMaxAttempts")) then
                         quarantine(receipt, reason or "work_recovery_exhausted", receipt.owner,
                             receipt.detachedProof == true)
                     end

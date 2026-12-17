@@ -590,8 +590,8 @@
         {
           "file": "client/SCFarmWork.lua",
           "function": "settleLostCarrier",
-          "anchor": "config(\"farmCarrierLostMs\", 120000)",
-          "codeHash": "04ecee2a6e50026d"
+          "anchor": "config(\"farmCarrierLostMs\")",
+          "codeHash": "f1e3e84a7f3d4de5"
         },
         {
           "file": "client/SCFarmWork.lua",

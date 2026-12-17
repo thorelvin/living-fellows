@@ -20,7 +20,7 @@ end
 local function square(x, y, z) return { x = x, y = y, z = z or 0 } end
 SC.GameplayUtil = {
     nowMs = function() return current end,
-    config = function() return nil end,
+    config = SC.Config.get,
     idOf = function(value) return value.id end,
     isDead = function() return false end,
     isValidActor = function(value) return value ~= nil end,

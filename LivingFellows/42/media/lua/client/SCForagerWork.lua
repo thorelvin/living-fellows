@@ -109,7 +109,7 @@ local function carriedFinds(actor, base, scan)
 end
 
 local function reach()
-    local value = tonumber(U().config("productionLumberReach"))
+    local value = U().config("productionLumberReach")
     if value == nil or value ~= value then value = 30 end
     return math.max(0, math.min(64, math.floor(value)))
 end

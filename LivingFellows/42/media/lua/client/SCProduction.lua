@@ -98,9 +98,8 @@ local function invoke(object, name, ...)
     return U().call(object, name, ...)
 end
 
-local function config(key, fallback)
-    local value = U() and tonumber(U().config(key)) or nil
-    if value == nil or value ~= value then return fallback end
+local function validNumber(value)
+    if type(value) ~= "number" or value ~= value then return nil end
     return value
 end
 
@@ -109,7 +108,8 @@ local function storageItemSlice(container)
     if not readable then items = type(container) == "table" and container.items or nil end
     local size = U().listSize(items)
     if size == 0 then return {} end
-    local budget = math.max(1, math.floor(config("campStorageItemBudget", 80)))
+    local budget = math.max(1, math.floor((validNumber(U().config("campStorageItemBudget"))
+        or SC.Config.defaults.campStorageItemBudget)))
     local count = math.min(size, budget)
     local start = (storageItemCursors[container] or 0) % size
     local result = {}
@@ -811,7 +811,7 @@ local function threatNearby(actor, runtime)
         or (U().peekActorState and U().peekActorState(actor)) or nil
     local snapshot = type(state) == "table" and state.snapshot or nil
     if type(snapshot) ~= "table" or type(snapshot.threats) ~= "table" then return false end
-    local radius = config("productionLoudThreatRadius", 20)
+    local radius = (validNumber(U().config("productionLoudThreatRadius")) or SC.Config.defaults.productionLoudThreatRadius)
     local limitSq = radius * radius
     for index = 1, math.min(#snapshot.threats, 32) do
         local threat = snapshot.threats[index]
@@ -832,8 +832,9 @@ local function lumberNight()
     local hour = called and tonumber(value) or nil
     if hour == nil then return false end
     hour = hour % 24
-    local startHour = config("productionLumberNightStartHour", 21)
-    local endHour = config("productionLumberNightEndHour", 6)
+    local startHour = (validNumber(U().config("productionLumberNightStartHour"))
+        or SC.Config.defaults.productionLumberNightStartHour)
+    local endHour = (validNumber(U().config("productionLumberNightEndHour")) or SC.Config.defaults.productionLumberNightEndHour)
     if startHour > endHour then return hour >= startHour or hour < endHour end
     return hour >= startHour and hour < endHour
 end
@@ -847,7 +848,8 @@ local function speak(actor, topic, arguments, salt, runtime, ordinaryTopic)
     if spec.urgent ~= true and threatNearby(actor, runtime) then return false end
     local current = now()
     if spec.urgent ~= true
-        and current - lastProductionSpeechAt < config("productionSpeechGroupCooldownMs", 12000) then
+        and current - lastProductionSpeechAt < (validNumber(U().config("productionSpeechGroupCooldownMs"))
+            or SC.Config.defaults.productionSpeechGroupCooldownMs) then
         return false
     end
     -- An urgent line is bounded by its own per-actor cooldown, not by
@@ -924,7 +926,8 @@ local function ceremonyTopic(actor, salt)
     if stress >= 65 then chance = chance + 15
     elseif morale <= 28 then chance = chance + 10
     elseif morale >= 72 then chance = chance - 10 end
-    chance = math.max(0, math.min(100, chance + config("burialGallowsBias", 0)))
+    chance = math.max(0, math.min(100, chance + (validNumber(U().config("burialGallowsBias"))
+        or SC.Config.defaults.burialGallowsBias)))
     return stableHash(salt .. ":gallows") % 100 < chance and "burial.gallows" or "burial.prayer"
 end
 
@@ -939,8 +942,9 @@ local function processPendingAmen()
 end
 
 local function scheduleAmen(speaker, key)
-    if stableHash(key .. ":amen") % 100 >= config("burialAmenChancePercent", 50) then return nil end
-    local maximum = config("burialAmenDistance", 8)
+    if stableHash(key .. ":amen") % 100 >= (validNumber(U().config("burialAmenChancePercent"))
+        or SC.Config.defaults.burialAmenChancePercent) then return nil end
+    local maximum = (validNumber(U().config("burialAmenDistance")) or SC.Config.defaults.burialAmenDistance)
     local speakerId = actorId(speaker)
     local ids = SC.BaseLife and type(SC.BaseLife.dutyResidentIds) == "function"
         and SC.BaseLife.dutyResidentIds() or {}
@@ -1021,7 +1025,8 @@ local function logBlock(order, reason)
     local text, current = tostring(reason), now()
     local last = blockLog[order.id]
     if last and last.reason == text
-        and current - last.at < config("diagnosticCooldownMs", 10000) then return false end
+        and current - last.at < (validNumber(U().config("diagnosticCooldownMs"))
+            or SC.Config.defaults.diagnosticCooldownMs) then return false end
     if last == nil then
         -- Bounded: forgetting old orders only costs one repeated line.
         blockLogSize = blockLogSize + 1
@@ -1111,7 +1116,7 @@ end
 local function claim(key, orderId, id)
     claims[key] = {
         orderId = orderId, actorId = id,
-        expiresAt = now() + config("productionActionMaxMs", 120000),
+        expiresAt = now() + (validNumber(U().config("productionActionMaxMs")) or SC.Config.defaults.productionActionMaxMs),
     }
 end
 
@@ -1161,11 +1166,13 @@ local function noteCandidateFailure(order, purpose, key, reason, zone)
     local failures = (scan.failures[key] or 0) + 1
     scan.failures[key] = failures
     metrics.candidateFailures = metrics.candidateFailures + 1
-    if failures >= config("productionCandidateMaxAttempts", 3) then
+    if failures >= (validNumber(U().config("productionCandidateMaxAttempts"))
+        or SC.Config.defaults.productionCandidateMaxAttempts) then
         scan.cooldowns[key] = math.huge
         scan.exhausted = true
     else
-        scan.cooldowns[key] = now() + config("productionCandidateCooldownMs", 20000)
+        scan.cooldowns[key] = now() + (validNumber(U().config("productionCandidateCooldownMs"))
+            or SC.Config.defaults.productionCandidateCooldownMs)
             * (2 ^ math.max(0, failures - 1))
         -- The cursor has already passed this candidate; keep the current pass
         -- from concluding that the area is empty while it cools down.
@@ -1187,7 +1194,7 @@ local function nextZoneCandidate(order, purpose, zone, inspect, id, shared, budg
     local current = now()
     if current < scan.waitUntil then return nil, "production_candidates_waiting", false end
     budget = math.max(1, math.floor(tonumber(budget)
-        or config("productionScanSquaresPerSlice", 16)))
+        or (validNumber(U().config("productionScanSquaresPerSlice")) or SC.Config.defaults.productionScanSquaresPerSlice)))
     for _ = 1, budget do
         local x, y = scan.x, scan.y
         local square = U().gridSquare(x, y, zone.z)
@@ -1322,7 +1329,8 @@ local function findInventoryTool(actor, key, state)
         scan = { key = key, root = root, cursor = 0, best = nil }
         state.toolScan = scan
     end
-    local budget = math.max(1, math.floor(config("campStorageItemBudget", 80)))
+    local budget = math.max(1, math.floor((validNumber(U().config("campStorageItemBudget"))
+        or SC.Config.defaults.campStorageItemBudget)))
     local _, complete = SC.PersonalItems.walkActorInventory(actor, function(item)
         if hasToolTag(item, key) and notBroken(item)
             and (not protectedItem(item, actor) or Disposal.ownsTool(actor, item, key, state))
@@ -1352,7 +1360,8 @@ local function toolSource(actor, key, state)
         end
         state.toolSourceScan = scan
     end
-    local work, budget = 0, math.max(1, math.floor(config("campStorageItemBudget", 80)))
+    local work, budget = 0, math.max(1, math.floor((validNumber(U().config("campStorageItemBudget"))
+        or SC.Config.defaults.campStorageItemBudget)))
     while scan.row <= #scan.rows and work < budget do
         local storage = scan.rows[scan.row]
         local container = SC.BaseLife.resolveContainer(storage)
@@ -1428,7 +1437,8 @@ local function fetchTool(actor, order, state, key)
             or pending.lastFailure == "base_supply_moved"
             or pending.lastFailure == "base_supply_reserved"
             or pending.lastFailure == "destination_full"
-        if authoritative or pending.failures >= config("productionCandidateMaxAttempts", 3) then
+        if authoritative or pending.failures >= (validNumber(U().config("productionCandidateMaxAttempts"))
+            or SC.Config.defaults.productionCandidateMaxAttempts) then
             state.toolFetch = nil
             return blockOrder(order, pending.lastFailure)
         end
@@ -1483,7 +1493,8 @@ local function returnBorrowedTool(actor, order, state)
             or pending.lastFailure == "base_storage_changed"
             or pending.lastFailure == "borrowed_supply_missing"
             or pending.lastFailure == "destination_full"
-        if authoritative or pending.failures >= config("productionCandidateMaxAttempts", 3) then
+        if authoritative or pending.failures >= (validNumber(U().config("productionCandidateMaxAttempts"))
+            or SC.Config.defaults.productionCandidateMaxAttempts) then
             return blockOrder(order, pending.lastFailure)
         end
         return false, pending.lastFailure
@@ -1552,7 +1563,8 @@ function Disposal.restoreToolLoans(actor, order, state, job)
                 scan = { key = key, cursor = 0 }
                 state.toolLoanScan = scan
             end
-            local budget = math.max(1, math.floor(config("campStorageItemBudget", 80)))
+            local budget = math.max(1, math.floor((validNumber(U().config("campStorageItemBudget"))
+                or SC.Config.defaults.campStorageItemBudget)))
             local function matches(item)
                 local data = U().modData(item)
                 local nativeId = (invoke(item, "getID"))
@@ -1758,7 +1770,8 @@ local function cancelWork(actor, reason)
 end
 
 local function actionTimedOut(state)
-    return now() - (state.work.startedAt or now()) > config("productionActionMaxMs", 120000)
+    return now() - (state.work.startedAt or now()) > (validNumber(U().config("productionActionMaxMs"))
+        or SC.Config.defaults.productionActionMaxMs)
 end
 
 local function enduranceSufficient(actor)
@@ -1769,7 +1782,7 @@ end
 local function rest(actor, order, state, topic, runtime)
     local current = now()
     if state.restUntil == nil then
-        state.restUntil = current + config("productionRestMaxMs", 60000)
+        state.restUntil = current + (validNumber(U().config("productionRestMaxMs")) or SC.Config.defaults.productionRestMaxMs)
         U().stop(actor)
         if topic then speak(actor, topic, nil, "rest:" .. tostring(current), runtime) end
     end
@@ -2053,7 +2066,8 @@ local function inspectTree(square, x, y, z)
     if not tree or not treeInWorld(tree) then return nil end
     local size, sizeOk = invoke(tree, "getSize")
     if sizeOk and tonumber(size) ~= nil
-        and tonumber(size) < config("productionMinimumTreeSize", 2) then return nil end
+        and tonumber(size) < (validNumber(U().config("productionMinimumTreeSize"))
+            or SC.Config.defaults.productionMinimumTreeSize) then return nil end
     return { key = "tree:" .. pointKey(x, y, z), x = x, y = y, z = z, tree = tree }
 end
 
@@ -2114,7 +2128,8 @@ local function pollChop(actor, order, state, context)
         end
         if health ~= nil then work.lastHealth = health end
         claim(work.key, order.id, context.actorId)
-        if current - work.startedAt > config("productionChopMaxMs", 180000) then
+        if current - work.startedAt > (validNumber(U().config("productionChopMaxMs"))
+            or SC.Config.defaults.productionChopMaxMs) then
             local cancelled, cancelReason = cancelWork(actor, "production_chop_timeout")
             if cancelled ~= true then return false, cancelReason or "chop_cancel_failed" end
             state.work, state.target = nil, nil
@@ -2124,11 +2139,13 @@ local function pollChop(actor, order, state, context)
             return false, "chop_timeout"
         end
         if not chopSession.native
-            and current - work.lastProgressAt >= config("productionChopStallMs", 6000) then
+            and current - work.lastProgressAt >= (validNumber(U().config("productionChopStallMs"))
+                or SC.Config.defaults.productionChopStallMs) then
             chopSession.fallback = true
         end
         if chopSession.fallback and not chopSession.native
-            and current - (work.lastEmulatedAt or 0) >= config("productionChopFallbackHitMs", 1500) then
+            and current - (work.lastEmulatedAt or 0) >= (validNumber(U().config("productionChopFallbackHitMs"))
+                or SC.Config.defaults.productionChopFallbackHitMs) then
             work.lastEmulatedAt = current
             local native = natives()
             local emulated = native and type(native.emulateWorkEvent) == "function"
@@ -2381,7 +2398,8 @@ end
 
 local function sawFailure(order, state, reason)
     state.sawFailures = (state.sawFailures or 0) + 1
-    if state.sawFailures >= config("productionCandidateMaxAttempts", 3) then
+    if state.sawFailures >= (validNumber(U().config("productionCandidateMaxAttempts"))
+        or SC.Config.defaults.productionCandidateMaxAttempts) then
         state.sawFailures = 0
         return blockOrder(order, reason)
     end
@@ -2457,7 +2475,8 @@ local function pollSaw(actor, order, state, context)
             -- log proves it did not commit. Retire this dead attempt so Retry
             -- can create a replacement instead of polling it forever.
             state.work = nil
-            state.sawRetryAt = now() + config("productionRetryBaseMs", 750)
+            state.sawRetryAt = now() + (validNumber(U().config("productionRetryBaseMs"))
+                or SC.Config.defaults.productionRetryBaseMs)
             clearSawReceipt(actor, order.id)
         end
         return sawFailure(order, state, reason == "saw_not_committed" and "saw_incomplete" or reason)
@@ -2633,7 +2652,8 @@ local function graveSiteInspector(zone, bodyAnchor)
         if #graveObjects(square) > 0 or #graveObjects(partner) > 0 then return nil end
         if not U().isSquareFree(square) or not U().isSquareFree(partner) then return nil end
         if bodyAnchor then
-            local radius = math.max(0, math.floor(config("productionBurialBodyRadius", 2)))
+            local radius = math.max(0, math.floor((validNumber(U().config("productionBurialBodyRadius"))
+                or SC.Config.defaults.productionBurialBodyRadius)))
             if bodyAnchor.z ~= z or bodyAnchor.x < x - 1 - radius
                 or bodyAnchor.x > x + radius or bodyAnchor.y < y - radius
                 or bodyAnchor.y > y + radius then return nil end
@@ -2823,8 +2843,7 @@ end
 local function bodyContentsStatus(body, actor)
     local container = invoke(body, "getContainer")
     if container == nil then return "clear", 0 end
-    local budget = math.max(16, math.floor(tonumber(
-        U().config("productionDisposalScanBudget")) or 256))
+    local budget = math.max(16, math.floor(U().config("productionDisposalScanBudget")))
     local blocked, count = nil, 0
     local complete = true
     local function inspect(item)
@@ -2907,7 +2926,8 @@ end
 burialBodyNear = function(order, grave, actor, id)
     local zone = zoneFor(order)
     if not zone then return nil, nil, "invalid_production_zone" end
-    local radius = math.max(0, math.floor(config("productionBurialBodyRadius", 2)))
+    local radius = math.max(0, math.floor((validNumber(U().config("productionBurialBodyRadius"))
+        or SC.Config.defaults.productionBurialBodyRadius)))
     local px, py = gravePartner(grave)
     local carrying, claimed = 0, 0
     for y = math.min(grave.y, py) - radius, math.max(grave.y, py) + radius do
@@ -3026,7 +3046,8 @@ local function pollFill(actor, order, state, context)
     local info = primaryGraveAt(work.grave)
     if not info or not info.filled then
         state.fillFailures = (state.fillFailures or 0) + 1
-        if state.fillFailures >= config("productionCandidateMaxAttempts", 3) then
+        if state.fillFailures >= (validNumber(U().config("productionCandidateMaxAttempts"))
+            or SC.Config.defaults.productionCandidateMaxAttempts) then
             state.fillFailures = 0
             return blockOrder(order, "fill_unverified")
         end
@@ -3078,7 +3099,8 @@ local function fillGrave(actor, order, state, grave, context)
         releaseClaim(grave.key, context.actorId)
         scheduleToolReturn(state, "diggrave")
         state.fillFailures = (state.fillFailures or 0) + 1
-        if state.fillFailures >= config("productionCandidateMaxAttempts", 3) then
+        if state.fillFailures >= (validNumber(U().config("productionCandidateMaxAttempts"))
+            or SC.Config.defaults.productionCandidateMaxAttempts) then
             state.fillFailures = 0
             return blockOrder(order, reason or "fill_rejected")
         end
@@ -3557,7 +3579,8 @@ function Disposal.nextSource(actor, order, state, context, zone)
     local burning = zone.kind == "pyre"
     local recover = burning and Disposal.recoversBelongings(order)
         and Disposal.belongingsFloor(actor, nil, true) ~= nil
-    local budget = config("productionCorpseScanSquaresPerSlice", 48)
+    local budget = (validNumber(U().config("productionCorpseScanSquaresPerSlice"))
+        or SC.Config.defaults.productionCorpseScanSquaresPerSlice)
     local pendingReason
     for _ = 1, #sources do
         if search.index > #sources then search.index = 1 end
@@ -3840,9 +3863,11 @@ end
 function Production.validatePyreZone(zone)
     if type(zone) ~= "table" or tonumber(zone.x1) == nil then return false, "invalid_zone" end
     if (tonumber(zone.z) or 0) ~= 0 then return false, "not_ground_level" end
-    local clearance = math.max(0, math.floor(config("productionPyreClearance", 2)))
+    local clearance = math.max(0, math.floor((validNumber(U().config("productionPyreClearance"))
+        or SC.Config.defaults.productionPyreClearance)))
     local distance = math.max(clearance,
-        math.floor(config("productionPyreStructureDistance", 4)))
+        math.floor((validNumber(U().config("productionPyreStructureDistance"))
+            or SC.Config.defaults.productionPyreStructureDistance)))
     for _, storage in ipairs(SC.BaseLife.storageRows(nil, false)) do
         local sx, sy = tonumber(storage.x), tonumber(storage.y)
         if sx and sy and (tonumber(storage.z) or 0) == zone.z
@@ -3897,7 +3922,8 @@ end
 
 -- Fire on any tile beyond the pyre and its margin is a spreading fire.
 function Disposal.fireSpread(zone)
-    local margin = math.max(0, math.floor(config("productionBurnFireSpreadMargin", 1)))
+    local margin = math.max(0, math.floor((validNumber(U().config("productionBurnFireSpreadMargin"))
+        or SC.Config.defaults.productionBurnFireSpreadMargin)))
     local reach = margin + 3
     for y = zone.y1 - reach, zone.y2 + reach do
         for x = zone.x1 - reach, zone.x2 + reach do
@@ -4028,7 +4054,8 @@ end
 
 -- Nobody but the igniter stands within reach of the body being lit.
 function Disposal.bystanderNear(actor, square)
-    local limit = config("productionPyreBystanderDistance", 2)
+    local limit = (validNumber(U().config("productionPyreBystanderDistance"))
+        or SC.Config.defaults.productionPyreBystanderDistance)
     local function near(other)
         return other ~= nil and other ~= actor and not U().isDead(other)
             and U().distance(other, square) <= limit
@@ -4046,7 +4073,8 @@ end
 -- Burning --------------------------------------------------------------------
 
 function Disposal.watchSquare(actor, zone)
-    local distance = math.max(1, math.floor(config("productionPyreWatchDistance", 3)))
+    local distance = math.max(1, math.floor((validNumber(U().config("productionPyreWatchDistance"))
+        or SC.Config.defaults.productionPyreWatchDistance)))
     local cx, cy = math.floor((zone.x1 + zone.x2) / 2), math.floor((zone.y1 + zone.y2) / 2)
     local best, bestDistance
     for _, point in ipairs({
@@ -4064,7 +4092,8 @@ end
 
 -- Stand clear of a burning pyre: at least the watch distance from every tile.
 function Disposal.keepWatch(actor, order, zone)
-    local distance = math.max(1, math.floor(config("productionPyreWatchDistance", 3)))
+    local distance = math.max(1, math.floor((validNumber(U().config("productionPyreWatchDistance"))
+        or SC.Config.defaults.productionPyreWatchDistance)))
     local x, y = U().position(actor)
     if x ~= nil and Disposal.ringDistance(zone, math.floor(x), math.floor(y)) >= distance then
         return "production_watching_fire"
@@ -4414,7 +4443,8 @@ function Disposal.pollBurn(actor, order, state, context)
         work.finishedAt = now()
     end
     local lit = Disposal.squareOnFire(U().gridSquare(work.x, work.y, work.z))
-    if not lit and now() - work.finishedAt < config("productionBurnIgniteVerifyMs", 6000) then
+    if not lit and now() - work.finishedAt < (validNumber(U().config("productionBurnIgniteVerifyMs"))
+        or SC.Config.defaults.productionBurnIgniteVerifyMs) then
         return true, "production_burn_verifying"
     end
     state.work = nil
@@ -4424,7 +4454,8 @@ function Disposal.pollBurn(actor, order, state, context)
         noteCandidateFailure(order, "pyre-body", work.key, "burn_unverified", zoneFor(order))
         if Disposal.raining() then return blockOrder(order, "raining") end
         state.burnFailures = (state.burnFailures or 0) + 1
-        if state.burnFailures >= config("productionCandidateMaxAttempts", 3) then
+        if state.burnFailures >= (validNumber(U().config("productionCandidateMaxAttempts"))
+            or SC.Config.defaults.productionCandidateMaxAttempts) then
             state.burnFailures = 0
             return blockOrder(order, "burn_unverified")
         end
@@ -4464,7 +4495,8 @@ function Disposal.pollWatch(actor, order, state, context)
     end
     local burning = Disposal.pyreBurning(zone)
     local burnedFor = current - burn.litAt
-    if burning and burnedFor < config("productionBurnWatchMaxMs", 240000) then
+    if burning and burnedFor < (validNumber(U().config("productionBurnWatchMaxMs"))
+        or SC.Config.defaults.productionBurnWatchMaxMs) then
         speak(actor, "burn.watch", nil, burn.key .. ":" .. tostring(math.floor(burnedFor / 30000)),
             context.runtime)
         return true, Disposal.keepWatch(actor, order, zone)
@@ -4472,7 +4504,8 @@ function Disposal.pollWatch(actor, order, state, context)
     state.burn = nil
     releaseClaim(pyreKey, context.actorId)
     releaseClaim(burn.key, context.actorId)
-    if not burning and burnedFor < config("productionBurnCreditMs", 20000)
+    if not burning and burnedFor < (validNumber(U().config("productionBurnCreditMs"))
+        or SC.Config.defaults.productionBurnCreditMs)
         and Disposal.bodyAt(burn.body, U().gridSquare(burn.x, burn.y, burn.z)) then
         local data = Disposal.bodyData(burn.body)
         if data then data[Production.BURNED_TAG] = nil end
@@ -4568,7 +4601,8 @@ function Disposal.dragFailure(order, state, context, reason)
     end
     Disposal.abandonHaul(state, context)
     state.dragFailures = (state.dragFailures or 0) + 1
-    if state.dragFailures >= config("productionCandidateMaxAttempts", 3) then
+    if state.dragFailures >= (validNumber(U().config("productionCandidateMaxAttempts"))
+        or SC.Config.defaults.productionCandidateMaxAttempts) then
         state.dragFailures = 0
         return blockOrder(order, "drag_unavailable")
     end
@@ -4683,7 +4717,8 @@ function Disposal.leaveOutside(actor, order, state, context, haul, reason, refus
     haul.outdoorDropSince = haul.outdoorDropSince or now()
     local outside, outsideReason = Disposal.safeDropOutside(actor, haul)
     if outside ~= true then
-        if now() - haul.outdoorDropSince < config("productionCorpseOutdoorDropMs", 30000) then
+        if now() - haul.outdoorDropSince < (validNumber(U().config("productionCorpseOutdoorDropMs"))
+            or SC.Config.defaults.productionCorpseOutdoorDropMs) then
             if outside == nil then return true, outsideReason end
             return true, "waiting_for_outdoor_drop:" .. tostring(outsideReason)
         end
@@ -4763,7 +4798,8 @@ function Disposal.departure(actor, order, context, zone, haul, reach)
         local intent = { workCampOnly = true, workReach = reach == true }
         local started, job = pcall(navigation.beginPathSearch, haul.square, target, nil, {
             actor = actor, draggingBody = true, alternatives = false,
-            nodeBudget = config("productionCorpseDepartureNodeBudget", 900),
+            nodeBudget = (validNumber(U().config("productionCorpseDepartureNodeBudget"))
+                or SC.Config.defaults.productionCorpseDepartureNodeBudget),
             squareAdmission = function(square)
                 return navigation._workSquareAdmitted(square, intent)
             end,
@@ -4776,7 +4812,8 @@ function Disposal.departure(actor, order, context, zone, haul, reach)
         haul.departure = info
     end
     local resumed, status, path = pcall(navigation.resumePathSearch, info.job,
-        config("productionCorpseDepartureNodeQuota", 64))
+        (validNumber(U().config("productionCorpseDepartureNodeQuota"))
+            or SC.Config.defaults.productionCorpseDepartureNodeQuota))
     if resumed and status == "pending" and now() - info.startedAt < 10000 then return nil end
     info.job, info.done = nil, true
     local first = resumed and type(path) == "table" and path[2] or nil
@@ -4899,7 +4936,7 @@ function Disposal.stepToBody(actor, haul)
     local bx, by, bz = utility.position(haul.body)
     local ax, ay = utility.position(actor)
     if bx == nil or ax == nil then return true end
-    local reach = config("productionCorpseGrabReach", 0.85)
+    local reach = (validNumber(U().config("productionCorpseGrabReach")) or SC.Config.defaults.productionCorpseGrabReach)
     local function within()
         local x, y = utility.position(actor)
         return x ~= nil and math.sqrt((bx - x) ^ 2 + (by - y) ^ 2) <= reach
@@ -4909,7 +4946,8 @@ function Disposal.stepToBody(actor, haul)
         return true
     end
     haul.stepSince = haul.stepSince or now()
-    if now() - haul.stepSince > config("productionCorpseGrabStepMs", 3000) then
+    if now() - haul.stepSince > (validNumber(U().config("productionCorpseGrabStepMs"))
+        or SC.Config.defaults.productionCorpseGrabStepMs) then
         haul.stepSince = nil
         return true
     end
@@ -4957,7 +4995,8 @@ function Disposal.pollGrab(actor, order, state, context)
     local dragging = native ~= nil and type(native.isDraggingCorpse) == "function"
         and native.isDraggingCorpse(actor) == true
     if not dragging then
-        if haul and now() - work.finishedAt < config("productionCorpseDragStartMs", 4000) then
+        if haul and now() - work.finishedAt < (validNumber(U().config("productionCorpseDragStartMs"))
+            or SC.Config.defaults.productionCorpseDragStartMs) then
             return true, "production_grab_verifying"
         end
         state.work = nil
@@ -5017,7 +5056,7 @@ function Disposal.bodyPoint(actor)
     local fx = tonumber((select(1, invoke(forward, "getX"))))
     local fy = tonumber((select(1, invoke(forward, "getY"))))
     if x == nil or fx == nil or fy == nil then return nil end
-    local lead = config("productionCorpseDragLead", 0.33)
+    local lead = (validNumber(U().config("productionCorpseDragLead")) or SC.Config.defaults.productionCorpseDragLead)
     return x + fx * lead, y + fy * lead
 end
 
@@ -5027,7 +5066,7 @@ function Disposal.bodyOver(actor, square)
     local bx, by = Disposal.bodyPoint(actor)
     local sx, sy = U().position(square)
     if bx == nil or sx == nil then return false end
-    local margin = config("productionCorpseTileMargin", 0.15)
+    local margin = (validNumber(U().config("productionCorpseTileMargin")) or SC.Config.defaults.productionCorpseTileMargin)
     local fx, fy = bx - math.floor(sx), by - math.floor(sy)
     return fx >= margin and fx <= 1 - margin and fy >= margin and fy <= 1 - margin
 end
@@ -5132,8 +5171,9 @@ function Disposal.continueDrag(actor, order, state, context, zone)
         -- back and forth on a snagged body does not count. A steady haul
         -- through several doors runs until the outer timeout.
         local stalled = now() - (haul.dragProgressAt or haul.dragStartedAt or now())
-            > config("productionCorpseDragStallMs", 20000)
-        if stalled or elapsed > config("productionCorpseDragTimeoutMs", 300000) then
+            > (validNumber(U().config("productionCorpseDragStallMs")) or SC.Config.defaults.productionCorpseDragStallMs)
+        if stalled or elapsed > (validNumber(U().config("productionCorpseDragTimeoutMs"))
+            or SC.Config.defaults.productionCorpseDragTimeoutMs) then
             local reason = stalled and "drag_stalled" or "drag_timeout"
             local handled, windowReason = Disposal.tryWindow(actor, order, state, context,
                 zone, haul, reason)
@@ -5295,7 +5335,8 @@ function Disposal.beginWindowScan(actor, zone, haul, reach)
     local floor = Disposal.destinationFloor(zone, haul)
     if z < floor then return nil end
     local radius = math.max(1, math.min(10,
-        math.floor(config("productionCorpseWindowRadius", 6))))
+        math.floor((validNumber(U().config("productionCorpseWindowRadius"))
+            or SC.Config.defaults.productionCorpseWindowRadius))))
     return { x = x, y = y, z = z, floor = floor, radius = radius, here = here,
         reach = reach == true, cursor = 0 }
 end
@@ -5330,7 +5371,8 @@ function Disposal.resumeWindowScan(actor, scan)
     local side = scan.radius * 2 + 1
     local total = side * side
     local stop = math.min(total, scan.cursor
-        + math.max(1, math.floor(config("productionCorpseWindowScanSquares", 32))))
+        + math.max(1, math.floor((validNumber(U().config("productionCorpseWindowScanSquares"))
+            or SC.Config.defaults.productionCorpseWindowScanSquares))))
     while scan.cursor < stop do
         local x = scan.x + scan.cursor % side - scan.radius
         local y = scan.y + math.floor(scan.cursor / side) - scan.radius
@@ -5386,7 +5428,8 @@ end
 -- applies.
 function Disposal.tryWindow(actor, order, state, context, zone, haul, reason)
     if haul.windowSearched == true
-        or (haul.windowThrows or 0) >= config("productionCorpseWindowThrows", 1) then
+        or (haul.windowThrows or 0) >= (validNumber(U().config("productionCorpseWindowThrows"))
+            or SC.Config.defaults.productionCorpseWindowThrows) then
         return nil
     end
     local scan = haul.windowScan
@@ -5417,7 +5460,8 @@ function Disposal.continueToWindow(actor, order, state, context, zone, haul)
         haul.giveUpReason, haul.giveUpRefuse = reason, true
         return Disposal.leaveOutside(actor, order, state, context, haul, reason, true)
     end
-    if now() - window.since > config("productionCorpseWindowDragMs", 30000) then
+    if now() - window.since > (validNumber(U().config("productionCorpseWindowDragMs"))
+        or SC.Config.defaults.productionCorpseWindowDragMs) then
         return abandonWindow("window_unreachable")
     end
     state.phase = "dragging"
@@ -5481,8 +5525,8 @@ function Disposal.pollThrow(actor, order, state, context)
     end
     local native = natives()
     local limit = window and window.falls == true
-        and config("productionCorpseFallVerifyMs", 10000)
-        or config("productionCorpseThrowVerifyMs", 4000)
+        and (validNumber(U().config("productionCorpseFallVerifyMs")) or SC.Config.defaults.productionCorpseFallVerifyMs)
+        or (validNumber(U().config("productionCorpseThrowVerifyMs")) or SC.Config.defaults.productionCorpseThrowVerifyMs)
     if native and type(native.isDraggingCorpse) == "function"
         and native.isDraggingCorpse(actor) == true then
         if now() - work.finishedAt < limit then return true, "production_throw_verifying" end
@@ -5533,7 +5577,8 @@ function Disposal.pollThrow(actor, order, state, context)
     -- more from where it lies.
     if select(1, invoke(square, "getRoom")) ~= nil then
         haul.throwMisses = (haul.throwMisses or 0) + 1
-        if haul.throwMisses <= config("productionCorpseThrowRetries", 1) then
+        if haul.throwMisses <= (validNumber(U().config("productionCorpseThrowRetries"))
+            or SC.Config.defaults.productionCorpseThrowRetries) then
             haul.windowThrows = math.max(0, (haul.windowThrows or 1) - 1)
         end
         return true, "production_throw_missed"
@@ -5593,7 +5638,8 @@ function Disposal.pollDrop(actor, order, state, context, options)
     local body, square
     if not stillDragging and haul then body, square = Disposal.findTagged(actor, haul.tag, 2) end
     if not body then
-        if now() - work.finishedAt < config("productionCorpseDropVerifyMs", 4000) then
+        if now() - work.finishedAt < (validNumber(U().config("productionCorpseDropVerifyMs"))
+            or SC.Config.defaults.productionCorpseDropVerifyMs) then
             return true, "production_drop_verifying"
         end
         state.work = nil
@@ -5648,7 +5694,8 @@ function Disposal.disposePlaced(actor, order, state, context, zone)
         local x, y, z = U().position(haul.square)
         if not Disposal.inside(zone, x, y, z) then
             haul.attempts = (haul.attempts or 0) + 1
-            if haul.attempts >= config("productionCorpsePlacementAttempts", 2) then
+            if haul.attempts >= (validNumber(U().config("productionCorpsePlacementAttempts"))
+                or SC.Config.defaults.productionCorpsePlacementAttempts) then
                 Disposal.clearTag(haul.body)
                 Disposal.abandonHaul(state, context)
                 return blockOrder(order, "pyre_placement_failed")
@@ -5670,7 +5717,8 @@ function Disposal.disposePlaced(actor, order, state, context, zone)
     end
     if not bodyLandedByGrave(haul.square, grave) then
         haul.attempts = (haul.attempts or 0) + 1
-        if haul.attempts >= config("productionCorpsePlacementAttempts", 2) then
+        if haul.attempts >= (validNumber(U().config("productionCorpsePlacementAttempts"))
+            or SC.Config.defaults.productionCorpsePlacementAttempts) then
             Disposal.clearTag(haul.body)
             Disposal.abandonHaul(state, context)
             return blockOrder(order, "grave_placement_failed")
@@ -5756,7 +5804,8 @@ function Disposal.refuseHaul(haul)
     if Disposal.refusedTags[tag] == nil then
         Disposal.refusedOrder[#Disposal.refusedOrder + 1] = tag
     end
-    Disposal.refusedTags[tag] = now() + config("productionCorpseHaulRefusedMs", 600000)
+    Disposal.refusedTags[tag] = now() + (validNumber(U().config("productionCorpseHaulRefusedMs"))
+        or SC.Config.defaults.productionCorpseHaulRefusedMs)
     while #Disposal.refusedOrder > 32 do
         Disposal.refusedTags[table.remove(Disposal.refusedOrder, 1)] = nil
     end

@@ -20,7 +20,7 @@ SC.GameplayUtil = {
     hasMethod = function(value, method) return type(value[method]) == "function" end,
     instanceOf = function() return false end,
     characterStatValue = function(_, _, fallback) return fallback end,
-    config = function() return nil end,
+    config = SC.Config.get,
     idOf = function(value) return value.id end,
 }
 SC.Combat = { weaponAvailability = function() return 2, 2 end }

@@ -723,7 +723,7 @@ function retryChecks.haulScanExhausted(job)
 end
 
 function retryChecks.attemptsExhausted(job)
-    return (tonumber(job.attempts) or 0) >= (tonumber(SC.GameplayUtil.config("baseJobParkAfterFailures")) or 6)
+    return (tonumber(job.attempts) or 0) >= SC.Config.get("baseJobParkAfterFailures")
 end
 
 function retryChecks.navigationRearmed(job, reason)

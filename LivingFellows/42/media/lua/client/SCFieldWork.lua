@@ -123,7 +123,7 @@ end
 local function followers(player, kind, popup)
     local result = {}
     local range = kind and leash(kind) or math.max(HARVEST_LEASH, CHOP_LEASH)
-    local maximum = U().config("maxCompanions") or 16
+    local maximum = U().config("maxCompanions")
     local living
     if popup then living = popup.living or {} else living = U().registryLiving(maximum) end
     for index, actor in ipairs(living) do
@@ -147,7 +147,7 @@ local function workerFor(actor)
     return active.workers[id], id
 end
 local function actorFor(id)
-    for _, actor in ipairs(U().registryLiving(U().config("maxCompanions") or 16)) do
+    for _, actor in ipairs(U().registryLiving(U().config("maxCompanions"))) do
         if tostring(U().idOf(actor) or "") == id then return actor end
     end
     return nil
@@ -457,7 +457,7 @@ local function fullLoad(actor, worker, order)
     local _, capacity = U().carryLoad(actor)
     if expected <= 0 or not capacity or capacity <= 0 then return FULL_LOAD end
     local limit = overloadAllowed(actor)
-        and (tonumber(U().config("logisticsOverloadHardLoadRatio")) or 1.2) or 1.0
+        and (U().config("logisticsOverloadHardLoadRatio")) or 1.0
     return math.max(0, math.min(FULL_LOAD, limit - expected / capacity))
 end
 local function firstTargetFits(actor, worker, order)
@@ -469,7 +469,7 @@ local function firstTargetFits(actor, worker, order)
     local expected = math.max(tonumber(worker.yieldWeight) or 0,
         tonumber(worker.yieldEstimate) or 0)
     local limit = overloadAllowed(actor)
-        and (tonumber(U().config("logisticsOverloadHardLoadRatio")) or 1.2) or 1.0
+        and (U().config("logisticsOverloadHardLoadRatio")) or 1.0
     return (weight + expected) / capacity <= limit
 end
 

@@ -39,7 +39,7 @@ local object={x=1,y=1,z=0}
 local job={id="job:701",type="sort",state="active",reservedBy=actor.id,target={}}
 local activeJob=job
 local function call(o,m,...) if o and type(o[m])=="function" then return o[m](o,...),true end;return nil,false end
-SC.GameplayUtil={call=call,nowMs=function() return clock end,config=function() return nil end,
+SC.GameplayUtil={call=call,nowMs=function() return clock end,config=SC.Config.get,
     idOf=function(a) return a.id end,inventory=function(a) return a.inventory end,
     inventoryContains=contains,transferItemVerified=transfer,itemType=function(i) return i.kind end,
     itemWeight=function(i) return i.weight end,itemHasTag=function() return false end,

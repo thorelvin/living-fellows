@@ -50,8 +50,7 @@ end
 local function carriedItems(actor, verifyAll)
     local root = inventory(actor)
     if not root then return {}, false end
-    local itemLimit = verifyAll and (SC.Config and SC.Config.get("persistence", "maxSavedInventoryItems") or 2048)
-        or CARRY_SCAN_LIMIT
+    local itemLimit = verifyAll and U().config("persistenceMaxInventoryItems") or CARRY_SCAN_LIMIT
     local bagLimit = verifyAll and itemLimit + 1 or BAG_SCAN_LIMIT
     local items, queue, seen = {}, { root }, { [root] = true }
     local complete = true

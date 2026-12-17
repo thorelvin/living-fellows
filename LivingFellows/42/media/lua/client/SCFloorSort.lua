@@ -112,8 +112,7 @@ local function markedBelongingsFloor(zone)
 end
 
 local function pyreClearanceByFloor(base)
-    local config = U().config
-    local clearance = math.max(0, math.floor(tonumber(config and config("productionPyreClearance")) or 2))
+    local clearance = math.max(0, math.floor(U().config("productionPyreClearance")))
     local floors = {}
     for _, zone in ipairs(base and base.zones or {}) do
         if zone.kind == "pyre" then
@@ -909,9 +908,8 @@ local function pickupVisual(actor, job, selected)
         end
         local status = SC.NativeActions and SC.NativeActions.visualStatus
             and SC.NativeActions.visualStatus(actor, "loot_container") or nil
-        local timeout = type(U().config) == "function"
-            and tonumber(U().config("actionAnimationTimeoutMs")) or nil
-        if status == "active" and now() - visual.startedAt < (timeout or 12000) then
+        local timeout = U().config("actionAnimationTimeoutMs")
+        if status == "active" and now() - visual.startedAt < timeout then
             return false, "floor_pickup_animation", false
         end
         local stopped, stopReason = Floor.pause(actor, job,

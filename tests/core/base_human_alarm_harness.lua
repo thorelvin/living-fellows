@@ -44,7 +44,8 @@ register(second, false, "hostile")
 local lastEnemy = register(third, false, "hostile")
 SC.Registry = { snapshot = function() reads = reads + 1; return rows end }
 SC.GameplayUtil = {
-    config = function() return nil end, nowMs = function() return clock end,
+    config = SC.Config.get,
+    nowMs = function() return clock end,
     position = function(value) if value then return value.x, value.y, value.z end end,
     idOf = function(value) return value and value.id end,
     resolveActor = function(id) return actors[id] end,

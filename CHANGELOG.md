@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.298 - Use live catalog values for camp work
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Read camp, production, animal, logistics and work voice settings from the loaded catalog while retaining their existing limits and retries.
+
 ## 0.27.297 - Use live catalog values in combat and navigation
 
 Bridge protocol 42.22-isocompanion-41.

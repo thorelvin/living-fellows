@@ -382,15 +382,15 @@ end
 
 local function loadRatios(role, actor)
     if overloadAllowed(actor) then
-        return U().config("logisticsOverloadSoftLoadRatio") or 1.0,
-            U().config("logisticsOverloadHardLoadRatio") or 1.2
+        return U().config("logisticsOverloadSoftLoadRatio"),
+            U().config("logisticsOverloadHardLoadRatio")
     end
     if role == "quartermaster" then
-        return U().config("logisticsQuartermasterSoftLoadRatio") or 0.82,
-            U().config("logisticsQuartermasterHardLoadRatio") or 0.95
+        return U().config("logisticsQuartermasterSoftLoadRatio"),
+            U().config("logisticsQuartermasterHardLoadRatio")
     end
-    return U().config("logisticsSoftLoadRatio") or 0.72,
-        U().config("logisticsHardLoadRatio") or 0.90
+    return U().config("logisticsSoftLoadRatio"),
+        U().config("logisticsHardLoadRatio")
 end
 
 function Logistics.physicalLoadLimit(actor)
@@ -718,7 +718,7 @@ function Logistics.audit(actor, preparedInventory)
     local counts, gearCounts, items = {}, {}, {}
     local cargoWeight = 0
     local root = U().inventory(actor)
-    local scanBudget = { remaining = U().config("logisticsInventoryItemBudget") or 256 }
+    local scanBudget = { remaining = U().config("logisticsInventoryItemBudget") }
     if preparedInventory then
         counts, gearCounts, items, cargoWeight = preparedInventory.counts,
             preparedInventory.gearCounts, preparedInventory.items, preparedInventory.cargoWeight
@@ -943,7 +943,7 @@ function Logistics.clothingUpgrade(actor, item)
     local replacements = replacementItems(actor, location)
     local current = replacements[1]
     if isWorn(actor, item, location) then return false, 0, current, location end
-    local minimum = U().config("logisticsClothingUpgradeMinimum") or 8
+    local minimum = U().config("logisticsClothingUpgradeMinimum")
     local candidateScore
     -- Fit a loose spare to the uncovered limb before considering replacement.
     if current then
@@ -1005,7 +1005,7 @@ function Logistics.bagUpgrade(actor, item)
         currentScore = currentScore + (tonumber(replacedScore) or 0)
     end
     local difference = score - currentScore
-    return difference >= (U().config("logisticsBagUpgradeMinimum") or 2),
+    return difference >= (U().config("logisticsBagUpgradeMinimum")),
         difference, current, location
 end
 
@@ -1840,8 +1840,8 @@ function moveMemory.note(actor, kind, item, current)
     end
     record.failures = record.failures + 1
     local returningLoot = states[actor] and states[actor].lootReturnCleanup == true
-    local base = returningLoot and 180000 or tonumber(U().config("logisticsFailureCooldownMs")) or 30000
-    local cap = tonumber(U().config("logisticsFailureMaxCooldownMs")) or 600000
+    local base = returningLoot and 180000 or U().config("logisticsFailureCooldownMs")
+    local cap = U().config("logisticsFailureMaxCooldownMs")
     record.retryAt = current + (returningLoot and base
         or math.min(cap, base * (2 ^ math.min(8, record.failures - 1))))
     if returningLoot then
@@ -2628,7 +2628,7 @@ storageFor = function(actor, item, category, dedicatedOnly, ownerState, nearestA
                 and ownerState.excludedStorages[storage.id]) then
                 local container, owner = SC.BaseLife.resolveContainer(storage)
                 local distance = U().distance(actor, owner or container or storage)
-                if distance <= (U().config("logisticsStorageRange") or 32)
+                if distance <= (U().config("logisticsStorageRange"))
                     and container ~= U().inventory(actor) then
                     local room, reason = U().containerHasRoom(container, actor, item)
                     if room then
@@ -4366,7 +4366,7 @@ function Logistics.update(actor, player, runtime)
     local storageFull
     if not state.destination then
         local destination, routeReason, receipt, full = storageFor(actor, state.item,
-            state.category, dedicatedOnly, state, U().config("logisticsDepositSurveyWaitMs") or 3000)
+            state.category, dedicatedOnly, state, U().config("logisticsDepositSurveyWaitMs"))
         storageFull = full
         if not storageFull then state.overflowSurvey = nil end
         state.destination = destination

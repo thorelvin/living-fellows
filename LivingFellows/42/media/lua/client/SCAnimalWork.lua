@@ -35,9 +35,11 @@ A.species = {
 }
 
 local function U() return SC.GameplayUtil end
-local function C(key, fallback)
-    local value = tonumber(U().config(key))
-    return value and value == value and value ~= math.huge and value ~= -math.huge and value or fallback
+local function validNumber(value)
+    if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then
+        return nil
+    end
+    return value
 end
 local function read(object, method, ...) return U().call(object, method, ...) end
 local function value(object, method, ...)
@@ -63,7 +65,7 @@ local function time()
     if not okay then return nil, nil end
     return n(gt, "getTimeOfDay"), n(gt, "getWorldAgeHours")
 end
-local function enabled() return C("animalWorkEnabled", 1) == 1 end
+local function enabled() return (validNumber(U().config("animalWorkEnabled")) or SC.Config.defaults.animalWorkEnabled) == 1 end
 local function document()
     return SC.BaseLife and SC.BaseLife.animalDocument and SC.BaseLife.animalDocument() or nil
 end
@@ -96,14 +98,17 @@ function A.speciesFor(kind)
 end
 
 function A.speciesEnabled(name)
-    return name=="chicken" or name=="cattle" and C("animalCattleEnabled",1)==1
-        or name=="sheep" and C("animalSheepEnabled",1)==1
+    return name=="chicken" or name=="cattle" and (validNumber(U().config("animalCattleEnabled"))
+        or SC.Config.defaults.animalCattleEnabled)==1
+        or name=="sheep" and (validNumber(U().config("animalSheepEnabled")) or SC.Config.defaults.animalSheepEnabled)==1
 end
 
 local function animalMilkEnabled(animal)
     local name,profile=A.speciesFor(value(animal,"getAnimalType"))
-    return profile and profile.milk and A.speciesEnabled(name) and C("animalMilkEnabled",1)==1
-        and (name~="sheep" or C("animalSheepMilkEnabled",1)==1)
+    return profile and profile.milk and A.speciesEnabled(name) and (validNumber(U().config("animalMilkEnabled"))
+        or SC.Config.defaults.animalMilkEnabled)==1
+        and (name~="sheep" or (validNumber(U().config("animalSheepMilkEnabled"))
+            or SC.Config.defaults.animalSheepMilkEnabled)==1)
 end
 
 function A.isFeed(item, species)
@@ -165,8 +170,8 @@ function A.herdSpace(row)
     return area and area>=0 and area or nil,minimum
 end
 
-local function percent(name,default)
-    return math.min(100,math.max(0,C(name,default)))/100
+local function percent(value, fallback)
+    return math.min(100, math.max(0, validNumber(value) or fallback)) / 100
 end
 local function milkNumber(number)
     return type(number)=="number" and number==number and number>=0 and number<math.huge
@@ -209,7 +214,8 @@ function A.milkFacts(cow,row)
         if baby and health>0 and (zoneId==nil or row==nil or row.id==nil or tostring(zoneId)==row.id) then calf=true end
     end
     return {amount=amount,capacity=capacity,genetic=genetic,stress=stress,calf=calf,species=species,fluid=profile.milk,
-        reserve=calf and capacity*percent("animalMilkCalfReservePercent",40) or 0}
+        reserve=calf and capacity*percent(U().config("animalMilkCalfReservePercent"),
+            SC.Config.defaults.animalMilkCalfReservePercent) or 0}
 end
 
 function A.milkPlan(cow,row,saved,jobId)
@@ -218,7 +224,8 @@ function A.milkPlan(cow,row,saved,jobId)
         or not hour or hour<7 or hour>=20 or not hours then return nil,"animal_milk_daylight" end
     local facts=A.milkFacts(cow,row)
     if not facts then return nil,"animal_milk_not_ready" end
-    if facts.stress>math.min(40,C("animalMilkMaxStressPercent",40)) then return nil,"animal_milk_stressed" end
+    if facts.stress>math.min(40,(validNumber(U().config("animalMilkMaxStressPercent"))
+        or SC.Config.defaults.animalMilkMaxStressPercent)) then return nil,"animal_milk_stressed" end
     local id=tostring(n(cow,"getAnimalID"))
     if saved and saved.milked~=nil and type(saved.milked)~="table" then return nil,"animal_milk_daily_limit" end
     local previous=saved and saved.milked and saved.milked[id]
@@ -226,10 +233,13 @@ function A.milkPlan(cow,row,saved,jobId)
     local previousDay=type(previous)=="table" and tonumber(previous.day)
     if previous and (not milkNumber(previousDay) or previousDay>day
         or previousDay==day and (not jobId or previous.jobId~=jobId)) then return nil,"animal_milk_daily_limit" end
-    local threshold=facts.calf and percent("animalMilkCalfStartPercent",70) or percent("animalMilkStartPercent",50)
+    local threshold=facts.calf and percent(U().config("animalMilkCalfStartPercent"),
+        SC.Config.defaults.animalMilkCalfStartPercent) or percent(U().config("animalMilkStartPercent"),
+        SC.Config.defaults.animalMilkStartPercent)
     local continuing=jobId and previous and previousDay==day and previous.jobId==jobId
     if not continuing and facts.amount+0.0001<facts.capacity*threshold then return nil,"animal_milk_not_ready" end
-    facts.day,facts.urgent=day,facts.amount>=facts.capacity*percent("animalMilkUrgentPercent",80)
+    facts.day,facts.urgent=day,facts.amount>=facts.capacity*percent(U().config("animalMilkUrgentPercent"),
+        SC.Config.defaults.animalMilkUrgentPercent)
     return facts
 end
 
@@ -282,9 +292,11 @@ local function zoneFacts(zone)
     local x, y, z, w, h = n(zone, "getX"), n(zone, "getY"), n(zone, "getZ"),
         n(zone, "getW"), n(zone, "getH")
     local id = value(zone, "getId")
-    local limit=C("animalCattleEnabled",1)==1
-        and math.min(1024,math.max(256,C("animalCattleZoneMaxTiles",1024))) or 256
-    if A.speciesEnabled("sheep") then limit=math.max(limit,math.min(1024,math.max(256,C("animalSheepZoneMaxTiles",1024)))) end
+    local limit=(validNumber(U().config("animalCattleEnabled")) or SC.Config.defaults.animalCattleEnabled)==1
+        and math.min(1024,math.max(256,(validNumber(U().config("animalCattleZoneMaxTiles"))
+            or SC.Config.defaults.animalCattleZoneMaxTiles))) or 256
+    if A.speciesEnabled("sheep") then limit=math.max(limit,math.min(1024,math.max(256,(validNumber(U().config("animalSheepZoneMaxTiles"))
+        or SC.Config.defaults.animalSheepZoneMaxTiles)))) end
     if not id or not x or not y or not z or not w or not h
         or w < 1 or h < 1 or w * h > limit then return nil end
     return { id = tostring(id), native = zone, x1 = x, y1 = y, z = z,
@@ -401,7 +413,7 @@ local function inspectAnimal(row, animal)
     local animalData = value(animal, "getData")
     local female, femaleOkay = read(animalData, "isFemale")
     local cullKnown, led, wild, laying = false, nil, nil, nil
-    if species=="chicken" and C("animalCullEnabled",0)==1 then
+    if species=="chicken" and (validNumber(U().config("animalCullEnabled")) or SC.Config.defaults.animalCullEnabled)==1 then
         local player,playerKnown=read(animalData,"getAttachedPlayer")
         local tree,treeKnown=read(animalData,"getAttachedTree")
         local wildKnown
@@ -482,7 +494,8 @@ local function advance(row, squareLimit)
         end
         return complete
     end
-    local animalBudget = math.min(32, math.max(1, C("animalAuditAnimalBudget", 32)))
+    local animalBudget = math.min(32, math.max(1, (validNumber(U().config("animalAuditAnimalBudget"))
+        or SC.Config.defaults.animalAuditAnimalBudget)))
     while row.index < row.total and squares > 0 and animalBudget > 0 do
         if yielded() then return done(false) end
         local x = row.x1 + row.index % row.width
@@ -693,7 +706,7 @@ function A.milkDestination(actor,item,extra)
 end
 
 local function milkCandidate(row,base)
-    if C("animalMilkEnabled",1)~=1 then return nil end
+    if (validNumber(U().config("animalMilkEnabled")) or SC.Config.defaults.animalMilkEnabled)~=1 then return nil end
     local saved=document() and document().zones[row.id]
     local herd=row.herd or row.cattle.animals
     local count=#herd
@@ -744,10 +757,11 @@ function A.flockTarget(capacity)
     capacity=math.floor(capacity)
     local minimum=A.species.chicken
     local reserve=math.min(capacity-3,math.max(1,math.ceil(capacity
-        *math.max(0,math.min(100,C("animalHutchReservePercent",10)))/100)))
+        *math.max(0,math.min(100,(validNumber(U().config("animalHutchReservePercent"))
+            or SC.Config.defaults.animalHutchReservePercent)))/100)))
     local roosters=minimum.minimumRoosters
     local hens=capacity-reserve-roosters
-    if hens>math.max(2,C("animalSecondRoosterHens",12)) then
+    if hens>math.max(2,(validNumber(U().config("animalSecondRoosterHens")) or SC.Config.defaults.animalSecondRoosterHens)) then
         roosters=2
         hens=capacity-reserve-roosters
     end
@@ -767,7 +781,7 @@ function A.breedingPlan(row,forecast)
         or stock==math.huge or not rate or rate~=rate or rate<=0 or rate==math.huge then
         target.reason="animal_feed_forecast_unverified" return target
     end
-    local days=math.max(1,C("animalFeedHorizonDays",3))
+    local days=math.max(1,(validNumber(U().config("animalFeedHorizonDays")) or SC.Config.defaults.animalFeedHorizonDays))
     local supported=math.floor(stock/(rate*days))
     if supported<target.hens+target.roosters then
         target.roosters=A.species.chicken.minimumRoosters
@@ -813,7 +827,8 @@ function A.keepEgg(row, egg)
     if not okay then return true end
     if fertile~=true then return false end
     local policy=row and row.eggPolicy
-    if C("animalBreedingEnabled",0)~=1 or not policy or policy.verified~=true
+    if (validNumber(U().config("animalBreedingEnabled"))
+        or SC.Config.defaults.animalBreedingEnabled)~=1 or not policy or policy.verified~=true
         or type(policy.keep)~="table" then return true end
     local id=n(egg,"getID")
     return id==nil or policy.keep[tostring(id)]==true
@@ -835,7 +850,8 @@ end
 -- output forecasts and the irreversible action chain remain unvalidated and
 -- deliberately have no production dispatcher in this release.
 function A.cullPlan(row,plan,evidence)
-    if C("animalCullEnabled",0)~=1 then return nil,"animal_cull_disabled" end
+    if (validNumber(U().config("animalCullEnabled"))
+        or SC.Config.defaults.animalCullEnabled)~=1 then return nil,"animal_cull_disabled" end
     if type(row)~="table" or row.complete~=true or row.protected or row.mixed or row.unsupported
         or type(row.animals)~="table" or type(plan)~="table" or plan.verified~=true
         or type(plan.hens)~="number" or type(plan.roosters)~="number"
@@ -853,7 +869,8 @@ function A.cullPlan(row,plan,evidence)
     end
     local _,hours=time()
     local used=A.cullsToday(evidence.counters,hours)
-    local limit=math.min(1,math.max(0,math.floor(C("animalCullPerZonePerDay",1))))
+    local limit=math.min(1,math.max(0,math.floor((validNumber(U().config("animalCullPerZonePerDay"))
+        or SC.Config.defaults.animalCullPerZonePerDay))))
     if used==nil then return nil,"animal_cull_counter_unverified" end
     if used>=limit then return nil,"animal_cull_daily_limit" end
     local candidates,seen={},{}
@@ -904,13 +921,15 @@ function A.doorJob(job)
         return false
     end
     return job.target.operation=="animal_open"
-        or job.target.operation=="animal_close" and C("animalCloseEnabled",1)==1
+        or job.target.operation=="animal_close" and (validNumber(U().config("animalCloseEnabled"))
+            or SC.Config.defaults.animalCloseEnabled)==1
 end
 
 function A.urgentMilkJob(job)
-    return enabled() and C("animalMilkEnabled",1)==1
+    return enabled() and (validNumber(U().config("animalMilkEnabled")) or SC.Config.defaults.animalMilkEnabled)==1
         and (job and job.target and job.target.species=="sheep"
-            and A.speciesEnabled("sheep") and C("animalSheepMilkEnabled",1)==1
+            and A.speciesEnabled("sheep") and (validNumber(U().config("animalSheepMilkEnabled"))
+                or SC.Config.defaults.animalSheepMilkEnabled)==1
             or job and job.target and job.target.species~="sheep" and A.speciesEnabled("cattle"))
         and job and job.type=="farm" and job.target and job.target.operation=="animal_milk"
         and job.target.urgent==true or false
@@ -924,7 +943,8 @@ function A.hutchOperation(hour, closed, inside, total)
     if hour == nil or type(closed) ~= "boolean" then return nil end
     local species = A.species.chicken
     local night = hour >= species.dusk or hour < species.dawn
-    if night and not closed and C("animalCloseEnabled", 1) == 1 then
+    if night and not closed and (validNumber(U().config("animalCloseEnabled"))
+        or SC.Config.defaults.animalCloseEnabled) == 1 then
         -- Grace expiry is a warning, never permission to lock late birds out.
         if type(total)=="number" and total>0 and inside==total then return "animal_close" end
     elseif not night and closed then return "animal_open" end
@@ -995,7 +1015,8 @@ end
 
 local function roostWaiting()
     local hour=time()
-    if hour and ((hour-A.species.chicken.dusk)%24)*60>=C("animalDuskGraceMinutes",60) then
+    if hour and ((hour-A.species.chicken.dusk)%24)*60>=(validNumber(U().config("animalDuskGraceMinutes"))
+        or SC.Config.defaults.animalDuskGraceMinutes) then
         return "animal_roost_delayed"
     end
     return "animal_roost_waiting"
@@ -1020,7 +1041,8 @@ local function hutchCandidate(row, base, milk)
                 return candidateAt(row, operation, hutch, 4)
             end
             if hour and (hour>=A.species.chicken.dusk or hour<A.species.chicken.dawn)
-                and value(hutch,"isDoorClosed")==false and C("animalCloseEnabled",1)==1 then
+                and value(hutch,"isDoorClosed")==false and (validNumber(U().config("animalCloseEnabled"))
+                    or SC.Config.defaults.animalCloseEnabled)==1 then
                 waiting=roostWaiting()
             end
         end
@@ -1032,7 +1054,7 @@ local function hutchCandidate(row, base, milk)
     if egg then return egg end
     local wool=SC.AnimalShearing and SC.AnimalShearing.candidate(row,base)
     if wool then return wool end
-    if C("animalCleanEnabled", 1) == 1 then
+    if (validNumber(U().config("animalCleanEnabled")) or SC.Config.defaults.animalCleanEnabled) == 1 then
         for _, hutch in ipairs(row.hutches) do
             if not openJob(base, hutch) and workDay(hutch) then
                 if (n(hutch, "getHutchDirt") or 0) >= 25 then
@@ -1048,8 +1070,10 @@ end
 
 local function deviceCandidate(row, base)
     local milk=milkCandidate(row,base)
-    local high = math.min(1, math.max(0.01, C("animalFeedHighPercent", 90) / 100))
-    local low = math.min(high, math.max(0, C("animalFeedLowPercent", 25) / 100))
+    local high = math.min(1, math.max(0.01, (validNumber(U().config("animalFeedHighPercent"))
+        or SC.Config.defaults.animalFeedHighPercent) / 100))
+    local low = math.min(high, math.max(0, (validNumber(U().config("animalFeedLowPercent"))
+        or SC.Config.defaults.animalFeedLowPercent) / 100))
     local best, topup, waterAssigned, empty = nil, nil, false, {}
     local saved=document() and document().zones[row.id]
     local refills=saved and type(saved.refills)=="table" and saved.refills or {}
@@ -1129,11 +1153,14 @@ function A.candidate(base, squareLimit)
     if not advance(scan, squareLimit) then return nil, "animal_audit_pending", true end
     local row = scan
     scan = nil
-    local hasCattle=C("animalCattleEnabled",1)==1 and #row.cattle.animals>0
+    local hasCattle=(validNumber(U().config("animalCattleEnabled"))
+        or SC.Config.defaults.animalCattleEnabled)==1 and #row.cattle.animals>0
     local hasSheep=A.speciesEnabled("sheep") and #row.sheep.animals>0
     local actualLimit=256
-    if hasCattle then actualLimit=math.max(actualLimit,math.min(1024,C("animalCattleZoneMaxTiles",1024))) end
-    if hasSheep then actualLimit=math.max(actualLimit,math.min(1024,C("animalSheepZoneMaxTiles",1024))) end
+    if hasCattle then actualLimit=math.max(actualLimit,math.min(1024,(validNumber(U().config("animalCattleZoneMaxTiles"))
+        or SC.Config.defaults.animalCattleZoneMaxTiles))) end
+    if hasSheep then actualLimit=math.max(actualLimit,math.min(1024,(validNumber(U().config("animalSheepZoneMaxTiles"))
+        or SC.Config.defaults.animalSheepZoneMaxTiles))) end
     if row.rejected or not row.complete or row.protected
         or #row.animals==0 and not hasCattle and not hasSheep
         or row.total>actualLimit then
@@ -1150,7 +1177,8 @@ function A.candidate(base, squareLimit)
         if type(saved) ~= "table" then doc.zones[id] = nil
         else count = count + 1 end
     end
-    if not doc.zones[row.id] and count >= math.min(8, math.max(1, C("animalMaxZones", 8))) then
+    if not doc.zones[row.id] and count >= math.min(8, math.max(1, (validNumber(U().config("animalMaxZones"))
+        or SC.Config.defaults.animalMaxZones))) then
         -- Retained flock identities are safety evidence, not an LRU cache.
         -- Replacing one would silently forget birds still outside its hutch.
         return nil,"animal_zone_limit"
@@ -1421,7 +1449,8 @@ function A.canUse(actor, job, object, item)
         or job.reservedBy ~= U().idOf(actor)
         or not held or held.actor ~= U().idOf(actor) or held.job ~= job.id
         or held.expires <= now() or support().threat(actor) then return false end
-    if job.target.cattle and (C("animalCattleEnabled",1)~=1 or A.cattleThreat(actor,row)) then return false end
+    if job.target.cattle and ((validNumber(U().config("animalCattleEnabled"))
+        or SC.Config.defaults.animalCattleEnabled)~=1 or A.cattleThreat(actor,row)) then return false end
     if job.target.sheep and (not A.speciesEnabled("sheep") or A.cattleThreat(actor,row)) then return false end
     if job.target.operation=="animal_milk" then
         local saved=document() and document().zones[job.target.nativeZoneId]
@@ -1464,7 +1493,7 @@ function A.canHutchWork(actor, job, state, object, operation)
     elseif operation == "animal_hatch_open" then
         return value(object, "isEggHatchDoorClosed") == true
     elseif operation == "animal_clean_floor" then
-        if C("animalCleanEnabled", 1) ~= 1 then return false end
+        if (validNumber(U().config("animalCleanEnabled")) or SC.Config.defaults.animalCleanEnabled) ~= 1 then return false end
         local loans = state.animalLoans or {}
         local tool = loans[1] and loans[1].borrowed and loans[1].borrowed.item
         local water = loans[2] and loans[2].borrowed and loans[2].borrowed.item
@@ -1477,7 +1506,8 @@ function A.canHutchWork(actor, job, state, object, operation)
             and U().inventoryContains(U().inventory(actor), cleaner)
             and (n(object, "getHutchDirt") or 0) > 0
     elseif operation == "animal_clean_nest" then
-        return C("animalCleanEnabled", 1) == 1 and (n(object, "getNestBoxDirt") or 0) > 0
+        return (validNumber(U().config("animalCleanEnabled"))
+            or SC.Config.defaults.animalCleanEnabled) == 1 and (n(object, "getNestBoxDirt") or 0) > 0
     end
     return true
 end
@@ -2088,11 +2118,13 @@ function A.updateMilk(actor,baseState,job,runtime,state)
         local fc=value(loan.item,"getFluidContainer")
         local amount=n(fc,"getAmount")
         local capacity=n(fc,"getCapacity")
-        if not current or current.stress>math.min(40,C("animalMilkMaxStressPercent",40))
+        if not current or current.stress>math.min(40,(validNumber(U().config("animalMilkMaxStressPercent"))
+            or SC.Config.defaults.animalMilkMaxStressPercent))
             or not amount or not capacity or amount>0 and value(fc,"isPureFluid",Fluid[current.fluid])~=true
             or value(fc,"isInputLocked")~=false then return false,"animal_milk_uncertain" end
         -- Capacity can grow by 0.1% of the genetic maximum during this step.
-        local growth=current.calf and current.genetic*0.001*percent("animalMilkCalfReservePercent",40) or 0
+        local growth=current.calf and current.genetic*0.001*percent(U().config("animalMilkCalfReservePercent"),
+            SC.Config.defaults.animalMilkCalfReservePercent) or 0
         if current.calf and current.amount-0.1<current.reserve+growth+0.0001
             or not current.calf and current.amount<0.1 then return false,"animal_milk_finished" end
         if capacity-amount<0.0999 or A.milkRoom(actor,loan.item,true)<0.0999 then
@@ -2177,14 +2209,16 @@ function A.update(actor, baseState, job, runtime, state)
         return true, row
     end -- bounded audit re-establishes native references after load
     if not claim(actor, job) then return true, "animal_work_reserved" end
-    if target.cattle and (C("animalCattleEnabled",1)~=1 or A.cattleThreat(actor,row)) then
+    if target.cattle and ((validNumber(U().config("animalCattleEnabled"))
+        or SC.Config.defaults.animalCattleEnabled)~=1 or A.cattleThreat(actor,row)) then
         local stopped,why=A.cancel(actor,job,state,"animal_cattle_unsafe")
         if not stopped then return true,why end
         return fail(actor,job,"animal_cattle_unsafe")
     end
     if target.sheep and (not A.speciesEnabled("sheep") or A.cattleThreat(actor,row)) then return fail(actor,job,"animal_sheep_unsafe") end
     local waterTripLimit=target.operation=="animal_water"
-        and (tonumber(target.waterTrips) or 0)>=math.min(8,math.max(1,C("animalWaterTripsPerJob",2)))
+        and (tonumber(target.waterTrips) or 0)>=math.min(8,math.max(1,(validNumber(U().config("animalWaterTripsPerJob"))
+            or SC.Config.defaults.animalWaterTripsPerJob)))
     if waterTripLimit and not state.animalWork then state.animalReturn=true end
     if not state.animalWork and (target.operation=="animal_open" or target.operation=="animal_close") then
         local hour=time()
@@ -2316,7 +2350,8 @@ function A.update(actor, baseState, job, runtime, state)
         return begin(actor, job, state, object, nil, target.operation)
     end
     if target.operation == "animal_clean_floor" then
-        if C("animalCleanEnabled", 1) ~= 1 then return fail(actor, job, "animal_clean_disabled") end
+        if (validNumber(U().config("animalCleanEnabled"))
+            or SC.Config.defaults.animalCleanEnabled) ~= 1 then return fail(actor, job, "animal_clean_disabled") end
         local C = SC.CleaningSupplies
         if not C then return fail(actor, job, "animal_clean_supplies_missing") end
         local specs = {
@@ -2361,7 +2396,8 @@ function A.update(actor, baseState, job, runtime, state)
             target.operation == "animal_water" and "water" or target.cattle and "cattle_feed" or "chicken_feed")
         if not handled and why=="farm_supply_missing" and target.operation=="animal_feed" then
             local amount,maximum=n(object,"getCurrentFeedAmount"),n(object,"getMaxFeed")
-            local low=math.max(0,math.min(1,C("animalFeedLowPercent",25)/100))
+            local low=math.max(0,math.min(1,(validNumber(U().config("animalFeedLowPercent"))
+                or SC.Config.defaults.animalFeedLowPercent)/100))
             -- Whole bags need not fit the final space below the high mark.
             -- Only finish after a conclusive supply search and a live reading;
             -- genuinely low/empty troughs retain their shortage and retry.

@@ -43,7 +43,6 @@ BaseLife.GATHER_MATERIALS = {
 BaseLife.GATHER_ZONE_KINDS = { work = true, lumber = true }
 local LEGACY_DEFAULT_AREA_RADIUS = 6
 local PREVIOUS_DEFAULT_AREA_RADIUS = 7
-local DEFAULT_AREA_RADIUS = 12
 
 -- Persisted production operations. This table is the save schema only:
 -- SCProduction registers the runtime behaviour for each id. Keeping the
@@ -761,14 +760,14 @@ local function normalizeWork(source)
     result.nextOrderSerial = integer(source.nextOrderSerial, 1, 1)
     result.nextReceiptSerial = integer(source.nextReceiptSerial, 1, 1)
     result.recoveryCursor = integer(source.recoveryCursor, 1, 1, 999999)
-    local maximumOrders = U() and U().config("workOrderRecordLimit") or 32
+    local maximumOrders = U() and U().config("workOrderRecordLimit")
     for _, row in ipairs(type(source.orders) == "table" and source.orders or {}) do
         local order = normalizeWorkOrder(row)
         if order and #result.orders < maximumOrders then
             result.orders[#result.orders + 1] = order
         end
     end
-    local maximumReceipts = U() and U().config("workRecoveryMaxEntries") or 32
+    local maximumReceipts = U() and U().config("workRecoveryMaxEntries")
     for _, row in ipairs(type(source.receipts) == "table" and source.receipts or {}) do
         local receipt = normalizeWorkReceipt(row)
         if receipt and #result.receipts < maximumReceipts then
@@ -899,7 +898,7 @@ local function normalizeProduction(source)
     end
     local result = emptyProduction()
     result.nextOrderSerial = integer(source.nextOrderSerial, 1, 1)
-    local limit = U() and U().config("productionOrderRecordLimit") or 16
+    local limit = U() and U().config("productionOrderRecordLimit")
     local unknown = {}
     local rows = {}
     for _, row in ipairs(type(source.orders) == "table" and source.orders or {}) do
@@ -1037,7 +1036,7 @@ local function normalizeFarm(source)
     end
     result.nextReceiptSerial = integer(source.nextReceiptSerial, 1, 1)
     result.recoveryCursor = integer(source.recoveryCursor, 1, 1, 999999)
-    local limit = U() and U().config("farmReceiptLimit") or 128
+    local limit = U() and U().config("farmReceiptLimit")
     local seen = {}
     for _, row in ipairs(type(source.receipts) == "table" and source.receipts or {}) do
         local receipt = normalizeFarmReceipt(row)
@@ -1162,15 +1161,15 @@ local function normalizeBase(source)
             disabledCount = disabledCount + 1
         end
     end
-    local maximumZones = U() and U().config("baseMaxZones") or 24
+    local maximumZones = U() and U().config("baseMaxZones")
     for _, row in ipairs(type(source.zones) == "table" and source.zones or {}) do
         local zone = normalizeZone(row)
         if zone and #result.zones < maximumZones then result.zones[#result.zones + 1] = zone end
     end
     -- Preserve hand-drawn areas, but grow untouched 13x13 and 15x15 defaults
     -- to the current camp footprint when an existing camp is restored.
-    local desiredRadius = integer(U() and U().config("baseDefaultAreaRadius")
-        or DEFAULT_AREA_RADIUS, DEFAULT_AREA_RADIUS, 2, 32)
+    local desiredRadius = integer(U().config("baseDefaultAreaRadius"),
+        SC.Config.defaults.baseDefaultAreaRadius, 2, 32)
     if desiredRadius > LEGACY_DEFAULT_AREA_RADIUS then
         for _, zone in ipairs(result.zones) do
             local oldRadius = core.x - zone.x1
@@ -1187,14 +1186,14 @@ local function normalizeBase(source)
             end
         end
     end
-    local maximumStorages = U() and U().config("baseMaxStorages") or 32
+    local maximumStorages = U() and U().config("baseMaxStorages")
     for _, row in ipairs(type(source.storages) == "table" and source.storages or {}) do
         local storage = normalizeStorage(row)
         if storage and #result.storages < maximumStorages then
             result.storages[#result.storages + 1] = storage
         end
     end
-    local maximumTargets = U() and U().config("baseMaxMaintenanceTargets") or 64
+    local maximumTargets = U() and U().config("baseMaxMaintenanceTargets")
     for _, row in ipairs(type(source.maintenanceTargets) == "table"
         and source.maintenanceTargets or {}) do
         local target = normalizeTarget(row)
@@ -1224,7 +1223,7 @@ local function normalizeBase(source)
             if #result.preserveRacks >= maximumTargets then break end
         end
     end
-    local maximumJobs = U() and U().config("baseMaxJobs") or 64
+    local maximumJobs = U() and U().config("baseMaxJobs")
     for _, row in ipairs(type(source.jobs) == "table" and source.jobs or {}) do
         local job = normalizeJob(row)
         if job and job.state ~= "completed" and job.state ~= "cancelled"
@@ -1294,7 +1293,7 @@ local function normalize(source)
         end
     end
     for _, row in ipairs(type(source.history) == "table" and source.history or {}) do
-        if type(row) == "table" and #result.history < (U().config("baseHistoryLimit") or 96) then
+        if type(row) == "table" and #result.history < (U().config("baseHistoryLimit")) then
             result.history[#result.history + 1] = stableCopy(row, 3, { count = 64 })
         end
     end
@@ -1572,8 +1571,8 @@ end
 -- reach band is every camp-area rectangle grown by productionLumberReach
 -- tiles on the same floor. Only a job tied to such a zone may path across it.
 local function workReach()
-    local value = U() and tonumber(U().config("productionLumberReach")) or nil
-    if value == nil or value ~= value then value = 30 end
+    local value = U().config("productionLumberReach")
+    if type(value) ~= "number" or value ~= value then value = SC.Config.defaults.productionLumberReach end
     return math.max(0, math.min(64, math.floor(value)))
 end
 
@@ -1731,8 +1730,8 @@ function BaseLife.create(square, name)
     end
     local id = nextId("nextBaseSerial", "base:")
     base = normalizeBase({ id = id, name = name or "Main Camp", core = point, createdAt = now() })
-    local radius = integer(U() and U().config("baseDefaultAreaRadius")
-        or DEFAULT_AREA_RADIUS, DEFAULT_AREA_RADIUS, 2, 32)
+    local radius = integer(U().config("baseDefaultAreaRadius"),
+        SC.Config.defaults.baseDefaultAreaRadius, 2, 32)
     base.zones[1] = normalizeZone({
         id = nextId("nextZoneSerial", "zone:"), kind = "area", name = "Camp area",
         x1 = point.x - radius, y1 = point.y - radius,
@@ -1814,7 +1813,7 @@ function BaseLife.finishZone(square, name)
     if not base or not second or second.z ~= draftZone.first.z then
         return false, "invalid_zone_corner"
     end
-    local maximum = U() and U().config("baseMaxZones") or 24
+    local maximum = U() and U().config("baseMaxZones")
     if #base.zones >= maximum then return false, "zone_limit" end
     local zone = normalizeZone({
         id = nextId("nextZoneSerial", "zone:"), kind = draftZone.kind,
@@ -1841,7 +1840,7 @@ function BaseLife.finishZone(square, name)
             or zone.kind == "pyre" and "productionPyreMaximumTiles"
             or zone.kind == "farm" and "farmMaximumTiles"
             or "productionLumberMaximumTiles"
-        if tiles > (U().config(limitKey) or 256) then
+        if tiles > U().config(limitKey) then
             return false, zone.kind .. "_zone_too_large"
         end
         if not BaseLife.lumberZoneReachable(zone, base.zones) then
@@ -1889,7 +1888,7 @@ end
 function BaseLife.canPlaceLootOverflowFloor(square)
     local base, point = activeBase(), position(square)
     if not base or not point or BaseLife.isInside(square) ~= true
-        or #base.zones >= (U().config("baseMaxZones") or 24) then return false end
+        or #base.zones >= (U().config("baseMaxZones")) then return false end
     for _, zone in ipairs(base.zones) do
         if zone.lootOverflow or zone.kind ~= "area" and zone.kind ~= "work"
             and zoneContains(zone, point) then return false end
@@ -2050,7 +2049,7 @@ local function roomMarkPlan(square, kind)
         return { room = room, unchanged = true, existing = sameKind }
     end
     local added = #room.rects * ((kind == "area" or not addArea) and 1 or 2)
-    local maximum = U() and U().config("baseMaxZones") or 24
+    local maximum = U() and U().config("baseMaxZones")
     if #base.zones - replacedCount + added > maximum then return nil, "zone_limit" end
     local proposed = {}
     for _, zone in ipairs(existing) do proposed[#proposed + 1] = zone end
@@ -2285,7 +2284,7 @@ local function extendCampToStairFloor(base, sourceZone, connection)
     if math.abs(sourceZone.z - targetZ) ~= 1 then return false end
     if not BaseLife.isInside(target) then
         if base.autoFloorDisabled[tostring(targetZ)] == true then return false end
-        local maximum = U().config("baseMaxZones") or 24
+        local maximum = U().config("baseMaxZones")
         if #base.zones >= maximum then return false end
         local area = normalizeZone({
             id = nextId("nextZoneSerial", "zone:"), kind = "area",
@@ -2502,7 +2501,7 @@ function BaseLife.registerStorage(object, category, container)
         if BaseLife.noteWorkAccessChanged then BaseLife.noteWorkAccessChanged(storage) end
         return true, storage
     end
-    local maximum = U().config("baseMaxStorages") or 32
+    local maximum = U().config("baseMaxStorages")
     if #base.storages >= maximum then return false, "storage_limit" end
     descriptor.id = nextId("nextStorageSerial", "storage:")
     descriptor.category, descriptor.reserve, descriptor.reserves = category, 0, {}
@@ -2838,7 +2837,7 @@ function BaseLife.availableCount(storage, itemType)
     local container = BaseLife.resolveContainer(storage)
     if not container then return 0 end
     local count = 0
-    for _, item in ipairs(U().inventoryItems(container, U().config("campStorageItemBudget") or 80)) do
+    for _, item in ipairs(U().inventoryItems(container, U().config("campStorageItemBudget"))) do
         if itemType == nil or U().itemType(item) == itemType then count = count + 1 end
     end
     return math.max(0, count - BaseLife.storageReserve(storage, itemType))
@@ -2893,7 +2892,7 @@ function BaseLife.registerMaintenanceTarget(object, kind)
             return true, row
         end
     end
-    if #base.maintenanceTargets >= (U().config("baseMaxMaintenanceTargets") or 64) then
+    if #base.maintenanceTargets >= (U().config("baseMaxMaintenanceTargets")) then
         return false, "maintenance_target_limit"
     end
     descriptor.id = nextId("nextTargetSerial", "target:")
@@ -2967,7 +2966,7 @@ function receiptIsTerminal(receipt)
 end
 
 local function pruneWorkRows(work)
-    local orderLimit = U().config("workOrderRecordLimit") or 32
+    local orderLimit = U().config("workOrderRecordLimit")
     while #work.orders >= orderLimit do
         local removed = false
         for index, order in ipairs(work.orders) do
@@ -2992,7 +2991,7 @@ local function pruneWorkRows(work)
         end
         if not removed then break end
     end
-    local receiptLimit = U().config("workRecoveryMaxEntries") or 32
+    local receiptLimit = U().config("workRecoveryMaxEntries")
     while #work.receipts >= receiptLimit do
         local removed = false
         for index, receipt in ipairs(work.receipts) do
@@ -3017,7 +3016,7 @@ local function gatheringZone(base, id)
     local zone = findById(base and base.zones or {}, id)
     if not zone or not BaseLife.GATHER_ZONE_KINDS[zone.kind] then return nil end
     local tiles = (zone.x2 - zone.x1 + 1) * (zone.y2 - zone.y1 + 1)
-    if tiles > (U().config("workGatherMaximumTiles") or 256) then return nil end
+    if tiles > (U().config("workGatherMaximumTiles")) then return nil end
     local contained = zone.kind == "lumber" and BaseLife.lumberZoneReachable(zone, base.zones)
         or BaseLife.zoneInsideAreaUnion(zone, base.zones)
     if not contained then return nil end
@@ -3098,7 +3097,7 @@ function BaseLife.allocateWorkReceipt(spec)
     if not order or orderIsTerminal(order) then return false, "work_order_unavailable" end
     local work = workFor(base)
     pruneWorkRows(work)
-    if #work.receipts >= (U().config("workRecoveryMaxEntries") or 32) then
+    if #work.receipts >= (U().config("workRecoveryMaxEntries")) then
         return false, "work_recovery_limit"
     end
     local activeForOrder = 0
@@ -3284,11 +3283,11 @@ function BaseLife.createGatherOrder(spec)
     for _, order in ipairs(work.orders) do
         if not orderIsTerminal(order) then activeCount = activeCount + 1 end
     end
-    if activeCount >= (U().config("workMaximumOrders") or 8) then
+    if activeCount >= (U().config("workMaximumOrders")) then
         return false, "work_order_limit"
     end
     pruneWorkRows(work)
-    if #work.orders >= (U().config("workOrderRecordLimit") or 32) then
+    if #work.orders >= (U().config("workOrderRecordLimit")) then
         return false, "work_order_history_full"
     end
     local enabledDuty = {}
@@ -3403,7 +3402,7 @@ end
 function BaseLife.addGatherWorker(id, actorId)
     local base, order = activeBase(), workOrderIn(activeBase(), id)
     if not order or orderIsTerminal(order) then return false, "unknown_work_order" end
-    if #order.workers >= (U().config("workMaximumWorkersPerOrder") or 2) then
+    if #order.workers >= (U().config("workMaximumWorkersPerOrder")) then
         return false, "gather_worker_limit"
     end
     for _, workerId in ipairs(order.workers) do
@@ -3516,7 +3515,7 @@ function BaseLife.allocateFarmReceipt(spec)
     spec = type(spec) == "table" and spec or {}
     if not base then return false, "base_missing" end
     local farm = farmFor(base)
-    local limit = U().config("farmReceiptLimit") or 128
+    local limit = U().config("farmReceiptLimit")
     for index = #farm.receipts, 1, -1 do
         if farmReceiptTerminal(farm.receipts[index]) then
             -- A safely returned empty milking bucket can leave a retrying job.
@@ -3661,7 +3660,7 @@ local function productionZone(base, schema, id)
         or zone.kind == "pyre" and "productionPyreMaximumTiles"
         or zone.kind == "farm" and "farmMaximumTiles"
         or "productionLumberMaximumTiles"
-    if tiles > (U().config(limitKey) or 256) then return nil, "production_zone_too_large" end
+    if tiles > U().config(limitKey) then return nil, "production_zone_too_large" end
     if BaseLife.REACH_ZONE_KINDS[zone.kind] then
         if not BaseLife.lumberZoneReachable(zone, base.zones) then
             return nil, zone.kind == "lumber" and "lumber_zone_out_of_reach"
@@ -3780,7 +3779,7 @@ function BaseLife.jobAllowsWorkReach(job)
 end
 
 local function pruneProductionRows(production, base)
-    local limit = U().config("productionOrderRecordLimit") or 16
+    local limit = U().config("productionOrderRecordLimit")
     while #production.orders >= limit do
         local removed = false
         for index, order in ipairs(production.orders) do
@@ -4052,11 +4051,11 @@ function BaseLife.createProductionOrder(spec)
     for _, order in ipairs(production.orders) do
         if not orderIsTerminal(order) then activeCount = activeCount + 1 end
     end
-    if activeCount >= (U().config("productionMaximumOrders") or 6) then
+    if activeCount >= (U().config("productionMaximumOrders")) then
         return false, "production_order_limit"
     end
     pruneProductionRows(production, base)
-    if #production.orders >= (U().config("productionOrderRecordLimit") or 16) then
+    if #production.orders >= (U().config("productionOrderRecordLimit")) then
         return false, "production_order_history_full"
     end
     for _, workerId in ipairs(workers) do
@@ -4231,7 +4230,7 @@ local function autonomousTreeWaiting(base)
         local found = tree ~= nil and tonumber(index) ~= nil
             and tonumber(index) >= 0
             and (tonumber(size) == nil
-                or tonumber(size) >= (U().config("productionMinimumTreeSize") or 2))
+                or tonumber(size) >= (U().config("productionMinimumTreeSize")))
         scan.x = scan.x + 1
         if scan.x > zone.x2 then scan.x, scan.y = zone.x1, scan.y + 1 end
         if scan.y > zone.y2 then
@@ -4412,7 +4411,7 @@ function BaseLife.blockProductionOrder(id, reason)
     order.state, order.blocker, order.updatedAt = "blocked",
         cleanText(reason, "production_blocked", 160), now()
     -- Runtime-only cadence: a restored blocked order re-checks at once.
-    order.retryAt = now() + math.max(1000, U().config("productionBlockedRetryMs") or 30000)
+    order.retryAt = now() + math.max(1000, U().config("productionBlockedRetryMs"))
     bumpWorkConsistencyRevision()
     return true, order
 end
@@ -4518,7 +4517,7 @@ function BaseLife.addProductionWorker(id, actorId)
     local base = activeBase()
     local order = productionOrderIn(base, id)
     if not order or orderIsTerminal(order) then return false, "unknown_production_order" end
-    if #order.workers >= (U().config("workMaximumWorkersPerOrder") or 2) then
+    if #order.workers >= (U().config("workMaximumWorkersPerOrder")) then
         return false, "production_worker_limit"
     end
     for _, workerId in ipairs(order.workers) do
@@ -4897,7 +4896,7 @@ function BaseLife.enqueueJob(spec)
     for _, job in ipairs(base.jobs) do
         if job.state ~= "completed" and job.state ~= "cancelled" then activeCount = activeCount + 1 end
     end
-    if activeCount >= (U().config("baseMaxJobs") or 64) then return false, "job_limit" end
+    if activeCount >= (U().config("baseMaxJobs")) then return false, "job_limit" end
     if spec.type == "preserve" and not operations.preserveTarget(spec.target) then
         return false, "invalid_preservation_receipt"
     end
@@ -4981,7 +4980,7 @@ function BaseLife.validateBuildPlan(specs)
     local base = activeBase()
     if not base then return false, "base_missing" end
     if type(specs) ~= "table" or #specs < 1 then return false, "empty_build_plan" end
-    local maximum = U().config("baseMaxJobs") or 64
+    local maximum = U().config("baseMaxJobs")
     if #base.jobs + #specs > maximum then return false, "job_limit" end
     local occupied, pending = {}, {}
     for _, job in ipairs(base.jobs) do
@@ -5680,7 +5679,7 @@ function BaseLife.claimJob(actorId, accept)
     end
     if not best or bestScore == -math.huge then return nil, "no_base_job" end
     best.state, best.reservedBy = "reserved", actorId
-    best.leaseUntil = current + (U().config("baseJobLeaseMs") or 45000)
+    best.leaseUntil = current + (U().config("baseJobLeaseMs"))
     best.updatedAt, best.blocker = current, nil
     if SC.WorkVoice and type(SC.WorkVoice.jobEvent) == "function" then
         pcall(SC.WorkVoice.jobEvent, "start", best, actorId)
@@ -5693,7 +5692,7 @@ function BaseLife.touchJob(id, actorId, state)
     if not job or job.reservedBy ~= actorId then return false, "job_not_owned" end
     if state ~= nil and state ~= "reserved" and state ~= "active" then return false, "invalid_job_state" end
     job.state = state or job.state
-    job.leaseUntil = now() + (U().config("baseJobLeaseMs") or 45000)
+    job.leaseUntil = now() + (U().config("baseJobLeaseMs"))
     -- Recovery may leave a diagnostic blocker on an active lease. Once its
     -- owner is updating the job again, that blocker is no longer current.
     job.updatedAt, job.blocker = now(), nil
@@ -5886,7 +5885,7 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
     -- other work to look. The player can still retry or cancel it.
     local _, _, parkNow, _, _, rearmed = operations.retryVerdict(job, job.blocker, "forcePark")
     if parkNow then
-        job.attempts = tonumber(U().config("baseJobParkAfterFailures")) or 6
+        job.attempts = U().config("baseJobParkAfterFailures")
     end
     if rearmed then job.navigationRecovery.rearmed = nil end
     if BaseLife.noteJobNavigationFailure then BaseLife.noteJobNavigationFailure(job, worker) end
@@ -5894,13 +5893,13 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
     -- Safe ordinary work gets one attempt per longer pause after exhausting
     -- its initial failure budget. Keep the attempt count: neither this retry
     -- nor a reload starts another burst of six attempts.
-    local delay = math.max(1000, integer(retryMs, U().config("baseJobRetryMs") or 10000))
+    local delay = math.max(1000, integer(retryMs, U().config("baseJobRetryMs")))
     if transientDelay then
         job.retryAt = now() + math.max(delay, transientDelay)
     elseif operations.parkedJobAutoRetries(job) then
-        job.retryAt = now() + math.max(delay, tonumber(U().config("baseJobBlockedRetryMs")) or 180000)
+        job.retryAt = now() + math.max(delay, U().config("baseJobBlockedRetryMs"))
     else
-        local cap = math.max(delay, tonumber(U().config("baseJobRetryMaxMs")) or 600000)
+        local cap = math.max(delay, U().config("baseJobRetryMaxMs"))
         local backoff = math.min(cap, delay * 2 ^ math.min(job.attempts - 1, 16))
         job.retryAt = now() + math.max(retryFloor or 0, backoff)
     end
@@ -6699,7 +6698,7 @@ local function guardAssignments(base, current, present)
     local candidates = #guards > 0 and guards or all
     if #candidates == 0 then return serving, nil, 0 end
     table.sort(candidates)
-    local shift = U() and U().config("baseGuardShiftMs") or 180000
+    local shift = U() and U().config("baseGuardShiftMs")
     local index = (math.floor(finite(current, now()) / math.max(30000, shift)) % #candidates) + 1
     local selected = candidates[index]
     serving[selected] = true
@@ -6723,7 +6722,7 @@ end
 function BaseLife.auditOperations(force, remainingBudget, includeReport)
     local base, current = activeBase(), now()
     if not base then return nil, "base_missing" end
-    local interval = U() and U().config("baseOperationsAuditIntervalMs") or 10000
+    local interval = U() and U().config("baseOperationsAuditIntervalMs")
     local cache = operations.cache
     if force ~= true and not operations.scan and cache and cache.baseId == base.id
         and operations.cacheRevision == operations.stockRevision
@@ -6814,7 +6813,7 @@ function BaseLife.auditOperations(force, remainingBudget, includeReport)
                     scan.itemIndex, scan.itemCount = 0, 0
                 end
                 scan.items, scan.itemSize = items, length
-                scan.itemLimit = math.min(length, U().config("baseOperationsStorageItemBudget") or 160)
+                scan.itemLimit = math.min(length, U().config("baseOperationsStorageItemBudget"))
                 local limit = scan.itemLimit
                 while scan.itemIndex < limit do
                     if not available() then return pending() end
@@ -6939,7 +6938,7 @@ function BaseLife.noteHistory(kind, fields)
     row.kind, row.at = cleanText(kind, "event", 48), now()
     local history = ensure().history
     history[#history + 1] = row
-    while #history > (U().config("baseHistoryLimit") or 96) do table.remove(history, 1) end
+    while #history > (U().config("baseHistoryLimit")) do table.remove(history, 1) end
     return row
 end
 
@@ -7165,10 +7164,6 @@ local function denseArray(value, path, maximum)
     return SC.StableValue.denseArray(value, path, restoreFailure, maximum)
 end
 
-local function configuredLimit(key, fallback)
-    return SC.StableValue.limit(U() and U().config and U().config(key), fallback)
-end
-
 local function validPoint(value, path)
     if type(value) ~= "table" then return restoreFailure(path, "expected position") end
     for _, key in ipairs({ "x", "y", "z" }) do
@@ -7208,7 +7203,7 @@ local function validWorkSource(base, path)
         end
     end
     local okay, countOrReason = denseArray(source.orders, path .. ".orders",
-        configuredLimit("workOrderRecordLimit", 32))
+        SC.StableValue.limit(U().config("workOrderRecordLimit"), SC.Config.defaults.workOrderRecordLimit))
     if not okay then return false, countOrReason end
     local orderIds = {}
     for index = 1, countOrReason do
@@ -7250,7 +7245,7 @@ local function validWorkSource(base, path)
         end
     end
     okay, countOrReason = denseArray(source.receipts, path .. ".receipts",
-        configuredLimit("workRecoveryMaxEntries", 32))
+        SC.StableValue.limit(U().config("workRecoveryMaxEntries"), SC.Config.defaults.workRecoveryMaxEntries))
     if not okay then return false, countOrReason end
     local receiptIds = {}
     for index = 1, countOrReason do
@@ -7346,7 +7341,7 @@ local function validProductionSource(base, path)
         return restoreFailure(path .. ".nextOrderSerial", "expected positive integer")
     end
     local okay, countOrReason = denseArray(source.orders, path .. ".orders",
-        configuredLimit("productionOrderRecordLimit", 16))
+        SC.StableValue.limit(U().config("productionOrderRecordLimit"), SC.Config.defaults.productionOrderRecordLimit))
     if not okay then return false, countOrReason end
     local ids = {}
     for index = 1, countOrReason do
@@ -7438,7 +7433,7 @@ local function validFarmSource(base, path)
         return restoreFailure(path .. ".recoveryCursor", "expected positive integer")
     end
     local okay, countOrReason = denseArray(source.receipts, path .. ".receipts",
-        configuredLimit("farmReceiptLimit", 128))
+        SC.StableValue.limit(U().config("farmReceiptLimit"), SC.Config.defaults.farmReceiptLimit))
     if not okay then return false, countOrReason end
     local ids = {}
     for index = 1, countOrReason do
@@ -7509,7 +7504,7 @@ local function validBaseSource(source, id, path)
     if source.preserveRacks ~= nil then
         local rackPath = path .. ".preserveRacks"
         local valid, count = denseArray(source.preserveRacks, rackPath,
-            configuredLimit("baseMaxMaintenanceTargets", 64))
+            SC.StableValue.limit(U().config("baseMaxMaintenanceTargets"), SC.Config.defaults.baseMaxMaintenanceTargets))
         if not valid then return false, count end
         local ids = {}
         for index = 1, count do
@@ -7552,11 +7547,15 @@ local function validBaseSource(source, id, path)
     end
 
     local arrays = {
-        { key = "zones", limit = configuredLimit("baseMaxZones", 24), normalizer = normalizeZone },
-        { key = "storages", limit = configuredLimit("baseMaxStorages", 32), normalizer = normalizeStorage },
-        { key = "maintenanceTargets", limit = configuredLimit("baseMaxMaintenanceTargets", 64),
+        { key = "zones", limit = SC.StableValue.limit(U().config("baseMaxZones"),
+            SC.Config.defaults.baseMaxZones), normalizer = normalizeZone },
+        { key = "storages", limit = SC.StableValue.limit(U().config("baseMaxStorages"),
+            SC.Config.defaults.baseMaxStorages), normalizer = normalizeStorage },
+        { key = "maintenanceTargets", limit = SC.StableValue.limit(U().config("baseMaxMaintenanceTargets"),
+            SC.Config.defaults.baseMaxMaintenanceTargets),
             normalizer = normalizeTarget },
-        { key = "jobs", limit = configuredLimit("baseMaxJobs", 64), normalizer = normalizeJob },
+        { key = "jobs", limit = SC.StableValue.limit(U().config("baseMaxJobs"),
+            SC.Config.defaults.baseMaxJobs), normalizer = normalizeJob },
     }
     local ids = {}
     for _, specification in ipairs(arrays) do
@@ -7712,7 +7711,7 @@ local function validateRestoreSource(source)
         end
     end
     local okay, countOrReason = validRecordArray(source.history, "$.baseLife.history",
-        configuredLimit("baseHistoryLimit", 96))
+        SC.StableValue.limit(U().config("baseHistoryLimit"), SC.Config.defaults.baseHistoryLimit))
     if not okay then return false, countOrReason end
     for index = 1, countOrReason do
         local rowCopy, rowReason = stableCopy(source.history[index], 3, { count = 64 })

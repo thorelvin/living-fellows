@@ -10,10 +10,9 @@ local function A() return SC.AnimalWork end
 local function C() return A().shearingSupport end
 local function value(o,m,...) return select(1,U().call(o,m,...)) end
 local function number(o,m,...) return tonumber((value(o,m,...))) end
-local function config(k,d) return tonumber(U().config(k)) or d end
 local function note() B().noteWorkOwnershipMutation() end
 local function enabled()
-    return A().speciesEnabled("sheep") and config("animalWorkEnabled",1)==1 and config("animalShearEnabled",1)==1
+    return A().speciesEnabled("sheep") and U().config("animalWorkEnabled")==1 and U().config("animalShearEnabled")==1
 end
 
 function W.facts(animal,continuing)
@@ -34,9 +33,9 @@ function W.facts(animal,continuing)
     if not amount or amount~=amount or amount==math.huge or not maximum or maximum<=0 or maximum==math.huge
         or amount>maximum+.005
         or not stress or stress~=stress then return nil,"animal_shear_uncertain" end
-    if stress>math.min(40,config("animalShearMaxStressPercent",40)) then return nil,"animal_shear_stressed" end
+    if stress>math.min(40,U().config("animalShearMaxStressPercent")) then return nil,"animal_shear_stressed" end
     if amount<1 then return nil,"animal_shear_finished" end
-    if not continuing and (amount<=1 or amount<maximum*math.max(0,math.min(100,config("animalShearStartPercent",80)))/100) then
+    if not continuing and (amount<=1 or amount<maximum*math.max(0,math.min(100,U().config("animalShearStartPercent")))/100) then
         return nil,"animal_shear_not_ready"
     end
     local gt=type(getGameTime)=="function" and getGameTime()
@@ -120,7 +119,7 @@ function W.beforeIncrement(actor,job,state,animal)
     local pending=0
     for _,r in ipairs(receipts(job)) do if r.wool then pending=pending+1 end end
     local all=B().farmReceipts(nil,false)
-    if #all>=config("farmReceiptLimit",128) then return nil,"farm_receipt_limit" end
+    if #all>=U().config("farmReceiptLimit") then return nil,"farm_receipt_limit" end
     local weight,limit=U().projectedCarryLoad(actor,false)
     local each=woolWeight()
     local inventory=U().inventory(actor)
@@ -380,7 +379,7 @@ function W.update(actor,baseState,job,runtime,state)
             if not okay then return true,why end
             state.shear.reason="animal_shear_interrupted"
         elseif SC.NativeActions.isWorkActive(actor) then
-            if U().nowMs()-state.animalWork.startedAt<=config("farmActionMaxMs",120000) then return true,"farm_animal_shear_active" end
+            if U().nowMs()-state.animalWork.startedAt<=U().config("farmActionMaxMs") then return true,"farm_animal_shear_active" end
             local okay,why=SC.NativeActions.cancelWork(actor,"animal_action_timeout")
             if not okay then return true,why end state.shear.reason="animal_action_timeout"
         end

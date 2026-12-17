@@ -340,7 +340,7 @@ local function storageItemSlice(container, maximum, offset)
     if not readable then items = type(container) == "table" and container.items or nil end
     local size = U().listSize(items)
     if size == 0 then return {}, 0 end
-    local budget = math.max(1, math.floor(tonumber(U().config("campStorageItemBudget")) or 80))
+    local budget = math.max(1, math.floor(U().config("campStorageItemBudget")))
     if maximum then budget = math.min(budget, math.max(1, maximum)) end
     local count = math.min(size, budget)
     local start = (offset or storageItemCursors[container] or 0) % size
@@ -523,7 +523,7 @@ local function storageVisualReady(actor, state, storage, object, source, destina
             local stopped, why = native.cancelVisualOwned(actor, token, "base_storage_animation_interrupted")
             if stopped ~= true then return nil, why or "base_storage_animation_cancel_pending" end
         end
-        local timeout = tonumber(U().config("actionAnimationTimeoutMs")) or 12000
+        local timeout = U().config("actionAnimationTimeoutMs")
         if interrupted and not visual.retried and token.scLootFacingFailed ~= true
             and now() - state.visualAt < timeout and storageRetrySafe(actor, native, visual) then
             visual.token, visual.retried = nil, true
@@ -2538,7 +2538,7 @@ local function updateChore(actor, state, job, player, runtime)
     end
     local exhausted = handled ~= true and reason == "stable_idle"
         and now() - (state.choreStartedAt or now())
-            > (U().config("downtimeSafeMs") or 5000) + 3000
+            > (U().config("downtimeSafeMs")) + 3000
     return handled == true, reason or "downtime_unavailable", exhausted
 end
 
@@ -2797,7 +2797,7 @@ local function guardRoutine(actor, state)
     if handled and reason == "arrived" then
         clearGuardPatrol(actor, state, "guard_patrol_complete")
         state.guardPatrolKey, state.guardRetryAt = key, nil
-        state.nextRoutineAt = now() + (U().config("baseGuardPatrolIntervalMs") or 30000)
+        state.nextRoutineAt = now() + (U().config("baseGuardPatrolIntervalMs"))
     elseif handled ~= true then
         clearGuardPatrol(actor, state, "guard_patrol_failed")
         state.guardPatrolKey, state.guardRetryAt = key, now() + 5000
@@ -2921,7 +2921,7 @@ local function sleepBeforeNewJob(actor, player, runtime, job)
     if job or not SC.Downtime or type(SC.Downtime.canPerform) ~= "function"
         or type(SC.Downtime.update) ~= "function"
         or U().characterStatValue(actor, "FATIGUE", 0)
-            <= (tonumber(U().config("sleepFatigueThreshold")) or 0.30) then
+            <= (U().config("sleepFatigueThreshold")) then
         return nil
     end
     local available, status = SC.Downtime.canPerform(actor, "rest_bed")
@@ -3251,7 +3251,7 @@ local workerStages = {
         -- one only after a real, reachable bed has been found; cancel settles any
         -- carried cargo and loans before the job is released for later pickup.
         if job and U().characterStatValue(actor, "FATIGUE", 0)
-                >= (tonumber(U().config("needsFatigueEmergency")) or 0.82)
+                >= (U().config("needsFatigueEmergency"))
             and (state.restSearchPending or now() >= (state.nextSleepProbeAt or 0))
             and SC.Downtime and type(SC.Downtime.canPerform) == "function" then
             state.nextSleepProbeAt = now() + 5000
@@ -3873,7 +3873,7 @@ function BaseWork.auditMaintenance(player, remainingBudget)
         maintenanceAudit = scan
         auditPhase = (auditPhase % 12) + 1
         if SC.WorkTransport and type(SC.WorkTransport.recoverPending) == "function" then
-            pcall(SC.WorkTransport.recoverPending, U().config("workRecoveryPerPulse") or 2)
+            pcall(SC.WorkTransport.recoverPending, U().config("workRecoveryPerPulse"))
         end
     end
     -- Recovery precedes optional audits, but at most once per second during

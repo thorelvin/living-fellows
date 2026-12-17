@@ -66,7 +66,7 @@ local base = { zones = { zone }, jobs = { job } }
 local storage = { id = "storage:tools", category = "general" }
 local object = { x = 10, y = 10, z = 0 }
 local utility = {
-    call = call, nowMs = function() return current end, config = function() return nil end,
+    call = call, nowMs = function() return current end, config = SC.Config.get,
     modData = function(value) return value and value:getModData() end,
     idOf = function(value) return value.id end,
     inventory = function(value) return value.inventory end,

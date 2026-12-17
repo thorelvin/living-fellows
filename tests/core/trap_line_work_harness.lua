@@ -68,6 +68,7 @@ ItemTag = { BUTCHER_ANIMAL = "knife" }
 isItemFresh = function(_, age) return age < 5 end
 
 SC.GameplayUtil = {
+    config = SC.Config.get,
     idOf = function(value) return value.id end,
     nowMs = function() return clock end,
     gridSquare = tile, squareKey = key,

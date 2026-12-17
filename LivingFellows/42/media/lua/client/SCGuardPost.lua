@@ -217,7 +217,7 @@ function Post.atPosition(actor, state)
     local x, y, z = U().position(actor)
     if not p or x == nil or math.floor(z or 0) ~= p.z then return false end
     local radius = state.inset and 0.3 or state.post.kind == "stairs"
-        and math.min(0.3, U().config("guardChokeHoldRadius") or 0.7) or U().config("guardChokeHoldRadius") or 0.7
+        and math.min(0.3, U().config("guardChokeHoldRadius")) or U().config("guardChokeHoldRadius")
     if state.post.kind == "door" and state.rank == 1 then
         -- The front guard must stay in line with the opening. Off to one side,
         -- its swings cross the door jamb and land nowhere (0.27.16 live run),
@@ -326,7 +326,7 @@ function Post.coveredDoor(actor, state, snapshot)
         local facts = SC.ZombieFacts.get(threat.actor)
         if facts.zombie and not facts.gone and (facts.posture ~= "downed" or facts.gettingUp)
             and math.floor(facts.z) == math.floor(az) and threat.obstructed ~= true
-            and (facts.x - ax)^2 + (facts.y - ay)^2 <= (U().config("combatCloseThreatRadius") or 4.5)^2 then
+            and (facts.x - ax)^2 + (facts.y - ay)^2 <= (U().config("combatCloseThreatRadius"))^2 then
             if not inOpening(state.post, facts.x, facts.y) then return false end
             if not (snapshot.doorQueuedThreats and snapshot.doorQueuedThreats[threat.actor]) then
                 count = count + 1
@@ -423,14 +423,14 @@ function Post.coveredStair(actor, state, snapshot)
     local ax, ay, az = U().position(actor)
     local p = state.position
     if not ax or math.floor(az or 0) ~= p.z
-        or (ax - p.x - 0.5)^2 + (ay - p.y - 0.5)^2 > (U().config("guardChokeHoldRadius") or 0.7)^2 then return false end
+        or (ax - p.x - 0.5)^2 + (ay - p.y - 0.5)^2 > (U().config("guardChokeHoldRadius"))^2 then return false end
     local count = 0
     for index, threat in ipairs(snapshot.threats or {}) do
         if index > 32 then return false end
         local facts = SC.ZombieFacts.get(threat.actor)
         if facts.zombie and not facts.gone and (facts.posture ~= "downed" or facts.gettingUp)
             and math.floor(facts.z) == math.floor(az) and threat.obstructed ~= true
-            and (facts.x - ax)^2 + (facts.y - ay)^2 <= (U().config("combatCloseThreatRadius") or 4.5)^2 then
+            and (facts.x - ax)^2 + (facts.y - ay)^2 <= (U().config("combatCloseThreatRadius"))^2 then
             -- The protected half of the landing must still be clear.
             if (facts.x - ax) * state.post.dx + (facts.y - ay) * state.post.dy > 0.1 then return false end
             if not (snapshot.stairSharedThreats and snapshot.stairSharedThreats[threat.actor]) then
@@ -447,7 +447,7 @@ function Post.combatStep(actor, state, snapshot, target, action)
     local p = state.position
     local ax, ay, az = U().position(actor)
     if not p or not ax or math.floor(az or 0) ~= p.z or not U().sameFloor(actor, target.actor) then return nil end
-    local radius = math.max(0.1, (state.inset and 0.3 or U().config("guardChokeHoldRadius") or 0.7) - 0.05)
+    local radius = math.max(0.1, (state.inset and 0.3 or U().config("guardChokeHoldRadius")) - 0.05)
     local cx, cy = p.x + 0.5, p.y + 0.5
     if (ax - cx)^2 + (ay - cy)^2 > (radius + 0.1)^2 then return nil end
     local dx, dy = action.moveX, action.moveY
@@ -522,7 +522,7 @@ end
 local function shields(post, plan, player, slack)
     local px, py, pz = U().position(player)
     if px == nil or math.floor(pz or 0) ~= post.z then return false end
-    local keep = tonumber(U().config("combatSafeGroundKeepRadius")) or 5
+    local keep = U().config("combatSafeGroundKeepRadius")
     if (px - post.x - 0.5)^2 + (py - post.y - 0.5)^2 > keep * keep then return false end
     if post.kind == "door" and Post.beyondDoor(post, px, py) then return false end
     local coming = 0
@@ -627,12 +627,12 @@ function Post.autoPick(plan, previous, player, now)
     local searchAt = previous and tonumber(previous.safeGroundSearchAt) or 0
     plan.safeGroundSearchAt = searchAt
     if now < searchAt then return nil end
-    plan.safeGroundSearchAt = now + (tonumber(U().config("combatSafeGroundSearchMs")) or 1000)
+    plan.safeGroundSearchAt = now + (U().config("combatSafeGroundSearchMs"))
     local px, py, pz = U().position(player)
     if px == nil then return nil end
     pz = math.floor(pz or 0)
     if pz ~= math.floor(plan.z or 0) then return nil end
-    local radius = tonumber(U().config("combatSafeGroundRadius")) or 4
+    local radius = U().config("combatSafeGroundRadius")
     local reach, bx, by = math.ceil(radius), math.floor(px), math.floor(py)
     local best, bestD2
     for dx = -reach, reach do for dy = -reach, reach do
@@ -702,7 +702,7 @@ function Post.observe(actor, runtime, plan, now)
     -- the usual margin is a withdrawal, four more is an immediate one.
     local capacity = plan and tonumber(plan.capacity) or nil
     local queue = Post.doorQueue(actor, runtime, state)
-    local margin = tonumber(U().config("combatSquadDisengageMargin")) or 2
+    local margin = U().config("combatSquadDisengageMargin")
     local squadWithdrawal = plan and plan.mode == "disengage"
         or capacity ~= nil and queue > capacity + margin
     -- The squad's judgement flickers while a crowd shuffles in and out of
@@ -711,7 +711,7 @@ function Post.observe(actor, runtime, plan, now)
     if squadWithdrawal then state.squadSince, state.calmSince = state.squadSince or now, nil
     elseif state.squadSince then
         state.calmSince = state.calmSince or now
-        if now - state.calmSince >= (U().config("guardChokeCalmMs") or 1000) then
+        if now - state.calmSince >= (U().config("guardChokeCalmMs")) then
             state.squadSince, state.calmSince = nil, nil
         end
     end
@@ -723,7 +723,7 @@ function Post.observe(actor, runtime, plan, now)
             or personalWithdrawal and (risk.cause == "health" or risk.cause == "encircled")
         local held = math.max(state.squadSince and now - state.squadSince or 0,
             state.disengageSince and now - state.disengageSince or 0)
-        if overwhelming or held >= (U().config("guardChokeDisengageMs") or 2500) then
+        if overwhelming or held >= (U().config("guardChokeDisengageMs")) then
             state.withdrawn = true
             for _, record in ipairs(SC.Registry.records()) do
                 if record.actor and matches(record.actor, state.post) then

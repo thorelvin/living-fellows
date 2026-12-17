@@ -62,9 +62,8 @@ local CURES = {
 local function U() return SC.GameplayUtil end
 local function now() return U().nowMs() end
 local function invoke(object, name, ...) return U().call(object, name, ...) end
-local function config(key, fallback)
-    local value = U() and tonumber(U().config(key)) or nil
-    if value == nil or value ~= value then return fallback end
+local function validNumber(value)
+    if type(value) ~= "number" or value ~= value then return nil end
     return value
 end
 local function actorId(actor) return U().idOf(actor) end
@@ -93,8 +92,8 @@ local function daylight()
     local hour = gameHour()
     if hour == nil then return true end
     hour = hour % 24
-    return hour >= config("farmDayStartHour", 6)
-        and hour < config("farmDayEndHour", 21)
+    return hour >= (validNumber(U().config("farmDayStartHour")) or SC.Config.defaults.farmDayStartHour)
+        and hour < (validNumber(U().config("farmDayEndHour")) or SC.Config.defaults.farmDayEndHour)
 end
 
 local function month()
@@ -330,11 +329,14 @@ end
 function FarmWork.isFarmingSupply(item)
     if not item then return false end
     if SC.AnimalWork and SC.AnimalWork.isFeed(item) then return true end
-    if config("animalMilkEnabled",1)==1 and SC.AnimalWork
+    if (validNumber(U().config("animalMilkEnabled")) or SC.Config.defaults.animalMilkEnabled)==1 and SC.AnimalWork
         and (SC.AnimalWork.milkContainer(item)
-            or config("animalSheepEnabled",1)==1 and config("animalSheepMilkEnabled",1)==1
+            or (validNumber(U().config("animalSheepEnabled"))
+                or SC.Config.defaults.animalSheepEnabled)==1 and (validNumber(U().config("animalSheepMilkEnabled"))
+                or SC.Config.defaults.animalSheepMilkEnabled)==1
                 and SC.AnimalWork.milkContainer(item,"SheepMilk")) then return true end
-    if config("animalShearEnabled",1)==1 and U().itemHasTag(item,"SHEAR") then return true end
+    if (validNumber(U().config("animalShearEnabled"))
+        or SC.Config.defaults.animalShearEnabled)==1 and U().itemHasTag(item,"SHEAR") then return true end
     local kind = string.lower(U().itemType(item))
     if U().itemHasTag(item, "DIG_PLOW") or U().itemHasTag(item, "COMPOST") then return true end
     if string.find(kind, "wateringcan", 1, true)
@@ -434,7 +436,8 @@ local function scanActorInventory(actor, state, cursorKey, visitor, resetAccumul
     end
     if restart then cursor = begin() end
     if cursor == nil then return "failed", "farm_inventory_items_unavailable" end
-    local budget = math.max(1, math.floor(config("campStorageItemBudget", 80)))
+    local budget = math.max(1, math.floor((validNumber(U().config("campStorageItemBudget"))
+        or SC.Config.defaults.campStorageItemBudget)))
     local visited = 0
     while #cursor.stack > 0 and visited < budget do
         local frame = cursor.stack[#cursor.stack]
@@ -506,7 +509,8 @@ local function scanStorage(state, categories, visitor)
         state.rowsSignature = signature
     end
     state.rowContainers, state.rowSizes = rowContainers, rowSizes
-    local budget = math.max(1, math.floor(config("campStorageItemBudget", 80)))
+    local budget = math.max(1, math.floor((validNumber(U().config("campStorageItemBudget"))
+        or SC.Config.defaults.campStorageItemBudget)))
     local visited = 0
     while state.rowIndex <= #rows and visited < budget do
         local row = rows[state.rowIndex]
@@ -655,7 +659,8 @@ local function harvestAllowed(plant)
     if props.growBack then return true end
     if plant.hasSeeds == true then return true end
     if not allZonesScanned() then return false end
-    local reserve = nonGrowbackPlots(cropType) + config("farmSeedSpareReserve", 2)
+    local reserve = nonGrowbackPlots(cropType) + (validNumber(U().config("farmSeedSpareReserve"))
+        or SC.Config.defaults.farmSeedSpareReserve)
     local seeds, complete = seedCount(cropType)
     return complete == true and seeds >= reserve
 end
@@ -755,7 +760,7 @@ local function inspectPlot(base, zone, square, x, y, z, carriedWater)
         { "farming", "water" }, "water")) then
         return { operation = "water", priority = 5, emergency = true,
             uses = math.max(1, math.ceil((math.min(100, needed
-                + config("farmWaterBuffer", 20)) - water) / 10)) }
+                + (validNumber(U().config("farmWaterBuffer")) or SC.Config.defaults.farmWaterBuffer)) - water) / 10)) }
     end
     if isDay and plant.state == "seeded" then
         local cure = cureAt(plant)
@@ -769,7 +774,7 @@ local function inspectPlot(base, zone, square, x, y, z, carriedWater)
                 { "farming", "water" }, "water")) then
             return { operation = "water", priority = 3, emergency = false,
                 uses = math.max(1, math.ceil((math.min(100, needed
-                    + config("farmWaterBuffer", 20)) - water) / 10)) }
+                    + (validNumber(U().config("farmWaterBuffer")) or SC.Config.defaults.farmWaterBuffer)) - water) / 10)) }
         end
     end
     if not isDay then return nil end
@@ -871,7 +876,8 @@ local function settleLostCarrier(receipt, now)
         return false
     end
     carrierLostSince[receipt.id] = carrierLostSince[receipt.id] or now
-    if now - carrierLostSince[receipt.id] < config("farmCarrierLostMs", 120000) then
+    if now - carrierLostSince[receipt.id] < (validNumber(U().config("farmCarrierLostMs"))
+        or SC.Config.defaults.farmCarrierLostMs) then
         return false
     end
     if receipt.milk and receipt.milk.staged and SC.AnimalWork then
@@ -1004,10 +1010,12 @@ end
 function FarmWork.audit(base)
     base = base or (SC.BaseLife and SC.BaseLife.active())
     if not base then return false, "base_missing" end
-    recoverPending(math.max(1, math.floor(config("farmRecoveryPerPulse", 4))))
+    recoverPending(math.max(1, math.floor((validNumber(U().config("farmRecoveryPerPulse"))
+        or SC.Config.defaults.farmRecoveryPerPulse))))
     reopenCarriedWaterJobs(base)
     local farmZones = zones()
-    local budget = math.max(1, math.floor(config("farmScanSquaresPerSlice", 16)))
+    local budget = math.max(1, math.floor((validNumber(U().config("farmScanSquaresPerSlice"))
+        or SC.Config.defaults.farmScanSquaresPerSlice)))
     local carriedWaterId, farmers, animalFarmerId = nil, {}, nil
     local ids = SC.BaseLife.dutyResidentIds and SC.BaseLife.dutyResidentIds() or {}
     for index, id in ipairs(ids) do
@@ -1082,7 +1090,7 @@ local function threatNearby(actor, runtime)
     local snapshot = type(source) == "table" and source.snapshot or nil
     local threats = type(snapshot) == "table" and snapshot.threats or nil
     if type(threats) ~= "table" then return false end
-    local radius = config("productionLoudThreatRadius", 20)
+    local radius = (validNumber(U().config("productionLoudThreatRadius")) or SC.Config.defaults.productionLoudThreatRadius)
     for index = 1, math.min(#threats, 32) do
         if (tonumber(threats[index].distanceSq) or math.huge) <= radius * radius then return true end
     end
@@ -1099,7 +1107,8 @@ local function speak(actor, topic, arguments, salt, runtime)
     end
     if threatNearby(actor, runtime) then return false, "farm_speech_unsafe" end
     local current = now()
-    if current - lastFarmSpeechAt < config("farmSpeechGroupCooldownMs", 12000) then
+    if current - lastFarmSpeechAt < (validNumber(U().config("farmSpeechGroupCooldownMs"))
+        or SC.Config.defaults.farmSpeechGroupCooldownMs) then
         return false, "farm_speech_group_cooldown"
     end
     if spec.actorMs > 0 and type(SC.Dialogue.lastSpokenAt) == "function"
@@ -1187,7 +1196,8 @@ local function waterApproachStalled(actor, state)
             travel.visited[key], travel.progressAt = true, current
         end
     end
-    return current - travel.progressAt >= math.max(1000, config("navigationPathSearchHardMs", 30000))
+    return current - travel.progressAt >= math.max(1000, (validNumber(U().config("navigationPathSearchHardMs"))
+        or SC.Config.defaults.navigationPathSearchHardMs))
 end
 
 local function releaseBlockedWaterPlot(actor, state, job, routeReason)
@@ -1407,7 +1417,8 @@ end
 local function outputCategory(item)
     local cropType = seedOutput(item)
     if cropType then
-        local reserve = nonGrowbackPlots(cropType) + config("farmSeedSpareReserve", 2)
+        local reserve = nonGrowbackPlots(cropType) + (validNumber(U().config("farmSeedSpareReserve"))
+            or SC.Config.defaults.farmSeedSpareReserve)
         local count, complete = seedCount(cropType)
         if string.find(string.lower(U().itemType(item)), "seed", 1, true)
             or complete ~= true or count < reserve then return "farming" end
@@ -1656,7 +1667,7 @@ local function findWaterSource(actor, state, activeZone)
     state.waterCandidateSeen = state.waterCandidateSeen or {}
     local finished = state.waterScanComplete == true
     for _ = 1, finished and 0 or math.max(1,
-            math.floor(config("farmScanSquaresPerSlice", 16))) do
+            math.floor((validNumber(U().config("farmScanSquaresPerSlice")) or SC.Config.defaults.farmScanSquaresPerSlice))) do
         local row = rows[state.waterCursor.zone]
         if not row then finished = true break end
         local width, total = row.x2 - row.x1 + 1,
@@ -1915,7 +1926,7 @@ local function finishAction(actor, baseState, job, state, square)
     local work = state.work
     local kind = SC.NativeActions.workKind and SC.NativeActions.workKind(actor) or nil
     if SC.NativeActions.isWorkActive(actor) == true and kind == "farm_" .. work.operation then
-        if now() - work.startedAt > config("farmActionMaxMs", 120000) then
+        if now() - work.startedAt > (validNumber(U().config("farmActionMaxMs")) or SC.Config.defaults.farmActionMaxMs) then
             SC.NativeActions.cancelWork(actor, "farm_action_timeout")
             state.work = nil
             return false, "farm_action_timeout", true

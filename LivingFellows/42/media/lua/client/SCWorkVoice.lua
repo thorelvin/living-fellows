@@ -22,13 +22,6 @@ local Voice = SC.WorkVoice
 local function U() return SC.GameplayUtil end
 local function lines() return SC.WorkVoiceLines or {} end
 
-local function config(key, fallback)
-    local utility = U()
-    local value = utility and tonumber(utility.config(key)) or nil
-    if value == nil then return fallback end
-    return value
-end
-
 local function enabled()
     local utility = U()
     return utility ~= nil and utility.config("workVoiceEnabled") ~= false
@@ -233,7 +226,7 @@ local function audible(actor)
     local player = primaryPlayer()
     if player == nil or U().isDead(player) then return false end
     return U().sameFloor(actor, player)
-        and (U().distance(actor, player) or math.huge) <= config("workVoiceAudibleDistance", 40)
+        and (U().distance(actor, player) or math.huge) <= U().config("workVoiceAudibleDistance")
 end
 
 local function lastSpokenAt(actor)
@@ -251,7 +244,7 @@ local function ready(actor, current)
     local asleep, known = utility.call(actor, "isAsleep")
     if known and asleep == true then return false, "work_voice_asleep" end
     if not calm(snapshotFor(actor)) then return false, "work_voice_danger" end
-    if current - lastSpokenAt(actor) < config("workVoiceQuietMs", 12000) then
+    if current - lastSpokenAt(actor) < U().config("workVoiceQuietMs") then
         return false, "work_voice_speaker_busy"
     end
     if not audible(actor) then return false, "work_voice_unheard" end
@@ -296,7 +289,7 @@ function Voice.cue(actor, event, topic, current)
     local spoken = say(actor, topic, nil, nil, event .. ":" .. tostring(current))
     if not spoken then return false, "work_voice_speech_rejected" end
     state.topicNextAt[topic] = current + (spec.topicGapMs or DEFAULT_EVENT.topicGapMs) * stretch
-    state.partyNextAt = current + config("workVoicePartyGapMs", 6000) * stretch
+    state.partyNextAt = current + U().config("workVoicePartyGapMs") * stretch
     return true, topic
 end
 
@@ -406,7 +399,7 @@ end
 local function pairReady(first, second, current)
     local utility = U()
     return utility.sameFloor(first, second)
-        and (utility.distance(first, second) or math.huge) <= config("workBanterDistance", 10)
+        and (utility.distance(first, second) or math.huge) <= U().config("workBanterDistance")
         and ready(first, current) and ready(second, current)
 end
 
@@ -417,12 +410,12 @@ local function beginExchange(first, second, context, current)
     local spoken = say(first, "voice.banter." .. context .. ".open", { common = { beat.open } },
         { callName(first, second, salt) }, salt)
     if not spoken then return false, "work_banter_speech_rejected" end
-    local replyMs = config("workBanterReplyMs", 3000)
+    local replyMs = U().config("workBanterReplyMs")
     state.exchange = { first = first, second = second, beat = beat, context = context,
         stage = "reply", nextAt = current + replyMs,
         expiresAt = current + replyMs + 9000,
         firstSpokenAt = lastSpokenAt(first), secondSpokenAt = lastSpokenAt(second) }
-    state.partyNextAt = current + config("workVoicePartyGapMs", 6000) * chatter()
+    state.partyNextAt = current + U().config("workVoicePartyGapMs") * chatter()
     return true, context
 end
 
@@ -445,7 +438,7 @@ local function advanceExchange(current)
         or lastSpokenAt(exchange.second) > exchange.secondSpokenAt
         or not utility.sameFloor(speaker, listener)
         or (utility.distance(speaker, listener) or math.huge)
-            > config("workBanterDistance", 10) + 2
+            > U().config("workBanterDistance") + 2
         or not calm(snapshotFor(speaker)) then
         state.exchange = nil
         return false, "work_banter_interrupted"
@@ -460,7 +453,7 @@ local function advanceExchange(current)
         return false, "work_banter_speech_rejected"
     end
     if replying and exchange.beat.close ~= nil then
-        local replyMs = config("workBanterReplyMs", 3000)
+        local replyMs = U().config("workBanterReplyMs")
         exchange.stage = "close"
         exchange.nextAt = current + replyMs
         exchange.expiresAt = current + replyMs + 9000
@@ -469,7 +462,7 @@ local function advanceExchange(current)
         return true, topic
     end
     state.exchange = nil
-    state.partyNextAt = current + config("workVoicePartyGapMs", 6000) * chatter()
+    state.partyNextAt = current + U().config("workVoicePartyGapMs") * chatter()
     return true, topic
 end
 
@@ -555,7 +548,7 @@ function Voice.expeditionPulse(mission, current)
         -- First sight (a start or a reload) only records where things stand.
         state.missions[mission] = { phase = scout.phase, vehicleState = vehicleState,
             homeward = homeward, nearHome = homeward, context = contextFor(scout),
-            banterAt = current + config("workBanterFirstDelayMs", 45000) }
+            banterAt = current + U().config("workBanterFirstDelayMs") }
         return false, "work_voice_observing"
     end
     -- This runs every tick; the crew list is built only when someone speaks.
@@ -586,7 +579,7 @@ function Voice.expeditionPulse(mission, current)
         local x, y, z = U().position(leader)
         local point = scout.returnPoint
         if x ~= nil and math.floor(z or 0) == math.floor(point.z or 0)
-            and (x - point.x) ^ 2 + (y - point.y) ^ 2 <= config("workVoiceNearHomeTiles", 40) ^ 2 then
+            and (x - point.x) ^ 2 + (y - point.y) ^ 2 <= U().config("workVoiceNearHomeTiles") ^ 2 then
             memory.nearHome = true
             spoken, why = Voice.cue(leader, "expedition.near_home")
         end
@@ -595,14 +588,14 @@ function Voice.expeditionPulse(mission, current)
     if context ~= memory.context then
         memory.context = context
         memory.banterAt = math.max(memory.banterAt or -math.huge,
-            current + config("workBanterSettleMs", 20000))
+            current + U().config("workBanterSettleMs"))
     end
     if spoken or not banterEnabled() or context == nil or state.exchange ~= nil
         or current < (memory.banterAt or -math.huge) then
         return spoken, why or "work_banter_waiting"
     end
-    memory.banterAt = current + config("workBanterIntervalMs", 150000) * chatter()
-    if not roll(config("workBanterChancePercent", 60), leader, current, "expedition_banter") then
+    memory.banterAt = current + U().config("workBanterIntervalMs") * chatter()
+    if not roll(U().config("workBanterChancePercent"), leader, current, "expedition_banter") then
         return false, "work_banter_roll"
     end
     return tryBanter(livingCrew(mission), context, current)
@@ -635,11 +628,11 @@ function Voice.update(player, records, current)
     if advanced or state.exchange ~= nil then return advanced, advanceReason end
     if not banterEnabled() then return false, "work_banter_disabled" end
     if state.campBanterNextAt == nil then
-        state.campBanterNextAt = current + config("workBanterFirstDelayMs", 45000)
+        state.campBanterNextAt = current + U().config("workBanterFirstDelayMs")
     end
     if current < state.campBanterNextAt then return false, "work_banter_waiting" end
     local field, camp = {}, {}
-    local seenWindow = config("workBanterFieldSeenMs", 10000)
+    local seenWindow = U().config("workBanterFieldSeenMs")
     for _, record in ipairs(type(records) == "table" and records or {}) do
         local actor = type(record) == "table" and record.actor or nil
         if actor ~= nil and recruited(actor) then
@@ -651,11 +644,11 @@ function Voice.update(player, records, current)
         end
     end
     if #field < 2 and #camp < 2 then
-        state.campBanterNextAt = current + config("workBanterRetryMs", 15000)
+        state.campBanterNextAt = current + U().config("workBanterRetryMs")
         return false, "work_banter_no_pair"
     end
-    state.campBanterNextAt = current + config("workCampBanterIntervalMs", 210000) * chatter()
-    if not roll(config("workCampBanterChancePercent", 50), field[1] or camp[1], current,
+    state.campBanterNextAt = current + U().config("workCampBanterIntervalMs") * chatter()
+    if not roll(U().config("workCampBanterChancePercent"), field[1] or camp[1], current,
         "camp_banter") then return false, "work_banter_roll" end
     if #field >= 2 then
         local spoken, why = tryBanter(field, "field", current)

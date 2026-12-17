@@ -23,11 +23,6 @@ local memory = {}
 local Voice = {}
 
 local function U() return SC.GameplayUtil end
-local function cfg(key, fallback)
-    local value = U().config(key)
-    if value == nil then return fallback end
-    return value
-end
 local function now() return U().nowMs() end
 local function idOf(actor) return actor and U().idOf(actor) or nil end
 local function memoryFor(id)
@@ -68,7 +63,7 @@ local function assess(base, snapshot, humans)
     local threats = type(snapshot) == "table" and snapshot.threats or nil
     threats = type(threats) == "table" and threats or {}
     local humanCount = humans and humans.count or 0
-    local margin = tonumber(cfg("baseAlertContactMargin", 8)) or 8
+    local margin = U().config("baseAlertContactMargin")
     local count, inside, breach = 0, 0, false
     local nearest, nearestDistance
     for index = 1, math.min(#threats, 32) do
@@ -90,9 +85,9 @@ local function assess(base, snapshot, humans)
     if count == 0 and humanCount == 0 then return nil end
     local level = "contact"
     if humanCount >= HUMAN_FALL_BACK_COUNT
-        or count >= (tonumber(cfg("baseAlertFallBackCount", 8)) or 8) then
+        or count >= (U().config("baseAlertFallBackCount")) then
         level = "fall_back"
-    elseif humanCount > 0 or count >= (tonumber(cfg("baseAlertStandToCount", 3)) or 3)
+    elseif humanCount > 0 or count >= (U().config("baseAlertStandToCount"))
         or inside > 0 or breach
         or (tonumber(snapshot and snapshot.immediateCount) or 0) > 0 then
         level = "stand_to"
@@ -154,7 +149,7 @@ local function audible(source, listener, radius, asleep)
         reach = reach * 0.5
         if sourceBuilding and listenerBuilding then reach = reach * 0.5 end
     end
-    if asleep then reach = reach * (tonumber(cfg("baseAlertSleepHearing", 0.5)) or 0.5) end
+    if asleep then reach = reach * (U().config("baseAlertSleepHearing")) end
     local dx, dy = sx - lx, sy - ly
     return dx * dx + dy * dy <= reach * reach
 end
@@ -230,8 +225,8 @@ local function humanContacts(base, observer, player, snapshot, current)
         and current >= cached.at and current - cached.at < HUMAN_OBSERVATION_MS then
         return cached.result
     end
-    local margin = tonumber(cfg("baseAlertContactMargin", 8)) or 8
-    local sight = tonumber(cfg("banditFactionAwarenessRadius", 24)) or 24
+    local margin = U().config("baseAlertContactMargin")
+    local sight = U().config("banditFactionAwarenessRadius")
     local seen, count, nearest, bestDistance = {}, 0, nil, math.huge
     local function consider(actor)
         if not actor or actor == observer or actor == player or seen[actor] then return end
@@ -266,8 +261,8 @@ end
 function Alert.raidDefendersVisible(base, observer, player, limit)
     if not base or not U().isValidActor(observer) then return 0 end
     limit = math.max(1, math.min(16, math.floor(tonumber(limit) or 2)))
-    local margin = tonumber(cfg("baseAlertContactMargin", 8)) or 8
-    local radius = tonumber(cfg("banditFactionAwarenessRadius", 24)) or 24
+    local margin = U().config("baseAlertContactMargin")
+    local radius = U().config("banditFactionAwarenessRadius")
     local seen, count = {}, 0
     local function consider(actor)
         if not actor or seen[actor] or not readyCompanion(actor) then return end
@@ -310,7 +305,7 @@ function Alert.warnScout(base, scout, player)
     if not x then return false end
     local listenerAsleep = player and sleeping(player)
     local playerSaw = not listenerAsleep and visualRange(player, scout, SCOUT_SIGHT_RADIUS)
-    local hear = tonumber(cfg("baseAlertShoutRadius", 20)) or 20
+    local hear = U().config("baseAlertShoutRadius")
     local px, py = position(player)
     local best, bestScore
     for _, record in ipairs(registrySnapshot()) do
@@ -340,7 +335,7 @@ end
 function Alert.sayRaid(actor, player, kind)
     if kind ~= "start" and kind ~= "retreat" then return false end
     if not readyCompanion(actor) or not player
-        or not audible(actor, player, tonumber(cfg("baseAlertShoutRadius", 20)) or 20, sleeping(player)) then
+        or not audible(actor, player, U().config("baseAlertShoutRadius"), sleeping(player)) then
         return false
     end
     return speak(actor, "faction.bandit.raid_" .. kind, nil,
@@ -468,8 +463,8 @@ local function assignRoles(entries, spotterId, level, current)
         return type(resident) == "table" and resident.role == "guard"
     end
     local backups = level == "contact"
-        and (tonumber(cfg("baseAlertContactBackups", 1)) or 1)
-        or (tonumber(cfg("baseAlertRotationResponders", 2)) or 2)
+        and (U().config("baseAlertContactBackups"))
+        or (U().config("baseAlertRotationResponders"))
     for _, entry in ipairs(entries) do
         local role
         if level == "fall_back" then
@@ -508,9 +503,9 @@ end
 local function markWoken(id, current)
     local remembered = memoryFor(id)
     remembered.wokenAt = current
-    local spread = math.max(0, tonumber(cfg("baseAlertGrogSpreadMs", 3000)) or 3000)
+    local spread = math.max(0, U().config("baseAlertGrogSpreadMs"))
     local hash = math.abs(tonumber(U().stableHash(tostring(id) .. ":grog")) or 0)
-    remembered.grogUntil = current + (tonumber(cfg("baseAlertGrogMinMs", 3000)) or 3000)
+    remembered.grogUntil = current + (U().config("baseAlertGrogMinMs"))
         + (spread > 0 and hash % spread or 0)
     remembered.wokeFor = alert.id
     alert.woken[id] = true
@@ -521,7 +516,7 @@ local function wake(entry, current)
     local remembered = memoryFor(id)
     if alert.level ~= "fall_back" and remembered.wokenAt
         and current - remembered.wokenAt
-            < (tonumber(cfg("baseAlertWakeCooldownMs", 600000)) or 600000) then
+            < (U().config("baseAlertWakeCooldownMs")) then
         return false
     end
     if not SC.Downtime or type(SC.Downtime.wakeForAlarm) ~= "function" then return false end
@@ -537,11 +532,11 @@ local function spread(current)
     local spotter = U().resolveActor(alert.spotterId)
     if not spotter then return end
     local loud = LEVELS[alert.level] >= LEVELS.stand_to
-    local radius = loud and (tonumber(cfg("baseAlertShoutRadius", 20)) or 20)
-        or (tonumber(cfg("baseAlertCallRadius", 10)) or 10)
+    local radius = loud and (U().config("baseAlertShoutRadius"))
+        or (U().config("baseAlertCallRadius"))
     local entries = residents()
     local sources = { { actor = spotter, hop = 0 } }
-    local hops = loud and (tonumber(cfg("baseAlertRelayHops", 1)) or 1) or 0
+    local hops = loud and (U().config("baseAlertRelayHops")) or 0
     local relayed, newlyTold = 0, {}
     local index = 1
     while index <= #sources do
@@ -626,8 +621,8 @@ local function call(spotter, current)
     -- shout reaches the dead as surely as the living.
     if sx and type(addSound) == "function" then
         local loud = LEVELS[alert.level] >= LEVELS.stand_to
-        local radius = loud and (tonumber(cfg("baseAlertShoutSoundRadius", 20)) or 20)
-            or (tonumber(cfg("baseAlertQuietSoundRadius", 5)) or 5)
+        local radius = loud and (U().config("baseAlertShoutSoundRadius"))
+            or (U().config("baseAlertQuietSoundRadius"))
         pcall(addSound, spotter, math.floor(sx), math.floor(sy), math.floor(sz), radius, loud and 20 or 5)
     end
     spread(current)
@@ -674,10 +669,10 @@ function Alert.pulse(current)
     if not base or base.id ~= alert.baseId then return clear(current, "camp_changed") end
     Voice.watch(current)
     local quiet = alert.level == "contact"
-        and (tonumber(cfg("baseAlertClearContactMs", 30000)) or 30000)
-        or (tonumber(cfg("baseAlertClearMs", 60000)) or 60000)
+        and (U().config("baseAlertClearContactMs"))
+        or (U().config("baseAlertClearMs"))
     if current - alert.lastSeenAt >= quiet then return clear(current, "clear") end
-    if current - alert.startedAt >= (tonumber(cfg("baseAlertMaxMs", 600000)) or 600000) then
+    if current - alert.startedAt >= (U().config("baseAlertMaxMs")) then
         return clear(current, "timeout")
     end
 end
@@ -697,7 +692,7 @@ local function raise(actor, level, threat, current)
     -- An alert that ran out of time without clearing (a walker pacing behind
     -- the fence) is not raised again at once for the same or a lesser call.
     if not alert and last and last.reason == "timeout"
-        and current - last.at < (tonumber(cfg("baseAlertTimeoutCooldownMs", 300000)) or 300000)
+        and current - last.at < (U().config("baseAlertTimeoutCooldownMs"))
         and LEVELS[level] <= (LEVELS[last.level] or 0) then
         return false
     end
@@ -732,7 +727,7 @@ end
 
 function Alert.observe(actor, player, snapshot, commands, current)
     current = current or now()
-    if cfg("baseAlertEnabled", true) == false then return false end
+    if U().config("baseAlertEnabled") == false then return false end
     Alert.pulse(current)
     if type(commands) ~= "table" or commands.recruited ~= true
         or commands.order ~= "base_duty" then return false end
@@ -750,8 +745,8 @@ end
 local function nearestSleeper(spotter, current)
     local sx, sy = position(spotter)
     if not sx then return nil end
-    local radius = tonumber(cfg("baseAlertShakeRadius", 30)) or 30
-    local cooldown = tonumber(cfg("baseAlertWakeCooldownMs", 600000)) or 600000
+    local radius = U().config("baseAlertShakeRadius")
+    local cooldown = U().config("baseAlertWakeCooldownMs")
     local best, bestScore
     for _, entry in ipairs(residents()) do
         if entry.id ~= alert.spotterId and sleeping(entry.actor)
@@ -793,7 +788,7 @@ local function slots(spotter)
     if length < 0.1 then vx, vy, length = 0, 1, 1 end
     vx, vy = vx / length, vy / length
     local px, py = -vy, vx
-    local back = tonumber(cfg("baseAlertSlotDistance", 2.5)) or 2.5
+    local back = U().config("baseAlertSlotDistance")
     local offsets = { { back, 0 }, { back, 1.5 }, { back, -1.5 },
         { back + 1.5, 0.75 }, { back + 1.5, -0.75 }, { 1, 2 }, { 1, -2 } }
     local inside, any, seen = {}, {}, {}
@@ -842,12 +837,12 @@ function Alert.directiveFor(actor, current)
         if alert.level == "contact" and alert.needsBackup then
             local shake = alert.shake
             if not shake and current - (alert.calledAt or current)
-                >= (tonumber(cfg("baseAlertShakeDelayMs", 4000)) or 4000) then
+                >= (U().config("baseAlertShakeDelayMs")) then
                 local spotter = U().resolveActor(id)
                 local target = spotter and nearestSleeper(spotter, current) or nil
                 local sx, sy, sz = position(spotter)
                 shake = target and { targetId = target.id, since = current,
-                    deadline = current + (tonumber(cfg("baseAlertShakeDeadlineMs", 30000)) or 30000),
+                    deadline = current + (U().config("baseAlertShakeDeadlineMs")),
                     origin = { x = sx, y = sy, z = sz } } or { done = true }
                 alert.shake = shake
             end
@@ -863,14 +858,14 @@ function Alert.directiveFor(actor, current)
         -- Eyes on it while the others come, then back to work: the alert
         -- itself stays up until the camp has been quiet for a while.
         if current - (alert.calledAt or current)
-            >= (tonumber(cfg("baseAlertWatchMs", 45000)) or 45000) then return nil end
+            >= (U().config("baseAlertWatchMs")) then return nil end
         return { mode = "watch", score = 66, alertId = alert.id,
             level = alert.level, threat = alert.threat }
     end
     local told = alert.told[id]
     if not told or told.role == nil or told.role == "none" then return nil end
     if told.role == "stand_to" and current - told.at
-        >= (tonumber(cfg("baseAlertStandToMs", 120000)) or 120000) then return nil end
+        >= (U().config("baseAlertStandToMs")) then return nil end
     local directive = { mode = told.role, score = scoreFor(told.role, alert.level),
         alertId = alert.id, level = alert.level, threat = alert.threat,
         spotterId = alert.spotterId, run = LEVELS[alert.level] >= LEVELS.stand_to }
@@ -878,12 +873,12 @@ function Alert.directiveFor(actor, current)
         local responder = alert.responders[id]
         if not responder then
             responder = { since = current, deadline = current
-                + (tonumber(cfg("baseAlertRespondDeadlineMs", 60000)) or 60000) }
+                + (U().config("baseAlertRespondDeadlineMs")) }
             alert.responders[id] = responder
         end
         if responder.arrived or current >= responder.deadline then
             responder.holdUntil = responder.holdUntil
-                or current + (tonumber(cfg("baseAlertHoldMs", 60000)) or 60000)
+                or current + (U().config("baseAlertHoldMs"))
             if current >= responder.holdUntil then return nil end
             directive.mode = "hold"
         end
@@ -951,7 +946,7 @@ function Alert.act(actor, player, directive, snapshot)
         local function giveUp(reason)
             shake.done, shake.returning = true, true
             shake.returnDeadline = current
-                + (tonumber(cfg("baseAlertShakeDeadlineMs", 30000)) or 30000)
+                + (U().config("baseAlertShakeDeadlineMs"))
             alert.calledAt = current
             return true, reason
         end
@@ -1057,7 +1052,7 @@ function Alert.act(actor, player, directive, snapshot)
                 < (sx - threat.x) ^ 2 + (sy - threat.y) ^ 2
         if ax and sx and floorOf(az) == floorOf(sz) and (nearer
             or (ax - sx) ^ 2 + (ay - sy) ^ 2
-                <= (tonumber(cfg("baseAlertArrivalRadius", 3.5)) or 3.5) ^ 2) then
+                <= (U().config("baseAlertArrivalRadius")) ^ 2) then
             local responder = alert.responders[id]
             if responder then responder.arrived = true end
             face(actor, directive.threat)

@@ -114,15 +114,6 @@ local function safeMethod(object, methodName, ...)
     return value, true
 end
 
-local function configured(key, fallback)
-    local config = SC.Config
-    if type(config) == "table" and type(config.get) == "function" then
-        local ok, value = pcall(config.get, key)
-        if ok and value ~= nil then return value end
-    end
-    return fallback
-end
-
 local function playerPosition(subject)
     local x = numberMethod(subject, "getX")
     local y = numberMethod(subject, "getY")
@@ -802,7 +793,7 @@ local function viewPlayer(index)
 end
 
 local function renderCompanionLabels(index)
-    if configured("companionNameLabels", true) ~= true
+    if SC.Config.get("companionNameLabels") ~= true
         or type(isoToScreenX) ~= "function" or type(isoToScreenY) ~= "function" then
         return
     end
@@ -831,10 +822,10 @@ local function renderCompanionLabels(index)
     local zoom = zoomFor(index)
     local measuredHeight = safeMethod(manager, "getFontHeight", UIFont.Small)
     local fontHeight = math.max(1, tonumber(measuredHeight) or 14)
-    local headClearance = math.max(0, tonumber(configured("companionNameLabelHeadClearance", 120)) or 120)
-    local bottomGap = math.max(0, tonumber(configured("companionNameLabelOffsetY", 2)) or 2)
+    local headClearance = math.max(0, SC.Config.get("companionNameLabelHeadClearance"))
+    local bottomGap = math.max(0, SC.Config.get("companionNameLabelOffsetY"))
     local labelRise = headClearance / zoom + fontHeight + bottomGap
-    local maximum = math.max(1, tonumber(configured("companionNameLabelDistance", 20)) or 20)
+    local maximum = math.max(1, SC.Config.get("companionNameLabelDistance"))
     for _, record in ipairs(records) do
         local name, actor, x, y, z, alpha = visibleCompanionLabel(record, subject, px, py, pz, index, maximum)
         if name then
@@ -909,8 +900,8 @@ end
 local function drawLegend()
     local manager = type(getTextManager) == "function" and getTextManager() or nil
     if not manager or type(manager.DrawString) ~= "function" then return 0 end
-    local x = tonumber(configured("baseLayoutLegendX", 90)) or 90
-    local y = tonumber(configured("baseLayoutLegendY", 160)) or 160
+    local x = SC.Config.get("baseLayoutLegendX")
+    local y = SC.Config.get("baseLayoutLegendY")
     local viewport = playerViewport(0)
     if viewport then
         local reserved = math.min(220, viewport.right - viewport.left - 16)

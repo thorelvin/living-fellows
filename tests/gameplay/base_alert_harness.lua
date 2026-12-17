@@ -87,7 +87,7 @@ local function said(id, topic)
 end
 SC.GameplayUtil = {
     nowMs = function() return now end,
-    config = function() return nil end,
+    config = SC.Config.get,
     idOf = function(value) return value.id end,
     position = function(value) return value.x, value.y, value.z end,
     call = function(object, method, ...)

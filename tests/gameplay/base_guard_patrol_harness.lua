@@ -17,7 +17,7 @@ local function square(x, y, z)
 end
 SC.GameplayUtil = {
     nowMs = function() return clock end,
-    config = function() return nil end,
+    config = SC.Config.get,
     idOf = function(actor) return actor.id end,
     position = function(value) return value.x, value.y, value.z or 0 end,
     gridSquare = square,
