@@ -1241,6 +1241,28 @@ local function stillCarried(actor, item)
     return found
 end
 
+SC.DecisionCandidateOffers = SC.DecisionCandidateOffers or {}
+function SC.DecisionCandidateOffers.Needs(context, scores, leaderSettled)
+    local actor, commands, snapshot = context.actor, context.commands, context.snapshot
+    local current, needs = context.current, context.needs
+    local threatCount, bleeding, routineNeeds = context.threatCount, context.bleeding, context.routineNeeds
+    if commands.recruited and commands.temporaryStay ~= true
+        and commands.expeditionMoving ~= true
+        -- Stay and Guard own their posts; routine water upkeep must not make
+        -- them walk away from an explicit player order.
+        and (commands.order == "base_duty" or commands.order == "follow")
+        and threatCount == 0 and snapshot.humanThreat == nil
+        and not bleeding and not (needs and needs.active)
+        and SC.Needs and type(SC.Needs.refillDue) == "function" then
+        local home = SC.BaseLife and SC.BaseLife.isInside(actor) == true
+        local following = commands.order == "follow"
+        if (not following or leaderSettled(context))
+            and routineNeeds and SC.Needs.refillDue(actor, current) then
+            return "water_refill", scores.water_refill, { mode = home and "home" or "nearby" }
+        end
+    end
+end
+
 function Needs.refillDue(actor, current)
     if not actor then return false end
     local state = states[actor] or stateFor(actor)

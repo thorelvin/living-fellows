@@ -793,6 +793,11 @@ local CANDIDATE_PROVIDERS = {
         module = "InfectionCrisis",
         scores = { infection_crisis = "priority" },
     },
+    water_refill = {
+        run = Offers.registeredCandidate,
+        module = "Needs",
+        scores = { water_refill = PRIORITY.water_refill },
+    },
     expedition = {
         run = Offers.expeditionCandidates,
         module = "Expedition",
@@ -959,28 +964,6 @@ function Offers.needs(context)
         and (routineNeeds or needs.active or needs.emergency or needs.peeDue)
         and not raidDefersRoutineNeeds(actor, commands, needs) then
         addCandidate(context, "needs", needsDecisionScore(needs), needs.emergency)
-    end
-end
-
-function Offers.waterRefill(context)
-    local actor, commands, snapshot = context.actor, context.commands, context.snapshot
-    local current, needs = context.current, context.needs
-    local threatCount, bleeding, routineNeeds = context.threatCount, context.bleeding, context.routineNeeds
-    if commands.recruited and commands.temporaryStay ~= true
-        and commands.expeditionMoving ~= true
-        -- Stay and Guard own their posts; routine water upkeep must not make
-        -- them walk away from an explicit player order.
-        and (commands.order == "base_duty" or commands.order == "follow")
-        and threatCount == 0 and snapshot.humanThreat == nil
-        and not bleeding and not (needs and needs.active)
-        and SC.Needs and type(SC.Needs.refillDue) == "function" then
-        local home = SC.BaseLife and SC.BaseLife.isInside(actor) == true
-        local following = commands.order == "follow"
-        if (not following or isCandidateLeaderSettled(context))
-            and routineNeeds and SC.Needs.refillDue(actor, current) then
-            addCandidate(context, "water_refill", PRIORITY.water_refill, false,
-                { mode = home and "home" or "nearby" })
-        end
     end
 end
 
@@ -1436,7 +1419,7 @@ local CANDIDATE_OFFERS = {
     { run = Offers.quietCare },
     CANDIDATE_PROVIDERS.infection_crisis,
     { run = Offers.needs },
-    { run = Offers.waterRefill },
+    CANDIDATE_PROVIDERS.water_refill,
     { run = Offers.combat },
     { run = Offers.autonomy },
     { run = Offers.logistics },
