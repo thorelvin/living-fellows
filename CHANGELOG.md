@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.294 - Check the Lua configuration catalog in Source CI
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Validate catalog keys, aliases and defaults in Source CI with a list of existing exceptions that shrinks as they are fixed.
+
 ## 0.27.293 - Check decision context cleanup
 
 Bridge protocol 42.22-isocompanion-41.
