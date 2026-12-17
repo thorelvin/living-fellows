@@ -1,0 +1,2316 @@
+{
+  "reasons": {
+    "A starter is already installed.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "An item with this identity is already present. Transfer stopped.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "Battery transfer failed.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "Choose your own car battery.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "Generator unavailable.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "Local service records are unreadable.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "Make room for the starter battery.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "No confirmation from the generator. Check it before trying again.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "No idle local companion can perform this service.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "No starter battery is fitted.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "Stand beside the generator with Electrical 4 and a screwdriver.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "Stand beside the generator with a screwdriver.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "Starter battery state could not be preserved.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "Starter hardware unavailable.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "Stop the generator before repairing it.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "The exact battery could not be preserved.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "The fuel expedition is using this generator.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "The generator control is unavailable.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "The generator needs connection, fuel and usable condition.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "The original battery is unreadable; its saved payload has been preserved.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "The saved starter battery is unreadable.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "The starter battery is broken.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "The starter battery needs charging.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "This generator already has a service request.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "This generator already has another service request.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "Transfer failed; battery preserved in its controller.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "Unsupported generator service.": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "actor_has_native_action": [
+      "client/SCBaseWork.lua"
+    ],
+    "actor_square_unavailable": [
+      "client/SCProduction.lua"
+    ],
+    "already_inside_at_night": [
+      "client/SCBaseWork.lua"
+    ],
+    "ambiguous": [
+      "client/SCBaseLife.lua"
+    ],
+    "animal": [
+      "client/SCProduction.lua"
+    ],
+    "animal_action_incomplete": [
+      "shared/SCCampJobs.lua"
+    ],
+    "animal_audit_pending": [
+      "shared/SCCampJobs.lua"
+    ],
+    "animal_care_unavailable": [
+      "shared/SCCampJobs.lua"
+    ],
+    "animal_carry_capacity_low": [
+      "client/SCAnimalWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "animal_device_unavailable": [
+      "shared/SCCampJobs.lua"
+    ],
+    "animal_egg_recovery_pending": [
+      "client/SCAnimalWork.lua"
+    ],
+    "animal_milk_carrier_unavailable": [
+      "client/SCAnimalWork.lua"
+    ],
+    "animal_milk_container_missing": [
+      "client/SCAnimalWork.lua"
+    ],
+    "animal_milk_container_unavailable": [
+      "client/SCAnimalWork.lua"
+    ],
+    "animal_milk_finished": [
+      "client/SCAnimalWork.lua"
+    ],
+    "animal_milk_food_storage_missing": [
+      "client/SCAnimalWork.lua"
+    ],
+    "animal_milk_load_full": [
+      "client/SCAnimalWork.lua"
+    ],
+    "animal_milk_receipt_missing": [
+      "client/SCAnimalWork.lua"
+    ],
+    "animal_milk_uncertain": [
+      "client/SCAnimalWork.lua"
+    ],
+    "animal_shear_tool_unavailable": [
+      "client/SCAnimalWork.lua"
+    ],
+    "animal_shear_uncertain": [
+      "client/SCFarmWork.lua"
+    ],
+    "animal_wool_storage_missing": [
+      "client/SCAnimalWork.lua"
+    ],
+    "animal_work_unavailable": [
+      "client/SCFarmWork.lua"
+    ],
+    "animal_zone_unavailable": [
+      "shared/SCCampJobs.lua"
+    ],
+    "animation_rejected": [
+      "client/SCDowntime.lua"
+    ],
+    "approach_timeout": [
+      "client/SCBaseLife.lua"
+    ],
+    "area_unloaded": [
+      "client/SCProduction.lua"
+    ],
+    "automatic_car_unloading_disabled": [
+      "client/SCBaseWork.lua"
+    ],
+    "automatic_maintenance_disabled": [
+      "client/SCBaseWork.lua"
+    ],
+    "automatic_sorting_disabled": [
+      "client/SCBaseWork.lua"
+    ],
+    "bandage_missing": [
+      "client/SCMedical.lua"
+    ],
+    "barricade_not_full": [
+      "client/SCBaseWork.lua"
+    ],
+    "barricade_target_gone": [
+      "client/SCBaseLife.lua",
+      "client/SCBaseWork.lua"
+    ],
+    "barricade_target_unloaded": [
+      "client/SCBaseLife.lua"
+    ],
+    "base_abandon_worker_busy": [
+      "client/SCBaseWork.lua",
+      "client/SCChefWork.lua",
+      "client/SCVehicleUnload.lua"
+    ],
+    "base_area_missing": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "base_gasoline_missing": [
+      "client/SCGeneratorRefuel.lua",
+      "client/SCVehicleRefuel.lua"
+    ],
+    "base_job_owner_state_mismatch": [
+      "client/SCBaseWork.lua"
+    ],
+    "base_job_owner_state_missing": [
+      "client/SCBaseWork.lua"
+    ],
+    "base_life_unavailable": [
+      "client/SCProduction.lua"
+    ],
+    "base_maintenance_pending": [
+      "client/SCBaseWork.lua"
+    ],
+    "base_missing": [
+      "client/SCBaseWork.lua",
+      "client/SCChefWork.lua",
+      "client/SCFarmWork.lua",
+      "client/SCFloorSort.lua",
+      "client/SCGeneratorRefuel.lua",
+      "client/SCVehicleRefuel.lua"
+    ],
+    "base_storage_action_rejected": [
+      "client/SCBaseWork.lua"
+    ],
+    "base_storage_animation_": [
+      "client/SCBaseWork.lua"
+    ],
+    "base_storage_animation_interrupted": [
+      "client/SCBaseWork.lua"
+    ],
+    "base_storage_animation_owner_changed": [
+      "client/SCBaseWork.lua"
+    ],
+    "base_storage_animation_replaced": [
+      "client/SCBaseWork.lua"
+    ],
+    "base_storage_changed": [
+      "client/SCBaseLife.lua",
+      "client/SCBaseWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "base_storage_invalid": [
+      "client/SCBaseWork.lua"
+    ],
+    "base_storage_out_of_reach": [
+      "client/SCBaseWork.lua"
+    ],
+    "base_storage_unavailable": [
+      "client/SCDowntime.lua"
+    ],
+    "base_storage_unloaded": [
+      "client/SCBaseLife.lua",
+      "client/SCBaseWork.lua",
+      "client/SCGeneratorRefuel.lua",
+      "client/SCLogYard.lua",
+      "client/SCVehicleRefuel.lua",
+      "client/SCVehicleUpkeep.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "base_storage_withdrawals_disabled": [
+      "client/SCBaseLife.lua",
+      "client/SCBaseWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "base_supply_moved": [
+      "client/SCBandageWashing.lua",
+      "client/SCBaseLife.lua",
+      "client/SCBaseWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "base_supply_reserved": [
+      "client/SCBaseLife.lua",
+      "client/SCBaseWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "base_tire_pump_missing": [
+      "client/SCBaseLife.lua"
+    ],
+    "base_wash_sink_missing": [
+      "client/SCBaseLife.lua"
+    ],
+    "base_wash_sink_unreachable": [
+      "client/SCBaseLife.lua"
+    ],
+    "base_wash_water_missing": [
+      "client/SCBaseLife.lua"
+    ],
+    "base_work_cancel_unavailable": [
+      "client/SCBaseLife.lua",
+      "client/SCBaseWork.lua"
+    ],
+    "belongings_scan_incomplete": [
+      "client/SCProduction.lua"
+    ],
+    "blocked": [
+      "client/SCBaseLife.lua"
+    ],
+    "body_moved": [
+      "client/SCProduction.lua"
+    ],
+    "body_tag_failed": [
+      "client/SCProduction.lua"
+    ],
+    "borrowed_book_protected": [
+      "client/SCDowntime.lua"
+    ],
+    "borrowed_book_reserved": [
+      "client/SCDowntime.lua"
+    ],
+    "borrowed_book_source_not_in_reach": [
+      "client/SCDowntime.lua"
+    ],
+    "borrowed_book_storage_changed": [
+      "client/SCDowntime.lua"
+    ],
+    "borrowed_book_unavailable": [
+      "client/SCDowntime.lua"
+    ],
+    "borrowed_book_withdrawals_disabled": [
+      "client/SCDowntime.lua"
+    ],
+    "borrowed_supply_missing": [
+      "client/SCBaseWork.lua",
+      "client/SCFarmWork.lua"
+    ],
+    "boundary_blocked": [
+      "client/SCMedical.lua"
+    ],
+    "build_action_cancel_failed": [
+      "client/SCBaseWork.lua"
+    ],
+    "build_action_creation_failed": [
+      "client/SCBaseWork.lua"
+    ],
+    "build_approach_missing": [
+      "client/SCBaseLife.lua",
+      "client/SCBaseWork.lua"
+    ],
+    "build_container_list_unavailable": [
+      "client/SCBaseWork.lua"
+    ],
+    "build_entity_creation_failed": [
+      "client/SCBaseWork.lua"
+    ],
+    "build_not_present": [
+      "client/SCBaseWork.lua"
+    ],
+    "build_recipe_missing": [
+      "client/SCBaseWork.lua"
+    ],
+    "build_target_invalid": [
+      "client/SCBaseWork.lua"
+    ],
+    "build_target_unloaded": [
+      "client/SCBaseLife.lua",
+      "client/SCBaseWork.lua"
+    ],
+    "burial_unverified": [
+      "client/SCProduction.lua"
+    ],
+    "burn_unverified": [
+      "client/SCProduction.lua"
+    ],
+    "burn_went_out": [
+      "client/SCProduction.lua"
+    ],
+    "bury_timeout": [
+      "client/SCProduction.lua"
+    ],
+    "camp_craft_surface_unavailable": [
+      "client/SCTrapCraftWork.lua"
+    ],
+    "camp_craft_surface_unreachable": [
+      "client/SCTrapCraftWork.lua"
+    ],
+    "camp_rally_reached": [
+      "client/SCBaseWork.lua"
+    ],
+    "camp_shelter_unavailable": [
+      "client/SCBaseWork.lua"
+    ],
+    "cancelled_for_order": [
+      "client/SCDowntime.lua"
+    ],
+    "capacity_unavailable": [
+      "client/SCBaseWork.lua",
+      "client/SCLogYard.lua"
+    ],
+    "car_above_auto_refuel_threshold": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "car_delivery_unverified": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_engine_on": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "car_engine_running": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_engine_unavailable": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_fuel_side_unreachable": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "car_fuel_tank_missing": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "car_identity_changed": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_identity_unavailable": [
+      "client/SCVehicleRefuel.lua",
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_item_marker_unavailable": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_item_reserved_for_expedition": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_moving": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "car_not_parked_at_base": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_out_of_camp_reach": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "car_parking_area_changed": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_receipt_transfer_unverified": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_refuel_": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "car_refuel_already_queued": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "car_refuel_can_not_carried": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "car_refuel_can_owner_uncertain": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "car_refuel_can_reserved": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "car_refuel_conservation_uncertain": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "car_refuel_marker_uncertain": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "car_refuel_no_effect": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "car_refuel_receipt_unreadable": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "car_refuel_stage_invalid": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "car_refuel_worker_unavailable": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "car_service_side_unreachable": [
+      "client/SCVehicleUpkeep.lua"
+    ],
+    "car_storage_visual_changed": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_tank_full": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "car_trunk_empty_or_reserved": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_trunk_full": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_trunk_item_changed": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_trunk_lock_unavailable": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_trunk_locked": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_trunk_unlock_unavailable": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_trunk_unreachable": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_trunk_visual_changed": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_unload_already_queued": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_unload_storage_full_or_missing": [
+      "client/SCBaseLife.lua",
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_unload_visual_": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_unload_visual_ownership_unknown": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_unload_worker_capacity": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "car_unloaded": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "carried_supply_unreachable": [
+      "client/SCBaseLife.lua",
+      "client/SCBaseWork.lua"
+    ],
+    "carries_items": [
+      "client/SCProduction.lua"
+    ],
+    "check_in_partner_moved": [
+      "client/SCDowntime.lua"
+    ],
+    "check_in_partner_unavailable": [
+      "client/SCDowntime.lua"
+    ],
+    "check_in_speech_rejected": [
+      "client/SCDowntime.lua"
+    ],
+    "chef_": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_bread_receipt_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_campfire_already_managed": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_carry_capacity_low": [
+      "client/SCBaseLife.lua",
+      "client/SCChefWork.lua"
+    ],
+    "chef_clean_water_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_cooker_out_of_range": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_cooker_replaced": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_cooker_unidentified": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_cooker_unloaded": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_craft_logic_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_craft_surface_missing": [
+      "client/SCBaseLife.lua",
+      "client/SCChefWork.lua"
+    ],
+    "chef_dry_pasta_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_dry_receipt_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_empty_pot_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_fire_cleanup_pending": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_fire_fuel_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_fire_ignition_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_fire_recovery_required": [
+      "client/SCChefWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "chef_fire_recovery_unloaded": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_fire_stand_unavailable": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_fire_stop_failed": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_fire_supply_home_unloaded": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_fire_went_out": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_fish_receipt_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_food_storage_unavailable": [
+      "client/SCBaseLife.lua",
+      "client/SCChefWork.lua"
+    ],
+    "chef_heat_conditions_changed": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_heat_owner_changed": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_heating_receipt_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_hot_cook_in_progress": [
+      "client/SCChefWork.lua",
+      "client/SCPreserve.lua"
+    ],
+    "chef_hot_cook_recovery_pending": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_ingredients_lost": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_inventory_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_job_cancel_required": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_job_pending": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_meal_already_requested": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_meal_burnt": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_meal_not_safe": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_native": [
+      "client/SCBaseLife.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "chef_native_action_missing": [
+      "client/SCChefWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "chef_native_action_pending": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_native_outcome_unknown": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_native_queue_rejected": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_not_on_duty": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_other_fire_owned": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_outdoor_heat_unavailable": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_outside_camp": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_oven_action_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_owned_oven_mismatch": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_owned_oven_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_pasta_action_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_pasta_outcome_unknown": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_pasta_queue_rejected": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_pasta_recipe_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_pasta_requirements_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_player_not_at_camp": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_portion_action_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_portion_delivery_unknown": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_portion_inputs_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_portion_outcome_unknown": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_portion_queue_rejected": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_portion_recipe_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_portion_requirements_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_pot_contains_non_water": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_pot_has_no_fluid_container": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_pot_receipt_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_pot_water_tainted": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_receipt_base_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_receipt_ingredient_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_receipt_recipe_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_receipt_recovery_required": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_recipe_action_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_restart_needs_recovery": [
+      "client/SCChefWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "chef_return_receipt_recovery_required": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_return_source_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_return_storage_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_scan_pending": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_soup_bowls_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_stock_check_cooldown": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_stock_ready": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_supply_changed": [
+      "client/SCBaseLife.lua",
+      "client/SCChefWork.lua"
+    ],
+    "chef_supply_identity_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_supply_missing": [
+      "client/SCBaseLife.lua",
+      "client/SCChefWork.lua"
+    ],
+    "chef_supply_receipt_conflict": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_supply_receipt_unavailable": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_thaw_item_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_thaw_receipt_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_thaw_receipt_unavailable": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_thawed_food_unsafe": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_venison_not_safe": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_venison_receipt_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_venison_receipt_unavailable": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_water_action_missing": [
+      "client/SCChefWork.lua"
+    ],
+    "chef_work_unavailable": [
+      "shared/SCCampJobs.lua"
+    ],
+    "chop_interrupted": [
+      "client/SCProduction.lua"
+    ],
+    "chop_timeout": [
+      "client/SCProduction.lua"
+    ],
+    "clean_stain_unavailable": [
+      "client/SCDowntime.lua"
+    ],
+    "cleaning_area_missing": [
+      "client/SCBaseWork.lua"
+    ],
+    "cleaning_audit_pending": [
+      "client/SCBaseWork.lua"
+    ],
+    "cleaning_carry_capacity_low": [
+      "shared/SCCampJobs.lua"
+    ],
+    "cleaning_cleaner_missing": [
+      "shared/SCCampJobs.lua"
+    ],
+    "cleaning_loan_nested_unreachable": [
+      "client/SCBaseWork.lua"
+    ],
+    "cleaning_marker_uncertain": [
+      "client/SCBaseWork.lua"
+    ],
+    "cleaning_order_active": [
+      "client/SCBaseWork.lua"
+    ],
+    "cleaning_outside_camp": [
+      "client/SCDowntime.lua"
+    ],
+    "cleaning_return_unverified": [
+      "client/SCBaseWork.lua"
+    ],
+    "cleaning_route_unavailable": [
+      "client/SCDowntime.lua"
+    ],
+    "cleaning_stain_gone": [
+      "client/SCDowntime.lua"
+    ],
+    "cleaning_supplies_missing": [
+      "client/SCBaseLife.lua",
+      "client/SCBaseWork.lua",
+      "client/SCDowntime.lua"
+    ],
+    "cleaning_supply_changed": [
+      "client/SCBaseWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "cleaning_supply_id_missing": [
+      "client/SCBaseWork.lua"
+    ],
+    "cleaning_supply_reserved": [
+      "client/SCBaseLife.lua",
+      "client/SCBaseWork.lua"
+    ],
+    "cleaning_target_unavailable": [
+      "client/SCBaseLife.lua",
+      "client/SCDowntime.lua"
+    ],
+    "cleaning_tool_missing": [
+      "shared/SCCampJobs.lua"
+    ],
+    "cleaning_transfer_no_progress": [
+      "shared/SCCampJobs.lua"
+    ],
+    "cleaning_water_or_bucket_missing": [
+      "shared/SCCampJobs.lua"
+    ],
+    "cleaning_water_source_changed": [
+      "client/SCBaseWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "cleaning_water_unreachable": [
+      "shared/SCCampJobs.lua"
+    ],
+    "cleaning_worker_away": [
+      "client/SCDowntime.lua"
+    ],
+    "cleaning_worker_unavailable": [
+      "client/SCBaseWork.lua"
+    ],
+    "commands_unavailable": [
+      "client/SCBaseWork.lua"
+    ],
+    "commit_callback_failed": [
+      "client/SCMedical.lua"
+    ],
+    "computer_no_access": [
+      "shared/SCCampJobs.lua"
+    ],
+    "computer_unavailable": [
+      "shared/SCCampJobs.lua"
+    ],
+    "continuous_routines_disabled": [
+      "client/SCBaseWork.lua"
+    ],
+    "corpse_belongings_access_lost": [
+      "client/SCProduction.lua"
+    ],
+    "corpse_belongings_unavailable": [
+      "client/SCProduction.lua"
+    ],
+    "curtain_interaction_unavailable": [
+      "client/SCDowntime.lua"
+    ],
+    "curtain_open_timeout": [
+      "client/SCDowntime.lua"
+    ],
+    "danger_check_stale": [
+      "client/SCMedical.lua"
+    ],
+    "danger_check_unavailable": [
+      "client/SCMedical.lua"
+    ],
+    "danger_preempted": [
+      "client/SCMedical.lua"
+    ],
+    "deferred:": [
+      "client/SCDowntime.lua",
+      "client/SCFarmWork.lua",
+      "client/SCMedical.lua"
+    ],
+    "destination_full": [
+      "client/SCBaseLife.lua",
+      "client/SCBaseWork.lua",
+      "client/SCLogYard.lua"
+    ],
+    "destination_storage_invalid": [
+      "client/SCGatherWork.lua"
+    ],
+    "destination_storage_unloaded": [
+      "client/SCGatherWork.lua"
+    ],
+    "dialogue_unavailable": [
+      "client/SCDowntime.lua"
+    ],
+    "different_expedition_group": [
+      "client/SCMedical.lua"
+    ],
+    "different_floor": [
+      "client/SCMedical.lua"
+    ],
+    "dig_incomplete": [
+      "client/SCProduction.lua"
+    ],
+    "dig_timeout": [
+      "client/SCProduction.lua"
+    ],
+    "drag_lost": [
+      "client/SCProduction.lua"
+    ],
+    "dressing_native_owner_busy": [
+      "client/SCBandageWashing.lua"
+    ],
+    "dressing_stock_missing": [
+      "client/SCBandageWashing.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "dressing_storage_missing": [
+      "client/SCBandageWashing.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "dressing_wash_already_queued": [
+      "client/SCBandageWashing.lua"
+    ],
+    "dressing_wash_unavailable": [
+      "client/SCBaseWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "dressing_wash_uncertain": [
+      "client/SCBandageWashing.lua",
+      "client/SCBaseWork.lua"
+    ],
+    "duplicate_production_descriptor": [
+      "client/SCProduction.lua"
+    ],
+    "expired_cleaning_loan_pending": [
+      "client/SCBaseWork.lua"
+    ],
+    "expired_job_action_active": [
+      "client/SCBaseWork.lua"
+    ],
+    "expired_job_actor_missing": [
+      "client/SCBandageWashing.lua",
+      "client/SCBaseWork.lua"
+    ],
+    "expired_job_native_active": [
+      "client/SCBandageWashing.lua",
+      "client/SCBaseWork.lua"
+    ],
+    "expired_job_navigation_active": [
+      "client/SCBandageWashing.lua",
+      "client/SCBaseWork.lua"
+    ],
+    "expired_job_owner_missing": [
+      "client/SCBaseWork.lua"
+    ],
+    "expired_job_recovery_pending": [
+      "client/SCBaseWork.lua"
+    ],
+    "expired_job_subsystem_owned": [
+      "client/SCBaseWork.lua"
+    ],
+    "expired_log_unstack_native_active": [
+      "client/SCBaseWork.lua"
+    ],
+    "expired_refuel_receipt_pending": [
+      "client/SCBaseWork.lua"
+    ],
+    "fake_dead": [
+      "client/SCProduction.lua"
+    ],
+    "farm_action_incomplete": [
+      "client/SCFarmWork.lua"
+    ],
+    "farm_action_timeout": [
+      "client/SCFarmWork.lua"
+    ],
+    "farm_audit_unavailable": [
+      "client/SCBaseWork.lua"
+    ],
+    "farm_cancel_reconcile_unavailable": [
+      "client/SCFarmWork.lua"
+    ],
+    "farm_food_storage_missing": [
+      "client/SCAnimalWork.lua",
+      "client/SCBaseLife.lua",
+      "client/SCFarmWork.lua"
+    ],
+    "farm_harvest_baseline_unresolved": [
+      "client/SCFarmWork.lua"
+    ],
+    "farm_item_identity_unavailable": [
+      "client/SCFarmWork.lua"
+    ],
+    "farm_output_missing": [
+      "client/SCBaseWork.lua"
+    ],
+    "farm_output_storage_missing": [
+      "client/SCBaseLife.lua",
+      "client/SCFarmWork.lua"
+    ],
+    "farm_outside_night": [
+      "shared/SCCampJobs.lua"
+    ],
+    "farm_plot_missing": [
+      "client/SCFarmWork.lua"
+    ],
+    "farm_recovery_pending": [
+      "client/SCFarmWork.lua"
+    ],
+    "farm_seed_reserve_changed": [
+      "client/SCFarmWork.lua"
+    ],
+    "farm_speech_actor_cooldown": [
+      "client/SCFarmWork.lua"
+    ],
+    "farm_speech_chance": [
+      "client/SCFarmWork.lua"
+    ],
+    "farm_speech_group_cooldown": [
+      "client/SCFarmWork.lua"
+    ],
+    "farm_speech_unavailable": [
+      "client/SCFarmWork.lua"
+    ],
+    "farm_speech_unsafe": [
+      "client/SCFarmWork.lua"
+    ],
+    "farm_supervisor_unavailable": [
+      "client/SCFarmWork.lua"
+    ],
+    "farm_supply_missing": [
+      "client/SCAnimalWork.lua",
+      "client/SCFarmWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "farm_target_unloaded": [
+      "client/SCFarmWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "farm_water_plot_unreachable": [
+      "shared/SCCampJobs.lua"
+    ],
+    "farm_work_unavailable": [
+      "shared/SCCampJobs.lua"
+    ],
+    "farm_zone_missing": [
+      "client/SCFarmWork.lua"
+    ],
+    "fill_unverified": [
+      "client/SCProduction.lua"
+    ],
+    "fire_spread": [
+      "client/SCBaseLife.lua"
+    ],
+    "floor_cargo_other_worker": [
+      "client/SCFloorSort.lua"
+    ],
+    "floor_cargo_owner_unknown": [
+      "client/SCFloorSort.lua"
+    ],
+    "floor_deposit_unverified": [
+      "client/SCFloorSort.lua"
+    ],
+    "floor_drop_square_missing": [
+      "client/SCFloorSort.lua"
+    ],
+    "floor_item_claim_failed": [
+      "client/SCFloorSort.lua"
+    ],
+    "floor_marker_clear_failed": [
+      "client/SCFloorSort.lua"
+    ],
+    "floor_pickup_access_changed": [
+      "client/SCFloorSort.lua"
+    ],
+    "floor_pickup_animation": [
+      "client/SCFloorSort.lua"
+    ],
+    "floor_pickup_animation_failed": [
+      "client/SCBaseLife.lua"
+    ],
+    "floor_pickup_animation_rejected": [
+      "client/SCBaseLife.lua",
+      "client/SCFloorSort.lua"
+    ],
+    "floor_pickup_animation_replaced": [
+      "client/SCBaseLife.lua",
+      "client/SCFloorSort.lua"
+    ],
+    "floor_pickup_unverified": [
+      "client/SCFloorSort.lua"
+    ],
+    "floor_sort_cancel_failed": [
+      "client/SCBaseWork.lua"
+    ],
+    "floor_sort_cancel_unavailable": [
+      "client/SCBaseWork.lua"
+    ],
+    "floor_sort_unavailable": [
+      "shared/SCCampJobs.lua"
+    ],
+    "floor_source_changed": [
+      "client/SCBaseLife.lua",
+      "client/SCFloorSort.lua"
+    ],
+    "floor_source_unloaded": [
+      "client/SCFloorSort.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "floor_stack_return_pending": [
+      "client/SCFloorSort.lua"
+    ],
+    "floor_storage_full": [
+      "client/SCBaseLife.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "floor_storage_missing": [
+      "client/SCBaseLife.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "floor_storage_unavailable": [
+      "shared/SCCampJobs.lua"
+    ],
+    "floor_trash_pile_missing": [
+      "client/SCBaseLife.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "floor_trash_pile_unavailable": [
+      "shared/SCCampJobs.lua"
+    ],
+    "floor_worker_full": [
+      "shared/SCCampJobs.lua"
+    ],
+    "floor_worker_missing": [
+      "client/SCFloorSort.lua"
+    ],
+    "floor_worker_unavailable": [
+      "client/SCBaseLife.lua",
+      "client/SCFloorSort.lua"
+    ],
+    "floor_zone_missing": [
+      "client/SCBaseLife.lua",
+      "client/SCFloorSort.lua"
+    ],
+    "forager_cargo_scanning": [
+      "client/SCForagerWork.lua"
+    ],
+    "forager_job_invalid": [
+      "client/SCForagerWork.lua"
+    ],
+    "forager_needs_daylight": [
+      "client/SCForagerWork.lua"
+    ],
+    "forager_rain": [
+      "client/SCForagerWork.lua"
+    ],
+    "forager_storage_full_or_unavailable": [
+      "client/SCForagerWork.lua"
+    ],
+    "forager_storage_unreachable": [
+      "client/SCForagerWork.lua"
+    ],
+    "forager_storage_visual_unverified": [
+      "client/SCForagerWork.lua"
+    ],
+    "forager_tired": [
+      "client/SCForagerWork.lua"
+    ],
+    "forager_work_unavailable": [
+      "shared/SCCampJobs.lua"
+    ],
+    "forager_worker_busy": [
+      "client/SCForagerWork.lua"
+    ],
+    "fuel_side_distance:": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "fuel_side_other_floor:": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "fuel_side_outside_work_reach": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "fuel_side_position_unavailable": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "fuel_side_safehouse_blocked": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "gather_interacting": [
+      "client/SCGatherWork.lua"
+    ],
+    "gather_interaction_": [
+      "client/SCGatherWork.lua"
+    ],
+    "gather_interaction_rejected": [
+      "client/SCGatherWork.lua"
+    ],
+    "gather_order_": [
+      "client/SCGatherWork.lua"
+    ],
+    "gather_order_completed": [
+      "client/SCGatherWork.lua"
+    ],
+    "gather_order_missing": [
+      "client/SCGatherWork.lua"
+    ],
+    "gather_order_paused": [
+      "client/SCGatherWork.lua"
+    ],
+    "gather_settling": [
+      "client/SCGatherWork.lua"
+    ],
+    "gather_source_unloaded": [
+      "client/SCGatherWork.lua"
+    ],
+    "gather_work_unavailable": [
+      "shared/SCCampJobs.lua"
+    ],
+    "gather_work_zone_outside_camp": [
+      "client/SCGatherWork.lua"
+    ],
+    "gather_work_zone_too_large": [
+      "client/SCGatherWork.lua"
+    ],
+    "gather_worker_not_assigned": [
+      "client/SCGatherWork.lua"
+    ],
+    "generator_above_auto_refuel_threshold": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "generator_fuel_unavailable": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "generator_full": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "generator_identity_unavailable": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "generator_missing": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "generator_not_running": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "generator_outside_base": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "generator_refuel_": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "generator_refuel_already_queued": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "generator_refuel_can_not_carried": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "generator_refuel_can_owner_uncertain": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "generator_refuel_can_reserved": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "generator_refuel_marker_uncertain": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "generator_refuel_no_effect": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "generator_refuel_receipt_uncertain": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "generator_refuel_receipt_unreadable": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "generator_refuel_stage_invalid": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "generator_refuel_unavailable": [
+      "client/SCBaseWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "generator_refuel_worker_unavailable": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "generator_service_invalid": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "generator_service_owner_unknown": [
+      "client/SCGeneratorServices.lua"
+    ],
+    "generator_service_retry": [
+      "client/SCBaseLife.lua",
+      "client/SCGeneratorServices.lua"
+    ],
+    "generator_service_unloaded": [
+      "client/SCBaseLife.lua",
+      "client/SCGeneratorServices.lua"
+    ],
+    "guard_holding": [
+      "client/SCBaseWork.lua"
+    ],
+    "guard_target_unloaded": [
+      "client/SCBaseWork.lua"
+    ],
+    "guard_zone_missing": [
+      "client/SCBaseWork.lua"
+    ],
+    "haul_action_active": [
+      "client/SCProduction.lua"
+    ],
+    "haul_cargo_owner_unknown": [
+      "client/SCBaseWork.lua"
+    ],
+    "haul_cargo_returned": [
+      "shared/SCCampJobs.lua"
+    ],
+    "haul_destinations_full": [
+      "client/SCBaseLife.lua"
+    ],
+    "haul_scan_changed": [
+      "client/SCBaseLife.lua"
+    ],
+    "haul_source_marker_missing": [
+      "client/SCBaseWork.lua"
+    ],
+    "haul_source_storage_changed": [
+      "client/SCBaseWork.lua"
+    ],
+    "hauled_item_missing": [
+      "client/SCBaseLife.lua",
+      "client/SCBaseWork.lua"
+    ],
+    "help_request_cooldown": [
+      "client/SCMedical.lua"
+    ],
+    "hutch_removed": [
+      "client/SCAnimalWork.lua"
+    ],
+    "invalid_actor": [
+      "client/SCDowntime.lua",
+      "client/SCMedical.lua"
+    ],
+    "invalid_companion": [
+      "client/SCMedical.lua"
+    ],
+    "invalid_downtime_probe": [
+      "client/SCDowntime.lua"
+    ],
+    "invalid_gather_work_zone": [
+      "client/SCGatherWork.lua"
+    ],
+    "invalid_pair": [
+      "client/SCMedical.lua"
+    ],
+    "invalid_patient": [
+      "client/SCMedical.lua"
+    ],
+    "invalid_player": [
+      "client/SCMedical.lua"
+    ],
+    "invalid_production_descriptor": [
+      "client/SCProduction.lua"
+    ],
+    "invalid_treatment": [
+      "client/SCMedical.lua"
+    ],
+    "invalid_zone": [
+      "client/SCProduction.lua"
+    ],
+    "job_blocked": [
+      "client/SCBaseLife.lua"
+    ],
+    "job_not_owned": [
+      "client/SCBaseLife.lua",
+      "client/SCRadioWork.lua"
+    ],
+    "known_bird_outside": [
+      "client/SCAnimalWork.lua"
+    ],
+    "log_yard_bundle_metadata_missing": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_bundle_not_ready": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_claim_failed": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_craft_receipt_uncertain": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_drop_unverified": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_empty": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_inputs_changed": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_jobs_pending": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_missing": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_no_bundle_work": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_overfilled": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_rope_missing": [
+      "shared/SCCampJobs.lua"
+    ],
+    "log_yard_rope_moved": [
+      "shared/SCCampJobs.lua"
+    ],
+    "log_yard_rope_search_pending": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_split_marker_failed": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_split_orphaned": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_split_owned": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_split_pending": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_split_recovery_pending": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_split_source_present": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_unavailable": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_unloaded": [
+      "client/SCBaseWork.lua",
+      "client/SCLogYard.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "log_yard_unstack_drop_pending": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_unstack_identity_missing": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_unstack_job_missing": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_unstack_receipt_uncertain": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_unstack_reconciling": [
+      "client/SCLogYard.lua"
+    ],
+    "log_yard_worker_unavailable": [
+      "client/SCLogYard.lua"
+    ],
+    "maintenance_not_due": [
+      "client/SCBaseWork.lua"
+    ],
+    "maintenance_target_unloaded": [
+      "client/SCBaseLife.lua",
+      "client/SCBaseWork.lua"
+    ],
+    "marker": [
+      "client/SCBaseLife.lua"
+    ],
+    "medical_audit_pending": [
+      "client/SCBaseWork.lua"
+    ],
+    "medical_helper_busy": [
+      "client/SCMedical.lua"
+    ],
+    "medical_need_changed": [
+      "client/SCMedical.lua"
+    ],
+    "medical_redress_pending": [
+      "client/SCMedical.lua"
+    ],
+    "medical_supply_protected": [
+      "client/SCMedical.lua"
+    ],
+    "medical_unavailable": [
+      "client/SCDowntime.lua"
+    ],
+    "medical_visit_invalid": [
+      "client/SCMedical.lua"
+    ],
+    "missing": [
+      "shared/SCCampJobs.lua"
+    ],
+    "missing_build_supply:": [
+      "client/SCBaseWork.lua"
+    ],
+    "missing_build_supply:Base.Plank": [
+      "client/SCBaseLife.lua"
+    ],
+    "missing_supply:Base.ElectronicsScrap": [
+      "client/SCBaseLife.lua",
+      "client/SCGeneratorServices.lua"
+    ],
+    "missing_tool:Base.Hammer": [
+      "client/SCBaseLife.lua"
+    ],
+    "movement_rejected": [
+      "client/SCBaseLife.lua"
+    ],
+    "native_bed_pose_unverified": [
+      "client/SCDowntime.lua"
+    ],
+    "native_care_unavailable": [
+      "client/SCDowntime.lua"
+    ],
+    "native_cleaning_unavailable": [
+      "client/SCDowntime.lua"
+    ],
+    "native_clothing_unavailable": [
+      "client/SCDowntime.lua"
+    ],
+    "native_farming_unavailable": [
+      "client/SCFarmWork.lua"
+    ],
+    "native_first_aid_unavailable": [
+      "client/SCMedical.lua"
+    ],
+    "native_sleep_rejected": [
+      "client/SCDowntime.lua"
+    ],
+    "native_splint_unverified": [
+      "client/SCMedical.lua"
+    ],
+    "natives_unavailable": [
+      "client/SCProduction.lua"
+    ],
+    "navigation_unavailable": [
+      "client/SCBaseWork.lua",
+      "client/SCChefWork.lua",
+      "client/SCDowntime.lua",
+      "client/SCFloorSort.lua",
+      "client/SCLogYard.lua",
+      "client/SCProduction.lua"
+    ],
+    "nest_unknown": [
+      "client/SCAnimalWork.lua"
+    ],
+    "night_shelter_unavailable": [
+      "client/SCBaseWork.lua"
+    ],
+    "no_actionable_routine": [
+      "client/SCBaseWork.lua"
+    ],
+    "no_actionable_stain": [
+      "client/SCBaseWork.lua"
+    ],
+    "no_bandage": [
+      "client/SCMedical.lua"
+    ],
+    "no_floor_items": [
+      "client/SCBaseLife.lua",
+      "client/SCFloorSort.lua"
+    ],
+    "no_interaction_targets": [
+      "client/SCBaseLife.lua",
+      "client/SCDowntime.lua",
+      "client/SCFloorSort.lua"
+    ],
+    "no_maintenance_targets": [
+      "client/SCBaseWork.lua"
+    ],
+    "no_medical_base_job": [
+      "client/SCBaseWork.lua"
+    ],
+    "no_outdoor_drop_square": [
+      "client/SCProduction.lua"
+    ],
+    "no_parked_car_cargo": [
+      "client/SCVehicleUnload.lua"
+    ],
+    "no_parked_car_needs_fuel": [
+      "client/SCVehicleRefuel.lua"
+    ],
+    "no_parked_car_needs_upkeep": [
+      "client/SCVehicleUpkeep.lua"
+    ],
+    "no_path": [
+      "client/SCBaseLife.lua"
+    ],
+    "no_running_generator_needs_fuel": [
+      "client/SCGeneratorRefuel.lua"
+    ],
+    "no_sortable_supply": [
+      "client/SCBaseWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "no_treatable_wound": [
+      "client/SCMedical.lua"
+    ],
+    "no_water_for_bandages": [
+      "client/SCBandageWashing.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "none": [
+      "client/SCDowntime.lua"
+    ],
+    "not_barricade_job": [
+      "client/SCBaseWork.lua"
+    ],
+    "not_build_job": [
+      "client/SCBaseWork.lua"
+    ],
+    "not_chef": [
+      "client/SCChefWork.lua"
+    ],
+    "not_cook_job": [
+      "client/SCChefWork.lua"
+    ],
+    "not_ground_level": [
+      "client/SCProduction.lua"
+    ],
+    "not_hauling": [
+      "client/SCProduction.lua"
+    ],
+    "not_tired_enough": [
+      "client/SCDowntime.lua"
+    ],
+    "not_towing": [
+      "client/SCProduction.lua"
+    ],
+    "occupants_unknown": [
+      "client/SCAnimalWork.lua"
+    ],
+    "out_of_range": [
+      "client/SCMedical.lua"
+    ],
+    "outcome_unknown": [
+      "client/SCBaseLife.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "owner_unknown": [
+      "client/SCBaseLife.lua"
+    ],
+    "pain_prevents_sleep": [
+      "client/SCDowntime.lua"
+    ],
+    "panic_prevents_sleep": [
+      "client/SCDowntime.lua"
+    ],
+    "passenger_read_interrupted": [
+      "client/SCDowntime.lua"
+    ],
+    "path_blocked:door": [
+      "client/SCBaseLife.lua"
+    ],
+    "patient_already_treated": [
+      "client/SCMedical.lua"
+    ],
+    "patient_no_longer_alive": [
+      "client/SCMedical.lua"
+    ],
+    "patient_out_of_contact": [
+      "client/SCMedical.lua"
+    ],
+    "patient_taken_over": [
+      "client/SCMedical.lua"
+    ],
+    "player_care_unavailable": [
+      "client/SCMedical.lua"
+    ],
+    "player_self_care_started": [
+      "client/SCMedical.lua"
+    ],
+    "population_changed:": [
+      "client/SCAnimalWork.lua"
+    ],
+    "population_unknown": [
+      "client/SCAnimalWork.lua"
+    ],
+    "preserve_needs_review": [
+      "client/SCPreserve.lua"
+    ],
+    "preserve_oven_hot": [
+      "client/SCPreserve.lua"
+    ],
+    "preserve_oven_unavailable": [
+      "client/SCPreserve.lua"
+    ],
+    "preserve_rack_limit": [
+      "client/SCPreserve.lua"
+    ],
+    "preserve_rack_unavailable": [
+      "client/SCPreserve.lua"
+    ],
+    "preserve_supplies_missing": [
+      "client/SCPreserve.lua"
+    ],
+    "preserve_supplies_return_blocked": [
+      "client/SCPreserve.lua"
+    ],
+    "preserve_transfer_blocked": [
+      "client/SCPreserve.lua"
+    ],
+    "preserve_work_unavailable": [
+      "client/SCPreserve.lua"
+    ],
+    "production_grave_unavailable": [
+      "client/SCProduction.lua"
+    ],
+    "production_haul_missing": [
+      "client/SCProduction.lua"
+    ],
+    "production_marker_failed": [
+      "client/SCProduction.lua"
+    ],
+    "production_order_completed": [
+      "client/SCProduction.lua"
+    ],
+    "production_quota_invalid": [
+      "client/SCProduction.lua"
+    ],
+    "production_quota_reserved": [
+      "client/SCProduction.lua"
+    ],
+    "production_recovery_controller_owned": [
+      "client/SCProduction.lua"
+    ],
+    "production_recovery_native_active": [
+      "client/SCProduction.lua"
+    ],
+    "production_recovery_worker_unloaded": [
+      "client/SCProduction.lua"
+    ],
+    "production_saw_receipt_failed": [
+      "client/SCProduction.lua"
+    ],
+    "production_schema_missing": [
+      "client/SCProduction.lua"
+    ],
+    "production_target_unloaded": [
+      "client/SCProduction.lua"
+    ],
+    "production_tool_loan_ambiguous": [
+      "client/SCProduction.lua"
+    ],
+    "production_tool_loan_missing": [
+      "client/SCProduction.lua"
+    ],
+    "production_tool_loan_owner_unknown": [
+      "client/SCProduction.lua"
+    ],
+    "production_tool_source_unloaded": [
+      "client/SCProduction.lua"
+    ],
+    "production_unavailable": [
+      "shared/SCCampJobs.lua"
+    ],
+    "radio_keyboard_pause_unavailable": [
+      "client/SCRadioWork.lua"
+    ],
+    "radio_work_already_assigned": [
+      "client/SCRadioWork.lua"
+    ],
+    "radio_work_already_invited": [
+      "client/SCRadioWork.lua"
+    ],
+    "radio_work_arrival_blocked": [
+      "client/SCRadioWork.lua"
+    ],
+    "radio_work_camp_only": [
+      "client/SCRadioWork.lua"
+    ],
+    "radio_work_computer_missing": [
+      "client/SCRadioWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "radio_work_contact_pending": [
+      "client/SCRadioWork.lua"
+    ],
+    "radio_work_interrupted": [
+      "shared/SCCampJobs.lua"
+    ],
+    "radio_work_locked": [
+      "client/SCRadioWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "radio_work_memory_missing": [
+      "client/SCRadioWork.lua"
+    ],
+    "radio_work_no_contact": [
+      "client/SCRadioWork.lua"
+    ],
+    "radio_work_no_power": [
+      "client/SCRadioWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "radio_work_not_assigned": [
+      "client/SCRadioWork.lua"
+    ],
+    "radio_work_radio_missing": [
+      "client/SCRadioWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "radio_work_roster_full": [
+      "client/SCRadioWork.lua"
+    ],
+    "radio_work_unavailable": [
+      "client/SCBaseLife.lua",
+      "client/SCBaseWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "radio_work_vitals_unavailable": [
+      "client/SCRadioWork.lua"
+    ],
+    "radio_work_worker_busy": [
+      "client/SCRadioWork.lua"
+    ],
+    "radio_work_worker_missing": [
+      "client/SCRadioWork.lua"
+    ],
+    "receipt": [
+      "client/SCBaseLife.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "recipe_reading_unavailable": [
+      "client/SCDowntime.lua"
+    ],
+    "recovery_action_rejected": [
+      "client/SCMedical.lua"
+    ],
+    "recovery_exhausted:door": [
+      "client/SCBaseLife.lua"
+    ],
+    "registered_bird_outside": [
+      "client/SCAnimalWork.lua"
+    ],
+    "registered_unknown": [
+      "client/SCAnimalWork.lua"
+    ],
+    "rescue_route_cooldown": [
+      "client/SCMedical.lua"
+    ],
+    "reserved": [
+      "client/SCDowntime.lua"
+    ],
+    "restart_needs_recovery": [
+      "client/SCBaseLife.lua"
+    ],
+    "role_production_unavailable": [
+      "client/SCBaseWork.lua"
+    ],
+    "route_unreachable": [
+      "client/SCBaseLife.lua"
+    ],
+    "routine_audit_pending": [
+      "client/SCBaseWork.lua"
+    ],
+    "routine_not_due": [
+      "client/SCBaseWork.lua"
+    ],
+    "saw_baseline_unresolved": [
+      "client/SCProduction.lua"
+    ],
+    "saw_incomplete": [
+      "client/SCProduction.lua"
+    ],
+    "saw_inventory_unavailable": [
+      "client/SCProduction.lua"
+    ],
+    "saw_not_committed": [
+      "client/SCProduction.lua"
+    ],
+    "seat_spot_busy": [
+      "client/SCDowntime.lua"
+    ],
+    "service_cab_reserved": [
+      "client/SCVehicleRefuel.lua",
+      "client/SCVehicleUnload.lua"
+    ],
+    "sheltered_identity_unknown": [
+      "client/SCAnimalWork.lua"
+    ],
+    "shower_interior_blocked": [
+      "client/SCDowntime.lua"
+    ],
+    "shower_source_unavailable": [
+      "client/SCDowntime.lua"
+    ],
+    "skill_reading_book_changed": [
+      "client/SCDowntime.lua"
+    ],
+    "skill_reading_intent_changed": [
+      "client/SCDowntime.lua"
+    ],
+    "skill_reading_ledger_unavailable": [
+      "client/SCDowntime.lua"
+    ],
+    "skill_reading_level_changed": [
+      "client/SCDowntime.lua"
+    ],
+    "skill_reading_not_useful": [
+      "client/SCDowntime.lua"
+    ],
+    "skill_reading_progress_unverified": [
+      "client/SCDowntime.lua"
+    ],
+    "skill_reading_reader_changed": [
+      "client/SCDowntime.lua"
+    ],
+    "skill_reading_shelf_out_of_reach": [
+      "client/SCDowntime.lua"
+    ],
+    "skill_reading_too_dark": [
+      "client/SCDowntime.lua"
+    ],
+    "skill_reading_unavailable": [
+      "client/SCDowntime.lua"
+    ],
+    "sleep_too_soon": [
+      "client/SCDowntime.lua"
+    ],
+    "sorted_storage_missing": [
+      "client/SCBaseWork.lua"
+    ],
+    "sorting_already_queued": [
+      "client/SCBaseWork.lua"
+    ],
+    "sorting_audit_changed": [
+      "client/SCBaseWork.lua"
+    ],
+    "sorting_audit_pending": [
+      "client/SCBaseWork.lua"
+    ],
+    "sorting_source_missing": [
+      "client/SCBaseWork.lua"
+    ],
+    "splint_consume_failed": [
+      "client/SCMedical.lua"
+    ],
+    "splint_unavailable": [
+      "client/SCMedical.lua"
+    ],
+    "stable_idle": [
+      "client/SCDowntime.lua"
+    ],
+    "stale_token": [
+      "client/SCMedical.lua"
+    ],
+    "stale_treatment": [
+      "client/SCMedical.lua"
+    ],
+    "storage_near": [
+      "client/SCProduction.lua"
+    ],
+    "thrown_body_lost": [
+      "client/SCProduction.lua"
+    ],
+    "tidy_storage_unavailable": [
+      "client/SCDowntime.lua"
+    ],
+    "tire_pressure_uncertain": [
+      "client/SCVehicleUpkeep.lua"
+    ],
+    "tool_inventory_unavailable": [
+      "client/SCProduction.lua"
+    ],
+    "tool_source_unavailable": [
+      "client/SCProduction.lua"
+    ],
+    "trader_vehicle_reserved": [
+      "client/SCVehicleRefuel.lua",
+      "client/SCVehicleUnload.lua"
+    ],
+    "trap_craft_job_changed": [
+      "client/SCTrapCraftWork.lua"
+    ],
+    "trap_craft_materials_changed": [
+      "client/SCTrapCraftWork.lua"
+    ],
+    "trap_craft_place_unavailable": [
+      "client/SCTrapCraftWork.lua"
+    ],
+    "trap_craft_receipt_unavailable": [
+      "client/SCTrapCraftWork.lua"
+    ],
+    "trap_craft_storage_unavailable": [
+      "client/SCTrapCraftWork.lua"
+    ],
+    "trap_line_knife_missing": [
+      "client/SCTrapperWork.lua"
+    ],
+    "trapper_": [
+      "client/SCTrapperWork.lua"
+    ],
+    "trapper_animal_type_unavailable": [
+      "client/SCTrapperWork.lua"
+    ],
+    "trapper_approach_unavailable": [
+      "client/SCTrapperWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "trapper_cargo_changed": [
+      "client/SCTrapperWork.lua"
+    ],
+    "trapper_knife_missing": [
+      "shared/SCCampJobs.lua"
+    ],
+    "trapper_native_owner_unavailable": [
+      "client/SCTrapperWork.lua"
+    ],
+    "trapper_receipt_unavailable": [
+      "client/SCTrapperWork.lua"
+    ],
+    "trapper_site_obstructed": [
+      "client/SCTrapperWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "trapper_site_unavailable": [
+      "client/SCTrapperWork.lua"
+    ],
+    "trapper_site_unloaded": [
+      "client/SCTrapperWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "trapper_storage_full_or_unavailable": [
+      "client/SCTrapperWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "trapper_storage_visual_unverified": [
+      "client/SCTrapperWork.lua"
+    ],
+    "trapper_trap_missing": [
+      "shared/SCCampJobs.lua"
+    ],
+    "trapper_worker_busy": [
+      "client/SCTrapperWork.lua"
+    ],
+    "travel_rescue_deferred": [
+      "client/SCMedical.lua"
+    ],
+    "uncertain": [
+      "client/SCBaseLife.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "unreadable": [
+      "client/SCBaseLife.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "unsafe_area": [
+      "client/SCBandageWashing.lua",
+      "client/SCProduction.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "unsafe_or_busy": [
+      "client/SCDowntime.lua"
+    ],
+    "unsafe_rescue": [
+      "client/SCMedical.lua"
+    ],
+    "unverified": [
+      "client/SCBaseLife.lua"
+    ],
+    "upkeep_": [
+      "client/SCVehicleUpkeep.lua"
+    ],
+    "upkeep_already_queued": [
+      "client/SCVehicleUpkeep.lua"
+    ],
+    "upkeep_job_invalid": [
+      "client/SCVehicleUpkeep.lua"
+    ],
+    "upkeep_kind_invalid": [
+      "client/SCVehicleUpkeep.lua"
+    ],
+    "upkeep_marker_uncertain": [
+      "client/SCVehicleUpkeep.lua"
+    ],
+    "upkeep_no_effect": [
+      "client/SCVehicleUpkeep.lua"
+    ],
+    "upkeep_receipt_unreadable": [
+      "client/SCVehicleUpkeep.lua"
+    ],
+    "upkeep_stage_invalid": [
+      "client/SCVehicleUpkeep.lua"
+    ],
+    "upkeep_supply_not_carried": [
+      "client/SCVehicleUpkeep.lua"
+    ],
+    "upkeep_supply_owner_uncertain": [
+      "client/SCVehicleUpkeep.lua"
+    ],
+    "upkeep_supply_reserved": [
+      "client/SCVehicleUpkeep.lua"
+    ],
+    "upkeep_supply_route_no_candidates": [
+      "client/SCBaseLife.lua"
+    ],
+    "upkeep_supply_route_unreachable": [
+      "client/SCBaseLife.lua"
+    ],
+    "upkeep_worker_unavailable": [
+      "client/SCVehicleUpkeep.lua"
+    ],
+    "vehicle_refuel_unavailable": [
+      "client/SCBaseWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "vehicle_scan_unavailable": [
+      "client/SCVehicleRefuel.lua",
+      "client/SCVehicleUpkeep.lua"
+    ],
+    "vehicle_unload_unavailable": [
+      "client/SCBaseWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "vehicle_upkeep_unavailable": [
+      "client/SCBaseWork.lua",
+      "shared/SCCampJobs.lua"
+    ],
+    "verification_failed": [
+      "client/SCMedical.lua"
+    ],
+    "wash_consumption_uncertain": [
+      "client/SCVehicleUpkeep.lua"
+    ],
+    "wash_receipt_unreadable": [
+      "client/SCVehicleUpkeep.lua"
+    ],
+    "wash_source_missing": [
+      "client/SCDowntime.lua"
+    ],
+    "window_spot_busy": [
+      "client/SCDowntime.lua"
+    ],
+    "window_watch_facing_rejected": [
+      "client/SCDowntime.lua"
+    ],
+    "window_watch_unavailable": [
+      "client/SCDowntime.lua"
+    ],
+    "work_cancel_unavailable": [
+      "client/SCProduction.lua"
+    ],
+    "work_finish_unavailable": [
+      "client/SCProduction.lua"
+    ],
+    "work_route_unreachable": [
+      "client/SCBaseLife.lua"
+    ],
+    "work_side_blocked": [
+      "client/SCBaseLife.lua"
+    ],
+    "work_side_busy": [
+      "client/SCBaseLife.lua"
+    ],
+    "worker_inventory_unavailable": [
+      "client/SCLogYard.lua"
+    ],
+    "worker_overloaded": [
+      "client/SCLogYard.lua"
+    ],
+    "worker_owns_job": [
+      "client/SCBaseWork.lua"
+    ],
+    "wound_no_longer_treatable": [
+      "client/SCMedical.lua"
+    ],
+    "zombies_prevent_sleep": [
+      "client/SCDowntime.lua"
+    ]
+  },
+  "matchers": {
+    "contains": {
+      "ambiguous": [
+        "client/SCBaseLife.lua"
+      ],
+      "chef_native": [
+        "client/SCBaseLife.lua",
+        "shared/SCCampJobs.lua"
+      ],
+      "fire_spread": [
+        "client/SCBaseLife.lua"
+      ],
+      "marker": [
+        "client/SCBaseLife.lua"
+      ],
+      "missing": [
+        "shared/SCCampJobs.lua"
+      ],
+      "outcome_unknown": [
+        "client/SCBaseLife.lua",
+        "shared/SCCampJobs.lua"
+      ],
+      "owner_unknown": [
+        "client/SCBaseLife.lua"
+      ],
+      "receipt": [
+        "client/SCBaseLife.lua",
+        "shared/SCCampJobs.lua"
+      ],
+      "restart_needs_recovery": [
+        "client/SCBaseLife.lua"
+      ],
+      "route_unreachable": [
+        "client/SCBaseLife.lua"
+      ],
+      "uncertain": [
+        "client/SCBaseLife.lua",
+        "shared/SCCampJobs.lua"
+      ],
+      "unreadable": [
+        "client/SCBaseLife.lua",
+        "shared/SCCampJobs.lua"
+      ],
+      "unverified": [
+        "client/SCBaseLife.lua"
+      ]
+    },
+    "prefix": {
+      "missing_build_supply:": [
+        "client/SCBaseLife.lua"
+      ],
+      "missing_supply:": [
+        "client/SCBaseLife.lua"
+      ],
+      "missing_tool:": [
+        "client/SCBaseLife.lua"
+      ],
+      "path_blocked:": [
+        "client/SCBaseLife.lua"
+      ],
+      "recovery_exhausted:": [
+        "client/SCBaseLife.lua"
+      ]
+    }
+  }
+}

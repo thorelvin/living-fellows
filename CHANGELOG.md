@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.271 - Record camp job retry behavior
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Added a reference matrix for camp job retry timing, parking, manual Retry and recovery across job types and failure reasons.
+
 ## 0.27.270 - Retry missing Chef actions normally
 
 Bridge protocol 42.22-isocompanion-41.
