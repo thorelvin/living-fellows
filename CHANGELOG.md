@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.252 - Camp job settlement baseline
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Record camp job cancellation, retry, role changes, death, abandonment and custody through the real job owners. Track existing settlement gaps as a test baseline.
+
 ## 0.27.251 - Preservation batches you can always cancel
 
 Bridge protocol 42.22-isocompanion-41.

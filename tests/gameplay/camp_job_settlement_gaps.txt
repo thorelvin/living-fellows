@@ -1,0 +1,73 @@
+-- Known gaps in the real-owner camp job settlement matrix. Keep one sorted
+-- case/action/contract entry per line. Remove entries when behavior is fixed.
+SC_TEST_SETTLEMENT_GAPS = [[
+barricade | marked opening | offduty | S2
+barricade | marked opening | role | S2
+build | leased blueprint | abandon | S4
+build | leased blueprint | cancel | S1
+build | leased blueprint | offduty | S2
+build | leased blueprint | role | S2
+clean | tool-carried | death | S3
+clean | tool-carried | offduty | S2
+clean | tool-carried | role | S2
+clean | tool-return-unloaded | cancel | S1
+clean | tool-return-unloaded | death | S3
+clean | tool-return-unloaded | offduty | S2
+cook | heating-owned-outdoor | cancel | S1
+cook | heating-owned-oven | abandon | S4
+cook | heating-owned-oven | cancel | S1
+cook | heating-owned-oven | death | S3
+cook | heating-preexisting-oven | abandon | S4
+cook | heating-preexisting-oven | cancel | S1
+cook | ingredients-carried-cold | abandon | S4
+cook | ingredients-carried-cold | cancel | S1
+cook | ingredients-carried-work-blocked | abandon | S4
+cook | ingredients-carried-work-blocked | cancel | S1
+craft_supply | assigned supply | offduty | S2
+craft_supply | assigned supply | role | S2
+farm | borrowed-bucket | cancel | S1
+farm | borrowed-bucket | offduty | S2
+farm | borrowed-bucket | role | S2
+farm | milk-carried | cancel | S1
+farm | milk-carried | offduty | S2
+farm | milk-carried | role | S2
+fetch | blocked_delivery | offduty | S2
+gather_materials | running log order | role | S2
+generator_service | saved_service_started | role | S2
+haul | legacy_explicit_shelves | offduty | S2
+inflate_tires | borrowed_pump | role | S2
+maintain | legacy_maintenance_target | offduty | S2
+preserve | heating-owned-hot | death | S3
+preserve | heating-owned-unloaded-oven | cancel | S1
+preserve | heating-owned-unloaded-oven | death | S3
+preserve | review-player | retry | S6
+production | running plank order | offduty | S2
+production | running plank order | role | S2
+radio_work | listening-checkpoint | offduty | S2
+radio_work | listening-checkpoint | role | S2
+radio_work | lost-power | offduty | S2
+radio_work | saved-quiet-result | offduty | S2
+refuel_generator | can_shelf_unloaded | cancel | S1
+refuel_generator | can_shelf_unloaded | offduty | S2
+refuel_generator | carried_can | role | S2
+refuel_vehicle | carried_can | role | S2
+repair | maintenance_target | offduty | S2
+repair | maintenance_target | role | S2
+replace_bandage | awaiting-visit | offduty | S2
+replace_bandage | awaiting-visit | role | S2
+replace_bandage | legacy-patient | offduty | S2
+sort | carrying_two_exact_items | role | S2
+sort_floor | carrying | role | S2
+stack_logs | borrowed_rope | role | S2
+stack_logs | rope_home_unloaded | cancel | S1
+unload_vehicle | carried_trunk_item | role | S2
+unload_vehicle | trunk_locked | abandon | S4
+unload_vehicle | trunk_locked | cancel | S1
+unload_vehicle | trunk_locked | offduty | S2
+wash_dressings | review | offduty | S2
+wash_dressings | source-unloaded | abandon | S4
+wash_dressings | source-unloaded | cancel | S1
+wash_dressings | source-unloaded | offduty | S2
+wash_dressings | washing | role | S2
+wash_vehicle | borrowed_water_vessel | role | S2
+]]

@@ -6,6 +6,26 @@ local SC = LivingFellows
 local Jobs = {}
 SC.CampJobs = Jobs
 
+-- Reasons that let a player settle a blocked action, and reasons for leaving
+-- the camp in place until its current state is safe to settle.
+Jobs.PLAYER_ACTION_REASONS = {
+    player_build_in_progress = "UI_SC_Base_Reason_player_build_in_progress",
+    preserve_oven_hot = "UI_SC_Base_PreserveOvenHot",
+}
+
+Jobs.ABANDON_SAFETY_REASONS = {
+    base_watch_active = true,
+    player_build_in_progress = true,
+    chef_fire_shutdown_pending = true,
+    preserve_oven_hot = true,
+    preserve_oven_unloaded = true,
+    chef_cooker_unloaded = true,
+    base_storage_unloaded = true,
+    floor_source_unloaded = true,
+    floor_storage_unavailable = true,
+    barricade_target_unloaded = true,
+}
+
 local farmRetry = {
     farm_target_unloaded = 30000,
     farm_supply_missing = 120000,
