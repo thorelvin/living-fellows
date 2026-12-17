@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.268 - Queue floor jobs until Floor Sort is ready
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Floor sorting jobs wait in the queue while their owner cannot update. Other camp jobs remain available.
+
 ## 0.27.267 - Recover unavailable batch sorting
 
 Bridge protocol 42.22-isocompanion-41.

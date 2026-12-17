@@ -337,6 +337,34 @@ pair("claim_owner", function(ctx, enabled)
     else ctx.spy("FloorSort", "update", true, "floor_sort_active") end
 end)
 
+-- Exercise admission through the real scheduler, then restore the owner.
+do
+    local ctx = F.new()
+    local floor = ctx.job("sort_floor", { priority = 5 })
+    local owner = ctx.SC.FloorSort
+    ctx.dropModule("FloorSort")
+    assert(ctx.life.claimJob(ctx.id) == nil and floor.state == "pending",
+        "missing Floor Sort owner must leave its job queued")
+
+    ctx.override(owner, "update", nil)
+    ctx.override(ctx.SC, "FloorSort", owner)
+    local alternative = repair(ctx, false)
+    assert(ctx.life.claimJob(ctx.id) == alternative and floor.state == "pending" and floor.reservedBy == nil,
+        "Floor Sort without update must leave the floor queued and admit other work")
+
+    ctx.spy("FloorSort", "update", true, "floor_sort_active")
+    assert(ctx.life.claimJob("other") == floor and floor.reservedBy == "other",
+        "restored Floor Sort update must make the queued job claimable")
+
+    local cargo = { ownerId = "other" }
+    floor.target.floorCargo = cargo
+    local lease = floor.leaseUntil
+    ctx.override(owner, "update", nil)
+    assert(ctx.life.claimJob("other") == floor and floor.leaseUntil == lease and floor.target.floorCargo == cargo,
+        "Floor Sort without update must preserve an existing lease and exact cargo")
+    ctx.cleanup()
+end
+
 pair("idle_downtime", function(ctx, enabled)
     ctx.base.settings.routines = enabled
     ctx.spy("Downtime", "update", false, "idle")

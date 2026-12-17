@@ -5693,7 +5693,9 @@ function BaseLife.claimJob(actorId, accept)
     end
     local best, bestScore
     for _, job in ipairs(base.jobs) do
+        local policy = SC.CampJobs.definition(job.type)
         local waiting = SC.CampJobs.waitsForOwner(job, "releaseAffinity", true)
+            or (policy.floorStorage and SC.CampJobs.waitsForOwner(job, "update", true))
         -- Older saves may already have parked a farm job after repeated
         -- streaming/supply failures. Migrate it on the next work scan.
         if not waiting and job.state == "blocked" and (job.attempts or 0) > 0
@@ -5719,7 +5721,7 @@ function BaseLife.claimJob(actorId, accept)
             local score = jobScore(actorId, job, settlement and settlement.id)
             if score > -math.huge and (bestScore == nil or score > bestScore
                 or (score == bestScore and tostring(job.id) < tostring(best.id)))
-                and (not SC.CampJobs.definition(job.type).floorStorage or job.state ~= "blocked" or not SC.FloorSort
+                and (not policy.floorStorage or job.state ~= "blocked" or not SC.FloorSort
                     or not SC.FloorSort.retryReady or SC.FloorSort.retryReady(actor, job)) then
                 best, bestScore = job, score
             end
