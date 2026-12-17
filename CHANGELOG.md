@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.258 - Settle livestock work when Farmers leave duty
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Cancel idle animal jobs assigned to a departing Farmer and release clean leases for another Farmer. When there is an active animal job or cargo to put away, the Farmer finishes that work before you can change their role or take them off duty.
+
 ## 0.27.257 - Settle blocked jobs when abandoning camp
 
 Bridge protocol 42.22-isocompanion-41.

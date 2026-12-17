@@ -21,11 +21,7 @@ cook | ingredients-carried-work-blocked | cancel | S1
 craft_supply | assigned supply | offduty | S2
 craft_supply | assigned supply | role | S2
 farm | borrowed-bucket | cancel | S1
-farm | borrowed-bucket | offduty | S2
-farm | borrowed-bucket | role | S2
 farm | milk-carried | cancel | S1
-farm | milk-carried | offduty | S2
-farm | milk-carried | role | S2
 fetch | blocked_delivery | offduty | S2
 gather_materials | running log order | role | S2
 generator_service | saved_service_started | role | S2

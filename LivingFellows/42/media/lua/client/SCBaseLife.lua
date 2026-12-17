@@ -6004,11 +6004,12 @@ local function cancelRoleJobsFor(actorId, role)
 
     local ids, leased = {}, {}
     for _, job in ipairs(base.jobs or {}) do
-        local roleLoss = SC.CampJobs.definition(job.type).roleLoss
-        local rule = roleLoss and (roleLoss[role] or roleLoss["*"])
+        local rule = SC.CampJobs.roleLossRule(job, role)
         if rule and job.assignedId == actorId then
             ids[#ids + 1] = job.id
         elseif rule == "cancel_assigned_release_leased" and job.reservedBy == actorId then
+            local releasable, why = SC.CampJobs.canReleaseRoleLease(job)
+            if releasable ~= true then return false, why end
             leased[#leased + 1] = job.id
         end
     end

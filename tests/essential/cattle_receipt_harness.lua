@@ -113,6 +113,96 @@ milkFluid.amount=0
 check(SC.Logistics.itemCategory(milkBottle)~="food","an emptied milk bottle loses its food classification")
 Fluid.CowMilk=cowMilk
 SC.GameplayUtil.config=oldConfig
+
+-- Leaving the Farmer role settles animal jobs without losing the exact
+-- supplies or output an owner still has to put away.
+do
+    local workerId, successorId = "milk-farmer", "milk-successor"
+    local function newCamp()
+        B.reset()
+        check(B.create({ x = 10, y = 10, z = 0 }, "Farmer role loss"), "role loss camp creates")
+        local successor = f.actor(successorId, 10, 10)
+        f.registry[successorId] = { id = successorId, actor = successor, recruited = true }
+        check(B.assign(workerId, "farmer", true), "farmer goes on duty")
+        check(B.assign(successorId, "farmer", true), "successor goes on duty")
+    end
+    local function animalJob(assignedId)
+        local accepted, job = B.enqueueJob({ type = "farm", assignedId = assignedId,
+            target = { animal = true, cattle = true, operation = "animal_milk",
+                cowId = 42, nativeZoneId = "10", x = 10, y = 10, z = 0 } })
+        check(accepted, "animal job queues")
+        return job
+    end
+
+    newCamp()
+    local idle = animalJob(workerId)
+    check(B.assign(workerId, "generalist", true) and not B.job(idle.id)
+        and B.resident(workerId).role == "generalist",
+        "role loss cancels an idle animal job assigned solely to that farmer")
+    check(B.assign(workerId, "farmer", true), "farmer returns before the lease test")
+    local leased = animalJob()
+    check(B.claimJob(workerId) == leased and B.touchJob(leased.id, workerId, "active"),
+        "farmer owns only the animal job lease")
+    check(B.assign(workerId, "generalist", true) and B.job(leased.id) == leased
+        and leased.reservedBy == nil and leased.assignedId == nil and leased.state == "pending"
+        and B.resident(workerId).role == "generalist" and B.claimJob(successorId) == leased,
+        "a role change releases a clean animal lease for the next farmer")
+
+    newCamp()
+    local cropOkay, crop = B.enqueueJob({ type = "farm", assignedId = workerId,
+        target = { operation = "water", x = 10, y = 10, z = 0 } })
+    check(cropOkay and B.claimJob(workerId) == crop and B.touchJob(crop.id, workerId, "active"),
+        "worker can hold ordinary crop work")
+    check(B.assign(workerId, "generalist", true) and B.job(crop.id) == crop
+        and crop.assignedId == workerId and crop.reservedBy == workerId
+        and B.resident(workerId).role == "generalist"
+        and select(2, SC.FarmWork.jobModifier(workerId, crop, B.resident(workerId), f.registry[workerId])) == true,
+        "changing roles keeps eligible crop work")
+
+    for _, kind in ipairs({ "borrowed", "output" }) do
+        newCamp()
+        local assigned = kind == "borrowed"
+        local job = animalJob(assigned and workerId or nil)
+        check(B.claimJob(workerId) == job and B.touchJob(job.id, workerId, "active"),
+            "farmer claims the animal job before borrowing or milking")
+        local box, source = f.containerObject(f.makeSquare(10, 10, 0), {})
+        function source:getObjectIndex() return 0 end
+        local registered, row = B.registerStorage(source, "farming")
+        check(registered, "the original farm supply shelf is marked")
+        local bucket = f.item("Base.Bucket", "Drainable")
+        function bucket:getID() return 702 end
+        worker:getInventory():AddItem(bucket)
+        local allocated, owned = B.allocateFarmReceipt({ jobId = job.id, actorId = workerId,
+            kind = kind, phase = assigned and "borrowed" or "carried",
+            nativeId = tostring(bucket:getID()), itemType = "Base.Bucket", sourceStorageId = row.id,
+            milk = not assigned and { version = 1, cowId = 42, zoneId = "10",
+                day = 4, fluid = "CowMilk", before = 0, after = 1.7, litres = 1.7 } or nil })
+        check(allocated, "the exact farm bucket receipt exists")
+        bucket:getModData().LF_FarmReceiptId = owned.id
+        job.target.milkReceiptId = owned.id
+        if assigned then
+            check(B.blockJob(job.id, workerId, "base_storage_unloaded"), "blocked loan keeps the worker's receipt")
+        end
+
+        local changed, why
+        if assigned then
+            changed, why = B.setDuty(workerId, false)
+        else
+            changed, why = B.assign(workerId, "generalist", true)
+        end
+        check(changed == false and why == "farm_recovery_pending"
+            and B.resident(workerId).role == "farmer" and B.resident(workerId).duty == true
+            and B.job(job.id) == job and job.target.milkReceiptId == owned.id
+            and (assigned and job.state == "blocked" and job.assignedId == workerId
+                or not assigned and job.state == "active" and job.reservedBy == workerId)
+            and B.farmReceipt(owned.id) == owned and owned.nativeId == "702"
+            and worker:getInventory():contains(bucket) and not box:contains(bucket)
+            and bucket:getModData().LF_FarmReceiptId == owned.id,
+            "unfinished animal cargo keeps its exact receipt and farmer after refused role loss")
+        worker:getInventory():Remove(bucket)
+    end
+end
+
 -- Species and native floor-output extensions use the same real normalizer.
 B.reset() B.create({x=10,y=10,z=0},"Sheep receipts")
 local sheepOkay,sheepReceipt=B.allocateFarmReceipt({jobId="job:1",actorId="shepherd",kind="output",

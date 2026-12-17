@@ -190,6 +190,9 @@ local definitions = {
         receiptKind = "farm",
         cancelMethod = "cancelJob",
         cancelRoute = "farm",
+        roleLoss = { farmer = "cancel_assigned_release_leased" },
+        roleLossTargetFlag = "animal",
+        roleLossLeaseCheck = "canCancelJob",
         retireManaged = true,
         forgetGone = true,
         expiredWork = "goneWorker",
@@ -473,6 +476,23 @@ end
 
 function Jobs.definition(kind)
     return definitions[Jobs.canonicalType(kind)] or unknown
+end
+
+function Jobs.roleLossRule(job, role)
+    local entry = Jobs.definition(job.type)
+    local rule = entry.roleLoss and (entry.roleLoss[role] or entry.roleLoss["*"])
+    local flag = rule and entry.roleLossTargetFlag
+    if flag and (type(job.target) ~= "table" or job.target[flag] ~= true) then return nil end
+    return rule
+end
+
+function Jobs.canReleaseRoleLease(job)
+    local entry = Jobs.definition(job.type)
+    local method = entry.roleLossLeaseCheck
+    if not method then return true end
+    local owner = SC[entry.owner]
+    if not owner or type(owner[method]) ~= "function" then return false, "base_work_cancel_unavailable" end
+    return owner[method](job.id)
 end
 
 -- A running legacy Haul keeps its single-item driver. Restore and enqueue

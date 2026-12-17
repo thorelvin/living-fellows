@@ -76,14 +76,14 @@ craft_supply | assigned supply | offduty | true,record,- | craft_supply/pending/
 craft_supply | assigned supply | death | true,-,- | gone | none | none | off | - | owner
 craft_supply | assigned supply | abandon | true,record,- | gone | none | none | off | - | owner
 farm | borrowed-bucket | cancel | false,farm_recovery_pending,- | farm/active/worker/worker/-/-/- | worker | 1:LF_FarmReceiptId=held | off | S1 | owner
-farm | borrowed-bucket | role | true,record,- | farm/active/worker/worker/-/-/- | none | 1:LF_FarmReceiptId=held | off | S2 | owner
-farm | borrowed-bucket | offduty | true,record,- | farm/pending/worker/-/left_base_duty/-/- | none | 1:LF_FarmReceiptId=held | off | S2 | owner
+farm | borrowed-bucket | role | false,farm_recovery_pending,- | farm/active/worker/worker/-/-/- | worker | 1:LF_FarmReceiptId=held | off | - | owner
+farm | borrowed-bucket | offduty | false,farm_recovery_pending,- | farm/active/worker/worker/-/-/- | worker | 1:LF_FarmReceiptId=held | off | - | owner
 farm | borrowed-bucket | death | true,-,- | gone | none | 1:LF_FarmReceiptId=held | off | - | owner
 farm | borrowed-bucket | abandon | true,record,- | gone | none | 1:LF_FarmReceiptId=clear | off | - | owner
 farm | milk-carried | cancel | false,farm_recovery_pending,- | farm/blocked/worker/-/base_storage_unloaded/-/- | worker | 1:LF_FarmReceiptId=held | off | S1 | owner
 farm | milk-carried | retry | true,record,- | farm/pending/worker/-/-/-/- | worker | 1:LF_FarmReceiptId=held | off | - | owner
-farm | milk-carried | role | true,record,- | farm/blocked/worker/-/base_storage_unloaded/-/- | none | 1:LF_FarmReceiptId=held | off | S2 | owner
-farm | milk-carried | offduty | true,record,- | farm/blocked/worker/-/base_storage_unloaded/-/- | none | 1:LF_FarmReceiptId=held | off | S2 | owner
+farm | milk-carried | role | false,farm_recovery_pending,- | farm/blocked/worker/-/base_storage_unloaded/-/- | worker | 1:LF_FarmReceiptId=held | off | - | owner
+farm | milk-carried | offduty | false,farm_recovery_pending,- | farm/blocked/worker/-/base_storage_unloaded/-/- | worker | 1:LF_FarmReceiptId=held | off | - | owner
 farm | milk-carried | death | true,-,- | gone | none | 1:LF_FarmReceiptId=held | off | - | owner
 farm | milk-carried | abandon | true,record,- | gone | none | 1:LF_FarmReceiptId=clear | off | - | owner
 farm | milk-queued | cancel | true,record,- | gone | none | none | off | - | owner
