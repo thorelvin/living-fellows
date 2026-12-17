@@ -1133,6 +1133,28 @@ local function normalizeChefHeat(source)
     return reference
 end
 
+BaseLife.OWNED_OVEN_LIMIT = 16
+
+function operations.normalizeOwnedOvens(source)
+    local result, seen = {}, {}
+    for _, row in ipairs(type(source) == "table" and source or {}) do
+        if type(row) == "table" and validId(row.jobId, "job:")
+            and (row.kind == "cook" or row.kind == "preserve") then
+            local station = R() and R().normalize(row.station)
+            if station and station.objectId and not seen[station.objectId] then
+                seen[station.objectId] = true
+                result[#result + 1] = {
+                    jobId = row.jobId, kind = row.kind, station = station,
+                    switchedOnAt = math.max(0, finite(row.switchedOnAt, 0)),
+                    orphanSince = finite(row.orphanSince, nil),
+                }
+                if #result >= BaseLife.OWNED_OVEN_LIMIT then break end
+            end
+        end
+    end
+    return result
+end
+
 local function normalizeFishingNet(source)
     if type(source) ~= "table" or type(source.id) ~= "string" or #source.id < 1 or #source.id > 96
         or not validId(source.zoneId, "zone:") then return nil end
@@ -1162,6 +1184,7 @@ local function normalizeBase(source)
         autoFloorDisabled = {},
         cookSpot = normalizePoint(source.cookSpot), chefBuiltHeat = normalizeChefHeater(source.chefBuiltHeat),
         chefOwnedHeat = normalizeChefHeat(source.chefOwnedHeat),
+        chefOwnedOvens = operations.normalizeOwnedOvens(source.chefOwnedOvens),
         preserveRacks = {},
         work = emptyWork(), production = emptyProduction(), farm = emptyFarm(), trapSites = {}, fishingNets = {},
         settings = {
@@ -5358,7 +5381,13 @@ function BaseLife.forgetGoneResident(id)
             local job = base.jobs[index]
             -- A temporarily inaccessible receipt still belongs to its chore.
             -- Its ordinary maintenance retry is independent of camp staffing.
-            if job then retireResidentJob(base, job, index, id) end
+            if job then
+                if SC.ChefHeat and SC.ChefHeat.recoverLegacyOven
+                    and (job.assignedId == id or job.reservedBy == id) then
+                    SC.ChefHeat.recoverLegacyOven(base, job)
+                end
+                retireResidentJob(base, job, index, id)
+            end
         end
         for _, order in ipairs(productionFor(base).orders) do retireOrderWorker(base, "production", order, id) end
         for _, order in ipairs(workFor(base).orders) do retireOrderWorker(base, "gather_materials", order, id) end
@@ -5512,7 +5541,7 @@ local function jobScore(actorId, job, settlementId)
         local owner = SC[policy.owner]
         if not owner or not owner[policy.claimMethod](job) then return -math.huge end
     end
-    if policy.chefOnlyUnlessCleanup and not (job.target and job.target.outdoorCleanup == true)
+    if policy.chefOnlyUnlessCleanup and not SC.CampJobs.heatCleanup(job)
         and (ensure().residents[actorId] or {}).role ~= "chef" then
         return -math.huge
     end
@@ -5996,23 +6025,42 @@ function BaseLife.cancelJob(id)
     return true, job
 end
 
+function operations.roleLossJobsFor(base, actorId, role)
+    local ids, leased = {}, {}
+    for _, job in ipairs(base.jobs or {}) do
+        local rule = SC.CampJobs.roleLossRule(job, role)
+        local assigned = rule and job.assignedId == actorId
+        local lease = rule == "cancel_assigned_release_leased" and job.reservedBy == actorId
+        if assigned or lease then
+            local allowed, reason = SC.CampJobs.canSettleRoleLoss(job)
+            if allowed ~= true then return nil, nil, reason end
+            local group = assigned and ids or leased
+            group[#group + 1] = job.id
+        end
+    end
+    return ids, leased
+end
+
+-- Group orders check every affected resident before applying any job changes.
+function BaseLife.canChangeResidentJobs(actorId, role, duty)
+    local base = activeBase()
+    if not base then return true end
+    local resident = ensure().residents[actorId]
+    if not resident or (duty == true and (role == nil or role == resident.role)) then
+        return true
+    end
+    local ids, _, reason = operations.roleLossJobsFor(base, actorId, resident.role)
+    return ids ~= nil, reason
+end
+
 local function cancelRoleJobsFor(actorId, role)
     local base = activeBase()
     if not base then return true end
     local allowed, reason = SC.CampJobs.canLeaveDuty(actorId, role)
     if allowed ~= true then return false, reason end
 
-    local ids, leased = {}, {}
-    for _, job in ipairs(base.jobs or {}) do
-        local rule = SC.CampJobs.roleLossRule(job, role)
-        if rule and job.assignedId == actorId then
-            ids[#ids + 1] = job.id
-        elseif rule == "cancel_assigned_release_leased" and job.reservedBy == actorId then
-            local releasable, why = SC.CampJobs.canReleaseRoleLease(job)
-            if releasable ~= true then return false, why end
-            leased[#leased + 1] = job.id
-        end
-    end
+    local ids, leased, jobReason = operations.roleLossJobsFor(base, actorId, role)
+    if not ids then return false, jobReason end
     -- Release leases first, keeping each group in queue order.
     for _, jobId in ipairs(leased) do
         local okay, reason = BaseLife.releaseJob(jobId, actorId)
@@ -6059,6 +6107,10 @@ operations.abandonSteps = {
                 return false, "chef_fire_shutdown_pending"
             end
             base.chefOwnedHeat = nil
+        end
+        if SC.ChefHeat and SC.ChefHeat.ownedOvensPending then
+            for _, job in ipairs(base.jobs) do SC.ChefHeat.recoverLegacyOven(base, job) end
+            if SC.ChefHeat.ownedOvensPending(base) then return false, "chef_oven_shutdown_pending" end
         end
         return true
     end,
@@ -6540,6 +6592,14 @@ function BaseLife.setDuty(actorId, enabled)
         operations.structureChanged()
     end
     return true, resident, retainedCargo
+end
+
+function BaseLife.hasAvailableChef(baseId)
+    for id, resident in pairs(ensure().residents) do
+        if resident.baseId == baseId and resident.duty == true and resident.role == "chef"
+            and not SC.Lifecycle.isGone(id) and U().resolveActor(id) then return true end
+    end
+    return false
 end
 
 function BaseLife.resident(actorId)

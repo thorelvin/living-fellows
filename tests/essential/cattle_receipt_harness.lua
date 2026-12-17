@@ -125,6 +125,7 @@ do
         f.registry[successorId] = { id = successorId, actor = successor, recruited = true }
         check(B.assign(workerId, "farmer", true), "farmer goes on duty")
         check(B.assign(successorId, "farmer", true), "successor goes on duty")
+        return successor
     end
     local function animalJob(assignedId)
         local accepted, job = B.enqueueJob({ type = "farm", assignedId = assignedId,
@@ -201,6 +202,75 @@ do
             "unfinished animal cargo keeps its exact receipt and farmer after refused role loss")
         worker:getInventory():Remove(bucket)
     end
+
+    local function attachBucketLoan(actor, actorId, job)
+        local square = f.makeSquare(10, 10, 0)
+        local _, source = f.containerObject(square, {})
+        function source:getObjectIndex() return 0 end
+        local registered, row = B.registerStorage(source, "farming")
+        check(registered, "group fixture marks the original farm shelf")
+        local bucket = f.item("Base.Bucket", "Drainable")
+        function bucket:getID() return 703 end
+        actor:getInventory():AddItem(bucket)
+        local allocated, receipt = B.allocateFarmReceipt({ jobId = job.id, actorId = actorId,
+            kind = "borrowed", phase = "borrowed", nativeId = "703",
+            itemType = "Base.Bucket", sourceStorageId = row.id })
+        check(allocated, "the later animal job owns the exact bucket")
+        bucket:getModData().LF_FarmReceiptId = receipt.id
+        job.target.milkReceiptId = receipt.id
+        return bucket, receipt
+    end
+
+    for _, leaseOnly in ipairs({ false, true }) do
+        local successor = newCamp()
+        local first = animalJob(not leaseOnly and workerId or nil)
+        if leaseOnly then
+            check(B.claimJob(workerId) == first and B.touchJob(first.id, workerId, "active"),
+                "the first farmer has a clean active lease")
+        end
+        local later = animalJob(successorId)
+        local bucket, receipt = attachBucketLoan(successor, successorId, later)
+        local commands, squad = SC.Commands, "Farm preflight"
+        for _, actor in ipairs({ worker, successor }) do
+            local md = actor:getModData()
+            md.SC_Recruited, md.SC_Order, md.SC_Group = true, "base_duty", squad
+            local command = commands.peek(actor)
+            command.recruited, command.order, command.group = true, "base_duty", squad
+        end
+        local changed, why, results = commands.issue(workerId, "follow",
+            { scope = "group", group = squad }, f.player)
+        check(changed == false and B.job(first.id) == first
+            and (leaseOnly and first.reservedBy == workerId or first.assignedId == workerId)
+            and B.job(later.id) == later and later.assignedId == successorId
+            and B.resident(workerId).duty and B.resident(successorId).duty
+            and commands.peek(worker).order == "base_duty" and commands.peek(successor).order == "base_duty"
+            and B.farmReceipt(receipt.id) == receipt and successor:getInventory():contains(bucket)
+            and bucket:getModData().LF_FarmReceiptId == receipt.id,
+            "a later farmer's exact loan leaves the earlier animal assignment or lease intact: " .. tostring(why))
+        check(why == "group_prevalidation:farm_recovery_pending" and results[2].id == successorId
+            and results[2].ok == false and results[2].reason == "farm_recovery_pending",
+            "group preflight identifies the farmer whose recovery is pending")
+        successor:getInventory():Remove(bucket)
+        bucket:getModData().LF_FarmReceiptId = nil
+        check(B.updateFarmReceipt(receipt.id, { phase = "returned" }),
+            "the exact loan settles before ordering the squad again")
+        changed, why = commands.issue(workerId, "follow", { scope = "group", group = squad }, f.player)
+        check(changed == true and commands.peek(worker).order == "follow"
+            and commands.peek(successor).order == "follow" and B.job(later.id) == nil
+            and (leaseOnly and B.job(first.id) == first and first.reservedBy == nil
+                or not leaseOnly and B.job(first.id) == nil),
+            "group Follow settles both farmers' jobs after the loan returns: " .. tostring(why))
+    end
+
+    newCamp()
+    local earlier, later = animalJob(workerId), animalJob(workerId)
+    local bucket, receipt = attachBucketLoan(worker, workerId, later)
+    local changed, why = B.assign(workerId, "generalist", true)
+    check(changed == false and why == "farm_recovery_pending" and B.job(earlier.id) == earlier
+        and B.job(later.id) == later and B.farmReceipt(receipt.id) == receipt
+        and B.resident(workerId).role == "farmer",
+        "a mixed role change checks every assigned animal job before cancelling any")
+    worker:getInventory():Remove(bucket)
 end
 
 -- Species and native floor-output extensions use the same real normalizer.

@@ -2,7 +2,7 @@
 -- Stock MakeJar and powered, non-microwave ovens for preservation jobs.
 if type(require) == "function" then
     pcall(require, "Entity/TimedActions/ISHandcraftAction")
-    pcall(require, "TimedActions/ISToggleStoveAction")
+    pcall(require, "SCChefHeat")
 end
 
 LivingFellows = LivingFellows or {}
@@ -283,46 +283,5 @@ function Jar.ovenStatus(stove)
 end
 
 function Jar.toggleAction(actor, stove, enabled, observe, validate)
-    local oven, reason = Jar.ovenStatus(stove)
-    if not oven then return nil, reason end
-    if not actor or type(enabled) ~= "boolean" or not ISToggleStoveAction
-        or type(ISToggleStoveAction.new) ~= "function" then return nil, "preserve_oven_unavailable" end
-    if oven.active == enabled then return nil, "preserve_oven_already_set" end
-    if enabled and not oven.powered then return nil, "preserve_oven_no_power" end
-    local action = ISToggleStoveAction:new(actor, stove)
-    local complete, stop, reported = action.complete, action.stop, false
-    local function report(changed, why)
-        if reported then return end
-        reported = true
-        if observe then observe(changed, why) end
-    end
-    action.complete = function(self)
-        if reported then return false end
-        local current, why = Jar.ovenStatus(stove)
-        if not current or current.container ~= oven.container or not admitted(validate) then
-            report(false, why or "preserve_oven_changed")
-            return false
-        end
-        if current.active == enabled then
-            report(false, "preserve_oven_already_set")
-            return false
-        end
-        if enabled and not current.powered then
-            report(false, "preserve_oven_no_power")
-            return false
-        end
-        local called, completed = pcall(complete, self)
-        current = Jar.ovenStatus(stove)
-        if not called or completed ~= true or not current or current.active ~= enabled then
-            report(false, "preserve_oven_outcome_unknown")
-            return false
-        end
-        report(true)
-        return true
-    end
-    action.stop = function(self)
-        stop(self)
-        report(false, "preserve_oven_interrupted")
-    end
-    return action
+    return SC.ChefHeat.toggleOven(actor, stove, enabled, observe, validate, Jar.ovenStatus)
 end

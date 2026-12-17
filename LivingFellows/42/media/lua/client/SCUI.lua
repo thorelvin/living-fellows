@@ -443,6 +443,7 @@ function UI.baseFailureReason(reason, knownOnly)
         chef_cook_ground_occupied = "UI_SC_Base_CookGround",
         chef_cooker_not_ground_level = "UI_SC_Base_CookGroundLevel",
         chef_fire_shutdown_pending = "UI_SC_Base_CookShutdownPending",
+        chef_oven_shutdown_pending = "UI_SC_Base_OvenShutdownPending",
         chef_cook_clearance = "UI_SC_Base_CookClearance",
         chef_cook_clearance_unloaded = "UI_SC_Base_CookUnloaded",
         chef_cook_spot_unloaded = "UI_SC_Base_CookUnloaded",

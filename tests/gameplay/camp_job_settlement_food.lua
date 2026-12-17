@@ -142,6 +142,10 @@ local function jarReceipt(ctx, phase, owned, active)
     end
     ctx.job.target = receipt
     ctx.heat = function() return owned and oven:Activated() end
+    ctx.heatRecovery = function()
+        local record = SC.ChefHeat.ownedOven(Life.active(), receipt.station.objectId)
+        return record and record.jobId == ctx.id and SC.ChefHeat.ovenOrphaned(Life.active(), record)
+    end
     return oven
 end
 
@@ -264,6 +268,11 @@ local function hotMeal(ctx, owned, outline)
         ownsOutdoorHeat = cooker and true or nil, outdoorCooker = cooker,
     }
     ctx.heat = function() return owned and oven.active end
+    ctx.heatRecovery = function()
+        local station = Life.describeObject(oven, false)
+        local record = station and SC.ChefHeat.ownedOven(Life.active(), station.objectId)
+        return record and record.jobId == ctx.id and SC.ChefHeat.ovenOrphaned(Life.active(), record)
+    end
 end
 
 cookCase("heating-owned-oven", { assigned = true, leased = true, soleWorker = true }, function(ctx)

@@ -2778,9 +2778,9 @@ local function issueMemberSetAtomic(members, command, payload, player)
         results[#results + 1] = { id = plan.id, ok = true, reason = reason }
     end
 
-    -- Staging deliberately skips duty changes. Check every Chef receipt before
-    -- persisting any member, then retain resident snapshots for commit rollback.
-    for _, plan in ipairs(plans) do
+    -- Check duty changes and their job receipts before persisting any member.
+    -- Resident snapshots only cover role and duty for commit rollback.
+    for index, plan in ipairs(plans) do
         if plan.before.order == "base_duty" and plan.staged.order ~= "base_duty" then
             plan.releaseDuty = true
             if not SC.BaseLife or type(SC.BaseLife.setDuty) ~= "function"
@@ -2809,6 +2809,17 @@ local function issueMemberSetAtomic(members, command, payload, player)
                 return false, "group_prevalidation:" .. tostring(snapshotReason), results
             end
             plan.residentSnapshot = snapshot
+        end
+        if (plan.baseAssignment or (plan.releaseDuty and plan.residentPresent))
+            and type(SC.BaseLife.canChangeResidentJobs) == "function" then
+            local assignment = plan.baseAssignment
+            local called, allowed, reason = pcall(SC.BaseLife.canChangeResidentJobs, plan.id,
+                assignment and assignment.role, assignment ~= nil and assignment.duty == true)
+            if not called or allowed ~= true then
+                local failure = called and reason or allowed
+                results[index].ok, results[index].reason = false, failure
+                return false, "group_prevalidation:" .. tostring(failure), results
+            end
         end
     end
 

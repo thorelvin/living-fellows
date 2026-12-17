@@ -597,6 +597,8 @@ local function jarUpdate(actor, inventory, state, job, object)
     local jar, target = SC.PreserveJar, job.target
     local status = jar.ovenStatus(object)
     if not status then return review(job, "preservation oven changed") end
+    local heat = SC.ChefHeat
+    if heat.ovenOccupied(object, job.id) then return false, "preserve_oven_unavailable", true end
     local function owned()
         return life().job(job.id) == job and job.reservedBy == util().idOf(actor)
             and life().resolveObject(target.station) == object
@@ -674,13 +676,14 @@ local function jarUpdate(actor, inventory, state, job, object)
         local room = not heating or util().containerHasRoom(inventory, actor, item)
         if heating and room then room = send(actor, status.container, inventory, item) end
         if target.ovenOwned and status.active then
-            local action, why = jar.toggleAction(actor, object, false, function(done, failure)
-                ovenResult(state, target, false, done, failure)
-            end, owned)
+            local action, why = heat.ownedToggle(actor, object, false, job, target.station,
+                function(done, failure) ovenResult(state, target, false, done, failure) end,
+                owned, jar.ovenStatus)
             if not action then return false, why, true end
             queueNative(actor, state, action)
             return true, "preserve_heating"
         end
+        heat.proveOvenOff(object, job)
         target.ovenOwned = nil
         if not room then return false, "preserve_transfer_blocked", true end
         if burned or unsafe or target.phase == "review" then
@@ -692,9 +695,9 @@ local function jarUpdate(actor, inventory, state, job, object)
     if not status.powered then return false, "preserve_oven_unavailable", true end
     if carried then return review(job, "uncooked jar removed from oven") end
     if not status.active then
-        local action, why = jar.toggleAction(actor, object, true, function(done, failure)
-            ovenResult(state, target, true, done, failure)
-        end, owned)
+        local action, why = heat.ownedToggle(actor, object, true, job, target.station,
+            function(done, failure) ovenResult(state, target, true, done, failure) end,
+            owned, jar.ovenStatus)
         if not action then return false, why, true end
         queueNative(actor, state, action)
     end

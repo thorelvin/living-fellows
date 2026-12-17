@@ -11,6 +11,11 @@ end)
 F.case("build", "leased blueprint", { role = "builder", assigned = true, leased = true }, function(ctx)
     ctx.job.buildKind = "wall"
     ctx.job.target.face = 1
+    ctx.afterRestore = function(restored)
+        local actor = restored.actors[restored.worker]
+        assert(restored.SC.BaseWork.abandonWorkerIdle(actor) and ISTimedActionQueue.queues[actor] == nil,
+            "checking an idle worker must not allocate a timed action queue")
+    end
 end)
 
 F.case("build", "player building", { role = "builder" }, function(ctx)

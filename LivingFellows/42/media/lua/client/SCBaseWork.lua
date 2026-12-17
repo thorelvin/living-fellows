@@ -2956,12 +2956,11 @@ function BaseWork.update(actor, player, runtime)
         job=select(1,SC.BaseLife.claimJob(id,SC.AnimalWork.doorJob))
     end
     local campForFire = not job and SC.BaseLife.active()
-    if campForFire and campForFire.chefOwnedHeat and SC.ChefWork and SC.ChefWork.ensureFireCleanup
-        and SC.BaseLife.restriction(id) == nil then
+    if campForFire and (campForFire.chefOwnedHeat
+        or campForFire.chefOwnedOvens and #campForFire.chefOwnedOvens > 0)
+        and SC.ChefWork and SC.ChefWork.ensureFireCleanup and SC.BaseLife.restriction(id) == nil then
         SC.ChefWork.ensureFireCleanup(actor, resident)
-        job = select(1, SC.BaseLife.claimJob(id, function(candidate)
-            return jobUpdate(candidate) == "cook" and candidate.target and candidate.target.outdoorCleanup == true
-        end))
+        job = select(1, SC.BaseLife.claimJob(id, SC.CampJobs.heatCleanup))
     end
     local nightRestricted = SC.BaseLife.outdoorNightRestricted()
     local canPlanForage = resident.role == "forager" and SC.BaseLife.foragerAvailable(id)
@@ -4255,10 +4254,12 @@ function BaseWork.abandonWorkerIdle(actor)
     if not actor or not native or type(native.isWorkActive) ~= "function"
         or native.isWorkActive(actor) or native.workKind and native.workKind(actor) ~= nil
         or type(ISTimedActionQueue) ~= "table"
-        or type(ISTimedActionQueue.getTimedActionQueue) ~= "function" then return false end
-    local known, queue = pcall(ISTimedActionQueue.getTimedActionQueue, actor)
-    if not known or type(queue) ~= "table" or queue.current ~= nil
-        or type(queue.queue) ~= "table" or #queue.queue ~= 0 then return false end
+        or type(ISTimedActionQueue.queues) ~= "table" then return false end
+    -- The stock getter creates a queue even for an idle actor. Inspect the
+    -- current entry so a safety check does not add work to every game tick.
+    local queue = ISTimedActionQueue.queues[actor]
+    if queue and (type(queue) ~= "table" or queue.current ~= nil
+        or type(queue.queue) ~= "table" or #queue.queue ~= 0) then return false end
     local actions, readable = U().call(actor, "getCharacterActions")
     if not readable or not actions then return false end
     if type(actions) == "table" then return #actions == 0 end

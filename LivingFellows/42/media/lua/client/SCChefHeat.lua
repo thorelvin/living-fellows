@@ -3,6 +3,7 @@
 if type(require) == "function" then
     pcall(require, "Camping/CCampfireSystem")
     pcall(require, "Camping/ISCampingMenu")
+    pcall(require, "TimedActions/ISToggleStoveAction")
 end
 
 LivingFellows = LivingFellows or {}
@@ -137,6 +138,236 @@ end
 function Heat.gameMinute()
     local hours = age()
     return hours and hours * 60 or nil
+end
+
+-- Oven ownership outlives its cooking receipt, as outdoor fire ownership does.
+-- Only a verified native switch records a new source of heat.
+function Heat.ovenStatus(stove)
+    if not U().instanceOf(stove, "IsoStove") or not call(stove, "getSquare") then
+        return nil, "preserve_oven_unavailable"
+    end
+    local container = call(stove, "getContainer")
+    local active = call(stove, "Activated")
+    if not container or type(active) ~= "boolean" then return nil, "preserve_oven_unavailable" end
+    return { object = stove, container = container, powered = call(container, "isPowered") == true,
+        active = active }
+end
+
+local function ovenActionAllowed(validate)
+    if not validate then return true end
+    local okay, allowed = pcall(validate)
+    return okay and allowed == true
+end
+
+function Heat.toggleOven(actor, stove, enabled, observe, validate, inspect)
+    inspect = inspect or Heat.ovenStatus
+    local oven, reason = inspect(stove)
+    if not oven then return nil, reason end
+    if not actor or type(enabled) ~= "boolean" or not ISToggleStoveAction
+        or type(ISToggleStoveAction.new) ~= "function" then return nil, "preserve_oven_unavailable" end
+    if oven.active == enabled then return nil, "preserve_oven_already_set" end
+    if enabled and not oven.powered then return nil, "preserve_oven_no_power" end
+    local action = ISToggleStoveAction:new(actor, stove)
+    local complete, stop, reported = action.complete, action.stop, false
+    local function report(changed, why)
+        if reported then return end
+        reported = true
+        if observe then observe(changed, why) end
+    end
+    action.complete = function(self)
+        if reported then return false end
+        local current, why = inspect(stove)
+        if not current or current.container ~= oven.container or not ovenActionAllowed(validate) then
+            report(false, why or "preserve_oven_changed")
+            return false
+        end
+        if current.active == enabled then
+            report(false, "preserve_oven_already_set")
+            return false
+        end
+        if enabled and not current.powered then
+            report(false, "preserve_oven_no_power")
+            return false
+        end
+        local called, completed = pcall(complete, self)
+        current = inspect(stove)
+        if not called or completed ~= true or not current or current.active ~= enabled then
+            report(false, "preserve_oven_outcome_unknown")
+            return false
+        end
+        report(true)
+        return true
+    end
+    action.stop = function(self)
+        stop(self)
+        report(false, "preserve_oven_interrupted")
+    end
+    return action
+end
+
+function Heat.ownedOven(base, stationId)
+    for index, record in ipairs(base and base.chefOwnedOvens or {}) do
+        if record.station.objectId == stationId then return record, index end
+    end
+end
+
+function Heat.ovenOccupied(oven, jobId)
+    local life = SC.BaseLife
+    local base = life.active()
+    if not base or not base.chefOwnedOvens or #base.chefOwnedOvens == 0 then return false end
+    local exact = life.describeObject(oven, false)
+    local record = exact and Heat.ownedOven(base, exact.objectId)
+    return record ~= nil and record.jobId ~= jobId
+end
+
+local function canRecordOven(base, station, job)
+    local old = Heat.ownedOven(base, station.objectId)
+    if old then return old.jobId == job.id and old.kind == job.type end
+    return #(base.chefOwnedOvens or {}) < SC.BaseLife.OWNED_OVEN_LIMIT
+end
+
+local function keepOven(base, station, job)
+    if not station.objectId or not canRecordOven(base, station, job) then return false end
+    local current = Heat.ownedOven(base, station.objectId)
+    if not current then
+        base.chefOwnedOvens = base.chefOwnedOvens or {}
+        base.chefOwnedOvens[#base.chefOwnedOvens + 1] = {
+            station = station, jobId = job.id, kind = job.type, switchedOnAt = Heat.gameMinute() or 0,
+        }
+    end
+    return true
+end
+
+function Heat.removeOwnedOven(base, record)
+    local current, index = Heat.ownedOven(base, record.station.objectId)
+    if current ~= record then return false end
+    local job = SC.BaseLife.job(record.jobId)
+    if job and job.type == record.kind then
+        if record.kind == "preserve" and job.target.station
+            and job.target.station.objectId == record.station.objectId then
+            job.target.ovenOwned = nil
+        elseif record.kind == "cook" and (not job.target.ownedOven
+            or job.target.ownedOven.objectId == record.station.objectId) then
+            job.target.ownOven, job.target.ownedOven = nil, nil
+        end
+    end
+    table.remove(base.chefOwnedOvens, index)
+    return true
+end
+
+function Heat.proveOvenOff(oven, job)
+    local life = SC.BaseLife
+    local base = life.active()
+    if not base or not base.chefOwnedOvens or #base.chefOwnedOvens == 0 then return end
+    local station = life.describeObject(oven, false)
+    local record = station and Heat.ownedOven(base, station.objectId)
+    if record and record.jobId == job.id and call(oven, "Activated") == false then
+        Heat.removeOwnedOven(base, record)
+    end
+end
+
+function Heat.ownedToggle(actor, stove, enabled, job, station, observe, validate, inspect)
+    local life = SC.BaseLife
+    local base = life.active()
+    station = station or life.describeObject(stove, true)
+    if not base or not station or not station.objectId or life.resolveObject(station) ~= stove then
+        return nil, "chef_cooker_unidentified"
+    end
+    local function current()
+        local other = Heat.ownedOven(base, station.objectId)
+        return life.active() == base and life.resolveObject(station) == stove and validate()
+            and (not other or other.jobId == job.id and other.kind == job.type)
+            and (not enabled or canRecordOven(base, station, job))
+    end
+    if enabled and not canRecordOven(base, station, job) then return nil, "preserve_oven_unavailable" end
+    return Heat.toggleOven(actor, stove, enabled, function(done, reason)
+        if done and enabled then
+            keepOven(base, station, job)
+        elseif not enabled and (done or reason == "preserve_oven_already_set") then
+            Heat.proveOvenOff(stove, job)
+        end
+        if observe then observe(done, reason, station) end
+    end, current, inspect)
+end
+
+function Heat.ovenReceipt(base, record)
+    local life = SC.BaseLife
+    local object, reason = life.resolveObject(record.station)
+    if not object then
+        if reason == "object_identity_mismatch" then Heat.removeOwnedOven(base, record) end
+        return nil, reason
+    end
+    local status = Heat.ovenStatus(object)
+    if status and not status.active then
+        Heat.removeOwnedOven(base, record)
+        return nil, "preserve_oven_already_set"
+    end
+    return status, status == nil and "preserve_oven_unavailable" or nil
+end
+
+-- Legacy meal saves contain coordinates but no stable oven identity. Adopt
+-- them only when one oven on that square still holds the exact marked meal.
+function Heat.recoverLegacyOven(base, job)
+    local target = job.target
+    if type(target) ~= "table" then return end
+    if job.type == "preserve" and target.ovenOwned == true and target.method == "jar" and target.station then
+        return keepOven(base, target.station, job)
+    end
+    if job.type ~= "cook" or target.ownOven ~= true then return end
+    if target.ownedOven then return keepOven(base, target.ownedOven, job) end
+    local square = target.ownedOvenX and U().gridSquare(target.ownedOvenX, target.ownedOvenY, target.ownedOvenZ)
+    if not square then return end
+    local found, count = nil, 0
+    U().squareObjects(square, function(object)
+        local status = Heat.ovenStatus(object)
+        if status and status.active then
+            for _, item in ipairs(U().inventoryItems(status.container, 500)) do
+                local data = U().modData(item)
+                if data and (data.SC_ChefJobId == job.id or data.SC_ChefPrepJobId == job.id) then
+                    found, count = object, count + 1
+                    break
+                end
+            end
+        end
+    end, 48)
+    local exact = count == 1 and SC.BaseLife.describeObject(found, true)
+    if exact then return keepOven(base, exact, job) end
+end
+
+function Heat.ownedOvensPending(base)
+    for index = #(base.chefOwnedOvens or {}), 1, -1 do
+        local record = base.chefOwnedOvens[index]
+        Heat.ovenReceipt(base, record)
+        if Heat.ownedOven(base, record.station.objectId) == record then return true end
+    end
+    return false
+end
+
+function Heat.ovenOrphaned(base, record)
+    local life = SC.BaseLife
+    local job = life.job(record.jobId)
+    if not job or job.type ~= record.kind then return true end
+    local worker = job.reservedBy or job.assignedId
+    local resident = worker and life.resident(worker)
+    if resident and resident.baseId == base.id and resident.duty == true and resident.role == "chef"
+        and not SC.Lifecycle.isGone(worker) and U().resolveActor(worker)
+        and life.workPermitted(worker, job) then
+        record.orphanSince = nil
+        return false
+    end
+    if not life.hasAvailableChef(base.id) then return true end
+    local minute = Heat.gameMinute()
+    if not minute then return true end
+    if not record.orphanSince or minute < record.orphanSince then record.orphanSince = minute end
+    return minute - record.orphanSince >= 3
+end
+
+function Heat.ovenCleanupCandidate(base, scheduled)
+    for index = #(base.chefOwnedOvens or {}), 1, -1 do
+        local record = base.chefOwnedOvens[index]
+        if not scheduled[record.station.objectId] and Heat.ovenOrphaned(base, record)
+            and Heat.ovenReceipt(base, record) then return record end
+    end
 end
 
 function Heat.access(cooker, actor)

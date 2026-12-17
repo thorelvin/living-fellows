@@ -57,6 +57,9 @@
         {"file":"client/SCChefWork.lua","function":"Chef.ensureFireCleanup","anchor":"enqueueJob({ type = \"cook\", priority = 5, assignedId = owner"}
       ],
       [
+        {"file":"client/SCChefWork.lua","function":"Chef.ensureFireCleanup","anchor":"enqueueJob({ type = \"cook\", priority = 5, target = { ovenCleanup = record.station.objectId }"}
+      ],
+      [
         {"file":"client/SCChefWork.lua","function":"Chef.ensureAutomaticJob","anchor":"enqueueJob({ type = \"cook\", priority = 1, assignedId = U().idOf(actor)"}
       ],
       [

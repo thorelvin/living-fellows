@@ -1325,6 +1325,14 @@ function square:getX() return 0 end
 function square:getY() return 0 end
 function square:getZ() return 0 end
 function oven:getSquare() return square end
+local ovenIdentity = { LF_BaseObjectId = "object:0:0:0:199" }
+function oven:getModData() return ovenIdentity end
+function oven:getObjectIndex()
+    for index, candidate in ipairs(square:getObjects()) do
+        if candidate == self then return index - 1 end
+    end
+    return -1
+end
 oven.active = true
 getEvolvedRecipes = function() return { soupNative } end
 chef.reset()
@@ -1388,6 +1396,23 @@ assert(handled == true and queuedAction ~= nil,
 queuedAction:complete()
 assert(oven.active == false and otherOven.active == true,
     "Chef turns off its own oven even when another active oven scans first")
+ovenRecoveryJob.target.cookPhase, ovenRecoveryJob.target.ownOven = "oven_off_queued", true
+ovenRecoveryJob.target.ownedOven = assert(baseLife.describeObject(oven, false))
+local replaced = { active = true }
+function replaced:Activated() return self.active end
+function replaced:getContainer() return ovenContainer end
+function replaced:getSquare() return square end
+function replaced:getModData() return { LF_BaseObjectId = "object:0:0:0:200" } end
+local stoveInstanceof = instanceof
+instanceof = function(value, className)
+    return className == "IsoStove" and value == replaced or stoveInstanceof(value, className)
+end
+function square:getObjects() return { replaced, supplyObject, object } end
+chef.reset()
+queuedAction = nil
+handled, progress = chef.update(actor, {}, ovenRecoveryJob, player)
+assert(not handled and progress == "chef_owned_oven_missing" and not queuedAction and replaced.active,
+    "saved exact oven must not rebind to a replacement on the same square")
 instanceof, square.getObjects, getEvolvedRecipes = originalInstanceof,
     originalSquareObjects, previousOvenRecipes
 actorInventory.items = {}
@@ -1455,8 +1480,10 @@ assert(prepared == false and knifeReason == "chef_tool_missing:knife",
 shelf.items = { loaf, knife, rawSandwichVenison }
 chef.reset()
 queuedAction = nil
-local sandwichJob = { id = "job:sandwich:raw", type = "cook",
+local sandwichJob = { id = "job:sandwich:raw", type = "cook", reservedBy = actor.id,
     target = { manual = false } }
+local originalJob = baseLife.job
+baseLife.job = function(id) if id == sandwichJob.id then return sandwichJob end return originalJob(id) end
 handled, progress = chef.update(actor, {}, sandwichJob, player)
 assert(handled == true and sandwichJob.target.cookPhase == "bread_slice_queued"
     and queuedAction ~= nil, "Chef slices scavenged whole bread natively")
@@ -1473,8 +1500,19 @@ venisonFlags.frozen = false
 chef.update(actor, {}, sandwichJob, player)
 handled, progress = chef.update(actor, {}, sandwichJob, player)
 assert(handled == true and sandwichJob.target.cookPhase
-    == "prep_venison_oven_on_queued", "Chef queues the native oven switch")
+    == "prep_venison_oven_on_queued", "Chef queues the native oven switch: " .. tostring(progress))
+assert(not sandwichJob.target.ownOven and not sandwichJob.target.ownedOven,
+    "queued cooking may not take ownership before verified heat")
+oven.active = true
+assert(not queuedAction:complete() and oven.active and not sandwichJob.target.ownOven
+    and not sandwichJob.target.ownedOven, "a player switch during meal preparation is never claimed")
+chef.reset()
+oven.active, queuedAction = false, nil
+handled, progress = chef.update(actor, {}, sandwichJob, player)
+assert(handled and queuedAction, "cold meal retries when its stove is off: " .. tostring(progress))
 queuedAction:complete()
+assert(sandwichJob.target.ownOven and sandwichJob.target.ownedOven.objectId == ovenIdentity.LF_BaseObjectId,
+    "meal records its exact oven only after the switch")
 chef.update(actor, {}, sandwichJob, player)
 handled, progress = chef.update(actor, {}, sandwichJob, player)
 assert(handled == true and ovenContainer:contains(rawSandwichVenison)
@@ -1500,6 +1538,7 @@ assert(handled == true and completed == true
     and util.inventoryContains(actorInventory, breadSlices[2])
     and util.inventoryContains(actorInventory, breadSlices[3]),
     "Chef stores the sandwich and keeps the spare bread slices")
+baseLife.job = originalJob
 function tomato:getCategory() return "Food" end
 function sandwichNative:getItemsCanBeUse() return { tomato } end
 shelf.items = { tomato }

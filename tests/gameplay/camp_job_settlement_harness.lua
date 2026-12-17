@@ -120,7 +120,7 @@ local function observe(ctx, case, action)
     local heat = ctx.heat and ctx.heat() == true or false
     local codes, actionName = {}, action.name
     local visibleReview = needsReview(job) and job.state == "blocked" and not heat and job.blocker ~= nil
-    local heatRecovery = actionName == "death" and heat and not job and ctx.heatRecovery
+    local heatRecovery = actionName == "death" and heat and ctx.heatRecovery
         and ctx.heatRecovery(ctx) == true
     local canResume = claimNames ~= ""
     if actionName == "death" and job and not canResume and (tonumber(job.target.nextCheck) or 0) > ctx.hour then
@@ -138,7 +138,8 @@ local function observe(ctx, case, action)
         codes.S2 = true
     elseif actionName == "death" and (first ~= true
         or job and (job.assignedId == ctx.worker or job.reservedBy == ctx.worker
-            or not canResume and job.state ~= "manual" and not playerAction(job.blocker) and not visibleReview)
+            or not canResume and job.state ~= "manual" and not playerAction(job.blocker)
+                and not visibleReview and not heatRecovery)
         or heatBefore and heat and not canResume and not heatRecovery) then
         codes.S3 = true
     elseif actionName == "abandon" and (first ~= true and not safety(second) or first == true and heat) then
@@ -205,3 +206,4 @@ assert(#errors == 0, table.concat(errors, "\n"))
 SC_TEST_GOLDEN = table.concat(rows, "\n")
 SC_TEST_REPORT = "CAMP_JOB_SETTLEMENT types=" .. #F.keys(coverage)
     .. " cases=" .. #F.cases .. " rows=" .. #rows .. " known_gaps=" .. #gaps
+    .. " owned_oven_checks=" .. SC_TEST_OWNED_OVEN_CHECKS

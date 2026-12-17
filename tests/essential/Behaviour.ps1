@@ -3445,6 +3445,7 @@ $allegianceMatrixFiles = @(
     (Join-Path $Client 'SCBaseObjectRef.lua'),
     (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCBaseLife.lua'),
+    (Join-Path $Client 'SCChefHeat.lua'),
     (Join-Path $Client 'SCPreserveRack.lua'),
     (Join-Path $Client 'SCPreserveJar.lua'),
     (Join-Path $Client 'SCPreserve.lua'),
@@ -3518,6 +3519,7 @@ $allegianceMatrixFiles = @(
     (Join-Path $Gameplay 'camp_job_settlement_logistics.lua'),
     (Join-Path $Gameplay 'camp_job_settlement_orders.lua'),
     (Join-Path $Gameplay 'camp_job_settlement_gaps.txt'),
+    (Join-Path $Gameplay 'camp_owned_oven_harness.lua'),
     (Join-Path $Gameplay 'camp_job_settlement_harness.lua')) }
 
 @{ Name = 'camp-job-type-matrix'; Extended = $true

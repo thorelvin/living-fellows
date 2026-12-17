@@ -2,6 +2,13 @@
 
 # Changelog
 
+## 0.27.259 - Shut down orphaned camp ovens
+
+Bridge protocol 42.22-isocompanion-41.
+
+- When a Chef is gone and their oven has no successor, an on-duty resident can turn it off through the native stove action. Camp-owned ovens retain their exact identity across saves. Ovens already lit by someone else remain theirs.
+- Group orders check every Farmer for unsettled livestock work before cancelling anyone's jobs or releasing their leases.
+
 ## 0.27.258 - Settle livestock work when Farmers leave duty
 
 Bridge protocol 42.22-isocompanion-41.

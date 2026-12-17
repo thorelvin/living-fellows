@@ -17,6 +17,7 @@ Jobs.ABANDON_SAFETY_REASONS = {
     base_watch_active = true,
     player_build_in_progress = true,
     chef_fire_shutdown_pending = true,
+    chef_oven_shutdown_pending = true,
     chef_hot_cook_recovery_pending = true,
     base_abandon_worker_busy = true,
     preserve_oven_hot = true,
@@ -97,6 +98,11 @@ local trapRetry = {
     trapper_site_obstructed = 30000,
     trapper_approach_unavailable = 30000,
 }
+
+function Jobs.heatCleanup(job)
+    local target = job and job.type == "cook" and job.target
+    return target and (target.outdoorCleanup == true or target.ovenCleanup ~= nil)
+end
 
 local definitions = {
     barricade = {
@@ -192,7 +198,7 @@ local definitions = {
         cancelRoute = "farm",
         roleLoss = { farmer = "cancel_assigned_release_leased" },
         roleLossTargetFlag = "animal",
-        roleLossLeaseCheck = "canCancelJob",
+        roleLossCheck = "canCancelJob",
         retireManaged = true,
         forgetGone = true,
         expiredWork = "goneWorker",
@@ -486,9 +492,9 @@ function Jobs.roleLossRule(job, role)
     return rule
 end
 
-function Jobs.canReleaseRoleLease(job)
+function Jobs.canSettleRoleLoss(job)
     local entry = Jobs.definition(job.type)
-    local method = entry.roleLossLeaseCheck
+    local method = entry.roleLossCheck
     if not method then return true end
     local owner = SC[entry.owner]
     if not owner or type(owner[method]) ~= "function" then return false, "base_work_cancel_unavailable" end

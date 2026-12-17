@@ -927,6 +927,19 @@ function Chef.ensureFireCleanup(actor, resident)
                 assignedId = owner, target = { outdoorCleanup = true } })
         end
     end
+    if base and Heat and base.chefOwnedOvens and #base.chefOwnedOvens > 0 then
+        local scheduled = {}
+        for _, job in ipairs(base.jobs) do
+            if job.type == "cook" and job.target and job.target.ovenCleanup then
+                scheduled[job.target.ovenCleanup] = true
+            end
+        end
+        local record = Heat.ovenCleanupCandidate(base, scheduled)
+        if record then
+            return SC.BaseLife.enqueueJob({ type = "cook", priority = 5,
+                target = { ovenCleanup = record.station.objectId } })
+        end
+    end
     return false
 end
 
@@ -994,19 +1007,19 @@ local function itemId(item)
     return item and select(1, call(item, "getID")) or nil
 end
 
-local function rememberOwnedOven(job, oven)
-    local square = select(1, call(oven, "getSquare"))
-    if not square then return end
-    local x, y, z = select(1, call(square, "getX")),
-        select(1, call(square, "getY")), select(1, call(square, "getZ"))
-    if x ~= nil and y ~= nil and z ~= nil then
-        job.target.ownedOvenX, job.target.ownedOvenY,
-            job.target.ownedOvenZ = x, y, z
-    end
+local function ownsCook(actor, job)
+    return SC.BaseLife.job(job.id) == job and (job.reservedBy or job.assignedId) == U().idOf(actor)
 end
 
 local function restoredOwnedOven(job, scan)
     if job.target.ownOven ~= true then return nil, true end
+    if job.target.ownedOven then
+        local exact = SC.BaseLife.resolveObject(job.target.ownedOven)
+        for _, oven in ipairs(scan.ovens) do
+            if oven == exact then return oven, true end
+        end
+        return nil, false
+    end
     local x, y, z = job.target.ownedOvenX, job.target.ownedOvenY,
         job.target.ownedOvenZ
     local matches = {}
@@ -1437,10 +1450,11 @@ local function restoreReceipt(actor, player, state, job, scan, marked)
 end
 
 -- Outdoor heating shares the cooking job, exact stock sources and meal receipts.
-local function poweredCooker(scan)
+local function poweredCooker(scan, job)
     for _, oven in ipairs(scan.ovens) do
-        local reserved = SC.Preserve and type(SC.Preserve.ovenReserved) == "function"
-            and SC.Preserve.ovenReserved(oven)
+        local reserved = Heat and Heat.ovenOccupied(oven, job and job.id)
+            or SC.Preserve and type(SC.Preserve.ovenReserved) == "function"
+                and SC.Preserve.ovenReserved(oven)
         local container = not reserved and select(1, call(oven, "getContainer"))
         if container and select(1, call(container, "isPowered")) == true then
             return { object = oven, container = container }
@@ -1933,7 +1947,7 @@ local function chooseRecipe(actor, state, job, scan, marked)
         end
         first = (cooked % #recipes) + 1
     end
-    local poweredOven, availableOutdoor, outdoorReason = poweredCooker(scan)
+    local poweredOven, availableOutdoor, outdoorReason = poweredCooker(scan, job)
     if not poweredOven and fridgeReady and Heat then
         availableOutdoor, outdoorReason = outdoorPlan(actor, state, job, scan)
     end
@@ -2294,12 +2308,44 @@ end
 -- Commit earlier phases before starting the next one in the same tick.
 local CookPhases = {}
 
+local function shutDownOwnedOven(actor, state, job)
+    local base = SC.BaseLife.active()
+    local id = job.target.ovenCleanup
+    local record = Heat.ownedOven(base, id)
+    if not record then return true, "chef_oven_off", false, true end
+    if state.action then
+        local done, reason, terminal = waitAction(state, "oven_cleanup")
+        if terminal then
+            state.action, state.actionFailed = nil, nil
+            return false, reason, true
+        end
+        return done, reason
+    end
+    local status = Heat.ovenReceipt(base, record)
+    if not Heat.ownedOven(base, id) then return true, "chef_oven_off", false, true end
+    if not status then return false, "chef_cooker_unloaded", true end
+    if not Heat.ovenOrphaned(base, record) then return true, "chef_oven_reclaimed", false, true end
+    local at, reason, terminal = approach(actor, status.object, "chef_turn_off_oven")
+    if not at then return not terminal, reason, terminal end
+    local action, why = Heat.toggleOven(actor, status.object, false, function(done, failure)
+        if done or failure == "preserve_oven_already_set" then Heat.removeOwnedOven(base, record) end
+    end, function()
+        return SC.BaseLife.active() == base and SC.BaseLife.job(job.id) == job
+            and job.reservedBy == U().idOf(actor) and Heat.ownedOven(base, id) == record
+            and SC.BaseLife.resolveObject(record.station) == status.object
+            and Heat.ovenOrphaned(base, record)
+    end)
+    if not action then return false, why, true end
+    return queueAction(actor, state, job, action, "oven_cleanup")
+end
+
 local function updateCook(actor, baseState, job, player)
     if not job or job.type ~= "cook" then return false, "not_cook_job", true end
     if not SC.BaseLife.isInside(actor) then return false, "chef_outside_camp", true end
     job.target = type(job.target) == "table" and job.target or {}
     local state = stateFor(actor, job)
     state.player = player
+    if job.target.ovenCleanup then return shutDownOwnedOven(actor, state, job) end
     if job.target.outdoorCleanup == true then
         local settled, handled, reason, terminal = switchOffOutdoor(actor, state, job)
         if settled then return true, "chef_outdoor_fire_out", false, true end
@@ -2649,7 +2695,7 @@ function CookPhases.tendHeat(actor, state, job, scan)
             local finished, reason, terminal = finishHeat(state, job)
             if not finished then return false, reason, terminal end
         else
-            local cooker = poweredCooker(scan)
+            local cooker = poweredCooker(scan, job)
             if not cooker then
                 local handled, reason, terminal
                 cooker, handled, reason, terminal = prepareOutdoor(actor, state, job, scan)
@@ -2663,13 +2709,17 @@ function CookPhases.tendHeat(actor, state, job, scan)
                 if not ISToggleStoveAction then return false, "chef_oven_action_missing", true end
                 local actionName = state.heatPurpose == "ingredient"
                     and "prep_venison_oven_on" or "oven_on"
-                local queued, queueReason, failed = queueAction(actor, state, job,
-                    ISToggleStoveAction:new(actor, cooker.object), actionName)
-                if queued then
-                    state.phase, state.ownOven = "wait_oven", cooker.object
-                    job.target.ownOven = true
-                    rememberOwnedOven(job, cooker.object)
-                end
+                local action, why = Heat.ownedToggle(actor, cooker.object, true, job, nil,
+                    function(done, _, station)
+                        if not done then return end
+                        state.ownOven = cooker.object
+                        job.target.ownOven, job.target.ownedOven = true, station
+                        job.target.ownedOvenX, job.target.ownedOvenY, job.target.ownedOvenZ =
+                            station.x, station.y, station.z
+                    end, function() return ownsCook(actor, job) end)
+                if not action then return false, why, true end
+                local queued, queueReason, failed = queueAction(actor, state, job, action, actionName)
+                if queued then state.phase = "wait_oven" end
                 return queued, queueReason, failed
             end
             local reference
@@ -2764,11 +2814,26 @@ function CookPhases.tendHeat(actor, state, job, scan)
             if not at then return not terminal, reason, terminal end
             local actionName = state.heatPurpose == "ingredient"
                 and "prep_venison_oven_off" or "oven_off"
-            local queued, queueReason, failed = queueAction(actor, state, job,
-                ISToggleStoveAction:new(actor, state.ownOven), actionName)
+            local oven, exact = state.ownOven, job.target.ownedOven
+            local action, issue
+            if exact then
+                action, issue = Heat.ownedToggle(actor, oven, false, job, exact, nil,
+                    function() return ownsCook(actor, job) end)
+            else
+                action = ISToggleStoveAction:new(actor, oven)
+                local complete = action.complete
+                action.complete = function(self)
+                    local result = complete(self)
+                    if result == true then Heat.proveOvenOff(oven, job) end
+                    return result
+                end
+            end
+            if not action then return false, issue, true end
+            local queued, queueReason, failed = queueAction(actor, state, job, action, actionName)
             if queued then state.phase = "wait_oven_off" end
             return queued, queueReason, failed
         end
+        if state.ownOven then Heat.proveOvenOff(state.ownOven, job) end
         if state.mealTaken then
             job.target.cookPhase = "meal_taken"
             job.target.mealTakenCleanup = nil
@@ -3129,7 +3194,8 @@ end
 function Chef.mustTendHeat(actor, job)
     if not job or job.type ~= "cook" then return false end
     local state = states[actor]
-    if job.target and (job.target.ownsOutdoorHeat or job.target.outdoorCleanup) then return true end
+    local target = job.target
+    if target and (target.ownsOutdoorHeat or target.outdoorCleanup or target.ovenCleanup) then return true end
     if state and state.jobId == job.id then
         return state.phase == "wait_heat" and state.cooker ~= nil
             and contains(state.cooker.container, state.resultItem)
@@ -3244,6 +3310,7 @@ function Chef.canCancelJob(job, ownerId)
     if state and state.jobId == job.id then
         return Chef.canCancelActor(actor, "chef_job_cancelled")
     end
+    if job.target and job.target.ovenCleanup then return true end
     if job.target and job.target.cookPhase ~= nil
         and job.target.cookPhase ~= "selected" then
         return false, "chef_return_receipt_recovery_required"
