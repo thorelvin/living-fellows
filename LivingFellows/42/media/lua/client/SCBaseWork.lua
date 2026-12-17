@@ -2890,371 +2890,506 @@ local jobUpdaters = {
     transfer = updateTransfer,
 }
 
-function BaseWork.update(actor, player, runtime)
-    local id, state = actorId(actor), stateFor(actor)
-    if SC.Commands and type(SC.Commands.pendingBaseOrder) == "function"
-        and SC.Commands.pendingBaseOrder(actor) then
-        return true, "base_order_pending"
-    end
-    local resident = SC.BaseLife and SC.BaseLife.resident(id) or nil
-    if not resident or resident.duty ~= true then
-        clearGuardPatrol(actor, state, "not_on_base_duty")
-        local downtime = SC.Downtime
-        if downtime and downtime.parkingExitCamp and downtime.parkingExitCamp(actor) then
-            return downtime.update(actor, player, runtime)
-        end
-        return false, "not_on_base_duty"
-    end
-    if not SC.BaseLife.active() then
-        clearGuardPatrol(actor, state, "base_missing")
-        return false, "base_missing"
-    end
-    -- A sleeper owns the bed through the whole rest, even after fatigue falls
-    -- below the threshold or the base scheduler offers another job.
-    local activeRest = SC.Downtime and type(SC.Downtime.peek) == "function"
-        and SC.Downtime.peek(actor) or nil
-    if activeRest and activeRest.active
-        and activeRest.active.kind == "rest_bed"
-        and type(SC.Downtime.update) == "function" then
-        clearGuardPatrol(actor, state, "guard_resting")
-        return SC.Downtime.update(actor, player, runtime, "rest_bed")
-    end
-    reportBlockedTool(actor, player, state, runtime)
-    local job = SC.BaseLife.jobFor(id)
-    if SC.CampJobs.waitsForOwner(job, "update", true) then
-        return true, "base_work_cancel_unavailable"
-    end
-    if SC.BaseLife.restriction(id) ~= nil then
-        clearGuardPatrol(actor, state, "infection_restriction")
-        if job and not SC.BaseLife.workPermitted(id, job) then
-            local cancelled, reason = BaseWork.cancel(actor, "infection_restriction")
-            if cancelled ~= true then return false, reason end
-            if job.reservedBy == id then SC.BaseLife.releaseJob(job.id, id, "infection_restriction") end
-            state, job = stateFor(actor), nil
-        end
-        if SC.BaseLife.restriction(id) ~= "watch" then return false, "infection_restriction" end
-    end
-    if job then clearGuardPatrol(actor, state, "guard_job_assigned") end
-    -- A corpse in tow belongs to a production haul. Without that job in hand
-    -- (blocked, released or finished), the body goes down before rest,
-    -- downtime or another chore can walk off with it.
-    if jobUpdate(job) ~= "production" and SC.Production
-        and type(SC.Production.releaseDrag) == "function" then
-        SC.Production.releaseDrag(actor, "base_job_without_haul")
-    end
-    if SC.BaseWatch and SC.BaseWatch.isLeader(actor) then
-        if job and SC.BaseLife.outdoorJob(job) then
-            local cancelled, reason = BaseWork.cancel(actor, "base_watch_indoor_duty")
-            if cancelled ~= true then return false, reason end
-            if job.reservedBy == id then
-                SC.BaseLife.releaseJob(job.id, id, "base_watch_indoor_duty")
-            end
-            state, job = stateFor(actor), nil
-        end
-        if SC.Fishing and SC.Fishing.active(actor) then
-            SC.Fishing.cancel(actor, "base_watch_indoor_duty")
-        end
-        if SC.BaseLife.isOutdoorSquare(actor) == true then
-            return BaseWork.approachCampShelter(actor, state)
-        end
-    end
-    if not job and resident.role=="farmer" and SC.AnimalWork then
-        -- Claim door safety before optional downtime and the night return-
-        -- inside branch. Ordinary scoring and restrictions remain authoritative.
-        job=select(1,SC.BaseLife.claimJob(id,SC.AnimalWork.doorJob))
-    end
-    local campForFire = not job and SC.BaseLife.active()
-    if campForFire and (campForFire.chefOwnedHeat
-        or campForFire.chefOwnedOvens and #campForFire.chefOwnedOvens > 0)
-        and SC.ChefWork and SC.ChefWork.ensureFireCleanup and SC.BaseLife.restriction(id) == nil then
-        SC.ChefWork.ensureFireCleanup(actor, resident)
-        if SC.CampJobs.hasHeatCleanup(campForFire) then
-            job = select(1, SC.BaseLife.claimJob(id, SC.CampJobs.heatCleanup))
-        end
-    end
-    local nightRestricted = SC.BaseLife.outdoorNightRestricted()
-    local canPlanForage = resident.role == "forager" and SC.BaseLife.foragerAvailable(id)
-        and SC.ForagerWork and type(SC.ForagerWork.ensureAutomaticJob) == "function"
-    if resident.role == "forager" and (not job or jobUpdate(job) == "forage") then
-        local visit = job or SC.BaseLife.foragerJobFor(id)
-        if visit and (not SC.BaseLife.jobAllowsWorkReach(visit)
-            or nightRestricted and not foragePutAway(visit)) then
-            local stopped, why = SC.BaseLife.cancelJob(visit.id)
-            if not stopped then return true, why or "forager_cancel_pending" end
-            job = nil
-        end
-    end
-    if nightRestricted then
-        if SC.Fishing and SC.Fishing.active(actor) then
-            SC.Fishing.cancel(actor, "outdoor_night")
-        end
-        -- Put away existing finds before shelter, even after a clock jump
-        -- past 20:00. This branch cannot start a new field visit.
-        if not job and canPlanForage then
-            SC.ForagerWork.ensureAutomaticJob(actor, resident, true)
-            job = select(1, SC.BaseLife.claimJob(id, foragePutAway))
-        end
-        if job and jobUpdate(job) ~= "farm" and SC.BaseLife.outdoorJob(job) then
-            local cancelled, cancelReason = BaseWork.cancel(actor, "outdoor_night")
-            if cancelled ~= true then return false, cancelReason end
-            if job.reservedBy == id then
-                SC.BaseLife.releaseJob(job.id, id, "outdoor_night")
-            end
-            state, job = stateFor(actor), nil
-        end
-        local tendingHeat = jobUpdate(job) == "cook" and SC.ChefWork
-            and type(SC.ChefWork.mustTendHeat) == "function"
-            and SC.ChefWork.mustTendHeat(actor, job) == true
-        tendingHeat = tendingHeat or (SC.Preserve and SC.Preserve.mustTendHeat(actor, job))
-        if jobUpdate(job) ~= "farm" and not tendingHeat and not foragePutAway(job)
-            and SC.BaseLife.isOutdoorSquare(actor) == true then
-            return BaseWork.approachCampShelter(actor, state)
-        end
-    end
-    local nets = SC.FishingNets
-    if not job and resident.role ~= "angler" and nets and nets.needsRecovery(actor)
-        and SC.BaseLife.restriction(id) == nil then
-        local sleeping, sleepReason = sleepBeforeNewJob(actor, player, runtime, nil)
-        if sleeping ~= nil then
-            nets.cancel(actor, "angler_resting")
-            return sleeping, sleepReason
-        end
-        local handled, reason = nets.update(actor, type(runtime) == "table" and runtime.snapshot or nil, false)
-        if handled then return handled, reason end
-    end
-    if not job and SC.BaseLife.restriction(id) == nil and resident.role == "angler" and SC.Fishing
-        and type(SC.Fishing.update) == "function"
-        and not SC.BaseLife.outdoorNightRestricted() then
-        -- Fishing never runs out the way a job queue can, so a tired angler
-        -- sleeps first like any worker before new work. With outdoor night
-        -- work allowed it otherwise never went to bed.
-        local sleeping, sleepReason = sleepBeforeNewJob(actor, player, runtime, nil)
-        if sleeping ~= nil then
-            if SC.Fishing.active(actor) then SC.Fishing.cancel(actor, "angler_resting") end
-            return sleeping, sleepReason
-        end
-        local handled, reason = SC.Fishing.update(actor, "camp", nil, player,
-            type(runtime) == "table" and (runtime.snapshot
-                or (type(runtime.senses) == "table" and runtime.senses.current))
-                or nil)
-        if handled or (reason ~= "fishing_zone_missing"
-            and reason ~= "fishing_rod_missing"
-            and reason ~= "fishing_bait_missing"
-            and reason ~= "fishing_engine_cooldown"
-            and reason ~= "no_fishing_water") then
-            return handled, reason
-        end
-    elseif SC.Fishing and SC.Fishing.active(actor) then
-        SC.Fishing.cancel(actor, "camp_fishing_paused")
-    end
-    if not SC.BaseLife.isInside(actor) then
-        -- Only jobs admitted by BaseLife may continue in the bounded reach
-        -- band; other workers return to the rally point first.
-        local reachable = type(SC.BaseLife.withinWorkReach) == "function"
-            and SC.BaseLife.withinWorkReach(actor) == true
-        if reachable and not job then job = select(1, SC.BaseLife.claimJob(id)) end
-        local workingOutside = reachable and ((job
-            and type(SC.BaseLife.jobAllowsWorkReach) == "function"
-            and SC.BaseLife.jobAllowsWorkReach(job) == true)
-            or (not job and resident.role == "angler"
-                and SC.BaseLife.zoneCenter("fishing") ~= nil))
-        local storageAccess = reachable and job
-            and type(SC.BaseLife.atStorageAccess) == "function"
-            and SC.BaseLife.atStorageAccess(actor) == true
-        if not workingOutside and not storageAccess then
-            local target = SC.BaseLife.zoneCenter("rally") or SC.BaseLife.active().core
-            local square = U().loadedSquare(target)
-            if not square then return false, "base_unloaded" end
-            if not SC.Navigation or type(SC.Navigation.request) ~= "function" then
-                return false, "navigation_unavailable"
-            end
-            local intent = {
-                action = "return_to_base", targetSquare = square,
-            }
-            if reachable then intent = workRoute(intent, true) end
-            return SC.Navigation.request(actor, square, "walk", intent)
-        end
-    end
-    -- Finish a job already in hand, then let a tired resident sleep before
-    -- claiming another one. Otherwise the endless base queue always wins over
-    -- Downtime and beds are only used when there is no work at all.
-    -- Some jobs keep their lease indefinitely. An exhausted worker may pause
-    -- one only after a real, reachable bed has been found; cancel settles any
-    -- carried cargo and loans before the job is released for later pickup.
-    if job and U().characterStatValue(actor, "FATIGUE", 0)
-            >= (tonumber(U().config("needsFatigueEmergency")) or 0.82)
-        and (state.restSearchPending or now() >= (state.nextSleepProbeAt or 0))
-        and SC.Downtime and type(SC.Downtime.canPerform) == "function" then
-        state.nextSleepProbeAt = now() + 5000
-        local available, bedReason = SC.Downtime.canPerform(actor, "rest_bed")
-        state.restSearchPending = bedReason == "bed_searching" or nil
-        if state.restSearchPending then
-            -- Moving toward the next chore resets the bounded bed search's
-            -- origin. Let it finish here, keeping the job and its exact loans.
-            if not (SC.NativeActions and SC.NativeActions.isWorkActive(actor)) then
-                if SC.Navigation then SC.Navigation.cancel(actor, "exhausted_bed_search") end
-                U().stop(actor)
-            end
-            return true, "bed_searching"
-        end
-        if available == true then
-            local cancelled = BaseWork.cancel(actor, "exhausted_sleep")
-            if cancelled == true then
-                if job.reservedBy == id then
-                    SC.BaseLife.releaseJob(job.id, id, "exhausted_sleep")
-                end
-                state, job = stateFor(actor), nil
-            end
-        end
-    end
-    local sleeping, sleepReason = sleepBeforeNewJob(actor, player, runtime, job)
-    if sleeping ~= nil then
-        clearGuardPatrol(actor, state, "guard_resting")
-        return sleeping, sleepReason
-    end
-    local activeGuard
-    if type(SC.BaseLife.guardStatus) == "function" then
-        activeGuard = select(1, SC.BaseLife.guardStatus(id, now())) == true
-    else
-        activeGuard = resident.role == "guard"
-    end
-    if not activeGuard then clearGuardPatrol(actor, state, "guard_shift_ended") end
-    -- A watched camp leader gets an occasional social pause between jobs.
-    -- Keep the visit in Downtime so its navigation, supervisor ownership and
-    -- danger cancellation follow the same rules as every quiet activity.
-    local visitState = SC.Downtime and type(SC.Downtime.peek) == "function"
-        and SC.Downtime.peek(actor) or nil
-    local activeQuiet = visitState and visitState.active
-    local activeVisit = activeQuiet and activeQuiet.kind == "leader_check_in"
-    if job and activeQuiet
-        and not (jobUpdate(job) == "clean" and activeQuiet.kind == "clean_base")
-        and type(SC.Downtime.cancel) == "function" then
-        SC.Downtime.cancel(actor, "base_job_assigned")
-    elseif not job and activeQuiet
-        and SC.Downtime and type(SC.Downtime.update) == "function" then
-        clearGuardPatrol(actor, state, "guard_quiet_activity")
-        -- Once a quiet action owns the actor, let it finish before the next
-        -- queue claim. A fresh base job used to strand an active lookout.
-        return SC.Downtime.update(actor, player, runtime,
-            activeQuiet.kind == "leader_check_in" and "leader_check_in" or nil)
-    end
-    local base = SC.BaseLife.active()
-    if not job and not activeGuard and base and base.settings
-        and base.settings.routines ~= false
-        and SC.BaseWatch and SC.BaseWatch.isLeader(actor)
-        and SC.Downtime and type(SC.Downtime.canPerform) == "function"
-        and type(SC.Downtime.update) == "function"
-        and (activeVisit or SC.Downtime.canPerform(actor, "leader_check_in") == true) then
-        local handled, reason = SC.Downtime.update(actor, player, runtime,
-            "leader_check_in")
-        if handled or reason == "settling" or reason == "cooldown" then
-            return true, reason or "leader_check_in"
-        end
-    end
-    -- A guard on shift keeps watch instead of wandering off to generic chores;
-    -- only a job left for it by name pulls it away.
-    if not job and resident.role == "chef" and SC.ChefWork
-        and type(SC.ChefWork.ensureAutomaticJob) == "function" then
-        local mealQueued = SC.ChefWork.ensureAutomaticJob(actor, resident)
-        if mealQueued ~= true and SC.Preserve then SC.Preserve.ensureAutomaticJob(actor) end
-    end
-    if not job and resident.role == "trapper" and SC.TrapperWork
-        and SC.BaseLife.restriction(id) == nil
-        and not (SC.BaseWatch and SC.BaseWatch.isLeader(actor))
-        and not SC.BaseLife.outdoorNightRestricted() then
-        SC.TrapperWork.ensureAutomaticJob(actor, resident)
-    end
-    if not job and canPlanForage and not nightRestricted then
-        SC.ForagerWork.ensureAutomaticJob(actor, resident)
-    end
-    if not job and resident.role == "trapper" and SC.TrapCraftWork
-        and SC.BaseLife.restriction(id) == nil
-        and not (SC.BaseWatch and SC.BaseWatch.isLeader(actor)) then
-        SC.TrapCraftWork.ensureAutomaticJob(actor, resident)
-    end
-    if not job and SC.TrapCraftWork and SC.TrapCraftWork.ensureCampJob
-        and SC.BaseLife.restriction(id) == nil
-        and not (SC.BaseWatch and SC.BaseWatch.isLeader(actor)) then
-        SC.TrapCraftWork.ensureCampJob(actor, resident)
-    end
-    if not job and not activeGuard and base and base.settings
-        and base.settings.routines ~= false
-        and SC.Downtime and type(SC.Downtime.canPerform) == "function"
-        and type(SC.Downtime.update) == "function" then
-        -- The queue can be permanently populated. Offer quiet activities
-        -- between jobs at a sparse per-resident cadence, never mid-job.
-        -- Every third pause favors a lookout so gear checks and seating do
-        -- not permanently outscore it.
-        if state.nextQuietAt == nil then
-            local spread = 0
-            for index = 1, #tostring(id) do
-                spread = (spread + string.byte(tostring(id), index)) % 120000
-            end
-            state.nextQuietAt = now() + 180000 + spread
-        end
-        if now() >= state.nextQuietAt then
-            local lookout = (state.quietPasses or 0) % 3 == 0
-                and SC.Downtime.canPerform(actor, "window_watch") == true
-            local handled, reason = SC.Downtime.update(actor, player,
-                runtime, lookout and "window_watch" or nil)
-            if handled then
-                state.quietPasses = (state.quietPasses or 0) + 1
-                state.nextQuietAt = now() + 480000
-            elseif reason ~= "settling" and reason ~= "cooldown" then
-                state.nextQuietAt = now() + 90000
-            end
-            if handled or reason == "settling" or reason == "cooldown" then
-                return true, reason or "base_downtime"
-            end
-        end
-    end
-    if not job and (not (activeGuard and resident.role == "guard") or namedJobWaiting(id)) then
-        job = select(1, SC.BaseLife.claimJob(id))
-    end
-    if SC.CampJobs.waitsForOwner(job, "update", true) then
-        return true, "base_work_cancel_unavailable"
-    end
-    if job then clearGuardPatrol(actor, state, "guard_job_assigned") end
-    if not job then
+local rolePlanners = {
+    chef = {
+        module = "ChefWork", fn = "ensureAutomaticJob", methodCheck = "function",
+        after = function(ctx, mealQueued)
+            if mealQueued ~= true and SC.Preserve then SC.Preserve.ensureAutomaticJob(ctx.actor) end
+        end,
+    },
+    trapper = {
+        outdoor = { module = "TrapperWork", fn = "ensureAutomaticJob",
+            noRestriction = true, notWatchLeader = true, notOutdoorNight = true },
+        craft = { module = "TrapCraftWork", fn = "ensureAutomaticJob",
+            noRestriction = true, notWatchLeader = true },
+    },
+    forager = { module = "ForagerWork", fn = "ensureAutomaticJob", earlierAdmission = true },
+    anyRole = { module = "TrapCraftWork", fn = "ensureCampJob", methodCheck = "present",
+        noRestriction = true, notWatchLeader = true },
+}
 
-        if activeGuard then
-            local handled, reason = guardRoutine(actor, state)
-            if handled or reason ~= "guard_zone_missing" then return handled, reason end
+local function runWorkerPlanner(ctx, planner)
+    local owner = SC[planner.module]
+    if not owner and not planner.earlierAdmission then return end
+    if (planner.methodCheck == "function" and type(owner[planner.fn]) ~= "function")
+        or (planner.methodCheck == "present" and not owner[planner.fn]) then return end
+    if planner.noRestriction and SC.BaseLife.restriction(ctx.id) ~= nil then return end
+    if planner.notWatchLeader and SC.BaseWatch and SC.BaseWatch.isLeader(ctx.actor) then return end
+    if planner.notOutdoorNight and SC.BaseLife.outdoorNightRestricted() then return end
+    local planned = SC[planner.module][planner.fn](ctx.actor, ctx.resident)
+    if planner.after then planner.after(ctx, planned) end
+end
+
+-- Delegated callbacks previously returned directly from update. Keep their
+-- full result tuple in the borrowed context, including trailing nil values.
+local function workerStageResult(ctx, ...)
+    local count = select("#", ...)
+    ctx.resultCount = count
+    for index = 1, count do ctx[index] = select(index, ...) end
+    return true
+end
+
+local function releaseWorkerContext(ctx, ...)
+    local ownerState = states[ctx.actor]
+    for index = 1, ctx.resultCount or 0 do ctx[index] = nil end
+    ctx.resultCount = nil
+    ctx.actor, ctx.player, ctx.runtime, ctx.id = nil, nil, nil, nil
+    ctx.state, ctx.job, ctx.resident, ctx.base = nil, nil, nil, nil
+    ctx.nightRestricted, ctx.canPlanForage, ctx.activeGuard = nil, nil, nil
+    -- Retirement, cancellation and reset may remove the worker state.
+    if ownerState then
+        ctx.next = ownerState.workerStageContext
+        ownerState.workerStageContext = ctx
+    end
+    return ...
+end
+
+local workerStages = {
+    { name = "pendingOrder", run = function(ctx)
+        local actor = ctx.actor
+        if SC.Commands and type(SC.Commands.pendingBaseOrder) == "function"
+            and SC.Commands.pendingBaseOrder(actor) then
+            return true, true, "base_order_pending"
+        end
+    end },
+    { name = "campDuty", run = function(ctx)
+        local actor, state = ctx.actor, ctx.state
+        local resident = SC.BaseLife and SC.BaseLife.resident(ctx.id) or nil
+        ctx.resident = resident
+        if not resident or resident.duty ~= true then
+            clearGuardPatrol(actor, state, "not_on_base_duty")
+            local downtime = SC.Downtime
+            if downtime and downtime.parkingExitCamp and downtime.parkingExitCamp(actor) then
+                return workerStageResult(ctx, downtime.update(actor, ctx.player, ctx.runtime))
+            end
+            return true, false, "not_on_base_duty"
+        end
+        if not SC.BaseLife.active() then
+            clearGuardPatrol(actor, state, "base_missing")
+            return true, false, "base_missing"
+        end
+    end },
+    { name = "restOwner", run = function(ctx)
+        local actor, state = ctx.actor, ctx.state
+        -- A sleeper owns the bed through the whole rest, even after fatigue falls
+        -- below the threshold or the base scheduler offers another job.
+        local activeRest = SC.Downtime and type(SC.Downtime.peek) == "function"
+            and SC.Downtime.peek(actor) or nil
+        if activeRest and activeRest.active
+            and activeRest.active.kind == "rest_bed"
+            and type(SC.Downtime.update) == "function" then
+            clearGuardPatrol(actor, state, "guard_resting")
+            return workerStageResult(ctx, SC.Downtime.update(actor, ctx.player, ctx.runtime, "rest_bed"))
+        end
+    end },
+    { name = "heldJob", run = function(ctx)
+        reportBlockedTool(ctx.actor, ctx.player, ctx.state, ctx.runtime)
+        local job = SC.BaseLife.jobFor(ctx.id)
+        ctx.job = job
+        if SC.CampJobs.waitsForOwner(job, "update", true) then
+            return true, true, "base_work_cancel_unavailable"
+        end
+    end },
+    { name = "infectionRestriction", run = function(ctx)
+        local actor, id, state, job = ctx.actor, ctx.id, ctx.state, ctx.job
+        if SC.BaseLife.restriction(id) ~= nil then
+            clearGuardPatrol(actor, state, "infection_restriction")
+            if job and not SC.BaseLife.workPermitted(id, job) then
+                local cancelled, reason = BaseWork.cancel(actor, "infection_restriction")
+                if cancelled ~= true then return true, false, reason end
+                if job.reservedBy == id then SC.BaseLife.releaseJob(job.id, id, "infection_restriction") end
+                ctx.state, ctx.job = stateFor(actor), nil
+            end
+            if SC.BaseLife.restriction(id) ~= "watch" then return true, false, "infection_restriction" end
+        end
+    end },
+    { name = "idleDrag", run = function(ctx)
+        local actor, state, job = ctx.actor, ctx.state, ctx.job
+        if job then clearGuardPatrol(actor, state, "guard_job_assigned") end
+        -- A corpse in tow belongs to a production haul. Without that job in hand
+        -- (blocked, released or finished), the body goes down before rest,
+        -- downtime or another chore can walk off with it.
+        if jobUpdate(job) ~= "production" and SC.Production
+            and type(SC.Production.releaseDrag) == "function" then
+            SC.Production.releaseDrag(actor, "base_job_without_haul")
+        end
+    end },
+    { name = "baseWatch", run = function(ctx)
+        local actor, id, job = ctx.actor, ctx.id, ctx.job
+        if SC.BaseWatch and SC.BaseWatch.isLeader(actor) then
+            if job and SC.BaseLife.outdoorJob(job) then
+                local cancelled, reason = BaseWork.cancel(actor, "base_watch_indoor_duty")
+                if cancelled ~= true then return true, false, reason end
+                if job.reservedBy == id then
+                    SC.BaseLife.releaseJob(job.id, id, "base_watch_indoor_duty")
+                end
+                ctx.state, ctx.job = stateFor(actor), nil
+            end
+            if SC.Fishing and SC.Fishing.active(actor) then
+                SC.Fishing.cancel(actor, "base_watch_indoor_duty")
+            end
+            if SC.BaseLife.isOutdoorSquare(actor) == true then
+                return workerStageResult(ctx, BaseWork.approachCampShelter(actor, ctx.state))
+            end
+        end
+    end },
+    { name = "farmerDoor", run = function(ctx)
+        if not ctx.job and ctx.resident.role == "farmer" and SC.AnimalWork then
+            -- Claim door safety before optional downtime and the night return-
+            -- inside branch. Ordinary scoring and restrictions remain authoritative.
+            ctx.job = select(1, SC.BaseLife.claimJob(ctx.id, SC.AnimalWork.doorJob))
+        end
+    end },
+    { name = "ownedHeat", run = function(ctx)
+        local campForFire = not ctx.job and SC.BaseLife.active()
+        if campForFire and (campForFire.chefOwnedHeat
+            or campForFire.chefOwnedOvens and #campForFire.chefOwnedOvens > 0)
+            and SC.ChefWork and SC.ChefWork.ensureFireCleanup and SC.BaseLife.restriction(ctx.id) == nil then
+            SC.ChefWork.ensureFireCleanup(ctx.actor, ctx.resident)
+            if SC.CampJobs.hasHeatCleanup(campForFire) then
+                ctx.job = select(1, SC.BaseLife.claimJob(ctx.id, SC.CampJobs.heatCleanup))
+            end
+        end
+    end },
+    { name = "forageAdmission", run = function(ctx)
+        local resident, job, id = ctx.resident, ctx.job, ctx.id
+        local nightRestricted = SC.BaseLife.outdoorNightRestricted()
+        ctx.nightRestricted = nightRestricted
+        ctx.canPlanForage = resident.role == "forager" and SC.BaseLife.foragerAvailable(id)
+            and SC.ForagerWork and type(SC.ForagerWork.ensureAutomaticJob) == "function"
+        if resident.role == "forager" and (not job or jobUpdate(job) == "forage") then
+            local visit = job or SC.BaseLife.foragerJobFor(id)
+            if visit and (not SC.BaseLife.jobAllowsWorkReach(visit)
+                or nightRestricted and not foragePutAway(visit)) then
+                local stopped, why = SC.BaseLife.cancelJob(visit.id)
+                if not stopped then return true, true, why or "forager_cancel_pending" end
+                ctx.job = nil
+            end
+        end
+    end },
+    { name = "outdoorNight", run = function(ctx)
+        local actor, id, resident, job = ctx.actor, ctx.id, ctx.resident, ctx.job
+        if ctx.nightRestricted then
+            if SC.Fishing and SC.Fishing.active(actor) then
+                SC.Fishing.cancel(actor, "outdoor_night")
+            end
+            -- Put away existing finds before shelter, even after a clock jump
+            -- past 20:00. This branch cannot start a new field visit.
+            if not job and ctx.canPlanForage then
+                SC.ForagerWork.ensureAutomaticJob(actor, resident, true)
+                job = select(1, SC.BaseLife.claimJob(id, foragePutAway))
+                ctx.job = job
+            end
+            if job and jobUpdate(job) ~= "farm" and SC.BaseLife.outdoorJob(job) then
+                local cancelled, cancelReason = BaseWork.cancel(actor, "outdoor_night")
+                if cancelled ~= true then return true, false, cancelReason end
+                if job.reservedBy == id then
+                    SC.BaseLife.releaseJob(job.id, id, "outdoor_night")
+                end
+                ctx.state, ctx.job = stateFor(actor), nil
+                job = nil
+            end
+            local tendingHeat = jobUpdate(job) == "cook" and SC.ChefWork
+                and type(SC.ChefWork.mustTendHeat) == "function"
+                and SC.ChefWork.mustTendHeat(actor, job) == true
+            tendingHeat = tendingHeat or (SC.Preserve and SC.Preserve.mustTendHeat(actor, job))
+            if jobUpdate(job) ~= "farm" and not tendingHeat and not foragePutAway(job)
+                and SC.BaseLife.isOutdoorSquare(actor) == true then
+                return workerStageResult(ctx, BaseWork.approachCampShelter(actor, ctx.state))
+            end
+        end
+    end },
+    { name = "fishingNets", run = function(ctx)
+        local actor, runtime = ctx.actor, ctx.runtime
+        local nets = SC.FishingNets
+        if not ctx.job and ctx.resident.role ~= "angler" and nets and nets.needsRecovery(actor)
+            and SC.BaseLife.restriction(ctx.id) == nil then
+            local sleeping, sleepReason = sleepBeforeNewJob(actor, ctx.player, runtime, nil)
+            if sleeping ~= nil then
+                nets.cancel(actor, "angler_resting")
+                return true, sleeping, sleepReason
+            end
+            local handled, reason = nets.update(actor, type(runtime) == "table" and runtime.snapshot or nil, false)
+            if handled then return true, handled, reason end
+        end
+    end },
+    { name = "fishing", run = function(ctx)
+        local actor, player, runtime = ctx.actor, ctx.player, ctx.runtime
+        if not ctx.job and SC.BaseLife.restriction(ctx.id) == nil and ctx.resident.role == "angler" and SC.Fishing
+            and type(SC.Fishing.update) == "function"
+            and not SC.BaseLife.outdoorNightRestricted() then
+            -- Fishing never runs out the way a job queue can, so a tired angler
+            -- sleeps first like any worker before new work. With outdoor night
+            -- work allowed it otherwise never went to bed.
+            local sleeping, sleepReason = sleepBeforeNewJob(actor, player, runtime, nil)
+            if sleeping ~= nil then
+                if SC.Fishing.active(actor) then SC.Fishing.cancel(actor, "angler_resting") end
+                return true, sleeping, sleepReason
+            end
+            local handled, reason = SC.Fishing.update(actor, "camp", nil, player,
+                type(runtime) == "table" and (runtime.snapshot
+                    or (type(runtime.senses) == "table" and runtime.senses.current))
+                    or nil)
+            if handled or (reason ~= "fishing_zone_missing"
+                and reason ~= "fishing_rod_missing"
+                and reason ~= "fishing_bait_missing"
+                and reason ~= "fishing_engine_cooldown"
+                and reason ~= "no_fishing_water") then
+                return true, handled, reason
+            end
+        elseif SC.Fishing and SC.Fishing.active(actor) then
+            SC.Fishing.cancel(actor, "camp_fishing_paused")
+        end
+    end },
+    { name = "outsideCamp", run = function(ctx)
+        local actor, job = ctx.actor, ctx.job
+        if not SC.BaseLife.isInside(actor) then
+            -- Only jobs admitted by BaseLife may continue in the bounded reach
+            -- band; other workers return to the rally point first.
+            local reachable = type(SC.BaseLife.withinWorkReach) == "function"
+                and SC.BaseLife.withinWorkReach(actor) == true
+            if reachable and not job then
+                job = select(1, SC.BaseLife.claimJob(ctx.id))
+                ctx.job = job
+            end
+            local workingOutside = reachable and ((job
+                and type(SC.BaseLife.jobAllowsWorkReach) == "function"
+                and SC.BaseLife.jobAllowsWorkReach(job) == true)
+                or (not job and ctx.resident.role == "angler"
+                    and SC.BaseLife.zoneCenter("fishing") ~= nil))
+            local storageAccess = reachable and job
+                and type(SC.BaseLife.atStorageAccess) == "function"
+                and SC.BaseLife.atStorageAccess(actor) == true
+            if not workingOutside and not storageAccess then
+                local target = SC.BaseLife.zoneCenter("rally") or SC.BaseLife.active().core
+                local square = U().loadedSquare(target)
+                if not square then return true, false, "base_unloaded" end
+                if not SC.Navigation or type(SC.Navigation.request) ~= "function" then
+                    return true, false, "navigation_unavailable"
+                end
+                local intent = {
+                    action = "return_to_base", targetSquare = square,
+                }
+                if reachable then intent = workRoute(intent, true) end
+                return workerStageResult(ctx, SC.Navigation.request(actor, square, "walk", intent))
+            end
+        end
+    end },
+    { name = "exhaustedWorker", run = function(ctx)
+        local actor, state, job, id = ctx.actor, ctx.state, ctx.job, ctx.id
+        -- Finish a job already in hand, then let a tired resident sleep before
+        -- claiming another one. Otherwise the endless base queue always wins over
+        -- Downtime and beds are only used when there is no work at all.
+        -- Some jobs keep their lease indefinitely. An exhausted worker may pause
+        -- one only after a real, reachable bed has been found; cancel settles any
+        -- carried cargo and loans before the job is released for later pickup.
+        if job and U().characterStatValue(actor, "FATIGUE", 0)
+                >= (tonumber(U().config("needsFatigueEmergency")) or 0.82)
+            and (state.restSearchPending or now() >= (state.nextSleepProbeAt or 0))
+            and SC.Downtime and type(SC.Downtime.canPerform) == "function" then
+            state.nextSleepProbeAt = now() + 5000
+            local available, bedReason = SC.Downtime.canPerform(actor, "rest_bed")
+            state.restSearchPending = bedReason == "bed_searching" or nil
+            if state.restSearchPending then
+                -- Moving toward the next chore resets the bounded bed search's
+                -- origin. Let it finish here, keeping the job and its exact loans.
+                if not (SC.NativeActions and SC.NativeActions.isWorkActive(actor)) then
+                    if SC.Navigation then SC.Navigation.cancel(actor, "exhausted_bed_search") end
+                    U().stop(actor)
+                end
+                return true, true, "bed_searching"
+            end
+            if available == true then
+                local cancelled = BaseWork.cancel(actor, "exhausted_sleep")
+                if cancelled == true then
+                    if job.reservedBy == id then
+                        SC.BaseLife.releaseJob(job.id, id, "exhausted_sleep")
+                    end
+                    ctx.state, ctx.job = stateFor(actor), nil
+                end
+            end
+        end
+    end },
+    { name = "sleepBeforeClaim", run = function(ctx)
+        local sleeping, sleepReason = sleepBeforeNewJob(ctx.actor, ctx.player, ctx.runtime, ctx.job)
+        if sleeping ~= nil then
+            clearGuardPatrol(ctx.actor, ctx.state, "guard_resting")
+            return true, sleeping, sleepReason
+        end
+    end },
+    { name = "guardShift", run = function(ctx)
+        local activeGuard
+        if type(SC.BaseLife.guardStatus) == "function" then
+            activeGuard = select(1, SC.BaseLife.guardStatus(ctx.id, now())) == true
+        else
+            activeGuard = ctx.resident.role == "guard"
+        end
+        ctx.activeGuard = activeGuard
+        if not activeGuard then clearGuardPatrol(ctx.actor, ctx.state, "guard_shift_ended") end
+    end },
+    { name = "quietActivity", run = function(ctx)
+        local actor, state, job = ctx.actor, ctx.state, ctx.job
+        -- A watched camp leader gets an occasional social pause between jobs.
+        -- Keep the visit in Downtime so its navigation, supervisor ownership and
+        -- danger cancellation follow the same rules as every quiet activity.
+        local visitState = SC.Downtime and type(SC.Downtime.peek) == "function"
+            and SC.Downtime.peek(actor) or nil
+        local activeQuiet = visitState and visitState.active
+        local activeVisit = activeQuiet and activeQuiet.kind == "leader_check_in"
+        if job and activeQuiet
+            and not (jobUpdate(job) == "clean" and activeQuiet.kind == "clean_base")
+            and type(SC.Downtime.cancel) == "function" then
+            SC.Downtime.cancel(actor, "base_job_assigned")
+        elseif not job and activeQuiet
+            and SC.Downtime and type(SC.Downtime.update) == "function" then
+            clearGuardPatrol(actor, state, "guard_quiet_activity")
+            -- Once a quiet action owns the actor, let it finish before the next
+            -- queue claim. A fresh base job used to strand an active lookout.
+            return workerStageResult(ctx, SC.Downtime.update(actor, ctx.player, ctx.runtime,
+                activeQuiet.kind == "leader_check_in" and "leader_check_in" or nil))
         end
         local base = SC.BaseLife.active()
-        if base and base.settings and base.settings.routines ~= false
-            and SC.Downtime and type(SC.Downtime.update) == "function" then
-            local handled, reason = SC.Downtime.update(actor, player, runtime, nil)
-            return handled == true, handled and reason or "base_downtime_idle"
-        end
-        return false, "no_base_job"
-    end
-    -- Base duty can win while an opportunistic scavenger still owns its
-    -- approach or loot pose. Release that owner's reservation/visual first;
-    -- a pending handoff keeps this lease instead of counting a job failure.
-    if SC.Encounter and type(SC.Encounter.cancelScavenge) == "function" then
-        local released, why = SC.Encounter.cancelScavenge(actor, "base_job_assigned")
-        if released ~= true then
-            SC.BaseLife.touchJob(job.id, id)
-            return true, why or "base_scavenge_handoff_pending"
-        end
-    end
-    if state.jobId ~= job.id then
-        local released, why = cancelStorageVisual(actor, state, "base_job_changed")
-        if released ~= true then return true, why end
-        if SC.FloorSort and type(SC.FloorSort.pause) == "function" then
-            local released, why = SC.FloorSort.pause(actor, nil, "base_job_changed")
-            if released ~= true then
-                SC.BaseLife.touchJob(job.id, id)
-                return true, why or "floor_visual_release_pending"
+        ctx.base = base
+        if not job and not ctx.activeGuard and base and base.settings
+            and base.settings.routines ~= false
+            and SC.BaseWatch and SC.BaseWatch.isLeader(actor)
+            and SC.Downtime and type(SC.Downtime.canPerform) == "function"
+            and type(SC.Downtime.update) == "function"
+            and (activeVisit or SC.Downtime.canPerform(actor, "leader_check_in") == true) then
+            local handled, reason = SC.Downtime.update(actor, ctx.player, ctx.runtime,
+                "leader_check_in")
+            if handled or reason == "settling" or reason == "cooldown" then
+                return true, true, reason or "leader_check_in"
             end
         end
-        state.jobId, state.phase, state.action, state.transfer = job.id, "idle", nil, nil
-        state.visualAt, state.requirementsReady, state.cleanStartedAt = nil, nil, nil
-        state.cleanFailureReason, state.cleanReplan, state.cleanWaterTravel, state.floorCandidate = nil, nil, nil, nil
-        -- state.cargo deliberately survives: a worker still holding base
-        -- stock must deliver or return it, whatever job comes next.
+    end },
+    { name = "rolePlanners", run = function(ctx)
+        if ctx.job then return end
+        -- Check the current role at each planner. Callbacks can change camp duty.
+        if ctx.resident.role == "chef" then runWorkerPlanner(ctx, rolePlanners.chef) end
+        if ctx.resident.role == "trapper" then runWorkerPlanner(ctx, rolePlanners.trapper.outdoor) end
+        if ctx.canPlanForage and not ctx.nightRestricted then runWorkerPlanner(ctx, rolePlanners.forager) end
+        if ctx.resident.role == "trapper" then runWorkerPlanner(ctx, rolePlanners.trapper.craft) end
+        runWorkerPlanner(ctx, rolePlanners.anyRole)
+    end },
+    { name = "quietPause", run = function(ctx)
+        local base, state = ctx.base, ctx.state
+        if not ctx.job and not ctx.activeGuard and base and base.settings
+            and base.settings.routines ~= false
+            and SC.Downtime and type(SC.Downtime.canPerform) == "function"
+            and type(SC.Downtime.update) == "function" then
+            -- The queue can be permanently populated. Offer quiet activities
+            -- between jobs at a sparse per-resident cadence, never mid-job.
+            -- Every third pause favors a lookout so gear checks and seating do
+            -- not permanently outscore it.
+            if state.nextQuietAt == nil then
+                local spread = 0
+                for index = 1, #tostring(ctx.id) do
+                    spread = (spread + string.byte(tostring(ctx.id), index)) % 120000
+                end
+                state.nextQuietAt = now() + 180000 + spread
+            end
+            if now() >= state.nextQuietAt then
+                local lookout = (state.quietPasses or 0) % 3 == 0
+                    and SC.Downtime.canPerform(ctx.actor, "window_watch") == true
+                local handled, reason = SC.Downtime.update(ctx.actor, ctx.player,
+                    ctx.runtime, lookout and "window_watch" or nil)
+                if handled then
+                    state.quietPasses = (state.quietPasses or 0) + 1
+                    state.nextQuietAt = now() + 480000
+                elseif reason ~= "settling" and reason ~= "cooldown" then
+                    state.nextQuietAt = now() + 90000
+                end
+                if handled or reason == "settling" or reason == "cooldown" then
+                    return true, true, reason or "base_downtime"
+                end
+            end
+        end
+    end },
+    { name = "claim", run = function(ctx)
+        -- A guard on shift keeps watch unless a job was left for them by name.
+        if not ctx.job and (not (ctx.activeGuard and ctx.resident.role == "guard") or namedJobWaiting(ctx.id)) then
+            ctx.job = select(1, SC.BaseLife.claimJob(ctx.id))
+        end
+    end },
+    { name = "readyJob", run = function(ctx)
+        local actor, state, job = ctx.actor, ctx.state, ctx.job
+        if SC.CampJobs.waitsForOwner(job, "update", true) then
+            return true, true, "base_work_cancel_unavailable"
+        end
+        if job then clearGuardPatrol(actor, state, "guard_job_assigned") end
+        if not job then
+            if ctx.activeGuard then
+                local handled, reason = guardRoutine(actor, state)
+                if handled or reason ~= "guard_zone_missing" then return true, handled, reason end
+            end
+            local base = SC.BaseLife.active()
+            if base and base.settings and base.settings.routines ~= false
+                and SC.Downtime and type(SC.Downtime.update) == "function" then
+                local handled, reason = SC.Downtime.update(actor, ctx.player, ctx.runtime, nil)
+                return true, handled == true, handled and reason or "base_downtime_idle"
+            end
+            return true, false, "no_base_job"
+        end
+    end },
+    { name = "scavengeHandoff", run = function(ctx)
+        -- Base duty can win while an opportunistic scavenger still owns its
+        -- approach or loot pose. Release that owner's reservation/visual first;
+        -- a pending handoff keeps this lease instead of counting a job failure.
+        if SC.Encounter and type(SC.Encounter.cancelScavenge) == "function" then
+            local released, why = SC.Encounter.cancelScavenge(ctx.actor, "base_job_assigned")
+            if released ~= true then
+                SC.BaseLife.touchJob(ctx.job.id, ctx.id)
+                return true, true, why or "base_scavenge_handoff_pending"
+            end
+        end
+    end },
+    { name = "adoptJob", run = function(ctx)
+        local actor, state, job = ctx.actor, ctx.state, ctx.job
+        if state.jobId ~= job.id then
+            local released, why = cancelStorageVisual(actor, state, "base_job_changed")
+            if released ~= true then return true, true, why end
+            if SC.FloorSort and type(SC.FloorSort.pause) == "function" then
+                local released, why = SC.FloorSort.pause(actor, nil, "base_job_changed")
+                if released ~= true then
+                    SC.BaseLife.touchJob(job.id, ctx.id)
+                    return true, true, why or "floor_visual_release_pending"
+                end
+            end
+            state.jobId, state.phase, state.action, state.transfer = job.id, "idle", nil, nil
+            state.visualAt, state.requirementsReady, state.cleanStartedAt = nil, nil, nil
+            state.cleanFailureReason, state.cleanReplan, state.cleanWaterTravel, state.floorCandidate = nil, nil, nil, nil
+            -- state.cargo deliberately survives: a worker still holding base
+            -- stock must deliver or return it, whatever job comes next.
+        end
+    end },
+}
+
+function BaseWork.update(actor, player, runtime)
+    local id, state = actorId(actor), stateFor(actor)
+    -- Borrow a context from the current worker state. Nested updates
+    -- cannot overwrite a context that is still in use.
+    local ctx = state.workerStageContext
+    if ctx then
+        state.workerStageContext = ctx.next or false
+        ctx.next = nil
+    else
+        ctx = {}
     end
+    ctx.actor, ctx.player, ctx.runtime, ctx.id, ctx.state = actor, player, runtime, id, state
+    for index = 1, #workerStages do
+        local run = workerStages[index].run
+        local stopped, handled, reason = run(ctx)
+        if stopped then
+            if ctx.resultCount ~= nil then
+                return releaseWorkerContext(ctx, SC.Call.unpack(ctx, 1, ctx.resultCount))
+            end
+            return releaseWorkerContext(ctx, handled, reason)
+        end
+    end
+    local job = ctx.job
+    state = ctx.state
+    releaseWorkerContext(ctx)
     local entry = jobEntry(job)
     local update = entry and entry.update
     local dispatch = SC.CampJobs.UPDATE_KINDS

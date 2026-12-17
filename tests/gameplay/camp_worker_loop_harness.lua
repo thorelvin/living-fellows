@@ -138,6 +138,108 @@ for _, case in ipairs(parkedRetries) do
             .. ", got " .. tostring(supplyDelay))
 end
 
+local function expectStageTuple(label, actual, ...)
+    local expected = F.pack(...)
+    assert(actual.n == expected.n, label .. " return count expected " .. expected.n .. ", got " .. actual.n)
+    for i = 1, expected.n do
+        assert(actual[i] == expected[i], label .. " return value changed at position " .. i)
+    end
+end
+
+local function sameWorkerReentry(ctx, failInner, warm)
+    local worker = ctx.actor
+    local player, runtime = ctx.player, ctx.runtime
+    local innerPlayer, innerRuntime = {}, {}
+    local reenter, inside, reachedFailure = false, false, false
+    local innerDelegations, outerDelegations = 0, 0
+
+    ctx.spy("Downtime", "peek", { active = { kind = "rest_bed" } })
+    ctx.spy("Downtime", "update", function(actor, actualPlayer, actualRuntime, kind)
+        assert(actor == worker and kind == "rest_bed", "rest delegation changed worker or activity")
+        if inside then
+            assert(actualPlayer == innerPlayer and actualRuntime == innerRuntime, "nested update lost its arguments")
+            innerDelegations = innerDelegations + 1
+            return nil, "inner rest", innerRuntime, nil
+        end
+        assert(actualPlayer == player and actualRuntime == runtime, "outer update lost its arguments")
+        outerDelegations = outerDelegations + 1
+        return false, nil, runtime, nil
+    end)
+    ctx.spy("Commands", "pendingBaseOrder", function(actor)
+        assert(actor == worker, "pending order changed worker")
+        if inside and failInner then
+            reachedFailure = true
+            error("nested order check failed")
+        end
+        if reenter then
+            reenter, inside = false, true
+            local result = F.pack(pcall(work.update, actor, innerPlayer, innerRuntime))
+            inside = false
+            if failInner then
+                assert(reachedFailure and result[1] == false,
+                    "expected the nested stage error to propagate")
+            else
+                expectStageTuple("nested rest", result, true, nil, "inner rest", innerRuntime, nil)
+            end
+        end
+        return false
+    end)
+
+    if warm then
+        expectStageTuple("rest before reentry", F.pack(work.update(worker, player, runtime)), false, nil, runtime, nil)
+    end
+    reenter = true
+    expectStageTuple("outer rest", F.pack(work.update(worker, player, runtime)), false, nil, runtime, nil)
+    player, runtime = {}, {}
+    expectStageTuple("following rest", F.pack(work.update(worker, player, runtime)), false, nil, runtime, nil)
+    assert(innerDelegations == (failInner and 0 or 1) and outerDelegations == (warm and 3 or 2),
+        "same-worker updates delegated an unexpected number of times")
+end
+
+-- These exercise callbacks and return tuples directly without changing golden rows.
+local stageChecks = {
+    { name = "same worker recurses", run = function(ctx) sameWorkerReentry(ctx, false, true) end },
+    { name = "cold nested stage error", run = function(ctx) sameWorkerReentry(ctx, true, false) end },
+    { name = "warm nested stage error", run = function(ctx) sameWorkerReentry(ctx, true, true) end },
+    { name = "parking delegates zero results", run = function(ctx)
+        ctx.configureRole("generalist", false)
+        ctx.spy("Downtime", "parkingExitCamp", true)
+        ctx.spy("Downtime", "update", function(...)
+            expectStageTuple("parking arguments", F.pack(...), ctx.actor, ctx.player, ctx.runtime)
+        end)
+        expectStageTuple("parking", F.pack(work.update(ctx.actor, ctx.player, ctx.runtime)))
+    end },
+    { name = "outside delegates one result", run = function(ctx)
+        ctx.predicate("isInside", false)
+        ctx.predicate("withinWorkReach", false)
+        local square = ctx.actor:getSquare()
+        ctx.spy("GameplayUtil", "loadedSquare", square)
+        ctx.spy("Navigation", "request", function(actor, target, mode, intent)
+            assert(actor == ctx.actor and target == square and mode == "walk"
+                and intent.action == "return_to_base" and intent.targetSquare == square, "outside route changed")
+            return true
+        end)
+        expectStageTuple("outside", F.pack(work.update(ctx.actor, ctx.player, ctx.runtime)), true)
+    end },
+    { name = "quiet delegates nil values", run = function(ctx)
+        ctx.spy("Downtime", "peek", { active = { kind = "window_watch" } })
+        ctx.spy("Downtime", "update", function(...)
+            expectStageTuple("quiet arguments", F.pack(...), ctx.actor, ctx.player, ctx.runtime, nil)
+            return nil, "quiet", nil, ctx.runtime, nil
+        end)
+        expectStageTuple("quiet", F.pack(work.update(ctx.actor, ctx.player, ctx.runtime)),
+            nil, "quiet", nil, ctx.runtime, nil)
+    end },
+}
+
+for _, case in ipairs(stageChecks) do
+    local ctx = F.new()
+    local okay, reason = pcall(case.run, ctx)
+    ctx.cleanup()
+    assert(okay, case.name .. " failed: " .. tostring(reason))
+end
+
 SC_TEST_GOLDEN = table.concat(rows, "\n")
 SC_TEST_REPORT = "CAMP_WORKER_LOOP rows=" .. #rows .. " known_gaps=" .. #gaps
     .. " parked_retry_checks=" .. #parkedRetries
+    .. " stage_callback_checks=" .. #stageChecks

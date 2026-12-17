@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.265 - Camp worker stages
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Camp workers now run ordered pre-claim stages with role-specific planning rules.
+
 ## 0.27.264 - Camp worker cancellation
 
 Bridge protocol 42.22-isocompanion-41.
