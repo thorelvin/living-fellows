@@ -384,6 +384,7 @@ local PRESERVE_REASONS = {
     preserve_rack_busy = "UI_SC_Base_PreserveRackBusy",
     preserve_rack_unloaded = "UI_SC_Base_PreserveRackUnloaded",
     preserve_oven_unloaded = "UI_SC_Base_PreserveOvenUnloaded",
+    preserve_oven_hot = "UI_SC_Base_PreserveOvenHot",
     preserve_needs_review = "UI_SC_Base_PreserveReview",
     preserve_destination_missing = "UI_SC_Base_PreserveDestinationMissing",
     preserve_rack_unavailable = "UI_SC_Base_PreserveRackUnavailable",

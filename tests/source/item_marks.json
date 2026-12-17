@@ -2446,7 +2446,7 @@
         "file": "client/SCPreserve.lua",
         "function": "clearTag",
         "anchor": "data[MARK] = nil",
-        "outcome": "Verified delivery or return clears the mark. A reviewed cancellation releases the saved claim."
+        "outcome": "Verified delivery or return clears the mark. Cancelling the batch releases its claim, and a mark whose batch is gone no longer holds the item."
       }
     ],
     "clearOnHolderGone": false,

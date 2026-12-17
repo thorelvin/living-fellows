@@ -332,7 +332,12 @@ end
 local function tag(item, job)
     local data = item and util().modData(item)
     local id = data and util().itemStableId(item, true)
-    if not id or (data[MARK] and data[MARK] ~= job.id) then return nil end
+    local holder = data and data[MARK]
+    -- A mark left by a cancelled or finished batch no longer holds the item,
+    -- as custody already reports. Only another live batch keeps it.
+    if not id or (holder ~= nil and holder ~= job.id and life().job(holder) ~= nil) then
+        return nil
+    end
     data[MARK] = job.id
     return id
 end
@@ -800,19 +805,17 @@ function Preserve.pauseJob(job, actorId, reason)
     return Preserve.cancelActor(actor, reason)
 end
 
+-- The player can cancel a batch at any stage. The camp then stops tracking it:
+-- whatever the Chef carries, the rack holds or the oven holds stays where it
+-- is, and its marks no longer hold it. The one exception is an oven this
+-- batch switched on and that is still on, which the player can switch off.
 function Preserve.cancelJob(job, actorId)
-    local target = job.target
-    if target.phase == "review" and target.ovenOwned then
+    local target = type(job.target) == "table" and job.target or {}
+    if target.ovenOwned then
         local object, reason = resolveStation(target)
         if reason then return false, reason end
-        if object then
-            local oven = SC.PreserveJar and SC.PreserveJar.ovenStatus(object)
-            if not oven or oven.active then return false, "chef_hot_cook_in_progress" end
-        end
-        target.ovenOwned = nil
-    end
-    if target.ovenOwned or (target.phase ~= "review" and (target.phase ~= "gather" or job.assignedId)) then
-        return false, "preserve_needs_review"
+        local oven = object and SC.PreserveJar and SC.PreserveJar.ovenStatus(object)
+        if oven and oven.active then return false, "preserve_oven_hot" end
     end
     return Preserve.pauseJob(job, actorId, "preserve_cancelled")
 end

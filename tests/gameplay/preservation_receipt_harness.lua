@@ -189,3 +189,127 @@ local restored, detail = Life.restore(corrupt)
 assert(not restored and tostring(detail):find(".jobs[1]", 1, true),
     "duplicated item IDs in a saved receipt are rejected")
 assert(Life.job(jobId) == job, "failed restore does not replace the running document")
+
+-- Settlement. The player can cancel a batch at any stage except while its own
+-- oven is on, a Chef's role change cannot strand a batch, abandoning the camp
+-- does not wait for a rack, and a gone batch's mark cannot block the next one.
+local function enqueue(phase, extra, method)
+    local target = { method = method or "rack", phase = phase, station = station, recipe = "DryBasil",
+        produceType = "Base.Basil", outputType = "Base.BasilDried", entries = inputs, nextCheck = hour }
+    for key, value in pairs(extra or {}) do target[key] = value end
+    local okay, created = Life.enqueueJob({ type = "preserve", priority = 1, target = target })
+    assert(okay, created)
+    return created
+end
+
+-- PR01: a Chef who changes role ends the batch assigned to them.
+assert(job.assignedId == chef and job.target.phase == "deliver" and Life.job(jobId) == job)
+local changed, changeWhy = Life.assign(chef, "generalist", true)
+assert(changed, changeWhy)
+assert(Life.job(jobId) == nil, "PR01 a Chef leaving the role cannot strand the batch they carry")
+assert(Life.assign(chef, "chef", true))
+
+-- PR02: a batch the Chef only leases goes back to the queue for another Chef.
+local leasedJob = enqueue("drying")
+assert(Life.claimJob(chef) == leasedJob and leasedJob.reservedBy == chef and leasedJob.assignedId == nil)
+assert(Life.assign(chef, "generalist", true))
+assert(Life.job(leasedJob.id) == leasedJob and leasedJob.reservedBy == nil and leasedJob.state == "pending",
+    "PR02 a leased rack check returns to the queue when its Chef changes role")
+assert(Life.claimJob(secondChef) == leasedJob, "PR02 another Chef can take over the rack check")
+assert(Life.assign(chef, "chef", true))
+
+-- PR03: the player can cancel any batch that holds no oven.
+local cancelled, cancelWhy = Life.cancelJob(leasedJob.id)
+assert(cancelled == true and Life.job(leasedJob.id) == nil,
+    "PR03 a leased drying batch can be cancelled: " .. tostring(cancelWhy))
+local goneJobId
+for _, phase in ipairs({ "gather", "load", "starting", "drying", "ready", "deliver", "review" }) do
+    local batch = enqueue(phase)
+    batch.assignedId = chef
+    local okay, why = Life.cancelJob(batch.id)
+    assert(okay == true and Life.job(batch.id) == nil,
+        "PR03 the player can cancel a " .. phase .. " batch: " .. tostring(why))
+    goneJobId = batch.id
+end
+
+-- PR04: a batch keeps the oven it switched on until the oven is off. An
+-- oven that is no longer a stove cannot hold a batch.
+local oven = objectAt(104, "Stove", "stove")
+oven.__class, oven.active = "IsoStove", true
+function oven:isMicrowave() return false end
+function oven:Activated() return self.active end
+function oven:getContainer() return { isPowered = function() return true end } end
+local ovenRef = assert(Life.describeObject(oven, true))
+local jarEntries = {}
+for group = 1, 7 do
+    jarEntries[group] = { id = "lf-item:jar-input-" .. group, storageId = supplies.id, group = group }
+end
+local function jarBatch()
+    local batch = enqueue("heating", { station = ovenRef, recipe = "MakeJar", produceType = "Base.Tomato",
+        outputType = "Base.CannedTomato", entries = jarEntries, outputs = { "lf-item:jar-output" },
+        ovenOwned = true }, "jar")
+    batch.assignedId = chef
+    return batch
+end
+local hot = jarBatch()
+local refused, hotWhy = Life.cancelJob(hot.id)
+assert(refused == false and hotWhy == "preserve_oven_hot" and Life.job(hot.id) == hot,
+    "PR04 a batch keeps the oven it switched on while it is on")
+oven.active = false
+assert(Life.cancelJob(hot.id) and Life.job(hot.id) == nil, "PR04 once the oven is off the batch can be cancelled")
+local replaced = jarBatch()
+oven.__class, oven.active = "IsoObject", true
+assert(Life.cancelJob(replaced.id) and Life.job(replaced.id) == nil,
+    "PR04 an oven replaced by another object cannot hold the batch")
+
+-- PR05: a mark left by a gone batch is free; a live batch's mark is not.
+local function herb(number, mark)
+    local item = { data = { SC_PreservationJob = mark }, nid = number }
+    function item:getModData() return self.data end
+    function item:getID() return self.nid end
+    function item:getFullType() return "Base.Basil" end
+    return item, SC.GameplayUtil.itemStableId(item, true)
+end
+local shelf, carried = {}, {}
+local supplyContainer = Life.resolveContainer(Life.storage(supplies.id))
+function supplyContainer:getItems() return shelf end
+local chefActor = { getInventory = function() return { getItems = function() return carried end } end }
+local stubs = {
+    { Life, "availableCountExact", function() return 1 end },
+    { SC.GameplayUtil, "directInteractionAccess", function() return true, {}, "at_interaction_target" end },
+    { SC.GameplayUtil, "canRemoveFromContainer", function() return true end },
+    { SC.GameplayUtil, "containerHasRoom", function() return true end },
+    { SC.GameplayUtil, "transferItemVerified", function(_, _, item)
+        for index, value in ipairs(shelf) do
+            if value == item then table.remove(shelf, index) break end
+        end
+        carried[#carried + 1] = item
+        return true
+    end },
+}
+for _, stub in ipairs(stubs) do stub[1][stub[2]], stub[4] = stub[3], stub[1][stub[2]] end
+local function gatherBatch(itemId)
+    return enqueue("gather", { entries = { { id = itemId, storageId = supplies.id, group = 1 } } })
+end
+assert(goneJobId and Life.job(goneJobId) == nil)
+local stale, staleId = herb(4242, goneJobId)
+shelf[1] = stale
+local fresh = gatherBatch(staleId)
+local collected, collectWhy = Preserve.update(chefActor, nil, fresh)
+assert(collected == true and collectWhy == "preserve_collect_supplies" and fresh.target.phase == "gather"
+    and stale.data.SC_PreservationJob == fresh.id and carried[1] == stale,
+    "PR05 a gone batch's mark does not block the next batch: " .. tostring(collectWhy))
+local holder = enqueue("drying")
+local held, heldId = herb(4343, holder.id)
+shelf[1] = held
+local blocked = gatherBatch(heldId)
+local _, blockedWhy = Preserve.update(chefActor, nil, blocked)
+assert(blockedWhy == "preserve_needs_review" and held.data.SC_PreservationJob == holder.id and shelf[1] == held,
+    "PR05 a live batch keeps its mark")
+for _, stub in ipairs(stubs) do stub[1][stub[2]] = stub[4] end
+
+-- PR06: abandoning the camp does not wait for a drying rack.
+assert(Life.job(holder.id) == holder and holder.target.phase == "drying")
+local abandoned, abandonWhy = Life.abandon()
+assert(abandoned == true and Life.active() == nil, "PR06 the camp can be abandoned while a rack dries: "
+    .. tostring(abandonWhy))

@@ -2,6 +2,14 @@
 
 # Changelog
 
+## 0.27.251 - Preservation batches you can always cancel
+
+Bridge protocol 42.22-isocompanion-41.
+
+- You can cancel a preservation batch at any stage. Whatever the Chef carries or the rack holds stays where it is for you to collect. The one exception is a batch whose oven is still on: turn the oven off first. Abandoning the camp no longer waits for a drying rack.
+- A Chef who changes role or goes off duty ends the batch they are carrying. A rack they were only checking goes back to the queue for another Chef. Before, such a batch could stay stuck for good.
+- Ingredients from a cancelled batch can go into the next one. Before, they sent every later batch that picked them to review.
+
 ## 0.27.250 - Camp food preservation
 
 Bridge protocol 42.22-isocompanion-41.

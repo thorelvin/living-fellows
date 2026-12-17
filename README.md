@@ -8,7 +8,7 @@ Recruit up to 16 persistent companions in Project Zomboid. Build a camp, give pe
 
 [Field Guide][guide] · [Quick reference][quick] · [Steam Workshop][workshop] · [Changelog](CHANGELOG.md)
 
-[![Tagged source 0.27.250](https://img.shields.io/badge/release-0.27.250-blue.svg?label=source)](https://github.com/thorelvin/living-fellows/tree/v0.27.250-pz42.23.0) [![Project Zomboid 42.23.0](https://img.shields.io/badge/Project%20Zomboid-42.23.0-red.svg)](#install) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#install)
+[![Tagged source 0.27.251](https://img.shields.io/badge/release-0.27.251-blue.svg?label=source)](https://github.com/thorelvin/living-fellows/tree/v0.27.251-pz42.23.0) [![Project Zomboid 42.23.0](https://img.shields.io/badge/Project%20Zomboid-42.23.0-red.svg)](#install) [![Single-player](https://img.shields.io/badge/mode-single--player-orange.svg)](#install)
 
 ## Install
 
@@ -19,7 +19,7 @@ Living Fellows supports **Project Zomboid 42.23.0 Stable** in **single-player**.
 | **[Steam Workshop][workshop]** | Subscribe to Living Fellows and [ZombieBuddy][zombiebuddy] **2.3.3 or newer**. Complete ZombieBuddy's one-time loader setup, enable both mods and approve the bridge if prompted. See [Workshop Change Notes][workshop-notes] for the packaged version. |
 | **[Windows standalone 0.27.185][standalone]** | Download and extract the full ZIP. Close Project Zomboid, run **Install.bat** from the extracted folder and enable Living Fellows. The installer includes the native bridge. See the [release notes][release]. |
 
-This branch documents the **[0.27.250 source build][source-tag]**. Workshop and standalone downloads follow their own publication schedule.
+This branch documents the **[0.27.251 source build][source-tag]**. Workshop and standalone downloads follow their own publication schedule.
 
 For an existing world, enable the required mods under **Load → More… → Choose Mods** for that save. Updating from before 0.27.102? Clear the old **SurvivorCompanion** entry if it remains listed and enable **Living Fellows**. The same world keeps its companions, gear and camp data.
 
@@ -29,7 +29,7 @@ See the [installation guide](INSTALL.md) for PZO approval, other Steam libraries
 
 **The Chef can preserve camp harvests.** Mark a container as **Preservation supplies** and another as **Preserved reserve**. To dry herbs or grain, build a drying rack in camp and right-click it to **Mark as a camp drying rack**. To preserve produce or roe, stock the jarring ingredients and give the Chef a reachable powered oven and the matching recipe.
 
-An on-duty Chef works through batches between meals. Dried herbs go to **Regular food** for cooking. Dried grain and cooked sealed jars go into **Preserved reserve** for you to take. Check the camp job queue for drying, heating and any shortages. [0.27.250 changelog](CHANGELOG.md#027250---camp-food-preservation)
+An on-duty Chef works through batches between meals. Dried herbs go to **Regular food** for cooking. Dried grain and cooked sealed jars go into **Preserved reserve** for you to take. Check the camp job queue for drying, heating and any shortages. You can cancel a batch at any stage; turn its oven off first if it is heating. [0.27.250 changelog](CHANGELOG.md#027250---camp-food-preservation) · [0.27.251 fixes](CHANGELOG.md#027251---preservation-batches-you-can-always-cancel)
 
 The source build also includes 0.27.249's melee changes. Free companions can help a friend under attack, move to a clear angle or shove when a swing would catch an ally. A badly hurt companion can dress a serious bleed when there is a lull. [0.27.249 combat notes](CHANGELOG.md#027249---help-a-friend-in-contact)
 
@@ -102,7 +102,7 @@ Living Fellows is an independent Project Zomboid mod. Project Zomboid belongs to
 [workshop]: https://steamcommunity.com/sharedfiles/filedetails/?id=3805760339
 [workshop-notes]: https://steamcommunity.com/sharedfiles/filedetails/changelog/3805760339
 [zombiebuddy]: https://steamcommunity.com/sharedfiles/filedetails/?id=3619862853
-[source-tag]: https://github.com/thorelvin/living-fellows/tree/v0.27.250-pz42.23.0
+[source-tag]: https://github.com/thorelvin/living-fellows/tree/v0.27.251-pz42.23.0
 [standalone]: https://github.com/thorelvin/living-fellows/releases/download/v0.27.185-pz42.23.0/LivingFellows-0.27.185-STANDALONE-WINDOWS.zip
 [release]: https://github.com/thorelvin/living-fellows/releases/tag/v0.27.185-pz42.23.0
 [trapper]: https://thorelvin.github.io/living-fellows/#ch15c

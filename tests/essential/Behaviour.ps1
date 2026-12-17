@@ -3446,6 +3446,7 @@ $allegianceMatrixFiles = @(
     (Join-Path $Shared 'SCCampJobs.lua'),
     (Join-Path $Client 'SCBaseLife.lua'),
     (Join-Path $Client 'SCPreserveRack.lua'),
+    (Join-Path $Client 'SCPreserveJar.lua'),
     (Join-Path $Client 'SCPreserve.lua'),
     (Join-Path $Gameplay 'preservation_receipt_harness.lua')) }
 

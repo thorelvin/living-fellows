@@ -1009,6 +1009,7 @@
     "UI_SC_Base_PreserveRackBusy": "The drying rack is in use.",
     "UI_SC_Base_PreserveRackUnloaded": "Waiting for the drying rack to load.",
     "UI_SC_Base_PreserveOvenUnloaded": "Waiting for the oven to load.",
+    "UI_SC_Base_PreserveOvenHot": "Turn off the oven holding the sealed jar first.",
     "UI_SC_Base_PreserveReview": "Check the batch and its station before retrying.",
     "UI_SC_Base_PreserveDestinationMissing": "Mark storage for the finished batch.",
     "UI_SC_Base_CookOutside": "Choose an outdoor spot inside camp.",

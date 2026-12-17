@@ -6005,12 +6005,25 @@ local function cancelRoleJobsFor(actorId, role)
         local allowed, reason = SC.Preserve.canLeaveDuty(actorId)
         if allowed ~= true then return false, reason end
     end
-    local ids = {}
+    local ids, leased = {}, {}
     for _, job in ipairs(base.jobs or {}) do
         if (job.type == jobType or job.type == "camp_craft" or role == "trapper" and job.type == "trap_supply")
             and job.assignedId == actorId then
             ids[#ids + 1] = job.id
+        elseif role == "chef" and job.type == "preserve" then
+            -- Only a Chef may finish a preservation batch. One assigned to
+            -- this Chef depends on what they carry, so it ends with the role.
+            -- One they only lease goes back to the queue for another Chef.
+            if job.assignedId == actorId then
+                ids[#ids + 1] = job.id
+            elseif job.reservedBy == actorId then
+                leased[#leased + 1] = job.id
+            end
         end
+    end
+    for _, jobId in ipairs(leased) do
+        local okay, reason = BaseLife.releaseJob(jobId, actorId)
+        if okay ~= true then return false, reason end
     end
     for _, jobId in ipairs(ids) do
         local okay, reason = BaseLife.cancelJob(jobId)
