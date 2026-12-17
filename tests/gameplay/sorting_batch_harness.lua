@@ -82,7 +82,7 @@ SC.BaseLife={active=function() return {jobs={job},storages={from,to}} end,
     isValuableItem=function(i) return i.kind=="Base.Money" or i.kind=="Base.MoneyBundle" or i.kind=="Base.GoldBar" end,
     touchJob=function() return true end,
     completeJob=function() job.state="completed";activeJob=nil;return true end,
-    requestedRetryMs=SC.CampJobs.longRetryFor,
+    REQUESTED_RETRY="requested",
     blockJob=function(_,_,why) job.state="blocked";job.blocker=why;return true end,
     releaseJob=function() return true end}
 SC.NativeActions={visualStatus=function() return phase end,clearVisual=function() return true end,

@@ -115,6 +115,8 @@ function BaseLife.upkeepSupplyRetryMs(job, reason)
     return rule and rule.delayMs
 end
 
+BaseLife.REQUESTED_RETRY = "requested"
+
 function BaseLife.requestedRetryMs(job, reason, policy)
     return SC.CampJobs.requestedRetryMs(job, reason, policy)
 end
@@ -5834,8 +5836,8 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
     local blocker = job.blocker
     -- The worker requests policy timing after the reason has been saved.
     -- Numeric overrides and direct calls without a delay retain their meaning.
-    if type(retryMs) == "function" and retryMs == BaseLife.requestedRetryMs then
-        retryMs = retryMs(job, blocker, policy)
+    if retryMs == BaseLife.REQUESTED_RETRY then
+        retryMs = BaseLife.requestedRetryMs(job, blocker, policy)
     end
     job.haulScanChanges = job.blocker == "haul_scan_changed"
         and math.min(3, (tonumber(job.haulScanChanges) or 0) + 1) or 0
@@ -5896,8 +5898,7 @@ function BaseLife.blockJob(id, actorId, reason, retryMs)
     if transientDelay then
         job.retryAt = now() + math.max(delay, transientDelay)
     elseif operations.parkedJobAutoRetries(job) then
-        job.retryAt = now() + math.max(delay, retryFloor or 0,
-            tonumber(U().config("baseJobBlockedRetryMs")) or 180000)
+        job.retryAt = now() + math.max(delay, tonumber(U().config("baseJobBlockedRetryMs")) or 180000)
     else
         local cap = math.max(delay, tonumber(U().config("baseJobRetryMaxMs")) or 600000)
         local backoff = math.min(cap, delay * 2 ^ math.min(job.attempts - 1, 16))
@@ -7008,10 +7009,16 @@ function BaseLife.summary()
                 if not orderOwnedJob(job) then
                     autoRetry = BaseLife.jobRetryDue(job)
                 end
+                local parked = BaseLife.jobParked(job)
+                local effectUncertain
+                if parked then
+                    local rule = SC.CampJobs.matchRetryRule("transient", job, job.blocker or "blocked")
+                    effectUncertain = rule ~= nil and rule.transient == false
+                end
                 result.rows[#result.rows + 1] = {
                     id = job.id, type = job.type, priority = job.priority, state = job.state,
                     reservedBy = job.reservedBy, blocker = job.blocker,
-                    assignedId = job.assignedId, parked = BaseLife.jobParked(job),
+                    assignedId = job.assignedId, parked = parked, effectUncertain = effectUncertain,
                     autoRetry = autoRetry,
                     retryRemainingMs = autoRetry
                         and math.max(0, (tonumber(job.retryAt) or 0) - now()) or nil,

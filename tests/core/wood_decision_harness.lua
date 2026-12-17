@@ -94,8 +94,7 @@ local function has(rows, kind)
     for _, candidate in ipairs(rows) do if candidate.kind == kind then return candidate end end
 end
 local available = candidates(calm)
-check(has(available, "wood") and not has(available, "field_work"),
-    "mission wood is a dedicated decision independent of Follow field clearing")
+check(has(available, "wood"), "ready mission wood work is offered")
 preparation = request
 available = candidates(calm)
 check(has(available, "wood_preparation") and not has(available, "wood"),

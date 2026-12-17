@@ -105,7 +105,7 @@ SC.GameplayUtil = {
     stop = function() return true end,
 }
 SC.BaseLife = {
-    requestedRetryMs = SC.CampJobs.longRetryFor,
+    REQUESTED_RETRY = "requested",
     active = function() return base end,
     dutyResidentIds = function() return { actor.id } end,
     job = function(id)

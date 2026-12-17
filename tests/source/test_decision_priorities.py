@@ -129,7 +129,7 @@ def verify(source):
         raise ValueError("\n".join(problems))
 
 
-DYNAMIC_SCORES = {
+EXPECTED_SCORE_FIELDS = {
     ("BaseAlert", "base_alert"): "score",
     ("InfectionCrisis", "infection_crisis"): "priority",
 }
@@ -159,10 +159,6 @@ def emitted_kinds(lua, module, method):
 def verify_provider_score(lua, ends, module, kind, span):
     first, stop = span
     words = lua.words[first:stop]
-    dynamic = DYNAMIC_SCORES.get((module, kind))
-    if dynamic and stop == first + 1 and lua.tokens[first].kind == "string":
-        if lua.tokens[first].text[1:-1] == dynamic:
-            return
     if len(words) == 3 and words[:2] == ["PRIORITY", "."] and words[2] in EXPECTED:
         return
     if words and words[0] == "{" and ends[first] == stop - 1:
@@ -172,6 +168,15 @@ def verify_provider_score(lua, ends, module, kind, span):
                             and lua.words[a + 2] in EXPECTED for a, b in variants.values()):
             return
     raise ValueError(f"{module}: {kind} has no valid priority entry")
+
+
+def provider_score_table(lua, ends, fields, module, name):
+    if name not in fields:
+        return {}
+    first, stop = fields[name]
+    if lua.words[first] != "{" or ends[first] != stop - 1:
+        raise ValueError(f"{module}: {name} must be a literal table")
+    return named_fields(lua.tokens, ends, first)
 
 
 def verify_providers(source, lua_root):
@@ -184,20 +189,27 @@ def verify_providers(source, lua_root):
         if not module or not re.fullmatch(r"[A-Z][A-Za-z0-9]+", module):
             raise ValueError(f"{slot}: candidate provider needs its owning module")
         method = string_field(lua, fields, "method")
-        score_span = fields.get("scores")
-        if not score_span:
-            raise ValueError(f"{module}: provider needs a scores table")
-        scores = named_fields(lua.tokens, ends, score_span[0])
+        scores = provider_score_table(lua, ends, fields, module, "scores")
+        score_fields = provider_score_table(lua, ends, fields, module, "scoreField")
+        both = scores.keys() & score_fields.keys()
+        if both:
+            raise ValueError(f"{module}: kind has both a score and a score field: {', '.join(sorted(both))}")
         owner = LuaSource((lua_root / "client" / f"SC{module}.lua").read_text(encoding="utf-8-sig"))
         offers = emitted_kinds(owner, module, method)
-        missing = offers - scores.keys()
+        declared = scores.keys() | score_fields.keys()
+        missing = offers - declared
         if missing:
-            raise ValueError(f"{module}: provider kind has no priority entry: {', '.join(sorted(missing))}")
-        unused = scores.keys() - offers
+            raise ValueError(f"{module}: kind has neither a score nor a score field: {', '.join(sorted(missing))}")
+        unused = declared - offers
         if unused:
             raise ValueError(f"{module}: priority has no offered kind: {', '.join(sorted(unused))}")
         for kind, span in scores.items():
             verify_provider_score(lua, ends, module, kind, span)
+        for kind in score_fields:
+            actual = string_field(lua, score_fields, kind)
+            expected = EXPECTED_SCORE_FIELDS.get((module, kind))
+            if actual is None or actual != expected:
+                raise ValueError(f"{module}: {kind} has no valid score field")
     return len(descriptors)
 
 

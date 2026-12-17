@@ -1690,11 +1690,11 @@ local function intentPriority(crisis, id, actor, player, snapshot)
 end
 
 SC.DecisionCandidateOffers = SC.DecisionCandidateOffers or {}
-function SC.DecisionCandidateOffers.InfectionCrisis(context, scores)
+function SC.DecisionCandidateOffers.InfectionCrisis(context, _, scoreField)
     local actor, player, snapshot = context.actor, context.player, context.snapshot
     if SC.InfectionCrisis and type(SC.InfectionCrisis.intentFor) == "function" then
         local crisis = SC.InfectionCrisis.intentFor(actor, player, snapshot)
-        local priorityField = scores.infection_crisis
+        local priorityField = scoreField.infection_crisis
         if crisis and crisis[priorityField] and crisis[priorityField] > 0 then
             return "infection_crisis", crisis[priorityField], crisis
         end

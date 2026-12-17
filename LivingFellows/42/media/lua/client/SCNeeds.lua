@@ -1242,7 +1242,7 @@ local function stillCarried(actor, item)
 end
 
 SC.DecisionCandidateOffers = SC.DecisionCandidateOffers or {}
-function SC.DecisionCandidateOffers.Needs(context, scores, leaderSettled)
+function SC.DecisionCandidateOffers.Needs(context, scores, _, leaderSettled)
     local actor, commands, snapshot = context.actor, context.commands, context.snapshot
     local current, needs = context.current, context.needs
     local threatCount, bleeding, routineNeeds = context.threatCount, context.bleeding, context.routineNeeds

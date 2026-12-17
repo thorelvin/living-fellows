@@ -3524,7 +3524,7 @@ function BaseWork.update(actor, player, runtime)
             if cancelled then state.jobId = nil end
             return true, why or reason
         end
-        local blocked, blockReason = SC.BaseLife.blockJob(job.id, id, reason, SC.BaseLife.requestedRetryMs)
+        local blocked, blockReason = SC.BaseLife.blockJob(job.id, id, reason, SC.BaseLife.REQUESTED_RETRY)
         if not blocked and entry and entry.pauseOnBlock then
             if blockReason ~= "camp_job_changed_during_pause" then
                 SC.BaseLife.touchJob(job.id, id)

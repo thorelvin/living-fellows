@@ -621,11 +621,8 @@ function UI.baseJobBlocker(job, zones)
             end
         end
     end
-    if job.parked then
-        local rule = SC.CampJobs.matchRetryRule("transient", job, reason)
-        if rule and rule.transient == false then
-            return UI.baseFailureReason(reason, true) or UI.text("UI_SC_Base_Reason_work_effect_uncertain")
-        end
+    if job.parked and job.effectUncertain then
+        return UI.baseFailureReason(reason, true) or UI.text("UI_SC_Base_Reason_work_effect_uncertain")
     end
     return UI.baseFailureReason(reason)
 end

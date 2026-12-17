@@ -36,6 +36,10 @@ local function observe(kind, reason, label, attempts, options)
 
     local now, at = fixture.clock, job.retryAt
     local parked, auto = Life.jobParked(job), Life.jobAutoRetry(job)
+    if parked and auto then
+        local _, floor = Jobs.retryDelay(job, job.blocker)
+        assert(floor == nil, "auto-retrying parked job carries a retry floor: " .. key)
+    end
     local summary = fixture.summary()
     local before, due = fixture.claimAt(at - 1), fixture.claimAt(at)
     local priorityBefore, priorityDue = fixture.priorityAt(at - 1), fixture.priorityAt(at)
@@ -153,6 +157,10 @@ for _, untilMs in ipairs({ fixture.clock + 100000, fixture.clock + 100 }) do
     })
 end
 
+special("barricade", "farm_supply_missing", "legacy-animal-retry-hook", {
+    target = { animal = true, operation = "animal_manure_collect" }, captureAnimalReason = true,
+}, 0)
+
 special("farm", nil, "nil-reason", { reasonLabel = "<nil>", captureAnimalReason = true })
 local long = string.rep("x", 193) .. "missing"
 assert(#long == 200)
@@ -199,6 +207,21 @@ for _, kind in ipairs({ "camp_craft", "forage", "trap_supply" }) do
     end
 end
 assert(#rejected == 0, "uncertain parked route requires manual Retry: " .. table.concat(rejected, ", "))
+
+-- A retry rule may depend on fields that only the real job carries.
+-- Require the attempt count for this rule without changing shipped matching.
+local summaryReason = "trap_supply_effect_uncertain"
+local summaryJob = fixture.prepare("trap_supply", summaryReason, 5)
+assert(fixture.block())
+local matchRetryRule = Jobs.matchRetryRule
+Jobs.matchRetryRule = function(phase, job, reason, ...)
+    if phase == "transient" and reason == summaryReason and job.attempts == nil then return nil end
+    return matchRetryRule(phase, job, reason, ...)
+end
+local summary = fixture.summary()
+Jobs.matchRetryRule = matchRetryRule
+assert(summaryJob.attempts == 6 and summary.attempts == nil and summary.parked
+    and summary.effectUncertain == true, "summary must classify the uncertain effect using the real job")
 
 table.sort(rows)
 table.sort(gaps)

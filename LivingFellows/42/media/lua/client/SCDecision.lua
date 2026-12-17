@@ -764,7 +764,7 @@ function Offers.registeredCandidate(context, provider)
     local providers = SC.DecisionCandidateOffers
     local offer = providers and providers[provider.module]
     if not offer then return end
-    local kind, score, detail = offer(context, provider.scores, isCandidateLeaderSettled)
+    local kind, score, detail = offer(context, provider.scores, provider.scoreField, isCandidateLeaderSettled)
     if kind then addCandidate(context, kind, score, false, detail) end
 end
 
@@ -791,7 +791,7 @@ local CANDIDATE_PROVIDERS = {
     infection_crisis = {
         run = Offers.registeredCandidate,
         module = "InfectionCrisis",
-        scores = { infection_crisis = "priority" },
+        scoreField = { infection_crisis = "priority" },
     },
     water_refill = {
         run = Offers.registeredCandidate,
@@ -811,7 +811,7 @@ local CANDIDATE_PROVIDERS = {
     base_alert = {
         run = Offers.registeredCandidate,
         module = "BaseAlert",
-        scores = { base_alert = "score" },
+        scoreField = { base_alert = "score" },
     },
     base_work = {
         run = Offers.registeredCandidate,
@@ -1302,7 +1302,7 @@ function Offers.scavenge(context)
         and commands.order ~= "regroup"
         and commands.order ~= "retreat" then
         local scavengeScore = PRIORITY.scavenge_survey
-        local ongoing
+        local ongoing, stayHabit
         if SC.Encounter and type(SC.Encounter.peek) == "function" then
             local ok, value = pcall(SC.Encounter.peek, actor)
             if ok and type(value) == "table" then ongoing = value end
@@ -1313,9 +1313,10 @@ function Offers.scavenge(context)
             and not commands.scavengeRequestedCategory and not (ongoing and ongoing.task) then
             -- A routine survey holds no exact loot target. It can wait while a
             -- ready habit settles. Scored transactions keep their existing lead.
-            context.stayHabit = stayScavengeHabit(actor, commands, snapshot, state, current)
+            stayHabit = stayScavengeHabit(actor, commands, snapshot, state, current)
+            context.stayHabit = stayHabit
         end
-        if ongoing and (ongoing.task or not context.stayHabit and (ongoing.selectionJob or ongoing.containerSearch)) then
+        if ongoing and (ongoing.task or not stayHabit and (ongoing.selectionJob or ongoing.containerSearch)) then
             scavengeScore = PRIORITY.scavenge_retained_search
         elseif commands.order == "follow" and player then
             local close = U().distance(actor, player)
@@ -1349,31 +1350,59 @@ function Offers.downtime(context)
     end
 end
 
+-- Annotate provider descriptors once when laying out the offer order.
+function Offers.withContextFields(provider, name, reads, sets)
+    provider.name, provider.reads, provider.sets = name, reads, sets
+    return provider
+end
+
 -- Offer order preserves both candidate insertion order and the order of feature queries.
 local CANDIDATE_OFFERS = {
-    { run = Offers.medical },
-    { run = readOfferConditions },
-    { run = Offers.playerAvoidance },
-    CANDIDATE_PROVIDERS.conversation,
-    { run = Offers.quietCare },
-    CANDIDATE_PROVIDERS.infection_crisis,
-    { run = Offers.needs },
-    CANDIDATE_PROVIDERS.water_refill,
-    { run = Offers.combat },
-    { run = Offers.autonomy },
-    { run = Offers.logistics },
-    CANDIDATE_PROVIDERS.expedition_delivery,
-    { run = Offers.faction },
-    { run = Offers.encounter },
-    CANDIDATE_PROVIDERS.field_work,
-    { run = Offers.sharedAlert },
-    { run = Offers.order },
-    CANDIDATE_PROVIDERS.base_alert,
-    CANDIDATE_PROVIDERS.base_work,
-    CANDIDATE_PROVIDERS.expedition,
-    CANDIDATE_PROVIDERS.force_tool_return,
-    { run = Offers.scavenge },
-    { run = Offers.downtime },
+    { name = "medical", run = Offers.medical, reads = {}, sets = { "bleeding", "selfMedicalNeed", "care" } },
+    { name = "conditions", run = readOfferConditions, reads = {},
+        sets = { "threatCount", "immediate", "boarding", "routineNeeds" } },
+    { name = "player_avoidance", run = Offers.playerAvoidance,
+        reads = { "care", "threatCount", "immediate" }, sets = {} },
+    Offers.withContextFields(CANDIDATE_PROVIDERS.conversation, "conversation", { "threatCount" }, {}),
+    { name = "quiet_care", run = Offers.quietCare,
+        reads = { "bleeding", "threatCount", "immediate", "settled" }, sets = { "settled" } },
+    Offers.withContextFields(CANDIDATE_PROVIDERS.infection_crisis, "infection_crisis", {}, {}),
+    { name = "needs", run = Offers.needs, reads = { "threatCount", "routineNeeds" }, sets = {} },
+    Offers.withContextFields(CANDIDATE_PROVIDERS.water_refill, "water_refill",
+        { "threatCount", "bleeding", "routineNeeds", "settled" }, { "settled" }),
+    { name = "combat", run = Offers.combat, reads = { "threatCount", "immediate", "boarding" },
+        sets = { "humanThreat" } },
+    { name = "autonomy", run = Offers.autonomy, reads = { "bleeding", "settled" }, sets = { "settled" } },
+    { name = "logistics", run = Offers.logistics,
+        reads = { "threatCount", "immediate", "humanThreat", "bleeding", "settled" },
+        sets = { "factionIntent", "campDeposit", "settled" } },
+    Offers.withContextFields(CANDIDATE_PROVIDERS.expedition_delivery, "expedition_delivery",
+        { "threatCount", "bleeding" }, {}),
+    { name = "faction", run = Offers.faction, reads = { "factionIntent" }, sets = {} },
+    { name = "encounter", run = Offers.encounter, reads = { "threatCount", "factionIntent" },
+        sets = { "recruitedOffers", "alert" } },
+    Offers.withContextFields(CANDIDATE_PROVIDERS.field_work, "field_work",
+        { "recruitedOffers", "bleeding", "selfMedicalNeed", "threatCount", "immediate", "humanThreat" }, {}),
+    { name = "shared_alert", run = Offers.sharedAlert, reads = { "alert" }, sets = {} },
+    { name = "order", run = Offers.order,
+        reads = { "recruitedOffers", "threatCount", "immediate", "humanThreat", "boarding", "bleeding",
+            "selfMedicalNeed", "settled" },
+        sets = { "stayMayRest", "stayAtAnchor", "campDuty", "settled", "downtimeAdded" } },
+    Offers.withContextFields(CANDIDATE_PROVIDERS.base_alert, "base_alert",
+        { "campDuty", "immediate" }, { "baseAlarm" }),
+    Offers.withContextFields(CANDIDATE_PROVIDERS.base_work, "base_work",
+        { "campDuty", "bleeding", "selfMedicalNeed", "threatCount", "immediate", "humanThreat",
+            "campDeposit", "baseAlarm" }, {}),
+    Offers.withContextFields(CANDIDATE_PROVIDERS.expedition, "expedition",
+        { "recruitedOffers", "threatCount", "bleeding", "humanThreat" }, {}),
+    Offers.withContextFields(CANDIDATE_PROVIDERS.force_tool_return, "force_tool_return",
+        { "recruitedOffers", "threatCount", "humanThreat", "bleeding", "selfMedicalNeed" }, {}),
+    { name = "scavenge", run = Offers.scavenge,
+        reads = { "recruitedOffers", "threatCount", "immediate", "humanThreat", "bleeding",
+            "selfMedicalNeed", "stayAtAnchor", "settled" }, sets = { "stayHabit", "settled" } },
+    { name = "downtime", run = Offers.downtime,
+        reads = { "recruitedOffers", "threatCount", "bleeding", "stayMayRest", "stayHabit", "downtimeAdded" },
+        sets = { "downtimeAdded" } },
 }
 
 local function runCandidateOffers(context)
@@ -3465,7 +3494,6 @@ local function warnAboutThreat(actor, snapshot, commands, state, current, speech
     return quietSignal
 end
 Decision._warnAboutThreatForTests = warnAboutThreat
-Decision._warnAboutThreatForTests = warnAboutThreat
 
 local function warnAboutHeardThreat(actor, snapshot, state, current)
     local visibleCount = tonumber(snapshot.threatCount) or #(snapshot.threats or {})
@@ -3772,7 +3800,7 @@ local function holdDecisionOwner(entry, ctx)
     end
     local state = ctx.state
     state.current = entry.current
-    if entry.currentKey then state.currentKey = entry.currentKey end
+    state.currentKey = entry.currentKey
     state.intent = intent
     state.lastHandledAt = ctx.current
     return true, state.intent
@@ -5159,91 +5187,91 @@ function decisionPreamble.crowd_yield(ctx, step)
 end
 
 decisionPreamble.steps = {
-    { name = "valid_actor", kind = "hold", protect = false, writes = "keeps activity",
+    { name = "valid_actor", kind = "hold", protect = false, writes = {},
         run = decisionPreamble.valid_actor },
-    { name = "order_handback", kind = "observer", protect = true,
+    { name = "order_handback", kind = "observer", protect = true, writes = {},
         run = decisionPreamble.order_handback },
-    { name = "initialize_state", kind = "setup", protect = false,
+    { name = "initialize_state", kind = "setup", protect = false, writes = {},
         run = decisionPreamble.initialize_state },
-    { name = "needs_rate", kind = "observer", protect = true,
+    { name = "needs_rate", kind = "observer", protect = true, writes = {},
         run = decisionPreamble.needs_rate },
-    { name = "senses", kind = "observer", protect = true,
+    { name = "senses", kind = "observer", protect = true, writes = {},
         run = decisionPreamble.senses },
-    { name = "ladder_route", kind = "hold", protect = true, writes = "intent, time",
+    { name = "ladder_route", kind = "hold", protect = true, writes = { "intent", "lastHandledAt" },
         run = decisionPreamble.ladder_route },
-    { name = "native_climb", kind = "hold", protect = false, writes = "intent, time",
+    { name = "native_climb", kind = "hold", protect = false, writes = { "intent", "lastHandledAt" },
         run = decisionPreamble.native_climb },
-    { name = "quiet_hold", kind = "hold", protect = false, writes = "keeps activity",
+    { name = "quiet_hold", kind = "hold", protect = false, writes = {},
         run = decisionPreamble.quiet_hold },
-    { name = "conversation-danger", kind = "observer", protect = true,
+    { name = "conversation-danger", kind = "observer", protect = true, writes = {},
         run = decisionPreamble.conversation_danger },
-    { name = "relationship", kind = "observer", protect = true,
+    { name = "relationship", kind = "observer", protect = true, writes = {},
         run = decisionPreamble.relationship },
-    { name = "commands_and_human_threat", kind = "setup", protect = false,
+    { name = "commands_and_human_threat", kind = "setup", protect = false, writes = {},
         run = decisionPreamble.commands_and_human_threat },
-    { name = "field-work-interrupt", kind = "observer", protect = true,
+    { name = "field-work-interrupt", kind = "observer", protect = true, writes = {},
         run = decisionPreamble.field_work_interrupt },
-    { name = "formation_rejoin", kind = "observer", protect = true,
+    { name = "formation_rejoin", kind = "observer", protect = true, writes = {},
         run = decisionPreamble.formation_rejoin },
-    { name = "loot_and_combat", kind = "observer", protect = true,
+    { name = "loot_and_combat", kind = "observer", protect = true, writes = {},
         run = decisionPreamble.loot_and_combat },
-    { name = "habits-observe", kind = "observer", protect = true,
+    { name = "habits-observe", kind = "observer", protect = true, writes = {},
         run = decisionPreamble.habits_observe },
-    { name = "lighting", kind = "observer", protect = true,
+    { name = "lighting", kind = "observer", protect = true, writes = {},
         run = decisionPreamble.lighting },
-    { name = "autonomy", kind = "observer", protect = true,
+    { name = "autonomy", kind = "observer", protect = true, writes = {},
         run = decisionPreamble.autonomy },
-    { name = "camp_alarm", kind = "observer", protect = true,
+    { name = "camp_alarm", kind = "observer", protect = true, writes = {},
         run = decisionPreamble.camp_alarm },
-    { name = "stairs-forecast", kind = "observer", protect = true,
+    { name = "stairs-forecast", kind = "observer", protect = true, writes = {},
         run = decisionPreamble.stairs_forecast },
-    { name = "medical_assessment", kind = "setup", protect = false,
+    { name = "medical_assessment", kind = "setup", protect = false, writes = {},
         run = decisionPreamble.medical_assessment },
-    { name = "needs_assessment", kind = "setup", protect = true,
+    { name = "needs_assessment", kind = "setup", protect = true, writes = {},
         run = decisionPreamble.needs_assessment },
-    { name = "dead", kind = "hold", protect = false, writes = "kind, key, intent",
+    { name = "dead", kind = "hold", protect = false, writes = { "current", "currentKey", "intent" },
         run = decisionPreamble.dead },
-    { name = "combat_banter", kind = "observer", protect = true,
+    { name = "combat_banter", kind = "observer", protect = true, writes = {},
         run = decisionPreamble.combat_banter },
-    { name = "ambient_dialogue", kind = "observer", protect = true,
+    { name = "ambient_dialogue", kind = "observer", protect = true, writes = {},
         run = decisionPreamble.ambient_dialogue },
-    { name = "medical_panel", kind = "hold", protect = false, writes = "kind, key, intent, time",
+    { name = "medical_panel", kind = "hold", protect = false, writes = { "current", "currentKey", "intent", "lastHandledAt" },
         run = decisionPreamble.medical_panel },
-    { name = "convoy_survival", kind = "setup", protect = false,
+    { name = "convoy_survival", kind = "setup", protect = false, writes = {},
         run = decisionPreamble.convoy_survival },
-    { name = "driving", kind = "hold", protect = false, writes = "kind, key, intent, time; pending kind, key, intent",
+    { name = "driving", kind = "hold", protect = false, writes = { "current", "currentKey", "intent", "lastHandledAt" },
         run = decisionPreamble.driving },
-    { name = "camp_pickup", kind = "hold", protect = false, writes = "kind, key, intent, time",
+    { name = "camp_pickup", kind = "hold", protect = false, writes = { "current", "currentKey", "intent", "lastHandledAt" },
         run = decisionPreamble.camp_pickup },
-    { name = "hotwire", kind = "hold", protect = false, writes = "kind, key, intent, time",
+    { name = "hotwire", kind = "hold", protect = false, writes = { "current", "currentKey", "intent", "lastHandledAt" },
         run = decisionPreamble.hotwire },
-    { name = "field_trunk_unlock", kind = "hold", protect = true, writes = "kind, key, intent, time",
+    { name = "field_trunk_unlock", kind = "hold", protect = true, writes = { "current", "currentKey", "intent", "lastHandledAt" },
         run = decisionPreamble.field_trunk_unlock },
-    { name = "departure_preparation", kind = "setup", protect = false,
+    { name = "departure_preparation", kind = "setup", protect = false, writes = {},
         run = decisionPreamble.departure_preparation },
-    { name = "car_boarding", kind = "hold", protect = false, writes = "kind, key, intent, time",
+    { name = "car_boarding", kind = "hold", protect = false, writes = { "current", "currentKey", "intent", "lastHandledAt" },
         run = decisionPreamble.car_boarding },
-    { name = "departure_transfer", kind = "hold", protect = true, writes = "kind, key, intent, time",
+    { name = "departure_transfer", kind = "hold", protect = true, writes = { "current", "currentKey", "intent", "lastHandledAt" },
         run = decisionPreamble.departure_transfer },
-    { name = "convoy", kind = "hold", protect = false, writes = "kind, key, intent, time",
+    { name = "convoy", kind = "hold", protect = false, writes = { "current", "currentKey", "intent", "lastHandledAt" },
         run = decisionPreamble.convoy },
-    { name = "combat_lease", kind = "hold", protect = true, writes = "kind, key, intent, time",
+    { name = "combat_lease", kind = "hold", protect = true, writes = { "current", "currentKey", "intent", "lastHandledAt" },
         run = decisionPreamble.combat_lease },
-    { name = "preparation_handoff", kind = "hold", protect = true, writes = "kind, key, intent, time",
+    { name = "preparation_handoff", kind = "hold", protect = true, writes = { "current", "currentKey", "intent", "lastHandledAt" },
         run = decisionPreamble.preparation_handoff },
-    { name = "generator_field_service", kind = "hold", protect = false, writes = "kind, key, intent, time",
+    { name = "generator_field_service", kind = "hold", protect = false, writes = { "current", "currentKey", "intent", "lastHandledAt" },
         run = decisionPreamble.generator_field_service },
-    { name = "camp_fire", kind = "hold", protect = true, writes = "kind, key, intent, time",
+    { name = "camp_fire", kind = "hold", protect = true, writes = { "current", "currentKey", "intent", "lastHandledAt" },
         run = decisionPreamble.camp_fire },
-    { name = "owned_activity", kind = "hold", protect = false, writes = "keeps the owner's writes",
+    { name = "owned_activity", kind = "hold", protect = false, writes = {}, ownerWrites = true,
         run = decisionPreamble.owned_activity },
-    { name = "vehicle_exit", kind = "hold", protect = false, writes = "kind, key, intent, time",
+    { name = "vehicle_exit", kind = "hold", protect = false, writes = { "current", "currentKey", "intent", "lastHandledAt" },
         run = decisionPreamble.vehicle_exit },
-    { name = "recognition", kind = "observer", protect = true,
+    { name = "recognition", kind = "observer", protect = true, writes = {},
         run = decisionPreamble.recognition },
-    { name = "threat_signal", kind = "hold", protect = false, writes = "kind, key, intent, time",
+    { name = "threat_signal", kind = "hold", protect = false, writes = { "current", "currentKey", "intent", "lastHandledAt" },
         run = decisionPreamble.threat_signal },
-    { name = "crowd_yield", kind = "hold", protect = true, writes = "kind, key, intent, time",
+    { name = "crowd_yield", kind = "hold", protect = true, writes = { "current", "currentKey", "intent", "lastHandledAt" },
         run = decisionPreamble.crowd_yield },
 }
 

@@ -102,13 +102,13 @@ LivingFellows.BaseLife.setPolicy = nil
 tick:forceClick()
 assert(not tick:isSelected(1), "missing backend restores existing state")
 LivingFellows.BaseLife.setPolicy = setter
-assert(UI.baseJobBlocker({ type = "forage", parked = true, blocker = "forager_storage_visual_unverified" })
+assert(UI.baseJobBlocker({ type = "forage", parked = true, effectUncertain = true, blocker = "forager_storage_visual_unverified" })
         == "UI_SC_Base_Reason_forager_storage_visual_unverified",
     "parked forage work describes why its haul needs review")
-assert(UI.baseJobBlocker({ type = "camp_craft", parked = true, blocker = "trap_craft_receipt_unavailable" })
+assert(UI.baseJobBlocker({ type = "camp_craft", parked = true, effectUncertain = true, blocker = "trap_craft_receipt_unavailable" })
         == "UI_SC_Base_Reason_trap_craft_receipt_unavailable",
     "parked crafting work asks the player to check the withdrawn supplies")
-assert(UI.baseJobBlocker({ type = "trap_supply", parked = true, blocker = "trap_supply_effect_uncertain" })
+assert(UI.baseJobBlocker({ parked = true, effectUncertain = true, blocker = "trap_supply_effect_uncertain" })
         == "UI_SC_Base_Reason_work_effect_uncertain",
     "a parked uncertain result has readable text even without a special reason line")
 

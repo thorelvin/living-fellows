@@ -1,6 +1,8 @@
 -- SPDX-License-Identifier: MIT
 local Call = LivingFellows.Call
 local fixture = assert(SC_TEST_DECISION_LOOP_FIXTURE)
+local contracts = assert(SC_TEST_DECISION_LOOP_CONTRACTS)
+contracts.install()
 local rows, gaps, cases = {}, {}, {}
 local holdKeys = {}
 local keyedHolds = {
@@ -45,7 +47,9 @@ local function boolGap(name, code, matches)
 end
 
 local function summarize(c, name, options)
+    contracts.beginUpdate(name)
     local tuple = c:beat(name)
+    contracts.endUpdate()
     local state = c.state
     if keyedHolds[name] then holdKeys[name] = state.currentKey end
     local nameK1 = boolGap(name, "K1", options and options.observer and not c.candidates)
@@ -440,6 +444,7 @@ end, {})
 legacyCount = #rows - updateCount - curatedCount
 assert(legacyCount == 78, "decision loop no longer includes the 78 legacy evaluate rows")
 
+local contractReport = contracts.verify()
 table.sort(rows)
 table.sort(gaps)
 local gapText = table.concat(gaps, "\n")
@@ -469,5 +474,6 @@ else
     end
     SC_TEST_REPORT = "DECISION_LOOP_PASS rows=" .. #rows .. " updates=" .. updateCount
         .. " evaluated=" .. curatedCount .. " legacy_evaluate=" .. legacyCount .. " known_gaps=" .. #gaps
+        .. "\n" .. contractReport
 end
 SC_TEST_GOLDEN = table.concat(rows, "\n")

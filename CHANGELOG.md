@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.287 - Verify companion decision and retry contracts
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Declare decision-stage writes, candidate data dependencies, owner keys, and camp retry policy so the existing behaviour can be checked.
+
 ## 0.27.286 - Keep companion names moving with the world
 
 Bridge protocol 42.22-isocompanion-41.

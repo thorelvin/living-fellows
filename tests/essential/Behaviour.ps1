@@ -3438,6 +3438,7 @@ $allegianceMatrixFiles = @(
 $decisionLoopFiles = @(
     (Join-Path $Core 'core_fixture.lua'),
     (Join-Path $Gameplay 'decision_matrix_fixture.lua'),
+    (Join-Path $Gameplay 'decision_loop_contracts.lua'),
     (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Shared 'SCCall.lua'),
     (Join-Path $Shared 'SCCustody.lua'),
