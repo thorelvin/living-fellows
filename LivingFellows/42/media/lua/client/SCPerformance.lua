@@ -32,7 +32,11 @@ local counters = {}
 local scopeStack = {}
 local currentScope = "unscoped"
 local tracingEnabled = false
-local slowFollow = { enabled = false, thresholdMs = 50, traces = {} }
+local followTraces = {}
+local slowFollow = nil
+local activeFollowTotals = nil
+local followTotals = nil
+local FOLLOW_SAMPLE_LIMIT = 512
 local totals = {
     frames = 0,
     overBudgetFrames = 0,
@@ -460,18 +464,101 @@ function Performance.isTracing()
     return tracingEnabled
 end
 
--- This targeted trace is independent of broad native-call tracing. It records
--- stages only while a real Follow delegate is on the stack for this actor.
+-- The two Follow modes share stage marks. Slow tracing prints diagnostics,
+-- while totals records every completed interval in the current probe window.
 function Performance.configureSlowFollowTracing(enabled, thresholdMs)
-    slowFollow.enabled = enabled == true
-    slowFollow.thresholdMs = math.max(1, tonumber(thresholdMs) or 50)
-    slowFollow.traces = {}
-    slowFollow.windowStart, slowFollow.windowReports = nil, 0
-    return slowFollow.enabled
+    slowFollow = enabled == true and {
+        thresholdMs = math.max(1, tonumber(thresholdMs) or 50), windowReports = 0,
+    } or nil
+    if activeFollowTotals == nil then followTraces = {} end
+    return slowFollow ~= nil
+end
+
+-- Starting opens a fresh window. Stopping leaves the completed window readable.
+function Performance.configureFollowTotals(enabled)
+    if enabled == true then
+        followTotals = { stages = {} }
+        activeFollowTotals = followTotals
+    else
+        activeFollowTotals = nil
+    end
+    return activeFollowTotals ~= nil
+end
+
+local function addFollowMeasurement(store, key, elapsed)
+    local metric = store[key]
+    if not metric then
+        metric = { count = 0, sumMs = 0, maxMs = 0, samples = {} }
+        store[key] = metric
+    end
+    -- Replace the oldest observation, regardless of its duration. The sample
+    -- bounds percentile work while count, sum and max cover the entire run.
+    metric.samples[metric.count % FOLLOW_SAMPLE_LIMIT + 1] = elapsed
+    metric.count = metric.count + 1
+    metric.sumMs = metric.sumMs + elapsed
+    metric.maxMs = math.max(metric.maxMs, elapsed)
+end
+
+-- Stock Kahlua can exhaust its stack sorting an ordered window this size.
+-- Partition a private copy in place to select the desired rank iteratively.
+local function followSampleAt(samples, rank)
+    local first, last = 1, #samples
+    while first < last do
+        local pivot = samples[math.floor((first + last) / 2)]
+        local left, right = first, last
+        while left <= right do
+            while samples[left] < pivot do left = left + 1 end
+            while samples[right] > pivot do right = right - 1 end
+            if left <= right then
+                samples[left], samples[right] = samples[right], samples[left]
+                left, right = left + 1, right - 1
+            end
+        end
+        if rank <= right then
+            last = right
+        elseif rank >= left then
+            first = left
+        else
+            break
+        end
+    end
+    return samples[rank] or 0
+end
+
+local function snapshotFollowMetric(metric)
+    metric = metric or { count = 0, sumMs = 0, maxMs = 0, samples = {} }
+    local samples = {}
+    for index, elapsed in ipairs(metric.samples) do samples[index] = elapsed end
+    local sampleCount = #samples
+    return {
+        count = metric.count,
+        sumMs = metric.sumMs,
+        maxMs = metric.maxMs,
+        meanMs = metric.count > 0 and metric.sumMs / metric.count or 0,
+        p50Ms = followSampleAt(samples, math.ceil(sampleCount * 0.50)),
+        p95Ms = followSampleAt(samples, math.ceil(sampleCount * 0.95)),
+        sampleCount = sampleCount,
+    }
+end
+
+function Performance.followTotalsSnapshot()
+    local stages = {}
+    if followTotals then
+        for name, metric in pairs(followTotals.stages) do
+            stages[name] = snapshotFollowMetric(metric)
+        end
+    end
+    local total = snapshotFollowMetric(followTotals and followTotals.total)
+    return {
+        enabled = activeFollowTotals ~= nil,
+        calls = total.count,
+        total = total,
+        stages = stages,
+    }
 end
 
 function Performance.slowFollowTraceFor(actor)
-    return slowFollow.traces[actor]
+    return followTraces[actor]
 end
 
 local function followTraceStage(trace, nextStage, current)
@@ -482,37 +569,50 @@ local function followTraceStage(trace, nextStage, current)
     trace.stage, trace.stageAt = nextStage, current
 end
 
-local function markSlowFollow(trace, nextStage)
+local function markFollowTrace(trace, nextStage)
     followTraceStage(trace, nextStage, Performance.preciseNowMs())
 end
 
 function Performance.beginSlowFollow(actor, startedAt)
-    if not slowFollow.enabled or actor == nil then return nil end
+    if (slowFollow == nil and activeFollowTotals == nil) or actor == nil then return nil end
     local started = startedAt or Performance.preciseNowMs()
     local trace = { actor = actor, started = started, frameId = frame and frame.id,
-        previous = slowFollow.traces[actor], steps = {}, stage = "delegate.enter",
-        stageAt = started, mark = markSlowFollow }
-    slowFollow.traces[actor] = trace
+        previous = followTraces[actor], steps = {}, stage = "delegate.enter",
+        stageAt = started, mark = markFollowTrace, slow = slowFollow, totals = activeFollowTotals }
+    followTraces[actor] = trace
     return trace
 end
 
 function Performance.endSlowFollow(trace, handled, reason, expeditionMember, endedAt)
-    if slowFollow.traces[trace.actor] ~= trace then return false end
-    slowFollow.traces[trace.actor] = trace.previous
+    if followTraces[trace.actor] ~= trace then return false end
+    followTraces[trace.actor] = trace.previous
+    local collection = trace.totals
+    local collecting = collection ~= nil and collection == activeFollowTotals
+    local diagnostic = trace.slow
+    local logging = diagnostic ~= nil and diagnostic == slowFollow
+    if not collecting and not logging then return false end
+
     local current = endedAt or Performance.preciseNowMs()
     local elapsed = current - trace.started
-    if elapsed < slowFollow.thresholdMs then return false end
+    if collecting then
+        followTraceStage(trace, nil, current)
+        addFollowMeasurement(collection, "total", math.max(0, elapsed))
+        for index = 1, #trace.steps, 2 do
+            addFollowMeasurement(collection.stages, trace.steps[index], trace.steps[index + 1])
+        end
+    end
+    if not logging or elapsed < diagnostic.thresholdMs then return false end
 
     -- Limit the diagnostic itself during repeated stalls across a full roster.
-    if not slowFollow.windowStart or current - slowFollow.windowStart >= 10000 then
-        slowFollow.windowStart, slowFollow.windowReports = current, 0
+    if not diagnostic.windowStart or current - diagnostic.windowStart >= 10000 then
+        diagnostic.windowStart, diagnostic.windowReports = current, 0
     end
-    if slowFollow.windowReports >= 4 then
+    if diagnostic.windowReports >= 4 then
         Performance.count("diagnostics.follow_slow.suppressed")
         return false
     end
-    slowFollow.windowReports = slowFollow.windowReports + 1
-    followTraceStage(trace, nil, current)
+    diagnostic.windowReports = diagnostic.windowReports + 1
+    if not collecting then followTraceStage(trace, nil, current) end
     local rows = {}
     for index = 1, #trace.steps, 2 do
         rows[#rows + 1] = string.format("%s=%.3f",
@@ -814,8 +914,10 @@ function Performance.reset()
     counters = {}
     scopeStack = {}
     currentScope = "unscoped"
-    slowFollow.traces = {}
-    slowFollow.windowStart, slowFollow.windowReports = nil, 0
+    followTraces = {}
+    if slowFollow then slowFollow.windowStart, slowFollow.windowReports = nil, 0 end
+    followTotals = nil
+    Performance.configureFollowTotals(activeFollowTotals ~= nil)
     totals = {
         frames = 0, overBudgetFrames = 0, deferredFrames = 0,
         yieldedJobs = 0, cacheHits = 0, cacheMisses = 0,

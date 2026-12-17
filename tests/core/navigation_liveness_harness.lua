@@ -1049,7 +1049,16 @@ do
     local worker = actor("sc-publish-multiple-goals", 1, 1)
     local blocked, reachable = square(3, 1), square(1, 5)
     local oldEdge, oldTrace = SC.Topology.classifyEdge, Perf.slowFollowTraceFor
-    local marks = {}
+    local marks, samples = {}, {}
+    local fraction = 0
+    local previousClock, previousRecord = Perf.preciseNowMs, Perf.record
+    Perf.preciseNowMs = function() return current + fraction end
+    Perf.record = function(system, actorId, elapsed, ...)
+        if system == "navigation" and actorId == U.idOf(worker) then
+            samples[#samples + 1] = elapsed
+        end
+        return previousRecord(system, actorId, elapsed, ...)
+    end
     SC.Topology.classifyEdge = function(_, from, to)
         if from == blocked or to == blocked or (from.x ~= to.x and from.y ~= to.y) then
             return { traversable = false, affordance = "solid", reason = "fixture_wall" }
@@ -1061,6 +1070,7 @@ do
         if value ~= worker then return existing end
         return { mark = function(_, name)
             marks[#marks + 1] = name
+            if name == "nav.plan_publish_search" then fraction = 0.375 end
             if existing then existing:mark(name) end
         end }
     end
@@ -1069,7 +1079,7 @@ do
     local accepted, reason, selected, state
     for _ = 1, 16 do
         current = current + 100
-        marks = {}
+        marks, fraction = {}, 0
         Perf.beginFrame(3, current)
         accepted, reason, selected = N.requestAny(worker, { blocked, reachable }, "walk", intent)
         Perf.endFrame(1)
@@ -1081,6 +1091,8 @@ do
         and state.pathGoalSquare == reachable and state.lastApproachRequest.goal == reachable
         and state.nativeLease == nil,
         "a fresh multi-goal search publishes the reachable tile before moving: " .. tostring(reason))
+    check(#samples > 0 and samples[#samples] == 0.375,
+        "the published search metric preserves a submillisecond slice")
     local trace = table.concat(marks, ",")
     check(trace:find("nav.plan_options,nav.plan_route_choice,nav.plan_engine_eligibility,"
         .. "nav.plan_prepare_search,nav.plan_hold_or_provisional_step,nav.plan_search_slice,"
@@ -1095,6 +1107,7 @@ do
         "the next request retains the published multi-goal route: " .. tostring(reason))
     N.cancel(worker, "fixture_finished")
     SC.Topology.classifyEdge, Perf.slowFollowTraceFor = oldEdge, oldTrace
+    Perf.preciseNowMs, Perf.record = previousClock, previousRecord
 end
 
 SC_TEST_REPORT = "NAVIGATION_LIVENESS_PASS checks=" .. checks

@@ -459,6 +459,113 @@ do
     SC.GameplayUtil.idOf, print = nativeId, nativePrint
 end
 
+do
+    local performance = SC.Performance
+    local actor, originalPrint = {}, print
+    local reports = {}
+    print = function(line) reports[#reports + 1] = line end
+    local function hasStages(snapshot)
+        for _ in pairs(snapshot.stages) do return true end
+        return false
+    end
+    local empty = performance.followTotalsSnapshot()
+    check(not empty.enabled and empty.calls == 0 and not hasStages(empty)
+            and performance.beginSlowFollow(actor) == nil,
+        "Follow totals are off by default")
+    check(performance.configureFollowTotals(true) == true,
+        "Follow totals can start without slow diagnostics")
+    local trace = performance.beginSlowFollow(actor, clock)
+    clock = clock + 0.25
+    trace:mark("nav.plan_search_slice")
+    clock = clock + 0.5
+    trace:mark("nav.plan_search_slice")
+    clock = clock + 0.75
+    trace:mark("nav.plan_publish_search")
+    clock = clock + 0.125
+    check(performance.endSlowFollow(trace, true, "moving", false, clock) == false,
+        "totals-only completion does not report a slow diagnostic")
+    local longTrace = performance.beginSlowFollow(actor, clock)
+    clock = clock + 66
+    performance.endSlowFollow(longTrace, false, "blocked", false, clock)
+
+    local result = performance.followTotalsSnapshot()
+    check(result.calls == 2 and result.total.count == 2 and result.total.sumMs == 67.625
+            and result.total.meanMs == 33.8125 and result.total.maxMs == 66
+            and result.total.p50Ms == 1.625 and result.total.p95Ms == 66 and #reports == 0,
+        "fast and stalled Follow calls share a precise total without diagnostic logs")
+    local steps = result.stages
+    check(steps["delegate.enter"].count == 2 and steps["delegate.enter"].sumMs == 66.25
+            and steps["nav.plan_search_slice"].count == 2
+            and steps["nav.plan_search_slice"].sumMs == 1.25
+            and steps["nav.plan_search_slice"].p50Ms == 0.5
+            and steps["nav.plan_search_slice"].p95Ms == 0.75
+            and steps["nav.plan_publish_search"] and steps["nav.plan_publish_search"].sumMs == 0.125,
+        "entry, repeated stage names and the final stage interval are all accounted for")
+
+    local stopping = performance.beginSlowFollow(actor, clock)
+    check(performance.configureFollowTotals(false) == false,
+        "stopping disables totals")
+    clock = clock + 4
+    performance.endSlowFollow(stopping, true, "stopped", false, clock)
+    result.total.count, steps["delegate.enter"].count = 999, 999
+    local stopped = performance.followTotalsSnapshot()
+    check(not stopped.enabled and stopped.calls == 2 and stopped.stages["delegate.enter"].count == 2
+            and performance.beginSlowFollow(actor, clock) == nil,
+        "stopping retains a detached snapshot and excludes incomplete calls")
+
+    performance.configureFollowTotals(true)
+    local stale = performance.beginSlowFollow(actor, clock)
+    performance.configureFollowTotals(true)
+    clock = clock + 1
+    performance.endSlowFollow(stale, true, "stale", false, clock)
+    check(performance.followTotalsSnapshot().calls == 0,
+        "calls from the previous window cannot cross into a restarted window")
+
+    performance.configureSlowFollowTracing(true, 5)
+    local both = performance.beginSlowFollow(actor, clock)
+    clock = clock + 8
+    check(performance.endSlowFollow(both, true, "both", false, clock) == true
+            and performance.followTotalsSnapshot().calls == 1 and #reports == 1,
+        "slow diagnostics and totals can collect the same call")
+    local totalsOnly = performance.beginSlowFollow(actor, clock)
+    performance.configureSlowFollowTracing(false)
+    clock = clock + 8
+    check(performance.slowFollowTraceFor(actor) == totalsOnly
+            and performance.endSlowFollow(totalsOnly, true, "totals only", false, clock) == false
+            and performance.followTotalsSnapshot().calls == 2 and #reports == 1,
+        "turning off slow reports leaves in-flight totals collection active")
+
+    performance.configureFollowTotals(true)
+    for index = 1, 516 do
+        local pass = performance.beginSlowFollow(actor, clock)
+        clock = clock + (index <= 4 and 1000 or (index - 4) / 4)
+        performance.endSlowFollow(pass, true, "sample", false, clock)
+    end
+    local bounded = performance.followTotalsSnapshot()
+    check(bounded.calls == 516 and bounded.total.sampleCount == 512
+            and bounded.total.sumMs == 36832 and bounded.total.maxMs == 1000
+            and bounded.total.p50Ms == 64 and bounded.total.p95Ms == 121.75
+            and bounded.stages["delegate.enter"].sampleCount == 512,
+        "percentiles use a bounded recent sample while whole-window totals retain outliers")
+
+    performance.configureFollowTotals(true)
+    for _ = 1, 512 do
+        local pass = performance.beginSlowFollow(actor, clock)
+        clock = clock + 1.25
+        performance.endSlowFollow(pass, true, "tied sample", false, clock)
+    end
+    local tied = performance.followTotalsSnapshot().total
+    check(tied.sampleCount == 512 and tied.p50Ms == 1.25 and tied.p95Ms == 1.25,
+        "a full window of identical intervals also has finite percentile work")
+
+    performance.reset()
+    local reset = performance.followTotalsSnapshot()
+    check(reset.enabled and reset.calls == 0 and not hasStages(reset),
+        "reset clears measurements while retaining the active mode")
+    performance.configureFollowTotals(false)
+    print = originalPrint
+end
+
 SC.Performance._setClock(nil)
 SC.Scheduler._setClock(nil)
 local priorBridge = rawget(_G, "SCBridge")

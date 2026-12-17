@@ -812,17 +812,22 @@ local function ladderFormation(actor, leader, commands, state, roster, slot, coh
     }
 end
 
-function Positioning.formationTarget(actor, leader, commands, snapshot)
+function Positioning.formationTarget(actor, leader, commands, snapshot, trace)
+    if trace then trace:mark("follow.formation.leader_position") end
     local utility = U()
     local px, py, pz = utility.position(leader)
     if not px then return nil end
     local current = utility.nowMs()
+    if trace then trace:mark("follow.formation.roster") end
     local slot, roster, fireteamMember, denseSlot = followerSlot(actor, leader, current)
     local cohort = cohortKey(actor, leader)
+    if trace then trace:mark("follow.formation.leader_sample") end
     local leaderState = sampleLeader(leader, current, roster, cohort)
+    if trace then trace:mark("follow.formation.ladder_target") end
     local ladderTarget, ladderFormationState = ladderFormation(
         actor, leader, commands, leaderState, roster, slot, cohort, current)
     if ladderTarget then return ladderTarget, ladderFormationState end
+    if trace then trace:mark("follow.formation.travel_context") end
     local forwardX, forwardY = leaderState.headingX or 0, leaderState.headingY or -1
     local velocityX, velocityY = leaderState.velocityX or 0, leaderState.velocityY or 0
     local rightX, rightY = -forwardY, forwardX
@@ -866,9 +871,11 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
             and SC.Commands.teamFollowFanOut(leader) == true
     local lineTravel = not fanOut and commands.order ~= "regroup"
         and movingOk and moving == true
+    if trace and lineTravel then trace:mark("follow.formation.column_order") end
     local lineIndex = lineTravel and travellingColumnIndex(actor, roster,
         leaderState, px, py, forwardX, forwardY, current, commands.group)
         or denseSlot or slot
+    if trace then trace:mark("follow.formation.projection") end
     local localOffset = lineTravel
         and { 0, math.max(1.6, desiredDistance - 1.25)
                 + math.max(0, lineIndex - 1) * 1.25 }
@@ -926,6 +933,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
         targetY = py + predictionY
             + rightY * localOffset[1] * scale - forwardY * localOffset[2] * scale
     end
+    if trace then trace:mark("follow.formation.open_eligibility") end
     local minimum = utility.config("formationSeparation")
     local state = stateFor(actor)
     local distanceToLeader = utility.distance(actor, leader)
@@ -965,6 +973,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
         -- must not turn the whole group into a trail; Navigation still handles
         -- the live crowd while routing to the chosen slot. Portals, fences and
         -- pushable objects remain real blockers and keep the safe trail.
+        if trace then trace:mark("follow.formation.open_route_proof") end
         local interceptSquare = utility.gridSquare(targetX, targetY, pz)
         local proofOptions = { actor = actor, ignoreLivingCrowds = true }
         local ok, route, reason = pcall(SC.Navigation._fastOpenRouteForRequest,
@@ -979,10 +988,12 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
         clearOpenFormation = ok and route ~= nil
         openProofReason = clearOpenFormation and "clear" or tostring(reason or "route_unavailable")
     elseif clearOpenFormation and (not sharedRoad or lineTravel) then
+        if trace then trace:mark("follow.formation.open_visibility_proof") end
         clearOpenFormation = utility.canSee(actor, leader)
             or utility.canSee(actor, utility.squareOf(leader))
         openProofReason = clearOpenFormation and "visible" or "not_visible"
     end
+    if trace then trace:mark("follow.formation.portal_state") end
     local portalHoldMs = utility.config("formationPortalHoldMs")
     local passageActive = false
     if leaderState.latestPortal and SC.Navigation
@@ -1028,6 +1039,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
         -- fractional stair height before ordinary formation resumes.
         mode = "stair_rejoin"
         shape = "column"
+        if trace then trace:mark("follow.formation.stair_target") end
         local exit = descent.clearance or descent.exit
         target = utility.gridSquare(exit.x, exit.y, descent.lowerZ)
         if target and not utility.isSquareFree(target) then target = nil end
@@ -1038,11 +1050,13 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
         -- still validates every intervening door, window, and hazard.
         mode = "regroup"
         shape = "regroup"
+        if trace then trace:mark("follow.formation.regroup_target") end
         target = availableTarget(actor, px, py, pz, snapshot,
             minimum, sameLeaderRoom)
     elseif mode == "trail" then
         local trail = leaderState.trail or {}
         if #trail >= 2 and (leaderState.totalDistance or 0) >= 0.35 then
+            if trace then trace:mark("follow.formation.trail_target") end
             local lag = desiredDistance == 1
                 and (0.65 + math.max(0, slot - 1) * 0.8)
                 or (1.5 + math.max(0, slot - 1) * 1.1)
@@ -1050,6 +1064,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
             target, portal, selectedIndex = trailTarget(
                 actor, leaderState, lag, snapshot, minimum, current)
             if target ~= nil and selectedIndex ~= nil then
+                if trace then trace:mark("follow.formation.trail_track") end
                 followTrack = followTrackTo(leaderState, selectedIndex)
             end
         else
@@ -1059,6 +1074,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
             -- a free square beside the leader as a bootstrap goal, but keep this
             -- distinct from open formation so Navigation never treats wall-blocked
             -- startup as an ordinary lateral formation adjustment.
+            if trace then trace:mark("follow.formation.bootstrap_target") end
             mode = "bootstrap"
             target = availableTarget(actor, px, py, pz, snapshot,
                 minimum, sameLeaderRoom)
@@ -1066,6 +1082,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
     end
     if not target then
         if mode == "open" then
+            if trace then trace:mark("follow.formation.open_target") end
             if lineTravel then
                 -- A moving teammate can briefly occupy the next column slot.
                 -- Keep that slot stable and let Navigation handle the body as
@@ -1092,11 +1109,13 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
                     targetX, targetY, pz, snapshot, minimum,
                     sameLeaderRoom))
         else
+            if trace then trace:mark("follow.formation.bootstrap_target") end
             mode = "bootstrap"
             target = availableTarget(actor, px, py, pz, snapshot,
                 minimum, sameLeaderRoom)
         end
     end
+    if trace then trace:mark("follow.formation.retain_target") end
     local previous = state.targetSquare
     local retainDistance = utility.config("formationTargetHysteresisDistance")
     if mode == "open" and target and previous and reservationKey(previous) ~= reservationKey(target)
@@ -1111,6 +1130,7 @@ function Positioning.formationTarget(actor, leader, commands, snapshot)
         -- tile; release it once the formation has genuinely moved farther away.
         target = previous
     end
+    if trace then trace:mark("follow.formation.result") end
     local slotLag
     if target then
         local idealSquare = mode == "open"
@@ -1188,7 +1208,8 @@ local function followCatchUpDistance(desiredDistance)
     return desired == 1 and 5 or math.min(far, math.max(7, desired + 4))
 end
 
-function Positioning.shouldHold(actor, target, formation)
+function Positioning.shouldHold(actor, target, formation, trace)
+    if trace then trace:mark("follow.hold.eligibility") end
     if not actor or not target then return false end
     local state = stateFor(actor)
     if type(formation) == "table" and formation.mode == "ladder_crossing" then
@@ -1221,6 +1242,7 @@ function Positioning.shouldHold(actor, target, formation)
         state.holdingFormation = false
         return false
     end
+    if trace then trace:mark("follow.hold.arrival") end
     local point = moving and formation.interceptPosition or target
     local enter = moving and 0.35 or (U().config("formationArrivalDistance"))
     local leave = moving and 0.8
@@ -1232,6 +1254,7 @@ function Positioning.shouldHold(actor, target, formation)
         -- Proximity across a wall or a parked car is not arrival. This short
         -- proof checks at most two tile edges; a blocked slot stays with the
         -- route planner instead of cancelling its detour as a formation hold.
+        if trace then trace:mark("follow.hold.route_proof") end
         local navigation = SC.Navigation
         local prove = navigation and navigation._fastOpenRouteForRequest
         local okay, route
@@ -1246,6 +1269,7 @@ function Positioning.shouldHold(actor, target, formation)
             return false
         end
     end
+    if trace then trace:mark("follow.hold.settle") end
     if state.holdingFormation then
         if withinLeave then
             clearCatchUp(state)
@@ -1305,8 +1329,10 @@ function Positioning.syncCopiedPosture(actor, player, requested)
 end
 
 function Positioning.followMode(requested, stress, leaderDistance, player, desiredDistance,
-        actor, commandSerial, slotLag)
+        actor, commandSerial, slotLag, trace)
+    if trace then trace:mark("follow.mode.requested") end
     local mode = Positioning.resolveMoveMode(requested, player)
+    if trace then trace:mark("follow.mode.catch_up_threshold") end
     local desired = tonumber(desiredDistance) or 3
     local catchUp = followCatchUpDistance(desired)
     local slotError = tonumber(slotLag)
@@ -1314,6 +1340,7 @@ function Positioning.followMode(requested, stress, leaderDistance, player, desir
     -- Start a jog only after the assigned slot has pulled several tiles away.
     local hardCatchUp = slotError ~= nil and slotError >= 3.5
         or slotError == nil and leaderDistance >= catchUp
+    if trace then trace:mark("follow.mode.catch_up_context") end
     local state = actor and stateFor(actor) or nil
     if state then
         -- A real command or a different leader invalidates an old run commitment.
@@ -1328,7 +1355,9 @@ function Positioning.followMode(requested, stress, leaderDistance, player, desir
         end
 
         local current = U().nowMs()
+        if trace then trace:mark("follow.mode.leader_posture") end
         local playerMode = Positioning.playerMoveMode(player)
+        if trace then trace:mark("follow.mode.catch_up_commitment") end
         local leaderRunning = playerMode == "jog"
         local mirrorsLeaderSpeed = requested == "copy" or requested == "sneak"
         local stealth = requested == "sneak"
@@ -1373,6 +1402,7 @@ function Positioning.followMode(requested, stress, leaderDistance, player, desir
     elseif hardCatchUp and not (slotError ~= nil and mode == "sneak") then
         return "jog", desired == 1 and "stay_close_catch_up" or "catch_up", true
     end
+    if trace then trace:mark("follow.mode.final_posture") end
     if slotError == nil and leaderDistance > 8 and mode == "sneak" then
         return "walk", "closing_distance"
     end

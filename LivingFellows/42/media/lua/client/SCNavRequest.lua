@@ -131,7 +131,10 @@ local function searchAndPublish(operations, utility, trace, actor, state,
         return true, "path_search_deferred"
     end
     if trace then trace:mark("nav.plan_search_slice") end
-    local searchStarted = utility.nowMs()
+    local performance = SC.Performance
+    local searchClock = performance and type(performance.preciseNowMs) == "function"
+        and performance.preciseNowMs or utility.nowMs
+    local searchStarted = searchClock()
     local searchStatus, path, reason, expanded, routeReport, usedNodes
     if overdue then
         state.pathSearch.route.failure = {
@@ -153,9 +156,9 @@ local function searchAndPublish(operations, utility, trace, actor, state,
         SC.Performance.settleUnits(unitClaim,
             math.max(tonumber(usedNodes) or 0, sliceProgress and 1 or 0))
     end
-    if SC.Performance and type(SC.Performance.record) == "function" then
-        SC.Performance.record("navigation", utility.idOf(actor),
-            utility.nowMs() - searchStarted, usedNodes or 0, false)
+    if performance and type(performance.record) == "function" then
+        performance.record("navigation", utility.idOf(actor),
+            searchClock() - searchStarted, usedNodes or 0, false)
     end
     SC.WorkRoutes.count("navigation.astar.nodes", tonumber(usedNodes) or 0)
     state.pathReason = reason

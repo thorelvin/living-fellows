@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.306 - Measure Follow decisions by stage
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Added opt-in Follow profiling for formation selection, holding position, movement mode, and route requests. Navigation timing now records fractional milliseconds. Follow rules, movement timing and frame budgets are unchanged.
+
 ## 0.27.305 - Record Strange Folk encounter speech through Dialogue
 
 Bridge protocol 42.22-isocompanion-41.

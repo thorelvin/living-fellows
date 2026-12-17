@@ -1713,15 +1713,27 @@ function Follow.holdFormation(ctx)
         return true, false, "positioning_unavailable"
     end
     if trace then trace:mark("follow.formation_target") end
-    local target, formation = SC.Positioning.formationTarget(actor, player, commands, snapshot)
+    local target, formation
+    if trace and trace.totals ~= nil then
+        target, formation = SC.Positioning.formationTarget(actor, player, commands, snapshot, trace)
+    else
+        target, formation = SC.Positioning.formationTarget(actor, player, commands, snapshot)
+    end
     if not target then return true, false, "no_formation_target" end
     if trace then trace:mark("follow.formation_hold_check") end
     local leaderDistance = utility.distance(actor, player)
     local desired = commands.followDistance or 3
     ctx.target, ctx.formation = target, formation
     ctx.leaderDistance, ctx.desired = leaderDistance, desired
-    if commands.order ~= "regroup"
-        and SC.Positioning.shouldHold(actor, target, formation) then
+    local holding
+    if commands.order ~= "regroup" then
+        if trace and trace.totals ~= nil then
+            holding = SC.Positioning.shouldHold(actor, target, formation, trace)
+        else
+            holding = SC.Positioning.shouldHold(actor, target, formation)
+        end
+    end
+    if holding then
         -- A formation hold ends the previous follow route. Stopping the native
         -- actor alone leaves its Lua lease active (and its status stuck at
         -- native_path/moving) until another request services that lease.
@@ -1802,9 +1814,16 @@ function Follow.route(ctx)
     local actor, player, commands = ctx.actor, ctx.player, ctx.commands
     local trace, formation = ctx.trace, ctx.formation
     if trace then trace:mark("follow.mode") end
-    local mode, posture = SC.Positioning.followMode(
-        commands.moveMode or "copy", commands.stress, ctx.leaderDistance, player, ctx.desired,
-        actor, commands.commandSerial, formation and formation.slotLag)
+    local mode, posture
+    if trace and trace.totals ~= nil then
+        mode, posture = SC.Positioning.followMode(
+            commands.moveMode or "copy", commands.stress, ctx.leaderDistance, player, ctx.desired,
+            actor, commands.commandSerial, formation and formation.slotLag, trace)
+    else
+        mode, posture = SC.Positioning.followMode(
+            commands.moveMode or "copy", commands.stress, ctx.leaderDistance, player, ctx.desired,
+            actor, commands.commandSerial, formation and formation.slotLag)
+    end
     if not SC.Navigation or type(SC.Navigation.request) ~= "function" then return false, "navigation_unavailable" end
     if trace then trace:mark("follow.route_intent") end
     return SC.Navigation.request(actor, ctx.target, mode, Follow.routeOptions(ctx, posture))
