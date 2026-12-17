@@ -3455,7 +3455,7 @@ function BaseWork.update(actor, player, runtime)
         return true, reason
     end
     if not handled then
-        local unhandled = policy.terminalWhenUnhandled
+        local unhandled = entry and entry.terminalWhenUnhandled or policy.terminalWhenUnhandled
         if unhandled == "always" or (unhandled == "trapRetry" and SC.BaseLife.trapJobRetryMs(reason)) then
             terminal = true
         end

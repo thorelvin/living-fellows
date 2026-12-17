@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.277 - Limit trap retry fallback to Trap jobs
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Trap failure reasons classify otherwise unhandled Trap work. Camp crafting and trap-supply jobs use their own terminal results.
+
 ## 0.27.276 - Pause uncertain camp jobs after six failures
 
 Bridge protocol 42.22-isocompanion-41.

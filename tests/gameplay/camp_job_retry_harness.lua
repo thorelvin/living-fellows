@@ -40,9 +40,12 @@ local function observe(kind, reason, label, attempts, options)
     local before, due = fixture.claimAt(at - 1), fixture.claimAt(at)
     local priorityBefore, priorityDue = fixture.priorityAt(at - 1), fixture.priorityAt(at)
     local gap
-    -- A running order can still present a due job even when the camp
-    -- summary omits autoRetry. Include that observed scheduling path in T1.
-    if attempts >= 5 and uncertain(job) and (due or job.attempts < 6) then
+    -- Preservation can run outside Review. Gather and production retries
+    -- belong to their parent order. T1 governs other uncertain camp retries.
+    local preserveOutsideReview = kind == "preserve" and job.target.phase ~= "review"
+    local parentOrderOwnsRetry = Jobs.definition(kind).orderFamily ~= nil and job.target.orderId ~= nil
+    if attempts >= 5 and uncertain(job) and (due or job.attempts < 6)
+        and not preserveOutsideReview and not parentOrderOwnsRetry then
         gap = "T1"
         gaps[#gaps + 1] = key .. " | " .. gap
     end
@@ -72,10 +75,11 @@ end
 
 -- R3. Exercise the optional terminal classifier with the owner's terminal
 -- flag unset, separately from the retry matrix's explicit terminal result.
-for _, kind in ipairs({ "camp_craft", "trap_supply" }) do
+for _, kind in ipairs({ "camp_craft", "trap", "trap_supply" }) do
     for _, reason in ipairs(reasons) do
-        fixture.prepare(kind, reason, 0, { terminal = false })
+        local job = fixture.prepare(kind, reason, 0, { terminal = false })
         local blocked = fixture.block()
+        assert(blocked or job.state == "reserved", "unhandled field work lost its reservation")
         rows[#rows + 1] = serialize(kind, reason, "field-unhandled") .. " -> " .. serialize(blocked)
     end
 end

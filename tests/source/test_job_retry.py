@@ -23,6 +23,11 @@ GOLDEN = PROJECT / "tests/gameplay/camp_job_retry.golden.txt"
 BASE_LIFE = "client/SCBaseLife.lua"
 CAMP_JOBS = "shared/SCCampJobs.lua"
 ANIMAL_WORK = "client/SCAnimalWork.lua"
+CONFIG = "shared/SCConfig.lua"
+RETRY_LIMIT_KEYS = (
+    "baseJobRetryMs", "baseJobRetryMaxMs", "baseJobParkAfterFailures", "baseJobBlockedRetryMs",
+)
+HISTORY_ATTEMPTS = {"first": 0, "sixth": 5, "after-park": 6}
 
 PREFIX_EXAMPLES = {
     "missing_build_supply:": "Base.Plank",
@@ -249,9 +254,10 @@ def translated_retry_rules(lua, ends):
 class RuleWitnesses:
     """Find a first-match witness in each rule's reason, type and state domains."""
 
-    states = ("ordinary", "upkeep preparation", "animal override", "batch waiting",
-              "dressing review", "preservation review", "haul exhausted", "attempt limit",
-              "navigation rearmed")
+    states = (frozenset(), *(frozenset({name}) for name in (
+        "upkeep preparation", "animal override", "batch waiting", "dressing review",
+        "preservation review", "haul exhausted", "attempt limit", "navigation rearmed",
+    )))
 
     def __init__(self, rules, policies, storage_reasons):
         self.rules = rules
@@ -282,31 +288,31 @@ class RuleWitnesses:
         if name == "defaultRetryMs":
             return name in policy
         if name == "retryHook":
-            return name in policy and "retryHookOwner" in policy and state == "animal override"
+            return name in policy and "retryHookOwner" in policy and "animal override" in state
         if name == "longRetryReasons":
             return self.long_rule(policy, reason) is not None
         raise ValueError(f"retry lookup {name!r} has no witness model")
 
     def guard(self, name, kind, policy, reason, state):
         if name == "upkeepPreparationReceipt":
-            return state == "upkeep preparation"
+            return "upkeep preparation" in state
         if name == "storageFullDelay":
             return self.storage_reasons.get(reason, False)
         if name in {"transientDelay", "hasTransientDelay"}:
             matched = self.first_match("transient", kind, reason, state)
             return matched is not None and matched.get("transient") is not False
         if name == "sortBatchWaiting":
-            return state == "batch waiting" and policy.get("stockBatch") and reason == "haul_cargo_owner_unknown"
+            return "batch waiting" in state and policy.get("stockBatch") and reason == "haul_cargo_owner_unknown"
         if name == "dressingReview":
-            return state == "dressing review" and kind == "wash_dressings"
+            return "dressing review" in state and kind == "wash_dressings"
         if name == "preservationReview":
-            return state == "preservation review" and kind == "preserve"
+            return "preservation review" in state and kind == "preserve"
         if name == "haulScanExhausted":
-            return state == "haul exhausted"
+            return "haul exhausted" in state
         if name == "attemptsExhausted":
-            return state == "attempt limit"
+            return "attempt limit" in state
         if name in {"navigationFailure", "navigationRearmed"}:
-            return (name == "navigationFailure" or state == "navigation rearmed") and (
+            return (name == "navigationFailure" or "navigation rearmed" in state) and (
                 self.first_match("navigation", None, reason, state) is not None
             )
         if name == "upkeepSupplyDelay":
@@ -337,6 +343,62 @@ class RuleWitnesses:
 
     def first_match(self, phase, kind, reason, state):
         return next((row for row in self.by_phase[phase] if self.matches(row, kind, reason, state)), None)
+
+    def rule_delay(self, rule, kind, reason):
+        if rule is None:
+            return None
+        policy = self.policy(kind)
+        lookup = rule.get("lookup")
+        if lookup in {"earlyRetryByReason", "retryByReason"}:
+            return policy[lookup][reason]
+        if lookup == "defaultRetryMs":
+            return policy[lookup]
+        return rule.get("delayMs")
+
+    def ordinary_verdict(self, kind, reason, previous_attempts, limits):
+        # The ordinary fixture supplies an empty preparation target, no
+        # outstanding review, an available radio and a preservation batch in
+        # its load phase. Special receipt and recovery states have Lua rows.
+        state = frozenset({"upkeep preparation"})
+        transient = self.first_match("transient", kind, reason, state)
+        transient_ms = self.rule_delay(transient, kind, reason)
+        floor = 0
+        if transient and transient.get("transient") is False:
+            floor, transient_ms = transient_ms, None
+
+        attempts = 0 if transient_ms is not None else previous_attempts + 1
+        park_limit = limits["baseJobParkAfterFailures"]
+        if self.first_match("forcePark", kind, reason, state):
+            attempts = park_limit
+        if attempts >= park_limit:
+            state = state | {"attempt limit"}
+
+        parked, automatic = False, False
+        order_owned = self.first_match("order", kind, reason, state) is not None
+        if not order_owned:
+            parking = self.first_match("parked", kind, reason, state)
+            parked = parking is not None and parking.get("park") == "now"
+            auto_rule = self.first_match("automatic", kind, reason, state)
+            if auto_rule:
+                check = auto_rule.get("autoRetryCheck")
+                if check is None:
+                    automatic = auto_rule["autoRetry"]
+                elif check in {"radioUpdateAvailable", "preserveCanRetry"}:
+                    automatic = True
+                else:
+                    raise ValueError(f"retry automatic check {check!r} has no ordinary model")
+
+        requested = self.first_match("requested", kind, reason, state)
+        delay = max(1000, self.rule_delay(requested, kind, reason) or limits["baseJobRetryMs"])
+        if transient_ms is not None:
+            delay = max(delay, transient_ms)
+        elif parked and automatic:
+            delay = max(delay, floor, limits["baseJobBlockedRetryMs"])
+        else:
+            cap = max(delay, limits["baseJobRetryMaxMs"])
+            backoff = min(cap, delay * (2 ** min(attempts - 1, 16)))
+            delay = max(floor, backoff)
+        return attempts, int(delay), parked, automatic, None if order_owned else not parked or automatic
 
     def reason_domain(self, reasons):
         # Exact keys are present in the inventory. A fresh string at each
@@ -405,21 +467,50 @@ def retry_model(inventory, lua):
     return RuleWitnesses(rules, policies, storage)
 
 
-def verify_golden_coverage(path, kinds, reasons):
-    histories = {"first", "sixth", "after-park"}
-    required = set(product(kinds, reasons, histories))
+def retry_limits(lua):
+    defaults = table_fields(lua, ["local", "valueData"], "SCConfig valueData")
+    ends = nesting(lua.tokens)
+    return {key: retry_value(lua, ends, defaults[key]) for key in RETRY_LIMIT_KEYS}
+
+
+def verify_golden_verdicts(path, model, reasons, limits):
+    required = set(product(model.canonical_kinds(), reasons, HISTORY_ATTEMPTS))
     present, duplicates = set(), set()
+    differences, mismatch_count = [], 0
+    labels = ("attempts", "delay", "parked", "automatic rule",
+              "summary parked", "summary automatic")
+    positions = (0, 1, 2, 3, 6, 7)
     for line in path.read_text(encoding="utf-8").splitlines():
         key, separator, verdict = line.partition(" -> ")
         fields = tuple(key.split(" | "))
-        if len(fields) != 3 or fields[2] not in histories:
+        if len(fields) != 3 or fields[2] not in HISTORY_ATTEMPTS:
             continue
         if not separator or not verdict:
             raise ValueError(f"retry golden has no verdict for {key}")
         if fields in present:
             duplicates.add(fields)
         present.add(fields)
-    errors = []
+        if fields not in required:
+            continue
+        recorded = verdict.split(" | ")
+        if len(recorded) <= max(positions):
+            raise ValueError(f"incomplete retry golden verdict for {key}")
+        kind, reason, history = fields
+        attempts, delay, parked, automatic, summary_auto = model.ordinary_verdict(
+            kind, reason, HISTORY_ATTEMPTS[history], limits)
+        expected = (attempts, delay, parked, automatic, parked, summary_auto)
+        delta = []
+        for label, position, value in zip(labels, positions, expected):
+            rendered = "-" if value is None else str(value).lower()
+            if recorded[position] != rendered:
+                delta.append(f"{label} expected {rendered}, recorded {recorded[position]}")
+        if delta:
+            mismatch_count += 1
+            if len(differences) < 10:
+                differences.append(f"retry golden verdict mismatch for {key}: {'; '.join(delta)}")
+    errors = differences
+    if mismatch_count > len(differences):
+        errors.append(f"{mismatch_count} ordinary retry golden verdicts differed in total")
     for label, rows in (("missing", required - present), ("stale", present - required),
                         ("duplicate", duplicates)):
         if rows:
@@ -457,7 +548,7 @@ def collect(root):
         file = matches[0]
         for reason in false_returns(load(file)):
             inventory.add(reason, file)
-    return inventory.render(), model
+    return inventory.render(), model, retry_limits(load(CONFIG))
 
 
 def fixture_text(reasons):
@@ -494,7 +585,7 @@ def main():
     parser.add_argument("--update-inventory", action="store_true")
     args = parser.parse_args()
     try:
-        actual, model = collect(args.lua_root)
+        actual, model, limits = collect(args.lua_root)
         fixture = fixture_text(actual["reasons"])
         if args.update_inventory:
             render = json.dumps(actual, indent=2, ensure_ascii=False) + "\n"
@@ -507,7 +598,7 @@ def main():
             if args.fixture.read_text(encoding="utf-8") != fixture:
                 errors.append("retry reason fixture differs from the source inventory")
             errors.extend(model.check_shadowing(actual["reasons"]))
-            errors.extend(verify_golden_coverage(args.golden, model.canonical_kinds(), actual["reasons"]))
+            errors.extend(verify_golden_verdicts(args.golden, model, actual["reasons"], limits))
     except (AttributeError, KeyError, OSError, TypeError, ValueError) as error:
         errors = [str(error)]
     if errors:
@@ -516,7 +607,9 @@ def main():
         print("CAMP_JOB_RETRY_INVENTORY_FAIL", file=sys.stderr)
         return 1
     count = sum(len(patterns) for patterns in actual["matchers"].values())
-    print(f"CAMP_JOB_RETRY_INVENTORY_PASS reasons={len(actual['reasons'])} matchers={count} rules={len(model.rules)}")
+    verdicts = 0 if args.update_inventory else len(model.canonical_kinds()) * len(actual["reasons"]) * len(HISTORY_ATTEMPTS)
+    print(f"CAMP_JOB_RETRY_INVENTORY_PASS reasons={len(actual['reasons'])} matchers={count} "
+          f"rules={len(model.rules)} verdicts={verdicts}")
     return 0
 
 

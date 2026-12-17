@@ -133,7 +133,7 @@ Jobs.UPDATE_KINDS = {
     clean = { handler = "clean", completes = true },
     cook = { handler = "owner", arg = "player", unavailable = "chef_work_unavailable", completes = true },
     farm = { handler = "owner", arg = "runtime", unavailable = "farm_work_unavailable" },
-    field = { handler = "owner", arg = "player", completes = true, terminalWhenUnhandled = "trapRetry" },
+    field = { handler = "owner", arg = "player", completes = true },
     forage = {
         handler = "owner", arg = "player", unavailable = "forager_work_unavailable",
         completes = true, terminalWhenUnhandled = "always",
@@ -477,6 +477,7 @@ local definitions = {
         retryByReason = trapRetry,
         affinity = { trapper = 30 },
         update = "field",
+        terminalWhenUnhandled = "trapRetry",
     },
     trap_supply = {
         roleLoss = { trapper = "cancel_assigned" },

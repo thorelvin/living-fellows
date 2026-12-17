@@ -169,8 +169,14 @@ review. It is automatically claimable only if its policy allows automatic
 retry and the saved delay is due. Camp status and EMMA describe eligibility
 and the remaining delay from the same rules. An actual work-access change
 can rearm a navigation failure. Orders keep ownership of their own retry
-decisions. Manual Retry can refuse a missing owner or settle a batch in
-review through cancellation.
+decisions, and preservation keeps automatic retries outside Review.
+Manual Retry can refuse a missing owner or settle a batch in review through
+cancellation.
+
+Uncertain standalone camp crafting, forage and trap-supply failures use
+ordinary parking with at least their usual one-minute delay between
+attempts. Only Trap jobs use the trap retry table to classify an otherwise
+unhandled field result.
 
 ## Core boundaries
 
