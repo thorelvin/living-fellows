@@ -34,16 +34,10 @@ local function finite(value, fallback)
     return value
 end
 
-local function config(key, fallback)
-    local utility = U()
-    local value = utility and utility.config and utility.config(key) or nil
-    return finite(value, fallback)
-end
-
 -- How far ahead an arrival still counts as something to plan around. Beyond it
 -- a contact is awareness, not a reason to break off a swing already underway.
 function Model.horizonMs()
-    return math.max(1000, config("combatIncomingHorizonMs", 5000))
+    return math.max(1000, U().config("combatIncomingHorizonMs"))
 end
 
 -- The zombies that can reach this companion. Same shape the old expression had,

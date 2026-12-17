@@ -59,16 +59,14 @@ end
 -- single main-thread call. Success is coherent immediately; overflow/failure
 -- falls through to the sliced Lua producer without publishing a partial list.
 local function nativeBulkSnapshot(now, clock)
-    local interval = math.max(50, math.floor(tonumber(
-        SC.GameplayUtil.config("nativeZombieSnapshotIntervalMs")) or 250))
+    local interval = math.max(50, math.floor(SC.GameplayUtil.config("nativeZombieSnapshotIntervalMs")))
     if nativeSnapshotShared and now < (nativeSnapshotShared.nextAdvanceAt or 0) then
         return nativeSnapshotShared, 0, true, false
     end
     if now < nativeSnapshotRetryAt then return nil end
     local bridge = bridgeValue()
     if bridge == nil or not SC.Call or type(SC.Call.static) ~= "function" then return nil end
-    local maximum = math.max(1, math.floor(tonumber(
-        SC.GameplayUtil.config("nativeZombieSnapshotMaximum")) or 8192))
+    local maximum = math.max(1, math.floor(SC.GameplayUtil.config("nativeZombieSnapshotMaximum")))
     local tracing = SC.Performance and type(SC.Performance.isTracing) == "function"
         and SC.Performance.isTracing() == true
     local started = tracing and clock() or nil
@@ -295,10 +293,10 @@ local function advanceSharedNative(list, count, maximum, deadline, clock, now)
         shared.cycleCount = count
     end
     local interval = published
-        and math.max(250, tonumber(SC.GameplayUtil.config(
-            "perceptionNativeCompletedHoldMs")) or 1000)
-        or math.max(16, tonumber(SC.GameplayUtil.config(
-            "perceptionNativeSharedPulseMs")) or 50)
+        and math.max(250, SC.GameplayUtil.config(
+            "perceptionNativeCompletedHoldMs"))
+        or math.max(16, SC.GameplayUtil.config(
+            "perceptionNativeSharedPulseMs"))
     shared.nextAdvanceAt = now + interval
     return processed, false, published
 end
@@ -404,11 +402,11 @@ function Scan.nativeCandidates(actor, state, radius, maximum, deadline, clock)
 
     local queue = compactCandidateQueue(state)
     local queueCap = math.max(16, math.min(128,
-        math.floor(tonumber(U.config("perceptionNativeCandidateQueueHardCap")) or 64)))
+        math.floor(U.config("perceptionNativeCandidateQueueHardCap"))))
     local queryLimit = math.max(16, math.min(256,
-        math.floor(tonumber(U.config("perceptionNativeRosterQueryPerSlice")) or 128)))
+        math.floor(U.config("perceptionNativeRosterQueryPerSlice"))))
     local candidateLimit = math.min(32, math.max(1,
-        math.floor(tonumber(U.config("perceptionNativeLosPerSlice")) or 12)))
+        math.floor(U.config("perceptionNativeLosPerSlice"))))
 
     -- A newly published complete roster supersedes previews from that cycle.
     -- Re-reading it is Lua-local (no duplicate Java list traversal) and lets

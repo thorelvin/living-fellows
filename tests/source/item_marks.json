@@ -2727,7 +2727,7 @@
           "file": "client/SCCombat.lua",
           "function": "Combat.clearManualWeapon",
           "anchor": "SC_ManualEquipSerial",
-          "codeHash": "1d93078b3ab7eebb"
+          "codeHash": "8a7bb9d5e7473368"
         },
         {
           "file": "client/SCUIBridge.lua",
@@ -2772,7 +2772,7 @@
           "file": "client/SCCombat.lua",
           "function": "Combat.clearManualWeapon",
           "anchor": "SC_ManualEquipSerial",
-          "codeHash": "1d93078b3ab7eebb"
+          "codeHash": "8a7bb9d5e7473368"
         }
       ]
     }

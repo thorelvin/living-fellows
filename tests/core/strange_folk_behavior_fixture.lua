@@ -15,13 +15,7 @@ function U.call(object, method, ...)
     return object[method](object, ...), true
 end
 function U.nowMs() return C.ms end
-function U.config(key)
-    local values = { oddballGoreCloakHours = 18, oddballGoreRainMultiplier = 4,
-        oddballPoseStepCooldownMs = 4000, oddballPoseWatchAngle = 60,
-        oddballPoseRevealDistance = 2, zombieTargetRadius = 18,
-        zombieTargetMaxChecks = 128 }
-    return values[key]
-end
+function U.config(key) return SC.Config.get(key) end
 function U.position(value)
     return value and value.x, value and value.y, value and value.z or 0
 end

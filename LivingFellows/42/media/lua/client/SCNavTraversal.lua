@@ -25,7 +25,7 @@ function Traversal.reserve(object, actor, now)
     if existing and existing.actor ~= actor and existing.expires > now then return false end
     reservations[object] = {
         actor = actor,
-        expires = now + (U().config("navigationReservationMs") or 8000),
+        expires = now + (U().config("navigationReservationMs")),
     }
     return true
 end
@@ -180,7 +180,7 @@ function Traversal.admitWindow(actor, state, object, fromSquare, toSquare, now, 
         else proof.target=goal end
         if not proof.target then return false,"window_exit_unverified" end
         proof.options={actor=actor,forbiddenWindow=object,snapshot=intent and intent.snapshot,
-            nodeBudget=U().config("navigationNodeBudgetMaximum") or 1200,alternatives=false}
+            nodeBudget=U().config("navigationNodeBudgetMaximum"),alternatives=false}
         if intent and intent.workCampOnly then
             proof.options.squareAdmission=function(square)return navigation._workSquareAdmitted(square,intent)end
         end
@@ -278,7 +278,7 @@ local function completeDoorInteraction(actor, state, object, action, fromSquare,
             fromSquare = fromSquare,
             toSquare = toSquare,
             openedAt = now,
-            expires = now + (utility.config("navigationReservationMs") or 8000),
+            expires = now + (utility.config("navigationReservationMs")),
             passageKey = invoke(context, "actorPassageKey", actor, state),
         }
     else
@@ -336,9 +336,9 @@ local function completeWindowAction(actor, state, window, action, now, context)
     local pending = state.pendingInteraction
     if not pending or pending.object ~= window then return false, "missing_interaction" end
     local delays = {
-        open_window = utility.config("windowOpenMs") or 1300,
-        smash_window = utility.config("windowSmashMs") or 900,
-        remove_glass = utility.config("windowGlassRemovalMs") or 1400,
+        open_window = utility.config("windowOpenMs"),
+        smash_window = utility.config("windowSmashMs"),
+        remove_glass = utility.config("windowGlassRemovalMs"),
     }
     local verified = action == "open_window" and invoke(context, "objectOpen", window)
         or action == "smash_window" and invoke(context, "windowSmashed", window)
@@ -372,10 +372,10 @@ function Traversal.chooseWindowAction(window, arrival, context, actor, fromSquar
     local smashed = invoke(context, "windowSmashed", window) == true
     local glassRemoved = invoke(context, "windowGlassRemoved", window) == true
     local open = invoke(context, "objectOpen", window) == true
-    local climbMs = utility.config("windowClimbMs") or 1300
+    local climbMs = utility.config("windowClimbMs")
     arrival = tonumber(arrival) or math.huge
     if smashed and not glassRemoved then
-        if arrival > (utility.config("windowGlassRemovalMs") or 1400) + climbMs then
+        if arrival > (utility.config("windowGlassRemovalMs")) + climbMs then
             return "remove_glass", smashed, glassRemoved, open
         end
         return "climb_window_emergency", smashed, glassRemoved, open
@@ -383,7 +383,7 @@ function Traversal.chooseWindowAction(window, arrival, context, actor, fromSquar
     if open or smashed then return "climb_window", smashed, glassRemoved, open end
     local canOpen=SC.Topology.windowOpensFromSide(window,fromSquare)
     if canOpen
-        and arrival > (utility.config("windowOpenMs") or 1300) + climbMs then
+        and arrival > (utility.config("windowOpenMs")) + climbMs then
         return "open_window", smashed, glassRemoved, open
     end
     if SC.Topology.windowImmediateDanger(actor,intent) then return "smash_window", smashed, glassRemoved, open end
@@ -494,7 +494,7 @@ end
 function Traversal.occupiesDoorway(value, entry)
     local progress, lateral = Traversal.doorGeometry(entry, value)
     if progress == nil then return false end
-    local clearance = U().config("doorClearanceDistance") or 0.38
+    local clearance = U().config("doorClearanceDistance")
     return math.abs(progress) < clearance and lateral <= 0.55
 end
 
@@ -503,10 +503,10 @@ function Traversal.alignDoorApproach(actor, fromSquare, toSquare, intent, afford
     local entry = { fromSquare = fromSquare, toSquare = toSquare }
     local progress, lateral, forwardX, forwardY = Traversal.doorGeometry(entry, actor)
     if progress == nil then return false, "door_geometry_unavailable" end
-    local tolerance = utility.config("navigationDoorApproachLateralTolerance") or 0.18
+    local tolerance = utility.config("navigationDoorApproachLateralTolerance")
     local fence = affordance == "fence"
-    local setback = utility.config("doorClearanceDistance") or 0.38
-    local normalTolerance = utility.config("navigationFenceApproachNormalTolerance") or 0.12
+    local setback = utility.config("doorClearanceDistance")
+    local normalTolerance = utility.config("navigationFenceApproachNormalTolerance")
     -- Unlike a door, the fence climb must begin beside the rail. Being
     -- centred sideways while still most of a tile away is not an aligned
     -- climb position for the native action.
@@ -600,9 +600,9 @@ function Traversal.alignWindowApproach(actor, fromSquare, toSquare, intent, cont
     local entry = { fromSquare = fromSquare, toSquare = toSquare }
     local progress, lateral, forwardX, forwardY = Traversal.doorGeometry(entry, actor)
     if progress == nil then return false, "window_geometry_unavailable" end
-    local lateralTolerance = utility.config("navigationWindowApproachLateralTolerance") or 0.10
-    local normalTolerance = utility.config("navigationWindowApproachNormalTolerance") or 0.12
-    local setback = utility.config("navigationWindowApproachSetback") or 0.38
+    local lateralTolerance = utility.config("navigationWindowApproachLateralTolerance")
+    local normalTolerance = utility.config("navigationWindowApproachNormalTolerance")
+    local setback = utility.config("navigationWindowApproachSetback")
     if lateral <= lateralTolerance and math.abs(progress + setback) <= normalTolerance then
         -- ISClimbThroughWindow waits until faceDirection has finished before it
         -- submits the native climb. Do the same for companions so the animation
@@ -692,9 +692,9 @@ function Traversal.clearTraversalExit(actor, record, now, context)
     end
 
     local clearance = math.max(0.10,
-        tonumber(utility.config("navigationTraversalExitClearance")) or 0.38)
+        utility.config("navigationTraversalExitClearance"))
     local tolerance = math.max(0.02,
-        tonumber(utility.config("navigationTraversalExitTolerance")) or 0.08)
+        utility.config("navigationTraversalExitTolerance"))
     if progress >= clearance - tolerance and lateral <= tolerance then
         return true, "traversal_exit_clear"
     end
@@ -702,7 +702,7 @@ function Traversal.clearTraversalExit(actor, record, now, context)
     now = tonumber(now) or utility.nowMs()
     record.exitStartedAt = record.exitStartedAt or now
     record.exitDeadline = record.exitDeadline or (record.exitStartedAt
-        + (tonumber(utility.config("navigationTraversalExitTimeoutMs")) or 2000))
+        + (utility.config("navigationTraversalExitTimeoutMs")))
     if now >= record.exitDeadline then
         -- A successful native crossing must never become an unbounded owner.
         -- The retained route can still pull the actor away on its next edge.
@@ -839,7 +839,7 @@ end
 
 local function actorClearOfDoorway(actor, entry)
     local progress = Traversal.doorGeometry(entry, actor)
-    return progress ~= nil and progress >= (U().config("doorClearanceDistance") or 0.38)
+    return progress ~= nil and progress >= (U().config("doorClearanceDistance"))
 end
 
 local function grappleBlocksDoorway(actor, entry)
@@ -851,7 +851,7 @@ local function grappleBlocksDoorway(actor, entry)
     local actorProgress = Traversal.doorGeometry(entry, actor)
     if bodyProgress == nil or actorProgress == nil then return true end
     if bodyLateral > 0.55 then return false end
-    local clearance = utility.config("doorClearanceDistance") or 0.38
+    local clearance = utility.config("doorClearanceDistance")
     -- Another survivor may be crossing in either direction through a door
     -- opened by this actor. Their feet can be clear while the body is at the
     -- threshold or still on its opposite side.
@@ -900,7 +900,7 @@ function Traversal.closeOwnedDoors(actor, state, now, snapshot, context)
         elseif invoke(context, "objectOpen", entry.object)
             and not invoke(context, "sameSquare", utility.squareOf(actor), entry.fromSquare)
             and utility.distance(actor, entry.toSquare) <= 2.75
-            and now - entry.openedAt >= (utility.config("doorCloseDelayMs") or 700)
+            and now - entry.openedAt >= (utility.config("doorCloseDelayMs"))
             and now >= (state.recoveryDoorHoldUntil or 0)
             and safeToCloseDoor(entry, snapshot, actor, context) then
             local result, toggled = utility.call(entry.object, "ToggleDoor", actor)

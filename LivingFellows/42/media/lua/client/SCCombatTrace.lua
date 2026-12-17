@@ -23,15 +23,8 @@ local SC = LivingFellows
 SC.CombatTrace = SC.CombatTrace or {}
 local Trace = SC.CombatTrace
 
-local function config(key, fallback)
-    if SC.Config == nil or type(SC.Config.get) ~= "function" then return fallback end
-    local value = SC.Config.get(key)
-    if value == nil then return fallback end
-    return value
-end
-
 local function enabled()
-    return config("combatTraceEnabled", false) == true
+    return SC.Config.get("combatTraceEnabled") == true
 end
 
 local function nowMs()
@@ -96,7 +89,7 @@ function Trace.pulse(current, sustained, dropped, livePairs)
     local live = tonumber(livePairs) or 0
     if live > window.peakPairs then window.peakPairs = live end
 
-    local interval = tonumber(config("combatTraceIntervalMs", 2000)) or 2000
+    local interval = SC.Config.get("combatTraceIntervalMs")
     local elapsed = current - window.startedAt
     if elapsed < interval then return end
 
@@ -109,7 +102,7 @@ function Trace.pulse(current, sustained, dropped, livePairs)
     local seconds = elapsed / 1000
     local requestRate = seconds > 0 and (window.entries / seconds) or 0
     local entryRate = seconds > 0 and (window.started / seconds) or 0
-    local threshold = tonumber(config("combatTraceReentryPerSecond", 3)) or 3
+    local threshold = SC.Config.get("combatTraceReentryPerSecond")
     if window.entries > 0 or window.sustained > 0 or window.dropped > 0 then
         local detail = ""
         for reason, count in pairs(window.refusals) do

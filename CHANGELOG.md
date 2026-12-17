@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.297 - Use live catalog values in combat and navigation
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Read combat, senses, navigation, traversal and performance values from the loaded catalog while preserving thresholds and movement policy.
+
 ## 0.27.296 - Load the real config in gameplay tests
 
 Bridge protocol 42.22-isocompanion-41.

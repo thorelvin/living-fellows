@@ -28,10 +28,6 @@ local function nowMs()
     return SC.GameplayUtil and SC.GameplayUtil.nowMs() or getTimestampMs()
 end
 
-local function config(name, fallback)
-    return SC.Config and tonumber(SC.Config.get(name)) or fallback
-end
-
 function Traversal.tallFenceRetryPending(actor, current)
     local retryAt = tallFenceRetryAt[actor]
     return retryAt ~= nil and (current or nowMs()) < retryAt
@@ -169,15 +165,15 @@ local function considerWallClimbReaction(record, current)
     local utility = SC.GameplayUtil
     if type(dialogue) ~= "table" or type(dialogue.say) ~= "function"
         or type(utility) ~= "table" or type(utility.stableHash) ~= "function" then return end
-    local actorGap = config("wallClimbReactionActorCooldownMs", 10000)
+    local actorGap = SC.Config.get("wallClimbReactionActorCooldownMs")
     if type(dialogue.lastSpokenAt) == "function"
         and current - (tonumber(dialogue.lastSpokenAt(record.actor)) or -math.huge)
             < actorGap then return end
     if current - lastWallClimbReactionAt
-        < config("wallClimbReactionGroupCooldownMs", 3000) then return end
+        < SC.Config.get("wallClimbReactionGroupCooldownMs") then return end
 
     local chance = math.max(0, math.min(100,
-        config("wallClimbReactionChancePercent", 35)))
+        SC.Config.get("wallClimbReactionChancePercent")))
     local salt = tostring(utility.idOf(record.actor)) .. ":wall-climb:"
         .. outcome .. ":" .. tostring(record.startedAt)
     if utility.stableHash(salt) % 100 >= chance then return end
@@ -216,13 +212,13 @@ local function traversalStateBlocker(actor, action)
 end
 
 local function startTimeoutMs(effectOnly)
-    if effectOnly then return config("nativeTraversalEffectStartTimeoutMs", 3500) end
-    return config("nativeTraversalStartTimeoutMs", 1500)
+    if effectOnly then return SC.Config.get("nativeTraversalEffectStartTimeoutMs") end
+    return SC.Config.get("nativeTraversalStartTimeoutMs")
 end
 
 local function finishTimeoutMs(rope)
-    if rope then return config("nativeTraversalRopeTimeoutMs", 30000) end
-    return config("nativeTraversalTimeoutMs", 15000)
+    if rope then return SC.Config.get("nativeTraversalRopeTimeoutMs") end
+    return SC.Config.get("nativeTraversalTimeoutMs")
 end
 
 -- Submit a deferred climb once the stock graph can consume its event. The
@@ -536,7 +532,7 @@ function Traversal.poll(actor, current)
         local utility = SC.GameplayUtil
         if record.phase == "failed" and record.action == "climb_wall"
             and utility and utility.isCompanion and utility.isCompanion(actor) then
-            tallFenceRetryAt[actor] = current + config("navigationTraversalRetryWindowMs", 30000)
+            tallFenceRetryAt[actor] = current + SC.Config.get("navigationTraversalRetryWindowMs")
         end
         if record.phase == "completed" then record.destinationVerifiedAt = current end
     elseif record.toSquare and current >= record.startDeadline then

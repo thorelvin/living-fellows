@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 
 from custody_registrations import NAME, members, nesting, skip_function, tokenize
+from test_kahlua_headroom import BINARY, KEYWORDS, UNARY
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -238,25 +239,47 @@ class LuaFile:
                 if call and call.args:
                     yield call
 
+    def read_start(self, index):
+        while True:
+            if self.words[index] in {")", "]"}:
+                opening = self.starts[index]
+                before = opening - 1
+                if before >= 0 and NAME.fullmatch(self.words[before]) and self.words[before] not in KEYWORDS:
+                    index = before
+                    continue
+                return opening
+            if index >= 2 and self.words[index - 1] == ".":
+                index -= 2
+            else:
+                return index
+
     def fallback(self, call):
         if call.style == "wrapper" and len(call.args) >= 2:
             default = self.literal(call.args[1])
             if default is not None:
                 yield default, call.stop
-        stop = call.stop
+
+        first, stop = self.read_start(call.name), call.stop
         while stop < len(self.words) and self.words[stop] == ")":
-            # Close only a group or tonumber, not an unrelated function.
             opening = self.starts[stop]
-            if opening > 0 and self.words[opening - 1] == "tonumber":
-                stop += 1
-            elif opening > 0 and (
-                self.tokens[opening - 1].kind in {"name", "string"}
-                and self.words[opening - 1] not in {"and", "or", "not", "if", "while", "return", "then", "elseif", "until"}
-                or self.words[opening - 1] in {")", "]", "}"}
+            if opening != first - 1:
+                break
+            before = opening - 1
+            if before >= 0 and self.words[before] == "tonumber":
+                first = before
+            elif before >= 0 and (
+                NAME.fullmatch(self.words[before]) and self.words[before] not in KEYWORDS
+                or self.words[before] in {")", "]", "}"}
             ):
                 break
             else:
-                stop += 1
+                first = opening
+            stop += 1
+
+        # In 'condition and read() or alternative', the alternative also
+        # handles a false condition and belongs to the surrounding expression.
+        if first > 0 and self.words[first - 1] in (BINARY | UNARY) - {"or"}:
+            return
         if self.words[stop:stop + 1] == ["or"] and stop + 1 < len(self.words):
             first = stop + 1
             end = self.ends[first] + 1 if self.words[first] == "(" else first + (2 if self.words[first] == "-" else 1)

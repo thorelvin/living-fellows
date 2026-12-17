@@ -84,12 +84,6 @@ function Performance.preciseNowMs()
     return nowMs()
 end
 
-local function configured(key, fallback)
-    local value = SC.Config and type(SC.Config.get) == "function" and SC.Config.get(key) or nil
-    value = tonumber(value)
-    return value ~= nil and value or fallback
-end
-
 local function cacheBucket(name)
     local bucket = cache[name]
     if bucket == nil then
@@ -165,9 +159,9 @@ end
 
 local function cacheLimits()
     local namespaceLimit = math.max(1,
-        math.floor(configured("performanceCacheNamespaceLimit", 512)))
+        math.floor(SC.Config.get("performanceCacheNamespaceLimit")))
     local totalLimit = math.max(namespaceLimit,
-        math.floor(configured("performanceCacheTotalLimit", 1024)))
+        math.floor(SC.Config.get("performanceCacheTotalLimit")))
     return namespaceLimit, totalLimit
 end
 
@@ -222,7 +216,7 @@ local function evictGlobalOldest()
 end
 
 local function sampleWindow()
-    return math.max(16, math.floor(configured("performanceSampleWindow", 120)))
+    return math.max(16, math.floor(SC.Config.get("performanceSampleWindow")))
 end
 
 local function pushSample(list, value)
@@ -272,7 +266,7 @@ local function updateMetric(metric, elapsed, units, yielded)
     metric.lastMs = elapsed
     metric.maxMs = math.max(metric.maxMs, elapsed)
     metric.units = metric.units + math.max(0, tonumber(units) or 0)
-    if elapsed > configured("frameBudgetMs", 3) then
+    if elapsed > SC.Config.get("frameBudgetMs") then
         metric.overBudget = metric.overBudget + 1
     end
     if yielded == true then
@@ -323,18 +317,18 @@ end
 
 local function updateLoadLevel()
     local evaluationFrames = math.max(15,
-        math.floor(configured("performanceLoadEvaluationFrames", 60)))
+        math.floor(SC.Config.get("performanceLoadEvaluationFrames")))
     if totals.frames == 0 or totals.frames % evaluationFrames ~= 0 then return end
     local cooldown = math.max(evaluationFrames,
-        math.floor(configured("performanceLoadChangeCooldownFrames", 120)))
+        math.floor(SC.Config.get("performanceLoadChangeCooldownFrames")))
     if totals.frames - lastLoadChangeFrame < cooldown then return end
     local over = 0
-    local budget = configured("frameBudgetMs", 3)
+    local budget = SC.Config.get("frameBudgetMs")
     for _, sample in ipairs(frameSamples) do if sample > budget then over = over + 1 end end
     local ratio = #frameSamples > 0 and over / #frameSamples or 0
     local p95 = percentile(frameSamples, 0.95)
-    local raiseRatio = configured("performanceLoadRaiseRatio", 0.22)
-    local lowerRatio = configured("performanceLoadLowerRatio", 0.05)
+    local raiseRatio = SC.Config.get("performanceLoadRaiseRatio")
+    local lowerRatio = SC.Config.get("performanceLoadLowerRatio")
     if (ratio >= raiseRatio or p95 > budget * 1.5) and loadLevel < 3 then
         loadLevel = loadLevel + 1
         lastLoadChangeFrame = totals.frames
@@ -346,13 +340,13 @@ end
 
 function Performance.beginFrame(budgetMs, startedAt)
     local current = tonumber(startedAt) or nowMs()
-    sweepCache(current, configured("performanceCacheSweepPerFrame", 24))
+    sweepCache(current, SC.Config.get("performanceCacheSweepPerFrame"))
     frameSequence = frameSequence + 1
     frame = {
         id = frameSequence,
         startedAt = current,
         startedPrecise = Performance.preciseNowMs(),
-        budgetMs = math.max(0.1, tonumber(budgetMs) or configured("frameBudgetMs", 3)),
+        budgetMs = math.max(0.1, tonumber(budgetMs) or SC.Config.get("frameBudgetMs")),
         used = {},
         yielded = {},
     }
@@ -376,10 +370,10 @@ function Performance.claimUnits(kind, requested, urgent, tracked)
     if requested == 0 or frame == nil then return requested end
     local configKey = quotaKeys[kind]
     if configKey == nil then return requested end
-    local base = math.max(1, math.floor(configured(configKey, requested)))
+    local base = math.max(1, math.floor(SC.Config.get(configKey)))
     local limit = math.max(1, math.floor(base * loadScale()))
     if urgent == true then
-        limit = math.max(limit, math.floor(configured("performanceUrgentUnitFloor", 96)))
+        limit = math.max(limit, math.floor(SC.Config.get("performanceUrgentUnitFloor")))
     end
     local used = tonumber(frame.used[kind]) or 0
     local granted = math.max(0, math.min(requested, limit - used))
@@ -595,7 +589,7 @@ function Performance.cachePut(namespace, key, value, ttlMs, current)
     end
     entry.value = value
     entry.expires = current + math.max(1, tonumber(ttlMs)
-        or configured("performanceCacheTtlMs", 250))
+        or SC.Config.get("performanceCacheTtlMs"))
     local namespaceLimit, totalLimit = cacheLimits()
     while bucket.count > namespaceLimit do
         if not evictBucketOldest(name, bucket) then break end
@@ -694,7 +688,7 @@ function Performance.snapshot()
         frames = totals.frames,
         frameSamples = #frameSamples,
         sampleWindow = sampleWindow(),
-        frameBudgetMs = configured("frameBudgetMs", 3),
+        frameBudgetMs = SC.Config.get("frameBudgetMs"),
         lastFrameMs = frameSamples[frameSamples.head or 0] or 0,
         p50FrameMs = percentile(frameSamples, 0.50),
         p95FrameMs = percentile(frameSamples, 0.95),

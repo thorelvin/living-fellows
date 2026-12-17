@@ -77,7 +77,7 @@ end
 local function anchorReaches(member, x, y)
     local anchor = member.capability and member.capability.anchor
     if not anchor then return true end
-    local reach = (tonumber(U().config("guardRadius")) or 5) + 1
+    local reach = (U().config("guardRadius")) + 1
     return distanceSq(anchor.x + 0.5, anchor.y + 0.5, x, y) <= reach * reach
 end
 
@@ -151,7 +151,7 @@ local function collectThreats(views, members, player, z)
                     if posture ~= "downed" or (facts and facts.gettingUp) then
                         local d2 = nearestMemberSq(members, tx, ty)
                         local arriving = tonumber(threat.timeToImpactMs)
-                        local horizon = tonumber(U().config("combatSquadArrivalZeroMs")) or 8000
+                        local horizon = U().config("combatSquadArrivalZeroMs")
                         if (posture ~= "crawler" or d2 <= 2 * 2
                             or (arriving ~= nil and arriving <= horizon))
                             and (d2 <= 6 * 6 or (d2 <= 12 * 12
@@ -290,9 +290,9 @@ local DOCTRINE_SHIFT = { weapons_free = 1, ranged_support = -1 }
 local function fitMember(member)
     local utility = U()
     return (tonumber(member.health) or 0)
-            >= (tonumber(utility.config("combatSquadFitHealth")) or 70)
+            >= (utility.config("combatSquadFitHealth"))
         and utility.characterStatValue(member.actor, "ENDURANCE", 1)
-            >= (tonumber(utility.config("combatSquadFitEndurance")) or 0.5)
+            >= (utility.config("combatSquadFitEndurance"))
 end
 
 -- How many zombies this member can hold at once: two when fit, one when worn,
@@ -301,7 +301,7 @@ function Squad.holds(member)
     if not member or not member.capable then return 0 end
     local utility = U()
     local fit = fitMember(member)
-    local base = fit and (tonumber(utility.config("combatSquadZombiesPerFighter")) or 2) or 1
+    local base = fit and (utility.config("combatSquadZombiesPerFighter")) or 1
     local data = utility.modData(member.actor)
     local doctrine = type(data) == "table" and data.SC_CombatDoctrine or nil
     return math.max(1, base + (DOCTRINE_SHIFT[doctrine] or 0))
@@ -311,8 +311,8 @@ end
 function Squad.arrivalWeight(ms)
     ms = tonumber(ms)
     if ms == nil then return 0 end
-    local full = tonumber(U().config("combatSquadArrivalFullMs")) or 3000
-    local zero = tonumber(U().config("combatSquadArrivalZeroMs")) or 8000
+    local full = U().config("combatSquadArrivalFullMs")
+    local zero = U().config("combatSquadArrivalZeroMs")
     if ms <= full then return 1 end
     if ms >= zero then return 0 end
     return (zero - ms) / (zero - full)
@@ -352,13 +352,13 @@ local function build(actor, snapshot, cohort, now, x, y, z, player, previous)
     -- Fight while every zombie in reach is within the squad's capacity, give
     -- ground when it is not (now or within the forecast), and pull out when
     -- the arrivals would leave it well over.
-    local margin = tonumber(U().config("combatSquadDisengageMargin")) or 2
+    local margin = U().config("combatSquadDisengageMargin")
     local wanted = "engage"
     if capableCount == 0 or forecast > capacity + margin then wanted = "disengage"
     elseif active > capacity or forecast > capacity then wanted = "give_ground"
     elseif #threats == 0 then wanted = "regroup" end
     local mode, modeSince = wanted, now
-    local dwell = tonumber(U().config("combatSquadModeDwellMs")) or 1500
+    local dwell = U().config("combatSquadModeDwellMs")
     if previous and previous.mode then
         local since = tonumber(previous.modeSince) or now
         if previous.mode == wanted then modeSince = since
@@ -436,7 +436,7 @@ function Squad.covering(actor, plan, snapshot, now)
     if not withdrawal or withdrawal.rearGuard ~= actor then return false end
     now = now or U().nowMs()
     if now - (tonumber(withdrawal.since) or now)
-        >= (tonumber(U().config("combatSquadRearGuardCoverMs")) or 3000) then return false end
+        >= (U().config("combatSquadRearGuardCoverMs")) then return false end
     snapshot = type(snapshot) == "table" and snapshot or {}
     if snapshot.encircled == true then return false end
     local immediate = tonumber(snapshot.reachableImmediateCount)
@@ -488,8 +488,8 @@ local function callOut(previous, plan, now)
     local key = tostring(plan.key)
     local record = lastCallAt[key] or {}
     lastCallAt[key] = record
-    local groupGap = tonumber(U().config("combatSquadCallOutGapMs")) or 6000
-    local repeatGap = tonumber(U().config("combatSquadCallOutRepeatMs")) or 20000
+    local groupGap = U().config("combatSquadCallOutGapMs")
+    local repeatGap = U().config("combatSquadCallOutRepeatMs")
     if now < (tonumber(record.any) or 0) + groupGap
         or now < (tonumber(record[topic]) or 0) + repeatGap then return nil end
     -- Pulling out with a rear guard: it tells the others to go.
@@ -619,8 +619,8 @@ local function engagedAwayFrom(actor, threat, x, y, tx, ty)
     if ox == nil then return false end
     local onOther = math.sqrt(distanceSq(ox, oy, tx, ty))
     return math.sqrt(distanceSq(x, y, tx, ty)) >= onOther
-        - (utility.config("zombieTargetSwitchAdvantage") or 0.75)
-        + (utility.config("combatEngagedElsewhereMargin") or 0.25)
+        - (utility.config("zombieTargetSwitchAdvantage"))
+        + (utility.config("combatEngagedElsewhereMargin"))
 end
 
 -- Reject a flank before an expensive route proof when it crosses the crowd.
@@ -631,7 +631,7 @@ function Squad.safePosition(actor, target, x, y, z, snapshot, now, options)
     if ax == nil then return false end
     local relaxed = type(options) == "table" and options.engagedElsewhere == true
     local engagedClearance = relaxed
-        and (U().config("combatSwingSpotEngagedClearance") or 1.0) or nil
+        and (U().config("combatSwingSpotEngagedClearance")) or nil
     for index, threat in ipairs(snapshot.threats or {}) do
         if index > 64 then break end
         if threat.actor and threat.actor ~= target and threat.obstructed ~= true

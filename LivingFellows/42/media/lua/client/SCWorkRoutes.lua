@@ -147,8 +147,7 @@ local function removeEntry(entry, evicted)
 end
 
 local function enforceLimit()
-    local maximum = math.max(1, math.floor(tonumber(
-        U().config("navigationWorkRouteMaximum")) or 32))
+    local maximum = math.max(1, math.floor(U().config("navigationWorkRouteMaximum")))
     while entryCount > maximum do
         local oldest = nil
         for _, bucket in pairs(routes) do
@@ -163,8 +162,7 @@ end
 
 function Routes.record(key, path, now)
     if key == nil then return false end
-    local maximumSquares = math.max(3, math.floor(tonumber(
-        U().config("navigationWorkRouteMaximumSquares")) or 192))
+    local maximumSquares = math.max(3, math.floor(U().config("navigationWorkRouteMaximumSquares")))
     local points = coordinates(path, maximumSquares)
     if points == nil then return false end
     local firstX, firstY, firstZ = point(points, 1)
@@ -176,8 +174,7 @@ function Routes.record(key, path, now)
         if candidate.startKey == startKey then entry = candidate break end
     end
     if entry == nil then
-        local variants = math.max(1, math.floor(tonumber(
-            U().config("navigationWorkRouteVariants")) or 3))
+        local variants = math.max(1, math.floor(U().config("navigationWorkRouteVariants")))
         if #bucket >= variants then
             local oldest = bucket[1]
             for index = 2, #bucket do
@@ -212,7 +209,7 @@ function Routes.invalidate(entry, now, reason)
     if type(entry) ~= "table" then return end
     entry.failures = (tonumber(entry.failures) or 0) + 1
     entry.lastFailure = tostring(reason or "route_changed")
-    entry.retryAt = now + (U().config("navigationWorkRouteRetryMs") or 1500)
+    entry.retryAt = now + (U().config("navigationWorkRouteRetryMs"))
     totals.invalidations = totals.invalidations + 1
     Routes.count("navigation.work-route.invalidations")
     if entry.failures >= 3 then removeEntry(entry, true) end
@@ -232,8 +229,7 @@ local function resolveSuffix(entry, firstIndex)
 end
 
 local function validatePrefix(path, options)
-    local maximum = math.max(1, math.floor(tonumber(
-        U().config("navigationWorkRouteValidationEdges")) or 4))
+    local maximum = math.max(1, math.floor(U().config("navigationWorkRouteValidationEdges")))
     for index = 2, math.min(#path, maximum + 1) do
         local fromSquare, toSquare = path[index - 1], path[index]
         if not N()._adjacentStepForWorkRoutes(fromSquare, toSquare) then
@@ -263,12 +259,9 @@ local function lookupWithinBatch(actor, sourceSquare, key, options, now)
     local sx, sy, sz = U().position(sourceSquare)
     if sx == nil then return nil, nil, "route_source_unavailable" end
     sx, sy, sz = math.floor(sx), math.floor(sy), math.floor(sz or 0)
-    local ageLimit = math.max(1000, tonumber(
-        U().config("navigationWorkRouteMaximumAgeMs")) or 1800000)
-    local joinMaximum = math.max(0, math.floor(tonumber(
-        U().config("navigationWorkRouteJoinMaximumSteps")) or 12))
-    local attempts = math.max(1, math.floor(tonumber(
-        U().config("navigationWorkRouteJoinCandidates")) or 2))
+    local ageLimit = math.max(1000, U().config("navigationWorkRouteMaximumAgeMs"))
+    local joinMaximum = math.max(0, math.floor(U().config("navigationWorkRouteJoinMaximumSteps")))
+    local attempts = math.max(1, math.floor(U().config("navigationWorkRouteJoinCandidates")))
     local candidates, expired = {}, {}
     for _, entry in ipairs(bucket) do
         if now - (tonumber(entry.recordedAt) or now) > ageLimit then

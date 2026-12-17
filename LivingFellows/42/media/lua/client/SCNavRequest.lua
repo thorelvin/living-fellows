@@ -116,7 +116,7 @@ local function searchAndPublish(operations, utility, trace, actor, state,
         end
     end
     local requestedNodes = tonumber(pathOptions.nodeBudget)
-        or utility.config("navigationNodeBudget") or 220
+        or utility.config("navigationNodeBudget")
     local grantedNodes = requestedNodes
     local unitClaim
     if not overdue and SC.Performance and type(SC.Performance.claimUnits) == "function" then
@@ -243,7 +243,7 @@ local function searchAndPublish(operations, utility, trace, actor, state,
     state.stealthRouteExposure = path and routeReport
         and routeReport.selectedDanger or nil
     state.nextStealthRepathAt = requestIntent.stealthAvoidance
-        and now + (utility.config("navigationStealthRepathMs") or 1800) or nil
+        and now + (utility.config("navigationStealthRepathMs")) or nil
     state.pathEmergencyVegetation = requestIntent.urgent == true and routeReport
         and routeReport.selectedEmergencyVegetation == true
     state.pathIndex = path and 2 or 1
@@ -251,7 +251,7 @@ local function searchAndPublish(operations, utility, trace, actor, state,
     state.routeSelectedIndex = routeReport and routeReport.selectedOriginalIndex or 1
     state.routeSelectedScore = routeReport and routeReport.selectedScore or nil
     state.routeEvaluations = routeReport and routeReport.routes or nil
-    state.nextRepathAt = now + (utility.config("navigationRepathMs") or 900)
+    state.nextRepathAt = now + (utility.config("navigationRepathMs"))
     SC.Navigation._joinCompletedSearchPath(actor, state, sourceSquare,
         completedSearch, requestIntent, now)
     return nil, goalSquare
@@ -280,7 +280,7 @@ function Request.planRoute(operations, utility, trace, actor, state, sourceSquar
         routeMemory = state.routeMemory,
         now = now,
         vegetationScale = requestIntent.urgent == true
-            and (utility.config("navigationEmergencyVegetationScale") or 0.2) or 1,
+            and (utility.config("navigationEmergencyVegetationScale")) or 1,
         -- Ordinary travel never enters active fire or a live trap. A
         -- survival-critical route may do so only at a deliberately large
         -- cost when topology finds no safe alternative.
@@ -331,7 +331,7 @@ function Request.planRoute(operations, utility, trace, actor, state, sourceSquar
     end
     if requestIntent.stealthAvoidance then
         pathOptions.stealthAvoidance = true
-        pathOptions.nodeBudget = utility.config("navigationStealthNodeBudget") or 320
+        pathOptions.nodeBudget = utility.config("navigationStealthNodeBudget")
         -- Score against a small refreshable overlay rather than the frozen
         -- request snapshot, so a threat that dies or leaves during this
         -- multi-frame search stops distorting the route (review 3.5).
@@ -357,7 +357,7 @@ function Request.planRoute(operations, utility, trace, actor, state, sourceSquar
             if trace then trace:mark("nav.plan_fast_open_route") end
             if stationaryRouting then
                 pathOptions.maximumSteps = utility.config(
-                    "navigationStationaryFastRouteMaximumSteps") or 24
+                    "navigationStationaryFastRouteMaximumSteps")
                 SC.WorkRoutes.count("navigation.stationary-fast.lookups")
             end
             -- In a verified open-ground column, a moving teammate on a
@@ -425,7 +425,7 @@ function Request.planRoute(operations, utility, trace, actor, state, sourceSquar
             state.routeEvaluations = nil
             state.lastProgressAt = now
             state.nextRepathAt = now
-                + (utility.config("navigationRepathMs") or 900)
+                + (utility.config("navigationRepathMs"))
             state.routeReplanCount = (state.routeReplanCount or 0) + 1
             SC.Navigation._resetRouteProjection(state)
         end
@@ -484,12 +484,12 @@ local function configureTacticalRetreat(operations, actor, sourceSquare, nextSqu
         or operations.squareNearTree(sourceSquare) or operations.squareNearTree(nextSquare)
         or operations.squareNearVehicle(sourceSquare) or operations.squareNearVehicle(nextSquare)
         or snapshot.encircled == true
-        or immediate > (U().config("combatTacticalRetreatMaxImmediate") or 1)
+        or immediate > (U().config("combatTacticalRetreatMaxImmediate"))
     local distance = threat and U().distance(actor, threat) or math.huge
     unsafe = unsafe or threat == nil or not U().sameFloor(actor, threat)
         or not U().canSee(actor, threat)
-        or distance < (U().config("combatTacticalRetreatMinDistance") or 1.45)
-        or distance > (U().config("combatTacticalRetreatMaxDistance") or 6.5)
+        or distance < (U().config("combatTacticalRetreatMinDistance"))
+        or distance > (U().config("combatTacticalRetreatMaxDistance"))
         or U().edgeBlocked(sourceSquare, nextSquare)
         or operations.turnAt(sourceSquare, nextSquare, afterSquare) ~= nil
 
@@ -695,7 +695,7 @@ local function traverseEdge(operations, utility, trace, actor, state, sourceSqua
             if not utility.stop(actor) then return false, "traffic_priority_stop_rejected" end
             return true, "waiting_for_companion_clearance"
         end
-        local yieldAfter = utility.config("navigationYieldMs") or 900
+        local yieldAfter = utility.config("navigationYieldMs")
         if blockerType == "player_crowd" and waited >= yieldAfter
             and utility.sameSquare(blocker, nextSquare) then
             -- The route planner only charges a modest crowd cost, so it can
@@ -721,13 +721,13 @@ local function traverseEdge(operations, utility, trace, actor, state, sourceSqua
             return true, "yielding_personal_space"
         end
         local requestAfter = crowdChoke
-            and (utility.config("navigationChokeCrowdRequestMs") or 350)
-            or (utility.config("navigationCrowdRequestMs") or 1400)
+            and (utility.config("navigationChokeCrowdRequestMs"))
+            or (utility.config("navigationCrowdRequestMs"))
         -- A delayed decision may first see this occupied square after the
         -- deadlock deadline. Give the priority worker one clearance attempt
         -- in that case, then fall back to the normal detour if it still fails.
         if ownRightOfWay and waited >= requestAfter and (not state.triedCrowdClearance
-            or waited < (utility.config("navigationTrafficDeadlockMs") or 2200)) then
+            or waited < (utility.config("navigationTrafficDeadlockMs"))) then
             state.triedCrowdClearance = true
             local otherState = operations.stateFor(blocker)
             if otherState.forcedYieldFor ~= actor then
@@ -760,7 +760,7 @@ local function traverseEdge(operations, utility, trace, actor, state, sourceSqua
                 "lateral_yield", now, "dynamic_square", "high")
             return true, "yielding_personal_space"
         end
-        if waited >= (utility.config("navigationTrafficDeadlockMs") or 2200)
+        if waited >= (utility.config("navigationTrafficDeadlockMs"))
             and SC.Navigation.rememberCrowdedSquare(state, blocker, nextSquare, now) then
             state.path, state.pathGoalSquare, state.pathSearch = nil, nil, nil
             state.pathIndex, state.nextRepathAt = 1, 0
@@ -790,7 +790,7 @@ local function traverseEdge(operations, utility, trace, actor, state, sourceSqua
     requestIntent.path = state.path
     requestIntent.pathIndex = state.pathIndex
     local nextDistance = utility.distance(actor, nextSquare)
-    if nextDistance <= (utility.config("navigationMicroDistance") or 1.45)
+    if nextDistance <= (utility.config("navigationMicroDistance"))
         and not utility.edgeBlocked(sourceSquare, nextSquare) and kind == "open" then
         requestIntent.direct = true
         requestIntent.collisionValidated = true
@@ -1015,7 +1015,7 @@ function Request.advanceRoute(operations, utility, trace, actor, state, sourceSq
         end
     end
     if operations.poorSight(actor, sourceSquare, nextSquare or goalSquare, afterSquare, requestIntent) then
-        state.weaponReadyUntil = now + (utility.config("navigationWeaponReadyHoldMs") or 1200)
+        state.weaponReadyUntil = now + (utility.config("navigationWeaponReadyHoldMs"))
     end
     -- Continuous approaches cross several room edges without a tactical
     -- pause. Raising the weapon here puts a local-player companion into
@@ -1078,7 +1078,7 @@ function Request.advanceRoute(operations, utility, trace, actor, state, sourceSq
             local failureClass = type(failure) == "table" and failure.failureClass
                 or "blocked_static"
             state.nextRepathAt = now
-                + (utility.config("navigationTerminalRetryMs") or 8000)
+                + (utility.config("navigationTerminalRetryMs"))
             operations.recordMovement(actor, "path_terminal", {
                 status = failureClass,
                 targetSquare = goalSquare,

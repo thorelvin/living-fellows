@@ -1068,7 +1068,7 @@ local function classifyEdge(actor, fromSquare, toSquare, options)
             return result
         end
         hazardCost = hazardCost
-            + (tonumber(U().config("navigationFireEmergencyPenalty")) or 80)
+            + (U().config("navigationFireEmergencyPenalty"))
     end
     if hazards.explosiveTrap then
         if options.allowHazards ~= true then
@@ -1076,11 +1076,11 @@ local function classifyEdge(actor, fromSquare, toSquare, options)
             return result
         end
         hazardCost = hazardCost
-            + (tonumber(U().config("navigationExplosiveTrapEmergencyPenalty")) or 60)
+            + (U().config("navigationExplosiveTrapEmergencyPenalty"))
     end
     if hazards.brokenGlass then
         hazardCost = hazardCost
-            + (tonumber(U().config("navigationBrokenGlassPenalty")) or 8)
+            + (U().config("navigationBrokenGlassPenalty"))
     end
     local vehicle, vehicleOk = nativeFacts and nativeFacts.vehicle, nativeFacts ~= nil
     if not nativeFacts then vehicle, vehicleOk = U().call(toSquare, "getVehicleContainer") end

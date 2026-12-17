@@ -35,12 +35,6 @@ local function U()
     return SC.GameplayUtil
 end
 
-local function config(key, fallback)
-    local value = U() and U().config(key)
-    if value == nil then return fallback end
-    return value
-end
-
 local function eligible(actor)
     return U() ~= nil and U().isValidActor(actor) == true
 end
@@ -95,7 +89,7 @@ local function applyWound(actor, kind)
     if part == nil then return false, "no_body_part" end
 
     local key = kind == "bite" and "zombieBiteDamage" or "zombieScratchDamage"
-    local damage = config(key, kind == "bite" and 12 or 6)
+    local damage = U().config(key)
     local health = number(part, "getHealth") or 100
     local _, healthOk, healthErr = U().call(part, "SetHealth", math.max(0.0, health - damage))
     if healthOk ~= true then return false, "SetHealth:" .. tostring(healthErr) end
@@ -189,7 +183,7 @@ local function attackEpisodeFacts(zombie, actor)
     if select(1, U().call(zombie, "getTarget")) ~= actor then return facts end
     local distance = U().distance(zombie, actor)
     if distance == math.huge then return facts end
-    if distance > config("zombieAttackHoldRadius", 3.0) then return facts end
+    if distance > U().config("zombieAttackHoldRadius") then return facts end
     local stateName = tostring(select(1, U().call(zombie, "getCurrentState")))
     local attacking = stateName:find("AttackState") ~= nil
         or select(1, U().call(zombie, "isZombieAttacking", actor)) == true
@@ -217,7 +211,7 @@ local function episodeReceipt(swing, facts, current)
     end
     local since = tonumber(swing.successAt)
     if since ~= nil and current - since
-        >= config("zombieAttackProcessingGraceMs", 900) then
+        >= U().config("zombieAttackProcessingGraceMs") then
         -- Neither a verdict nor a finished clip within the grace. Surface it as
         -- its own outcome rather than silently guessing either way.
         return "processing_unobserved", true
@@ -303,13 +297,13 @@ end
 local function rememberPair(zombie, actor, current)
     local entry = engagedPairs[zombie]
     if entry == nil then
-        if engagedCount >= config("zombieAttackSustainMaxPairs", 24) then return false end
+        if engagedCount >= U().config("zombieAttackSustainMaxPairs") then return false end
         engagedCount = engagedCount + 1
         entry = {}
         engagedPairs[zombie] = entry
     end
     entry.actor = actor
-    entry.expiresAt = current + config("zombieAttackSustainExpiryMs", 1500)
+    entry.expiresAt = current + U().config("zombieAttackSustainExpiryMs")
     if actor ~= nil then
         local held = tonumber(engagedVictims[actor]) or 0
         if entry.expiresAt > held then engagedVictims[actor] = entry.expiresAt end
@@ -374,7 +368,7 @@ function ZombieAttack.sustainPulse(current)
 end
 
 local function sustainNativeEngagement(zombie, actor, current, elapsed, distance)
-    local delay = config("zombieAttackEngageAssistDelayMs", 500)
+    local delay = U().config("zombieAttackEngageAssistDelayMs")
     if elapsed * 1000 < delay then return false, "warning_delay" end
 
     -- This bridge call is intentionally NOT throttled. IsoZombie.postupdate()
@@ -384,7 +378,7 @@ local function sustainNativeEngagement(zombie, actor, current, elapsed, distance
     -- obstruction on every call before touching that visibility bit.
     local attackAccepted, attackReason, attackStarted =
         false, "outside_native_start_range", false
-    if distance <= config("zombieAttackNativeStartRadius", 0.72) then
+    if distance <= U().config("zombieAttackNativeStartRadius") then
         attackAccepted, attackReason, attackStarted = requestNativeAttack(zombie, actor)
     end
     if attackAccepted or attackStarted then
@@ -409,7 +403,7 @@ end
 -- walls and closed doors.
 local function restoreRecentCloseTarget(zombie, actor, current, lastTargetAt, distance, reach)
     if lastTargetAt == nil
-        or current - lastTargetAt > config("zombieAttackTargetMemoryMs", 1200)
+        or current - lastTargetAt > U().config("zombieAttackTargetMemoryMs")
         or distance > reach then
         return false
     end
@@ -465,7 +459,7 @@ local function grabBark(actor, topic, lastWordsCircumstance)
     if spoken ~= true then return end
     local x, y, z = U().position(actor)
     if x == nil then return end
-    local radius = config("combatBarkSoundRadius", 8)
+    local radius = U().config("combatBarkSoundRadius")
     if SC.Senses and type(SC.Senses.hear) == "function" then
         pcall(SC.Senses.hear, actor, x, y, z, radius, 10, "companion_grab_bark")
     end
@@ -491,14 +485,14 @@ local function resolveGrapple(actor, current, attackers, evidence)
         return "in_vehicle"
     end
     local grabbed = grabState[actor]
-    local threshold = config("zombieGrabThreshold", 3)
+    local threshold = U().config("zombieGrabThreshold")
     if grabbed and grabbed.pinned then
         -- Once the grace window has expired, the drag-down is fatal. Keep the
         -- living actor in the native death pose just long enough to own its
         -- final chat bubble; thinning the pile during this farewell cannot turn
         -- it into a false-alarm death speech.
         if grabbed.finalWordsAt ~= nil then
-            if current - grabbed.finalWordsAt < config("lastWordsDeathDelayMs", 3000) then
+            if current - grabbed.finalWordsAt < U().config("lastWordsDeathDelayMs") then
                 U().call(actor, "setDeathDragDown", true)
                 U().call(actor, "setKnockedDown", true)
                 return "grab_farewell"
@@ -537,7 +531,7 @@ local function resolveGrapple(actor, current, attackers, evidence)
         if attackers < threshold and not established then
             grabbed.unestablishedSince = grabbed.unestablishedSince or current
             if current - grabbed.unestablishedSince
-                < config("zombieGrabEvidenceGraceMs", 2500) then
+                < U().config("zombieGrabEvidenceGraceMs") then
                 return "grab_evidence_incomplete"
             end
         elseif attackers >= threshold then
@@ -552,12 +546,12 @@ local function resolveGrapple(actor, current, attackers, evidence)
             -- long knock-down loop.
             releaseCompanion(actor)
             grabState[actor] = { pinned = false,
-                immuneUntil = current + config("zombieGrabRecoverMs", 4000) }
+                immuneUntil = current + U().config("zombieGrabRecoverMs") }
             grabBark(actor, "grab.rescued"); return "grab_broken"
         end
         local held = current - (grabbed.pinnedAt or current)
         -- Grace expired while still pinned: the swarm drags it down for good.
-        if held >= config("zombieGrabGraceMs", 6000) then
+        if held >= U().config("zombieGrabGraceMs") then
             -- Give the final line a living chat owner before permanent
             -- death cleanup removes the actor from the world.
             if SC.Dialogue and type(SC.Dialogue.sayLastWords) == "function" then
@@ -571,15 +565,15 @@ local function resolveGrapple(actor, current, attackers, evidence)
         -- SELF-ESCAPE: a tougher companion can struggle loose after a moment.
         -- One struggle per interval, so the odds do not depend on how often
         -- the critical lane happens to service this actor.
-        if held >= config("zombieGrabMinDurationMs", 1500)
+        if held >= U().config("zombieGrabMinDurationMs")
             and current >= (grabbed.nextEscapeAt or 0) then
-            grabbed.nextEscapeAt = current + config("zombieGrabEscapeIntervalMs", 1000)
-            local escape = config("zombieGrabEscapeChance", 0.45) * (0.5 + grappleEffectiveness(actor))
+            grabbed.nextEscapeAt = current + U().config("zombieGrabEscapeIntervalMs")
+            local escape = U().config("zombieGrabEscapeChance") * (0.5 + grappleEffectiveness(actor))
             if randChance() < escape then
                 grabBark(actor, "grab.escaped")
                 releaseCompanion(actor)
                 grabState[actor] = { pinned = false,
-                    immuneUntil = current + config("zombieGrabRecoverMs", 4000) }
+                    immuneUntil = current + U().config("zombieGrabRecoverMs") }
                 return "grab_escaped"
             end
         end
@@ -588,23 +582,23 @@ local function resolveGrapple(actor, current, attackers, evidence)
         -- The death drag-down pose belongs to the fatal moment only: playing it
         -- on a living companion every drag interval was the jerky hug.
         if current >= (grabbed.nextDragAt or 0) then
-            grabbed.nextDragAt = current + config("zombieGrabDragIntervalMs", 900)
-            applyWound(actor, rollWound(config("zombieGrabBiteChance", 0.5)))
+            grabbed.nextDragAt = current + U().config("zombieGrabDragIntervalMs")
+            applyWound(actor, rollWound(U().config("zombieGrabBiteChance")))
         end
         -- Keep the companion down, but only put it back once the state machine
         -- has started to stand, and at most once per refresh window. Forcing
         -- the flag every tick fought the get-up animation frame by frame.
         if current >= (grabbed.pinRefreshAt or 0)
             and select(1, U().call(actor, "isKnockedDown")) ~= true then
-            grabbed.pinRefreshAt = current + config("zombieGrabPinRefreshMs", 1000)
+            grabbed.pinRefreshAt = current + U().config("zombieGrabPinRefreshMs")
             U().call(actor, "setKnockedDown", true)
         end
         return "grabbed"
     end
     if attackers >= threshold and current >= (grabbed and grabbed.immuneUntil or 0) then
         local lastAttempt = grabbed and grabbed.lastAttemptAt or -math.huge
-        if current - lastAttempt >= config("zombieGrabAttemptCooldownMs", 500) then
-            local chance = config("zombieGrabChance", 0.5)
+        if current - lastAttempt >= U().config("zombieGrabAttemptCooldownMs") then
+            local chance = U().config("zombieGrabChance")
                 * math.max(0.2, 1.5 - grappleEffectiveness(actor))
             if randChance() < chance then
                 knockCompanionDown(actor)
@@ -731,9 +725,9 @@ function ZombieAttack.resolve(actor, current, zombies, evidence)
         }
     end
 
-    local reswingFloor = config("zombieAttackReswingMinMs", 300)
-    local maximum = config("zombieAttackMaxChecks", 64)
-    local biteChance = config("zombieBiteChance", 0.25)
+    local reswingFloor = U().config("zombieAttackReswingMinMs")
+    local maximum = U().config("zombieAttackMaxChecks")
+    local biteChance = U().config("zombieBiteChance")
 
     local swings = lastHitAt[actor]
     if not swings then
@@ -746,9 +740,9 @@ function ZombieAttack.resolve(actor, current, zombies, evidence)
         pileSeen[actor] = pileWindow
     end
 
-    local holdRadius = config("zombieAttackHoldRadius", 3.0)
-    local grabReach = config("zombieGrabReach", 1.6)
-    local grabGrace = config("zombieGrabTargetGraceMs", 1200)
+    local holdRadius = U().config("zombieAttackHoldRadius")
+    local grabReach = U().config("zombieGrabReach")
+    local grabGrace = U().config("zombieGrabTargetGraceMs")
     local applied, checked, targeting, landed, pile, engagementAssists = 0, 0, 0, 0, 0, 0
     local receipts = {}
     local nativeAttackStarts = 0

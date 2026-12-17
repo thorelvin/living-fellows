@@ -154,12 +154,12 @@ end
 
 local function blockerDuration(evidenceClass)
     if evidenceClass == "unknown" then
-        return U().config("navigationUnknownBlockedEdgeMs") or 500
+        return U().config("navigationUnknownBlockedEdgeMs")
     end
     if evidenceClass == "dynamic" or evidenceClass == "dynamic_square" then
-        return U().config("navigationDynamicBlockedEdgeMs") or 750
+        return U().config("navigationDynamicBlockedEdgeMs")
     end
-    return U().config("navigationBlockedEdgeMs") or 4500
+    return U().config("navigationBlockedEdgeMs")
 end
 
 local function blacklistEdge(state, fromSquare, toSquare, blockerType, object, now,
@@ -658,8 +658,8 @@ local function rememberRouteEdge(state, fromSquare, toSquare, success, kind, obj
     local key = edgeKey(fromSquare, toSquare)
     if not key then return end
     state.routeMemory = state.routeMemory or {}
-    local duration = success and (U().config("navigationRouteMemorySuccessMs") or 30000)
-        or (U().config("navigationRouteMemoryFailureMs") or 8000)
+    local duration = success and (U().config("navigationRouteMemorySuccessMs"))
+        or (U().config("navigationRouteMemoryFailureMs"))
     state.routeMemory[key] = {
         success = success == true,
         kind = kind or "open",
@@ -698,9 +698,9 @@ local function routeMemoryAdjustment(memory, fromSquare, toSquare, now, count, o
         -- cost made the octile heuristic overestimate the remaining discounted
         -- path and invalidated A*'s shortest-path guarantee.
         return 0, math.max(0,
-            tonumber(U().config("navigationRouteMemorySuccessBonus")) or 0.25)
+            U().config("navigationRouteMemorySuccessBonus"))
     end
-    return U().config("navigationRouteMemoryFailurePenalty") or 4.5, 0
+    return U().config("navigationRouteMemoryFailurePenalty"), 0
 end
 
 Navigation._routeMemoryAdjustmentForTests = routeMemoryAdjustment
@@ -860,7 +860,7 @@ local function treeClearanceCost(square)
     local x, y, z = utility.position(square)
     if x == nil then return 0 end
     local facts = Navigation._clearanceEntry(x, y, z, utility.nowMs(),
-        utility.config("navigationClearanceCacheMs") or 500)
+        utility.config("navigationClearanceCacheMs"))
     if facts.tree ~= nil then return facts.tree end
     local count = 0
     for _, offset in ipairs(treeNeighborOffsets) do
@@ -868,7 +868,7 @@ local function treeClearanceCost(square)
             count = count + 1
         end
     end
-    local cost = count * (utility.config("navigationTreeClearancePenalty") or 4)
+    local cost = count * (utility.config("navigationTreeClearancePenalty"))
     facts.tree = cost
     return cost
 end
@@ -897,7 +897,7 @@ local function vehicleClearanceCost(square)
     local x, y, z = utility.position(square)
     if x == nil then return 0 end
     local facts = Navigation._clearanceEntry(x, y, z, utility.nowMs(),
-        utility.config("navigationClearanceCacheMs") or 500)
+        utility.config("navigationClearanceCacheMs"))
     if facts.vehicle ~= nil then return facts.vehicle end
     local count = 0
     for _, offset in ipairs(treeNeighborOffsets) do
@@ -905,7 +905,7 @@ local function vehicleClearanceCost(square)
             count = count + 1
         end
     end
-    local cost = count * (utility.config("navigationVehicleClearancePenalty") or 2)
+    local cost = count * (utility.config("navigationVehicleClearancePenalty"))
     facts.vehicle = cost
     return cost
 end
@@ -922,7 +922,7 @@ function Navigation._furnitureClearanceCost(square)
     local x, y, z = utility.position(square)
     if x == nil then return 0 end
     local facts = Navigation._clearanceEntry(x, y, z, utility.nowMs(),
-        utility.config("navigationClearanceCacheMs") or 500)
+        utility.config("navigationClearanceCacheMs"))
     if facts.furniture ~= nil then return facts.furniture end
     local count = 0
     for _, offset in ipairs(Navigation._furnitureNeighborOffsets) do
@@ -1086,10 +1086,10 @@ local function squareVegetationCost(square)
     if not square then return 0, false end
     local utility = U()
     if squareHasTree(square) then
-        return utility.config("navigationTreePenalty") or 12, false
+        return utility.config("navigationTreePenalty"), false
     end
     local bush = squareHasBush(square)
-    return bush and (utility.config("navigationBushPenalty") or 5.5) or 0, bush
+    return bush and (utility.config("navigationBushPenalty")) or 0, bush
 end
 
 local function pathHasBush(path)
@@ -1259,7 +1259,7 @@ local function appendTrailSquare(state, square)
     end
     state.indoorTrail[#state.indoorTrail + 1] = square
     state.trailIndex[key] = #state.indoorTrail
-    local limit = U().config("navigationBreadcrumbLimit") or 64
+    local limit = U().config("navigationBreadcrumbLimit")
     while #state.indoorTrail > limit do
         -- Keep a known exterior threshold whenever possible. Once indoors, the
         -- second-oldest breadcrumb is less valuable than the verified doorway.
@@ -1421,7 +1421,7 @@ local function passableEdge(fromSquare, toSquare, vegetationScale, options)
         -- teammate happens to be crossing it on this pulse. The actual route
         -- still scores crowds normally. Pushable objects remain blockers.
         if moving and options.ignoreLivingCrowds ~= true then
-            crowdCost = utility.config("navigationCrowdPenalty") or 9
+            crowdCost = utility.config("navigationCrowdPenalty")
         end
     end
     local memoryPenalty, familiarity = routeMemoryAdjustment(
@@ -1520,15 +1520,15 @@ local function stealthThreatPenalty(square, snapshot)
     local squareX, squareY, squareZ = utility.position(square)
     if squareX == nil then return 0 end
     local visibleRadius = math.max(1,
-        tonumber(utility.config("navigationStealthVisibleRadius")) or 10)
+        utility.config("navigationStealthVisibleRadius"))
     local obstructedRadius = math.max(1,
-        tonumber(utility.config("navigationStealthObstructedRadius")) or 6)
+        utility.config("navigationStealthObstructedRadius"))
     local closeRadius = math.max(0.5,
-        tonumber(utility.config("navigationStealthCloseRadius")) or 4)
+        utility.config("navigationStealthCloseRadius"))
     local basePenalty = math.max(0,
-        tonumber(utility.config("navigationStealthThreatPenalty")) or 36)
+        utility.config("navigationStealthThreatPenalty"))
     local closePenalty = math.max(0,
-        tonumber(utility.config("navigationStealthClosePenalty")) or 90)
+        utility.config("navigationStealthClosePenalty"))
     local total = 0
 
     local function addThreat(threat, remembered)
@@ -1590,7 +1590,7 @@ local function refreshStealthOverlay(overlay, now)
     local numericNow = tonumber(now)
     if numericNow ~= nil and overlay.refreshedAt ~= nil
         and numericNow - overlay.refreshedAt
-            < (U().config("navigationStealthOverlayRefreshMs") or 250) then
+            < (U().config("navigationStealthOverlayRefreshMs")) then
         return false
     end
     if numericNow ~= nil then overlay.refreshedAt = numericNow end
@@ -1616,15 +1616,15 @@ end
 -- engine. Scale with the area the search may have to sweep, and keep a
 -- ceiling so an impossible goal still gives up promptly.
 function Navigation._derivedNodeBudget(distance)
-    local base = math.max(1, math.floor(tonumber(U().config("navigationNodeBudget")) or 220))
+    local base = math.max(1, math.floor(U().config("navigationNodeBudget")))
     local reach = tonumber(distance)
     if reach == nil or reach ~= reach or reach <= 0 or reach == math.huge then
         return base
     end
     local perArea = math.max(0,
-        tonumber(U().config("navigationNodeBudgetPerTileSquared")) or 6)
+        U().config("navigationNodeBudgetPerTileSquared"))
     local ceiling = math.max(base,
-        math.floor(tonumber(U().config("navigationNodeBudgetMaximum")) or 1200))
+        math.floor(U().config("navigationNodeBudgetMaximum")))
     return math.max(base, math.min(ceiling, math.floor(reach * reach * perArea)))
 end
 
@@ -1735,7 +1735,7 @@ local function fastOpenRouteWithinBatch(startSquare, goalSquare, options)
     local dx, dy = gx - sx, gy - sy
     local steps = math.max(math.abs(dx), math.abs(dy))
     local maximum = math.floor(tonumber(options.maximumSteps)
-        or tonumber(U().config("navigationFastFollowMaxSteps")) or 24)
+        or U().config("navigationFastFollowMaxSteps"))
     if steps <= 0 then return { startSquare }, nil end
     if maximum <= 0 or steps > maximum then return nil, "fast_route_out_of_range" end
 
@@ -1821,7 +1821,7 @@ local function followTrackRouteWithinBatch(startSquare, goalSquare, track, optio
         return nil, "scored_route_required"
     end
     local maximum = math.max(2,
-        math.floor(tonumber(U().config("formationTrackMaxSquares")) or 48))
+        math.floor(U().config("formationTrackMaxSquares")))
     if #track > maximum then return nil, "track_too_long" end
 
     -- Open ground does not require literal breadcrumb replay. This is both a
@@ -1845,7 +1845,7 @@ local function followTrackRouteWithinBatch(startSquare, goalSquare, track, optio
         return left.index < right.index
     end)
     local candidateLimit = math.max(1,
-        math.floor(tonumber(U().config("formationTrackJoinCandidates")) or 12))
+        math.floor(U().config("formationTrackJoinCandidates")))
     local attempted, bestReason = {}, "track_join_blocked"
 
     local function routeFrom(joinIndex)
@@ -2079,8 +2079,7 @@ local function continuousFollowVector(actor, state, sourceSquare, intent)
         or Navigation._furnitureClearanceCost(state.path[first]) > 0 then
         return nil
     end
-    local lookahead = math.max(1, math.floor(tonumber(
-        U().config("navigationContinuousFollowLookahead")) or 6))
+    local lookahead = math.max(1, math.floor(U().config("navigationContinuousFollowLookahead")))
     local last = math.min(#state.path, first + lookahead - 1)
     local openLast, previous = first - 1, sourceSquare
     for index = first, last do
@@ -2149,7 +2148,7 @@ function Navigation._provisionalAdvance(actor, state, goalSquare, intent, now)
     if type(intent) == "table" and intent.action == "move_to_base_storage" then return nil end
     if actor == nil or type(state) ~= "table" or goalSquare == nil then return nil end
     local limit = math.max(1, math.floor(
-        tonumber(U().config("navigationProvisionalAdvanceLimit")) or 3))
+        U().config("navigationProvisionalAdvanceLimit")))
     if (tonumber(state.provisionalAdvances) or 0) >= limit then return nil end
     local actorX, actorY, actorZ = U().position(actor)
     local goalX, goalY, goalZ = U().position(goalSquare)
@@ -2179,7 +2178,7 @@ function Navigation._provisionalAdvance(actor, state, goalSquare, intent, now)
     -- Furthest provable point first: a shorter hop aims worse but is still
     -- progress, and one blocked sample must not veto the whole bearing.
     local reach = math.min(span, math.max(1,
-        tonumber(U().config("navigationProvisionalReach")) or 3))
+        U().config("navigationProvisionalReach")))
     while reach >= 1 do
         local targetX = actorX + dx / span * reach
         local targetY = actorY + dy / span * reach
@@ -2220,7 +2219,7 @@ local function withinEgressRadius(startSquare, square)
     local sx, sy, sz = utility.position(startSquare)
     local x, y, z = utility.position(square)
     if not sx or not x then return false end
-    local radius = utility.config("navigationEgressRadius") or 18
+    local radius = utility.config("navigationEgressRadius")
     return math.abs(x - sx) + math.abs(y - sy) + math.abs((z or 0) - (sz or 0)) * 4 <= radius
 end
 
@@ -2235,7 +2234,7 @@ local function boundedOutdoorPath(startSquare, vegetationScale, actor)
     local open, closed = { { key = startKey, f = 0, h = 0, seq = 0 } }, {}
     local seqCounter = 0
     local expanded = 0
-    local nodeBudget = U().config("navigationEgressNodeBudget") or 160
+    local nodeBudget = U().config("navigationEgressNodeBudget")
     -- A walkable neighbour beyond the search radius means "not found nearby",
     -- not "sealed". Report that separately so callers do not treat a large
     -- floor or a long stair route as a trap.
@@ -2318,7 +2317,7 @@ local function refreshEgress(state, currentSquare, now, actor)
     local emergency = pathHasBush(path)
     if not path then
         path, reason, expanded = boundedOutdoorPath(currentSquare,
-            U().config("navigationEmergencyVegetationScale") or 0.2, actor)
+            U().config("navigationEmergencyVegetationScale"), actor)
         emergency = pathHasBush(path)
     end
     state.egressPath = path
@@ -2326,7 +2325,7 @@ local function refreshEgress(state, currentSquare, now, actor)
     state.egressEmergencyVegetation = emergency == true
     state.egressReason = reason
     state.egressExpandedNodes = expanded
-    state.nextEgressScanAt = now + (U().config("navigationEgressRefreshMs") or 2500)
+    state.nextEgressScanAt = now + (U().config("navigationEgressRefreshMs"))
 end
 
 local function routePoint(value, remembered)
@@ -2356,11 +2355,11 @@ local function newRouteEvaluationContext(snapshot, options)
     local dangerSnapshot = options.stealthOverlay or snapshot
     return {
         threats = {}, allies = {}, stealthAvoidance = options.stealthAvoidance == true,
-        visibleRadius = math.max(1, tonumber(U().config("navigationStealthVisibleRadius")) or 10),
-        obstructedRadius = math.max(1, tonumber(U().config("navigationStealthObstructedRadius")) or 6),
-        closeRadius = math.max(0.5, tonumber(U().config("navigationStealthCloseRadius")) or 4),
-        basePenalty = math.max(0, tonumber(U().config("navigationStealthThreatPenalty")) or 36),
-        closePenalty = math.max(0, tonumber(U().config("navigationStealthClosePenalty")) or 90),
+        visibleRadius = math.max(1, U().config("navigationStealthVisibleRadius")),
+        obstructedRadius = math.max(1, U().config("navigationStealthObstructedRadius")),
+        closeRadius = math.max(0.5, U().config("navigationStealthCloseRadius")),
+        basePenalty = math.max(0, U().config("navigationStealthThreatPenalty")),
+        closePenalty = math.max(0, U().config("navigationStealthClosePenalty")),
         snapshot = snapshot, dangerSnapshot = dangerSnapshot,
         stage = "threats", index = 1, ready = false,
     }
@@ -2616,14 +2615,14 @@ local function chooseFollowRoute(startSquare, goalSquare, snapshot, pathOptions)
     local primaryEvaluation = routeEvaluation(primary, snapshot, 1, pathOptions)
     local candidates = { primaryEvaluation }
     local signatures = { [primaryEvaluation.signature] = true }
-    local minimumLength = utility.config("navigationAlternativeMinLength") or 6
+    local minimumLength = utility.config("navigationAlternativeMinLength")
     local maximum = math.max(1, math.min(3,
-        math.floor(tonumber(utility.config("navigationAlternativeRoutes")) or 3)))
+        math.floor(utility.config("navigationAlternativeRoutes"))))
     local totalExpanded = expanded or 0
 
     if #primary >= minimumLength and maximum > 1 then
         local penalties = {}
-        local diversity = utility.config("navigationRouteDiversityPenalty") or 3.5
+        local diversity = utility.config("navigationRouteDiversityPenalty")
         for attempt = 2, maximum do
             local previous = candidates[#candidates].path
             for index = 2, math.min(#previous - 1, 12) do
@@ -2631,7 +2630,7 @@ local function chooseFollowRoute(startSquare, goalSquare, snapshot, pathOptions)
                 if key then penalties[key] = (penalties[key] or 0) + diversity end
             end
             local alternativeOptions = U().copyShallow(pathOptions)
-            alternativeOptions.nodeBudget = utility.config("navigationAlternativeNodeBudget") or 80
+            alternativeOptions.nodeBudget = utility.config("navigationAlternativeNodeBudget")
             alternativeOptions.neighborRotation = attempt - 1
             alternativeOptions.penalties = penalties
             local alternative, _, alternativeExpanded = boundedPath(startSquare, goalSquare, alternativeOptions)
@@ -2696,7 +2695,7 @@ function Navigation._partialRouteFor(job)
     if type(job) ~= "table" or type(job.search) ~= "table" then return nil end
     if type(P().partialPath) ~= "function" then return nil end
     local path = P().partialPath(job.search,
-        tonumber(U().config("navigationPartialRouteMinimumGain")) or 2)
+        U().config("navigationPartialRouteMinimumGain"))
     return path
 end
 
@@ -2727,13 +2726,13 @@ local function startAlternativeSearch(job)
     local previousEvaluation = job.candidates[#job.candidates]
     local previous = previousEvaluation and previousEvaluation.path or nil
     if not previous then return false end
-    local diversity = utility.config("navigationRouteDiversityPenalty") or 3.5
+    local diversity = utility.config("navigationRouteDiversityPenalty")
     for index = 2, math.min(#previous - 1, 12) do
         local key = Navigation._pathNodeKey(previous[index])
         if key then job.penalties[key] = (job.penalties[key] or 0) + diversity end
     end
     local options = utility.copyShallow(job.pathOptions)
-    options.nodeBudget = utility.config("navigationAlternativeNodeBudget") or 80
+    options.nodeBudget = utility.config("navigationAlternativeNodeBudget")
     options.neighborRotation = job.attempt - 1
     options.penalties = job.penalties
     job.search = newBoundedPathJob(job.startSquare, job.goalSquare, options)
@@ -2773,10 +2772,10 @@ function Navigation._detourNodeBudget(state, derived)
     derived = math.max(1, math.floor(tonumber(derived) or 1))
     if type(state) ~= "table" then return derived end
     local threshold = math.max(1, math.floor(
-        tonumber(U().config("navigationDetourFailureThreshold")) or 2))
+        U().config("navigationDetourFailureThreshold")))
     if (tonumber(state.budgetFailureCount) or 0) < threshold then return derived end
     return math.max(derived, math.floor(
-        tonumber(U().config("navigationDetourNodeBudget")) or 6000))
+        U().config("navigationDetourNodeBudget")))
 end
 
 -- Options for a fresh search, with the budget raised once this goal has proved
@@ -2786,7 +2785,7 @@ function Navigation._detourPathOptions(state, options, fromSquare, toSquare)
     if type(options) ~= "table" then return options end
     if tonumber(options.nodeBudget) ~= nil then return options end
     local threshold = math.max(1, math.floor(
-        tonumber(U().config("navigationDetourFailureThreshold")) or 2))
+        U().config("navigationDetourFailureThreshold")))
     if type(state) ~= "table" then return options end
     -- The escalation belongs to the goal that earned it. The count is only
     -- rewritten when the *next failure* is recorded, so between a failure at A
@@ -2821,7 +2820,7 @@ function Navigation._startBudgetRetrySearch(job)
     local options = utility.copyShallow(job.pathOptions)
     options.nodeBudget = math.max(
         math.floor(tonumber(search.nodeBudget) or 0) + 1,
-        math.floor(tonumber(utility.config("navigationBudgetRetryNodeBudget")) or 2400))
+        math.floor(utility.config("navigationBudgetRetryNodeBudget")))
     job.pathOptions = options
     search.options = options
     search.nodeBudget = options.nodeBudget
@@ -2921,7 +2920,7 @@ end
 -- immediately return to the ordinary budget when combat or an alarm starts.
 function Navigation._routeSearchSliceBudget(job)
     local utility = U()
-    local normal = math.max(0.1, tonumber(utility.config("navigationSliceBudgetMs")) or 3)
+    local normal = math.max(0.1, utility.config("navigationSliceBudgetMs"))
     local options = type(job) == "table" and type(job.pathOptions) == "table"
         and job.pathOptions or {}
     local cap = tonumber(options.sliceBudgetMs)
@@ -3018,7 +3017,7 @@ function Navigation._routeSearchSliceBudget(job)
     if not aimKnown or not attackKnown or aiming == true or attacking == true then
         return budget(normal, "player_combat_or_unknown")
     end
-    local quiet = tonumber(utility.config("navigationQuietBaseSliceBudgetMs")) or normal
+    local quiet = utility.config("navigationQuietBaseSliceBudgetMs")
     return budget(math.max(normal, quiet), "quiet_base")
 end
 
@@ -3106,9 +3105,9 @@ local function resumeRouteSearchSlice(job, expansionQuota)
             else
                 job.candidates[1] = evaluation
                 job.signatures[evaluation.signature] = true
-                local minimumLength = U().config("navigationAlternativeMinLength") or 6
+                local minimumLength = U().config("navigationAlternativeMinLength")
                 local maximum = math.max(1, math.min(3,
-                    math.floor(tonumber(U().config("navigationAlternativeRoutes")) or 3)))
+                    math.floor(U().config("navigationAlternativeRoutes"))))
                 job.maximumAttempts = maximum
                 job.attempt = 2
                 if #path < minimumLength or maximum <= 1 or not startAlternativeSearch(job) then
@@ -3226,7 +3225,7 @@ function Navigation._followExitForRequest(actor, state, sourceSquare, goalSquare
     if type(intent) ~= "table" or intent.followRecovery ~= true
         or squareIsOutdoor(sourceSquare)
         or (U().distance(sourceSquare, goalSquare) or 0)
-            <= (tonumber(U().config("navigationFollowEngineDistance")) or 24) then
+            <= (U().config("navigationFollowEngineDistance")) then
         return nil, nil
     end
     local sourceRoom = select(1, U().call(sourceSquare, "getRoom"))
@@ -3281,7 +3280,7 @@ Navigation._threatArrivalMsForTests = threatArrivalMs
 local function actorClearOfDoorway(actor, entry)
     local progress = V().doorGeometry(entry, actor)
     return progress ~= nil
-        and progress >= (U().config("doorClearanceDistance") or 0.38)
+        and progress >= (U().config("doorClearanceDistance"))
 end
 
 local trafficContext
@@ -3542,7 +3541,7 @@ local function allyFlowsAhead(actor, ally, tx, ty, now)
     local motionAt = allyState and tonumber(allyState.motionAt)
     local utility = U()
     if motionAt == nil
-        or now - motionAt > (tonumber(utility.config("navigationFlowMotionMs")) or 700) then
+        or now - motionAt > (utility.config("navigationFlowMotionMs")) then
         return false
     end
     local ax, ay = utility.position(actor)
@@ -3553,7 +3552,7 @@ local function allyFlowsAhead(actor, ally, tx, ty, now)
     if length < 0.0001 then return false end
     dirX, dirY = dirX / length, dirY / length
     local gapX, gapY = bx - ax, by - ay
-    local minimumGap = tonumber(utility.config("navigationFlowMinimumGap")) or 0.75
+    local minimumGap = utility.config("navigationFlowMinimumGap")
     if gapX * gapX + gapY * gapY < minimumGap * minimumGap then return false end
     if gapX * dirX + gapY * dirY <= 0 then return false end
     return (tonumber(allyState.motionX) or 0) * dirX
@@ -3566,7 +3565,7 @@ local function personalSpaceBlocker(actor, nextSquare, snapshot, now)
     local tx, ty = utility.position(nextSquare)
     if tx == nil then return nil end
     now = tonumber(now) or utility.nowMs()
-    local spacing = utility.config("navigationBodyClearance") or 0.5
+    local spacing = utility.config("navigationBodyClearance")
     for _, ally in ipairs(snapshot.allies or {}) do
         if ally.actor and ally.actor ~= actor and utility.sameFloor(ally.actor, nextSquare)
             and utility.bodyBlocksSegment(ally.actor, actor, tx + 0.5, ty + 0.5, spacing)
@@ -3761,7 +3760,7 @@ end
 local function stairCrowded(actor, nextSquare, snapshot)
     if type(snapshot) ~= "table" then return false end
     local utility = U()
-    local spacing = utility.config("navigationStairSpacing") or 1.75
+    local spacing = utility.config("navigationStairSpacing")
     local spacingSq = spacing * spacing
     for _, ally in ipairs(snapshot.allies or {}) do
         if ally.actor and ally.actor ~= actor and utility.sameFloor(ally.actor, nextSquare)
@@ -3824,7 +3823,7 @@ local function checkRoomEntry(actor, state, sourceSquare, nextSquare, intent, no
     if state.roomEntryKey ~= key then
         state.roomEntryKey = key
         state.roomEntryObserveUntil = now
-            + (utility.config("navigationRoomEntryObserveMs") or 450)
+            + (utility.config("navigationRoomEntryObserveMs"))
         state.roomEntrySweepPhase = 0
     end
     if now < (state.roomEntryObserveUntil or 0) then
@@ -3889,7 +3888,7 @@ local function tacticalStep(actor, state, sourceSquare, nextSquare, afterSquare,
         -- left two fighters at one doorway jittering back and forth.
         if intent.action == "combat_approach"
             and now - (state.chokeQueueSince or now)
-                >= (utility.config("navigationYieldMs") or 900) then
+                >= (utility.config("navigationYieldMs")) then
             local priorBlocker = state.yieldBlocker
             state.yieldBlocker = chokeOwner
             if lateralYield(actor, state, sourceSquare, nextSquare, intent, now) then
@@ -3936,7 +3935,7 @@ local function tacticalStep(actor, state, sourceSquare, nextSquare, afterSquare,
         local key = "stair:" .. tostring(squareKey(nextSquare))
         if not urgent and state.onStairSequence ~= true then
             state.stairObserveKey = key
-            state.stairObserveUntil = now + (utility.config("navigationStairObserveMs") or 450)
+            state.stairObserveUntil = now + (utility.config("navigationStairObserveMs"))
         end
         state.onStairSequence = true
         if not urgent and now < (state.stairObserveUntil or 0) then
@@ -3948,7 +3947,7 @@ local function tacticalStep(actor, state, sourceSquare, nextSquare, afterSquare,
         local crowded = stairCrowded(actor, nextSquare, intent.snapshot)
         if crowded and not urgent then
             state.stairSpacingSince = state.stairSpacingSince or now
-            if now - state.stairSpacingSince < (utility.config("navigationChokeReservationMs") or 1400) then
+            if now - state.stairSpacingSince < (utility.config("navigationChokeReservationMs")) then
                 if not stopAndObserve(actor, afterSquare or nextSquare, intent) then
                     return false, "stair_spacing_stop_rejected"
                 end
@@ -3976,7 +3975,7 @@ local function tacticalStep(actor, state, sourceSquare, nextSquare, afterSquare,
         local key = "corner:" .. tostring(squareKey(nextSquare)) .. ":" .. tostring(squareKey(afterSquare))
         if not urgent and state.cornerObserveKey ~= key then
             state.cornerObserveKey = key
-            state.cornerObserveUntil = now + (utility.config("navigationCornerObserveMs") or 350)
+            state.cornerObserveUntil = now + (utility.config("navigationCornerObserveMs"))
         end
         if not urgent and now < (state.cornerObserveUntil or 0) then
             if not stopAndObserve(actor, afterSquare, intent) then
@@ -4043,7 +4042,7 @@ local function selectRecoveryWaypoint(actor, state, actorSquare, goalSquare, int
                 and not personalSpaceBlocker(actor, square, intent and intent.snapshot) then
                 state.recoveryWaypoint = square
                 state.recoveryWaypointExpires = now
-                    + (utility.config("navigationRecoveryWaypointMs") or 5000)
+                    + (utility.config("navigationRecoveryWaypointMs"))
                 return square
             end
         end
@@ -4066,7 +4065,7 @@ local function activeRecoveryWaypoint(actor, state, now, intent)
     if valid and not sameSquare(actorSquare, square)
         and not utility.arrived(actor, square, {
             targetKind = "square",
-            distance = utility.config("navigationArrivalDistance") or 0.6,
+            distance = utility.config("navigationArrivalDistance"),
         }) then
         return square
     end
@@ -4177,7 +4176,7 @@ local function recoveryAnchorCleared(state, x, y, z)
     end
     local dx, dy = x - anchorX, y - anchorY
     local radius = math.max(0.5,
-        tonumber(U().config("navigationRecoveryProgressDistance")) or 1.5)
+        U().config("navigationRecoveryProgressDistance"))
     return dx * dx + dy * dy >= radius * radius
 end
 
@@ -4301,9 +4300,9 @@ end
 
 local function goalResetDistance(context)
     if isMovingTargetIntent(context) then
-        return U().config("navigationMovingGoalResetDistance") or 1.5
+        return U().config("navigationMovingGoalResetDistance")
     end
-    return U().config("navigationGoalResetDistance") or 3.0
+    return U().config("navigationGoalResetDistance")
 end
 
 -- The goal that lets a multi-goal request keep its current engine route: the
@@ -4400,8 +4399,8 @@ function Navigation._routeTimeoutAges(route, now)
 end
 
 local function pathSearchBounds(pending)
-    local leaseMs = tonumber(U().config("navigationPathSearchLeaseMs")) or 6500
-    local hardMs = tonumber(U().config("navigationPathSearchHardMs")) or 30000
+    local leaseMs = U().config("navigationPathSearchLeaseMs")
+    local hardMs = U().config("navigationPathSearchHardMs")
     if type(pending) == "table" and (pending.action == "move_to_base_storage"
         or pending.action == "move_to_car_trunk" and pending.workCampOnly == true
             and pending.workReach == true
@@ -4419,9 +4418,9 @@ local function pathSearchBounds(pending)
     end
     if type(pending) == "table" and pending.followRouting == true then
         leaseMs = math.min(leaseMs,
-            tonumber(U().config("navigationFollowPathSearchLeaseMs")) or 2500)
+            U().config("navigationFollowPathSearchLeaseMs"))
         hardMs = math.min(hardMs,
-            tonumber(U().config("navigationFollowPathSearchHardMs")) or 5000)
+            U().config("navigationFollowPathSearchHardMs"))
     end
     if type(pending) == "table" and pending.homeFinalApproach == true then
         leaseMs, hardMs = math.min(leaseMs, 6000), math.min(hardMs, 6000)
@@ -4475,7 +4474,7 @@ function Navigation._followUsesEngine(intent, sourceSquare, goalSquare, followRo
     end
     local distance = U().distance(sourceSquare, goalSquare)
     return tonumber(distance) ~= nil
-        and distance > (tonumber(U().config("navigationFollowEngineDistance")) or 24)
+        and distance > (U().config("navigationFollowEngineDistance"))
 end
 
 -- The actor is deliberately stationary while incremental A* yields. Let a
@@ -4497,8 +4496,8 @@ function Navigation._searchSourceIdentity(state, sourceSquare)
         local advances = tonumber(state.provisionalAdvances) or 0
         if advances > 0 then
             reach = math.max(1, math.min(advances,
-                tonumber(U().config("navigationProvisionalAdvanceLimit")) or 3)
-                * math.max(1, tonumber(U().config("navigationProvisionalReach")) or 3))
+                U().config("navigationProvisionalAdvanceLimit"))
+                * math.max(1, U().config("navigationProvisionalReach")))
         end
         if sx ~= nil and ox ~= nil
             and math.floor(sz or 0) == math.floor(oz or 0)
@@ -4534,7 +4533,7 @@ local function usefulPendingMovingSearch(actor, state, goalSquare, context, now)
     local drift = math.abs(math.floor(nx) - math.floor(ox))
         + math.abs(math.floor(ny) - math.floor(oy))
     local limit = math.max(1,
-        math.floor(tonumber(U().config("navigationMovingRouteRepairDistance")) or 4))
+        math.floor(U().config("navigationMovingRouteRepairDistance")))
     return drift <= limit and goalsShareHeading(actor, oldGoal, goalSquare)
 end
 Navigation._usefulPendingMovingSearchForRequest = usefulPendingMovingSearch
@@ -4557,7 +4556,7 @@ local function tryRepairMovingPath(actor, state, sourceSquare, goalSquare, conte
     goalX, goalY = math.floor(goalX), math.floor(goalY)
     local manhattan = math.abs(goalX - oldX) + math.abs(goalY - oldY)
     local limit = math.max(1,
-        math.floor(utility.config("navigationMovingRouteRepairDistance") or 4))
+        math.floor(utility.config("navigationMovingRouteRepairDistance")))
     if manhattan == 0 or manhattan > limit then return false end
 
     local oldVectorX, oldVectorY = oldX - sourceX, oldY - sourceY
@@ -4573,7 +4572,7 @@ local function tryRepairMovingPath(actor, state, sourceSquare, goalSquare, conte
     local activeIndex = math.max(2, math.floor(tonumber(state.pathIndex) or 2))
     local firstRetained = math.min(#state.path, activeIndex - 1)
     local maximumNodes = math.max(8,
-        math.floor(tonumber(utility.config("navigationMovingRouteMaxNodes")) or 256))
+        math.floor(utility.config("navigationMovingRouteMaxNodes")))
     -- Keep one predecessor for continuous segment projection, not the entire
     -- route history. Decline oversized legacy tails and let normal replanning
     -- recover rather than spending an unbounded frame scanning them.
@@ -4617,7 +4616,7 @@ local function tryRepairMovingPath(actor, state, sourceSquare, goalSquare, conte
     end
     if existingGoal then return commitRepair({}, existingGoal, "trimmed") end
     local repairSlice = P().newSlice({ clock = utility.nowMs },
-        utility.config("navigationSliceBudgetMs") or 3)
+        utility.config("navigationSliceBudgetMs"))
     local tail, seen = {}, {}
     for index = firstRetained, #state.path do
         local key = squareKey(state.path[index])
@@ -4644,7 +4643,7 @@ local function tryRepairMovingPath(actor, state, sourceSquare, goalSquare, conte
             if candidate and not seen[key] then
                 local passable, cost = passableEdge(current, candidate,
                     context.urgent == true
-                        and (utility.config("navigationEmergencyVegetationScale") or 0.2) or 1, {
+                        and (utility.config("navigationEmergencyVegetationScale")) or 1, {
                         actor = actor,
                         blockedEdges = state.blockedEdges,
                         blockedSquares = state.blockedSquares,
@@ -4719,7 +4718,7 @@ local function tryReusePathSuffix(actor, state, sourceSquare, context, now)
     if type(state.path) ~= "table" then return false end
     local startIndex = math.max(2, tonumber(state.pathIndex) or 2)
     local finishIndex = math.min(#state.path, startIndex
-        + math.max(1, math.floor(U().config("navigationRouteSuffixLookahead") or 8)))
+        + math.max(1, math.floor(U().config("navigationRouteSuffixLookahead"))))
     local selected, exact
     for index = startIndex, finishIndex do
         if sameSquare(sourceSquare, state.path[index]) then
@@ -4737,7 +4736,7 @@ local function tryReusePathSuffix(actor, state, sourceSquare, context, now)
                 and Navigation._suffixWorkAdmitted(sourceSquare, candidate, context) then
                 local passable = passableEdge(sourceSquare, candidate,
                     context.urgent == true
-                        and (U().config("navigationEmergencyVegetationScale") or 0.2) or 1, {
+                        and (U().config("navigationEmergencyVegetationScale")) or 1, {
                         actor = actor,
                         draggingBody = context.draggingBody == true,
                         blockedEdges = state.blockedEdges,
@@ -4780,7 +4779,7 @@ function Navigation._joinCompletedSearchPath(actor, state, sourceSquare,
         and Navigation._suffixWorkAdmitted(sourceSquare, nextSquare, context)
         and passableEdge(sourceSquare, nextSquare,
             context.urgent == true
-                and (U().config("navigationEmergencyVegetationScale") or 0.2) or 1, {
+                and (U().config("navigationEmergencyVegetationScale")) or 1, {
                 actor = actor, draggingBody = context.draggingBody == true,
                 blockedEdges = state.blockedEdges, blockedSquares = state.blockedSquares,
                 routeMemory = state.routeMemory, now = now,
@@ -4845,7 +4844,7 @@ local function correctRouteProjection(actor, state, sourceSquare, context, now)
         return true
     end
 
-    local crossLimit = tonumber(utility.config("navigationRouteCrossTrackDistance")) or 0.75
+    local crossLimit = utility.config("navigationRouteCrossTrackDistance")
     if crossTrack > crossLimit then
         state.crossTrackSince = state.crossTrackSince or now
     else
@@ -4857,7 +4856,7 @@ local function correctRouteProjection(actor, state, sourceSquare, context, now)
         state.reverseProgressSince = nil
     end
     state.lastRouteProjection = projection
-    local unstableMs = tonumber(utility.config("navigationRouteInstabilityMs")) or 350
+    local unstableMs = utility.config("navigationRouteInstabilityMs")
     if (state.crossTrackSince and now - state.crossTrackSince >= unstableMs)
         or (state.reverseProgressSince and now - state.reverseProgressSince >= unstableMs) then
         local reason = state.crossTrackSince and "cross_track" or "reverse_progress"
@@ -4931,7 +4930,7 @@ function Navigation.combatVector(actor, target, kind, snapshot, clearanceDistanc
             side * math.rad(90), -side * math.rad(90) }
     local probeDistance = math.max(0.1,
         tonumber(clearanceDistance) or
-        tonumber(utility.config("combatSteeringProbeDistance")) or 0.45)
+        utility.config("combatSteeringProbeDistance"))
     local sourceSquare = utility.squareOf(actor)
     local nativeProbeAvailable = utility.hasMethod(actor, "isCompanionMovementClear")
     local best, bestCost, barrier, safeFenceLanding
@@ -5115,7 +5114,7 @@ function Navigation._noteNativeFailureStuck(actor, state, now)
     end
     state.nativeFailureStreak = (tonumber(state.nativeFailureStreak) or 0) + 1
     local limit = math.max(1, math.floor(
-        tonumber(U().config("navigationNativeFailureStuckAttempts")) or 3))
+        U().config("navigationNativeFailureStuckAttempts")))
     return state.nativeFailureStreak >= limit
 end
 
@@ -5130,9 +5129,9 @@ local function beginNativeLease(state, targets, fromSquare, toSquare, ultimateGo
     clearDirectMotion(state)
     local list = nativeTargets(targets)
     local leaseMs = affordance == "multi_level"
-        and (U().config("navigationMultiLevelLeaseMs") or 30000)
-        or (movingTarget and (U().config("navigationMovingLeaseMs") or 2500)
-            or (U().config("navigationNativeLeaseMs") or 6500))
+        and (U().config("navigationMultiLevelLeaseMs"))
+        or (movingTarget and (U().config("navigationMovingLeaseMs"))
+            or (U().config("navigationNativeLeaseMs")))
     local worldX, worldY, worldZ = U().position(actor or fromSquare)
     local _, goalDistance = U().arrived(actor or fromSquare, ultimateGoal, {
         targetKind = "square", distance = 0,
@@ -5221,7 +5220,7 @@ end
 
 local function nativeLeaseArrival(actor, lease)
     local arrival = lease and lease.arrivalDistance
-        or U().config("navigationArrivalDistance") or 0.6
+        or U().config("navigationArrivalDistance")
     for _, target in ipairs(lease and lease.targets or {}) do
         local reached = U().arrived(actor, target, {
             targetKind = "square", distance = arrival,
@@ -5259,8 +5258,8 @@ local function usefulMovingGoalDuringStart(actor, lease, goalSquare, leaseAge)
     if not lease or lease.movingTarget ~= true then return false end
     local telemetry = pathTelemetry(actor)
     local grace = (telemetry.pending == true or lease.wasPending == true)
-        and (tonumber(U().config("navigationNativePendingMs")) or 6500)
-        or (tonumber(U().config("navigationNativeStartGraceMs")) or 650)
+        and (U().config("navigationNativePendingMs"))
+        or (U().config("navigationNativeStartGraceMs"))
     if leaseAge >= grace then return false end
     return goalsShareHeading(actor, lease.ultimateGoal, goalSquare)
 end
@@ -5301,7 +5300,7 @@ local function nativePathDoorAhead(actor, lease, steps)
     z = math.floor(z or 0)
     if math.floor(tz or 0) ~= z then return nil end
     local limit = math.max(1, math.floor(tonumber(steps)
-        or tonumber(utility.config("navigationNativeDoorScanSteps")) or 6))
+        or utility.config("navigationNativeDoorScanSteps")))
     return closedDoorOnLine(math.floor(x), math.floor(y), z,
         math.floor(tx), math.floor(ty), limit)
 end
@@ -5374,13 +5373,13 @@ local function rememberLockedRoom(square, door, now)
             if entry.expires < oldestExpiry then oldestKey, oldestExpiry = roomKey, entry.expires end
         end
         if oldestKey and count >= math.max(1,
-            tonumber(utility.config("navigationLockedRoomLimit")) or 32) then
+            utility.config("navigationLockedRoomLimit")) then
             lockedRooms[oldestKey] = nil
         end
     end
     lockedRooms[key] = {
         door = door,
-        expires = now + (tonumber(utility.config("navigationLockedRoomMemoryMs")) or 600000),
+        expires = now + (utility.config("navigationLockedRoomMemoryMs")),
     }
     return true
 end
@@ -5515,7 +5514,7 @@ local function maintainNativeLease(actor, state, goalSquare, now)
         markActorPassage(actor, state, now)
     end
     local worldX, worldY, worldZ = U().position(actor)
-    local progressDistance = tonumber(U().config("navigationProgressDistance")) or 0.08
+    local progressDistance = U().config("navigationProgressDistance")
     if worldX and lease.lastWorldX then
         local dx, dy = worldX - lease.lastWorldX, worldY - lease.lastWorldY
         if dx * dx + dy * dy >= progressDistance * progressDistance
@@ -5526,7 +5525,7 @@ local function maintainNativeLease(actor, state, goalSquare, now)
     local _, goalDistance = U().arrived(actor, lease.ultimateGoal, {
         targetKind = "square", distance = 0,
     })
-    local goalProgress = tonumber(U().config("navigationGoalProgressDistance")) or 0.05
+    local goalProgress = U().config("navigationGoalProgressDistance")
     if goalDistance < math.huge and lease.lastGoalDistance
         and goalDistance <= lease.lastGoalDistance - goalProgress then
         progressed = true
@@ -5591,7 +5590,7 @@ local function maintainNativeLease(actor, state, goalSquare, now)
                     end
                     lease.nativePaused = true
                     lease.passagePausedUntil = now
-                        + (tonumber(U().config("navigationPassageYieldMs")) or 500)
+                        + (U().config("navigationPassageYieldMs"))
                     return "active", passageStatus or "holding_stair_passage"
                 end
                 lease.nativePaused, lease.passagePausedUntil = nil, nil
@@ -5616,9 +5615,9 @@ local function maintainNativeLease(actor, state, goalSquare, now)
     end
     lease.doorCheckX, lease.doorCheckY, lease.doorCheckZ = worldX, worldY, worldZ
     local baseSteps = math.max(1, math.floor(
-        tonumber(U().config("navigationNativeDoorScanSteps")) or 6))
+        U().config("navigationNativeDoorScanSteps")))
     local maxSteps = math.max(baseSteps, math.floor(
-        tonumber(U().config("navigationNativeDoorMaxScanSteps")) or 12))
+        U().config("navigationNativeDoorMaxScanSteps")))
     local scanSteps = math.min(maxSteps, math.max(baseSteps, math.ceil(stride * 2) + 2))
     if stride >= 1 then
         local crossed = closedDoorOnLine(math.floor(checkX), math.floor(checkY),
@@ -5660,7 +5659,7 @@ local function maintainNativeLease(actor, state, goalSquare, now)
             -- did that against the same door for minutes. Hold the edge for as
             -- long as the room is held, so the search knows from the start.
             blacklistEdge(state, doorFrom, doorTo, "door", aheadDoor, now, "static_edge", "high",
-                tonumber(U().config("navigationLockedRoomMemoryMs")) or 600000)
+                U().config("navigationLockedRoomMemoryMs"))
             recordBlocker(actor, state, "door", aheadDoor, doorTo, nil,
                 "native_locked_door", now, "static_edge", "high")
             rememberLockedRoom(doorTo, aheadDoor, now)
@@ -5674,7 +5673,7 @@ local function maintainNativeLease(actor, state, goalSquare, now)
             return "failed", "path_blocked:door_locked"
         end
         local openDistance = math.min(scanSteps, math.max(
-            tonumber(U().config("navigationNativeDoorOpenDistance")) or 1.6, stride * 1.5 + 0.5))
+            U().config("navigationNativeDoorOpenDistance"), stride * 1.5 + 0.5))
         if U().distance(actor, doorTo) <= openDistance then
             local opened, openStatus = V().handleDoor(actor, state, aheadDoor,
                 doorFrom, doorTo, now, traversalContext)
@@ -5695,7 +5694,7 @@ local function maintainNativeLease(actor, state, goalSquare, now)
         SC.NativeActions.faceDraggedCorpse(actor,
             lease.nativeNextSquare or lease.toSquare)
     end
-    local leaseMs = tonumber(lease.leaseMs) or U().config("navigationNativeLeaseMs") or 6500
+    local leaseMs = tonumber(lease.leaseMs) or U().config("navigationNativeLeaseMs")
     if progressed then
         noProgressFor = 0
         lease.progressAt = now
@@ -5718,7 +5717,7 @@ local function maintainNativeLease(actor, state, goalSquare, now)
         and U().objectLabel(select(1, U().call(actor, "getCurrentState"))) == "ClimbOverWallState" then
         local clock = activeNow or now
         lease.wallClimbStartedAt = lease.wallClimbStartedAt or clock
-        local timeout = tonumber(U().config("navigationActorStateTimeoutMs")) or 12000
+        local timeout = U().config("navigationActorStateTimeoutMs")
         if clock - lease.wallClimbStartedAt < timeout then
             SC.NavTraffic.extendChoke(state, actor, lease.expires)
             lease.lastActiveAt = now
@@ -5728,7 +5727,7 @@ local function maintainNativeLease(actor, state, goalSquare, now)
     else
         lease.wallClimbStartedAt = nil
     end
-    local pendingGrace = tonumber(U().config("navigationNativePendingMs")) or 6500
+    local pendingGrace = U().config("navigationNativePendingMs")
     local nativePending = telemetry.pending == true or telemetry.status == "pending"
     if not wallClimbTimedOut and nativePending and leaseAge <= pendingGrace then
         lease.wasPending = true
@@ -5753,13 +5752,13 @@ local function maintainNativeLease(actor, state, goalSquare, now)
         lease.expires = now + leaseMs
         state.lastProgressAt = now
     end
-    local startGrace = tonumber(U().config("navigationNativeStartGraceMs")) or 650
+    local startGrace = U().config("navigationNativeStartGraceMs")
     local stallMs = lease.affordance == "multi_level"
-        and (tonumber(U().config("navigationMultiLevelStallMs")) or 3000)
-        or (tonumber(U().config("navigationNativeStallMs")) or 1400)
+        and (U().config("navigationMultiLevelStallMs"))
+        or (U().config("navigationNativeStallMs"))
     if telemetry.turningToObstacle == true then
         stallMs = math.max(stallMs,
-            tonumber(U().config("navigationNativeTurnGraceMs")) or 900)
+            U().config("navigationNativeTurnGraceMs"))
     end
     if activeNow ~= nil then
         -- Traffic reservations still take a wall-clock deadline.
@@ -5810,8 +5809,8 @@ local function maintainNativeLease(actor, state, goalSquare, now)
             state.openDoorRetryAttempts = 0
         end
         state.openDoorRetryAttempts = (tonumber(state.openDoorRetryAttempts) or 0) + 1
-        local maximum = math.max(1, math.floor(tonumber(U().config(
-            "navigationOpenDoorDirectAttempts")) or 2))
+        local maximum = math.max(1, math.floor(U().config(
+            "navigationOpenDoorDirectAttempts")))
         if state.openDoorRetryAttempts > maximum then
             state.openDoorDirectKey, state.openDoorDirectUntil = nil, nil
             state.openDoorRetryKey, state.openDoorRetryAttempts = nil, 0
@@ -5822,7 +5821,7 @@ local function maintainNativeLease(actor, state, goalSquare, now)
         end
         state.openDoorDirectKey = retryKey
         state.openDoorDirectUntil = now
-            + (tonumber(U().config("navigationOpenDoorDirectFallbackMs")) or 2000)
+            + (U().config("navigationOpenDoorDirectFallbackMs"))
         return "cancelled", "open_door_direct_retry"
     end
     return "failed", state.nativeLeaseEndReason
@@ -6077,12 +6076,12 @@ local function exhaustedTraversalDuration(state, reason, now)
         state.traversalFailures = 0
         return nil
     end
-    local window = U().config("navigationTraversalRetryWindowMs") or 30000
+    local window = U().config("navigationTraversalRetryWindowMs")
     local within = now - (tonumber(state.traversalFailureAt) or 0) <= window
     local count = (within and (tonumber(state.traversalFailures) or 0) or 0) + 1
     state.traversalFailures, state.traversalFailureAt = count, now
-    if count < (U().config("navigationTraversalRetryLimit") or 3) then return nil end
-    return U().config("navigationExhaustedTraversalEdgeMs") or 120000
+    if count < (U().config("navigationTraversalRetryLimit")) then return nil end
+    return U().config("navigationExhaustedTraversalEdgeMs")
 end
 
 local function rememberFailure(actor, state, fromSquare, toSquare, reason, now, recovery)
@@ -6223,7 +6222,7 @@ local function beginTerminalEpisode(actor, state, sourceSquare, goalSquare, inte
     state.terminalGoalKey = squareKey(goalSquare)
     state.terminalReason = "recovery_exhausted:" .. tostring(blockerType)
     state.terminalAt = now
-    state.terminalRetryAt = now + (U().config("navigationTerminalRetryMs") or 8000)
+    state.terminalRetryAt = now + (U().config("navigationTerminalRetryMs"))
     state.terminalTargetSignature = routeTargetSignature(goalSquare, intent)
     state.terminalTopologySignature = topologySignature(actor, sourceSquare, goalSquare)
     state.terminalActorSquareKey = squareKey(sourceSquare)
@@ -6356,9 +6355,9 @@ local function recoverFromStuck(actor, state, goalSquare, movementMode, intent, 
             state.actorStateRecoveryAttempts = 0
         end
         local elapsed = now - (state.actorStateSince or now)
-        local grace = utility.config("navigationActorStateGraceMs") or 900
+        local grace = utility.config("navigationActorStateGraceMs")
         local timeout = math.max(grace,
-            utility.config("navigationActorStateTimeoutMs") or 12000)
+            utility.config("navigationActorStateTimeoutMs"))
         local recovery = "waiting_for_native_animation"
         local activelyRecovered = false
         -- A native locomotion state that outlives its edge otherwise loops
@@ -6426,7 +6425,7 @@ local function recoverFromStuck(actor, state, goalSquare, movementMode, intent, 
             elseif actorState == "climbing" then
                 recovery = "stuck_climb_cancel_rejected"
                 local maximum = math.max(1,
-                    tonumber(utility.config("navigationRecoveryAttempts")) or 3)
+                    utility.config("navigationRecoveryAttempts"))
                 if state.actorStateRecoveryAttempts >= maximum then
                     state.stuckAttempts = maximum + 1
                     return true, false, beginTerminalEpisode(actor, state, actorSquare,
@@ -6502,17 +6501,17 @@ local function recoverFromStuck(actor, state, goalSquare, movementMode, intent, 
     local preview = classifyMovementBlocker(actor, state.lastAttemptFrom or actorSquare,
         state.lastAttemptTo or goalSquare, state.lastMovementReason)
     local telemetry = pathTelemetry(actor)
-    local stuckDelay = utility.config("navigationStuckMs") or 2200
+    local stuckDelay = utility.config("navigationStuckMs")
     if nearbyDoor or treeAwayX ~= nil or preview.type == "vehicle"
         or preview.type == "thumpable" or preview.type == "moved_object" then
         stuckDelay = math.min(stuckDelay,
-            utility.config("navigationObstacleStuckMs") or 900)
+            utility.config("navigationObstacleStuckMs"))
     end
     if preview.dynamic == true then stuckDelay = math.min(stuckDelay, 750) end
     if preview.type == "stairs_or_slope" or telemetry.turningToObstacle == true
         or telemetry.pending == true then
         stuckDelay = math.max(stuckDelay,
-            utility.config("navigationNativeTurnGraceMs") or 900)
+            utility.config("navigationNativeTurnGraceMs"))
     end
     if directRouteNoNetMotion(actor, state, now,
             math.max(5000, stuckDelay * 2)) then
@@ -6583,7 +6582,7 @@ local function recoverFromStuck(actor, state, goalSquare, movementMode, intent, 
     state.pathGoalSquare = nil
     state.pathIndex = 1
     state.nextRepathAt = 0
-    local maximum = utility.config("navigationRecoveryAttempts") or 3
+    local maximum = utility.config("navigationRecoveryAttempts")
     if state.stuckAttempts > maximum then
         state.recoveryWaypoint = nil
         state.recoveryWaypointExpires = nil
@@ -6624,7 +6623,7 @@ local function recoverFromStuck(actor, state, goalSquare, movementMode, intent, 
     if state.stuckAttempts <= 1 then
         if nearbyDoor then
             state.recoveryDoorHoldUntil = now + stuckDelay
-                + (utility.config("doorCloseDelayMs") or 700)
+                + (utility.config("doorCloseDelayMs"))
         end
         recordBlocker(actor, state, blocker.type, blocker.object, blocker.square,
             blocker.actorState, "stop_and_replan", now,
@@ -6637,7 +6636,7 @@ local function recoverFromStuck(actor, state, goalSquare, movementMode, intent, 
 
     if nearbyDoor then
         state.recoveryDoorHoldUntil = now + stuckDelay
-            + (utility.config("doorCloseDelayMs") or 700)
+            + (utility.config("doorCloseDelayMs"))
     end
 
     local forwardX, forwardY
@@ -6705,7 +6704,7 @@ local function recoverFromStuck(actor, state, goalSquare, movementMode, intent, 
             if accepted then
                 state.recoveryWaypoint = square
                 state.recoveryWaypointExpires = now
-                    + (utility.config("navigationRecoveryWaypointMs") or 5000)
+                    + (utility.config("navigationRecoveryWaypointMs"))
                 state.recoveryWaypointReason = "lateral_clearance"
                 recordBlocker(actor, state, blocker.type, blocker.object, blocker.square,
                     blocker.actorState, "lateral_clearance", now,
@@ -6716,7 +6715,7 @@ local function recoverFromStuck(actor, state, goalSquare, movementMode, intent, 
         end
     end
     local actorDistance = utility.distance(actor, goalSquare)
-    if intent and intent.followRecovery and actorDistance >= (utility.config("followRecoveryDistance") or 42)
+    if intent and intent.followRecovery and actorDistance >= (utility.config("followRecoveryDistance"))
         and not utility.canSee(intent.player, actor) then
         local accepted = utility.move(actor, "jog", {
             action = "offscreen_safe_recovery",
@@ -6752,7 +6751,7 @@ local function scheduleNativeRetry(state, goalSquare, reason, now)
     end
     if (state.nativeRetryCount or 0) >= 1 then return false end
     state.nativeRetryCount = (state.nativeRetryCount or 0) + 1
-    state.nativeRetryAt = now + (U().config("navigationNativeRetryMs") or 500)
+    state.nativeRetryAt = now + (U().config("navigationNativeRetryMs"))
     return true
 end
 
@@ -7012,7 +7011,7 @@ function Navigation._installVerifiedReceiptPath(state, path, goal, now, reason, 
     state.pathIsPartial, state.pathFailure, state.pathSearchHolding = nil, nil, nil
     state.pathStealthAvoidance, state.pathEmergencyVegetation = stealthAvoidance, false
     state.pathReason, state.lastPlanDurationMs = reason, 0
-    state.lastProgressAt, state.nextRepathAt = now, now + (U().config("navigationRepathMs") or 900)
+    state.lastProgressAt, state.nextRepathAt = now, now + (U().config("navigationRepathMs"))
 end
 
 function Navigation._adoptInteractionRoute(actor, state, sourceSquare, goalSquare, intent, now)
@@ -7182,7 +7181,7 @@ function Navigation._seedVerifiedRoute(actor, state, sourceSquare, goalSquare,
     state.pathStealthAvoidance = requestIntent.stealthAvoidance
     state.pathSearch, state.pathSearchHolding = nil, nil
     state.pathFailure, state.pathReason = nil, "verified_route"
-    state.nextRepathAt = now + (utility.config("navigationRepathMs") or 900)
+    state.nextRepathAt = now + (utility.config("navigationRepathMs"))
     state.lastProgressAt = now
     Navigation._resetRouteProjection(state)
 end
@@ -7331,7 +7330,7 @@ function Navigation.stairFallbackGoal(actor, state, goalSquare, now, intent)
         { x = math.floor(gx), y = math.floor(gy), z = math.floor(gz) }, now,
         -- A follower's stair approach has no expedition leg to report a
         -- stall, so the survey drops a stair whose leg stops closing.
-        { legStallMs = U().config("navigationStairLegStallMs") or 20000 })
+        { legStallMs = U().config("navigationStairLegStallMs") })
     if point == nil then
         -- A survey spans several requests. An escape or a rush cannot stand
         -- still for it: the engine's own cross-floor route keeps it moving
@@ -7655,7 +7654,7 @@ function Navigation._requestOrdinary(actor, target, movementMode, intent)
             targetKind = intercept and "world" or "square",
             distance = tonumber(requestIntent.arrivalDistance)
                 or (intercept and 0.35)
-                or utility.config("navigationArrivalDistance") or 0.6,
+                or utility.config("navigationArrivalDistance"),
         })
     end
     -- A centre-based radius can overlap an adjacent tile. Exact work positions
@@ -7982,7 +7981,7 @@ local function approachScore(actor, square, options)
     local utility = U()
     local score = utility.distance(actor, square)
     local blocker = utility.movingBlocker(square, actor)
-    if blocker then score = score + (utility.config("navigationCrowdPenalty") or 9) end
+    if blocker then score = score + (utility.config("navigationCrowdPenalty")) end
     -- A storage or water source on a room boundary can offer a standing tile
     -- in the next room. Euclidean distance then favours the tile across the
     -- wall even though the usable door is at the other end of the room.
@@ -8692,7 +8691,7 @@ function Navigation.requestAny(actor, candidates, movementMode, intent)
                 movementMode or "walk", intent)
             if accepted then return true, reason, state.multiGoalSelected or square end
             state.multiGoalFailures[squareId] = now
-                + (utility.config("navigationRouteMemoryFailureMs") or 8000)
+                + (utility.config("navigationRouteMemoryFailureMs"))
             if state.multiGoalSelected == square then state.multiGoalSelected = nil end
             lastReason = reason or lastReason
         end
@@ -8719,14 +8718,14 @@ function Navigation._planUnstack(actor, snapshot, now)
     if select(1, utility.call(actor, "getVehicle")) ~= nil then return nil, "no_crowd_move" end
     now = tonumber(now) or utility.nowMs()
     local state = stateFor(actor)
-    local flowMs = tonumber(utility.config("navigationFlowMotionMs")) or 700
+    local flowMs = utility.config("navigationFlowMotionMs")
     if now - (tonumber(state.motionAt) or -math.huge) <= flowMs then
         state.stackWith, state.stackedSince = nil, nil
         return nil, "no_crowd_move"
     end
     local ax, ay, az = utility.position(actor)
     if ax == nil then return nil, "no_crowd_move" end
-    local limit = tonumber(utility.config("companionStackDistance")) or 0.45
+    local limit = utility.config("companionStackDistance")
     local others = {}
     for _, ally in ipairs(type(snapshot.allies) == "table" and snapshot.allies or {}) do
         if type(ally) == "table" then others[#others + 1] = ally.actor end
@@ -8755,13 +8754,13 @@ function Navigation._planUnstack(actor, snapshot, now)
     if state.stackWith ~= stacked then
         state.stackWith, state.stackedSince = stacked, now
     end
-    local hold = tonumber(utility.config("companionStackHoldMs")) or 1500
+    local hold = utility.config("companionStackHoldMs")
     local designated = not utility.isCompanion(stacked)
         or tostring(utility.idOf(actor)) > tostring(utility.idOf(stacked))
     if now - state.stackedSince < (designated and hold or hold * 3) then
         return nil, "stack_settling"
     end
-    local cooldown = tonumber(utility.config("companionUnstackCooldownMs")) or 10000
+    local cooldown = utility.config("companionUnstackCooldownMs")
     if now - (tonumber(state.lastUnstackAt) or -math.huge) < cooldown then
         return nil, "unstack_cooldown"
     end
@@ -8771,7 +8770,7 @@ function Navigation._planUnstack(actor, snapshot, now)
     state.stackWith, state.stackedSince = nil, nil
     state.crowdMove = {
         square = square, requestedBy = stacked, requestedAt = now,
-        expiresAt = now + (utility.config("navigationCrowdMoveMs") or 6000),
+        expiresAt = now + (utility.config("navigationCrowdMoveMs")),
         reason = "unstack",
     }
     recordMovement(actor, "unstack_started", {
@@ -8917,7 +8916,7 @@ function Navigation.interact(actor, object, action, options)
             V().release(object, actor)
             return false, "curtain_failed"
         end
-        curtainTimes[object] = now + (utility.config("curtainCooldownMs") or 45000)
+        curtainTimes[object] = now + (utility.config("curtainCooldownMs"))
         V().release(object, actor)
         return true, "done"
     end
@@ -9115,7 +9114,7 @@ function Navigation.evaluateRoutes(sourceSquare, destinationSquare, snapshot, op
     local pathOptions = U().copyShallow(options)
     if pathOptions.stealthAvoidance == true then
         pathOptions.nodeBudget = pathOptions.nodeBudget
-            or U().config("navigationStealthNodeBudget") or 320
+            or U().config("navigationStealthNodeBudget")
         pathOptions.squarePenalty = function(square)
             return stealthThreatPenalty(square, snapshot)
         end

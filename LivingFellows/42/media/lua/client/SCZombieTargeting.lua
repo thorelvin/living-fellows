@@ -42,9 +42,9 @@ function Targeting.releaseTargets(actor, suppliedZombies)
         return false, "zombie_candidates_unavailable"
     end
     local radius = math.max(1, math.min(32,
-        tonumber(U().config("zombieTargetRadius")) or 18))
+        U().config("zombieTargetRadius")))
     local maximum = math.max(1, math.min(256,
-        tonumber(U().config("zombieTargetMaxChecks")) or 128))
+        U().config("zombieTargetMaxChecks")))
     local checked, released = 0, 0
     U().each(suppliedZombies, maximum, function(entry)
         local zombie = type(entry) == "table" and entry.actor or entry
@@ -78,7 +78,7 @@ local function mayChallengeCurrentTarget(zombie, actor, actorDistance)
     if not targetOk or not validCurrentTarget(current) then return true, current end
     if current == actor then return false, current, "already_targeted" end
     local currentDistance = U().distance(zombie, current)
-    local advantage = U().config("zombieTargetSwitchAdvantage") or 0.75
+    local advantage = U().config("zombieTargetSwitchAdvantage")
     return actorDistance + advantage < currentDistance, current,
         (actorDistance + advantage >= currentDistance)
             and "closer_target_retained" or nil
@@ -96,7 +96,7 @@ function Targeting.consider(zombie, actor)
     local useless, uselessOk = U().call(zombie, "isUseless")
     if uselessOk and useless == true then return false, "zombie_is_useless" end
     local distance = U().distance(zombie, actor)
-    local radius = U().config("zombieTargetRadius") or 18
+    local radius = U().config("zombieTargetRadius")
     if distance == math.huge or distance > radius then return false, "outside_target_radius" end
     local challenge, _, challengeReason = mayChallengeCurrentTarget(zombie, actor, distance)
     if not challenge then return challengeReason == "already_targeted", challengeReason end
@@ -105,7 +105,7 @@ function Targeting.consider(zombie, actor)
     -- At grabbing distance a clear same-floor human cannot remain invisible
     -- because lighting slot 3 belongs to no local player. Outside that small
     -- safety radius the ordinary spotted probability preserves stealth.
-    local closeRadius = U().config("zombieTargetCloseNoticeRadius") or 2.5
+    local closeRadius = U().config("zombieTargetCloseNoticeRadius")
     local forced = distance <= closeRadius
     local _, spottedOk = U().call(zombie, "spotted", actor, forced)
     if not spottedOk then return false, "zombie_spotted_adapter_unavailable" end
@@ -126,14 +126,14 @@ function Targeting.scan(actor, current, suppliedZombies)
         scanState[actor] = state
     end
     if current < (tonumber(state.nextAt) or 0) then return false, "target_scan_cooldown" end
-    state.nextAt = current + (U().config("zombieTargetScanIntervalMs") or 350)
+    state.nextAt = current + (U().config("zombieTargetScanIntervalMs"))
 
     -- The production runtime supplies the already-bounded Senses threat list.
     -- Never rescan the global cell here: that would multiply a large zombie
     -- list by every companion and bypass the shared perception budget.
     local zombies = suppliedZombies
     if zombies == nil then return false, "zombie_candidates_unavailable" end
-    local maximum = U().config("zombieTargetMaxChecks") or 128
+    local maximum = U().config("zombieTargetMaxChecks")
     local checked, visible, targeted = 0, 0, 0
     U().each(zombies, maximum, function(zombie)
         checked = checked + 1

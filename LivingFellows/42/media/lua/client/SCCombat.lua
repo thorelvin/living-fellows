@@ -76,7 +76,7 @@ local function inventoryOwns(inventory, item)
         if not bag then
             -- Older providers lack native bag-parent links. Keep their fallback bounded.
             for _, candidate in ipairs(utility.inventoryItemsDeep(inventory,
-                utility.config("combatInventoryScanLimit") or 240)) do
+                utility.config("combatInventoryScanLimit"))) do
                 if candidate == item then return true end
             end
             return false
@@ -98,7 +98,7 @@ end
 function Combat.weaponInReach(actor, snapshot, target)
     local utility = U()
     if select(1, utility.call(actor, "getVehicle")) then return false end
-    local reach = tonumber(utility.config("combatMeleeDistance")) or 1.7
+    local reach = utility.config("combatMeleeDistance")
     local reachSq, sampleSq = reach * reach, (reach + 2) * (reach + 2)
     local function close(threat)
         local other = threat and threat.actor
@@ -396,10 +396,10 @@ local function emitCombatVoiceSound(actor)
     local x, y, z = U().position(actor)
     if x and SC.Senses and type(SC.Senses.hear) == "function" then
         pcall(SC.Senses.hear, actor, x, y, z,
-            U().config("combatBarkSoundRadius") or 8, 10, "companion_combat_bark")
+            U().config("combatBarkSoundRadius"), 10, "companion_combat_bark")
     end
     if x and type(addSound) == "function" then
-        pcall(addSound, actor, x, y, z, U().config("combatBarkSoundRadius") or 8, 10)
+        pcall(addSound, actor, x, y, z, U().config("combatBarkSoundRadius"), 10)
     end
 end
 
@@ -419,8 +419,8 @@ local function emitCombatBark(actor, state, commands, topic, now, survivalCritic
     state.combatBarkAt = state.combatBarkAt or {}
     local cooldownTopic = canonicalCombatTopic(topic)
     local actorGap = survivalCritical == true
-        and (U().config("combatBarkCriticalActorGapMs") or 2000)
-        or (U().config("combatBarkActorGapMs") or 7500)
+        and (U().config("combatBarkCriticalActorGapMs"))
+        or (U().config("combatBarkActorGapMs"))
     if now - (tonumber(state.lastCombatBarkAt) or -math.huge) < actorGap then
         return false, "combat_bark_actor_cooldown"
     end
@@ -429,13 +429,14 @@ local function emitCombatBark(actor, state, commands, topic, now, survivalCritic
         if now - spokenAt < actorGap then return false, "combat_bark_speech_cooldown" end
     end
     local groupGap = survivalCritical == true
-        and (U().config("combatBarkCriticalGroupGapMs") or 1200)
-        or (U().config("combatBarkGroupGapMs") or 2500)
+        and (U().config("combatBarkCriticalGroupGapMs"))
+        or (U().config("combatBarkGroupGapMs"))
     if now - lastGroupCombatBarkAt < groupGap then
         return false, "combat_bark_group_cooldown"
     end
     local cooldownKey = barkCooldownKeys[cooldownTopic]
-    local cooldown = cooldownKey and U().config(cooldownKey) or 15000
+    local cooldown = 15000
+    if cooldownKey then cooldown = U().config(cooldownKey) end
     if now - (tonumber(state.combatBarkAt[cooldownTopic]) or -math.huge) < cooldown then
         return false, "combat_bark_topic_cooldown"
     end
@@ -445,7 +446,7 @@ local function emitCombatBark(actor, state, commands, topic, now, survivalCritic
     speechOptions = type(speechOptions) == "table" and speechOptions or {}
     local spoken = SC.Dialogue.say(actor, topic, nil, nil, {
         state = commands,
-        recentLimit = U().config("combatBarkRecentLimit") or 7,
+        recentLimit = U().config("combatBarkRecentLimit"),
         salt = tostring(now),
         includeRegisters = speechOptions.includeRegisters,
     })
@@ -585,7 +586,7 @@ local function recordOffensiveAction(actor, state, commands, target, now, announ
             target = target,
             healthAt = U().nativeHealth(actor),
             expires = now + math.max(1000,
-                tonumber(U().config("combatPushOutcomeWindowMs")) or 30000),
+                U().config("combatPushOutcomeWindowMs")),
         }
     end
 
@@ -594,8 +595,8 @@ local function recordOffensiveAction(actor, state, commands, target, now, announ
         emitCombatBark(actor, state, commands,
             countedCombatTopic("combat.engage", snapshot), now, false)
     end
-    local actionMinimum = U().config("combatBarkStruggleActionCount") or 4
-    local timeMinimum = U().config("combatBarkStruggleDelayMs") or 6500
+    local actionMinimum = U().config("combatBarkStruggleActionCount")
+    local timeMinimum = U().config("combatBarkStruggleDelayMs")
     if state.struggleAnnounced ~= true
         and state.engagementActionCount >= actionMinimum
         and now - (tonumber(state.engagementStartedAt) or now) >= timeMinimum then
@@ -641,7 +642,7 @@ local function resolvePushInjuryOrExpiry(actor, state, commands, now, allowExpir
     if type(episode) ~= "table" then return false end
     local loss = (tonumber(episode.healthAt) or U().nativeHealth(actor))
         - U().nativeHealth(actor)
-    if loss >= (tonumber(U().config("combatPushInjuryHealthLoss")) or 5) then
+    if loss >= (U().config("combatPushInjuryHealthLoss")) then
         return finishPushEpisode(actor, state, commands, "injury", now)
     end
     if allowExpiry == true and now >= (tonumber(episode.expires) or 0) then
@@ -661,7 +662,7 @@ local function noteForwardRetreat(state, target, now, accepted, reason)
     if accepted and target and target.actor and reason ~= "breakout_shove"
         and reason ~= "arrived" then
         state.forwardRetreatTarget = target.actor
-        state.forwardRetreatUntil = now + (U().config("combatForwardRetreatFacingMs") or 650)
+        state.forwardRetreatUntil = now + (U().config("combatForwardRetreatFacingMs"))
     end
 end
 
@@ -696,7 +697,7 @@ local function confirmRecentKill(actor, state, commands, now, snapshot)
     local target = state.lastOffensiveTarget
     if target == nil then return false, "no_recent_offense" end
     local attackedAt = tonumber(state.lastOffensiveAt) or -math.huge
-    local creditWindow = U().config("combatBarkKillCreditMs") or 5000
+    local creditWindow = U().config("combatBarkKillCreditMs")
     if not U().isGoneTarget(target) then
         if now - attackedAt > creditWindow then
             state.lastOffensiveTarget = nil
@@ -905,7 +906,7 @@ local function crowdedEngagementLane(actor, targetActor, spacing, now)
     end
     local mine = math.atan2(ay - ty, ax - tx)
     local minimum = math.rad(math.max(15, math.min(180,
-        tonumber(utility.config("combatFlankSeparationDegrees")) or 75)))
+        utility.config("combatFlankSeparationDegrees"))))
     for _, peer in ipairs(peers) do
         local px, py = utility.position(peer)
         if px and angleGap(mine, math.atan2(py - ty, px - tx)) < minimum then
@@ -940,7 +941,7 @@ function Combat.engagementAim(actor, targetActor, spacing, now, snapshot)
     if #peers == 0 or role == "primary" then return nil end
     local mine = math.atan2(ay - ty, ax - tx)
     local minimum = math.rad(math.max(15, math.min(180,
-        tonumber(utility.config("combatFlankSeparationDegrees")) or 75)))
+        utility.config("combatFlankSeparationDegrees"))))
     local bearings, separated = {}, true
     for _, peer in ipairs(peers) do
         local px, py = utility.position(peer)
@@ -1036,7 +1037,7 @@ claimTarget = function(target, actor, now, cohort, requestedRole, phase, distanc
         local advantage = (tonumber(old.distance) or math.huge) - (tonumber(distance) or math.huge)
         local committed = old.phase == "attack" or old.phase == "committed"
             or old.phase == "aim" or old.phase == "aiming"
-        if committed or advantage < (U().config("combatTargetPrimaryChallengeDistance") or 0.75) then
+        if committed or advantage < (U().config("combatTargetPrimaryChallengeDistance")) then
             role = claim.support == nil and "support" or "reserve"
         else
             actorClaims[old.actor] = nil
@@ -1060,7 +1061,7 @@ claimTarget = function(target, actor, now, cohort, requestedRole, phase, distanc
     if previous and previous.actor ~= actor then actorClaims[previous.actor] = nil end
     claim[role] = {
         actor = actor,
-        untilAt = now + (U().config("combatEngagementLeaseMs") or 2000),
+        untilAt = now + (U().config("combatEngagementLeaseMs")),
         phase = phase or "tracking",
         distance = distance,
     }
@@ -1089,7 +1090,7 @@ end
 local function canSeeCombatTarget(actor, target, targetSquare, distanceSq)
     local utility = U()
     if utility.canSee(actor, target) then return true end
-    local reach = utility.config("combatStompPursuitDistance") or 3.25
+    local reach = utility.config("combatStompPursuitDistance")
     return groundedTarget(target) and targetSquare ~= nil
         and (distanceSq or utility.distanceSq(actor, target)) <= reach * reach
         and utility.sameFloor(actor, target)
@@ -1209,9 +1210,9 @@ function Combat.fastFitStrike(weapon, readiness)
         or (tonumber(weapon.conditionRatio) or 0) < 0.2 then return false end
     local utility = U()
     if (tonumber(weapon.weight) or math.huge)
-            > (tonumber(utility.config("combatFastWeaponMaxWeight")) or 3.0)
+            > (utility.config("combatFastWeaponMaxWeight"))
         or (tonumber(weapon.baseSpeed) or 0)
-            < (tonumber(utility.config("combatFastWeaponMinSpeed")) or 0.9) then return false end
+            < (utility.config("combatFastWeaponMinSpeed")) then return false end
     return (tonumber(readiness.health) or 0) >= 85
         and readiness.staminaCritical ~= true
         and (tonumber(readiness.endurance) or 0)
@@ -1237,7 +1238,7 @@ function Combat.fastStrikeOpening(actor, player, snapshot, target, weapon, readi
     local minimum, maximum = Combat.meleeRange(actor, weapon.item)
     if not maximum then return false end
     local nativeMinimum = math.max(0.15, tonumber(weapon.minRange)
-        or (minimum and minimum + (utility.config("combatMeleeInnerTolerance") or 0.15))
+        or (minimum and minimum + (utility.config("combatMeleeInnerTolerance")))
         or 0.15)
     local ax, ay = utility.position(actor)
     local tx, ty = utility.position(target.actor)
@@ -1246,7 +1247,7 @@ function Combat.fastStrikeOpening(actor, player, snapshot, target, weapon, readi
     local distance = math.sqrt(fx * fx + fy * fy)
     if distance < nativeMinimum + 0.05
         or distance > maximum + math.max(0, math.min(0.32, tonumber(lead) or 0)) then return false end
-    local grab = tonumber(utility.config("combatFastStrikeClearRadius")) or 2.25
+    local grab = utility.config("combatFastStrikeClearRadius")
     -- A short blade barely knocks back. As in solo kiting, it never swings
     -- while a second pursuer can arrive during the native recovery.
     local shortBand = maximum - nativeMinimum < 0.5
@@ -1289,9 +1290,9 @@ function Combat.meleeRange(actor, item)
     local rangeMod = tonumber(modVal) or 1.0
     local effectiveMax = reachMax * (rangeMod > 0 and rangeMod or 1.0)
     local swingMin = math.max(0.15, (tonumber(weapon.minRange) or 0)
-        - (U().config("combatMeleeInnerTolerance") or 0.15))
+        - (U().config("combatMeleeInnerTolerance")))
     local swingMax = math.max(swingMin + 0.2,
-        effectiveMax + (U().config("combatMeleeOuterTolerance") or 0.08))
+        effectiveMax + (U().config("combatMeleeOuterTolerance")))
     return swingMin, swingMax, weapon
 end
 
@@ -1304,7 +1305,7 @@ function Combat.meleeSpacing(actor, item, threat)
     if not weapon or weapon.ranged or acceptMax == nil then return nil end
     local nativeMin = math.max(0.15, tonumber(weapon.minRange) or 0)
     local outer = math.max(nativeMin + 0.12,
-        acceptMax - (U().config("combatMeleeOuterTolerance") or 0.08))
+        acceptMax - (U().config("combatMeleeOuterTolerance")))
     local band = outer - nativeMin
     local desired = outer - U().clamp(band * 0.20, 0.04, 0.18)
     local closing = U().clamp(tonumber(threat and threat.closingSpeed) or 0, 0, 3)
@@ -1375,7 +1376,7 @@ function Combat.holdNativeAttack(actor, runtime)
             state.nativeAttackOrphanSince = now
             state.nativeAttackOrphanTarget = target
         elseif now - state.nativeAttackOrphanSince
-            >= (tonumber(U().config("combatDeadTargetAttackLeaseMs")) or 600) then
+            >= (U().config("combatDeadTargetAttackLeaseMs")) then
             local released, releaseReason = false, "native_attack_release_unavailable"
             if SC.NativeActions and type(SC.NativeActions.releaseStaleAttack) == "function" then
                 local ok, value, reason = pcall(SC.NativeActions.releaseStaleAttack, actor)
@@ -1440,7 +1441,7 @@ function Combat.holdNativeAttack(actor, runtime)
             state.stalledHoldReceipt = receipt
             state.stalledHoldHealth = health
         elseif now - (state.stalledHoldSince or now)
-            >= (tonumber(U().config("combatStalledAttackLeaseMs")) or 8000) then
+            >= (U().config("combatStalledAttackLeaseMs")) then
             local released, releaseReason = false, "native_attack_release_unavailable"
             if SC.NativeActions and type(SC.NativeActions.releaseStaleAttack) == "function" then
                 local ok, value, reason = pcall(SC.NativeActions.releaseStaleAttack, actor)
@@ -1496,7 +1497,7 @@ local function inventoryWeapons(actor, indexEntry)
     end
     local items = entry and entry.weapons
         or utility.inventoryItemsDeep(inventory,
-            utility.config("combatInventoryScanLimit") or 240)
+            utility.config("combatInventoryScanLimit"))
     for _, item in ipairs(items) do
         if item ~= primary and inventoryOwns(inventory, item) then
             local record = weaponRecord(item)
@@ -1574,7 +1575,7 @@ local function hasReloadAmmo(inventory, weapon, indexEntry)
         end
     else
         for _, candidate in ipairs(utility.inventoryItemsDeep(inventory,
-            utility.config("combatInventoryScanLimit") or 240)) do
+            utility.config("combatInventoryScanLimit"))) do
             if inspect(candidate) then return true end
         end
     end
@@ -1667,10 +1668,10 @@ function Combat.stairStandoff(actor, state, target, now)
         return true
     end
     if state.noEffectTarget ~= target or (tonumber(state.noEffectCollisions) or 0)
-        < (tonumber(U().config("combatStairStandoffCollisions")) or 2) then return false end
+        < (U().config("combatStairStandoffCollisions")) then return false end
     if not Combat.atStairs(target) then return false end
     state.stairStepBackFrom = target
-    state.stairStepBackUntil = now + (tonumber(U().config("combatStairStepBackMs")) or 1500)
+    state.stairStepBackUntil = now + (U().config("combatStairStepBackMs"))
     state.noEffectCollisions = 0
     return true
 end
@@ -1749,7 +1750,7 @@ function Combat.clearManualWeapon(actor, previousPrimary)
     if type(actorData) == "table" then
         actorData.SC_ManualWeaponSerial = (tonumber(actorData.SC_ManualWeaponSerial) or 0) + 1
     end
-    local items = U().inventoryItemsDeep(inventory, U().config("combatInventoryScanLimit") or 240)
+    local items = U().inventoryItemsDeep(inventory, U().config("combatInventoryScanLimit"))
     items[#items + 1] = select(1, U().call(actor, "getPrimaryHandItem"))
     if previousPrimary then items[#items + 1] = previousPrimary end
     for _, item in ipairs(items) do
@@ -1781,7 +1782,7 @@ end
 
 local function chooseWeapon(actor, preference, distance, pressure, indexEntry)
     local weapons, inventory, entry = inventoryWeapons(actor, indexEntry)
-    local close = distance < (U().config("combatFirearmMinDistance") or 2.2) or pressure >= 2
+    local close = distance < (U().config("combatFirearmMinDistance")) or pressure >= 2
     local meleeReady, firearmReady = false, false
     for _, weapon in ipairs(weapons) do
         weapon.usable = weaponUsableNow(inventory, weapon, entry)
@@ -1853,7 +1854,7 @@ local function chooseWeapon(actor, preference, distance, pressure, indexEntry)
                 or ((preference == "melee" or preference == "quiet") and not weapon.ranged)
             if preferredAvailable and not matchesPreference then score = score - 10000 end
             if weapon.ranged then
-                if distance < (U().config("combatFirearmMinDistance") or 2.2) then score = score - 32 end
+                if distance < (U().config("combatFirearmMinDistance")) then score = score - 32 end
                 if pressure >= 3 then score = score - 18 end
                 if preference == "firearm" then score = score + 24 end
                 if preference == "melee" or preference == "quiet" then score = score - 28 end
@@ -1870,7 +1871,7 @@ local function chooseWeapon(actor, preference, distance, pressure, indexEntry)
 end
 
 local function weaponDistanceBand(distance)
-    local firearmMinimum = U().config("combatFirearmMinDistance") or 2.2
+    local firearmMinimum = U().config("combatFirearmMinDistance")
     return distance <= 2 and 1 or (distance < firearmMinimum and 2 or 3)
 end
 
@@ -1938,7 +1939,7 @@ local function responsiveWeapon(actor, state, preference, distance, pressure, sn
         conditionRatio = weapon and weapon.conditionRatio or nil,
         enduranceBand = enduranceBand, fatigueBand = fatigueBand,
         inventory = inventory,
-        expires = now + (U().config("combatTacticalIntervalMs") or 250),
+        expires = now + (U().config("combatTacticalIntervalMs")),
     }
     return weapon, inventory
 end
@@ -2008,19 +2009,19 @@ local function threatScore(threat, actor, player, snapshot)
     -- A live knockdown is the same opening whether a shove, fence, or window
     -- caused it. Keep the bonus local: do not chase a prone zombie across the
     -- street while an upright attacker is closing in.
-    if threat.fallen and distance <= (utility.config("combatStompPursuitDistance") or 3.25) then
-        score = score + (utility.config("combatGroundedPriority") or 24)
+    if threat.fallen and distance <= (utility.config("combatStompPursuitDistance")) then
+        score = score + (utility.config("combatGroundedPriority"))
     end
     -- A zombie mid-climb or just fallen in, and one holding an ally down, go
     -- first: both are helpless or deadly for only a few seconds.
-    if threat.breaching then score = score + (utility.config("combatBreachPriority") or 40) end
-    if threat.rescue then score = score + (utility.config("combatRescuePriority") or 35) end
+    if threat.breaching then score = score + (utility.config("combatBreachPriority")) end
+    if threat.rescue then score = score + (utility.config("combatRescuePriority")) end
     local bearing, facingDot = threatBearing(actor, threat.actor)
     local bearingScore = 0
     if bearing == "rear" then
-        bearingScore = utility.config("combatRearThreatPriority") or 30
+        bearingScore = utility.config("combatRearThreatPriority")
     elseif bearing == "flank" then
-        bearingScore = utility.config("combatFlankThreatPriority") or 18
+        bearingScore = utility.config("combatFlankThreatPriority")
     end
     score = score + bearingScore
     if player and utility.sameFloor(player, threat.actor)
@@ -2072,10 +2073,10 @@ local function sampleTargetMotion(state, actor, target, distance, now)
     local tx, ty, tz = utility.position(target)
     if ax == nil or tx == nil then return nil, nil end
     local track = state.motionTracks[target]
-    local minimum = utility.config("combatMotionSampleMinimumMs") or 80
-    local maximum = utility.config("combatMotionSampleMaximumMs") or 750
-    local history = utility.config("combatMotionHistoryMs") or 1500
-    local jump = utility.config("combatMotionJumpDistance") or 4
+    local minimum = utility.config("combatMotionSampleMinimumMs")
+    local maximum = utility.config("combatMotionSampleMaximumMs")
+    local history = utility.config("combatMotionHistoryMs")
+    local jump = utility.config("combatMotionJumpDistance")
     local closing, tti
     if track then
         local elapsed = now - (track.at or now)
@@ -2123,9 +2124,9 @@ end
 function Combat._rescuing(actor, zombie, pinnedAllies)
     if type(pinnedAllies) ~= "table" or #pinnedAllies == 0 then return false end
     local utility = U()
-    local radius = utility.config("combatRescueRadius") or 15
+    local radius = utility.config("combatRescueRadius")
     if utility.distanceSq(actor, zombie) > radius * radius then return false end
-    local reach = utility.config("combatRescueReach") or 2.0
+    local reach = utility.config("combatRescueReach")
     for _, ally in ipairs(pinnedAllies) do
         if utility.sameFloor(ally, zombie) and utility.distanceSq(ally, zombie) <= reach * reach then
             return true
@@ -2150,7 +2151,7 @@ function Combat.scoreTargets(actor, player, snapshot, previousTarget)
         commands.targetDesignation = nil
         designation = nil
     end
-    local liveSightRadius = utility.config("combatLiveSightRadius") or 2.5
+    local liveSightRadius = utility.config("combatLiveSightRadius")
     local actorX, actorY, actorZ = utility.position(actor)
     local heldForFocus = type(state.weaponCache) == "table"
         and state.weaponCache.item
@@ -2159,7 +2160,7 @@ function Combat.scoreTargets(actor, player, snapshot, previousTarget)
         and select(2, Combat.meleeRange(actor, heldForFocus)) or nil
     local woundFocusRadius = math.min(2.35,
         math.max(1.55, (heldReach or 0.95) + 0.6))
-    for index = 1, math.min(#snapshot.threats, utility.config("perceptionThreatLimit") or 32) do
+    for index = 1, math.min(#snapshot.threats, utility.config("perceptionThreatLimit")) do
         local threat = snapshot.threats[index]
         -- Treat the snapshot as a bounded candidate list. Native LOS is checked
         -- after cheap scoring, so a horde cannot force 32 expensive CanSee calls
@@ -2171,7 +2172,7 @@ function Combat.scoreTargets(actor, player, snapshot, previousTarget)
             or threat.attacking == true or threat.breaching == true
             or (tonumber(threat.distanceSq) or math.huge) <= liveSightRadius * liveSightRadius
             or (threat.actor and (tonumber(threat.distanceSq) or math.huge)
-                    <= (utility.config("combatStompPursuitDistance") or 3.25) ^ 2
+                    <= (utility.config("combatStompPursuitDistance")) ^ 2
                 and groundedTarget(threat.actor))
         local facts, nativeZombie, gone, sameFloor = nil, false, true, false
         if sightCandidate and threat.actor then
@@ -2245,24 +2246,24 @@ function Combat.scoreTargets(actor, player, snapshot, previousTarget)
                 if designation.mode == "focus" then
                     record.playerDesignation = "focus"
                     record.designationScore = math.max(0,
-                        tonumber(utility.config("combatDesignationScoreBonus")) or 80)
+                        utility.config("combatDesignationScoreBonus"))
                     score = score + record.designationScore
                 elseif designation.mode == "avoid" then
                     record.playerDesignation = "avoid"
                     local emergency = record.rescue == true or record.attacking == true
-                        or record.distanceSq <= (tonumber(utility.config(
-                            "combatStealthEmergencyRadius")) or 2.5) ^ 2
+                        or record.distanceSq <= (utility.config(
+                            "combatStealthEmergencyRadius")) ^ 2
                     record.designationOverridden = emergency
                     record.designationScore = emergency and 0 or -math.max(0,
-                        tonumber(utility.config("combatDesignationAvoidPenalty")) or 80)
+                        utility.config("combatDesignationAvoidPenalty"))
                     score = score + record.designationScore
                 end
             end
             local closing, tti = sampleTargetMotion(
                 state, actor, threat.actor, record.distance, now)
-            local window = utility.config("combatTimeToImpactWindowMs") or 6000
+            local window = utility.config("combatTimeToImpactWindowMs")
             if tti and tti <= window then
-                local maximum = utility.config("combatTimeToImpactScore") or 18
+                local maximum = utility.config("combatTimeToImpactScore")
                 record.impactScore = maximum * math.max(0, 1 - tti / window)
                 score = score + record.impactScore
             end
@@ -2286,14 +2287,14 @@ function Combat.scoreTargets(actor, player, snapshot, previousTarget)
             local claimed = activeClaim(threat.actor, actor, now, cohort) ~= nil
             if claim and not ownPrimary and not ownSupport and record.rescue ~= true then
                 if claim.primary and claim.support then
-                    score = score - (utility.config("combatTargetClaimPenalty") or 42)
+                    score = score - (utility.config("combatTargetClaimPenalty"))
                 elseif claim.primary then
                     -- Two companions on one zombie means the zombie always has
                     -- somebody to bite and the next zombie has nobody in its
                     -- way. Prefer one that nobody has yet, when there is one;
                     -- with a single zombie in front of them the penalty changes
                     -- nothing, because there is nothing else to choose.
-                    score = score - (utility.config("combatTargetPrimaryClaimPenalty") or 24)
+                    score = score - (utility.config("combatTargetPrimaryClaimPenalty"))
                 end
             end
             record.score = score
@@ -2313,8 +2314,7 @@ function Combat.scoreTargets(actor, player, snapshot, previousTarget)
     -- preserves immediate wall/door correctness while putting a hard ceiling on
     -- native LOS work under dense pressure. Only validated records may proceed
     -- to doctrine selection or action dispatch.
-    local limit = math.max(1, math.floor(tonumber(
-        utility.config("combatLiveLosChecksPerPulse")) or 6))
+    local limit = math.max(1, math.floor(utility.config("combatLiveLosChecksPerPulse")))
     local checked, checkedCount, visible = setmetatable({}, { __mode = "k" }), 0, {}
     local function validate(record)
         if not record or checked[record.actor] or checkedCount >= limit then return end
@@ -2399,9 +2399,9 @@ function Combat._friendLead(friendly, x, y, now)
         sample.x, sample.y, sample.t = x, y, now
     end
     local speed = math.sqrt(sample.vx * sample.vx + sample.vy * sample.vy)
-    if speed < (utility.config("friendlyFireMeleeLeadMinSpeed") or 0.3) then return nil end
-    local lead = (utility.config("friendlyFireMeleeLeadMs") or 400) / 1000
-    local travel = math.min(speed * lead, utility.config("friendlyFireMeleeLeadMax") or 0.8)
+    if speed < (utility.config("friendlyFireMeleeLeadMinSpeed")) then return nil end
+    local lead = (utility.config("friendlyFireMeleeLeadMs")) / 1000
+    local travel = math.min(speed * lead, utility.config("friendlyFireMeleeLeadMax"))
     return x + sample.vx / speed * travel, y + sample.vy / speed * travel
 end
 
@@ -2411,8 +2411,8 @@ function Combat.friendlyFireBlocked(actor, target, context)
     if not utility.sameFloor(actor, target) then return true end
     context = type(context) == "table" and context or {}
     local melee = context.kind == "melee"
-    local corridor = melee and (utility.config("friendlyFireMeleeCorridor") or 0.9)
-        or (utility.config("friendlyFireCorridor") or 0.8)
+    local corridor = melee and (utility.config("friendlyFireMeleeCorridor"))
+        or (utility.config("friendlyFireCorridor"))
     local corridorSq = corridor * corridor
     local ax, ay = utility.position(actor)
     -- A side step asks the same question from the spot it would stand on.
@@ -2426,7 +2426,7 @@ function Combat.friendlyFireBlocked(actor, target, context)
     -- A shove is always a bare-handed blow in Build 42, whatever is held:
     -- a wider arc (MinAngle 0.5) and a shorter reach (1.1 m).
     local shove = melee and context.shove == true
-    if shove then angle = utility.config("friendlyFireShoveMinAngle") or 0.5 end
+    if shove then angle = utility.config("friendlyFireShoveMinAngle") end
     local frontArc = melee and type(angle) == "number" and angle >= 0 and length >= 0.3
     local beyond = melee and tonumber(context.beyondReach) or nil
     -- The native melee hit list holds only characters inside the weapon's
@@ -2440,7 +2440,7 @@ function Combat.friendlyFireBlocked(actor, target, context)
     local reach
     if frontArc and utility.config("friendlyFireMeleeEngineCone") ~= false then
         if shove then
-            reach = utility.config("friendlyFireShoveRange") or 1.1
+            reach = utility.config("friendlyFireShoveRange")
         else
             local maxRange = tonumber((select(1, utility.call(primary, "getMaxRange", actor))))
             local rangeMod = tonumber((select(1, utility.call(primary, "getRangeMod", actor)))) or 1
@@ -2450,9 +2450,9 @@ function Combat.friendlyFireBlocked(actor, target, context)
     local coneLimit, reachLimit, bodyRadius, floorSwing
     if reach then
         coneLimit = math.acos(math.min(1, angle))
-            + math.rad(utility.config("friendlyFireMeleeAngleSlack") or 10)
-        reachLimit = reach + (utility.config("friendlyFireMeleeReachSlack") or 0.3)
-        bodyRadius = utility.config("friendlyFireMeleeBodyRadius") or 0.25
+            + math.rad(utility.config("friendlyFireMeleeAngleSlack"))
+        reachLimit = reach + (utility.config("friendlyFireMeleeReachSlack"))
+        bodyRadius = utility.config("friendlyFireMeleeBodyRadius")
         floorSwing = context.floorAttack == true or boolCall(target, "isOnFloor")
     end
     local now = reach and utility.nowMs() or 0
@@ -2622,7 +2622,7 @@ local function groundedLaneYield(actor, target, partner, snapshot, maximum)
         { alongY * side, -alongX * side },
         { awayX, awayY },
     }
-    local corridor = (utility.config("friendlyFireMeleeCorridor") or 0.9) + 0.2
+    local corridor = (utility.config("friendlyFireMeleeCorridor")) + 0.2
     local friendly = type(snapshot) == "table"
         and (snapshot.protectedActors or snapshot.allies) or nil
     local radius = math.max(corridor + 0.12,
@@ -2687,8 +2687,8 @@ function Combat.clearSwingSpot(actor, target, snapshot, now, options)
     radius = utility.clamp(radius, 0.75, 1.2)
     local here = math.sqrt((ax - tx) ^ 2 + (ay - ty) ^ 2)
     local mine = math.atan2(ay - ty, ax - tx)
-    local step = math.rad(utility.clamp(tonumber(utility.config("combatSwingSpotStepDegrees")) or 30, 10, 90))
-    local quarter = math.rad(utility.clamp(tonumber(utility.config("combatSwingSpotMaxTurnDegrees")) or 90, 30, 120))
+    local step = math.rad(utility.clamp(utility.config("combatSwingSpotStepDegrees"), 10, 90))
+    local quarter = math.rad(utility.clamp(utility.config("combatSwingSpotMaxTurnDegrees"), 30, 120))
     -- The nearest clear arc wins, which is the side away from the friend;
     -- a side already being walked wins a tie, so the fighter does not dither.
     local first = tonumber(options.side) == -1 and -1 or 1
@@ -2735,7 +2735,7 @@ function Combat.approachSwingSpot(actor, player, snapshot, target, spacing, now,
     local vx, vy = utility.position(victim)
     if ax == nil or tx == nil or vx == nil then return nil end
     local here = math.sqrt((ax - tx) ^ 2 + (ay - ty) ^ 2)
-    if here < 0.05 or here > (utility.config("combatSwingSpotApproachDistance") or 3.0) then
+    if here < 0.05 or here > (utility.config("combatSwingSpotApproachDistance")) then
         return nil
     end
     local radius = utility.clamp(tonumber(spacing) or 1.0, 0.75, 1.2)
@@ -2752,7 +2752,7 @@ function Combat.approachSwingSpot(actor, player, snapshot, target, spacing, now,
     if dx == nil then return nil end
     if type(state) == "table" then
         state.swingSpot = { target = target, side = chosen,
-            untilAt = now + (utility.config("combatSwingSpotHoldMs") or 1500) }
+            untilAt = now + (utility.config("combatSwingSpotHoldMs")) }
     end
     return ax + dx, ay + dy, radius
 end
@@ -2769,7 +2769,7 @@ local function uprightLaneYield(actor, target, blocker, snapshot, now, player, s
     })
     if dx ~= nil and type(state) == "table" then
         state.swingSpot = { target = target, side = chosen,
-            untilAt = now + (U().config("combatSwingSpotHoldMs") or 1500) }
+            untilAt = now + (U().config("combatSwingSpotHoldMs")) }
     end
     return dx, dy
 end
@@ -2794,7 +2794,7 @@ function Combat.blockedSwingShove(actor, target, distance, player, snapshot, blo
     local utility = U()
     if type(target) ~= "table" or target.actor == nil
         or utility.config("combatBlockedSwingShove") == false then return false end
-    if (tonumber(distance) or math.huge) > (utility.config("combatShoveDistance") or 1.35) then
+    if (tonumber(distance) or math.huge) > (utility.config("combatShoveDistance")) then
         return false
     end
     local facts = SC.ZombieFacts and SC.ZombieFacts.get(target.actor) or nil
@@ -2820,7 +2820,7 @@ function Combat.makeRoom(actor, target, player, snapshot, now, state)
     local ax, ay, az = utility.position(actor)
     local tx, ty = utility.position(target)
     if ax == nil or tx == nil then return nil end
-    local crowd = utility.config("combatMakeRoomCrowdRadius") or 1.5
+    local crowd = utility.config("combatMakeRoomCrowdRadius")
     local others = 0
     for _, row in ipairs(type(snapshot.allies) == "table" and snapshot.allies or {}) do
         local other = type(row) == "table" and row.actor or nil
@@ -2832,9 +2832,9 @@ function Combat.makeRoom(actor, target, player, snapshot, now, state)
             end
         end
     end
-    if others < (utility.config("combatMakeRoomMinOthers") or 2) then return nil end
+    if others < (utility.config("combatMakeRoomMinOthers")) then return nil end
     local here = math.sqrt((ax - tx) ^ 2 + (ay - ty) ^ 2)
-    local back = utility.config("combatMakeRoomDistance") or 1.8
+    local back = utility.config("combatMakeRoomDistance")
     if here < 0.05 or here >= back - 0.1 then return nil end
     local gx, gy = tx + (ax - tx) / here * back, ty + (ay - ty) / here * back
     if not (SC.CombatSquad and type(SC.CombatSquad.safePosition) == "function"
@@ -2843,7 +2843,7 @@ function Combat.makeRoom(actor, target, player, snapshot, now, state)
         return nil
     end
     state.makeRoom = { target = target,
-        untilAt = now + (utility.config("combatMakeRoomHoldMs") or 2000) }
+        untilAt = now + (utility.config("combatMakeRoomHoldMs")) }
     return gx - ax, gy - ay
 end
 
@@ -2870,7 +2870,7 @@ function Combat.clearAlternativeTarget(actor, player, snapshot, scored, current,
                     return record, distance
                 end
                 checked = checked + 1
-                if checked >= (utility.config("combatClearRetargetChecks") or 3) then return nil end
+                if checked >= (utility.config("combatClearRetargetChecks")) then return nil end
             end
         end
     end
@@ -2907,7 +2907,7 @@ local function groundedLaneClaim(actor, target, partner, role, now)
         finisher = yielder == actor and partner or actor,
         yielder = yielder,
         untilAt = now + math.max(500,
-            tonumber(U().config("combatGroundedLaneYieldMs")) or 1800),
+            U().config("combatGroundedLaneYieldMs")),
     }
     groundedLaneClaims[target] = claim
     return claim, true
@@ -2956,7 +2956,7 @@ local function healthySupportCount(actor, snapshot)
         return tonumber(snapshot.squadPlan.supportCount) or 0
     end
     local count = 0
-    local radius = utility.config("combatAllySupportRadius") or 6
+    local radius = utility.config("combatAllySupportRadius")
     local radiusSq = radius * radius
     for _, ally in ipairs(snapshot.allies or {}) do
         local stillAllied = true
@@ -3105,8 +3105,8 @@ function Combat.readiness(actor, snapshot, weapon, commands)
         and math.sqrt(math.max(0, tonumber(bestEscape.nearestThreatSq) or 0)) or 0
     local localFootingRisk, footing = footingRisk(actor)
     local weaponCost = weapon and math.max(0.1, tonumber(weapon.staminaCost) or 1) or 0.8
-    local heavyThreshold = utility.config("combatHeavyWeaponWeight") or 2.5
-    local reserve = (utility.config("combatMinimumEnduranceReserve") or 0.18)
+    local heavyThreshold = utility.config("combatHeavyWeaponWeight")
+    local reserve = (utility.config("combatMinimumEnduranceReserve"))
         + math.max(0, weaponCost - 1) * 0.035
         + math.max(0, 5 - fitness) * 0.018
         + math.max(0, immediate - 1) * 0.03
@@ -3114,8 +3114,8 @@ function Combat.readiness(actor, snapshot, weapon, commands)
         + (weapon and (tonumber(weapon.weight) or 0) >= heavyThreshold and 0.05 or 0)
         + (#escapeSquares == 0 and 0.1 or math.min(0.08, escapeDanger * 0.02))
     reserve = utility.clamp(reserve,
-        utility.config("combatMinimumEnduranceReserve") or 0.18,
-        utility.config("combatMaximumEnduranceReserve") or 0.62)
+        utility.config("combatMinimumEnduranceReserve"),
+        utility.config("combatMaximumEnduranceReserve"))
     local skillFitness = weapon and weapon.ranged and skill
         or skill * 0.45 + strength * 0.3 + nimble * 0.25
     local weaponQuality = weapon and utility.clamp(
@@ -3319,7 +3319,7 @@ function Combat.assessOverrun(actor, snapshot, weapon, commands, options)
             and (tonumber(weapon.conditionRatio) or 1) >= 0.2
             and (tonumber(weapon.ammo) or 0) <= 0 and 10 or 0)
         - support * 5
-    local threshold = U().config("combatOverrunRisk") or 62
+    local threshold = U().config("combatOverrunRisk")
     if commands.combatMode == "aggressive" then threshold = threshold + 8
     elseif commands.combatMode == "passive" then threshold = threshold - 6 end
     if SC.Personality and type(SC.Personality.overrunThresholdDelta) == "function" then
@@ -3455,7 +3455,7 @@ local function retreatUtility(actor, snapshot, weapon, readiness)
     if readiness.occupiedSectors >= 2 then value = value + (readiness.occupiedSectors - 1) * 12 end
     if readiness.footing and readiness.footing.tree then value = value + 8 end
     local support = readiness.support * 4
-    value = value - math.min(support, U().config("combatAllySupportMax") or 12)
+    value = value - math.min(support, U().config("combatAllySupportMax"))
     return value
 end
 
@@ -3553,7 +3553,7 @@ function Combat.anticipatoryMeleeWindow(actor, player, snapshot, target, weapon,
     local minimum, maximum = Combat.meleeRange(actor, weapon.item)
     if not maximum then return nil end
     local nativeMinimum = math.max(0.15, tonumber(weapon.minRange)
-        or (minimum and minimum + (U().config("combatMeleeInnerTolerance") or 0.15))
+        or (minimum and minimum + (U().config("combatMeleeInnerTolerance")))
         or 0.15)
     local usableBand = math.max(0, maximum - nativeMinimum)
     -- Short stabbing tools have almost no interval between native minimum and
@@ -3590,8 +3590,8 @@ local function shoveFollowUpSafe(actor, snapshot, target)
     end
     local immediate = tonumber(snapshot.closeImmediateCount)
         or tonumber(snapshot.immediateCount) or #(snapshot.immediateAttackers or {})
-    if immediate > (U().config("combatStompMaxImmediate") or 1) then return false end
-    local dangerDistance = (U().config("combatShoveDistance") or 1.35) + 0.45
+    if immediate > (U().config("combatStompMaxImmediate")) then return false end
+    local dangerDistance = (U().config("combatShoveDistance")) + 0.45
     local dangerDistanceSq = dangerDistance * dangerDistance
     for _, threat in ipairs(snapshot.threats or {}) do
         if threat.actor and threat.actor ~= target and not U().isDead(threat.actor)
@@ -3708,9 +3708,9 @@ function Combat.groundedFinisher(actor, target, weapon, readiness, commands, opt
     if compatible and type(failure) == "table" then
         local sameWeapon = failure.weapon == weapon.item
         local fresh = now - (tonumber(failure.at) or 0)
-            < (utility.config("combatFloorWeaponFailureResetMs") or 8000)
+            < (utility.config("combatFloorWeaponFailureResetMs"))
         if sameWeapon and fresh and (tonumber(failure.count) or 0)
-            >= (utility.config("combatFloorWeaponFailureLimit") or 2) then
+            >= (utility.config("combatFloorWeaponFailureLimit")) then
             compatible = false
         elseif not sameWeapon or not fresh then
             state.floorWeaponFailures[target] = nil
@@ -3745,7 +3745,7 @@ function Combat.groundedFinisher(actor, target, weapon, readiness, commands, opt
         roll = rolls[target]
     end
     local kind = compatible and (not stompAllowed or roll < probability) and "melee" or "stomp"
-    local stompMax = utility.config("combatStompDistance") or 0.72
+    local stompMax = utility.config("combatStompDistance")
     local meleeMax = compatible and select(2, Combat.meleeRange(actor, weapon.item)) or nil
     local distance = math.sqrt(utility.distanceSq(actor, target))
     local maximum = kind == "melee" and meleeMax or stompMax
@@ -3759,7 +3759,7 @@ function Combat.groundedFinisher(actor, target, weapon, readiness, commands, opt
         weaponProbability = probability, roll = roll, maximum = maximum,
         footwear = footwear.type, reason = "ground_finisher_preference" }
     if distance > maximum then
-        result.kind = distance <= (utility.config("combatStompPursuitDistance") or 3.25)
+        result.kind = distance <= (utility.config("combatStompPursuitDistance"))
             and readiness.staminaCritical ~= true and "approach" or "hold_range"
         result.minimumDistance = maximum * 0.85
     end
@@ -3784,7 +3784,7 @@ local function tryShoveFollowUp(actor, state, snapshot, now, commands)
     local attacking = boolCall(actor, "isAttackStarted")
         or boolCall(actor, "isPerformingAttackAnimation")
     local recovered = nativeCombatReadiness(actor, "stomp")
-    if elapsed < (U().config("combatShoveFollowupDelayMs") or 300) or attacking or not recovered then
+    if elapsed < (U().config("combatShoveFollowupDelayMs")) or attacking or not recovered then
         if not holdCombatPosition(actor) then return nil, "native_combat_stop_failed" end
         return true, "waiting_for_shove_result"
     end
@@ -3833,7 +3833,7 @@ local function tryShoveFollowUp(actor, state, snapshot, now, commands)
         -- A successful shove commonly leaves the zombie just beyond immediate
         -- stomp range. Keep the short-lived follow-up and close on its head rather
         -- than discarding the finisher at the exact moment it becomes available.
-        local pursuit = U().config("combatStompPursuitDistance") or 3.25
+        local pursuit = U().config("combatStompPursuitDistance")
         if U().distanceSq(actor, target) > pursuit * pursuit then
             state.shoveFollowUp = nil
             return nil, "stomp_followup_out_of_range"
@@ -3966,7 +3966,7 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
     -- generic shove beside it made shove's higher base score beat axes/cleavers.
     -- Firearms may still shove at contact, and unarmed combat still relies on it.
     if not grounded and (not weapon or weapon.ranged)
-        and distance <= (utility.config("combatShoveDistance") or 1.35)
+        and distance <= (utility.config("combatShoveDistance"))
         and (not unarmedWithdraw or (distance <= 0.8 and target.attacking == true)) then
         actions[#actions + 1] = {
             kind = "shove",
@@ -4055,7 +4055,7 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
                         - readiness.stress * 0.08,
                 }
             end
-            if distance < (utility.config("combatFirearmMinDistance") or 2.2) then
+            if distance < (utility.config("combatFirearmMinDistance")) then
                 actions[#actions + 1] = {
                     kind = "backstep",
                     score = 58 + pressure * 8 + readiness.nimble * 1.5
@@ -4068,7 +4068,7 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
             -- usable swing band rather than a universal long-weapon distance.
             local spacing = Combat.meleeSpacing(actor, weapon.item, target)
             local swingMin = spacing and spacing.minimum or 0.15
-            local swingMax = spacing and spacing.maximum or (utility.config("combatMeleeDistance") or 1.7)
+            local swingMax = spacing and spacing.maximum or (utility.config("combatMeleeDistance"))
             local defend = spacing and spacing.defend or swingMin
             local anticipatoryLead, anticipatoryWait
             if distance > swingMax and squadMode ~= "disengage" then
@@ -4098,7 +4098,7 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
                         score = 108 + weapon.damage * 5 + readiness.combatSkill * 1.8
                             + readiness.weaponQuality * 8 - pressure * 3 - fatiguePenalty,
                     }
-                elseif distance <= (utility.config("combatShoveDistance") or 1.35) then
+                elseif distance <= (utility.config("combatShoveDistance")) then
                     actions[#actions + 1] = {
                         kind = "shove",
                         score = 96 + pressure * 7 + readiness.strength
@@ -4158,7 +4158,7 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
             end
         end
     elseif not weapon and not grounded and soloUnarmed
-        and distance > (utility.config("combatShoveDistance") or 1.35)
+        and distance > (utility.config("combatShoveDistance"))
         and distance <= 6 then
         -- Close only to the outer shove band, then let the native shove and
         -- existing short stomp follow-up own the rest of the exchange.
@@ -4183,7 +4183,7 @@ local function actionUtilities(actor, player, snapshot, target, weapon, inventor
         -- contact, shove first; beyond it, step back to the new weapon's band.
         local drawDistance = math.max(2.2,
             math.min(3.1, (tonumber(weapon.range) or 1.5) + 0.7))
-        if distance <= (utility.config("combatShoveDistance") or 1.35) then
+        if distance <= (utility.config("combatShoveDistance")) then
             actions[#actions + 1] = {
                 kind = "shove", drawSpacing = true,
                 score = 154 + pressure * 2,
@@ -4333,7 +4333,7 @@ local function tacticalAssessment(actor, state, snapshot, target, weapon, comman
             target = target.actor,
             weaponItem = weaponItem,
             commandKey = commandKey,
-            expires = now + (U().config("combatTacticalIntervalMs") or 250),
+            expires = now + (U().config("combatTacticalIntervalMs")),
             overrun = overrun,
         }
     else
@@ -4346,7 +4346,7 @@ end
 
 local function stabilizeSpacingAction(state, chosen, target, now)
     if not chosen or chosen.kind ~= "approach" then return chosen end
-    local guard = U().config("combatSpacingReversalGuardMs") or 225
+    local guard = U().config("combatSpacingReversalGuardMs")
     if state.lastSpacingAction == "backstep" and state.lastSpacingTarget == target.actor
         and now - (state.lastSpacingAt or -math.huge) < guard then
         -- A safety backstep may interrupt an approach immediately, but do not
@@ -4358,7 +4358,7 @@ local function stabilizeSpacingAction(state, chosen, target, now)
 end
 
 local function passiveMayFight(target, player, snapshot)
-    local emergency = U().config("combatStealthEmergencyRadius") or 2.5
+    local emergency = U().config("combatStealthEmergencyRadius")
     if target.attacking or (target.distanceSq or math.huge) <= emergency * emergency then return true end
     if player and U().distanceSq(player, target.actor) <= 4 and snapshot.player and snapshot.player.immediateThreats > 0 then return true end
     if type(snapshot.allies) == "table" then
@@ -4370,7 +4370,7 @@ local function passiveMayFight(target, player, snapshot)
 end
 
 local function closeDefenseMayFight(actor, target, player, snapshot)
-    local radius = U().config("combatCloseDefenseRadius") or 5
+    local radius = U().config("combatCloseDefenseRadius")
     local radiusSq = radius * radius
     if target.attacking or (target.distanceSq or U().distanceSq(actor, target.actor)) <= radiusSq then
         return true
@@ -4386,7 +4386,7 @@ end
 
 function Combat.alertWeaponContact(actor, snapshot)
     local utility = U()
-    local radius = tonumber(utility.config("combatCloseDefenseRadius")) or 5
+    local radius = utility.config("combatCloseDefenseRadius")
     for _, threat in ipairs(snapshot.threats or {}) do
         if threat.actor and threat.visible == true and threat.safeBarrier ~= true
             and threat.obstructed ~= true and threat.posture ~= "downed"
@@ -4445,8 +4445,8 @@ local function doctrineMayFight(actor, target, player, snapshot, commands)
     if target.rescue == true then return true end
     if target.breaching == true then
         local reach = doctrine == "stealth"
-            and (U().config("combatBreachStealthRadius") or 4)
-            or (U().config("combatBreachRadius") or 12)
+            and (U().config("combatBreachStealthRadius"))
+            or (U().config("combatBreachRadius"))
         if (target.distanceSq or U().distanceSq(actor, target.actor)) <= reach * reach then
             return true
         end
@@ -4455,7 +4455,7 @@ local function doctrineMayFight(actor, target, player, snapshot, commands)
     -- finish a nearby downed zombie, but expedition travel still keeps its
     -- leash because that check ran above.
     if target.fallen == true and (target.distanceSq or U().distanceSq(actor, target.actor))
-        <= (U().config("combatStompPursuitDistance") or 3.25) ^ 2 then
+        <= (U().config("combatStompPursuitDistance")) ^ 2 then
         return true
     end
     if doctrine == "stealth" then return passiveMayFight(target, player, snapshot) end
@@ -4465,7 +4465,7 @@ local function doctrineMayFight(actor, target, player, snapshot, commands)
     if doctrine == "ranged_support" then
         return target.visible == true and target.obstructed ~= true
     end
-    local radius = U().config("combatWeaponsFreeRadius") or 14
+    local radius = U().config("combatWeaponsFreeRadius")
     if travel then radius = math.min(radius, tonumber(travel.radius) or 2.5) end
     return target.attacking == true
         or (target.distanceSq or U().distanceSq(actor, target.actor)) <= radius * radius
@@ -4477,12 +4477,12 @@ local function urgentTargetChange(candidate, previous)
     if not previous then return true end
     if candidate.rescue == true and previous.rescue ~= true then return true end
     if candidate.playerDesignation == "focus" and previous.playerDesignation ~= "focus" then return true end
-    local radius = U().config("combatShoveDistance") or 1.35
+    local radius = U().config("combatShoveDistance")
     local distanceSq, previousSq = candidate.distanceSq or math.huge, previous.distanceSq or math.huge
     -- Several contacts in shove range are not several new emergencies. Only
     -- a higher danger tier interrupts the current viable engagement.
     if candidate.attacking == true and previous.attacking ~= true
-        and distanceSq <= (U().config("perceptionAttackCommitRadius") or 1.5)^2
+        and distanceSq <= (U().config("perceptionAttackCommitRadius"))^2
         and previousSq > radius^2 then return true end
     if distanceSq <= radius^2 and previousSq > radius^2 then return true end
     return distanceSq <= (radius * 0.6)^2 and previousSq > (radius * 0.85)^2
@@ -4507,7 +4507,7 @@ function Combat.facingThreat(actor, snapshot)
     local target = state and state.target
     if target == nil or U().isGoneTarget(target) then return first end
     for index, record in ipairs(snapshot.threats or {}) do
-        if index > (U().config("perceptionThreatLimit") or 32) then break end
+        if index > (U().config("perceptionThreatLimit")) then break end
         if record.actor == target and record.visible ~= false and record.obstructed ~= true
             and U().sameFloor(actor, target) then
             if type(first) == "table" and first.actor ~= nil and first.actor ~= target
@@ -4535,7 +4535,7 @@ local function selectDoctrineTarget(actor, scored, player, snapshot, commands, s
         end
     end
     local emergency = urgentTargetChange(best, previous)
-    local margin = U().config("combatTargetScoreMargin") or 18
+    local margin = U().config("combatTargetScoreMargin")
     local committed = now < (state.targetCommitUntil or 0)
     if not committed then margin = margin * 0.5 end
     if previous and previous.actor ~= best.actor
@@ -4547,11 +4547,11 @@ local function selectDoctrineTarget(actor, scored, player, snapshot, commands, s
     if previous == nil or previous.actor ~= best.actor then
         local commitMs
         if best.playerDesignation == "focus" then
-            commitMs = U().config("combatDesignationCommitMs") or 2500
+            commitMs = U().config("combatDesignationCommitMs")
         else
             local ranged = commands.combatDoctrine == "ranged_support"
-            commitMs = ranged and (U().config("combatRangedCommitMs") or 1000)
-                or (U().config("combatMeleeCommitMs") or 1000)
+            commitMs = ranged and (U().config("combatRangedCommitMs"))
+                or (U().config("combatMeleeCommitMs"))
         end
         commitUntil = now + commitMs
     end
@@ -4587,7 +4587,7 @@ local function keepRangedFocus(actor, previous, best)
     end
     local reach = numberCall(gun.item, "getMaxRange", tonumber(gun.range) or 0, actor)
         * numberCall(gun.item, "getRangeMod", 1, actor)
-    return previous.distance > (U().config("combatFirearmMinDistance") or 2.2)
+    return previous.distance > (U().config("combatFirearmMinDistance"))
         and previous.distance <= reach
 end
 
@@ -4605,9 +4605,9 @@ local function selectViablePair(actor, player, snapshot, scored, commands, state
     end
     local targets, seen = {}, setmetatable({}, { __mode = "k" })
     local hardCap = math.max(1,
-        math.floor(tonumber(U().config("combatTargetActionHardCap")) or 8))
+        math.floor(U().config("combatTargetActionHardCap")))
     local desired = math.min(hardCap, math.max(1,
-        math.floor(tonumber(U().config("combatTargetActionCandidates")) or 3)))
+        math.floor(U().config("combatTargetActionCandidates"))))
     for _, candidate in ipairs(scored or {}) do
         if #targets >= hardCap then break end
         if doctrineMayFight(actor, candidate, player, snapshot, commands) then
@@ -4742,7 +4742,7 @@ local function selectViablePair(actor, player, snapshot, scored, commands, state
             or previous and offensiveAction(best.action) and not offensiveAction(previous.action)
             or best.action.localKite == true and previous
                 and previous.action.localKite ~= true
-        local margin = tonumber(U().config("combatTargetPairMargin")) or 8
+        local margin = U().config("combatTargetPairMargin")
         local committed = now < (state.targetCommitUntil or 0)
         if not committed then margin = margin * 0.5 end
         local bestStable = best.score - (tonumber(best.target.bearingScore) or 0) * 0.35
@@ -4755,10 +4755,10 @@ local function selectViablePair(actor, player, snapshot, scored, commands, state
     end
     if state.target ~= best.target.actor then
         local commitMs = best.target.playerDesignation == "focus"
-            and (U().config("combatDesignationCommitMs") or 2500)
+            and (U().config("combatDesignationCommitMs"))
             or (commands.combatDoctrine == "ranged_support"
-                and (U().config("combatRangedCommitMs") or 1000)
-                or (U().config("combatMeleeCommitMs") or 1000))
+                and (U().config("combatRangedCommitMs"))
+                or (U().config("combatMeleeCommitMs")))
         state.targetCommitUntil = now + commitMs
     end
     recordPairPhases()
@@ -4771,7 +4771,7 @@ local function roleMayAttack(actor, role, claim, chosen, target, snapshot)
     if role == "primary" or not chosen then return true end
     local distanceSq = target.distanceSq or U().distanceSq(actor, target.actor)
     local emergency = target.attacking == true
-        or distanceSq <= (U().config("combatShoveDistance") or 1.35) ^ 2
+        or distanceSq <= (U().config("combatShoveDistance")) ^ 2
         or snapshot.encircled == true
         or (tonumber(snapshot.closeImmediateCount) or tonumber(snapshot.immediateCount) or 0) > 1
     -- Claims choose who leads; they must not prevent a third fighter already in
@@ -4791,7 +4791,7 @@ local function roleMayAttack(actor, role, claim, chosen, target, snapshot)
     local primaryState = primary and states[primary] or nil
     if primaryState and primaryState.noEffectTarget == target.actor
         and (tonumber(primaryState.noEffectCollisions) or 0)
-        >= (U().config("combatNoEffectReapproachCount") or 2) then return true end
+        >= (U().config("combatNoEffectReapproachCount")) then return true end
     local actionState = primary and select(1, U().call(primary, "getCompanionActionStateName")) or nil
     local lower = string.lower(tostring(actionState or ""))
     return string.find(lower, "grapple", 1, true) ~= nil
@@ -4812,7 +4812,7 @@ end
 function Combat.rangedSpacing(actor, weapon, readiness)
     if not weapon or weapon.ranged ~= true then return nil end
     local utility = U()
-    local configuredScale = tonumber(utility.config("combatRangedSpacingScale")) or 0.7
+    local configuredScale = utility.config("combatRangedSpacingScale")
     if configuredScale <= 0 then return nil end -- Isolated comparison control.
     local reach = numberCall(weapon.item, "getMaxRange", tonumber(weapon.range) or 8, actor)
     local rangeMod = numberCall(weapon.item, "getRangeMod", 1, actor)
@@ -4890,14 +4890,14 @@ local function rangedReposition(actor, snapshot, target, weapon, inventory,
     local now = utility.nowMs()
     local enoughSpace = continuing and nearest >= minimum + 0.25
         and now - (previous.startedAt or now)
-            >= (utility.config("combatRangedRepositionMaxMs") or 2200)
+            >= (utility.config("combatRangedRepositionMaxMs"))
     if nearest >= minimum and (not continuing or enoughSpace) then
         state.rangedReposition = nil
         return chosen
     end
     -- Never turn our back inside grab range. Existing shove/escape scoring owns
     -- that emergency; early spacing is intended to avoid arriving there.
-    if nearest <= (utility.config("combatFirearmMinDistance") or 2.2) then
+    if nearest <= (utility.config("combatFirearmMinDistance")) then
         state.rangedReposition = nil
         return chosen
     end
@@ -4952,7 +4952,7 @@ function Combat.updateRangedService(actor, snapshot)
     end
     local band = Combat.rangedSpacing(actor, { item = active.gun, ranged = true })
     if not band or not target or nearest >= band.reloadResume
-        or nearest <= (utility.config("combatFirearmMinDistance") or 2.2) then
+        or nearest <= (utility.config("combatFirearmMinDistance")) then
         return hold("gun_service_has_space")
     end
     if not SC.Navigation or type(SC.Navigation.combatVector) ~= "function" then
@@ -4987,7 +4987,7 @@ local function prepareRangedShot(actor, state, snapshot, target, weapon, readine
         return false, "aim_not_required"
     end
     local distance = math.sqrt(target.distanceSq or U().distanceSq(actor, target.actor))
-    if distance < (U().config("combatFirearmMinDistance") or 2.2) + 0.5 then
+    if distance < (U().config("combatFirearmMinDistance")) + 0.5 then
         clearAimPreparation(state)
         return false, "aim_not_safe"
     end
@@ -4995,13 +4995,13 @@ local function prepareRangedShot(actor, state, snapshot, target, weapon, readine
         state.aimTarget = target.actor
         state.aimStartedAt = now
         state.aimRequiredMs = U().clamp(
-            (U().config("combatAimBaseMs") or 650)
-                - readiness.combatSkill * (U().config("combatAimSkillReductionMs") or 55)
-                + readiness.panic * (U().config("combatAimPanicPenaltyMs") or 170)
-                + readiness.stress * (U().config("combatAimStressPenaltyMs") or 4)
+            (U().config("combatAimBaseMs"))
+                - readiness.combatSkill * (U().config("combatAimSkillReductionMs"))
+                + readiness.panic * (U().config("combatAimPanicPenaltyMs"))
+                + readiness.stress * (U().config("combatAimStressPenaltyMs"))
                 + math.max(0, distance - 5) * 18,
-            U().config("combatAimMinimumMs") or 220,
-            U().config("combatAimMaximumMs") or 1800)
+            U().config("combatAimMinimumMs"),
+            U().config("combatAimMaximumMs"))
     end
     local elapsed = now - (tonumber(state.aimStartedAt) or now)
     if elapsed >= (tonumber(state.aimRequiredMs) or 0) then return false, "aim_settled" end
@@ -5035,9 +5035,9 @@ local function retreatTether(actor, player, snapshot, commands)
     if not anchor or not utility.isValidActor(anchor) or not utility.sameFloor(actor, anchor) then
         return nil
     end
-    local soft = tonumber(utility.config("combatFollowRetreatSoftLeash")) or 10
+    local soft = utility.config("combatFollowRetreatSoftLeash")
     local hard = math.max(soft,
-        tonumber(utility.config("combatFollowRetreatHardLeash")) or 14)
+        utility.config("combatFollowRetreatHardLeash"))
     return {
         anchor = anchor,
         currentDistance = utility.distance(actor, anchor),
@@ -5066,7 +5066,7 @@ local function sharedRetreatSquare(actor, state, snapshot, target, now, player, 
     local cohort = state and state.cohortKey or combatCohortKey(actor, nil)
     local key = tostring(cohort) .. ":" .. tostring(math.floor(az or 0))
     local plan = retreatPlans[key]
-    local duration = utility.config("combatSharedRetreatMs") or 1200
+    local duration = utility.config("combatSharedRetreatMs")
     if not plan or now >= (plan.expires or 0) then
         plan = {
             cohort = cohort, floor = math.floor(az or 0), createdAt = now,
@@ -5102,12 +5102,12 @@ local function sharedRetreatSquare(actor, state, snapshot, target, now, player, 
             local score = tonumber(candidate.score)
                 or -(tonumber(candidate.danger) or 0) * 20
                     - (tonumber(candidate.corridorDanger) or 0)
-                        * (tonumber(utility.config("combatRetreatCorridorDangerPenalty")) or 18)
+                        * (utility.config("combatRetreatCorridorDangerPenalty"))
             if tether and candidate.cohesionDistance == nil then
                 score = score + (tether.currentDistance - (cohesionDistance or 0))
-                        * (tonumber(utility.config("combatRetreatCohesionWeight")) or 8)
+                        * (utility.config("combatRetreatCohesionWeight"))
                     - math.max(0, (cohesionDistance or 0) - tether.soft)
-                        * (tonumber(utility.config("combatRetreatCohesionPenalty")) or 12)
+                        * (utility.config("combatRetreatCohesionPenalty"))
             end
             if bestLocal == nil or score > bestLocalScore then
                 bestLocal, bestLocalScore = candidate, score
@@ -5139,15 +5139,15 @@ local function sharedRetreatSquare(actor, state, snapshot, target, now, player, 
             local danger = tonumber(candidate.danger) or 0
             local score = tonumber(candidate.score)
                 or -danger * 20 - (tonumber(candidate.corridorDanger) or 0)
-                    * (tonumber(utility.config("combatRetreatCorridorDangerPenalty")) or 18)
+                    * (utility.config("combatRetreatCorridorDangerPenalty"))
             if tether and candidate.cohesionDistance == nil then
                 score = score + (tether.currentDistance - (cohesionDistance or 0))
-                        * (tonumber(utility.config("combatRetreatCohesionWeight")) or 8)
+                        * (utility.config("combatRetreatCohesionWeight"))
                     - math.max(0, (cohesionDistance or 0) - tether.soft)
-                        * (tonumber(utility.config("combatRetreatCohesionPenalty")) or 12)
+                        * (utility.config("combatRetreatCohesionPenalty"))
             end
             score = score + dot * 6
-            if dot >= (utility.config("combatSharedRetreatAlignment") or 0.35)
+            if dot >= (utility.config("combatSharedRetreatAlignment"))
                 and (aligned == nil or score > alignedScore) then
                 aligned, alignedDanger, alignedScore = square, danger, score
             end
@@ -5291,7 +5291,7 @@ local function executeRetreat(actor, player, snapshot, target, survivalCritical,
     -- companions clean off the map when retreating. Cap the retreat distance and
     -- fall back to the nearby escape square when the remembered target is beyond it.
     if remembered then
-        local retreatCap = utility.config("combatRetreatMaxDistance") or 14
+        local retreatCap = utility.config("combatRetreatMaxDistance")
         if utility.distance(actor, remembered) > retreatCap
             or not retreatCandidateAllowed(tether, remembered) then remembered = nil end
     end
@@ -5300,7 +5300,7 @@ local function executeRetreat(actor, player, snapshot, target, survivalCritical,
     -- retreats took over a second to start moving. Walk straight there when
     -- the line is open and passes no zombie ahead.
     local function directRetreat(square)
-        local limit = tonumber(utility.config("combatDirectRetreatDistance")) or 3.5
+        local limit = utility.config("combatDirectRetreatDistance")
         if limit <= 0 or square == nil or not SC.Navigation
             or type(SC.Navigation.openSegment) ~= "function" then return nil end
         local ax, ay, az = utility.position(actor)
@@ -5310,7 +5310,7 @@ local function executeRetreat(actor, player, snapshot, target, survivalCritical,
         local dx, dy = gx - ax, gy - ay
         local spanSq = dx * dx + dy * dy
         if spanSq < 0.35 * 0.35 or spanSq > limit * limit then return nil end
-        local clearance = tonumber(utility.config("combatDirectRetreatClearance")) or 0.8
+        local clearance = utility.config("combatDirectRetreatClearance")
         for index, threat in ipairs(type(snapshot) == "table"
             and type(snapshot.threats) == "table" and snapshot.threats or {}) do
             if index > 16 then break end
@@ -5468,14 +5468,14 @@ local function executeRetreatCounter(actor, player, snapshot, target, weapon, co
     if not target or not target.actor then return false end
     local utility = U()
     if utility.isGoneTarget(target.actor) then return false end
-    local cooldown = utility.config("combatRetreatCounterCooldownMs") or 1100
+    local cooldown = utility.config("combatRetreatCounterCooldownMs")
     if now - (tonumber(state.lastRetreatCounterAt) or 0) < cooldown then return false end
     -- Fit and quick: land the swing on the zombie in front, then the next
     -- pulse steps back. Not when surrounded or with three already at arm's
     -- length.
     if snapshot.encircled ~= true
         and (tonumber(overrun.immediate) or math.huge)
-            <= (utility.config("combatFastStrikeMaxImmediate") or 2)
+            <= (utility.config("combatFastStrikeMaxImmediate"))
         and Combat.fastStrikeOpening(actor, player, snapshot, target, weapon, overrun.readiness)
         and utility.move(actor, "walk", {
             action = "attack_melee", weapon = weapon.item,
@@ -5489,9 +5489,9 @@ local function executeRetreatCounter(actor, player, snapshot, target, weapon, co
     local immediate = tonumber(snapshot.closeImmediateCount)
         or tonumber(snapshot.immediateCount) or #(snapshot.immediateAttackers or {})
     if snapshot.encircled == true
-        or immediate > (utility.config("combatTacticalRetreatMaxImmediate") or 1)
+        or immediate > (utility.config("combatTacticalRetreatMaxImmediate"))
         or (tonumber(overrun.risk) or math.huge)
-            > (utility.config("combatRetreatCoverFireMaxRisk") or 76) then return false end
+            > (utility.config("combatRetreatCoverFireMaxRisk")) then return false end
 
     local distance = math.sqrt(target.distanceSq or utility.distanceSq(actor, target.actor))
     local meleeMinimum, meleeMaximum
@@ -5531,7 +5531,7 @@ local function executeRetreatCounter(actor, player, snapshot, target, weapon, co
             combatDoctrine = commands.combatDoctrine,
         })
         action = "retreat_melee"
-    elseif distance <= (utility.config("combatShoveDistance") or 1.35)
+    elseif distance <= (utility.config("combatShoveDistance"))
         and utility.sameFloor(actor, target.actor)
         and not lineBlockedByFriendly(actor, target.actor, player, snapshot, "melee", false, true) then
         -- One controlled shove buys the next movement decision room to turn.
@@ -5541,7 +5541,7 @@ local function executeRetreatCounter(actor, player, snapshot, target, weapon, co
         action = "retreat_shove"
     elseif weapon and weapon.equipped and weapon.ranged and weapon.ammo > 0
         and commands.holdFire ~= true and commands.combatDoctrine ~= "stealth"
-        and distance >= (utility.config("combatRetreatCoverFireMinDistance") or 3.0)
+        and distance >= (utility.config("combatRetreatCoverFireMinDistance"))
         and distance <= math.max(1, tonumber(weapon.range) or 1)
         and target.visible == true and target.obstructed ~= true
         and utility.sameFloor(actor, target.actor)
@@ -5574,7 +5574,7 @@ local function executeLastStand(actor, player, snapshot, target, weapon)
         and (tonumber(weapon.condition) or 0) > 0 then
         minimum, maximum = Combat.meleeRange(actor, weapon.item)
     end
-    local reach = math.max(maximum or 0, utility.config("combatShoveDistance") or 1.35)
+    local reach = math.max(maximum or 0, utility.config("combatShoveDistance"))
     local best, bestScore, distance
     local function consider(contact)
         local candidate = contact and contact.actor
@@ -5605,7 +5605,7 @@ local function executeLastStand(actor, player, snapshot, target, weapon)
             if accepted then return true, "last_stand_melee", target end
         end
     end
-    if distance <= (utility.config("combatShoveDistance") or 1.35)
+    if distance <= (utility.config("combatShoveDistance"))
         and not groundedTarget(target.actor)
         and not lineBlockedByFriendly(actor, target.actor, player, snapshot, "melee", false, true) then
         local accepted = utility.move(actor, "walk", {
@@ -5631,10 +5631,10 @@ function Combat.busyWithFriend(actor, zombie, player, facts)
     if victim ~= player and not (SC.Registry and SC.Registry.idOf(victim) ~= nil) then return nil end
     if not utility.sameFloor(zombie, victim) then return nil end
     local onVictim = utility.distance(zombie, victim)
-    if onVictim > (utility.config("zombieGrabReach") or 1.6) then return nil end
+    if onVictim > (utility.config("zombieGrabReach")) then return nil end
     local toActor = utility.distance(actor, zombie)
-    if toActor < onVictim - (utility.config("zombieTargetSwitchAdvantage") or 0.75)
-        + (utility.config("combatRescueSwitchMargin") or 0.25) then return nil end
+    if toActor < onVictim - (utility.config("zombieTargetSwitchAdvantage"))
+        + (utility.config("combatRescueSwitchMargin")) then return nil end
     return victim, onVictim, toActor
 end
 
@@ -5649,9 +5649,9 @@ function Combat.rescueStrikePoint(actor, zombie, victim, maximum, minimum, busy,
     -- Stand at the usual striking distance, near the edge of reach: the
     -- friend just behind the zombie is in the swing's cone, so only distance
     -- keeps it out of the hit.
-    local reach = maximum - (utility.config("combatMeleeOuterTolerance") or 0.08)
+    local reach = maximum - (utility.config("combatMeleeOuterTolerance"))
     local radius = math.max(minimum + 0.1, reach - 0.12)
-    local clear = reach + (utility.config("combatRescueVictimClearance") or 0.15)
+    local clear = reach + (utility.config("combatRescueVictimClearance"))
     local base = math.atan2(ay - zy, ax - zx)
     local why = "victim_in_reach"
     for _, step in ipairs({ 0, 1, -1, 2, -2, 3, -3, 4 }) do
@@ -5662,15 +5662,15 @@ function Combat.rescueStrikePoint(actor, zombie, victim, maximum, minimum, busy,
         for _, other in ipairs(busy) do
             if ok and other.actor ~= zombie then
                 local ox, oy = utility.position(other.actor)
-                local keep = other.onVictim - (utility.config("zombieTargetSwitchAdvantage") or 0.75)
-                    + (utility.config("combatRescueSwitchMargin") or 0.25)
+                local keep = other.onVictim - (utility.config("zombieTargetSwitchAdvantage"))
+                    + (utility.config("combatRescueSwitchMargin"))
                 if ox and (px - ox) ^ 2 + (py - oy) ^ 2 < keep * keep then ok = false end
             end
         end
         if victimClear and not ok and why == "victim_in_reach" then why = "other_busy_zombie" end
         local beforeFree = ok
-        local freeClear = utility.config("combatRescueFreeClearance") or 2.25
-        local looseClear = utility.config("combatRescueLooseClearance") or 3.5
+        local freeClear = utility.config("combatRescueFreeClearance")
+        local looseClear = utility.config("combatRescueLooseClearance")
         for _, other in ipairs(free) do
             local ox, oy = utility.position(other.actor)
             local keep = other.prone and looseClear or freeClear
@@ -5698,17 +5698,17 @@ function Combat.friendRescue(actor, player, snapshot, weapon, readiness, now)
         or (tonumber(weapon.condition) or 0) <= 0
         or (tonumber(weapon.conditionRatio) or 1) < 0.2 then return nil, "no_melee" end
     readiness = type(readiness) == "table" and readiness or {}
-    if (tonumber(readiness.health) or 0) < (utility.config("combatRescueMinHealth") or 70)
+    if (tonumber(readiness.health) or 0) < (utility.config("combatRescueMinHealth"))
         or readiness.staminaCritical == true then return nil, "unfit" end
     local minimum, maximum = Combat.meleeRange(actor, weapon.item)
     if not minimum or not maximum then return nil, "no_reach" end
-    local selfRadius = utility.config("combatRescueSelfClearance") or 3.0
-    local freeClear = utility.config("combatRescueFreeClearance") or 2.25
+    local selfRadius = utility.config("combatRescueSelfClearance")
+    local freeClear = utility.config("combatRescueFreeClearance")
     -- A loose zombie that would rather have this fellow than its own target
     -- turns on it as soon as it comes near; keep well clear of those.
-    local looseRadius = utility.config("combatRescueLooseClearance") or 3.5
-    local advantage = utility.config("zombieTargetSwitchAdvantage") or 0.75
-    local radius = utility.config("combatRescueHelpRadius") or 6
+    local looseRadius = utility.config("combatRescueLooseClearance")
+    local advantage = utility.config("zombieTargetSwitchAdvantage")
+    local radius = utility.config("combatRescueHelpRadius")
     local busy, free = {}, {}
     for index, threat in ipairs(snapshot.threats) do
         if index > 32 then break end
@@ -5739,8 +5739,8 @@ function Combat.friendRescue(actor, player, snapshot, weapon, readiness, now)
     table.sort(busy, function(a, b) return a.distance < b.distance end)
     local pointWhy
     local claims = Combat._rescueClaims
-    local hold = utility.config("combatRescueClaimMs") or 1500
-    local cap = utility.config("combatRescueHelpersPerZombie") or 2
+    local hold = utility.config("combatRescueClaimMs")
+    local cap = utility.config("combatRescueHelpersPerZombie")
     for _, candidate in ipairs(busy) do
         local helpers = 0
         local held = claims[candidate.actor]
@@ -5751,8 +5751,8 @@ function Combat.friendRescue(actor, player, snapshot, weapon, readiness, now)
             end
         end
         if helpers < cap then
-            local clear = maximum - (utility.config("combatMeleeOuterTolerance") or 0.08)
-                + (utility.config("combatRescueVictimClearance") or 0.15)
+            local clear = maximum - (utility.config("combatMeleeOuterTolerance"))
+                + (utility.config("combatRescueVictimClearance"))
             local inReach = candidate.distance >= minimum and candidate.distance <= maximum
                 and utility.distance(actor, candidate.victim) >= clear
             local px, py, why
@@ -5785,8 +5785,8 @@ function Combat.executeFriendRescue(actor, player, snapshot, weapon, rescue, com
     if rescue.inReach then
         if Combat.friendlyFireBlocked(actor, rescue.zombie, {
             player = player, snapshot = snapshot, kind = "melee",
-            beyondReach = rescue.maximum - (utility.config("combatMeleeOuterTolerance") or 0.08)
-                + (utility.config("combatRescueVictimClearance") or 0.15),
+            beyondReach = rescue.maximum - (utility.config("combatMeleeOuterTolerance"))
+                + (utility.config("combatRescueVictimClearance")),
         }) then return false, "friend_rescue_lane" end
         if not nativeCombatReadiness(actor, "attack_melee") then return true, "friend_rescue_recovering" end
         local accepted, refusal = utility.move(actor, "walk", {
@@ -5802,7 +5802,7 @@ function Combat.executeFriendRescue(actor, player, snapshot, weapon, rescue, com
     local ax, ay = utility.position(actor)
     local dx, dy = rescue.x - ax, rescue.y - ay
     local accepted = utility.move(actor,
-        math.sqrt(dx * dx + dy * dy) > (utility.config("combatBreachRunDistance") or 2.5)
+        math.sqrt(dx * dx + dy * dy) > (utility.config("combatBreachRunDistance"))
             and "jog" or "walk", {
         action = "combat_approach", dx = dx, dy = dy, target = rescue.zombie,
         allowMovingTurn = true, friendRescue = true,
@@ -5936,7 +5936,7 @@ local function execute(actor, player, snapshot, target, weapon, action, commands
             if not grounded or utility.isDead(targetActor)
                 or not postureChecked and (tonumber(snapshot.closeImmediateCount)
                     or tonumber(snapshot.immediateCount) or 0)
-                    > (utility.config("combatStompMaxImmediate") or 1) then
+                    > (utility.config("combatStompMaxImmediate")) then
                 return false, "ground_melee_target_invalid"
             end
         end
@@ -5957,7 +5957,7 @@ local function execute(actor, player, snapshot, target, weapon, action, commands
         local grounded = groundedTarget(targetActor)
         if not grounded or utility.isDead(targetActor)
             or not postureChecked and (tonumber(snapshot.closeImmediateCount) or tonumber(snapshot.immediateCount) or 0)
-                > (utility.config("combatStompMaxImmediate") or 1) then
+                > (utility.config("combatStompMaxImmediate")) then
             state.stompAnchor = nil
             return false, "stomp_anchor_invalid"
         end
@@ -6044,7 +6044,7 @@ local function execute(actor, player, snapshot, target, weapon, action, commands
         -- and fall back to the guarded approach for the last steps.
         local rushing = (target.breaching == true or target.rescue == true)
             and math.sqrt(target.distanceSq or utility.distanceSq(actor, targetActor))
-                > (utility.config("combatBreachRunDistance") or 2.5)
+                > (utility.config("combatBreachRunDistance"))
         local guarded = not rushing and spacingFacesTarget(state, targetActor, utility.nowMs())
         accepted, nativeReason = utility.move(actor, rushing and "jog" or "walk", {
             action = "combat_approach",
@@ -6134,12 +6134,12 @@ local function execute(actor, player, snapshot, target, weapon, action, commands
         local tx, ty = utility.position(targetActor)
         state.attackAnchor = {
             target = targetActor, x = tx, y = ty,
-            expires = utility.nowMs() + (utility.config("combatMeleeAnchorMs") or 900),
+            expires = utility.nowMs() + (utility.config("combatMeleeAnchorMs")),
         }
     elseif action.kind == "stomp" then
         state.stompAnchor = state.stompAnchor or {
             target = targetActor,
-            expires = utility.nowMs() + (utility.config("combatStompAnchorMs") or 850),
+            expires = utility.nowMs() + (utility.config("combatStompAnchorMs")),
         }
     end
     if action.kind == "stomp" or (action.kind == "melee" and action.floorAttack == true) then
@@ -6233,7 +6233,7 @@ function Combat.canContinueScoutReturn(actor, waypoint, snapshot, scored)
         or (snapshot.player and (snapshot.player.immediateThreats or 0) > 0)
         or (snapshot.immediateCount or 0) > 1 then return false end
     local utility = U()
-    local reach = utility.config("combatStompPursuitDistance") or 3.25
+    local reach = utility.config("combatStompPursuitDistance")
     local contact
     for _, target in ipairs(scored) do
         if target.rescue or target.playerDesignation then return false end
@@ -6523,10 +6523,10 @@ function Combat.update(actor, player, runtime)
             commitCombatBark(actor, state, "combat.retreat", now)
         end
     end
-    if overrun.overrun then state.retreatUntil = now + (utility.config("combatOverrunHoldMs") or 2600) end
+    if overrun.overrun then state.retreatUntil = now + (utility.config("combatOverrunHoldMs")) end
     if overrun.localKite then state.retreatUntil = nil end
     local keepRetreating = now < (state.retreatUntil or 0)
-        and overrun.risk >= (utility.config("combatOverrunRecoveryRisk") or 38)
+        and overrun.risk >= (utility.config("combatOverrunRecoveryRisk"))
     if state.postSwingBackstepUntil and now >= state.postSwingBackstepUntil then
         state.postSwingBackstepUntil = nil
     end
@@ -6536,7 +6536,7 @@ function Combat.update(actor, player, runtime)
             snapshot, target, weapon, overrun.readiness, true)
         if closingWait and not state.postSwingBackstepUntil
             and (tonumber(overrun.risk) or math.huge)
-                <= (utility.config("combatRetreatCoverFireMaxRisk") or 76)
+                <= (utility.config("combatRetreatCoverFireMaxRisk"))
             and #(snapshot.escapeSquares or {}) > 0 then
             if closingBackpedal(actor, snapshot, target, weapon, state, now) then
                 state.active, state.target = true, target.actor
@@ -6730,7 +6730,7 @@ function Combat.update(actor, player, runtime)
         and now < (state.attackAnchor.expires or 0)
         and (state.noEffectTarget ~= target.actor
             or (tonumber(state.noEffectCollisions) or 0)
-            < (utility.config("combatNoEffectReapproachCount") or 2)) then
+            < (utility.config("combatNoEffectReapproachCount"))) then
         local tx, ty = utility.position(target.actor)
         local moved = tx and state.attackAnchor.x
             and math.sqrt((tx - state.attackAnchor.x) ^ 2 + (ty - state.attackAnchor.y) ^ 2)
@@ -6910,7 +6910,7 @@ function Combat.update(actor, player, runtime)
             target = target.actor,
             startedAt = state.lastActionAt,
             expires = state.lastActionAt
-                + (utility.config("combatShoveFollowupWindowMs") or 3500),
+                + (utility.config("combatShoveFollowupWindowMs")),
         }
     elseif chosen.kind == "stomp" and reason == "stomp" then
         state.shoveFollowUp = nil
@@ -6945,7 +6945,7 @@ function Combat.onlyUnreachableThreats(actor, snapshot, now)
     local at = ok and type(record) == "table" and tonumber(record.noCredibleAt) or nil
     now = tonumber(now) or utility.nowMs()
     return at ~= nil and now >= at - VERDICT_ROUND_SKEW_MS
-        and now - at < (tonumber(utility.config("combatNoTargetToleranceMs")) or 10000)
+        and now - at < (utility.config("combatNoTargetToleranceMs"))
 end
 
 function Combat.peek(actor)

@@ -56,7 +56,7 @@ local function passageCrossed(passage, actor, context)
     if passage.crossed[actor] == true then return true end
     if passage.kind == "door" then
         local progress = call(context, "doorGeometry", passage, actor)
-        return progress ~= nil and progress >= (U().config("doorClearanceDistance") or 0.38)
+        return progress ~= nil and progress >= (U().config("doorClearanceDistance"))
     end
     if passage.kind == "ladder" and Traffic.ladderDirection(actor) ~= nil then return false end
     if passage.kind == "stairs" or passage.kind == "ladder" then
@@ -438,10 +438,10 @@ local passageRoleOrder = {
 }
 
 local function passageHead(passage, now)
-    local approachRadius = tonumber(U().config("navigationPassageApproachRadius")) or 2.5
-    local leaseMs = tonumber(U().config("navigationPassageHeadLeaseMs")) or 1100
-    local stallMs = tonumber(U().config("navigationPassageStallMs")) or 900
-    local progressDistance = tonumber(U().config("navigationGoalProgressDistance")) or 0.05
+    local approachRadius = U().config("navigationPassageApproachRadius")
+    local leaseMs = U().config("navigationPassageHeadLeaseMs")
+    local stallMs = U().config("navigationPassageStallMs")
+    local progressDistance = U().config("navigationGoalProgressDistance")
     local head = passage.head
     if head and passage.crossed[head] ~= true and U().isValidActor(head) then
         local nearby, distance = U().arrived(head, passage.fromSquare, {
@@ -454,7 +454,7 @@ local function passageHead(passage, now)
         local expired = now - (passage.headSince or now) > leaseMs
         if nearby and not stalled and not expired then return head end
         passage.yieldUntil[head] = now
-            + (tonumber(U().config("navigationPassageYieldMs")) or 500)
+            + (U().config("navigationPassageYieldMs"))
     end
 
     local candidates = {}
@@ -807,7 +807,7 @@ function Traffic.reserveChoke(sourceSquare, nextSquare, afterSquare, actor, stat
     add(chokeEdgeKey(sourceSquare, nextSquare, context))
     local nextKey = call(context, "squareKey", nextSquare)
     add(nextKey and "square:" .. tostring(nextKey) or nil)
-    if (U().config("navigationChokeCorridorNodes") or 3) >= 3 then
+    if (U().config("navigationChokeCorridorNodes")) >= 3 then
         add(chokeEdgeKey(nextSquare, afterSquare, context))
         local afterKey = call(context, "squareKey", afterSquare)
         add(afterKey and "square:" .. tostring(afterKey) or nil)
@@ -832,7 +832,7 @@ function Traffic.reserveChoke(sourceSquare, nextSquare, afterSquare, actor, stat
         end
         waiting.keys = keys
         waiting.priority = Traffic.priority(intent)
-        waiting.expires = now + (U().config("navigationTrafficWaiterMs") or 5000)
+        waiting.expires = now + (U().config("navigationTrafficWaiterMs"))
         chokeWaiters[actor] = waiting
         if state.chokeQueueOwner ~= owner then
             record(context, actor, "choke_queued", {
@@ -858,7 +858,7 @@ function Traffic.reserveChoke(sourceSquare, nextSquare, afterSquare, actor, stat
         end
     end
     if retained then
-        local expiry = now + (U().config("navigationChokeReservationMs") or 1400)
+        local expiry = now + (U().config("navigationChokeReservationMs"))
         for _, key in ipairs(keys) do chokeReservations[key].expires = expiry end
         chokeWaiters[actor] = nil
         state.chokeQueueOwner, state.chokeQueueSince = nil, nil
@@ -871,7 +871,7 @@ function Traffic.reserveChoke(sourceSquare, nextSquare, afterSquare, actor, stat
         return false, best.actor
     end
     Traffic.releaseChoke(state, actor, context)
-    local expiry = now + (U().config("navigationChokeReservationMs") or 1400)
+    local expiry = now + (U().config("navigationChokeReservationMs"))
     local priority = Traffic.priority(intent)
     local id = tostring(U().idOf(actor))
     for _, key in ipairs(keys) do
@@ -922,7 +922,7 @@ function Traffic.reserveStep(square, actor, state, intent, now, context)
         actor = actor,
         id = id,
         priority = priority,
-        expires = now + (U().config("navigationStepReservationMs") or 450),
+        expires = now + (U().config("navigationStepReservationMs")),
     }
     state.stepReservationKey = key
     state.stepQueueOwner = nil

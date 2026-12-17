@@ -217,7 +217,7 @@ function scheduler.tick()
 
     local started = nowMs()
     local startedPrecise = preciseNowMs()
-    local budget = SC.Config.get("runtime", "frameBudgetMs")
+    local budget = SC.Config.get("frameBudgetMs")
     if SC.Performance and type(SC.Performance.beginFrame) == "function" then
         SC.Performance.beginFrame(budget, started)
     end

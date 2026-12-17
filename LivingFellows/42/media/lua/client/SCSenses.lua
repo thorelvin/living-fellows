@@ -68,7 +68,7 @@ local function breachingZombie(zombie, posture, climbing)
     end
     local seen = breachSeenAt[zombie]
     if seen == nil then return false end
-    if now - seen > (tonumber(U.config("combatBreachLandingMs")) or 6000) then
+    if now - seen > (U.config("combatBreachLandingMs")) then
         breachSeenAt[zombie] = nil
         return false
     end
@@ -132,7 +132,7 @@ local function threatRecord(actor, player, zombie, actorSquare, reads)
         distanceSq = dx * dx + dy * dy + dz * dz * 9
     end
     local _, _, actorFloor = U.position(actorSquare)
-    local visible = distanceSq <= (tonumber(U.config("perceptionRadius")) or 24) ^ 2
+    local visible = distanceSq <= (U.config("perceptionRadius")) ^ 2
         and U.canSeeCharacter(actor, actorSquare, actorFloor,
             zombie, zombieSquare, facts.floor)
     -- isBlockedTo() only describes one adjacent edge and cannot establish LOS to
@@ -160,8 +160,8 @@ local function threatRecord(actor, player, zombie, actorSquare, reads)
         if ox ~= nil then
             local onOther = math.sqrt((ox - zombieX) ^ 2 + (oy - zombieY) ^ 2)
             engagedElsewhere = math.sqrt(distanceSq) >= onOther
-                - (U.config("zombieTargetSwitchAdvantage") or 0.75)
-                + (U.config("combatEngagedElsewhereMargin") or 0.25)
+                - (U.config("zombieTargetSwitchAdvantage"))
+                + (U.config("combatEngagedElsewhereMargin"))
         end
     end
     local breaching = breachingZombie(zombie, posture, facts.climbing)
@@ -211,7 +211,7 @@ Senses._threatRecordForTests = threatRecord
 
 local function immediateThreat(record, immediateRadiusSq)
     return threatSets().isImmediate(record, immediateRadiusSq,
-        util().config("perceptionAttackCommitRadius") or 1.5)
+        util().config("perceptionAttackCommitRadius"))
 end
 
 local function zombieAudible(actor, zombie, record)
@@ -220,9 +220,9 @@ local function zombieAudible(actor, zombie, record)
     local attacking = record and record.attacking
     if attacking == nil then attacking = SC.ZombieFacts.get(zombie).attacking end
     local moving = truthyCall(zombie, "isMoving")
-    local radius = attacking and (U.config("zombieHearingAttackingRadius") or 9)
-        or moving and (U.config("zombieHearingMovingRadius") or 6)
-        or (U.config("zombieHearingIdleRadius") or 2.25)
+    local radius = attacking and (U.config("zombieHearingAttackingRadius"))
+        or moving and (U.config("zombieHearingMovingRadius"))
+        or (U.config("zombieHearingIdleRadius"))
     return distanceSq <= radius * radius, attacking and 3 or moving and 2 or 1
 end
 
@@ -254,7 +254,7 @@ end
 
 local function pruneSounds(now)
     local U = util()
-    local memory = U.config("soundMemoryMs") or 8000
+    local memory = U.config("soundMemoryMs")
     local write = 1
     for read = 1, #sounds do
         local sound = sounds[read]
@@ -297,8 +297,8 @@ function Senses.hearWorldNoise(kind, x, y, z, radius, volume)
     if type(kind) ~= "string" or kind == "" then return false end
     if type(x) ~= "number" or type(y) ~= "number" then return false end
     return Senses.hear(nil, x, y, z,
-        radius or U.config("worldNoiseRadius") or 30,
-        volume or U.config("worldNoiseVolume") or 40, kind)
+        radius or U.config("worldNoiseRadius"),
+        volume or U.config("worldNoiseVolume"), kind)
 end
 
 -- World noises the mod can be told about by the game. Build 42 does not
@@ -399,9 +399,9 @@ local function sampleThreatMotion(actor, state, threats, now)
         tracks = setmetatable({}, { __mode = "k" })
         state.motionTracks = tracks
     end
-    local minimum = U.config("perceptionMotionSampleMinimumMs") or 120
-    local maximum = U.config("perceptionMotionSampleMaximumMs") or 1500
-    local jump = U.config("perceptionMotionJumpDistance") or 4
+    local minimum = U.config("perceptionMotionSampleMinimumMs")
+    local maximum = U.config("perceptionMotionSampleMaximumMs")
+    local jump = U.config("perceptionMotionJumpDistance")
     local ax, ay, az = U.position(actor)
     for _, threat in ipairs(threats) do
         local other = type(threat) == "table" and threat.actor or nil
@@ -452,7 +452,7 @@ function Senses.hear(source, x, y, z, radius, volume, kind)
         kind = kind or "world",
         time = now,
     }
-    local limit = U.config("soundLimit") or 16
+    local limit = U.config("soundLimit")
     while #sounds > limit do table.remove(sounds, 1) end
     return true
 end
@@ -461,7 +461,7 @@ local function relevantSounds(actor, runtimeSounds, now)
     local U = util()
     pruneSounds(now)
     local result = {}
-    local limit = U.config("soundLimit") or 16
+    local limit = U.config("soundLimit")
     local function consider(sound)
         if type(sound) ~= "table" or #result >= limit then return end
         local distanceSq = U.distanceSq(actor, sound)
@@ -506,7 +506,7 @@ local function collectRelationships(actor, player, alifeNpcs, now)
     local U = util()
     local allyCandidates, protectedCandidates, externalProtectedCandidates = {}, {}, {}
     local externalThreat
-    local limit = U.config("perceptionAllyLimit") or 16
+    local limit = U.config("perceptionAllyLimit")
     -- Registry order is stable by id, not by relevance. Inspect the complete
     -- loaded roster before applying the small snapshot cap; otherwise a few
     -- unrelated NPCs can permanently hide a nearby party or faction member.
@@ -566,7 +566,7 @@ local function collectRelationships(actor, player, alifeNpcs, now)
             and U.isExternalHuman(candidate) and not U.isGoneTarget(candidate)
             and U.sameFloor(actor, candidate)
             and U.distanceSq(actor, candidate)
-                <= (U.config("perceptionRadius") or 24) ^ 2 then
+                <= (U.config("perceptionRadius")) ^ 2 then
             local relationship = SC.Factions and type(SC.Factions.relationshipBetween) == "function"
                 and SC.Factions.relationshipBetween(actor, candidate, player) or "neutral"
             local row = {
@@ -674,7 +674,7 @@ local function collectEscapeSquares(actor, threats, state, current, immediateCou
         return {}, {}, { processed = 0, originKey = originKey, signature = "quiet_deferred",
             computedAt = current, deferred = true }
     end
-    local ttl = tonumber(U.config("escapeTopologyCacheMs")) or 250
+    local ttl = U.config("escapeTopologyCacheMs")
     local urgentInvalidation = (tonumber(immediateCount) or 0) > 0
         and (tonumber(state.escapeImmediateCount) or 0) <= 0
     local job = state.escapeSearch
@@ -686,7 +686,7 @@ local function collectEscapeSquares(actor, threats, state, current, immediateCou
         -- read batch and one elapsed deadline. The four local signature edges
         -- are fixed urgent work; everything deeper is resumable.
         local started = durationNowMs()
-        local deadline = started + (tonumber(U.config("escapeTopologySliceMs")) or 0.75)
+        local deadline = started + (U.config("escapeTopologySliceMs"))
         local meta
         SC.Topology.withReadBatch(function()
             local signature = type(SC.Topology.localSignature) == "function"
@@ -697,9 +697,9 @@ local function collectEscapeSquares(actor, threats, state, current, immediateCou
             if needsRefresh and (not job or job.originKey ~= originKey
                 or job.signature ~= signature) then
                 job = SC.Topology.newEscapeSearch(actor, actorSquare, {
-                    radius = tonumber(U.config("escapeScanRadius")) or 5,
-                    nodeBudget = tonumber(U.config("escapeScanNodeBudget")) or 64,
-                    exitLimit = tonumber(U.config("perceptionExitLimit")) or 16,
+                    radius = U.config("escapeScanRadius"),
+                    nodeBudget = U.config("escapeScanNodeBudget"),
+                    exitLimit = U.config("perceptionExitLimit"),
                 })
                 job.signature = signature
                 state.escapeSearch = job
@@ -707,7 +707,7 @@ local function collectEscapeSquares(actor, threats, state, current, immediateCou
             if job then
                 local raw, exits
                 raw, exits, meta = SC.Topology.resumeEscapeSearch(job,
-                    tonumber(U.config("escapeTopologyEdgesPerSlice")) or 24,
+                    U.config("escapeTopologyEdgesPerSlice"),
                     deadline, durationNowMs)
                 cache = {
                     raw = raw, exits = exits, originKey = originKey,
@@ -754,9 +754,9 @@ local function collectEscapeSquares(actor, threats, state, current, immediateCou
     -- Human positions affect escape safety without entering undead threat
     -- counts, bite assistance or zombie attack selection.
     if human then addThreatPosition(human) end
-    local destinationRadius = tonumber(U.config("combatRetreatDestinationThreatRadius")) or 5
+    local destinationRadius = U.config("combatRetreatDestinationThreatRadius")
     local destinationRadiusSq = destinationRadius * destinationRadius
-    local corridorRadius = tonumber(U.config("combatRetreatCorridorThreatRadius")) or 4.5
+    local corridorRadius = U.config("combatRetreatCorridorThreatRadius")
     local corridorRadiusSq = corridorRadius * corridorRadius
     local cohesionX, cohesionY, cohesionZ
     if cohesionAnchor then cohesionX, cohesionY, cohesionZ = U.position(cohesionAnchor) end
@@ -809,15 +809,15 @@ local function collectEscapeSquares(actor, threats, state, current, immediateCou
                 and math.floor(cohesionZ or 0) == math.floor(sz or 0) then
                 cohesionDistance = math.sqrt((sx - cohesionX) ^ 2
                     + (sy - cohesionY) ^ 2)
-                local soft = tonumber(U.config("combatFollowRetreatSoftLeash")) or 10
+                local soft = U.config("combatFollowRetreatSoftLeash")
                 local hard = math.max(soft,
-                    tonumber(U.config("combatFollowRetreatHardLeash")) or 14)
+                    U.config("combatFollowRetreatHardLeash"))
                 local delta = (tonumber(currentCohesionDistance) or cohesionDistance)
                     - cohesionDistance
                 cohesionScore = delta
-                        * (tonumber(U.config("combatRetreatCohesionWeight")) or 8)
+                        * (U.config("combatRetreatCohesionWeight"))
                     - math.max(0, cohesionDistance - soft)
-                        * (tonumber(U.config("combatRetreatCohesionPenalty")) or 12)
+                        * (U.config("combatRetreatCohesionPenalty"))
                 outsideCohesion = cohesionDistance > hard
                     and cohesionDistance >= (tonumber(currentCohesionDistance) or 0) - 0.25
             end
@@ -838,7 +838,7 @@ local function collectEscapeSquares(actor, threats, state, current, immediateCou
             score = (tonumber(raw.distance) or 0) * 3
                 + math.min(nearest, 100) * 0.15 - danger * 20
                 - corridorDanger
-                    * (tonumber(U.config("combatRetreatCorridorDangerPenalty")) or 18)
+                    * (U.config("combatRetreatCorridorDangerPenalty"))
                 + cohesionScore - (outsideCohesion and 1000 or 0)
                 + (raw.outdoors and 12 or 0)
                 - math.max(0, (tonumber(raw.traversalCost) or 0)
@@ -848,8 +848,8 @@ local function collectEscapeSquares(actor, threats, state, current, immediateCou
     table.sort(candidates, function(a, b) return a.score > b.score end)
     if SC.Performance then SC.Performance.record("perception.escape.score", nil,
         durationNowMs() - escapeScoreStarted) end
-    local limit = math.min(tonumber(U.config("perceptionExitLimit")) or 16,
-        tonumber(U.config("escapeValidatedCandidateLimit")) or 1)
+    local limit = math.min(U.config("perceptionExitLimit"),
+        U.config("escapeValidatedCandidateLimit"))
     local verified, attempts, rejected = {}, 0, false
     local escapeValidationStarted = durationNowMs()
     for _, candidate in ipairs(candidates) do
@@ -886,7 +886,7 @@ local function directionalThreats(actor, threats, immediate)
     local ax, ay, az = U.position(actor)
     local sectors = { north = 0, east = 0, south = 0, west = 0 }
     local closeCount, closeImmediateCount = 0, 0
-    local closeRadius = U.config("combatCloseThreatRadius") or 4.5
+    local closeRadius = U.config("combatCloseThreatRadius")
     local closeRadiusSq = closeRadius * closeRadius
     if not ax then return sectors, 0, 0, 0 end
     for _, threat in ipairs(threats) do
@@ -949,7 +949,7 @@ end
 
 local function scanJobInvalid(job, originX, originY, originZ, radius, squareBudget)
     return scans().invalid(job, originX, originY, originZ, radius, squareBudget,
-        util().config("perceptionScanRebaseDistance") or 2.0)
+        util().config("perceptionScanRebaseDistance"))
 end
 
 local function appendVisualCandidate(list, seen, actor, prior, discovered, urgent, priority)
@@ -1007,7 +1007,7 @@ local function visualCandidateLists(state, currentSnapshot, discovered, combatTa
     for _, entry in ipairs(state.visualValidationQueue or {}) do
         if entry.urgent == true
             or (entry.prior and immediateThreat(entry.prior,
-                (util().config("immediateThreatRadius") or 2.25) ^ 2)) then
+                (util().config("immediateThreatRadius")) ^ 2)) then
             appendVisualCandidate(priority, prioritySeen, entry.actor,
                 priorByActor[entry.actor] or entry.prior,
                 entry.discovered == true, true, true)
@@ -1043,7 +1043,7 @@ local function visualCandidateLists(state, currentSnapshot, discovered, combatTa
     local function appendOrdinary(actor, prior, wasDiscovered, urgent)
         if actor == nil or prioritySeen[actor] then return end
         local queueCap = math.max(16, math.min(128,
-            math.floor(tonumber(util().config("perceptionVisualQueueHardCap")) or 64)))
+            math.floor(util().config("perceptionVisualQueueHardCap"))))
         if #ordinary >= queueCap then return end
         appendVisualCandidate(ordinary, ordinarySeen, actor,
             priorByActor[actor] or prior, wasDiscovered, urgent, false)
@@ -1072,14 +1072,14 @@ local function retainedVisualRecord(actor, prior, current, observerX, observerY,
         or not isActiveZombie(actor) then return nil end
     local validatedAt = tonumber(prior.visualValidatedAt)
     local retention = math.max(0,
-        tonumber(U.config("perceptionVisualRetentionMs")) or 250)
+        U.config("perceptionVisualRetentionMs"))
     if validatedAt == nil or current - validatedAt > retention then return nil end
     local facts = SC.ZombieFacts.get(actor)
     local x, y, z = facts.x, facts.y, facts.z
     if x == nil or math.floor(z or 0) ~= math.floor(observerZ or 0) then return nil end
     local dx, dy = x - observerX, y - observerY
     local distanceSq = dx * dx + dy * dy
-    local radius = tonumber(U.config("perceptionRadius")) or 24
+    local radius = U.config("perceptionRadius")
     if distanceSq > radius * radius then return nil end
     local record = U.copyShallow(prior)
     record.x, record.y, record.z = x, y, z
@@ -1093,14 +1093,14 @@ local function validateVisualCandidates(actor, player, actorSquare, state, curre
         discovered, threatLimit, immediateRadiusSq, current, combatTarget)
     local U = util()
     local set = threatSets().new(threatLimit, immediateRadiusSq,
-        U.config("perceptionAttackCommitRadius") or 1.5)
+        U.config("perceptionAttackCommitRadius"))
     local heard, checks, urgentChecks, deferred = nil, 0, 0, 0
     local limit = math.max(4,
-        math.floor(tonumber(U.config("perceptionVisualChecksPerSlice")) or 16))
+        math.floor(U.config("perceptionVisualChecksPerSlice")))
     local urgentCap = math.max(4,
-        math.floor(tonumber(U.config("perceptionImmediateVisualHardCap")) or 12))
+        math.floor(U.config("perceptionImmediateVisualHardCap")))
     local deadline = durationNowMs()
-        + (tonumber(U.config("perceptionVisualSliceMs")) or 1.0)
+        + (U.config("perceptionVisualSliceMs"))
     local priority, ordinary = visualCandidateLists(
         state, currentSnapshot, discovered, combatTarget)
     local topology = SC.Topology
@@ -1111,7 +1111,7 @@ local function validateVisualCandidates(actor, player, actorSquare, state, curre
     end
     local pending = {}
     local pendingCap = math.max(16, math.min(128,
-        math.floor(tonumber(U.config("perceptionVisualQueueHardCap")) or 64)))
+        math.floor(U.config("perceptionVisualQueueHardCap"))))
     local observerX, observerY, observerZ = U.position(actor)
 
     local function inspect(entry, forced)
@@ -1151,7 +1151,7 @@ local function validateVisualCandidates(actor, player, actorSquare, state, curre
     -- turning old sightings into wall-penetrating omniscience.
     if observerX ~= nil then
         local retentionLimit = math.max(0, math.min(threatLimit,
-            math.floor(tonumber(U.config("perceptionVisualRetentionLimit")) or 16)))
+            math.floor(U.config("perceptionVisualRetentionLimit"))))
         for index = 1, math.min(#pending, retentionLimit) do
             local entry = pending[index]
             local retained = retainedVisualRecord(entry.actor, entry.prior, current,
@@ -1212,7 +1212,7 @@ function Senses.isCompleteObservation(snapshot, maximumAgeMs)
     local observedAt = tonumber(snapshot.time)
     local current = util().nowMs()
     maximumAgeMs = math.max(100, tonumber(maximumAgeMs)
-        or tonumber(util().config("perceptionSafetyFreshMs")) or 1500)
+        or util().config("perceptionSafetyFreshMs"))
     if observedAt == nil or observedAt > current + 1000
         or current - observedAt > maximumAgeMs then
         return false, "danger_check_stale"
@@ -1231,8 +1231,8 @@ local function reflexInterval(U, state, snapshot, nearbyComplete, candidates, di
         and #(candidates or {}) == 0 and (tonumber(snapshot.threatCount) or 0) == 0
         and #(snapshot.stairIncoming or {}) == 0
         and state.lastKnownDanger == nil and state.lastHeardDanger == nil
-    if quiet then return math.max(100, tonumber(U.config("perceptionReflexQuietIntervalMs")) or 400) end
-    return math.max(25, tonumber(U.config("perceptionReflexIntervalMs")) or 100)
+    if quiet then return math.max(100, U.config("perceptionReflexQuietIntervalMs")) end
+    return math.max(25, U.config("perceptionReflexIntervalMs"))
 end
 Senses._reflexIntervalForTests = reflexInterval
 
@@ -1256,14 +1256,14 @@ function Senses.snapshot(actor, player, runtime)
     local startedAt = durationNowMs()
     local actorSquare = U.squareOf(actor)
     local originX, originY, originZ = U.position(actorSquare)
-    local radius = U.config("perceptionRadius") or 24
-    local squareBudget = U.config("perceptionSquareBudget") or 240
-    local threatLimit = U.config("perceptionThreatLimit") or 32
-    local immediateRadiusSq = (U.config("immediateThreatRadius") or 2.25) ^ 2
+    local radius = U.config("perceptionRadius")
+    local squareBudget = U.config("perceptionSquareBudget")
+    local threatLimit = U.config("perceptionThreatLimit")
+    local immediateRadiusSq = (U.config("immediateThreatRadius")) ^ 2
 
     local nativeCandidates, nativeMeta = scans().nativeCandidates(actor, state, radius,
-        U.config("perceptionNativeCandidatesPerSlice") or 64,
-        durationNowMs() + (tonumber(U.config("perceptionNativeSliceMs")) or 0.75),
+        U.config("perceptionNativeCandidatesPerSlice"),
+        durationNowMs() + (U.config("perceptionNativeSliceMs")),
         durationNowMs)
     for _, candidate in ipairs(nativeCandidates or {}) do
         rememberALifeNpc(state, actor, candidate, now, radius * radius)
@@ -1307,7 +1307,7 @@ function Senses.snapshot(actor, player, runtime)
                 end, 12)
                 if cacheKey and SC.Performance and type(SC.Performance.cachePut) == "function" then
                     SC.Performance.cachePut("perception-square", cacheKey, movingObjects,
-                        U.config("performanceCacheTtlMs") or 250, now)
+                        U.config("performanceCacheTtlMs"), now)
                 end
             end
             for _, movingObject in ipairs(movingObjects) do
@@ -1405,14 +1405,14 @@ function Senses.snapshot(actor, player, runtime)
             visible = true,
             obstructed = false,
         }
-    elseif state.lastKnownDanger and now - state.lastKnownDanger.seenAt > (U.config("lastKnownThreatMs") or 5000) then
+    elseif state.lastKnownDanger and now - state.lastKnownDanger.seenAt > (U.config("lastKnownThreatMs")) then
         state.lastKnownDanger = nil
     end
     if heard then
         state.lastHeardDanger = heard
     elseif state.lastHeardDanger
         and now - (tonumber(state.lastHeardDanger.heardAt) or 0)
-            > (U.config("heardThreatMemoryMs") or 5000) then
+            > (U.config("heardThreatMemoryMs")) then
         state.lastHeardDanger = nil
     end
     local heardThreats = {}
@@ -1505,7 +1505,7 @@ function Senses.snapshot(actor, player, runtime)
     -- interval here so Decision.update does not repeat all of that work in the
     -- same frame.
     state.nextReflexAt = now + math.max(25,
-        tonumber(U.config("perceptionReflexIntervalMs")) or 100)
+        U.config("perceptionReflexIntervalMs"))
     state.allies, state.protectedActors = snapshot.allies, snapshot.protectedActors
     if complete then
         if nativeCandidates == nil then state.scanJob = nil end
@@ -1553,7 +1553,7 @@ function Senses.refreshImmediate(actor, player, snapshot, runtime)
         state.lastKnownDanger = U.copyShallow(snapshot.lastKnownDanger)
     end
     state.nextReflexAt = now + math.max(25,
-        tonumber(U.config("perceptionReflexIntervalMs")) or 100)
+        U.config("perceptionReflexIntervalMs"))
     local startedAt = durationNowMs()
     local function recordReflexPhase(name, phaseStarted)
         if SC.Performance and type(SC.Performance.record) == "function" then
@@ -1564,14 +1564,14 @@ function Senses.refreshImmediate(actor, player, snapshot, runtime)
     local actorSquare = U.squareOf(actor)
     local ax, ay, az = U.position(actor)
     if ax == nil or not actorSquare then return snapshot end
-    local radius = math.max(0.5, tonumber(U.config("perceptionReflexRadius")) or 2.25)
+    local radius = math.max(0.5, U.config("perceptionReflexRadius"))
     local radiusSq = radius * radius
-    local immediateRadiusSq = (U.config("immediateThreatRadius") or 2.25) ^ 2
-    local threatLimit = U.config("perceptionThreatLimit") or 32
+    local immediateRadiusSq = (U.config("immediateThreatRadius")) ^ 2
+    local threatLimit = U.config("perceptionThreatLimit")
     local phaseStarted = durationNowMs()
     local discovered, discoveryMeta = scans().nativeCandidates(actor, state,
-        U.config("perceptionRadius") or 24, U.config("perceptionNativeCandidatesPerSlice") or 64,
-        durationNowMs() + (tonumber(U.config("perceptionNativeSliceMs")) or 0.75),
+        U.config("perceptionRadius"), U.config("perceptionNativeCandidatesPerSlice"),
+        durationNowMs() + (U.config("perceptionNativeSliceMs")),
         durationNowMs)
     recordReflexPhase("native-candidates", phaseStarted)
     if discoveryMeta then state.nativeDiscovery = discoveryMeta end
@@ -1579,9 +1579,9 @@ function Senses.refreshImmediate(actor, player, snapshot, runtime)
     local visualCandidateSeen = setmetatable({}, { __mode = "k" })
     local nearbyCandidateSeen = setmetatable({}, { __mode = "k" })
     local visualCandidateCap = math.max(16, math.min(96,
-        math.floor(tonumber(U.config("perceptionReflexCandidateHardCap")) or 48)))
+        math.floor(U.config("perceptionReflexCandidateHardCap"))))
     local nearbyCandidateCap = math.max(8, math.min(48,
-        math.floor(tonumber(U.config("perceptionReflexNearbyHardCap")) or 32)))
+        math.floor(U.config("perceptionReflexNearbyHardCap"))))
     local nearbyCandidates = 0
     for _, candidate in ipairs(discovered or {}) do
         if candidate and visualCandidateSeen[candidate] == nil
@@ -1618,9 +1618,9 @@ function Senses.refreshImmediate(actor, player, snapshot, runtime)
     end)
     local scanned, inspectedObjects = 0, 0
     local objectHardCap = math.max(32, math.min(256,
-        math.floor(tonumber(U.config("perceptionReflexMovingObjectHardCap")) or 128)))
+        math.floor(U.config("perceptionReflexMovingObjectHardCap"))))
     local perSquareCap = math.max(8, math.min(96,
-        math.floor(tonumber(U.config("perceptionReflexObjectsPerSquare")) or 48)))
+        math.floor(U.config("perceptionReflexObjectsPerSquare"))))
     local squareCursor = math.max(1,
         math.floor(tonumber(state.reflexSquareCursor) or 1))
     if squareCursor > #squareOffsets then squareCursor = 1 end
@@ -1698,14 +1698,14 @@ function Senses.refreshImmediate(actor, player, snapshot, runtime)
         }
     elseif state.lastKnownDanger
         and now - (tonumber(state.lastKnownDanger.seenAt) or 0)
-            > (U.config("lastKnownThreatMs") or 5000) then
+            > (U.config("lastKnownThreatMs")) then
         state.lastKnownDanger = nil
     end
     if heard then
         state.lastHeardDanger = heard
     elseif state.lastHeardDanger
         and now - (tonumber(state.lastHeardDanger.heardAt) or 0)
-            > (U.config("heardThreatMemoryMs") or 5000) then
+            > (U.config("heardThreatMemoryMs")) then
         state.lastHeardDanger = nil
     end
     local heardThreats = {}
