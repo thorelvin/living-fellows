@@ -472,6 +472,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Essential 'crisis_subject_harness.lua')) }
 @{ Name = 'behaviour.radio-operator'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Client 'SCRadioWork.lua'),
+    (Join-Path $Client 'SCActionFeedback.lua'),
     (Join-Path $Essential 'radio_work_harness.lua')) }
 @{ Name = 'behaviour.chicken-care'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Essential 'animal_night_admission_harness.lua'),

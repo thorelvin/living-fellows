@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.266 - Recover unavailable camp radio work
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Radio jobs pause when Radio Work is unavailable and preserve saved search progress for recovery.
+
 ## 0.27.265 - Camp worker stages
 
 Bridge protocol 42.22-isocompanion-41.

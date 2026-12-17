@@ -357,8 +357,51 @@ do
     check(job.state == "blocked" and job.reservedBy == nil and not R.owns(actor, pc)
         and stopAttempts == priorAttempts + 2,
         "terminal radio pause settles before recording its blocker")
-    U.move = oldMovement
     powered = true
+    check(B.retryJob(job.id) and B.claimJob(actor.id) == job and R.update(actor, {}, job),
+        "the module recovery fixture owns a live radio shift")
+    job.target.radioHours = 1.25
+    local pauseCalls = 0
+    SC.RadioWork = { pauseJob = function(...)
+        pauseCalls = pauseCalls + 1
+        return R.pauseJob(...)
+    end }
+    local _, unavailable = SC.BaseWork.update(actor, f.player, {})
+    check(unavailable == "radio_work_unavailable" and pauseCalls == 1
+        and job.state == "blocked" and job.blocker == unavailable and job.target.radioHours == 1.25
+        and not job.reservedBy and not R.owns(actor, pc),
+        "a partially loaded radio module pauses its keyboard and preserves the exact shift")
+    check(SC.ActionFeedback.reason(unavailable).known,
+        "an unavailable radio shift has a player-readable blocker")
+    SC.RadioWork = R
+    f.clock = job.retryAt + 1
+    check(B.jobAutoRetry(job) and B.claimJob(actor.id) == job and R.update(actor, {}, job)
+        and job.target.radioHours == 1.25 and rolls == priorRolls,
+        "restoring the radio update resumes the same progress without rolling again")
+
+    local activeOwner = S.current(actor)
+    SC.RadioWork = nil
+    refuseStop = true
+    local ownerHandled, ownerWhy = SC.BaseWork.update(actor, f.player, {})
+    check(ownerHandled and ownerWhy == "radio_keyboard_stop_pending"
+        and S.isCurrent(activeOwner) and job.reservedBy == actor.id and job.target.radioHours == 1.25,
+        "a missing radio module keeps an exact live keyboard lease while its own cleanup refuses")
+    refuseStop = false
+    local _, missingWhy = SC.BaseWork.update(actor, f.player, {})
+    check(missingWhy == unavailable and job.state == "blocked" and not job.reservedBy
+        and not S.isCurrent(activeOwner) and not R.owns(actor, pc) and job.target.radioHours == 1.25,
+        "a missing radio module runs the matched supervisor cleanup and parks the saved shift")
+    local keepId = job.id
+    check(B.restore(B.export()), "a parked unavailable radio shift survives restoration")
+    job = B.job(keepId)
+    f.clock = job.retryAt + 1
+    check(job.state == "blocked" and job.target.radioHours == 1.25 and B.jobParked(job)
+        and not B.jobAutoRetry(job) and B.claimJob(actor.id) == nil and not B.retryJob(keepId),
+        "the saved shift waits without repeatedly tying up a worker while Radio Work is unavailable")
+    SC.RadioWork = R
+    check(B.claimJob(actor.id) == job and job.target.radioHours == 1.25 and rolls == priorRolls,
+        "the same shift queues automatically when Radio Work returns")
+    U.move = oldMovement
 end
 
 B.resolveObject=originalResolve

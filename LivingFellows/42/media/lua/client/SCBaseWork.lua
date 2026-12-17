@@ -3399,10 +3399,7 @@ function BaseWork.update(actor, player, runtime)
     if handler == "owner" then
         local owner = entry.owner and SC[entry.owner]
         local unavailable = policy.unavailable
-        if unavailable == "fallthrough_chore" and not owner then
-            handled, reason, terminal = jobUpdaters.chore(actor, state, job, player, runtime)
-        elseif unavailable and unavailable ~= "fallthrough_chore"
-            and (not owner or type(owner.update) ~= "function") then
+        if unavailable and (type(owner) ~= "table" or type(owner.update) ~= "function") then
             handled, reason, terminal = false, unavailable, true
         elseif policy.arg == "player" then
             handled, reason, terminal, completed = owner.update(actor, state, job, player)
@@ -3858,8 +3855,8 @@ local cancelParticipants = {
         guard = "present", argument = "raw", failure = "refuse", when = "always" },
     { name = "unstack", module = "LogYard", fn = "cancelActorUnstack",
         guard = "present", argument = "actor", failure = "refuse", when = "always" },
-    { name = "radio", module = "RadioWork", fn = "pause",
-        acceptTruthy = true, failure = "refuse", when = "always" },
+    { name = "radio", module = "RadioWork", fn = "pause", tableOwner = true,
+        guard = "function", acceptTruthy = true, failure = "refuse", when = "always" },
     {
         name = "transferScans", failure = "refuse", when = "always",
         internal = function(actor)
@@ -4152,6 +4149,9 @@ function BaseWork.cancelJob(jobId, ownerId, reason)
     if radioJob and SC.CampJobs.definition(radioJob.type).cancelWork == "radio" and SC.RadioWork then
         local actor = U().resolveActor(ownerId or radioJob.assignedId)
         if not actor then return true end
+        if type(SC.RadioWork) ~= "table" or type(SC.RadioWork.pause) ~= "function" then
+            return false, "radio_work_unavailable"
+        end
         return SC.RadioWork.pause(actor, reason or "base_job_cancelled", jobId)
     end
     local unloadJob = SC.BaseLife and SC.BaseLife.job(jobId) or nil

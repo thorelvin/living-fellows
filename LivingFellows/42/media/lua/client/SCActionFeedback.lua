@@ -136,6 +136,7 @@ local wording = {
     animal_milk_uncertain = { "Milking stopped because its measurements could not be confirmed.", "The exact container is retained for recovery. No milk will be added to compensate." },
     animal_milk_container_changed = { "The borrowed milk container is no longer empty or compatible.", "Its contents will be preserved. Return an empty compatible container to Farming storage." },
     animal_zone_limit = { "The camp already tracks its maximum number of animal zones.", "Use an existing enclosure. Known flock identities are retained so missing birds cannot be locked outside." },
+    radio_work_unavailable = { "Radio watch is paused because Radio Work did not load.", "Search progress is saved. The shift can resume when Radio Work is available." },
     radio_work_no_power = { "Radio watch is paused: the computer has no power.", "Restore its power. Shift progress is saved and the job retries automatically.", true },
     radio_work_radio_missing = { "The computer's two-way radio is missing or broken.", "Mount a working walkie-talkie; the operator's progress is saved." },
     radio_work_locked = { "The assigned computer is locked.", "Unlock it to resume the saved radio shift." },

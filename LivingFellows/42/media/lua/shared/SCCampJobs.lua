@@ -144,7 +144,7 @@ Jobs.UPDATE_KINDS = {
     preserve = { handler = "owner", arg = "player", unavailable = "chef_work_unavailable", completes = true },
     production = { handler = "owner", arg = "runtime", unavailable = "production_unavailable" },
     radio_work = {
-        handler = "owner", unavailable = "fallthrough_chore", completes = true, requireLiveJob = true,
+        handler = "owner", unavailable = "radio_work_unavailable", completes = true, requireLiveJob = true,
     },
     refuel_generator = { handler = "owner", unavailable = "generator_refuel_unavailable", completes = true },
     refuel_vehicle = { handler = "owner", unavailable = "vehicle_refuel_unavailable", completes = true },

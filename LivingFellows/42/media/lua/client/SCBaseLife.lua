@@ -5748,19 +5748,49 @@ function BaseLife.touchJob(id, actorId, state)
     return true, job
 end
 
+local function radioUpdateAvailable()
+    return type(SC.RadioWork) == "table" and type(SC.RadioWork.update) == "function"
+end
+
+local function unavailableRadioJob(job, reason)
+    return reason == "radio_work_unavailable" and SC.CampJobs.definition(job.type).cancelWork == "radio"
+end
+
+function operations.pauseUnavailableRadio(job, workerId, reason)
+    -- An active supervisor still has the radio's own cleanup callback even
+    -- when the module is missing. Release only this shift's keyboard.
+    local actor = U().resolveActor(workerId)
+    local supervisor = SC.ActionSupervisor
+    if not actor or not supervisor then return true end
+    if type(supervisor.peekOwner) ~= "function" then return false, "camp_job_pause_unavailable" end
+    if supervisor.peekOwner(actor) ~= "radio_work" then return true end
+    if type(supervisor.current) ~= "function" or type(supervisor.cancel) ~= "function" then
+        return false, "camp_job_pause_unavailable"
+    end
+    local token = supervisor.current(actor)
+    if not token or token.owner ~= "radio_work" then return true end
+    local objectId = type(job.target) == "table" and job.target.objectId
+    if not objectId or not token.targetKey then return false, "camp_job_pause_unavailable" end
+    if token.targetKey ~= objectId then return true end
+    return supervisor.cancel(actor, reason)
+end
+
 function operations.pauseJobLease(job, policy, reason)
     local id, state, leaseUntil = job.id, job.state, job.leaseUntil
     local holder, assignee = job.reservedBy, job.assignedId
     local worker = holder or assignee
     if worker == nil then return true end
     local owner = SC[policy.owner]
-    if not owner or type(owner.pauseJob) ~= "function" then
-        if policy.requirePauseOwner and holder ~= nil then
-            return false, "camp_job_pause_unavailable"
-        end
+    local paused, why
+    if type(owner) == "table" and type(owner.pauseJob) == "function" then
+        paused, why = owner.pauseJob(job, worker, reason)
+    elseif unavailableRadioJob(job, reason) and not radioUpdateAvailable() then
+        paused, why = operations.pauseUnavailableRadio(job, worker, reason)
+    elseif policy.requirePauseOwner and holder ~= nil then
+        return false, "camp_job_pause_unavailable"
+    else
         return true
     end
-    local paused, why = owner.pauseJob(job, worker, reason)
     if paused ~= true then return false, why or "camp_job_pause_pending" end
     -- A native cleanup can synchronously give an urgent action the actor.
     if BaseLife.job(id) ~= job or job.reservedBy ~= holder or job.assignedId ~= assignee
@@ -6228,6 +6258,9 @@ function BaseLife.retryJob(id)
         return BaseLife.retryProductionOrder(job.target.orderId)
     end
     if job.state ~= "blocked" then return false, "job_not_blocked" end
+    if unavailableRadioJob(job, job.blocker) and not radioUpdateAvailable() then
+        return false, job.blocker
+    end
     if SC.CampJobs.waitsForOwner(job, "releaseAffinity") then
         return false, "base_work_cancel_unavailable"
     end
@@ -6262,6 +6295,7 @@ function BaseLife.jobParked(job)
         and ((SC.SortBatch and SC.SortBatch.waitingForOwner and SC.SortBatch.waitingForOwner(job))
             or (SC.BandageWashing and SC.BandageWashing.needsReview(job))
             or (job.blocker == "haul_scan_changed" and (tonumber(job.haulScanChanges) or 0) >= 3)
+            or unavailableRadioJob(job, job.blocker)
             or (tonumber(job.attempts) or 0) >= (tonumber(U().config("baseJobParkAfterFailures")) or 6))
 end
 
@@ -6270,6 +6304,7 @@ function BaseLife.jobAutoRetry(job)
         return false
     end
     local reason = tostring(job.blocker or "")
+    if unavailableRadioJob(job, reason) then return radioUpdateAvailable() end
     if job.type == "preserve" then return job.target.phase ~= "review" end
     if reason == "haul_scan_changed" and (tonumber(job.haulScanChanges) or 0) >= 3 then return false end
     if BaseLife.upkeepSupplyRetryMs(job, reason) then return true end
