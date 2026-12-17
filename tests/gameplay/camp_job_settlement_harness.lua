@@ -188,6 +188,18 @@ end
 for reason, translation in pairs(Jobs.PLAYER_ACTION_REASONS) do
     assert(SC.UI.baseFailureReason(reason, true) == translation, "missing player action text for " .. reason)
 end
+-- Abandon settles exact carried work only with its worker in reach. A worker
+-- who cannot be found is away, which the player can fix, not still working.
+local away = { id = "job:settle-away", type = "cook", target = { cookPhase = "supplies_withdrawn" } }
+for _, settle in ipairs({ { "BaseWork", "abandonBuild" }, { "ChefWork", "abandonWithdrawnSupplies" },
+    { "VehicleUnload", "abandonLockedTrunk" }, { "BandageWashing", "abandonCarriedBatch" } }) do
+    local okay, why = SC[settle[1]][settle[2]](away, "sc-settle-away")
+    assert(okay == false and why == "base_abandon_worker_unavailable",
+        settle[2] .. " reports a worker out of reach as away: " .. tostring(why))
+end
+assert(Jobs.ABANDON_SAFETY_REASONS.base_abandon_worker_unavailable
+    and SC.UI.baseFailureReason("base_abandon_worker_unavailable", true) == "UI_SC_Base_AbandonWorkerAway",
+    "an away worker keeps the camp with text the player can act on")
 
 table.sort(gaps)
 local seen, expected, errors = {}, {}, {}

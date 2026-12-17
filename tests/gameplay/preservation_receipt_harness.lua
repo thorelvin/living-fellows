@@ -255,6 +255,16 @@ local hot = jarBatch()
 local refused, hotWhy = Life.cancelJob(hot.id)
 assert(refused == false and hotWhy == "preserve_oven_hot" and Life.job(hot.id) == hot,
     "PR04 a batch keeps the oven it switched on while it is on")
+-- PR09: a group order checks the same hot-oven guard before changing anyone.
+local assigned, assignWhy = Life.assign(chef, "generalist", true)
+local allowed, allowWhy = Life.canChangeResidentJobs(chef, "generalist", true)
+assert(assigned == false and assignWhy == "chef_hot_cook_in_progress"
+    and allowed == false and allowWhy == assignWhy and Life.resident(chef).role == "chef",
+    "PR09 a group role change refuses before commit while the Chef's oven is on: "
+        .. tostring(allowWhy))
+allowed, allowWhy = Life.canChangeResidentJobs(chef, nil, false)
+assert(allowed == false and allowWhy == "chef_hot_cook_in_progress",
+    "PR09 a group duty release refuses before commit while the Chef's oven is on")
 oven.active = false
 assert(Life.cancelJob(hot.id) and Life.job(hot.id) == nil, "PR04 once the oven is off the batch can be cancelled")
 local replaced = jarBatch()

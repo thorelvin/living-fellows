@@ -6049,6 +6049,9 @@ function BaseLife.canChangeResidentJobs(actorId, role, duty)
     if not resident or (duty == true and (role == nil or role == resident.role)) then
         return true
     end
+    -- The same role guard as a single resident's change, such as a hot oven.
+    local allowed, guard = SC.CampJobs.canLeaveDuty(actorId, resident.role)
+    if allowed ~= true then return false, guard end
     local ids, _, reason = operations.roleLossJobsFor(base, actorId, resident.role)
     return ids ~= nil, reason
 end
@@ -6073,8 +6076,8 @@ local function cancelRoleJobsFor(actorId, role)
     return true
 end
 
--- Steps commit in order. If a later action refuses, keep the completed
--- settlements and leave the camp in place, so another attempt can continue.
+-- A job whose own cancel refuses can still settle for abandon through the
+-- method its type declares. A safety reason always keeps the camp in place.
 function operations.settleAbandonedJob(base, job, reason)
     if SC.CampJobs.ABANDON_SAFETY_REASONS[reason] then return false, reason end
     local policy = SC.CampJobs.definition(job.type)
@@ -6093,6 +6096,8 @@ function operations.settleAbandonedJob(base, job, reason)
     return true
 end
 
+-- Steps commit in order. If a later action refuses, keep the completed
+-- settlements and leave the camp in place, so another attempt can continue.
 operations.abandonSteps = {
     function()
         if SC.BaseWatch and SC.BaseWatch.current and SC.BaseWatch.current() then

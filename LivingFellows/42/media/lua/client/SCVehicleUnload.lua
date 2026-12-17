@@ -613,10 +613,10 @@ end
 -- The ordinary cancel stopped its loot pose before checking the lock.
 -- If the worker is now idle, retire only its exact, ordinary unload stamps.
 function Unload.abandonLockedTrunk(job, ownerId)
-    local actor = ownerId and U().resolveActor(ownerId)
-    local state = actor and states[actor]
-    if not actor or not SC.BaseWork.abandonWorkerIdle(actor)
-        or state and state.jobId ~= job.id then return false, "base_abandon_worker_busy" end
+    local actor, why = SC.BaseWork.abandonWorker(ownerId)
+    if not actor then return false, why end
+    local state = states[actor]
+    if state and state.jobId ~= job.id then return false, "base_abandon_worker_busy" end
     local personal = SC.PersonalItems
     if not personal or not personal.walkActorInventory then return false end
     local held, conflict = {}, false

@@ -2960,7 +2960,9 @@ function BaseWork.update(actor, player, runtime)
         or campForFire.chefOwnedOvens and #campForFire.chefOwnedOvens > 0)
         and SC.ChefWork and SC.ChefWork.ensureFireCleanup and SC.BaseLife.restriction(id) == nil then
         SC.ChefWork.ensureFireCleanup(actor, resident)
-        job = select(1, SC.BaseLife.claimJob(id, SC.CampJobs.heatCleanup))
+        if SC.CampJobs.hasHeatCleanup(campForFire) then
+            job = select(1, SC.BaseLife.claimJob(id, SC.CampJobs.heatCleanup))
+        end
     end
     local nightRestricted = SC.BaseLife.outdoorNightRestricted()
     local canPlanForage = resident.role == "forager" and SC.BaseLife.foragerAvailable(id)
@@ -4267,11 +4269,19 @@ function BaseWork.abandonWorkerIdle(actor)
     return counted and count == 0
 end
 
-function BaseWork.abandonBuild(job, ownerId)
+-- The worker holding a job's exact receipt, once abandon may settle it.
+-- A worker out of reach is away, which is not the same as still working.
+function BaseWork.abandonWorker(ownerId)
     local actor = ownerId and U().resolveActor(ownerId)
-    if not actor or states[actor] or not BaseWork.abandonWorkerIdle(actor) then
-        return false, "base_abandon_worker_busy"
-    end
+    if not actor then return nil, "base_abandon_worker_unavailable" end
+    if not BaseWork.abandonWorkerIdle(actor) then return nil, "base_abandon_worker_busy" end
+    return actor
+end
+
+function BaseWork.abandonBuild(job, ownerId)
+    local actor, why = BaseWork.abandonWorker(ownerId)
+    if not actor then return false, why end
+    if states[actor] then return false, "base_abandon_worker_busy" end
     return true
 end
 

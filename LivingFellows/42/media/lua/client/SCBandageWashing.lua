@@ -698,10 +698,8 @@ end
 -- release a fully identified carried batch without washing or moving it.
 function W.abandonCarriedBatch(job, ownerId)
     local batch, state = receipt(job), runtime[job]
-    local actor = ownerId and U().resolveActor(ownerId)
-    if not actor or not SC.BaseWork.abandonWorkerIdle(actor) then
-        return false, 'base_abandon_worker_busy'
-    end
+    local actor, why = SC.BaseWork.abandonWorker(ownerId)
+    if not actor then return false, why end
     if not batch or batch.owner ~= U().idOf(actor) or not state or not state.items
         or batch.phase == 'washing' or nativeOwner(actor, state) ~= 'none' then
         return false, 'dressing_wash_uncertain'

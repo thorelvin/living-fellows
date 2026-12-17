@@ -1017,6 +1017,7 @@
     "UI_SC_Base_CookGroundLevel": "A new campfire must be on the ground floor.",
     "UI_SC_Base_CookShutdownPending": "Put out the camp cooking fire before abandoning camp.",
     "UI_SC_Base_OvenShutdownPending": "Turn off the camp oven before abandoning camp.",
+    "UI_SC_Base_AbandonWorkerAway": "A resident still holding camp work is away. Bring them back to camp first.",
     "UI_SC_Base_CookUnsafe": "It is unsafe to tend a fire there.",
     "UI_SC_Base_CookGround": "A new campfire needs clear natural ground.",
     "UI_SC_Base_CookClearance": "A new campfire must be at least 3 meters from structures, vehicles, trees, stored fuel and fire.",

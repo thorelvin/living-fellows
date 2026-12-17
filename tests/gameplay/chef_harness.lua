@@ -1364,6 +1364,34 @@ assert(handled == true and completed == true and not oven.active
     and takenCleanupJob.target.cookPhase == "meal_taken"
     and takenCleanupJob.target.mealTakenCleanup == nil,
     "the taken meal completes only after its oven is off")
+-- Someone else switches the oven off under a waiting cook: the player, a
+-- stove timer, or camp cleanup while this cook could not work. The oven
+-- still has power, so only its switch shows the meal has stopped heating.
+chef.reset()
+queuedAction = nil
+local switchedOffJob = { id = "job:oven-switched-off", type = "cook",
+    assignedId = actor.id, target = { cookPhase = "heating", recipe = "fish_soup",
+        ownOven = true, ownedOvenX = 0, ownedOvenY = 0, ownedOvenZ = 0 } }
+local switchedOffMark = hotSoupData.SC_ChefJobId
+hotSoupData.SC_ChefJobId = switchedOffJob.id
+ovenContainer.items, oven.active = { hotSoup }, true
+handled, progress = chef.update(actor, {}, switchedOffJob, player)
+assert(handled == true and progress == "chef_meal_heating",
+    "the cook waits while its oven heats: " .. tostring(progress))
+oven.active = false
+handled, progress = chef.update(actor, {}, switchedOffJob, player)
+assert(handled == true and progress == "chef_heat_interrupted"
+    and actorInventory:contains(hotSoup) and not ovenContainer:contains(hotSoup)
+    and switchedOffJob.target.cookPhase == "needs_heat",
+    "a switched-off oven returns the unfinished meal to its cook: " .. tostring(progress))
+handled, progress = chef.update(actor, {}, switchedOffJob, player)
+assert(handled == true and progress == "chef_heat_source_needed" and queuedAction == nil
+    and not oven.active and switchedOffJob.target.ownOven == nil,
+    "the cook looks for heat again without switching anything: " .. tostring(progress))
+actorInventory:Remove(hotSoup)
+ovenContainer.items = {}
+hotSoupData.SC_ChefJobId = switchedOffMark
+chef.reset()
 local otherOven = { active = true }
 function otherOven:Activated() return self.active end
 function otherOven:getContainer() return container("stove", {}) end

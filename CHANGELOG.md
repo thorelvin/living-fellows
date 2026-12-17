@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.260 - Cooks notice a cold oven
+
+Bridge protocol 42.22-isocompanion-41.
+
+- A Chef waiting on a meal now notices when the oven is switched off, whether by you, a stove timer or the camp's oven cleanup. They take the unfinished meal out and find heat again instead of waiting forever.
+- Idle residents check for an oven cleanup chore only when one is queued, so a Chef cooking with an oven no longer adds a second job search for everyone else.
+- A group order that changes a Chef's role or duty now checks the hot-oven guard before changing anyone.
+- When abandoning camp needs a resident who is out of reach, the camp says they are away instead of saying they are finishing a task.
+
 ## 0.27.259 - Shut down orphaned camp ovens
 
 Bridge protocol 42.22-isocompanion-41.

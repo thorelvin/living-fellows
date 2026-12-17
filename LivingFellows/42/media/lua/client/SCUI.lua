@@ -458,6 +458,7 @@ function UI.baseFailureReason(reason, knownOnly)
         chef_fire_recovery_required = "UI_SC_Base_CookRecovery",
         chef_hot_cook_recovery_pending = "UI_SC_Base_CookFinishHeat",
         base_abandon_worker_busy = "UI_SC_Base_Reason_work_stopping",
+        base_abandon_worker_unavailable = "UI_SC_Base_AbandonWorkerAway",
     }
     if cookReasons[reason] then return UI.text(cookReasons[reason]) end
     local workReasons = {

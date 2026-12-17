@@ -2772,7 +2772,10 @@ function CookPhases.tendHeat(actor, state, job, scan)
         if state.cooker.kind then
             heatStopped = not Heat.working(state.cooker)
         else
+            -- Power alone does not heat. The player, a stove timer or camp
+            -- cleanup can switch the oven off while this cook waits.
             heatStopped = select(1, call(state.cooker.container, "isPowered")) ~= true
+                or select(1, call(state.cooker.object, "Activated")) == false
         end
         if not state.burnt and not cooked and heatStopped then
             -- Take the unfinished food back out. Keeping it in an unpowered
@@ -3337,9 +3340,10 @@ function Chef.abandonWithdrawnSupplies(job, ownerId)
     if not target or target.cookPhase ~= "supplies_withdrawn" then
         return false, "chef_return_receipt_recovery_required"
     end
-    local actor = ownerId and U().resolveActor(ownerId)
-    local state = actor and states[actor]
-    if not actor or not SC.BaseWork.abandonWorkerIdle(actor) or ownedOutdoorHeat(job)
+    local actor, why = SC.BaseWork.abandonWorker(ownerId)
+    if not actor then return false, why end
+    local state = states[actor]
+    if ownedOutdoorHeat(job)
         or state and (state.jobId ~= job.id or state.action or state.nativeCommitted
             or state.fireOperation or state.ownOven) then
         return false, "base_abandon_worker_busy"

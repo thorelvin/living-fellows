@@ -20,6 +20,7 @@ Jobs.ABANDON_SAFETY_REASONS = {
     chef_oven_shutdown_pending = true,
     chef_hot_cook_recovery_pending = true,
     base_abandon_worker_busy = true,
+    base_abandon_worker_unavailable = true,
     preserve_oven_hot = true,
     preserve_oven_unloaded = true,
     chef_cooker_unloaded = true,
@@ -102,6 +103,17 @@ local trapRetry = {
 function Jobs.heatCleanup(job)
     local target = job and job.type == "cook" and job.target
     return target and (target.outdoorCleanup == true or target.ovenCleanup ~= nil)
+end
+
+-- Camp heat is recorded for every oven meal. Usually its Chef is still
+-- tending it and no cleanup chore exists to claim.
+function Jobs.hasHeatCleanup(base)
+    for _, job in ipairs(type(base) == "table" and base.jobs or {}) do
+        if Jobs.heatCleanup(job) and job.state ~= "completed" and job.state ~= "cancelled" then
+            return true
+        end
+    end
+    return false
 end
 
 local definitions = {

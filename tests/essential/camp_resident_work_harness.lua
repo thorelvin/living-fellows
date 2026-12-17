@@ -304,5 +304,29 @@ do
         "floor release preserves an assignment changed inside the unleased pause")
     SC.FloorSort.pauseJob = originalPause
 end
+do
+    -- Every oven meal records camp heat while its Chef tends it. An idle
+    -- resident runs the cleanup-only claim pass only for a queued chore.
+    local base = camp()
+    base.chefOwnedOvens = { { jobId = "job:tended-meal", kind = "cook", switchedOnAt = 0,
+        station = { objectId = "object:camp-oven", x = 2, y = 3, z = 0 } } }
+    local claim, ensure = B.claimJob, SC.ChefWork.ensureFireCleanup
+    local ensured, cleanupClaims = 0, 0
+    SC.ChefWork.ensureFireCleanup = function() ensured = ensured + 1 return false end
+    B.claimJob = function(actorId, accept)
+        if accept == SC.CampJobs.heatCleanup then cleanupClaims = cleanupClaims + 1 end
+        return claim(actorId, accept)
+    end
+    pcall(SC.BaseWork.update, actor, nil, {})
+    check(ensured == 1 and cleanupClaims == 0,
+        "an idle resident skips the cleanup claim pass while a Chef tends the oven")
+    local okay, chore = B.enqueueJob({ type = "cook", priority = 5,
+        target = { ovenCleanup = "object:camp-oven" } })
+    assert(okay, tostring(chore))
+    pcall(SC.BaseWork.update, actor, nil, {})
+    check(ensured == 2 and cleanupClaims == 1 and chore.state == "completed",
+        "an idle resident claims and settles a queued oven cleanup")
+    SC.ChefWork.ensureFireCleanup, B.claimJob = ensure, claim
+end
 
 SC_TEST_REPORT = "CAMP_RESIDENT_WORK_PASS checks=" .. checks
