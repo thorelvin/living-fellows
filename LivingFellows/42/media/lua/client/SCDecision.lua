@@ -4247,6 +4247,185 @@ local function leaveDecisionAt(slot, previous, selected, recheck, actor, state)
     return true
 end
 
+-- Name the policy and preparation frames so Kahlua can propagate thrown errors.
+local function ignoreDecisionCleanup(_, _, callback, ...)
+    pcall(callback, ...)
+    return true
+end
+
+local function pendingDecisionCleanup(_, state, callback, ...)
+    local called, cancelled, cancelReason = pcall(callback, ...)
+    if not called or cancelled ~= true then
+        -- A Chef may still own a native action or hot vessel. Preserve the
+        -- receipt and claim while urgent combat or retreat takes priority.
+        state.baseWorkEmergencyPending = called and cancelReason or cancelled
+    else
+        state.baseWorkEmergencyPending = nil
+    end
+    return true
+end
+
+local function logDecisionCleanup(entry, _, callback, ...)
+    checkDecisionCleanup(entry.label, callback, ...)
+    return true
+end
+
+local function refuseDecisionCleanup(entry, state, callback, ...)
+    local cancelled, cancelReason = callback(...)
+    if cancelled ~= true then
+        if entry.fallback then cancelReason = cancelReason or entry.fallback end
+        state.intent = cancelReason
+        return false, cancelReason
+    end
+    return true
+end
+
+local CLEANUP_POLICIES = {
+    ignore = ignoreDecisionCleanup,
+    pending = pendingDecisionCleanup,
+    log = logDecisionCleanup,
+    refuse = refuseDecisionCleanup,
+}
+
+local function prepareRitualPreemption(previous, selected, _, actor)
+    if previous == "ritual" and selected.kind ~= "ritual"
+        and SC.Autonomy and type(SC.Autonomy.interrupt) == "function" then
+        return SC.Autonomy.interrupt, actor, "decision_preempted"
+    end
+end
+
+local function prepareSurvivalRitualPreemption(_, selected, recheck, actor)
+    if selected.kind ~= "mental_episode" and selected.kind ~= "social_participant"
+        and (selected.kind == "combat" or selected.kind == "retreat"
+            or selected.kind == "medical" and selected.emergency) and not recheck then
+        if SC.Autonomy and type(SC.Autonomy.interrupt) == "function" then
+            return SC.Autonomy.interrupt, actor, "survival_priority"
+        end
+    end
+end
+
+local function prepareCampWorkEmergency(previous, selected, recheck, actor)
+    if previous == "base_work" and selected.kind ~= "base_work" and not recheck
+        and (selected.kind == "combat" or selected.kind == "retreat"
+            or selected.kind == "base_alert" or selected.emergency)
+        and SC.BaseWork and type(SC.BaseWork.cancel) == "function" then
+        return SC.BaseWork.cancel, actor, "danger_preempted_base_work"
+    end
+end
+
+local function prepareFishingCleanup(previous, selected, recheck, actor)
+    if selected.kind ~= "fishing_preparation" and not recheck and SC.Fishing
+        and type(SC.Fishing.cancelPreparation) == "function"
+        and (previous == "fishing_preparation" or (SC.Expedition
+            and type(SC.Expedition.fishingPreparationFor) == "function"
+            and SC.Expedition.fishingPreparationFor(actor) ~= nil)) then
+        return SC.Fishing.cancelPreparation, actor, "fishing_preparation_preempted"
+    end
+end
+
+local function prepareWorkCleanup(_, selected, recheck, actor, state, commands)
+    if state.workAction and not recheck
+        and (selected.kind ~= "tactical" or commands.order ~= "work") then
+        return cancelWork, actor, state, "work_preempted"
+    end
+end
+
+local function prepareNeedsCleanup(previous, selected, recheck, actor, _, commands, _, needs)
+    local releaseRaidNeeds = selected.kind == "faction" and selected.detail
+        and selected.detail.mode == "bandit_night_party"
+        and type(needs) == "table" and (previous == "needs" or needs.active)
+        and raidDefersRoutineNeeds(actor, commands, needs)
+    if selected.kind ~= "needs" and not recheck and (selected.kind == "combat"
+        or selected.kind == "retreat" or selected.emergency or releaseRaidNeeds) then
+        if SC.Needs and type(SC.Needs.cancel) == "function" then
+            return SC.Needs.cancel, actor, "needs_preempted"
+        end
+    end
+end
+
+local function prepareTravelRescueCleanup(_, selected, _, actor, _, _, player)
+    -- A running leader can leave a medic's route behind. Release the
+    -- route and patient claim before Follow requests a new one.
+    if selected.kind ~= "medical" and SC.Medical
+        and type(SC.Medical.peek) == "function"
+        and type(SC.Medical.travelRescueEligible) == "function"
+        and type(SC.Medical.cancel) == "function" then
+        local treatment = SC.Medical.peek(actor)
+        if treatment and treatment.patient ~= actor
+            and not SC.Medical.travelRescueEligible(
+                actor, treatment.patient, player) then
+            return SC.Medical.cancel, actor, "travel_rescue_deferred"
+        end
+    end
+end
+
+-- Prepare returns the exact callback and arguments for the declared policy.
+-- An absent callback leaves the companion's current ownership intact.
+local DECISION_CLEANUPS = {
+    {
+        name = "ritual-preemption",
+        policy = "ignore",
+        prepare = prepareRitualPreemption,
+    },
+    {
+        name = "survival-ritual-preemption",
+        policy = "ignore",
+        prepare = prepareSurvivalRitualPreemption,
+    },
+    {
+        name = "camp-work-emergency",
+        policy = "pending",
+        prepare = prepareCampWorkEmergency,
+    },
+    { slot = "early" },
+    {
+        name = "fishing-preparation",
+        policy = "log",
+        label = "leave-fishing-preparation",
+        prepare = prepareFishingCleanup,
+    },
+    {
+        name = "work-action",
+        policy = "refuse",
+        prepare = prepareWorkCleanup,
+    },
+    { slot = "afterWork" },
+    {
+        name = "needs",
+        policy = "refuse",
+        fallback = "needs_preempt_failed",
+        prepare = prepareNeedsCleanup,
+    },
+    { slot = "afterNeeds" },
+    {
+        name = "travel-rescue",
+        policy = "log",
+        label = "leave-travel-rescue",
+        prepare = prepareTravelRescueCleanup,
+    },
+}
+
+local function applyDecisionCleanup(entry, state, callback, ...)
+    if not callback then return true end
+    local policy = CLEANUP_POLICIES[entry.policy]
+    local proceed, reason = policy(entry, state, callback, ...)
+    return proceed, reason
+end
+
+local function cleanBeforeDecision(previous, selected, recheck, actor, state, commands, player, needs)
+    for _, entry in ipairs(DECISION_CLEANUPS) do
+        local proceed, reason
+        if entry.slot then
+            proceed, reason = leaveDecisionAt(entry.slot, previous, selected, recheck, actor, state)
+        else
+            proceed, reason = applyDecisionCleanup(entry, state,
+                entry.prepare(previous, selected, recheck, actor, state, commands, player, needs))
+        end
+        if proceed ~= true then return false, reason end
+    end
+    return true
+end
+
 local decisionPreamble = {}
 
 function decisionPreamble.call(ctx, step, label, callback, ...)
@@ -5142,82 +5321,9 @@ function Decision.update(actor, player, runtime, roundTimestamp)
     local recheck = selected.kind == "combat"
         and (selected.emergency ~= true or selected.criticalOnly == true)
         and onlyUnreachableThreats(actor, snapshot, current)
-    if previous == "ritual" and selected.kind ~= "ritual"
-        and SC.Autonomy and type(SC.Autonomy.interrupt) == "function" then
-        pcall(SC.Autonomy.interrupt, actor, "decision_preempted")
-    end
-    if selected.kind ~= "mental_episode" and selected.kind ~= "social_participant"
-        and (selected.kind == "combat" or selected.kind == "retreat"
-            or selected.kind == "medical" and selected.emergency) and not recheck then
-        if SC.Autonomy and type(SC.Autonomy.interrupt) == "function" then
-            pcall(SC.Autonomy.interrupt, actor, "survival_priority")
-        end
-    end
-    if previous == "base_work" and selected.kind ~= "base_work" and not recheck
-        and (selected.kind == "combat" or selected.kind == "retreat"
-            or selected.kind == "base_alert" or selected.emergency)
-        and SC.BaseWork and type(SC.BaseWork.cancel) == "function" then
-        local called, cancelled, cancelReason = pcall(SC.BaseWork.cancel,
-            actor, "danger_preempted_base_work")
-        if not called or cancelled ~= true then
-            -- A Chef can own a native action or a hot vessel that cannot be
-            -- rolled back yet. Preserve its receipt and claim, but let urgent
-            -- combat/retreat take priority over tending the meal.
-            state.baseWorkEmergencyPending = called and cancelReason or cancelled
-        else
-            state.baseWorkEmergencyPending = nil
-        end
-    end
-    local canLeave, leaveReason = leaveDecisionAt("early", previous, selected, recheck, actor, state)
+    local canLeave, leaveReason = cleanBeforeDecision(previous, selected, recheck, actor, state,
+        commands, player, needs)
     if canLeave ~= true then return false, leaveReason end
-    if selected.kind ~= "fishing_preparation" and not recheck and SC.Fishing
-        and type(SC.Fishing.cancelPreparation) == "function"
-        and (previous == "fishing_preparation" or (SC.Expedition
-            and type(SC.Expedition.fishingPreparationFor) == "function"
-            and SC.Expedition.fishingPreparationFor(actor) ~= nil)) then
-        checkDecisionCleanup("leave-fishing-preparation",
-            SC.Fishing.cancelPreparation, actor, "fishing_preparation_preempted")
-    end
-    if state.workAction and not recheck
-        and (selected.kind ~= "tactical" or commands.order ~= "work") then
-        local cancelled, cancelReason = cancelWork(actor, state, "work_preempted")
-        if not cancelled then
-            state.intent = cancelReason
-            return false, cancelReason
-        end
-    end
-    canLeave, leaveReason = leaveDecisionAt("afterWork", previous, selected, recheck, actor, state)
-    if canLeave ~= true then return false, leaveReason end
-    local releaseRaidNeeds = selected.kind == "faction" and selected.detail
-        and selected.detail.mode == "bandit_night_party"
-        and type(needs) == "table" and (previous == "needs" or needs.active)
-        and raidDefersRoutineNeeds(actor, commands, needs)
-    if selected.kind ~= "needs" and not recheck and (selected.kind == "combat"
-        or selected.kind == "retreat" or selected.emergency or releaseRaidNeeds) then
-        if SC.Needs and type(SC.Needs.cancel) == "function" then
-            local cancelled, cancelReason = SC.Needs.cancel(actor, "needs_preempted")
-            if cancelled ~= true then
-                state.intent = cancelReason or "needs_preempt_failed"
-                return false, state.intent
-            end
-        end
-    end
-    canLeave, leaveReason = leaveDecisionAt("afterNeeds", previous, selected, recheck, actor, state)
-    if canLeave ~= true then return false, leaveReason end
-    -- A running leader can leave a medic's old approach behind. Release its
-    -- route before Follow requests a new one, including the patient claim.
-    if selected.kind ~= "medical" and SC.Medical
-        and type(SC.Medical.peek) == "function"
-        and type(SC.Medical.travelRescueEligible) == "function"
-        and type(SC.Medical.cancel) == "function" then
-        local treatment = SC.Medical.peek(actor)
-        if treatment and treatment.patient ~= actor
-            and not SC.Medical.travelRescueEligible(
-                actor, treatment.patient, player) then
-            checkDecisionCleanup("leave-travel-rescue",
-                SC.Medical.cancel, actor, "travel_rescue_deferred")
-        end
-    end
     local navigationSerial = SC.Navigation
         and type(SC.Navigation.requestSerial) == "function"
         and SC.Navigation.requestSerial(actor) or 0

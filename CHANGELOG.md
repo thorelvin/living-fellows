@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.282 - Order decision handoffs and cleanup
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Each decision cleanup declares when it runs and how to handle failure. The existing leave order and outcomes stay the same.
+
 ## 0.27.281 - Feature-owned decision offers
 
 Bridge protocol 42.22-isocompanion-41.

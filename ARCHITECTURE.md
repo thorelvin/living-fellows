@@ -12,6 +12,28 @@ Gameplay utility hooks are registered by their owners. Base Life observes newly 
 
 Lifecycle reset first preflights pending action, spawn, persistence, registry, and native-actor ownership. It removes the central tick and focused inventory-container hook only after teardown can commit, then clears runtime Java-object references, resets decision/UI/core modules, and detaches on main-menu entry. A failed native removal or persistence cancellation keeps its management reference and blocks the destructive reset for a later retry. Runtime save remains disabled until startup and the complete persistence restore transaction have committed. `SCUI.scheduledRefresh()` is invoked only by the scheduler. Player container selection is observed by a narrow `ISInventoryPage` method wrapper and forwarded to `SCEncounter.onPlayerContainerOpened` without world polling.
 
+## Companion decision loop
+
+The ordered preamble in `SCDecision.lua` samples perception, runs observers and
+checks whether an existing action owns the beat. A hold that ends the update
+keeps the companion from selecting a replacement action on that beat. Put new
+perception and observation in the preamble at the point where their inputs are
+ready. Add a hold there only for an action that already owns its companion.
+
+Candidate offers run in their declared order before scoring and hysteresis.
+A feature with its own inputs can supply an offer through its owner module.
+Combat, medical and the main order choices use the shared decision context.
+Add a priority for each new offered kind and verify its insertion order in
+the decision-loop golden.
+
+The cleanup list runs after selection and before delegation. Each entry
+declares when it applies and how to handle failure. A cleanup can ignore a
+failure, record a pending handoff, log an advisory refusal or block the
+transition. Its owner retains control of any outstanding work. Add
+kind-specific cleanup to the appropriate `early`, `afterWork` or `afterNeeds`
+leave slot. Verify callback order and failure behavior in
+`tests/gameplay/decision_loop.golden.txt`.
+
 ## Item custody
 
 Item marks bind exact loans, carried stock, or recovered items to the system that currently owns their transfer. Four shared queries expose different views of that ownership. **Personal** is `SCPersonalItems.isProtected`, **Cargo** is `SCWorkTransport.isCargoProtected`, **Foreign** is `SCWorkTransport.foreignProtected`, and **Chore** is `SCBaseWork.choreReserved`. **Logistics** covers loadout and cargo handling. **Habit stock** and **Production** apply their own eligibility checks, as do fares, bandit raids, extortion, medical work, and Trade. A view can pass an item to another check after its local checks allow it through. Foreign ends with Personal, and Personal can call Cargo. Trade, bandit raids, Logistics, and habit stock can also call Personal. Production can call Foreign. The regression matrix records the effective answer, reason, and settlement side effects.
