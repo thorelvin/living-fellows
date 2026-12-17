@@ -5998,29 +5998,21 @@ end
 
 local function cancelRoleJobsFor(actorId, role)
     local base = activeBase()
-    local jobType = role == "chef" and "cook" or role == "trapper" and "trap"
-        or role == "forager" and "forage"
     if not base then return true end
-    if role == "chef" and SC.Preserve then
-        local allowed, reason = SC.Preserve.canLeaveDuty(actorId)
-        if allowed ~= true then return false, reason end
-    end
+    local allowed, reason = SC.CampJobs.canLeaveDuty(actorId, role)
+    if allowed ~= true then return false, reason end
+
     local ids, leased = {}, {}
     for _, job in ipairs(base.jobs or {}) do
-        if (job.type == jobType or job.type == "camp_craft" or role == "trapper" and job.type == "trap_supply")
-            and job.assignedId == actorId then
+        local roleLoss = SC.CampJobs.definition(job.type).roleLoss
+        local rule = roleLoss and (roleLoss[role] or roleLoss["*"])
+        if rule and job.assignedId == actorId then
             ids[#ids + 1] = job.id
-        elseif role == "chef" and job.type == "preserve" then
-            -- Only a Chef may finish a preservation batch. One assigned to
-            -- this Chef depends on what they carry, so it ends with the role.
-            -- One they only lease goes back to the queue for another Chef.
-            if job.assignedId == actorId then
-                ids[#ids + 1] = job.id
-            elseif job.reservedBy == actorId then
-                leased[#leased + 1] = job.id
-            end
+        elseif rule == "cancel_assigned_release_leased" and job.reservedBy == actorId then
+            leased[#leased + 1] = job.id
         end
     end
+    -- Release leases first, keeping each group in queue order.
     for _, jobId in ipairs(leased) do
         local okay, reason = BaseLife.releaseJob(jobId, actorId)
         if okay ~= true then return false, reason end

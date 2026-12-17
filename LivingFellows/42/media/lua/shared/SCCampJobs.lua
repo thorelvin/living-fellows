@@ -115,6 +115,7 @@ local definitions = {
         workVoiceGroup = "build",
     },
     camp_craft = {
+        roleLoss = { ["*"] = "cancel_assigned" },
         owner = "TrapCraftWork",
         receiptKind = "craft",
         cancelRoute = "baseWork",
@@ -141,6 +142,7 @@ local definitions = {
         workVoiceGroup = "clean",
     },
     cook = {
+        roleLoss = { chef = "cancel_assigned" },
         owner = "ChefWork",
         receiptKind = "cook",
         cancelMethod = "cancelJob",
@@ -155,6 +157,8 @@ local definitions = {
         workVoiceGroup = "cook",
     },
     preserve = {
+        roleLoss = { chef = "cancel_assigned_release_leased" },
+        leaveDutyCheck = { role = "chef", method = "canLeaveDuty" },
         owner = "Preserve",
         receiptKind = "preserve",
         cancelMethod = "cancelJob",
@@ -205,6 +209,7 @@ local definitions = {
         workVoiceGroup = "store",
     },
     forage = {
+        roleLoss = { forager = "cancel_assigned" },
         owner = "ForagerWork",
         receiptKind = "forage",
         cancelRoute = "baseWork",
@@ -363,6 +368,7 @@ local definitions = {
         update = "stack_logs",
     },
     trap = {
+        roleLoss = { trapper = "cancel_assigned" },
         owner = "TrapperWork",
         receiptKind = "actor",
         cancelRoute = "baseWork",
@@ -381,6 +387,7 @@ local definitions = {
         update = "field",
     },
     trap_supply = {
+        roleLoss = { trapper = "cancel_assigned" },
         owner = "TrapCraftWork",
         receiptKind = "craft",
         cancelRoute = "baseWork",
@@ -433,9 +440,19 @@ local definitions = {
 local unknown = {}
 Jobs.types = {}
 Jobs.upkeepKinds = {}
+local leaveDutyChecks = {}
 for kind, entry in pairs(definitions) do
     Jobs.types[kind] = true
     if entry.upkeepOrder then Jobs.upkeepKinds[entry.upkeepOrder] = kind end
+    if entry.leaveDutyCheck then leaveDutyChecks[entry.leaveDutyCheck.role] = entry end
+end
+
+-- A role guard also applies when the worker has no saved job of that type.
+function Jobs.canLeaveDuty(actorId, role)
+    local entry = leaveDutyChecks[role]
+    local owner = entry and SC[entry.owner]
+    if not owner then return true end
+    return owner[entry.leaveDutyCheck.method](actorId)
 end
 
 function Jobs.canonicalType(kind)

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.253 - Job role settlement declarations
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Declare role-loss checks and job settlement rules beside each camp job type. Existing release and cancellation behavior is verified against the settlement matrix.
+
 ## 0.27.252 - Camp job settlement baseline
 
 Bridge protocol 42.22-isocompanion-41.
