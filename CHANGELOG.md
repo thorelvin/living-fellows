@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.285 - Finish companion activity handoffs
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Owned activity and deferred survival now publish distinct keys. The companion panel shows an emergency vehicle exit while it is happening.
+
 ## 0.27.284 - Stop prior decisions carrying through activity holds
 
 Bridge protocol 42.22-isocompanion-41.

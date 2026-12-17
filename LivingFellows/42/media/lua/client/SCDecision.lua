@@ -3622,7 +3622,7 @@ local function queueUrgentReassessment(actor, state, source)
             -- The concrete survival action is deliberately selected on the
             -- next decision pass from fresh senses.  This callback is the
             -- observable hand-off from the former non-cancellable owner.
-            state.current, state.quietHold = "urgent", nil
+            state.current, state.currentKey, state.quietHold = "urgent", "urgent_reassessment", nil
             state.intent = "survival_reassess_released"
             state.urgentReleasedAt = U().nowMs()
             state.lastHandledAt = 0
@@ -3721,6 +3721,7 @@ local DECISION_OWNERS = {
     {
         applies = function(ctx) return ctx.token.rollbackObligation ~= nil end,
         current = "activity",
+        currentKey = "owned_rollback",
         intent = ownedTokenIntent,
     },
     {
@@ -3754,6 +3755,7 @@ local DECISION_OWNERS = {
                 or token.phase == "committing" or token.phase == "verifying"
         end,
         current = "activity",
+        currentKey = "owned_supervision",
         intent = ownedTokenIntent,
     },
 }
@@ -3799,8 +3801,8 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
         and type(autonomy.pauseForNeeds) == "function" then
         local released, why = autonomy.pauseForNeeds(actor)
         if released == true then return false end
-        state.current, state.intent, state.lastHandledAt = "mental_episode",
-            why or "episode_release_pending", current
+        state.current, state.currentKey = "mental_episode", "episode_release_pending"
+        state.intent, state.lastHandledAt = why or "episode_release_pending", current
         return true, state.intent
     end
     -- The camp alarm calls a resident away from chores, downtime and meals,
@@ -3828,7 +3830,8 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
     end
     if SC.Vehicle and SC.Vehicle.finishEmergencyExit then
         if SC.Vehicle.finishEmergencyExit(actor, snapshot) == true then
-            return true, "emergency_vehicle_exit"
+            state.intent = "emergency_vehicle_exit"
+            return true, state.intent
         end
     end
     local raidDefersNeeds = raidDefersRoutineNeeds(actor, commands, needs)
@@ -3852,7 +3855,7 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
                     urgent and SC.ActionSupervisor.Priority.SURVIVAL
                         or SC.ActionSupervisor.Priority.PLAYER, false)
                 if cancelled ~= true then
-                    state.current = "activity"
+                    state.current, state.currentKey = "activity", "supervised_cancel_pending"
                     if urgent then
                         local queued, queueReason = queueUrgentReassessment(actor,
                             state, tostring(token.owner) .. ":" .. tostring(token.action)
@@ -3981,7 +3984,7 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
                 U().safeSubsystem("combat-gun-service", actor,
                     SC.Combat.updateRangedService, actor, snapshot)
             end
-            state.current = "activity"
+            state.current, state.currentKey = "activity", "native_activity_hold"
             state.intent = tostring(owner) .. ":" .. tostring(name)
             state.lastHandledAt = current
             return true, state.intent
@@ -4003,7 +4006,7 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
             end
             local queued, queueReason = queueUrgentReassessment(actor, state,
                 tostring(owner) .. ":" .. tostring(name) .. ":" .. tostring(phase))
-            state.current = "activity"
+            state.current, state.currentKey = "activity", "native_cancel_pending"
             state.intent = queued and (queueReason or "urgent_queued")
                 or (queueReason or interruptReason or "urgent_queue_rejected")
             state.lastHandledAt = current
@@ -4056,7 +4059,7 @@ local function holdOwnedActivityOrPacing(actor, player, snapshot, assessment,
         end
         record.looked = true
     end
-    state.current = "pacing"
+    state.current, state.currentKey = "pacing", "pacing_hold"
     state.intent = type(record.holdReason) == "string" and record.holdReason
         or (looked and "looking_around" or "thinking")
     state.lastHandledAt = current

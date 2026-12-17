@@ -2,6 +2,19 @@
 local Call = LivingFellows.Call
 local fixture = assert(SC_TEST_DECISION_LOOP_FIXTURE)
 local rows, gaps, cases = {}, {}, {}
+local holdKeys = {}
+local keyedHolds = {
+    ["update/followup_death_hold"] = true,
+    ["update/followup_drive_stop_hold"] = true,
+    ["update/followup_vehicle_exit_hold"] = true,
+    ["update/owned_activity_player_control"] = true,
+    ["update/owned_activity_sets_quiet_hold"] = true,
+    ["update/owned_activity_supervised_cancel_pending"] = true,
+    ["update/owned_activity_supervised_rollback"] = true,
+    ["update/owned_activity_with_danger_cancel_pending"] = true,
+    ["update/owned_episode_release_pending"] = true,
+    ["update/pacing_holds"] = true,
+}
 local updateCount, curatedCount, legacyCount = 0, 0, 0
 local encode, emit
 
@@ -34,6 +47,7 @@ end
 local function summarize(c, name, options)
     local tuple = c:beat(name)
     local state = c.state
+    if keyedHolds[name] then holdKeys[name] = state.currentKey end
     local nameK1 = boolGap(name, "K1", options and options.observer and not c.candidates)
     local nameK2 = boolGap(name, "K2", c.previousKind ~= state.current
         and c.previousKey ~= nil and state.currentKey == c.previousKey)
@@ -267,7 +281,6 @@ end)
 
 -- Keep Follow inside its minimum time while a stronger routine offer
 -- competes on the beat after each hold.
-local holdKeys = {}
 for _, row in ipairs({
     { "vehicle_exit", exitVehicle },
     { "drive_stop", rejectedDrive },
@@ -278,7 +291,6 @@ for _, row in ipairs({
         ctx.state.minimumUntil = ctx.current + 1000
         hold(ctx)
     end)
-    holdKeys[#holdKeys + 1] = { name = label, key = c.state.currentKey }
     c.current = c.current + 100
     c.actor.vehicle = nil
     c.assessment = { health = 100, alive = true, bleedingCount = 0 }
@@ -449,10 +461,10 @@ else
     -- a mode or target ID includes a colon.
     local kinds = assert(SC_TEST_CAPTURED_LOCALS.SCDecision.DECISION_KINDS)
     local seenKeys = {}
-    for _, hold in ipairs(holdKeys) do
-        local key = hold.key
+    for name in pairs(keyedHolds) do
+        local key = holdKeys[name]
         assert(type(key) == "string" and key ~= "" and not string.find(key, ":", 1, true)
-            and not kinds[key] and not seenKeys[key], "hold key collides with a decision: " .. hold.name)
+            and not kinds[key] and not seenKeys[key], "hold key collides with a decision: " .. name)
         seenKeys[key] = true
     end
     SC_TEST_REPORT = "DECISION_LOOP_PASS rows=" .. #rows .. " updates=" .. updateCount
