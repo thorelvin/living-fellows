@@ -170,11 +170,8 @@ local hour,day,rain,fog,age=D.worldState()
 check(hour==12 and day==2 and rain==0 and fog==0 and age==60,"shared native weather/clock read")
 local clock=100000
 local U=SC.GameplayUtil
-local originalConfig=U.config
-U.config=function(key)
-    if key=="baseAlertClearContactMs" or key=="baseAlertClearMs" then return 20000 end
-    return originalConfig(key)
-end
+SC.Config._setForTests("baseAlertClearContactMs", 20000)
+SC.Config._setForTests("baseAlertClearMs", 20000)
 U.nowMs=function() return clock end
 U.position=function(value) return value and value.x,value and value.y,value and value.z or 0 end
 U.idOf=function(actor) return actor and actor.id end

@@ -21,7 +21,6 @@ function getGameTime()
     return { getWorldAgeHours = function() return hour end }
 end
 
-SC.Config = { get = function() return nil end }
 SC.GameplayUtil = {
     nowMs = function() return now end,
     call = function(value, method, ...)

@@ -30,7 +30,7 @@ end
 
 SC.GameplayUtil = {
     nowMs = function() return SC_TEST_CLOCK or 1000 end,
-    config = function(key) return limits[key] end,
+    config = SC.Config.get,
     stableHash = hash,
     idOf = function(value)
         if type(value) == "string" then return value end
@@ -39,9 +39,7 @@ SC.GameplayUtil = {
     call = function() return nil, false end,
 }
 
-SC.Config = {
-    get = function(key) return limits[key] end,
-}
+for key, value in pairs(limits) do SC.Config._setForTests(key, value) end
 
 SC.Registry = {
     isValidId = function(id)

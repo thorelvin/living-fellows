@@ -56,7 +56,7 @@ SC.GameplayUtil = {
     end,
     stop = function() return true end,
 }
-SC.Config = { get = function(key) if key == "maxCompanions" then return 16 end end }
+SC.Config._setForTests("maxCompanions", 16)
 SC.Registry = {
     living = function()
         local list = {}

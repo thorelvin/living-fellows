@@ -312,12 +312,11 @@ ordinary.recoveryId, ordinary.serial, ordinary.factionId = "zz:ordinary-quaranti
 ordinary.itemState.roots[1].modData.LF_TradeRecoveryId = ordinary.recoveryId
 pressure.serial, pressure.entries[2] = 2, ordinary
 archivedOwners[vendor.id] = nil
-local savedLimit = SC.Config._overrides.tradeRecoveryMaxQuarantinedEntries
-SC.Config._overrides.tradeRecoveryMaxQuarantinedEntries = 1
+local savedLimit = SC.Config._setForTests("tradeRecoveryMaxQuarantinedEntries", 1)
 Trade.reset()
 check(Trade.restore(pressure) and assert(Trade.export()).entries[1].recoveryId == legacy.entries[1].recoveryId,
     "journal restore leaves time for the later trader profile restore to prove ownership under quota pressure")
-SC.Config._overrides.tradeRecoveryMaxQuarantinedEntries = savedLimit
+SC.Config._setForTests("tradeRecoveryMaxQuarantinedEntries", savedLimit)
 Trade.reset()
 check(Trade.restore(legacy), "isolated legacy trader row restores cleanly")
 archivedOwners[vendor.id] = true

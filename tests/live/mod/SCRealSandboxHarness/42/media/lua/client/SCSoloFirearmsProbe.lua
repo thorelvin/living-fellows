@@ -321,7 +321,7 @@ function Probe.step(H,current,check,result,setPhase)
                 HouseholdSpawnsEnabled="factionEnabled",OddballsEnabled="oddballsEnabled",BanditCampsEnabled="banditFactionEnabled"}
             for option,key in pairs(options) do
                 if sandbox then sandbox[option]=false end
-                SC.Config._overrides[key]=false
+                SC.Config._setForTests(key, false)
             end
             for _,a in ipairs(SC.Registry.living()) do SC.Actor.remove(a) end
             result("PASS","solo_population_isolated","background LF arrivals disabled; native zombie behaviour unchanged")
@@ -354,7 +354,7 @@ function Probe.step(H,current,check,result,setPhase)
         clearBodies(s)
         s.case=s.sequence and s.sequence[s.index].case or s.index
         s.scale=s.sequence and s.sequence[s.index].scale or s.defaultScale
-        SC.Config._overrides.combatRangedSpacingScale=s.scale
+        SC.Config._setForTests("combatRangedSpacingScale", s.scale)
         s.weapon=GUNS[math.floor((s.case-1)/10)+1]
         s.count=(s.case-1)%10+1
         -- Releasing a distant watched map can unload the range. Bring the

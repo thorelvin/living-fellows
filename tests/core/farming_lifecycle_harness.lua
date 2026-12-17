@@ -546,7 +546,7 @@ check(FarmWork._nonGrowbackPlotsForTests("Tomato") == 0,
 -- LF-19: storage searches and seed census continue beyond the first bounded
 -- slice, restart on mutation, and never turn an incomplete scan into absence.
 fresh()
-F.itemBudget = 80
+SC.Config._setForTests("campStorageItemBudget", 80)
 actor = F.actor("worker-a", 0, 1)
 plant = F.plant({ state = "plow", harvestable = false })
 F.square(1, 1, plant)
@@ -568,7 +568,7 @@ check(handled == true and reason == "farm_supply_taken"
     "the next slice finds and borrows an exact supply at position 81")
 
 fresh()
-F.itemBudget = 80
+SC.Config._setForTests("campStorageItemBudget", 80)
 local censusItems = {}
 for index = 1, 80 do censusItems[index] = F.item("Base.CensusJunk" .. tostring(index), 300 + index) end
 censusItems[81], censusItems[82], censusItems[83] = seed(381), seed(382), seed(383)
@@ -593,7 +593,7 @@ check(count == 4 and complete == true,
     "the restarted census converges on the mutated exact count")
 
 fresh()
-F.itemBudget = 80
+SC.Config._setForTests("campStorageItemBudget", 80)
 local replacedItems = {}
 for index = 1, 80 do
     replacedItems[index] = F.item("Base.EndpointJunk" .. tostring(index), 500 + index)
@@ -617,7 +617,7 @@ check(count == 1 and complete == true,
 -- LF-26/LF-30: harvest attribution scans the complete inventory tree and uses
 -- persistence-stable item identities instead of runtime native ids.
 fresh()
-F.itemBudget = 80
+SC.Config._setForTests("campStorageItemBudget", 80)
 actor = F.actor("worker-a", 0, 1)
 plant = F.plant()
 local largeHarvestSquare = F.square(1, 1, plant)

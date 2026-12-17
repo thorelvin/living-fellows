@@ -74,6 +74,50 @@ do
         "sandbox refresh clears stale overrides when no options are available")
 end
 
+do
+    local original = SC.Config.get("productionEncounterEnabled")
+    check(SC.Config._setForTests("productionEncounterEnabled", false) == nil,
+        "a test override starts without a previous value")
+    check(SC.Config._setForTests("productionEncounterEnabled", true) == false,
+        "a nested test override remembers a false previous value")
+    SC.Config._setForTests("productionEncounterEnabled", false)
+    SC.Config.refreshSandbox({ LivingFellows = { EncountersEnabled = true } })
+    check(SC.Config.get("productionEncounterEnabled") == false
+        and SC.Config.sandboxSnapshot().productionEncounterEnabled == true,
+        "test overrides survive sandbox refresh and stay outside the sandbox snapshot")
+    SC.Config._resetForTests()
+    check(SC.Config.get("productionEncounterEnabled") == true,
+        "resetting test overrides reveals the current sandbox")
+    SC.Config.refreshSandbox()
+    check(SC.Config.get("productionEncounterEnabled") == original,
+        "the catalog value returns when the sandbox refresh ends")
+
+    local unknown = "invalid_fixture_" .. "config_key"
+    local success = pcall(SC.Config._setForTests, unknown, 1)
+    check(not success, "test overrides reject keys outside the catalog")
+
+    local originalReport = SC.Diagnostics.report
+    local reports = 0
+    SC.Diagnostics.report = function(subsystem, owner, reason, key)
+        check(subsystem == "config" and owner == nil and reason == "unknown_config_key" and key == unknown,
+            "unknown configuration reports carry the key")
+        reports = reports + 1
+    end
+    check(type(SC.Config.get("runtime")) == "table"
+        and SC.Config.get(unknown) == nil and SC.Config.get(unknown) == nil and reports == 1,
+        "public sections stay available and each unknown key is reported once")
+    SC.Diagnostics.report = originalReport
+
+    local priorTrace = SC.Config.get("combatTraceEnabled")
+    local enabled = not priorTrace
+    check(SC.Config.setTraceEnabled("combatTraceEnabled", enabled)
+        and SC.Config.get("combatTraceEnabled") == enabled
+        and SC.Config.defaults.combatTraceEnabled == enabled
+        and not SC.Config.setTraceEnabled("maxCompanions", false),
+        "debug trace controls keep their previous scope and update the defaults view")
+    SC.Config.setTraceEnabled("combatTraceEnabled", priorTrace)
+end
+
 local scheduled = 0
 local schedulerClock = 0
 SC.Scheduler._setClock(function() return schedulerClock end)

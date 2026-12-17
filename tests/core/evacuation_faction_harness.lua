@@ -50,8 +50,8 @@ end
 SC.Registry.byId = function(id) return records[id] end
 SC.Registry.isValidId = function(id) return type(id) == "string" and #id > 0 end
 SC.Persistence.isPending = function(id) return id == pendingRestoreId end
-SC.Config.testSet("oddballsEnabled", false)
-SC.Config.testSet("factionsEnabled", false)
+SC.Config._setForTests("oddballsEnabled", false)
+SC.Config._setForTests("factionEnabled", false)
 
 SC.Actor.beginSpawn = function(square, profile)
     local entry = { square = square, profile = profile,

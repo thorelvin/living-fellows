@@ -539,12 +539,11 @@ local corridorState = {
     },
 }
 local corridorThreat = actor(5, 0, 0, "IsoZombie")
-local savedValidatedCandidateLimit = SC.Config._overrides.escapeValidatedCandidateLimit
-SC.Config._overrides.escapeValidatedCandidateLimit = 2
+local savedValidatedCandidateLimit = SC.Config._setForTests("escapeValidatedCandidateLimit", 2)
 local corridorCandidates = S._collectEscapeSquaresForTests(observer, {
     { actor = corridorThreat, x = 5, y = 0, z = 0 },
 }, corridorState, current, 1)
-SC.Config._overrides.escapeValidatedCandidateLimit = savedValidatedCandidateLimit
+SC.Config._setForTests("escapeValidatedCandidateLimit", savedValidatedCandidateLimit)
 check(#corridorCandidates == 2
         and corridorCandidates[1].square == shelteredEnd.square
         and corridorCandidates[1].danger == 0
@@ -553,12 +552,12 @@ check(#corridorCandidates == 2
         and corridorCandidates[2].corridorDanger == 1,
     "escape scoring rejects an empty endpoint whose actual parent corridor brushes a zombie")
 
-SC.Config._overrides.escapeValidatedCandidateLimit = 2
+SC.Config._setForTests("escapeValidatedCandidateLimit", 2)
 local twoThreatCandidates = S._collectEscapeSquaresForTests(observer, {
     { actor = corridorThreat, x = 5, y = 0, z = 0 },
     { actor = actor(5, 1, 0, "IsoZombie"), x = 5, y = 1, z = 0 },
 }, corridorState, current, 1)
-SC.Config._overrides.escapeValidatedCandidateLimit = savedValidatedCandidateLimit
+SC.Config._setForTests("escapeValidatedCandidateLimit", savedValidatedCandidateLimit)
 check(#twoThreatCandidates == 2
         and twoThreatCandidates[1].square == shelteredEnd.square
         and twoThreatCandidates[1].corridorDanger == 0
@@ -1177,10 +1176,8 @@ check(fastCount == 400 and slowCount == 400
 -- scanComplete is an evidence claim: producer discovery and the per-observer LOS
 -- queue must both be complete in the currently published cycle.
 Scan.reset()
-local savedLosPerSlice = SC.Config._overrides.perceptionNativeLosPerSlice
-local savedVisualPerSlice = SC.Config._overrides.perceptionVisualChecksPerSlice
-SC.Config._overrides.perceptionNativeLosPerSlice = 32
-SC.Config._overrides.perceptionVisualChecksPerSlice = 4
+local savedLosPerSlice = SC.Config._setForTests("perceptionNativeLosPerSlice", 32)
+local savedVisualPerSlice = SC.Config._setForTests("perceptionVisualChecksPerSlice", 4)
 zombies = {}
 for index = 1, 48 do zombies[index] = actor(4 + index * 0.01, 2, 0, "IsoZombie") end
 local coverageRuntime, coverageSnapshot = {}, nil
@@ -1203,8 +1200,8 @@ for pulse = 1, 80 do
         break
     end
 end
-SC.Config._overrides.perceptionNativeLosPerSlice = savedLosPerSlice
-SC.Config._overrides.perceptionVisualChecksPerSlice = savedVisualPerSlice
+SC.Config._setForTests("perceptionNativeLosPerSlice", savedLosPerSlice)
+SC.Config._setForTests("perceptionVisualChecksPerSlice", savedVisualPerSlice)
 check(sawDeferredCompleteDiscovery,
     "room-coverage fixture reaches complete discovery with a deliberately deferred LOS tail")
 

@@ -1,7 +1,6 @@
 -- SPDX-License-Identifier: MIT
 local SC = LivingFellows
 local probes = assert(SC_TEST_CAPTURED_LOCALS.SCDecision)
-local utility = SC.GameplayUtil
 local kinds = {
     "alert", "base_alert", "base_work", "combat", "conversation",
     "departure_preparation", "downtime", "encounter", "expedition_delivery",
@@ -43,18 +42,22 @@ local configs = {
     infectionCrisisIntervalMs = 542, downtimeIntervalMs = 1639,
     encounterIntervalMs = 1027, decisionHysteresis = 8,
 }
-local productionConfig = utility.config
+local function configure(values)
+    for key in pairs(configs) do
+        SC.Config._setForTests(key, values and values[key])
+    end
+end
 for _, kind in ipairs(kinds) do
     for _, emergency in ipairs({false, true}) do
         for _, mode in ipairs({"none", "board_vehicle", "wound_care", "hostile", "bandit_human"}) do
             local detail = mode ~= "none" and {mode = mode} or nil
             emit("tier", kind, emergency, mode, probes.safetyTierFor(kind, emergency, detail))
         end
-        utility.config = function(key) return configs[key] end
+        configure(configs)
         emit("interval", kind, emergency, "configured", probes.candidateInterval({
             kind = kind, emergency = emergency,
         }))
-        utility.config = function() return nil end
+        configure(nil)
         emit("interval", kind, emergency, "default", probes.candidateInterval({
             kind = kind, emergency = emergency,
         }))
@@ -63,7 +66,7 @@ end
 emit("tier", "unknown", false, "none", probes.safetyTierFor("unknown", false, nil))
 emit("interval", "unknown", false, "default", probes.candidateInterval({kind = "unknown"}))
 
-utility.config = function(key) return configs[key] end
+configure(configs)
 for _, talking in ipairs({false, true}) do
     for _, rank in ipairs({2, 3}) do
         for _, emergency in ipairs({false, true}) do
@@ -92,9 +95,9 @@ for _, talking in ipairs({false, true}) do
     end
 end
 emit("select", "empty", probes.selectWithHysteresis({}, {}, 0))
-utility.config = productionConfig
+configure(nil)
 
-assert(SC_TEST_DECISION_DISPATCH)(emit, utility, kinds)
+assert(SC_TEST_DECISION_DISPATCH)(emit, SC.GameplayUtil, kinds)
 assert(SC_TEST_DECISION_OWNERSHIP)(emit, kinds)
 assert(SC_TEST_DECISION_EVALUATE)(emit, kinds)
 assert(SC_TEST_DECISION_LEAVE)(emit, kinds)

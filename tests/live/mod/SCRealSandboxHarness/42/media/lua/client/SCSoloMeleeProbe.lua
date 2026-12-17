@@ -341,7 +341,7 @@ function Probe.step(H,current,check,result,setPhase)
                 HouseholdSpawnsEnabled="factionEnabled",OddballsEnabled="oddballsEnabled",BanditCampsEnabled="banditFactionEnabled"}
             for option,key in pairs(options) do
                 if sandbox then sandbox[option]=false end
-                SC.Config._overrides[key]=false
+                SC.Config._setForTests(key, false)
             end
             for _,a in ipairs(SC.Registry.living()) do SC.Actor.remove(a) end
             result("PASS","melee_population_isolated","background LF arrivals disabled; native zombie behaviour unchanged")

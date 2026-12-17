@@ -90,11 +90,11 @@ local function reset(ageDays, samples)
     afterDraw, chooseLast, forcedIndex = nil, false, nil
     work, houseCalls, vehicleCalls = 0, 0, 0
     SC_TEST_CLOCK = (ageDays or 0) * 86400000
-    SC.Config.testSet("oddballsEnabled", true)
-    SC.Config.testSet("oddballFirstEligibleDay", 0)
-    SC.Config.testSet("oddballEncounterDays", 3)
-    SC.Config.testSet("oddballMaxActive", 2)
-    SC.Config.testSet("oddballScanSampleBudget", samples or 12)
+    SC.Config._setForTests("oddballsEnabled", true)
+    SC.Config._setForTests("oddballFirstEligibleDay", 0)
+    SC.Config._setForTests("oddballEncounterDays", 3)
+    SC.Config._setForTests("oddballMaxActive", 2)
+    SC.Config._setForTests("oddballScanSampleBudget", samples or 12)
 end
 local function pulse()
     return O.pulse(player, SC_TEST_CLOCK)
@@ -169,7 +169,7 @@ check(pulse() == false and #draws == 0 and #created == 0,
 
 -- Admission failures never consume a random result or reach a factory.
 reset(0)
-SC.Config.testSet("oddballMaxActive", 0)
+SC.Config._setForTests("oddballMaxActive", 0)
 local seeded, reason = pulse()
 check(seeded == false and reason == "oddball_cap_reached"
     and #draws == 0 and #created == 0, "active cap blocks selection before RNG")

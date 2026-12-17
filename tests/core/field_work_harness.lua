@@ -84,7 +84,7 @@ function utility.gridSquare(x, y, z)
     return square(x, y)
 end
 function utility.nowMs() tick = tick + 250 return tick end
-function utility.config() return nil end
+utility.config = SC.Config.get
 function utility.registryLiving() return actors end
 function utility.idOf(value) return value.id end
 function utility.modData(value) return value.data end

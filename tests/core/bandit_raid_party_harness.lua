@@ -38,7 +38,7 @@ local function square(x, y, z)
     return tiles[key]
 end
 
-SC.Config = { get = function(key) if key == "maxCompanions" then return 16 end end }
+SC.Config._setForTests("maxCompanions", 16)
 SC.GameplayUtil = {
     nowMs = function() return clock * 3600000 end,
     position = function(point) if point then return point.x, point.y, point.z end end,

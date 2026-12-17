@@ -49,11 +49,8 @@ local worker=f.actor("milk-farmer",10,10)
 worker.modData.SC_Order="base_duty"
 f.registry["milk-farmer"]={id="milk-farmer",actor=worker,recruited=true}
 B.assign("milk-farmer","farmer",true)
-local oldConfig=SC.GameplayUtil.config
-SC.GameplayUtil.config=function(name)
-    if name=="animalCattleEnabled" or name=="animalMilkEnabled" then return 1 end
-    return oldConfig(name)
-end
+local oldCattle = SC.Config._setForTests("animalCattleEnabled", 1)
+local oldMilk = SC.Config._setForTests("animalMilkEnabled", 1)
 B.enqueueJob({type="farm",priority=5,target={animal=true,cattle=true,operation="animal_water",x=10,y=10,z=0}})
 local queued,milkJob=B.enqueueJob({type="farm",priority=6,target={animal=true,cattle=true,
     operation="animal_milk",urgent=true,cowId=42,nativeZoneId="10",x=11,y=10,z=0}})
@@ -112,7 +109,8 @@ check(SC.Logistics.itemCategory(milkBottle)=="food" and B.foodStorageCategory(mi
 milkFluid.amount=0
 check(SC.Logistics.itemCategory(milkBottle)~="food","an emptied milk bottle loses its food classification")
 Fluid.CowMilk=cowMilk
-SC.GameplayUtil.config=oldConfig
+SC.Config._setForTests("animalCattleEnabled", oldCattle)
+SC.Config._setForTests("animalMilkEnabled", oldMilk)
 
 -- Leaving the Farmer role settles animal jobs without losing the exact
 -- supplies or output an owner still has to put away.

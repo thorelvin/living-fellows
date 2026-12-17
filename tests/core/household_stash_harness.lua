@@ -32,7 +32,7 @@ check(Factions.restore(document), "existing twelve groups restore")
 check(Factions.count("barricaded_household") == 12, "twelve active houses")
 check(Factions.count("barricaded_household", {x = 100, y = 1}) == 3, "300 tile boundary is included")
 check(Factions.count("barricaded_household", {x = 99, y = 1}) == 2, "301 tile house is excluded")
-SC.Config = { get = function(key) if key == "factionEnabled" then return true end end }
+SC.Config._setForTests("factionEnabled", true)
 SC.Actor = { checkBridge = function() return true end }
 SC.GameplayUtil.position = function(subject) return subject.x, subject.y, subject.z end
 local player = { x = 100, y = 1, z = 0 }
@@ -43,10 +43,7 @@ check(Factions.beginHouseholdDeparture(group), "ignored supply collapse frees a 
 check(Factions.count("barricaded_household") == 11 and Factions.atPosition(player) == nil,
     "abandoned site no longer counts or owns the house")
 check(Factions.restore(Factions.export()), "pending physical departure survives save")
-SC.Config.get = function(key)
-    if key == "factionEnabled" then return true end
-    if key == "factionMaxHouseholds" then return 2 end
-end
+SC.Config._setForTests("factionMaxHouseholds", 2)
 okay, reason = Factions.productionPulse(player)
 check(not okay and reason == "faction_cap_reached", "two nearby houses prevent a third under sandbox cap")
 group = Factions.group(document.order[2])

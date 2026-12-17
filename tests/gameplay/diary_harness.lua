@@ -829,15 +829,11 @@ for _, candidate in ipairs(tomWriter.candidates) do
 end
 check(milestones == 1, "a milestone is never admitted twice")
 resetInbox()
-local realConfig = SC.GameplayUtil.config
-SC.GameplayUtil.config = function(key)
-    if key == "diaryQuietChancePercent" then return 100 end
-    return realConfig(key)
-end
+local realConfig = SC.Config._setForTests("diaryQuietChancePercent", 100)
 tomWriter.decidedHours = DIARY_TEST_HOURS - 100
 Diary.pulse(player)
 check(onlyCandidate("quiet") ~= nil, "a long quiet stretch admits a quiet-day page")
-SC.GameplayUtil.config = realConfig
+SC.Config._setForTests("diaryQuietChancePercent", realConfig)
 local tomBook
 for _, item in ipairs(tom.inventory.items) do if item.fullType == Item.ITEM_TYPE then tomBook = item end end
 advanceToWritable(tomWriter)

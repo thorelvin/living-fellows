@@ -368,12 +368,12 @@ do
     local ally, allyRuntime = fighter("firearm-ally", -5, -5, 0)
     local zombie = f.zombie(-1, -7)
     local commands = { combatDoctrine = "weapons_free" }
-    local oldRead, oldRoster, oldConfig = SC.Commands.peekExisting, SC.Registry.snapshot, U.config
+    local oldRead, oldRoster = SC.Commands.peekExisting, SC.Registry.snapshot
     local oldGetPlayer = getSpecificPlayer
     getSpecificPlayer = function(index) if index == 0 then return f.player end end
     SC.Commands.peekExisting = function(actor) if actor == shooter then return commands end end
     SC.Registry.snapshot = SC.Registry.records
-    U.config = function(key) if key == "friendlyFire" then return false end return oldConfig(key) end
+    local oldFriendlyFire = SC.Config._setForTests("friendlyFire", false)
     check(SC.Combat.firearmCommitPolicy(shooter, zombie) == "protect"
         and SC.Combat.firearmCandidateProtected(shooter, ally)
         and not SC.Combat.firearmCandidateProtected(shooter, zombie),
@@ -388,10 +388,10 @@ do
     check(SC.Combat.firearmCommitPolicy(shooter, zombie) == "hold_fire",
         "F07 live Hold Fire wins even under Weapons Free")
     commands.holdFire = false
-    U.config = function(key) if key == "friendlyFire" then return true end return oldConfig(key) end
+    SC.Config._setForTests("friendlyFire", true)
     check(SC.Combat.firearmCommitPolicy(shooter, zombie) == "allow",
         "F08 explicit Friendly Fire is the opt-in to stock collision candidates")
-    U.config = oldConfig
+    SC.Config._setForTests("friendlyFire", oldFriendlyFire)
     check(SC.Combat.firearmCommitPolicy(shooter, ally) == "friendly_attack_target",
         "F09 a protected selected target cannot slip through the segment's endpoint exclusion")
     commands.care = { playerHostile = true, playerFightToDeath = true }

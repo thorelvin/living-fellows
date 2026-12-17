@@ -3,12 +3,10 @@ local SC,F=LivingFellows,FarmLifecycleFixture
 local A,W,U=SC.AnimalWork,SC.AnimalShearing,SC.GameplayUtil
 local checks=0
 local function check(okay,text) checks=checks+1 assert(okay,"sheep: "..text) end
-local old=U.config
-U.config=function(name)
-    if name=="animalSheepEnabled" or name=="animalSheepMilkEnabled" or name=="animalMilkEnabled"
-        or name=="animalShearEnabled" then return 1 end
-    return old(name)
-end
+SC.Config._setForTests("animalSheepEnabled", 1)
+SC.Config._setForTests("animalSheepMilkEnabled", 1)
+SC.Config._setForTests("animalMilkEnabled", 1)
+SC.Config._setForTests("animalShearEnabled", 1)
 local data={wool=16,milk=9,capacity=10}
 function data:getWoolQuantity() return self.wool end
 function data:getMaxWool() return 20 end
@@ -168,5 +166,4 @@ check(W.cancel(actor,job,state,"farm_job_cancelled") and manual:getContainer()==
     and loan.phase=="returned" and not state.borrowed,"cancel uses exact cancellation return, without a missing normal-work state")
 SC.BaseWork.returnToStorage=returnNormally SC.BaseLife.storage=oldStorage
 A.reset() U.projectedCarryLoad=projected ScriptManager=scriptManager
-U.config=old
 print("SHEEP_WORK_PASS checks="..checks)

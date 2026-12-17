@@ -29,10 +29,10 @@ F.group = function(id)
     for _, group in ipairs(groups) do if group.id == id then return group end end
 end
 SC.Actor.checkBridge = function() return true end
-SC.Config.testSet("oddballsEnabled", true)
-SC.Config.testSet("oddballFirstEligibleDay", 0)
-SC.Config.testSet("oddballMaxActive", 2)
-SC.Config.testSet("oddballScanSampleBudget", 96)
+SC.Config._setForTests("oddballsEnabled", true)
+SC.Config._setForTests("oddballFirstEligibleDay", 0)
+SC.Config._setForTests("oddballMaxActive", 2)
+SC.Config._setForTests("oddballScanSampleBudget", 96)
 SC_TEST_CLOCK = 15 * 86400000
 local function budget(units)
     local deadline = fake + units
@@ -118,12 +118,12 @@ for index = 1, 4 do
         recruitment = { joinedActorId = id } }
     records[id] = { actor = { id = id }, recruited = true }
 end
-SC.Config.testSet("oddballsEnabled", false)
+SC.Config._setForTests("oddballsEnabled", false)
 drain(function(remaining) return O.pulse(player, SC_TEST_CLOCK, remaining) end, 2)
 for _, group in ipairs(groups) do check(recruitedCalls[group.id] == 1,
     "recruited story does not replay across slices: " .. group.id) end
 groups = {}
-SC.Config.testSet("oddballsEnabled", true)
+SC.Config._setForTests("oddballsEnabled", true)
 
 -- A factory reached after many archetype slices commits the paired unique
 -- encounter atomically. Resuming or calling again must not create extra actors.
@@ -149,7 +149,7 @@ F.createOddballGroup = function(_, definition)
     created[#created + 1] = definition.id
     return { id = "budget-unique:" .. definition.id, oddball = { id = definition.id } }
 end
-SC.Config.testSet("oddballScanSampleBudget", 1)
+SC.Config._setForTests("oddballScanSampleBudget", 1)
 local seeded, _, seedCalls = drain(function(remaining)
     return O.pulse(player, SC_TEST_CLOCK, remaining)
 end, 2)
@@ -159,7 +159,7 @@ check(seeded and seedCalls > 1 and #created == 2
 O.pulse(player, SC_TEST_CLOCK + 1, budget(2))
 check(#created == 2, "subsequent pulse does not duplicate the committed encounter")
 F.createOddballGroup, F.oddballHouseAt = oldCreate, oldHouseAt
-SC.Config.testSet("oddballScanSampleBudget", 96)
+SC.Config._setForTests("oddballScanSampleBudget", 96)
 
 -- Successful native kit and scene receipts persist before the next checkpoint.
 reset()

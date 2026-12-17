@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.296 - Load the real config in gameplay tests
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Use a shared test override API, keep live sandbox refresh and debug switches working, and simplify the frequent config lookup path.
+
 ## 0.27.295 - Align companion settings with the config catalog
 
 Bridge protocol 42.22-isocompanion-41.

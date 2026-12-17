@@ -251,7 +251,7 @@ function Probe.step(H,current,check,result,setPhase)
         end
         -- Only disable background LF arrivals in this disposable measurement.
         for key,_ in pairs({productionEncounterEnabled=true,firstMeetingEnabled=true,
-            factionEnabled=true,oddballsEnabled=true,banditFactionEnabled=true}) do SC.Config._overrides[key]=false end
+            factionEnabled=true,oddballsEnabled=true,banditFactionEnabled=true}) do SC.Config._setForTests(key, false) end
         SC.Scheduler.unregister("decision")
         local ok,why=planFixtures(SC,s,result)
         if not ok then return fail("fixtures",why) end

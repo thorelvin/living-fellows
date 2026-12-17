@@ -530,11 +530,11 @@ local function guardStep(H, current, check, result, setPhase)
         if current < (H.guardNextAt or 0) then return end
         if H.guardCase > 3 or H.guardStairsOnly and H.guardTrial > H.guardTrials
             or H.guardSafeGround and H.guardTrial > 2 then
-            if H.guardSafeGround then SC.Config._values.combatSafeGroundRadius = 4 end
+            if H.guardSafeGround then SC.Config._setForTests("combatSafeGroundRadius", 4) end
             setPhase("finish", current); return
         end
         if H.guardSafeGround then
-            SC.Config._values.combatSafeGroundRadius = H.guardTrial == 1 and 4 or 0
+            SC.Config._setForTests("combatSafeGroundRadius", H.guardTrial == 1 and 4 or 0)
             H.guardSeatSamples, H.guardSeatHeld = 0, 0
         end
         local square = H.guardCase == 1 and H.stair.landing or H.guardDoor.square

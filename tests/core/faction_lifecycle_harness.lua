@@ -193,20 +193,20 @@ check(SC.FactionContracts.removeHooks() and not SC.FactionContracts.hooksInstall
     "contract hook removal clears its callback and is idempotent")
 
 for _, key in ipairs(limits) do
-    SC.Config.testSet(key, 1)
+    SC.Config._setForTests(key, 1)
     check(SC.FactionContracts.validateConfiguration() == true,
         key .. " accepts the configured minimum")
-    SC.Config.testSet(key, 4096)
+    SC.Config._setForTests(key, 4096)
     check(SC.FactionContracts.validateConfiguration() == true,
         key .. " accepts the configured maximum")
     for _, invalid in ipairs({ 0, 4097, 1.5, math.huge, -math.huge }) do
-        SC.Config.testSet(key, invalid)
+        SC.Config._setForTests(key, invalid)
         local valid, validationReason = SC.FactionContracts.validateConfiguration()
         check(valid == false
                 and string.find(tostring(validationReason), key, 1, true) ~= nil,
             key .. " rejects an invalid configured boundary")
     end
-    SC.Config.testSet(key, 2)
+    SC.Config._setForTests(key, 2)
 end
 
 local boundaryGroup = testGroup()
@@ -230,14 +230,14 @@ for _, spec in ipairs(arrayCases) do
         spec.key .. " validation rejects one entry over the configured limit")
 end
 
-for _, key in ipairs(limits) do SC.Config.testSet(key, 2) end
-SC.Config.testSet("factionContractMemoryLimit", 0)
+for _, key in ipairs(limits) do SC.Config._setForTests(key, 2) end
+SC.Config._setForTests("factionContractMemoryLimit", 0)
 installed, installReason = SC.FactionContracts.installHooks()
 check(installed == false
         and string.find(tostring(installReason), "factionContractMemoryLimit", 1, true) ~= nil
         and zombieEvent.count() == 0 and not SC.FactionContracts.hooksInstalled(),
     "contract hook startup validates configured limits before acquiring the event")
-SC.Config.testSet("factionContractMemoryLimit", 2)
+SC.Config._setForTests("factionContractMemoryLimit", 2)
 
 local saveEvent = Events.OnSave
 Events.OnSave = nil
@@ -259,7 +259,7 @@ check(installed == false
     "a missing contract event rolls back the previously acquired faction hook")
 Events.OnZombieDead = missingZombieEvent
 
-SC.Config.testSet("factionContractMemoryLimit", 0)
+SC.Config._setForTests("factionContractMemoryLimit", 0)
 installed, installReason = SC.Bootstrap.install()
 check(installed == false
         and string.find(tostring(installReason), "factionContractMemoryLimit", 1, true) ~= nil
@@ -267,7 +267,7 @@ check(installed == false
         and SC.Encounter.onPlayerContainerOpened == encounterContract
         and SC.UI.scheduledRefresh == uiRefreshContract,
     "invalid contract limits abort bootstrap and roll back the faction hook")
-SC.Config.testSet("factionContractMemoryLimit", 2)
+SC.Config._setForTests("factionContractMemoryLimit", 2)
 
 Events.OnZombieDead.failAdd = true
 installed, installReason = SC.Bootstrap.install()

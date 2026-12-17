@@ -1012,7 +1012,7 @@ do
     local oldRegistry, oldActor, oldVehicle = SC.Registry, SC.Actor, SC.Vehicle
     local oldExpedition, oldView, oldCopy = SC.Expedition, SC.ViewSession, SC.StableValue.copyStrict
     local oldCapture, oldSplit, oldSpecific = P.captureRecord, SCSplitScreenProbe, getSpecificPlayer
-    local oldFactions, oldOddballs, oldConfig, oldClock = SC.Factions, SC.Oddballs, SC.Config.get, getTimestampMs
+    local oldFactions, oldOddballs, oldClock = SC.Factions, SC.Oddballs, getTimestampMs
     local area = {x1 = 8, y1 = 18, x2 = 15, y2 = 25, z = 0}
     local camp = {id = "staged-return-camp", arrival = area}
     local active, names, crew, reads = {}, {}, {}, {}
@@ -1164,11 +1164,7 @@ do
         check(status == "complete" and not P.isScheduledSavePending(job), "remote draft finishes within bounded slices")
     end
 
-    SC.Config.get = function(...)
-        local section, field = ...
-        if section == "persistence" and field == "maxDocumentEntries" then return 425 end
-        return oldConfig(...)
-    end
+    local previousLimit = SC.Config._setForTests("persistenceMaxDocumentEntries", 425)
     local beforeLimit = store.document
     local automatic, _, automaticJob = P.requestScheduledSave(nil)
     check(automatic and P.isScheduledSavePending(automaticJob), "ordinary autosave is waiting in the same lane")
@@ -1177,7 +1173,7 @@ do
             and automaticJob.cancelled == "remote camp checkpoint"
             and flushes == 1 and store.document == beforeLimit and removals == 0,
         "the remote draft replaces pending autosave work and retains the original document limit")
-    SC.Config.get = oldConfig
+    SC.Config._setForTests("persistenceMaxDocumentEntries", previousLimit)
 
     allowFlush, failRemoval = true, true
     strictCopies = {}
@@ -1203,7 +1199,7 @@ do
     SC.Registry, SC.Actor, SC.Vehicle = oldRegistry, oldActor, oldVehicle
     SC.Expedition, SC.ViewSession, SC.StableValue.copyStrict = oldExpedition, oldView, oldCopy
     P.captureRecord, SCSplitScreenProbe, getSpecificPlayer = oldCapture, oldSplit, oldSpecific
-    SC.Factions, SC.Oddballs, SC.Config.get, getTimestampMs = oldFactions, oldOddballs, oldConfig, oldClock
+    SC.Factions, SC.Oddballs, getTimestampMs = oldFactions, oldOddballs, oldClock
 end
 
 

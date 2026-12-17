@@ -1,14 +1,10 @@
 -- SPDX-License-Identifier: MIT
 local SC,F=LivingFellows,FarmLifecycleFixture
 local A,U=SC.AnimalWork,SC.GameplayUtil
-local checks,oldConfig=0,U.config
-local cattleEnabled=1
+local checks=0
 local function check(okay,message) checks=checks+1 assert(okay,"cattle: "..message) end
-U.config=function(name)
-    if name=="animalCattleEnabled" then return cattleEnabled end
-    if name=="animalCloseEnabled" then return 1 end
-    return oldConfig(name)
-end
+local oldCattle = SC.Config._setForTests("animalCattleEnabled", 1)
+local oldClose = SC.Config._setForTests("animalCloseEnabled", 1)
 ArrayList={new=function()
     local list={rows={}}
     function list:addAll(values) for _,item in ipairs(values) do self.rows[#self.rows+1]=item end end
@@ -98,9 +94,11 @@ check(candidate and candidate.operation=="animal_water","1024-tile cattle pastur
 zone=fresh({hen},32,32)
 for _=1,70 do candidate=A.candidate(F.base,16) end
 check(candidate==nil and F.base.farm.animals.zones["42"]==nil,"large chicken-only pen cannot gain cattle permission")
-cattleEnabled=0 zone=fresh({cow})
+SC.Config._setForTests("animalCattleEnabled", 0)
+zone=fresh({cow})
 check(A.candidate(F.base)==nil,"disabled cattle cannot admit work")
-cattleEnabled=1 zone=fresh({hen,cow})
+SC.Config._setForTests("animalCattleEnabled", 1)
+zone=fresh({hen,cow})
 zone.troughs[1].water,zone.troughs[2].feed=100,100
 local hutch={x=2,y=2,z=0,occupants={hen},square=F.squares["2:2:0"]}
 function hutch:getHutch() return "hutchhen" end function hutch:getSquare() return self.square end
@@ -168,8 +166,8 @@ bull.stress=0 bull.attacking=true
 check(A.cattleThreat(farmer,risk),"native animal aggression blocks cattle work")
 bull.attacking=false
 
-local milkSettings={animalCattleEnabled=1,animalMilkEnabled=1}
-U.config=function(name) return milkSettings[name] or oldConfig(name) end
+SC.Config._setForTests("animalCloseEnabled", oldClose)
+local oldMilk = SC.Config._setForTests("animalMilkEnabled", 1)
 local data={quantity=5,capacity=10,genetic=20,lactating=true}
 function data:getMilkQuantity() return self.quantity end
 function data:getMaxMilkActual() return self.capacity end
@@ -260,7 +258,8 @@ local borrowed=SC.FarmWork.animalSupport.borrow(farmer,{},F.job("animal_milk",2,
 check(borrowed and loanState.borrowed and loanState.borrowed.item==bucket,
     "bounded borrowing chooses the largest safe container even within the same item type")
 U.projectedCarryLoad,U.itemWeight=projected,weight
-U.config=oldConfig
+SC.Config._setForTests("animalCattleEnabled", oldCattle)
+SC.Config._setForTests("animalMilkEnabled", oldMilk)
 -- Destination fallback, urgent staging and exact postcondition recovery.
 F.reset()
 local storageLookup=SC.BaseLife.storage
@@ -334,7 +333,8 @@ SC.WorkTransport.hasRoom=room
 SC.BaseLife.storage=storageLookup
 
 -- A moving cow is held only for the owned, bounded native-style approach.
-U.config=function(name) return milkSettings[name] or oldConfig(name) end
+SC.Config._setForTests("animalCattleEnabled", 1)
+SC.Config._setForTests("animalMilkEnabled", 1)
 zone=fresh({cow},6,6) data.quantity=9
 cow.x,cow.y=4.5,4.5
 local behavior={paused=false}
@@ -375,7 +375,9 @@ F.clock=F.clock+25001
 local okay,why=A.updateMilk(approachActor,{},approachJob,{},approachState)
 check(not okay and why=="animal_milk_approach_timeout" and not behavior.paused,
     "a stalled approach times out and releases its exact cow: "..tostring(okay).."/"..tostring(why).."/"..tostring(behavior.paused))
-U.isSquareFree,U.projectedCarryLoad,U.itemWeight,U.config=free,projected,weight,oldConfig
+U.isSquareFree,U.projectedCarryLoad,U.itemWeight=free,projected,weight
+SC.Config._setForTests("animalCattleEnabled", oldCattle)
+SC.Config._setForTests("animalMilkEnabled", oldMilk)
 SC.Navigation.request=request
 F.reset()
 F.base.zones={{kind="area",x1=1,y1=1,x2=2,y2=1,z=0}}
@@ -405,7 +407,7 @@ check(SC.FarmWork.animalSupport.findWater(F.actor("trough-water",1,1),searchStat
 local calmCow=animal(901,"cow",false,true)
 calmCow.stress=50
 function calmCow:canBePet() return true end
-U.config=function(name) if name=="animalCattleEnabled" then return 1 end return oldConfig(name) end
+SC.Config._setForTests("animalCattleEnabled", 1)
 local calmZone=fresh({calmCow},10,10)
 calmCow.square=F.squares["4:4:0"]
 for _,trough in ipairs(calmZone.troughs) do trough.water,trough.feed=100,100 end
@@ -426,7 +428,7 @@ local calming=F.job("animal_soothe",4,4,calmTarget)
 check(not careCandidate(),"an existing calming visit prevents duplicate jobs")
 calming.state="completed" pausedMilk.state="active" pausedMilk.reservedBy="milker"
 check(not careCandidate(),"active milking still excludes simultaneous animal handling")
-U.config=oldConfig
+SC.Config._setForTests("animalCattleEnabled", oldCattle)
 -- Sorted water and work vessels remain eligible milk supplies. Urgent full-
 -- storage recovery keeps the exact source receipt through stage and release.
 for _, category in ipairs({"water","tools","crafting"}) do

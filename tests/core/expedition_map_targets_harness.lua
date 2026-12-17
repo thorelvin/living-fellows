@@ -1,9 +1,7 @@
 -- SPDX-License-Identifier: MIT
 local SC=LivingFellows
 local T=SC.ExpeditionTargets
-local scope="all_nearby"
-local originalConfig=SC.Config.get
-SC.Config.get=function(key,...) if key=="expeditionDestinationScope" then return scope end return originalConfig(key,...) end
+SC.Config._setForTests("expeditionDestinationScope", "all_nearby")
 local F=SC.ExpeditionPlacesFixture
 local checks=0
 local function check(value,message) checks=checks+1 assert(value,"map targets "..checks..": "..message) end
@@ -63,11 +61,11 @@ check(intersections==0 and lookups>0,"distant buildings use point lookup without
 known,visited=false,true
 check(resolve("scout",5000,"drive")~=nil,"physically visited terrain qualifies without the map-known flag")
 visited=false
-scope="known_only"
+SC.Config._setForTests("expeditionDestinationScope", "known_only")
 check(resolve("search",200,"road")==nil,"Known only also gates nearby unexplored buildings")
 known=true
 check(resolve("search",200,"road")~=nil,"map-revealed buildings qualify without loaded interiors")
-scope="all_nearby"
+SC.Config._setForTests("expeditionDestinationScope", "all_nearby")
 local at={x=600,y=1000,z=0}
 F.buildings[#F.buildings+1]=F.building(599,999,603,1003,{"grocery"})
 local target=T.resolveAtPoint("search",at,T.context(actor,"drive"))

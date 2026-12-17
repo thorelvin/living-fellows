@@ -261,7 +261,7 @@ do
     local furnitureKind = D._furnitureForTests()
     local oldManager, oldBase = SeatingManager, SC.BaseLife
     local oldGrid, oldObjects, oldStat = U.gridSquare, U.squareObjects, U.characterStatValue
-    local oldConfig, oldMoodle, oldSort = U.config, U.moodleLevel, U.sortByScoreDescending
+    local oldMoodle, oldSort = U.moodleLevel, U.sortByScoreDescending
     local capacityChecks, occupiedChecks, tiles = 0, 0, 0
     SeatingManager = { getInstance = function()
         return { getTilePositionCount = function(_, object)
@@ -288,10 +288,7 @@ do
     local chair = { square = square, useSquare = square, seats = 1 }
     local reader = SC_READING_ACTOR("seat:single_chair_survey", { SC_READING_BOOK("Survey") })
     reader.square = square
-    U.config = function(key)
-        if key == "downtimeFurnitureSquareBudget" then return 16 end
-        return oldConfig(key)
-    end
+    local previousBudget = SC.Config._setForTests("downtimeFurnitureSquareBudget", 16)
     U.gridSquare = function(x, y)
         tiles = tiles + 1
         if x == reader.x and y == reader.y then return square end
@@ -320,7 +317,8 @@ do
 
     SeatingManager, SC.BaseLife = oldManager, oldBase
     U.gridSquare, U.squareObjects, U.characterStatValue = oldGrid, oldObjects, oldStat
-    U.config, U.moodleLevel, U.sortByScoreDescending = oldConfig, oldMoodle, oldSort
+    SC.Config._setForTests("downtimeFurnitureSquareBudget", previousBudget)
+    U.moodleLevel, U.sortByScoreDescending = oldMoodle, oldSort
 end
 do
     local previous, previousStarted = SC.NativeActions.rememberBedExit, SC.NativeActions.bedEntryStarted

@@ -11,14 +11,12 @@ end
 
 local clock, hour = 1000, 12
 SC.GameplayUtil.nowMs = function() return clock end
-SC.GameplayUtil.config = function(key)
-    local values = {
-        farmScanSquaresPerSlice = 4, farmRecoveryPerPulse = 2,
-        farmSeedSpareReserve = 2, campStorageItemBudget = 80,
-        farmDayStartHour = 6, farmDayEndHour = 21,
-    }
-    return values[key]
-end
+local config = {
+    farmScanSquaresPerSlice = 4, farmRecoveryPerPulse = 2,
+    farmSeedSpareReserve = 2, campStorageItemBudget = 80,
+    farmDayStartHour = 6, farmDayEndHour = 21,
+}
+for key, value in pairs(config) do SC.Config._setForTests(key, value) end
 
 function getGameTime()
     return {

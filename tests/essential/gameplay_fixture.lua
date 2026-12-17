@@ -6,18 +6,8 @@ local function check(value, message)
     assert(value, "check " .. tostring(checks) .. " failed: " .. tostring(message))
 end
 
--- Private diaries have their own harness and one downtime integration block
--- at the end of this file. Keep them inert for every earlier scenario, so no
--- test companion unexpectedly receives a book.
-SC_TEST_DIARIES_ENABLED = false
-do
-    local utility = LivingFellows.GameplayUtil
-    local baseConfig = utility.config
-    utility.config = function(key)
-        if key == "diaryEnabled" and SC_TEST_DIARIES_ENABLED ~= true then return false end
-        return baseConfig(key)
-    end
-end
+-- Keep diaries inert outside the dedicated diary and downtime scenarios.
+LivingFellows.Config._setForTests("diaryEnabled", false)
 
 SC_TEST_CLOCK = SC_TEST_CLOCK or 100000
 function getTimestampMs() return SC_TEST_CLOCK end
@@ -968,53 +958,47 @@ LivingFellows.Registry = {
     end,
 }
 
-LivingFellows.Config._canonicalTestGet = LivingFellows.Config.get
-LivingFellows.Config.values = setmetatable({
-        perceptionRadius = 8,
-        perceptionSquareBudget = 160,
-        perceptionThreatLimit = 12,
-        perceptionIntervalMs = 1,
-        performancePerceptionUnitsPerFrame = 48,
-        performanceNavigationNodesPerFrame = 16,
-        performanceScavengeSquaresPerFrame = 12,
-        performanceScavengeContainersPerFrame = 1,
-        performanceFactionSamplesPerFrame = 8,
-        performanceUrgentUnitFloor = 24,
-        performanceCacheTtlMs = 75,
-        navigationNodeBudget = 100,
-        navigationStuckMs = 5000,
-        navigationObstacleStuckMs = 900,
-        navigationRecoveryAttempts = 2,
-        navigationTerminalRetryMs = 8000,
-        navigationBushPenalty = 5.5,
-        navigationTreePenalty = 12,
-        navigationTreeClearancePenalty = 4,
-        navigationEmergencyVegetationScale = 0.2,
-        navigationWeaponReadyHoldMs = 1200,
-        medicalRange = 1.5,
-        medicalApproachTimeoutMs = 8000,
-        encounterIntervalMs = 1,
-        scavengeRadius = 6,
-        scavengeSquareBudget = 70,
-        scavengeSettleMs = 0,
-        scavengeNoUsefulCooldownMs = 30000,
-        scavengeSuccessCooldownMs = 4000,
-        scavengeStatusHoldMs = 8000,
-        scavengeMemoryLimit = 96,
-        downtimeSafeMs = 0,
-        downtimeActivityMs = 0,
-        downtimeIntervalMs = 0,
-        decisionMinStateMs = 0,
-        movementRecorderEnabled = true,
-        maxCompanions = 64,
-    }, { __index = LivingFellows.Config.defaults })
-LivingFellows.Config.get = function(section, key)
-    local config = LivingFellows.Config
-    if key == nil then
-        local override = rawget(config.values, section)
-        if override ~= nil then return override end
-    end
-    return config._canonicalTestGet(section, key)
+local configValues = {
+    perceptionRadius = 8,
+    perceptionSquareBudget = 160,
+    perceptionThreatLimit = 12,
+    perceptionIntervalMs = 1,
+    performancePerceptionUnitsPerFrame = 48,
+    performanceNavigationNodesPerFrame = 16,
+    performanceScavengeSquaresPerFrame = 12,
+    performanceScavengeContainersPerFrame = 1,
+    performanceFactionSamplesPerFrame = 8,
+    performanceUrgentUnitFloor = 24,
+    performanceCacheTtlMs = 75,
+    navigationNodeBudget = 100,
+    navigationStuckMs = 5000,
+    navigationObstacleStuckMs = 900,
+    navigationRecoveryAttempts = 2,
+    navigationTerminalRetryMs = 8000,
+    navigationBushPenalty = 5.5,
+    navigationTreePenalty = 12,
+    navigationTreeClearancePenalty = 4,
+    navigationEmergencyVegetationScale = 0.2,
+    navigationWeaponReadyHoldMs = 1200,
+    medicalRange = 1.5,
+    medicalApproachTimeoutMs = 8000,
+    encounterIntervalMs = 1,
+    scavengeRadius = 6,
+    scavengeSquareBudget = 70,
+    scavengeSettleMs = 0,
+    scavengeNoUsefulCooldownMs = 30000,
+    scavengeSuccessCooldownMs = 4000,
+    scavengeStatusHoldMs = 8000,
+    scavengeMemoryLimit = 96,
+    downtimeSafeMs = 0,
+    downtimeActivityMs = 0,
+    downtimeIntervalMs = 0,
+    decisionMinStateMs = 0,
+    movementRecorderEnabled = true,
+    maxCompanions = 64,
+}
+for key, value in pairs(configValues) do
+    LivingFellows.Config._setForTests(key, value)
 end
 
 LivingFellows.UI = {

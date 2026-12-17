@@ -9,7 +9,7 @@ B.create(worker.square,"Night care camp")
 B.assign(worker.id,"farmer",true)
 B.active().settings.routines=false
 f.worldHour=22
-SC.Config.values.animalCloseEnabled=1
+SC.Config._setForTests("animalCloseEnabled", 1)
 local okay,door=B.enqueueJob({type="farm",priority=4,target={animal=true,
     operation="animal_close",nativeZoneId="42",zoneId="animal:42",
     deviceKey="hutch:2:1:0",x=2,y=1,z=0}})
@@ -76,5 +76,5 @@ f.check(audits==1,"a distant absent Farmer cannot trigger chicken scanning")
 SC.AnimalWork.candidate,B.isInside,B.withinWorkReach=candidate,inside,reach
 SC.BaseWork.reset(worker)
 B.reset()
-SC.Config.values.animalCloseEnabled=nil
+SC.Config._setForTests("animalCloseEnabled", nil)
 f.worldHour=12

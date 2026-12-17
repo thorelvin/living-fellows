@@ -50,11 +50,7 @@ local settings = {
     debugSpawnEnabled = true,
 }
 
-SC.Config = {
-    get = function(first, second)
-        return settings[second or first]
-    end,
-}
+for key, value in pairs(settings) do SC.Config._setForTests(key, value) end
 
 local function call(object, method, ...)
     if object == nil or type(object[method]) ~= "function" then return nil, false end
@@ -66,7 +62,7 @@ end
 SC.GameplayUtil = {
     call = call,
     nowMs = function() return SC_STRICT_COPY_NOW end,
-    config = function(key) return settings[key] end,
+    config = SC.Config.get,
     modData = function(actor)
         if type(actor.data) ~= "table" then actor.data = {} end
         return actor.data

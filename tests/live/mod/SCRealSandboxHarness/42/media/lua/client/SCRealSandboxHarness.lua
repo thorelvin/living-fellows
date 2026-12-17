@@ -695,15 +695,15 @@ function Harness.preparePerformancePopulation(current)
             sandbox.MaxCompanions = target
             sandbox.EncountersEnabled = false
         end
-        local overrides = SC.Config and SC.Config._overrides
-        if type(overrides) ~= "table" then
+        local setConfig = SC.Config and SC.Config._setForTests
+        if type(setConfig) ~= "function" then
             result("FAIL", "performance_scale_config", "config overrides unavailable")
             setPhase("finish", current)
             return nil
         end
-        overrides.maxCompanions = target
-        overrides.productionEncounterEnabled = false
-        overrides.maxNeutralEncounters = 0
+        setConfig("maxCompanions", target)
+        setConfig("productionEncounterEnabled", false)
+        setConfig("maxNeutralEncounters", 0)
         Harness.performancePopulationConfigured = true
         result("PASS", "performance_scale_config",
             "target=" .. tostring(target) .. " encounters=false")
@@ -3312,8 +3312,8 @@ local function endZombieAttackObserve(current)
     -- grab and knock the companion down mid-swing (its own dedicated test above
     -- already covers grabs), so silence grab rolls for the remainder of the run.
     pcall(function()
-        if LivingFellows.Config and LivingFellows.Config._overrides then
-            LivingFellows.Config._overrides.zombieGrabChance = 0
+        if LivingFellows.Config and LivingFellows.Config._setForTests then
+            LivingFellows.Config._setForTests("zombieGrabChance", 0)
         end
     end)
     -- Run the grounded finisher first: it is self-contained (spawns and controls its
@@ -3357,14 +3357,14 @@ local function probeZombieAttackObserve(current)
         -- state and real BodyDamage writes, but make their outcome bounded and the
         -- grab immediate. The disposable harness already disables further grabs
         -- when this phase ends.
-        if SC.Config and SC.Config._overrides then
-            SC.Config._overrides.zombieBiteChance = 0
-            SC.Config._overrides.zombieGrabBiteChance = 0
-            SC.Config._overrides.zombieScratchDamage = 1
+        if SC.Config and SC.Config._setForTests then
+            SC.Config._setForTests("zombieBiteChance", 0)
+            SC.Config._setForTests("zombieGrabBiteChance", 0)
+            SC.Config._setForTests("zombieScratchDamage", 1)
             -- Do not permit the pull-down until a native attack state has first
             -- produced the wound this combined probe is meant to observe.
-            SC.Config._overrides.zombieGrabChance = 0
-            SC.Config._overrides.zombieGrabGraceMs = 60000
+            SC.Config._setForTests("zombieGrabChance", 0)
+            SC.Config._setForTests("zombieGrabGraceMs", 60000)
         end
         local okSpawn, zs = pcall(addZombiesInOutfit,
             math.floor(ax), math.floor(ay), math.floor(az or 0), 4, nil, 0)
@@ -3476,8 +3476,8 @@ local function probeZombieAttackObserve(current)
         or select(1, U.call(Harness.actor, "isOnFloor")) == true
     if wounds > 0 and not Harness.zObserveWounded then
         Harness.zObserveWounded = true
-        if SC.Config and SC.Config._overrides then
-            SC.Config._overrides.zombieGrabChance = 10
+        if SC.Config and SC.Config._setForTests then
+            SC.Config._setForTests("zombieGrabChance", 10)
         end
         check("native_zombie_attacks_companion", true,
             "wounds=" .. tostring(wounds) .. " attackedBy=" .. tostring(attackedBy ~= nil)
@@ -4828,11 +4828,11 @@ local function beginLeaderSlotProbe(current)
             sandbox.MaxCompanions = 4
             sandbox.EncountersEnabled = false
         end
-        local overrides = SC.Config and SC.Config._overrides
-        if type(overrides) == "table" then
-            overrides.maxCompanions = 4
-            overrides.productionEncounterEnabled = false
-            overrides.maxNeutralEncounters = 0
+        local setConfig = SC.Config and SC.Config._setForTests
+        if type(setConfig) == "function" then
+            setConfig("maxCompanions", 4)
+            setConfig("productionEncounterEnabled", false)
+            setConfig("maxNeutralEncounters", 0)
         end
         Harness.performanceRosterLimitApplied = true
         if not check("performance_fixed_roster_limit",
@@ -5078,7 +5078,7 @@ local function beginLeaderSlotProbe(current)
         local plan
         if Harness.config.team_autonomous_scout_probe == "true" then
             if Harness.config.team_road_route_probe == "true" then
-                SC.Config._overrides.expeditionRoadRoutingEnabled = true
+                SC.Config._setForTests("expeditionRoadRoutingEnabled", true)
             end
             if Harness.config.team_known_place_scout_probe == "true"
                 or Harness.config.team_unvisited_place_scout_probe == "true" then

@@ -48,7 +48,7 @@ function SC_TEST_DECISION_DISPATCH(emit, realUtility, expectedKinds)
         wood_preparation = {"Expedition", "updateWood"},
     }
     local modules = {
-        Diagnostics = true, Config = true, GameplayUtil = true, Performance = true,
+        Diagnostics = true, GameplayUtil = true, Performance = true,
         Oddballs = true, Production = true, Vehicle = true, Actor = true, Navigation = true,
         FactionBehavior = true, Combat = true, Medical = true, Autonomy = true,
         BaseAlert = true, Quirks = true, Dialogue = true, NativeActions = true, Senses = true,
@@ -380,10 +380,8 @@ function SC_TEST_DECISION_DISPATCH(emit, realUtility, expectedKinds)
             {x = scenario.distance, y = 0, z = 0}
         local calls, gesture, pacing = {}, nil, nil
         local utility = setmetatable({}, {__index = realUtility})
-        utility.config = function(key)
-            if key == "dangerSignalImmediateRadius" then return 6 end
-            if key == "dangerSignalHoldMs" then return 750 end
-        end
+        local previousRadius = SC.Config._setForTests("dangerSignalImmediateRadius", 6)
+        local previousHold = SC.Config._setForTests("dangerSignalHoldMs", 750)
         utility.canSee = function(observer, target) return observer == player and target == actor end
         utility.say = function(worker, line)
             assert(worker == actor)
@@ -418,6 +416,8 @@ function SC_TEST_DECISION_DISPATCH(emit, realUtility, expectedKinds)
             assert(#calls == 0, "busy or immediately threatened companion cannot start a hand signal")
         end
         emit("warning", scenario.key, result, calls)
+        SC.Config._setForTests("dangerSignalImmediateRadius", previousRadius)
+        SC.Config._setForTests("dangerSignalHoldMs", previousHold)
         count = count + 1
     end
 

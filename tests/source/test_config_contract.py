@@ -21,6 +21,7 @@ EXCEPTIONS = Path("tests/source/config_contract_exceptions.txt")
 FLAT_ALIASES = {"circuitBreakerFailures": "circuitBreakerErrors"}
 # SCNativeActions reads effectiveMode .. "Distance".
 RUNTIME_KEYS = ("walkDistance", "runDistance", "sneakDistance")
+BACKING_FIELDS = {"_values", "_overrides", "_aliases", "_testOverrides"}
 ESCAPE = re.compile(r"\\(\d{1,3}|.)", re.DOTALL)
 ESCAPES = dict(zip("abfnrtv", "\a\b\f\n\r\t\v"))
 
@@ -381,6 +382,48 @@ def check_reads(lua, values, aliases, stats, issues):
         check_site(lua, values, key, value, span, issues)
 
 
+def member_chain(lua, start):
+    names = [lua.words[start]]
+    stop = start + 1
+    while stop < len(lua.words):
+        marker = lua.words[stop]
+        if marker == "." and stop + 1 < len(lua.words):
+            names.append(lua.words[stop + 1])
+            stop += 2
+        elif marker == "[":
+            closing = lua.ends[stop]
+            names.append(lua.string((stop + 1, closing)))
+            stop = closing + 1
+        else:
+            break
+    return names, stop
+
+
+def check_writes(lua, issues):
+    owners, _ = lua.config_aliases()
+    backing_aliases = {}
+    for index, word in enumerate(lua.words):
+        if lua.tokens[index].kind != "name" or lua.words[index - 1:index] in (["."], [":"]):
+            continue
+        names, stop = member_chain(lua, index)
+        if word in {"SC", "LivingFellows"} and names[1:2] == ["Config"] and len(names) > 2:
+            field = names[2]
+        elif word in owners and len(names) > 1:
+            field = names[1]
+        else:
+            field = backing_aliases.get(word)
+        if field not in BACKING_FIELDS:
+            continue
+
+        if index >= 3 and lua.words[index - 3] == "local" and lua.words[index - 1] == "=":
+            backing_aliases[lua.words[index - 2]] = field
+        assignment = stop < len(lua.words) and lua.words[stop] == "="
+        raw_write = index >= 2 and lua.words[index - 2:index] == ["rawset", "("]
+        if assignment or raw_write:
+            issues.append(lua.issue("config-storage-write", field, (index, stop),
+                                    "use the owning config API instead of writing to its backing table"))
+
+
 def audit(root):
     issues = []
     production, tests = Counter(), Counter()
@@ -403,6 +446,7 @@ def audit(root):
                     lua_string(token) for token in lua.tokens if token.kind in {"string", "long"}
                 )
             check_reads(lua, values, aliases, stats, issues)
+            check_writes(lua, issues)
 
     # Strings elsewhere in SCConfig count as readers too. The
     # declarations themselves can't make a key look live.

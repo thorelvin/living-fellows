@@ -16,14 +16,8 @@ end
 -- ---------------------------------------------------------------------------
 
 local clock, rollValue, pickValue = 100000, 0, 0
-local overrides = {}
 local spoken = {}
 local actors = {}
-local configLookup = U.config
-U.config = function(key)
-    if overrides[key] ~= nil then return overrides[key] end
-    return configLookup(key)
-end
 U.nowMs = function() return clock end
 U.isDead = function(actor) return actor == nil or actor.dead == true end
 U.isValidActor = function(actor) return actor ~= nil and actor.dead ~= true and actor.gone ~= true end
@@ -67,7 +61,8 @@ end }
 local function reset()
     Voice.reset()
     if Dialogue.reset then Dialogue.reset() end
-    spoken, overrides = {}, {}
+    spoken = {}
+    SC.Config._resetForTests()
     rollValue, pickValue = 0, 0
     clock = clock + 3600000
 end
@@ -260,7 +255,7 @@ SC.ViewSession = { owner = function() return "expedition" end }
 ok = Voice.cue(far, "wood.timber")
 check(ok, "an open companion view carries the crew's voices")
 SC.ViewSession = nil
-overrides.workVoiceEnabled = false
+SC.Config._setForTests("workVoiceEnabled", false)
 clock = clock + 600000
 ok, topic = Voice.cue(far, "wood.timber")
 check(not ok and topic == "work_voice_disabled", "the layer can be switched off")
@@ -276,7 +271,7 @@ SC.Banter = nil
 
 -- With profanity off, no rough word is ever spoken, across every topic.
 reset()
-overrides.profanityEnabled = false
+SC.Config._setForTests("profanityEnabled", false)
 local speaker = actor("speaker", 3, 0)
 local dirty
 for name in pairs(Lines.POOLS) do
@@ -296,7 +291,7 @@ for context, beats in pairs(Lines.BANTER) do
     end
 end
 check(dirty == nil, "profanity off selects only clean twins: " .. tostring(dirty))
-overrides.profanityEnabled = nil
+SC.Config._setForTests("profanityEnabled", nil)
 
 -- ---------------------------------------------------------------------------
 -- Result mappings
@@ -490,7 +485,7 @@ check(#spoken == 2 and Voice._stateForTests().exchange == nil,
 
 -- Banter respects the banter switch; action chat does not depend on it.
 reset()
-overrides.banterEnabled = false
+SC.Config._setForTests("banterEnabled", false)
 leader, driverMate = actor("leader", 50, 50), actor("mate", 53, 50)
 mission = { roster = { { id = "leader", actor = leader }, { id = "mate", actor = driverMate } },
     members = { [leader] = true, [driverMate] = true },

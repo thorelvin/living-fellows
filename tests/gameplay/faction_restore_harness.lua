@@ -376,14 +376,10 @@ do
     registry[id] = nil
     check(Factions.restore(sleeping), "restore household for group deletion")
     Factions.group(group.id).debugCreated = true
-    local configGet = SC.Config.get
-    SC.Config.get = function(key)
-        if key == "debugSpawnEnabled" then return true end
-        return configGet(key)
-    end
+    local configGet = SC.Config._setForTests("debugSpawnEnabled", true)
     check(Factions.debugDelete(group.id) and not Factions.retainsActor(id),
         "removing a household drops its sleeping actor IDs")
-    SC.Config.get = configGet
+    SC.Config._setForTests("debugSpawnEnabled", configGet)
     check(Factions.restore(sleeping) and Factions.retainsActor(saved.id), "a later world can reuse its own resident ID")
     Factions.reset()
     check(not Factions.retainsActor(saved.id), "world reset drops sleeping faction identities")

@@ -73,11 +73,7 @@ local configValues = {
     disabledNoticeCooldownMs = 1000,
 }
 
-SC.Config = {
-    get = function(key) return configValues[key] end,
-    refreshSandbox = function() return true end,
-    testSet = function(key, value) configValues[key] = value end,
-}
+for key, value in pairs(configValues) do SC.Config._setForTests(key, value) end
 local optionDefaults = {
     chatter = "normal", coughSneezes = "normal", ordinaryColds = true,
     protectRecruitedCompanions = false,
@@ -106,6 +102,7 @@ SC.Diagnostics = {
 }
 
 SC.GameplayUtil = {
+    config = SC.Config.get,
     call = function(object, methodName, ...)
         if object == nil or type(object[methodName]) ~= "function" then
             return nil, false, "method unavailable"

@@ -6,10 +6,7 @@ local function check(ok, message)
     checks = checks + 1
     assert(ok, "route check " .. tostring(checks) .. ": " .. message)
 end
-local enabled = true
-SC.Config = { get = function(key)
-    if key == "expeditionRoadRoutingEnabled" then return enabled end
-end }
+SC.Config._setForTests("expeditionRoadRoutingEnabled", true)
 local source = { x = 10, y = 10 }
 local indoorRoom = {}
 source.getRoom = function() return indoorRoom end
@@ -608,7 +605,7 @@ nativeStatus = "INCOMPLETE_MAP_DATA"
 local unavailable, failure = Route.plan(actor, { x = 100, y = 10, z = 0 })
 check(unavailable == nil and failure == "INCOMPLETE_MAP_DATA",
     "missing connector cannot become a direct path")
-enabled = false
+SC.Config._setForTests("expeditionRoadRoutingEnabled", false)
 unavailable, failure = Route.plan(actor, { x = 100, y = 10, z = 0 })
 check(unavailable == nil and failure == "road_routing_unavailable",
     "public gate keeps unaccepted routing disabled")

@@ -292,9 +292,7 @@ assert(Guard.pulse(milli, outsideTen, 2000) == false,
     "Milli guard releases inside twelve tiles")
 
 Guard.reset()
-LivingFellows.Config = { get = function(key)
-    if key == "oddballMilliGuardReleaseTiles" then return 1 end
-end }
+local oldReleaseTiles = LivingFellows.Config._setForTests("oddballMilliGuardReleaseTiles", 1)
 local entrySquare = F.square(13, 13, 0, nil)
 function entrySquare:getBuilding() return milliBuilding end
 local enteredHouse = { x = 13.2, y = 13.2, z = 0 }
@@ -303,7 +301,7 @@ milliHouse.oddball.id = "milli_tea_and_trouble"
 assert(Guard.register(milliHouse, outsideFifteen, 0) == true)
 assert(Guard.pulse(milliHouse, enteredHouse, 1000) == false,
     "entering Milli's building releases the room even outside approach radius")
-LivingFellows.Config = nil
+LivingFellows.Config._setForTests("oddballMilliGuardReleaseTiles", oldReleaseTiles)
 
 -- A player directly below an upstairs bedroom is neither in the room nor
 -- inside its building, so horizontal proximity alone must not end the guard.

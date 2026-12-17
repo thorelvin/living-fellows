@@ -65,7 +65,7 @@ local function fresh(owner)
 
     SC.GameplayUtil = {
         nowMs = function() return current end,
-        config = function() return nil end,
+        config = SC.Config.get,
         idOf = function(value) return value.id end,
         distance = function(a, b) return math.abs(a.x - b.x) end,
         sameFloor = function(a, b) return a.z == b.z end,

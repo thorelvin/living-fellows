@@ -13,7 +13,7 @@ getGameTime = function()
     return { getWorldAgeHours = function() return hour end }
 end
 
-SC.Config = { get = function(key) return settings[key] end }
+for key, value in pairs(settings) do SC.Config._setForTests(key, value) end
 SC.GameplayUtil = {
     stableHash = function(value)
         if tostring(value):find(":chance", 1, true) then

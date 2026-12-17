@@ -91,11 +91,7 @@ check(genericFamily.surname == "Baker"
     and koreanGiven[genericFamily.forename] ~= true,
     "shared generic family surname requires a generic given name")
 
-local originalGet = SC.Config.get
-SC.Config.get = function(key, subkey)
-    if key == "famousNamesakes" then return true end
-    return originalGet(key, subkey)
-end
+local previousNamesakes = SC.Config._setForTests("famousNamesakes", true)
 SC.Spawn.reset()
 local famous = SC.Spawn.generateIdentity()
 check(famous.forename == "Harry" and famous.surname == "Cooper",
@@ -111,7 +107,7 @@ end
 check(namesakes >= 50 and namesakes <= 150,
     "opted-in exact names should occur at roughly one in fifty; got "
         .. tostring(namesakes))
-SC.Config.get = originalGet
+SC.Config._setForTests("famousNamesakes", previousNamesakes)
 
 -- Ordinary households share a family surname, while each later member has an
 -- independent 20% chance of being an in-law or friend with another surname.
@@ -136,10 +132,7 @@ local house = {
     openings = {},
 }
 SC.Factions.findHouse = function() return house end
-SC.Config.get = function(key, subkey)
-    if key == "debugSpawnEnabled" then return true end
-    return originalGet(key, subkey)
-end
+local previousDebugSpawn = SC.Config._setForTests("debugSpawnEnabled", true)
 ZombRand = function(minimum, maximum)
     if maximum == nil then return minimum - 1 end
     return minimum
@@ -174,5 +167,5 @@ group = SC.Factions.group(groupId)
 check(group.members[1].identity.surname ~= group.members[2].identity.surname
     and group.members[1].identity.surname == group.members[3].identity.surname,
     "exception should give only its rolled member another surname")
-SC.Config.get = originalGet
+SC.Config._setForTests("debugSpawnEnabled", previousDebugSpawn)
 print("names generation harness: " .. tostring(checked) .. " checks passed")

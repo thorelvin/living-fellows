@@ -423,7 +423,6 @@ do
     local inCamp, camp=true,{id="camp"}
     SC.BaseLife={active=function() return camp end,isInside=function() return inCamp end}
     SC.GameplayUtil.nameOf=function() return "First companion" end
-    SC.Config={get=function() return nil end}
     local starts=0
     SC.Expedition={current=function() return nil end,previewWoodCollection=function() return {} end,
         previewAtPlace=function() return {} end,startAtPlace=function(_,_,kind,options)

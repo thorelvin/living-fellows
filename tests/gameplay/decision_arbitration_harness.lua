@@ -25,12 +25,11 @@ local actor, player = person("decision", 0), person("player", 2)
 local function record(name)
     return function() delegated = name return true, name end
 end
+SC.Config._setForTests("followSettleMs", 0)
+SC.Config._setForTests("followSettleStaggerMs", 0)
 SC.GameplayUtil = {
     nowMs = function() return clock end,
-    config = function(key)
-        if key == "followSettleMs" or key == "followSettleStaggerMs" then return 0 end
-        return nil
-    end,
+    config = SC.Config.get,
     idOf = function(value) return value.id end,
     position = function(value) return value.x, value.y, value.z or 0 end,
     distance = function(first, second) return math.abs(first.x - second.x) end,
@@ -417,13 +416,9 @@ do
     friendDowned = true
     check(rescueOffered(helperSnapshot), "RF03 unless it is downed")
     friendDowned = false
-    local priorConfig = SC.GameplayUtil.config
-    SC.GameplayUtil.config = function(key)
-        if key == "medicalRescueSkipsFightingFriend" then return false end
-        return priorConfig(key)
-    end
+    local previousSkipsFight = SC.Config._setForTests("medicalRescueSkipsFightingFriend", false)
     check(rescueOffered(helperSnapshot), "RF04 the rule can be switched off")
-    SC.GameplayUtil.config = priorConfig
+    SC.Config._setForTests("medicalRescueSkipsFightingFriend", previousSkipsFight)
     SC.Senses = { cached = function() return nil end }
     check(rescueOffered(helperSnapshot), "RF05 without the friend's senses the old rule stands")
     SC.Senses = priorSenses

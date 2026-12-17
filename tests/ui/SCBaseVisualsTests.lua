@@ -113,14 +113,14 @@ active3D = false
 drawFrame()
 assert(#fixture.labels == 4, "returning to isometric must restore both viewport names immediately")
 fixture.labels = {}
-fixture.config.companionNameLabels = false
+local previousLabels = LivingFellows.Config._setForTests("companionNameLabels", false)
 active3D = true
 drawFrame()
 active3D = false
 drawFrame()
-assert(#fixture.labels == 0 and fixture.config.companionNameLabels == false,
+assert(#fixture.labels == 0 and LivingFellows.Config.get("companionNameLabels") == false,
     "camera toggles must never enable the player's disabled name setting")
-fixture.config.companionNameLabels = true
+LivingFellows.Config._setForTests("companionNameLabels", previousLabels)
 fixture.splitScreen = false
 Events.OnRenderTick.callback()
 LivingFellows.UI = nil
@@ -362,7 +362,7 @@ fixture.lines, fixture.fills, fixture.labels, fixture.legend = {}, {}, {}, {}
 Events.OnRenderTick.callback()
 
 fixture.splitScreen = true
-fixture.config.baseLayoutLegendX = 1100
+local previousLegendX = LivingFellows.Config._setForTests("baseLayoutLegendX", 1100)
 fixture.lines, fixture.fills, fixture.labels = {}, {}, {}
 Events.OnRenderTick.callback()
 drawFrame()
@@ -386,7 +386,7 @@ assert(#fixture.legend == 4 and fixture.legend[1].x < 960
         and fixture.legend[4].x < 960,
     "the base legend must move inside the narrower primary viewport")
 fixture.splitScreen = false
-fixture.config.baseLayoutLegendX = nil
+LivingFellows.Config._setForTests("baseLayoutLegendX", previousLegendX)
 Events.OnRenderTick.callback()
 fixture.lines, fixture.fills, fixture.labels, fixture.legend = {}, {}, {}, {}
 

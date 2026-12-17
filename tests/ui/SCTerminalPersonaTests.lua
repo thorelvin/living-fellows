@@ -5,7 +5,7 @@ local UI,P,S,L,D=SC.TerminalPersonaUI,SC.TerminalPersona,SC.TerminalSystem,SC.Te
 local check,before=T.check,T.checks
 local old={find=D.find,debug=isDebugEnabled,config=SCConfig,claim=D.claim,open=D.open,release=D.release,
     mod=ModData,sandbox=SandboxVars,core=getCore,specific=getSpecificPlayer,
-    moodle=SC.GameplayUtil.moodleLevel,char=CharacterStat,sound=addSound,world=getWorld,nativeConfig=SC.Config}
+    moodle=SC.GameplayUtil.moodleLevel,char=CharacterStat,sound=addSound,world=getWorld,nativePersona=SC.Config.debugPersona}
 local book={} ModData={getOrCreate=function() return book end} L.reset()
 SCConfig={debugPersona="spiffy"} isDebugEnabled=function() return true end
 SandboxVars={LivingFellows={LockRealItems=true}}
@@ -19,10 +19,9 @@ check(not SC.TerminalPersonaDiscovery.settle(legacy,player,pc) and SCConfig.debu
 local fresh=S.create(100,"home",false,false,"new")
 check(SC.TerminalPersonaDiscovery.settle(fresh,player,pc) and SCConfig.debugPersona==nil and not fresh.fresh,"debug consumes one fresh record only")
 check(fresh.lock.kind=="persona" and fresh.theme=="sand" and claims==1,"debug installs SPIFFY with native claim path")
-SCConfig=nil SC.Config={debugPersona="spiffy"}
+SCConfig=nil SC.Config.debugPersona="spiffy"
 local native=S.create(101,"home",false,false,"native-config")
 check(SC.TerminalPersonaDiscovery.settle(native,player,pc) and SC.Config.debugPersona==nil,"actual SC.Config namespace supports single-use override")
-SC.Config=old.nativeConfig
 SCConfig={debugPersona="spiffy"} isDebugEnabled=function() return false end
 check(not SC.TerminalPersonaDiscovery.settle(S.create(102,"home",false,false,"not-debug"),player,pc),"public non-debug engine cannot create persona via override")
 SCConfig={} isDebugEnabled=function() return true end
@@ -127,7 +126,7 @@ check(w.state=="closing" and w.personaEnding==nil and w.system.locked and releas
 w:close()
 D.find,D.claim,D.open,D.release=old.find,old.claim,old.open,old.release
 isDebugEnabled,SCConfig,ModData,SandboxVars,getSpecificPlayer=old.debug,old.config,old.mod,old.sandbox,old.specific
-SC.Config=old.nativeConfig
+SC.Config.debugPersona=old.nativePersona
 CharacterStat,addSound,getWorld=old.char,old.sound,old.world
 L.reset()
 SC_TEST_REPORT=SC_TEST_REPORT.."; Persona native UI glue: "..(T.checks-before).." checks passed"

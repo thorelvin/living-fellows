@@ -362,11 +362,9 @@ SCBridge = { setStoryZombieIgnored = function(actor, enabled)
     actor.immunity = enabled
     return true
 end }
-SC.Config = { get = function(key)
-    local values = { vehicleBoardRangeSquared = 2.56,
-        vehicleBoardMaxSpeedKph = 0.5, vehicleManifestLimit = 8 }
-    return values[key]
-end }
+SC.Config._setForTests("vehicleBoardRangeSquared", 2.56)
+SC.Config._setForTests("vehicleBoardMaxSpeedKph", 0.5)
+SC.Config._setForTests("vehicleManifestLimit", 8)
 SC.Diagnostics = { report = function() end }
 SC.Commands = { peek = function(actor) return actor and actor.commands end }
 SC.Factions = {

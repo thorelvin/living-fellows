@@ -137,17 +137,13 @@ do
     local commands = { recruited=true, order="guard" }
     -- These exits are two metres off on open ground; keep this booking check
     -- on the native route path.
-    local routeConfig = U.config
-    U.config = function(key)
-        if key == "combatDirectRetreatDistance" then return 0 end
-        return routeConfig(key)
-    end
+    local routeConfig = SC.Config._setForTests("combatDirectRetreatDistance", 0)
     check(SC.Combat._executeRetreatForTests(a, nil, scene, nil, true,
         {cohortKey="retreat-native-goals"}, commands), "the first native retreat is admitted")
     check(SC.Combat._executeRetreatForTests(b, nil, scene, nil, true,
         {cohortKey="retreat-native-goals"}, commands) and goalByActor[a] ~= goalByActor[b],
         "remembered routes preserve distinct native retreat destinations")
-    U.config = routeConfig
+    SC.Config._setForTests("combatDirectRetreatDistance", routeConfig)
     -- With the direct step on, the same two walk straight to the same two
     -- distinct exits without a route search.
     goalByActor, routeRequests = {}, 0
@@ -424,14 +420,10 @@ do
         check(combat.blockedSwingShove(me, row, 1.0, nil, {}, clear) == false,
             "BS06 nor one on the ground")
         facts[z] = { target = me, posture = "standing" }
-        local priorConfig = SC.GameplayUtil.config
-        SC.GameplayUtil.config = function(key)
-            if key == "combatBlockedSwingShove" then return false end
-            return priorConfig(key)
-        end
+        local priorConfig = SC.Config._setForTests("combatBlockedSwingShove", false)
         check(combat.blockedSwingShove(me, row, 1.0, nil, {}, clear) == false,
             "BS07 and it can be switched off")
-        SC.GameplayUtil.config = priorConfig
+        SC.Config._setForTests("combatBlockedSwingShove", priorConfig)
         -- Wired in: a friend 1.7 m off, behind the zombie, is inside the
         -- crowbar's reach but beyond the shove's.
         f.clock = f.clock + 1000
@@ -790,14 +782,10 @@ do
         check(Combat.clearAlternativeTarget(swinger, nil, snap, rows(), current, weaponRecord) == nil,
             "RT04 nor to one with a friend in that blow too")
         friend.worldX, friend.worldY = -48.1, -29.5
-        local oldCfg = SC.GameplayUtil.config
-        SC.GameplayUtil.config = function(key)
-            if key == "combatClearRetarget" then return false end
-            return oldCfg(key)
-        end
+        local oldCfg = SC.Config._setForTests("combatClearRetarget", false)
         check(Combat.clearAlternativeTarget(swinger, nil, snap, rows(), current, weaponRecord) == nil,
             "RT05 the switch can be turned off")
-        SC.GameplayUtil.config = oldCfg
+        SC.Config._setForTests("combatClearRetarget", oldCfg)
         check(Combat.clearAlternativeTarget(swinger, nil, snap, {current}, current, weaponRecord) == nil,
             "RT06 the zombie already held off is never the alternative")
         side.dead = true
@@ -874,13 +862,9 @@ do
             .. tostring(counterWhy))
         Combat.reset(holder)
     end
-    local oldConfig = SC.GameplayUtil.config
-    SC.GameplayUtil.config = function(key)
-        if key == "friendlyFireMeleeEngineCone" then return false end
-        return oldConfig(key)
-    end
+    local oldConfig = SC.Config._setForTests("friendlyFireMeleeEngineCone", false)
     check(blocked(-47.85, -29.5), "CN09 with the engine cone off, the old lane rule holds a friend behind the zombie")
-    SC.GameplayUtil.config = oldConfig
+    SC.Config._setForTests("friendlyFireMeleeEngineCone", oldConfig)
     friend.worldX, friend.worldY = nil, nil
 
     -- A held swing becomes a walk round the zombie to a spot the friend is
@@ -1003,13 +987,10 @@ do
     check(Combat.approachSwingSpot(swinger, nil, snapshot, zed, 1.0, 40000, {}) == nil,
         "SS09c a zombie on nobody is approached straight")
     zed.target = friend
-    SC.GameplayUtil.config = function(key)
-        if key == "combatSwingSpotApproach" then return false end
-        return oldConfig(key)
-    end
+    local oldSwingApproach = SC.Config._setForTests("combatSwingSpotApproach", false)
     check(Combat.approachSwingSpot(swinger, nil, snapshot, zed, 1.0, 40000, {}) == nil,
         "SS10 the approach can be switched off")
-    SC.GameplayUtil.config = oldConfig
+    SC.Config._setForTests("combatSwingSpotApproach", oldSwingApproach)
     -- A ring: the zombie bites a friend in contact, a second friend stands
     -- 1 m off it, and this fellow 1 m the other side is held. It steps back.
     do
@@ -1033,13 +1014,9 @@ do
             "MR03 nor with only one other close round it")
         check(Combat.makeRoom(swinger, zed, friend, ring, 50000, {}) == nil,
             "MR04 nor from a zombie on the player")
-        local priorConfig = SC.GameplayUtil.config
-        SC.GameplayUtil.config = function(key)
-            if key == "combatMakeRoom" then return false end
-            return priorConfig(key)
-        end
+        local priorConfig = SC.Config._setForTests("combatMakeRoom", false)
         check(Combat.makeRoom(swinger, zed, nil, ring, 50000, {}) == nil, "MR05 it can be switched off")
-        SC.GameplayUtil.config = priorConfig
+        SC.Config._setForTests("combatMakeRoom", priorConfig)
         swinger.worldX = zx - 1.75
         check(Combat.makeRoom(swinger, zed, nil, ring, 50000, {}) == nil,
             "MR06 nor when already standing back")

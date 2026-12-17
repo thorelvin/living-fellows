@@ -189,12 +189,11 @@ SC.NativeActions=nil
 local infected=F.actor({F.part({infectedWound=true,scratchTime=8})})
 local at=P.worldHours()
 P.writeCare(infected,'medicalDisinfectHours',{['0']=at})
-local config=U.config
 for _,minimum in ipairs({0,-4,1,0/0}) do
-    U.config=function(key) if key=='medicalDisinfectMinimumHours' then return minimum end return config(key) end
+    local previousMinimum = SC.Config._setForTests("medicalDisinfectMinimumHours", minimum)
     check(not P.disinfectReady(infected,0,0),'configuration cannot shorten native two-game-hour repeat guard')
+    SC.Config._setForTests("medicalDisinfectMinimumHours", previousMinimum)
 end
-U.config=config
 P.writeCare(infected,'medicalDisinfectHours',{['0']=at+1})
 check(not P.disinfectReady(infected,0,0),'future durable dose time fails closed')
 P.writeCare(infected,'medicalDisinfectHours',{['0']='unknown'})

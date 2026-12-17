@@ -35,7 +35,7 @@ local gameTime = {
 function getGameTime() return gameTime end
 function getPlayer() return player end
 
-SC.Config = { get = function(key) return key == "debugSpawnEnabled" and true or nil end }
+SC.Config._setForTests("debugSpawnEnabled", true)
 local function distance(a, b)
     if not a or not b then return math.huge end
     local dx, dy = a.x - b.x, a.y - b.y

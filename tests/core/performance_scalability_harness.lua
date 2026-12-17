@@ -251,8 +251,7 @@ do
             and ringMetric and ringMetric.recentSamples == 120
             and ringMetric.p95Ms == 194,
         "the rolling profiler keeps the newest 120 samples and their last-frame value")
-    local originalWindow = SC.Config._values.performanceSampleWindow
-    SC.Config._values.performanceSampleWindow = 16
+    local originalWindow = SC.Config._setForTests("performanceSampleWindow", 16)
     for elapsed = 201, 216 do
         SC.Performance.beginFrame(2, clock)
         SC.Performance.record("ring-window", nil, elapsed)
@@ -260,7 +259,7 @@ do
         SC.Performance.endFrame(elapsed, false)
     end
     local resized = SC.Performance.snapshot()
-    SC.Config._values.performanceSampleWindow = originalWindow
+    SC.Config._setForTests("performanceSampleWindow", originalWindow)
     check(resized.frameSamples == 16 and resized.lastFrameMs == 216
             and resized.p50FrameMs == 208 and resized.p95FrameMs == 216,
         "changing the profiler window discards old ring values and keeps new percentiles")

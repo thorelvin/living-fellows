@@ -258,7 +258,7 @@ local function disableArrivals(SC)
     for option,key in pairs({EncountersEnabled="productionEncounterEnabled",FirstMeetingEnabled="firstMeetingEnabled",
         HouseholdSpawnsEnabled="factionEnabled",OddballsEnabled="oddballsEnabled",BanditCampsEnabled="banditFactionEnabled"}) do
         if sandbox then sandbox[option]=false end
-        SC.Config._overrides[key]=false
+        SC.Config._setForTests(key, false)
     end
 end
 -- Measured steps own the companion. Ordinary decisions could start reading or

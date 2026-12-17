@@ -73,8 +73,8 @@ do
     D.cancel(actor, "fixture_done")
 end
 do
-    local previous = SC.Config._values.downtimeActivityMs
-    SC.Config._values.downtimeActivityMs = 9000
+    local configuredDuration = SC.Config.get("downtimeActivityMs")
+    local previous = SC.Config._setForTests("downtimeActivityMs", 9000)
     local book = SC_READING_BOOK("Configured")
     local actor = SC_READING_ACTOR("reader:configured", { book })
     local activity = candidate(actor, { book })
@@ -83,11 +83,11 @@ do
     check(activity.durationMs == 120000 and actor.lastIntent.durationMs == 120000,
         "ordinary action timing does not rescale the chosen one-to-three-minute chapter")
     D.cancel(actor, "fixture_done")
-    SC.Config._values.downtimeActivityMs = previous
+    SC.Config._setForTests("downtimeActivityMs", previous)
     local writer = SC_READING_ACTOR("reader:diary")
     local callsBefore = SC_READING_RANDOM.calls
     start(writer, { kind = "write_diary", fact = {} })
-    check(writer.lastIntent.durationMs == previous and SC_READING_RANDOM.calls == callsBefore,
+    check(writer.lastIntent.durationMs == configuredDuration and SC_READING_RANDOM.calls == callsBefore,
         "the shared Read pose does not lengthen or randomize diary writing")
     D.cancel(writer, "fixture_done")
 end

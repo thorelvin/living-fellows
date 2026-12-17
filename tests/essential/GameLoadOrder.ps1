@@ -7,6 +7,11 @@ foreach ($path in [IO.File]::ReadLines((Join-Path $PSScriptRoot 'GameLuaOrder.tx
 
 $script:ScFixtureAfter = @{
     'gameplay_fixture.lua' = @('SCGameplayUtil.lua')
+    'faction_lifecycle_fixture.lua' = @('SCConfig.lua')
+    'subsystem_restore_integrity_fixture.lua' = @('SCConfig.lua')
+    'strict_copy_boundary_fixture.lua' = @('SCConfig.lua')
+    'SCBaseVisualsFixture.lua' = @('SCConfig.lua')
+    'oddball_loretta_fixture.lua' = @('SCConfig.lua')
     'farming_lifecycle_fixture.lua' = @('SCGameplayUtil.lua')
     'home_trip_fixture.lua' = @('SCHomeTrip.lua', 'SCExpedition.lua', 'SCExpeditionIntegration.lua')
     'needs_priority_harness.lua' = @('SCNeeds.lua')
@@ -26,7 +31,6 @@ $script:ScFixtureBefore = @{
     'work_transport_fixture.lua' = @('SCBaseWork.lua')
     'production_fixture.lua' = @('SCBaseWork.lua')
     'SCBuildRecipeFixture.lua' = @('SCBaseWork.lua')
-    'faction_lifecycle_fixture.lua' = @('SCConfig.lua')
     'oddball_wade_fixture.lua' = @('SCOddballWade.lua')
     'oddball_evacuation_fixture.lua' = @('SCOddballEvacuation.lua')
 }
@@ -56,6 +60,16 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         } else {
             $fixtures.Add(@{ Path = $file; Name = $name; Slot = $production.Count })
         }
+    }
+    if (!$Group.NoConfig -and $production.Count -gt 0 -and 'SCConfig.lua' -notin $production.Name) {
+        $configRelative = 'LivingFellows/42/media/lua/shared/SCConfig.lua'
+        $configRank = $script:ScGameLuaRanks[$configRelative]
+        $preceding = @($production | Where-Object { $_.Rank -lt $configRank }).Count
+        foreach ($fixture in $fixtures) {
+            if ($fixture.Slot -gt $preceding) { $fixture.Slot++ }
+        }
+        $production.Add(@{ Path = (Join-Path $ProjectRoot $configRelative); Name = 'SCConfig.lua';
+            Rank = $configRank; Slot = $production.Count })
     }
     $ordered = @($production | Sort-Object -Property @{Expression = {$_.Rank}}, @{Expression = {$_.Slot}})
     $positions = @{}

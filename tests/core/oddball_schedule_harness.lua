@@ -7,21 +7,12 @@ local function check(value, message)
     assert(value, "oddball schedule check " .. checks .. ": " .. message)
 end
 
--- Load the real config after the lifecycle fixture so this covers the shipped
--- default as well as the scheduler's fallback. Other fixture settings stay local.
+-- Keep the shipped first-day default separate from the scheduling overrides.
 check(SC.Config.defaults.oddballFirstEligibleDay == 1,
     "the shipped first eligible world day is zero-based day one")
-local configured = SC.Config.get
-local overrides = { oddballsEnabled = true, oddballMaxActive = 2,
-    oddballScanSampleBudget = 1 }
-local omitFirstDay = false
-SC.Config.get = function(section, key)
-    if key == nil then
-        if section == "oddballFirstEligibleDay" and omitFirstDay then return nil end
-        if overrides[section] ~= nil then return overrides[section] end
-    end
-    return configured(section, key)
-end
+SC.Config._setForTests("oddballsEnabled", true)
+SC.Config._setForTests("oddballMaxActive", 2)
+SC.Config._setForTests("oddballScanSampleBudget", 1)
 
 local hours, roomName, created = 0, "spiffos", {}
 function getGameTime()
@@ -80,7 +71,12 @@ admitted, reason = pulse()
 check(admitted == true and #created == 1,
     "48 world hours remain eligible: " .. tostring(reason))
 
-omitFirstDay = true
+-- Deliberately break a single read to exercise the legacy fallback.
+local configured = SC.Config.get
+SC.Config.get = function(section, key)
+    if section == "oddballFirstEligibleDay" and key == nil then return nil end
+    return configured(section, key)
+end
 fresh(23.999)
 admitted, reason = pulse()
 check(admitted == false and reason == "first_day_not_reached",
@@ -89,15 +85,15 @@ fresh(24)
 admitted, reason = pulse()
 check(admitted == true and #created == 1,
     "missing first-day config falls back to the second day: " .. tostring(reason))
-omitFirstDay = false
+SC.Config.get = configured
 
 -- Existing explicit config values keep their zero-based world-day semantics.
-overrides.oddballFirstEligibleDay = 0
+SC.Config._setForTests("oddballFirstEligibleDay", 0)
 fresh(0)
 admitted, reason = pulse()
 check(admitted == true and #created == 1,
     "an explicit day-zero override still permits the first day: " .. tostring(reason))
-overrides.oddballFirstEligibleDay = 2
+SC.Config._setForTests("oddballFirstEligibleDay", 2)
 fresh(24)
 admitted, reason = pulse()
 check(admitted == false and reason == "first_day_not_reached",
@@ -106,7 +102,7 @@ fresh(48)
 admitted, reason = pulse()
 check(admitted == true and #created == 1,
     "an explicit day-two override retains its 48-hour boundary: " .. tostring(reason))
-overrides.oddballFirstEligibleDay = nil
+SC.Config._setForTests("oddballFirstEligibleDay", nil)
 
 -- Gale's three additional days retain their zero-based meaning when the global
 -- start moves earlier: day one plus three means eligibility at world hour 96.

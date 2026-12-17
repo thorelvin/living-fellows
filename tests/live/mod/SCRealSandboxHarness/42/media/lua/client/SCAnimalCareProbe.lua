@@ -135,14 +135,9 @@ local function setup(H)
             zombie:removeFromWorld() zombie:removeFromSquare() cleared=cleared+1
         end
     end
-    P.settings = { baseAlertEnabled=false, animalWorkEnabled=0,
+    local settings = { baseAlertEnabled=false, animalWorkEnabled=0,
         productionEncounterEnabled=false, factionEnabled=false, oddballsEnabled=false }
-    local originalGet=SC.Config.get
-    SC.Config.get=function(section,key)
-        local flat=key and SC.Config._aliases[section] and SC.Config._aliases[section][key] or section
-        if P.settings[flat]~=nil then return P.settings[flat] end
-        return originalGet(section,key)
-    end
+    for key, value in pairs(settings) do SC.Config._setForTests(key, value) end
     SC.BaseAlert.reset()
     emit("QUIET_FIXTURE zombies_removed="..cleared.." alert_disabled_in_clone=true")
     P.stand = {x=x+5.5,y=y+5.5,z=0}
@@ -190,7 +185,8 @@ local function setup(H)
     if H.config.animal_night_probe=="true" then
         if P.hutch:isDoorClosed() then P.hutch:toggleDoor() end -- Initial fixture state only.
         P.hutch:setHutchDirt(0) P.hutch:setNestBoxDirt(0)
-        P.settings.animalWorkEnabled,P.settings.animalCloseEnabled=1,1
+        SC.Config._setForTests("animalWorkEnabled", 1)
+        SC.Config._setForTests("animalCloseEnabled", 1)
         P.trough:getFluidContainer():addFluid(Fluid.Water,1.8)
         P.feed:getContainer():Remove(P.feedItem)
         P.feeder:getContainer():AddItem(P.feedItem)
@@ -210,7 +206,7 @@ local function setup(H)
 end
 local function startRoost(H,current)
     local SC=LivingFellows
-    P.settings.animalWorkEnabled=0
+    SC.Config._setForTests("animalWorkEnabled", 0)
     SC.BaseLife.setDuty(P.record.id,false)
     SC.Commands.issue(P.record.id,"stay",nil,H.player)
     if P.hutch:isDoorClosed() then P.hutch:toggleDoor() end
@@ -296,7 +292,7 @@ local function observe(H, current)
     elseif P.phase == "baseline" then
         if current-P.startedAt >= 15000 then
             assert(H.placeCombatActor(P.record.actor,P.stand))
-            P.settings.animalWorkEnabled = 1
+            SC.Config._setForTests("animalWorkEnabled", 1)
             P.startedAt, P.phase = current,"care"
             local map=P.hutch:getAnimalInside()
             local values=call(map,"values")
@@ -342,7 +338,7 @@ local function observe(H, current)
         if P.trough:getWater() >= 1.799 and P.feeder:getCurrentFeedAmount() >= 8.999
             and exactFeed and exactEgg then
             P.care = true
-            P.settings.animalCleanEnabled=1
+            SC.Config._setForTests("animalCleanEnabled", 1)
             P.hutch:setHutchDirt(30) P.hutch:setNestBoxDirt(30)
             P.phase,P.cleanAt="clean",current
             screenshot("care-passed")

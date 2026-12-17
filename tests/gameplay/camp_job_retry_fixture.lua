@@ -54,11 +54,6 @@ function SC_TEST_RETRY_FIXTURE()
         recordFor = function(value) if value == actor then return record end end,
     }
     function SC.GameplayUtil.gridSquare() return square end
-    local config = SC.GameplayUtil.config
-    SC.GameplayUtil.config = function(key)
-        if key == "baseJobBlockedRetryMs" and F.blockedRetryMs then return F.blockedRetryMs end
-        return config(key)
-    end
     SC.Persistence = { restoreStatus = yes }
     SC.Commands = { cancelBaseJob = yes }
     SC.SortBatch = {
@@ -90,7 +85,7 @@ function SC_TEST_RETRY_FIXTURE()
         options = options or {}
         F.reason, F.terminal = reason, options.terminal ~= false
         F.captureAnimalReason, F.animalReason = options.captureAnimalReason, nil
-        F.blockedRetryMs = options.blockedRetryMs
+        SC.Config._setForTests("baseJobBlockedRetryMs", options.blockedRetryMs)
         SC.RadioWork = options.radioAbsent ~= true and radio or nil
         local target = { x = 100, y = 100, z = 0, started = true }
         for key, value in pairs(options.target or {}) do target[key] = value end

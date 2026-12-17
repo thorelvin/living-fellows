@@ -1134,6 +1134,7 @@ foreach ($module in @('SCTerminalHardware', 'SCTerminalRadio', 'SCTerminalRadioW
     (Join-Path $UI 'SCBuildRecipeTests.lua')) }
 @{ Name = 'scinteraction-companion-map'; Extended = $true; Files = @(
     (Join-Path $UI 'SCCompanionMapFixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
     (Join-Path $Client 'SCContextMenu.lua'),
     (Join-Path $Client 'SCCompanionMap.lua'),
     (Join-Path $UI 'SCCompanionMapTests.lua')) }

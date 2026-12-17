@@ -134,7 +134,7 @@ local savedInput = { config = SC.Config, mouse = isMouseButtonDown,
     timestamp = getTimestampMs, player = getSpecificPlayer, manager = UIManager,
     prerender = ISPanel.prerender }
 local clock, held, inspected = 1000, true, 0
-SC.Config = { get = function(key) return key == "debugSpawnEnabled" and true or nil end }
+SC.Config._setForTests("debugSpawnEnabled", true)
 isMouseButtonDown = function() return held end
 getTimestampMs = function() return clock end
 getSpecificPlayer = function() return {

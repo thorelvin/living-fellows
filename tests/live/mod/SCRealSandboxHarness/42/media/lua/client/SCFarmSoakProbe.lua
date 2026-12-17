@@ -332,13 +332,9 @@ local function step(H,current,check,result,setPhase)
     if not f then
         f={stage="load",at=current,crew={}} H.farmSoak=f
         f.decision=SC.Decision.update SC.Decision.update=function() return true,"farm_soak_setup" end
-        local get=SC.Config.get
         local overrides={productionEncounterEnabled=false,factionEnabled=false,oddballsEnabled=false,
             animalWorkEnabled=1,animalCattleEnabled=1,animalSheepEnabled=1,animalMilkEnabled=1,animalSheepMilkEnabled=1,animalShearEnabled=1}
-        SC.Config.get=function(section,key)
-            local name=key and SC.Config._aliases[section] and SC.Config._aliases[section][key] or section
-            if overrides[name]~=nil then return overrides[name] end return get(section,key)
-        end
+        for key, value in pairs(overrides) do SC.Config._setForTests(key, value) end
         for _,r in ipairs(SC.Registry.snapshot()) do if r.actor and r.recruited and not r.actor:isDead() then
             SC.BaseWork.cancel(r.actor,"farm_soak_setup") f.crew[#f.crew+1]=r
         end end

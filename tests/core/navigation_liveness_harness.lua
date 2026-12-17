@@ -9,11 +9,11 @@ end
 local current, edgeCost = 100000, 4
 function getTimestampMs() return current end
 Perf._setClock(function() return current end)
-SC.Config._values.performanceLoadEvaluationFrames = 15
-SC.Config._values.performanceLoadChangeCooldownFrames = 15
-SC.Config._values.performanceNavigationNodesPerFrame = 64
-SC.Config._values.performanceUrgentUnitFloor = 96
-SC.Config._values.navigationSliceBudgetMs = 3
+SC.Config._setForTests("performanceLoadEvaluationFrames", 15)
+SC.Config._setForTests("performanceLoadChangeCooldownFrames", 15)
+SC.Config._setForTests("performanceNavigationNodesPerFrame", 64)
+SC.Config._setForTests("performanceUrgentUnitFloor", 96)
+SC.Config._setForTests("navigationSliceBudgetMs", 3)
 Perf.reset()
 for _ = 1, 45 do Perf.beginFrame(3, current) Perf.endFrame(10) end
 check(Perf.loadLevel() == 3, "the fairness regression exercises actual load tier3")
@@ -154,7 +154,7 @@ Perf.endFrame(3)
 
 -- Collision steering can cross a source-tile boundary while the planner is
 -- stationary. Those nudges must not replace a useful same-owner frontier.
-SC.Config._values.navigationProvisionalStepping = false
+SC.Config._setForTests("navigationProvisionalStepping", false)
 SC.Topology.classifyEdge = function()
     current = current + 4
     return { traversable = true, cost = 1, affordance = "open" }

@@ -2074,11 +2074,9 @@ SC.ExpeditionRoute.plan = function(actor, goal, _, avoidance)
         avoidance = avoidance }
 end
 SC.ExpeditionRoute.verifyEntry = function() return true end
-SC.Config = { get = function(key)
-    if key == "expeditionDestinationRadius" then return 200 end
-    if key == "expeditionFishingRadius" then return 1000 end
-    if key == "expeditionRoadRoutingEnabled" then return true end
-end }
+SC.Config._setForTests("expeditionDestinationRadius", 200)
+SC.Config._setForTests("expeditionFishingRadius", 1000)
+SC.Config._setForTests("expeditionRoadRoutingEnabled", true)
 reserve.x, reserve.y = 23, 20
 worldHour = 1100
 local roadStarted, roadMission = expedition.start(

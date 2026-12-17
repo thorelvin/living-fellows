@@ -21,7 +21,6 @@ local function square(x, y)
         getZ = function(self) return self.z end, isSeen = function() return seen end }
 end
 
-SC.Config = { get = function() return nil end }
 SC.GameplayUtil = {
     call = function(object, name, ...)
         if object and type(object[name]) == "function" then

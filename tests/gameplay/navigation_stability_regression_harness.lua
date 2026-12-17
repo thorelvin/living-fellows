@@ -60,7 +60,7 @@ function actor:getSquare() return square(math.floor(self.x), math.floor(self.y))
 function actor:getCurrentSquare() return self:getSquare() end
 function actor:getModData() return self.data end
 function actor:isDead() return false end
-SC.Config._values.movementRecorderEnabled = true
+SC.Config._setForTests("movementRecorderEnabled", true)
 do
     -- A nearby driver door is across a kitchen wall. Use the real topology
     -- classifier and A-star, with two blocked transparent tiles and one real
@@ -403,7 +403,7 @@ local originalPath = backwards.path
 check(not N._repairMovingPathForTests(actor, backwards, square(2, 0), square(1, 0), context, 1300)
     and backwards.path == originalPath and #backwards.path == 4,
     "consumed/behind goal is not appended as a retracing repair")
-SC.Config._values.navigationMovingRouteMaxNodes = 8
+SC.Config._setForTests("navigationMovingRouteMaxNodes", 8)
 local capped = state(line(0, 7))
 check(not N._repairMovingPathForTests(actor, capped, square(0, 0), square(8, 0), context, 1400)
     and #capped.path == 8 and capped.pathGoalSquare == square(7, 0),
@@ -411,7 +411,7 @@ check(not N._repairMovingPathForTests(actor, capped, square(0, 0), square(8, 0),
 local compactCap = state(line(0, 10), 9)
 check(N._repairMovingPathForTests(actor, compactCap, square(7, 0), square(11, 0), context, 1400),
     "consumed history does not falsely exhaust retained path cap")
-SC.Config._values.navigationMovingRouteMaxNodes = nil
+SC.Config._setForTests("navigationMovingRouteMaxNodes", nil)
 local projected = state(line(0, 3))
 projected.routeCrossTrack, projected.lastRouteProjection, projected.nativeLease = 4, 7, {}
 N._correctRouteProjectionForTests(actor, projected, square(0, 0), context, 1500)
@@ -1394,18 +1394,16 @@ do
 
     -- Squeeze the derived budget rather than pinning one: a pinned budget is a
     -- caller's explicit answer and must not be overridden.
-    local savedBudget = SC.Config._values.navigationNodeBudget
-    local savedCeiling = SC.Config._values.navigationNodeBudgetMaximum
-    SC.Config._values.navigationNodeBudget = 1
-    SC.Config._values.navigationNodeBudgetMaximum = 1
+    local savedBudget = SC.Config._setForTests("navigationNodeBudget", 1)
+    local savedCeiling = SC.Config._setForTests("navigationNodeBudgetMaximum", 1)
     local exhausted = N.beginPathSearch(square(0, 0), square(60, 0), nil, {})
     local exhaustedStatus, exhaustedSlices = "pending", 0
     while exhaustedStatus == "pending" and exhaustedSlices < 300 do
         exhaustedStatus = select(1, N.resumePathSearch(exhausted, 1000))
         exhaustedSlices = exhaustedSlices + 1
     end
-    SC.Config._values.navigationNodeBudget = savedBudget
-    SC.Config._values.navigationNodeBudgetMaximum = savedCeiling
+    SC.Config._setForTests("navigationNodeBudget", savedBudget)
+    SC.Config._setForTests("navigationNodeBudgetMaximum", savedCeiling)
     check(exhausted.budgetRetried == true and exhaustedStatus == "complete",
         "a search that ran out of nodes retries and completes instead of reporting no route: "
             .. tostring(exhaustedStatus) .. "/" .. tostring(exhausted.budgetRetried))
@@ -1422,13 +1420,9 @@ end
 -- shorter problem. Squeeze both the first budget and the retry so the search
 -- genuinely runs out twice, which is the only way to reach this branch.
 do
-    local savedBudget = SC.Config._values.navigationNodeBudget
-    local savedCeiling = SC.Config._values.navigationNodeBudgetMaximum
-    local savedRetry = SC.Config._values.navigationBudgetRetryNodeBudget
-    local savedGain = SC.Config._values.navigationPartialRouteMinimumGain
-    SC.Config._values.navigationNodeBudget = 6
-    SC.Config._values.navigationNodeBudgetMaximum = 6
-    SC.Config._values.navigationBudgetRetryNodeBudget = 6
+    local savedBudget = SC.Config._setForTests("navigationNodeBudget", 6)
+    local savedCeiling = SC.Config._setForTests("navigationNodeBudgetMaximum", 6)
+    local savedRetry = SC.Config._setForTests("navigationBudgetRetryNodeBudget", 6)
 
     local function runToEnd(goalX)
         local job = N.beginPathSearch(square(0, 0), square(goalX, 0), nil, {})
@@ -1452,16 +1446,16 @@ do
             .. tostring(endpoint ~= nil and endpoint:getX()))
 
     -- The gain floor is what stops a route going nowhere being walked.
-    SC.Config._values.navigationPartialRouteMinimumGain = 500
+    local savedGain = SC.Config._setForTests("navigationPartialRouteMinimumGain", 500)
     local _, starvedStatus, starvedPath, starvedReason = runToEnd(60)
-    SC.Config._values.navigationPartialRouteMinimumGain = savedGain
+    SC.Config._setForTests("navigationPartialRouteMinimumGain", savedGain)
     check(starvedStatus == "failed" and starvedPath == nil and starvedReason == "budget",
         "a partial route that closes too little of the gap is still a failure: "
             .. tostring(starvedStatus) .. "/" .. tostring(starvedReason))
 
-    SC.Config._values.navigationNodeBudget = savedBudget
-    SC.Config._values.navigationNodeBudgetMaximum = savedCeiling
-    SC.Config._values.navigationBudgetRetryNodeBudget = savedRetry
+    SC.Config._setForTests("navigationNodeBudget", savedBudget)
+    SC.Config._setForTests("navigationNodeBudgetMaximum", savedCeiling)
+    SC.Config._setForTests("navigationBudgetRetryNodeBudget", savedRetry)
 
     -- Review R4: the hold flag recorded two different things at once. It means
     -- "this search's stale pulse was cancelled", which is why an ordinary
@@ -1545,13 +1539,12 @@ do
         check(N._noteNativeFailureStuck(stuckActor, streakState, 7000) == false,
             "real progress clears the streak")
 
-        local saved = SC.Config._values.navigationNativeFailureStuckAttempts
-        SC.Config._values.navigationNativeFailureStuckAttempts = 1
+        local saved = SC.Config._setForTests("navigationNativeFailureStuckAttempts", 1)
         local eager = {}
         check(N._noteNativeFailureStuck(stuckActor, eager, 8000) == false
                 and N._noteNativeFailureStuck(stuckActor, eager, 9000) == true,
             "the threshold is configurable")
-        SC.Config._values.navigationNativeFailureStuckAttempts = saved
+        SC.Config._setForTests("navigationNativeFailureStuckAttempts", saved)
     end
 
     -- Playtest: a companion on the far side of a house stood against the wall
@@ -1681,16 +1674,15 @@ end
 -- seconds of standing in woodland. Heading at the goal while the route is
 -- worked out is only safe on ground already proved open, and only briefly.
 do
-    local savedFlag = SC.Config._values.navigationProvisionalStepping
     local savedX, savedY = actor.x, actor.y
     actor.x, actor.y = 0.5, 0.5
     local advanceState = { blockedEdges = {}, blockedSquares = {}, routeMemory = {} }
 
-    SC.Config._values.navigationProvisionalStepping = false
+    local savedFlag = SC.Config._setForTests("navigationProvisionalStepping", false)
     check(N._provisionalAdvance(actor, advanceState, square(8, 0), {}, 1000) == nil,
         "the advance stays off until it is asked for")
 
-    SC.Config._values.navigationProvisionalStepping = true
+    SC.Config._setForTests("navigationProvisionalStepping", true)
     check(N._provisionalAdvance(actor, advanceState, square(8, 0),
             { action = "move_to_base_storage", requireSameSquare = true }, 1000) == nil,
         "an exact storage approach keeps its origin while the route is unproven")
@@ -1732,7 +1724,7 @@ do
         "a blocked bearing waits for the route instead of walking into it")
     SC.Topology.classifyEdge = savedSegment
 
-    SC.Config._values.navigationProvisionalStepping = savedFlag
+    SC.Config._setForTests("navigationProvisionalStepping", savedFlag)
     actor.x, actor.y = savedX, savedY
 end
 

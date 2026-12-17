@@ -326,14 +326,10 @@ do
     check(dispatch("attack_melee", { weapon = weapon }) and actor.attacks == attacks + 2,
         "TW04 past the 1.2 s bound it swings anyway, as before")
     actor.attackStarted, actor.attackAnimation = false, false
-    local priorGet = SC.Config.get
-    SC.Config.get = function(key)
-        if key == "combatSwingFacingToleranceDegrees" then return 0 end
-        return priorGet(key)
-    end
+    local priorGet = SC.Config._setForTests("combatSwingFacingToleranceDegrees", 0)
     clock = 500000
     local offStarted = dispatch("attack_melee", { weapon = weapon })
-    SC.Config.get = priorGet
+    SC.Config._setForTests("combatSwingFacingToleranceDegrees", priorGet)
     check(offStarted and actor.attacks == attacks + 3, "TW05 the wait can be switched off")
     actor.attackStarted, actor.attackAnimation = false, false
     clock = 600000

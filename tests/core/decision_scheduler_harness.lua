@@ -283,17 +283,13 @@ do
         records[index] = makeRecord(index)
         grabbed[records[index].actor] = true
     end
-    local realGet = SC.Config.get
-    SC.Config.get = function(section, key)
-        if section == "decisionOrdinaryPerTick" then return 0 end
-        return realGet(section, key)
-    end
+    local realGet = SC.Config._setForTests("decisionOrdinaryPerTick", 0)
     local base = prime(1400000)
     services = {}
     for step = 0, 3 do
         decisionTask(base + step * 60, 1000000)
     end
-    SC.Config.get = realGet
+    SC.Config._setForTests("decisionOrdinaryPerTick", realGet)
     local covered = 0
     for index = 1, 10 do
         if (services[records[index].id] or 0) >= 1 then covered = covered + 1 end

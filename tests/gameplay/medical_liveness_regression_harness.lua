@@ -562,13 +562,9 @@ do
     check(not M.selfCareTakesOver(bleeder, medic) and not M.claimPatient(bleeder, bleeder),
         "TO05 a friend already in reach keeps the patient")
     bleeder.x = 6
-    local savedConfig = U.config
-    U.config = function(key)
-        if key == "medicalSelfCareTakesOver" then return false end
-        return savedConfig(key)
-    end
+    local savedConfig = SC.Config._setForTests("medicalSelfCareTakesOver", false)
     check(not M.selfCareTakesOver(bleeder, medic), "TO06 the takeover can be switched off")
-    U.config = savedConfig
+    SC.Config._setForTests("medicalSelfCareTakesOver", savedConfig)
     bleeder.body.parts = { part(false, false) }
     M.invalidate(bleeder)
     check(not M.selfCareTakesOver(bleeder, medic), "TO07 a wound no longer bleeding is left to the friend")
@@ -630,15 +626,11 @@ do
     check(count(bag, "Base.RippedSheets") == 1 and count(bag, "Base.RippedSheetsDirty") == 3,
         "RG06 a filthy shirt's spare rags come out dirty")
     shirt.dirt, shirt.blood = 0, 0
-    local savedConfig = U.config
-    U.config = function(key)
-        if key == "medicalEmergencyRipVanillaYield" then return false end
-        return savedConfig(key)
-    end
+    local savedConfig = SC.Config._setForTests("medicalEmergencyRipVanillaYield", false)
     bag = bagWith(shirt)
     M._commitEmergencyBandageForTests(bag, { clothing = shirt, character = tearer, material = "Base.RippedSheets" })
     check(count(bag, "Base.RippedSheets") == 1, "RG07 the vanilla yield can be switched off")
-    U.config = savedConfig
+    SC.Config._setForTests("medicalEmergencyRipVanillaYield", savedConfig)
     ZombRand = savedRand
 end
 
@@ -677,13 +669,9 @@ do
     check(M.worstBleed(blind).name == "Neck", "WB04 with no timer the body part decides")
     check(M.worstBleed(blind, function(w) return w.name ~= "Neck" end).name == "Hand_R",
         "WB05 a held wound is skipped")
-    local savedConfig = U.config
-    U.config = function(key)
-        if key == "medicalWorstBleedFirst" then return false end
-        return savedConfig(key)
-    end
+    local savedConfig = SC.Config._setForTests("medicalWorstBleedFirst", false)
     check(M.worstBleed(blind).name == "Hand_R", "WB06 the order can be switched back")
-    U.config = savedConfig
+    SC.Config._setForTests("medicalWorstBleedFirst", savedConfig)
 end
 
 SC_TEST_REPORT = "MEDICAL_LIVENESS_REGRESSION_PASS checks=" .. checks

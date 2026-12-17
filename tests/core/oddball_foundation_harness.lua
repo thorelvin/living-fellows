@@ -59,8 +59,8 @@ SC.OddballRed = {
         return true
     end,
 }
-SC.Config.testSet("factionRecruitmentEnabled", true)
-SC.Config.testSet("factionTradeDistance", 6)
+SC.Config._setForTests("factionRecruitmentEnabled", true)
+SC.Config._setForTests("factionTradeDistance", 6)
 
 -- The bakery trio stands on free kitchen floor beside work surfaces. Modded
 -- kitchens without recognizable counters still use safe separated floor posts.
@@ -296,8 +296,8 @@ SC.Actor.remove = function()
     record.actor = nil
     return true
 end
-SC.Config.testSet("factionHibernationDistance", 50)
-SC.Config.testSet("factionWakeDistance", 45)
+SC.Config._setForTests("factionHibernationDistance", 50)
+SC.Config._setForTests("factionWakeDistance", 45)
 actor.x, player.x = 70, 72
 U.canSee = function() return false end
 SC.Factions.pulse(player, 1000)
@@ -1065,15 +1065,14 @@ end)()
             and #subject.inventory == #scene.items - 1 and found[removed.kind] == 1,
             "the seeded roadside kit is never reissued")
         local line = definition.roadsideLines[scene.roughBeat]
-        local old = U.config
-        U.config = function(key) return key == "profanityEnabled" end
+        local previousProfanity = SC.Config._setForTests("profanityEnabled", true)
         check(SC.OddballKit.lineText(line) == line[1] and string.find(string.lower(line[1]), "damn", 1, true),
             "the rough roadside line uses the normal profanity option")
-        U.config = function() return false end
+        SC.Config._setForTests("profanityEnabled", false)
         check(SC.OddballKit.lineText(line) == line.clean
             and not string.find(line.clean, "damn", 1, true),
             "the roadside scene substitutes its authored clean line")
-        U.config = old
+        SC.Config._setForTests("profanityEnabled", previousProfanity)
     end
 end)()
 local first = { id = "kit-first", inventory = {} }
@@ -1569,11 +1568,11 @@ check(SC.Oddballs._siteForResidentForTests(
     "a police station without any loaded cell is not used for this encounter")
 U.gridSquare, SC.Factions.oddballHouseAt = oldGridSquare, oldOddballHouseAt
 
-SC.Config.testSet("debugSpawnEnabled", false)
+SC.Config._setForTests("debugSpawnEnabled", false)
 local debugAllowed, debugReason = SC.Oddballs.debugSpawnRandom(player)
 check(debugAllowed == false and debugReason == "debug_tools_disabled",
     "manual encounter spawning stays behind the private debug gate")
-SC.Config.testSet("debugSpawnEnabled", true)
+SC.Config._setForTests("debugSpawnEnabled", true)
 SC.Oddballs.reset()
 local room = { getName = function() return "spiffoskitchen" end }
 local building = {}
@@ -2324,9 +2323,9 @@ do
         return { id = "capacity-" .. character.id,
             oddball = { id = character.id } }
     end
-    SC.Config.testSet("oddballFirstEligibleDay", 0)
-    SC.Config.testSet("oddballMaxActive", 2)
-    SC.Config.testSet("oddballScanSampleBudget", 1)
+    SC.Config._setForTests("oddballFirstEligibleDay", 0)
+    SC.Config._setForTests("oddballMaxActive", 2)
+    SC.Config._setForTests("oddballScanSampleBudget", 1)
     SC_TEST_CLOCK = 15 * 86400000
     SC.Oddballs.reset()
     SC.Factions.list = function()
@@ -2353,9 +2352,9 @@ do
     SC.Factions.oddballHouseAt = oldHouseAt
     SC.Factions.createOddballGroup = oldCreate
     player.getPlayerNum = oldPlayerNum
-    SC.Config.testSet("oddballFirstEligibleDay", oldFirstDay)
-    SC.Config.testSet("oddballMaxActive", oldMaxActive)
-    SC.Config.testSet("oddballScanSampleBudget", oldBudget)
+    SC.Config._setForTests("oddballFirstEligibleDay", oldFirstDay)
+    SC.Config._setForTests("oddballMaxActive", oldMaxActive)
+    SC.Config._setForTests("oddballScanSampleBudget", oldBudget)
 end
 
 do
@@ -2388,8 +2387,8 @@ do
             if outcome ~= "fire" then return { origin = square } end
         end,
     }
-    SC.Config.testSet("oddballFirstEligibleDay", 0)
-    SC.Config.testSet("factionSpawnMinDistance", 35)
+    SC.Config._setForTests("oddballFirstEligibleDay", 0)
+    SC.Config._setForTests("factionSpawnMinDistance", 35)
     SC_TEST_CLOCK = 15 * 86400000
     SC.Oddballs.reset()
     local selected, reason, more
@@ -2411,8 +2410,8 @@ do
     U.gridSquare, U.canSee = oldGrid, oldSight
     SC.Factions.list, SC.Factions.createOddballGroup = oldList, oldCreate
     SC.OddballRoadside = oldRoadside
-    SC.Config.testSet("oddballFirstEligibleDay", oldDay)
-    SC.Config.testSet("factionSpawnMinDistance", oldDistance)
+    SC.Config._setForTests("oddballFirstEligibleDay", oldDay)
+    SC.Config._setForTests("factionSpawnMinDistance", oldDistance)
 end
 
 -- A chair can be placed after the encounter has reserved a spawn tile. The

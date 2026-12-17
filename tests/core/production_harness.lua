@@ -1932,18 +1932,14 @@ do
     local empty = createGrave(-3, -4, 0, false)
     local usable = createGrave(-2, -2, 0, false)
     makeBody(sq(-2, -2))
-    local realConfig = SC.GameplayUtil.config
-    SC.GameplayUtil.config = function(key)
-        if key == "productionBurialBodyRadius" then return 0 end
-        return realConfig(key)
-    end
+    local realConfig = SC.Config._setForTests("productionBurialBodyRadius", 0)
     local order = start(ctx, {
         operation = "bury_bodies", zoneId = ctx.burial.id, requested = 1,
         settings = { closeWhenDone = false, digIfNeeded = false },
     })
     local _, firstReason = tick(ctx)
     local _, secondReason = tick(ctx)
-    SC.GameplayUtil.config = realConfig
+    SC.Config._setForTests("productionBurialBodyRadius", realConfig)
     check(firstReason == "production_burial_pair_pending"
         and secondReason == "production_burying" and current(ctx.actor) ~= nil
         and current(ctx.actor).grave == usable and current(ctx.actor).grave ~= empty,
@@ -2046,11 +2042,7 @@ do
     SC.BaseLife.cancelProductionOrder(order.id)
 
     -- With a scan budget too small to see everything, disposal waits.
-    local realConfig = SC.GameplayUtil.config
-    SC.GameplayUtil.config = function(key)
-        if key == "productionDisposalScanBudget" then return 1 end
-        return realConfig(key)
-    end
+    local realConfig = SC.Config._setForTests("productionDisposalScanBudget", 1)
     local deepBody = makeBody(sq(-1, -2))
     deepBody.container:AddItem(makeItem("Base.Hat"))
     deepBody.container:AddItem(diaryItem("diary:sc-fallen:3"))
@@ -2063,7 +2055,7 @@ do
         local _, value = tick(ctx)
         if value == "production_burying" then deepBuried = true end
     end
-    SC.GameplayUtil.config = realConfig
+    SC.Config._setForTests("productionDisposalScanBudget", realConfig)
     check(not deepBuried and SC.BaseLife.productionOrder(deepOrder.id).completed == 0,
         "an incomplete look inside a corpse never authorises burial")
     SC.BaseLife.cancelProductionOrder(deepOrder.id)
@@ -4192,12 +4184,9 @@ do
     SC.Diagnostics.reset()
     makeTree(sq(3, 2), 10)
     local printed = {}
-    local originalPrint, originalGet = print, SC.Config.get
+    local originalPrint = print
     print = function(text) printed[#printed + 1] = tostring(text) end
-    SC.Config.get = function(section, key)
-        if section == "diagnosticCooldownMs" or key == "diagnosticCooldownMs" then return 600000 end
-        return originalGet(section, key)
-    end
+    local previousCooldown = SC.Config._setForTests("diagnosticCooldownMs", 600000)
     local order = start(ctx, { operation = "fell_trees", zoneId = ctx.lumber.id, requested = 1,
         settings = { haulLogs = false } })
     local _, first = tick(ctx)
@@ -4205,7 +4194,8 @@ do
     tick(ctx, nil, nil, 31000)
     tick(ctx, nil, nil, 31000)
     local again = SC.BaseLife.productionOrder(order.id)
-    print, SC.Config.get = originalPrint, originalGet
+    print = originalPrint
+    SC.Config._setForTests("diagnosticCooldownMs", previousCooldown)
     local wanted = "[LivingFellows][production:" .. tostring(order.id)
         .. "] blocked: missing_tool:choptree"
     local lines = 0

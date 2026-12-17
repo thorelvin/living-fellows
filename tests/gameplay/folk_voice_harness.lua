@@ -197,11 +197,11 @@ for _, entry in ipairs(profiles[ids[1]].topics["banter.follow"]) do
     else onlyRough[entry] = true end
 end
 for _, entry in ipairs(ordinaryLines) do onlyRough[entry] = true end
-SC.Config.values.profanityEnabled = false
+SC.Config._setForTests("profanityEnabled", false)
 D.reset(actor)
 line = D.choose(actor, "banter.follow", nil, nil, { excludedLines = onlyRough })
 check(line == clean and line ~= raw, "clean mode resolves the paired personal bark")
-SC.Config.values.profanityEnabled = nil
+SC.Config._setForTests("profanityEnabled", nil)
 
 local authored = profiles[ids[1]]
 state.trust, state.bond = 100, 100

@@ -74,7 +74,7 @@ SC.GameplayUtil = {
 SC.Registry = { byId = function(id)
     return actors[id] and { actor = actors[id] }
 end }
-SC.Config = { get = function() return 4 end }
+SC.Config._setForTests("factionBarricadeFinalPlanks", 4)
 SC.FactionBehavior = { fortifyOddball = function() return true end }
 SC.Factions = {
     forceStanding = function(id, standing)

@@ -120,12 +120,11 @@ local timedOut = { animalWork = { operation="animal_feed", before=0, startedAt=F
 handled, reason = A.update(worker, {}, job, {}, timedOut)
 check(handled and reason=="native_cleanup_pending" and timedOut.animalWork~=nil
     and SC.FarmWork.isItemProtected(feed), "timeout retains ownership while native cleanup is pending")
-local interruptedConfig=U.config
-U.config=function(name) if name=="animalWorkEnabled" then return 0 end return interruptedConfig(name) end
+local interruptedConfig = SC.Config._setForTests("animalWorkEnabled", 0)
 handled,reason=A.update(worker,{},job,{},timedOut)
 check(handled and reason=="native_cleanup_pending" and timedOut.animalWork~=nil,
     "disabling or interrupting chicken work also retains pending native cleanup")
-U.config=interruptedConfig
+SC.Config._setForTests("animalWorkEnabled", interruptedConfig)
 local finishWork=SC.NativeActions.finishWork
 SC.NativeActions.isWorkActive=function() return false end
 SC.NativeActions.finishWork=function() return false,"native_hand_cleanup_pending" end
@@ -409,11 +408,7 @@ do
     A.reset()
     A.candidate(F.base)
 end
-local oldConfig = U.config
-U.config = function(name)
-    if name == "animalCloseEnabled" then return 1 end
-    return oldConfig(name)
-end
+local oldConfig = SC.Config._setForTests("animalCloseEnabled", 1)
 check(A.hutchOperation(20.25, false, 0, 3) == nil, "birds outside retain the dusk grace period")
 check(A.hutchOperation(20.25, false, 3, 3) == "animal_close", "all birds inside permits dusk closing")
 check(A.hutchOperation(21.1, false, 0, 3) == nil, "grace expiry cannot lock birds out")
@@ -461,7 +456,7 @@ check(doorCandidate and doorCandidate.operation=="animal_close",
     "an idle blocked egg job cannot prevent nighttime door work")
 F.base.jobs=previousJobs
 hutch.occupants={} F.hour=7
-U.config = oldConfig
+SC.Config._setForTests("animalCloseEnabled", oldConfig)
 local nestOnlyBird=setmetatable({}, {__index=bird})
 function nestOnlyBird:getAnimalID() return 102 end
 hutch.nestingBird=nestOnlyBird
@@ -472,7 +467,7 @@ check(F.base.farm.animals.zones["42"].hens==2,"nesting hens remain included in t
 hutch.nestingBird=nil
 F.hour=22
 F.base.jobs={}
-U.config=function(name) if name=="animalCloseEnabled" then return 1 end return oldConfig(name) end
+SC.Config._setForTests("animalCloseEnabled", 1)
 F.clock=F.clock+1000
 check(A.candidate(F.base)==nil and #F.base.farm.animals.zones["42"].flockIds==2,
     "a formerly seen bird missing from both the zone set and tiles stays in the saved flock")
@@ -507,7 +502,7 @@ local capped,capReason=A.candidate(F.base)
 check(capped==nil and capReason=="animal_zone_limit"
     and F.base.farm.animals.zones["1"].flockIds[1]==1,
     "the zone limit never evicts retained flock safety evidence")
-U.config=oldConfig
+SC.Config._setForTests("animalCloseEnabled", oldConfig)
 local target=A.flockTarget(20)
 check(target.hens==16 and target.roosters==2 and target.reserve==2,
     "all rooster and reserve slots are excluded from the hen target")
@@ -534,8 +529,7 @@ check(A.eggRetention(plan,{5},false)==nil,"unfinished egg census cannot authoriz
 local choices={}
 for id=1,16 do choices[A.choose("farmer:"..id,crop,animal)]=true end
 check(choices[crop] and choices[animal],"crop work and animal work can both win deterministic selection")
-local oldCullConfig=U.config
-U.config=function(name) if name=="animalCullEnabled" then return 1 end return oldCullConfig(name) end
+local oldCullConfig = SC.Config._setForTests("animalCullEnabled", 1)
 local function adult(id,female,age)
     return {id=id,female=female,age=age,baby=false,oddball=false,held=false,led=false,
         wild=false,cullKnown=true,laying=female==true,name=""}
@@ -574,7 +568,7 @@ birds[3].laying=false
 check(A.cullPlan(census,cullTarget,evidence)==4,"past-laying hens precede laying hens")
 census.hens=2 table.remove(birds,4)
 check(A.cullPlan(census,cullTarget,evidence)==nil,"the last rooster and minimum hens are protected")
-U.config=oldCullConfig
+SC.Config._setForTests("animalCullEnabled", oldCullConfig)
 -- An active job must renew its audit even when earlier scans exhaust the frame.
 fresh(2,1)
 candidate=A.candidate(F.base)

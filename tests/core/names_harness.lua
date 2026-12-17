@@ -8,7 +8,7 @@ local settings = {
     nicknameFamiliarity = 25, nicknameFriendlyOpinion = 15,
     nicknameRivalTension = 50, nicknameFamiliarForm = 60,
 }
-SC.Config = { get = function(key) return settings[key] end }
+for key, value in pairs(settings) do SC.Config._setForTests(key, value) end
 SC.GameplayUtil = {
     stableHash = function(value)
         return tostring(value):find(":player:Patch", 1, true) and 99 or 100
@@ -103,10 +103,10 @@ assert(Names.setNickname(sarah, "%1", "player") == false)
 assert(Names.setNickname(sarah, "Nurse", "player") == true)
 assert(Names.offer(sarah, "Patches", "earned") == false)
 
-settings.nicknamesEnabled = false
+SC.Config._setForTests("nicknamesEnabled", false)
 assert(Names.callName("friend", sarah) == "Sarah")
 assert(Names.displayName(sarah) == "Sarah Shaw")
-settings.nicknamesEnabled = true
+SC.Config._setForTests("nicknamesEnabled", true)
 
 local profile = {
     id = "new-doctor", identity = { forename = "Rose", surname = "Baker" },

@@ -30,7 +30,7 @@ function P.step(H,now,check,result,setPhase)
             local sandbox=SandboxVars.LivingFellows
             for option,key in pairs({EncountersEnabled="productionEncounterEnabled",FirstMeetingEnabled="firstMeetingEnabled",
                 HouseholdSpawnsEnabled="factionEnabled",OddballsEnabled="oddballsEnabled",BanditCampsEnabled="banditFactionEnabled"}) do
-                if sandbox then sandbox[option]=false end;SC.Config._overrides[key]=false
+                if sandbox then sandbox[option]=false end;SC.Config._setForTests(key, false)
             end
             for _,a in ipairs(SC.Registry.living()) do SC.Actor.remove(a) end
             SC.BaseLife.reset()

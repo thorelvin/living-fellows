@@ -698,10 +698,6 @@ local reactionTopics, reactionState = {}, {
 }
 local savedDialogue = SC.Dialogue
 local savedCommandPeek = SC.Commands.peek
-local reactionOverrides = SC.Config._overrides
-local savedReactionChance = reactionOverrides.wallClimbReactionChancePercent
-local savedReactionActorGap = reactionOverrides.wallClimbReactionActorCooldownMs
-local savedReactionGroupGap = reactionOverrides.wallClimbReactionGroupCooldownMs
 SC.Dialogue = {
     lastSpokenAt = function() return -math.huge end,
     say = function(_, topic)
@@ -710,9 +706,9 @@ SC.Dialogue = {
     end,
 }
 SC.Commands.peek = function() return reactionState end
-reactionOverrides.wallClimbReactionChancePercent = 100
-reactionOverrides.wallClimbReactionActorCooldownMs = 0
-reactionOverrides.wallClimbReactionGroupCooldownMs = 0
+local savedReactionChance = SC.Config._setForTests("wallClimbReactionChancePercent", 100)
+local savedReactionActorGap = SC.Config._setForTests("wallClimbReactionActorCooldownMs", 0)
+local savedReactionGroupGap = SC.Config._setForTests("wallClimbReactionGroupCooldownMs", 0)
 
 local function finishWallOutcome(success, struggle)
     local value, destination = actor(), square(1, 0)
@@ -749,18 +745,18 @@ check(finishWallOutcome(false, true) == "failed"
         and reactionTopics[#reactionTopics] == "traversal.wall.fail",
     "vanilla failure takes precedence over its separate struggle roll")
 local priorReactionCount = #reactionTopics
-reactionOverrides.wallClimbReactionChancePercent = 0
+SC.Config._setForTests("wallClimbReactionChancePercent", 0)
 finishWallOutcome(true, false)
 check(#reactionTopics == priorReactionCount,
     "high-wall voice reactions remain random rather than firing every time")
-reactionOverrides.wallClimbReactionChancePercent = 100
+SC.Config._setForTests("wallClimbReactionChancePercent", 100)
 reactionState.order = "retreat"
 finishWallOutcome(true, false)
 check(#reactionTopics == priorReactionCount,
     "retreat traversal suppresses cosmetic wall chatter so survival keeps priority")
-reactionOverrides.wallClimbReactionChancePercent = savedReactionChance
-reactionOverrides.wallClimbReactionActorCooldownMs = savedReactionActorGap
-reactionOverrides.wallClimbReactionGroupCooldownMs = savedReactionGroupGap
+SC.Config._setForTests("wallClimbReactionChancePercent", savedReactionChance)
+SC.Config._setForTests("wallClimbReactionActorCooldownMs", savedReactionActorGap)
+SC.Config._setForTests("wallClimbReactionGroupCooldownMs", savedReactionGroupGap)
 SC.Commands.peek = savedCommandPeek
 SC.Dialogue = savedDialogue
 T.reset()

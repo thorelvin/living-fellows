@@ -120,6 +120,8 @@ function SC_TEST_DECISION_EVALUATE(emit, kinds)
     local original = {}
     for _, name in ipairs(modules) do original[name] = SC[name] end
     local seen, observations = {}, 0
+    local previousSettle = SC.Config._setForTests("followSettleMs", 0)
+    local previousStagger = SC.Config._setForTests("followSettleStaggerMs", 0)
 
     local function observe(name, setup, inspectRow)
         for _, module in ipairs(modules) do SC[module] = nil end
@@ -132,10 +134,7 @@ function SC_TEST_DECISION_EVALUATE(emit, kinds)
             needs = {}, state = {}, current = 10000,
         }
         SC.GameplayUtil = {
-            config = function(key)
-                if key == "followSettleMs" or key == "followSettleStaggerMs" then return 0 end
-                return nil
-            end,
+            config = SC.Config.get,
             position = position,
             sameFloor = function(a, b) return a.z == b.z end,
             distanceSq = distanceSq,
@@ -444,6 +443,8 @@ function SC_TEST_DECISION_EVALUATE(emit, kinds)
     for _, kind in ipairs(kinds) do
         assert(seen[kind], "no evaluate scenario offers " .. kind)
     end
+    SC.Config._setForTests("followSettleMs", previousSettle)
+    SC.Config._setForTests("followSettleStaggerMs", previousStagger)
     for _, name in ipairs(modules) do SC[name] = original[name] end
     return observations
 end

@@ -286,7 +286,7 @@ testSparePadFit()
 
 local function testClothingTraceGuard()
     local sc = LivingFellows
-    local oldTrace = rawget(sc.Config.values, "logisticsClothingTrace")
+    local oldTrace = sc.Config._setForTests("logisticsClothingTrace", false)
     local oldDiagnostics, score = sc.Diagnostics, sc.Logistics.clothingScore
     for _, mode in ipairs({ "off", "on", "reporter_unavailable" }) do
         local worn = item("Test.TraceWorn", "Clothing", { bodyLocation = "Torso1" })
@@ -313,7 +313,7 @@ local function testClothingTraceGuard()
             if system == "logistics-clothing" and id == fellow.id then messages[#messages + 1] = message end
         end }
         if mode == "reporter_unavailable" then sc.Diagnostics.report = nil end
-        sc.Config.values.logisticsClothingTrace = mode ~= "off"
+        sc.Config._setForTests("logisticsClothingTrace", mode ~= "off")
 
         local result = sc.Logistics.status(fellow)
         local expectedCalls = mode == "on" and 1 or 0
@@ -333,7 +333,7 @@ local function testClothingTraceGuard()
         sc.Logistics.reset(fellow)
         registry[fellow.id], fellow.dead = nil, true
     end
-    sc.Config.values.logisticsClothingTrace = oldTrace
+    sc.Config._setForTests("logisticsClothingTrace", oldTrace)
     sc.Diagnostics, sc.Logistics.clothingScore = oldDiagnostics, score
 end
 testClothingTraceGuard()

@@ -176,22 +176,8 @@ function U.activeNowMs()
     return activeClockAt
 end
 
-local function configLookup(key)
-    local config = SC.Config
-    if type(config) ~= "table" then return nil end
-    if type(config.get) == "function" then
-        local ok, value = pcall(config.get, key)
-        if not ok then ok, value = pcall(config.get, config, key) end
-        if ok and value ~= nil then return value end
-    end
-    if config.values and config.values[key] ~= nil then return config.values[key] end
-    if config.defaults and config.defaults[key] ~= nil then return config.defaults[key] end
-    if config[key] ~= nil and type(config[key]) ~= "function" then return config[key] end
-    return nil
-end
-
 function U.config(key)
-    return configLookup(key)
+    return SC.Config.get(key)
 end
 
 function U.clamp(value, low, high)

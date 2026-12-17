@@ -20,7 +20,7 @@ F.native = setmetatable({}, { __mode = "k" })
 F.nativeStarts = {}
 F.nativeCancels = 0
 F.completedJobs = 0
-F.itemBudget = 256
+SC.Config._setForTests("campStorageItemBudget", 256)
 F.nativeStops = 0
 F.receiptLimit = math.huge
 F.revision = 0
@@ -173,7 +173,7 @@ function F.reset()
     F.navigationRequests, F.nativeStarts = {}, {}
     F.native = setmetatable({}, { __mode = "k" })
     F.nativeCancels, F.completedJobs, F.nativeStops = 0, 0, 0
-    F.itemBudget = 256
+    SC.Config._setForTests("campStorageItemBudget", 256)
     F.receiptLimit, F.revision, F.hour = math.huge, 0, 12
     F.base = {
         zones = {
@@ -186,14 +186,12 @@ function F.reset()
 end
 
 U.nowMs = function() return F.clock end
-U.config = function(key)
-    local values = {
-        farmScanSquaresPerSlice = 8, farmRecoveryPerPulse = 4,
-        farmSeedSpareReserve = 2, campStorageItemBudget = F.itemBudget,
-        farmDayStartHour = 6, farmDayEndHour = 21, farmActionMaxMs = 120000,
-    }
-    return values[key]
-end
+local config = {
+    farmScanSquaresPerSlice = 8, farmRecoveryPerPulse = 4,
+    farmSeedSpareReserve = 2, farmDayStartHour = 6,
+    farmDayEndHour = 21, farmActionMaxMs = 120000,
+}
+for key, value in pairs(config) do SC.Config._setForTests(key, value) end
 U.idOf = function(actor) return actor and actor.id or nil end
 U.position = function(value)
     if not value then return nil end

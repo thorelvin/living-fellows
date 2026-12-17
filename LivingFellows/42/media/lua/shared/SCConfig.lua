@@ -2037,6 +2037,7 @@ SC.Config._values = valueData
 SC.Config._aliases = aliases
 SC.Config._overrides = {}
 local runtimeOverrides = SC.Config._overrides
+SC.Config._testOverrides = nil
 
 local function clamp(value, minimum, maximum)
     value = tonumber(value)
@@ -2138,8 +2139,39 @@ function SC.Config.sandboxSnapshot()
     return result
 end
 
+function SC.Config.setTraceEnabled(key, enabled)
+    if type(enabled) ~= "boolean"
+        or (key ~= "combatTraceEnabled" and key ~= "combatRangedTrace"
+            and key ~= "logisticsClothingTrace" and key ~= "vitalsStatTrace") then
+        return false
+    end
+    valueData[key] = enabled
+    return true
+end
+
+-- Tests can shadow sandbox and catalog values without changing either.
+-- A nil value releases one override. The return value restores a nested edit.
+function SC.Config._setForTests(key, value)
+    assert(type(key) == "string" and valueData[key] ~= nil, "unknown test configuration key " .. tostring(key))
+    local overrides = SC.Config._testOverrides
+    if overrides == nil then
+        if value == nil then return nil end
+        overrides = {}
+        SC.Config._testOverrides = overrides
+    end
+    local previous = overrides[key]
+    overrides[key] = value
+    return previous
+end
+
+function SC.Config._resetForTests()
+    SC.Config._testOverrides = nil
+end
+
 local function effectiveValue(key)
     key = key == "circuitBreakerFailures" and "circuitBreakerErrors" or key
+    local overrides = SC.Config._testOverrides
+    if overrides ~= nil and overrides[key] ~= nil then return overrides[key] end
     if runtimeOverrides[key] ~= nil then return runtimeOverrides[key] end
     return SC.Config._values[key]
 end
@@ -2170,7 +2202,17 @@ function SC.Config.get(section, key)
         if SC.Config._values[section] ~= nil then
             return effectiveValue(section)
         end
-        return SC.Config.sections[section]
+        local view = SC.Config.sections[section]
+        if view ~= nil then return view end
+        if type(section) == "string" and SC.Diagnostics and type(SC.Diagnostics.report) == "function" then
+            local reported = SC.Config._unknownReported or {}
+            SC.Config._unknownReported = reported
+            if not reported[section] then
+                reported[section] = true
+                SC.Diagnostics.report("config", nil, "unknown_config_key", section)
+            end
+        end
+        return nil
     end
     local mapping = SC.Config._aliases[section]
     local flatKey = mapping and mapping[key] or nil

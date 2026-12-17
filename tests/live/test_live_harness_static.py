@@ -269,10 +269,10 @@ require("Harness.factionProgressAt" in lua
         and '"queued=" .. tostring(member.spawnQueued == true)' in lua
         and 'if task.name == "factions"' in lua,
         "faction registration must tolerate healthy deferred spawning and diagnose a real stall")
-require("zombieGrabGraceMs = 60000" in lua
-        and "zombieScratchDamage = 1" in lua
-        and "zombieGrabChance = 0" in lua
-        and "zombieGrabChance = 10" in lua,
+require('SC.Config._setForTests("zombieGrabGraceMs", 60000)' in lua
+        and 'SC.Config._setForTests("zombieScratchDamage", 1)' in lua
+        and 'SC.Config._setForTests("zombieGrabChance", 0)' in lua
+        and 'SC.Config._setForTests("zombieGrabChance", 10)' in lua,
         "incoming-attack probe must not randomly kill the actor needed by later phases")
 require('"setAttackOutcome", "success"' in lua
         and "current - Harness.zObserveStart > 8000" in lua,

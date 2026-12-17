@@ -36,7 +36,7 @@ local safe = {snapshot={threats={},threatCount=0,immediateCount=0,pressure=0}}
 local started = f.clock
 -- Only the default case uses the short survey wait; the others keep standing
 -- on the survey to cover its bounded wait, cooldown and retry.
-if mode ~= "stalled" then SC.Config._overrides.logisticsDepositSurveyWaitMs = math.huge end
+if mode ~= "stalled" then SC.Config._setForTests("logisticsDepositSurveyWaitMs", math.huge) end
 
 if mode == "stalled" then
     local pending, why = L.update(worker,nil,safe)

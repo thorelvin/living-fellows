@@ -41,7 +41,6 @@ Events = {
     OnDeviceText = event(), OnFillWorldObjectContextMenu = event(),
 }
 
-SC.Config = { refreshSandbox = function() return true end }
 local optionDefaults = {
     chatter = "normal", coughSneezes = "normal", ordinaryColds = true,
     protectRecruitedCompanions = false,

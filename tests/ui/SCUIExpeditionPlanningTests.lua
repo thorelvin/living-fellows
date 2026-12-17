@@ -39,7 +39,7 @@ function getSpecificPlayer(index) if index == 0 then return player end end
 local place = { id = "89:9:94:15", label = "Farm", knowledge = "map_metadata_unconfirmed" }
 local goal = positioned(92, 10)
 local leader = { id = "leader", actor = actor, recruited = true, group = "alpha" }
-SC.Config = { get = function(key) if key == "expeditionRoadRoutingEnabled" then return true end end }
+SC.Config._setForTests("expeditionRoadRoutingEnabled", true)
 SC.Registry = {
     byId = function(id) if id == leader.id then return leader end end,
     isActive = function(member, id) return member == actor and id == leader.id end,

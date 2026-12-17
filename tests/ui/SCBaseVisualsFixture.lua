@@ -280,46 +280,44 @@ fixture.summary = {
     },
 }
 
-LivingFellows = {
-    Config = {
-        get = function(key) return fixture.config[key] end,
-    },
-    GameplayUtil = {
-        nowMs = function() return fixture.clock end,
-    },
-    Diagnostics = {
-        report = function(...)
-            fixture.reports[#fixture.reports + 1] = { ... }
-        end,
-    },
-    BaseLife = {
-        summary = function() return fixture.summary end,
-        visualRows = function() return fixture.summary end,
-        resolveObject = function(record)
-            if type(record.objectId) ~= "string" then
-                return nil, "legacy_object_identity_unavailable"
-            end
-            return record.object
-        end,
-        zoneDraft = function() return fixture.draft end,
-        isInside = function(point)
-            return point.z == 0 and point.x >= 8 and point.x <= 18
-                and point.y >= 8 and point.y <= 18
-        end,
-        zoneInsideAreaUnion = function(zone)
-            return zone.z == 0 and zone.x1 >= 8 and zone.x2 <= 18
-                and zone.y1 >= 8 and zone.y2 <= 18
-        end,
-        parkingZoneValid = function(zone)
-            return zone.z == 0 and zone.x1 >= 8 and zone.x2 <= 38
-                and zone.y1 >= 8 and zone.y2 <= 38
-        end,
-    },
-    Registry = {
-        records = function() return fixture.records end,
-        isActive = function(actor, id)
-            return (actor == companion and id == "sc-addy")
-                or (actor == fixture.otherCompanion and id == "sc-beth")
-        end,
-    },
+local SC = LivingFellows
+for key, value in pairs(fixture.config) do SC.Config._setForTests(key, value) end
+SC.GameplayUtil = {
+    nowMs = function() return fixture.clock end,
+    config = SC.Config.get,
+}
+SC.Diagnostics = {
+    report = function(...)
+        fixture.reports[#fixture.reports + 1] = { ... }
+    end,
+}
+SC.BaseLife = {
+    summary = function() return fixture.summary end,
+    visualRows = function() return fixture.summary end,
+    resolveObject = function(record)
+        if type(record.objectId) ~= "string" then
+            return nil, "legacy_object_identity_unavailable"
+        end
+        return record.object
+    end,
+    zoneDraft = function() return fixture.draft end,
+    isInside = function(point)
+        return point.z == 0 and point.x >= 8 and point.x <= 18
+            and point.y >= 8 and point.y <= 18
+    end,
+    zoneInsideAreaUnion = function(zone)
+        return zone.z == 0 and zone.x1 >= 8 and zone.x2 <= 18
+            and zone.y1 >= 8 and zone.y2 <= 18
+    end,
+    parkingZoneValid = function(zone)
+        return zone.z == 0 and zone.x1 >= 8 and zone.x2 <= 38
+            and zone.y1 >= 8 and zone.y2 <= 38
+    end,
+}
+SC.Registry = {
+    records = function() return fixture.records end,
+    isActive = function(actor, id)
+        return (actor == companion and id == "sc-addy")
+            or (actor == fixture.otherCompanion and id == "sc-beth")
+    end,
 }

@@ -6,7 +6,7 @@ local commandViews, visuals, poses, durations, lines, pacing = {}, {}, {}, {}, {
 local originalMove, originalDialogue = U.move, SC.Dialogue.say
 SC.Commands.peek = function(actor) return commandViews[actor] end
 SC.Performance.preciseNowMs = function() return f.clock end
-SC.Config._values.scavengeLootReactionChancePercent = 100
+SC.Config._setForTests("scavengeLootReactionChancePercent", 100)
 SC.Dialogue.say = function(actor, topic, _, params)
     lines[#lines + 1] = { actor = actor, topic = topic, name = params[1] }
     return true, params[1]
@@ -172,8 +172,7 @@ do
 
     local scanWorker = f.actor("expedition-loot-revision", -44, -33, { inventory = f.inventory(nails(81)) })
     local old = scanWorker.inventory.items[1]
-    local oldLimit = SC.Config._values.logisticsInventoryItemBudget
-    SC.Config._values.logisticsInventoryItemBudget = 4
+    local oldLimit = SC.Config._setForTests("logisticsInventoryItemBudget", 4)
     local work = {}
     check(Logistics.lootAudit(scanWorker, work) == nil, "large inventory audit yields its first slice")
     local replacement = f.item("Base.Bandage", "Medical", { weight = .05 })
@@ -184,7 +183,7 @@ do
     loot = Logistics.lootAudit(scanWorker, work)
     check(loot and #loot.items == 81 and loot.items[1].item ~= old and loot.items[81].item == replacement,
         "completed revision-safe audit contains the exact live replacement")
-    SC.Config._values.logisticsInventoryItemBudget = oldLimit
+    SC.Config._setForTests("logisticsInventoryItemBudget", oldLimit)
 end
 
 do
@@ -815,7 +814,7 @@ check(walking and walkReason ~= "storage_route_pending" and SC.Logistics.busy(ac
         and actor.modData.LF_LootReturnPending,
     "a stalled survey sends delivery to the nearest shelf after a short wait: " .. tostring(walkReason))
 -- Without that wait, the survey's own bound pauses delivery for a retry.
-SC.Config._overrides.logisticsDepositSurveyWaitMs = math.huge
+SC.Config._setForTests("logisticsDepositSurveyWaitMs", math.huge)
 SC.Logistics.reset(actor)
 SC.Logistics.update(actor, nil, safe)
 f.clock = f.clock + 15100
@@ -829,7 +828,7 @@ check(surveys == before and actor.modData.LF_LootReturnPending,
 SC.Logistics.retryLootDelivery(actor); SC.Logistics.update(actor, nil, safe)
 check(surveys > before and actor.modData.LF_LootReturnRetryAt == nil, "manual retry restarts the survey without discarding cargo")
 SC.Navigation.selectInteraction = originalSelect
-SC.Config._overrides.logisticsDepositSurveyWaitMs = nil
+SC.Config._setForTests("logisticsDepositSurveyWaitMs", nil)
 SC.Logistics.reset(actor)
 base.isInside, base.active, base.storageRows, base.storage, base.resolveContainer =
     oldInside, oldActive, oldRows, oldStorage, oldResolve

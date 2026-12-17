@@ -74,11 +74,7 @@ end
 U.idOf = function(value) return value and value.id end
 U.canSee = function() return true end
 U.refreshContainerVisuals = function() end
-local oldConfig = SC.Config.get
-SC.Config.get = function(key)
-    if key == "debugSpawnEnabled" then return true end
-    return oldConfig(key)
-end
+SC.Config._setForTests("debugSpawnEnabled", true)
 SC.Registry = { byId = function(id) return actors[id] end }
 SC.FactionWorld = { notePlayerAction = function(id, kind)
     rescue[#rescue + 1] = { id = id, kind = kind }

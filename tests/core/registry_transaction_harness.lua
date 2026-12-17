@@ -152,19 +152,12 @@ do
 end
 
 do
-    local originalGet = SC.Config.get
-    SC.Config.get = function(...)
-        local arguments = { ... }
-        if arguments[1] == "orders" and arguments[2] == "defaultScavenge" then
-            return false
-        end
-        return originalGet(...)
-    end
+    local previousScavenge = SC.Config._setForTests("defaultScavenge", false)
     local candidate = actorWith()
     local record = SC.Registry.register(candidate, {
         id = "sc-default-false", recruited = true,
     })
-    SC.Config.get = originalGet
+    SC.Config._setForTests("defaultScavenge", previousScavenge)
     check(record ~= nil and record.scavenge == false
             and record.state.order.scavenge == false,
         "configured defaultScavenge=false survives registry defaulting")

@@ -2873,13 +2873,13 @@ local function onSupportButton(target, button)
     }
     if traceSwitches[action] then
         if SC.Config == nil or type(SC.Config.get) ~= "function"
-            or type(SC.Config._values) ~= "table" then
+            or type(SC.Config.setTraceEnabled) ~= "function" then
             setButtonFeedback(target, UI.text("UI_SC_Debug_TraceUnavailable"), false)
             return
         end
         local key = traceSwitches[action]
         local nextState = SC.Config.get(key) ~= true
-        SC.Config._values[key] = nextState
+        SC.Config.setTraceEnabled(key, nextState)
         if nextState and action == "combat_trace" and SC.CombatTrace
             and type(SC.CombatTrace.reset) == "function" then
             pcall(SC.CombatTrace.reset)
