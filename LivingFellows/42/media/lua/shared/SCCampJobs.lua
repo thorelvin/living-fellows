@@ -181,6 +181,8 @@ local definitions = {
     },
     farm = {
         owner = "FarmWork",
+        abandonMethod = "releaseForAbandon",
+        abandonFailureReason = "farm_release_failed",
         receiptKind = "farm",
         cancelMethod = "cancelJob",
         cancelRoute = "farm",
@@ -228,6 +230,7 @@ local definitions = {
     },
     gather_materials = {
         owner = "GatherWork",
+        abandonMethod = "remove",
         cancelRoute = "gatherOrder",
         retireManaged = true,
         orderFamily = "gather",
@@ -265,6 +268,7 @@ local definitions = {
     },
     production = {
         owner = "Production",
+        abandonMethod = "remove",
         cancelRoute = "productionOrder",
         retireManaged = true,
         orderFamily = "production",
@@ -474,6 +478,28 @@ function Jobs.exactCargoOwner(kind)
     local entry = Jobs.definition(kind)
     local owner = entry.exactCargo and SC[entry.owner]
     return type(owner) == "table" and owner or nil
+end
+
+-- Prepare camp-owned receipts even if their last queued job has gone.
+local campAbandonKinds = {}
+for kind, entry in pairs(definitions) do
+    if entry.abandonMethod and entry.abandonMethod ~= "remove" then
+        campAbandonKinds[#campAbandonKinds + 1] = kind
+    end
+end
+table.sort(campAbandonKinds)
+
+function Jobs.prepareAbandon()
+    for _, kind in ipairs(campAbandonKinds) do
+        local entry = Jobs.definition(kind)
+        local owner = SC[entry.owner]
+        local prepare = owner and owner[entry.abandonMethod]
+        if type(prepare) == "function" then
+            local released, reason = prepare("camp_abandoned")
+            if released ~= true then return false, reason or entry.abandonFailureReason end
+        end
+    end
+    return true
 end
 
 local function hasWorker(id)

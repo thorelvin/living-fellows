@@ -6024,88 +6024,103 @@ local function cancelRoleJobsFor(actorId, role)
     return true
 end
 
--- Leave the active camp so a new one can be set somewhere else. Running work
--- is cancelled through each order's own path, residents leave duty, and the
--- camp record goes with its zones, storages and blueprints. World objects,
--- buildings and stored items stay where they are. A build the player is doing
--- by hand must finish first, and a cancel that refuses (a farm job still
--- recovering) stops the abandonment with its reason and the camp in place.
+-- Steps commit in order. If a later action refuses, keep the completed
+-- settlements and leave the camp in place, so another attempt can continue.
+operations.abandonSteps = {
+    function()
+        if SC.BaseWatch and SC.BaseWatch.current and SC.BaseWatch.current() then
+            return false, "base_watch_active"
+        end
+        return true
+    end,
+    function(base)
+        if base.chefOwnedHeat and SC.ChefHeat then
+            local cooker, reason = SC.ChefHeat.resolve(base.chefOwnedHeat)
+            if cooker and SC.ChefHeat.lit(cooker) or not cooker and reason ~= "chef_cooker_replaced" then
+                return false, "chef_fire_shutdown_pending"
+            end
+            base.chefOwnedHeat = nil
+        end
+        return true
+    end,
+    function(base)
+        for _, job in ipairs(base.jobs) do
+            if job.state == "manual" then return false, "player_build_in_progress" end
+        end
+        return true
+    end,
+    function()
+        return SC.CampJobs.prepareAbandon()
+    end,
+    function(base)
+        local function orderIds(owner)
+            local ids = {}
+            for _, order in ipairs(owner and owner.orders or {}) do
+                if not orderIsTerminal(order) then ids[#ids + 1] = order.id end
+            end
+            return ids
+        end
+        for _, id in ipairs(orderIds(productionFor(base))) do
+            if productionOrderIn(base, id) then
+                local okay, reason = BaseLife.cancelProductionOrder(id)
+                if okay ~= true then return false, reason or "base_abandon_cancel_failed" end
+            end
+        end
+        for _, id in ipairs(orderIds(workFor(base))) do
+            if workOrderIn(base, id) then
+                local okay, reason = BaseLife.cancelGatherOrder(id)
+                if okay ~= true then return false, reason or "base_abandon_cancel_failed" end
+            end
+        end
+        return true
+    end,
+    function(base)
+        local jobIds = {}
+        for _, job in ipairs(base.jobs) do jobIds[#jobIds + 1] = job.id end
+        for _, id in ipairs(jobIds) do
+            local job, index = findById(base.jobs, id)
+            if job and SC.CampJobs.definition(job.type).abandonMethod then
+                -- Orders and camp-wide receipts were settled in the earlier steps.
+                table.remove(base.jobs, index)
+            elseif job and job.state ~= "completed" and job.state ~= "cancelled" then
+                local okay, reason = BaseLife.cancelJob(id)
+                if okay ~= true then return false, reason or "base_abandon_cancel_failed" end
+            end
+        end
+        return true
+    end,
+    function(base)
+        if SC.FishingNets then
+            local settled, reason = SC.FishingNets.abandon(base)
+            if not settled then return false, reason end
+        end
+        return true
+    end,
+    function(base, state)
+        local leaving = {}
+        for id, resident in pairs(state.residents) do
+            if resident.baseId == base.id then leaving[#leaving + 1] = id end
+        end
+        for _, id in ipairs(leaving) do
+            if state.residents[id].duty == true then BaseLife.setDuty(id, false) end
+        end
+        -- A resident belongs to its camp, and a save refuses one that names a camp
+        -- that no longer exists. Joining the next camp assigns a role afresh.
+        for _, id in ipairs(leaving) do
+            state.residents[id] = nil
+            residentAudit.remove(id)
+        end
+        return true
+    end,
+}
+
+-- Leave the active camp while keeping its buildings and stored items.
 function BaseLife.abandon()
     local state, base = ensure(), activeBase()
     if not base then return false, "base_missing" end
-    if SC.BaseWatch and SC.BaseWatch.current and SC.BaseWatch.current() then
-        return false, "base_watch_active"
-    end
-    if base.chefOwnedHeat and SC.ChefHeat then
-        local cooker, reason = SC.ChefHeat.resolve(base.chefOwnedHeat)
-        if cooker and SC.ChefHeat.lit(cooker) or not cooker and reason ~= "chef_cooker_replaced" then
-            return false, "chef_fire_shutdown_pending"
-        end
-        base.chefOwnedHeat = nil
-    end
-    for _, job in ipairs(base.jobs) do
-        if job.state == "manual" then return false, "player_build_in_progress" end
-    end
-    -- Abandoning ends the camp's claim on its farm work. Produce or borrowed
-    -- supplies a farmer still carries become its own, since no camp storage
-    -- remains to return them to, and the farm receipts go with the camp.
-    if SC.FarmWork and type(SC.FarmWork.releaseForAbandon) == "function" then
-        local released, releaseReason = SC.FarmWork.releaseForAbandon("camp_abandoned")
-        if released ~= true then return false, releaseReason or "farm_release_failed" end
-    end
-    -- Each order and job is cancelled through its own path, which stops the
-    -- worker's action and settles that system's records. Those effects stay
-    -- valid if a later cancel refuses: the camp is then kept with less work
-    -- and the player tries again. Restoring this document alone would leave
-    -- orders marked running whose runtime other systems had already dropped.
-    local function orderIds(owner)
-        local ids = {}
-        for _, order in ipairs(owner and owner.orders or {}) do
-            if not orderIsTerminal(order) then ids[#ids + 1] = order.id end
-        end
-        return ids
-    end
-    for _, id in ipairs(orderIds(productionFor(base))) do
-        if productionOrderIn(base, id) then
-            local okay, reason = BaseLife.cancelProductionOrder(id)
-            if okay ~= true then return false, reason or "base_abandon_cancel_failed" end
-        end
-    end
-    for _, id in ipairs(orderIds(workFor(base))) do
-        if workOrderIn(base, id) then
-            local okay, reason = BaseLife.cancelGatherOrder(id)
-            if okay ~= true then return false, reason or "base_abandon_cancel_failed" end
-        end
-    end
-    local jobIds = {}
-    for _, job in ipairs(base.jobs) do jobIds[#jobIds + 1] = job.id end
-    for _, id in ipairs(jobIds) do
-        local job, index = findById(base.jobs, id)
-        if job and (job.type == "gather_materials" or job.type == "production"
-            or job.type == "farm") then
-            -- Its order was cancelled above, or its farmer was released.
-            table.remove(base.jobs, index)
-        elseif job and job.state ~= "completed" and job.state ~= "cancelled" then
-            local okay, reason = BaseLife.cancelJob(id)
-            if okay ~= true then return false, reason or "base_abandon_cancel_failed" end
-        end
-    end
-    if SC.FishingNets then
-        local settled, reason = SC.FishingNets.abandon(base)
-        if not settled then return false, reason end
-    end
-    local leaving = {}
-    for id, resident in pairs(state.residents) do
-        if resident.baseId == base.id then leaving[#leaving + 1] = id end
-    end
-    for _, id in ipairs(leaving) do
-        if state.residents[id].duty == true then BaseLife.setDuty(id, false) end
-    end
-    -- A resident belongs to its camp, and a save refuses one that names a camp
-    -- that no longer exists. Joining the next camp assigns a role afresh.
-    for _, id in ipairs(leaving) do
-        state.residents[id] = nil
-        residentAudit.remove(id)
+    for _, step in ipairs(operations.abandonSteps) do
+        local okay, reason = step(base, state)
+        if okay ~= true then return false, reason end
     end
     local farmZones = {}
     for _, zone in ipairs(base.zones) do

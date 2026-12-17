@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.254 - Camp abandonment declarations
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Declare job-specific abandonment steps and keep the existing order of safety checks, farm recovery, order cancellation and resident release.
+
 ## 0.27.253 - Job role settlement declarations
 
 Bridge protocol 42.22-isocompanion-41.
