@@ -252,4 +252,27 @@ SC.OddballJedediah.storyRules = {
     end,
 }
 
+function Jedediah.configureResident(context, tools)
+    local site, house, spawn = context.site, context.house, context.spawn
+    local name, player = context.name, context.player
+    local allowSeen = context.allowSeen
+    site.animalSpawns = tools.animalPostsIn(house, name, player,
+        allowSeen, context.definition.residentSetup.animalCount, spawn)
+    if not site.animalSpawns then return nil end
+    for radius = 6, 30, 3 do
+        for angle = 0, 15 do
+            local theta = angle * math.pi / 8
+            local trail = U().gridSquare(
+                math.floor(spawn.x + math.cos(theta) * radius),
+                math.floor(spawn.y + math.sin(theta) * radius), 0)
+            if trail and tools.roadSquare(trail) then
+                site.trail = tools.point(trail); break
+            end
+        end
+        if site.trail then break end
+    end
+    if not site.trail then return nil end
+    return site
+end
+
 return Jedediah

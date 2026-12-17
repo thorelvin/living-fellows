@@ -1250,6 +1250,7 @@ $nativeHabitActionFixtures = @(
     (Join-Path $Client 'SCOddballMilli.lua'),
     (Join-Path $Client 'SCOddballPurdy.lua'),
     (Join-Path $Client 'SCOddballBedridden.lua'),
+    (Join-Path $Client 'SCOddballSleeper.lua'),
     (Join-Path $Client 'SCOddballFurryPack.lua'),
     (Join-Path $Client 'SCOddballHitchhiker.lua'),
     (Join-Path $Client 'SCOddballGunShop.lua'),
@@ -1321,6 +1322,7 @@ $folkRegistryModules = @(Get-ChildItem -LiteralPath $Client -File -Filter 'SCOdd
     (Join-Path $Client 'SCBedGeometry.lua'),
     (Join-Path $Client 'SCSpawnSafety.lua'),
     (Join-Path $Client 'SCOddballs.lua'),
+    (Join-Path $Client 'SCOddballClem.lua'),
     (Join-Path $Core 'oddball_random_selection_harness.lua')) }
 @{ Name = 'oddball-schedule'; Extended = $true; Files = @(
     (Join-Path $Core 'core_fixture.lua'),

@@ -261,4 +261,60 @@ function Werewolf.action(group, action, player)
     return false, "unknown_dalton_choice"
 end
 
+function Werewolf.configureResident(context, tools)
+    local site, house, spawn = context.site, context.house, context.spawn
+    local player = context.player
+    local allowSeen = context.allowSeen
+    local bounds = house.bounds or {}
+    for x = bounds.x1, bounds.x2 do
+        for y = bounds.y1, bounds.y2 do
+            local cellarSquare = U().gridSquare(x, y, -1)
+            local cellarName = tools.roomName(cellarSquare)
+            if cellarSquare and tools.candidateUnseen(cellarSquare,
+                player, allowSeen)
+                and (cellarName == "basement"
+                    or cellarName == "cellar"
+                    or cellarName == "storage") then
+                site.cellar = tools.point(cellarSquare)
+                U().squareObjects(cellarSquare, function(object, index)
+                    if not site.cellarDoor
+                        and U().instanceOf(object, "IsoDoor") then
+                        site.cellarDoor = { x = x, y = y, z = -1,
+                            objectIndex = index, kind = "door" }
+                    end
+                end, 64)
+            end
+            if site.cellar and site.cellarDoor then break end
+        end
+        if site.cellar and site.cellarDoor then break end
+    end
+    if not site.cellar or not site.cellarDoor then return nil end
+    for radius = 15, 25, 5 do
+        for angle = 0, 15 do
+            local theta = angle * math.pi / 8
+            local treeSquare = U().gridSquare(
+                math.floor(spawn.x + math.cos(theta) * radius),
+                math.floor(spawn.y + math.sin(theta) * radius), 0)
+            local tree = treeSquare and select(1,
+                U().call(treeSquare, "getTree"))
+            if tree then
+                local tx, ty = U().position(treeSquare)
+                for _, offset in ipairs({ { 1, 0 }, { -1, 0 },
+                    { 0, 1 }, { 0, -1 } }) do
+                    local target = U().gridSquare(
+                        math.floor(tx + offset[1]),
+                        math.floor(ty + offset[2]), 0)
+                    if tools.candidateUnseen(target, player, allowSeen) then
+                        site.woods = tools.point(target); break
+                    end
+                end
+            end
+            if site.woods then break end
+        end
+        if site.woods then break end
+    end
+    if not site.woods then return nil end
+    return site
+end
+
 return Werewolf

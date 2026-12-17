@@ -297,4 +297,45 @@ function Merle.action(group, action, player)
     return true, "granddaddy_ring_received"
 end
 
+function Merle.configureResident(context, tools)
+    local site, house = context.site, context.house
+    local player = context.player
+    local allowSeen = context.allowSeen
+    local bounds = house.bounds or {}
+    local floorIsNatural = function(option)
+        local floor = option and select(1, U().call(option, "getFloor"))
+        local texture = floor and select(1,
+            U().call(floor, "getTextureName")) or ""
+        texture = tostring(texture or "")
+        return string.sub(texture, 1, 23) == "floors_exterior_natural"
+            or string.sub(texture, 1, 17) == "blends_natural_01"
+    end
+    for _, side in ipairs({ -1, 1 }) do
+        if site.grave then break end
+        for gap = 2, 8 do
+            if site.grave then break end
+            local y = side < 0 and bounds.y1 - gap or bounds.y2 + gap
+            for x = bounds.x1, bounds.x2 do
+                local target = U().gridSquare(x, y, 0)
+                local partner = U().gridSquare(x - 1, y, 0)
+                local post = U().gridSquare(x, y + side, 0)
+                if target and partner and post
+                    and floorIsNatural(target)
+                    and floorIsNatural(partner)
+                    and tools.roomName(target) == nil
+                    and tools.roomName(partner) == nil
+                    and U().isSquareFree(target)
+                    and U().isSquareFree(partner)
+                    and tools.candidateUnseen(post, player, allowSeen) then
+                    site.grave = tools.point(target)
+                    site.spawn = tools.point(post)
+                    break
+                end
+            end
+        end
+    end
+    if not site.grave then return nil end
+    return site
+end
+
 return Merle

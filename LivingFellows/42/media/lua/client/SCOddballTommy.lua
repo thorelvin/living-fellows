@@ -223,4 +223,28 @@ SC.OddballTommy.storyRules = {
     end,
 }
 
+function Tommy.configureResident(context, tools)
+    local site, house, spawn = context.site, context.house, context.spawn
+    local name, player = context.name, context.player
+    local allowSeen = context.allowSeen
+    site.animalSpawns = tools.animalPostsIn(house, name, player,
+        allowSeen, context.definition.residentSetup.animalCount, spawn)
+    if not site.animalSpawns then return nil end
+    for radius = 12, 60, 4 do
+        for angle = 0, 15 do
+            local theta = angle * math.pi / 8
+            local road = U().gridSquare(
+                math.floor(spawn.x + math.cos(theta) * radius),
+                math.floor(spawn.y + math.sin(theta) * radius), 0)
+            if road and tools.roadSquare(road)
+                and tools.candidateUnseen(road, player, allowSeen) then
+                site.racePost = tools.point(road); break
+            end
+        end
+        if site.racePost then break end
+    end
+    if not site.racePost then return nil end
+    return site
+end
+
 return Tommy

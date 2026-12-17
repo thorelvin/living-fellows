@@ -466,4 +466,13 @@ function Lonnie.action(group, action, player, payload)
     return false, "unsupported_lonnie_action"
 end
 
+function Lonnie.configureResident(context, tools)
+    local site, house, spawn = context.site, context.house, context.spawn
+    local building = context.building
+    site.altar = tools.altarIn(house, spawn)
+    site.vestry, site.vestryDoor = tools.vestryIn(house, building)
+    if not site.vestry or not site.vestryDoor then return nil end
+    return site
+end
+
 return Lonnie

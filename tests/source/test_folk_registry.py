@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-from collections import Counter
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -15,7 +14,6 @@ from test_config_contract import lua_string
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "LivingFellows/42/media/lua/client/SCOddballs.lua"
-EXCEPTIONS = Path(__file__).with_name("folk_registry_exceptions.txt")
 
 
 @dataclass(frozen=True)
@@ -25,10 +23,6 @@ class Reference:
     owner: str
     context: str
     line: int
-
-    @property
-    def key(self):
-        return self.folk_id, self.form, self.owner, self.context
 
 
 def definition_ids(tokens, ends):
@@ -90,61 +84,24 @@ def references(source):
     return len(ids), found
 
 
-def read_exceptions(path):
-    allowed = Counter()
-    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        entry = json.loads(line)
-        if not isinstance(entry, list) or len(entry) != 4 or not all(isinstance(field, str) and field for field in entry):
-            raise ValueError(f"{path.name}:{number}: expected a Folk ID, token form, owner and token context")
-        allowed[tuple(entry)] += 1
-    return allowed
-
-
-def verify(source, found, allowed):
-    remaining = allowed.copy()
-    problems = []
-    for reference in found:
-        if remaining[reference.key]:
-            remaining[reference.key] -= 1
-        else:
-            problems.append(
-                f"{source.name}:{reference.line}: Folk ID {reference.folk_id!r} outside definitions "
-                f"({reference.form}, {reference.owner}): {reference.context}"
-            )
-    for (folk_id, form, owner, context), count in sorted((+remaining).items()):
-        problems.append(f"unused Folk ID exception {folk_id!r} ({form}, {owner}, {count}): {context}")
-    if problems:
-        raise ValueError("\n".join(problems))
-
-
-def record_exceptions(path, found):
-    # Bootstrap once from the integrated S1 source. Thereafter remove entries
-    # when their references are removed, so newly introduced sites fail CI.
-    with path.open("x", encoding="utf-8", newline="\n") as output:
-        for key in sorted(reference.key for reference in found):
-            output.write(json.dumps(key, ensure_ascii=False) + "\n")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=SOURCE)
-    parser.add_argument("--exceptions", type=Path, default=EXCEPTIONS)
-    parser.add_argument("--record-exceptions", action="store_true", help="create a missing initial exception ledger")
     args = parser.parse_args()
     try:
         count, found = references(args.source.read_text(encoding="utf-8-sig"))
-        if args.record_exceptions:
-            record_exceptions(args.exceptions, found)
-            print(f"FOLK_REGISTRY_EXCEPTIONS_RECORDED definitions={count} exceptions={len(found)}")
-            return 0
-        allowed = read_exceptions(args.exceptions)
-        verify(args.source, found, allowed)
     except (OSError, ValueError) as error:
         print(f"FOLK_REGISTRY_FAIL {error}")
         return 1
-    print(f"FOLK_REGISTRY_PASS definitions={count} references={len(found)} exceptions={sum(allowed.values())}")
+    if found:
+        for reference in found:
+            print(
+                f"FOLK_REGISTRY_FAIL {args.source.name}:{reference.line}: "
+                f"Folk ID {reference.folk_id!r} outside definitions "
+                f"({reference.form}, {reference.owner}): {reference.context}"
+            )
+        return 1
+    print(f"FOLK_REGISTRY_PASS definitions={count} references=0")
     return 0
 
 

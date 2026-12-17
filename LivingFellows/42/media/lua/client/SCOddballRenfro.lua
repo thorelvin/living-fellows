@@ -189,4 +189,28 @@ SC.OddballRenfro.storyRules = {
     end,
 }
 
+function Renfro.configureResident(context, tools)
+    local site, house, spawn = context.site, context.house, context.spawn
+    local player = context.player
+    local allowSeen = context.allowSeen
+    local animalCount = context.definition.residentSetup.animalCount
+    if tools.partyOpening(house, spawn, "window") then return nil end
+    local room = select(1, U().call(U().gridSquare(spawn.x,
+        spawn.y, spawn.z or 0), "getRoom"))
+    site.animalSpawns = {}
+    for _, position in ipairs(house.interior or {}) do
+        local option = U().gridSquare(position.x, position.y,
+            position.z or 0)
+        if option and (position.x ~= spawn.x or position.y ~= spawn.y
+            or position.z ~= spawn.z)
+            and select(1, U().call(option, "getRoom")) == room
+            and tools.candidateUnseen(option, player, allowSeen) then
+            site.animalSpawns[#site.animalSpawns + 1] = tools.point(option)
+            if #site.animalSpawns == animalCount then break end
+        end
+    end
+    if #site.animalSpawns < animalCount then return nil end
+    return site
+end
+
 return Renfro

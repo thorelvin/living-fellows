@@ -568,4 +568,16 @@ function Virgil.action(group, action, player, payload)
     return false, "unsupported_virgil_action"
 end
 
+function Virgil.configureResident(context, tools)
+    local site, house = context.site, context.house
+    local player = context.player
+    local building = context.building
+    site.mailTargets, site.homeTarget, site.homeZombie =
+        tools.mailTargetsNear(house, building, player)
+    if not site.mailTargets or not site.homeTarget or not site.homeZombie then
+        return nil
+    end
+    return site
+end
+
 return Virgil

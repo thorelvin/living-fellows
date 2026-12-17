@@ -219,4 +219,25 @@ function Kris.action(group, action, player)
     return true, "kris_" .. value.judgment
 end
 
+function Kris.configureResident(context, tools)
+    local site, house, spawn = context.site, context.house, context.spawn
+    local player = context.player
+    local allowSeen = context.allowSeen
+    for _, position in ipairs(house.interior or {}) do
+        local candidate = U().gridSquare(position.x, position.y,
+            position.z or 0)
+        local candidateRoom = tools.roomName(candidate)
+        if (candidateRoom == "storage" or candidateRoom == "stockroom"
+            or candidateRoom == "toystorage")
+            and tools.candidateUnseen(candidate, player, allowSeen)
+            and (position.x - spawn.x) ^ 2
+                + (position.y - spawn.y) ^ 2 >= 9 then
+            site.elvesRoom = tools.point(candidate)
+            break
+        end
+    end
+    if not site.elvesRoom then return nil end
+    return site
+end
+
 return Kris

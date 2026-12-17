@@ -3,10 +3,10 @@
 local R = SC_TEST_FOLK_REGISTRY
 local siteHelpers = "siteForResident bedriddenSite smokerSite survivalistSite churchUnderSiege coopIn nearbyTruck "
     .. "otherRoomTile partyOpening rabbitSpawns shopWindowToOutside shopDoorToOutside streetPostsBeyond feudPositions "
-    .. "siteForDefenseLeague siteForRadioVan siteForForestSoldier siteForKnight siteForRoyce siteForMose "
+    .. "configureResident siteForDefenseLeague siteForRadioVan siteForForestSoldier siteForKnight siteForRoyce siteForMose "
     .. "siteForVisitors siteForRivals siteForEbb siteForBigChris siteForRed"
 
-R.capture("isResidentRoom siteForResident ambientSiteFor residentSiteConfigurators")
+R.capture("isResidentRoom siteForResident ambientSiteFor")
 R.wrap(siteHelpers)
 
 function R.sites(registry)
@@ -103,12 +103,7 @@ function R.sites(registry)
 
     -- Setup effects have their own rows. Keep them out of site selection
     -- here so this replay can see the routing around their placement work.
-    local configurators = locals.residentSiteConfigurators
-    local savedConfigurators = {}
-    for index, configure in ipairs(configurators) do
-        savedConfigurators[index] = configure
-        configurators[index] = function() return false end
-    end
+    overrides.configureResident = function() return false end
 
     local definitionsById, preferredRooms = {}, {}
     for _, definition in ipairs(registry.definitions) do
@@ -180,9 +175,6 @@ function R.sites(registry)
     run(definitionsById.gunshop_bob_kenley, "ambient", "visited-building", { visited = true })
     run(definitionsById.gunshop_bob_kenley, "ambient", "unmatched-room", { room = "kitchen" })
 
-    for index, configure in ipairs(savedConfigurators) do
-        configurators[index] = configure
-    end
     SC.OddballBitten.bitesInfect = oldBitesInfect
     SC.GameplayUtil, SC.Factions = oldUtility, oldFactions
     R.setLocalOverrides(oldOverrides)

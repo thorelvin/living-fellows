@@ -1,11 +1,6 @@
 -- SPDX-License-Identifier: MIT
--- Groups that drive the faction layer and the Strange Folk registry with no
--- encounter behaviour loaded. What the faction layer asks of one encounter
--- lives in that encounter's module (storyRules, and June's loose-rabbit
--- reaction, which SCFactions used to run itself), so such a group loads the
--- modules it needs and this fixture keeps only those: every other registry
--- lookup for behaviour still finds nothing, exactly as before.
-
+-- Keep the hooks needed by tests that drive the faction layer and resident
+-- placement. Leave other encounter behavior out of these fixtures.
 local SC = LivingFellows
 local kept = {}
 for name, module in pairs(SC) do
@@ -16,6 +11,7 @@ for name, module in pairs(SC) do
 end
 assert(#kept > 0, "story rules fixture: no encounter module with storyRules is loaded")
 for _, name in ipairs(kept) do
-    SC[name] = { storyRules = SC[name].storyRules,
-        onWildAnimalHurt = SC[name].onWildAnimalHurt }
+    local module = SC[name]
+    SC[name] = { storyRules = module.storyRules, configureResident = module.configureResident,
+        onWildAnimalHurt = module.onWildAnimalHurt }
 end

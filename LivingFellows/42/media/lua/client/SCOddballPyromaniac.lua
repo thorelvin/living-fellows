@@ -404,4 +404,71 @@ SC.OddballPyromaniac.storyRules = {
     end,
 }
 
+function Pyro.configureResident(context, tools)
+    local site, house, spawn = context.site, context.house, context.spawn
+    local bounds = house.bounds or {}
+    if not bounds.x1 or not bounds.x2 or not bounds.y1 or not bounds.y2
+        or (bounds.x2 - bounds.x1 + 1) * (bounds.y2 - bounds.y1 + 1) > 900 then
+        return nil
+    end
+    local spawnSquare = U().gridSquare(spawn.x, spawn.y, spawn.z or 0)
+    local spawnRoom = select(1, U().call(spawnSquare, "getRoom"))
+    local candidates, seen = {}, {}
+    for _, position in ipairs(house.interior or {}) do
+        local option = U().gridSquare(position.x, position.y, position.z or 0)
+        local room = option and select(1, U().call(option, "getRoom"))
+        local dx, dy = position.x - spawn.x, position.y - spawn.y
+        if option and spawnRoom and room == spawnRoom
+            and (position.z or 0) == (spawn.z or 0)
+            and dx * dx + dy * dy <= 25 and dx * dx + dy * dy > 0
+            and U().isSquareFree(option) then
+            local candidate = tools.point(option)
+            local key = candidate and tostring(candidate.x) .. ":"
+                .. tostring(candidate.y) or nil
+            if key and not seen[key] then
+                seen[key] = true
+                candidates[#candidates + 1] = candidate
+            end
+        end
+    end
+    if #candidates < 2 then return nil end
+    local hash = type(U().stableHash) == "function"
+        and U().stableHash(tostring(house.id) .. ":pyro-fuel") or 0
+    local wanted = math.min(#candidates, 2 + hash % 5)
+    site.fuelPosts = {}
+    local used = {}
+    for _ = 1, wanted do
+        local best, bestDistance, bestTie
+        for _, candidate in ipairs(candidates) do
+            local key = tostring(candidate.x) .. ":" .. tostring(candidate.y)
+            if not used[key] then
+                local minSquared = #site.fuelPosts == 0
+                    and (candidate.x - spawn.x) ^ 2
+                        + (candidate.y - spawn.y) ^ 2
+                    or math.huge
+                for _, existing in ipairs(site.fuelPosts) do
+                    local dx, dy = candidate.x - existing.x,
+                        candidate.y - existing.y
+                    minSquared = math.min(minSquared, dx * dx + dy * dy)
+                end
+                if #site.fuelPosts == 0 or minSquared >= 4 then
+                    local tie = type(U().stableHash) == "function"
+                        and U().stableHash(tostring(house.id) .. ":pyro:"
+                            .. key) or 0
+                    if best == nil or minSquared > bestDistance
+                        or minSquared == bestDistance and tie > bestTie then
+                        best, bestDistance, bestTie = candidate,
+                            minSquared, tie
+                    end
+                end
+            end
+        end
+        if not best then break end
+        site.fuelPosts[#site.fuelPosts + 1] = best
+        used[tostring(best.x) .. ":" .. tostring(best.y)] = true
+    end
+    if #site.fuelPosts < 2 then return nil end
+    return site
+end
+
 return Pyro

@@ -252,4 +252,51 @@ function Elmer.action(group, action, player)
     return false, "elmer_choice_unavailable"
 end
 
+function Elmer.configureResident(context, tools)
+    local site, house, spawn = context.site, context.house, context.spawn
+    local player = context.player
+    local allowSeen = context.allowSeen
+    local frontDoor = house.primaryEntry
+    if not frontDoor then return nil end
+    for _, position in ipairs(house.interior or {}) do
+        local tile = U().gridSquare(position.x, position.y,
+            position.z or 0)
+        if tools.roomName(tile) == "livingroom" and not site.chair
+            and (position.x - frontDoor.x) ^ 2
+                + (position.y - frontDoor.y) ^ 2 <= 12 * 12 then
+            U().squareObjects(tile, function(object, index)
+                local label = select(1, U().call(object, "getName"))
+                local sprite = select(1, U().call(object, "getSprite"))
+                local spriteName = sprite and select(1,
+                    U().call(sprite, "getName")) or ""
+                label = string.lower(tostring(label or ""))
+                spriteName = string.lower(tostring(spriteName or ""))
+                if string.find(label, "armchair", 1, true)
+                    or string.find(spriteName,
+                        "furniture_seating_indoor", 1, true) then
+                    site.chair = { x = position.x, y = position.y,
+                        z = position.z or 0, objectIndex = index }
+                    return false
+                end
+            end, 64)
+        end
+        if site.chair then break end
+    end
+    for _, position in ipairs(house.interior or {}) do
+        local tile = U().gridSquare(position.x, position.y,
+            position.z or 0)
+        if tools.roomName(tile) == "bedroom" and position.z == spawn.z
+            and tools.candidateUnseen(tile, player, allowSeen) then
+            local door = tools.partyOpening(house, tools.point(tile), "door")
+            if door then
+                site.bedroom = tools.point(tile)
+                site.bedroomDoor = door
+                break
+            end
+        end
+    end
+    if not site.chair or not site.bedroomDoor then return nil end
+    return site
+end
+
 return Elmer

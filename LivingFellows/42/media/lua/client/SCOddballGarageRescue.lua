@@ -482,4 +482,42 @@ SC.OddballGarageRescue.storyRules = {
     end,
 }
 
+function Rescue.configureResident(context, tools)
+    local site, house, spawn = context.site, context.house, context.spawn
+    local opening = site.rescueDoor
+    local player = context.player
+    local allowSeen = context.allowSeen
+    local room = select(1, U().call(
+        U().gridSquare(spawn.x, spawn.y, spawn.z or 0), "getRoom"))
+    local best, bestScore
+    for _, position in ipairs(house.interior or {}) do
+        local candidate = U().gridSquare(position.x, position.y,
+            position.z or 0)
+        if room and candidate and tools.candidateUnseen(candidate,
+            player, allowSeen)
+            and select(1, U().call(candidate, "getRoom")) == room then
+            local edgeCount = 0
+            for _, step in ipairs({ { 1, 0 }, { -1, 0 },
+                { 0, 1 }, { 0, -1 } }) do
+                local neighbor = U().gridSquare(position.x + step[1],
+                    position.y + step[2], position.z or 0)
+                if neighbor and select(1, U().call(neighbor,
+                    "getRoom")) ~= room then edgeCount = edgeCount + 1 end
+            end
+            local doorDistance = (position.x - opening.x) ^ 2
+                + (position.y - opening.y) ^ 2
+            if edgeCount > 0 and doorDistance >= 4 then
+                local score = edgeCount * 100
+                    + math.min(doorDistance, 25)
+                if not bestScore or score > bestScore then
+                    best, bestScore = tools.point(candidate), score
+                end
+            end
+        end
+    end
+    if not best then return nil end
+    site.spawn = best
+    return site
+end
+
 return Rescue

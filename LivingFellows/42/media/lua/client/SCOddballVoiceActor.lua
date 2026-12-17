@@ -142,4 +142,40 @@ SC.OddballVoiceActor.storyRules = {
     end,
 }
 
+function VoiceActor.configureResident(context, tools)
+    local site, house, spawn = context.site, context.house, context.spawn
+    local opening = tools.closedRoomDoor(house, spawn)
+    if not opening then return nil end
+    local bedroom = select(1, U().call(
+        U().gridSquare(spawn.x, spawn.y, spawn.z or 0), "getRoom"))
+    for _, windowPost in ipairs(house.openings or {}) do
+        if windowPost.kind == "window" then
+            local windowSquare = U().gridSquare(windowPost.x,
+                windowPost.y, windowPost.z or 0)
+            local windowObjects = windowSquare and select(1,
+                U().call(windowSquare, "getObjects"))
+            local window = windowObjects and SC.NativeList
+                and SC.NativeList.get(windowObjects,
+                    windowPost.objectIndex) or nil
+            local north = window and select(1,
+                U().call(window, "getNorth"))
+            if type(north) == "boolean" then
+                local opposite = U().gridSquare(windowPost.x
+                    - (north and 0 or 1), windowPost.y
+                    - (north and 1 or 0), windowPost.z or 0)
+                local here = select(1, U().call(windowSquare, "getRoom"))
+                local there = select(1, U().call(opposite, "getRoom"))
+                if (here == bedroom or there == bedroom)
+                    and (select(1, U().call(window, "IsOpen")) == true
+                        or select(1, U().call(window,
+                            "isSmashed")) == true) then
+                    return nil
+                end
+            end
+        end
+    end
+    site.bedroomDoor = opening
+    return site
+end
+
 return VoiceActor

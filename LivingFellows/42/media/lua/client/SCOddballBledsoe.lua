@@ -204,4 +204,24 @@ function Bledsoe.action(group, action, player)
     return true, "exact_mash_for_whiskey_trade"
 end
 
+function Bledsoe.configureResident(context)
+    local spawn = context.spawn
+    local waterNearby = false
+    for radius = 4, 24, 4 do
+        for angle = 0, 15 do
+            local theta = angle * math.pi / 8
+            local water = U().gridSquare(
+                math.floor(spawn.x + math.cos(theta) * radius),
+                math.floor(spawn.y + math.sin(theta) * radius), 0)
+            if water and SC.Topology and type(SC.Topology.squareIsWater)
+                == "function" and SC.Topology.squareIsWater(water) then
+                waterNearby = true; break
+            end
+        end
+        if waterNearby then break end
+    end
+    if not waterNearby then return nil end
+    return context.site
+end
+
 return Bledsoe

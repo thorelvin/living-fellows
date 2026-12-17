@@ -406,4 +406,19 @@ function Silas.action(group, action, player, payload)
     return false, "unsupported_cult_action"
 end
 
+function Silas.configureResident(context, tools)
+    local site, house, spawn = context.site, context.house, context.spawn
+    local definition, player = context.definition, context.player
+    local allowSeen = context.allowSeen
+    local desired = tonumber(definition.memberCountMin) or 3
+    local hash = type(U().stableHash) == "function"
+        and U().stableHash(tostring(house.id) .. ":cult-count") or 0
+    if hash % 2 == 0 then desired = tonumber(definition.memberCountMax) or desired end
+    site.memberSpawns = tools.cultPositions(house, player, allowSeen, spawn, desired)
+        or (desired > 3 and tools.cultPositions(house, player, allowSeen, spawn, 3))
+    if not site.memberSpawns then return nil end
+    site.altar = tools.altarIn(house, spawn)
+    return site
+end
+
 return Silas

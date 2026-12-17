@@ -287,4 +287,46 @@ function Lester.action(group, action, player)
         and "slot_falls_silent" or "slot_trade_completed"
 end
 
+function Lester.configureResident(context, tools)
+    local site, house, spawn = context.site, context.house, context.spawn
+    local player = context.player
+    local allowSeen = context.allowSeen
+    local door
+    for _, opening in ipairs(house.openings or {}) do
+        if opening.kind == "door" then door = opening break end
+    end
+    if not door then return nil end
+    local holder = U().gridSquare(door.x, door.y, door.z or 0)
+    local objects = holder and select(1, U().call(holder, "getObjects"))
+    local doorObject = objects and SC.NativeList
+        and SC.NativeList.get(objects, door.objectIndex) or nil
+    local north = doorObject and select(1,
+        U().call(doorObject, "getNorth"))
+    if type(north) ~= "boolean" then return nil end
+    local opposite = U().gridSquare(door.x - (north and 0 or 1),
+        door.y - (north and 1 or 0), door.z or 0)
+    local outside = tools.roomName(holder) == nil and holder
+        or opposite and tools.roomName(opposite) == nil and opposite or nil
+    if not outside then return nil end
+    local wifePost
+    for _, position in ipairs(house.interior or {}) do
+        local option = U().gridSquare(position.x, position.y,
+            position.z or 0)
+        if option and tools.candidateUnseen(option, player, allowSeen)
+            and (position.x - spawn.x) ^ 2
+                + (position.y - spawn.y) ^ 2 >= 4 then
+            local distance = (position.x - door.x) ^ 2
+                + (position.y - door.y) ^ 2
+            if not wifePost or distance < wifePost.distance then
+                wifePost = { position = tools.point(option), distance = distance }
+            end
+        end
+    end
+    if not wifePost then return nil end
+    site.slotDoor = door
+    site.slotOutside = tools.point(outside)
+    site.memberSpawns = { spawn, wifePost.position }
+    return site
+end
+
 return Lester

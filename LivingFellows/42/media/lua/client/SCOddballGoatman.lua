@@ -168,4 +168,55 @@ function Goatman.action(group, action, player)
     return true, "finite_trestle_trade"
 end
 
+function Goatman.configureResident(context, tools)
+    local site, spawn = context.site, context.spawn
+    local player = context.player
+    local allowSeen = context.allowSeen
+    local woods
+    for radius = 8, 24, 4 do
+        for angle = 0, 15 do
+            local theta = angle * math.pi / 8
+            local candidate = U().gridSquare(
+                math.floor(spawn.x + math.cos(theta) * radius),
+                math.floor(spawn.y + math.sin(theta) * radius), 0)
+            if candidate and tools.roomName(candidate) == nil
+                and (tools.candidateUnseen(candidate, player, allowSeen)
+                    or select(1, U().call(candidate, "getTree"))) then
+                local floor = select(1, U().call(candidate, "getFloor"))
+                local sprite = floor and select(1,
+                    U().call(floor, "getSprite"))
+                local texture = sprite and select(1,
+                    U().call(sprite, "getName")) or ""
+                if tools.candidateUnseen(candidate, player, allowSeen)
+                    and type(texture) == "string"
+                    and string.find(string.lower(texture), "rail", 1, true) then
+                    site.haunt = tools.point(candidate)
+                    site.hauntKind = "rail"
+                    break
+                end
+                if not woods and select(1,
+                    U().call(candidate, "getTree")) then
+                    for _, offset in ipairs({ { 1, 0 }, { -1, 0 },
+                        { 0, 1 }, { 0, -1 } }) do
+                        local adjacent = U().gridSquare(
+                            math.floor(spawn.x + math.cos(theta) * radius)
+                                + offset[1],
+                            math.floor(spawn.y + math.sin(theta) * radius)
+                                + offset[2], 0)
+                        if adjacent and tools.candidateUnseen(adjacent,
+                            player, allowSeen) then
+                            woods = tools.point(adjacent); break
+                        end
+                    end
+                end
+            end
+        end
+        if site.haunt then break end
+    end
+    site.haunt = site.haunt or woods
+    site.hauntKind = site.hauntKind or "woods"
+    if not site.haunt then return nil end
+    return site
+end
+
 return Goatman

@@ -231,4 +231,42 @@ function Gordon.action(group, action, player)
     end
     return false, "bunker_choice_unavailable"
 end
+function Gordon.configureResident(context, tools)
+    local site, house = context.site, context.house
+    local player = context.player
+    local allowSeen = context.allowSeen
+    -- Household descriptors deliberately keep ground-floor interiors.
+    -- Search the same building footprint at z=-1 for Gordon's bunker.
+    local bounds = house.bounds or {}
+    for x = bounds.x1, bounds.x2 do
+        for y = bounds.y1, bounds.y2 do
+            local tile = U().gridSquare(x, y, -1)
+            local room = tools.roomName(tile)
+            if tile and (room == "basement" or room == "cellar"
+                or room == "storage" or room == "utility")
+                and tools.candidateUnseen(tile, player, allowSeen) then
+                U().squareObjects(tile, function(object, index)
+                    if site.bunkerDoor or not U().instanceOf(object,
+                        "IsoDoor") then return end
+                    local north = select(1, U().call(object, "getNorth"))
+                    if type(north) ~= "boolean" then return end
+                    local other = U().gridSquare(x - (north and 0 or 1),
+                        y - (north and 1 or 0), -1)
+                    if not other or tools.roomName(other) == room
+                        or not U().isSafeSpawnSquare(other) then return end
+                    site.bunkerDoor = { x = x, y = y, z = -1,
+                        objectIndex = index }
+                    site.bunkerOutside = tools.point(other)
+                    site.spawn = tools.point(tile)
+                    return false
+                end, 64)
+            end
+            if site.bunkerDoor then break end
+        end
+        if site.bunkerDoor then break end
+    end
+    if not site.bunkerDoor then return nil end
+    return site
+end
+
 return Gordon

@@ -627,4 +627,15 @@ SC.OddballPurdy.storyRules = {
     end,
 }
 
+function Purdy.configureResident(context, tools)
+    local site, house, spawn = context.site, context.house, context.spawn
+    local player = context.player
+    local allowSeen, building = context.allowSeen, context.building
+    site.tradePost = spawn
+    site.memberSpawns = tools.purdyPerches(house, building, player, allowSeen)
+    if not site.memberSpawns then return nil end
+    site.spawn = site.memberSpawns[1]
+    return site
+end
+
 return Purdy

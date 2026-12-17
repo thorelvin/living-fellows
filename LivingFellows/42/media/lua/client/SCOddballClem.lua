@@ -392,4 +392,12 @@ function Clem.action(group, action, player, payload)
     return false, "unsupported_clem_action"
 end
 
+function Clem.configureResident(context, tools)
+    local site, house = context.site, context.house
+    local building = context.building
+    site.duelGround = tools.duelGroundNear(house, building)
+    if not site.duelGround then return nil end
+    return site
+end
+
 return Clem

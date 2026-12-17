@@ -52,6 +52,7 @@ local definitions = {
             extras = { "Base.Glasses_Reading" }, dirt = 0.5,
             visualSeed = 3100224 },
         kit = { items = { "Base.Clipboard", "Base.Pencil" } },
+        dispatch = "vehicleSearch",
         module = "OddballLoretta" },
     { id = "milli_tea_and_trouble", name = "Milli Wilson",
         archetype = "oddball_resident", kind = "resident",
@@ -62,6 +63,9 @@ local definitions = {
                 "Base.Trousers_WhiteTINT", "Base.Shoes_Slippers" },
             dirt = 0.1, visualSeed = 3100225 },
         approachRadius = 12,
+        dispatch = "animalKeeperDeath",
+        keeperDeathStage = "orphaned",
+        moduleKitReason = "milli_module_kit",
         module = "OddballMilli" },
     { id = "evacuation", name = "The Evacuation",
         archetype = "oddball_resident", kind = "resident",
@@ -103,6 +107,7 @@ local definitions = {
         module = "OddballCecil" },
     { id = "checkpoint_deputy_rhonda", name = "Deputy Rhonda Vance",
         archetype = "oddball_psycho", kind = "resident", captives = true,
+        captiveHashSuffix = ":deputy-captives",
         recruitment = true, firstEligibleOffsetDays = 3,
         identity = { forename = "Rhonda", surname = "Vance", gender = "female",
             outfit = "Sheriff_Deputy", visualSeed = 3100144 },
@@ -127,6 +132,7 @@ local definitions = {
         }, memberRoles = { "leader", "cultist", "cultist", "cultist" },
         rooms = { church = true },
         kit = { items = { "Base.Book", "Base.Candle" } },
+        residentSetup = { hook = true },
         module = "OddballSilas" },
     { id = "ringmaster_rusty_pell", name = "Rusty Pell",
         archetype = "oddball_psycho", kind = "resident",
@@ -143,6 +149,7 @@ local definitions = {
             outfit = "Groom", visualSeed = 3100150 },
         rooms = { church = true },
         kit = { items = { "Base.Photo", "Base.Tissue" } },
+        residentSetup = { hook = true },
         module = "OddballLonnie" },
     { id = "postman_virgil_toombs", name = "Virgil Toombs",
         archetype = "oddball_resident", kind = "resident", recruitment = true,
@@ -150,6 +157,7 @@ local definitions = {
             outfit = "Postal", visualSeed = 3100151 },
         rooms = { post = true, postoffice = true },
         kit = { items = { "Base.Pen", "Base.Map" } },
+        residentSetup = { hook = true },
         module = "OddballVirgil" },
     { id = "duelist_clem_sutter", name = "Clem Sutter",
         archetype = "oddball_resident", kind = "resident", recruitment = true,
@@ -158,6 +166,7 @@ local definitions = {
             visualSeed = 3100152 },
         rooms = { clothingstore = true, bar = true },
         kit = { items = { "Base.Dice", "Base.Bandage" } },
+        residentSetup = { hook = true },
         module = "OddballClem" },
     { id = "sniper_purdy_clan", name = "The Purdy Clan",
         archetype = "oddball_psycho", kind = "resident",
@@ -175,6 +184,7 @@ local definitions = {
         }, memberRoles = { "leader", "son", "son" },
         rooms = { barn = true, farmstorage = true },
         kit = { items = { "Base.CannedSardines", "Base.TinOpener" } },
+        residentSetup = { hook = true },
         module = "OddballPurdy" },
     { id = "duchess_hollis_burkett", name = "Hollis Burkett",
         site = "farm_coop",
@@ -276,8 +286,10 @@ local definitions = {
             gender = "male", outfit = "Santa", visualSeed = 3100172 },
         rooms = { toystore = true },
         kit = { items = { "Base.Card_Christmas", "Base.Charcoal" } },
+        residentSetup = { hook = true },
         module = "OddballKris" },
     { id = "peddler_mister_ebb", name = "Mister Ebb",
+        debugSpawn = "roadside",
         site = "ebb_roadside",
         archetype = "oddball_roamer", kind = "roamer", trade = true,
         recruitment = false, firstEligibleOffsetDays = 5,
@@ -285,6 +297,7 @@ local definitions = {
             outfit = "Trader", extras = { "Base.Hat_GasMask" },
             visualSeed = 3100173 }, module = "OddballEbb" },
     { id = "dewey_prentice_hollowell", name = "Prentice Hollowell",
+        debugSpawn = "roadside",
         site = "ebb_anytime_roadside",
         archetype = "oddball_roamer", kind = "roamer",
         recruitment = true, firstEligibleOffsetDays = 6,
@@ -301,6 +314,7 @@ local definitions = {
             extras = { "Base.Hat_TinFoilHat" }, visualSeed = 3100175 },
         rooms = { livingroom = true, bedroom = true },
         kit = { items = { "Base.Notebook", "Base.Pencil", "Base.Battery" } },
+        residentSetup = { hook = true },
         module = "OddballLusk" },
     { id = "seer_aunt_velma_crisp", name = "Aunt Velma Crisp",
         site = "small_bedroom",
@@ -317,6 +331,7 @@ local definitions = {
         identity = { forename = "Corey", surname = "Biggs",
             gender = "male", outfit = "Student", visualSeed = 3100177 },
         kit = { items = { "Base.Pencil", "Base.Crisps" } },
+        dispatch = "playerKillWitness",
         module = "OddballCorey" },
     { id = "knight_sir_dwight", name = "Sir Dwight of Muldraugh",
         archetype = "oddball_roamer", kind = "knight",
@@ -363,6 +378,7 @@ local definitions = {
                 outfit = "OfficeWorkerSkirt", visualSeed = 3100183 },
         }, memberRoles = { "husband", "trader" },
         rooms = { bedroom = true },
+        residentSetup = { hook = true },
         module = "OddballLester" },
     { id = "silver_visitors_fellowship", name = "Fellowship of the Silver Visitors",
         archetype = "oddball_resident", kind = "visitors",
@@ -409,6 +425,7 @@ local definitions = {
                 visualSeed = 3100191 },
         }, memberRoles = { "leader", "guard", "musician", "guard" },
         rooms = { bar = true },
+        residentSetup = { rule = "members", memberRoom = "bar", spacing = 2, allowFewer = true },
         module = "OddballTupelo" },
     { id = "rosewood_auxiliary", name = "Rosewood Baptist Ladies' Auxiliary",
         archetype = "oddball_resident", kind = "resident",
@@ -426,6 +443,7 @@ local definitions = {
                 outfit = "Retiree", visualSeed = 3100194 },
         }, memberRoles = { "leader", "baker", "quiet_baker" },
         rooms = { kitchen = true },
+        residentSetup = { minArea = 90 },
         module = "OddballAuxiliary" },
     { id = "doctor_pest", name = "Doctor Pest",
         archetype = "oddball_resident", kind = "rival_pair",
@@ -434,6 +452,7 @@ local definitions = {
             outfit = "ExterminatorSuited", visualSeed = 3100195 },
         rooms = { medical = true, office = true, classroom = true },
         kit = { items = { "Base.Bandage", "Base.Tissue" } },
+        pairedDefinitionId = "bluegrass_bolt",
         module = "OddballRivals" },
     { id = "bluegrass_bolt", name = "The Bluegrass Bolt",
         archetype = "oddball_resident", kind = "paired_only",
@@ -459,6 +478,7 @@ local definitions = {
         }, memberRoles = { "distiller", "guard" },
         rooms = { shed = true, farmstorage = true },
         kit = { items = { "Base.Matchbox", "Base.CigarettePack" } },
+        residentSetup = { rule = "members", spacing = 2, maxArea = 90, hook = true },
         module = "OddballBledsoe" },
     { id = "werewolf_dalton_reese", name = "Dalton Reese",
         archetype = "oddball_resident", kind = "resident",
@@ -467,12 +487,14 @@ local definitions = {
             gender = "male", outfit = "Hunter", visualSeed = 3100199 },
         rooms = { bedroom = true },
         kit = { items = { "Base.Bandage", "Base.Mirror", "Base.Tissue" } },
+        residentSetup = { hook = true },
         module = "OddballWerewolf" },
     { id = "cameraman_skeeter_bowles", name = "Skeeter Bowles",
         archetype = "oddball_roamer", kind = "challenge",
         recruitment = false, firstEligibleOffsetDays = 8,
         identity = { forename = "Skeeter", surname = "Bowles",
             gender = "male", outfit = "Tourist", visualSeed = 3100200 },
+        dispatch = "challengeKill",
         module = "OddballSkeeter" },
     { id = "digger_merle_lusby", name = "Digger Merle Lusby",
         archetype = "oddball_resident", kind = "resident",
@@ -480,6 +502,7 @@ local definitions = {
         identity = { forename = "Merle", surname = "Lusby",
             gender = "male", outfit = "Hobbo", visualSeed = 3100201 },
         rooms = { church = true },
+        residentSetup = { hook = true },
         module = "OddballMerle" },
     { id = "crabtree_sheep_farm", name = "The Crabtree Sheep Farm",
         site = "farm_coop",
@@ -496,6 +519,7 @@ local definitions = {
         }, memberRoles = { "owner", "shepherd" },
         roomContains = { "barn", "farmstorage" },
         kit = { items = { "Base.Twine", "Base.WaterBottle" } },
+        residentSetup = { rule = "members", spacing = 2, animalCount = 6 },
         module = "OddballCrabtree" },
     { id = "jedediah_cattle_drive", name = "Jedediah Cole",
         site = "farm_coop",
@@ -506,6 +530,7 @@ local definitions = {
             visualSeed = 3100204 },
         roomContains = { "barn", "farmstorage" },
         kit = { items = { "Base.Rope", "Base.Twine" } },
+        residentSetup = { hook = true, animalCount = 4 },
         module = "OddballJedediah" },
     { id = "gideon_mister_buttons", name = "Gideon and Mister Buttons",
         archetype = "oddball_resident", kind = "resident",
@@ -516,6 +541,7 @@ local definitions = {
             visualSeed = 3100205 },
         rooms = { kitchen = true },
         kit = { items = { "Base.Screwdriver", "Base.Notebook" } },
+        residentSetup = { hook = true, animalCount = 1 },
         module = "OddballGideon" },
     { id = "renfro_rat_king", name = "Renfro, the Rat King",
         archetype = "oddball_resident", kind = "resident",
@@ -524,6 +550,7 @@ local definitions = {
             gender = "male", outfit = "Hobbo", visualSeed = 3100206 },
         rooms = { basement = true, cellar = true, storage = true, utility = true },
         kit = { items = { "Base.Cheese", "Base.Twine" } },
+        residentSetup = { hook = true, animalCount = 8 },
         module = "OddballRenfro" },
     { id = "trestle_goatman", name = "The Trestle Goatman",
         archetype = "oddball_psycho", kind = "resident",
@@ -533,6 +560,7 @@ local definitions = {
             gender = "male", outfit = "ArmorTest_Bone",
             visualSeed = 3100207 },
         rooms = { shed = true, farmstorage = true },
+        residentSetup = { hook = true },
         module = "OddballGoatman" },
     { id = "tolliver_farm_siege", name = "The Tolliver Farm Siege",
         archetype = "oddball_resident", kind = "resident",
@@ -551,6 +579,7 @@ local definitions = {
                 outfit = "Redneck", visualSeed = 3100211 },
         }, memberRoles = { "leader", "watcher", "watcher", "watcher" },
         rooms = { livingroom = true, kitchen = true },
+        residentSetup = { rule = "members", spacing = 2, minArea = 100 },
         module = "OddballTolliver" },
     { id = "sleeping_it_off", name = "Sleeping It Off",
         archetype = "oddball_resident", kind = "resident",
@@ -560,6 +589,10 @@ local definitions = {
             visualSeed = 3100212 },
         rooms = { bedroom = true, motelroom = true },
         approachRadius = 12,
+        identityVariantSalt = "sleeping-dancer",
+        alternateIdentity = { forename = "Kenny", surname = "Hoskins",
+            gender = "male", outfit = "FiremanStripper", visualSeed = 3100213 },
+        residentSetup = { hook = true },
         module = "OddballSleeper" },
     { id = "man_in_the_chair", name = "Elmer Gaskins",
         archetype = "oddball_resident", kind = "resident",
@@ -569,6 +602,7 @@ local definitions = {
             dirt = 0.7, visualSeed = 3100214 },
         rooms = { livingroom = true },
         kit = { items = { "Base.Pills", "Base.CigarettePack", "Base.Tissue" } },
+        residentSetup = { hook = true },
         module = "OddballElmer" },
     { id = "big_chris_rascal", name = "Big Chris and Rascal",
         archetype = "oddball_roamer", kind = "trash_runner",
@@ -586,6 +620,7 @@ local definitions = {
             visualSeed = 3100216 },
         rooms = { barn = true, farmstorage = true },
         kit = { items = { "Base.Dice", "Base.CigarettePack" } },
+        residentSetup = { hook = true, animalCount = 1 },
         module = "OddballTommy" },
     { id = "gordon_pettibone", name = "Gordon Pettibone",
         archetype = "oddball_resident", kind = "resident",
@@ -595,6 +630,7 @@ local definitions = {
             extras = { "Base.Hat_GasMask" }, visualSeed = 3100217 },
         rooms = { livingroom = true, kitchen = true },
         kit = { items = { "Base.TinOpener", "Base.Bandage" } },
+        residentSetup = { hook = true },
         module = "OddballGordon" },
     { id = "morton_buster", name = "Morton Feeney and Buster",
         archetype = "oddball_resident", kind = "resident",
@@ -604,6 +640,7 @@ local definitions = {
             extras = { "Base.Tie_BowTieFull" }, visualSeed = 3100218 },
         rooms = { theatre = true, theater = true, bar = true },
         kit = { items = { "Base.Pencil", "Base.SheetPaper2" } },
+        residentSetup = { hook = true, alternateWhenSeeded = "ringmaster_rusty_pell" },
         module = "OddballMorton" },
     { id = "mien_ward", name = "Mien Ward",
         site = "indoor_roamer",
@@ -638,6 +675,7 @@ local definitions = {
             items = { "Base.Rope", "Base.Twine", "Base.Matchbox",
                 "Base.Bandage", "Base.CannedSardines", "Base.TinOpener" } },
         rooms = { bedroom = true, storage = true, livingroom = true, kitchen = true },
+        dispatch = "sealedDoor",
         module = "OddballSurvivalist" },
     { id = "voice_actor_vera_quill", name = "Vera Quill",
         archetype = "oddball_resident", kind = "resident",
@@ -651,6 +689,7 @@ local definitions = {
                 "Base.MakeupEyeshadow", "Base.Mirror" } },
         rooms = { bedroom = true },
         approachRadius = 12,
+        residentSetup = { hook = true, continueAfter = true },
         module = "OddballVoiceActor" },
     { id = "pyromaniac_earl_kessler", name = "Earl Kessler",
         archetype = "oddball_resident", kind = "resident",
@@ -663,6 +702,7 @@ local definitions = {
             items = { "Base.Lighter", "Base.CigarettePack",
                 "Base.Matchbox", "Base.Bandage" } },
         anyResidentRoom = true,
+        residentSetup = { hook = true, beforeCaptives = true },
         module = "OddballPyromaniac" },
     { id = "fenced_rescue_otto_bryant", name = "Otto Bryant",
         archetype = "oddball_resident", kind = "fenced_rescue",
@@ -729,6 +769,7 @@ local definitions = {
                 "Base.CigarettePack" } },
         rooms = { garage = true, garagestorage = true },
         approachRadius = 12,
+        residentSetup = { rule = "closed_rescue", hook = true, beforeCaptives = true },
         module = "OddballGarageRescue" },
     { id = "survivalist05_mid_storyteller", name = "Walt Reed",
         archetype = "oddball_resident", kind = "forest_camp",
@@ -765,6 +806,7 @@ local definitions = {
             "Base.Pencil", "Base.Notebook", "Base.Torch" } },
         rooms = { bedroom = true, utility = true, storage = true },
         approachRadius = 12,
+        residentSetup = { rule = "closed_rescue", beforeCaptives = true },
         module = "OddballDehydrated" },
     { id = "bedridden_arthur_hale", name = "Arthur Hale",
         site = "bedside",
@@ -778,6 +820,7 @@ local definitions = {
             "Base.WaterBottle", "Base.Photo" } },
         rooms = { bedroom = true },
         approachRadius = 12,
+        dispatch = "keeperDeath",
         module = "OddballBedridden" },
     { id = "window_smoker_mara_voss", name = "Mara Voss",
         site = "window_smoker",
@@ -806,8 +849,10 @@ local definitions = {
                 outfit = "Spiffo", visualSeed = 3100233 },
         }, memberRoles = { "leader", "scout", "storyteller", "watcher" },
         rooms = { livingroom = true },
+        residentSetup = { rule = "living_room_pack", beforeCaptives = true },
         module = "OddballFurryPack" },
     { id = "firecracker_bernice_hupp", name = "Bernice \"Miss Liberty\" Hupp",
+        debugSpawn = "roadside",
         site = "ebb_anytime_roadside",
         archetype = "oddball_roamer", kind = "roamer",
         recruitment = false, firstEligibleOffsetDays = 2,
@@ -875,6 +920,7 @@ local definitions = {
         scene = { radius = 15 },
         module = "OddballSoldier" },
     { id = "hitchhiker_ruth_ann", name = "Ruth Ann Sizemore",
+        debugSpawn = "roadside",
         site = "ebb_roadside",
         archetype = "oddball_roamer", kind = "roamer",
         recruitment = false, firstEligibleOffsetDays = 3,
@@ -889,9 +935,11 @@ local definitions = {
             outfit = "Farmer", dirt = 0.95, visualSeed = 3100243 },
         module = "OddballCaleb" },
 }
-local byId = {}
+local byId, byDispatch = {}, {}
 for _, definition in ipairs(definitions) do
     byId[definition.id] = definition
+    -- These entry points run before they have a group's authored ID.
+    if definition.dispatch then byDispatch[definition.dispatch] = definition end
 end
 
 local function freshState()
@@ -909,6 +957,11 @@ local groupPulses = setmetatable({}, { __mode = "k" })
 local seedPersonalKit
 
 local function U() return SC.GameplayUtil end
+
+local function seededGroup(definition)
+    local seeded = definition and state.seeded[definition.id]
+    return seeded and SC.Factions and SC.Factions.group(seeded.groupId) or nil
+end
 
 local function backgroundAvailable(remainingBudget)
     return type(remainingBudget) ~= "function"
@@ -2060,699 +2113,121 @@ local function survivalistSite(house, square, player, allowSeen)
     return nil
 end
 
-local function configureResidentRescueAndGrave(site, house, spawn, definition, name, player,
-    allowSeen, building, captiveSpawns)
-    if definition.id == "garage_rescue_eli_rourke"
-        or definition.id == "radio_rescue_nate_duvall" then
-        local opening = partyOpening(house, spawn, "door")
-        local holder = opening and U().gridSquare(opening.x,
-            opening.y, opening.z or 0)
-        local objects = holder and select(1, U().call(holder, "getObjects"))
-        local door = objects and SC.NativeList
-            and SC.NativeList.get(objects, opening.objectIndex) or nil
-        if not door or select(1, U().call(door, "IsOpen")) ~= false then
-            return nil
-        end
-        site.rescueDoor = opening
-        if definition.id == "garage_rescue_eli_rourke" then
-            local room = select(1, U().call(
-                U().gridSquare(spawn.x, spawn.y, spawn.z or 0), "getRoom"))
-            local best, bestScore
-            for _, position in ipairs(house.interior or {}) do
-                local candidate = U().gridSquare(position.x, position.y,
-                    position.z or 0)
-                if room and candidate and candidateUnseen(candidate,
-                    player, allowSeen)
-                    and select(1, U().call(candidate, "getRoom")) == room then
-                    local edgeCount = 0
-                    for _, step in ipairs({ { 1, 0 }, { -1, 0 },
-                        { 0, 1 }, { 0, -1 } }) do
-                        local neighbor = U().gridSquare(position.x + step[1],
-                            position.y + step[2], position.z or 0)
-                        if neighbor and select(1, U().call(neighbor,
-                            "getRoom")) ~= room then edgeCount = edgeCount + 1 end
-                    end
-                    local doorDistance = (position.x - opening.x) ^ 2
-                        + (position.y - opening.y) ^ 2
-                    if edgeCount > 0 and doorDistance >= 4 then
-                        local score = edgeCount * 100
-                            + math.min(doorDistance, 25)
-                        if not bestScore or score > bestScore then
-                            best, bestScore = point(candidate), score
-                        end
-                    end
-                end
-            end
-            if not best then return nil end
-            site.spawn = best
-        end
-    end
-    if definition.id == "spiffo_dressup_ambush" then
-        site.memberSpawns = livingRoomPackPositions(house, player,
-            allowSeen, spawn)
+local function closedRoomDoor(house, spawn)
+    local opening = partyOpening(house, spawn, "door")
+    local holder = opening and U().gridSquare(opening.x,
+        opening.y, opening.z or 0)
+    local objects = holder and select(1, U().call(holder, "getObjects"))
+    local door = objects and SC.NativeList
+        and SC.NativeList.get(objects, opening.objectIndex) or nil
+    if not door or select(1, U().call(door, "IsOpen")) ~= false then return nil end
+    return opening
+end
+
+local residentSetupTools = {
+    point = point, roomName = roomName, candidateUnseen = candidateUnseen,
+    roadSquare = roadSquare, closedRoomDoor = closedRoomDoor, partyOpening = partyOpening,
+    cultPositions = cultPositions, altarIn = altarIn, vestryIn = vestryIn,
+    mailTargetsNear = mailTargetsNear, duelGroundNear = duelGroundNear,
+    purdyPerches = purdyPerches, animalPostsIn = animalPostsIn,
+    livingRoomPackPositions = livingRoomPackPositions,
+    auxiliaryKitchenPositions = auxiliaryKitchenPositions,
+    isSeeded = function(id) return state.seeded[id] ~= nil end,
+}
+
+local residentSetupRules = {
+    closed_rescue = function(context)
+        local opening = residentSetupTools.closedRoomDoor(context.house, context.spawn)
+        if not opening then return nil end
+        context.site.rescueDoor = opening
+        return context.site
+    end,
+    living_room_pack = function(context)
+        local site = context.site
+        site.memberSpawns = residentSetupTools.livingRoomPackPositions(
+            context.house, context.player, context.allowSeen, context.spawn)
         if not site.memberSpawns then return nil end
+        return site
+    end,
+    members = function(context)
+        local definition = context.definition
+        local setup = definition.residentSetup
+        local site, house, player = context.site, context.house, context.player
+        local spawn, name, allowSeen = context.spawn, context.name, context.allowSeen
+        local room = setup.memberRoom or name
+        site.memberSpawns = residentSetupTools.cultPositions(
+            house, player, allowSeen, spawn, definition.memberCountMax, room, setup.spacing)
+        if not site.memberSpawns and setup.allowFewer then
+            site.memberSpawns = residentSetupTools.cultPositions(
+                house, player, allowSeen, spawn, definition.memberCountMin, room, setup.spacing)
+        end
+        if setup.animalCount then
+            site.animalSpawns = residentSetupTools.animalPostsIn(house, name, player,
+                allowSeen, setup.animalCount, site.memberSpawns)
+            if not site.animalSpawns then return nil end
+        end
+        if not site.memberSpawns then return nil end
+        return site
+    end,
+    same_room = function(context)
+        local site = context.site
+        site.memberSpawns = residentSetupTools.auxiliaryKitchenPositions(
+            context.house, context.player, context.allowSeen, context.spawn)
+        if not site.memberSpawns then return nil end
+        site.spawn = site.memberSpawns[1]
+        return site
+    end,
+}
+
+local function runResidentSetup(context, setup)
+    local definition = context.definition
+    if setup.minArea or setup.maxArea then
+        local bounds = context.house.bounds or {}
+        local area = ((tonumber(bounds.x2) or 0) - (tonumber(bounds.x1) or 0) + 1)
+            * ((tonumber(bounds.y2) or 0) - (tonumber(bounds.y1) or 0) + 1)
+        if setup.minArea and area < setup.minArea
+            or setup.maxArea and area > setup.maxArea then return nil end
     end
-    if definition.id == "pyromaniac_earl_kessler" then
-        local bounds = house.bounds or {}
-        if not bounds.x1 or not bounds.x2 or not bounds.y1 or not bounds.y2
-            or (bounds.x2 - bounds.x1 + 1) * (bounds.y2 - bounds.y1 + 1) > 900 then
-            return nil
-        end
-        local spawnSquare = U().gridSquare(spawn.x, spawn.y, spawn.z or 0)
-        local spawnRoom = select(1, U().call(spawnSquare, "getRoom"))
-        local candidates, seen = {}, {}
-        for _, position in ipairs(house.interior or {}) do
-            local option = U().gridSquare(position.x, position.y, position.z or 0)
-            local room = option and select(1, U().call(option, "getRoom"))
-            local dx, dy = position.x - spawn.x, position.y - spawn.y
-            if option and spawnRoom and room == spawnRoom
-                and (position.z or 0) == (spawn.z or 0)
-                and dx * dx + dy * dy <= 25 and dx * dx + dy * dy > 0
-                and U().isSquareFree(option) then
-                local candidate = point(option)
-                local key = candidate and tostring(candidate.x) .. ":"
-                    .. tostring(candidate.y) or nil
-                if key and not seen[key] then
-                    seen[key] = true
-                    candidates[#candidates + 1] = candidate
-                end
-            end
-        end
-        if #candidates < 2 then return nil end
-        local hash = type(U().stableHash) == "function"
-            and U().stableHash(tostring(house.id) .. ":pyro-fuel") or 0
-        local wanted = math.min(#candidates, 2 + hash % 5)
-        site.fuelPosts = {}
-        local used = {}
-        for _ = 1, wanted do
-            local best, bestDistance, bestTie
-            for _, candidate in ipairs(candidates) do
-                local key = tostring(candidate.x) .. ":" .. tostring(candidate.y)
-                if not used[key] then
-                    local minSquared = #site.fuelPosts == 0
-                        and (candidate.x - spawn.x) ^ 2
-                            + (candidate.y - spawn.y) ^ 2
-                        or math.huge
-                    for _, existing in ipairs(site.fuelPosts) do
-                        local dx, dy = candidate.x - existing.x,
-                            candidate.y - existing.y
-                        minSquared = math.min(minSquared, dx * dx + dy * dy)
-                    end
-                    if #site.fuelPosts == 0 or minSquared >= 4 then
-                        local tie = type(U().stableHash) == "function"
-                            and U().stableHash(tostring(house.id) .. ":pyro:"
-                                .. key) or 0
-                        if best == nil or minSquared > bestDistance
-                            or minSquared == bestDistance and tie > bestTie then
-                            best, bestDistance, bestTie = candidate,
-                                minSquared, tie
-                        end
-                    end
-                end
-            end
-            if not best then break end
-            site.fuelPosts[#site.fuelPosts + 1] = best
-            used[tostring(best.x) .. ":" .. tostring(best.y)] = true
-        end
-        if #site.fuelPosts < 2 then return nil end
+    local rule = residentSetupRules[setup.rule or definition.kitchenGroup]
+    if rule then
+        local result = rule(context)
+        if result == nil or result == false then return result end
     end
-    if definition.captives == true then
+    if setup.hook then
+        return callModule({ id = definition.id, oddball = definition },
+            "configureResident", context, residentSetupTools)
+    end
+    return context.site
+end
+
+-- Nil rejects the placement. False continues after any preliminary site writes.
+local function configureResident(site, house, spawn, definition, name, player,
+    allowSeen, building, captiveSpawns)
+    local setup = definition.residentSetup
+    local captives = definition.captives == true
+    if not setup and not captives then return false end
+    local context = {
+        site = site, house = house, spawn = spawn, definition = definition, name = name,
+        player = player, allowSeen = allowSeen, building = building,
+    }
+    if setup and setup.beforeCaptives and runResidentSetup(context, setup) == nil then
+        return nil
+    end
+    if captives then
         local count = 1
         local hash = type(U().stableHash) == "function"
-            and U().stableHash(tostring(house.id) .. ":deputy-captives") or 0
+            and U().stableHash(tostring(house.id) .. definition.captiveHashSuffix) or 0
         if #captiveSpawns >= 2 and hash % 2 == 0 then count = 2 end
         site.captiveSpawns = {}
         for index = 1, count do
             site.captiveSpawns[index] = captiveSpawns[index]
         end
     end
-    if definition.id == "voice_actor_vera_quill" then
-        local opening = partyOpening(house, spawn, "door")
-        local holder = opening and U().gridSquare(opening.x,
-            opening.y, opening.z or 0)
-        local objects = holder and select(1, U().call(holder, "getObjects"))
-        local door = objects and SC.NativeList
-            and SC.NativeList.get(objects, opening.objectIndex) or nil
-        if not door or select(1, U().call(door, "IsOpen")) ~= false then
-            return nil
-        end
-        local bedroom = select(1, U().call(
-            U().gridSquare(spawn.x, spawn.y, spawn.z or 0), "getRoom"))
-        for _, windowPost in ipairs(house.openings or {}) do
-            if windowPost.kind == "window" then
-                local windowSquare = U().gridSquare(windowPost.x,
-                    windowPost.y, windowPost.z or 0)
-                local windowObjects = windowSquare and select(1,
-                    U().call(windowSquare, "getObjects"))
-                local window = windowObjects and SC.NativeList
-                    and SC.NativeList.get(windowObjects,
-                        windowPost.objectIndex) or nil
-                local north = window and select(1,
-                    U().call(window, "getNorth"))
-                if type(north) == "boolean" then
-                    local opposite = U().gridSquare(windowPost.x
-                        - (north and 0 or 1), windowPost.y
-                        - (north and 1 or 0), windowPost.z or 0)
-                    local here = select(1, U().call(windowSquare, "getRoom"))
-                    local there = select(1, U().call(opposite, "getRoom"))
-                    if (here == bedroom or there == bedroom)
-                        and (select(1, U().call(window, "IsOpen")) == true
-                            or select(1, U().call(window,
-                                "isSmashed")) == true) then
-                        return nil
-                    end
-                end
-            end
-        end
-        site.bedroomDoor = opening
-    end
-    if definition.id == "digger_merle_lusby" then
-        local bounds = house.bounds or {}
-        local floorIsNatural = function(option)
-            local floor = option and select(1, U().call(option, "getFloor"))
-            local texture = floor and select(1,
-                U().call(floor, "getTextureName")) or ""
-            texture = tostring(texture or "")
-            return string.sub(texture, 1, 23) == "floors_exterior_natural"
-                or string.sub(texture, 1, 17) == "blends_natural_01"
-        end
-        for _, side in ipairs({ -1, 1 }) do
-            if site.grave then break end
-            for gap = 2, 8 do
-                if site.grave then break end
-                local y = side < 0 and bounds.y1 - gap or bounds.y2 + gap
-                for x = bounds.x1, bounds.x2 do
-                    local target = U().gridSquare(x, y, 0)
-                    local partner = U().gridSquare(x - 1, y, 0)
-                    local post = U().gridSquare(x, y + side, 0)
-                    if target and partner and post
-                        and floorIsNatural(target)
-                        and floorIsNatural(partner)
-                        and roomName(target) == nil
-                        and roomName(partner) == nil
-                        and U().isSquareFree(target)
-                        and U().isSquareFree(partner)
-                        and candidateUnseen(post, player, allowSeen) then
-                        site.grave = point(target)
-                        site.spawn = point(post)
-                        break
-                    end
-                end
-            end
-        end
-        if not site.grave then return nil end
-    else
-        return false
-    end
-    return site
+    if not setup or setup.beforeCaptives then return false end
+    local result = runResidentSetup(context, setup)
+    if result == nil or not setup.continueAfter then return result end
+    return false
 end
-
-local function configureResidentCommunity(site, house, spawn, definition, name, player,
-    allowSeen, building, captiveSpawns)
-    if definition.id == "cult_brother_silas" then
-        local desired = tonumber(definition.memberCountMin) or 3
-        local hash = type(U().stableHash) == "function"
-            and U().stableHash(tostring(house.id) .. ":cult-count") or 0
-        if hash % 2 == 0 then desired = tonumber(definition.memberCountMax) or desired end
-        site.memberSpawns = cultPositions(house, player, allowSeen, spawn, desired)
-            or (desired > 3 and cultPositions(house, player, allowSeen, spawn, 3))
-        if not site.memberSpawns then return nil end
-        site.altar = altarIn(house, spawn)
-    elseif definition.id == "wedding_lonnie_tackett" then
-        site.altar = altarIn(house, spawn)
-        site.vestry, site.vestryDoor = vestryIn(house, building)
-        if not site.vestry or not site.vestryDoor then return nil end
-    elseif definition.id == "postman_virgil_toombs" then
-        site.mailTargets, site.homeTarget, site.homeZombie =
-            mailTargetsNear(house, building, player)
-        if not site.mailTargets or not site.homeTarget or not site.homeZombie then
-            return nil
-        end
-    elseif definition.id == "duelist_clem_sutter" then
-        site.duelGround = duelGroundNear(house, building)
-        if not site.duelGround then return nil end
-    elseif definition.id == "sniper_purdy_clan" then
-        site.tradePost = spawn
-        site.memberSpawns = purdyPerches(house, building, player, allowSeen)
-        if not site.memberSpawns then return nil end
-        site.spawn = site.memberSpawns[1]
-    elseif definition.id == "christmas_kris_kimbrough" then
-        for _, position in ipairs(house.interior or {}) do
-            local candidate = U().gridSquare(position.x, position.y,
-                position.z or 0)
-            local candidateRoom = roomName(candidate)
-            if (candidateRoom == "storage" or candidateRoom == "stockroom"
-                or candidateRoom == "toystorage")
-                and candidateUnseen(candidate, player, allowSeen)
-                and (position.x - spawn.x) ^ 2
-                    + (position.y - spawn.y) ^ 2 >= 9 then
-                site.elvesRoom = point(candidate)
-                break
-            end
-        end
-        if not site.elvesRoom then return nil end
-    elseif definition.id == "watcher_pettigrew_lusk" then
-        site.neighbors = {}
-        for _, other in ipairs(SC.Factions.list(false)) do
-            local anchor = other.house and other.house.anchor
-            local nearX, nearY = anchor and tonumber(anchor.x),
-                anchor and tonumber(anchor.y)
-            if other.oddball == nil and other.lifecycle ~= "destroyed"
-                and nearX and nearY and other.house
-                and other.house.id ~= house.id then
-                local distance = (nearX - spawn.x) ^ 2
-                    + (nearY - spawn.y) ^ 2
-                if distance >= 25 and distance <= 80 * 80 then
-                    site.neighbors[#site.neighbors + 1] = {
-                        id = other.id, x = math.floor(nearX),
-                        y = math.floor(nearY), z = tonumber(anchor.z) or 0,
-                        name = other.name or "the next house" }
-                    if #site.neighbors == 3 then break end
-                end
-            end
-        end
-        if #site.neighbors < 2 then return nil end
-    elseif definition.id == "slot_lester_voss" then
-        local door
-        for _, opening in ipairs(house.openings or {}) do
-            if opening.kind == "door" then door = opening break end
-        end
-        if not door then return nil end
-        local holder = U().gridSquare(door.x, door.y, door.z or 0)
-        local objects = holder and select(1, U().call(holder, "getObjects"))
-        local doorObject = objects and SC.NativeList
-            and SC.NativeList.get(objects, door.objectIndex) or nil
-        local north = doorObject and select(1,
-            U().call(doorObject, "getNorth"))
-        if type(north) ~= "boolean" then return nil end
-        local opposite = U().gridSquare(door.x - (north and 0 or 1),
-            door.y - (north and 1 or 0), door.z or 0)
-        local outside = roomName(holder) == nil and holder
-            or opposite and roomName(opposite) == nil and opposite or nil
-        if not outside then return nil end
-        local wifePost
-        for _, position in ipairs(house.interior or {}) do
-            local option = U().gridSquare(position.x, position.y,
-                position.z or 0)
-            if option and candidateUnseen(option, player, allowSeen)
-                and (position.x - spawn.x) ^ 2
-                    + (position.y - spawn.y) ^ 2 >= 4 then
-                local distance = (position.x - door.x) ^ 2
-                    + (position.y - door.y) ^ 2
-                if not wifePost or distance < wifePost.distance then
-                    wifePost = { position = point(option), distance = distance }
-                end
-            end
-        end
-        if not wifePost then return nil end
-        site.slotDoor = door
-        site.slotOutside = point(outside)
-        site.memberSpawns = { spawn, wifePost.position }
-    elseif definition.id == "tupelo_boys" then
-        site.memberSpawns = cultPositions(house, player, allowSeen,
-            spawn, 4, "bar", 2) or cultPositions(house, player,
-                allowSeen, spawn, 3, "bar", 2)
-        if not site.memberSpawns then return nil end
-    elseif definition.kitchenGroup == "same_room" then
-        local bounds = house.bounds or {}
-        local area = ((tonumber(bounds.x2) or 0)
-            - (tonumber(bounds.x1) or 0) + 1)
-            * ((tonumber(bounds.y2) or 0)
-                - (tonumber(bounds.y1) or 0) + 1)
-        if area < 90 then return nil end
-        site.memberSpawns = auxiliaryKitchenPositions(house, player,
-            allowSeen, spawn)
-        if not site.memberSpawns then return nil end
-        site.spawn = site.memberSpawns[1]
-    else
-        return false
-    end
-    return site
-end
-
-local function configureResidentRural(site, house, spawn, definition, name, player,
-    allowSeen, building, captiveSpawns)
-    if definition.id == "bledsoe_brothers_still" then
-        local bounds = house.bounds or {}
-        local area = ((tonumber(bounds.x2) or 0)
-            - (tonumber(bounds.x1) or 0) + 1)
-            * ((tonumber(bounds.y2) or 0)
-                - (tonumber(bounds.y1) or 0) + 1)
-        if area > 90 then return nil end
-        site.memberSpawns = cultPositions(house, player,
-            allowSeen, spawn, 2, name, 2)
-        if not site.memberSpawns then return nil end
-        local waterNearby = false
-        for radius = 4, 24, 4 do
-            for angle = 0, 15 do
-                local theta = angle * math.pi / 8
-                local water = U().gridSquare(
-                    math.floor(spawn.x + math.cos(theta) * radius),
-                    math.floor(spawn.y + math.sin(theta) * radius), 0)
-                if water and SC.Topology and type(SC.Topology.squareIsWater)
-                    == "function" and SC.Topology.squareIsWater(water) then
-                    waterNearby = true; break
-                end
-            end
-            if waterNearby then break end
-        end
-        if not waterNearby then return nil end
-    elseif definition.id == "crabtree_sheep_farm" then
-        site.memberSpawns = cultPositions(house, player, allowSeen,
-            spawn, 2, name, 2)
-        site.animalSpawns = animalPostsIn(house, name, player,
-            allowSeen, 6, site.memberSpawns)
-        if not site.memberSpawns or not site.animalSpawns then return nil end
-    elseif definition.id == "jedediah_cattle_drive" then
-        site.animalSpawns = animalPostsIn(house, name, player,
-            allowSeen, 4, spawn)
-        if not site.animalSpawns then return nil end
-        for radius = 6, 30, 3 do
-            for angle = 0, 15 do
-                local theta = angle * math.pi / 8
-                local trail = U().gridSquare(
-                    math.floor(spawn.x + math.cos(theta) * radius),
-                    math.floor(spawn.y + math.sin(theta) * radius), 0)
-                if trail and roadSquare(trail) then
-                    site.trail = point(trail); break
-                end
-            end
-            if site.trail then break end
-        end
-        if not site.trail then return nil end
-    elseif definition.id == "gideon_mister_buttons" then
-        local birdPost = animalPostsIn(house, name, player,
-            allowSeen, 1, spawn)
-        site.animalSpawns = birdPost
-        site.kitchenDoor = partyOpening(house, spawn, "door")
-        if not site.kitchenDoor or not site.animalSpawns then return nil end
-    elseif definition.id == "renfro_rat_king" then
-        if partyOpening(house, spawn, "window") then return nil end
-        local room = select(1, U().call(U().gridSquare(spawn.x,
-            spawn.y, spawn.z or 0), "getRoom"))
-        site.animalSpawns = {}
-        for _, position in ipairs(house.interior or {}) do
-            local option = U().gridSquare(position.x, position.y,
-                position.z or 0)
-            if option and (position.x ~= spawn.x or position.y ~= spawn.y
-                or position.z ~= spawn.z)
-                and select(1, U().call(option, "getRoom")) == room
-                and candidateUnseen(option, player, allowSeen) then
-                site.animalSpawns[#site.animalSpawns + 1] = point(option)
-                if #site.animalSpawns == 8 then break end
-            end
-        end
-        if #site.animalSpawns < 8 then return nil end
-    elseif definition.id == "trestle_goatman" then
-        local woods
-        for radius = 8, 24, 4 do
-            for angle = 0, 15 do
-                local theta = angle * math.pi / 8
-                local candidate = U().gridSquare(
-                    math.floor(spawn.x + math.cos(theta) * radius),
-                    math.floor(spawn.y + math.sin(theta) * radius), 0)
-                if candidate and roomName(candidate) == nil
-                    and (candidateUnseen(candidate, player, allowSeen)
-                        or select(1, U().call(candidate, "getTree"))) then
-                    local floor = select(1, U().call(candidate, "getFloor"))
-                    local sprite = floor and select(1,
-                        U().call(floor, "getSprite"))
-                    local texture = sprite and select(1,
-                        U().call(sprite, "getName")) or ""
-                    if candidateUnseen(candidate, player, allowSeen)
-                        and type(texture) == "string"
-                        and string.find(string.lower(texture), "rail", 1, true) then
-                        site.haunt = point(candidate)
-                        site.hauntKind = "rail"
-                        break
-                    end
-                    if not woods and select(1,
-                        U().call(candidate, "getTree")) then
-                        for _, offset in ipairs({ { 1, 0 }, { -1, 0 },
-                            { 0, 1 }, { 0, -1 } }) do
-                            local adjacent = U().gridSquare(
-                                math.floor(spawn.x + math.cos(theta) * radius)
-                                    + offset[1],
-                                math.floor(spawn.y + math.sin(theta) * radius)
-                                    + offset[2], 0)
-                            if adjacent and candidateUnseen(adjacent,
-                                player, allowSeen) then
-                                woods = point(adjacent); break
-                            end
-                        end
-                    end
-                end
-            end
-            if site.haunt then break end
-        end
-        site.haunt = site.haunt or woods
-        site.hauntKind = site.hauntKind or "woods"
-        if not site.haunt then return nil end
-    elseif definition.id == "tolliver_farm_siege" then
-        local bounds = house.bounds or {}
-        local area = ((tonumber(bounds.x2) or 0)
-            - (tonumber(bounds.x1) or 0) + 1)
-            * ((tonumber(bounds.y2) or 0)
-                - (tonumber(bounds.y1) or 0) + 1)
-        if area < 100 then return nil end
-        site.memberSpawns = cultPositions(house, player, allowSeen,
-            spawn, 4, name, 2)
-        if not site.memberSpawns then return nil end
-    else
-        return false
-    end
-    return site
-end
-
-local function configureResidentRooms(site, house, spawn, definition, name, player,
-    allowSeen, building, captiveSpawns)
-    if definition.id == "sleeping_it_off" then
-        local bounds = house.bounds or {}
-        local spawnTile = U().gridSquare(spawn.x, spawn.y, spawn.z or 0)
-        local spawnRoom = select(1, U().call(spawnTile, "getRoom"))
-        local building = select(1, U().call(spawnTile, "getBuilding"))
-        if not spawnRoom or not bounds.x1 or not bounds.x2
-            or not bounds.y1 or not bounds.y2 then return nil end
-        -- The clear interior posts exclude occupied bed tiles. Inspect the
-        -- room's actual squares while keeping the actor spawn on a clear post.
-        for x = bounds.x1, bounds.x2 do
-            for y = bounds.y1, bounds.y2 do
-                local tile = U().gridSquare(x, y, spawn.z or 0)
-                if tile and roomName(tile) == name
-                    and select(1, U().call(tile, "getRoom")) == spawnRoom
-                    and select(1, U().call(tile, "getBuilding")) == building
-                    and not site.bed then
-                    U().squareObjects(tile, function(object, index)
-                        local label = select(1, U().call(object, "getName"))
-                        local sprite = select(1, U().call(object, "getSprite"))
-                        local spriteName = sprite and select(1,
-                            U().call(sprite, "getName")) or ""
-                        label = string.lower(tostring(label or ""))
-                        spriteName = string.lower(tostring(spriteName or ""))
-                        if (string.find(label, "bed", 1, true)
-                            and not string.find(label, "bedside", 1, true))
-                            or string.find(spriteName,
-                                "furniture_bedding", 1, true) then
-                            site.bed = { x = x, y = y,
-                                z = spawn.z or 0, objectIndex = index }
-                            return false
-                        end
-                    end, 64)
-                end
-                if site.bed then break end
-            end
-            if site.bed then break end
-        end
-        if not site.bed then return nil end
-    elseif definition.id == "man_in_the_chair" then
-        local frontDoor = house.primaryEntry
-        if not frontDoor then return nil end
-        for _, position in ipairs(house.interior or {}) do
-            local tile = U().gridSquare(position.x, position.y,
-                position.z or 0)
-            if roomName(tile) == "livingroom" and not site.chair
-                and (position.x - frontDoor.x) ^ 2
-                    + (position.y - frontDoor.y) ^ 2 <= 12 * 12 then
-                U().squareObjects(tile, function(object, index)
-                    local label = select(1, U().call(object, "getName"))
-                    local sprite = select(1, U().call(object, "getSprite"))
-                    local spriteName = sprite and select(1,
-                        U().call(sprite, "getName")) or ""
-                    label = string.lower(tostring(label or ""))
-                    spriteName = string.lower(tostring(spriteName or ""))
-                    if string.find(label, "armchair", 1, true)
-                        or string.find(spriteName,
-                            "furniture_seating_indoor", 1, true) then
-                        site.chair = { x = position.x, y = position.y,
-                            z = position.z or 0, objectIndex = index }
-                        return false
-                    end
-                end, 64)
-            end
-            if site.chair then break end
-        end
-        for _, position in ipairs(house.interior or {}) do
-            local tile = U().gridSquare(position.x, position.y,
-                position.z or 0)
-            if roomName(tile) == "bedroom" and position.z == spawn.z
-                and candidateUnseen(tile, player, allowSeen) then
-                local door = partyOpening(house, point(tile), "door")
-                if door then
-                    site.bedroom = point(tile)
-                    site.bedroomDoor = door
-                    break
-                end
-            end
-        end
-        if not site.chair or not site.bedroomDoor then return nil end
-    elseif definition.id == "tommy_two_lengths" then
-        site.animalSpawns = animalPostsIn(house, name, player,
-            allowSeen, 1, spawn)
-        if not site.animalSpawns then return nil end
-        for radius = 12, 60, 4 do
-            for angle = 0, 15 do
-                local theta = angle * math.pi / 8
-                local road = U().gridSquare(
-                    math.floor(spawn.x + math.cos(theta) * radius),
-                    math.floor(spawn.y + math.sin(theta) * radius), 0)
-                if road and roadSquare(road)
-                    and candidateUnseen(road, player, allowSeen) then
-                    site.racePost = point(road); break
-                end
-            end
-            if site.racePost then break end
-        end
-        if not site.racePost then return nil end
-    else
-        return false
-    end
-    return site
-end
-
-local function configureResidentCellarAndStage(site, house, spawn, definition, name, player,
-    allowSeen, building, captiveSpawns)
-    if definition.id == "gordon_pettibone" then
-        -- Household descriptors deliberately keep ground-floor interiors.
-        -- Search the same building footprint at z=-1 for Gordon's bunker.
-        local bounds = house.bounds or {}
-        for x = bounds.x1, bounds.x2 do
-            for y = bounds.y1, bounds.y2 do
-                local tile = U().gridSquare(x, y, -1)
-                local room = roomName(tile)
-                if tile and (room == "basement" or room == "cellar"
-                    or room == "storage" or room == "utility")
-                    and candidateUnseen(tile, player, allowSeen) then
-                    U().squareObjects(tile, function(object, index)
-                        if site.bunkerDoor or not U().instanceOf(object,
-                            "IsoDoor") then return end
-                        local north = select(1, U().call(object, "getNorth"))
-                        if type(north) ~= "boolean" then return end
-                        local other = U().gridSquare(x - (north and 0 or 1),
-                            y - (north and 1 or 0), -1)
-                        if not other or roomName(other) == room
-                            or not U().isSafeSpawnSquare(other) then return end
-                        site.bunkerDoor = { x = x, y = y, z = -1,
-                            objectIndex = index }
-                        site.bunkerOutside = point(other)
-                        site.spawn = point(tile)
-                        return false
-                    end, 64)
-                end
-                if site.bunkerDoor then break end
-            end
-            if site.bunkerDoor then break end
-        end
-        if not site.bunkerDoor then return nil end
-    elseif definition.id == "morton_buster" then
-        -- The stage changes only if Rusty already owns a theatre.
-        local rustySeeded = state.seeded.ringmaster_rusty_pell ~= nil
-        if rustySeeded and name ~= "bar"
-            or not rustySeeded and name ~= "theatre"
-                and name ~= "theater" then return nil end
-        for _, position in ipairs(house.interior or {}) do
-            local tile = U().gridSquare(position.x, position.y,
-                position.z or 0)
-            if roomName(tile) == name then
-                U().squareObjects(tile, function(object, index)
-                    local label = string.lower(tostring(select(1,
-                        U().call(object, "getName")) or ""))
-                    local sprite = select(1, U().call(object, "getSprite"))
-                    local texture = string.lower(tostring(sprite and select(1,
-                        U().call(sprite, "getName")) or ""))
-                    if string.find(label, "chair", 1, true)
-                        or string.find(texture, "seating", 1, true) then
-                        site.chair = { x = position.x, y = position.y,
-                            z = position.z or 0, objectIndex = index }
-                        return false
-                    end
-                end, 64)
-            end
-            if site.chair then break end
-        end
-        if not site.chair then return nil end
-    elseif definition.id == "werewolf_dalton_reese" then
-        local bounds = house.bounds or {}
-        for x = bounds.x1, bounds.x2 do
-            for y = bounds.y1, bounds.y2 do
-                local cellarSquare = U().gridSquare(x, y, -1)
-                local cellarName = roomName(cellarSquare)
-                if cellarSquare and candidateUnseen(cellarSquare,
-                    player, allowSeen)
-                    and (cellarName == "basement"
-                        or cellarName == "cellar"
-                        or cellarName == "storage") then
-                    site.cellar = point(cellarSquare)
-                    U().squareObjects(cellarSquare, function(object, index)
-                        if not site.cellarDoor
-                            and U().instanceOf(object, "IsoDoor") then
-                            site.cellarDoor = { x = x, y = y, z = -1,
-                                objectIndex = index, kind = "door" }
-                        end
-                    end, 64)
-                end
-                if site.cellar and site.cellarDoor then break end
-            end
-            if site.cellar and site.cellarDoor then break end
-        end
-        if not site.cellar or not site.cellarDoor then return nil end
-        for radius = 15, 25, 5 do
-            for angle = 0, 15 do
-                local theta = angle * math.pi / 8
-                local treeSquare = U().gridSquare(
-                    math.floor(spawn.x + math.cos(theta) * radius),
-                    math.floor(spawn.y + math.sin(theta) * radius), 0)
-                local tree = treeSquare and select(1,
-                    U().call(treeSquare, "getTree"))
-                if tree then
-                    local tx, ty = U().position(treeSquare)
-                    for _, offset in ipairs({ { 1, 0 }, { -1, 0 },
-                        { 0, 1 }, { 0, -1 } }) do
-                        local target = U().gridSquare(
-                            math.floor(tx + offset[1]),
-                            math.floor(ty + offset[2]), 0)
-                        if candidateUnseen(target, player, allowSeen) then
-                            site.woods = point(target); break
-                        end
-                    end
-                end
-                if site.woods then break end
-            end
-            if site.woods then break end
-        end
-        if not site.woods then return nil end
-    else
-        return false
-    end
-    return site
-end
-
--- A handler returns the site when it handled an encounter, nil when its
--- placement failed, and false when another handler should try the ID.
-local residentSiteConfigurators = {
-    configureResidentRescueAndGrave, configureResidentCommunity,
-    configureResidentRural, configureResidentRooms,
-    configureResidentCellarAndStage,
-}
 
 local siteRules = {
     bedside = {
@@ -2910,12 +2385,9 @@ local function siteForResident(square, player, definition, name, allowSeen)
     if definition.captives == true and #captiveSpawns == 0 then return nil end
     local site = { kind = "resident", room = name, house = house,
         anchor = point(square) or house.anchor, spawn = spawn }
-    for _, configure in ipairs(residentSiteConfigurators) do
-        local configured = configure(site, house, spawn, definition, name,
-            player, allowSeen, building, captiveSpawns)
-        if configured == nil then return nil end
-        if configured ~= false then break end
-    end
+    local configured = configureResident(site, house, spawn, definition, name,
+        player, allowSeen, building, captiveSpawns)
+    if configured == nil then return nil end
     if rule and rule.finishResident then return rule.finishResident(site, house, spawn, player, allowSeen) end
     return site
 end
@@ -3251,14 +2723,14 @@ end
 -- Called only for a zombie whose recorded killer is the local player. A fan
 -- can enter at the scene of that real kill, never from a calendar-only scan.
 function Oddballs.notePlayerKill(player, zombie)
-    local definition = byId.fan_corey_biggs
+    local definition = byDispatch.playerKillWitness
     if not player or not zombie or not definition then
         return false, "kill_witness_unavailable"
     end
     local seeded = state.seeded[definition.id]
     if seeded then
         local group = SC.Factions and SC.Factions.group(seeded.groupId)
-        local owner = SC.OddballCorey
+        local owner = SC[definition.module]
         if group and owner and type(owner.noteKill) == "function" then
             return owner.noteKill(group, player, zombie)
         end
@@ -3287,10 +2759,10 @@ function Oddballs.notePlayerKill(player, zombie)
         if site then
             local group, reason = SC.Factions.createOddballGroup(site, definition)
             if group then
-                if type(group.oddball) == "table" and SC.OddballCorey
-                    and type(SC.OddballCorey.describeKill) == "function" then
-                    group.oddball.initialTale =
-                        SC.OddballCorey.describeKill(player, zombie)
+                local owner = SC[definition.module]
+                if type(group.oddball) == "table" and owner
+                    and type(owner.describeKill) == "function" then
+                    group.oddball.initialTale = owner.describeKill(player, zombie)
                 end
                 state.pending = { id = definition.id, groupId = group.id }
                 return true, group.id
@@ -3875,37 +3347,34 @@ function Oddballs.onCharacterDeath(actor)
         if type(ownModule) == "table" and type(ownModule.onMemberDeath) == "function" then
             callModule(own, "onMemberDeath", own, actor)
         end
-        local arthurSeed = state.seeded.bedridden_arthur_hale
-        local arthur = arthurSeed and SC.Factions
-            and SC.Factions.group(arthurSeed.groupId) or nil
-        if arthur and arthur.oddball
-            and arthur.oddball.id == "bedridden_arthur_hale"
-            and SC.OddballBedridden
-            and type(SC.OddballBedridden.onKeeperDeath) == "function"
-            and callModule(arthur, "onKeeperDeath", actor, arthur) == true then
+        local definition = byDispatch.keeperDeath
+        local group = seededGroup(definition)
+        if group and group.oddball and group.oddball.id == definition.id
+            and callModule(group, "onKeeperDeath", actor, group) == true then
             return true
         end
     end
-    local seeded = state.seeded.milli_tea_and_trouble
-    if not actor or not seeded or not SC.OddballMilli then return false end
-    local group = SC.Factions and SC.Factions.group(seeded.groupId)
+    local definition = byDispatch.animalKeeperDeath
+    local module = definition and SC[definition.module]
+    if not actor or not module then return false end
+    local group = seededGroup(definition)
     if not group or not group.oddball
-        or group.oddball.id ~= "milli_tea_and_trouble" then return false end
+        or group.oddball.id ~= definition.id then return false end
     if U().instanceOf(actor, "IsoAnimal") then
         local data = U().modData(actor)
         local slot = data and tonumber(data.lfOddballAnimalSlot)
         if data and data.lfOddballGroupId == group.id
             and (slot == 1 or slot == 2)
-            and type(SC.OddballMilli.onAnimalDeath) == "function" then
+            and type(module.onAnimalDeath) == "function" then
             local attacker = select(1, U().call(actor, "getAttackedBy"))
             return callModule(group, "onAnimalDeath", actor, attacker) == true
         end
         return false
     end
     if not U().instanceOf(actor, "IsoZombie")
-        and type(SC.OddballMilli.onKeeperDeath) == "function" then
+        and type(module.onKeeperDeath) == "function" then
         -- The native death callback may run after registry affiliation is
-        -- cleared. Milli verifies the actor against her persistent member ID.
+        -- cleared. The keeper hook verifies the persistent member ID.
         return callModule(group, "onKeeperDeath", actor, group) == true
     end
     return false
@@ -3913,14 +3382,14 @@ end
 
 function Oddballs.noteChallengeKill(actor, zombie)
     if not actor or not zombie then return false end
-    local seeded = state.seeded.cameraman_skeeter_bowles
-    local group = seeded and SC.Factions
-        and SC.Factions.group(seeded.groupId) or nil
-    if not group or group.lifecycle == "destroyed" or not SC.OddballSkeeter
-        or type(SC.OddballSkeeter.noteKill) ~= "function" then
+    local definition = byDispatch.challengeKill
+    local group = seededGroup(definition)
+    local module = definition and SC[definition.module]
+    if not group or group.lifecycle == "destroyed" or not module
+        or type(module.noteKill) ~= "function" then
         return false
     end
-    return SC.OddballSkeeter.noteKill(group, actor, zombie)
+    return module.noteKill(group, actor, zombie)
 end
 
 function Oddballs.storyAction(groupId, action, player, payload)
@@ -3933,11 +3402,12 @@ function Oddballs.storyAction(groupId, action, player, payload)
 end
 
 function Oddballs.sealedDoorGroup(object, player)
-    local behavior = SC.OddballSurvivalist
+    local definition = byDispatch.sealedDoor
+    local behavior = definition and SC[definition.module]
     if not object or not player or type(behavior) ~= "table"
         or type(behavior.matchesDoor) ~= "function" then return nil end
     for _, group in ipairs(SC.Factions and SC.Factions.list(false) or {}) do
-        if group.oddball and group.oddball.id == "survivalist_locked_horde" then
+        if group.oddball and group.oddball.id == definition.id then
             local okay, matched = pcall(behavior.matchesDoor, group, object, player)
             if okay and matched == true then return group end
         end
@@ -3959,12 +3429,12 @@ end
 
 seedPersonalKit = function(group, actor)
     local story = group and group.oddball
-    -- Milli's scene module chooses between horse and bottle variants and
-    -- seeds exact quantities; the generic kit deduplicates repeated types.
-    if story and story.id == "milli_tea_and_trouble" then
-        return true, "milli_module_kit"
-    end
     local definition = story and byId[story.id]
+    -- Allow scenes with different kit variants and exact quantities to supply
+    -- their own kit. The generic kit deduplicates repeated types.
+    if definition and definition.moduleKitReason then
+        return true, definition.moduleKitReason
+    end
     local kit = definition and definition.kit
     if not kit or story.kitSeeded == true then return true, "kit_already_ready" end
     if type(group.members) == "table" and #group.members > 1 then
@@ -4229,8 +3699,9 @@ function Oddballs.retire(group, reason)
     pendingSetups[group.id] = nil
     state.retired[story.id] = tostring(reason or "resolved")
     if state.pending and state.pending.groupId == group.id then state.pending = nil end
-    if story.id == "milli_tea_and_trouble" and story.keeperDead == true then
-        story.stage = "orphaned"
+    local definition = byId[story.id]
+    if definition and definition.keeperDeathStage and story.keeperDead == true then
+        story.stage = definition.keeperDeathStage
     else
         story.stage = tostring(reason or "resolved")
     end
@@ -4238,25 +3709,20 @@ function Oddballs.retire(group, reason)
 end
 
 local function createAuthoredGroup(site, definition, debugCreated)
-    if definition.id == "sleeping_it_off" then
+    if definition.alternateIdentity then
         local hash = U().stableHash and U().stableHash(
             tostring(site.house and site.house.id or site.spawn.x)
-                .. ":sleeping-dancer") or 0
+                .. ":" .. definition.identityVariantSalt) or 0
         local variant = U().copyShallow(definition)
-        variant.identity = hash % 2 == 0 and {
-            forename = "Darla Jo", surname = "Simms", gender = "female",
-            outfit = "StripperPink", visualSeed = 3100212,
-        } or {
-            forename = "Kenny", surname = "Hoskins", gender = "male",
-            outfit = "FiremanStripper", visualSeed = 3100213,
-        }
+        variant.identity = U().copyShallow(
+            hash % 2 == 0 and definition.identity or definition.alternateIdentity)
         definition = variant
     end
     local group, reason = SC.Factions.createOddballGroup(
         site, definition, debugCreated)
     if not group then return nil, reason end
     if definition.kind == "rival_pair" then
-        local rivalDefinition = byId.bluegrass_bolt
+        local rivalDefinition = byId[definition.pairedDefinitionId]
         local rival, rivalReason
         if site.rivalSite and rivalDefinition then
             rival, rivalReason = SC.Factions.createOddballGroup(
@@ -4402,10 +3868,10 @@ function Oddballs.pulse(player, current, remainingBudget)
             local joinedId = story
                 and type(group.recruitment) == "table"
                 and group.recruitment.joinedActorId or nil
-            -- Milli's verified death can hand her existing native babies to a
+            -- A verified keeper death can hand the existing animals to a
             -- recruited friend. Never keep the dead joined actor active.
-            if story and story.id == "milli_tea_and_trouble"
-                and story.keeperDead == true then
+            local definition = story and story.keeperDead == true and byId[story.id]
+            if definition and definition.keeperDeathStage then
                 joinedId = story.caregiverActorId
             end
             local record = joinedId and SC.Registry and SC.Registry.byId(joinedId) or nil
@@ -4486,11 +3952,11 @@ function Oddballs.pulse(player, current, remainingBudget)
         -- A car encounter has no room tile for the building sampler to discover.
         -- Include its bounded vehicle search in the same random type pool;
         -- finding a car must not give it priority over every other encounter.
-        local carDefinition = byId.loretta_ten_and_two
+        local carDefinition = byDispatch.vehicleSearch
+        local behavior = carDefinition and SC[carDefinition.module]
         if carDefinition and ambientEligible(carDefinition, currentDay, firstDay, freeSlots)
-            and SC.OddballLoretta
-            and type(SC.OddballLoretta.siteFor) == "function" then
-            local site = SC.OddballLoretta.siteFor(player, false, minimum, maximum)
+            and behavior and type(behavior.siteFor) == "function" then
+            local site = behavior.siteFor(player, false, minimum, maximum)
             if site and tonumber(site.carSqlId) then
                 rememberAmbientCandidate(pulse, carDefinition, site.spawn, tonumber(site.carSqlId))
             end
@@ -4602,9 +4068,9 @@ function Oddballs.pulse(player, current, remainingBudget)
         local choice = table.remove(pulse.candidates, index)
         local definition, site = byId[choice.id], nil
         if definition and ambientEligible(definition, worldDay(), firstDay, freeSlots) then
-            if choice.carSqlId and SC.OddballLoretta
-                and type(SC.OddballLoretta.siteFor) == "function" then
-                local fresh = SC.OddballLoretta.siteFor(player, false, minimum, maximum,
+            local behavior = choice.carSqlId and SC[definition.module]
+            if behavior and type(behavior.siteFor) == "function" then
+                local fresh = behavior.siteFor(player, false, minimum, maximum,
                     { carSqlId = choice.carSqlId, spawn = choice.square })
                 if fresh and tonumber(fresh.carSqlId) == choice.carSqlId then site = fresh end
             elseif choice.square then
@@ -4630,6 +4096,68 @@ function Oddballs.pulse(player, current, remainingBudget)
         backgroundCount("oddball_background_choice")
     end
     return finish(false, "no_eligible_loaded_site")
+end
+
+function siteRules.debugRoadside(square, player)
+    return siteForEbb(square, player, true, true)
+end
+
+siteRules.debugKinds = {
+    patrol = function(square, player)
+        return siteForDefenseLeague(square, player, true)
+    end,
+    radio_van = function(square, player)
+        return siteForRadioVan(square, player, true)
+    end,
+    forest_soldier = function(square, player)
+        return siteForForestSoldier(square, player, true)
+    end,
+    knight = function(square, player)
+        return siteForKnight(square, player, 1, true)
+    end,
+    trickster = function(square, player)
+        return siteForRoyce(square, player, true)
+    end,
+    mose = function(square, player)
+        return siteForMose(square, player, true)
+    end,
+    visitors = function(square, player)
+        return siteForVisitors(square, player, true)
+    end,
+    rival_pair = function(square, player, definition)
+        return siteForRivals(square, player, definition, true)
+    end,
+    challenge = siteRules.debugRoadside,
+    trash_runner = function(square, player)
+        return siteForBigChris(square, player, true)
+    end,
+}
+
+function siteRules.debugForSquare(definition, square, player, name, building, visitedBuildings)
+    local kind = definition.kind
+    if kind == "family_pyre" then
+        local behavior = SC[definition.module]
+        if behavior and type(behavior.siteFor) == "function" then
+            return behavior.siteFor(square, player, true)
+        end
+    end
+    local resolveKind = siteRules.debugKinds[kind]
+    if resolveKind then return resolveKind(square, player, definition) end
+    if definition.outdoorSite == true then return outdoorSiteFor(definition, square, player, true) end
+    if kind == "witness" then return siteForFan(square, player, true) end
+    if kind == "roamer" then
+        if definition.debugSpawn == "roadside" then return siteRules.debugRoadside(square, player) end
+        return siteForRed(square, player, true)
+    end
+    if not isResidentRoom(definition.id, name) or not building then return nil end
+    local visited = visitedBuildings[definition.id]
+    if not visited then
+        visited = {}
+        visitedBuildings[definition.id] = visited
+    end
+    if visited[building] then return nil end
+    visited[building] = true
+    return siteForResident(square, player, definition, name, true)
 end
 
 -- A private playtest control: skip the calendar and encounter cap, but still
@@ -4666,15 +4194,17 @@ function Oddballs.debugSpawnRandom(player)
     local candidates, found, visitedBuildings = {}, {}, {}
     local minimum, maximum, budget = 8, 55, 160
     scanSerial = scanSerial + 1
-    local carDefinition = byId.loretta_ten_and_two
+    local carDefinition = byDispatch.vehicleSearch
     if carDefinition and state.seeded[carDefinition.id] == nil
-        and state.retired[carDefinition.id] == nil and SC.OddballLoretta
-        and type(SC.OddballLoretta.siteFor) == "function" then
-        local site = SC.OddballLoretta.siteFor(player, true, minimum, maximum)
-        if site then
-            found[carDefinition.id] = true
-            candidates[#candidates + 1] = {
-                definition = carDefinition, site = site }
+        and state.retired[carDefinition.id] == nil then
+        local behavior = SC[carDefinition.module]
+        if behavior and type(behavior.siteFor) == "function" then
+            local site = behavior.siteFor(player, true, minimum, maximum)
+            if site then
+                found[carDefinition.id] = true
+                candidates[#candidates + 1] = {
+                    definition = carDefinition, site = site }
+            end
         end
     end
     for index = 1, budget do
@@ -4696,53 +4226,8 @@ function Oddballs.debugSpawnRandom(player)
                     if not found[definition.id]
                         and state.seeded[definition.id] == nil
                         and state.retired[definition.id] == nil then
-                        local site
-                        if definition.kind == "family_pyre" and SC.OddballCaleb
-                            and type(SC.OddballCaleb.siteFor) == "function" then
-                            site = SC.OddballCaleb.siteFor(square, player, true)
-                        elseif definition.kind == "patrol" then
-                            site = siteForDefenseLeague(square, player, true)
-                        elseif definition.kind == "radio_van" then
-                            site = siteForRadioVan(square, player, true)
-                        elseif definition.kind == "forest_soldier" then
-                            site = siteForForestSoldier(square, player, true)
-                        elseif definition.kind == "knight" then
-                            site = siteForKnight(square, player, 1, true)
-                        elseif definition.kind == "trickster" then
-                            site = siteForRoyce(square, player, true)
-                        elseif definition.kind == "mose" then
-                            site = siteForMose(square, player, true)
-                        elseif definition.kind == "visitors" then
-                            site = siteForVisitors(square, player, true)
-                        elseif definition.kind == "rival_pair" then
-                            site = siteForRivals(square, player,
-                                definition, true)
-                        elseif definition.kind == "challenge" then
-                            site = siteForEbb(square, player, true, true)
-                        elseif definition.kind == "trash_runner" then
-                            site = siteForBigChris(square, player, true)
-                        elseif definition.outdoorSite == true then
-                            site = outdoorSiteFor(definition, square, player, true)
-                        elseif definition.kind == "witness" then
-                            site = siteForFan(square, player, true)
-                        elseif definition.kind == "roamer" then
-                            if definition.id == "peddler_mister_ebb"
-                                or definition.id == "dewey_prentice_hollowell"
-                                or definition.id == "firecracker_bernice_hupp"
-                                or definition.id == "hitchhiker_ruth_ann" then
-                                site = siteForEbb(square, player, true, true)
-                            else
-                                site = siteForRed(square, player, true)
-                            end
-                        elseif isResidentRoom(definition.id, name) and building then
-                            visitedBuildings[definition.id] =
-                                visitedBuildings[definition.id] or {}
-                            if not visitedBuildings[definition.id][building] then
-                                visitedBuildings[definition.id][building] = true
-                                site = siteForResident(square, player,
-                                    definition, name, true)
-                            end
-                        end
+                        local site = siteRules.debugForSquare(
+                            definition, square, player, name, building, visitedBuildings)
                         if site then
                             found[definition.id] = true
                             candidates[#candidates + 1] = {

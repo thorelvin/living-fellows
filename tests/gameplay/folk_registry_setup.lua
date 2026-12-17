@@ -1,8 +1,8 @@
 -- SPDX-License-Identifier: MIT
--- Replay the lexical resident setup handlers against a deterministic building.
+-- Replay resident setup through the current dispatcher and owning modules.
 local R = assert(SC_TEST_FOLK_REGISTRY)
-R.capture("state configureResidentRescueAndGrave configureResidentCommunity configureResidentRural configureResidentRooms configureResidentCellarAndStage")
-R.wrap("partyOpening livingRoomPackPositions cultPositions altarIn vestryIn mailTargetsNear duelGroundNear purdyPerches auxiliaryKitchenPositions animalPostsIn")
+R.capture("state configureResident residentSetupTools")
+R.wrap("partyOpening")
 
 local handlers = {
     "configureResidentRescueAndGrave",
@@ -348,7 +348,14 @@ function R.setup(registry)
     local previousUtility, previousFactions, previousTopology = SC.GameplayUtil, SC.Factions, SC.Topology
     local world
     local function active() return assert(world, "no active resident setup fixture") end
-    local oldOverrides = registry.setLocalOverrides(helperOverrides(active))
+    local overrides = helperOverrides(active)
+    local tools = assert(registry.locals.residentSetupTools, "missing resident setup tools")
+    local savedTools = {}
+    for name, adapter in pairs(overrides) do
+        savedTools[name] = assert(tools[name], "missing resident setup helper " .. name)
+        tools[name] = adapter
+    end
+    local oldOverrides = registry.setLocalOverrides({ partyOpening = overrides.partyOpening })
     SC.GameplayUtil = utility(active)
     SC.Factions = { list = function(includeDestroyed)
         local current = active()
@@ -365,8 +372,15 @@ function R.setup(registry)
         local previous = { kind = site.kind, room = name, house = house, anchor = spawn, spawn = spawn }
         local player = { getPlayerNum = function() return 0 end }
         local captivePosts = posts(270, 240, scenario and scenario.captiveCount or 2)
-        local result = assert(registry.locals[family], "missing " .. family)(
-            site, house, spawn, definition, name, player, false, world.building, captivePosts)
+        -- Keep the historical row names. Each case pins the old family
+        -- that owned its writes, while the current dispatcher selects the hook.
+        local definitionCases = cases[definition.id]
+        local formerFamily = definitionCases and handlers[definitionCases[1][2]] or handlers[1]
+        local result = false
+        if family == formerFamily then
+            result = registry.locals.configureResident(
+                site, house, spawn, definition, name, player, false, world.building, captivePosts)
+        end
         assert(result == nil or result == false or result == site,
             family .. " returned an unknown setup value for " .. definition.id)
         local changes = {}
@@ -394,6 +408,7 @@ function R.setup(registry)
         end
     end)
     registry.setLocalOverrides(oldOverrides)
+    for name, original in pairs(savedTools) do tools[name] = original end
     state.seeded.ringmaster_rusty_pell = previousSeed
     SC.GameplayUtil, SC.Factions, SC.Topology = previousUtility, previousFactions, previousTopology
     if not called then error(reason) end

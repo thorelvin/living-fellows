@@ -241,4 +241,29 @@ function Lusk.action(group, action, player)
     return false, "unknown_watcher_choice"
 end
 
+function Lusk.configureResident(context)
+    local site, house, spawn = context.site, context.house, context.spawn
+    site.neighbors = {}
+    for _, other in ipairs(SC.Factions.list(false)) do
+        local anchor = other.house and other.house.anchor
+        local nearX, nearY = anchor and tonumber(anchor.x),
+            anchor and tonumber(anchor.y)
+        if other.oddball == nil and other.lifecycle ~= "destroyed"
+            and nearX and nearY and other.house
+            and other.house.id ~= house.id then
+            local distance = (nearX - spawn.x) ^ 2
+                + (nearY - spawn.y) ^ 2
+            if distance >= 25 and distance <= 80 * 80 then
+                site.neighbors[#site.neighbors + 1] = {
+                    id = other.id, x = math.floor(nearX),
+                    y = math.floor(nearY), z = tonumber(anchor.z) or 0,
+                    name = other.name or "the next house" }
+                if #site.neighbors == 3 then break end
+            end
+        end
+    end
+    if #site.neighbors < 2 then return nil end
+    return site
+end
+
 return Lusk

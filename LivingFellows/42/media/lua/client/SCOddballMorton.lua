@@ -407,4 +407,36 @@ function Morton.action(g,action,p)
     end
     return false,"stage_choice_unavailable"
 end
+function Morton.configureResident(context, tools)
+    local site, house = context.site, context.house
+    local name = context.name
+    -- The stage changes only if Rusty already owns a theatre.
+    local rustySeeded = tools.isSeeded(context.definition.residentSetup.alternateWhenSeeded)
+    if rustySeeded and name ~= "bar"
+        or not rustySeeded and name ~= "theatre"
+            and name ~= "theater" then return nil end
+    for _, position in ipairs(house.interior or {}) do
+        local tile = U().gridSquare(position.x, position.y,
+            position.z or 0)
+        if tools.roomName(tile) == name then
+            U().squareObjects(tile, function(object, index)
+                local label = string.lower(tostring(select(1,
+                    U().call(object, "getName")) or ""))
+                local sprite = select(1, U().call(object, "getSprite"))
+                local texture = string.lower(tostring(sprite and select(1,
+                    U().call(sprite, "getName")) or ""))
+                if string.find(label, "chair", 1, true)
+                    or string.find(texture, "seating", 1, true) then
+                    site.chair = { x = position.x, y = position.y,
+                        z = position.z or 0, objectIndex = index }
+                    return false
+                end
+            end, 64)
+        end
+        if site.chair then break end
+    end
+    if not site.chair then return nil end
+    return site
+end
+
 return Morton

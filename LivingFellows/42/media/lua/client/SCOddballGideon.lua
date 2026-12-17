@@ -263,4 +263,16 @@ SC.OddballGideon.storyRules = {
     end,
 }
 
+function Gideon.configureResident(context, tools)
+    local site, house, spawn = context.site, context.house, context.spawn
+    local name, player = context.name, context.player
+    local allowSeen = context.allowSeen
+    local birdPost = tools.animalPostsIn(house, name, player,
+        allowSeen, context.definition.residentSetup.animalCount, spawn)
+    site.animalSpawns = birdPost
+    site.kitchenDoor = tools.partyOpening(house, spawn, "door")
+    if not site.kitchenDoor or not site.animalSpawns then return nil end
+    return site
+end
+
 return Gideon

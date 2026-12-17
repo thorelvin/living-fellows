@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.304 - Move Strange Folk setup and lifecycle dispatch into their owners
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Moved resident setup, debug spawn placement, and encounter lifecycle rules onto Strange Folk definitions and their modules. The registry check now requires zero hard-coded Folk IDs outside the definitions. The frozen encounter and decision replays are unchanged.
+
 ## 0.27.303 - Move Strange Folk site and equipment rules onto definitions
 
 Bridge protocol 42.22-isocompanion-41.

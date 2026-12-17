@@ -373,4 +373,47 @@ function Sleeper.action(group, action, player)
     return false, "dancer_choice_unavailable"
 end
 
+function Sleeper.configureResident(context, tools)
+    local site, house, spawn = context.site, context.house, context.spawn
+    local name = context.name
+    local bounds = house.bounds or {}
+    local spawnTile = U().gridSquare(spawn.x, spawn.y, spawn.z or 0)
+    local spawnRoom = select(1, U().call(spawnTile, "getRoom"))
+    local building = select(1, U().call(spawnTile, "getBuilding"))
+    if not spawnRoom or not bounds.x1 or not bounds.x2
+        or not bounds.y1 or not bounds.y2 then return nil end
+    -- The clear interior posts exclude occupied bed tiles. Inspect the
+    -- room's actual squares while keeping the actor spawn on a clear post.
+    for x = bounds.x1, bounds.x2 do
+        for y = bounds.y1, bounds.y2 do
+            local tile = U().gridSquare(x, y, spawn.z or 0)
+            if tile and tools.roomName(tile) == name
+                and select(1, U().call(tile, "getRoom")) == spawnRoom
+                and select(1, U().call(tile, "getBuilding")) == building
+                and not site.bed then
+                U().squareObjects(tile, function(object, index)
+                    local label = select(1, U().call(object, "getName"))
+                    local sprite = select(1, U().call(object, "getSprite"))
+                    local spriteName = sprite and select(1,
+                        U().call(sprite, "getName")) or ""
+                    label = string.lower(tostring(label or ""))
+                    spriteName = string.lower(tostring(spriteName or ""))
+                    if (string.find(label, "bed", 1, true)
+                        and not string.find(label, "bedside", 1, true))
+                        or string.find(spriteName,
+                            "furniture_bedding", 1, true) then
+                        site.bed = { x = x, y = y,
+                            z = spawn.z or 0, objectIndex = index }
+                        return false
+                    end
+                end, 64)
+            end
+            if site.bed then break end
+        end
+        if site.bed then break end
+    end
+    if not site.bed then return nil end
+    return site
+end
+
 return Sleeper
