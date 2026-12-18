@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.344 - Declare the combat action type contract
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Declare the 12 combat action types and check all shared branches and offer constructors against the audited baseline.
+
 ## 0.27.343 - Cancel blocked floor strikes after a shove
 
 Bridge protocol 42.22-isocompanion-41.

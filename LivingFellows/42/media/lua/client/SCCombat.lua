@@ -3,6 +3,7 @@
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 if not SC.Custody then require "SCCustody" end
+if not SC.CombatActionTypes then require "SCCombatActionTypes" end
 local Custody = SC.Custody
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 if not SC.InventoryIndex and type(require) == "function" then
@@ -6161,6 +6162,11 @@ local function execute(actor, player, snapshot, target, weapon, action, commands
             and "anticipatory_melee" or action.kind
 end
 
+SC.CombatActionTypes.bindExecutors({
+    approach = execute, backstep = execute, escape = execute, hold_range = execute,
+    kite = execute, melee = execute, reload = execute, retreat = execute,
+    shoot = execute, shove = execute, stomp = execute, unjam = execute,
+})
 Combat._executeForTests = execute
 
 local function vehicleCombat(actor, player, snapshot, target, weapon, inventory, commands)

@@ -364,6 +364,9 @@ $nativeHabitActionFixtures = @(
 
 @{ Name = 'behaviour.combat-squad'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'combat_squad_harness.lua')) }
+@{ Name = 'combat-action-types-contract'; Extended = $true
+    Files = @(Get-ScGameplayFiles) + @(
+        (Join-Path $Gameplay 'combat_action_types_contract_harness.lua')) }
 @{ Name = 'behaviour.guard-post'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'guard_post_harness.lua')) }
 

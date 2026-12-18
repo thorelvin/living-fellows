@@ -211,6 +211,7 @@ livingfellows/42/media/lua/client/scstairtransition.lua
 livingfellows/42/media/lua/client/scnavigation.lua
 livingfellows/42/media/lua/client/scladdernavigation.lua
 livingfellows/42/media/lua/client/scpositioning.lua
+livingfellows/42/media/lua/client/sccombatactiontypes.lua
 livingfellows/42/media/lua/client/scinventoryindex.lua
 livingfellows/42/media/lua/client/scmeleekiting.lua
 livingfellows/42/media/lua/client/sccombat.lua

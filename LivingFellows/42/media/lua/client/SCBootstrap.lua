@@ -165,6 +165,7 @@ require "SCNavRequest"
 require "SCNavigation"
 require "SCLadderNavigation"
 require "SCPositioning"
+require "SCCombatActionTypes"
 require "SCCombat"
 require "SCMedicalProcedures"
 require "SCMedicalMedicines"
@@ -390,7 +391,7 @@ local requiredModules = {
     "OddballDeputy", "OddballSilas", "OddballRusty", "OddballLonnie",
     "OddballVirgil", "OddballClem", "OddballPurdy",
     "ZombieTargeting", "ThreatSet", "PerceptionScan",
-    "Locomotion", "Senses", "Navigation", "Positioning", "Combat", "Medical", "Encounter",
+    "Locomotion", "Senses", "Navigation", "Positioning", "CombatActionTypes", "Combat", "Medical", "Encounter",
     "Logistics", "Lighting", "Needs", "DowntimeActivities", "DowntimeStudy", "DowntimeRespect", "Downtime", "Personality", "PersonalItems", "Relationship",
     "Objectives", "Journal", "BaseLife", "BaseVisuals", "HygieneEffects", "WorkTransport", "GatherWork",
     "FarmWork", "Fishing", "TrapperWork", "TrapLineWork", "BaseWork", "Production", "InfectionCrisis", "RadioWork",

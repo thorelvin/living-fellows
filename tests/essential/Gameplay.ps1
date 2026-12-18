@@ -71,6 +71,7 @@ function Get-ScGameplayFiles {
         'SCNavRequest.lua',
         'SCNavigation.lua',
         'SCPositioning.lua',
+        'SCCombatActionTypes.lua',
         'SCCombat.lua',
         'SCMeleeKiting.lua',
         'SCMedicalProcedures.lua',
