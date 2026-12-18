@@ -218,7 +218,11 @@ local function fillQueue(f, replaceable, count, settled)
 end
 
 local function acceptedPlan(E)
+    local active = E.current().scout
     local saved = E.export()
+    assert(active.tripType and active.tripType == LivingFellows.ExpeditionKinds.of(active),
+        "dispatch must keep the derived trip type")
+    assert(saved.scout.tripType == nil, "the trip type cache must stay out of saves")
     return { schema = saved.schema, scout = saved.scout, repeatPlan = saved.repeatPlan,
         returnCamp = saved.returnCamp, deliveryCount = #saved.deliveries }
 end

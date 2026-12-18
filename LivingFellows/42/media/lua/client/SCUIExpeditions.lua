@@ -1,12 +1,13 @@
 -- SPDX-License-Identifier: MIT
 -- Expedition planner. Draft changes do not issue commands.
+require "SCExpeditionKinds"
 require "SCExpeditionMap"
 require "SCUIExpeditionPresets"
 require "ISUI/ISTextBox"
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 SC.UIExpeditions = SC.UIExpeditions or {}
-local Planner = SC.UIExpeditions
+local Planner, Kinds = SC.UIExpeditions, SC.ExpeditionKinds
 
 local GROUPS = {
     { value = "alpha", key = "UI_SC_Select_GroupAlpha" },
@@ -507,11 +508,25 @@ local function squadRows(detail, group)
     return result
 end
 
+local function draftType(draft)
+    local tripType = Kinds.byId(draft.tripType)
+    local names = tripType and tripType.plannerKinds
+    if names and draft.kind and (names[1] == draft.kind or names[2] == draft.kind) then return tripType end
+    tripType = Kinds.byPlanner(draft.kind)
+    draft.tripType = tripType and tripType.id
+    return tripType
+end
+
+local function draftMapKind(draft)
+    local tripType = draftType(draft)
+    return tripType and tripType.mapTarget or draft.kind
+end
+
 local function newDraft(detail, group)
     local row = detail.root and detail.root.selectedRow
     group = group or row and row.group
     if group ~= "alpha" and group ~= "bravo" and group ~= "charlie" then group = "alpha" end
-    return { kind = "scout", style = "stealth", hours = 2, travelMode = "road",
+    return { kind = "scout", tripType = Kinds.byPlanner("scout").id, style = "stealth", hours = 2, travelMode = "road",
         restockBaseDuty = false, category = "food", quantity = 4, places = {}, placePage = 1,
         group = group }
 end
@@ -764,13 +779,15 @@ function Planner.searchCategoryLabel(category)
 end
 
 local function setTripKind(draft, kind, previousKind)
-    if kind == "fuel" then
-        if previousKind ~= "fuel" then draft.previousTravelMode = draft.travelMode end
+    local tripType, previousType = Kinds.byPlanner(kind), Kinds.byPlanner(previousKind)
+    local fuel = Kinds.byId("fuel")
+    if tripType == fuel then
+        if previousType ~= fuel then draft.previousTravelMode = draft.travelMode end
         draft.travelMode, draft.fuelQuantity = "drive", draft.fuelQuantity or "full"
-    elseif previousKind == "fuel" then
+    elseif previousType == fuel then
         draft.travelMode, draft.previousTravelMode = draft.previousTravelMode or "road", nil
     end
-    draft.kind = kind
+    draft.kind, draft.tripType = kind, tripType and tripType.id
 end
 
 local function onSelect(detail, combo)
@@ -1297,24 +1314,28 @@ local function mapContext(detail)
     return ctx
 end
 
+local specializedOptions = { wood = woodOptions, fuel = fuelOptions, forage = forageOptions }
+
 local function tripOptions(draft)
-    if draft.kind=="wood" then return woodOptions(draft) end
-    if draft.kind=="fuel" then return fuelOptions(draft) end
-    if draft.kind == "forage" then return forageOptions(draft) end
+    local tripType = draftType(draft)
+    local id = tripType and tripType.id
+    local build = specializedOptions[id]
+    if build then return build(draft) end
     return {mapTarget=draft.mapTarget,turnHomeAfterHours=draft.hours,doctrine=draft.style,
         travelMode=draft.travelMode,restockBaseDuty=draft.restockBaseDuty==true,
         parkingZoneId=draft.parkingZoneId,vehicleSqlId=draft.vehicleSqlId,
-        request=(draft.kind=="search" or draft.kind=="fish") and
-            {category=draft.kind=="fish" and "fish" or draft.category,quantity=draft.quantity} or nil}
+        request=(id=="search" or id=="fishing") and
+            {category=tripType.category or draft.category,quantity=draft.quantity} or nil}
 end
 
 local function previewPlace(team, place, draft)
     local expedition = SC.Expedition
+    local tripType = draftType(draft)
+    local fishing = tripType ~= nil and tripType.id == "fishing"
     if draft.travelMode == "drive" then
-        return expedition.previewDrive(team, place, draft.kind == "fish",
-            draft.parkingZoneId, draft.vehicleSqlId)
+        return expedition.previewDrive(team, place, fishing, draft.parkingZoneId, draft.vehicleSqlId)
     end
-    local preview = draft.kind == "fish" and expedition.previewAtFishingBank or expedition.previewAtPlace
+    local preview = fishing and expedition.previewAtFishingBank or expedition.previewAtPlace
     return preview(team[1], place, draft.travelMode)
 end
 
@@ -1327,7 +1348,7 @@ function Planner.reviewRepeat(detail, team, teamIssue)
             local fresh
             fresh, reason = SC.ExpeditionTargets.validate(draft.mapTarget, mapContext(detail))
             draft.mapPlace = fresh and fresh.place or nil
-            if fresh and fresh.kind == draft.kind then
+            if fresh and fresh.kind == draftMapKind(draft) then
                 preview, reason = expedition.previewMapTarget(team, fresh, options)
                 draft.reviewFingerprint = SC.ExpeditionTargets.reviewFingerprint(draft.mapTarget, options, team)
             else
@@ -1363,7 +1384,8 @@ end
 
 function Planner.repeatDraft(plan)
     local request, target = plan.request, plan.target
-    return { kind = plan.kind, group = plan.group, leaderId = plan.leaderId,
+    local tripType = Kinds.byPlanner(plan.kind)
+    return { kind = plan.kind, tripType = tripType and tripType.id, group = plan.group, leaderId = plan.leaderId,
         style = plan.doctrine, hours = plan.hours, travelMode = plan.travelMode,
         restockBaseDuty = plan.restock, parkingZoneId = plan.parkingZoneId, vehicleSqlId = plan.vehicleSqlId,
         repeatTripId = plan.tripId, repeatCrew = plan.crew, repeatLabel = plan.label,
@@ -1379,10 +1401,12 @@ end
 function Planner.applyMapTarget(detail,target,review,travelMode)
     local draft=detail.expeditionDraft
     if not draft or campRequired() then return false end
-    if target.kind ~= draft.kind then
+    local tripType = Kinds.byMap(target.kind)
+    local kind = tripType and tripType.plannerKinds[1] or target.kind
+    if kind ~= draft.kind then
         draft.presetTrapKind, draft.presetTrapContext, draft.presetTrapReview = nil, nil, nil
     end
-    setTripKind(draft, target.kind, draft.kind)
+    setTripKind(draft, kind, draft.kind)
     if travelMode then draft.travelMode=travelMode end
     draft.browsePlaces=false
     draft.mapTarget=SC.ExpeditionTargets.copy(target)
@@ -1483,10 +1507,12 @@ end
 
 local function dispatchPlan(detail)
     local draft = detail.expeditionDraft
+    local tripType = draftType(draft)
+    local id = tripType and tripType.id
     if draft.presetLoaded and (not draft.review or not draft.preview or trapMode(draft)) then
         return false, tr("UI_SC_Expedition_PresetReviewRequired")
     end
-    if not draft.repeatTripId and draft.kind ~= "wood" and draft.kind~="fuel" and not selectedPlace(draft) then
+    if not draft.repeatTripId and id ~= "wood" and id ~= "fuel" and not selectedPlace(draft) then
         return false, "destination_changed"
     end
     local expedition = SC.Expedition
@@ -1510,28 +1536,28 @@ local function dispatchPlan(detail)
             return false,tr("UI_SC_Map_ReviewChanged")
         end
         local target,why=SC.ExpeditionTargets.validate(draft.mapTarget,mapContext(detail))
-        if not target or target.kind~=draft.kind then return false,SC.ExpeditionMap.reason(why or "map_target_changed") end
+        if not target or target.kind~=draftMapKind(draft) then return false,SC.ExpeditionMap.reason(why or "map_target_changed") end
         draft.mapPlace=target.place
     end
     local options = tripOptions(draft)
     local place = selectedPlace(draft)
     options.repeatSelection = { group = draft.group, placeId = draft.placeId, label = place and place.label }
-    if draft.kind == "wood" then
+    if id == "wood" then
         if type(expedition.startWoodCollection) ~= "function" then return false, "wood_expedition_unavailable" end
         local called, accepted, failure = pcall(expedition.startWoodCollection, records, options)
         return called and accepted == true, called and woodReason(failure) or tostring(accepted)
     end
-    if draft.kind == "forage" then
+    if id == "forage" then
         options.expectedSiteId = draft.forageSite and draft.forageSite.id
         local called, accepted, failure = pcall(expedition.startForage, records, options)
         return called and accepted == true, called and woodReason(failure) or tostring(accepted)
     end
-    if draft.kind=="fuel" then
+    if id == "fuel" then
         local called,accepted,failure=pcall(expedition.startFuelCollection,records,options)
         return called and accepted==true,called and woodReason(failure) or tostring(accepted)
     end
     local ok, accepted, result, memberName
-    if draft.kind == "fish" then
+    if id == "fishing" then
         ok, accepted, result, memberName = pcall(expedition.startAtFishingBank,
             records, draft.placeId, options)
     else
@@ -1635,7 +1661,7 @@ local function reviewPlan(detail)
     elseif draft.mapTarget then
         if not team then return false, tr("UI_SC_Expedition_Failed", reason) end
         local fresh,why=SC.ExpeditionTargets.validate(draft.mapTarget,mapContext(detail))
-        if not fresh or fresh.kind~=draft.kind then
+        if not fresh or fresh.kind~=draftMapKind(draft) then
             draft.review = false
             return false, SC.ExpeditionMap.reason(why or "map_target_changed")
         end

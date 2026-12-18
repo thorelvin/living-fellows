@@ -126,6 +126,25 @@
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Client 'SCLogYard.lua'),
     (Join-Path $Essential 'camp_resident_work_harness.lua')) }
 
+@{ Name = 'expedition-kinds-contract'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Client 'SCExpeditionKinds.lua'),
+    (Join-Path $Client 'SCFishing.lua'),
+    (Join-Path $Client 'SCForageExpedition.lua'),
+    (Join-Path $Client 'SCExpeditionWood.lua'),
+    (Join-Path $Client 'SCExpeditionFuel.lua'),
+    (Join-Path $Client 'SCHomeTrip.lua'),
+    (Join-Path $Gameplay 'expedition_kinds_contract_harness.lua')) }
+
+@{ Name = 'expedition-kinds-of'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCExpeditionKinds.lua'),
+    (Join-Path $Gameplay 'expedition_kinds_of_harness.lua')) }
+
 @{ Name = 'expedition-matrix'; Extended = $true
     Golden = (Join-Path $Gameplay 'expedition_matrix.golden.txt'); Files = @(
     (Join-Path $Core 'core_fixture.lua'),

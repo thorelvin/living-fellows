@@ -1,13 +1,18 @@
 -- SPDX-License-Identifier: MIT
 require "ISUI/Maps/ISWorldMap"
 require "ISUI/ISButton"
+require "SCExpeditionKinds"
 require "SCExpeditionTargets"
 require "SCContextMenu"
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 SC.ExpeditionMap = SC.ExpeditionMap or {}
-local M = SC.ExpeditionMap
+local M, Kinds = SC.ExpeditionMap, SC.ExpeditionKinds
 local serial = 0
+local mapTripTypes = {}
+for _, tripType in ipairs(Kinds.rows) do
+    if tripType.mapTarget then mapTripTypes[#mapTripTypes + 1] = tripType end
+end
 
 local function tr(key, ...)
     return SC.UI and SC.UI.text(key, ...) or getText(key, ...)
@@ -30,6 +35,12 @@ local function usable(session)
     return session and session.owner and (not session.valid or session.valid())
 end
 
+local function areaPicker(session)
+    if session.areaPicker ~= nil then return session.areaPicker end
+    local tripType = Kinds.byPlanner(session.kind)
+    return tripType and tripType.mapArea == true
+end
+
 function M.begin(owner, draft, context, accept, resume, valid)
     if not hasCamp() then return false, "expedition_camp_required" end
     if M.session then return false, "map_picker_busy" end
@@ -43,18 +54,21 @@ function M.begin(owner, draft, context, accept, resume, valid)
     local map, reason = SC.CompanionMap.openWorldMap(at.x, at.y, zoom)
     if not map then return false, reason end
     serial = serial + 1
+    local tripType = Kinds.byPlanner(draft.kind)
+    local area = tripType and tripType.mapArea == true or false
     M.session = { token=serial,owner=owner,draft=draft,context=context,
-        accept=accept,resume=resume,valid=valid,kind=draft.kind,map=map }
+        accept=accept,resume=resume,valid=valid,kind=draft.kind,map=map,
+        targetKind=tripType and tripType.mapTarget or draft.kind,areaPicker=area }
     owner:setVisible(false)
     if SCBridge and SCBridge.loadedWorldMap then
         SC.ExpeditionTargets.mapData = SCBridge.loadedWorldMap(map.javaObject)
     end
-    if draft.mapTarget and draft.mapTarget.kind==draft.kind then
+    if draft.mapTarget and draft.mapTarget.kind==M.session.targetKind then
         M.session.highlight = SC.ExpeditionTargets.validate(draft.mapTarget,context())
-        if draft.kind=="wood" and draft.mapTarget.version==2 then
+        if area and draft.mapTarget.version==2 then
             M.session.bounds=draft.mapTarget.workBounds
             M.session.pendingPreview=M.session.highlight~=nil
-        elseif draft.kind=="wood" then
+        elseif area then
             M.session.highlight=nil
         end
     end
@@ -125,9 +139,9 @@ function M.click(map,x,y)
     if not api then return false end
     local at={x=math.floor(api:uiToWorldX(x,y)),y=math.floor(api:uiToWorldY(x,y)),z=0}
     local ctx=s.context()
-    if s.kind~="wood" then
+    if not areaPicker(s) then
         s.chosen = nil
-        s.highlight,s.error=SC.ExpeditionTargets.resolveAtPoint(s.kind,at,ctx)
+        s.highlight,s.error=SC.ExpeditionTargets.resolveAtPoint(s.targetKind or s.kind,at,ctx)
         if s.highlight then choose(s,s.highlight,ctx) end
         return true
     end
@@ -152,7 +166,7 @@ end
 -- an idle world service. Native route planning gets one attempt per 100 ms.
 function M.update(map)
     local s=M.session
-    if not s or s.map~=map or s.kind~="wood" or not ready(s) then return end
+    if not s or s.map~=map or not areaPicker(s) or not ready(s) then return end
     local now=SC.GameplayUtil.nowMs()
     if now<(s.nextCheckAt or 0) then return end
     s.nextCheckAt=now+100
@@ -190,7 +204,7 @@ function M.fillContext(map, context, at)
     end
     if session and session.map == map then
         if not usable(session) then M.closed(map) return false end
-        if session.kind=="wood" then
+        if areaPicker(session) then
             local option=SC.ContextMenu.action(context,"map.redraw",tr("UI_SC_Map_WoodRedraw"),nil,function()
                 if M.session==session then M.redraw(map) end
             end)
@@ -198,7 +212,7 @@ function M.fillContext(map, context, at)
             option.scExpeditionMapAction=true
             return true
         end
-        local target,reason = SC.ExpeditionTargets.resolveAtPoint(session.kind,at,session.context())
+        local target,reason = SC.ExpeditionTargets.resolveAtPoint(session.targetKind or session.kind,at,session.context())
         session.highlight,session.error=target,reason
         session.chosen = nil
         if target then
@@ -218,10 +232,11 @@ function M.fillContext(map, context, at)
     local actor=row and row.actor or getSpecificPlayer(0)
     local count=0
     local planning
-    for _,kind in ipairs({"scout","search","fish","wood","fuel"}) do
+    for _, tripType in ipairs(mapTripTypes) do
+        local kind = tripType.mapTarget
         local ctx=SC.ExpeditionTargets.context(actor,"drive")
         local target
-        if kind=="wood" then
+        if tripType.mapArea then
             local x,y=math.floor(at.x),math.floor(at.y)
             target=SC.ExpeditionTargets.resolveWoodArea({x1=x,y1=y,x2=x,y2=y,z=0},ctx)
         else target=SC.ExpeditionTargets.resolveAtPoint(kind,at,ctx) end
@@ -243,10 +258,11 @@ function M.fillContext(map, context, at)
                 end
                 local window=SC.UI.open("expeditions")
                 if window and window.detail then
-                    if chosen.kind=="wood" then
+                    local chosenType = Kinds.byMap(chosen.kind)
+                    if chosenType and chosenType.mapArea then
                         SC.UIExpeditions.applyMapTarget(window.detail,chosen,false)
                         SC.UIExpeditions.onButton(window.detail,{scExpeditionAction="choose_map"})
-                        if M.session and M.session.kind=="wood" then
+                        if M.session and areaPicker(M.session) then
                             M.redraw(M.session.map)
                             M.session.firstCorner=chosen.anchor
                             M.session.map.mapAPI:centerOn(chosen.anchor.x,chosen.anchor.y)
@@ -277,6 +293,7 @@ function M.render(map)
     local session=M.session
     if not session or session.map~=map then return end
     if not ready(session) then return end
+    local area = areaPicker(session)
     local font=UIFont.Medium or UIFont.Small
     local height=getTextManager():getFontHeight(font)
     local right=map:getWidth()-16
@@ -299,12 +316,12 @@ function M.render(map)
         end
     end
     local ctx=session.context()
-    panelText(tr(session.kind=="wood" and "UI_SC_Map_WoodInstructions" or "UI_SC_Map_Instructions",
+    panelText(tr(area and "UI_SC_Map_WoodInstructions" or "UI_SC_Map_Instructions",
         tr("UI_SC_Map_Kind_"..session.kind),SC.ExpeditionTargets.limit(ctx.travelMode)),
         16,headerX,math.max(240,right-headerX))
     if not session.backButton then
         local button=ISButton:new(math.max(16,map:getWidth()-156),math.max(16,map:getHeight()-102),
-            140,math.max(32,height+14),tr(session.kind=="wood" and "UI_SC_Map_WoodCancel" or "UI_SC_Map_Back"),map,
+            140,math.max(32,height+14),tr(area and "UI_SC_Map_WoodCancel" or "UI_SC_Map_Back"),map,
             function(target)
                 if M.session ~= session then return end
                 session.chosen = nil
@@ -320,7 +337,7 @@ function M.render(map)
     session.backButton:setX(math.max(16,map:getWidth()-156))
     session.backButton:setY(math.max(16,map:getHeight()-102))
     local api=map.mapAPI
-    if session.kind=="wood" and not session.useButton then
+    if area and not session.useButton then
         local use=ISButton:new(16,16,140,math.max(32,height+14),tr("UI_SC_Map_WoodUse"),map,
             function() if M.session==session and session.highlight then choose(session,session.highlight) end end)
         use:initialise() use:setEnable(false) map:addChild(use) session.useButton=use
@@ -372,7 +389,7 @@ function M.render(map)
         end
         map:drawRect(api:worldToUIX(stop.x,stop.y)-5,api:worldToUIY(stop.x,stop.y)-5,10,10,1,0.3,0.8,1)
     end
-    if session.kind=="wood" then
+    if area then
         local message=tr(session.firstCorner and "UI_SC_Map_WoodSecondCorner" or "UI_SC_Map_WoodFirstCorner")
         if raw then message=tr("UI_SC_Map_WoodDimensions",raw.x2-raw.x1+1,raw.y2-raw.y1+1) end
         if session.highlight then message=message.." | "..tr("UI_SC_Map_WoodDistance",session.highlight.distance) end

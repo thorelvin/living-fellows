@@ -1166,7 +1166,9 @@ end
 local originalSearch, originalKind, originalVehicle, originalWood, originalReport =
     newMission.scout.search, newMission.scout.kind, newMission.scout.vehicle,
     SC.ExpeditionWood, newMission.lastProgressReport
+local originalTripType = newMission.scout.tripType
 newMission.scout.search, newMission.scout.kind = nil, "wood"
+newMission.scout.tripType = SC.ExpeditionKinds.byId("wood")
 newMission.scout.vehicle = { sqlId = 44 }
 newMission.scout.wood = { request = { mode = "count", quantity = 2 },
     acquisitions = { { id = "log-1", memberId = "delta" }, { id = "log-2", memberId = "delta" } },
@@ -1181,6 +1183,7 @@ check(expedition.sendRadioOrder(player, "progress_report", "status")
     "full radio progress includes both exact logs loaded in the car when nobody carries one personally")
 newMission.scout.search, newMission.scout.kind, newMission.scout.vehicle, newMission.scout.wood =
     originalSearch, originalKind, originalVehicle, nil
+newMission.scout.tripType = originalTripType
 SC.ExpeditionWood, newMission.lastProgressReport = originalWood, originalReport
 end
 observed = expedition.describeForPlayer(nil)

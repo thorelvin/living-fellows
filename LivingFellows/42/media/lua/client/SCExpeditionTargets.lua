@@ -5,9 +5,9 @@
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 if not SC.Call and type(require) == "function" then require "SCCall" end
+if not SC.ExpeditionKinds and type(require) == "function" then require "SCExpeditionKinds" end
 SC.ExpeditionTargets = SC.ExpeditionTargets or {}
-local T = SC.ExpeditionTargets
-local kinds = { scout = true, search = true, fish = true, wood = true, fuel = true }
+local T, Kinds = SC.ExpeditionTargets, SC.ExpeditionKinds
 
 local function call(object, method, ...)
     return SC.Call.value(object, method, ...) or nil
@@ -156,16 +156,17 @@ function T.resolveWoodArea(bounds, context)
 end
 
 function T.valid(target)
-    if type(target) ~= "table" or (target.version ~= 1 and target.version ~= 2) or not kinds[target.kind]
+    local tripType = type(target) == "table" and Kinds.byMap(target.kind)
+    if not tripType or (target.version ~= 1 and target.version ~= 2)
         or not point(target.anchor) or type(target.id) ~= "string"
         or #target.id < 1 or #target.id > 128 or type(target.label) ~= "string"
         or #target.label < 1 or #target.label > 80 then return false end
     if target.version == 2 then
         local b,a=target.workBounds,target.anchor
-        return target.kind=="wood" and T.validWoodBounds(b) and target.id==areaId(b)
+        return tripType.mapArea and T.validWoodBounds(b) and target.id==areaId(b)
             and a.x==math.floor((b.x1+b.x2)/2) and a.y==math.floor((b.y1+b.y2)/2)
     end
-    if target.kind == "wood" then
+    if tripType.mapArea then
         local b, a = target.workBounds, target.anchor
         return target.id == "wood:"..a.x..":"..a.y
             and type(b) == "table" and b.z == 0 and tile(b.x1) and tile(b.y1)
@@ -173,12 +174,12 @@ function T.valid(target)
             and b.x1 == math.max(0, a.x - 32) and b.y1 == math.max(0, a.y - 32)
             and b.x2 == math.min(30000, a.x + 32) and b.y2 == math.min(30000, a.y + 32)
     end
-    if target.kind == "fish" then
+    if tripType.id == "fishing" then
         return target.workBounds == nil and target.id == "bank:"..target.anchor.x..":"..target.anchor.y
     end
     local x,y,x2,y2=target.id:match("^(%d+):(%d+):(%d+):(%d+)$")
     x,y,x2,y2=tonumber(x),tonumber(y),tonumber(x2),tonumber(y2)
-    local margin=target.kind=="fuel" and 64 or 0
+    local margin=tripType.id=="fuel" and 64 or 0
     if not x or target.anchor.x<x-margin or target.anchor.y<y-margin
         or target.anchor.x>x2+margin or target.anchor.y>y2+margin then return false end
     return target.workBounds == nil
@@ -294,24 +295,25 @@ local function forestAt(at, context)
 end
 
 function T.resolveAtPoint(kind, at, context, expectedId)
-    if not kinds[kind] or type(at) ~= "table" or type(at.x) ~= "number"
+    local tripType = Kinds.byMap(kind)
+    if not tripType or type(at) ~= "table" or type(at.x) ~= "number"
         or type(at.y) ~= "number" then return nil, "map_target_invalid" end
     at = { x = math.floor(at.x), y = math.floor(at.y), z = at.z or 0 }
     if not point(at) then return nil, "map_target_invalid" end
     local target, reason
-    if kind == "wood" then
+    if tripType.mapArea then
         -- Reject unknown distant points before querying hidden woodland metadata.
         local admitted, why = eligible({kind=kind,anchor=at}, context)
         if not admitted then return nil, why end
         target, reason = forestAt(at, context)
-    elseif kind == "fuel" then
+    elseif tripType.id == "fuel" then
         if not context or context.travelMode~="drive" then return nil,"fuel_requires_car" end
         local admitted,why=eligible({kind=kind,anchor=at},context)
         if not admitted then return nil,why end
         local place=SC.FuelStations and SC.FuelStations.atPoint(at,context.actor)
         if place then target={version=1,kind=kind,id=place.id,anchor=at,label=place.label,place=place}
         else reason="fuel_station_missing" end
-    elseif kind == "fish" then
+    elseif tripType.id == "fishing" then
         local fishing = SC.Fishing
         local resolve, destination = fishing and fishing.bankNearPoint, at
         if expectedId then resolve, destination = fishing and fishing.bankById, expectedId end
@@ -354,32 +356,43 @@ end
 
 function T.reset() T.mapData = nil end
 
+local function matchesFuelSite(target, fuel)
+    return type(fuel) == "table" and fuel.selected == true
+        and fuel.sites and fuel.sites[1] and fuel.sites[1].id == target.id
+end
+
+local function matchesWoodSite(target, wood)
+    if target.version == 2 then
+        return type(wood) == "table" and wood.version == 2
+            and T.woodAreaMatches(target.workBounds, wood.sites)
+    end
+    if type(wood) ~= "table" or type(wood.sites) ~= "table"
+        or #wood.sites < 1 or #wood.sites > 3 then return false end
+    local bounds = target.workBounds
+    for _, site in ipairs(wood.sites) do
+        local b = type(site) == "table" and site.bounds
+        if type(b) ~= "table" or not tile(b.x1) or not tile(b.y1) or not tile(b.x2) or not tile(b.y2)
+            or b.x1 < bounds.x1 or b.y1 < bounds.y1 or b.x2 > bounds.x2 or b.y2 > bounds.y2 then return false end
+    end
+    return true
+end
+
+local function matchesFishingBank(target, search, scout)
+    return type(search) == "table" and type(search.request) == "table"
+        and point(scout.destination)
+        and scout.destination.x == target.anchor.x and scout.destination.y == target.anchor.y
+end
+
+local matchTarget = { fuel = matchesFuelSite, wood = matchesWoodSite, fishing = matchesFishingBank }
+
 function T.matchesMission(target, scout)
     if not T.valid(target) or type(scout) ~= "table" then return false end
-    if target.kind=="fuel" then
-        return scout.kind=="fuel" and type(scout.fuel)=="table" and scout.fuel.selected==true
-            and scout.fuel.sites and scout.fuel.sites[1] and scout.fuel.sites[1].id==target.id
+    local row = Kinds.byMap(target.kind)
+    local match = matchTarget[row.id]
+    if match then
+        return Kinds.forActive(scout) == row and match(target, scout[row.block], scout)
     end
-    if target.kind == "wood" then
-        if target.version==2 then
-            return scout.kind=="wood" and type(scout.wood)=="table" and scout.wood.version==2
-                and T.woodAreaMatches(target.workBounds,scout.wood.sites)
-        end
-        if scout.kind ~= "wood" or type(scout.wood) ~= "table"
-            or type(scout.wood.sites) ~= "table" or #scout.wood.sites < 1 or #scout.wood.sites > 3 then return false end
-        local b = target.workBounds
-        for _, site in ipairs(scout.wood.sites) do
-            local s = type(site) == "table" and site.bounds
-            if type(s) ~= "table" or not tile(s.x1) or not tile(s.y1) or not tile(s.x2) or not tile(s.y2)
-                or s.x1 < b.x1 or s.y1 < b.y1 or s.x2 > b.x2 or s.y2 > b.y2 then return false end
-        end
-        return true
-    elseif target.kind == "fish" then
-        return scout.kind == "search" and type(scout.search) == "table"
-            and type(scout.search.request) == "table" and scout.search.request.category == "fish"
-            and point(scout.destination)
-            and scout.destination.x == target.anchor.x and scout.destination.y == target.anchor.y
-    end
-    return scout.kind == target.kind and type(scout.site) == "table" and scout.site.id == target.id
+    -- Building pins retain their saved-kind check, including old Search records with stale sites.
+    return scout.kind == row.missionKind and type(scout.site) == "table" and scout.site.id == target.id
 end
 return T

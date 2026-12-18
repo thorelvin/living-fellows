@@ -3,6 +3,8 @@
 -- its session, exact send/receive proof, and any resulting order.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.ExpeditionKinds and type(require) == "function" then require "SCExpeditionKinds" end
+local Kinds = SC.ExpeditionKinds
 local Orders = {}
 SC.RadioOrders = Orders
 
@@ -85,7 +87,8 @@ local function contact(player, id)
     if id == "expedition" or id == "home" then
         live = SC.Expedition and SC.Expedition.current()
         if not live or live.terminal or not live.scout or not live.leader then return nil end
-        if (live.scout.kind=="home") ~= (id=="home") then return nil end
+        local tripType = Kinds.forActive(live.scout)
+        if (tripType and tripType.radioService or "expedition") ~= id then return nil end
         session, name, active = live.radioSession, live.leader.name, true
         urgent = live.scout.pause and live.scout.pause.reported == true
     elseif id == "watch" then
@@ -147,11 +150,10 @@ local function expeditionActions(view, live, reason)
         add(actions, "try_route", reason, true)
         add(actions, "return", reason, true)
     end
-    if scout.search or scout.wood or scout.fuel or scout.trapLine or scout.kind=="scout" then
-        add(actions, "status", reason)
-    end
+    if Kinds.hasRadioStatus(scout) then add(actions, "status", reason) end
+    local line = Kinds.trapLineForRadio(scout)
     if not view.urgent and scout.phase ~= "inbound"
-        and not (scout.trapLine and (scout.phase=="awaiting_player" or scout.trapLine.pendingReturn)) then
+        and not (line and (scout.phase=="awaiting_player" or line.pendingReturn)) then
         add(actions, "recall", reason)
     end
     add(actions, "walk", reason)

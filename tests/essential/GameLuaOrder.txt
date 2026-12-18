@@ -247,6 +247,7 @@ livingfellows/42/media/lua/client/sctraplinework.lua
 livingfellows/42/media/lua/client/sctrappingxp.lua
 livingfellows/42/media/lua/client/scforage.lua
 livingfellows/42/media/lua/client/scforagerwork.lua
+livingfellows/42/media/lua/client/scexpeditionkinds.lua
 livingfellows/42/media/lua/client/scforageexpedition.lua
 livingfellows/42/media/lua/client/sccampfireresponse.lua
 livingfellows/42/media/lua/client/scvehicleunload.lua

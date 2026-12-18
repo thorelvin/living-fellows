@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.319 - Centralize expedition trip type definitions
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Use one definition for each expedition trip type across the planner, map, radio and saved-trip restore. Preserve existing behavior, save data and player text.
+
 ## 0.27.318 - Keep Wood and Fuel in vehicle recovery after reload
 
 Bridge protocol 42.22-isocompanion-41.

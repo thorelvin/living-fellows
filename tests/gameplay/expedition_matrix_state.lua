@@ -458,6 +458,7 @@ function M.mountState(case, env)
     assert(E.restore(bare))
     local active = E.current()
     active.scout = input.scout
+    active.scout.tripType = LivingFellows.ExpeditionKinds.of(active.scout)
     active.scout.extended = not case.vehicleState
     active.technicalIssue, active.restoring, active.radioTextHooked = nil, nil, true
     for _, record in ipairs(active.roster) do
@@ -471,7 +472,14 @@ local function savedResult(env, saved)
     local E = LivingFellows.Expedition
     reset(env)
     local accepted, reason = E.restore(saved)
-    return accepted, reason, accepted and E.export() or nil
+    local active = accepted and E.current()
+    local exported = accepted and E.export() or nil
+    if active and active.scout then
+        assert(active.scout.tripType and active.scout.tripType == LivingFellows.ExpeditionKinds.of(active.scout),
+            "restore must cache the final trip type after legacy validation")
+        assert(exported.scout.tripType == nil, "the restored trip type cache must stay out of saves")
+    end
+    return accepted, reason, exported
 end
 
 local function scoutObservation(active)
@@ -736,6 +744,11 @@ local invalidSaves = {
 
 local function observeHistory(env)
     local E = LivingFellows.Expedition
+    local legacyForage = M.makeSaved(makeCase("forage", "straight", "outbound"))
+    legacyForage.scout.forage = false
+    assert(savedResult(env, legacyForage), "the legacy empty forage block still restores")
+    assert(E.describeForPlayer(nil).kind == "search",
+        "a legacy empty forage block still appears as Search")
     for schema = 1, 10 do
         local input = historicalSave(schema)
         local accepted, reason, output = savedResult(env, input)
