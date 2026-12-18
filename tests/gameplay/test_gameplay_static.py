@@ -890,7 +890,8 @@ def main() -> int:
             and "combatOverrunHoldMs" in sources["SCCombat.lua"]
             and "occupiedThreatSectors" in sources["SCSenses.lua"],
             "directional overrun assessment and retreat hysteresis missing")
-    require("retreatTether" in sources["SCCombat.lua"]
+    require("context.tether = Retreat.tether(actor, player, snapshot, commands)" in sources["SCCombat.lua"]
+            and "Retreat.tetherWalkback," in sources["SCCombat.lua"]
             and "combatFollowRetreatHardLeash" in sources["SCCombat.lua"]
             and "corridorDanger" in sources["SCSenses.lua"]
             and "combatRetreatCorridorThreatRadius" in sources["SCSenses.lua"]
@@ -1001,14 +1002,13 @@ def main() -> int:
             in sources["SCMedical.lua"],
             "the rescue selector still ranks casualties somebody else is treating")
 
-    # Two companions must never be sent to one retreat tile. The unaligned
-    # fallback pass has to respect ownership like the aligned one, and the
-    # assignment has to recheck it -- a reservation is only true at the moment
-    # it is taken. Pinned rather than exercised: the harness fixture refuses the
-    # second companion for an unrelated reason and so cannot isolate this.
-    require("local owner = ownerKey and plan.reserved[ownerKey] or nil"
-            in sources["SCCombat.lua"]
-            and 'return nil, plan, "retreat_square_reserved"' in sources["SCCombat.lua"],
+    # The aligned and local candidate passes both filter other holders. The
+    # final assignment must check ownership again after native reads.
+    combat_source = sources["SCCombat.lua"]
+    require(combat_source.count("local owner = key and plan.reserved[key] or nil") >= 2
+            and "function Retreat.reserveSharedSquare(" in combat_source
+            and "local holder = key and plan.reserved[key] or nil" in combat_source
+            and 'return nil, plan, "retreat_square_reserved"' in combat_source,
             "the shared-retreat fallback can still steal a reserved tile")
 
     # Coordination must run whether or not scoring precomputed a vector. It sat

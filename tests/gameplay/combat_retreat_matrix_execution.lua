@@ -252,6 +252,9 @@ function matrix.runRetreat(f, name, options)
         return Combat._executeRetreatForTests(scene.actor, scene.player, scene.snapshot,
             scene.target, options.critical == true, scene.state, scene.commands)
     end)
+    local recycled = scene.state.retreatExecutionContext
+    assert(type(recycled) == "table", "retreat execution must return the context after " .. name)
+    for key in pairs(recycled) do error("retreat execution retained " .. key .. " after " .. name) end
     local plan = SC_TEST_CAPTURED_LOCALS.SCCombat.retreatPlans[scene.state.cohortKey .. ":0"]
     local facts = {
         accepted = accepted, reason = reason, answered = answered or false,

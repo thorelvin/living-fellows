@@ -201,9 +201,15 @@ local function executeCase(f, emit, kind, name, options)
     local accepted, reason = Combat._executeForTests(actor, nil, snapshot, target, weapon, action, commands, state)
     U.move, U.stop, nav.request = originalMove, stop, request
     Combat.startWeaponEquip, SC.NativeActions = equip, native
+    local context = state.retreatExecutionContext
+    if context then
+        for field in pairs(context) do error("retreat execution retained " .. field) end
+    end
+    local finalState = copy(state)
+    finalState.retreatExecutionContext = nil
     emit("execute", key, {
         accepted = accepted, reason = reason, native = calls,
-        state = delta(startingState, copy(state)),
+        state = delta(startingState, finalState),
     })
     return accepted, reason, calls
 end

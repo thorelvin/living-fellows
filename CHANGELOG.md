@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.358 - Run retreat through ordered movement steps
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Extract shared retreat selection, direct movement, route fallback, retreat counters and last-stand defense without changing the approved behavior.
+
 ## 0.27.357 - Run overrun assessment through ordered risk terms
 
 Bridge protocol 42.22-isocompanion-41.

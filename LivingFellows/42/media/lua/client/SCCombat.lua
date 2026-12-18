@@ -5448,7 +5448,9 @@ local function prepareRangedShot(actor, state, snapshot, target, weapon, readine
     return true, "aiming"
 end
 
-local function retreatTether(actor, player, snapshot, commands)
+local Retreat = {}
+
+function Retreat.tether(actor, player, snapshot, commands)
     local utility = U()
     commands = type(commands) == "table" and commands or commandState(actor)
     local order = commands and commands.order or nil
@@ -5472,7 +5474,7 @@ local function retreatTether(actor, player, snapshot, commands)
     }
 end
 
-local function retreatCandidateAllowed(tether, square)
+function Retreat.candidateAllowed(tether, square)
     if not tether or not square then return square ~= nil end
     local distance = U().distance(square, tether.anchor)
     if distance <= tether.hard then return true, distance end
@@ -5482,13 +5484,9 @@ local function retreatCandidateAllowed(tether, square)
     return tether.currentDistance > tether.hard
         and distance < tether.currentDistance - 0.25, distance
 end
-Combat._retreatCandidateAllowedForTests = retreatCandidateAllowed
+Combat._retreatCandidateAllowedForTests = Retreat.candidateAllowed
 
-local function sharedRetreatSquare(actor, state, snapshot, target, now, player, commands)
-    local utility = U()
-    local ax, ay, az = utility.position(actor)
-    if ax == nil then return nil, nil end
-    local tether = retreatTether(actor, player, snapshot, commands)
+function Retreat.sharedPlan(actor, state, now, az, utility)
     local cohort = state and state.cohortKey or combatCohortKey(actor, nil)
     local key = tostring(cohort) .. ":" .. tostring(math.floor(az or 0))
     local plan = retreatPlans[key]
@@ -5501,9 +5499,13 @@ local function sharedRetreatSquare(actor, state, snapshot, target, now, player, 
         }
         retreatPlans[key] = plan
     end
+    return plan, duration
+end
+
+function Retreat.keepSharedSquare(actor, plan, tether, utility)
     local existing = plan.assignments[actor]
     if existing and utility.isSquareFree(existing)
-        and retreatCandidateAllowed(tether, existing) then return existing, plan end
+        and Retreat.candidateAllowed(tether, existing) then return existing end
     if existing then
         local existingKey = utility.squareKey(existing)
         if existingKey and plan.reserved[existingKey] == actor then
@@ -5511,89 +5513,100 @@ local function sharedRetreatSquare(actor, state, snapshot, target, now, player, 
         end
         plan.assignments[actor] = nil
     end
+end
 
-    local candidates = snapshot.escapeSquares or {}
-    local bestLocal, bestLocalScore
+function Retreat.candidateScore(candidate, tether, cohesionDistance, utility, danger)
+    local score = tonumber(candidate.score)
+        or -(danger or tonumber(candidate.danger) or 0) * 20
+            - (tonumber(candidate.corridorDanger) or 0)
+                * (utility.config("combatRetreatCorridorDangerPenalty"))
+    if tether and candidate.cohesionDistance == nil then
+        score = score + (tether.currentDistance - (cohesionDistance or 0))
+                * (utility.config("combatRetreatCohesionWeight"))
+            - math.max(0, (cohesionDistance or 0) - tether.soft)
+                * (utility.config("combatRetreatCohesionPenalty"))
+    end
+    return score
+end
+
+function Retreat.bestLocalSquare(actor, plan, candidates, tether, utility)
+    local best, bestScore
     for _, candidate in ipairs(candidates) do
         local square = candidate.square
-        local allowed, cohesionDistance = retreatCandidateAllowed(tether, square)
-        -- The aligned pass below already excluded squares another companion has
-        -- reserved; this one did not, and it is the fallback. Two companions
-        -- were handed the same tile to run to, and the second quietly took over
-        -- the first one's reservation while the first kept its assignment.
-        local ownerKey = square and utility.squareKey(square) or nil
-        local owner = ownerKey and plan.reserved[ownerKey] or nil
-        if allowed and square and (owner == nil or owner == actor)
-            and utility.isSquareFree(square) then
-            local score = tonumber(candidate.score)
-                or -(tonumber(candidate.danger) or 0) * 20
-                    - (tonumber(candidate.corridorDanger) or 0)
-                        * (utility.config("combatRetreatCorridorDangerPenalty"))
-            if tether and candidate.cohesionDistance == nil then
-                score = score + (tether.currentDistance - (cohesionDistance or 0))
-                        * (utility.config("combatRetreatCohesionWeight"))
-                    - math.max(0, (cohesionDistance or 0) - tether.soft)
-                        * (utility.config("combatRetreatCohesionPenalty"))
-            end
-            if bestLocal == nil or score > bestLocalScore then
-                bestLocal, bestLocalScore = candidate, score
-            end
+        local allowed, cohesionDistance = Retreat.candidateAllowed(tether, square)
+        local key = square and utility.squareKey(square) or nil
+        local owner = key and plan.reserved[key] or nil
+        if allowed and square and (owner == nil or owner == actor) and utility.isSquareFree(square) then
+            local score = Retreat.candidateScore(candidate, tether, cohesionDistance, utility)
+            if best == nil or score > bestScore then best, bestScore = candidate, score end
         end
     end
-    if plan.directionX == nil and bestLocal and bestLocal.square then
-        local tx, ty = utility.position(bestLocal.square)
+    return best
+end
+
+function Retreat.beginDirection(plan, best, ax, ay, target, utility)
+    if plan.directionX == nil and best and best.square then
+        local tx, ty = utility.position(best.square)
         local length = tx and math.sqrt((tx - ax) ^ 2 + (ty - ay) ^ 2) or 0
         if length > 0.001 then
             plan.directionX, plan.directionY = (tx - ax) / length, (ty - ay) / length
             plan.source = target and target.actor or nil
-            plan.danger = tonumber(bestLocal.danger) or 0
+            plan.danger = tonumber(best.danger) or 0
         end
     end
-    local aligned, alignedDanger, alignedScore
+end
+
+function Retreat.bestAlignedSquare(actor, plan, candidates, tether, utility, ax, ay)
+    local aligned, alignedScore
     for _, candidate in ipairs(candidates) do
         local square = candidate.square
-        local squareKeyValue = square and utility.squareKey(square) or nil
-        local owner = squareKeyValue and plan.reserved[squareKeyValue] or nil
+        local key = square and utility.squareKey(square) or nil
+        local owner = key and plan.reserved[key] or nil
         local tx, ty = utility.position(square)
-        local allowed, cohesionDistance = retreatCandidateAllowed(tether, square)
-        if allowed and square and tx and (owner == nil or owner == actor)
-            and utility.isSquareFree(square) then
+        local allowed, cohesionDistance = Retreat.candidateAllowed(tether, square)
+        if allowed and square and tx and (owner == nil or owner == actor) and utility.isSquareFree(square) then
             local dx, dy = tx - ax, ty - ay
             local length = math.sqrt(dx * dx + dy * dy)
             local dot = length > 0.001 and plan.directionX
                 and (dx / length) * plan.directionX + (dy / length) * plan.directionY or 1
             local danger = tonumber(candidate.danger) or 0
-            local score = tonumber(candidate.score)
-                or -danger * 20 - (tonumber(candidate.corridorDanger) or 0)
-                    * (utility.config("combatRetreatCorridorDangerPenalty"))
-            if tether and candidate.cohesionDistance == nil then
-                score = score + (tether.currentDistance - (cohesionDistance or 0))
-                        * (utility.config("combatRetreatCohesionWeight"))
-                    - math.max(0, (cohesionDistance or 0) - tether.soft)
-                        * (utility.config("combatRetreatCohesionPenalty"))
-            end
-            score = score + dot * 6
+            local score = Retreat.candidateScore(candidate, tether, cohesionDistance, utility, danger) + dot * 6
             if dot >= (utility.config("combatSharedRetreatAlignment"))
                 and (aligned == nil or score > alignedScore) then
-                aligned, alignedDanger, alignedScore = square, danger, score
+                aligned, alignedScore = square, score
             end
         end
     end
-    local chosen = aligned or (bestLocal and bestLocal.square or nil)
+    return aligned
+end
+
+function Retreat.reserveSharedSquare(actor, plan, chosen, duration, now, utility)
     if chosen then
-        local squareKeyValue = utility.squareKey(chosen)
-        local holder = squareKeyValue and plan.reserved[squareKeyValue] or nil
-        if holder ~= nil and holder ~= actor then
-            -- Somebody else owns it. Say so rather than overwriting them: the
-            -- caller can wait, space out or take an emergency action, all of
-            -- which are better than two companions running at one tile.
-            return nil, plan, "retreat_square_reserved"
-        end
+        local key = utility.squareKey(chosen)
+        local holder = key and plan.reserved[key] or nil
+        -- Another companion can claim the destination during a native read.
+        if holder ~= nil and holder ~= actor then return nil, plan, "retreat_square_reserved" end
         plan.assignments[actor] = chosen
-        if squareKeyValue then plan.reserved[squareKeyValue] = actor end
+        if key then plan.reserved[key] = actor end
         plan.expires = now + duration
     end
     return chosen, plan
+end
+
+local function sharedRetreatSquare(actor, state, snapshot, target, now, player, commands)
+    local utility = U()
+    local ax, ay, az = utility.position(actor)
+    if ax == nil then return nil, nil end
+    local tether = Retreat.tether(actor, player, snapshot, commands)
+    local plan, duration = Retreat.sharedPlan(actor, state, now, az, utility)
+    local existing = Retreat.keepSharedSquare(actor, plan, tether, utility)
+    if existing then return existing, plan end
+
+    local candidates = snapshot.escapeSquares or {}
+    local best = Retreat.bestLocalSquare(actor, plan, candidates, tether, utility)
+    Retreat.beginDirection(plan, best, ax, ay, target, utility)
+    local aligned = Retreat.bestAlignedSquare(actor, plan, candidates, tether, utility, ax, ay)
+    return Retreat.reserveSharedSquare(actor, plan, aligned or (best and best.square or nil), duration, now, utility)
 end
 Combat._sharedRetreatSquareForTests = sharedRetreatSquare
 
@@ -5642,10 +5655,9 @@ local function breakoutLane(actor, player, snapshot)
     return best
 end
 
-local function executeRetreat(actor, player, snapshot, target, survivalCritical, state, commands)
-    local utility = U()
-    local currentState = state or stateFor(actor)
-    local now = utility.nowMs()
+function Retreat.safeGround(context)
+    local actor, target, snapshot = context.actor, context.target, context.snapshot
+    local utility, currentState, survivalCritical = context.utility, context.state, context.survivalCritical
     -- Safe ground is the first place to fall back to. A member forced out of
     -- its seat gives the seat up instead of shuttling back into the crowd.
     local ground = currentState.guardPost
@@ -5663,52 +5675,77 @@ local function executeRetreat(actor, player, snapshot, target, survivalCritical,
             if ok then return true, "safe_ground" end
         end
     end
-    local tether = retreatTether(actor, player, snapshot, commands)
+end
+
+function Retreat.ladder(context)
+    local actor, player, snapshot = context.actor, context.player, context.snapshot
+    local commands, currentState = context.commands, context.state
+    context.tether = Retreat.tether(actor, player, snapshot, commands)
     -- A door guard never retreats through its own door into the queue.
     local doorPost = currentState.guardPost and currentState.guardPost.post
     if not (doorPost and doorPost.kind == "door" and SC.GuardPost) then doorPost = nil end
+    context.doorPost = doorPost
     if not doorPost and SC.Decision and SC.Decision.requestLadderRetreat then
         local fled, reason = SC.Decision.requestLadderRetreat(actor, snapshot)
         if fled then return true, reason end
     end
-    local shared, sharedPlan = sharedRetreatSquare(
-        actor, currentState, snapshot, target, now, player, commands)
-    local function outsideDoor(square)
-        local x, y = utility.position(square)
-        return doorPost ~= nil and x ~= nil and SC.GuardPost.beyondDoor(doorPost, x + 0.5, y + 0.5)
-    end
-    local function routeAllowed(square)
-        local key = square and utility.squareKey(square)
-        if not key or outsideDoor(square) or currentState.retreatBlockedKey == key
-            and now < (currentState.retreatBlockedUntil or 0) then return false end
-        local owner = sharedPlan and sharedPlan.reserved[key]
-        return owner == nil or owner == actor
-    end
-    local function claimRoute(square)
-        local key = utility.squareKey(square)
-        currentState.retreatGoalKey = key
-        if sharedPlan then
-            local previous = sharedPlan.assignments[actor]
-            local previousKey = previous and utility.squareKey(previous)
-            if previousKey ~= key and sharedPlan.reserved[previousKey] == actor then
-                sharedPlan.reserved[previousKey] = nil
-            end
-            sharedPlan.assignments[actor], sharedPlan.reserved[key] = square, actor
+end
+
+function Retreat.chooseShared(context)
+    context.shared, context.sharedPlan = sharedRetreatSquare(context.actor, context.state,
+        context.snapshot, context.target, context.now, context.player, context.commands)
+end
+
+function Retreat.outsideDoor(context, square)
+    local x, y = context.utility.position(square)
+    local doorPost = context.doorPost
+    return doorPost ~= nil and x ~= nil and SC.GuardPost.beyondDoor(doorPost, x + 0.5, y + 0.5)
+end
+
+function Retreat.routeAllowed(context, square)
+    local key = square and context.utility.squareKey(square)
+    local currentState = context.state
+    if not key or Retreat.outsideDoor(context, square) or currentState.retreatBlockedKey == key
+        and context.now < (currentState.retreatBlockedUntil or 0) then return false end
+    local sharedPlan = context.sharedPlan
+    local owner = sharedPlan and sharedPlan.reserved[key]
+    return owner == nil or owner == context.actor
+end
+
+function Retreat.claimRoute(context, square)
+    local utility, actor, sharedPlan = context.utility, context.actor, context.sharedPlan
+    local key = utility.squareKey(square)
+    context.state.retreatGoalKey = key
+    if sharedPlan then
+        local previous = sharedPlan.assignments[actor]
+        local previousKey = previous and utility.squareKey(previous)
+        if previousKey ~= key and sharedPlan.reserved[previousKey] == actor then
+            sharedPlan.reserved[previousKey] = nil
         end
+        sharedPlan.assignments[actor], sharedPlan.reserved[key] = square, actor
     end
-    local remembered, retreatPlan
+end
+
+function Retreat.chooseRemembered(context)
     if SC.Navigation and type(SC.Navigation.retreatTarget) == "function" then
-        remembered, retreatPlan = SC.Navigation.retreatTarget(actor, snapshot)
+        context.remembered, context.retreatPlan = SC.Navigation.retreatTarget(context.actor, context.snapshot)
     end
+end
+
+function Retreat.chooseEscape(context)
+    local actor, utility, currentState = context.actor, context.utility, context.state
+    local snapshot, tether, now = context.snapshot, context.tether, context.now
+    local shared, sharedPlan = context.shared, context.sharedPlan
+    local remembered, retreatPlan = context.remembered, context.retreatPlan
     local escape
     for _, candidate in ipairs(snapshot.escapeSquares or {}) do
-        if retreatCandidateAllowed(tether, candidate.square) and not outsideDoor(candidate.square) then
+        if Retreat.candidateAllowed(tether, candidate.square) and not Retreat.outsideDoor(context, candidate.square) then
             escape = candidate
             break
         end
     end
     if shared then
-        local doorVeto = outsideDoor(shared)
+        local doorVeto = Retreat.outsideDoor(context, shared)
         local blockedKey = currentState.retreatBlockedKey
         if sharedPlan and (doorVeto or blockedKey and now < (currentState.retreatBlockedUntil or 0)) then
             local key = utility.squareKey(shared)
@@ -5732,89 +5769,123 @@ local function executeRetreat(actor, player, snapshot, target, survivalCritical,
     if remembered then
         local retreatCap = utility.config("combatRetreatMaxDistance")
         if utility.distance(actor, remembered) > retreatCap
-            or not retreatCandidateAllowed(tether, remembered) then remembered = nil end
+            or not Retreat.candidateAllowed(tether, remembered) then remembered = nil end
     end
-    -- A near exit on open ground needs no route. Under a fight's load the
-    -- route search waits for budget while the crowd closes: a quarter of
-    -- retreats took over a second to start moving. Walk straight there when
-    -- the line is open and passes no zombie ahead.
-    local function directRetreat(square)
-        local limit = utility.config("combatDirectRetreatDistance")
-        if limit <= 0 or square == nil or not SC.Navigation
-            or type(SC.Navigation.openSegment) ~= "function" then return nil end
-        local ax, ay, az = utility.position(actor)
-        local gx, gy, gz = utility.position(square)
-        if ax == nil or gx == nil or math.floor(gz or 0) ~= math.floor(az or 0) then return nil end
-        gx, gy = gx + 0.5, gy + 0.5
-        local dx, dy = gx - ax, gy - ay
-        local spanSq = dx * dx + dy * dy
-        if spanSq < 0.35 * 0.35 or spanSq > limit * limit then return nil end
-        local clearance = utility.config("combatDirectRetreatClearance")
-        for index, threat in ipairs(type(snapshot) == "table"
-            and type(snapshot.threats) == "table" and snapshot.threats or {}) do
-            if index > 16 then break end
-            local other = type(threat) == "table" and threat.actor or nil
-            local ox, oy
-            if other ~= nil and not utility.isDead(other) then ox, oy = utility.position(other) end
-            if ox ~= nil then
-                -- A zombie behind or level with the start is what we are
-                -- leaving; one along the way is not.
-                local along = ((ox - ax) * dx + (oy - ay) * dy) / spanSq
-                if along > 0.05 then
-                    along = math.min(1, along)
-                    local px, py = ax + dx * along - ox, ay + dy * along - oy
-                    if px * px + py * py < clearance * clearance then return nil end
-                end
-            end
-        end
-        if not SC.Navigation.openSegment(actor, gx, gy, az) then return nil end
-        local accepted = utility.move(actor, "jog", {
-            action = "combat_retreat", dx = dx, dy = dy, targetSquare = square,
-            snapshot = snapshot, awayFrom = target and target.actor, urgent = true,
-            escapeSpeedOverride = true, survivalCritical = survivalCritical == true,
-        })
-        if accepted then claimRoute(square); return true, "direct_retreat" end
-        return nil
-    end
-    if SC.Navigation and type(SC.Navigation.request) == "function" then
-        local tried = {}
-        local function trySquare(square, plan)
-            local key = square and utility.squareKey(square)
-            if not routeAllowed(square) or key and tried[key] then return nil end
-            if key then tried[key] = true end
-            local direct, directReason = directRetreat(square)
-            if direct then return true, directReason end
-            local ok, reason = SC.Navigation.request(actor, square, "jog", {
-                action = "combat_retreat",
-                snapshot = snapshot,
-                awayFrom = target and target.actor,
-                urgent = true,
-                escapeSpeedOverride = true,
-                survivalCritical = survivalCritical == true,
-                retreatPlan = plan,
-                sharedRetreat = sharedPlan,
-            })
-            if ok then claimRoute(square); return true, reason end
-            return false
-        end
-        local ok, reason = trySquare(remembered, retreatPlan)
-        if ok then return true, reason end
-        ok, reason = trySquare(escape and escape.square)
-        if ok then return true, reason end
-        -- A fence or vegetation edge may fail even after route preflight.
-        -- Try other nearby exits on this same combat pulse instead of holding
-        -- beside the zombie until the next decision interval.
-        local attempts = 0
-        for _, candidate in ipairs(snapshot.escapeSquares or {}) do
-            if attempts >= 4 then break end
-            if retreatCandidateAllowed(tether, candidate.square) then
-                ok, reason = trySquare(candidate.square)
-                if ok then return true, reason end
-                if ok == false then attempts = attempts + 1 end
+    context.escape, context.remembered = escape, remembered
+end
+
+-- A near exit on open ground needs no route. Under a fight's load the
+-- route search waits for budget while the crowd closes: a quarter of
+-- retreats took over a second to start moving. Walk straight there when
+-- the line is open and passes no zombie ahead.
+function Retreat.direct(context, square)
+    local actor, utility, snapshot = context.actor, context.utility, context.snapshot
+    local target, survivalCritical = context.target, context.survivalCritical
+    local limit = utility.config("combatDirectRetreatDistance")
+    if limit <= 0 or square == nil or not SC.Navigation
+        or type(SC.Navigation.openSegment) ~= "function" then return nil end
+    local ax, ay, az = utility.position(actor)
+    local gx, gy, gz = utility.position(square)
+    if ax == nil or gx == nil or math.floor(gz or 0) ~= math.floor(az or 0) then return nil end
+    gx, gy = gx + 0.5, gy + 0.5
+    local dx, dy = gx - ax, gy - ay
+    local spanSq = dx * dx + dy * dy
+    if spanSq < 0.35 * 0.35 or spanSq > limit * limit then return nil end
+    local clearance = utility.config("combatDirectRetreatClearance")
+    for index, threat in ipairs(type(snapshot) == "table"
+        and type(snapshot.threats) == "table" and snapshot.threats or {}) do
+        if index > 16 then break end
+        local other = type(threat) == "table" and threat.actor or nil
+        local ox, oy
+        if other ~= nil and not utility.isDead(other) then ox, oy = utility.position(other) end
+        if ox ~= nil then
+            -- A zombie behind or level with the start is what we are
+            -- leaving; one along the way is not.
+            local along = ((ox - ax) * dx + (oy - ay) * dy) / spanSq
+            if along > 0.05 then
+                along = math.min(1, along)
+                local px, py = ax + dx * along - ox, ay + dy * along - oy
+                if px * px + py * py < clearance * clearance then return nil end
             end
         end
     end
-    if escape and routeAllowed(escape.square) then
+    if not SC.Navigation.openSegment(actor, gx, gy, az) then return nil end
+    local accepted = utility.move(actor, "jog", {
+        action = "combat_retreat", dx = dx, dy = dy, targetSquare = square,
+        snapshot = snapshot, awayFrom = target and target.actor, urgent = true,
+        escapeSpeedOverride = true, survivalCritical = survivalCritical == true,
+    })
+    if accepted then
+        Retreat.claimRoute(context, square)
+        return true, "direct_retreat"
+    end
+    return nil
+end
+
+-- A remembered square, the preferred exit and four distinct fallbacks can
+-- use at most six slots. Reuse the context instead of allocating a route hash.
+function Retreat.triedSquare(context, key)
+    return key == context[1] or key == context[2] or key == context[3]
+        or key == context[4] or key == context[5] or key == context[6]
+end
+
+function Retreat.trySquare(context, square, plan)
+    local actor, utility, snapshot = context.actor, context.utility, context.snapshot
+    local target, survivalCritical = context.target, context.survivalCritical
+    local sharedPlan = context.sharedPlan
+    local key = square and utility.squareKey(square)
+    if not Retreat.routeAllowed(context, square) or key and Retreat.triedSquare(context, key) then return nil end
+    if key then
+        local count = context.triedCount + 1
+        context.triedCount = count
+        context[count] = key
+    end
+    local direct, directReason = Retreat.direct(context, square)
+    if direct then return true, directReason end
+    local ok, reason = SC.Navigation.request(actor, square, "jog", {
+        action = "combat_retreat",
+        snapshot = snapshot,
+        awayFrom = target and target.actor,
+        urgent = true,
+        escapeSpeedOverride = true,
+        survivalCritical = survivalCritical == true,
+        retreatPlan = plan,
+        sharedRetreat = sharedPlan,
+    })
+    if ok then
+        Retreat.claimRoute(context, square)
+        return true, reason
+    end
+    return false
+end
+
+function Retreat.routeSquares(context)
+    if not SC.Navigation or type(SC.Navigation.request) ~= "function" then return end
+    context.triedCount = 0
+    local remembered, retreatPlan, escape = context.remembered, context.retreatPlan, context.escape
+    local tether, snapshot = context.tether, context.snapshot
+    local ok, reason = Retreat.trySquare(context, remembered, retreatPlan)
+    if ok then return true, reason end
+    ok, reason = Retreat.trySquare(context, escape and escape.square)
+    if ok then return true, reason end
+    -- A fence or vegetation edge may fail even after route preflight.
+    -- Try other nearby exits on this same combat pulse instead of holding
+    -- beside the zombie until the next decision interval.
+    local attempts = 0
+    for _, candidate in ipairs(snapshot.escapeSquares or {}) do
+        if attempts >= 4 then break end
+        if Retreat.candidateAllowed(tether, candidate.square) then
+            ok, reason = Retreat.trySquare(context, candidate.square)
+            if ok then return true, reason end
+            if ok == false then attempts = attempts + 1 end
+        end
+    end
+end
+
+function Retreat.engineEscape(context)
+    local actor, utility, snapshot = context.actor, context.utility, context.snapshot
+    local target, survivalCritical, escape = context.target, context.survivalCritical, context.escape
+    if escape and Retreat.routeAllowed(context, escape.square) then
         local accepted = utility.move(actor, "jog", {
             action = "combat_retreat",
             targetSquare = escape.square,
@@ -5825,8 +5896,16 @@ local function executeRetreat(actor, player, snapshot, target, survivalCritical,
             escapeSpeedOverride = true,
             survivalCritical = survivalCritical == true,
         })
-        if accepted then claimRoute(escape.square); return true, "retreating" end
+        if accepted then
+            Retreat.claimRoute(context, escape.square)
+            return true, "retreating"
+        end
     end
+end
+
+function Retreat.tetherWalkback(context)
+    local actor, utility, snapshot = context.actor, context.utility, context.snapshot
+    local target, survivalCritical, tether = context.target, context.survivalCritical, context.tether
     if tether and tether.currentDistance >= tether.hard
         and SC.Navigation and type(SC.Navigation.request) == "function" then
         local anchorSquare = utility.squareOf(tether.anchor)
@@ -5845,6 +5924,11 @@ local function executeRetreat(actor, player, snapshot, target, survivalCritical,
             if accepted then return true, reason end
         end
     end
+end
+
+function Retreat.breakout(context)
+    local actor, player, utility = context.actor, context.player, context.utility
+    local snapshot, currentState, survivalCritical = context.snapshot, context.state, context.survivalCritical
     -- A critically wounded companion with no usable clear exit may have to
     -- shove one zombie aside and run through its tile. Use only an open two-edge
     -- lane; a barricade, fence, or second zombie is never a shortcut.
@@ -5881,6 +5965,11 @@ local function executeRetreat(actor, player, snapshot, target, survivalCritical,
     else
         currentState.breakoutLane = nil
     end
+end
+
+function Retreat.corner(context)
+    local actor, utility, snapshot = context.actor, context.utility, context.snapshot
+    local target, survivalCritical = context.target, context.survivalCritical
     local threat = target and target.actor or nil
     if threat == nil then
         local immediate = snapshot and snapshot.immediateAttackers
@@ -5900,12 +5989,53 @@ local function executeRetreat(actor, player, snapshot, target, survivalCritical,
     })
     return accepted == true, accepted and "corner_escape" or "retreat_rejected"
 end
+
+-- Direct movement and a route request are paired per eligible square. The
+-- remembered destination therefore keeps its attempt before the shared exit.
+Retreat.steps = {
+    Retreat.safeGround,
+    Retreat.ladder,
+    Retreat.chooseShared,
+    Retreat.chooseRemembered,
+    Retreat.chooseEscape,
+    Retreat.routeSquares,
+    Retreat.engineEscape,
+    Retreat.tetherWalkback,
+    Retreat.breakout,
+    Retreat.corner,
+}
+
+function Retreat.recycleExecution(state, context)
+    context.actor, context.player, context.snapshot, context.target = nil, nil, nil, nil
+    context.survivalCritical, context.state, context.commands, context.utility, context.now = nil, nil, nil, nil, nil
+    context.tether, context.doorPost, context.shared, context.sharedPlan = nil, nil, nil, nil
+    context.remembered, context.retreatPlan, context.escape, context.triedCount = nil, nil, nil, nil
+    context[1], context[2], context[3], context[4], context[5], context[6] = nil, nil, nil, nil, nil, nil
+    state.retreatExecutionContext = context
+end
+
+local function executeRetreat(actor, player, snapshot, target, survivalCritical, state, commands)
+    local utility = U()
+    local currentState = state or stateFor(actor)
+    local now = utility.nowMs()
+    local context = currentState.retreatExecutionContext or {}
+    currentState.retreatExecutionContext = nil
+    context.actor, context.player, context.snapshot, context.target = actor, player, snapshot, target
+    context.survivalCritical, context.state, context.commands = survivalCritical, currentState, commands
+    context.utility, context.now = utility, now
+    local steps = Retreat.steps
+    for index = 1, #steps do
+        local accepted, reason = steps[index](context)
+        if accepted ~= nil or reason ~= nil then
+            Retreat.recycleExecution(currentState, context)
+            return accepted, reason
+        end
+    end
+    Retreat.recycleExecution(currentState, context)
+end
 Combat._executeRetreatForTests = executeRetreat
 
-local function executeRetreatCounter(actor, player, snapshot, target, weapon, commands,
-        overrun, state, now)
-    if not target or not target.actor then return false end
-    local utility = U()
+function Retreat.canCounter(target, state, now, utility)
     if utility.isGoneTarget(target.actor) then return false end
     local cooldown = utility.config("combatRetreatCounterCooldownMs")
     if now - (tonumber(state.lastRetreatCounterAt) or 0) < cooldown then return false end
@@ -5918,7 +6048,13 @@ local function executeRetreatCounter(actor, player, snapshot, target, weapon, co
         and not boolCall(enemy, "isCrawling") then
         return false
     end
+    return true
+end
 
+function Retreat.fastCounter(context, utility)
+    local actor, player, snapshot = context.actor, context.player, context.snapshot
+    local target, weapon, commands = context.target, context.weapon, context.commands
+    local overrun, state, now = context.overrun, context.state, context.now
     -- Fit and quick: land the swing on the zombie in front, then the next
     -- pulse steps back. Not when surrounded or with three already at arm's
     -- length.
@@ -5935,14 +6071,20 @@ local function executeRetreatCounter(actor, player, snapshot, target, weapon, co
         claimTarget(target.actor, actor, now)
         return true, "retreat_melee"
     end
+end
+
+function Retreat.counterWithinRisk(snapshot, overrun, utility)
     local immediate = tonumber(snapshot.closeImmediateCount)
         or tonumber(snapshot.immediateCount) or #(snapshot.immediateAttackers or {})
-    if snapshot.encircled == true
+    return not (snapshot.encircled == true
         or immediate > (utility.config("combatTacticalRetreatMaxImmediate"))
         or (tonumber(overrun.risk) or math.huge)
-            > (utility.config("combatRetreatCoverFireMaxRisk")) then return false end
+            > (utility.config("combatRetreatCoverFireMaxRisk")))
+end
 
-    local distance = math.sqrt(target.distanceSq or utility.distanceSq(actor, target.actor))
+function Retreat.weaponCounter(context, utility, distance)
+    local actor, player, snapshot = context.actor, context.player, context.snapshot
+    local target, weapon, commands, overrun = context.target, context.weapon, context.commands, context.overrun
     local meleeMinimum, meleeMaximum
     if weapon and not weapon.ranged then
         meleeMinimum, meleeMaximum = Combat.meleeRange(actor, weapon.item)
@@ -5980,7 +6122,15 @@ local function executeRetreatCounter(actor, player, snapshot, target, weapon, co
             combatDoctrine = commands.combatDoctrine,
         })
         action = "retreat_melee"
-    elseif distance <= (utility.config("combatShoveDistance"))
+    end
+    return accepted, action
+end
+
+function Retreat.contactCounter(context, utility, distance)
+    local actor, player, snapshot = context.actor, context.player, context.snapshot
+    local target, weapon, commands = context.target, context.weapon, context.commands
+    local accepted, action
+    if distance <= (utility.config("combatShoveDistance"))
         and utility.sameFloor(actor, target.actor)
         and not lineBlockedByFriendly(actor, target.actor, player, snapshot, "melee", false, true) then
         -- One controlled shove buys the next movement decision room to turn.
@@ -6004,6 +6154,24 @@ local function executeRetreatCounter(actor, player, snapshot, target, weapon, co
         })
         action = "retreat_cover_fire"
     end
+    return accepted, action
+end
+
+local function executeRetreatCounter(context)
+    local target, state, now = context.target, context.state, context.now
+    if not target or not target.actor then return false end
+    local utility = U()
+    if not Retreat.canCounter(target, state, now, utility) then return false end
+    local fast, reason = Retreat.fastCounter(context, utility)
+    if fast then return true, reason end
+    if not Retreat.counterWithinRisk(context.snapshot, context.overrun, utility) then return false end
+
+    local actor = context.actor
+    local distance = math.sqrt(target.distanceSq or utility.distanceSq(actor, target.actor))
+    local accepted, action = Retreat.weaponCounter(context, utility, distance)
+    -- A refused weapon request still owns this decision. The contact answers
+    -- are only considered when no weapon request was made.
+    if action == nil then accepted, action = Retreat.contactCounter(context, utility, distance) end
     if accepted ~= true then return false end
     state.lastRetreatCounterAt = now
     if action == "retreat_cover_fire" or action == "retreat_anticipatory_melee"
@@ -6012,7 +6180,58 @@ local function executeRetreatCounter(actor, player, snapshot, target, weapon, co
     end
     return true, action
 end
-Combat._executeRetreatCounterForTests = executeRetreatCounter
+
+Combat._executeRetreatCounterForTests = function(actor, player, snapshot, target, weapon, commands, ...)
+    local overrun, state, now = ...
+    return executeRetreatCounter({
+        actor = actor, player = player, snapshot = snapshot, target = target, weapon = weapon,
+        commands = commands, overrun = overrun, state = state, now = now,
+    })
+end
+
+function Retreat.considerDefense(actor, player, snapshot, contact, reach, bestScore, utility)
+    local candidate = contact and contact.actor
+    if not candidate or contact.visible == false or contact.obstructed == true
+        or utility.isGoneTarget(candidate) or not utility.sameFloor(actor, candidate) then return end
+    local d2 = utility.distanceSq(actor, candidate)
+    local floorAttack = groundedTarget(candidate)
+    local score = d2 + (floorAttack and 4 or 0)
+    if d2 <= reach * reach and (bestScore == nil or score < bestScore)
+        and not lineBlockedByFriendly(actor, candidate, player, snapshot, "melee", floorAttack) then
+        return contact, score, math.sqrt(d2)
+    end
+end
+
+function Retreat.chooseDefense(actor, player, snapshot, target, reach, utility)
+    local best, bestScore, distance = Retreat.considerDefense(actor, player, snapshot, target, reach, nil, utility)
+    for index, contact in ipairs(snapshot.threats or {}) do
+        if index > 32 then break end
+        local candidate, score, gap = Retreat.considerDefense(actor, player, snapshot, contact, reach, bestScore, utility)
+        if candidate then best, bestScore, distance = candidate, score, gap end
+    end
+    return best, distance
+end
+
+function Retreat.lastStandMelee(actor, target, weapon, distance, minimum, maximum, utility)
+    if minimum and maximum and distance >= minimum and distance <= maximum then
+        local floorAttack = groundedTarget(target.actor)
+        return utility.move(actor, "walk", {
+            action = "attack_melee", weapon = weapon.item, target = target.actor,
+            floorAttack = floorAttack, groundedAttack = floorAttack,
+            lastStand = true,
+        })
+    end
+end
+
+function Retreat.lastStandShove(actor, player, snapshot, target, distance, utility)
+    if distance <= (utility.config("combatShoveDistance"))
+        and not groundedTarget(target.actor)
+        and not lineBlockedByFriendly(actor, target.actor, player, snapshot, "melee", false, true) then
+        return utility.move(actor, "walk", {
+            action = "shove", target = target.actor, lastStand = true,
+        })
+    end
+end
 
 -- A pending path is not proof of escape. Defend a pinned actor against the
 -- nearest usable contact, even when target selection is holding another zombie.
@@ -6024,44 +6243,13 @@ local function executeLastStand(actor, player, snapshot, target, weapon)
         minimum, maximum = Combat.meleeRange(actor, weapon.item)
     end
     local reach = math.max(maximum or 0, utility.config("combatShoveDistance"))
-    local best, bestScore, distance
-    local function consider(contact)
-        local candidate = contact and contact.actor
-        if not candidate or contact.visible == false or contact.obstructed == true
-            or utility.isGoneTarget(candidate) or not utility.sameFloor(actor, candidate) then return end
-        local d2 = utility.distanceSq(actor, candidate)
-        local floorAttack = groundedTarget(candidate)
-        local score = d2 + (floorAttack and 4 or 0)
-        if d2 <= reach * reach and (bestScore == nil or score < bestScore)
-            and not lineBlockedByFriendly(actor, candidate, player, snapshot, "melee", floorAttack) then
-            best, bestScore, distance = contact, score, math.sqrt(d2)
-        end
+    local defender, distance = Retreat.chooseDefense(actor, player, snapshot, target, reach, utility)
+    if not defender then return false end
+    if Retreat.lastStandMelee(actor, defender, weapon, distance, minimum, maximum, utility) then
+        return true, "last_stand_melee", defender
     end
-    consider(target)
-    for index, contact in ipairs(snapshot.threats or {}) do
-        if index > 32 then break end
-        consider(contact)
-    end
-    target = best
-    if not target then return false end
-    if minimum and maximum then
-        if distance >= minimum and distance <= maximum then
-            local floorAttack = groundedTarget(target.actor)
-            local accepted = utility.move(actor, "walk", {
-                action = "attack_melee", weapon = weapon.item, target = target.actor,
-                floorAttack = floorAttack, groundedAttack = floorAttack,
-                lastStand = true,
-            })
-            if accepted then return true, "last_stand_melee", target end
-        end
-    end
-    if distance <= (utility.config("combatShoveDistance"))
-        and not groundedTarget(target.actor)
-        and not lineBlockedByFriendly(actor, target.actor, player, snapshot, "melee", false, true) then
-        local accepted = utility.move(actor, "walk", {
-            action = "shove", target = target.actor, lastStand = true,
-        })
-        if accepted then return true, "last_stand_shove", target end
+    if Retreat.lastStandShove(actor, player, snapshot, defender, distance, utility) then
+        return true, "last_stand_shove", defender
     end
     return false
 end
@@ -7192,14 +7380,11 @@ function UpdateStages.tryLastStand(ctx, beforeEscape)
 end
 
 function UpdateStages.counterWhileRetreating(ctx)
-    local actor, player, state = ctx.actor, ctx.player, ctx.state
-    local snapshot, target, weapon, now = ctx.snapshot, ctx.target, ctx.weapon, ctx.now
-    local commands, rootRuntime, overrun = ctx.commands, ctx.rootRuntime, ctx.overrun
+    local actor, state = ctx.actor, ctx.state
+    local snapshot, target, now = ctx.snapshot, ctx.target, ctx.now
+    local commands, rootRuntime = ctx.commands, ctx.rootRuntime
     local countered, counterAction
-    if not state.breakoutLane then
-        countered, counterAction = executeRetreatCounter(actor, player, snapshot,
-            target, weapon, commands, overrun, state, now)
-    end
+    if not state.breakoutLane then countered, counterAction = executeRetreatCounter(ctx) end
     if countered then
         state.forwardRetreatTarget, state.forwardRetreatUntil = nil, nil
         enterRetreat(actor, state, commands, now, true, snapshot)
