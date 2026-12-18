@@ -355,6 +355,10 @@ $nativeHabitActionFixtures = @(
 @{ Name = 'combat-nearby-grounded-sight'; Extended = $true
     Files = @((Join-Path $Gameplay 'combat_nearby_grounded_sight_fixture.lua')) + @(Get-ScGameplayFiles) + @(
         (Join-Path $Gameplay 'combat_nearby_grounded_sight_harness.lua')) }
+@{ Name = 'combat-retreat-shared-veto'; Extended = $true
+    Files = @((Join-Path $Gameplay 'combat_retreat_matrix_fixture.lua')) + @(Get-ScGameplayFiles) + @(
+        (Join-Path $Gameplay 'combat_retreat_matrix_execution.lua'),
+        (Join-Path $Gameplay 'combat_retreat_shared_veto_harness.lua')) }
 @{ Name = 'combat-early-melee-credit'; Extended = $true
     Files = @((Join-Path $Gameplay 'combat_action_matrix_fixture.lua')) + @(Get-ScGameplayFiles) + @(
         (Join-Path $Gameplay 'combat_action_matrix_update.lua'),

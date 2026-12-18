@@ -5418,8 +5418,21 @@ local function executeRetreat(actor, player, snapshot, target, survivalCritical,
             break
         end
     end
-    if shared and not outsideDoor(shared) then
-        escape = { square = shared, danger = sharedPlan and sharedPlan.danger or 0 }
+    if shared then
+        local doorVeto = outsideDoor(shared)
+        local blockedKey = currentState.retreatBlockedKey
+        if sharedPlan and (doorVeto or blockedKey and now < (currentState.retreatBlockedUntil or 0)) then
+            local key = utility.squareKey(shared)
+            if key and (doorVeto or key == blockedKey) and sharedPlan.reserved[key] == actor then
+                sharedPlan.reserved[key] = nil
+                if sharedPlan.assignments[actor] == shared then
+                    sharedPlan.assignments[actor] = nil
+                end
+            end
+        end
+        if not doorVeto then
+            escape = { square = shared, danger = sharedPlan and sharedPlan.danger or 0 }
+        end
     end
     if remembered and retreatPlan and (tonumber(retreatPlan.danger) or 0) >= 5
         and escape and (tonumber(escape.danger) or 0) == 0 then remembered = nil end

@@ -3,7 +3,7 @@
 local matrix = { rows = {}, seen = {}, counts = {}, wrap = {} }
 SC_COMBAT_RETREAT_MATRIX = matrix
 SC_TEST_LOCAL_CAPTURES = { ["SCCombat.lua"] = "retreatPlans targetClaims actorClaims" }
-SC_TEST_LOCAL_WRAPPERS = { ["SCCombat.lua"] = "" }
+SC_TEST_LOCAL_WRAPPERS = {}
 SC_TEST_LOCAL_PROBES = {}
 
 function SC_TEST_WRAP_LOCAL(module, name, original)

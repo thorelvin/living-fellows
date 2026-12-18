@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.352 - Release vetoed shared retreat reservations
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Release a companion's reservation when a door-side or blocked-square rule vetoes its shared retreat square.
+
 ## 0.27.351 - Check posture before nearby downed-target sight
 
 Bridge protocol 42.22-isocompanion-41.

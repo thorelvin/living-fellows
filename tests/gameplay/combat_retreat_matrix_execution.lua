@@ -190,14 +190,27 @@ local function moveSource(intent)
     return "direct_retreat"
 end
 
-local function runRetreat(f, name, options)
+function matrix.runRetreat(f, name, options)
     local scene = retreatScene(f, name, options)
+    if options.otherReservation then
+        local owner = f.actor("retreat-" .. name .. "-owner", 32, 25, {})
+        local destination = assert(scene.squares[options.otherReservation])
+        local reserved = Combat._sharedRetreatSquareForTests(owner, scene.state,
+            { escapeSquares = { candidate(destination, 10) } }, scene.target, now)
+        assert(reserved == destination, name .. " did not reserve the other actor's square")
+    end
     local calls, labels, answered = {}, {}, nil
     for label, square in pairs(scene.squares) do labels[squareKey(square)] = label end
     local function record(method, source, observed, accepted)
         observed.method, observed.source, observed.accepted = method, source, accepted
         calls[#calls + 1] = observed
         if accepted then answered = source end
+    end
+    local function request(_, destination, mode, intent)
+        local source = routeSource(labels[squareKey(destination)] or "other", intent)
+        local accepted = options.routes and options.routes[source] == true or false
+        record("request", source, routeFacts(mode, destination, intent), accepted)
+        return accepted, "native_" .. source
     end
     local overrides = {
         { U, "nowMs", function() return now end },
@@ -216,12 +229,7 @@ local function runRetreat(f, name, options)
             calls[#calls + 1] = { method = "open_segment", square = squareKey(destination), open = options.direct == true }
             return options.direct == true
         end },
-        { Nav, "request", function(_, destination, mode, intent)
-            local source = routeSource(labels[squareKey(destination)] or "other", intent)
-            local accepted = options.routes and options.routes[source] == true or false
-            record("request", source, routeFacts(mode, destination, intent), accepted)
-            return accepted, "native_" .. source
-        end },
+        { Nav, "request", not options.noRequest and request or nil },
         { U, "move", function(_, mode, intent)
             local source = moveSource(intent)
             local accepted = options.moves and options.moves[source] == true or false
@@ -311,7 +319,7 @@ local function retreatCases(f, emit)
         { "corner-refused", answer = false },
         { "corner-direction-unavailable", noThreat = true, answer = false },
     }
-    for _, row in ipairs(cases) do emit("retreat", row[1], runRetreat(f, row[1], row)) end
+    for _, row in ipairs(cases) do emit("retreat", row[1], matrix.runRetreat(f, row[1], row)) end
 end
 
 local function sharedCases(f, emit)
