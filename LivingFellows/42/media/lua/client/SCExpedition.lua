@@ -2965,10 +2965,14 @@ function Expedition.restore(saved)
         end
         local ids={}
         for _,id in ipairs(saved.roster or {}) do ids[id]=true end
-        if not SC.ExpeditionCar.copyDescriptor(scout.vehicle,saved.roster,saved.roster[1]) then return false,"saved fuel car is invalid" end
+        local vehicle=SC.ExpeditionCar.copyDescriptor(scout.vehicle,saved.roster,saved.roster[1])
+        if not vehicle then return false,"saved fuel car is invalid" end
         if scout.phase~="fuel_working" and scout.phase~="outbound" and scout.phase~="inbound"
             and scout.phase~="awaiting_player" and (scout.travelMode=="straight"
-                or scout.phase~=scout.vehicle.state) then return false,"saved fuel phase is invalid" end
+                or (scout.phase~=vehicle.state
+                    and not SC.ExpeditionCar.savedTransitionPhaseMatches(vehicle,scout.phase))) then
+            return false,"saved fuel phase is invalid"
+        end
         if scout.phase=="fuel_working" and not scout.fuel.startedHour then return false,"saved fuel work start is invalid" end
         if scout.fuel.workerId and not ids[scout.fuel.workerId] then return false,"saved fuel worker outside roster" end
         if scout.fuel.donor and not ids[scout.fuel.donor.memberId] then return false,"saved fuel donor outside roster" end

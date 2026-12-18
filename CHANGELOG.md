@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.316 - Reload expeditions during vehicle holds and boarding rollback
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Restore valid Fuel and Send Home saves during vehicle holds and failed boarding recovery while retaining the saved vehicle leg and existing safety checks.
+
 ## 0.27.315 - Isolate expedition recovery from companion decisions
 
 Bridge protocol 42.22-isocompanion-41.

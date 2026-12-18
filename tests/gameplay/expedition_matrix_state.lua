@@ -548,6 +548,15 @@ local function baselineState(env, case, section)
     local restored, reason, replay = savedResult(env, saved)
     M.emit(section, case.key, saved, restored, reason, replay,
         visible, hidden, token, cancellationReason, blocked, blockedReason)
+    if (case.kind == "fuel" or case.kind == "home") and case.phase ~= case.vehicleState
+        and (case.vehicleState == "held" or case.vehicleState == "boarding_rollback") then
+        assert(restored and replay, "saved vehicle hold or rollback did not restore: " .. tostring(reason))
+        local original, actual = saved.scout.vehicle, replay.scout.vehicle
+        assert(replay.scout.phase == saved.scout.phase and actual
+            and actual.state == original.state and actual.leg == original.leg
+            and actual.resumeState == original.resumeState and actual.sqlId == original.sqlId,
+            "saved vehicle hold or rollback changed its phase, leg or identity")
+    end
     if case.vehicleState == "abandoned" then
         assertAbandonedWalking(saved, replay, case.key)
         -- Earlier builds could re-save an already abandoned car as driving.
@@ -604,6 +613,40 @@ local function assertAbandonedFuelCustody(env)
     accepted, reason = savedResult(env, invalid)
     assert(not accepted and reason == "saved fuel phase is invalid",
         "the abandoned car state is not a walking phase")
+end
+
+local function assertSavedVehicleRecovery(env)
+    local fuel = M.makeSaved(makeCase("fuel", "drive", "driving_out", "held", "outbound",
+        nil, nil, "driving_out"))
+    fuel.scout.vehicle.recovery = {
+        kind = "road", remainingMs = 150000, attempts = 2, reason = "no_route" }
+    local _, _, replay = savedResult(env, fuel)
+    local car = assert(replay and replay.scout.vehicle, "held Fuel road recovery did not restore")
+    assert(car.state == "interrupted_by_load" and car.recovery.kind == "road"
+        and car.recovery.remainingMs == 150000 and car.recovery.attempts == 2,
+        "held Fuel must preserve the road recovery and use native load interruption")
+
+    local home = M.makeSaved(makeCase("home", "drive", "driving_home", "held", "home",
+        nil, nil, "driving_home"))
+    home.scout.home.radioHold, home.scout.home.radioVehicleHold = true, true
+    home.scout.vehicle.radioResumeState = "driving_home"
+    local _, _, homeReplay = savedResult(env, home)
+    local homeCar = assert(homeReplay and homeReplay.scout.vehicle, "held Send Home radio recovery did not restore")
+    assert(homeReplay.scout.home.radioHold and homeReplay.scout.home.radioVehicleHold
+        and homeCar.state == "interrupted_by_load" and homeCar.radioResumeState == "interrupted_by_load",
+        "held Send Home must preserve radio ownership and use native load interruption")
+
+    fuel.scout.phase, fuel.scout.vehicle.resumeState = "driving_home", "driving_home"
+    local accepted, reason = savedResult(env, fuel)
+    assert(not accepted and reason == "saved fuel phase is invalid", "held Fuel on the wrong leg must be refused")
+
+    fuel.scout.phase, fuel.scout.vehicle.state = "boarding_home", "boarding_rollback"
+    accepted, reason = savedResult(env, fuel)
+    assert(not accepted and reason == "saved fuel phase is invalid", "a rollback on the wrong leg must be refused")
+
+    home.scout.vehicle.resumeState = "parking_home"
+    accepted, reason = savedResult(env, home)
+    assert(not accepted and reason == "saved home car is invalid", "Send Home hold must match its resume phase")
 end
 
 local function historicalSave(schema)
@@ -764,5 +807,6 @@ function M.state()
         M.emit("request-category", "fresh_food", accepted, reason)
         observeHistory(env)
         assertAbandonedFuelCustody(env)
+        assertSavedVehicleRecovery(env)
     end)
 end

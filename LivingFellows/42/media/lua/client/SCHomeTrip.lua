@@ -1073,7 +1073,10 @@ function Home.savedLegacy(saved)
         if not vehicle or vehicle.field~=true or vehicle.leg~="home" or scout.home.vehicleSqlId~=vehicle.sqlId
             or not Home.sameStop(scout.home.carStop,vehicle.homeStop)
             or vehicle.home.x~=scout.home.camp.core.x or vehicle.home.y~=scout.home.camp.core.y
-            or (scout.phase~=vehicle.state and scout.phase~="inbound" and scout.phase~="awaiting_player") then return nil,"saved home car is invalid" end
+            or (scout.phase~=vehicle.state and scout.phase~="inbound" and scout.phase~="awaiting_player"
+                and not SC.ExpeditionCar.savedTransitionPhaseMatches(vehicle,scout.phase)) then
+            return nil,"saved home car is invalid"
+        end
         legacy.scout.vehicle=vehicle
     end
     legacy.schema,legacy.scout.kind,legacy.scout.home=scout.vehicle and 6 or 5,"scout",nil

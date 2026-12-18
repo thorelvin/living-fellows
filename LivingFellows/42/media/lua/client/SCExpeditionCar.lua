@@ -3065,6 +3065,23 @@ function Car.exportDescriptor(value, roster, leaderId)
     return Car.copyDescriptor(value, roster, leaderId)
 end
 
+local heldPhaseLeg = {
+    boarding_out = "outbound", driving_out = "outbound", unloading_site = "outbound",
+    boarding_home = "home", driving_home = "home", parking_home = "home", unloading_home = "home",
+}
+
+-- Holding and failed boarding can change the vehicle state before the
+-- expedition phase updates. Check the previous phase on the same leg.
+function Car.savedTransitionPhaseMatches(trip, phase)
+    if trip.state == "boarding_rollback" then
+        return phase == (trip.leg == "home" and "boarding_home" or "boarding_out")
+    end
+    if trip.state ~= "held" or trip.resumeState ~= phase then return false end
+    if phase == "walking_to_car" then return trip.leg == "outbound" or trip.field == true end
+    if phase == "returning_to_car" then return trip.leg == "home" or trip.fuelMultiSite == true end
+    return phase == "interrupted_by_load" or phase == "fallback_unloading" or heldPhaseLeg[phase] == trip.leg
+end
+
 function Car.restoreDescriptor(value, roster, leaderId)
     local result, reason = Car.copyDescriptor(value, roster, leaderId)
     if not result then return nil, reason end
