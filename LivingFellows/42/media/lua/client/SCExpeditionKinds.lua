@@ -32,6 +32,12 @@ Kinds.contract = {
     preferSiteLabel = "The type-specific destination takes priority over map and building labels.",
     radioService = "Name of the radio contact serving this trip.",
     radioStatus = "Status is always available, requires this work block, or is unavailable.",
+    launch = "Departure policy and type-specific preparation hooks.",
+    validatePlan = "Validates the specialized work block or false for shared validation.",
+    repeatPlan = "Existing repeat-plan key, selection and request policy, or false.",
+    deliveryKind = "Named camp delivery record kind or false for the original unnamed record.",
+    integration = "Camp delivery validation, cargo and update hooks.",
+    debrief = "Return report validation, copy and completion hooks.",
 }
 
 local function countWithin(value, minimum, maximum)
@@ -143,9 +149,206 @@ local function fuelSite(itinerary)
     return itinerary.fuel and itinerary.fuel.sites[itinerary.fuel.siteIndex].label
 end
 
+local function launchPolicy(options)
+    return {
+        minimumDistance = options.minimumDistance,
+        radius = options.radius or false,
+        driveRadius = options.driveRadius or false,
+        radiusOption = options.radiusOption or "expeditionDestinationRadius",
+        fieldTrip = options.fieldTrip == true,
+        admit = options.admit or false,
+        prepare = options.prepare or false,
+        roadGoal = options.roadGoal or false,
+        approveCar = options.approveCar or false,
+        approveBeforeTrap = options.approveBeforeTrap == true,
+        planCar = options.planCar or false,
+        mapKind = options.mapKind or false,
+        validateMap = options.validateMap or false,
+        validateRoute = options.validateRoute or false,
+        installWork = options.installWork or false,
+        afterScout = options.afterScout or false,
+    }
+end
+
+local function prepareForage(plan, context)
+    local work = SC.ForageExpedition
+    if not work then return false, "forage_unavailable" end
+    return work.prepareLaunchPlan(plan, context)
+end
+
+local function approveForageCar(plan, context)
+    if not SC.ForageExpedition.inRange(context.carPlan.exit, plan.destination) then
+        return false, "forage_too_far_from_road"
+    end
+    return true
+end
+
+local function approveWoodCar(plan, context)
+    if plan.wood and plan.wood.version == 2
+        and not SC.ExpeditionTargets.woodAreaReachable(plan.wood.areaBounds, context.carPlan.exit) then
+        return false, "wood_area_car_reach"
+    end
+    return true
+end
+
+local function validateWoodMap(plan, target)
+    if not SC.ExpeditionTargets.matchesMission(target, { kind = "wood", wood = plan.wood }) then
+        return false, "map_target_changed"
+    end
+    return true
+end
+
+local function validateFishingMap(plan, target)
+    if plan.destination.x ~= target.anchor.x or plan.destination.y ~= target.anchor.y then
+        return false, "map_target_changed"
+    end
+    return true
+end
+
+local function validateFuelMap(plan, target)
+    local fuel = plan.fuel
+    local sites = type(fuel) == "table" and fuel.sites
+    local firstSite = type(sites) == "table" and sites[1]
+    if type(firstSite) ~= "table" then return false, "invalid_scout_plan" end
+    if firstSite.id ~= target.id then return false, "map_target_changed" end
+    return true
+end
+
+local function installFishingWork(scout, _, context)
+    if SC.Fishing and not SC.Fishing.checkGear(context.leader) then
+        scout.fishingPreparation = { reason = "fishing_preparing_rod" }
+    end
+    return true
+end
+
+local function finishFishingLaunch(scout, context)
+    if scout.fishingPreparation then
+        local _, missing = SC.Fishing.checkGear(context.leader)
+        if missing == "fishing_bait_missing" then
+            scout.fishingPreparation.reason = "fishing_preparing_bait"
+        end
+    end
+end
+
+local function admitHome(plan, context)
+    local ready, reason
+    if SC.HomeTrip then ready, reason = SC.HomeTrip.validateStart(context.records, plan) end
+    if ready ~= true then return false, reason or "home_service_unavailable" end
+    return true
+end
+
+local function planHomeCar(plan, context)
+    local car, reason = SC.ExpeditionCar.prepareField(context.records,
+        plan.fieldVehicle or SC.Vehicle.loadedBySqlId(plan.vehicleSqlId), context.homeBase,
+        { reviewedPlan = plan.fieldCarPlan })
+    if car and not SC.HomeTrip.sameStop(plan.home.carStop, car.homeStop) then
+        return nil, "home_review_changed"
+    end
+    return car, reason
+end
+
+local function validateHomeRoute(plan, context)
+    local car = context.carPlan
+    local distance = car and car.distance
+        or SC.HomeTrip.routeDistance(context.roadRoute, context.leader, plan.destination)
+    if type(distance) ~= "number" or distance > (car and 5000 or 1000) then
+        return false, "home_too_far"
+    end
+    return true
+end
+
+local function installHomeWork(scout, plan, context)
+    scout.home = SC.HomeTrip.copyState(plan.home)
+    if context.carPlan then
+        scout.vehicle = SC.ExpeditionCar.fieldDescriptor(context.carPlan, plan.home.camp)
+        if not scout.vehicle then return false, "home_invalid_plan" end
+        scout.phase = scout.vehicle.state
+    end
+    return true
+end
+
+local function acceptRepeat(policy, itinerary)
+    local block = policy.block and itinerary[policy.block]
+    local intent = itinerary.mapTarget and "map" or policy.automatic and "automatic" or "place"
+    return block and block.request or nil, intent
+end
+
+local function repeatPolicy(kind, block, automatic, copier)
+    return { kind = kind, block = block, automatic = automatic, copy = copier, accept = acceptRepeat }
+end
+
+local function copySearchRepeat(category)
+    return function(value, context)
+        local request = value.request
+        if not context.validRequest(request)
+            or (request.category == "fish") ~= (category == "fish")
+            or (request.category == "forage") ~= (category == "forage") then return false end
+        return true, context.copyRequest(request)
+    end
+end
+
+local function copyWoodRepeat(value, context)
+    if not context.validWoodRequest(value.request) then return false end
+    return true, context.copyWoodRequest(value.request)
+end
+
+local function copyFuelRepeat(value)
+    if type(value.request) ~= "table" or value.travelMode ~= "drive" or not SC.ExpeditionFuel then return false end
+    local request = SC.ExpeditionFuel.normalizeRequest(value.request)
+    return request ~= nil, request
+end
+
+local function integrationPolicy(options)
+    options = options or {}
+    return {
+        create = options.create or false,
+        cargo = options.cargo or false,
+        validate = options.validate or false,
+        updateBeforeReady = options.updateBeforeReady or false,
+        updateReady = options.updateReady or false,
+        updateNoItem = options.updateNoItem or false,
+        updateItem = options.updateItem or false,
+    }
+end
+
+local function integrationMethod(name)
+    return function(...) return SC.ExpeditionIntegration[name](...) end
+end
+
+local function workDebrief(workBlock, woodRequest, receiptLimit, allowBycatch)
+    return {
+        workBlock = workBlock,
+        valid = function(_, value, context)
+            local validator = woodRequest and context.validWoodRequest or context.validRequest
+            return context.validWork(value, validator, receiptLimit)
+        end,
+        copy = function(_, value, context)
+            local copier = woodRequest and context.copyWoodRequest or context.copyRequest
+            return context.copyWork(value, copier, allowBycatch)
+        end,
+        finish = function(kind, active, context)
+            local copier = woodRequest and context.copyWoodRequest or context.copyRequest
+            return context.finishWork(active, workBlock, kind.missionKind, copier, allowBycatch)
+        end,
+    }
+end
+
+local searchRepeat = repeatPolicy("search", "search", false, copySearchRepeat(false))
+local searchDebrief = workDebrief("search", false, 16, false)
+local searchIntegration = integrationPolicy()
 local searchReport = { valid = validSearchReport, copy = copyOrdinaryReport }
 Kinds.rows = {
     { id = "scout", missionKind = "scout", block = false, category = false,
+        repeatPlan = repeatPolicy("scout", false, false, function(value) return value.request == nil end),
+        deliveryKind = "scout", integration = integrationPolicy {
+            cargo = integrationMethod("_scoutCargo"), validate = integrationMethod("_validScoutDelivery"),
+        },
+        debrief = { workBlock = false,
+            valid = function(_, value, context) return context.validScout(value) end,
+            copy = function(_, value, context) return context.copyScout(value) end,
+            finish = function(kind, active, context) return context.finishScout(active, kind.missionKind) end,
+        },
+        launch = launchPolicy { minimumDistance = 20 }, validatePlan = false,
         plannerKinds = { "scout" }, mapTarget = "scout", mapArea = false, reportKind = "scout",
         report = { valid = validScoutReport, copy = copyOrdinaryReport },
         deliversToCamp = true, legacyDelivery = false, requireFreeDelivery = false,
@@ -154,6 +357,9 @@ Kinds.rows = {
         earlyReturnReasons = false, resourceBlock = false, plannedSite = false, preferSiteLabel = false,
         radioService = "expedition", radioStatus = true },
     { id = "search", missionKind = "search", block = "search", category = false,
+        repeatPlan = searchRepeat,
+        deliveryKind = false, integration = searchIntegration, debrief = searchDebrief,
+        launch = launchPolicy { minimumDistance = 8 }, validatePlan = false,
         plannerKinds = { "search" }, mapTarget = "search", mapArea = false, reportKind = false,
         report = searchReport,
         deliversToCamp = true, legacyDelivery = true, requireFreeDelivery = false,
@@ -162,6 +368,11 @@ Kinds.rows = {
         earlyReturnReasons = false, resourceBlock = "search", plannedSite = false, preferSiteLabel = false,
         radioService = "expedition", radioStatus = "search" },
     { id = "fishing", missionKind = "search", block = "search", category = "fish",
+        repeatPlan = repeatPolicy("fish", "search", false, copySearchRepeat("fish")),
+        deliveryKind = false, integration = searchIntegration, debrief = workDebrief("search", false, 16, true),
+        launch = launchPolicy { minimumDistance = 8, radiusOption = "expeditionFishingRadius",
+            mapKind = "fish", validateMap = validateFishingMap, installWork = installFishingWork,
+            afterScout = finishFishingLaunch }, validatePlan = false,
         plannerKinds = { "fish" }, mapTarget = "fish", mapArea = false, reportKind = false,
         report = searchReport,
         deliversToCamp = true, legacyDelivery = true, requireFreeDelivery = false,
@@ -170,6 +381,15 @@ Kinds.rows = {
         earlyReturnReasons = false, resourceBlock = "search", plannedSite = fishingSite, preferSiteLabel = false,
         radioService = "expedition", radioStatus = "search" },
     { id = "forage", missionKind = "search", block = "forage", category = "forage",
+        repeatPlan = repeatPolicy("forage", "search", true, copySearchRepeat("forage")),
+        deliveryKind = "forage", integration = integrationPolicy {
+            validate = integrationMethod("_validForageDelivery"),
+        },
+        debrief = workDebrief("search", false, false, false),
+        launch = launchPolicy { minimumDistance = 8, radius = 1000, prepare = prepareForage,
+            approveCar = approveForageCar, approveBeforeTrap = true,
+            installWork = function(scout, plan) scout.forage = plan.forage return true end },
+        validatePlan = false,
         plannerKinds = { "forage" }, mapTarget = false, mapArea = false, reportKind = "forage",
         report = { valid = validForageReport, copy = copyForageReport },
         deliversToCamp = true, legacyDelivery = true, requireFreeDelivery = true,
@@ -178,14 +398,35 @@ Kinds.rows = {
         earlyReturnReasons = { "forage_dark", "forage_heavy_rain" }, resourceBlock = "search",
         plannedSite = forageSite, preferSiteLabel = true, radioService = "expedition", radioStatus = "search" },
     { id = "trap_line", missionKind = "search", block = "trapLine", category = "trap_line",
+        repeatPlan = searchRepeat,
+        deliveryKind = "trap_line", integration = integrationPolicy {
+            validate = integrationMethod("_validTrapLineDelivery"),
+            updateReady = integrationMethod("_updateTrapLineDelivery"),
+        },
+        debrief = searchDebrief,
+        launch = launchPolicy { minimumDistance = 8, radius = 1000,
+            installWork = function(scout, plan) scout.trapLine = SC.Expedition._copyTrapLine(plan.trapLine) return true end },
+        validatePlan = function(plan, context) return SC.ExpeditionTrapLine.validatePlan(plan, context) end,
         plannerKinds = { "trap_set", "trap_check" }, mapTarget = false, mapArea = false, reportKind = "trap_line",
         report = { valid = validTrapReport, copy = copyTrapReport },
         deliversToCamp = true, legacyDelivery = true, requireFreeDelivery = true,
         prevalidateDelivery = true, deliveryQueueReason = "return_delivery_queue_full",
-        module = false, viewKind = "search", nearbyCancelable = true, cancelPending = trapCancelPending,
+        module = "ExpeditionTrapLine", viewKind = "search", nearbyCancelable = true, cancelPending = trapCancelPending,
         earlyReturnReasons = { "trap_line_preparation_failed", "trap_line_camp_changed" }, resourceBlock = false,
         plannedSite = trapSite, preferSiteLabel = true, radioService = "expedition", radioStatus = "trapLine" },
     { id = "wood", missionKind = "wood", block = "wood", category = false,
+        repeatPlan = repeatPolicy("wood", "wood", true, copyWoodRepeat),
+        deliveryKind = "wood", integration = integrationPolicy {
+            validate = integrationMethod("_validWoodDelivery"),
+            updateNoItem = integrationMethod("_updateWoodTools"),
+            updateItem = integrationMethod("_updateWoodItem"),
+        },
+        debrief = workDebrief("wood", true, 256, false),
+        launch = launchPolicy { minimumDistance = 8, radius = 1000,
+            roadGoal = function(plan) return plan.wood and plan.wood.roadGoal end,
+            approveCar = approveWoodCar, validateMap = validateWoodMap,
+            installWork = function(scout, plan, context) scout.wood = context.copyWood(plan.wood) return true end },
+        validatePlan = function(plan, context) return context.validWood(plan.wood) end,
         plannerKinds = { "wood" }, mapTarget = "wood", mapArea = true, reportKind = "wood",
         report = { valid = validWoodReport, copy = copyOrdinaryReport },
         deliversToCamp = true, legacyDelivery = true, requireFreeDelivery = false,
@@ -194,6 +435,23 @@ Kinds.rows = {
         earlyReturnReasons = false, resourceBlock = "wood", plannedSite = woodSite, preferSiteLabel = false,
         radioService = "expedition", radioStatus = "wood" },
     { id = "fuel", missionKind = "fuel", block = "fuel", category = false,
+        repeatPlan = repeatPolicy("fuel", "fuel", true, copyFuelRepeat),
+        deliveryKind = "fuel", integration = integrationPolicy {
+            create = function(mission) return SC.ExpeditionFuel.delivery(mission) end,
+            validate = function(value) return SC.ExpeditionFuel and SC.ExpeditionFuel.validDelivery(value) or false end,
+            updateBeforeReady = integrationMethod("_updateFuelDelivery"),
+        },
+        debrief = { workBlock = "fuel",
+            valid = function(_, value) return SC.ExpeditionFuel and SC.ExpeditionFuel.copyDebrief(value) ~= nil end,
+            copy = function(_, value) return SC.ExpeditionFuel and SC.ExpeditionFuel.copyDebrief(value) end,
+            finish = function(_, active) return SC.ExpeditionFuel.debrief(active) end,
+        },
+        launch = launchPolicy { minimumDistance = 20, radius = 5000,
+            validateMap = validateFuelMap,
+            installWork = function(scout, plan) scout.fuel = SC.ExpeditionFuel.copy(plan.fuel) return true end },
+        validatePlan = function(plan, context)
+            return context.travelMode == "drive" and SC.ExpeditionFuel.valid(plan.fuel)
+        end,
         plannerKinds = { "fuel" }, mapTarget = "fuel", mapArea = false, reportKind = "fuel",
         report = { valid = validFuelReport, copy = copyFuelReport },
         deliversToCamp = true, legacyDelivery = true, requireFreeDelivery = true,
@@ -202,6 +460,19 @@ Kinds.rows = {
         earlyReturnReasons = false, resourceBlock = false, plannedSite = fuelSite, preferSiteLabel = false,
         radioService = "expedition", radioStatus = "fuel" },
     { id = "home", missionKind = "home", block = "home", category = false,
+        repeatPlan = false,
+        deliveryKind = "home", integration = integrationPolicy {
+            cargo = integrationMethod("_homeCargo"), validate = integrationMethod("_validHomeDelivery"),
+            updateReady = integrationMethod("_updateHomeDelivery"),
+        },
+        debrief = { workBlock = false,
+            valid = function(_, value) return SC.HomeTrip and SC.HomeTrip.validDebrief(value) or false end,
+            copy = function(_, value) return SC.HomeTrip and SC.HomeTrip.copyDebrief(value) end,
+            finish = function(_, active, _, reason) return SC.HomeTrip.debrief(active, reason) end,
+        },
+        launch = launchPolicy { minimumDistance = 0, radius = 1000, driveRadius = 5000, fieldTrip = true,
+            admit = admitHome, planCar = planHomeCar, validateRoute = validateHomeRoute,
+            installWork = installHomeWork }, validatePlan = false,
         plannerKinds = false, mapTarget = false, mapArea = false, reportKind = false,
         report = false,
         deliversToCamp = false, legacyDelivery = false, requireFreeDelivery = false,
@@ -211,7 +482,7 @@ Kinds.rows = {
         radioService = "home", radioStatus = false },
 }
 
-local byId, byMission, byCategory, byPlanner, byMap, byReport = {}, {}, {}, {}, {}, {}
+local byId, byMission, byCategory, byPlanner, byMap, byReport, byDelivery = {}, {}, {}, {}, {}, {}, {}
 local earlyReturnBlocks, prevalidationBlocks, cancelRows = {}, {}, {}
 local earlySiteHooks, fallbackSiteHooks = {}, {}
 for _, kind in ipairs(Kinds.rows) do
@@ -220,6 +491,7 @@ for _, kind in ipairs(Kinds.rows) do
     if kind.category then byCategory[kind.category] = kind end
     if kind.mapTarget then byMap[kind.mapTarget] = kind end
     if kind.reportKind then byReport[kind.reportKind] = kind end
+    if kind.deliveryKind then byDelivery[kind.deliveryKind] = kind end
     for _, key in ipairs(kind.plannerKinds or {}) do byPlanner[key] = kind end
     for _, reason in ipairs(kind.earlyReturnReasons or {}) do earlyReturnBlocks[reason] = kind.block end
     if kind.prevalidateDelivery then prevalidationBlocks[#prevalidationBlocks + 1] = kind.block end
@@ -233,6 +505,7 @@ end
 function Kinds.byId(id) return byId[id] end
 function Kinds.byPlanner(key) return byPlanner[key] end
 function Kinds.byMap(key) return byMap[key] end
+function Kinds.byDelivery(key) return byDelivery[key] end
 function Kinds.byReport(key)
     if key == nil then return byId.search end
     return byReport[key]
@@ -327,8 +600,12 @@ function Kinds.plannedSiteFor(itinerary, kind)
         or firstSite(itinerary, fallbackSiteHooks)
 end
 
-function Kinds.trapLineForRadio(scout)
+function Kinds.trapLineOf(scout)
     return scout[byId.trap_line.block]
+end
+
+function Kinds.forageOf(itinerary)
+    return itinerary[byId.forage.block]
 end
 
 function Kinds.hasRadioStatus(scout, kind)
@@ -339,7 +616,7 @@ function Kinds.hasRadioStatus(scout, kind)
     end
     kind = kind or Kinds.of(scout)
     return scout[byId.search.block] or scout[byId.wood.block] or scout[byId.fuel.block]
-        or Kinds.trapLineForRadio(scout) or kind and kind.radioStatus == true
+        or Kinds.trapLineOf(scout) or kind and kind.radioStatus == true
 end
 
 return Kinds

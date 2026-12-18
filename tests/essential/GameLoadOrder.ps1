@@ -66,8 +66,11 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         if (!$Group.NoConfig -and $production.Count -gt 0) {
             'LivingFellows/42/media/lua/shared/SCConfig.lua'
         }
-        if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Expedition|ExpeditionTargets|ExpeditionMap|RadioOrders|UIExpeditions)\.lua$') {
+        if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Expedition(?:Kinds|Integration|Targets|Map)?|RadioOrders|UIExpeditions)\.lua$') {
             'LivingFellows/42/media/lua/client/SCExpeditionKinds.lua'
+        }
+        if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Expedition)\.lua$') {
+            'LivingFellows/42/media/lua/client/SCExpeditionTrapLine.lua'
         }
         if ($production.Name -cmatch '^SCOddball[A-Z].*\.lua$') {
             'LivingFellows/42/media/lua/client/SCDialogue.lua'

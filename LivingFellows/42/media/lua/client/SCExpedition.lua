@@ -3,6 +3,7 @@
 require "SCViewSession"
 require "SCExpeditionTargets"
 require "SCExpeditionKinds"
+require "SCExpeditionTrapLine"
 require "SCExpeditionNotes"
 require "SCForceEntry"
 LivingFellows = LivingFellows or {}
@@ -12,6 +13,7 @@ SC.Expedition = SC.Expedition or SC.ExpeditionPrototype or {}
 SC.ExpeditionPrototype = SC.Expedition
 local Expedition = SC.Expedition
 local TripKinds = SC.ExpeditionKinds
+local TrapLine = SC.ExpeditionTrapLine
 
 local mission
 local lastOutcome
@@ -89,48 +91,11 @@ local function copyPoint(point)
 end
 
 function Expedition._copyTrapLine(value)
-    if type(value) ~= "table" or type(value.id) ~= "string" or #value.id < 1 or #value.id > 128
-        or not validPoint(value.anchor) or value.anchor.z ~= 0
-        or (value.mode ~= "set" and value.mode ~= "check")
-        or (value.phase ~= "preparing" and value.phase ~= "outbound" and value.phase ~= "working"
-            and value.phase ~= "returning" and value.phase ~= "delivered")
-        or type(value.sites) ~= "table" or #value.sites > 4
-        or (value.mode == "check" and #value.sites == 0) then return nil end
-    local result = { id = value.id, mode = value.mode, phase = value.phase,
-        anchor = copyPoint(value.anchor), sites = {} }
-    local seen = {}
-    for index, site in ipairs(value.sites) do
-        if not validPoint(site) or site.z ~= 0 or math.abs(site.x - value.anchor.x) > 12
-            or math.abs(site.y - value.anchor.y) > 12 then return nil end
-        local key = tostring(site.x) .. ":" .. tostring(site.y)
-        if seen[key] then return nil end
-        seen[key] = true
-        local row = copyPoint(site)
-        for _, field in ipairs({ "kind", "trapType", "id" }) do
-            if site[field] ~= nil then
-                if type(site[field]) ~= "string" or #site[field] > 128 then return nil end
-                row[field] = site[field]
-            end
-        end
-        result.sites[index] = row
-    end
-    if value.pendingReturn ~= nil then
-        if type(value.pendingReturn) ~= "string" or #value.pendingReturn > 64 then return nil end
-        result.pendingReturn = value.pendingReturn
-    end
-    if value.processing ~= nil then
-        if not validPoint(value.processing) or value.processing.z ~= 0 then return nil end
-        result.processing = copyPoint(value.processing)
-    end
-    return result
+    return TrapLine.copy(value, validPoint, copyPoint)
 end
 
 function Expedition._stopTrapLineWork(active, reason)
-    local leader = active and active.leader
-    if not active or not active.scout or not active.scout.trapLine
-        or not leader or not leader.actor then return true end
-    if not SC.TrapLineWork then return false, "trap_line_unavailable" end
-    return SC.TrapLineWork.cancel(leader.actor, reason)
+    return TrapLine.stopWork(active, reason)
 end
 
 function Expedition._copyReturnCamp(value, baseId)
@@ -477,6 +442,11 @@ local function copyCarFailure(value)
         obstacle = value.obstacle } or nil
 end
 
+local repeatContext = {
+    validRequest = validRequest, copyRequest = copyRequest,
+    validWoodRequest = validWoodRequest, copyWoodRequest = copyWoodRequest,
+}
+
 function Expedition.copyRepeatPlan(value, tripId)
     if type(value) ~= "table" or value.version ~= 1 or type(value.tripId) ~= "string"
         or #value.tripId == 0 or #value.tripId > 128 or tripId and value.tripId ~= tripId
@@ -495,31 +465,21 @@ function Expedition.copyRepeatPlan(value, tripId)
         crew[index], seen[id] = id, true
     end
     for index = 1, #value.crew do if not crew[index] then return nil end end
-    local kind, request = value.kind, value.request
-    if kind == "search" or kind == "fish" or kind == "forage" then
-        if not validRequest(request) or (request.category == "fish") ~= (kind == "fish")
-            or (request.category == "forage") ~= (kind == "forage") then return nil end
-        request = copyRequest(request)
-    elseif kind == "wood" then
-        if not validWoodRequest(request) then return nil end
-        request = copyWoodRequest(request)
-    elseif kind == "fuel" then
-        if type(request) ~= "table" or value.travelMode ~= "drive" or not SC.ExpeditionFuel then return nil end
-        request = SC.ExpeditionFuel.normalizeRequest(request)
-        if not request then return nil end
-    elseif kind ~= "scout" or request ~= nil then
-        return nil
-    end
+    local kind = TripKinds.byPlanner(value.kind)
+    local repeatPlan = kind and kind.repeatPlan
+    if not repeatPlan or repeatPlan.kind ~= value.kind then return nil end
+    local accepted, request = repeatPlan.copy(value, repeatContext)
+    if not accepted then return nil end
     local target, placeId, label
     if value.intent == "map" then
         target = SC.ExpeditionTargets and SC.ExpeditionTargets.copy(value.target)
-        if not target or target.kind ~= kind then return nil end
+        if not target or target.kind ~= repeatPlan.kind then return nil end
     elseif value.intent == "place" then
         placeId = value.placeId
-        if kind == "wood" or kind == "fuel" or kind == "forage" or type(placeId) ~= "string"
+        if repeatPlan.automatic or type(placeId) ~= "string"
             or #placeId == 0 or #placeId > 64 then return nil end
         label = type(value.label) == "string" and value.label:sub(1, 80) or nil
-    elseif value.intent ~= "automatic" or (kind ~= "wood" and kind ~= "fuel" and kind ~= "forage") then
+    elseif value.intent ~= "automatic" or not repeatPlan.automatic then
         return nil
     end
     local zone, sqlId = value.parkingZoneId, value.vehicleSqlId
@@ -530,7 +490,7 @@ function Expedition.copyRepeatPlan(value, tripId)
     else
         zone, sqlId = nil, nil
     end
-    return { version = 1, tripId = value.tripId, kind = kind, group = value.group, crew = crew,
+    return { version = 1, tripId = value.tripId, kind = repeatPlan.kind, group = value.group, crew = crew,
         leaderId = value.leaderId, intent = value.intent, target = target, placeId = placeId, label = label,
         travelMode = value.travelMode, parkingZoneId = zone, vehicleSqlId = sqlId, request = request,
         hours = value.hours, restock = value.restock, doctrine = value.doctrine }
@@ -539,17 +499,17 @@ end
 function Expedition._acceptRepeatPlan(active, plan)
     local selection = plan and plan.repeatSelection
     local scout = active.scout
-    if type(selection) ~= "table" or not scout or scout.kind == "home" then return nil end
+    local kind = TripKinds.forActive(scout)
+    local repeatPlan = kind and kind.repeatPlan
+    if type(selection) ~= "table" or not repeatPlan then return nil end
     local crew = {}
     for _, member in ipairs(active.roster) do crew[#crew + 1] = member.id end
-    local request = scout.search and scout.search.request or scout.wood and scout.wood.request
-        or scout.fuel and scout.fuel.request
-    local kind = scout.forage and "forage" or scout.search and scout.search.request.category == "fish" and "fish" or scout.kind
+    local request, intent = repeatPlan.accept(repeatPlan, scout)
     local car = scout.vehicle
     return Expedition.copyRepeatPlan({
-        version = 1, tripId = active.radioSession, kind = kind, group = selection.group,
+        version = 1, tripId = active.radioSession, kind = repeatPlan.kind, group = selection.group,
         crew = crew, leaderId = active.leader.id, travelMode = scout.travelMode,
-        intent = scout.mapTarget and "map" or (scout.wood or scout.fuel or scout.forage) and "automatic" or "place",
+        intent = intent,
         target = scout.mapTarget, placeId = scout.site and scout.site.id or selection.placeId,
         label = scout.site and scout.site.label or selection.label,
         request = request, hours = plan.turnHomeAfterHours, doctrine = active.doctrine,
@@ -558,50 +518,50 @@ function Expedition._acceptRepeatPlan(active, plan)
     })
 end
 
+local debriefContext = {
+    validRequest = validRequest, copyRequest = copyRequest,
+    validWoodRequest = validWoodRequest, copyWoodRequest = copyWoodRequest,
+}
+
+function debriefContext.copyWork(value, requestCopier, allowBycatch)
+    local returned = {}
+    for index, id in ipairs(value.returnedIds or {}) do returned[index] = id end
+    return {
+        kind = value.kind, destination = copyPoint(value.destination),
+        returnPoint = copyPoint(value.returnPoint), request = requestCopier(value.request),
+        acquisitions = copyReceipts(value.acquisitions), returnedIds = returned,
+        endReason = value.endReason, inventoryComplete = value.inventoryComplete,
+        trapLine = Expedition._copyTrapLine(value.trapLine),
+        forage = value.forage and SC.ForageExpedition.copy(value.forage) or nil,
+        fishingBycatch = allowBycatch and Expedition._copyFishingBycatch(value.fishingBycatch) or nil,
+        integration = SC.ExpeditionIntegration and SC.ExpeditionIntegration.copy(value.integration) or nil,
+        site = copySite(value.site),
+        abandonedCarAt = value.abandonedCarAt and copyPoint(value.abandonedCarAt) or nil,
+        carFailure = copyCarFailure(value.carFailure),
+    }
+end
+
+function debriefContext.copyScout(value)
+    return {
+        kind = TripKinds.byId("scout").missionKind, destination = copyPoint(value.destination),
+        returnPoint = copyPoint(value.returnPoint), observation = copyObservation(value.observation),
+        endReason = value.endReason, site = copySite(value.site),
+        abandonedCarAt = value.abandonedCarAt and copyPoint(value.abandonedCarAt) or nil,
+        carFailure = copyCarFailure(value.carFailure),
+        integration = SC.ExpeditionIntegration and SC.ExpeditionIntegration.copy(value.integration) or nil,
+    }
+end
+
 function Expedition._copyDebriefFields(value)
     if value == nil then return nil end
-    if value.kind == "fuel" then return SC.ExpeditionFuel and SC.ExpeditionFuel.copyDebrief(value) end
-    if value.kind == "home" then return SC.HomeTrip and SC.HomeTrip.copyDebrief(value) end
-    if value.kind == "search" or value.kind == "wood" then
-        local returned = {}
-        for index, id in ipairs(value.returnedIds or {}) do returned[index] = id end
-        return {
-            kind = value.kind, destination = copyPoint(value.destination),
-            returnPoint = copyPoint(value.returnPoint),
-            request = value.kind == "wood" and copyWoodRequest(value.request) or copyRequest(value.request),
-            acquisitions = copyReceipts(value.acquisitions),
-            returnedIds = returned, endReason = value.endReason,
-            inventoryComplete = value.inventoryComplete,
-            trapLine = Expedition._copyTrapLine(value.trapLine),
-            forage = value.forage and SC.ForageExpedition.copy(value.forage) or nil,
-            fishingBycatch = value.kind == "search" and value.request
-                and value.request.category == "fish"
-                and Expedition._copyFishingBycatch(value.fishingBycatch) or nil,
-            integration = SC.ExpeditionIntegration
-                and SC.ExpeditionIntegration.copy(value.integration) or nil,
-            site = copySite(value.site),
-            abandonedCarAt = value.abandonedCarAt
-                and copyPoint(value.abandonedCarAt) or nil,
-            carFailure = copyCarFailure(value.carFailure),
-        }
-    end
-    return {
-        kind = "scout", destination = copyPoint(value.destination),
-        returnPoint = copyPoint(value.returnPoint),
-        observation = copyObservation(value.observation),
-        endReason = value.endReason,
-        site = copySite(value.site),
-        abandonedCarAt = value.abandonedCarAt
-            and copyPoint(value.abandonedCarAt) or nil,
-        carFailure = copyCarFailure(value.carFailure),
-        integration = SC.ExpeditionIntegration
-            and SC.ExpeditionIntegration.copy(value.integration) or nil,
-    }
+    local kind = TripKinds.fromPlan(value) or TripKinds.byId("scout")
+    return kind.debrief.copy(kind, value, debriefContext)
 end
 
 local function copyDebrief(value, omitNotesReceipt)
     local copy = Expedition._copyDebriefFields(value)
-    if copy and copy.kind ~= "home" then
+    local kind = TripKinds.of(copy)
+    if copy and kind and kind.deliversToCamp then
         copy.repeatPlan = Expedition.copyRepeatPlan(value.repeatPlan)
         local camp = value.returnCamp
         copy.returnCamp = type(camp) == "table" and Expedition._copyReturnCamp(camp, camp.id) or nil
@@ -615,78 +575,70 @@ local function copyDebrief(value, omitNotesReceipt)
     return copy
 end
 
-local function missingTrapLineDebrief(value)
-    return type(value) == "table" and value.kind == "search"
-        and type(value.request) == "table" and value.request.category == "trap_line"
-        and value.trapLine == nil
-end
-
 function Expedition._restoreDebrief(value)
     local debrief = copyDebrief(value)
     if debrief and debrief.notesReceipt and SC.ExpeditionNotes then
         SC.ExpeditionNotes.publishReceipt(debrief.notesReceipt)
     end
     -- The map receipt and the expedition's delivery records survive an incomplete legacy debrief.
-    if missingTrapLineDebrief(debrief) then return nil end
+    if TrapLine.missingDebrief(debrief) then return nil end
     return debrief
 end
 
-local function validDebrief(value, allowMissingTrapLine)
-    if not allowMissingTrapLine and missingTrapLineDebrief(value) then return false end
-    if type(value) == "table" and value.returnCamp ~= nil then
-        local camp = value.returnCamp
-        if type(camp) ~= "table" or not Expedition._copyReturnCamp(camp, camp.id) then return false end
+function debriefContext.validWork(value, requestValidator, receiptLimit)
+    if not validCarFailure(value.carFailure)
+        or not validPoint(value.destination)
+        or not validPoint(value.returnPoint)
+        or not requestValidator(value.request)
+        or not validReceipts(value.acquisitions, receiptLimit or value.request.quantity)
+        or (value.forage ~= nil) ~= (value.request.category == TripKinds.byId("forage").category)
+        or (value.forage and (not SC.ForageExpedition.copy(value.forage)
+            or (value.forage.focus or "anything") ~= (value.request.focus or "anything")))
+        or type(value.returnedIds) ~= "table"
+        or #value.returnedIds > #value.acquisitions
+        or type(value.endReason) ~= "string"
+        or #value.endReason > 64
+        or type(value.inventoryComplete) ~= "boolean"
+        or (value.trapLine ~= nil and not Expedition._copyTrapLine(value.trapLine))
+        or (value.integration ~= nil and (not SC.ExpeditionIntegration
+            or not SC.ExpeditionIntegration.valid(value.integration))) then return false end
+    if value.site ~= nil and not validSite(value.site) then return false end
+    if value.abandonedCarAt ~= nil
+        and not validWorldPosition(value.abandonedCarAt) then return false end
+    local acquired, returned = {}, {}
+    for _, receipt in ipairs(value.acquisitions) do
+        acquired[receipt.id] = true
     end
-    if type(value)=="table" and value.kind=="fuel" then return SC.ExpeditionFuel and SC.ExpeditionFuel.copyDebrief(value)~=nil end
-    if type(value) == "table" and value.kind == "home" then
-        return SC.HomeTrip and SC.HomeTrip.validDebrief(value) or false
+    for _, id in ipairs(value.returnedIds) do
+        if type(id) ~= "string" or not acquired[id] or returned[id] then return false end
+        returned[id] = true
     end
-    if type(value) == "table" and not validCarFailure(value.carFailure) then return false end
-    if type(value) == "table" and (value.kind == "search" or value.kind == "wood") then
-        if not validPoint(value.destination)
-            or not validPoint(value.returnPoint)
-            or (value.kind == "wood" and not validWoodRequest(value.request)
-                or value.kind ~= "wood" and not validRequest(value.request))
-            or not validReceipts(value.acquisitions, value.kind == "wood" and 256
-                or value.request.category == "forage" and value.request.quantity or 16)
-            or (value.forage ~= nil) ~= (value.request.category == "forage")
-            or (value.forage and (not SC.ForageExpedition.copy(value.forage)
-                or (value.forage.focus or "anything") ~= (value.request.focus or "anything")))
-            or type(value.returnedIds) ~= "table"
-            or #value.returnedIds > #value.acquisitions
-            or type(value.endReason) ~= "string"
-            or #value.endReason > 64
-            or type(value.inventoryComplete) ~= "boolean"
-            or (value.trapLine ~= nil and not Expedition._copyTrapLine(value.trapLine))
-            or (value.integration ~= nil and (not SC.ExpeditionIntegration
-                or not SC.ExpeditionIntegration.valid(value.integration))) then
-            return false end
-        if value.site ~= nil and not validSite(value.site) then return false end
-        if value.abandonedCarAt ~= nil
-            and not validWorldPosition(value.abandonedCarAt) then return false end
-        local acquired, returned = {}, {}
-        for _, receipt in ipairs(value.acquisitions) do
-            acquired[receipt.id] = true
-        end
-        for _, id in ipairs(value.returnedIds) do
-            if type(id) ~= "string" or not acquired[id] or returned[id] then
-                return false
-            end
-            returned[id] = true
-        end
-        return true
-    end
-    return type(value) == "table" and value.kind == "scout"
+    return true
+end
+
+function debriefContext.validScout(value)
+    return validCarFailure(value.carFailure)
         and validPoint(value.destination)
         and validPoint(value.returnPoint)
         and (value.observation == nil or validObservation(value.observation))
-        and (value.endReason == nil or (type(value.endReason) == "string"
-            and #value.endReason <= 64))
+        and (value.endReason == nil or (type(value.endReason) == "string" and #value.endReason <= 64))
         and (value.site == nil or validSite(value.site))
-        and (value.abandonedCarAt == nil
-            or validWorldPosition(value.abandonedCarAt))
+        and (value.abandonedCarAt == nil or validWorldPosition(value.abandonedCarAt))
         and (value.integration == nil or SC.ExpeditionIntegration
-            and SC.ExpeditionIntegration.valid(value.integration) and value.integration.kind == "scout")
+            and SC.ExpeditionIntegration.valid(value.integration)
+            and value.integration.kind == TripKinds.byId("scout").missionKind)
+end
+
+local function validDebrief(value, allowMissingTrapLine)
+    if not allowMissingTrapLine and TrapLine.missingDebrief(value) then return false end
+    if type(value) ~= "table" then return false end
+    local camp = value.returnCamp
+    if camp ~= nil and (type(camp) ~= "table" or not Expedition._copyReturnCamp(camp, camp.id)) then
+        return false
+    end
+    local kind = TripKinds.fromPlan(value)
+    if not kind then return false end
+    return kind.debrief.valid(kind, value, debriefContext)
 end
 
 local DELIVERY_LIMIT = 32
@@ -1416,6 +1368,230 @@ function Expedition._departurePreparationSummary(active)
     return result
 end
 
+local function launchDeadline(plan)
+    local returnHours = plan.turnHomeAfterHours or nil
+    if returnHours ~= nil and (type(returnHours) ~= "number"
+        or returnHours ~= returnHours or returnHours < 0.25 or returnHours > 24) then
+        return false, "invalid_return_time"
+    end
+    local arriveByHour = plan.arriveByHour or nil
+    if arriveByHour ~= nil and not validWorldHour(arriveByHour) then
+        return false, "invalid_return_time"
+    end
+    local departureHour = (returnHours or arriveByHour) and scoutWorldHour() or nil
+    if (returnHours or arriveByHour) and departureHour == nil then
+        return false, "expedition_clock_unavailable"
+    end
+    if returnHours and not validWorldHour(departureHour + returnHours) then
+        return false, "invalid_return_time"
+    end
+    if arriveByHour and (arriveByHour <= departureHour or arriveByHour > departureHour + 24) then
+        return false, "invalid_return_time"
+    end
+    return true, returnHours, arriveByHour, departureHour
+end
+
+local function prepareReturnPoint(plan, context)
+    local player = type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil
+    local point = player and {
+        x = math.floor(player:getX()), y = math.floor(player:getY()), z = math.floor(player:getZ()),
+    } or nil
+    local camp = context.homeBase
+    local returnCamp = not context.fieldTrip and Expedition._captureReturnCamp(camp) or nil
+    if returnCamp then
+        point = copyPoint(returnCamp.core)
+        if context.travelMode ~= "straight" and validPoint(plan.destination) then point.z = plan.destination.z end
+    elseif not (context.legacyDelivery or context.fieldTrip or plan.restockBaseDuty == true) then
+        context.homeBase = nil
+    elseif camp and validPoint(camp.core) and camp.core.z == plan.destination.z then
+        point = copyPoint(camp.core)
+    end
+    context.returnPoint, context.returnCamp = point, returnCamp
+end
+
+local function prepareLaunchCar(plan, context, policy)
+    if not SC.ExpeditionCar then return false, "driving_unavailable" end
+    local car, reason
+    if policy and policy.planCar then
+        car, reason = policy.planCar(plan, context)
+    else
+        local goal = policy and policy.roadGoal and policy.roadGoal(plan) or plan.destination
+        car, reason = SC.ExpeditionCar.preflight(context.records, plan.parkingZoneId, plan.vehicleSqlId, goal)
+    end
+    if not car then return false, reason end
+    context.carPlan = car
+    local approve = policy and policy.approveCar
+    if approve and policy.approveBeforeTrap then
+        local accepted, issue = approve(plan, context)
+        if not accepted then return false, issue end
+    end
+    if TripKinds.trapLineOf(plan) and not Expedition._trapLineStopFits(plan.destination, car.exit) then
+        return false, "trap_line_too_far_from_road"
+    end
+    if approve and not policy.approveBeforeTrap then
+        local accepted, issue = approve(plan, context)
+        if not accepted then return false, issue end
+    end
+    if not context.fieldTrip then
+        local doors = SC.Vehicle.boardingSquares(context.leader, car.vehicle, 0, true)
+        local ax, ay, az = SC.GameplayUtil.position(doors and doors[1])
+        if not ax or not ay or not az then return false, "parking_assembly_unavailable" end
+        context.returnPoint = { x = math.floor(ax), y = math.floor(ay), z = math.floor(az) }
+    end
+    return true
+end
+
+local function validateLaunchMap(plan, context, policy)
+    if not SC.ExpeditionTargets then return false, "map_target_invalid" end
+    local target, reason = SC.ExpeditionTargets.validate(plan.mapTarget,
+        SC.ExpeditionTargets.context(context.leader, context.travelMode))
+    if not target or target.kind ~= (policy and policy.mapKind or plan.kind) then
+        return false, reason or "map_target_invalid"
+    end
+    if policy and policy.validateMap then
+        local accepted, issue = policy.validateMap(plan, target)
+        if not accepted then return false, issue end
+    elseif not plan.site or plan.site.id ~= target.id then
+        return false, "map_target_changed"
+    end
+    context.mapTarget = target
+    return true
+end
+
+local function launchDistance(plan, context)
+    local car = context.carPlan
+    if car then
+        return math.sqrt((car.departure.x - plan.destination.x)^2 + (car.departure.y - plan.destination.y)^2)
+    end
+    return Expedition._departureDistance(context.leader, plan.destination, context.travelMode)
+end
+
+local function validateScoutPlan(plan, context, tripType, policy)
+    local travelMode, returnPoint = context.travelMode, context.returnPoint
+    local radius = context.mapTarget and SC.ExpeditionTargets.limit(travelMode)
+        or policy and travelMode == "drive" and policy.driveRadius
+        or policy and policy.radius or TripKinds.trapLineOf(plan) ~= nil and 1000
+        or SC.Config.get(policy and policy.radiusOption or "expeditionDestinationRadius")
+    if not tripType or tripType.validatePlan and not tripType.validatePlan(plan, context)
+        or TripKinds.trapLineOf(plan) ~= nil and tripType ~= TripKinds.byId("trap_line")
+        or not validPoint(plan.destination) or not validPoint(returnPoint)
+        or travelMode ~= "straight" and plan.destination.z ~= returnPoint.z
+        or launchDistance(plan, context) < policy.minimumDistance
+        or not context.mapTarget and launchDistance(plan, context) > radius
+        or plan.site ~= nil and not validSite(plan.site)
+        or context.searchPlan and (not validRequest(plan.request)
+            or plan.radius ~= nil and (type(plan.radius) ~= "number" or plan.radius < 2 or plan.radius > 8
+                or plan.radius ~= math.floor(plan.radius))) then
+        return false, context.searchPlan and "invalid_search_plan" or "invalid_scout_plan"
+    end
+    -- Marked arrivals preserve every unsettled delivery.
+    if tripType.deliversToCamp and (context.returnCamp or tripType.legacyDelivery)
+        and not availableDeliverySlot(context.returnCamp ~= nil or tripType.requireFreeDelivery) then
+        return false, tripType.deliveryQueueReason
+    end
+    return true
+end
+
+local function prepareLaunchRoute(plan, context)
+    if context.travelMode ~= "road" then return true end
+    if SC.ExpeditionRoute == nil then return false, "road_routing_unavailable" end
+    local route = context.fieldTrip and plan.roadRoute or nil
+    local reason
+    if not route then route, reason = SC.ExpeditionRoute.plan(context.leader, plan.destination) end
+    if not route then return false, reason end
+    local ready, issue = SC.ExpeditionRoute.verifyEntry(route, context.leader)
+    if not ready then return false, issue end
+    context.roadRoute = route
+    return true
+end
+
+local function departureCarDescriptor(car, returnPoint)
+    return {
+        state = "walking_to_car", leg = "outbound",
+        sqlId = car.sqlId, script = car.script, seats = car.seats, parkingZoneId = car.zone.id,
+        parking = { x1 = car.zone.x1, y1 = car.zone.y1, x2 = car.zone.x2, y2 = car.zone.y2, z = 0 },
+        departure = car.departure, homeRoadEntry = copyPoint(car.entry), homeRoadEntrySource = "bay",
+        departureHeading = car.heading, home = copyPoint(returnPoint), siteStop = car.exit,
+        departureFuel = car.fuel,
+    }
+end
+
+local function buildScout(plan, context, tripType, policy, extended)
+    local actor, car, route = context.leader, context.carPlan, context.roadRoute
+    local mapTarget, camp = context.mapTarget, context.homeBase
+    local direction = context.fieldTrip and "inbound" or "outbound"
+    local scout = {
+        kind = tripType.missionKind, tripType = tripType,
+        phase = context.fieldTrip and "inbound" or car and "walking_to_car" or "outbound",
+        travelMode = context.travelMode, extended = extended,
+        destination = copyPoint(plan.destination), site = copySite(plan.site),
+        mapTarget = mapTarget and SC.ExpeditionTargets.copy(mapTarget) or nil,
+        returnPoint = context.returnPoint, legs = 0,
+        turnHomeAtHour = context.returnHours and context.departureHour + context.returnHours or nil,
+        arriveByHour = context.arriveByHour, departureHour = context.departureHour,
+        trail = { { x = math.floor(actor:getX()), y = math.floor(actor:getY()), z = math.floor(actor:getZ()) } },
+        homeBaseId = camp and camp.id or nil, returnCamp = context.returnCamp,
+        roadRoute = route, road = route and SC.ExpeditionRoute.descriptor(route, direction) or nil,
+        vehicle = car and not context.fieldTrip and departureCarDescriptor(car, context.returnPoint) or nil,
+    }
+    if context.searchPlan then
+        scout.search = { request = copyRequest(plan.request), acquisitions = {}, radius = plan.radius or 5 }
+    end
+    if policy.installWork then
+        local accepted, reason = policy.installWork(scout, plan, context)
+        if not accepted then return nil, reason end
+    end
+    if route then scout.extended = extended or remainingTravelDistance(scout, actor) > 120 end
+    if policy.afterScout then policy.afterScout(scout, context) end
+    ensureTravelBudget(scout, actor)
+    return scout
+end
+
+local function prepareScout(records, roster, plan, tripType, camp)
+    local travelMode = plan.travelMode or "straight"
+    if travelMode ~= "road" and travelMode ~= "straight" and travelMode ~= "drive" then
+        return nil, "invalid_travel_mode"
+    end
+    if plan.doctrine ~= nil and not MISSION_DOCTRINES[plan.doctrine] then
+        return nil, "invalid_expedition_doctrine"
+    end
+    local valid, returnHours, arriveByHour, departureHour = launchDeadline(plan)
+    if not valid then return nil, returnHours end
+    local policy = tripType and tripType.launch
+    local context = {
+        records = records, leader = roster[1].actor, homeBase = camp, travelMode = travelMode,
+        fieldTrip = policy and policy.fieldTrip, legacyDelivery = tripType and tripType.legacyDelivery,
+        searchPlan = tripType and tripType.missionKind == TripKinds.byId("search").missionKind,
+        returnHours = returnHours, arriveByHour = arriveByHour, departureHour = departureHour,
+        validPoint = validPoint, copyPoint = copyPoint, validWood = validWood, copyWood = copyWood,
+    }
+    if policy and policy.prepare then
+        local ready, reason = policy.prepare(plan, context)
+        if not ready then return nil, reason end
+    elseif TripKinds.forageOf(plan) then
+        return nil, "invalid_forage_plan"
+    end
+    prepareReturnPoint(plan, context)
+    if travelMode == "drive" then
+        local ready, reason = prepareLaunchCar(plan, context, policy)
+        if not ready then return nil, reason end
+    end
+    if plan.mapTarget ~= nil then
+        local ready, reason = validateLaunchMap(plan, context, policy)
+        if not ready then return nil, reason end
+    end
+    local ready, reason = validateScoutPlan(plan, context, tripType, policy)
+    if not ready then return nil, reason end
+    local extended = distanceToPoint(context.leader, plan.destination) > 120
+    ready, reason = prepareLaunchRoute(plan, context)
+    if not ready then return nil, reason end
+    if policy.validateRoute then
+        ready, reason = policy.validateRoute(plan, context)
+        if not ready then return nil, reason end
+    end
+    return buildScout(plan, context, tripType, policy, extended)
+end
+
 function Expedition.start(records, plan)
     local camp, startReason = departureCamp()
     if not camp then return false, startReason end
@@ -1423,15 +1599,15 @@ function Expedition.start(records, plan)
         and SC.ViewSession.blockedFor("expedition") then return false,"pickup_uses_companion_view" end
     if plan ~= nil and type(plan) ~= "table" then return false, "invalid_scout_plan" end
     local tripType = TripKinds.fromPlan(plan)
+    local policy = tripType and tripType.launch
     pruneCompletedDeliveries()
     if TripKinds.requiresFreeDeliveryBeforeValidation(plan) and #pendingDeliveries >= DELIVERY_LIMIT then
         return false, "return_delivery_queue_full"
     end
-    if tripType == TripKinds.byId("home") then
-        local ready, reason
-        if SC.HomeTrip then ready, reason = SC.HomeTrip.validateStart(records, plan) end
-        if ready ~= true then return false, reason or "home_service_unavailable" end
-        if not availableDeliverySlot(false) then return false, "home_delivery_queue_full" end
+    if policy and policy.admit then
+        local ready, reason = policy.admit(plan, { records = records })
+        if not ready then return false, reason end
+        if not availableDeliverySlot(false) then return false, tripType.deliveryQueueReason end
     end
     if SC.BaseWatch and SC.BaseWatch.current and SC.BaseWatch.current() then
         return false, "base_watch_uses_companion_view"
@@ -1458,272 +1634,9 @@ function Expedition.start(records, plan)
     end
     local scout
     if plan ~= nil then
-        local travelMode = type(plan) == "table"
-            and (plan.travelMode or "straight") or "straight"
-        if travelMode ~= "road" and travelMode ~= "straight"
-            and travelMode ~= "drive" then
-            return false, "invalid_travel_mode"
-        end
-        if type(plan) == "table" and plan.doctrine ~= nil
-            and not MISSION_DOCTRINES[plan.doctrine] then
-            return false, "invalid_expedition_doctrine"
-        end
-        -- This is the latest time to turn home, not a promised arrival time.
-        local returnHours = type(plan) == "table"
-            and plan.turnHomeAfterHours or nil
-        if returnHours ~= nil and (type(returnHours) ~= "number"
-            or returnHours ~= returnHours or returnHours < 0.25
-            or returnHours > 24) then
-            return false, "invalid_return_time"
-        end
-        local arriveByHour = type(plan) == "table"
-            and plan.arriveByHour or nil
-        if arriveByHour ~= nil and not validWorldHour(arriveByHour) then
-            return false, "invalid_return_time"
-        end
-        local departureHour = (returnHours or arriveByHour)
-            and scoutWorldHour() or nil
-        if (returnHours or arriveByHour) and departureHour == nil then
-            return false, "expedition_clock_unavailable"
-        end
-        if returnHours and not validWorldHour(departureHour + returnHours) then
-            return false, "invalid_return_time"
-        end
-        if arriveByHour and (arriveByHour <= departureHour
-            or arriveByHour > departureHour + 24) then
-            return false, "invalid_return_time"
-        end
-        local searchPlan = tripType and tripType.missionKind == "search"
-        local foragePlan = tripType == TripKinds.byId("forage")
-        if foragePlan then
-            local work = SC.ForageExpedition
-            local forage = work and work.copy(plan.forage)
-            if not forage or not SC.Forage or not SC.Forage.available() then return false, "forage_unavailable" end
-            local launch = work.launchReason(roster[1].actor)
-            if launch then return false, launch end
-            local focus = work.focus(plan.request.focus)
-            if focus ~= forage.focus or plan.site or plan.mapTarget or plan.trapLine
-                or not validPoint(plan.destination) or not SC.GameplayUtil.sameSquare(plan.destination, forage.site.anchor)
-                or not SC.ExpeditionForests.forageOutsideCamp(camp, plan.destination.x, plan.destination.y) then
-                return false, "invalid_forage_plan"
-            end
-            plan.request = { category = "forage", quantity = work.MAX_CARGO, focus = focus }
-            plan.forage = forage
-        elseif plan.forage then return false, "invalid_forage_plan" end
-        local woodPlan = tripType == TripKinds.byId("wood")
-        local fuelPlan = tripType == TripKinds.byId("fuel")
-        -- Home validation lives in its own module to keep this file below
-        -- Kahlua's file-scope local limit.
-        local player = type(getSpecificPlayer) == "function"
-            and getSpecificPlayer(0) or nil
-        local returnPoint = player and {
-            x = math.floor(player:getX()), y = math.floor(player:getY()),
-            z = math.floor(player:getZ()),
-        } or nil
-        local homeBase = camp
-        local returnCamp = plan.kind ~= "home" and Expedition._captureReturnCamp(homeBase) or nil
-        if returnCamp then
-            returnPoint = copyPoint(returnCamp.core)
-            if travelMode ~= "straight" and validPoint(plan.destination) then returnPoint.z = plan.destination.z end
-        elseif not (searchPlan or woodPlan or fuelPlan or plan.kind == "home" or plan.restockBaseDuty == true) then
-            homeBase = nil
-        elseif homeBase and validPoint(homeBase.core)
-            and homeBase.core.z == plan.destination.z then
-            returnPoint = copyPoint(homeBase.core)
-        end
-        local carPlan, carReason
-        if travelMode == "drive" then
-            if not SC.ExpeditionCar then return false, "driving_unavailable" end
-            if plan.kind == "home" then
-                carPlan, carReason = SC.ExpeditionCar.prepareField(records,
-                    plan.fieldVehicle or SC.Vehicle.loadedBySqlId(plan.vehicleSqlId),homeBase,
-                    {reviewedPlan=plan.fieldCarPlan})
-                if carPlan and not SC.HomeTrip.sameStop(plan.home.carStop,carPlan.homeStop) then return false,"home_review_changed" end
-            else
-                carPlan, carReason = SC.ExpeditionCar.preflight(records,
-                    plan.parkingZoneId, plan.vehicleSqlId,
-                    woodPlan and plan.wood and plan.wood.roadGoal or plan.destination)
-            end
-            if not carPlan then return false, carReason end
-            if foragePlan and not SC.ForageExpedition.inRange(carPlan.exit, plan.destination) then
-                return false, "forage_too_far_from_road"
-            end
-            if plan.trapLine and not Expedition._trapLineStopFits(plan.destination, carPlan.exit) then
-                return false, "trap_line_too_far_from_road"
-            end
-            if woodPlan and plan.wood and plan.wood.version==2
-                and not SC.ExpeditionTargets.woodAreaReachable(plan.wood.areaBounds,carPlan.exit) then
-                return false,"wood_area_car_reach"
-            end
-            if plan.kind ~= "home" then
-                local doors = SC.Vehicle.boardingSquares(roster[1].actor,
-                    carPlan.vehicle, 0, true)
-                local assembly = doors and doors[1]
-                local ax, ay, az = SC.GameplayUtil.position(assembly)
-                if not ax or not ay or not az then return false, "parking_assembly_unavailable" end
-                returnPoint = { x = math.floor(ax), y = math.floor(ay), z = math.floor(az) }
-            end
-        end
-        local fishingPlan = tripType == TripKinds.byId("fishing")
-        local mapTarget
-        if plan.mapTarget ~= nil then
-            if not SC.ExpeditionTargets then return false, "map_target_invalid" end
-            local reason
-            mapTarget, reason = SC.ExpeditionTargets.validate(plan.mapTarget,
-                SC.ExpeditionTargets.context(roster[1].actor, travelMode))
-            local kind = woodPlan and "wood" or fishingPlan and "fish" or plan.kind
-            if not mapTarget or mapTarget.kind ~= kind then return false, reason or "map_target_invalid" end
-            if woodPlan then
-                if not SC.ExpeditionTargets.matchesMission(mapTarget, {kind="wood",wood=plan.wood}) then
-                    return false, "map_target_changed"
-                end
-            elseif fishingPlan then
-                if plan.destination.x ~= mapTarget.anchor.x or plan.destination.y ~= mapTarget.anchor.y then
-                    return false, "map_target_changed"
-                end
-            elseif fuelPlan then
-                local fuel = plan.fuel
-                local sites = type(fuel) == "table" and fuel.sites
-                local firstSite = type(sites) == "table" and sites[1]
-                if type(firstSite) ~= "table" then return false, "invalid_scout_plan" end
-                if firstSite.id ~= mapTarget.id then return false, "map_target_changed" end
-            elseif not plan.site or plan.site.id ~= mapTarget.id then return false, "map_target_changed" end
-        end
-        local destinationRadius = mapTarget and SC.ExpeditionTargets.limit(travelMode)
-            or fuelPlan and 5000
-            or plan.kind == "home" and (travelMode == "drive" and 5000 or 1000)
-            or (woodPlan or plan.trapLine ~= nil or foragePlan) and 1000
-            or SC.Config.get(fishingPlan and "expeditionFishingRadius" or "expeditionDestinationRadius")
-        if type(plan) ~= "table"
-            or (plan.kind ~= "scout" and plan.kind ~= "home" and not searchPlan and not woodPlan and not fuelPlan)
-            or (woodPlan and not validWood(plan.wood))
-            or (fuelPlan and (travelMode~="drive" or not SC.ExpeditionFuel.valid(plan.fuel)))
-            or (plan.trapLine ~= nil and (not Expedition._copyTrapLine(plan.trapLine)
-                or plan.trapLine.phase ~= "preparing" or type(plan.request) ~= "table" or plan.request.quantity ~= 4
-                or (travelMode ~= "straight" and travelMode ~= "drive") or not returnCamp or plan.site or plan.mapTarget
-                or not SC.TrapLineWork or not SC.ExpeditionForests
-                or not SC.ExpeditionForests.trapLineOutsideCamp(homeBase, plan.trapLine.anchor.x, plan.trapLine.anchor.y)
-                or not validPoint(plan.destination) or plan.destination.x ~= plan.trapLine.anchor.x
-                or plan.destination.y ~= plan.trapLine.anchor.y or plan.destination.z ~= 0))
-            or ((plan.trapLine ~= nil) ~= (searchPlan and type(plan.request) == "table"
-                and plan.request.category == "trap_line" or false))
-            or not validPoint(plan.destination)
-            or not validPoint(returnPoint)
-            or (travelMode ~= "straight" and plan.destination.z ~= returnPoint.z)
-            or (travelMode == "drive" and math.sqrt(
-                (carPlan.departure.x - plan.destination.x)^2
-                + (carPlan.departure.y - plan.destination.y)^2)
-                or Expedition._departureDistance(roster[1].actor, plan.destination, travelMode))
-                < (plan.kind == "home" and 0 or (searchPlan or woodPlan) and 8 or 20)
-            or (not mapTarget and (travelMode == "drive" and math.sqrt(
-                (carPlan.departure.x - plan.destination.x)^2
-                + (carPlan.departure.y - plan.destination.y)^2)
-                or Expedition._departureDistance(roster[1].actor, plan.destination, travelMode))
-                > destinationRadius)
-            or (plan.site ~= nil and not validSite(plan.site))
-            or (searchPlan and (not validRequest(plan.request)
-                or (plan.radius ~= nil and (type(plan.radius) ~= "number"
-                    or plan.radius < 2 or plan.radius > 8
-                    or plan.radius ~= math.floor(plan.radius))))) then
-            return false, searchPlan and "invalid_search_plan"
-                or "invalid_scout_plan"
-        end
-        -- A marked return preserves every unsettled delivery. Check the same
-        -- capacity before departure so the squad can complete its handover.
-        if tripType and tripType.deliversToCamp and (returnCamp or tripType.legacyDelivery)
-            and not availableDeliverySlot(returnCamp ~= nil or tripType.requireFreeDelivery) then
-            return false, tripType.deliveryQueueReason
-        end
-        local extended = distanceToPoint(roster[1].actor,
-            plan.destination) > 120
-        local roadRoute
-        if travelMode == "road" then
-            if SC.ExpeditionRoute == nil then
-                return false, "road_routing_unavailable"
-            end
-            local routeReason
-            roadRoute = plan.kind == "home" and plan.roadRoute or nil
-            if roadRoute == nil then
-                roadRoute, routeReason = SC.ExpeditionRoute.plan(
-                    roster[1].actor, plan.destination)
-            end
-            if roadRoute == nil then return false, routeReason end
-            local entryReady, entryReason = SC.ExpeditionRoute.verifyEntry(
-                roadRoute, roster[1].actor)
-            if not entryReady then return false, entryReason end
-        end
-        if plan.kind == "home" then
-            local routeDistance = carPlan and carPlan.distance or SC.HomeTrip.routeDistance(roadRoute, roster[1].actor, plan.destination)
-            if type(routeDistance)~="number" or routeDistance > (carPlan and 5000 or 1000) then return false, "home_too_far" end
-        end
-        scout = {
-            kind = plan.kind, tripType = tripType,
-            phase = plan.kind == "home" and "inbound"
-                or travelMode == "drive" and "walking_to_car" or "outbound",
-            travelMode = travelMode, extended = extended,
-            destination = copyPoint(plan.destination),
-            site = copySite(plan.site),
-            mapTarget = mapTarget and SC.ExpeditionTargets.copy(mapTarget) or nil,
-            returnPoint = returnPoint, legs = 0,
-            turnHomeAtHour = returnHours and departureHour + returnHours or nil,
-            arriveByHour = arriveByHour,
-            departureHour = departureHour,
-            trail = { {
-                x = math.floor(roster[1].actor:getX()),
-                y = math.floor(roster[1].actor:getY()),
-                z = math.floor(roster[1].actor:getZ()),
-            } },
-            search = searchPlan and {
-                request = copyRequest(plan.request), acquisitions = {},
-                radius = plan.radius or 5,
-            } or nil,
-            wood = woodPlan and copyWood(plan.wood) or nil,
-            trapLine = plan.trapLine and Expedition._copyTrapLine(plan.trapLine) or nil,
-            forage = foragePlan and plan.forage or nil,
-            fuel = fuelPlan and SC.ExpeditionFuel.copy(plan.fuel) or nil,
-            homeBaseId = homeBase and homeBase.id or nil,
-            returnCamp = returnCamp,
-            home = plan.kind == "home" and SC.HomeTrip.copyState(plan.home) or nil,
-            fishingPreparation = fishingPlan and SC.Fishing
-                and not SC.Fishing.checkGear(roster[1].actor)
-                and { reason = "fishing_preparing_rod" } or nil,
-            roadRoute = roadRoute,
-            road = roadRoute and SC.ExpeditionRoute.descriptor(
-                roadRoute, plan.kind == "home" and "inbound" or "outbound") or nil,
-            vehicle = carPlan and plan.kind ~= "home" and {
-                state = "walking_to_car", leg = "outbound",
-                sqlId = carPlan.sqlId, script = carPlan.script,
-                seats = carPlan.seats,
-                parkingZoneId = carPlan.zone.id,
-                parking = {
-                    x1 = carPlan.zone.x1, y1 = carPlan.zone.y1,
-                    x2 = carPlan.zone.x2, y2 = carPlan.zone.y2, z = 0,
-                },
-                departure = carPlan.departure,
-                homeRoadEntry = copyPoint(carPlan.entry),
-                homeRoadEntrySource = "bay",
-                departureHeading = carPlan.heading,
-                home = copyPoint(returnPoint),
-                siteStop = carPlan.exit,
-                departureFuel = carPlan.fuel,
-            } or nil,
-        }
-        if carPlan and plan.kind == "home" then
-            scout.vehicle = SC.ExpeditionCar.fieldDescriptor(carPlan,plan.home.camp)
-            if not scout.vehicle then return false,"home_invalid_plan" end
-            scout.phase = scout.vehicle.state
-        end
-        if roadRoute ~= nil then
-            scout.extended = extended
-                or remainingTravelDistance(scout, roster[1].actor) > 120
-        end
-        if scout.fishingPreparation then
-            local _, missing = SC.Fishing.checkGear(roster[1].actor)
-            if missing == "fishing_bait_missing" then
-                scout.fishingPreparation.reason = "fishing_preparing_bait"
-            end
-        end
-        ensureTravelBudget(scout, roster[1].actor)
+        local reason
+        scout, reason = prepareScout(records, roster, plan, tripType, camp)
+        if not scout then return false, reason end
     end
     if SC.ExpeditionRoute and SC.ExpeditionRoute.prepareLaunchView then
         local ready, reason = SC.ExpeditionRoute.prepareLaunchView(roster[1].actor, reusableSlotSqlId)
@@ -1938,86 +1851,20 @@ function Expedition.fishingBankCandidates(leaderId, page, refresh)
 end
 
 function Expedition.trapLineCandidates(leaderId, refresh)
-    local record = type(leaderId) == "string" and SC.Registry and SC.Registry.byId(leaderId)
-    local base = SC.BaseLife and SC.BaseLife.active and SC.BaseLife.active()
-    if not record or not alive(record) then return nil, "leader_unavailable" end
-    if not base or not SC.BaseLife.isInside(record.actor) then return nil, "trap_line_camp_unavailable" end
-    if not SC.ExpeditionForests then return nil, "forest_map_unavailable" end
-    local result, reason = SC.ExpeditionForests.preview(record.actor, "straight", {
-        trapCamp = base, radius = 1000, limit = 3, cacheKey = base.id, refresh = refresh == true,
-    })
-    return result and result.candidates or nil, reason
+    return TrapLine.candidates(leaderId, refresh, alive)
 end
 
 function Expedition._resolveTrapLine(records, mode, targetId)
-    if not SC.TrapLineWork or not SC.ExpeditionIntegration or not SC.BaseLife or not SC.BaseLife.trapLine then
-        return nil, "trap_line_unavailable"
-    end
-    local leader = type(records) == "table" and records[1]
-    local base = SC.BaseLife.active()
-    local player = type(getSpecificPlayer) == "function" and getSpecificPlayer(0)
-    if not base or not leader or not alive(leader) or not player or not SC.BaseLife.isInside(leader.actor)
-        or not SC.BaseLife.isInside(player) then return nil, "trap_line_camp_unavailable" end
-    local line = SC.BaseLife.trapLine()
-    local chosen
-    if mode == "set" then
-        if line and #line.sites > 0 then return nil, "trap_line_already_set" end
-        local choices, reason = Expedition.trapLineCandidates(leader.id)
-        if not choices then return nil, reason end
-        for _, site in ipairs(choices) do
-            if site.id == targetId then chosen = site break end
-        end
-        if not chosen then return nil, "trap_line_forest_required" end
-        line = { id = base.id .. ":trapline:" .. chosen.anchor.x .. ":" .. chosen.anchor.y,
-            anchor = chosen.anchor, sites = {} }
-    elseif mode == "check" then
-        if not line or #line.sites == 0 then return nil, "trap_line_missing" end
-    else
-        return nil, "invalid_trap_line_mode"
-    end
-    if not SC.ExpeditionForests.trapLineOutsideCamp(base, line.anchor.x, line.anchor.y) then
-        return nil, "trap_line_too_close"
-    end
-    return line, nil, chosen
+    return TrapLine.resolve(records, mode, targetId, alive, Expedition.trapLineCandidates)
 end
 
 function Expedition._trapLineStopFits(anchor, stop)
-    return validPoint(anchor) and type(stop) == "table" and stop.z == 0
-        and validWorldCoordinate(stop.x) and validWorldCoordinate(stop.y)
-        and (stop.x - anchor.x)^2 + (stop.y - anchor.y)^2 <= 64^2
+    return TrapLine.stopFits(anchor, stop, validPoint, validWorldCoordinate)
 end
 
 function Expedition.startTrapLine(records, mode, targetId, options)
-    local camp, startReason = departureCamp()
-    if not camp then return false, startReason end
-    local line, reason = Expedition._resolveTrapLine(records, mode, targetId)
-    if not line then return false, reason end
-    pruneCompletedDeliveries()
-    for _, delivery in ipairs(pendingDeliveries) do
-        if delivery.kind == "trap_line" and delivery.baseId == camp.id
-            and delivery.trapLine.phase ~= "delivered" then return false, "trap_line_delivery_pending" end
-    end
-    local gridSquare = SC.GameplayUtil.gridSquare
-    if mode == "check" then
-        for _, site in ipairs(line.sites) do
-            if gridSquare(site.x, site.y, site.z) then return false, "trap_line_area_loaded" end
-        end
-    else
-        for x = line.anchor.x - 8, line.anchor.x + 8 do
-            for y = line.anchor.y - 8, line.anchor.y + 8 do
-                if gridSquare(x, y, 0) then return false, "trap_line_area_loaded" end
-            end
-        end
-    end
-    options = type(options) == "table" and options or {}
-    local travelMode = options.travelMode or "straight"
-    if travelMode ~= "drive" and travelMode ~= "straight" then return false, "invalid_trap_line_travel" end
-    line.mode, line.phase = mode, "preparing"
-    return Expedition.start(records, { kind = "search", travelMode = travelMode, radius = 8,
-        destination = line.anchor, request = { category = "trap_line", quantity = 4 }, trapLine = line,
-        parkingZoneId = options.parkingZoneId, vehicleSqlId = options.vehicleSqlId,
-        turnHomeAfterHours = options.turnHomeAfterHours or 4,
-        doctrine = options.doctrine or "stealth", restockBaseDuty = options.restockBaseDuty == true })
+    return TrapLine.start(records, mode, targetId, options,
+        departureCamp, Expedition._resolveTrapLine, pruneCompletedDeliveries, pendingDeliveries, Expedition.start)
 end
 
 function Expedition.startAtFishingBank(records, bankId, options)
@@ -2744,28 +2591,8 @@ function Expedition.startForage(records, options)
 end
 
 function Expedition.previewTrapLine(records, mode, targetId, options)
-    local line, reason, site = Expedition._resolveTrapLine(records, mode, targetId)
-    if not line then return nil, reason end
-    options = type(options) == "table" and options or {}
-    if options.travelMode ~= "drive" then
-        return { mode = "straight", distance = math.ceil(distanceToPoint(records[1].actor, line.anchor)), site = site }
-    end
-    if not SC.ExpeditionCar then return nil, "driving_unavailable" end
-    local trip, failure = SC.ExpeditionCar.preflight(records, options.parkingZoneId, options.vehicleSqlId, line.anchor)
-    if not trip then return nil, failure end
-    if not Expedition._trapLineStopFits(line.anchor, trip.exit) then return nil, "trap_line_too_far_from_road" end
-    local streets, seen = {}, {}
-    for _, point in ipairs(trip.route and trip.route.points or {}) do
-        if type(point.street) == "string" and point.street ~= "" and not seen[point.street] then
-            seen[point.street], streets[#streets + 1] = true, point.street
-        end
-    end
-    return { mode = "road", distance = math.floor((trip.route and trip.route.roadLength or 0) + 0.5),
-        streets = streets, carSqlId = trip.sqlId, carName = SC.ExpeditionCar.displayName(trip.vehicle),
-        fuel = string.format("%.1f", trip.fuel or 0), fuelRequired = string.format("%.1f", trip.fuelRequired or 0),
-        offRoadStart = math.floor((trip.access or 0) + 0.5),
-        offRoadEnd = math.ceil(math.sqrt((trip.exit.x - line.anchor.x)^2 + (trip.exit.y - line.anchor.y)^2)),
-        workStop = copyPoint(trip.exit), site = site, provisional = true }
+    return TrapLine.preview(records, mode, targetId, options,
+        Expedition._resolveTrapLine, distanceToPoint, Expedition._trapLineStopFits, copyPoint)
 end
 
 -- Persist only stable companion IDs and command serials. Native actors,
@@ -3459,7 +3286,7 @@ end
 function Expedition.current() return mission end
 function Expedition.lastOutcome() return lastOutcome end
 function Expedition.lastDebrief(omitNotesReceipt)
-    if missingTrapLineDebrief(lastDebrief) then return nil end
+    if TrapLine.missingDebrief(lastDebrief) then return nil end
     local copy = copyDebrief(lastDebrief, omitNotesReceipt)
     if copy and copy.integration then
         for _, record in ipairs(pendingDeliveries) do
@@ -3541,28 +3368,11 @@ function Expedition.updateIntegration(actor, player, runtime)
 end
 
 function Expedition.cancelTrapLineDelivery(actor, reason)
-    if not actor or not SC.TrapLineWork then return true end
-    local id = SC.GameplayUtil.idOf(actor)
-    for _, delivery in ipairs(pendingDeliveries) do
-        if delivery.kind == "trap_line" and delivery.trapLineLeaderId == id
-            and delivery.trapLine.phase ~= "delivered" then
-            return SC.TrapLineWork.cancel(actor, reason)
-        end
-    end
-    return true
+    return TrapLine.cancelDelivery(actor, reason, pendingDeliveries)
 end
 
 function Expedition.trapLineMarkerLive(lineId)
-    if type(lineId) ~= "string" or lineId == "" then return false end
-    local persistence = SC.Persistence
-    if persistence and persistence.restoreStatus and persistence.restoreStatus() ~= true then return true end
-    local line = mission and mission.scout and mission.scout.trapLine
-    if line and line.id == lineId and line.phase ~= "delivered" then return true end
-    for _, delivery in ipairs(pendingDeliveries) do
-        if delivery.kind == "trap_line" and delivery.trapLine.id == lineId
-            and delivery.trapLine.phase ~= "delivered" then return true end
-    end
-    return false
+    return TrapLine.markerLive(lineId, mission, pendingDeliveries)
 end
 
 function Expedition.receiptPending(item)
@@ -6930,48 +6740,12 @@ local function pollWorkSafety(scout, now)
 end
 
 function Expedition.trapLineRequestFor(actor)
-    local scout = mission and mission.scout
-    local line = scout and scout.trapLine
-    if not line or not mission.leader or mission.leader.actor ~= actor or not alive(mission.leader)
-        or mission.restoring or mission.terminal or mission.suspended or mission.technicalIssue
-        or scout.pause or line.pendingReturn or not SC.TrapLineWork
-        or scout.workSafetyHold and scout.workSafetyHold.blocked then return nil end
-    if line.phase == "preparing" and (scout.phase == "outbound" or scout.phase == "walking_to_car") then
-        if not scout.departurePreparation or not scout.departurePreparation.returnReason then return line end
-    elseif line.phase == "working" and scout.phase == "searching" then
-        if not Expedition.supportActiveFor(actor) and scoutFollowersNearLeader() then return line end
-    end
+    return TrapLine.requestFor(actor, mission, alive, Expedition.supportActiveFor, scoutFollowersNearLeader)
 end
 
 function Expedition.updateTrapLine(actor, player, runtime)
-    local line = Expedition.trapLineRequestFor(actor)
-    if not line then return false, "trap_line_work_inactive" end
-    local work, scout = SC.TrapLineWork, mission.scout
-    local handled, reason, completed
-    if line.phase == "preparing" then
-        handled, reason, completed = work.prepare(actor, line, mission)
-        if completed == true then
-            line.phase = "outbound"
-            Expedition._syncDeparturePreparation(mission)
-            if not scout.departurePreparation then
-                local worldHour = scoutWorldHour()
-                if worldHour and scout.departureHour and scout.turnHomeAtHour then
-                    scout.turnHomeAtHour = worldHour + scout.turnHomeAtHour - scout.departureHour
-                end
-                scout.departureHour, scout.travelBudget = worldHour or scout.departureHour, nil
-                scout.trail = { { x = math.floor(actor:getX()), y = math.floor(actor:getY()),
-                    z = math.floor(actor:getZ()) } }
-                announceDeparture(mission)
-            end
-        end
-    elseif line.phase == "working" then
-        handled, reason, completed = work.update(actor, line, mission, player, runtime)
-        if completed == true then
-            startReturnFromSite(scout, reason or "trap_line_work_finished")
-        end
-    end
-    mission.trapLineStatus = reason
-    return true, reason or (handled and "trap_line_working" or "trap_line_waiting")
+    return TrapLine.update(actor, player, runtime, mission, Expedition.trapLineRequestFor,
+        Expedition._syncDeparturePreparation, scoutWorldHour, announceDeparture, startReturnFromSite)
 end
 
 function Expedition.forageRequestFor(actor)
@@ -7436,54 +7210,8 @@ function Expedition._pulseSiteApproach(scout, actor, now)
 end
 
 function Expedition._reconcileTrapLineCamp(scout, now)
-    local camp, line = mission.returnCamp, scout.trapLine
-    if not camp or not line then return false end
-    local persistence = SC.Persistence
-    if persistence and persistence.restoreStatus and persistence.restoreStatus() ~= true then return false end
-    if now < (scout.nextTrapCampCheckAt or 0) then return scout.trapCampChanging == true end
-    scout.nextTrapCampCheckAt = now + 1000
-    local current = Expedition.plannedReturnCamp()
-    scout.trapCampChanging = nil
-    if Expedition._sameReturnCamp(current, camp) then return false end
-
-    local base = SC.BaseLife.active()
-    if not current and base and base.id == mission.homeBaseId then return false end
-    scout.trapCampChanging = true
-    local point
-    if current and current.id == mission.homeBaseId then
-        point = { x = current.core.x, y = current.core.y, z = scout.returnPoint.z }
-        if travelBudgetPhase(scout) == "outbound" and not line.pendingReturn
-            and SC.ExpeditionForests.trapLineOutsideCamp(base, line.anchor.x, line.anchor.y) then
-            mission.returnCamp, scout.returnCamp, scout.returnPoint = current, current, point
-            if scout.vehicle then scout.vehicle.home = copyPoint(point) end
-            scout.trapCampChanging = nil
-            return false
-        end
-    else
-        -- The original camp was abandoned. Reunite with the actual primary
-        -- player while keeping the old base ID on any exact return receipts.
-        current = nil
-        local player = getSpecificPlayer(0)
-        point = player and { x = math.floor(player:getX()), y = math.floor(player:getY()),
-            z = scout.returnPoint.z } or nil
-        if not validPoint(point) then return true end
-    end
-    local ready
-    if not current and scout.vehicle and scout.vehicle.state ~= "abandoned" then
-        mission.returnCamp = nil
-        ready = SC.ExpeditionCar.releaseTrapLineCarForReunion(mission)
-        if not ready then mission.returnCamp = camp end
-    else
-        ready = startReturnFromSite(scout, line.pendingReturn or scout.search.endReason or "trap_line_camp_changed")
-    end
-    if not ready then return true end
-    mission.returnCamp, scout.returnCamp, scout.returnPoint = current, current, point
-    if current and scout.vehicle then scout.vehicle.home = copyPoint(point) end
-    mission.returnHandoff, mission.campRally = nil, nil
-    scout.returnRetryAt, scout.travelBudget, scout.trapCampChanging = nil, nil, nil
-    scout.legs = 0
-    if not current then mission.trapLineStatus = "trap_line_camp_changed" end
-    return true
+    return TrapLine.reconcileCamp(mission, scout, now, Expedition.plannedReturnCamp, Expedition._sameReturnCamp,
+        travelBudgetPhase, startReturnFromSite, validPoint, copyPoint)
 end
 
 function Expedition._resumeForageReturn(scout, now)
@@ -8844,8 +8572,10 @@ function Expedition.notePlacementRestored(actor)
     return true
 end
 
-local function searchDebrief(itinerary)
-    local search = itinerary.search or itinerary.wood
+function debriefContext.finishWork(active, workBlock, kind, requestCopier, allowBycatch)
+    local itinerary = active.scout
+    local search = itinerary[workBlock]
+    if not search then return nil end
     local wanted, carried = {}, {}
     for _, receipt in ipairs(search.acquisitions) do wanted[receipt.id] = true end
     local complete = SC.Logistics ~= nil
@@ -8855,7 +8585,7 @@ local function searchDebrief(itinerary)
         and SC.GameplayUtil.config(
             "logisticsInventoryItemBudget")
     if complete then
-        for _, record in ipairs(mission.roster) do
+        for _, record in ipairs(active.roster) do
             if alive(record) then
                 local ok, audit = pcall(SC.Logistics.audit, record.actor)
                 if not ok or type(audit) ~= "table"
@@ -8877,15 +8607,17 @@ local function searchDebrief(itinerary)
             returned[#returned + 1] = receipt.id
         end
     end
+    local trapLine = itinerary[TripKinds.byId("trap_line").block]
+    local forage = itinerary[TripKinds.byId("forage").block]
     return {
-        kind = itinerary.wood and "wood" or "search", destination = copyPoint(itinerary.destination),
+        kind = kind, destination = copyPoint(itinerary.destination),
         returnPoint = copyPoint(itinerary.returnPoint),
         site = copySite(itinerary.site),
-        request = itinerary.wood and copyWoodRequest(search.request) or copyRequest(search.request),
+        request = requestCopier(search.request),
         acquisitions = copyReceipts(search.acquisitions),
-        trapLine = Expedition._copyTrapLine(itinerary.trapLine),
-        forage = itinerary.forage and SC.ForageExpedition.copy(itinerary.forage) or nil,
-        fishingBycatch = search.request.category == "fish"
+        trapLine = Expedition._copyTrapLine(trapLine),
+        forage = forage and SC.ForageExpedition.copy(forage) or nil,
+        fishingBycatch = allowBycatch
             and Expedition._copyFishingBycatch(search.fishingBycatch) or nil,
         returnedIds = returned, inventoryComplete = complete,
         endReason = search.endReason or "returned_early",
@@ -8896,20 +8628,29 @@ local function searchDebrief(itinerary)
     }
 end
 
+function debriefContext.finishScout(active, kind)
+    local scout = active.scout
+    return {
+        kind = kind, destination = copyPoint(scout.destination),
+        returnPoint = copyPoint(scout.returnPoint), observation = copyObservation(scout.observation),
+        endReason = scout.endReason, site = copySite(scout.site),
+        abandonedCarAt = scout.vehicle and scout.vehicle.abandonedAt and copyPoint(scout.vehicle.abandonedAt),
+        carFailure = copyCarFailure(scout.vehicle and scout.vehicle.lastFailure),
+    }
+end
+
+local function searchDebrief(itinerary)
+    local kind = TripKinds.forActive(itinerary)
+    return kind.debrief.finish(kind, mission, debriefContext)
+end
+
 function Expedition._returnDebrief(camp)
-    local pendingDebrief = mission.scout and (mission.scout.fuel and SC.ExpeditionFuel.debrief(mission)
-        or (mission.scout.search or mission.scout.wood) and searchDebrief(mission.scout)) or nil
-    if mission.scout and mission.scout.kind == "scout" then
-        local scout = mission.scout
-        pendingDebrief = {
-            kind = "scout", destination = copyPoint(scout.destination),
-            returnPoint = copyPoint(scout.returnPoint), observation = copyObservation(scout.observation),
-            endReason = scout.endReason, site = copySite(scout.site),
-            abandonedCarAt = scout.vehicle and scout.vehicle.abandonedAt and copyPoint(scout.vehicle.abandonedAt),
-            carFailure = copyCarFailure(scout.vehicle and scout.vehicle.lastFailure),
-        }
-    end
-    if pendingDebrief and mission.integration and (pendingDebrief.kind ~= "scout" or mission.integration.kind == "scout") then
+    local kind = TripKinds.forActive(mission.scout)
+    local pendingDebrief
+    if kind and kind.deliversToCamp then pendingDebrief = kind.debrief.finish(kind, mission, debriefContext) end
+    local scoutKind = TripKinds.byId("scout").missionKind
+    if pendingDebrief and mission.integration
+        and (pendingDebrief.kind ~= scoutKind or mission.integration.kind == scoutKind) then
         SC.ExpeditionIntegration.refresh(mission.integration)
         pendingDebrief.integration = SC.ExpeditionIntegration.copy(
             mission.integration)
@@ -9014,13 +8755,13 @@ end
 -- Joined release keeps actors native. A marked camp outside the primary map
 -- needs the durable detach-and-restore transaction instead.
 function Expedition.finishAtPlayer(player, camp, checkpoint, remotePrepared)
-    if mission and mission.scout and mission.scout.kind=="home" and mission.scout.home.radioHold then
-        return false,"home_radio_holding"
-    end
+    local itinerary = mission and mission.scout
+    local kind = TripKinds.forActive(itinerary)
+    local isHome = kind and not kind.deliversToCamp
+    if isHome and itinerary[kind.block].radioHold then return false, "home_radio_holding" end
     if mission == nil or mission.terminal then return false, "no_active_expedition" end
     local active = mission
-    if mission.scout and mission.scout.kind == "home"
-        and not mission.scout.home.recalling then return false, "home_not_recalled" end
+    if isHome and not itinerary[kind.block].recalling then return false, "home_not_recalled" end
     if player == nil or getSpecificPlayer(0) ~= player
         or not alive(mission.leader)
         or getSpecificPlayer(1) ~= mission.leader.actor then
@@ -9045,15 +8786,15 @@ function Expedition.finishAtPlayer(player, camp, checkpoint, remotePrepared)
         end
         return false, "companion_view_owner_mismatch"
     end
-    if not camp and not (mission.scout and mission.scout.kind == "home")
+    if not camp and not isHome
         and mission.homeBaseId and SC.BaseLife and SC.BaseLife.active()
         and SC.BaseLife.active().id == mission.homeBaseId
         and not SC.BaseLife.isInside(mission.leader.actor)
         and not SC.BaseLife.isInside(mission.leader.actor, "parking") then
         return false, "return_to_camp_for_delivery"
     end
-    if mission.homeBaseId and mission.scout and (mission.scout.search or mission.scout.wood or mission.scout.fuel)
-        and mission.scout.phase ~= "awaiting_player" then
+    if mission.homeBaseId and kind and kind.debrief.workBlock and itinerary[kind.debrief.workBlock]
+        and itinerary.phase ~= "awaiting_player" then
         return false, "return_route_not_finished"
     end
     cancelFishingPreparation()
@@ -9198,7 +8939,7 @@ function Expedition.finishAtPlayer(player, camp, checkpoint, remotePrepared)
         if not camp and (mission.survivors == nil or mission.survivors[record.id]) then
             if record.actor == nil then return false, "return_member_unresolved" end
             if not record.actor:isDead() then
-                if mission.scout and mission.scout.kind == "home" and SC.HomeTrip.memberSeated(record.actor) then
+                if isHome and SC.HomeTrip.memberSeated(record.actor) then
                     return false, "home_member_seated"
                 end
                 if not alive(record) or math.abs(record.actor:getX() - px) > 12
@@ -9229,7 +8970,7 @@ function Expedition.finishAtPlayer(player, camp, checkpoint, remotePrepared)
     if not identityOk or not validSlotSqlId(slotSqlId) then
         return false, "return_slot_identity_unavailable:" .. tostring(slotSqlId)
     end
-    if mission.scout and mission.scout.kind=="home" then
+    if isHome then
         local ready,reason=SC.HomeTrip.recallReadyForRelease(mission)
         if not ready then return false,reason end
     end
@@ -9256,7 +8997,7 @@ function Expedition.finishAtPlayer(player, camp, checkpoint, remotePrepared)
         mission.technicalIssue = { reason = "return_ui_teardown_failed" }
         return false, tostring(uiError)
     end
-    if mission.scout and mission.scout.kind=="home" then
+    if isHome then
         local ready,reason=SC.HomeTrip.recallReadyForRelease(mission)
         if not ready then return false,reason end
     end
@@ -9295,14 +9036,14 @@ function Expedition.finishAtPlayer(player, camp, checkpoint, remotePrepared)
             count=broughtBack,
             outcome=intactRoster and "crew_returned" or "returned_with_losses"})
     end
-    if not (mission.scout and mission.scout.kind == "home")
+    if not isHome
         and intactRoster and homecomingSpeaker ~= nil
         and SC.Dialogue and type(SC.Dialogue.say) == "function" then
         pcall(SC.Dialogue.say, homecomingSpeaker, "expedition.homecoming")
     end
-    if mission.scout and mission.scout.kind == "home" then
-        pendingDebrief = SC.HomeTrip.debrief(mission,
-            mission.scout.home.recallByRadio and "recalled_radio" or "recalled_nearby")
+    if isHome then
+        pendingDebrief = kind.debrief.finish(kind, mission, debriefContext,
+            itinerary[kind.block].recallByRadio and "recalled_radio" or "recalled_nearby")
     end
     return Expedition._publishReturn(pendingDebrief, slotSqlId)
 end

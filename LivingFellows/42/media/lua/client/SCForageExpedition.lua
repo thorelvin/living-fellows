@@ -343,4 +343,20 @@ function Work.loadCar(actor, scout, vehicle)
     return true, reason
 end
 
+function Work.prepareLaunchPlan(plan, context)
+    local forage = Work.copy(plan.forage)
+    if not forage or not SC.Forage or not SC.Forage.available() then return false, "forage_unavailable" end
+    local launch = Work.launchReason(context.leader)
+    if launch then return false, launch end
+    local focus = Work.focus(plan.request.focus)
+    if focus ~= forage.focus or plan.site or plan.mapTarget or SC.ExpeditionKinds.trapLineOf(plan)
+        or not context.validPoint(plan.destination) or not U().sameSquare(plan.destination, forage.site.anchor)
+        or not SC.ExpeditionForests.forageOutsideCamp(context.homeBase, plan.destination.x, plan.destination.y) then
+        return false, "invalid_forage_plan"
+    end
+    plan.request = { category = "forage", quantity = Work.MAX_CARGO, focus = focus }
+    plan.forage = forage
+    return true
+end
+
 return Work

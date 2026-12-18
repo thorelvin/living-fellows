@@ -83,6 +83,6 @@ assert(Kinds.plannedSiteFor(site) == "Fishing bank 7, 11")
 assert(Kinds.hasRadioStatus({ kind = "scout" }))
 assert(Kinds.hasRadioStatus({ wood = {} }))
 assert(not Kinds.hasRadioStatus({ kind = "search" }))
-assert(Kinds.trapLineForRadio({ trapLine = site }) == site)
+assert(Kinds.trapLineOf({ trapLine = site }) == site)
 
 SC_TEST_REPORT = "EXPEDITION_KINDS_OF_PASS checks=" .. checks

@@ -3,8 +3,18 @@
 -- approached/animated/verified storage transaction used by base workers.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.ExpeditionKinds and type(require) == "function" then require "SCExpeditionKinds" end
 SC.ExpeditionIntegration = SC.ExpeditionIntegration or {}
-local Integration = SC.ExpeditionIntegration
+local Integration, Kinds = SC.ExpeditionIntegration, SC.ExpeditionKinds
+local searchType, scoutType = Kinds.byId("search"), Kinds.byId("scout")
+local woodType, fuelType = Kinds.byId("wood"), Kinds.byId("fuel")
+local homeType, trapType, forageType = Kinds.byId("home"), Kinds.byId("trap_line"), Kinds.byId("forage")
+
+-- Untyped and unrecognized historical delivery records use ordinary Search rules.
+local function deliveryType(record)
+    return Kinds.byDelivery(record.kind) or searchType
+end
+
 local states = setmetatable({}, { __mode = "k" })
 local locationCache = setmetatable({}, { __mode = "k" })
 local retryClocks = setmetatable({}, { __mode = "k" })
@@ -131,50 +141,69 @@ local function copyRow(row)
             x = destination.x, y = destination.y, z = destination.z } or nil }
 end
 
+function Integration._validWoodDelivery(value)
+    return (value.requestedMode == "count" or value.requestedMode == "full")
+        and type(value.retryRemainingMs) == "number"
+        and value.retryRemainingMs >= 0 and value.retryRemainingMs <= WOOD_RETRY_MS
+        and value.retryRemainingMs == math.floor(value.retryRemainingMs)
+        and type(value.returnedToBase) == "boolean"
+        and (value.toolReason == nil or type(value.toolReason) == "string" and #value.toolReason <= 96)
+        and (value.woodWork == nil or SC.ExpeditionWood and SC.ExpeditionWood.valid(value.woodWork))
+end
+
+function Integration._validForageDelivery(value)
+    local forage = SC.ForageExpedition
+    return forage and value.campHandoff and value.baseId ~= nil
+        and value.requested == forage.MAX_CARGO and #value.members > 0
+end
+
+function Integration._validTrapLineDelivery(value)
+    if value.version ~= 1 or value.baseId == nil or value.requested ~= 4
+        or not validId(value.trapLineLeaderId, 128) or not SC.Expedition
+        or not SC.Expedition._copyTrapLine(value.trapLine)
+        or (value.trapLine.phase ~= "returning" and value.trapLine.phase ~= "delivered")
+        or (value.trapLineReason ~= nil and not validId(value.trapLineReason, 96)) then return false end
+    for _ in pairs(value.items) do return false end
+    return true
+end
+
+function Integration._validScoutDelivery(value)
+    if (value.restock ~= true and not value.campHandoff) or value.requested ~= 0
+        or value.baseId == nil or #value.members < 1 then return false end
+    for _ in pairs(value.items) do return false end
+    return true
+end
+
+function Integration._validHomeDelivery(value)
+    return value.version == 1 and value.restock == true and value.requested == 1
+        and #value.members > 0 and SC.HomeTrip and SC.HomeTrip.validCamp(value.homeCamp)
+        and value.baseId == value.homeCamp.id
+end
+
 function Integration.valid(value)
-    if type(value)=="table" and value.kind=="fuel" then return SC.ExpeditionFuel and SC.ExpeditionFuel.validDelivery(value) or false end
-    local wood = woodRecord(value)
-    local forage = type(value) == "table" and value.kind == "forage" and SC.ForageExpedition
-    if type(value) ~= "table" or (value.version ~= 1 and not wood)
+    if type(value) ~= "table" then return false end
+    local tripType = deliveryType(value)
+    local validate = tripType.integration.validate
+    if tripType == fuelType then return validate(value) end
+    local wood = tripType == woodType and value.version == 2
+    local home = tripType == homeType
+    local forage = tripType == forageType and SC.ForageExpedition
+    if (value.version ~= 1 and not wood)
         or not validId(value.tripId, 128)
         or (value.baseId ~= nil and not validId(value.baseId, 128))
         or (value.carId ~= nil and (type(value.carId) ~= "number"
             or value.carId < 0 or value.carId > 2147483647
             or value.carId ~= math.floor(value.carId)))
         or type(value.restock) ~= "boolean"
-        or type(value.requested) ~= "number" or value.requested < (value.kind == "scout" and 0 or 1)
+        or type(value.requested) ~= "number" or value.requested < (tripType == scoutType and 0 or 1)
         or value.requested > (wood and WOOD_LIMIT or forage and forage.MAX_CARGO or 8) or value.requested ~= math.floor(value.requested)
-        or (wood and value.requestedMode ~= "count" and value.requestedMode ~= "full")
-        or (wood and (type(value.retryRemainingMs) ~= "number"
-            or value.retryRemainingMs < 0 or value.retryRemainingMs > WOOD_RETRY_MS
-            or value.retryRemainingMs ~= math.floor(value.retryRemainingMs)))
-        or (wood and type(value.returnedToBase) ~= "boolean")
-        or (wood and value.toolReason ~= nil and (type(value.toolReason) ~= "string" or #value.toolReason > 96))
-        or (wood and value.woodWork ~= nil and (not SC.ExpeditionWood
-            or not SC.ExpeditionWood.valid(value.woodWork)))
-        or type(value.items) ~= "table" or #value.items > ((wood or value.kind=="home") and WOOD_LIMIT or forage and forage.MAX_CARGO or 16)
+        or (wood and not validate(value))
+        or type(value.items) ~= "table" or #value.items > ((wood or home) and WOOD_LIMIT or forage and forage.MAX_CARGO or 16)
         or type(value.members) ~= "table" or #value.members > 4 then return false end
-    if value.kind == "forage" and (not forage or not value.campHandoff or value.baseId == nil
-        or value.requested ~= forage.MAX_CARGO or #value.members < 1) then return false end
+    if tripType == forageType and not validate(value) then return false end
     if value.campHandoff ~= nil and type(value.campHandoff) ~= "boolean" then return false end
-    if value.kind == "trap_line" then
-        if value.version ~= 1 or value.baseId == nil or value.requested ~= 4
-            or not validId(value.trapLineLeaderId, 128) or not SC.Expedition
-            or not SC.Expedition._copyTrapLine(value.trapLine)
-            or (value.trapLine.phase ~= "returning" and value.trapLine.phase ~= "delivered")
-            or (value.trapLineReason ~= nil and not validId(value.trapLineReason, 96)) then return false end
-        for _ in pairs(value.items) do return false end
-    end
-    if value.kind == "scout" then
-        if (value.restock ~= true and not value.campHandoff) or value.requested ~= 0
-            or value.baseId == nil or #value.members < 1 then return false end
-        for _ in pairs(value.items) do return false end
-    end
-    if value.kind == "home" and (value.version ~= 1 or value.restock ~= true
-        or value.requested ~= 1 or #value.members < 1
-        or not SC.HomeTrip or not SC.HomeTrip.validCamp(value.homeCamp)
-        or value.baseId ~= value.homeCamp.id) then return false end
-    if (value.carSaveReceipt ~= nil or value.kind == "home" and value.carId ~= nil)
+    if validate and tripType ~= woodType and tripType ~= forageType and not validate(value) then return false end
+    if (value.carSaveReceipt ~= nil or home and value.carId ~= nil)
         and (value.carId == nil or not SC.HomeTrip or not SC.HomeTrip.validCarReceipt
             or not SC.HomeTrip.validCarReceipt(value.carSaveReceipt, value.carId)) then return false end
     local ids,nativeIds = {},{}
@@ -218,7 +247,7 @@ function Integration.valid(value)
             end
         end
         ids[row.id] = true
-        if value.kind=="home" then
+        if home then
             if type(row.nativeId)~="number" or row.nativeId~=math.floor(row.nativeId)
                 or row.nativeId < -2147483648 or row.nativeId>2147483647 or nativeIds[row.nativeId] then return false end
             nativeIds[row.nativeId]=true
@@ -244,7 +273,7 @@ function Integration.valid(value)
                 or amount < 0 or amount > 100 then return false end
         end
         members[row.id] = true
-        if value.kind == "home" then
+        if home then
             if type(row.cleanupDone) ~= "boolean" or type(row.restocked) ~= "table"
                 or (row.cleanupReason ~= nil and (type(row.cleanupReason) ~= "string" or #row.cleanupReason > 96)) then return false end
             for category,count in pairs(row.restocked) do
@@ -253,7 +282,7 @@ function Integration.valid(value)
             end
         end
     end
-    return value.kind ~= "trap_line" or members[value.trapLineLeaderId] == true
+    return tripType ~= trapType or members[value.trapLineLeaderId] == true
 end
 
 function Integration.copy(value)
@@ -292,23 +321,42 @@ function Integration.copy(value)
     return copy
 end
 
+function Integration._scoutCargo(mission)
+    if mission.returnCamp then return { request = { quantity = 0 }, acquisitions = {} } end
+end
+
+function Integration._homeCargo(_, scout)
+    return { request = { quantity = 1 }, acquisitions = scout[homeType.block].cargo or {} }
+end
+
+local function missionDeliveryType(mission, scout, tripType)
+    if scout[fuelType.block] then return fuelType end
+    if tripType == woodType then return woodType end
+    if scout[trapType.block] then return trapType end
+    if scout[forageType.block] then return forageType end
+    if tripType == scoutType and mission.returnCamp then return scoutType end
+    if tripType == homeType then return homeType end
+    return searchType
+end
+
 function Integration.create(mission)
-    if mission and mission.scout and mission.scout.fuel then return SC.ExpeditionFuel.delivery(mission) end
     local scout = mission and mission.scout
-    local wood = scout and scout.kind == "wood"
-    local scoutCampReturn = scout and scout.kind == "scout" and mission.returnCamp
-    local search = scout and (wood and scout.wood or scout.search
-        or scoutCampReturn and { request = { quantity = 0 }, acquisitions = {} }
-        or scout.kind == "home" and {request = {quantity = 1}, acquisitions = scout.home.cargo or {}})
+    if not scout then return nil end
+    local tripType = Kinds.forActive(scout)
+    local recordType = missionDeliveryType(mission, scout, tripType)
+    local create = recordType.integration.create
+    if create then return create(mission) end
+    local wood, home = tripType == woodType, tripType == homeType
+    local cargo = tripType and tripType.integration.cargo
+    local search = wood and scout[woodType.block] or scout[searchType.block]
+        or cargo and cargo(mission, scout)
     if not search then return nil end
     local base = SC.BaseLife and SC.BaseLife.active()
     local request = search.request or {}
     local car = scout.vehicle
-    local carSaveReceipt = scout.kind == "home" and scout.home.carSaveReceipt
+    local carSaveReceipt = home and scout[homeType.block].carSaveReceipt
         or mission.returnCamp and car and car.campSaveReceipt or nil
-    local record = { version = wood and 2 or 1,
-        kind = wood and "wood" or scout.trapLine and "trap_line"
-            or scout.forage and "forage" or scoutCampReturn and "scout" or scout.kind == "home" and "home" or nil,
+    local record = { version = wood and 2 or 1, kind = recordType.deliveryKind or nil,
         campHandoff = mission.returnCamp ~= nil or nil,
         requestedMode = wood and request.mode or nil, tripId = mission.radioSession,
         retryRemainingMs = wood and 0 or nil,
@@ -318,10 +366,11 @@ function Integration.create(mission)
         carSaveReceipt = car and carSaveReceipt and SC.HomeTrip.copyCarReceipt(carSaveReceipt, car.sqlId) or nil,
         requested = wood and request.mode == "full" and WOOD_LIMIT or request.quantity,
         restock = mission.restockBaseDuty == true,
-        homeCamp = scout.kind == "home" and SC.HomeTrip.copyCamp(scout.home.camp) or nil,
+        homeCamp = home and SC.HomeTrip.copyCamp(scout[homeType.block].camp) or nil,
         items = {}, members = {} }
-    if scout.trapLine then
-        record.trapLine = SC.Expedition._copyTrapLine(scout.trapLine)
+    local line = scout[trapType.block]
+    if line then
+        record.trapLine = SC.Expedition._copyTrapLine(line)
         record.trapLineLeaderId = mission.leader.id
     end
     if wood then record.returnedToBase = false end
@@ -336,8 +385,8 @@ function Integration.create(mission)
                 or tonumber(state and state.commandSerial) or 0,
             restockIndex = 1, dutyDone = not record.restock,
             shortages = {},
-            cleanupDone = scout.kind ~= "home",
-            restocked = scout.kind == "home" and {} or nil,
+            cleanupDone = not home,
+            restocked = home and {} or nil,
         }
     end
     for _, receipt in ipairs(search.acquisitions) do
@@ -347,8 +396,8 @@ function Integration.create(mission)
             finderName = names[receipt.memberId or mission.leader and mission.leader.id] or receipt.memberId,
             returned = false, stored = false,
             reason = record.baseId == nil and "base_missing" or nil,
-            carrierKind = scout.kind=="home" and "trunk" or nil,
-            carrierName = scout.kind=="home" and "Car trunk" or nil,
+            carrierKind = home and "trunk" or nil,
+            carrierName = home and "Car trunk" or nil,
             retryRemainingMs = wood and 0 or nil,
         }
     end
@@ -1788,75 +1837,107 @@ function Integration.wants(record, actor, includeRecovery)
     return record.kind == "home" and not member.cleanupDone or record.restock and member.dutyDone ~= true
 end
 
-function Integration.update(record, actor)
-    if record and record.kind=="fuel" then
-        if SC.ExpeditionFuel.deliveryPending(record) then return SC.ExpeditionFuel.deliveryUpdate(record,actor) end
+function Integration._updateFuelDelivery(record, actor)
+    if not SC.ExpeditionFuel.deliveryPending(record) then return false end
+    return true, SC.ExpeditionFuel.deliveryUpdate(record, actor)
+end
+
+function Integration._updateTrapLineDelivery(record, actor, state)
+    if record.trapLine.phase == "delivered" or U().idOf(actor) ~= record.trapLineLeaderId then return false end
+    local context = state.trapDeliveryMission
+    if not context then
+        context = { homeBaseId = record.baseId, radioSession = record.tripId,
+            leader = { id = record.trapLineLeaderId, actor = actor },
+            scout = { trapLine = record.trapLine } }
+        state.trapDeliveryMission = context
     end
-    if not Integration.wants(record, actor, true) then return false, "delivery_not_ready" end
-    local state = stateFor(record, actor, true)
-    if record.kind == "trap_line" and record.trapLine.phase ~= "delivered"
-        and U().idOf(actor) == record.trapLineLeaderId then
-        local context = state.trapDeliveryMission
-        if not context then
-            context = { homeBaseId = record.baseId, radioSession = record.tripId,
-                leader = { id = record.trapLineLeaderId, actor = actor },
-                scout = { trapLine = record.trapLine } }
-            state.trapDeliveryMission = context
+    local handled, reason, completed = SC.TrapLineWork.deliver(actor, record.trapLine, context)
+    record.trapLineReason = safeReason(reason)
+    if completed then
+        record.trapLine.phase, record.trapLineReason = "delivered", nil
+    end
+    if not handled then state.trapRetryAt = U().nowMs() + 3000 end
+    return true, handled, reason
+end
+
+function Integration._updateHomeDelivery(record, actor)
+    local member = memberFor(record, actor)
+    if member.cleanupDone then return false end
+    -- The cleanup policy chooses surplus while keeping protected gear and role minimums.
+    -- Persist the obligation separately and resume it while loaded.
+    local data = call(actor, "getModData")
+    if type(data) ~= "table" or not SC.Logistics or not SC.Logistics.update then
+        member.cleanupReason = "home_cleanup_unavailable"
+        return true, false, member.cleanupReason
+    end
+    data.LF_FieldReturnCleanup = true
+    local registered = SC.Registry and SC.Registry.byId(member.id)
+    local handled, reason = SC.Logistics.update(actor, nil, registered and registered.runtime)
+    member.cleanupReason = safeReason(reason)
+    if data.LF_FieldReturnCleanup == nil then member.cleanupDone = true end
+    return true, handled, reason
+end
+
+function Integration._updateWoodTools(record, actor)
+    local handled, reason, done = returnWoodTools(record, actor)
+    if done ~= true then
+        record.toolReason = safeReason(reason)
+        if handled ~= true then
+            record.retryRemainingMs = WOOD_RETRY_MS
+            retryClocks[record] = U().nowMs()
         end
-        local handled, reason, completed = SC.TrapLineWork.deliver(actor, record.trapLine, context)
-        record.trapLineReason = safeReason(reason)
-        if completed then
-            record.trapLine.phase, record.trapLineReason = "delivered", nil
+        return true, handled, reason
+    end
+    record.toolReason = nil
+    if not record.restock then return true, handled, reason end
+    return false
+end
+
+function Integration._updateWoodItem(actor, state, row)
+    if woodRestPending(actor, state) then return true, false, "wood_delivery_rest", WOOD_RESUME_ENDURANCE end
+    state.woodResting = nil
+    if pauseWoodDelivery(actor, state, row) then return true, false, "wood_delivery_rest", WOOD_RESUME_ENDURANCE end
+    return false
+end
+
+local function depositWoodDelivery(record, actor, state, storage, container, item, source, row)
+    local moved, reason = woodDeposit(actor, state, storage, container, item, source, record, row)
+    if moved == true and reason == "wood_supply_deposited" then
+        if finishWoodStorage(record, row, item, storage.zoneId or storage.id) then
+            state.visualAt, state.deliveryApproach = nil, nil
+            return true, "expedition_supply_stored"
         end
-        if not handled then state.trapRetryAt = U().nowMs() + 3000 end
-        return handled, reason
+        return false, row.reason
     end
-    if record.kind == "home" then
-        local member = memberFor(record, actor)
-        if not member.cleanupDone then
-            -- The cleanup policy chooses surplus while keeping protected gear
-            -- and role minimums. An empty search ledger carries no receipts.
-            -- Persist the obligation separately and resume it while loaded.
-            local data = call(actor, "getModData")
-            if type(data) ~= "table" or not SC.Logistics or not SC.Logistics.update then
-                member.cleanupReason = "home_cleanup_unavailable"
-                return false, member.cleanupReason
-            end
-            data.LF_FieldReturnCleanup = true
-            local registered = SC.Registry and SC.Registry.byId(member.id)
-            local handled, reason = SC.Logistics.update(actor, nil, registered and registered.runtime)
-            member.cleanupReason = safeReason(reason)
-            if data.LF_FieldReturnCleanup == nil then member.cleanupDone = true end
-            return handled, reason
+    row.reason = safeReason(reason)
+    if moved == true and reason == "base_storage_looting" then state.deliveryApproach = nil
+    elseif moved == true and approachTimedOut(state, actor, storage, row) then
+        state.blockedStorage = state.blockedStorage or {}
+        state.blockedStorage[storage.id] = U().nowMs() + WOOD_RETRY_MS * 2
+        state.deliveryApproach = nil
+        state.woodDrop = nil
+        row.reason = "expedition_storage_approach_timeout"
+        deferReceipt(state, row, WOOD_RETRY_MS)
+        return false, row.reason
+    elseif moved ~= true then
+        state.deliveryApproach = nil
+        state.woodDrop = nil
+        if accessFailure(reason) then
+            state.blockedStorage = state.blockedStorage or {}
+            state.blockedStorage[storage.id] = U().nowMs() + WOOD_RETRY_MS * 2
         end
+        deferReceipt(state, row, WOOD_RETRY_MS)
     end
-    local row, item, source, holder, kind = itemForWorker(record, actor, state)
-    if not row then
-        if record.kind == "home" then state.homeStorage, state.navigationChoice = nil, nil end
-        if woodRecord(record) then
-            local handled, reason, done = returnWoodTools(record, actor)
-            if done ~= true then
-                record.toolReason = safeReason(reason)
-                if handled ~= true then
-                    record.retryRemainingMs = WOOD_RETRY_MS
-                    retryClocks[record] = U().nowMs()
-                end
-                return handled, reason
-            end
-            record.toolReason = nil
-            if not record.restock then return handled, reason end
-        end
-        return restock(actor, memberFor(record, actor), record, state)
-    end
-    if woodRecord(record) then
-        if woodRestPending(actor, state) then return false, "wood_delivery_rest", WOOD_RESUME_ENDURANCE end
-        state.woodResting = nil
-        if pauseWoodDelivery(actor, state, row) then return false, "wood_delivery_rest", WOOD_RESUME_ENDURANCE end
-    end
+    return moved, reason
+end
+
+local function deliverItem(record, actor, state, row, item, source, kind, tripType)
+    local home, forage = tripType == homeType, tripType == forageType
+    local wood = tripType == woodType and record.version == 2
     if state.currentReceiptId ~= row.id then
         state.deliveryApproach, state.visualAt, state.storageVisualToken = nil, nil, nil
         state.woodDrop = nil
-        if record.kind == "home" then state.homeStorage, state.navigationChoice = nil, nil end
+        if home then state.homeStorage, state.navigationChoice = nil, nil end
         state.currentReceiptId = row.id
     end
     row.returned = true
@@ -1866,7 +1947,7 @@ function Integration.update(record, actor)
     row.carrierName = kind and "Car trunk"
         or memberFor(record, actor).name
     local storage, container, why
-    if woodRecord(record) then
+    if wood then
         if kind ~= "trunk" then
             if state.woodDrop then
                 storage, container = state.woodDrop.storage, state.woodDrop.container
@@ -1884,17 +1965,17 @@ function Integration.update(record, actor)
         end
     else
         storage, container, why = selectStorage(actor, item, state,
-            record.kind == "home" and row or nil, kind == "trunk", record.kind == "forage")
+            home and row or nil, kind == "trunk", forage)
     end
-    if not storage and not (woodRecord(record) and kind == "trunk") then
+    if not storage and not (wood and kind == "trunk") then
         if why == "storage_route_pending" then
-            if record.kind == "home" then row.reason = why end
+            if home then row.reason = why end
             return true, why
         end
         state.deliveryApproach = nil
         row.reason = why
         deferReceipt(state, row, 5000)
-        if woodRecord(record) then
+        if wood then
             record.retryRemainingMs = WOOD_RETRY_MS
             retryClocks[record] = U().nowMs()
         else
@@ -1907,58 +1988,31 @@ function Integration.update(record, actor)
     end
     if kind == "trunk" then
         state.deliveryApproach = nil
-        if not woodRecord(record) and (not SC.VehicleUnload or not SC.VehicleUnload.takeExact) then
+        if not wood and (not SC.VehicleUnload or not SC.VehicleUnload.takeExact) then
             row.reason = "trunk_transfer_unavailable"
             return false, row.reason
         end
         local taken, reason
-        if woodRecord(record) then taken, reason = woodTakeExact(record, actor, item, source, state, row)
+        if wood then taken, reason = woodTakeExact(record, actor, item, source, state, row)
         else
             taken, reason = SC.VehicleUnload.takeExact(actor, record.carId, item, state, source,
-                record.kind == "home")
+                home)
         end
-        row.reason = record.kind == "home" and reason and homeTrunkReason(reason) or safeReason(reason)
-        if record.kind == "home" and taken ~= true and accessFailure(reason) then
+        row.reason = home and reason and homeTrunkReason(reason) or safeReason(reason)
+        if home and taken ~= true and accessFailure(reason) then
             state.homeStorage, state.navigationChoice = nil, nil
         end
         if taken == true and reason == "car_item_carried" then
             locationCache[record] = nil
             row.carrierId, row.carrierName, row.carrierKind =
                 U().idOf(actor), memberFor(record, actor).name, "trunk"
-        elseif woodRecord(record) and taken ~= true then
+        elseif wood and taken ~= true then
             deferReceipt(state, row, WOOD_RETRY_MS)
         end
         return taken, reason
     end
-    if woodRecord(record) then
-        local moved, reason = woodDeposit(actor, state, storage, container, item, source, record, row)
-        if moved == true and reason == "wood_supply_deposited" then
-            if finishWoodStorage(record, row, item, storage.zoneId or storage.id) then
-                state.visualAt, state.deliveryApproach = nil, nil
-                return true, "expedition_supply_stored"
-            end
-            return false, row.reason
-        end
-        row.reason = safeReason(reason)
-        if moved == true and reason == "base_storage_looting" then state.deliveryApproach = nil
-        elseif moved == true and approachTimedOut(state, actor, storage, row) then
-            state.blockedStorage = state.blockedStorage or {}
-            state.blockedStorage[storage.id] = U().nowMs() + WOOD_RETRY_MS * 2
-            state.deliveryApproach = nil
-            state.woodDrop = nil
-            row.reason = "expedition_storage_approach_timeout"
-            deferReceipt(state, row, WOOD_RETRY_MS)
-            return false, row.reason
-        elseif moved ~= true then
-            state.deliveryApproach = nil
-            state.woodDrop = nil
-            if accessFailure(reason) then
-                state.blockedStorage = state.blockedStorage or {}
-                state.blockedStorage[storage.id] = U().nowMs() + WOOD_RETRY_MS * 2
-            end
-            deferReceipt(state, row, WOOD_RETRY_MS)
-        end
-        return moved, reason
+    if wood then
+        return depositWoodDelivery(record, actor, state, storage, container, item, source, row)
     end
     local inventory = U().inventory(actor)
     if source ~= inventory then
@@ -1974,7 +2028,7 @@ function Integration.update(record, actor)
         return true, "receipt_taken_from_bag"
     end
     local moved, reason = SC.BaseWork.depositToStorage(actor, state, storage, container, item,
-        { movementPriority = 60, homeCargoRoute = record.kind == "home" })
+        { movementPriority = 60, homeCargoRoute = home })
     if moved == true and reason == "base_supply_returned" then
         if call(item, "getContainer") ~= container
             or U().inventoryContains(inventory, item)
@@ -1986,7 +2040,7 @@ function Integration.update(record, actor)
         locationCache[record] = nil
         state.visualAt = nil
         state.deliveryApproach = nil
-        if record.kind == "home" then state.homeStorage, state.navigationChoice = nil, nil end
+        if home then state.homeStorage, state.navigationChoice = nil, nil end
         return true, "expedition_supply_stored"
     end
     if moved == true and reason == "base_storage_looting" then
@@ -2009,6 +2063,36 @@ function Integration.update(record, actor)
         deferReceipt(state, row, 2500)
     end
     return moved, reason
+end
+
+function Integration.update(record, actor)
+    local tripType = record and deliveryType(record) or searchType
+    local hooks = tripType.integration
+    if hooks.updateBeforeReady then
+        local consumed, handled, reason = hooks.updateBeforeReady(record, actor)
+        if consumed then return handled, reason end
+    end
+    if not Integration.wants(record, actor, true) then return false, "delivery_not_ready" end
+    local state = stateFor(record, actor, true)
+    if hooks.updateReady then
+        local consumed, handled, reason = hooks.updateReady(record, actor, state)
+        if consumed then return handled, reason end
+    end
+    local wood = tripType == woodType and record.version == 2
+    local row, item, source, _, kind = itemForWorker(record, actor, state)
+    if not row then
+        if tripType == homeType then state.homeStorage, state.navigationChoice = nil, nil end
+        if wood and hooks.updateNoItem then
+            local consumed, handled, reason = hooks.updateNoItem(record, actor)
+            if consumed then return handled, reason end
+        end
+        return restock(actor, memberFor(record, actor), record, state)
+    end
+    if wood and hooks.updateItem then
+        local consumed, handled, reason, detail = hooks.updateItem(actor, state, row)
+        if consumed then return handled, reason, detail end
+    end
+    return deliverItem(record, actor, state, row, item, source, kind, tripType)
 end
 
 function Integration.reset()

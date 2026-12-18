@@ -151,7 +151,7 @@ local function expeditionActions(view, live, reason)
         add(actions, "return", reason, true)
     end
     if Kinds.hasRadioStatus(scout) then add(actions, "status", reason) end
-    local line = Kinds.trapLineForRadio(scout)
+    local line = Kinds.trapLineOf(scout)
     if not view.urgent and scout.phase ~= "inbound"
         and not (line and (scout.phase=="awaiting_player" or line.pendingReturn)) then
         add(actions, "recall", reason)

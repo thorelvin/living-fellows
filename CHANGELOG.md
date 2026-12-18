@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.320 - Use trip policies for expedition launch and return
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Use the shared trip definitions for launch validation, repeat plans, camp delivery and debriefs. Move Trap Line ownership into its own module while preserving the public behavior.
+
 ## 0.27.319 - Centralize expedition trip type definitions
 
 Bridge protocol 42.22-isocompanion-41.

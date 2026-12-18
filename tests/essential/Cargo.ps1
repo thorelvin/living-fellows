@@ -132,6 +132,7 @@
     (Join-Path $Shared 'SCCustody.lua'),
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCExpeditionKinds.lua'),
+    (Join-Path $Client 'SCExpeditionTrapLine.lua'),
     (Join-Path $Client 'SCFishing.lua'),
     (Join-Path $Client 'SCForageExpedition.lua'),
     (Join-Path $Client 'SCExpeditionWood.lua'),

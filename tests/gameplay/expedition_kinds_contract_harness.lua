@@ -3,11 +3,11 @@ local SC = LivingFellows
 local Kinds = assert(SC.ExpeditionKinds)
 local expected = {
     { "scout", false }, { "search", false }, { "fishing", "Fishing" },
-    { "forage", "ForageExpedition" }, { "trap_line", false }, { "wood", "ExpeditionWood" },
+    { "forage", "ForageExpedition" }, { "trap_line", "ExpeditionTrapLine" }, { "wood", "ExpeditionWood" },
     { "fuel", "ExpeditionFuel" }, { "home", "HomeTrip" },
 }
 assert(#Kinds.rows == #expected, "every expedition trip type needs a definition")
-local planner, maps, reports = {}, {}, {}
+local planner, maps, reports, deliveries = {}, {}, {}, {}
 for index, row in ipairs(Kinds.rows) do
     assert(row.id == expected[index][1], "trip type order or identity changed")
     assert(Kinds.byId(row.id) == row, row.id .. " has no identity lookup")
@@ -30,6 +30,27 @@ for index, row in ipairs(Kinds.rows) do
     end
     assert(row.cancelPending == false or type(row.cancelPending) == "function")
     assert(row.plannedSite == false or type(row.plannedSite) == "function")
+    assert(type(row.launch.minimumDistance) == "number")
+    assert(row.validatePlan == false or type(row.validatePlan) == "function")
+    assert(type(row.debrief.workBlock) == "string" or row.debrief.workBlock == false)
+    assert(type(row.debrief.valid) == "function" and type(row.debrief.copy) == "function"
+        and type(row.debrief.finish) == "function")
+    if row.repeatPlan then
+        assert(type(row.repeatPlan.block) == "string" or row.repeatPlan.block == false)
+        assert(type(row.repeatPlan.automatic) == "boolean")
+        assert(type(row.repeatPlan.copy) == "function" and type(row.repeatPlan.accept) == "function")
+    else
+        assert(row.id == "home", row.id .. " needs repeat-plan hooks")
+    end
+    for _, hook in ipairs({ "create", "cargo", "validate", "updateBeforeReady",
+        "updateReady", "updateNoItem", "updateItem" }) do
+        assert(row.integration[hook] == false or type(row.integration[hook]) == "function",
+            row.id .. " has an incomplete delivery hook " .. hook)
+    end
+    if row.deliveryKind then
+        assert(not deliveries[row.deliveryKind] and Kinds.byDelivery(row.deliveryKind) == row)
+        deliveries[row.deliveryKind] = true
+    end
     if row.mapTarget then
         assert(not maps[row.mapTarget] and Kinds.byMap(row.mapTarget) == row)
         maps[row.mapTarget] = true
@@ -43,6 +64,9 @@ for index, row in ipairs(Kinds.rows) do
         planner[key] = true
     end
 end
+assert(Kinds.byDelivery(nil) == nil and Kinds.byDelivery("unknown") == nil)
+assert(Kinds.byId("trap_line").repeatPlan == Kinds.byId("search").repeatPlan)
+assert(Kinds.byId("fuel").integration.create and Kinds.byId("wood").integration.updateItem)
 assert(Kinds.byPlanner("trap_set") == Kinds.byPlanner("trap_check"))
 assert(Kinds.byReport(nil) == Kinds.byId("search"), "legacy unnamed progress uses Search hooks")
 assert(Kinds.byMap("forage") == nil and Kinds.byPlanner("home") == nil
