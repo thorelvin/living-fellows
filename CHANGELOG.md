@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.332 - 0.27.332 Keep cleaning owned until native cancellation succeeds
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Keep the exact cleaning action and supplies reserved while native cancellation is pending.
+
 ## 0.27.331 - 0.27.331 Release reservations when care cannot start
 
 Bridge protocol 42.22-isocompanion-41.

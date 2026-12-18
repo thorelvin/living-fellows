@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- Exercise the real downtime controller and action supervisor with the matrix world.
 local M = assert(SC_DOWNTIME_MATRIX)
-local SC, D = LivingFellows, LivingFellows.Downtime
+local SC, D, U = LivingFellows, LivingFellows.Downtime, LivingFellows.GameplayUtil
 local L = assert(SC_TEST_CAPTURED_LOCALS.SCDowntime)
 local S = assert(SC.ActionSupervisor)
 local _, _, _, _, _, _, _, _, _, _, _, stateFor = D._furnitureForTests()
@@ -342,8 +342,7 @@ function M.cancelAndFail()
         "retry restores the exact outfit before releasing")
     writeRow(shower, "cancel", "shower/native_restore_retry", retried)
 
-    -- Reproduce the same refused native cancellation at the cleaning and
-    -- general-care boundaries. The recorded release remains a baseline fact.
+    -- Native refusal keeps both kinds of care under their current owner.
     for _, kind in ipairs({ "clean_base", "wash_equipment" }) do
         local pending = fixture(kind, { purpose = "cancel_native_refusal" })
         pending.activity.nativeStarted = kind == "wash_equipment"
@@ -371,6 +370,30 @@ function M.cancelAndFail()
         assert(attempts == 1, "the selected controller must attempt native work cancellation")
         writeRow(pending, "cancel", kind .. "/native_release_refused",
             observations(pending, accepted, why, { nativeCancelAttempts = attempts }))
+        if kind == "clean_base" then
+            local actor, activity = pending.actor, pending.activity
+            local token, work = activity.supervisorToken, actor.matrixCleanWork
+            assert(accepted == false and why == "native work action remained queued after cancellation"
+                and work and work.tool == activity.item and work.cleaner == activity.material
+                and pending.state.active == activity and S.isCurrent(token),
+                "refused cleaning cancellation must keep the exact action and supervisor")
+            local leases = resourceState(pending)
+            assert(leases.object == "reserved" and leases.item == "reserved" and leases.material == "reserved",
+                "refused cleaning cancellation must retain the stain and both supplies")
+            local busy = D.update(actor, nil, pending.runtime)
+            assert(busy and actor.matrixCleanWork == work and pending.state.active == activity,
+                "a regular update must wait for native cancellation")
+            actor.deferCleanCancel = false
+            local updated, released = D.update(actor, nil, pending.runtime)
+            assert(updated == false and released == "danger_or_order"
+                and actor.matrixCleanWork == nil and pending.state.active == nil and not S.isCurrent(token),
+                "a regular update must release cleaning once native cancellation succeeds")
+            local settled = resourceState(pending)
+            assert(settled.object == "free" and settled.item == "free" and settled.material == "free"
+                and U.inventoryContains(U.inventory(actor), activity.item)
+                and U.inventoryContains(U.inventory(actor), activity.material),
+                "cleaning releases reservations while retaining the exact carried supplies for Base Work")
+        end
     end
 end
 

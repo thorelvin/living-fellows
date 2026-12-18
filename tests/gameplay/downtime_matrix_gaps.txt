@@ -1,5 +1,4 @@
 -- SPDX-License-Identifier: MIT
 -- Existing differences pinned by the downtime replay.
 SC_TEST_DOWNTIME_GAPS = [=[
-cancel/clean_base/native_release_refused | Reports cancellation and releases ownership while the native cleaning action is still queued | A wash with the same native refusal retains its owner and returns the refusal | SCDowntime.lua:4483-4502,5133-5139; SCNativeActions.lua:startCleanBlood
 ]=]

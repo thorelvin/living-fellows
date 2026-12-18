@@ -4505,8 +4505,13 @@ local function releaseDowntimeResources(actor, state, activity, reason)
     end
     if activity.kind == "clean_base" and SC.NativeActions
         and type(SC.NativeActions.cancelWork) == "function" then
-        SC.Call.checked("downtime", "release-work-action",
+        local called, released, pending = SC.Call.checked("downtime", "release-work-action",
             SC.NativeActions.cancelWork, actor, reason or "downtime_cancelled")
+        if not called or released ~= true then
+            activity.cancelRequestedReason = reason or "downtime_cancelled"
+            activity.cleanCancelPending = true
+            return false, pending or "native_cleaning_release_pending"
+        end
     end
     if SC.NativeActions and type(SC.NativeActions.cancelVisual) == "function"
         and activity.startedAt and activity.kind ~= "shower" then
@@ -6682,9 +6687,14 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
         state.lastFact = utility.copyShallow(commands.lastDowntime)
     end
     local current = utility.nowMs()
-    if state.active and state.active.kind == "shower" and state.active.cancelRequestedReason then
-        local cancelled, why = Downtime.cancel(actor, state.active.cancelRequestedReason)
-        return cancelled ~= true, why or "shower_clothing_restore_pending"
+    local cancelling = state.active
+    if cancelling and cancelling.cancelRequestedReason then
+        local pending = cancelling.kind == "shower" and "shower_clothing_restore_pending"
+            or cancelling.cleanCancelPending and "native_cleaning_release_pending"
+        if pending then
+            local cancelled, why = Downtime.cancel(actor, cancelling.cancelRequestedReason)
+            return cancelled ~= true, why or pending
+        end
     end
     if state.exitingRest then
         local standing = Downtime.cancel(actor, "standing_from_rest")
