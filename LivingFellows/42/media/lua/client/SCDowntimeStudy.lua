@@ -1047,9 +1047,7 @@ end
 
 function Study.duration(kind)
     local utility = U()
-    if kind == "study_corpse" then return utility.config("downtimeStudyMs") end
-    if kind == "pay_respects" then return utility.config("downtimeRespectMs") end
-    return utility.config("downtimeActivityMs")
+    return utility.config(SC.DowntimeActivities.durationKey(kind))
 end
 
 -- The start claims the companion and party cooldowns, so an interrupted or

@@ -75,7 +75,7 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Expedition)\.lua$') {
             'LivingFellows/42/media/lua/client/SCExpeditionTrapLine.lua'
         }
-        if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Downtime(?:Study|Respect)?)\.lua$') {
+        if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Diary|TVWatching|RadioListening|Downtime(?:Study|Respect)?)\.lua$') {
             'LivingFellows/42/media/lua/client/SCDowntimeActivities.lua'
         }
         if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Downtime(?:Respect)?)\.lua$') {

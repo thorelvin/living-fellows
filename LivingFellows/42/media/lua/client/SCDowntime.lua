@@ -62,7 +62,7 @@ local function restHours(actor, kind, fatigue, current)
     local seed = tostring(U().idOf(actor) or actor) .. ":" .. tostring(minute)
         .. ":" .. tostring(kind)
     local roll = math.abs(tonumber(U().stableHash(seed)) or 0) % 1000 / 1000
-    if kind == "sit" then return (25 + math.floor(roll * 61)) / 60 end
+    if Activities.posture(kind) == "furniture" then return (25 + math.floor(roll * 61)) / 60 end
     -- An ordinary bed without sleep traits averages six game hours. The
     -- player's bed-quality and trait adjustments are applied on entry.
     return 5 + roll * 2
@@ -77,14 +77,14 @@ local function bedSleepEligible(actor, state, fatigue)
     local hour = gameHours()
     local lastWake = state and tonumber(state.lastBedWakeHour) or nil
     if not lastWake and state and type(state.lastFact) == "table"
-        and state.lastFact.activity == "rest_bed" then
+        and Activities.posture(state.lastFact.activity) == "bed" then
         lastWake = tonumber(state.lastFact.wokeGameHour)
     end
     if not lastWake and SC.Commands and type(SC.Commands.peek) == "function" then
         local ok, commands = pcall(SC.Commands.peek, actor)
         local last = ok and type(commands) == "table"
             and commands.lastDowntime or nil
-        if type(last) == "table" and last.activity == "rest_bed" then
+        if type(last) == "table" and Activities.posture(last.activity) == "bed" then
             lastWake = tonumber(last.wokeGameHour)
         end
     end
@@ -280,7 +280,8 @@ local function nativeBedPoseObserved(actor, activity)
 end
 
 local function rememberBedExit(actor, activity, reason)
-    if not activity or activity.kind ~= "rest_bed" or activity.bedExitRecorded == true then return end
+    if not activity or Activities.activityPosture(activity) ~= "bed"
+        or activity.bedExitRecorded == true then return end
     local native = SC.NativeActions
     if not native or type(native.rememberBedExit) ~= "function" then return end
     local started = type(native.bedEntryStarted) == "function" and native.bedEntryStarted(actor)
@@ -313,26 +314,20 @@ end
 
 local function releaseActivity(actor, activity, reason)
     if not activity then return end
-    if activity.kind == "computer_use" and SC.ComputerUse then
-        SC.ComputerUse.release(actor, activity)
-    end
-    if activity.kind == "rest_bed" then
-        rememberBedExit(actor, activity, reason)
-        if activity.sleepStarted == true then
-            local state = stateFor(actor)
-            state.lastBedWakeHour = gameHours()
-        end
-        wakeFromBed(actor, activity)
-    end
+    local definition = activity.definition
+    if definition == nil then definition = Activities.bindActivity(activity).definition end
+    local effects = definition and definition.releaseEffects
+    if effects and effects.beforeReservations then effects.beforeReservations(actor, activity, reason) end
+    local restPosture = definition and definition.restPosture
     -- Getting up from a seat may earn a stretch (SCGestures), once per sit.
-    if Activities.restPostures[activity.kind]
+    if restPosture
         and activity.preserveSeating ~= true
         and activity.actionAccepted == true and not activity.stoodUpNoted
         and SC.Gestures and type(SC.Gestures.noteStoodUp) == "function" then
         activity.stoodUpNoted = true
         pcall(SC.Gestures.noteStoodUp, actor, U().nowMs())
     end
-    if Activities.restPostures[activity.kind] and activity.preserveSeating ~= true
+    if restPosture and activity.preserveSeating ~= true
         and SC.NativeActions and type(SC.NativeActions.leaveSeating) == "function" then
         pcall(SC.NativeActions.leaveSeating, actor)
     end
@@ -356,8 +351,7 @@ local function dangerPresent(snapshot, actor, now)
     if type(snapshot) ~= "table" then return false end
     local state = actor and states[actor]
     local activity = state and state.active
-    if type(activity) == "table" and activity.kind == "rest_bed"
-        and activity.sleepStarted == true then
+    if Activities.activityPosture(activity) == "bed" and activity.sleepStarted == true then
         -- Eyes shut. A sleeper wakes to being attacked, to a zombie it can
         -- hear right beside it, or to one thumping on a door or window
         -- nearby; the camp alarm wakes it with a shout (SCBaseAlert).
@@ -1134,7 +1128,8 @@ end
 -- proximity can never stand in for being able to touch the water.
 local function washSourceInReach(actor, activity)
     local utility = U()
-    if activity.kind=="shower" then
+    local definition = Activities.current(activity)
+    if definition and definition.showerInterior then
         local square=utility.squareOf(activity.object)
         local x,y=utility.position(actor)
         local sx,sy=utility.position(square)
@@ -1167,7 +1162,8 @@ end
 -- navigation rejected as an invalid destination).
 local function approachWashSource(actor, activity)
     local navigation = SC.Navigation
-    if activity.kind=="shower" then
+    local definition = Activities.current(activity)
+    if definition and definition.showerInterior then
         local square=U().squareOf(activity.object)
         if not square or not U().isSquareFree(square) then return false,"shower_interior_blocked" end
         if SC.NativeActions and SC.NativeActions.peekPacing and SC.NativeActions.peekPacing(actor) then
@@ -1628,7 +1624,7 @@ function Downtime.sleepPriority(object, knownKind)
         if rank ~= nil then return rank end
     end
     if knownKind == nil then knownKind = furnitureKind(object) end
-    return knownKind == "rest_bed" and 1 or nil
+    return Activities.posture(knownKind) == "bed" and 1 or nil
 end
 
 local function sameFurnitureContext(actorRoom, candidateSquare)
@@ -1677,7 +1673,7 @@ local function freeFurnitureAccess(actor, object)
         and SC.BedGeometry.sleepPriority(object) == 3
         and type(SC.BedGeometry.occupant) == "function"
         and SC.BedGeometry.occupant(object, actor) then return false, {}, "seat_spot_busy" end
-    if furnitureKind(object) == "rest_bed" and SC.BedGeometry then
+    if Activities.posture(furnitureKind(object)) == "bed" and SC.BedGeometry then
         local sprite = select(1, utility.call(object, "getSprite"))
         local grid = select(1, utility.call(sprite, "getSpriteGrid"))
         if grid then
@@ -1739,6 +1735,7 @@ local function linkedFloorFurniture(actor, state, current, seatOnly, tired,
     local active = base.active()
     local ax, ay, az = utility.position(actor)
     if not active or not ax then return fallback end
+    local bedOnly = Activities.posture(seatOnly) == "bed"
     local seen, checked = {}, 0
     for _, zone in ipairs(active.zones or {}) do
         if zone.kind == "area" and zone.z ~= math.floor(az) then
@@ -1760,11 +1757,12 @@ local function linkedFloorFurniture(actor, state, current, seatOnly, tired,
                                     Downtime._noteSleepBackup(actor, state, current, object, square, rank)
                                 end
                                 if tired and seatOnly ~= true and rank == 3 and tier == 3 then value = "rest_bed" end
-                                if value and (value ~= "rest_bed" or (rank or 1) == tier)
-                                    and (seatOnly ~= true or value == "sit")
-                                    and (seatOnly ~= "rest_bed"
-                                        or value == "rest_bed")
-                                    and (value ~= "rest_bed" or tired)
+                                local posture = value and Activities.posture(value)
+                                local bed = posture == "bed"
+                                if value and (not bed or (rank or 1) == tier)
+                                    and (seatOnly ~= true or posture == "furniture")
+                                    and (not bedOnly or bed)
+                                    and (not bed or tired)
                                     and not reservationHeldByOther(object, actor, current)
                                     and not furnitureCooling(state, object, current)
                                     and select(1, utility.call(object, "isFurnitureOccupied", actor)) ~= true
@@ -1778,15 +1776,16 @@ local function linkedFloorFurniture(actor, state, current, seatOnly, tired,
                                 end
                             end, 32)
                             if selected then
+                                local bed = Activities.posture(kind) == "bed"
                                 local activity = {
                                     kind = kind,
-                                    score = kind == "rest_bed" and 78 or 12,
+                                    score = bed and 78 or 12,
                                     object = selected, square = square,
                                     originSquare = utility.squareOf(actor),
                                     crossFloor = true,
                                     fact = { activity = kind },
                                 }
-                                if kind == "rest_bed" then return activity end
+                                if bed then return activity end
                                 fallback = fallback or activity
                             end
                         end
@@ -1879,7 +1878,7 @@ local function campBedActivity(actor, state, current, zoneKind, tier)
         utility.squareObjects(square, function(object)
             local value = furnitureKind(object)
             local rank = Downtime.sleepPriority(object, value or false)
-            if (value == "rest_bed" or rank == 3)
+            if (value and Activities.posture(value) == "bed" or rank == 3)
                 and not reservationHeldByOther(object, actor, current)
                 and not furnitureCooling(state, object, current)
                 and select(1, utility.call(object, "isFurnitureOccupied", actor)) ~= true then
@@ -1960,7 +1959,8 @@ end
 
 local function seatActivityAtTier(actor, state, current, seatOnly, tier)
     local utility = U()
-    if seatingStatus(actor) ~= "standing" and seatOnly ~= "rest_bed" then return nil end
+    local bedOnly = Activities.posture(seatOnly) == "bed"
+    if seatingStatus(actor) ~= "standing" and not bedOnly then return nil end
     if type(state) == "table" and (tonumber(current) or utility.nowMs())
         < (tonumber(state.furnitureBackoffUntil) or 0) then return nil end
     local x, y, z = utility.position(actor)
@@ -2008,10 +2008,12 @@ local function seatActivityAtTier(actor, state, current, seatOnly, tier)
                                 Downtime._noteSleepBackup(actor, state, current, object, square, rank)
                             end
                             if tired and seatOnly ~= true and rank == 3 and tier == 3 then value = "rest_bed" end
-                            if value and (value ~= "rest_bed" or (rank or 1) == tier)
-                                and (seatOnly ~= true or value == "sit")
-                                and (seatOnly ~= "rest_bed" or value == "rest_bed")
-                                and (value ~= "rest_bed" or tired)
+                            local posture = value and Activities.posture(value)
+                            local bed = posture == "bed"
+                            if value and (not bed or (rank or 1) == tier)
+                                and (seatOnly ~= true or posture == "furniture")
+                                and (not bedOnly or bed)
+                                and (not bed or tired)
                                 and not reservationHeldByOther(object, actor, current)
                                 and not furnitureCooling(state, object, current) then
                                 local occupied, occupiedOk = utility.call(object, "isFurnitureOccupied", actor)
@@ -2024,9 +2026,10 @@ local function seatActivityAtTier(actor, state, current, seatOnly, tier)
                         end, 32)
                     end
                     if found then
-                        local score = kind == "rest_bed" and 13 or 12
+                        local bed = Activities.posture(kind) == "bed"
+                        local score = bed and 13 or 12
                         if tired then
-                            score = (kind == "rest_bed" and 78 or 40)
+                            score = (bed and 78 or 40)
                                 + math.floor(fatigue * 10)
                         end
                         local candidate = {
@@ -2036,7 +2039,7 @@ local function seatActivityAtTier(actor, state, current, seatOnly, tier)
                             square = square,
                             fact = { activity = kind },
                         }
-                        if kind == "rest_bed" or seatOnly == true or not tired then
+                        if bed or seatOnly == true or not tired then
                             return candidate
                         end
                         chairFallback = chairFallback or candidate
@@ -2044,7 +2047,7 @@ local function seatActivityAtTier(actor, state, current, seatOnly, tier)
                     if scanned >= budget then
                         local linked = linkedFloorFurniture(actor, state, current,
                             seatOnly, tired, radius, chairFallback, tier)
-                        if linked and linked.kind == "rest_bed" then return linked end
+                        if linked and Activities.activityPosture(linked) == "bed" then return linked end
                         if tired and seatOnly ~= true then
                             local campBed, status = campBedActivity(actor, state,
                                 current, "area", tier)
@@ -2059,7 +2062,7 @@ local function seatActivityAtTier(actor, state, current, seatOnly, tier)
     end
     local linked = linkedFloorFurniture(actor, state, current,
         seatOnly, tired, radius, chairFallback, tier)
-    if linked and linked.kind == "rest_bed" then return linked end
+    if linked and Activities.activityPosture(linked) == "bed" then return linked end
     if tired and seatOnly ~= true then
         local campBed, status = campBedActivity(actor, state, current, "area", tier)
         if campBed then return campBed end
@@ -2071,14 +2074,14 @@ end
 local function seatActivity(actor, state, current, seatOnly)
     state.sleepSelectionBackups = {}
     local candidate, status = seatActivityAtTier(actor, state, current, seatOnly, 1)
-    if status == "searching" or candidate and candidate.kind == "rest_bed"
+    if status == "searching" or candidate and Activities.activityPosture(candidate) == "bed"
         or seatOnly == true then return candidate, status end
     local fatigue = U().characterStatValue(actor, "FATIGUE", 0)
     if not bedSleepEligible(actor, state, fatigue) then return candidate, status end
     for tier = 2, 3 do
         local backup, why = seatActivityAtTier(actor, state, current, seatOnly, tier)
         if why == "searching" then return nil, why end
-        if backup and backup.kind == "rest_bed" then return backup end
+        if backup and Activities.activityPosture(backup) == "bed" then return backup end
     end
     return candidate, status
 end
@@ -2135,7 +2138,7 @@ function Downtime._retireFurnitureApproach(actor, activity, reason)
 end
 
 local function approachFurniture(actor, activity)
-    if activity.kind == "rest_bed" and activity.lightChecked ~= true then
+    if Activities.activityPosture(activity) == "bed" and activity.lightChecked ~= true then
         local bedSquare = U().squareOf(activity.object)
         local bedroom = bedSquare and select(1, U().call(bedSquare, "getRoom"))
         if bedroom then
@@ -2744,15 +2747,15 @@ local function leaderCheckInTargetValid(actor, target, id)
     local token = supervisor()
     token = token and type(token.current) == "function" and token.current(target) or nil
     if token and token.owner ~= "downtime" then return false end
-    if token and (token.action == "rest_bed" or token.action == "wash_self"
-        or token.action == "wash_bandage") then return false end
+    local targetActivity = token and Activities.forRequest(token.action)
+    if targetActivity and targetActivity.protectsCheckIn then return false end
     local moving, known = utility.call(target, "isMoving")
     if known and moving == true then return false end
     return utility.distance(actor, target) <= 24
 end
 
-local function leaderCheckInActivity(actor, commands, state, current)
-    if commands.order ~= "base_duty" or ambientCooling(state, "leader_check_in", current)
+local function leaderCheckInActivity(actor, commands, state, current, coolingKey)
+    if commands.order ~= "base_duty" or ambientCooling(state, coolingKey, current)
         or current < (tonumber(state.leaderCheckInRetryAt) or 0)
         or not SC.Registry or type(SC.Registry.snapshot) ~= "function" then
         return nil
@@ -2846,12 +2849,13 @@ function CandidateOffers.bed(actor, commands, state, current, desiredKind)
     return bed and { SC.DowntimeActivities.bindActivity(bed) } or {}, status
 end
 
-function CandidateOffers.leader(actor, commands, state, current)
-    return leaderCheckInActivity(actor, commands, state, current)
+function CandidateOffers.leader(actor, commands, state, current, _, _, _, _, _, policy)
+    return leaderCheckInActivity(actor, commands, state, current, policy.row.coolingKey)
 end
 
-function CandidateOffers.requestedLeader(actor, commands, state, current)
-    local visit = CandidateOffers.leader(actor, commands, state, current)
+function CandidateOffers.requestedLeader(actor, commands, state, current, desiredKind)
+    local request = Activities.forRequest(desiredKind)
+    local visit = leaderCheckInActivity(actor, commands, state, current, request.coolingKey)
     return visit and { SC.DowntimeActivities.bindActivity(visit) } or {}
 end
 
@@ -3167,7 +3171,8 @@ local function reserveActivity(actor, activity, now)
     end
     -- A switched-on receiver is shared room ambience: several seated
     -- companions may listen without claiming the radio from one another.
-    if (activity.kind ~= "radio_listen" and activity.kind ~= "tv_watch" and not take(activity.object))
+    local definition = Activities.current(activity)
+    if (not (definition and definition.sharedDevice) and not take(activity.object))
         or not take(activity.craftSurface)
         or not take(activity.watchSquare)
         or not take(activity.item) or not take(activity.material) then
@@ -3175,7 +3180,7 @@ local function reserveActivity(actor, activity, now)
         return false
     end
     -- Every tile of a bed leads to the same mattress, whichever one was found.
-    if activity.kind == "rest_bed" and SC.BedGeometry
+    if definition and definition.posture == "bed" and SC.BedGeometry
         and type(SC.BedGeometry.segments) == "function" then
         activity.bedSegments = {}
         for _, segment in ipairs(SC.BedGeometry.segments(activity.object)) do
@@ -3219,40 +3224,67 @@ local function activityTargetKey(activity)
     return tostring(activity.kind) .. ":" .. tostring(utility.itemType(target))
 end
 
-local function releaseDowntimeResources(actor, state, activity, reason)
-    activity = activity or state and state.active
-    if not activity then return true, reason or "no_activity" end
-    if activity.kind == "workout" and SC.NativeWorkout then
+local Lifecycle = {}
+
+function Lifecycle.releaseComputer(actor, activity)
+    if SC.ComputerUse then SC.ComputerUse.release(actor, activity) end
+end
+
+function Lifecycle.releaseBed(actor, activity, reason)
+    rememberBedExit(actor, activity, reason)
+    if activity.sleepStarted == true then
+        local state = stateFor(actor)
+        state.lastBedWakeHour = gameHours()
+    end
+    wakeFromBed(actor, activity)
+end
+
+function Lifecycle.saveShowerOutfit(actor, activity)
+    return SC.HygieneClothing and SC.HygieneClothing.outfitForSave(actor, activity) or nil
+end
+
+function Lifecycle.cancelWorkout(actor, activity, _, reason)
+    if SC.NativeWorkout then
         local stopped, why = SC.NativeWorkout.cancel(actor, activity, reason)
         if not stopped then return false, why end
     end
+    return true
+end
+
+function Lifecycle.cancelHabit(actor, activity, _, reason)
     if SC.Habits and SC.Habits.handles(activity) then
         local stopped, why = SC.Habits.cancel(actor, activity, reason)
         if stopped ~= true then return false, why end
     end
-    if activity.nativeStarted and SC.NativeActions
-        and SC.NativeActions.ownsDowntimeAction(actor, activity) then
-        local okay, stopped, why = pcall(SC.NativeActions.cancelWork, actor, reason or "downtime_cancelled")
-        if not okay or stopped ~= true then return false, why or "native_care_release_pending" end
+    return true
+end
+
+function Lifecycle.releaseMending(actor, activity, state, reason)
+    local returned, why = SC.Tailoring.release(actor, activity, reason)
+    if returned ~= true then return false, why end
+    state.patchProbeAt = U().nowMs() + 15000
+    return true
+end
+
+function Lifecycle.restoreShower(actor, activity, _, reason)
+    local restored, why = restoreShowerClothes(actor, activity, true)
+    if restored ~= true then
+        activity.cancelRequestedReason = reason or "shower_restore_pending"
+        return false, why or "shower_clothing_restore_pending"
     end
-    if activity.kind == "patch" then
-        local returned, why = SC.Tailoring.release(actor, activity, reason)
-        if returned ~= true then return false, why end
-        state.patchProbeAt = U().nowMs() + 15000
-    end
-    if activity.kind == "shower" then
-        local restored, why = restoreShowerClothes(actor, activity, true)
-        if restored ~= true then
-            activity.cancelRequestedReason = reason or "shower_restore_pending"
-            return false, why or "shower_clothing_restore_pending"
-        end
-    end
-    if activity.kind == "window_watch" and activity.watchCrouched == true then
+    return true
+end
+
+function Lifecycle.releaseWindow(actor, activity)
+    if activity.watchCrouched == true then
         U().call(actor, "setSneaking", activity.wasSneaking == true)
         activity.watchCrouched = nil
     end
-    if activity.kind == "clean_base" and SC.NativeActions
-        and type(SC.NativeActions.cancelWork) == "function" then
+    return true
+end
+
+function Lifecycle.releaseCleaning(actor, activity, _, reason)
+    if SC.NativeActions and type(SC.NativeActions.cancelWork) == "function" then
         local called, released, pending = SC.Call.checked("downtime", "release-work-action",
             SC.NativeActions.cancelWork, actor, reason or "downtime_cancelled")
         if not called or released ~= true then
@@ -3261,61 +3293,110 @@ local function releaseDowntimeResources(actor, state, activity, reason)
             return false, pending or "native_cleaning_release_pending"
         end
     end
+    return true
+end
+
+function Lifecycle.retireFurniture(actor, activity, reason)
+    return Downtime._retireFurnitureApproach(actor, activity, reason or "downtime_cancelled")
+end
+
+function Lifecycle.abandonDiary(actor, activity)
+    -- An interrupted entry leaves no page behind.
+    if SC.Diary and type(SC.Diary.abandonWrite) == "function" then
+        pcall(SC.Diary.abandonWrite, actor, activity.diary)
+    end
+end
+
+function Lifecycle.releaseNativeCare(actor, activity, reason)
+    if activity.nativeStarted and SC.NativeActions
+        and SC.NativeActions.ownsDowntimeAction(actor, activity) then
+        local okay, stopped, why = pcall(SC.NativeActions.cancelWork, actor, reason or "downtime_cancelled")
+        if not okay or stopped ~= true then return false, why or "native_care_release_pending" end
+    end
+    return true
+end
+
+function Lifecycle.releaseApproach(actor, activity, reason, effects)
     if SC.NativeActions and type(SC.NativeActions.cancelVisual) == "function"
-        and activity.startedAt and activity.kind ~= "shower" then
+        and activity.startedAt and not (effects and effects.skipVisual) then
         SC.Call.checked("downtime", "release-visual-action",
             SC.NativeActions.cancelVisual, actor, reason or "downtime_cancelled")
     end
-    if activity.kind == "sit" or activity.kind == "rest_bed" then
-        local retired, why = Downtime._retireFurnitureApproach(actor, activity,
-            reason or "downtime_cancelled")
+    if effects and effects.route then
+        local retired, why = effects.route(actor, activity, reason)
         if retired ~= true then return false, why end
     elseif activity.approaching and SC.Navigation and type(SC.Navigation.cancel) == "function" then
         SC.Call.checkedUnless("downtime", "release-path", false,
             SC.Navigation.cancel, actor, reason or "downtime_cancelled")
     end
-    releaseActivity(actor, activity, reason)
-    -- An interrupted diary entry leaves no page behind.
-    if activity.kind == "write_diary" and SC.Diary and type(SC.Diary.abandonWrite) == "function" then
-        pcall(SC.Diary.abandonWrite, actor, activity.diary)
+    return true
+end
+
+Activities.bindEffectHooks("releaseEffects", Lifecycle)
+
+local function releaseDowntimeResources(actor, state, activity, reason)
+    activity = activity or state and state.active
+    if not activity then return true, reason or "no_activity" end
+    local definition = activity.definition
+    if definition == nil then definition = Activities.bindActivity(activity).definition end
+    local effects = definition and definition.releaseEffects
+    if effects and effects.owner then
+        local stopped, why = effects.owner(actor, activity, state, reason)
+        if stopped ~= true then return false, why end
     end
+    local stopped, why = Lifecycle.releaseNativeCare(actor, activity, reason)
+    if stopped ~= true then return false, why end
+    if effects and effects.resources then
+        local released, resourceReason = effects.resources(actor, activity, state, reason)
+        if released ~= true then return false, resourceReason end
+    end
+    local retired, routeReason = Lifecycle.releaseApproach(actor, activity, reason, effects)
+    if retired ~= true then return false, routeReason end
+    releaseActivity(actor, activity, reason)
+    if effects and effects.after then effects.after(actor, activity) end
     if state and state.active == activity then state.active = nil end
     return true, reason or "cancelled"
 end
+
+function Lifecycle.retryLeader(_, state)
+    state.leaderCheckInRetryAt = U().nowMs() + 120000
+end
+
+function Lifecycle.retryComputer(_, state)
+    state.computerRetryAt = U().nowMs() + 120000
+end
+
+function Lifecycle.retryCleaning(activity, state)
+    if activity.square then
+        state.cleanRetryAt = state.cleanRetryAt
+            or setmetatable({}, { __mode = "k" })
+        state.cleanRetryAt[activity.square] = U().nowMs() + 120000
+    end
+end
+
+function Lifecycle.coolSeat(activity, state, reason)
+    -- A blocked route belongs to this seat. Other seat failures may affect
+    -- every nearby chair, so keep the broader backoff for those failures.
+    coolFurniture(state, activity.object, U().nowMs())
+    local routeBlocked = reason == "seat_spot_busy"
+        or type(reason) == "string"
+        and (string.find(reason, "path_blocked:", 1, true) == 1
+            or reason == "no_interaction_targets")
+    if not routeBlocked then
+        state.furnitureBackoffUntil = U().nowMs()
+            + (U().config("downtimeFurnitureFailureCooldownMs"))
+    end
+end
+
+Activities.bindHooks("fail", Lifecycle)
 
 local function failActivity(actor, state, reason, detail, unstarted)
     local activity = unstarted or state and state.active
     if not activity then return false, reason or "no_activity" end
     debugTrace(actor, "finish_blocked", activity, reason)
-    if activity.kind == "leader_check_in" then
-        state.leaderCheckInRetryAt = U().nowMs() + 120000
-    end
-    if activity.kind == "computer_use" then
-        state.computerRetryAt = U().nowMs() + 120000
-    end
-    if activity.kind == "clean_base" and activity.square then
-        state.cleanRetryAt = state.cleanRetryAt
-            or setmetatable({}, { __mode = "k" })
-        state.cleanRetryAt[activity.square] = U().nowMs() + 120000
-    end
-    if activity.kind == "sit" or activity.kind == "rest_bed" then
-        -- A rejected/invalid seat should not monopolize every downtime pass.
-        -- Remember the exact object long enough for another activity or piece
-        -- of furniture to win while the world topology remains unchanged.
-        coolFurniture(state, activity.object, U().nowMs())
-        -- A blocked approach describes this chair's route, not the other
-        -- chairs in the room. Let the next ordinary downtime pass try a
-        -- different object. Native seating failures can affect every chair,
-        -- so retain the broader backoff for those cases.
-        local routeBlocked = reason == "seat_spot_busy"
-            or type(reason) == "string"
-            and (string.find(reason, "path_blocked:", 1, true) == 1
-                or reason == "no_interaction_targets")
-        if not routeBlocked then
-            state.furnitureBackoffUntil = U().nowMs()
-                + (U().config("downtimeFurnitureFailureCooldownMs"))
-        end
-    end
+    local definition = activity.definition
+    if definition == nil then definition = Activities.bindActivity(activity).definition end
+    if definition and definition.fail then definition.fail(activity, state, reason) end
     if unstarted then
         -- Early care refusals own reservations but have no native work to undo.
         releaseActivity(actor, activity, reason)
@@ -3335,6 +3416,8 @@ end
 local function beginSupervisedActivity(actor, state, activity)
     local service = supervisor()
     if not service then return true end
+    local definition = Activities.current(activity)
+    local posture = definition and definition.posture
     local token, reason = service.begin(actor, {
         owner = "downtime", action = tostring(activity.kind),
         targetKey = activityTargetKey(activity),
@@ -3342,18 +3425,18 @@ local function beginSupervisedActivity(actor, state, activity)
             or activity.kind,
         priority = service.Priority.DOWNTIME,
         interruptible = true, requiresVisual = false,
-        passengerPose = activity.kind == "read",
+        passengerPose = definition and definition.passengerPose or false,
         -- Vanilla furniture rest can shift the actor about 0.3 tile after it
         -- reports a seated pose. Keep the generic 0.25-tile invariant for
         -- other work, but allow that final cushion alignment here.
-        poseMaximumDisplacement = (activity.kind == "sit"
-            or activity.kind == "rest_bed") and 0.5 or nil,
+        poseMaximumDisplacement = (posture == "furniture" or posture == "bed") and 0.5 or nil,
         deadlines = activity.deadlines,
         allowedActions = {
             [activity.kind] = true,
             move_to_seat = true, move_to_water_source = true, move_to_corpse = true,
             move_to_base_storage = true, move_to_window = true,
-            loot_container = activity.kind == "patch" or SC.Habits and SC.Habits.handles(activity) or nil,
+            loot_container = definition and definition.mending
+                or SC.Habits and SC.Habits.handles(activity) or nil,
             move_to_light_switch = true, face_alert = true,
             move_to_clean_stain = true, move_to_tv = true,
             move_to_radio = true,
@@ -3381,13 +3464,13 @@ local function beginSupervisedActivity(actor, state, activity)
     end
     activity.supervisorToken = token
     local resources = {}
-    if activity.object and activity.kind ~= "radio_listen" and activity.kind ~= "tv_watch" then
+    if activity.object and not (definition and definition.sharedDevice) then
         resources[#resources + 1] = activity.object
     end
     if activity.item then resources[#resources + 1] = activity.item end
     if activity.material then resources[#resources + 1] = activity.material end
     for _, value in ipairs(activity.scraps or {}) do resources[#resources + 1] = value end
-    if activity.kind == "patch" then
+    if definition and definition.mending then
         for _, entry in ipairs(activity.entries) do resources[#resources + 1] = entry.item end
     end
     for _, value in ipairs(resources) do
@@ -3423,10 +3506,11 @@ local function startNativeCare(actor, state, activity, current)
         return false, "native_care_unavailable", state.active ~= activity and activity or nil
     end
     state.active = activity
+    local definition = Activities.current(activity)
     local accepted, reason = SC.NativeActions.startDowntimeAction(actor, activity, function()
         if states[actor] ~= state or state.active ~= activity
             or (commandState(actor).commandSerial or 0) ~= activity.commandSerial then return false end
-        if activity.kind == "patch" and not SC.Tailoring.eligible(actor, commandState(actor)) then return false end
+        if definition and definition.mending and not SC.Tailoring.eligible(actor, commandState(actor)) then return false end
         if activity.object and (not washSourceValid(activity.object)
             or not washSourceInReach(actor, activity)) then return false end
         if activity.craftSurface and (not reservations[activity.craftSurface]
@@ -3434,7 +3518,7 @@ local function startNativeCare(actor, state, activity, current)
         for _, item in ipairs(activity.nativeInputs or {}) do
             if not reservations[item] or reservations[item].actor ~= actor then return false end
         end
-        if activity.kind == "wash_bandage" and activity.waterItem then
+        if definition and definition.washDressing and activity.waterItem then
             local entries = SC.BandageWash.inventoryEntries(actor)
             if not entries or not washSemiSafe(actor)
                 or hasCleanDressing(actor, entries, activity.washOutputs) then return false end
@@ -3449,7 +3533,8 @@ local function startNativeCare(actor, state, activity, current)
 end
 
 local function startCareActivity(actor, state, activity, current)
-    if activity.kind == "shower" then
+    local definition = Activities.current(activity)
+    if definition and definition.showerInterior then
         if not showerSourceValid(activity.object) then
             return false, "shower_source_unavailable", state.active ~= activity and activity or nil
         end
@@ -4490,6 +4575,7 @@ local Completion = {
     nativeCare = completeRepair,
     craft = completeCraft,
     shower = completeShower,
+    restoreWindowCrouch = Lifecycle.releaseWindow,
 }
 
 function Completion.accepted(_, activity)
@@ -4682,13 +4768,6 @@ function Completion.sayCleaningDone(actor, activity)
     end
 end
 
-function Completion.restoreWindowCrouch(actor, activity)
-    if activity.watchCrouched == true then
-        U().call(actor, "setSneaking", activity.wasSneaking == true)
-        activity.watchCrouched = nil
-    end
-end
-
 function Completion.record(actor, state, activity, now, definition, effects)
     if effects and effects.beforeDiary then effects.beforeDiary(actor, activity, state, now) end
     if SC.Diary and type(SC.Diary.noteDowntime) == "function" then
@@ -4839,16 +4918,11 @@ end
 -- settles back into its actual original bag before the next one is prepared.
 local function settledCareActivity(actor, state, current)
     local activity = state.active
-    if activity.kind == "wash_bandage" and activity.washBatch then
-        if not activity.washResultRecorded then
-            activity.washResultRecorded = true
-            activity.washOutputs[activity.nativeOutput] = true
-            activity.fact.washedCount = (activity.fact.washedCount or 0) + 1
-        end
-        if activity.washBatchIndex < #activity.washBatch then
-            activity.washBatchWaiting = true
-            return true, "wash_bandage"
-        end
+    if activity.definition == nil then Activities.bindActivity(activity) end
+    local hook = activity.definition and activity.definition.settleNativeCare
+    if hook then
+        local result, reason = hook(activity)
+        if result ~= nil then return result, reason end
     end
     return finishActivity(actor, state, current)
 end
@@ -4958,7 +5032,7 @@ end
 function Downtime.wakeForAlarm(actor)
     local state = actor and states[actor]
     local activity = state and state.active
-    if type(activity) ~= "table" or activity.kind ~= "rest_bed" then return false end
+    if Activities.activityPosture(activity) ~= "bed" then return false end
     local cancelled = Downtime.cancel(actor, "woken_by_alarm")
     if cancelled ~= true then return false end
     state.alarmInterruptedSleep = true
@@ -4979,8 +5053,6 @@ end
 function Downtime._sleepStateForTests(actor, activity)
     stateFor(actor).active = Activities.bindActivity(activity)
 end
-
-local parkingLeisure = { read = true, sit = true, write_diary = true }
 
 function Downtime.parkingExitCamp(actor, commands)
     commands = commands or commandState(actor)
@@ -5030,291 +5102,324 @@ end
 
 local ActivityUpdate = {}
 
-function ActivityUpdate.poll(actor, state, commands, snapshot, current, utility)
-    if (commands.commandSerial or 0) ~= state.active.commandSerial then
-        Downtime.cancel(actor, "new_order")
-        return false, "cancelled_for_order"
+function ActivityUpdate.pollHabit(actor, state, commands, snapshot, current)
+    if not SC.Habits or not SC.Habits.handles(state.active) then return nil end
+    local activity = state.active
+    local completed, reason = SC.Habits.poll(actor, activity, commands, snapshot, current)
+    if completed == true then return finishActivity(actor, state, current) end
+    if completed == false then return failActivity(actor, state, reason) end
+    if activity.nativeHabitStarted and not activity.habitAnimating then
+        transitionActivity(activity, "animating", { action = activity.kind })
+        activity.habitAnimating = true
     end
-    if SC.Habits and SC.Habits.handles(state.active) then
-        local activity = state.active
-        local completed, reason = SC.Habits.poll(actor, activity, commands, snapshot, current)
-        if completed == true then return finishActivity(actor, state, current) end
-        if completed == false then return failActivity(actor, state, reason) end
-        if activity.nativeHabitStarted and not activity.habitAnimating then
-            transitionActivity(activity, "animating", { action = activity.kind })
-            activity.habitAnimating = true
+    return true, activity.kind
+end
+
+function ActivityUpdate.pollShowerClothes(actor, state, commands, snapshot, current)
+    local activity = state.active
+    if activity.showerPhase ~= "undressing" and activity.showerPhase ~= "dressing" then return nil end
+    local restoring = activity.showerPhase == "dressing"
+    local ready, why = showerClothingStep(actor, activity, restoring, false)
+    if ready == false then return failActivity(actor, state, why) end
+    if ready == nil then
+        reserveActivity(actor, activity, current)
+        local service = supervisor()
+        if service and activity.supervisorToken then
+            service.progress(activity.supervisorToken, "shower_clothing:"..tostring(current), {action="shower"})
+        end
+        return true, why
+    end
+    if restoring then return finishActivity(actor, state, current) end
+    local started, reason = startCareActivity(actor, state, activity, current)
+    if not started then return failActivity(actor, state, reason) end
+    return true, "shower"
+end
+
+function ActivityUpdate.pollMendingSupplies(actor, state, commands, snapshot, current)
+    if state.active.nativeStarted then return nil end
+    return Downtime.startMending(actor, state, state.active, commands, current)
+end
+
+function ActivityUpdate.settleShower(activity)
+    if not activity.showerClothes then return nil end
+    activity.showerPhase, activity.showerClothingIndex = "dressing", 1
+    return true, "getting_dressed"
+end
+
+function ActivityUpdate.settleDressingWash(activity)
+    if not activity.washBatch then return nil end
+    if not activity.washResultRecorded then
+        activity.washResultRecorded = true
+        activity.washOutputs[activity.nativeOutput] = true
+        activity.fact.washedCount = (activity.fact.washedCount or 0) + 1
+    end
+    if activity.washBatchIndex < #activity.washBatch then
+        activity.washBatchWaiting = true
+        return true, "wash_bandage"
+    end
+end
+
+function ActivityUpdate.pollNativeCare(actor, state, current)
+    local activity, native = state.active, SC.NativeActions
+    if not native or not native.ownsDowntimeAction(actor, activity) then
+        -- The status facade may already have returned the staged items
+        -- after its five-second result window. A verified effect is
+        -- still complete; never mistake that cleanup for lost work.
+        if native and activity.nativeCompleted == true and native.workKind(actor) == nil then
+            activity.nativeSettled = true
+            return settledCareActivity(actor, state, current)
+        end
+        return failActivity(actor, state, "native_care_ownership_lost")
+    end
+    local timeout = activity.recipeReading and activity.deadlines.animating or 180000
+    if current - (activity.nativeStartedAt or current) > timeout then
+        return failActivity(actor, state, "native_care_timeout")
+    end
+    if native.isWorkActive(actor) then
+        if not reserveActivity(actor, activity, current) then
+            return failActivity(actor, state, "native_care_reservation_lost")
+        end
+        local service = supervisor()
+        if service and activity.supervisorToken then
+            service.progress(activity.supervisorToken, "native_care:" .. tostring(current), { action = activity.kind })
         end
         return true, activity.kind
     end
-    if state.active.washBatchWaiting then return continueWashBatch(actor, state, current) end
-    if state.active.kind == "shower" and (state.active.showerPhase == "undressing"
-        or state.active.showerPhase == "dressing") then
-        local activity = state.active
-        local restoring = activity.showerPhase == "dressing"
-        local ready, why = showerClothingStep(actor, activity, restoring, false)
-        if ready == false then return failActivity(actor, state, why) end
-        if ready == nil then
-            reserveActivity(actor, activity, current)
-            local service = supervisor()
-            if service and activity.supervisorToken then
-                service.progress(activity.supervisorToken, "shower_clothing:"..tostring(current), {action="shower"})
-            end
-            return true, why
-        end
-        if restoring then return finishActivity(actor, state, current) end
-        local started, reason = startCareActivity(actor, state, activity, current)
-        if not started then return failActivity(actor, state, reason) end
-        return true, "shower"
+    if activity.recipeReading and not activity.nativeCompleted then
+        local _, reason = native.workActionStatus(actor, activity.recipeReadingJobId)
+        activity.nativeFailure = reason
     end
-    if state.active.kind == "patch" and not state.active.nativeStarted then
-        return Downtime.startMending(actor, state, state.active, commands, current)
+    local released, reason = native.finishWork(actor)
+    if released ~= true then return true, reason or "native_care_release_pending" end
+    activity.nativeSettled = true
+    if activity.nativeCompleted ~= true then return failActivity(actor, state, activity.nativeFailure or "native_care_incomplete") end
+    return settledCareActivity(actor, state, current)
+end
+
+function ActivityUpdate.pollLeaderVisit(actor, state, commands, snapshot, current, utility)
+    local visit = state.active
+    if visit.approaching then
+        local accepted, status = approachLeaderCheckIn(actor, visit)
+        if not accepted then return failActivity(actor, state,
+            status or "check_in_route_failed") end
+        transitionActivity(visit, "approaching", { status = status })
+        if status ~= "arrived" then return true, "approaching_companion" end
+        local spoken, reason = speakLeaderCheckIn(actor, visit, current)
+        if not spoken then return failActivity(actor, state, reason) end
+        transitionActivity(visit, "waiting", { action = visit.kind })
+        return true, "leader_check_in"
+    end
+    if not leaderCheckInTargetValid(actor, visit.target, visit.targetId)
+        or not utility.sameFloor(actor, visit.target)
+        or utility.distance(actor, visit.target) > 3 then
+        return failActivity(actor, state, "check_in_partner_moved")
+    end
+    if current < (visit.replyAt or current) then
+        return true, "leader_check_in_waiting"
+    end
+    local name = tostring(utility.nameOf(actor) or "friend")
+    name = string.match(name, "^(%S+)") or "friend"
+    visit.replied = SC.Dialogue and SC.Dialogue.say(visit.target,
+        "downtime.leader_check_in.reply", LEADER_CHECK_IN_REPLY,
+        { name }) == true
+    if not visit.replied then return failActivity(actor, state,
+        "check_in_reply_rejected") end
+    return finishActivity(actor, state, current)
+end
+
+function ActivityUpdate.pollComputer(actor, state, commands, snapshot, current, utility)
+    local computer = state.active
+    if not SC.ComputerUse or not SC.ComputerUse.valid(actor, computer,
+        computer.approaching ~= true) then
+        return failActivity(actor, state, "computer_unavailable")
+    end
+    if computer.approaching then
+        local accepted, status = SC.ComputerUse.approach(actor, computer)
+        if not accepted then return failActivity(actor, state, status) end
+        if status ~= "arrived" then return true, "approaching_computer" end
+        local started, reason = SC.ComputerUse.start(actor, computer, current)
+        if not started then return failActivity(actor, state, reason) end
+    end
+end
+
+function ActivityUpdate.pollTelevision(actor, state, commands, snapshot, current, utility)
+    local watching = state.active
+    if watching.powerNight and SC.PowerNight and not SC.PowerNight.mayJoin(actor) then
+        return finishActivity(actor,state,current)
+    end
+    if not SC.TVWatching
+        or not SC.TVWatching.valid(actor, watching, false) then
+        return failActivity(actor, state, "tv_turned_off")
+    end
+    if watching.approaching then
+        local accepted, status = SC.TVWatching.approach(actor, watching)
+        if not accepted then return failActivity(actor, state,
+            status or "route_failed") end
+        if status ~= "arrived" then
+            transitionActivity(watching, "approaching", { status = status })
+            return true, "approaching_tv"
+        end
+        local started, reason = SC.TVWatching.start(actor, watching, current)
+        if not started then return failActivity(actor, state, reason) end
+        transitionActivity(watching, "waiting", { action = "tv_watch" })
+    end
+    if not SC.TVWatching.valid(actor, watching, true) then
+        return failActivity(actor, state, "tv_view_lost")
+    end
+    if current - watching.startedAt >= watching.durationMs then
+        return finishActivity(actor, state, current)
+    end
+    return true, "watching_tv"
+end
+
+function ActivityUpdate.pollRadioSetup(actor, state, commands, snapshot, current, utility)
+    local tuning = state.active
+    if tuning.approaching then
+        if not SC.RadioListening.valid(actor, tuning, false) then
+            return failActivity(actor, state, "radio_unavailable")
+        end
+        local accepted, status = SC.RadioListening.approach(actor, tuning)
+        if not accepted then return failActivity(actor, state,
+            status or "radio_route_failed") end
+        if status ~= "arrived" then
+            transitionActivity(tuning, "approaching", { status = status })
+            return true, "approaching_radio"
+        end
+        local ready, reason = SC.RadioListening.setup(actor, tuning)
+        if not ready then return failActivity(actor, state, reason) end
+        transitionActivity(tuning, "waiting", { action = "radio_setup" })
+    end
+    return finishActivity(actor, state, current)
+end
+
+function ActivityUpdate.pollRadioListen(actor, state, commands, snapshot, current, utility)
+    local listening = state.active
+    if listening.powerNight and SC.PowerNight and not SC.PowerNight.mayJoin(actor) then
+        return finishActivity(actor,state,current)
+    end
+    if not SC.RadioListening.valid(actor, listening, true) then
+        return failActivity(actor, state, "radio_listening_lost")
+    end
+    if current - listening.startedAt >= listening.durationMs then
+        return finishActivity(actor, state, current)
+    end
+    return true, "listening_radio"
+end
+
+function ActivityUpdate.poll(actor, state, commands, snapshot, current, utility)
+    local activity = state.active
+    if (commands.commandSerial or 0) ~= activity.commandSerial then
+        Downtime.cancel(actor, "new_order")
+        return false, "cancelled_for_order"
+    end
+    if activity.definition == nil then Activities.bindActivity(activity) end
+    local definition = activity.definition
+    local early = definition and definition.pollEarly
+    if early then
+        local result, reason = early(actor, state, commands, snapshot, current)
+        if result ~= nil then return result, reason end
+    end
+    if state.active.washBatchWaiting then return continueWashBatch(actor, state, current) end
+    local prepare = definition and definition.pollBeforeNative
+    if prepare then
+        local result, reason = prepare(actor, state, commands, snapshot, current)
+        if result ~= nil then return result, reason end
     end
     if state.active.skillReading and state.active.nativeStarted then
         return SkillReading.update(actor, state, current)
     end
-    if state.active.nativeStarted then
-        local activity, native = state.active, SC.NativeActions
-        if not native or not native.ownsDowntimeAction(actor, activity) then
-            -- The status facade may already have returned the staged items
-            -- after its five-second result window. A verified effect is
-            -- still complete; never mistake that cleanup for lost work.
-            if native and activity.nativeCompleted == true and native.workKind(actor) == nil then
-                activity.nativeSettled = true
-                if activity.kind == "shower" and activity.showerClothes then
-                    activity.showerPhase, activity.showerClothingIndex = "dressing", 1
-                    return true, "getting_dressed"
-                end
-                return settledCareActivity(actor, state, current)
-            end
-            return failActivity(actor, state, "native_care_ownership_lost")
-        end
-        local timeout = activity.recipeReading and activity.deadlines.animating or 180000
-        if current - (activity.nativeStartedAt or current) > timeout then
-            return failActivity(actor, state, "native_care_timeout")
-        end
-        if native.isWorkActive(actor) then
-            if not reserveActivity(actor, activity, current) then
-                return failActivity(actor, state, "native_care_reservation_lost")
-            end
-            local service = supervisor()
-            if service and activity.supervisorToken then
-                service.progress(activity.supervisorToken, "native_care:" .. tostring(current), { action = activity.kind })
-            end
-            return true, activity.kind
-        end
-        if activity.recipeReading and not activity.nativeCompleted then
-            local _, reason = native.workActionStatus(actor, activity.recipeReadingJobId)
-            activity.nativeFailure = reason
-        end
-        local released, reason = native.finishWork(actor)
-        if released ~= true then return true, reason or "native_care_release_pending" end
-        activity.nativeSettled = true
-        if activity.nativeCompleted ~= true then return failActivity(actor, state, activity.nativeFailure or "native_care_incomplete") end
-        if activity.kind == "shower" and activity.showerClothes then
-            activity.showerPhase, activity.showerClothingIndex = "dressing", 1
-            return true, "getting_dressed"
-        end
-        return settledCareActivity(actor, state, current)
-    end
-    if state.active.kind == "leader_check_in" then
-        local visit = state.active
-        if visit.approaching then
-            local accepted, status = approachLeaderCheckIn(actor, visit)
-            if not accepted then return failActivity(actor, state,
-                status or "check_in_route_failed") end
-            transitionActivity(visit, "approaching", { status = status })
-            if status ~= "arrived" then return true, "approaching_companion" end
-            local spoken, reason = speakLeaderCheckIn(actor, visit, current)
-            if not spoken then return failActivity(actor, state, reason) end
-            transitionActivity(visit, "waiting", { action = visit.kind })
-            return true, "leader_check_in"
-        end
-        if not leaderCheckInTargetValid(actor, visit.target, visit.targetId)
-            or not utility.sameFloor(actor, visit.target)
-            or utility.distance(actor, visit.target) > 3 then
-            return failActivity(actor, state, "check_in_partner_moved")
-        end
-        if current < (visit.replyAt or current) then
-            return true, "leader_check_in_waiting"
-        end
-        local name = tostring(utility.nameOf(actor) or "friend")
-        name = string.match(name, "^(%S+)") or "friend"
-        visit.replied = SC.Dialogue and SC.Dialogue.say(visit.target,
-            "downtime.leader_check_in.reply", LEADER_CHECK_IN_REPLY,
-            { name }) == true
-        if not visit.replied then return failActivity(actor, state,
-            "check_in_reply_rejected") end
-        return finishActivity(actor, state, current)
-    end
-    if state.active.kind == "computer_use" then
-        local computer = state.active
-        if not SC.ComputerUse or not SC.ComputerUse.valid(actor, computer,
-            computer.approaching ~= true) then
-            return failActivity(actor, state, "computer_unavailable")
-        end
-        if computer.approaching then
-            local accepted, status = SC.ComputerUse.approach(actor, computer)
-            if not accepted then return failActivity(actor, state, status) end
-            if status ~= "arrived" then return true, "approaching_computer" end
-            local started, reason = SC.ComputerUse.start(actor, computer, current)
-            if not started then return failActivity(actor, state, reason) end
-        end
-    end
-    if state.active.kind == "tv_watch" then
-        local watching = state.active
-        if watching.powerNight and SC.PowerNight and not SC.PowerNight.mayJoin(actor) then
-            return finishActivity(actor,state,current)
-        end
-        if not SC.TVWatching
-            or not SC.TVWatching.valid(actor, watching, false) then
-            return failActivity(actor, state, "tv_turned_off")
-        end
-        if watching.approaching then
-            local accepted, status = SC.TVWatching.approach(actor, watching)
-            if not accepted then return failActivity(actor, state,
-                status or "route_failed") end
-            if status ~= "arrived" then
-                transitionActivity(watching, "approaching", { status = status })
-                return true, "approaching_tv"
-            end
-            local started, reason = SC.TVWatching.start(actor, watching, current)
-            if not started then return failActivity(actor, state, reason) end
-            transitionActivity(watching, "waiting", { action = "tv_watch" })
-        end
-        if not SC.TVWatching.valid(actor, watching, true) then
-            return failActivity(actor, state, "tv_view_lost")
-        end
-        if current - watching.startedAt >= watching.durationMs then
-            return finishActivity(actor, state, current)
-        end
-        return true, "watching_tv"
-    end
-    if state.active.kind == "radio_setup" then
-        local tuning = state.active
-        if tuning.approaching then
-            if not SC.RadioListening.valid(actor, tuning, false) then
-                return failActivity(actor, state, "radio_unavailable")
-            end
-            local accepted, status = SC.RadioListening.approach(actor, tuning)
-            if not accepted then return failActivity(actor, state,
-                status or "radio_route_failed") end
-            if status ~= "arrived" then
-                transitionActivity(tuning, "approaching", { status = status })
-                return true, "approaching_radio"
-            end
-            local ready, reason = SC.RadioListening.setup(actor, tuning)
-            if not ready then return failActivity(actor, state, reason) end
-            transitionActivity(tuning, "waiting", { action = "radio_setup" })
-        end
-        return finishActivity(actor, state, current)
-    end
-    if state.active.kind == "radio_listen" then
-        local listening = state.active
-        if listening.powerNight and SC.PowerNight and not SC.PowerNight.mayJoin(actor) then
-            return finishActivity(actor,state,current)
-        end
-        if not SC.RadioListening.valid(actor, listening, true) then
-            return failActivity(actor, state, "radio_listening_lost")
-        end
-        if current - listening.startedAt >= listening.durationMs then
-            return finishActivity(actor, state, current)
-        end
-        return true, "listening_radio"
+    if state.active.nativeStarted then return ActivityUpdate.pollNativeCare(actor, state, current) end
+    local hook = definition and definition.poll
+    if hook then
+        local result, reason = hook(actor, state, commands, snapshot, current, utility)
+        if result ~= nil then return result, reason end
     end
     return ActivityUpdate.approachAndEnter(actor, state, current, utility)
 end
 
-function ActivityUpdate.approachAndEnter(actor, state, current, utility)
-    local furniture = state.active.kind == "sit" or state.active.kind == "rest_bed"
-    local floorRest = state.active.kind == "rest_floor"
-    local borrowedCheckout = state.active.kind == "read"
-        and state.active.borrowedFrom ~= nil and state.active.borrowedReading ~= true
-    if borrowedCheckout then
-        local accepted, status = approachBorrowedReadingSource(actor, state.active)
-        if not accepted then return failActivity(actor, state, status or "route_failed") end
-        transitionActivity(state.active, "approaching", { status = status })
-        if status ~= "arrived" then return true, "approaching_reading_storage" end
-        local started, startReason = startBorrowedReading(actor, state.active, current)
-        if not started and startReason == "borrowed_book_source_not_in_reach" then
-            transitionActivity(state.active, "approaching", { status = startReason })
-            return true, "approaching_reading_storage"
-        end
-        if not started then return failActivity(actor, state, startReason) end
-        return true, state.active.kind
+function ActivityUpdate.approachRead(actor, state, current)
+    if state.active.borrowedFrom == nil or state.active.borrowedReading == true then return nil end
+    local accepted, status = approachBorrowedReadingSource(actor, state.active)
+    if not accepted then return failActivity(actor, state, status or "route_failed") end
+    transitionActivity(state.active, "approaching", { status = status })
+    if status ~= "arrived" then return true, "approaching_reading_storage" end
+    local started, startReason = startBorrowedReading(actor, state.active, current)
+    if not started and startReason == "borrowed_book_source_not_in_reach" then
+        transitionActivity(state.active, "approaching", { status = startReason })
+        return true, "approaching_reading_storage"
     end
-    if state.active.kind == "window_watch" and state.active.approaching then
-        local accepted, status = approachWatchWindow(actor, state.active)
+    if not started then return failActivity(actor, state, startReason) end
+    return true, state.active.kind
+end
+
+function ActivityUpdate.approachWindow(actor, state, current)
+    if not state.active.approaching then return nil end
+    local accepted, status = approachWatchWindow(actor, state.active)
+    if not accepted then return failActivity(actor, state, status or "route_failed") end
+    transitionActivity(state.active, "approaching", { status = status })
+    if status ~= "arrived" then return true, "approaching_window" end
+    local started, reason = startWindowWatch(actor, state.active, current)
+    if not started then return failActivity(actor, state, reason) end
+    return true, reason or "window_watch"
+end
+
+function ActivityUpdate.approachTidy(actor, state, current)
+    if not state.active.approaching then return nil end
+    local accepted, status = approachTidyCamp(actor, state.active)
+    if not accepted then return failActivity(actor, state, status or "route_failed") end
+    transitionActivity(state.active, "approaching", { status = status })
+    if status ~= "arrived" then return true, "approaching_camp_storage" end
+    local started, reason = startTidyCamp(actor, state.active, current)
+    if not started then return failActivity(actor, state, reason) end
+    return true, "tidy_camp"
+end
+
+function ActivityUpdate.approachWorkout(actor, state, current)
+    local workout = state.active
+    local status, reason = SC.NativeWorkout.status(actor, workout)
+    if status == "active" then return true, "workout" end
+    if status ~= "done" then return failActivity(actor, state, reason) end
+    workout.nativeCompleted = true
+    return finishActivity(actor, state, current)
+end
+
+function ActivityUpdate.approachClean(actor, state, current)
+    local cleaning = state.active
+    if cleaning.approaching then
+        local accepted, status = approachCleanBase(actor, cleaning)
         if not accepted then return failActivity(actor, state, status or "route_failed") end
-        transitionActivity(state.active, "approaching", { status = status })
-        if status ~= "arrived" then return true, "approaching_window" end
-        local started, reason = startWindowWatch(actor, state.active, current)
+        transitionActivity(cleaning, "approaching", { status = status })
+        if status ~= "arrived" then return true, "approaching_clean_stain" end
+        local started, reason = startCleanBase(actor, cleaning, current)
         if not started then return failActivity(actor, state, reason) end
-        return true, reason or "window_watch"
+        return true, "clean_base"
     end
-    if state.active.kind == "tidy_camp" and state.active.approaching then
-        local accepted, status = approachTidyCamp(actor, state.active)
-        if not accepted then return failActivity(actor, state, status or "route_failed") end
-        transitionActivity(state.active, "approaching", { status = status })
-        if status ~= "arrived" then return true, "approaching_camp_storage" end
-        local started, reason = startTidyCamp(actor, state.active, current)
-        if not started then return failActivity(actor, state, reason) end
-        return true, "tidy_camp"
+    if current - (cleaning.startedAt or current) > 45000 then
+        return failActivity(actor, state, "native_cleaning_timeout")
     end
-    if state.active.kind == "workout" then
-        local workout = state.active
-        local status, reason = SC.NativeWorkout.status(actor, workout)
-        if status == "active" then return true, "workout" end
-        if status ~= "done" then return failActivity(actor, state, reason) end
-        workout.nativeCompleted = true
-        return finishActivity(actor, state, current)
-    end
-    if state.active.kind == "clean_base" then
-        local cleaning = state.active
-        if cleaning.approaching then
-            local accepted, status = approachCleanBase(actor, cleaning)
-            if not accepted then return failActivity(actor, state,
-                status or "route_failed") end
-            transitionActivity(cleaning, "approaching", { status = status })
-            if status ~= "arrived" then return true, "approaching_clean_stain" end
-            local started, reason = startCleanBase(actor, cleaning, current)
-            if not started then return failActivity(actor, state, reason) end
-            return true, "clean_base"
+    if SC.NativeActions and type(SC.NativeActions.isWorkActive) == "function"
+        and SC.NativeActions.isWorkActive(actor) == true then
+        local service = supervisor()
+        if service and cleaning.supervisorToken then
+            service.progress(cleaning.supervisorToken,
+                "native_clean:" .. tostring(cleaning.startedAt), { action = "clean_base" })
         end
-        if current - (cleaning.startedAt or current) > 45000 then
-            return failActivity(actor, state, "native_cleaning_timeout")
-        end
-        if SC.NativeActions and type(SC.NativeActions.isWorkActive) == "function"
-            and SC.NativeActions.isWorkActive(actor) == true then
-            local service = supervisor()
-            if service and cleaning.supervisorToken then
-                service.progress(cleaning.supervisorToken,
-                    "native_clean:" .. tostring(cleaning.startedAt), {
-                        action = "clean_base",
-                    })
-            end
-            return true, "clean_base"
-        end
-        local finished, reason
-        if SC.NativeActions and type(SC.NativeActions.finishWork) == "function" then
-            finished, reason = SC.NativeActions.finishWork(actor)
-        end
-        if finished ~= true then return failActivity(actor, state,
-            reason or "native_cleaning_finish_failed") end
-        cleaning.nativeCompleted = true
-        return finishActivity(actor, state, current)
+        return true, "clean_base"
     end
-    if furniture and state.active.square and state.active.approaching then
-        local accepted, status = approachFurniture(actor, state.active)
-        if not accepted then return failActivity(actor, state, status or "route_failed") end
-        transitionActivity(state.active, "approaching", { status = status })
-        if status ~= "arrived" then return true, "approaching_seat" end
+    local finished, reason
+    if SC.NativeActions and type(SC.NativeActions.finishWork) == "function" then
+        finished, reason = SC.NativeActions.finishWork(actor)
     end
-    local washing = state.active.kind == "wash_self"
-        or state.active.kind == "wash_equipment"
-        or state.active.kind == "wash_bandage"
-        or state.active.kind == "shower"
-    if washing and state.active.approaching and state.active.atSource ~= true
-        and not washSourceInReach(actor, state.active) then
+    if finished ~= true then
+        return failActivity(actor, state, reason or "native_cleaning_finish_failed")
+    end
+    cleaning.nativeCompleted = true
+    return finishActivity(actor, state, current)
+end
+
+function ActivityUpdate.approachWash(actor, state, current)
+    if not state.active.approaching then return nil end
+    if state.active.atSource ~= true and not washSourceInReach(actor, state.active) then
         local accepted, status = approachWashSource(actor, state.active)
         if not accepted then
             coolWashSource(state, state.active.object, current)
@@ -5324,61 +5429,139 @@ function ActivityUpdate.approachAndEnter(actor, state, current, utility)
             transitionActivity(state.active, "approaching", { status = status })
             return true, "approaching_wash_source"
         end
-        -- Standing on a free square beside the source is close enough.
+        -- A free standing square beside the source is close enough.
         state.active.atSource = true
     end
-    if washing and state.active.approaching then
-        state.active.approaching = nil
-        local started, reason = startCareActivity(actor, state, state.active, current)
-        if not started then return failActivity(actor, state, reason) end
-        return true, state.active.kind
-    end
-    local studying = state.active.kind == "study_corpse" or state.active.kind == "pay_respects"
-    if studying and not Study.stillThere(state.active) then
-        return failActivity(actor, state, state.active.kind == "pay_respects"
-            and "respects_body_gone" or "study_body_gone")
-    end
-    if studying and state.active.approaching then
-        if utility.distance(actor, state.active.square) > Study.REACH then
-            if not SC.Navigation or type(SC.Navigation.request) ~= "function" then
-                return failActivity(actor, state, "navigation_unavailable")
-            end
-            local accepted, status = SC.Navigation.request(actor, state.active.square, "walk", {
-                action = "move_to_corpse",
-                targetSquare = state.active.square,
-                object = state.active.object,
-                supervisorToken = state.active.supervisorToken,
-            })
-            if not accepted then
-                return failActivity(actor, state, status or "route_failed")
-            end
-            transitionActivity(state.active, "approaching", { status = status })
-            return true, "approaching_corpse"
-        end
-        local kind = state.active.kind
-        local expected, expectedReason = startSupervisedVisual(actor, state.active, {
-            action = kind,
-        })
-        if expected ~= true then return failActivity(actor, state,
-            expectedReason or "visual_registration_failed") end
-        if not utility.move(actor, "walk", {
-            action = kind,
-            object = state.active.object,
-            downtime = true,
-            durationMs = Study.duration(kind),
-            supervisorToken = state.active.supervisorToken,
-        }) then
-            return failActivity(actor, state, "animation_rejected")
-        end
-        state.active.approaching = nil
-        state.active.actionAccepted = true
-        state.active.startedAt = current
-        transitionActivity(state.active, "animating", { action = kind })
+    if not state.active.approaching then return nil end
+    state.active.approaching = nil
+    local started, reason = startCareActivity(actor, state, state.active, current)
+    if not started then return failActivity(actor, state, reason) end
+    return true, state.active.kind
+end
+
+function ActivityUpdate.approachBody(actor, state, current, utility, goneReason)
+    if not Study.stillThere(state.active) then return failActivity(actor, state, goneReason) end
+    if not state.active.approaching then
         Study.speakNext(actor, state.active, current)
-        return true, kind
+        return nil
     end
-    if studying then Study.speakNext(actor, state.active, current) end
-    if furniture and state.active.approaching then
+    if utility.distance(actor, state.active.square) > Study.REACH then
+        if not SC.Navigation or type(SC.Navigation.request) ~= "function" then
+            return failActivity(actor, state, "navigation_unavailable")
+        end
+        local accepted, status = SC.Navigation.request(actor, state.active.square, "walk", {
+            action = "move_to_corpse",
+            targetSquare = state.active.square,
+            object = state.active.object,
+            supervisorToken = state.active.supervisorToken,
+        })
+        if not accepted then return failActivity(actor, state, status or "route_failed") end
+        transitionActivity(state.active, "approaching", { status = status })
+        return true, "approaching_corpse"
+    end
+    local kind = state.active.kind
+    local expected, expectedReason = startSupervisedVisual(actor, state.active, { action = kind })
+    if expected ~= true then
+        return failActivity(actor, state, expectedReason or "visual_registration_failed")
+    end
+    if not utility.move(actor, "walk", {
+        action = kind,
+        object = state.active.object,
+        downtime = true,
+        durationMs = Study.duration(kind),
+        supervisorToken = state.active.supervisorToken,
+    }) then
+        return failActivity(actor, state, "animation_rejected")
+    end
+    state.active.approaching = nil
+    state.active.actionAccepted = true
+    state.active.startedAt = current
+    transitionActivity(state.active, "animating", { action = kind })
+    Study.speakNext(actor, state.active, current)
+    return true, kind
+end
+
+function ActivityUpdate.approachStudy(actor, state, current, utility)
+    return ActivityUpdate.approachBody(actor, state, current, utility, "study_body_gone")
+end
+
+function ActivityUpdate.approachRespect(actor, state, current, utility)
+    return ActivityUpdate.approachBody(actor, state, current, utility, "respects_body_gone")
+end
+
+function ActivityUpdate.bedEntryStatus(actor, activity)
+    if not SC.NativeActions or type(SC.NativeActions.bedStatus) ~= "function" then return "none" end
+    local entryState, poseStartedAt, detail = SC.NativeActions.bedStatus(actor)
+    if entryState == "failed" then activity.bedExitDetail = detail end
+    if entryState == "entering" and not activity.bedPoseObserved then
+        activity.bedPoseObserved = nativeBedPoseObserved(actor, activity)
+    end
+    return entryState, poseStartedAt
+end
+
+function ActivityUpdate.floorEntryStatus(actor, _, utility)
+    if SC.NativeActions and type(SC.NativeActions.groundStatus) == "function" then
+        local entryState = SC.NativeActions.groundStatus(actor)
+        return entryState
+    end
+    local seated, seatedOk = utility.call(actor, "isSitOnGround")
+    return seatedOk and seated == true and "entered" or "entering"
+end
+
+function ActivityUpdate.bedEntered(actor, state)
+    local eligible, sleepReason = bedSleepEligible(actor, state)
+    if not eligible then return failActivity(actor, state, sleepReason) end
+    local sleeping, reason = startBedSleep(actor, state.active)
+    if not sleeping then return failActivity(actor, state, reason) end
+    state.alarmInterruptedSleep = nil
+    return true, "sleeping_on_bed"
+end
+
+ActivityUpdate.bedEntry = { rejectGround = true, progress = "getting_on_bed", failurePrefix = "bed" }
+ActivityUpdate.chairEntry = { progress = "taking_seat", failurePrefix = "furniture" }
+ActivityUpdate.floorEntry = { progress = "sitting_on_floor", failurePrefix = "floor" }
+
+function ActivityUpdate.advanceRestEntry(actor, state, current, utility, entryState, poseStartedAt, entry)
+    -- Native approach and the final clip have separate entry windows.
+    if tonumber(poseStartedAt)
+        and tonumber(poseStartedAt) > (tonumber(state.active.entryStartedAt) or 0) then
+        state.active.entryStartedAt = tonumber(poseStartedAt)
+    end
+    if entryState == "entered" then
+        if entry.rejectGround and seatingStatus(actor) == "ground" then
+            return failActivity(actor, state, "bed_entry_fell_back_to_floor")
+        end
+        state.active.furnitureEntered = true
+        state.active.startedAt = current
+        state.active.startedGameHour = gameHours()
+        local animated, animatedReason = transitionActivity(
+            state.active, "animating", { action = state.active.kind, entered = true })
+        if animated ~= true then
+            return failActivity(actor, state, animatedReason or "furniture_pose_transition_failed")
+        end
+        local transitioned, transitionReason = transitionActivity(
+            state.active, "waiting", { action = state.active.kind, entered = true })
+        if transitioned ~= true then
+            return failActivity(actor, state, transitionReason or "furniture_entry_transition_failed")
+        end
+        return "entered"
+    end
+    local elapsed = current - (tonumber(state.active.entryStartedAt) or current)
+    if entryState ~= "entering" or elapsed >= (utility.config("bedEntryTimeoutMs")) then
+        return failActivity(actor, state, entry.failurePrefix
+            .. (entryState == "entering" and "_entry_timeout" or "_entry_failed"))
+    end
+    return true, entry.progress
+end
+
+function ActivityUpdate.approachFurnitureEntry(actor, state, current, utility)
+    if state.active.square and state.active.approaching then
+        local accepted, status = approachFurniture(actor, state.active)
+        if not accepted then return failActivity(actor, state, status or "route_failed") end
+        transitionActivity(state.active, "approaching", { status = status })
+        if status ~= "arrived" then return true, "approaching_seat" end
+    end
+    if state.active.approaching then
         if not utility.move(actor, "walk", {
             action = state.active.kind,
             object = state.active.object,
@@ -5389,94 +5572,134 @@ function ActivityUpdate.approachAndEnter(actor, state, current, utility)
         end
         state.active.approaching = nil
         state.active.actionAccepted = true
-        if state.active.kind == "rest_bed" or state.active.kind == "sit" then
-            state.active.entryStartedAt = current
-            state.active.startedAt = nil
-            transitionActivity(state.active, "approaching", {
-                action = state.active.kind, finalAlignment = true,
-            })
-        else
-            state.active.startedAt = current
-            transitionActivity(state.active, "settling", { action = state.active.kind })
+        state.active.entryStartedAt = current
+        state.active.startedAt = nil
+        transitionActivity(state.active, "approaching", {
+            action = state.active.kind, finalAlignment = true,
+        })
+        return true, state.active.kind
+    end
+end
+
+function ActivityUpdate.approachSit(actor, state, current, utility)
+    local handled, reason = ActivityUpdate.approachFurnitureEntry(actor, state, current, utility)
+    if handled ~= nil then return handled, reason end
+    if state.active.actionAccepted ~= true or state.active.furnitureEntered == true then return nil end
+    local entryState, poseStartedAt = "none", nil
+    if SC.NativeActions and type(SC.NativeActions.furnitureStatus) == "function" then
+        entryState, poseStartedAt = SC.NativeActions.furnitureStatus(actor)
+    end
+    handled, reason = ActivityUpdate.advanceRestEntry(actor, state, current, utility,
+        entryState, poseStartedAt, ActivityUpdate.chairEntry)
+    if handled ~= "entered" then return handled, reason end
+    if state.active.powerNight and state.active.fact and state.active.fact.seatingFor then
+        return finishActivity(actor, state, current)
+    end
+    return true, "sitting_on_furniture"
+end
+
+function ActivityUpdate.approachBed(actor, state, current, utility)
+    local handled, reason = ActivityUpdate.approachFurnitureEntry(actor, state, current, utility)
+    if handled ~= nil then return handled, reason end
+    if state.active.actionAccepted ~= true or state.active.furnitureEntered == true then return nil end
+    local entryState, poseStartedAt = ActivityUpdate.bedEntryStatus(actor, state.active)
+    handled, reason = ActivityUpdate.advanceRestEntry(actor, state, current, utility,
+        entryState, poseStartedAt, ActivityUpdate.bedEntry)
+    if handled ~= "entered" then return handled, reason end
+    return ActivityUpdate.bedEntered(actor, state)
+end
+
+function ActivityUpdate.approachFloor(actor, state, current, utility)
+    if state.active.actionAccepted ~= true or state.active.furnitureEntered == true then return nil end
+    local entryState = ActivityUpdate.floorEntryStatus(actor, state.active, utility)
+    local handled, reason = ActivityUpdate.advanceRestEntry(actor, state, current, utility,
+        entryState, nil, ActivityUpdate.floorEntry)
+    if handled ~= "entered" then return handled, reason end
+    return true, "resting_on_floor"
+end
+
+Activities.bindHooks("approach", ActivityUpdate)
+
+function ActivityUpdate.approachAndEnter(actor, state, current, utility)
+    local definition = state.active.definition
+    local approach = definition and definition.approach
+    if approach then
+        local handled, reason = approach(actor, state, current, utility)
+        if handled ~= nil then return handled, reason end
+    end
+    return ActivityUpdate.complete(actor, state, current, utility)
+end
+
+function ActivityUpdate.completeVisual(actor, state, current)
+    local visualState = SC.NativeActions.visualStatus(actor, state.active.kind)
+    if visualState == "active" then
+        local service = supervisor()
+        if service and state.active.supervisorToken then
+            service.progress(state.active.supervisorToken,
+                "visual:" .. tostring(state.active.startedAt), {
+                    action = state.active.kind,
+                })
         end
         return true, state.active.kind
     end
-    if (furniture or floorRest) and state.active.actionAccepted == true
-        and state.active.furnitureEntered ~= true then
-        local entryState, poseStartedAt = "none", nil
-        if state.active.kind == "rest_bed" and SC.NativeActions
-            and type(SC.NativeActions.bedStatus) == "function" then
-            local nativeDetail
-            entryState, poseStartedAt, nativeDetail = SC.NativeActions.bedStatus(actor)
-            if entryState == "failed" then state.active.bedExitDetail = nativeDetail end
-            if entryState == "entering" and not state.active.bedPoseObserved then
-                state.active.bedPoseObserved = nativeBedPoseObserved(actor, state.active)
-            end
-        elseif state.active.kind == "sit" and SC.NativeActions
-            and type(SC.NativeActions.furnitureStatus) == "function" then
-            entryState, poseStartedAt = SC.NativeActions.furnitureStatus(actor)
-        elseif floorRest and SC.NativeActions
-            and type(SC.NativeActions.groundStatus) == "function" then
-            entryState = SC.NativeActions.groundStatus(actor)
-        elseif floorRest then
-            local seated, seatedOk = utility.call(actor, "isSitOnGround")
-            entryState = seatedOk and seated == true and "entered" or "entering"
+    if visualState == "completed" then
+        if type(SC.NativeActions.clearVisual) == "function" then
+            SC.NativeActions.clearVisual(actor)
         end
-        -- Native approach and the final sit/get-on-bed clip are separate
-        -- phases. Give the final clip its own entry window once it begins.
-        if tonumber(poseStartedAt)
-            and tonumber(poseStartedAt) > (tonumber(state.active.entryStartedAt) or 0) then
-            state.active.entryStartedAt = tonumber(poseStartedAt)
+        state.active.visualCompleted = true
+        local service = supervisor()
+        if service and state.active.supervisorToken then
+            local verified, verifyReason = service.markVisualVerified(
+                state.active.supervisorToken, { action = state.active.kind })
+            if verified ~= true then return failActivity(actor, state,
+                verifyReason or "animation_verification_failed") end
         end
-        if entryState == "entered" then
-            if state.active.kind == "rest_bed"
-                and seatingStatus(actor) == "ground" then
-                return failActivity(actor, state, "bed_entry_fell_back_to_floor")
-            end
-            state.active.furnitureEntered = true
-            state.active.startedAt = current
-            state.active.startedGameHour = gameHours()
-            local animated, animatedReason = transitionActivity(
-                state.active, "animating", { action = state.active.kind, entered = true })
-            if animated ~= true then
-                return failActivity(actor, state,
-                    animatedReason or "furniture_pose_transition_failed")
-            end
-            local transitioned, transitionReason = transitionActivity(
-                state.active, "waiting", { action = state.active.kind, entered = true })
-            if transitioned ~= true then
-                return failActivity(actor, state,
-                    transitionReason or "furniture_entry_transition_failed")
-            end
-            if state.active.kind == "rest_bed" then
-                local eligible, sleepReason = bedSleepEligible(actor,
-                    state)
-                if not eligible then return failActivity(actor, state,
-                    sleepReason) end
-                local sleeping, reason = startBedSleep(actor, state.active)
-                if not sleeping then return failActivity(actor, state, reason) end
-                state.alarmInterruptedSleep = nil
-                return true, "sleeping_on_bed"
-            end
-            if floorRest then return true, "resting_on_floor" end
-            if state.active.powerNight and state.active.fact and state.active.fact.seatingFor then
-                return finishActivity(actor,state,current)
-            end
-            return true, "sitting_on_furniture"
-        end
-        local elapsed = current - (tonumber(state.active.entryStartedAt) or current)
-        if entryState ~= "entering"
-            or elapsed >= (utility.config("bedEntryTimeoutMs")) then
-            local prefix = state.active.kind == "rest_bed" and "bed"
-                or floorRest and "floor" or "furniture"
-            return failActivity(actor, state, entryState == "entering"
-                and prefix .. "_entry_timeout" or prefix .. "_entry_failed")
-        end
-        if state.active.kind == "rest_bed" then return true, "getting_on_bed" end
-        if floorRest then return true, "sitting_on_floor" end
-        return true, "taking_seat"
+        return finishActivity(actor, state, current)
     end
-    return ActivityUpdate.complete(actor, state, current, utility)
+    return failActivity(actor, state,
+        "animation_" .. tostring(visualState))
+end
+
+function ActivityUpdate.waitBedRest(actor, state, current, utility)
+    local activity = state.active
+    if not activity.sleepStarted or not bedSleepPosture(actor, activity) then
+        return failActivity(actor, state, "native_bed_pose_lost")
+    end
+    local elapsed = sleepElapsedHours(activity, current)
+    local finished = elapsed >= (activity.gameDurationHours or 6)
+    if utility.call(actor, "isAsleep") == true then
+        recoverBedSleep(actor, activity, elapsed)
+    elseif not finished then
+        return failActivity(actor, state, "native_sleep_ended")
+    end
+    if finished then
+        activity.fact.sleepHours = elapsed
+        return finishActivity(actor, state, current)
+    end
+    return true, "sleeping_on_bed"
+end
+
+function ActivityUpdate.waitChairRest(actor, state, current, utility, duration)
+    if state.active.recoveryRest
+        and utility.characterStatValue(actor, "ENDURANCE", 1) >= 0.90 then
+        return finishActivity(actor, state, current)
+    end
+    local hour = gameHours()
+    local elapsed = state.active.gameDurationHours and hour and state.active.startedGameHour
+        and hour - state.active.startedGameHour or nil
+    if (elapsed and elapsed >= (state.active.gameDurationHours or 0.5))
+        or (not elapsed and current - state.active.startedAt >= duration) then
+        return finishActivity(actor, state, current)
+    end
+    return true, "sitting_on_furniture"
+end
+
+function ActivityUpdate.waitFloorRest(actor, state, current, utility)
+    local activity = state.active
+    if (activity.recoveryEndurance or activity.recoveryRest)
+        and utility.characterStatValue(actor, "ENDURANCE", 1) >= (activity.recoveryEndurance or 0.90) then
+        return finishActivity(actor, state, current)
+    end
 end
 
 function ActivityUpdate.complete(actor, state, current, utility)
@@ -5487,75 +5710,29 @@ function ActivityUpdate.complete(actor, state, current, utility)
         local ok, adjusted = pcall(SC.Autonomy.workDuration, actor, duration)
         if ok and tonumber(adjusted) then duration = tonumber(adjusted) end
     end
-    if state.active.startedAt and Activities.visualActivities[state.active.kind]
+    local activity = state.active
+    if activity.definition == nil then Activities.bindActivity(activity) end
+    local definition = activity.definition
+    if activity.startedAt and definition and definition.visual
         and SC.NativeActions and type(SC.NativeActions.visualStatus) == "function" then
-        local visualState = SC.NativeActions.visualStatus(actor, state.active.kind)
-        if visualState == "active" then
-            local service = supervisor()
-            if service and state.active.supervisorToken then
-                service.progress(state.active.supervisorToken,
-                    "visual:" .. tostring(state.active.startedAt), {
-                        action = state.active.kind,
-                    })
-            end
-            return true, state.active.kind
+        return ActivityUpdate.completeVisual(actor, state, current)
+    end
+    if activity.startedAt then
+        local wait = definition and definition.waitComplete
+        if wait then
+            local result, reason = wait(actor, state, current, utility, duration)
+            if result ~= nil then return result, reason end
         end
-        if visualState == "completed" then
-            if type(SC.NativeActions.clearVisual) == "function" then
-                SC.NativeActions.clearVisual(actor)
-            end
-            state.active.visualCompleted = true
-            local service = supervisor()
-            if service and state.active.supervisorToken then
-                local verified, verifyReason = service.markVisualVerified(
-                    state.active.supervisorToken, { action = state.active.kind })
-                if verified ~= true then return failActivity(actor, state,
-                    verifyReason or "animation_verification_failed") end
-            end
-            return finishActivity(actor, state, current)
-        end
-        return failActivity(actor, state,
-            "animation_" .. tostring(visualState))
-    elseif state.active.kind == "rest_bed" and state.active.startedAt then
-        local activity = state.active
-        if not activity.sleepStarted or not bedSleepPosture(actor, activity) then
-            return failActivity(actor, state, "native_bed_pose_lost")
-        end
-        local elapsed = sleepElapsedHours(activity, current)
-        local finished = elapsed >= (activity.gameDurationHours or 6)
-        if utility.call(actor, "isAsleep") == true then
-            recoverBedSleep(actor, activity, elapsed)
-        elseif not finished then
-            return failActivity(actor, state, "native_sleep_ended")
-        end
-        if finished then
-            activity.fact.sleepHours = elapsed
-            return finishActivity(actor, state, current)
-        end
-        return true, "sleeping_on_bed"
-    elseif state.active.kind == "sit" and state.active.startedAt then
-        if state.active.recoveryRest
-            and utility.characterStatValue(actor, "ENDURANCE", 1) >= 0.90 then
-            return finishActivity(actor, state, current)
-        end
-        local hour = gameHours()
-        local elapsed = state.active.gameDurationHours and hour and state.active.startedGameHour
-            and hour - state.active.startedGameHour or nil
-        if (elapsed and elapsed >= (state.active.gameDurationHours or 0.5))
-            or (not elapsed and current - state.active.startedAt >= duration) then
-            return finishActivity(actor, state, current)
-        end
-        return true, "sitting_on_furniture"
-    elseif state.active.kind == "rest_floor" and state.active.startedAt
-        and (state.active.recoveryEndurance or state.active.recoveryRest)
-        and utility.characterStatValue(actor, "ENDURANCE", 1)
-            >= (state.active.recoveryEndurance or 0.90) then
-        return finishActivity(actor, state, current)
-    elseif state.active.startedAt and current - state.active.startedAt >= duration then
-        return finishActivity(actor, state, current)
+        if current - state.active.startedAt >= duration then return finishActivity(actor, state, current) end
     end
     return true, state.active.kind
 end
+
+Activities.bindHooks("pollEarly", ActivityUpdate)
+Activities.bindHooks("pollBeforeNative", ActivityUpdate)
+Activities.bindHooks("poll", ActivityUpdate)
+Activities.bindHooks("settleNativeCare", ActivityUpdate)
+Activities.bindHooks("waitComplete", ActivityUpdate)
 
 function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, recoveryEndurance, assessment)
     local utility = U()
@@ -5572,10 +5749,12 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
         state.lastFact = utility.copyShallow(commands.lastDowntime)
     end
     local current = utility.nowMs()
+    local request = desiredKind and Activities.forRequest(desiredKind) or nil
     local cancelling = state.active
     if cancelling and cancelling.definition == nil then Activities.bindActivity(cancelling) end
     if cancelling and cancelling.cancelRequestedReason then
-        local pending = cancelling.kind == "shower" and "shower_clothing_restore_pending"
+        local policy = cancelling.definition
+        local pending = policy and policy.showerInterior and "shower_clothing_restore_pending"
             or cancelling.cleanCancelPending and "native_cleaning_release_pending"
         if pending then
             local cancelled, why = Downtime.cancel(actor, cancelling.cancelRequestedReason)
@@ -5586,7 +5765,7 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
         local standing = Downtime.cancel(actor, "standing_from_rest")
         if not standing then return true, "standing_from_rest" end
     end
-    local recoveryRequested = desiredKind == "rest_floor" and recoveryEndurance ~= nil
+    local recoveryRequested = request ~= nil and request.floorRecovery and recoveryEndurance ~= nil
     local recovering = commands.recruited and commands.temporaryStay ~= true
         and (recoveryRequested or state.active and state.active.recoveryEndurance ~= nil)
     local unsafe = dangerPresent(snapshot, actor, current)
@@ -5613,15 +5792,16 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
         and type(SC.Medical.replaceDirtyBandage) == "function" then
         return SC.Medical.replaceDirtyBandage(actor)
     end
-    local leisure = state.active and parkingLeisure[state.active.kind]
-        or state.active == nil and (desiredKind == nil or parkingLeisure[desiredKind])
+    local currentActivity = state.active and state.active.definition
+    local leisure = currentActivity and currentActivity.parkingDeparture
+        or state.active == nil and (desiredKind == nil or request and request.parkingDeparture)
     if not recovering and leisure then
         local departing, reason = leaveCampParking(actor, commands, state)
         if departing then return departing, reason end
     end
 
     local followReady = recovering or followPauseReady(actor, player, commands, state, current)
-    local fieldBreak = desiredKind == "smoke_break" and commands.order == "follow"
+    local fieldBreak = request ~= nil and request.fieldBreak and commands.order == "follow"
     if not followReady and fieldBreak and state.followPauseReason == "leader_pause_too_short"
         and SC.Habits and SC.Habits.canPauseInField(actor, snapshot, current) then
         followReady = true
@@ -5643,7 +5823,7 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
     local fatigue=utility.characterStatValue(actor,"FATIGUE",0)
     local active=state.active
     local seekSleep=active and Activities.sleepInterruptible[active.kind]
-        and (desiredKind=="rest_bed" or fatigue >= (utility.config("needsFatigueEmergency")))
+        and ((request and request.posture == "bed") or fatigue >= (utility.config("needsFatigueEmergency")))
         or not active and seatingStatus(actor)~="standing"
             and fatigue > (utility.config("sleepFatigueThreshold"))
     if seekSleep and select(1,utility.call(actor,"getVehicle"))==nil
@@ -5652,7 +5832,7 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
         local eligible,reason=bedSleepEligible(actor,state,fatigue)
         state.sleepReason=reason
         if eligible then
-            local bed,status=seatActivity(actor,state,current,"rest_bed")
+            local bed,status=seatActivity(actor,state,current,Activities.bedRequest)
             state.sleepReason=bed and "bed_available" or status or "no_available_bed"
             if bed and Downtime.cancel(actor,"bed_sleep_needed") then
                 state.nextEvaluationAt=current
@@ -5674,7 +5854,7 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
     if state.active then return ActivityUpdate.poll(actor, state, commands, snapshot, current, utility) end
 
     local settlingForHabit = fieldBreak
-        or commands.order == "stay" and (desiredKind == "smoke_break" or desiredKind == "drink_break")
+        or commands.order == "stay" and request ~= nil and request.waitOnRequest
     if current - state.safeSince < (utility.config("downtimeSafeMs")) then
         if not state.idleStopped then utility.stop(actor) state.idleStopped = true end
         return recoveryRequested or settlingForHabit, "settling"
@@ -5741,9 +5921,11 @@ function Downtime.prepareForSave(actor)
 end
 
 function Downtime.showerOutfitForSave(actor)
-    local activity=states[actor] and states[actor].active
-    return activity and activity.kind=="shower" and SC.HygieneClothing
-        and SC.HygieneClothing.outfitForSave(actor,activity) or nil
+    local activity = states[actor] and states[actor].active
+    if not activity then return nil end
+    local definition = Activities.current(activity)
+    local effects = definition and definition.releaseEffects
+    return effects and effects.outfitForSave and effects.outfitForSave(actor, activity) or nil
 end
 
 function Downtime._readingForTests()
@@ -5762,17 +5944,16 @@ function Downtime._sleepForTests()
     return bedSleepEligible, restHours, adjustedBedHours, candidates
 end
 
-function Downtime.holdOwned(actor, player, commands, state, current, rootRuntime, snapshot, assessment)
-    -- An ordinary pause must not hide a job already assigned to
-    -- this resident. BaseWork cancels ambient activity for that
-    -- job, but cannot reach its cancellation branch while this
-    -- early ownership gate keeps polling a long sit/read instead.
-    -- Sleep, stamina recovery and the current cleaning job keep their lease.
-    local quiet = type(SC.Downtime.peek) == "function"
-        and SC.Downtime.peek(actor) or nil
-    local activity = quiet and quiet.active
-    if activity and (activity.kind == "sit" or activity.kind == "read")
-        and commands.recruited and commands.temporaryStay ~= true
+function Lifecycle.claimChairCamp()
+    return true
+end
+
+function Lifecycle.claimHabitCamp(activity)
+    return SC.Habits and SC.Habits.handles(activity)
+end
+
+function Lifecycle.yieldForDelivery(actor, commands, snapshot, assessment)
+    if commands.recruited and commands.temporaryStay ~= true
         and ((snapshot and snapshot.threatCount)
             or #(snapshot and snapshot.threats or {})) == 0
         and (tonumber(assessment and assessment.bleedingCount) or 0) == 0
@@ -5782,72 +5963,97 @@ function Downtime.holdOwned(actor, player, commands, state, current, rootRuntime
         and type(SC.Downtime.cancel) == "function" then
         local safe, cancelled = U().safeSubsystem("downtime", actor,
             SC.Downtime.cancel, actor, "expedition_delivery_ready")
-        -- Re-enter ordinary selection so medicine and other urgent
-        -- needs still outrank delivery. A pending cleanup keeps its
-        -- controller until it can safely release the borrowed item.
-        if safe and cancelled == true then return false end
+        -- A pending cleanup continues polling before routine selection resumes.
+        return safe and cancelled == true
     end
-    local canResumeWork = commands.order == "base_duty" and activity
-        and activity.kind ~= "rest_bed" and activity.recoveryEndurance == nil
-    local job = canResumeWork
-        and SC.BaseLife and type(SC.BaseLife.jobFor) == "function"
+    return false
+end
+
+function Lifecycle.campJob(actor, activity, policy, current)
+    local job = SC.BaseLife and type(SC.BaseLife.jobFor) == "function"
         and SC.BaseLife.jobFor(U().idOf(actor)) or nil
-    if not job and canResumeWork and activity.kind ~= "clean_base"
+    if not job and not (policy and policy.sameCleanJob)
         and SC.BaseLife and SC.BaseLife.priorityWorkFor and SC.AnimalWork
-        and U().isDue(actor,"ambient_animal_priority",1000,current) then
-        local priority=SC.BaseLife.priorityWorkFor(U().idOf(actor))
-        if SC.AnimalWork.doorJob(priority)
-            or SC.AnimalWork.urgentMilkJob(priority) then
-            job=select(1,SC.BaseLife.claimJob(U().idOf(actor),function(candidate)
-                return candidate==priority
+        and U().isDue(actor, "ambient_animal_priority", 1000, current) then
+        local priority = SC.BaseLife.priorityWorkFor(U().idOf(actor))
+        if SC.AnimalWork.doorJob(priority) or SC.AnimalWork.urgentMilkJob(priority) then
+            job = select(1, SC.BaseLife.claimJob(U().idOf(actor), function(candidate)
+                return candidate == priority
             end))
         end
     end
-    if not job and canResumeWork and (activity.kind == "sit"
-        or SC.Habits and SC.Habits.handles(activity))
-        and SC.BaseWork
-        and type(SC.BaseWork.claimDuringAmbientPause) == "function"
+    if not job and policy and policy.claimCamp and policy.claimCamp(activity)
+        and SC.BaseWork and type(SC.BaseWork.claimDuringAmbientPause) == "function"
         and U().isDue(actor, "ambient_sit_base_job", 1000, current) then
         job = SC.BaseWork.claimDuringAmbientPause(actor)
     end
-    if job and not (job.type == "clean" and activity.kind == "clean_base")
-        and SC.BaseWork and type(SC.BaseWork.update) == "function"
-        and type(SC.Downtime.cancel) == "function" then
-        local safe, cancelled = U().safeSubsystem("downtime", actor,
-            SC.Downtime.cancel, actor, "base_job_assigned")
-        if safe and cancelled == true then
-            local workSafe, _, workReason = U().safeSubsystem(
-                "base-work", actor, SC.BaseWork.update,
-                actor, player, rootRuntime or {})
-            state.current, state.currentKey = "base_work", "base_work"
-            state.intent = workSafe and (workReason or "owned_work_polled")
-                or "owned_work_poll_failed"
-            state.lastHandledAt = current
-            return true, state.intent
-        end
-        -- A controller that cannot release its resources yet
-        -- still needs its ordinary poll to finish that cleanup.
+    return job
+end
+
+function Lifecycle.pollCampJob(actor, player, state, job, policy, current, rootRuntime)
+    if not job or (job.type == "clean" and policy and policy.sameCleanJob)
+        or not SC.BaseWork or type(SC.BaseWork.update) ~= "function"
+        or type(SC.Downtime.cancel) ~= "function" then return false end
+    local safe, cancelled = U().safeSubsystem("downtime", actor,
+        SC.Downtime.cancel, actor, "base_job_assigned")
+    -- The current owner must keep polling if its borrowed resources could
+    -- not be released.
+    if not safe or cancelled ~= true then return false end
+    local workSafe, _, workReason = U().safeSubsystem(
+        "base-work", actor, SC.BaseWork.update, actor, player, rootRuntime or {})
+    state.current, state.currentKey = "base_work", "base_work"
+    state.intent = workSafe and (workReason or "owned_work_polled") or "owned_work_poll_failed"
+    state.lastHandledAt = current
+    return true
+end
+
+function Lifecycle.seatedReply(positioning)
+    return positioning.replyWhileSeated
+end
+
+function Lifecycle.chairReply(positioning, activity)
+    if activity.furnitureEntered == true then return positioning.replyWhileSeated end
+end
+
+function Lifecycle.tvReply(positioning, activity)
+    if activity.actionAccepted == true and not activity.approaching then
+        return positioning.replyWhileWatchingTV or positioning.replyWhileSeated
     end
+end
+
+function Lifecycle.reply(actor, activity, policy, snapshot)
     local positioning = SC.Positioning
-    local watchingTV = activity and activity.kind == "tv_watch"
-        and activity.actionAccepted == true and not activity.approaching
-    if positioning and activity and activity.startedAt and (watchingTV
-        or activity.kind == "read"
-        or activity.kind == "sit" and activity.furnitureEntered == true) then
-        local reply = watchingTV and positioning.replyWhileWatchingTV or positioning.replyWhileSeated
+    if positioning and policy and policy.conversation and activity.startedAt then
+        local reply = policy.conversation(positioning, activity)
         if type(reply) == "function" and positioning.activeConversation(actor) then
             U().safeSubsystem("conversation", actor, reply, actor, snapshot, activity.seated == true)
         end
     end
-    -- Downtime owns a controller, not just an animation.  Poll it
-    -- while its supervisor token is live so approaches, bed entry,
-    -- washing and their completion proofs advance to a terminal
-    -- state.  Falling through to the ordinary candidate pass used
-    -- to select follow/stay again and cancel these actions every
-    -- few seconds as "decision_preempted".
+end
+
+Activities.bindEffectHooks("hold", Lifecycle)
+
+function Downtime.holdOwned(actor, player, commands, state, current, rootRuntime, snapshot, assessment)
+    local quiet = type(SC.Downtime.peek) == "function"
+        and SC.Downtime.peek(actor) or nil
+    local activity = quiet and quiet.active
+    local definition = activity and activity.definition
+    if activity and definition == nil then definition = Activities.bindActivity(activity).definition end
+    local policy = definition and definition.hold
+    if policy and policy.yieldForDelivery
+        and Lifecycle.yieldForDelivery(actor, commands, snapshot, assessment) then return false end
+    -- Assigned work preempts ambient downtime once the current owner releases.
+    if commands.order == "base_duty" and activity
+        and not (policy and policy.keepCampLease) and activity.recoveryEndurance == nil then
+        local job = Lifecycle.campJob(actor, activity, policy, current)
+        if Lifecycle.pollCampJob(actor, player, state, job, policy, current, rootRuntime) then
+            return true, state.intent
+        end
+    end
+    Lifecycle.reply(actor, activity, policy, snapshot)
+    -- Poll the controller until approaches, actions and their proofs settle.
     local safe, _, downtimeReason = U().safeSubsystem(
-        "downtime", actor, SC.Downtime.update,
-        actor, player, rootRuntime or {})
+        "downtime", actor, SC.Downtime.update, actor, player, rootRuntime or {})
     state.current, state.currentKey = "downtime", "downtime"
     state.intent = safe and (downtimeReason or "owned_downtime_polled")
         or "owned_downtime_poll_failed"
@@ -5912,7 +6118,7 @@ if SC.GameplayUtil and SC.GameplayUtil.addSleepProbe then
         local downtime = SC.Downtime
         local state = downtime and type(downtime.peek) == "function" and downtime.peek(actor) or nil
         local active = state and state.active
-        return active ~= nil and active.kind == "rest_bed" and active.sleepStarted == true
+        return Activities.activityPosture(active) == "bed" and active.sleepStarted == true
     end, 10)
 end
 

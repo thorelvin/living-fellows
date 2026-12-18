@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.337 - 0.27.337 Complete the downtime activity lifecycle refactor
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Route downtime polling, approach, holding and release through the activity definitions.
+
 ## 0.27.336 - 0.27.336 Bind downtime preparation, entry and completion hooks
 
 Bridge protocol 42.22-isocompanion-41.

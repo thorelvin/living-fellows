@@ -22,7 +22,8 @@ REGISTRY = "SCDowntimeActivities.lua"
 SHARED = "SCDowntime.lua"
 FORMS = ("kind", "selector", "lookup", "identity")
 HEADER = ("file", "function", *FORMS, "reason")
-LOOKUP_EDGES = {(REGISTRY, "Activities.bindActivity"), (REGISTRY, "Activities.of")}
+LOOKUP_EDGES = {(REGISTRY, "Activities.bindActivity"), (REGISTRY, "Activities.current"),
+                (REGISTRY, "Activities.of")}
 # Keep the original allowance when a function moves to its owning module.
 ORIGINS = {("SCDowntimeStudy.lua", "Study.duration"): (SHARED, "Study.duration")}
 # These calls select activity policy rather than carrying action names as data.
@@ -68,7 +69,7 @@ def activity_registry(source):
             if words[index + 1] == "=":
                 field = words[index]
                 value = lua_string(raw[index + 2])
-                if field in {"id", "module"}:
+                if field in {"id", "module", "nativeCareModule"}:
                     fields.setdefault(field, value)
                 elif value is not None:
                     hook_symbols[field].add(value)
@@ -77,9 +78,10 @@ def activity_registry(source):
         if not kind or kind in kinds:
             raise ValueError(f"{REGISTRY} has a missing or duplicate activity ID")
         kinds.add(kind)
-        if module := fields.get("module"):
-            name = module if module.startswith("SC") else "SC" + module
-            owners[name + ".lua"].add(kind)
+        for field in ("module", "nativeCareModule"):
+            if module := fields.get(field):
+                name = module if module.startswith("SC") else "SC" + module
+                owners[name + ".lua"].add(kind)
         row = end + 1
         if words[row] in {",", ";"}:
             row += 1
@@ -246,6 +248,11 @@ class DowntimeKinds(LuaBindings):
                     yield index, Reference(ref.kind, "selector")
         elif self.words[index] == "." and self.words[index + 1] in self.registry.kinds:
             name = self.words[index + 1]
+            # This owner reads a journal item's serialized payload. Its .read
+            # method name is independent of the reading activity.
+            if (self.filename == "SCDiary.lua" and index >= 3
+                    and self.words[index - 3:index + 2] == ["DiaryItem", "(", ")", ".", "read"]):
+                return
             # An explicitly bound implementation declaration is not a selection.
             # References to that same name in executable code are still checked.
             if (index >= 2 and self.words[index - 2] == "function"
@@ -355,6 +362,9 @@ def main():
             raise ValueError("the pinned downtime exception ceiling was modified")
         ceiling, _ = read_exceptions(CEILING)
         permitted, reasons = read_exceptions(args.exceptions)
+        if permitted:
+            print("DOWNTIME_KINDS_RATCHET_FAIL strict mode requires an empty exception inventory")
+            return 1
         for file, function, form in sorted(permitted - ceiling):
             print(f"DOWNTIME_KINDS_RATCHET_FAIL new or increased exception {file}:{function} {form}")
         for file, function, form in sorted(actual - permitted):

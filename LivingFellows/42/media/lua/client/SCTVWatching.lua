@@ -2,6 +2,7 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.DowntimeActivities and type(require) == "function" then require "SCDowntimeActivities" end
 SC.TVWatching = SC.TVWatching or {}
 local TV = SC.TVWatching
 local installed = false
@@ -72,7 +73,7 @@ local function seatDirection(object)
     return select(1, U().call(manager, "getFacingDirection", object))
 end
 
-local function viewingSeat(actor, television, hooks, state, now)
+local function viewingSeat(actor, television, hooks, state, now, chairOffer)
     local tx, ty, tz = U().position(television)
     if not tx then return nil end
     local best, bestScore
@@ -82,7 +83,7 @@ local function viewingSeat(actor, television, hooks, state, now)
             if square and sameRoom(square, television)
                 and U().canSee(square, U().squareOf(television)) then
                 U().squareObjects(square, function(object)
-                    if hooks.furnitureKind(object) ~= "sit"
+                    if not chairOffer[hooks.furnitureKind(object)]
                         or hooks.reserved(object, actor, now)
                         or hooks.cooling(state, object, now)
                         or select(1, U().call(object, "isFurnitureOccupied", actor)) == true
@@ -143,14 +144,16 @@ local function standingSquare(actor, television, hooks, now)
 end
 
 function TV.candidate(actor, state, now, hooks, desiredKind)
-    if not actor or not hooks or (desiredKind and desiredKind ~= "tv_watch"
-        and desiredKind ~= "sit") then return nil end
+    if not actor or not hooks then return nil end
+    local chairOffer = SC.DowntimeActivities.chairOffer
+    local wantsChair = chairOffer[desiredKind]
+    if desiredKind and desiredKind ~= "tv_watch" and not wantsChair then return nil end
     local ax, ay, az = U().position(actor)
     if not ax then return nil end
     local seated = hooks.seatingStatus(actor) == "furniture"
     local currentFloor = math.floor(az)
     local gathering=SC.PowerNight and SC.PowerNight.mayJoin(actor)
-    local camp = not seated and desiredKind ~= "sit" and SC.BaseLife
+    local camp = not seated and not wantsChair and SC.BaseLife
         and type(SC.BaseLife.active) == "function" and SC.BaseLife.active()
     local best, bestScore
     for floor = currentFloor - 1, currentFloor + 1 do
@@ -184,11 +187,11 @@ function TV.candidate(actor, state, now, hooks, desiredKind)
                                     end
                                 else
                                     local seat = desiredKind ~= "tv_watch"
-                                        and viewingSeat(actor, object, hooks, state, now) or nil
+                                        and viewingSeat(actor, object, hooks, state, now, chairOffer) or nil
                                     if seat then candidate = seat
                                     else
                                         local target = standingSquare(actor, object, hooks, now)
-                                        if target and desiredKind ~= "sit" then
+                                        if target and not wantsChair then
                                             candidate = { kind = "tv_watch",
                                                 score = crossFloor and 18 or 24,
                                                 object = object, square = target,

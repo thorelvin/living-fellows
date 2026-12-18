@@ -17,6 +17,7 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.DowntimeActivities and type(require) == "function" then require "SCDowntimeActivities" end
 if not SC.SaveSections and type(require) == "function" then require "SCSaveSections" end
 if not SC.Lifecycle and type(require) == "function" then pcall(require, "SCLifecycle") end
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
@@ -953,38 +954,40 @@ function Diary.noteInteriorState(actor, kind)
     end)
 end
 
-local DOWNTIME_SCENES = {
-    study_corpse = { scene = "study", importance = 26 },
-    pay_respects = { scene = "respects", importance = 36 },
-    workout = { scene = "workout", importance = 14 },
-    read = { scene = "reading", importance = 14 },
-    wash_self = { scene = "washed", importance = 12 },
-    repair = { scene = "repair", importance = 16 },
-}
+local DowntimeObservation = {}
+
+function DowntimeObservation.outfit(activity, _, facts)
+    local outfit = type(activity.fact) == "table" and activity.fact.outfit or nil
+    if type(outfit) == "string" and string.match(outfit, "^[%w_]+$") then
+        facts["study.outfit." .. outfit] = true
+    end
+end
+
+function DowntimeObservation.memento(_, extra, facts, tokens)
+    if type(extra.memento) ~= "string" then return end
+    facts["respects.memento_seen"] = true
+    tokens.memento = extra.memento
+end
+
+function DowntimeObservation.item(activity, _, _, tokens)
+    if activity.item == nil then return end
+    local name = U().itemName(activity.item)
+    if Text().validToken(name) then tokens.item = name end
+end
 
 -- A completed, verified downtime activity (never a started or cancelled one).
 function Diary.noteDowntime(actor, activity, extra)
     return guarded("downtime", function()
         if type(activity) ~= "table" then return false end
-        local spec = DOWNTIME_SCENES[activity.kind]
+        local definition = SC.DowntimeActivities.current(activity)
+        local spec = definition and definition.diaryObservation
         if not spec then return false, "not_diary_material" end
         local clock = Diary.clock()
         local writer = writerForActor(actor, clock)
         if not writer then return false, "not_a_diarist" end
         extra = type(extra) == "table" and extra or {}
         local facts, tokens = {}, {}
-        if activity.kind == "study_corpse" then
-            local outfit = type(activity.fact) == "table" and activity.fact.outfit or nil
-            if type(outfit) == "string" and string.match(outfit, "^[%w_]+$") then
-                facts["study.outfit." .. outfit] = true
-            end
-        elseif activity.kind == "pay_respects" and type(extra.memento) == "string" then
-            facts["respects.memento_seen"] = true
-            tokens.memento = extra.memento
-        elseif (activity.kind == "read" or activity.kind == "repair") and activity.item ~= nil then
-            local name = U().itemName(activity.item)
-            if Text().validToken(name) then tokens.item = name end
-        end
+        if spec.observe then DowntimeObservation[spec.observe](activity, extra, facts, tokens) end
         return admit(writer, { scene = spec.scene, importance = spec.importance, facts = facts,
             tokens = tokens, sourceKey = spec.scene .. ":" .. writer.id .. ":" .. tostring(clock.dayKey) }, clock)
     end)

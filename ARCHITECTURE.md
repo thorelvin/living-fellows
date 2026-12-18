@@ -111,6 +111,21 @@ check inventories literal and aliased accesses to trip discriminators and
 work blocks. Reductions update the current exceptions within the fixed
 per-function ceilings.
 
+## Downtime
+
+`SCDowntimeActivities.lua` defines 29 activities. Rest covers chair, bed and floor postures. Washing covers the companion, their equipment and dressings, and showers. Media includes TV, radio listening and setup, and computers. Reading and writing cover books and diaries. The dead have two separate owners for Study and Respect. Chores cover repair, crafting, mending, cleaning, tidying, gear and radio checks. Habits cover smoke and drink breaks. Check-ins, window watch, weather recovery, workouts and dirty-dressing replacement round out the table.
+
+Each definition names its owner and applicable preparation, timing, entry, poll, approach, wait, completion and release hooks. It also declares which shared policies it uses, including furniture posture, cooldown, cadence, supply custody and optional diary observations. Modules bind their named functions once when loaded. A candidate or adopted activity retains the resolved definition in memory. Saved companion facts and item receipts use their original fields. Legacy requests and recorded facts resolve through the registry at their read boundary.
+
+Offers pass through the ordered providers, then shared seat selection, request filtering and scoring. The controller reserves the exact target and supplies before requesting supervision. Activity hooks advance through approach, animation, wait, commit, verification and settlement as applicable. A refused release keeps custody under the owner until its native action settles. The decision layer still owns when a companion can do downtime.
+
+To add an activity:
+
+1. Add its row with the family, owner, applicable policies and an explicit value for every contract field. Reuse an existing provider and native phase where they fit.
+2. Implement any new named hooks in the activity owner. Register a new module in `SCBootstrap.lua`, `SCRuntime.lua`, `GameLoadOrder.ps1` and the generated `GameLuaOrder.txt` so the owner and its tests load in order.
+3. Extend the activity contract and classifier cases. Add replay cases for the new activity, including exact reservations, interrupted native actions and saved facts. Run the strict kind check, compiler checks and the matching native probe where one can reach the activity.
+4. Add text keys only for the new player-facing behavior. Existing activity facts, voice topics and translation keys have their own save and dialogue consumers.
+
 ## Item custody
 
 Item marks bind exact loans, carried stock, or recovered items to the system that currently owns their transfer. Four shared queries expose different views of that ownership. **Personal** is `SCPersonalItems.isProtected`, **Cargo** is `SCWorkTransport.isCargoProtected`, **Foreign** is `SCWorkTransport.foreignProtected`, and **Chore** is `SCBaseWork.choreReserved`. **Logistics** covers loadout and cargo handling. **Habit stock** and **Production** apply their own eligibility checks, as do fares, bandit raids, extortion, medical work, and Trade. A view can pass an item to another check after its local checks allow it through. Foreign ends with Personal, and Personal can call Cargo. Trade, bandit raids, Logistics, and habit stock can also call Personal. Production can call Foreign. The regression matrix records the effective answer, reason, and settlement side effects.

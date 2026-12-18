@@ -102,7 +102,8 @@ local effectHooks = {
     beforeFactTime = true, afterFactTime = true, afterFact = true, result = true, afterResult = true,
 }
 local function checkLifecycle(row)
-    for _, name in ipairs({ "prepare", "timing", "begin", "complete" }) do
+    for _, name in ipairs({ "prepare", "timing", "begin", "complete", "approach", "pollEarly",
+        "pollBeforeNative", "poll", "settleNativeCare", "waitComplete", "fail" }) do
         local callback = row[name]
         assert(callback == false or type(callback) == "function", row.id .. " has an unbound " .. name)
     end
@@ -158,6 +159,21 @@ for _, group in ipairs(expected) do
         end
         checkProbe(row, probes[id])
         checkLifecycle(row)
+        if row.nativeCareModule then
+            assert(type(SC[row.nativeCareModule]) == "table", id .. " native care adapter did not load")
+        end
+        for _, effectTable in ipairs({ "releaseEffects", "hold" }) do
+            local effects = row[effectTable]
+            assert(effects == false or type(effects) == "table", id .. " has malformed " .. effectTable)
+            for name, effect in pairs(effects or {}) do
+                assert(type(effect) == "function" or type(effect) == "boolean", id .. " has an unbound " .. name)
+            end
+        end
+        if row.diaryObservation then
+            local diary = row.diaryObservation
+            assert(type(diary.scene) == "string" and type(diary.importance) == "number"
+                and (diary.observe == false or type(diary.observe) == "string"), id .. " has a malformed diary observation")
+        end
     end
 end
 assert(#Activities.rows == index, "every downtime activity needs an expected definition")

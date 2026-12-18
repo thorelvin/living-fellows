@@ -2,6 +2,7 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.DowntimeActivities and type(require) == "function" then require "SCDowntimeActivities" end
 SC.RadioListening = SC.RadioListening or {}
 local Radio = SC.RadioListening
 local installed = false
@@ -78,7 +79,7 @@ function Radio.audible(object)
         and numberCall(data, "getChannel") == station(data)
 end
 
-local function nearbySeat(actor, receiver, hooks, state, now)
+local function nearbySeat(actor, receiver, hooks, state, now, chairOffer)
     local rx, ry, rz = U().position(receiver)
     if not rx then return nil end
     local best, bestDistance
@@ -87,7 +88,7 @@ local function nearbySeat(actor, receiver, hooks, state, now)
             local square = U().gridSquare(rx + dx, ry + dy, rz)
             if square and sameRoom(square, receiver) then
                 U().squareObjects(square, function(object)
-                    if hooks.furnitureKind(object) ~= "sit"
+                    if not chairOffer[hooks.furnitureKind(object)]
                         or hooks.reserved(object, actor, now)
                         or hooks.cooling(state, object, now)
                         or select(1, U().call(object,
@@ -107,10 +108,11 @@ local function nearbySeat(actor, receiver, hooks, state, now)
 end
 
 function Radio.candidate(actor, state, now, hooks, desiredKind)
-    if not actor or not hooks or (desiredKind and desiredKind ~= "sit"
-        and desiredKind ~= "radio_listen" and desiredKind ~= "radio_setup") then
-        return nil
-    end
+    if not actor or not hooks then return nil end
+    local chairOffer = SC.DowntimeActivities.chairOffer
+    local wantsChair = chairOffer[desiredKind]
+    if desiredKind and not wantsChair
+        and desiredKind ~= "radio_listen" and desiredKind ~= "radio_setup" then return nil end
     local ax, ay, az = U().position(actor)
     if not ax then return nil end
     local seated = hooks.seatingStatus(actor) == "furniture"
@@ -139,19 +141,19 @@ function Radio.candidate(actor, state, now, hooks, desiredKind)
                                     seat = true
                                 end
                             else
-                                seat = nearbySeat(actor, object, hooks, state, now)
+                                seat = nearbySeat(actor, object, hooks, state, now, chairOffer)
                             end
                             if not seat then return true end
                             local audible = Radio.audible(object)
                             local candidate
-                            if seated and audible and desiredKind ~= "sit"
+                            if seated and audible and not wantsChair
                                 and desiredKind ~= "radio_setup" then
                                 candidate = { kind = "radio_listen", score = 30,
                                     object = object, seated = true,
                                     durationMs = 90000,
                                     fact = { activity = "radio_listen" } }
                             elseif not seated and (not audible or crossFloor and not archive)
-                                and desiredKind ~= "sit"
+                                and not wantsChair
                                 and desiredKind ~= "radio_listen" then
                                 if hooks.allowSetup == false then return true end
                                 candidate = { kind = "radio_setup", score = 26,

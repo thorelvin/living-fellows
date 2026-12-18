@@ -227,11 +227,11 @@ livingfellows/42/media/lua/client/schabits.lua
 livingfellows/42/media/lua/client/sclighting.lua
 livingfellows/42/media/lua/client/schygieneclothing.lua
 livingfellows/42/media/lua/client/scneeds.lua
+livingfellows/42/media/lua/client/scdowntimeactivities.lua
 livingfellows/42/media/lua/client/sctvwatching.lua
 livingfellows/42/media/lua/client/sccomputeruse.lua
 livingfellows/42/media/lua/client/scradiolistening.lua
 livingfellows/42/media/lua/client/scnativeworkout.lua
-livingfellows/42/media/lua/client/scdowntimeactivities.lua
 livingfellows/42/media/lua/client/scdowntimestudy.lua
 livingfellows/42/media/lua/client/scdowntimerespect.lua
 livingfellows/42/media/lua/client/scdowntime.lua
