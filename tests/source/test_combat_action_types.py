@@ -49,6 +49,15 @@ ORIGINS: dict[tuple[str, str], tuple[str, str]] = {
     )
 }
 
+ORIGINS.update({
+    ("SCCombat.lua", f"UpdateStages.{stage}"): ("SCCombat.lua", "Combat.update")
+    for stage in (
+        "handleVehicle", "resetStairLanding", "stepBackAfterSwing",
+        "respectSpacingAndRole", "yieldGroundedLane", "clearFriendlyLane",
+        "respectRoomHold", "prepareShot", "finishAction", "executeAction",
+    )
+})
+
 
 @dataclass(frozen=True)
 class Ref:

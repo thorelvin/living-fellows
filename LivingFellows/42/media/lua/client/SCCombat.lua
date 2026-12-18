@@ -6470,15 +6470,15 @@ function Combat.canContinueScoutReturn(actor, waypoint, snapshot, scored)
     return checked and clear == true
 end
 
-function Combat.update(actor, player, runtime)
-    local utility = U()
-    if not utility or not utility.isValidActor(actor) then return false, "invalid_actor" end
-    local state = stateFor(actor)
+local UpdateStages = {}
+
+function UpdateStages.prepare(ctx)
+    local actor, player, state, utility = ctx.actor, ctx.player, ctx.state, ctx.utility
     -- Consume the previous native collision before scoring. This both commits a
     -- pending stomp fallback and tells spacing recovery whether melee/shove
     -- actually affected the target.
     consumeCombatEvents(actor, state)
-    local rootRuntime = utility.actorState(actor, runtime)
+    local rootRuntime = utility.actorState(actor, ctx.runtime)
     local snapshot = rootRuntime.senses and rootRuntime.senses.current or rootRuntime.snapshot
     if type(snapshot) ~= "table" then snapshot = {} end
     snapshot.threats = snapshot.threats or {}
@@ -6506,6 +6506,14 @@ function Combat.update(actor, player, runtime)
         readCombat = function(callback, ...) return callback(...) end
         discardCombatReads = function() end
     end
+    ctx.rootRuntime, ctx.snapshot, ctx.commands, ctx.now = rootRuntime, snapshot, commands, now
+    ctx.readCombat, ctx.discardCombatReads = readCombat, discardCombatReads
+end
+
+function UpdateStages.scoreTargets(ctx)
+    local actor, player, state = ctx.actor, ctx.player, ctx.state
+    local rootRuntime, snapshot, now = ctx.rootRuntime, ctx.snapshot, ctx.now
+    local commands, readCombat = ctx.commands, ctx.readCombat
     state.squadPlan = SC.CombatSquad and readCombat(SC.CombatSquad.forActor,
         actor, player, snapshot, state.cohortKey, now) or nil
     snapshot.squadPlan = state.squadPlan
@@ -6524,6 +6532,12 @@ function Combat.update(actor, player, runtime)
     if phaseStarted then performance.record("combat.score-targets", nil,
         performance.preciseNowMs() - phaseStarted) end
     addNearbyGrounded(actor, player, snapshot, scored)
+    ctx.snapshot, ctx.scored, ctx.performance = snapshot, scored, performance
+end
+
+function UpdateStages.resumeScoutReturn(ctx)
+    local actor, state, rootRuntime = ctx.actor, ctx.state, ctx.rootRuntime
+    local snapshot, scored, discardCombatReads = ctx.snapshot, ctx.scored, ctx.discardCombatReads
     local expedition = SC.Expedition
     local waypoint = expedition and expedition.scoutReturnWaypointFor
         and expedition.scoutReturnWaypointFor(actor)
@@ -6533,7 +6547,13 @@ function Combat.update(actor, player, runtime)
         local released = not state.active or Combat.disengage(actor, rootRuntime, "scout_return")
         if released then return false, "scout_return_clear" end
     end
-    phaseStarted = performance and performance.preciseNowMs()
+end
+
+function UpdateStages.finishShoveFollowUp(ctx)
+    local actor, player, state = ctx.actor, ctx.player, ctx.state
+    local snapshot, now, commands = ctx.snapshot, ctx.now, ctx.commands
+    local rootRuntime, discardCombatReads, performance = ctx.rootRuntime, ctx.discardCombatReads, ctx.performance
+    local phaseStarted = performance and performance.preciseNowMs()
     if type(state.shoveFollowUp) == "table" then discardCombatReads() end
     local followUpHandled, followUpReason = tryShoveFollowUp(
         actor, state, snapshot, now, commands, player)
@@ -6552,6 +6572,11 @@ function Combat.update(actor, player, runtime)
         rootRuntime.combatAction = followUpReason
         return true, followUpReason
     end
+end
+
+function UpdateStages.stopWithoutThreat(ctx)
+    local actor, state, utility = ctx.actor, ctx.state, ctx.utility
+    local rootRuntime, snapshot, scored, now = ctx.rootRuntime, ctx.snapshot, ctx.scored, ctx.now
     if #scored == 0 then
         if SC.StairCombat then
             local held, why = SC.StairCombat.hold(actor, rootRuntime, snapshot, now)
@@ -6585,7 +6610,12 @@ function Combat.update(actor, player, runtime)
         clearAimPreparation(state)
         return false, "downed"
     end
+end
 
+function UpdateStages.pickDoctrineTarget(ctx)
+    local actor, player, state, utility = ctx.actor, ctx.player, ctx.state, ctx.utility
+    local rootRuntime, snapshot, scored = ctx.rootRuntime, ctx.snapshot, ctx.scored
+    local commands, now = ctx.commands, ctx.now
     local target, proposedCommitUntil = selectDoctrineTarget(
         actor, scored, player, snapshot, commands, state, now)
     if not target then
@@ -6617,14 +6647,21 @@ function Combat.update(actor, player, runtime)
     -- Establish the initial lane or refresh the incumbent. Doctrine may propose
     -- another contact, but it must not release the existing lane until a viable
     -- pair commits that change. Provisional aim changes are likewise deferred.
-    local combatRole, cohortClaimRecord
     if state.target == nil or state.target == target.actor then
-        combatRole, cohortClaimRecord = claimTarget(
+        local combatRole = claimTarget(
             target.actor, actor, now, state.cohortKey, nil, "approach", distance)
         state.combatRole, state.combatRoleTarget = combatRole, target.actor
         rootRuntime.combatRole = combatRole
     end
     rootRuntime.combatCohort = state.cohortKey
+    ctx.target, ctx.proposedCommitUntil, ctx.distance = target, proposedCommitUntil, distance
+end
+
+function UpdateStages.handleVehicle(ctx)
+    local actor, player, state, utility = ctx.actor, ctx.player, ctx.state, ctx.utility
+    local rootRuntime, snapshot, target = ctx.rootRuntime, ctx.snapshot, ctx.target
+    local commands, now, distance = ctx.commands, ctx.now, ctx.distance
+    local performance, proposedCommitUntil = ctx.performance, ctx.proposedCommitUntil
     local vehicle, vehicleOk = utility.call(actor, "getVehicle")
     local seated = vehicleOk and vehicle ~= nil
     -- Doctrine determines which contacts may be engaged and how the companion
@@ -6635,7 +6672,7 @@ function Combat.update(actor, player, runtime)
     if seated and commands.combatDoctrine == "weapons_free" then
         preference = "firearm"
     end
-    phaseStarted = performance and performance.preciseNowMs()
+    local phaseStarted = performance and performance.preciseNowMs()
     local weapon, inventory = responsiveWeapon(actor, state, preference, distance,
         Combat._engagementPressure(snapshot), snapshot, now, target)
     if phaseStarted then performance.record("combat.responsive-weapon", nil,
@@ -6660,9 +6697,17 @@ function Combat.update(actor, player, runtime)
         end
         return ok, reason
     end
+    ctx.preference, ctx.weapon = preference, weapon
+end
+
+function UpdateStages.assessOverrun(ctx)
+    local actor, player, state, rootRuntime = ctx.actor, ctx.player, ctx.state, ctx.rootRuntime
+    local snapshot, target, weapon, now = ctx.snapshot, ctx.target, ctx.weapon, ctx.now
+    local commands, readCombat = ctx.commands, ctx.readCombat
+    local performance, discardCombatReads = ctx.performance, ctx.discardCombatReads
     local wasOverrun = type(state.overrun) == "table" and state.overrun.overrun == true
     local kitingMemo = {}
-    phaseStarted = performance and performance.preciseNowMs()
+    local phaseStarted = performance and performance.preciseNowMs()
     local overrun = readCombat(tacticalAssessment, actor, state, snapshot, target, weapon, commands, now, kitingMemo)
     if phaseStarted then performance.record("combat.tactical-assessment", nil,
         performance.preciseNowMs() - phaseStarted) end
@@ -6677,9 +6722,16 @@ function Combat.update(actor, player, runtime)
         if SC.GuardPost.release(actor, player, state.guardPost) then
             local accepted, why = executeRetreat(actor, player, snapshot, target, true, state, commandState(actor))
             rootRuntime.combatAction = "guard_choke_withdrawal"
-            return accepted, why or "guard_choke_withdrawal"
+            return accepted, why or "guard_choke_withdrawal", true
         end
     end
+    ctx.wasOverrun, ctx.overrun, ctx.kitingMemo = wasOverrun, overrun, kitingMemo
+end
+
+function UpdateStages.rescueFriend(ctx)
+    local actor, player, state, rootRuntime = ctx.actor, ctx.player, ctx.state, ctx.rootRuntime
+    local snapshot, weapon, overrun = ctx.snapshot, ctx.weapon, ctx.overrun
+    local commands, now = ctx.commands, ctx.now
     -- A friend in contact comes before falling back: zombies biting that
     -- friend are not after this fellow (Combat.friendRescue).
     if not state.guardPost and commands.holdFire ~= true
@@ -6702,6 +6754,12 @@ function Combat.update(actor, player, runtime)
             end
         end
     end
+end
+
+function UpdateStages.reportOverrun(ctx)
+    local actor, state, utility = ctx.actor, ctx.state, ctx.utility
+    local commands, target, weapon, now = ctx.commands, ctx.target, ctx.weapon, ctx.now
+    local overrun, wasOverrun = ctx.overrun, ctx.wasOverrun
     if overrun.overrun and not wasOverrun then
         utility.diagnostic("combat-overrun", actor, string.format(
             "cause=%s risk=%.1f threshold=%.1f health=%.1f immediate=%d close=%d exits=%d endurance=%.2f reserve=%.2f weapon=%s",
@@ -6729,6 +6787,134 @@ function Combat.update(actor, player, runtime)
             commitCombatBark(actor, state, "combat.retreat", now)
         end
     end
+end
+
+function UpdateStages.holdAtRetreatRange(ctx)
+    local actor, player, utility, state = ctx.actor, ctx.player, ctx.utility, ctx.state
+    local snapshot, target, weapon, now = ctx.snapshot, ctx.target, ctx.weapon, ctx.now
+    local rootRuntime, overrun = ctx.rootRuntime, ctx.overrun
+    local _, closingWait = Combat.anticipatoryMeleeWindow(actor, player,
+        snapshot, target, weapon, overrun.readiness, true)
+    if closingWait and not state.postSwingBackstepUntil
+        and (tonumber(overrun.risk) or math.huge)
+            <= (utility.config("combatRetreatCoverFireMaxRisk"))
+        and #(snapshot.escapeSquares or {}) > 0 then
+        if closingBackpedal(actor, snapshot, target, weapon, state, now) then
+            state.active, state.target = true, target.actor
+            state.lastAction, state.lastActionAt = "anticipatory_backpedal", now
+            rootRuntime.combatTarget = target.actor
+            rootRuntime.combatAction = "anticipatory_backpedal"
+            return true, "anticipatory_backpedal"
+        end
+        local held = utility.move(actor, "walk", {
+            action = "ready_weapon", target = target.actor,
+            facingTarget = target.actor, keepFacing = true,
+            weaponReady = true, combatSpacingHold = true,
+        })
+        if held then
+            state.active, state.target = true, target.actor
+            state.lastAction, state.lastActionAt = "anticipatory_wait", now
+            rootRuntime.combatTarget = target.actor
+            rootRuntime.combatAction = "anticipatory_wait"
+            return true, "anticipatory_wait"
+        end
+    end
+end
+
+function UpdateStages.needsCornerDefense(ctx)
+    local actor, state, snapshot = ctx.actor, ctx.state, ctx.snapshot
+    local utility, now = ctx.utility, ctx.now
+    local probe = state.cornerEscapeProbe
+    local defendNow = not state.breakoutLane and #snapshot.escapeSquares == 0
+    if probe then
+        local x, y = utility.position(actor)
+        local moved = x ~= nil and probe.x ~= nil
+            and ((x - probe.x) ^ 2 + (y - probe.y) ^ 2) >= 0.09
+        if moved then
+            state.cornerEscapeProbe = nil
+            defendNow = false
+        elseif now - probe.at >= 650 then
+            state.cornerEscapeProbe = nil
+            state.retreatBlockedKey, state.retreatBlockedUntil = state.retreatGoalKey, now + 1200
+            defendNow = true
+        else defendNow = false end
+    end
+    return defendNow
+end
+
+function UpdateStages.tryLastStand(ctx, beforeEscape)
+    local actor, player, snapshot, target = ctx.actor, ctx.player, ctx.snapshot, ctx.target
+    local state, commands, now, weapon = ctx.state, ctx.commands, ctx.now, ctx.weapon
+    local rootRuntime = ctx.rootRuntime
+    local defended, action, defenseTarget = executeLastStand(actor, player, snapshot, target, weapon)
+    if not defended then return end
+    defenseTarget = defenseTarget or target
+    if beforeEscape then enterRetreat(actor, state, commands, now, true, snapshot) end
+    state.active, state.target = true, defenseTarget.actor
+    state.lastAction, state.lastActionAt = action, now
+    rootRuntime.combatTarget = defenseTarget.actor
+    rootRuntime.combatAction = action
+    recordOffensiveAction(actor, state, commands, defenseTarget.actor, now, false, snapshot)
+    return true, action
+end
+
+function UpdateStages.counterWhileRetreating(ctx)
+    local actor, player, state = ctx.actor, ctx.player, ctx.state
+    local snapshot, target, weapon, now = ctx.snapshot, ctx.target, ctx.weapon, ctx.now
+    local commands, rootRuntime, overrun = ctx.commands, ctx.rootRuntime, ctx.overrun
+    local countered, counterAction
+    if not state.breakoutLane then
+        countered, counterAction = executeRetreatCounter(actor, player, snapshot,
+            target, weapon, commands, overrun, state, now)
+    end
+    if countered then
+        state.forwardRetreatTarget, state.forwardRetreatUntil = nil, nil
+        enterRetreat(actor, state, commands, now, true, snapshot)
+        recordOffensiveAction(actor, state, commands, target.actor, now, false, snapshot)
+        state.active = true
+        state.target = target.actor
+        state.lastAction = counterAction
+        state.lastActionAt = now
+        rootRuntime.combatTarget = target.actor
+        rootRuntime.combatAction = counterAction
+        return true, counterAction
+    end
+end
+
+function UpdateStages.escapeOverrun(ctx)
+    local actor, player, utility, state = ctx.actor, ctx.player, ctx.utility, ctx.state
+    local snapshot, target, now = ctx.snapshot, ctx.target, ctx.now
+    local commands, rootRuntime = ctx.commands, ctx.rootRuntime
+    releaseActorClaims(actor)
+    state.combatRole = nil
+    rootRuntime.combatRole = nil
+    local ok, reason = executeRetreat(actor, player, snapshot, target, true, state, commands)
+    noteForwardRetreat(state, target, now, ok, reason)
+    if ok and reason ~= "breakout_shove" then
+        local x, y = utility.position(actor)
+        state.cornerEscapeProbe = state.cornerEscapeProbe or { x = x, y = y, at = now }
+    elseif ok then
+        state.cornerEscapeProbe = nil
+    end
+    if ok then
+        enterRetreat(actor, state, commands, now, true, snapshot)
+        state.active = true
+        state.target = target.actor
+        state.lastAction = "overrun_retreat"
+        state.lastActionAt = now
+        rootRuntime.combatTarget = target.actor
+        rootRuntime.combatAction = "retreat"
+    end
+    if not ok then
+        local defended, action = UpdateStages.tryLastStand(ctx, false)
+        if defended then return true, action end
+    end
+    return ok, ok and "overrun_retreat" or reason, true
+end
+
+function UpdateStages.handleRetreat(ctx)
+    local state, utility, now, overrun = ctx.state, ctx.utility, ctx.now, ctx.overrun
+    UpdateStages.reportOverrun(ctx)
     if overrun.overrun then state.retreatUntil = now + (utility.config("combatOverrunHoldMs")) end
     if overrun.localKite then state.retreatUntil = nil end
     local keepRetreating = now < (state.retreatUntil or 0)
@@ -6736,118 +6922,28 @@ function Combat.update(actor, player, runtime)
     if state.postSwingBackstepUntil and now >= state.postSwingBackstepUntil then
         state.postSwingBackstepUntil = nil
     end
-    if overrun.overrun or keepRetreating then
-        clearAimPreparation(state)
-        local _, closingWait = Combat.anticipatoryMeleeWindow(actor, player,
-            snapshot, target, weapon, overrun.readiness, true)
-        if closingWait and not state.postSwingBackstepUntil
-            and (tonumber(overrun.risk) or math.huge)
-                <= (utility.config("combatRetreatCoverFireMaxRisk"))
-            and #(snapshot.escapeSquares or {}) > 0 then
-            if closingBackpedal(actor, snapshot, target, weapon, state, now) then
-                state.active, state.target = true, target.actor
-                state.lastAction, state.lastActionAt = "anticipatory_backpedal", now
-                rootRuntime.combatTarget = target.actor
-                rootRuntime.combatAction = "anticipatory_backpedal"
-                return true, "anticipatory_backpedal"
-            end
-            local held = utility.move(actor, "walk", {
-                action = "ready_weapon", target = target.actor,
-                facingTarget = target.actor, keepFacing = true,
-                weaponReady = true, combatSpacingHold = true,
-            })
-            if held then
-                state.active, state.target = true, target.actor
-                state.lastAction, state.lastActionAt = "anticipatory_wait", now
-                rootRuntime.combatTarget = target.actor
-                rootRuntime.combatAction = "anticipatory_wait"
-                return true, "anticipatory_wait"
-            end
-        end
-        local probe = state.cornerEscapeProbe
-        local defendNow = not state.breakoutLane and #snapshot.escapeSquares == 0
-        if probe then
-            local x, y = utility.position(actor)
-            local moved = x ~= nil and probe.x ~= nil
-                and ((x - probe.x) ^ 2 + (y - probe.y) ^ 2) >= 0.09
-            if moved then
-                state.cornerEscapeProbe = nil
-                defendNow = false
-            elseif now - probe.at >= 650 then
-                state.cornerEscapeProbe = nil
-                state.retreatBlockedKey, state.retreatBlockedUntil = state.retreatGoalKey, now + 1200
-                defendNow = true
-            else defendNow = false end
-        end
-        -- With no observed exit and a contact already in range, make a checked
-        -- native strike before trying a blind escape step into the crowd.
-        if defendNow then
-            local defended, defenseAction, defenseTarget = executeLastStand(
-                actor, player, snapshot, target, weapon)
-            if defended then
-                defenseTarget = defenseTarget or target
-                enterRetreat(actor, state, commands, now, true, snapshot)
-                state.active, state.target = true, defenseTarget.actor
-                state.lastAction, state.lastActionAt = defenseAction, now
-                rootRuntime.combatTarget = defenseTarget.actor
-                rootRuntime.combatAction = defenseAction
-                recordOffensiveAction(actor, state, commands, defenseTarget.actor, now, false, snapshot)
-                return true, defenseAction
-            end
-        end
-        local countered, counterAction
-        if not state.breakoutLane then
-            countered, counterAction = executeRetreatCounter(actor, player, snapshot,
-                target, weapon, commands, overrun, state, now)
-        end
-        if countered then
-            state.forwardRetreatTarget, state.forwardRetreatUntil = nil, nil
-            enterRetreat(actor, state, commands, now, true, snapshot)
-            recordOffensiveAction(actor, state, commands, target.actor, now, false, snapshot)
-            state.active = true
-            state.target = target.actor
-            state.lastAction = counterAction
-            state.lastActionAt = now
-            rootRuntime.combatTarget = target.actor
-            rootRuntime.combatAction = counterAction
-            return true, counterAction
-        end
-        releaseActorClaims(actor)
-        state.combatRole = nil
-        rootRuntime.combatRole = nil
-        local ok, reason = executeRetreat(actor, player, snapshot, target, true, state, commands)
-        noteForwardRetreat(state, target, now, ok, reason)
-        if ok and reason ~= "breakout_shove" then
-            local x, y = utility.position(actor)
-            state.cornerEscapeProbe = state.cornerEscapeProbe or { x = x, y = y, at = now }
-        elseif ok then
-            state.cornerEscapeProbe = nil
-        end
-        if ok then
-            enterRetreat(actor, state, commands, now, true, snapshot)
-            state.active = true
-            state.target = target.actor
-            state.lastAction = "overrun_retreat"
-            state.lastActionAt = now
-            rootRuntime.combatTarget = target.actor
-            rootRuntime.combatAction = "retreat"
-        end
-        if not ok then
-            local defended, defenseAction, defenseTarget = executeLastStand(
-                actor, player, snapshot, target, weapon)
-            if defended then
-                defenseTarget = defenseTarget or target
-                state.active, state.target = true, defenseTarget.actor
-                state.lastAction, state.lastActionAt = defenseAction, now
-                rootRuntime.combatTarget = defenseTarget.actor
-                rootRuntime.combatAction = defenseAction
-                recordOffensiveAction(actor, state, commands, defenseTarget.actor, now, false, snapshot)
-                return true, defenseAction
-            end
-        end
-        return ok, ok and "overrun_retreat" or reason
+    if not overrun.overrun and not keepRetreating then
+        state.cornerEscapeProbe = nil
+        return
     end
-    state.cornerEscapeProbe = nil
+    clearAimPreparation(state)
+    local held, reason = UpdateStages.holdAtRetreatRange(ctx)
+    if held then return held, reason end
+    -- With no observed exit and a contact already in range, make a checked
+    -- native strike before trying a blind escape step into the crowd.
+    if UpdateStages.needsCornerDefense(ctx) then
+        local defended, action = UpdateStages.tryLastStand(ctx, true)
+        if defended then return defended, action end
+    end
+    local countered, action = UpdateStages.counterWhileRetreating(ctx)
+    if countered then return countered, action end
+    return UpdateStages.escapeOverrun(ctx)
+end
+
+function UpdateStages.resetStairLanding(ctx)
+    local actor, player, utility, state = ctx.actor, ctx.player, ctx.utility, ctx.state
+    local rootRuntime, snapshot, now = ctx.rootRuntime, ctx.snapshot, ctx.now
+    local target, weapon, commands = ctx.target, ctx.weapon, ctx.commands
     if SC.StairCombat then
         local goal = SC.StairCombat.resetGoal(actor, rootRuntime, snapshot, now)
         if goal and utility.distance(actor, goal) > 0.3 then
@@ -6858,9 +6954,15 @@ function Combat.update(actor, player, runtime)
                 moveX = gx - ax, moveY = gy - ay, microSteered = true,
             }, commands, state)
             rootRuntime.combatAction = "stair_landing_reset"
-            return accepted, why
+            return accepted, why, true
         end
     end
+end
+
+function UpdateStages.stepBackAfterSwing(ctx)
+    local actor, player, utility, state = ctx.actor, ctx.player, ctx.utility, ctx.state
+    local rootRuntime, snapshot, now = ctx.rootRuntime, ctx.snapshot, ctx.now
+    local target, weapon, commands = ctx.target, ctx.weapon, ctx.commands
     if state.postSwingBackstepUntil then
         if now >= state.postSwingBackstepUntil or not target
             or (target.distanceSq or utility.distanceSq(actor, target.actor))
@@ -6869,9 +6971,9 @@ function Combat.update(actor, player, runtime)
         else
             local ready = nativeCombatReadiness(actor, "attack_melee")
             if ready then
-                discardCombatReads()
+                ctx.discardCombatReads()
                 -- An attempted native step can change the evidence for a lane.
-                kitingMemo = nil
+                ctx.kitingMemo = nil
                 local withdrew = execute(actor, player, snapshot, target,
                     weapon, { kind = "backstep" }, commands, state)
                 if withdrew then
@@ -6884,10 +6986,16 @@ function Combat.update(actor, player, runtime)
             end
         end
     end
+end
 
-    phaseStarted = performance and performance.preciseNowMs()
-    local pair = readCombat(selectViablePair, actor, player, snapshot, scored, commands, state,
-        now, preference, target, kitingMemo)
+function UpdateStages.chooseAction(ctx)
+    local actor, player, utility, state = ctx.actor, ctx.player, ctx.utility, ctx.state
+    local rootRuntime, snapshot, now = ctx.rootRuntime, ctx.snapshot, ctx.now
+    local commands, scored, target = ctx.commands, ctx.scored, ctx.target
+    local performance = ctx.performance
+    local phaseStarted = performance and performance.preciseNowMs()
+    local pair = ctx.readCombat(selectViablePair, actor, player, snapshot, scored, commands, state,
+        now, ctx.preference, target, ctx.kitingMemo)
     if phaseStarted then performance.record("combat.select-pair", nil,
         performance.preciseNowMs() - phaseStarted) end
     if not pair then
@@ -6912,20 +7020,30 @@ function Combat.update(actor, player, runtime)
         return false, safeBarrierOnly and "safe_barrier_target"
             or "no_viable_target_action"
     end
-    target, weapon, inventory = pair.target, pair.weapon, pair.inventory
-    local readiness = pair.readiness or overrun.readiness
+    local weapon, inventory = pair.weapon, pair.inventory
+    target = pair.target
+    local readiness = pair.readiness or ctx.overrun.readiness
     local chosen = pair.action
     chosen = rangedReposition(actor, snapshot, target, weapon, inventory,
         readiness, state, chosen)
-    distance = pair.distance or math.sqrt(
+    local distance = pair.distance or math.sqrt(
         target.distanceSq or utility.distanceSq(actor, target.actor))
     utility.call(actor, "setCompanionAimTarget", target.actor)
-    combatRole, cohortClaimRecord = claimTarget(
+    local combatRole, cohortClaimRecord = claimTarget(
         target.actor, actor, now, state.cohortKey, nil, "approach", distance)
     state.combatRole = combatRole
     state.combatRoleTarget = target.actor
     rootRuntime.combatRole = combatRole
     rootRuntime.combatReadiness = readiness
+    ctx.target, ctx.weapon, ctx.distance = target, weapon, distance
+    ctx.readiness, ctx.chosen = readiness, chosen
+    ctx.combatRole, ctx.cohortClaimRecord = combatRole, cohortClaimRecord
+end
+
+function UpdateStages.respectSpacingAndRole(ctx)
+    local actor, utility, state, now = ctx.actor, ctx.utility, ctx.state, ctx.now
+    local target, chosen, snapshot = ctx.target, ctx.chosen, ctx.snapshot
+    local combatRole, cohortClaimRecord = ctx.combatRole, ctx.cohortClaimRecord
     if Combat.stairStandoff(actor, state, target.actor, now) then
         chosen = { kind = "backstep", score = chosen.score, stairStepBack = true }
     end
@@ -6956,6 +7074,51 @@ function Combat.update(actor, player, runtime)
             chosen, target, snapshot) then
         chosen = { kind = "hold_range", score = chosen.score, roleHold = true }
     end
+    ctx.chosen = chosen
+end
+
+function UpdateStages.yieldGroundedLane(ctx, chosen, partner, laneClaim)
+    local actor, utility, target = ctx.actor, ctx.utility, ctx.target
+    local snapshot, now = ctx.snapshot, ctx.now
+    if laneClaim and laneClaim.yielder == actor then
+        local ax, ay, az = utility.position(actor)
+        local dx, dy
+        if ax ~= nil and laneClaim.goalX ~= nil
+            and (laneClaim.goalX - ax) ^ 2
+                + (laneClaim.goalY - ay) ^ 2 > 0.25 * 0.25
+            and SC.Navigation and type(SC.Navigation.openSegment) == "function"
+            and SC.Navigation.openSegment(actor,
+                laneClaim.goalX, laneClaim.goalY, az) then
+            dx, dy = laneClaim.goalX - ax, laneClaim.goalY - ay
+        else
+            dx, dy = groundedLaneYield(actor, target.actor,
+                partner, snapshot, chosen.maximum)
+        end
+        if dx ~= nil then
+            laneClaim.goalX, laneClaim.goalY = ax + dx, ay + dy
+            chosen = { kind = "kite", score = chosen.score,
+                moveX = dx, moveY = dy, floorLaneYield = true }
+        end
+        local logged = groundedLaneLoggedAt[target.actor]
+        if not logged or logged.yielder ~= actor
+            or now - logged.at >= 5000 then
+            groundedLaneLoggedAt[target.actor] = {
+                yielder = actor, at = now,
+            }
+            utility.diagnostic("combat-flank", actor,
+                "action=grounded_lane_yield path="
+                    .. tostring(dx ~= nil))
+        end
+    end
+    return chosen
+end
+
+function UpdateStages.clearFriendlyLane(ctx)
+    local actor, player, utility, state = ctx.actor, ctx.player, ctx.utility, ctx.state
+    local rootRuntime, snapshot, now = ctx.rootRuntime, ctx.snapshot, ctx.now
+    local chosen, target, distance = ctx.chosen, ctx.target, ctx.distance
+    local scored, weapon = ctx.scored, ctx.weapon
+    local combatRole = ctx.combatRole
     if chosen.kind == "shoot" or chosen.kind == "melee"
         or chosen.kind == "shove" or chosen.kind == "stomp" then
         local blocked, blocker = lineBlockedByFriendly(actor, target.actor,
@@ -6973,36 +7136,7 @@ function Combat.update(actor, player, runtime)
                 laneClaim = groundedLaneClaim(actor, target.actor,
                     partner, combatRole, now)
             end
-            if laneClaim and laneClaim.yielder == actor then
-                local ax, ay, az = utility.position(actor)
-                local dx, dy
-                if ax ~= nil and laneClaim.goalX ~= nil
-                    and (laneClaim.goalX - ax) ^ 2
-                        + (laneClaim.goalY - ay) ^ 2 > 0.25 * 0.25
-                    and SC.Navigation and type(SC.Navigation.openSegment) == "function"
-                    and SC.Navigation.openSegment(actor,
-                        laneClaim.goalX, laneClaim.goalY, az) then
-                    dx, dy = laneClaim.goalX - ax, laneClaim.goalY - ay
-                else
-                    dx, dy = groundedLaneYield(actor, target.actor,
-                        partner, snapshot, chosen.maximum)
-                end
-                if dx ~= nil then
-                    laneClaim.goalX, laneClaim.goalY = ax + dx, ay + dy
-                    chosen = { kind = "kite", score = chosen.score,
-                        moveX = dx, moveY = dy, floorLaneYield = true }
-                end
-                local logged = groundedLaneLoggedAt[target.actor]
-                if not logged or logged.yielder ~= actor
-                    or now - logged.at >= 5000 then
-                    groundedLaneLoggedAt[target.actor] = {
-                        yielder = actor, at = now,
-                    }
-                    utility.diagnostic("combat-flank", actor,
-                        "action=grounded_lane_yield path="
-                            .. tostring(dx ~= nil))
-                end
-            end
+            chosen = UpdateStages.yieldGroundedLane(ctx, chosen, partner, laneClaim)
             local switched
             if chosen.kind == "melee" and not floorFinisher
                 and Combat.blockedSwingShove(actor, target, distance, player, snapshot) then
@@ -7016,7 +7150,7 @@ function Combat.update(actor, player, runtime)
                 if other ~= nil then
                     target, distance, switched = other, otherDistance, true
                     utility.call(actor, "setCompanionAimTarget", target.actor)
-                    combatRole, cohortClaimRecord = claimTarget(
+                    combatRole = claimTarget(
                         target.actor, actor, now, state.cohortKey, nil, "approach", distance)
                     state.combatRole = combatRole
                     state.combatRoleTarget = target.actor
@@ -7045,13 +7179,26 @@ function Combat.update(actor, player, runtime)
             end
         end
     end
+    ctx.chosen, ctx.target, ctx.distance = chosen, target, distance
+    ctx.combatRole = combatRole
+end
+
+function UpdateStages.respectRoomHold(ctx)
+    local state, now, target, chosen = ctx.state, ctx.now, ctx.target, ctx.chosen
     -- Having stepped out of a ring, do not walk straight back into it.
     local room = state.makeRoom
     if chosen.kind == "approach" and type(room) == "table" and room.target == target.actor
         and (room.untilAt or 0) > now then
         chosen = { kind = "hold_range", score = chosen.score, makeRoomHold = true }
     end
+    ctx.chosen = chosen
+end
 
+function UpdateStages.prepareShot(ctx)
+    local actor, player, state, rootRuntime = ctx.actor, ctx.player, ctx.state, ctx.rootRuntime
+    local snapshot, target, weapon, now = ctx.snapshot, ctx.target, ctx.weapon, ctx.now
+    local commands, readiness, chosen = ctx.commands, ctx.readiness, ctx.chosen
+    local combatRole, distance = ctx.combatRole, ctx.distance
     if chosen.kind == "shoot" then
         local aiming, aimReason = prepareRangedShot(actor, state, snapshot, target,
             weapon, readiness, player, commands, now)
@@ -7071,18 +7218,12 @@ function Combat.update(actor, player, runtime)
     else
         clearAimPreparation(state)
     end
+end
 
-    if chosen.kind == "retreat" or chosen.kind == "escape" then
-        releaseActorClaims(actor)
-        state.combatRole = nil
-        rootRuntime.combatRole = nil
-    end
-    local ok, reason = execute(actor, player, snapshot, target, weapon, chosen, commands, state)
-    if not ok then
-        Combat.noteRejection(actor, state, rootRuntime, chosen.kind, reason,
-            target.actor, distance, weapon)
-        return false, reason
-    end
+function UpdateStages.finishAction(ctx, reason)
+    local actor, utility, state, rootRuntime = ctx.actor, ctx.utility, ctx.state, ctx.rootRuntime
+    local snapshot, target, now = ctx.snapshot, ctx.target, ctx.now
+    local commands, chosen, combatRole, distance = ctx.commands, ctx.chosen, ctx.combatRole, ctx.distance
     clearRejection(state, rootRuntime)
     if SC.MeleeKiting and reason ~= "combat_recovery_wait" then
         SC.MeleeKiting.accept(actor, target.actor, chosen, state, now)
@@ -7127,12 +7268,76 @@ function Combat.update(actor, player, runtime)
     return true, reason
 end
 
--- A decision round reads one timestamp before it services its companions, and
--- the verdict below is stamped with the wall clock during that round, so it can
--- be a few milliseconds newer than the caller's time. Without this allowance
--- the check failed in the very round the verdict was made, and a companion with
--- nothing else to do froze in an aiming hold instead of standing idle.
-local VERDICT_ROUND_SKEW_MS = 1000
+function UpdateStages.executeAction(ctx)
+    local actor, player, state, rootRuntime = ctx.actor, ctx.player, ctx.state, ctx.rootRuntime
+    local snapshot, target, weapon, commands = ctx.snapshot, ctx.target, ctx.weapon, ctx.commands
+    local chosen, distance = ctx.chosen, ctx.distance
+    if chosen.kind == "retreat" or chosen.kind == "escape" then
+        releaseActorClaims(actor)
+        state.combatRole = nil
+        rootRuntime.combatRole = nil
+    end
+    local ok, reason = execute(actor, player, snapshot, target, weapon, chosen, commands, state)
+    if not ok then
+        Combat.noteRejection(actor, state, rootRuntime, chosen.kind, reason,
+            target.actor, distance, weapon)
+        return false, reason
+    end
+    return UpdateStages.finishAction(ctx, reason)
+end
+
+UpdateStages.order = {
+    UpdateStages.prepare,
+    UpdateStages.scoreTargets,
+    UpdateStages.resumeScoutReturn,
+    UpdateStages.finishShoveFollowUp,
+    UpdateStages.stopWithoutThreat,
+    UpdateStages.pickDoctrineTarget,
+    UpdateStages.handleVehicle,
+    UpdateStages.assessOverrun,
+    UpdateStages.rescueFriend,
+    UpdateStages.handleRetreat,
+    UpdateStages.resetStairLanding,
+    UpdateStages.stepBackAfterSwing,
+    UpdateStages.chooseAction,
+    UpdateStages.respectSpacingAndRole,
+    UpdateStages.clearFriendlyLane,
+    UpdateStages.respectRoomHold,
+    UpdateStages.prepareShot,
+    UpdateStages.executeAction,
+}
+
+function UpdateStages.recycleContext(state, ctx)
+    ctx.actor, ctx.player, ctx.runtime, ctx.utility, ctx.state = nil, nil, nil, nil, nil
+    ctx.rootRuntime, ctx.snapshot, ctx.commands, ctx.now = nil, nil, nil, nil
+    ctx.readCombat, ctx.discardCombatReads, ctx.scored, ctx.performance = nil, nil, nil, nil
+    ctx.target, ctx.proposedCommitUntil, ctx.distance = nil, nil, nil
+    ctx.preference, ctx.weapon = nil, nil
+    ctx.wasOverrun, ctx.overrun, ctx.kitingMemo = nil, nil, nil
+    ctx.readiness, ctx.chosen, ctx.combatRole, ctx.cohortClaimRecord = nil, nil, nil, nil
+    state.updateContext = ctx
+end
+
+function Combat.update(actor, player, runtime)
+    local utility = U()
+    if not utility or not utility.isValidActor(actor) then return false, "invalid_actor" end
+    local state = stateFor(actor)
+    -- Lease an empty context from the actor. If a stage throws or re-enters
+    -- Combat.update, its temporary evidence is isolated from the next pass.
+    local ctx = state.updateContext or {}
+    state.updateContext = nil
+    ctx.actor, ctx.player, ctx.runtime, ctx.utility, ctx.state = actor, player, runtime, utility, state
+    local stages = UpdateStages.order
+    for index = 1, #stages do
+        local ok, reason, finished = stages[index](ctx)
+        -- Forward the native result even if it returned two nil values.
+        if ok ~= nil or reason ~= nil or finished then
+            UpdateStages.recycleContext(state, ctx)
+            return ok, reason
+        end
+    end
+    UpdateStages.recycleContext(state, ctx)
+end
 
 -- True while every threat in view is one this companion's last combat pass
 -- judged it may not engage (a zombie behind the base fence, out of reach or
@@ -7151,7 +7356,13 @@ function Combat.onlyUnreachableThreats(actor, snapshot, now)
     local ok, record = pcall(Combat.peek, actor)
     local at = ok and type(record) == "table" and tonumber(record.noCredibleAt) or nil
     now = tonumber(now) or utility.nowMs()
-    return at ~= nil and now >= at - VERDICT_ROUND_SKEW_MS
+    -- A decision round reads one timestamp before it services its companions, and
+    -- the verdict below is stamped with the wall clock during that round, so it can
+    -- be a few milliseconds newer than the caller's time. Without this allowance
+    -- the check failed in the very round the verdict was made, and a companion with
+    -- nothing else to do froze in an aiming hold instead of standing idle.
+    local verdictRoundSkewMs = 1000
+    return at ~= nil and now >= at - verdictRoundSkewMs
         and now - at < (utility.config("combatNoTargetToleranceMs"))
 end
 
