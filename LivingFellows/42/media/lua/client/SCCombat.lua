@@ -2251,7 +2251,11 @@ function Combat.scoreTargets(actor, player, snapshot, previousTarget)
                     score = score + record.designationScore
                 elseif designation.mode == "avoid" then
                     record.playerDesignation = "avoid"
-                    local emergency = record.rescue == true or record.attacking == true
+                    local attacking = record.attacking == true
+                    if nativeZombie and type(facts.attacking) == "boolean" then
+                        attacking = facts.attacking
+                    end
+                    local emergency = record.rescue == true or attacking
                         or record.distanceSq <= (utility.config(
                             "combatStealthEmergencyRadius")) ^ 2
                     record.designationOverridden = emergency

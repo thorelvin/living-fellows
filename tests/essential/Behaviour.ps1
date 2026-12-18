@@ -349,6 +349,9 @@ $nativeHabitActionFixtures = @(
         (Join-Path $Gameplay 'combat_retreat_matrix_assessment.lua'),
         (Join-Path $Gameplay 'combat_retreat_matrix_execution.lua'),
         (Join-Path $Gameplay 'combat_retreat_matrix_harness.lua')) }
+@{ Name = 'combat-avoid-live-attack'; Extended = $true
+    Files = @(Get-ScGameplayFiles) + @(
+        (Join-Path $Gameplay 'combat_avoid_live_attack_harness.lua')) }
 @{ Name = 'combat-early-melee-credit'; Extended = $true
     Files = @((Join-Path $Gameplay 'combat_action_matrix_fixture.lua')) + @(Get-ScGameplayFiles) + @(
         (Join-Path $Gameplay 'combat_action_matrix_update.lua'),

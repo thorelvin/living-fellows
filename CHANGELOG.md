@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.350 - Use live attacks for the Avoid emergency exception
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Use live attack evidence for the Avoid emergency exception when available, with the perception fallback for older contacts.
+
 ## 0.27.349 - Capture the combat retreat and scoring baseline
 
 Bridge protocol 42.22-isocompanion-41.
