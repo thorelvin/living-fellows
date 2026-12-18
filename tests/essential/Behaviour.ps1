@@ -330,6 +330,13 @@ $nativeHabitActionFixtures = @(
         (Join-Path $Essential 'combat_harness.lua'),
         (Join-Path $Gameplay 'combat_coordination_regression_harness.lua'),
         (Join-Path $Gameplay 'combat_scoring_matrix_harness.lua')) }
+@{ Name = 'combat-action-matrix'; Extended = $true
+    Golden = (Join-Path $Gameplay 'combat_action_matrix.golden.txt')
+    Files = @((Join-Path $Gameplay 'combat_action_matrix_fixture.lua')) + @(Get-ScGameplayFiles) + @(
+        (Join-Path $Gameplay 'combat_action_matrix_execute_offers.lua'),
+        (Join-Path $Gameplay 'combat_action_matrix_update.lua'),
+        (Join-Path $Gameplay 'combat_action_matrix_gaps.lua'),
+        (Join-Path $Gameplay 'combat_action_matrix_harness.lua')) }
 @{ Name = 'behaviour.open-ground-melee'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'open_ground_melee_harness.lua')) }
 @{ Name = 'behaviour.melee-kiting-decision-cache'; Files = @(Get-ScGameplayFiles) + @(

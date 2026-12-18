@@ -41,9 +41,11 @@ foreach ($domainName in $Domain) {
     }
 }
 if ($selected.Count -eq 0) { throw "No gate group matches: $($Pattern -join ', ')" }
-if (($RecordGoldenPath -or $BenchmarkGolden) -and
-        ($selected.Count -ne 1 -or -not $selected[0].Group.Golden -or $List)) {
-    throw 'Recording and timing expect exactly one golden test group.'
+if ($RecordGoldenPath -and ($selected.Count -ne 1 -or -not $selected[0].Group.Golden -or $List)) {
+    throw 'Recording expects exactly one golden test group.'
+}
+if ($BenchmarkGolden -and ($List -or @($selected | Where-Object { -not $_.Group.Golden }).Count -gt 0)) {
+    throw 'Timing expects golden test groups.'
 }
 if ($RecordGoldenPath -and $BenchmarkGolden) { throw 'Run recording and timing separately.' }
 if ($ExpandGolden -and -not $RecordGoldenPath) { throw '-ExpandGolden requires -RecordGoldenPath.' }

@@ -38,8 +38,8 @@ public final class KahluaTestRunner {
                 if (line.isBlank()) continue;
                 if (line.startsWith("--group ")) {
                     if (name != null) {
-                        if (record || benchmark) throw new IllegalArgumentException("Select one golden group");
-                        runGroup(name, files, golden, null, false, false);
+                        if (record) throw new IllegalArgumentException("Select one golden group to record");
+                        runGroup(name, files, golden, null, false, benchmark);
                         groups++;
                     }
                     name = line.substring(8).trim();
@@ -68,6 +68,9 @@ public final class KahluaTestRunner {
         if (name.isBlank() || files.isEmpty()) {
             throw new IllegalArgumentException("A Lua group requires a name and files");
         }
+        if (benchmark && golden == null) {
+            throw new IllegalArgumentException("Timing requires a golden test group");
+        }
         // Production modules and their fixture share a world within a scenario;
         // the next group gets a new environment and thread, even in this JVM.
         Class<?> platformType = Class.forName("se.krka.kahlua.j2se.J2SEPlatform", true, LOADER);
@@ -94,6 +97,7 @@ public final class KahluaTestRunner {
 
         var rawget = tableType.getMethod("rawget", Object.class);
         List<String> completed = new ArrayList<>();
+        long luaNanos = 0;
         for (String argument : files) {
             Path file = Path.of(argument).toAbsolutePath().normalize();
             Object closure;
@@ -105,7 +109,9 @@ public final class KahluaTestRunner {
             try (Reader reader = openLuaSource(file, captureNames, wrapperNames)) {
                 closure = load.invoke(null, reader, file.toString(), environment);
             }
+            long started = benchmark ? System.nanoTime() : 0;
             Object[] result = (Object[]) pcall.invoke(thread, closure, new Object[0]);
+            if (benchmark) luaNanos += System.nanoTime() - started;
             if (result.length == 0 || !Boolean.TRUE.equals(result[0])) {
                 String detail = result.length > 1 ? String.valueOf(result[1]) : "unknown Kahlua failure";
                 if (result.length > 2) {
@@ -130,7 +136,11 @@ public final class KahluaTestRunner {
             }
             checkGolden(name, golden, recording, rows.endsWith("\n") ? rows : rows + "\n");
         }
-        if (benchmark) benchmarkCustody(tableType, rawget, pcall, thread, environment);
+        if (benchmark) {
+            System.out.printf(Locale.ROOT, "GOLDEN_TIMING group=%s lua_ms=%.3f%n", name, luaNanos * 1e-6);
+            Object timings = rawget.invoke(environment, "SC_TEST_TIMINGS");
+            if (timings != null) benchmarkCustody(tableType, rawget, pcall, thread, timings);
+        }
         System.out.println("Kahlua PASS [" + name + "]: "
             + (name.equals("files") ? String.join(", ", completed) : completed.size() + " files"));
     }
@@ -218,9 +228,8 @@ public final class KahluaTestRunner {
 
     private static void benchmarkCustody(Class<?> tableType, java.lang.reflect.Method rawget,
                                          java.lang.reflect.Method pcall, Object thread,
-                                         Object environment) throws Exception {
-        Object timings = rawget.invoke(environment, "SC_TEST_TIMINGS");
-        if (!tableType.isInstance(timings)) throw new AssertionError("Custody timing probes are missing");
+                                         Object timings) throws Exception {
+        if (!tableType.isInstance(timings)) throw new AssertionError("Invalid custody timing probes");
         String[] checks = { "chore", "cargo", "personal", "foreign" };
         Object[] callbacks = new Object[checks.length];
         Object[] warmCounts = new Object[checks.length];

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.339 - Capture combat action baseline
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Capture action execution, offer ordering, update bookkeeping and external readers before the combat refactor.
+
 ## 0.27.338 - Count activity-type checks honestly and bound refused cleaning cancellation
 
 Bridge protocol 42.22-isocompanion-41.
