@@ -2358,9 +2358,9 @@ local function addNearbyGrounded(actor, player, snapshot, scored)
                 if not seen[value] and utility.isZombie(value) and not utility.isDead(value)
                     and not utility.isCorpseProxy(value)
                     and utility.sameFloor(actor, value)
+                    and (boolCall(value, "isOnFloor") or boolCall(value, "isProne"))
                     and canSeeCombatTarget(actor, value, square,
-                        utility.distanceSq(actor, value))
-                    and (boolCall(value, "isOnFloor") or boolCall(value, "isProne")) then
+                        utility.distanceSq(actor, value)) then
                     seen[value] = true
                     local record = {
                         actor = value,

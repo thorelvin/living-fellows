@@ -352,6 +352,9 @@ $nativeHabitActionFixtures = @(
 @{ Name = 'combat-avoid-live-attack'; Extended = $true
     Files = @(Get-ScGameplayFiles) + @(
         (Join-Path $Gameplay 'combat_avoid_live_attack_harness.lua')) }
+@{ Name = 'combat-nearby-grounded-sight'; Extended = $true
+    Files = @((Join-Path $Gameplay 'combat_nearby_grounded_sight_fixture.lua')) + @(Get-ScGameplayFiles) + @(
+        (Join-Path $Gameplay 'combat_nearby_grounded_sight_harness.lua')) }
 @{ Name = 'combat-early-melee-credit'; Extended = $true
     Files = @((Join-Path $Gameplay 'combat_action_matrix_fixture.lua')) + @(Get-ScGameplayFiles) + @(
         (Join-Path $Gameplay 'combat_action_matrix_update.lua'),

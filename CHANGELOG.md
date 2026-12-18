@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.351 - Check posture before nearby downed-target sight
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Skip live sight work for standing contacts during the nearby downed-target fallback and keep its existing scores.
+
 ## 0.27.350 - Use live attacks for the Avoid emergency exception
 
 Bridge protocol 42.22-isocompanion-41.
