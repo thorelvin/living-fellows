@@ -8,6 +8,17 @@ local expected = {
 }
 assert(#Kinds.rows == #expected, "every expedition trip type needs a definition")
 local planner, maps, reports, deliveries = {}, {}, {}, {}
+local priorities = { arrival = {}, radio = {}, loss = {}, recovery = {} }
+local function checkRank(group, rank, id)
+    assert(type(rank) == "number" and not priorities[group][rank], id .. " has an invalid " .. group .. " rank")
+    priorities[group][rank] = id
+end
+local function checkFunctions(policy, names, id)
+    for _, name in ipairs(names) do
+        local hook = policy[name]
+        assert(hook == nil or hook == false or type(hook) == "function", id .. " has an invalid " .. name .. " hook")
+    end
+end
 for index, row in ipairs(Kinds.rows) do
     assert(row.id == expected[index][1], "trip type order or identity changed")
     assert(Kinds.byId(row.id) == row, row.id .. " has no identity lookup")
@@ -51,6 +62,28 @@ for index, row in ipairs(Kinds.rows) do
         "woodReturn", "forageReturn", "fuelParked", "woodSafety" }) do
         assert(row.pulse[hook] == false or type(row.pulse[hook]) == "function",
             row.id .. " has an incomplete pulse hook " .. hook)
+    end
+    if row.pulse.outer then
+        local outer = row.pulse.outer
+        checkFunctions(outer, { "release", "leaderLoss", "recover", "debrief" }, row.id)
+        if outer.leaderLoss then checkRank("loss", outer.leaderLossOrder, row.id) end
+        if outer.recover then checkRank("recovery", outer.recoverOrder, row.id) end
+    end
+    checkFunctions(row.radio, { "send", "report", "recallAtArrival", "pendingReturn", "cargoCounts", "describeScout" }, row.id)
+    if row.radio.report then checkRank("radio", row.radio.reportRank, row.id) end
+    if row.route then
+        checkFunctions(row.route, { "arrive", "retrySite" }, row.id)
+        assert(row.route.arrive or row.route.directReturn == true, row.id .. " needs a route entry")
+        if row.route.arrive then checkRank("arrival", row.route.order, row.id) end
+    end
+    if row.view then
+        checkFunctions(row.view, { "legacyPreparation", "preparation", "status", "formatProgress" }, row.id)
+        assert(not row.view.status or type(row.view.statusField) == "string")
+        assert(not row.view.formatProgress or type(row.view.progressField) == "string")
+    end
+    if row.workSafety then
+        checkFunctions(row.workSafety, { "searchCrew", "crew", "suspended" }, row.id)
+        assert(not row.workSafety.phase or SC.ExpeditionPhases.byId(row.workSafety.phase))
     end
     if row.departure then
         assert(row.departure.begin == true and type(row.departure.cargoWeight) == "function")

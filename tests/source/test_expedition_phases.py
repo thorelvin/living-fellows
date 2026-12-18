@@ -19,6 +19,7 @@ OTHER_WRITERS = {
     "SCExpedition.lua": {"itinerary.road", "line", "report", "scout.trapLine"},
     "SCExpeditionCar.lua": {"trapLine"},
     "SCExpeditionIntegration.lua": {"record.trapLine"},
+    "SCExpeditionKinds.lua": {"report"},  # Phase copied to the radio progress snapshot.
     "SCExpeditionTrapLine.lua": {"line"},
     "SCExpeditionWood.lua": {"state"},
     "SCFishing.lua": {"state"},

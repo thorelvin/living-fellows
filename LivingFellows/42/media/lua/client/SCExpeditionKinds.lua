@@ -1,6 +1,10 @@
 -- SPDX-License-Identifier: MIT
 -- Trip type is the runtime definition. Mission kind is the existing saved
 -- discriminator. Planner, map and progress-report kinds each keep their names.
+-- Launch plans and restored active itineraries each bind a runtime trip row.
+-- Repeat plans and archived debriefs have no saved row. Repeat keys use their
+-- planner namespace. Debrief validation, copy, missing Trap Line work, export
+-- schema selection and planner display derive their policy from legacy fields.
 LivingFellows = LivingFellows or {}
 
 local SC = LivingFellows
@@ -15,6 +19,8 @@ Kinds.contract = {
     block = "Type-specific itinerary block, or false.",
     category = "Special Search request category, or false for the default.",
     plannerKinds = "Existing planner draft kinds, or false.",
+    view = "Visible expedition status, preparation, and radio presentation, or false.",
+    workSafety = "Work phases and crew threat rules, or false.",
     plannerUI = "Player options, labels, draft and preview policy, or false.",
     deliveryUI = "Presentation of this type's deliveries, or false.",
     mapTarget = "Existing map target kind, or false.",
@@ -37,9 +43,11 @@ Kinds.contract = {
     plannedSite = "Produces the type-specific destination label, or false.",
     preferSiteLabel = "The type-specific destination takes priority over map and building labels.",
     radioService = "Name of the radio contact serving this trip.",
+    radio = "Trip-specific order, recall and status report policy.",
     radioStatus = "Status is always available, requires this work block, or is unavailable.",
     launch = "Departure policy and type-specific preparation hooks.",
     site = "Work-site start and return handling, or false.",
+    route = "Arrival and special travel behavior, or false for the shared route.",
     validatePlan = "Validates the specialized work block or false for shared validation.",
     repeatPlan = "Existing repeat-plan key, selection and request policy, or false.",
     deliveryKind = "Named camp delivery record kind or false for the original unnamed record.",
@@ -442,6 +450,7 @@ local function pulsePolicy(options)
     options = options or {}
     return {
         beforeClock = options.beforeClock or false,
+        outer = options.outer or false,
         trapReturn = options.trapReturn or false,
         fuelCleanup = options.fuelCleanup or false,
         woodCarReturn = options.woodCarReturn or false,
@@ -458,6 +467,54 @@ end
 
 Kinds.sharedPulse = pulsePolicy()
 
+local function stopForageOnLeaderLoss(active, expedition)
+    local stopped, reason = expedition._stopForageWork(active, "expedition_leader_dead")
+    if stopped ~= true then return false, reason or "forage_action_settling" end
+    return true
+end
+
+local function stopTrapLineOnLeaderLoss(active, expedition)
+    local stopped, reason = expedition._stopTrapLineWork(active, "expedition_leader_dead")
+    if stopped ~= true then return false, reason or "trap_line_action_settling" end
+    return true
+end
+
+local function stopWoodOnLeaderLoss(active)
+    local work = active.scout and active.scout.wood
+    if not work then return true end
+    local stopped, reason = SC.ExpeditionWood.stop(work, "expedition_leader_dead")
+    if stopped ~= true then return false, reason or "wood_work_settling" end
+    return true
+end
+
+local function prepareDeadCargoDelivery(active, unavailable)
+    local record = active.integration or SC.ExpeditionIntegration.create(active)
+    if not record then return true, false, nil, unavailable end
+    SC.ExpeditionIntegration.refresh(record)
+    return true, true, record
+end
+
+local function recoverDeadWood(active)
+    local work = active.scout and active.scout.wood
+    if not work then return false end
+    work.endReason = "all_dead"
+    return prepareDeadCargoDelivery(active, "wood_recovery_record_unavailable")
+end
+
+local function recoverDeadFuel(active)
+    if not (active.scout and active.scout.fuel) then return false end
+    local stopped, reason = SC.ExpeditionFuel.stop(active, "all_dead")
+    if not stopped then return true, false, nil, reason end
+    local work = active.scout.fuel
+    work.endReason = "all_dead"
+    if work.generator then work.generatorWarning = "fuel_generator_left_for_manual_recovery" end
+    return prepareDeadCargoDelivery(active, "fuel_recovery_record_unavailable")
+end
+
+local function deadFuelDebrief(active)
+    if active.scout.fuel then return SC.ExpeditionFuel.debrief(active) end
+end
+
 local function savePolicy(schema, module, workPhase, missingReason, export)
     return {
         schema = schema, workPhase = workPhase, export = export,
@@ -468,6 +525,136 @@ local function savePolicy(schema, module, workPhase, missingReason, export)
         end,
     }
 end
+
+local TripRadio = { reports = {}, recalls = {} }
+TripRadio.scoutReports = {
+    outbound = { "ScoutOutbound", "Still on our way. We haven't reached the site yet." },
+    driving_out = { "ScoutDriving", "We're still driving. We haven't reached the site yet." },
+    observing = { "ScoutObserving", "We're here. Taking a look around." },
+    inbound = { "ScoutInbound", "We're on our way back to camp." },
+    awaiting_player = { "ScoutWaiting", "We're holding here for you." },
+}
+
+function TripRadio.policy(options)
+    options = options or {}
+    return {
+        send = options.send or false, report = options.report or false, reportRank = options.reportRank or false,
+        recallAtArrival = options.recallAtArrival or false, pendingReturn = options.pendingReturn or false,
+        cargoCounts = options.cargoCounts or false, supplyTopic = options.supplyTopic or false,
+        supplyFormat = options.supplyFormat or false, describeScout = options.describeScout or false,
+    }
+end
+
+function TripRadio.sendHome(active, player, command, payload, endpoint, expectedItem)
+    if endpoint ~= nil then return false, "home_radio_unavailable" end
+    local verb = command == "come_back" and "come_back" or command == "hold_position" and "hold"
+        or command == "progress_report" and payload == "status" and "status"
+        or command == "expedition_decision" and payload == "push_on" and "push_on"
+    if not verb then return false, "home_radio_unavailable" end
+    return SC.HomeTrip.requestRadio(player, verb, active.radioSession, expectedItem)
+end
+
+function TripRadio.reportTrapLine(active, routeNote, context, kind)
+    local line, speak = active.scout.trapLine, context.speech
+    if not line then return nil end
+    local report = { kind = kind.reportKind, at = context.worldHour() or 0,
+        mode = line.mode, phase = line.phase, sites = #line.sites }
+    local count = report.sites
+    local detail = speak(count == 1 and "TrapProgressOne" or "TrapProgress",
+        "We've marked " .. count .. (count == 1 and " trap site." or " trap sites."), count)
+    local phaseKey = "UI_SC_Expedition_TrapLinePhase_" .. report.phase
+    local phase = type(getText) == "function" and getText(phaseKey)
+    if routeNote then detail = detail .. " " .. routeNote
+    elseif phase and phase ~= phaseKey then detail = detail .. " " .. phase .. "." end
+    return report, detail
+end
+
+function TripRadio.reportFuel(active, routeNote, context)
+    local scout = active.scout
+    if not scout.fuel then return nil end
+    local report = SC.ExpeditionFuel.progress(active)
+    report.at, report.phase, report.source = context.worldHour() or 0, scout.phase, "radio"
+    report.requested = scout.fuel.request.quantity or report.cans
+    local detail = string.format("We put %.1f litres in the tank and filled %d of %d cans. %.1f litres with us, %.1f at camp. %s",
+        report.carFuelAdded, report.filled, report.cans, report.carriedLitres, report.storedLitres,
+        routeNote or SC.ExpeditionFuel.reason(report.reason) or "We're still working on it.")
+    return report, detail
+end
+
+function TripRadio.reportForage(active, routeNote, context, kind)
+    local scout, speak = active.scout, context.speech
+    if not scout.forage then return nil end
+    local report = { kind = kind.reportKind, at = context.worldHour() or 0, phase = scout.phase,
+        collected = #scout.search.acquisitions, discarded = scout.forage.discarded }
+    local count = report.collected
+    local detail = speak(count == 1 and "ForageProgressOne" or "ForageProgress",
+        "We've picked up " .. count .. (count == 1 and " forage find." or " forage finds."), count)
+    if report.discarded > 0 then
+        local discarded = report.discarded
+        detail = detail .. " " .. speak(discarded == 1 and "ForageDiscardedOne" or "ForageDiscarded",
+            "We left " .. discarded .. (discarded == 1 and " poisoned find." or " poisoned finds."), discarded)
+    end
+    if routeNote then detail = detail .. " " .. routeNote end
+    return report, detail
+end
+
+function TripRadio.describeScout(scout, report, routeNote, speak)
+    local travel, phase = scout.vehicle and scout.vehicle.state, report.phase
+    local reportLine = TripRadio.scoutReports[travel == "driving_out" and phase == "outbound" and travel or phase]
+    local detail = routeNote
+    local site = scout.site and scout.site.label
+    if not detail and phase == "observing" and site and site ~= "" then
+        detail = speak("ScoutAtSite", "We're at " .. site .. ". Taking a look around.", site)
+    end
+    return detail or reportLine and speak(reportLine[1], reportLine[2])
+        or speak("ScoutProgress", "We're still out here.")
+end
+
+function TripRadio.woodCargo(active, search)
+    local car = active.scout.vehicle
+    return SC.ExpeditionWood.cargoCounts(search, active.roster, nil, car and car.sqlId)
+end
+
+function TripRadio.supplyDetail(policy, report, routeNote, speak)
+    local detail = speak(policy.supplyTopic, string.format(policy.supplyFormat, report.collected, report.requested),
+        report.collected, report.requested)
+    if report.carried then
+        detail = detail .. " " .. speak("CargoProgress",
+            "We've got " .. report.carried .. " loaded or in hand.", report.carried)
+    end
+    local phase = report.phase
+    local phaseKey = "UI_SC_Expedition_Phase_" .. phase
+    local phaseText = type(getText) == "function" and getText(phaseKey)
+    if routeNote then return detail .. " " .. routeNote end
+    if phase == "abandoned" then
+        return detail .. " " .. speak("CarLeftBehind", "We had to leave the car behind.")
+    end
+    if phaseText and phaseText ~= phaseKey then
+        return detail .. " " .. speak("SupplyPhase", "We're " .. phaseText .. ".", phaseText)
+    end
+    return detail
+end
+
+function TripRadio.ordinaryReport(active, routeNote, context)
+    local scout = active.scout
+    local work = scout.search or scout.wood
+    local scouting = not work and scout.kind == "scout"
+    if not work and not scouting then return nil end
+    local wood = scout.wood and TripRadio.kinds.wood
+    local counts = wood and wood.radio.cargoCounts(active, work) or nil
+    local report = { at = context.worldHour() or 0, collected = work and #work.acquisitions or 0,
+        requested = work and (work.request.quantity or 256) or 0, phase = scout.phase,
+        kind = wood and wood.reportKind or scouting and TripRadio.kinds.scout.reportKind or nil,
+        mode = wood and work.request.mode or nil,
+        carried = counts and ((counts.carried or 0) + (counts.loaded or 0)), stored = counts and 0 }
+    if scouting then return report, TripRadio.kinds.scout.radio.describeScout(scout, report, routeNote, context.speech) end
+    local policy = wood and wood.radio or Kinds.forRequest(work.request).radio
+    return report, TripRadio.supplyDetail(policy.supplyTopic and policy or TripRadio.kinds.search.radio,
+        report, routeNote, context.speech)
+end
+
+TripRadio.supply = TripRadio.policy { supplyTopic = "SupplyProgress",
+    supplyFormat = "We've found %d of %d requested supplies." }
 
 local searchRepeat = repeatPolicy("search", "search", false, copySearchRepeat(false))
 local searchDebrief = workDebrief("search", false, 16, false)
@@ -613,11 +800,109 @@ local searchSitePolicy = sitePolicy {
     recordEnd = Site.recordSearchEnd, searchHours = 0.75, discovery = true,
 }
 
+function Kinds.visibleMemberIds(members)
+    local ids = {}
+    for _, member in ipairs(members) do
+        if member.visible then ids[member.id] = true end
+    end
+    return ids
+end
+
+local function woodViewProgress(active, resource, progress, delivery, members, leaderVisible)
+    local carried, stored
+    if progress.source == "visible" then
+        if delivery and delivery.carried ~= nil then
+            carried = delivery.carried
+        else
+            carried = SC.ExpeditionWood.cargoCounts(resource, active.roster,
+                Kinds.visibleMemberIds(members)).carried
+        end
+        stored = delivery and delivery.stored or 0
+    else
+        carried, stored = active.lastProgressReport.carried, active.lastProgressReport.stored
+    end
+    local itinerary = active.scout
+    return {
+        collected = progress.collected, carried = carried, stored = stored,
+        requested = progress.requested, mode = resource.request.mode,
+        phase = leaderVisible and itinerary.phase or progress.phase,
+        reason = leaderVisible and resource.endReason or nil,
+        partial = progress.partial or itinerary.vehicle ~= nil and active.integration == nil,
+        source = progress.source, at = progress.at,
+    }
+end
+
+local Route = {}
+
+function Route.arriveFuel(active, scout, work, context)
+    work.startedHour = work.startedHour or context.worldHour()
+    Phases.set(scout, "fuel_working")
+    if active.routeWaypoint then SC.Expedition.clearRouteWaypoint(active.leader.actor) end
+end
+
+function Route.arriveWood(active, scout, work, context)
+    local ready, reason = SC.ExpeditionForests.verify(
+        work.sites[work.siteIndex], active.leader.actor)
+    if ready == nil then return end
+    if SC.ExpeditionNotes and (ready == true or reason == "forest_no_mature_trees") then
+        local x, y, z = SC.GameplayUtil.position(SC.GameplayUtil.squareOf(active.leader.actor))
+        SC.Expedition.noteMapWood(scout, { x = x, y = y, z = z },
+            ready and "observed" or "blocked", not ready and reason or nil,
+            { treesFelled = 0, logsCut = 0, logsTaken = 0 })
+    end
+    if ready ~= true then
+        if work.version == 2 then
+            work.cellResults = work.cellResults or {}
+            work.cellResults[work.sites[work.siteIndex].id] = reason
+        end
+        if not context.nextWoodSite(scout) then context.startReturn(scout, reason) end
+        return
+    end
+    work.startedHour = work.startedHour or context.worldHour()
+    Phases.set(scout, "wood_working")
+    if active.routeWaypoint then SC.Expedition.clearRouteWaypoint(active.leader.actor) end
+end
+
+function Route.retryWoodSite(scout, work, context)
+    if work.version ~= 2 then return end
+    work.doneReason = "inaccessible"
+    return context.nextWoodSite(scout)
+end
+
+function Route.arriveSearch(active, scout, _, context, now)
+    if scout.site ~= nil then
+        Phases.set(scout, "entering_site")
+        scout.siteEntryStartedAt = now
+        scout.siteEntryCandidates = nil
+        scout.siteEntryTarget = nil
+        if active.routeWaypoint ~= nil then
+            SC.Expedition.clearRouteWaypoint(active.leader.actor)
+        end
+        if type(SC.GameplayUtil.diagnostic) == "function" then
+            SC.GameplayUtil.diagnostic("expedition-site-arrival", active.leader.actor,
+                "action=arrived_exterior site=" .. tostring(scout.site.id))
+        end
+        return
+    end
+    if not context.beginSearch(scout, now) then return end
+    if SC.Dialogue and type(SC.Dialogue.say) == "function"
+        and type(ZombRand) == "function" and ZombRand(100) < 65 then
+        local speaker = context.speaker(active, scout.destination, now)
+        if speaker then SC.Dialogue.say(speaker, "expedition.search_arrival") end
+    end
+end
+
+function Route.arriveScout(scout, now)
+    Phases.set(scout, "observing")
+    scout.observingSince = now
+end
+
 Kinds.rows = {
     { id = "scout", missionKind = "scout", block = false, category = false,
         site = false,
         departure = departurePolicy { cargoWeight = function() return 0 end, emptyCargo = true },
         save = false,
+        view = false, workSafety = false,
         plannerUI = { option = task("scout", "Scout"), places = ordinaryPlaces, sharedMapChoice = true },
         deliveryUI = { header = "scout", restockOnly = true },
         pulse = Kinds.sharedPulse,
@@ -630,6 +915,7 @@ Kinds.rows = {
             copy = function(_, value, context) return context.copyScout(value) end,
             finish = function(kind, active, context) return context.finishScout(active, kind.missionKind) end,
         },
+        route = false,
         launch = launchPolicy { minimumDistance = 20 }, validatePlan = false,
         plannerKinds = { "scout" }, mapTarget = "scout", mapArea = false, mapKnownOnly = true,
         mapBoundsMargin = 0, reportKind = "scout",
@@ -638,11 +924,17 @@ Kinds.rows = {
         prevalidateDelivery = false, deliveryQueueReason = "return_delivery_queue_full",
         module = false, viewKind = "scout", nearbyCancelable = true, cancelPending = false,
         earlyReturnReasons = false, resourceBlock = false, plannedSite = false, preferSiteLabel = false,
+        radio = TripRadio.policy { describeScout = TripRadio.describeScout },
         radioService = "expedition", radioStatus = true },
     { id = "search", missionKind = "search", block = "search", category = false,
         site = searchSitePolicy,
         departure = ordinaryDeparture,
         save = false,
+        view = false,
+        workSafety = {
+            phase = "searching", allowUnreachable = true,
+            requestCategory = function(scout) return scout.search.request.category end,
+        },
         plannerUI = { option = task("search", "Search"), places = ordinaryPlaces, sharedMapChoice = true,
             categoryField = "category", requestCategoryField = "category", quantityField = "quantity",
             settings = { setting("Supplies", "category"), quantitySetting }, review = plannerStep("searchReview") },
@@ -650,6 +942,7 @@ Kinds.rows = {
         pulse = Kinds.sharedPulse,
         repeatPlan = searchRepeat,
         deliveryKind = false, integration = searchIntegration, debrief = searchDebrief,
+        route = { arrive = Route.arriveSearch, order = 30, inboundStairs = true },
         launch = launchPolicy { minimumDistance = 8 }, validatePlan = false,
         plannerKinds = { "search" }, mapTarget = "search", mapArea = false, mapKnownOnly = true,
         mapBoundsMargin = 0, reportKind = false,
@@ -658,6 +951,7 @@ Kinds.rows = {
         prevalidateDelivery = false, deliveryQueueReason = "return_delivery_queue_full",
         module = false, viewKind = "search", nearbyCancelable = true, cancelPending = false,
         earlyReturnReasons = false, resourceBlock = "search", plannedSite = false, preferSiteLabel = false,
+        radio = TripRadio.supply,
         radioService = "expedition", radioStatus = "search" },
     { id = "fishing", missionKind = "search", block = "search", category = "fish",
         site = sitePolicy {
@@ -666,6 +960,13 @@ Kinds.rows = {
         },
         departure = departurePolicy { pending = fishingPreparing, pendingOrder = 1, update = prepareFishingGear },
         save = false,
+        view = {
+            legacyPreparation = function(itinerary, leader)
+                local preparation = itinerary.fishingPreparation
+                if preparation then return preparation.reason, leader.id end
+            end,
+        },
+        workSafety = { searchCrew = function(record, active) return record == active.leader end },
         plannerUI = { option = task("fish", "Fish"),
             places = { candidate = "fishingBankCandidates", preview = "previewAtFishingBank", water = true,
                 select = "UI_SC_Expedition_SelectBank", title = "UI_SC_Expedition_FishingDestination",
@@ -678,6 +979,7 @@ Kinds.rows = {
         pulse = Kinds.sharedPulse,
         repeatPlan = repeatPolicy("fish", "search", false, copySearchRepeat("fish")),
         deliveryKind = false, integration = searchIntegration, debrief = workDebrief("search", false, 16, true),
+        route = false,
         launch = launchPolicy { minimumDistance = 8, radiusOption = "expeditionFishingRadius",
             mapKind = "fish", validateMap = validateFishingMap, installWork = installFishingWork,
             afterScout = finishFishingLaunch }, validatePlan = false,
@@ -688,6 +990,7 @@ Kinds.rows = {
         prevalidateDelivery = false, deliveryQueueReason = "return_delivery_queue_full",
         module = "Fishing", viewKind = "search", nearbyCancelable = true, cancelPending = false,
         earlyReturnReasons = false, resourceBlock = "search", plannedSite = fishingSite, preferSiteLabel = false,
+        radio = TripRadio.policy { supplyTopic = "FishProgress", supplyFormat = "We've caught %d of %d fish." },
         radioService = "expedition", radioStatus = "search" },
     { id = "forage", missionKind = "search", block = "forage", category = "forage",
         site = sitePolicy {
@@ -698,6 +1001,13 @@ Kinds.rows = {
         },
         departure = ordinaryDeparture,
         save = false,
+        view = {
+            statusField = "forageStatus", kindWithWork = true,
+            status = function(_, work)
+                return { focus = work.focus, discarded = work.discarded, site = work.site.label }
+            end,
+        },
+        workSafety = { strictSearchBlock = true },
         plannerUI = { option = task("forage", "Forage"),
             site = "forageSite", previewMethod = "previewForage", refreshMethod = "refreshForagePreview",
             options = "forage", start = "startForage", expectedSite = true,
@@ -707,12 +1017,16 @@ Kinds.rows = {
             entryTab = "expeditions", settings = { setting("ForageFocus", "forageFocus") },
             review = plannerStep("forageReview"), ownSupplyProgress = true },
         deliveryUI = { header = "forage", compact = "forage", more = "UI_SC_Expedition_ForageMoreFinds" },
-        pulse = pulsePolicy { forageReturn = pulseStep("forageReturn") },
+        pulse = pulsePolicy {
+            forageReturn = pulseStep("forageReturn"),
+            outer = { leaderLoss = stopForageOnLeaderLoss, leaderLossOrder = 1 },
+        },
         repeatPlan = repeatPolicy("forage", "search", true, copySearchRepeat("forage")),
         deliveryKind = "forage", integration = integrationPolicy {
             validate = integrationMethod("_validForageDelivery"),
         },
         debrief = workDebrief("search", false, false, false),
+        route = false,
         launch = launchPolicy { minimumDistance = 8, radius = 1000, prepare = prepareForage,
             approveCar = approveForageCar, approveBeforeTrap = true,
             installWork = function(scout, plan) scout.forage = plan.forage return true end },
@@ -724,7 +1038,8 @@ Kinds.rows = {
         prevalidateDelivery = true, deliveryQueueReason = "return_delivery_queue_full",
         module = "ForageExpedition", viewKind = "forage", nearbyCancelable = true, cancelPending = false,
         earlyReturnReasons = { "forage_dark", "forage_heavy_rain" }, resourceBlock = "search",
-        plannedSite = forageSite, preferSiteLabel = true, radioService = "expedition", radioStatus = "search" },
+        plannedSite = forageSite, preferSiteLabel = true, radio = TripRadio.policy { report = TripRadio.reportForage, reportRank = 3 },
+        radioService = "expedition", radioStatus = "search" },
     { id = "trap_line", missionKind = "search", block = "trapLine", category = "trap_line",
         site = sitePolicy {
             beforeReturn = trapSiteHook("siteTravelReturn"), beforeReturnOrder = 30,
@@ -736,17 +1051,28 @@ Kinds.rows = {
             pendingOrder = 4, cargoOverride = checkTrapCargo, cargoOrder = 2,
         },
         save = false,
+        view = {
+            statusField = "trapLineStatus", allowViewport = true, radioNeedsWork = true,
+            status = function(active, work)
+                return { mode = work.mode, phase = work.phase, sites = #work.sites, reason = active.trapLineStatus }
+            end,
+        },
+        workSafety = { strictSearchBlock = true },
         plannerUI = { alternatives = {
                 set = task("trap_set", "SetTrapLine"), check = task("trap_check", "CheckTrapLine") },
             review = plannerStep("trapReview") },
         deliveryUI = { header = "trap", compact = "complete", trapSignature = true },
-        pulse = pulsePolicy { trapReturn = pulseStep("trapReturn") },
+        pulse = pulsePolicy {
+            trapReturn = pulseStep("trapReturn"),
+            outer = { leaderLoss = stopTrapLineOnLeaderLoss, leaderLossOrder = 2 },
+        },
         repeatPlan = searchRepeat,
         deliveryKind = "trap_line", integration = integrationPolicy {
             validate = integrationMethod("_validTrapLineDelivery"),
             updateReady = integrationMethod("_updateTrapLineDelivery"),
         },
         debrief = searchDebrief,
+        route = false,
         launch = launchPolicy { minimumDistance = 8, radius = 1000,
             installWork = function(scout, plan) scout.trapLine = SC.Expedition._copyTrapLine(plan.trapLine) return true end },
         validatePlan = function(plan, context) return SC.ExpeditionTrapLine.validatePlan(plan, context) end,
@@ -757,7 +1083,10 @@ Kinds.rows = {
         prevalidateDelivery = true, deliveryQueueReason = "return_delivery_queue_full",
         module = "ExpeditionTrapLine", viewKind = "search", nearbyCancelable = true, cancelPending = trapCancelPending,
         earlyReturnReasons = { "trap_line_preparation_failed", "trap_line_camp_changed" }, resourceBlock = false,
-        plannedSite = trapSite, preferSiteLabel = true, radioService = "expedition", radioStatus = "trapLine" },
+        plannedSite = trapSite, preferSiteLabel = true, radio = TripRadio.policy { report = TripRadio.reportTrapLine, reportRank = 1,
+            recallAtArrival = function(scout) return scout.trapLine end,
+            pendingReturn = function(scout) return scout.trapLine and scout.trapLine.pendingReturn end },
+        radioService = "expedition", radioStatus = "trapLine" },
     { id = "wood", missionKind = "wood", block = "wood", category = false,
         site = sitePolicy { settleReturn = Site.returnFromWood, settleReturnOrder = 20 },
         departure = departurePolicy {
@@ -767,6 +1096,11 @@ Kinds.rows = {
             cargoWeight = function() return 9 end, cargoItem = "Base.Log",
         },
         save = savePolicy(7, "ExpeditionWood", "wood_working", "saved wood itinerary is invalid", false),
+        view = {
+            progressField = "woodProgress", formatProgress = woodViewProgress,
+            preparation = function(work) return work and work.preparation and work.preparationReason end,
+        },
+        workSafety = { phase = "wood_working" },
         plannerUI = { option = task("wood", "Wood"), site = "forestSite", area = true,
             previewMethod = "previewWoodCollection", refreshMethod = "refreshForestPreview",
             options = "wood", start = "startWoodCollection", startUnavailable = "wood_expedition_unavailable",
@@ -780,6 +1114,8 @@ Kinds.rows = {
         pulse = pulsePolicy {
             woodCarReturn = pulseStep("woodCarReturn"), woodReturn = pulseStep("woodReturn"),
             woodSafety = pulseStep("woodSafety"),
+            outer = { leaderLoss = stopWoodOnLeaderLoss, leaderLossOrder = 3,
+                recover = recoverDeadWood, recoverOrder = 1 },
         },
         repeatPlan = repeatPolicy("wood", "wood", true, copyWoodRepeat),
         deliveryKind = "wood", integration = integrationPolicy {
@@ -788,6 +1124,8 @@ Kinds.rows = {
             updateItem = integrationMethod("_updateWoodItem"),
         },
         debrief = workDebrief("wood", true, 256, false),
+        route = { arrive = Route.arriveWood, order = 20, inboundStairs = true,
+            skipCampCheck = true, retrySite = Route.retryWoodSite },
         launch = launchPolicy { minimumDistance = 8, radius = 1000,
             roadGoal = function(plan) return plan.wood and plan.wood.roadGoal end,
             approveCar = approveWoodCar, validateMap = validateWoodMap,
@@ -800,6 +1138,8 @@ Kinds.rows = {
         prevalidateDelivery = false, deliveryQueueReason = "wood_delivery_queue_full",
         module = "ExpeditionWood", viewKind = "wood", nearbyCancelable = true, cancelPending = woodCancelPending,
         earlyReturnReasons = false, resourceBlock = "wood", plannedSite = woodSite, preferSiteLabel = false,
+        radio = TripRadio.policy { cargoCounts = TripRadio.woodCargo, supplyTopic = "WoodProgress",
+            supplyFormat = "We've cut %d of %d logs." },
         radioService = "expedition", radioStatus = "wood" },
     { id = "fuel", missionKind = "fuel", block = "fuel", category = false,
         site = sitePolicy { beforeReturn = Site.returnFromFuel, beforeReturnOrder = 10 },
@@ -816,6 +1156,15 @@ Kinds.rows = {
             saved.schema, saved.baseSchema = 10, nil
             saved.scout.fuel = SC.ExpeditionFuel.copy(scout.fuel)
         end),
+        view = {
+            statusField = "fuelProgress",
+            status = function(active) return SC.ExpeditionFuel.progress(active) end,
+        },
+        workSafety = {
+            phase = "fuel_working",
+            crew = function(record, _, scout) return record.id == scout.fuel.workerId end,
+            suspended = function(scout) return scout.fuel and scout.fuel.cleanupRequested end,
+        },
         plannerUI = { option = task("fuel", "Fuel"), site = "fuelSite",
             previewMethod = "previewFuelCollection", refreshMethod = "refreshFuelPreview",
             options = "fuel", start = "startFuelCollection",
@@ -824,7 +1173,10 @@ Kinds.rows = {
             travel = "drive", quantityField = "fuelQuantity", quantityDefault = "full", resetReviewScan = true,
             settings = { setting("FuelQuantity", "fuelQuantity") }, review = plannerStep("fuelReview") },
         deliveryUI = { header = "fuel", item = "fuel", resourceReasons = true },
-        pulse = pulsePolicy { fuelCleanup = pulseStep("fuelCleanup"), fuelParked = pulseStep("fuelParked") },
+        pulse = pulsePolicy {
+            fuelCleanup = pulseStep("fuelCleanup"), fuelParked = pulseStep("fuelParked"),
+            outer = { recover = recoverDeadFuel, recoverOrder = 2, debrief = deadFuelDebrief },
+        },
         repeatPlan = repeatPolicy("fuel", "fuel", true, copyFuelRepeat),
         deliveryKind = "fuel", integration = integrationPolicy {
             create = function(mission) return SC.ExpeditionFuel.delivery(mission) end,
@@ -836,6 +1188,7 @@ Kinds.rows = {
             copy = function(_, value) return SC.ExpeditionFuel and SC.ExpeditionFuel.copyDebrief(value) end,
             finish = function(_, active) return SC.ExpeditionFuel.debrief(active) end,
         },
+        route = { arrive = Route.arriveFuel, order = 10 },
         launch = launchPolicy { minimumDistance = 20, radius = 5000,
             validateMap = validateFuelMap,
             installWork = function(scout, plan) scout.fuel = SC.ExpeditionFuel.copy(plan.fuel) return true end },
@@ -849,6 +1202,7 @@ Kinds.rows = {
         prevalidateDelivery = false, deliveryQueueReason = "fuel_delivery_queue_full",
         module = "ExpeditionFuel", viewKind = "fuel", nearbyCancelable = true, cancelPending = fuelCancelPending,
         earlyReturnReasons = false, resourceBlock = false, plannedSite = fuelSite, preferSiteLabel = false,
+        radio = TripRadio.policy { report = TripRadio.reportFuel, reportRank = 2 },
         radioService = "expedition", radioStatus = "fuel" },
     { id = "home", missionKind = "home", block = "home", category = false,
         site = false,
@@ -857,8 +1211,12 @@ Kinds.rows = {
             saved.schema = 9
             saved.scout.home = SC.HomeTrip.copyState(scout.home)
         end),
+        view = false, workSafety = false,
         plannerUI = false, deliveryUI = false,
-        pulse = pulsePolicy { beforeClock = function(active) return SC.HomeTrip.pulse(active) end },
+        pulse = pulsePolicy {
+            beforeClock = function(active) return SC.HomeTrip.pulse(active) end,
+            outer = { release = function(active) SC.HomeTrip.releaseCarSave(active) end },
+        },
         repeatPlan = false,
         deliveryKind = "home", integration = integrationPolicy {
             cargo = integrationMethod("_homeCargo"), validate = integrationMethod("_validHomeDelivery"),
@@ -869,6 +1227,7 @@ Kinds.rows = {
             copy = function(_, value) return SC.HomeTrip and SC.HomeTrip.copyDebrief(value) end,
             finish = function(_, active, _, reason) return SC.HomeTrip.debrief(active, reason) end,
         },
+        route = { directReturn = true },
         launch = launchPolicy { minimumDistance = 0, radius = 1000, driveRadius = 5000, fieldTrip = true,
             admit = admitHome, planCar = planHomeCar, validateRoute = validateHomeRoute,
             installWork = installHomeWork }, validatePlan = false,
@@ -879,18 +1238,22 @@ Kinds.rows = {
         prevalidateDelivery = false, deliveryQueueReason = "home_delivery_queue_full",
         module = "HomeTrip", viewKind = "home", nearbyCancelable = false, cancelPending = false,
         earlyReturnReasons = false, resourceBlock = false, plannedSite = false, preferSiteLabel = false,
+        radio = TripRadio.policy { send = TripRadio.sendHome },
         radioService = "home", radioStatus = false },
 }
 
 local byId, byMission, byCategory, byPlanner, byMap, byReport, byDelivery = {}, {}, {}, {}, {}, {}, {}
 local earlyReturnBlocks, prevalidationBlocks, cancelRows = {}, {}, {}
 local earlySiteHooks, fallbackSiteHooks, pulseOwners = {}, {}, {}
+local leaderLossHooks, deadRecoveryHooks, deadDebriefHooks = {}, {}, {}
 local plannerOptions, trapOptions, trapModes, automaticActions = {}, {}, {}, {}
 local departureHooks = { pending = {}, update = {}, finish = {}, cargoOverride = {},
     keepItems = {}, prepareCargo = {}, reopen = {}, retry = {} }
 local departureOrderFields = { pending = "pendingOrder", finish = "finishOrder", cargoOverride = "cargoOrder" }
 for _, kind in ipairs(Kinds.rows) do
     byId[kind.id] = kind
+    if kind.radio.report then TripRadio.reports[kind.radio.reportRank] = kind end
+    if kind.radio.recallAtArrival or kind.radio.pendingReturn then TripRadio.recalls[#TripRadio.recalls + 1] = kind.radio end
     local departure = kind.departure
     if departure then
         for name, hooks in pairs(departureHooks) do
@@ -906,9 +1269,15 @@ for _, kind in ipairs(Kinds.rows) do
     if kind.mapTarget then byMap[kind.mapTarget] = kind end
     if kind.reportKind then byReport[kind.reportKind] = kind end
     for name, hook in pairs(kind.pulse) do
-        if hook and name ~= "beforeClock" then
+        if hook and name ~= "beforeClock" and name ~= "outer" then
             pulseOwners[name] = kind
         end
+    end
+    local outer = kind.pulse.outer
+    if outer then
+        if outer.leaderLoss then leaderLossHooks[outer.leaderLossOrder] = outer.leaderLoss end
+        if outer.recover then deadRecoveryHooks[outer.recoverOrder] = outer.recover end
+        if outer.debrief then deadDebriefHooks[#deadDebriefHooks + 1] = outer.debrief end
     end
     if kind.deliveryKind then byDelivery[kind.deliveryKind] = kind end
     for _, key in ipairs(kind.plannerKinds or {}) do byPlanner[key] = kind end
@@ -928,6 +1297,73 @@ for _, kind in ipairs(Kinds.rows) do
         local hooks = kind.preferSiteLabel and earlySiteHooks or fallbackSiteHooks
         hooks[#hooks + 1] = kind.plannedSite
     end
+end
+
+local legacyViewPreparation
+local safetyPhases, safetySearchCrew, strictSearchBlocks, safetySuspends = {}, {}, {}, {}
+for _, kind in ipairs(Kinds.rows) do
+    if kind.view and kind.view.legacyPreparation then
+        legacyViewPreparation = kind.view.legacyPreparation
+    end
+    local safety = kind.workSafety
+    if safety then
+        if safety.phase then safetyPhases[safety.phase] = safety end
+        if safety.searchCrew then safetySearchCrew[kind.category] = safety.searchCrew end
+        if safety.strictSearchBlock then strictSearchBlocks[#strictSearchBlocks + 1] = kind.block end
+        if safety.suspended then safetySuspends[#safetySuspends + 1] = safety.suspended end
+    end
+end
+
+-- Arrival uses the first work block in its historical order. Stairs and final
+-- approach independently inspect the blocks because older itineraries can mix them.
+local routeArrivals, routeRetries, inboundStairBlocks, campCheckSkipBlocks = {}, {}, {}, {}
+for _, kind in ipairs(Kinds.rows) do
+    local route = kind.route
+    if route then
+        if route.arrive then routeArrivals[#routeArrivals + 1] = kind end
+        if route.retrySite then routeRetries[#routeRetries + 1] = kind end
+        if route.inboundStairs then inboundStairBlocks[#inboundStairBlocks + 1] = kind.block end
+        if route.skipCampCheck then campCheckSkipBlocks[#campCheckSkipBlocks + 1] = kind.block end
+    end
+end
+table.sort(routeArrivals, function(a, b) return a.route.order < b.route.order end)
+table.sort(routeRetries, function(a, b) return a.route.order < b.route.order end)
+
+function Kinds.arriveOnRoute(active, scout, context, now)
+    for _, kind in ipairs(routeArrivals) do
+        local work = scout[kind.block]
+        if work then
+            kind.route.arrive(active, scout, work, context, now)
+            return
+        end
+    end
+    Route.arriveScout(scout, now)
+end
+
+function Kinds.takesInboundStairs(scout)
+    for _, block in ipairs(inboundStairBlocks) do
+        if scout[block] ~= nil then return true end
+    end
+    return false
+end
+
+function Kinds.skipsFinalCampCheck(scout)
+    for _, block in ipairs(campCheckSkipBlocks) do
+        if scout[block] then return true end
+    end
+    return false
+end
+
+function Kinds.retryRouteSite(scout, context)
+    for _, kind in ipairs(routeRetries) do
+        local work = scout[kind.block]
+        if work then return kind.route.retrySite(scout, work, context) end
+    end
+end
+
+function Kinds.allowsWalkingRoute(scout)
+    local kind = byMission[scout.kind]
+    return not (kind and kind.route and kind.route.directReturn)
 end
 
 -- Build the site stages once. Mixed legacy itineraries retain their original
@@ -1002,6 +1438,35 @@ function Kinds.beginSiteWindow(active, scout, work, worldHour)
     return work, window.discovery
 end
 
+TripRadio.kinds = byId
+
+function Kinds.tripRadioSender(scout)
+    local kind = scout and byMission[scout.kind]
+    return kind and kind.radio.send or false
+end
+
+function Kinds.radioRecallAtArrival(scout)
+    for _, radio in ipairs(TripRadio.recalls) do
+        if radio.recallAtArrival and radio.recallAtArrival(scout) then return true end
+    end
+    return false
+end
+
+function Kinds.radioReturnPending(scout)
+    for _, radio in ipairs(TripRadio.recalls) do
+        if radio.pendingReturn and radio.pendingReturn(scout) then return true end
+    end
+    return false
+end
+
+function Kinds.radioProgress(active, routeNote, context)
+    for _, kind in ipairs(TripRadio.reports) do
+        local report, detail = kind.radio.report(active, routeNote, context, kind)
+        if report then return report, detail end
+    end
+    return TripRadio.ordinaryReport(active, routeNote, context)
+end
+
 function Kinds.byId(id) return byId[id] end
 function Kinds.byPlanner(key) return byPlanner[key] end
 function Kinds.plannerOptions() return plannerOptions, trapOptions end
@@ -1056,6 +1521,38 @@ end
 
 function Kinds.workOf(itinerary, id)
     return itinerary[byId[id].block]
+end
+
+function Kinds.stopWorkOnLeaderLoss(active, expedition)
+    for _, stop in ipairs(leaderLossHooks) do
+        local stopped, reason = stop(active, expedition)
+        if not stopped then return false, reason end
+    end
+    return true
+end
+
+function Kinds.recoverDeadCargo(active)
+    -- Saved itineraries can contain multiple work blocks. Keep cargo recovery
+    -- precedence separate from the legacy debrief selection below.
+    for _, recover in ipairs(deadRecoveryHooks) do
+        local handled, ok, record, reason = recover(active)
+        if handled then return ok, record, reason end
+    end
+    return true
+end
+
+function Kinds.deadDebrief(active)
+    for _, debrief in ipairs(deadDebriefHooks) do
+        local result = debrief(active)
+        if result then return result end
+    end
+end
+
+function Kinds.releaseDeadTrip(active)
+    local scout = active.scout
+    local kind = scout and byMission[scout.kind]
+    local outer = kind and kind.pulse.outer
+    if outer and outer.release then outer.release(active) end
 end
 
 function Kinds.pulseHook(scout, profile, name)
@@ -1121,6 +1618,56 @@ end
 
 function Kinds.retryDepartureGear(active)
     for _, retry in ipairs(departureHooks.retry) do retry(active) end
+end
+
+function Kinds.viewWork(itinerary, kind)
+    local view = kind and kind.view
+    return view, view and itinerary[kind.block]
+end
+
+function Kinds.viewPreparation(view, itinerary, work, leader)
+    -- The raw preparation can survive in a legacy itinerary of another type.
+    local reason, memberId = legacyViewPreparation(itinerary, leader)
+    if not reason and view and view.preparation then reason = view.preparation(work) end
+    return reason or nil, memberId or nil
+end
+
+function Kinds.viewDisplayedKind(view, itinerary, kind, work)
+    return view and view.kindWithWork and work and kind.viewKind or itinerary and itinerary.kind or nil
+end
+
+function Kinds.attachViewStatus(summary, active, view, work, visible, report, reportType)
+    if visible and view.status then
+        summary[view.statusField] = view.status(active, work) or nil
+    end
+    local reportView = reportType and reportType.view
+    if not reportView or not reportView.statusField or summary[reportView.statusField] then return end
+    if reportView.radioNeedsWork and (reportView ~= view or not work) then return end
+    summary[reportView.statusField] = reportType.report.copy(report) or nil
+end
+
+function Kinds.workSafetyEnabled(work)
+    return safetyPhases[work] ~= nil
+end
+
+function Kinds.workSafetySuspended(scout)
+    for _, suspended in ipairs(safetySuspends) do
+        if suspended(scout) then return true end
+    end
+    return false
+end
+
+function Kinds.workSafetyCrew(scout, work)
+    local policy = safetyPhases[work]
+    if not policy then return nil, false end
+    if not policy.requestCategory then return policy.crew, false end
+    local crew = safetySearchCrew[policy.requestCategory(scout)]
+    if crew then return crew, false end
+    -- Mixed legacy searches keep stricter rules when a second work block is present.
+    for _, block in ipairs(strictSearchBlocks) do
+        if scout[block] then return nil, false end
+    end
+    return nil, policy.allowUnreachable
 end
 
 function Kinds.validProgressReport(value, validHour)

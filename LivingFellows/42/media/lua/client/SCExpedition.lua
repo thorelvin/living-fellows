@@ -3661,6 +3661,96 @@ function Expedition.cancelNearby(player, actor, tripId)
     return false, why
 end
 
+local PlayerView = {}
+
+function PlayerView.members(leader, viewer)
+    local members = {}
+    local leaderVisible, visibleMembers = false, 0
+    for _, record in ipairs(mission.roster) do
+        local visible = record.actor ~= nil
+            and Expedition.playerCanObserve(record.actor, viewer) or false
+        if visible then visibleMembers = visibleMembers + 1 end
+        if leader and record.id == leader.id then leaderVisible = visible end
+        members[#members + 1] = { id = record.id, name = record.name or record.id, visible = visible }
+    end
+    return members, leaderVisible, visibleMembers
+end
+
+function PlayerView.workProgress(itinerary, tripType, members, visibleMembers, lastReport)
+    local resource = tripType and tripType.resourceBlock and itinerary[tripType.resourceBlock]
+    if not resource then return nil end
+    local observed = 0
+    for _, receipt in ipairs(resource.acquisitions) do
+        for _, member in ipairs(members) do
+            if member.id == receipt.memberId and member.visible then
+                observed = observed + 1
+                break
+            end
+        end
+    end
+    if visibleMembers > 0 then
+        return {
+            collected = observed, requested = resource.request.quantity or 256,
+            partial = visibleMembers < #members, source = "visible",
+        }, resource
+    end
+    if lastReport then
+        return {
+            collected = lastReport.collected, requested = lastReport.requested, phase = lastReport.phase,
+            at = lastReport.at, source = "radio",
+        }, resource
+    end
+end
+
+function PlayerView.returnHandoff(itinerary, leaderVisible, viewer)
+    local handoff = itinerary and itinerary.phase == "awaiting_player" and mission.returnHandoff
+    -- The primary player can see an active return in the expedition viewport.
+    if handoff and not leaderVisible and (type(getSpecificPlayer) ~= "function"
+        or viewer == nil or getSpecificPlayer(0) ~= viewer
+        or getSpecificPlayer(1) ~= mission.leader.actor or SC.ViewSession.owner() ~= "expedition") then
+        return nil
+    end
+    return handoff or nil
+end
+
+function PlayerView.statusVisible(view, work, leader, leaderVisible, viewer)
+    if not work or not view.status then return false end
+    return leaderVisible or view.allowViewport
+        and leader and leader.actor and viewer ~= nil and type(getSpecificPlayer) == "function"
+        and getSpecificPlayer(0) == viewer and getSpecificPlayer(1) == leader.actor
+        and SC.ViewSession.owner() == "expedition"
+end
+
+function PlayerView.boarding(members, visibleMembers)
+    if visibleMembers <= 0 or not SC.ExpeditionCar or not SC.ExpeditionCar.boardingSummary then return nil end
+    local boarding = SC.ExpeditionCar.boardingSummary(mission, TripKinds.visibleMemberIds(members))
+    if boarding then boarding.partial = visibleMembers < #members end
+    return boarding
+end
+
+function PlayerView.vehicle(itinerary, leaderVisible)
+    local vehicle = itinerary and itinerary.vehicle
+    local state = vehicle and vehicle.state or nil
+    local issue = vehicle and (vehicle.blocker or vehicle.lastFailure and vehicle.lastFailure.reason)
+        or mission.vehicleRestoreIssue
+    local remaining = leaderVisible and vehicle and vehicle.recovery
+        and math.ceil(vehicle.recovery.remainingMs / 1000) or nil
+    return state, issue, remaining
+end
+
+function PlayerView.helpRequest(itinerary, viewer)
+    if viewer == nil or type(getSpecificPlayer) ~= "function" or getSpecificPlayer(0) ~= viewer then return nil end
+    local pause = itinerary and itinerary.pause
+    if not pause or not pause.reported then return nil end
+    return {
+        mode = pause.mode == "sheltered" and not pause.shelterReported and "seeking_shelter" or pause.mode,
+        reason = pause.reason,
+        shelter = pause.shelterReported == true,
+        x = pause.shelterReported and pause.shelterTarget.x or pause.hazard.x,
+        y = pause.shelterReported and pause.shelterTarget.y or pause.hazard.y,
+    }
+end
+
 -- Normal UI receives only known plans and locally visible member facts. A
 -- hidden death or return phase is not a player observation.
 function Expedition.describeForPlayer(viewer)
@@ -3670,143 +3760,46 @@ function Expedition.describeForPlayer(viewer)
     local tripType = TripKinds.forActive(itinerary)
     local lastReport = mission.lastProgressReport
     local reportType = lastReport and TripKinds.byReport(lastReport.kind)
-    local members = {}
-    local leaderVisible, visibleMembers = false, 0
-    for _, record in ipairs(mission.roster) do
-        local visible = record.actor ~= nil
-            and Expedition.playerCanObserve(record.actor, viewer) or false
-        if visible then visibleMembers = visibleMembers + 1 end
-        if leader and record.id == leader.id then leaderVisible = visible end
-        members[#members + 1] = {
-            id = record.id, name = record.name or record.id,
-            visible = visible,
-        }
-    end
+    local members, leaderVisible, visibleMembers = PlayerView.members(leader, viewer)
     local delivery = visibleMembers > 0 and mission.integration and SC.ExpeditionIntegration
         and SC.ExpeditionIntegration.summary(mission.integration) or nil
-    local progress, woodProgress
-    local resource = tripType and tripType.resourceBlock and itinerary[tripType.resourceBlock]
-    if resource then
-        local observed = 0
-        for _, receipt in ipairs(resource.acquisitions) do
-            for _, row in ipairs(members) do
-                if row.id == receipt.memberId and row.visible then
-                    observed = observed + 1
-                    break
-                end
-            end
-        end
-        if visibleMembers > 0 then
-            progress = { collected = observed,
-                requested = resource.request.quantity or 256,
-                partial = visibleMembers < #members,
-                source = "visible" }
-        elseif lastReport then
-            progress = { collected = lastReport.collected,
-                requested = lastReport.requested, phase = lastReport.phase,
-                at = lastReport.at, source = "radio" }
-        end
-        if tripType == TripKinds.byId("wood") and progress then
-            local carried, stored = 0, 0
-            if progress.source == "visible" then
-                if delivery and delivery.carried ~= nil then
-                    carried = delivery.carried
-                else
-                    local visibleIds = {}
-                    for _, row in ipairs(members) do if row.visible then visibleIds[row.id] = true end end
-                    carried = SC.ExpeditionWood.cargoCounts(resource, mission.roster, visibleIds).carried
-                end
-                stored = delivery and delivery.stored or 0
-            else
-                carried, stored = lastReport.carried, lastReport.stored
-            end
-            woodProgress = { collected = progress.collected,
-                carried = carried, stored = stored, requested = progress.requested,
-                mode = resource.request.mode, phase = leaderVisible and itinerary.phase or progress.phase,
-                reason = leaderVisible and resource.endReason or nil,
-                partial = progress.partial or itinerary.vehicle ~= nil and mission.integration == nil,
-                source = progress.source, at = progress.at }
-            progress = nil
-        end
+    local progress, resource = PlayerView.workProgress(itinerary, tripType, members, visibleMembers, lastReport)
+    local view, work = TripKinds.viewWork(itinerary, tripType)
+    local formattedProgress
+    if progress and view and view.formatProgress then
+        formattedProgress = view.formatProgress(mission, resource, progress, delivery, members, leaderVisible)
+        progress = nil
     end
-    local handoff = itinerary and itinerary.phase == "awaiting_player" and mission.returnHandoff
-    -- The primary player can see an active return in the expedition viewport.
-    if handoff and not leaderVisible and (type(getSpecificPlayer) ~= "function"
-        or viewer == nil or getSpecificPlayer(0) ~= viewer
-        or getSpecificPlayer(1) ~= mission.leader.actor or SC.ViewSession.owner() ~= "expedition") then
-        handoff = nil
+    local handoff = PlayerView.returnHandoff(itinerary, leaderVisible, viewer)
+    local statusVisible = PlayerView.statusVisible(view, work, leader, leaderVisible, viewer)
+    local boarding = PlayerView.boarding(members, visibleMembers)
+    local preparation, memberId
+    if leaderVisible and itinerary then
+        preparation, memberId = TripKinds.viewPreparation(view, itinerary, work, leader)
     end
-    local line = tripType == TripKinds.byId("trap_line") and itinerary[tripType.block]
-    local forage = tripType == TripKinds.byId("forage") and itinerary[tripType.block]
-    local wood = tripType == TripKinds.byId("wood") and itinerary[tripType.block]
-    local hasFuelProgress = tripType == TripKinds.byId("fuel") and itinerary[tripType.block]
-    local trapVisible = line and (leaderVisible
-        or leader and leader.actor and viewer ~= nil and type(getSpecificPlayer) == "function"
-            and getSpecificPlayer(0) == viewer and getSpecificPlayer(1) == leader.actor
-            and SC.ViewSession.owner() == "expedition")
-    local boarding
-    if visibleMembers > 0 and SC.ExpeditionCar and SC.ExpeditionCar.boardingSummary then
-        local visible = {}
-        for _, row in ipairs(members) do if row.visible then visible[row.id] = true end end
-        boarding = SC.ExpeditionCar.boardingSummary(mission, visible)
-        if boarding then boarding.partial = visibleMembers < #members end
-    end
-    return {
+    local output = {
         leaderName = leader and leader.name or "?",
         leaderVisible = leaderVisible,
         visibleMembers = visibleMembers,
         observedPhase = leaderVisible and itinerary and itinerary.phase or nil,
-        returnHandoff = handoff or nil,
+        returnHandoff = handoff,
         boarding = boarding,
-        preparation = leaderVisible and itinerary
-            and (itinerary.fishingPreparation and itinerary.fishingPreparation.reason
-                or wood and wood.preparation and wood.preparationReason) or nil,
-        preparationMemberId = leaderVisible and itinerary
-            and itinerary.fishingPreparation and leader.id or nil,
+        preparation = preparation,
+        preparationMemberId = memberId,
         departurePreparation = leaderVisible and Expedition._departurePreparationSummary(mission) or nil,
-        kind = forage and tripType.viewKind or itinerary and itinerary.kind or nil,
-        trapLineStatus = trapVisible and {
-            mode = line.mode, phase = line.phase, sites = #line.sites,
-            reason = mission.trapLineStatus,
-        } or line and reportType == TripKinds.byId("trap_line") and copyProgressReport(lastReport) or nil,
-        fuelProgress = leaderVisible and hasFuelProgress and SC.ExpeditionFuel.progress(mission)
-            or reportType == TripKinds.byId("fuel") and copyProgressReport(lastReport) or nil,
-        forageStatus = leaderVisible and forage and {
-            focus = forage.focus, discarded = forage.discarded,
-            site = forage.site.label,
-        } or reportType == TripKinds.byId("forage") and copyProgressReport(lastReport) or nil,
-        plannedSite = TripKinds.plannedSiteFor(itinerary, tripType),
-        turnHomeAtHour = itinerary and itinerary.turnHomeAtHour or nil,
-        vehicleState = itinerary and itinerary.vehicle
-            and itinerary.vehicle.state or nil,
-        vehicleIssue = itinerary and itinerary.vehicle
-            and (itinerary.vehicle.blocker or itinerary.vehicle.lastFailure
-                and itinerary.vehicle.lastFailure.reason) or mission.vehicleRestoreIssue,
-        vehicleRecoveryRemainingSeconds = leaderVisible and itinerary and itinerary.vehicle
-            and itinerary.vehicle.recovery
-            and math.ceil(itinerary.vehicle.recovery.remainingMs / 1000) or nil,
+        kind = TripKinds.viewDisplayedKind(view, itinerary, tripType, work),
         members = members,
         supplyProgress = progress,
-        woodProgress = woodProgress,
         delivery = delivery,
-        helpRequest = viewer ~= nil
-            and type(getSpecificPlayer) == "function"
-            and getSpecificPlayer(0) == viewer
-            and itinerary and itinerary.pause
-            and itinerary.pause.reported and {
-                mode = itinerary.pause.mode == "sheltered"
-                    and not itinerary.pause.shelterReported
-                    and "seeking_shelter" or itinerary.pause.mode,
-                reason = itinerary.pause.reason,
-                shelter = itinerary.pause.shelterReported == true,
-                x = itinerary.pause.shelterReported
-                    and itinerary.pause.shelterTarget.x
-                    or itinerary.pause.hazard.x,
-                y = itinerary.pause.shelterReported
-                    and itinerary.pause.shelterTarget.y
-                    or itinerary.pause.hazard.y,
-            } or nil,
     }
+    if formattedProgress then output[view.progressField] = formattedProgress end
+    TripKinds.attachViewStatus(output, mission, view, work, statusVisible, lastReport, reportType)
+    output.plannedSite = TripKinds.plannedSiteFor(itinerary, tripType)
+    output.turnHomeAtHour = itinerary and itinerary.turnHomeAtHour or nil
+    output.vehicleState, output.vehicleIssue, output.vehicleRecoveryRemainingSeconds =
+        PlayerView.vehicle(itinerary, leaderVisible)
+    output.helpRequest = PlayerView.helpRequest(itinerary, viewer)
+    return output
 end
 
 -- The selected combat style is a trip-local view. It never rewrites the
@@ -3999,14 +3992,6 @@ local homeRadioRequests = {
     come_back = { "HomeRecallRequest", "Turn around and come back to me." },
     push_on = { "HomeResumeRequest", "All right, keep heading home." },
 }
-local scoutRadioReports = {
-    outbound = { "ScoutOutbound", "Still on our way. We haven't reached the site yet." },
-    driving_out = { "ScoutDriving", "We're still driving. We haven't reached the site yet." },
-    observing = { "ScoutObserving", "We're here. Taking a look around." },
-    inbound = { "ScoutInbound", "We're on our way back to camp." },
-    awaiting_player = { "ScoutWaiting", "We're holding here for you." },
-}
-
 -- Home queues outside rendering, but the command and its acknowledgement both
 -- use the existing native OnDeviceText receipt. Portable return replies are
 -- verified explicitly; a successful outbound send is never an acknowledgement.
@@ -4055,45 +4040,36 @@ function Expedition.exchangeHomeRadio(request)
     return accepted==true,issue
 end
 
--- Private vertical slice: send one real native radio message, accept only its
--- exact receiver-side text event, then use the existing Commands owner.
-function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedItem, onReport)
-    if mission == nil or mission.terminal then return false, "no_active_expedition" end
-    local active = mission
-    if mission.scout and mission.scout.kind == "home" then
-        if endpoint~=nil then return false,"home_radio_unavailable" end
-        local verb=command=="come_back" and "come_back" or command=="hold_position" and "hold"
-            or command=="progress_report" and payload=="status" and "status"
-            or command=="expedition_decision" and payload=="push_on" and "push_on"
-        if not verb then return false,"home_radio_unavailable" end
-        return SC.HomeTrip.requestRadio(player,verb,mission.radioSession,expectedItem)
-    end
-    if player == nil or getSpecificPlayer(0) ~= player then
-        return false, "invalid_local_operator"
-    end
+local Radio = {}
+
+function Radio.validateOrder(order)
+    local player, command, payload = order.player, order.command, order.payload
+    if player == nil or getSpecificPlayer(0) ~= player then return false, "invalid_local_operator" end
     local returnNow = command == "return_now" and payload == "now"
     local blockDecision = command == "expedition_decision"
-        and (payload == "return" or payload == "push_on"
-            or payload == "hold_position")
+        and (payload == "return" or payload == "push_on" or payload == "hold_position")
     local progressRequest = command == "progress_report" and payload == "status"
     if not returnNow and not blockDecision and not progressRequest
-        and (command ~= "set_move_mode"
-        or (payload ~= "walk" and payload ~= "sneak")) then
+        and (command ~= "set_move_mode" or (payload ~= "walk" and payload ~= "sneak")) then
         return false, "unsupported_radio_order"
     end
-    if blockDecision and (mission.scout == nil
-        or mission.scout.pause == nil
-        or mission.scout.pause.reported ~= true) then
+    local scout = order.active.scout
+    if blockDecision and (scout == nil or scout.pause == nil or scout.pause.reported ~= true) then
         return false, "no_blocked_route_request"
     end
-    local scout = active.scout
     -- An owned vehicle can still need return work after reaching camp.
     if returnNow and (scout == nil or scout.phase == "inbound"
-        or scout.phase == "awaiting_player"
-            and (not scout.vehicle or scout.vehicle.state == "abandoned" or scout.trapLine)
-        or scout.trapLine and scout.trapLine.pendingReturn) then
+        or scout.phase == "awaiting_player" and (not scout.vehicle or scout.vehicle.state == "abandoned"
+            or TripKinds.radioRecallAtArrival(scout))
+        or TripKinds.radioReturnPending(scout)) then
         return false, "expedition_already_returning"
     end
+    order.returnNow, order.blockDecision, order.progressRequest = returnNow, blockDecision, progressRequest
+    return true
+end
+
+function Radio.receive(order)
+    local active, player, endpoint, expectedItem = order.active, order.player, order.endpoint, order.expectedItem
     if not mission.radioTextHooked then return false, "radio_receive_hook_unavailable" end
     if mission.pendingRadio or mission.pendingReport or mission.pendingStatusReply then return false, "radio_busy" end
     if not alive(mission.leader) or getSpecificPlayer(1) ~= mission.leader.actor then
@@ -4122,10 +4098,10 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedI
     local guid = "LF-EXP-" .. mission.radioSession
     local codes = "CMD-" .. tostring(sequence)
     -- GUID and codes identify the packet. The game displays only this spoken text.
-    local line = expeditionRadioRequests[returnNow and "return" or payload]
+    local line = expeditionRadioRequests[order.returnNow and "return" or order.payload]
     local name = mission.leader.name
     local speaker = type(name) == "string" and name:match("^%S+") or radioSpeech("CrewSpeaker", "Crew")
-    local spoken = progressRequest and radioSpeech(line[1], speaker .. ", " .. line[2], speaker)
+    local spoken = order.progressRequest and radioSpeech(line[1], speaker .. ", " .. line[2], speaker)
         or radioSpeech(line[1], line[2])
     local text = radioCaption(radioSpeech("PlayerSpeaker", "You"), spoken)
     local pending = {
@@ -4147,193 +4123,126 @@ function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedI
         or (not endpoint and currentEquippedRadio(player, sender) ~= sender) then
         return false, "radio_no_ack"
     end
-    if progressRequest then
-        local scout = active.scout
-        if not scout then return false, "no_supply_request" end
-        local pause = scout.pause
-        local routeNote
-        if pause and pause.reported then
-            if pause.mode == "sheltered" then
-                routeNote = radioSpeech("StatusSheltered", "We're inside now. Waiting for your call.")
-            elseif pause.reason == "return_route_stuck" then
-                routeNote = radioSpeech("StatusReturnBlocked", "We can't find a clear way back. What do you want us to do?")
-            else
-                routeNote = radioSpeech("StatusRouteBlocked", "The way ahead is blocked. What's the call?")
-            end
+    order.sequence, order.leader, order.speaker = sequence, pending.leader, speaker
+    order.sender, order.receiver, order.deviceData, order.channel = sender, receiver, data, channel
+    return true
+end
+
+function Radio.routeNote(pause)
+    if not pause or not pause.reported then return nil end
+    if pause.mode == "sheltered" then
+        return radioSpeech("StatusSheltered", "We're inside now. Waiting for your call.")
+    elseif pause.reason == "return_route_stuck" then
+        return radioSpeech("StatusReturnBlocked", "We can't find a clear way back. What do you want us to do?")
+    else
+        return radioSpeech("StatusRouteBlocked", "The way ahead is blocked. What's the call?")
+    end
+end
+
+local statusRadioContext = { speech = radioSpeech, worldHour = scoutWorldHour }
+
+function Radio.replyStatus(order)
+    local active, player, endpoint = order.active, order.player, order.endpoint
+    local scout = active.scout
+    if not scout then return false, "no_supply_request" end
+    local routeNote = Radio.routeNote(scout.pause)
+    local report, detail = TripKinds.radioProgress(active, routeNote, statusRadioContext)
+    if not report then return false, "no_supply_request" end
+    local leader, sender, receiver = order.leader, order.sender, order.receiver
+    local speaker, data, channel, sequence = order.speaker, order.deviceData, order.channel, order.sequence
+    local portableReceiver = not endpoint and order.expectedItem and sender or nil
+    local function deliver()
+        if mission ~= active or active.terminal or active.leader.actor ~= leader
+            or not alive(active.leader) or getSpecificPlayer(1) ~= leader
+            or (portableReceiver and (getSpecificPlayer(0) ~= player or sender:getDeviceData() ~= data
+                or data:getChannel() ~= channel))
+            or not acknowledgeRadio(player, endpoint, radioCaption(speaker, detail), "REPORT-" .. sequence,
+                portableReceiver, portableReceiver and receiver) then
+            return false, "radio_no_return_ack"
         end
-        local portableReceiver = not endpoint and expectedItem and sender or nil
-        local function answer(report, detail)
-            local function deliver()
-                if mission ~= active or active.terminal or active.leader.actor ~= pending.leader
-                    or not alive(active.leader) or getSpecificPlayer(1) ~= pending.leader
-                    or (portableReceiver and (getSpecificPlayer(0) ~= player or sender:getDeviceData() ~= data
-                        or data:getChannel() ~= channel))
-                    or not acknowledgeRadio(player, endpoint, radioCaption(speaker, detail), "REPORT-" .. sequence,
-                        portableReceiver, portableReceiver and receiver) then
-                    return false, "radio_no_return_ack"
-                end
-                active.lastProgressReport = report
-                return true, "progress_acknowledged", speaker .. ": " .. detail
-            end
-            if portableReceiver and type(onReport) == "function" then
-                -- The call is already received. Let the reply follow on the gameplay pulse.
-                active.pendingStatusReply = {
-                    due = SC.GameplayUtil.nowMs() + 650,
-                    finish = function() onReport(deliver()) end,
-                }
-                if type(SC.GameplayUtil.playUISound) == "function" then
-                    SC.GameplayUtil.playUISound("LFTerminalClick")
-                end
-                return true, "radio_report_pending"
-            end
-            return deliver()
-        end
-        local line = mission.scout and mission.scout.trapLine
-        if line then
-            local report = { kind = "trap_line", at = scoutWorldHour() or 0,
-                mode = line.mode, phase = line.phase, sites = #line.sites }
-            local count = report.sites
-            local detail = radioSpeech(count == 1 and "TrapProgressOne" or "TrapProgress",
-                "We've marked " .. count .. (count == 1 and " trap site." or " trap sites."), count)
-            local phaseKey = "UI_SC_Expedition_TrapLinePhase_" .. report.phase
-            local phase = type(getText) == "function" and getText(phaseKey)
-            if routeNote then detail = detail .. " " .. routeNote
-            elseif phase and phase ~= phaseKey then detail = detail .. " " .. phase .. "." end
-            return answer(report, detail)
-        end
-        if mission.scout and mission.scout.fuel then
-            local report=SC.ExpeditionFuel.progress(mission)
-            report.at,report.phase,report.source=scoutWorldHour() or 0,mission.scout.phase,"radio"
-            report.requested=mission.scout.fuel.request.quantity or report.cans
-            local detail = string.format("We put %.1f litres in the tank and filled %d of %d cans. %.1f litres with us, %.1f at camp. %s",
-                report.carFuelAdded, report.filled, report.cans, report.carriedLitres, report.storedLitres,
-                routeNote or SC.ExpeditionFuel.reason(report.reason) or "We're still working on it.")
-            return answer(report, detail)
-        end
-        if scout.forage then
-            local report = { kind = "forage", at = scoutWorldHour() or 0, phase = scout.phase,
-                collected = #scout.search.acquisitions, discarded = scout.forage.discarded }
-            local count = report.collected
-            local detail = radioSpeech(count == 1 and "ForageProgressOne" or "ForageProgress",
-                "We've picked up " .. count .. (count == 1 and " forage find." or " forage finds."), count)
-            if report.discarded > 0 then
-                local discarded = report.discarded
-                detail = detail .. " " .. radioSpeech(
-                    discarded == 1 and "ForageDiscardedOne" or "ForageDiscarded",
-                    "We left " .. discarded .. (discarded == 1 and " poisoned find." or " poisoned finds."),
-                    discarded)
-            end
-            if routeNote then detail = detail .. " " .. routeNote end
-            return answer(report, detail)
-        end
-        local search = mission.scout and (mission.scout.search or mission.scout.wood)
-        local scouting=not search and mission.scout and mission.scout.kind=="scout"
-        if not search and not scouting then return false, "no_supply_request" end
-        local counts = mission.scout.wood and SC.ExpeditionWood.cargoCounts(search,
-            mission.roster, nil, mission.scout.vehicle and mission.scout.vehicle.sqlId) or nil
-        local report = {
-            at = scoutWorldHour() or 0,
-            collected = search and #search.acquisitions or 0,
-            requested = search and (search.request.quantity or 256) or 0,
-            phase = mission.scout.phase,
-            kind = mission.scout.wood and "wood" or scouting and "scout" or nil,
-            mode = mission.scout.wood and search.request.mode or nil,
-            carried = counts and ((counts.carried or 0) + (counts.loaded or 0)),
-            stored = counts and 0,
+        active.lastProgressReport = report
+        return true, "progress_acknowledged", speaker .. ": " .. detail
+    end
+    if portableReceiver and type(order.onReport) == "function" then
+        -- The call is already received. Let the reply follow on the gameplay pulse.
+        active.pendingStatusReply = {
+            due = SC.GameplayUtil.nowMs() + 650,
+            finish = function() order.onReport(deliver()) end,
         }
-        local phase = report.phase
-        if scouting then
-            local travel = scout.vehicle and scout.vehicle.state
-            local reportLine = scoutRadioReports[travel == "driving_out" and phase == "outbound" and travel or phase]
-            local detail = routeNote
-            local site = scout.site and scout.site.label
-            if not detail and phase == "observing" and site and site ~= "" then
-                detail = radioSpeech("ScoutAtSite", "We're at " .. site .. ". Taking a look around.", site)
-            end
-            detail = detail or reportLine and radioSpeech(reportLine[1], reportLine[2])
-                or radioSpeech("ScoutProgress", "We're still out here.")
-            return answer(report, detail)
-        else
-            local topic = report.kind == "wood" and "WoodProgress"
-                or search.request.category == "fish" and "FishProgress" or "SupplyProgress"
-            local formats = { WoodProgress = "We've cut %d of %d logs.", FishProgress = "We've caught %d of %d fish.",
-                SupplyProgress = "We've found %d of %d requested supplies." }
-            local detail = radioSpeech(topic, string.format(formats[topic], report.collected, report.requested),
-                report.collected, report.requested)
-            if report.carried then
-                detail = detail .. " " .. radioSpeech("CargoProgress",
-                    "We've got " .. report.carried .. " loaded or in hand.", report.carried)
-            end
-            local phaseKey = "UI_SC_Expedition_Phase_" .. phase
-            local phaseText = type(getText) == "function" and getText(phaseKey)
-            if routeNote then
-                detail = detail .. " " .. routeNote
-            elseif phase == "abandoned" then
-                detail = detail .. " " .. radioSpeech("CarLeftBehind", "We had to leave the car behind.")
-            elseif phaseText and phaseText ~= phaseKey then
-                detail = detail .. " " .. radioSpeech("SupplyPhase", "We're " .. phaseText .. ".", phaseText)
-            end
-            return answer(report, detail)
+        if type(SC.GameplayUtil.playUISound) == "function" then
+            SC.GameplayUtil.playUISound("LFTerminalClick")
+        end
+        return true, "radio_report_pending"
+    end
+    return deliver()
+end
+
+function Radio.recordOrder(order)
+    mission.lastRadioOrder = { sequence = order.sequence, command = order.command,
+        payload = order.payload, leader = order.leader }
+end
+
+function Radio.recall(order)
+    local leader = mission.leader.actor
+    if mission.routeWaypoint ~= nil then
+        Expedition.clearRouteWaypoint(leader)
+        local owner = SC.ActionSupervisor
+            and type(SC.ActionSupervisor.current) == "function"
+            and SC.ActionSupervisor.current(leader) or nil
+        if owner == nil and SC.Navigation and type(SC.Navigation.cancel) == "function" then
+            SC.Navigation.cancel(leader, "expedition_radio_return")
         end
     end
-    local acknowledgement = radioCaption(speaker, radioSpeech("Copy", "Copy that. I hear you."))
-    if not acknowledgeRadio(player, endpoint, acknowledgement, "ACK-" .. sequence) then
-        return false,"radio_no_return_ack"
+    local scout = mission.scout
+    local car = scout and scout.vehicle
+    if car and car.state ~= "abandoned" then
+        local requested, why = SC.ExpeditionCar.requestReturn(mission, SC.GameplayUtil.nowMs(), "radio_return")
+        if not requested and not TripKinds.radioReturnPending(mission.scout) then return false, why end
+        cancelFishingPreparation()
+        mission.scout.fishingPreparation = nil
+    else
+        startReturnFromSite(mission.scout, "radio_return")
     end
-    if returnNow then
-        local leader = mission.leader.actor
-        if mission.routeWaypoint ~= nil then
-            Expedition.clearRouteWaypoint(leader)
-            local owner = SC.ActionSupervisor
-                and type(SC.ActionSupervisor.current) == "function"
-                and SC.ActionSupervisor.current(leader) or nil
-            if owner == nil and SC.Navigation
-                and type(SC.Navigation.cancel) == "function" then
-                SC.Navigation.cancel(leader, "expedition_radio_return")
-            end
-        end
-        local car = mission.scout and mission.scout.vehicle
-        if car and car.state ~= "abandoned" then
-            local requested, why = SC.ExpeditionCar.requestReturn(
-                mission, SC.GameplayUtil.nowMs(), "radio_return")
-            if not requested and not (mission.scout.trapLine and mission.scout.trapLine.pendingReturn) then
-                return false, why
-            end
-            cancelFishingPreparation()
-            mission.scout.fishingPreparation = nil
-        else
-            startReturnFromSite(mission.scout, "radio_return")
-        end
-        mission.lastRadioOrder = {
-            sequence = sequence, command = command, payload = payload,
-            leader = pending.leader,
-        }
-        return true, "returning"
+    Radio.recordOrder(order)
+    return true, "returning"
+end
+
+function Radio.applyOrder(order)
+    local acknowledgement = radioCaption(order.speaker, radioSpeech("Copy", "Copy that. I hear you."))
+    if not acknowledgeRadio(order.player, order.endpoint, acknowledgement, "ACK-" .. order.sequence) then
+        return false, "radio_no_return_ack"
     end
-    if blockDecision then
-        local accepted, reason = applyBlockDecision(payload)
-        if accepted then
-            mission.lastRadioOrder = {
-                sequence = sequence, command = command, payload = payload,
-                leader = pending.leader,
-            }
-        end
+    if order.returnNow then return Radio.recall(order) end
+    if order.blockDecision then
+        local accepted, reason = applyBlockDecision(order.payload)
+        if accepted then Radio.recordOrder(order) end
         return accepted, reason
     end
-    mission.radioAuthorization = {
-        actor = pending.leader, command = command,
-        payload = payload, player = player,
-    }
+    mission.radioAuthorization = { actor = order.leader, command = order.command,
+        payload = order.payload, player = order.player }
     local issued, accepted, reason = pcall(SC.Commands.issue,
-        mission.leader.id, command, payload, player)
+        mission.leader.id, order.command, order.payload, order.player)
     mission.radioAuthorization = nil
     if not issued then return false, "radio_order_error:" .. tostring(accepted) end
     if accepted ~= true then return false, tostring(reason) end
-    mission.lastRadioOrder = {
-        sequence = sequence, command = command, payload = payload,
-        leader = pending.leader,
-    }
+    Radio.recordOrder(order)
     return true, reason
+end
+
+-- Private vertical slice: send one real native radio message, accept only its
+-- exact receiver-side text event, then use the existing Commands owner.
+function Expedition.sendRadioOrder(player, command, payload, endpoint, expectedItem, onReport)
+    if mission == nil or mission.terminal then return false, "no_active_expedition" end
+    local send = TripKinds.tripRadioSender(mission.scout)
+    if send then return send(mission, player, command, payload, endpoint, expectedItem) end
+    local order = { active = mission, player = player, command = command, payload = payload,
+        endpoint = endpoint, expectedItem = expectedItem, onReport = onReport }
+    local valid, reason = Radio.validateOrder(order)
+    if not valid then return false, reason end
+    local received, issue = Radio.receive(order)
+    if not received then return false, issue end
+    if order.progressRequest then return Radio.replyStatus(order) end
+    return Radio.applyOrder(order)
 end
 
 -- Set the leader's next movement waypoint for the expedition route.
@@ -6570,11 +6479,9 @@ end
 local function zombiesBlockingWork(scout, work, now)
     local senses = SC.Senses
     if not senses or type(senses.cached) ~= "function" then return false end
-    local fishing = work == "searching" and scout.search.request.category == "fish"
-    local supplySearch = work == "searching" and not fishing and not scout.trapLine and not scout.forage
+    local crew, allowUnreachable = TripKinds.workSafetyCrew(scout, work)
     for _, record in ipairs(mission.roster) do
-        if alive(record) and (not fishing or record == mission.leader)
-            and (work ~= "fuel_working" or record.id == scout.fuel.workerId) then
+        if alive(record) and (not crew or crew(record, mission, scout)) then
             local registered = SC.Registry.byId(record.id)
             local snapshot = senses.cached(record.actor, registered and registered.runtime)
             -- A fresh full scan has a time but gains a reflexTime only when
@@ -6583,7 +6490,7 @@ local function zombiesBlockingWork(scout, work, now)
             local age = observedAt and now - observedAt
             if snapshot and snapshot.valid == true and age and age >= 0 and age <= 2000
                 and (snapshot.threatCount or #(snapshot.threats or {})) > 0 then
-                local canLoot = supplySearch and (snapshot.immediateCount or 0) == 0
+                local canLoot = allowUnreachable and (snapshot.immediateCount or 0) == 0
                     and (snapshot.pressure or 0) < 1.5 and SC.Combat
                     and type(SC.Combat.onlyUnreachableThreats) == "function"
                     and SC.Combat.onlyUnreachableThreats(record.actor, snapshot, now)
@@ -6595,13 +6502,11 @@ local function zombiesBlockingWork(scout, work, now)
 end
 
 local function pollWorkSafety(scout, now)
-    local preparing = scout.departurePreparation or scout.fishingPreparation
-        or scout.wood and scout.wood.preparation or scout.fuel and scout.fuel.preparation
-        or scout.trapLine and scout.trapLine.phase == "preparing"
+    local preparing = scout.departurePreparation or TripKinds.preparationPending(scout, "safety")
     local work = preparing and "packing" or scout.phase
-    if scout.pause or scout.fuel and scout.fuel.cleanupRequested
+    if scout.pause or TripKinds.workSafetySuspended(scout)
         or scout.departurePreparation and scout.departurePreparation.returnReason
-        or not (preparing or work == "searching" or work == "wood_working" or work == "fuel_working") then
+        or not (preparing or TripKinds.workSafetyEnabled(work)) then
         scout.workSafetyHold, scout.workSafetyCheckAt = nil, nil
         return false
     end
@@ -8236,50 +8141,76 @@ local function pulseScout()
 end
 
 
-function Expedition._routeScoutLeg(scout, pause, now)
-    local target = pause and pause.mode == "seeking_shelter"
-            and pause.shelterTarget
-        or scout.phase == "outbound" and scout.destination
-        or scout.returnIndex ~= nil and scout.returnIndex >= 1
-            and scout.trail[scout.returnIndex] or scout.returnPoint
-    if scout.roadRoute ~= nil and pause == nil
-        and scout.phase ~= "entering_site" then
-        local registered = SC.Registry.byId(mission.leader.id)
-        local snapshot = SC.Senses and SC.Senses.cached
-            and SC.Senses.cached(mission.leader.actor,
-                registered and registered.runtime) or nil
-        target = SC.ExpeditionRoute.target(scout.roadRoute,
-            mission.leader.actor, snapshot) or target
-        local crossing = SC.ExpeditionRoute.takeJunction(scout.roadRoute)
-        if crossing ~= nil and now - (scout.lastJunctionCalloutAt or -math.huge)
-                >= 30000 and SC.Dialogue
-                and type(SC.Dialogue.say) == "function"
-                and type(ZombRand) == "function" and ZombRand(100) < 40 then
-            local candidates = {}
-            for _, member in ipairs(mission.roster) do
-                if alive(member) and distanceToPoint(member.actor,
-                        crossing) <= 12 then
-                    local lastSpoken = type(SC.Dialogue.lastSpokenAt)
-                        == "function" and SC.Dialogue.lastSpokenAt(member.actor)
-                        or -math.huge
-                    if now - lastSpoken >= 10000 then
-                        candidates[#candidates + 1] = member.actor
-                    end
-                end
-            end
-            if #candidates > 0 then
-                local speaker = candidates[ZombRand(#candidates) + 1]
-                local street = type(crossing.street) == "string"
-                    and crossing.street:match("^%s*(.-)%s*$") or nil
-                if street == "" then street = nil end
-                local spoken = SC.Dialogue.say(speaker,
-                    "expedition.road_intersection", nil,
-                    { street or "the next road" })
-                if spoken then scout.lastJunctionCalloutAt = now end
+local RouteLeg = {}
+
+function RouteLeg.speaker(active, point, now)
+    local speakers = {}
+    for _, member in ipairs(active.roster) do
+        if alive(member) and distanceToPoint(member.actor, point) <= 12 then
+            local lastSpoken = type(SC.Dialogue.lastSpokenAt) == "function"
+                and SC.Dialogue.lastSpokenAt(member.actor) or -math.huge
+            if now - lastSpoken >= 10000 then
+                speakers[#speakers + 1] = member.actor
             end
         end
     end
-    local routeTarget = target
+    if #speakers > 0 then return speakers[ZombRand(#speakers) + 1] end
+end
+
+RouteLeg.siteContext = {
+    worldHour = scoutWorldHour, nextWoodSite = nextWoodSite,
+    startReturn = startReturnFromSite, beginSearch = beginSearchAtSite,
+    speaker = RouteLeg.speaker,
+}
+
+function RouteLeg.roadTarget(scout, target, now)
+    local registered = SC.Registry.byId(mission.leader.id)
+    local snapshot = SC.Senses and SC.Senses.cached
+        and SC.Senses.cached(mission.leader.actor, registered and registered.runtime) or nil
+    target = SC.ExpeditionRoute.target(scout.roadRoute, mission.leader.actor, snapshot) or target
+    local crossing = SC.ExpeditionRoute.takeJunction(scout.roadRoute)
+    if crossing ~= nil and now - (scout.lastJunctionCalloutAt or -math.huge) >= 30000
+        and SC.Dialogue and type(SC.Dialogue.say) == "function"
+        and type(ZombRand) == "function" and ZombRand(100) < 40 then
+        local speaker = RouteLeg.speaker(mission, crossing, now)
+        if speaker then
+            local street = type(crossing.street) == "string"
+                and crossing.street:match("^%s*(.-)%s*$") or nil
+            if street == "" then street = nil end
+            local spoken = SC.Dialogue.say(speaker, "expedition.road_intersection", nil,
+                { street or "the next road" })
+            if spoken then scout.lastJunctionCalloutAt = now end
+        end
+    end
+    return target
+end
+
+function RouteLeg.target(scout, pause, now)
+    local target = pause and pause.mode == "seeking_shelter" and pause.shelterTarget
+        or scout.phase == "outbound" and scout.destination
+        or scout.returnIndex ~= nil and scout.returnIndex >= 1 and scout.trail[scout.returnIndex]
+        or scout.returnPoint
+    if scout.roadRoute ~= nil and pause == nil and scout.phase ~= "entering_site" then
+        target = RouteLeg.roadTarget(scout, target, now)
+    end
+    return target
+end
+
+function RouteLeg.clearOldStairWaypoint(target)
+    local waypoint = mission.routeWaypoint
+    if waypoint ~= nil and (waypoint.x ~= target.x or waypoint.y ~= target.y
+            or waypoint.z ~= target.z) then
+        Expedition.clearRouteWaypoint(mission.leader.actor)
+        local owner = SC.ActionSupervisor and type(SC.ActionSupervisor.current) == "function"
+            and SC.ActionSupervisor.current(mission.leader.actor) or nil
+        if owner == nil and SC.Navigation and type(SC.Navigation.cancel) == "function" then
+            SC.Navigation.cancel(mission.leader.actor, "expedition_stair_stage_changed")
+        end
+    end
+end
+
+function RouteLeg.floorTarget(scout, pause, routeTarget, now)
+    local target = routeTarget
     local ladderWaypoint, ladderPending
     local ladder = pause == nil and scout.roadRoute == nil
         and scout.travelMode == "straight" and SC.LadderNavigation
@@ -8287,150 +8218,78 @@ function Expedition._routeScoutLeg(scout, pause, now)
     if wantsFloorChange then
         ladderWaypoint = ladder.expeditionWaypoint(mission.leader.actor, routeTarget, scout, false, now)
     end
-    -- Packing can finish upstairs. Use the same adjacent stair transitions
-    -- as a return from a search or logging site, keeping the trip destination.
+    -- Packing can finish upstairs. Keep the destination while routing to the adjacent stairs.
     if not ladderWaypoint and pause == nil and scout.roadRoute == nil
         and (scout.phase == "outbound" and scout.travelMode == "straight"
             and (scout.descent ~= nil or not settledOnFloor(mission.leader.actor, target.z))
-            or scout.phase == "inbound" and (scout.search ~= nil or scout.wood ~= nil)) then
-        local stairTarget, stairReason = stairTransitionTarget(scout, mission.leader.actor,
-            routeTarget, now)
-        if stairReason == "planning" then return end
+            or scout.phase == "inbound" and TripKinds.takesInboundStairs(scout)) then
+        local stairTarget, stairReason = stairTransitionTarget(scout, mission.leader.actor, routeTarget, now)
+        if stairReason == "planning" then return nil, nil, true end
         target = stairTarget
-        local waypoint = mission.routeWaypoint
-        if waypoint ~= nil and (waypoint.x ~= target.x
-            or waypoint.y ~= target.y or waypoint.z ~= target.z) then
-            Expedition.clearRouteWaypoint(mission.leader.actor)
-            local owner = SC.ActionSupervisor
-                and type(SC.ActionSupervisor.current) == "function"
-                and SC.ActionSupervisor.current(
-                    mission.leader.actor) or nil
-            if owner == nil and SC.Navigation
-                and type(SC.Navigation.cancel) == "function" then
-                SC.Navigation.cancel(mission.leader.actor,
-                    "expedition_stair_stage_changed")
-            end
-        end
+        RouteLeg.clearOldStairWaypoint(target)
     end
     if wantsFloorChange and not ladderWaypoint and target == routeTarget then
         ladderWaypoint, ladderPending = ladder.expeditionWaypoint(mission.leader.actor,
             routeTarget, scout, true, now)
-        if ladderPending then return end
+        if ladderPending then return nil, nil, true end
     end
     if ladderWaypoint then target = ladderWaypoint end
-    local stairLeg = target ~= routeTarget
-    local close = distanceToPoint(mission.leader.actor, target)
+    return target, ladderWaypoint
+end
+
+function RouteLeg.reachShelter(scout, pause, target, close)
     if pause and pause.mode == "seeking_shelter" and close <= 2 then
         local square = mission.leader.actor:getCurrentSquare()
         local proof = scout.stalledReturnReceipt
-        -- In an exact approach, Navigation clears the receipt on arrival once
-        -- any door crossing has finished.
-        if square and square:getRoom() ~= nil
-            and (not proof or proof.shelterPause ~= pause) then
+        -- Navigation clears the exact-approach receipt once any door crossing has finished.
+        if square and square:getRoom() ~= nil and (not proof or proof.shelterPause ~= pause) then
             pause.mode = "sheltered"
             Expedition._clearRoadWaypoint(mission.leader.actor, "expedition_shelter_reached")
             if SC.GameplayUtil.diagnostic then
                 SC.GameplayUtil.diagnostic("expedition-shelter-reached", mission.leader.actor,
                     "action=sheltered target=" .. target.x .. ":" .. target.y .. ":" .. target.z)
             end
-            return
+            return true
         end
     end
+end
+
+function RouteLeg.reachSite(scout, stairLeg, close, now)
     if scout.phase == "outbound" and not stairLeg and close <= 4
-        and (scout.roadRoute == nil
-            or scout.roadRoute.index > #scout.roadRoute.points) then
-        if scout.fuel then
-            scout.fuel.startedHour=scout.fuel.startedHour or scoutWorldHour()
-            Phases.set(scout, "fuel_working")
-            if mission.routeWaypoint then Expedition.clearRouteWaypoint(mission.leader.actor) end
-        elseif scout.wood then
-            local ready, reason = SC.ExpeditionForests.verify(
-                scout.wood.sites[scout.wood.siteIndex], mission.leader.actor)
-            if ready == nil then return end
-            if SC.ExpeditionNotes and (ready == true or reason == "forest_no_mature_trees") then
-                local x, y, z = SC.GameplayUtil.position(
-                    SC.GameplayUtil.squareOf(mission.leader.actor))
-                Expedition.noteMapWood(scout, { x = x, y = y, z = z },
-                    ready and "observed" or "blocked", not ready and reason or nil,
-                    { treesFelled = 0, logsCut = 0, logsTaken = 0 })
-            end
-            if ready ~= true then
-                if scout.wood.version==2 then
-                    scout.wood.cellResults=scout.wood.cellResults or {}
-                    scout.wood.cellResults[scout.wood.sites[scout.wood.siteIndex].id]=reason
-                end
-                if not nextWoodSite(scout) then startReturnFromSite(scout, reason) end
-                return
-            end
-            scout.wood.startedHour = scout.wood.startedHour or scoutWorldHour()
-            Phases.set(scout, "wood_working")
-            if mission.routeWaypoint then Expedition.clearRouteWaypoint(mission.leader.actor) end
-        elseif scout.search then
-            if scout.site ~= nil then
-                Phases.set(scout, "entering_site")
-                scout.siteEntryStartedAt = now
-                scout.siteEntryCandidates = nil
-                scout.siteEntryTarget = nil
-                if mission.routeWaypoint ~= nil then
-                    Expedition.clearRouteWaypoint(mission.leader.actor)
-                end
-                if type(SC.GameplayUtil.diagnostic) == "function" then
-                    SC.GameplayUtil.diagnostic("expedition-site-arrival",
-                        mission.leader.actor,
-                        "action=arrived_exterior site=" .. tostring(scout.site.id))
-                end
-                return
-            end
-            if not beginSearchAtSite(scout, now) then return end
-            if SC.Dialogue and type(SC.Dialogue.say) == "function"
-                and type(ZombRand) == "function" and ZombRand(100) < 65 then
-                local speakers = {}
-                for _, member in ipairs(mission.roster) do
-                    if alive(member) and distanceToPoint(member.actor,
-                            scout.destination) <= 12 then
-                        local lastSpoken = type(SC.Dialogue.lastSpokenAt)
-                            == "function" and SC.Dialogue.lastSpokenAt(member.actor)
-                            or -math.huge
-                        if now - lastSpoken >= 10000 then
-                            speakers[#speakers + 1] = member.actor
-                        end
-                    end
-                end
-                if #speakers > 0 then
-                    SC.Dialogue.say(speakers[ZombRand(#speakers) + 1],
-                        "expedition.search_arrival")
-                end
-            end
-        else
-            Phases.set(scout, "observing")
-            scout.observingSince = now
-        end
-        return
+        and (scout.roadRoute == nil or scout.roadRoute.index > #scout.roadRoute.points) then
+        TripKinds.arriveOnRoute(mission, scout, RouteLeg.siteContext, now)
+        return true
     end
-    if pause == nil and scout.roadRoute == nil
-        and scout.phase == "inbound" and scout.returnIndex ~= nil
-        and scout.returnIndex >= 1
+end
+
+function RouteLeg.reachReturn(scout, pause, routeTarget, now)
+    if pause == nil and scout.roadRoute == nil and scout.phase == "inbound"
+        and scout.returnIndex ~= nil and scout.returnIndex >= 1
         and distanceToPoint(mission.leader.actor, routeTarget) <= 4
         and settledOnFloor(mission.leader.actor, routeTarget.z) then
         scout.returnIndex = scout.returnIndex - 1
-        return
+        return true
     end
-    local finalReturn = pause == nil and finalInboundLeg(scout)
-    local camp = finalReturn and not scout.wood and Expedition._returnCamp()
-    if finalReturn
-        and distanceToPoint(mission.leader.actor, routeTarget) <= 4
+    if pause ~= nil or not finalInboundLeg(scout) then return false end
+    local skipCamp = TripKinds.skipsFinalCampCheck(scout)
+    local camp = not skipCamp and Expedition._returnCamp()
+    if distanceToPoint(mission.leader.actor, routeTarget) <= 4
         and settledOnFloor(mission.leader.actor, routeTarget.z)
         and (not camp or Expedition._atReturnCamp(mission.leader.actor)
             or mission.returnCamp and routeTarget.z ~= mission.returnCamp.core.z) then
         Phases.set(scout, "awaiting_player")
-        if scout.wood or mission.returnCamp then
+        if skipCamp or mission.returnCamp then
             pulseHomecoming(scout, now)
-            return
+        else
+            local player = getSpecificPlayer(0)
+            if player ~= nil then Expedition.finishAtPlayer(player) end
         end
-        local player = getSpecificPlayer(0)
-        if player ~= nil then Expedition.finishAtPlayer(player) end
-        return
+        return true
     end
+    return false, camp
+end
+
+function RouteLeg.canPlan(scout)
     ensureTravelBudget(scout, mission.leader.actor)
     if scout.legs >= scout.travelBudget.limit then
         if scout.phase == "outbound" or scout.phase == "entering_site" then
@@ -8438,77 +8297,86 @@ function Expedition._routeScoutLeg(scout, pause, now)
         else
             holdForReturnOrders(scout, "scout_leg_limit")
         end
+        return false
+    end
+    return true
+end
+
+function RouteLeg.planFailed(scout, pause, now, reason)
+    if scout.roadRoute ~= nil and SC.ExpeditionRoute.skipLane(scout.roadRoute) then
+        scout.lastStalledTarget = nil
+        scout.firstPlanFailureAt = nil
+        scout.lastPlanFailure = nil
         return
     end
-    if scout.legPlan == nil
-        and now - (scout.lastPlanAt or -math.huge) < 1500 then return end
+    scout.lastPlanFailure = reason
+    if scout.firstPlanFailureAt == nil then scout.firstPlanFailureAt = now end
+    if now - scout.firstPlanFailureAt >= 30000 then
+        if pause ~= nil then
+            Expedition._failRecoveryShelter(scout, pause, now, reason or "shelter_route_unavailable")
+        elseif scout.phase == "outbound" then
+            if TripKinds.retryRouteSite(scout, RouteLeg.siteContext) then return end
+            startReturnFromSite(scout, scout.travelMode == "road"
+                and "road_path_unreachable" or "straight_path_unreachable")
+        elseif scout.roadRoute ~= nil then
+            useReachedTrailForReturn(scout, scout.road and scout.road.avoidance)
+            scout.lastRoadFailure = reason
+        else
+            retryInboundRoute(scout, now, reason)
+        end
+    end
+end
+
+function RouteLeg.stage(scout, pause, now, target, routeTarget, stairLeg, ladderWaypoint, camp)
+    if scout.legPlan == nil and now - (scout.lastPlanAt or -math.huge) < 1500 then return end
     scout.lastPlanAt = now
     local leaderSquare = mission.leader.actor:getCurrentSquare()
-    local leaderInRoom = leaderSquare ~= nil
-        and leaderSquare:getRoom() ~= nil
+    local leaderInRoom = leaderSquare ~= nil and leaderSquare:getRoom() ~= nil
     local walkingReturn
     if scout.phase == "inbound" and pause == nil and not stairLeg
         and (not scout.vehicle or scout.vehicle.state == "abandoned")
-        and scout.kind ~= "home" then
+        and TripKinds.allowsWalkingRoute(scout) then
         walkingReturn = Expedition._walkingReturnLeg(scout, routeTarget, now)
     end
     local leg, reason = ladderWaypoint, nil
     if not leg then
-        leg, reason = nextScoutLeg(mission.leader.actor, target,
-        scout.lastStalledTarget,
-        stairLeg or pause ~= nil or SC.ExpeditionRoute.allowInteriorAccess(scout.roadRoute,
-            scout.kind, scout.phase, leaderInRoom),
-        scout.roadRoute or (scout.trailReturn and scout.road
-            and scout.road.avoidance and { points = {}, index = 1,
-                avoidance = scout.road.avoidance,
-                allowEscapeFromAvoidance = true }) or nil, scout, walkingReturn,
-        walkingReturn and camp or nil)
+        leg, reason = nextScoutLeg(mission.leader.actor, target, scout.lastStalledTarget,
+            stairLeg or pause ~= nil or SC.ExpeditionRoute.allowInteriorAccess(scout.roadRoute,
+                scout.kind, scout.phase, leaderInRoom),
+            scout.roadRoute or (scout.trailReturn and scout.road
+                and scout.road.avoidance and { points = {}, index = 1,
+                    avoidance = scout.road.avoidance, allowEscapeFromAvoidance = true }) or nil,
+            scout, walkingReturn, walkingReturn and camp or nil)
     end
     if reason == "planning" then return end
     if leg == nil then
-        if scout.roadRoute ~= nil
-            and SC.ExpeditionRoute.skipLane(scout.roadRoute) then
-            scout.lastStalledTarget = nil
-            scout.firstPlanFailureAt = nil
-            scout.lastPlanFailure = nil
-            return
-        end
-        scout.lastPlanFailure = reason
-        if scout.firstPlanFailureAt == nil then scout.firstPlanFailureAt = now end
-        if now - scout.firstPlanFailureAt >= 30000 then
-            if pause ~= nil then
-                Expedition._failRecoveryShelter(scout, pause, now, reason or "shelter_route_unavailable")
-            elseif scout.phase == "outbound" then
-                if scout.wood and scout.wood.version==2 then
-                    scout.wood.doneReason="inaccessible"
-                    if nextWoodSite(scout) then return end
-                end
-                startReturnFromSite(scout, scout.travelMode == "road"
-                    and "road_path_unreachable"
-                    or "straight_path_unreachable")
-            elseif scout.roadRoute ~= nil then
-                useReachedTrailForReturn(scout,
-                    scout.road and scout.road.avoidance)
-                scout.lastRoadFailure = reason
-            else
-                retryInboundRoute(scout, now, reason)
-            end
-        end
+        RouteLeg.planFailed(scout, pause, now, reason)
         return
     end
     scout.firstPlanFailureAt = nil
     scout.lastPlanFailure = nil
-    local staged, stageReason = Expedition.stageRouteWaypoint(
-        mission.leader.actor, leg.x, leg.y, leg.z)
+    local staged, stageReason = Expedition.stageRouteWaypoint(mission.leader.actor, leg.x, leg.y, leg.z)
     if staged ~= true then
         mission.technicalIssue = { reason = tostring(stageReason) }
     else
         scout.activeReturnLeg = walkingReturn
-        scout.bestDistanceToWaypoint = distanceToPoint(
-            mission.leader.actor, leg)
+        scout.bestDistanceToWaypoint = distanceToPoint(mission.leader.actor, leg)
         scout.lastProgressAt = now
         scout.waypointStagedAt = now
     end
+end
+
+function Expedition._routeScoutLeg(scout, pause, now)
+    local routeTarget = RouteLeg.target(scout, pause, now)
+    local target, ladderWaypoint, pending = RouteLeg.floorTarget(scout, pause, routeTarget, now)
+    if pending then return end
+    local stairLeg = target ~= routeTarget
+    local close = distanceToPoint(mission.leader.actor, target)
+    if RouteLeg.reachShelter(scout, pause, target, close)
+        or RouteLeg.reachSite(scout, stairLeg, close, now) then return end
+    local reached, camp = RouteLeg.reachReturn(scout, pause, routeTarget, now)
+    if reached or not RouteLeg.canPlan(scout) then return end
+    RouteLeg.stage(scout, pause, now, target, routeTarget, stairLeg, ladderWaypoint, camp)
 end
 
 -- A moving expedition must keep its living tail inside the leader's loaded
@@ -9283,42 +9151,31 @@ local function updateSupportCall()
     end
 end
 
-function Expedition.pulse()
-    if SC.HandoverRescue and SC.HandoverRescue.suspends('expedition') then return false,'handover_suspended' end
-    if mission == nil then return false, "no_mission" end
-    local reply = mission.pendingStatusReply
-    if reply and SC.GameplayUtil.nowMs() >= reply.due then
-        mission.pendingStatusReply = nil
-        reply.finish()
-    end
-    local arrival = mission.campRelease or mission.homeRelease
-    if arrival and arrival.deadViewReleased then
-        local complete,reason = SC.Persistence.completeDeadRemoteArrival(
+local ExpeditionPulse = {}
+
+function ExpeditionPulse.completeDeadArrival(arrival)
+    if arrival then
+        local complete, reason = SC.Persistence.completeDeadRemoteArrival(
             arrival.token, arrival.actors, Expedition.export(), mission.campRelease and "camp" or nil)
-        if not complete then return false,reason end
-        mission,lastOutcome = nil,"all_dead"
-        return true,lastOutcome
+        if not complete then return false, reason end
     end
-    if mission.campRelease then
-        local settled, reason = Expedition._settleCampRelease()
-        if mission == nil or not settled and reason ~= "remote_arrival_all_dead" then
-            return settled, reason
-        end
+    mission = nil
+    lastOutcome = "all_dead"
+    return true, lastOutcome
+end
+
+function ExpeditionPulse.homeReleaseNeedsRetry(release)
+    local allDead = release.committed ~= true and type(release.actors) == "table" and #release.actors > 0
+    for _,actor in ipairs(release.actors or {}) do
+        if SC.GameplayUtil.isDead(actor) ~= true then allDead = false break end
     end
-    if mission.terminal then return false, mission.terminal end
-    -- A durable remote handover can have detached live actors already. Retry
-    -- its native ticket before ordinary liveness/casualty handling.
-    if mission.homeRelease then
-        local release = mission.homeRelease
-        local allDead = release.committed ~= true and type(release.actors) == "table" and #release.actors > 0
-        for _,actor in ipairs(release.actors or {}) do
-            if SC.GameplayUtil.isDead(actor) ~= true then allDead = false break end
-        end
-        if allDead then
-            for _,record in ipairs(mission.roster) do if alive(record) then allDead = false break end end
-        end
-        if not allDead then return Expedition.finishHome() end
+    if allDead then
+        for _,record in ipairs(mission.roster) do if alive(record) then allDead = false break end end
     end
+    return not allDead
+end
+
+function ExpeditionPulse.hideCompanionHotbar()
     -- Build 42's slot-1 ISHotbar:update() makes a non-joypad bar visible,
     -- while ISHotbar:render() hides every slot above zero. That oscillates the
     -- numbered bar every frame in the companion view. This AI slot has no
@@ -9335,156 +9192,178 @@ function Expedition.pulse()
             mission.hiddenHotbar = hotbar
         end
     end
-    if mission.restoring then
-        -- The saved leader's pending snapshot names an authoritative tile. A
-        -- hidden native co-op actor may load that tile; the ordinary persistence
-        -- owner then restores every exact saved team member into the same world.
-        -- Queue the loader once and keep the mission paused until it is replaced.
-        if not mission.bootstrapQueued and not mission.bootstrapFailed
-            and SCSplitScreenProbe ~= nil
-            and getSpecificPlayer(1) == nil then
-            local candidate = Expedition.restartBootstrapCandidate()
-            if candidate ~= nil then
-                local world = type(getWorld) == "function" and getWorld() or nil
-                local cell = world and world:getCell()
-                if cell ~= nil and cell:getGridSquare(candidate.x,
-                    candidate.y, candidate.z) == nil then
-                    -- A previous view can still be draining its lighting worker.
-                    -- Retry without recording a permanent cold-loader failure.
-                    if type(SCSplitScreenProbe.lightingTransitionPending) == "function" then
-                        local inspected, pending = pcall(SCSplitScreenProbe.lightingTransitionPending)
-                        if inspected and pending == true then
-                            return false, "expedition_restart_lighting_pending"
-                        end
+end
+
+function ExpeditionPulse.queueRestoreBootstrap()
+    -- The saved leader's pending snapshot names an authoritative tile. A
+    -- hidden native co-op actor may load that tile; the ordinary persistence
+    -- owner then restores every exact saved team member into the same world.
+    -- Queue the loader once and keep the mission paused until it is replaced.
+    if not mission.bootstrapQueued and not mission.bootstrapFailed
+        and SCSplitScreenProbe ~= nil
+        and getSpecificPlayer(1) == nil then
+        local candidate = Expedition.restartBootstrapCandidate()
+        if candidate ~= nil then
+            local world = type(getWorld) == "function" and getWorld() or nil
+            local cell = world and world:getCell()
+            if cell ~= nil and cell:getGridSquare(candidate.x,
+                candidate.y, candidate.z) == nil then
+                -- A previous view can still be draining its lighting worker.
+                -- Retry without recording a permanent cold-loader failure.
+                if type(SCSplitScreenProbe.lightingTransitionPending) == "function" then
+                    local inspected, pending = pcall(SCSplitScreenProbe.lightingTransitionPending)
+                    if inspected and pending == true then
+                        return false, "expedition_restart_lighting_pending"
                     end
-                    local ok, loader = pcall(
-                        SCSplitScreenProbe.startColdCompanionProbe,
-                        candidate.x, candidate.y, candidate.z,
-                        candidate.slotSqlId or -1)
-                    if not ok or loader == nil then
-                        mission.bootstrapFailed = true
-                        mission.technicalIssue = {
-                            reason = "expedition_restart_loader_failed",
-                            detail = tostring(loader),
-                        }
-                        return false, "expedition_restart_loader_failed"
-                    end
-                    mission.bootstrapQueued = true
-                    mission.bootstrapActor = loader
-                    -- Disposable playtest diagnostics retain the disposed actor
-                    -- so the live harness can verify world removal after handoff.
-                    mission.lastBootstrapActor = loader
-                    mission.technicalIssue = {
-                        reason = "expedition_restart_loading_native_team",
-                    }
                 end
+                local ok, loader = pcall(
+                    SCSplitScreenProbe.startColdCompanionProbe,
+                    candidate.x, candidate.y, candidate.z,
+                    candidate.slotSqlId or -1)
+                if not ok or loader == nil then
+                    mission.bootstrapFailed = true
+                    mission.technicalIssue = {
+                        reason = "expedition_restart_loader_failed",
+                        detail = tostring(loader),
+                    }
+                    return false, "expedition_restart_loader_failed"
+                end
+                mission.bootstrapQueued = true
+                mission.bootstrapActor = loader
+                -- Disposable playtest diagnostics retain the disposed actor
+                -- so the live harness can verify world removal after handoff.
+                mission.lastBootstrapActor = loader
+                mission.technicalIssue = {
+                    reason = "expedition_restart_loading_native_team",
+                }
             end
         end
-        local allReady = true
+    end
+    return true
+end
+
+function ExpeditionPulse.restoredLeader()
+    local allReady = true
+    for _, record in ipairs(mission.roster) do
+        if mission.survivors[record.id] then
+            local restored = SC.Registry.byId(record.id)
+            record.actor = restored and restored.actor or nil
+            if alive(record) then
+                mission.members[record.actor] = true
+            else
+                allReady = false
+            end
+        end
+    end
+    if not allReady then
+        return nil, "expedition_restart_waiting_for_native_team"
+    end
+    local leader = mission.leader
+    if not alive(leader) then
         for _, record in ipairs(mission.roster) do
-            if mission.survivors[record.id] then
-                local restored = SC.Registry.byId(record.id)
-                record.actor = restored and restored.actor or nil
-                if alive(record) then
-                    mission.members[record.actor] = true
-                else
-                    allReady = false
-                end
-            end
+            if alive(record) then leader = record break end
         end
-        if not allReady then
-            return false, "expedition_restart_waiting_for_native_team"
-        end
-        local leader = mission.leader
-        if not alive(leader) then
-            for _, record in ipairs(mission.roster) do
-                if alive(record) then leader = record break end
-            end
-        end
-        if not alive(leader) then
-            return false, "expedition_restart_has_no_living_leader"
-        end
-        if mission.restoreViewRetryAt
-            and SC.GameplayUtil.nowMs() < mission.restoreViewRetryAt then
-            return false, "expedition_restart_view_retry_pending"
-        end
-        local slot = getSpecificPlayer(1)
-        if slot ~= nil then
-            if slot ~= leader.actor then
-                if SCSplitScreenProbe.isColdProbe(slot) ~= true
-                    or (mission.bootstrapActor ~= nil
-                        and slot ~= mission.bootstrapActor) then
-                    return false, "expedition_restart_second_slot_occupied"
-                end
-                if holdColdHandoffForTest then
-                    return false, "expedition_restart_handoff_held_for_test"
-                end
-                local ok, replaced = pcall(
-                    SCSplitScreenProbe.replaceColdProbeWithRestoredLeader,
-                    leader.actor, mission.slotSqlId or -1)
-                if not ok or replaced ~= true then
-                    mission.restoreViewRetryAt = SC.GameplayUtil.nowMs() + 1000
-                    mission.technicalIssue = {
-                        reason = "expedition_restart_handoff_failed",
-                        detail = tostring(replaced),
-                    }
-                    return false, "expedition_restart_handoff_failed"
-                end
-            elseif SCSplitScreenProbe.isLeader(slot) ~= true then
+    end
+    if not alive(leader) then
+        return nil, "expedition_restart_has_no_living_leader"
+    end
+    return leader
+end
+
+function ExpeditionPulse.restoreLeaderView(leader)
+    if mission.restoreViewRetryAt
+        and SC.GameplayUtil.nowMs() < mission.restoreViewRetryAt then
+        return false, "expedition_restart_view_retry_pending"
+    end
+    local slot = getSpecificPlayer(1)
+    if slot ~= nil then
+        if slot ~= leader.actor then
+            if SCSplitScreenProbe.isColdProbe(slot) ~= true
+                or (mission.bootstrapActor ~= nil
+                    and slot ~= mission.bootstrapActor) then
                 return false, "expedition_restart_second_slot_occupied"
             end
-        else
-            if mission.bootstrapQueued then
-                return false, "expedition_restart_loader_pending"
+            if holdColdHandoffForTest then
+                return false, "expedition_restart_handoff_held_for_test"
             end
-            local ok, promoted = SC.ViewSession.claim("expedition",
-                leader.actor, mission.slotSqlId)
-            if not ok then
+            local ok, replaced = pcall(
+                SCSplitScreenProbe.replaceColdProbeWithRestoredLeader,
+                leader.actor, mission.slotSqlId or -1)
+            if not ok or replaced ~= true then
                 mission.restoreViewRetryAt = SC.GameplayUtil.nowMs() + 1000
                 mission.technicalIssue = {
-                    reason = "expedition_restart_view_unavailable",
-                    detail = tostring(promoted),
+                    reason = "expedition_restart_handoff_failed",
+                    detail = tostring(replaced),
                 }
-                return false, "expedition_restart_view_unavailable"
+                return false, "expedition_restart_handoff_failed"
             end
+        elseif SCSplitScreenProbe.isLeader(slot) ~= true then
+            return false, "expedition_restart_second_slot_occupied"
         end
-        mission.leader = leader
-        local liveSqlId = SCSplitScreenProbe.leaderSqlId()
-        if type(liveSqlId) == "number" and liveSqlId >= 2 then
-            mission.slotSqlId = liveSqlId
+    else
+        if mission.bootstrapQueued then
+            return false, "expedition_restart_loader_pending"
         end
-        local adopted, adoptReason = SC.ViewSession.adopt("expedition",
+        local ok, promoted = SC.ViewSession.claim("expedition",
             leader.actor, mission.slotSqlId)
-        if not adopted then
-            mission.technicalIssue = { reason = "expedition_restart_view_owner_failed",
-                detail = tostring(adoptReason) }
-            return false, "expedition_restart_view_owner_failed"
+        if not ok then
+            mission.restoreViewRetryAt = SC.GameplayUtil.nowMs() + 1000
+            mission.technicalIssue = {
+                reason = "expedition_restart_view_unavailable",
+                detail = tostring(promoted),
+            }
+            return false, "expedition_restart_view_unavailable"
         end
-        mission.restoring = nil
-        mission.bootstrapQueued = nil
-        mission.bootstrapActor = nil
-        mission.bootstrapFailed = nil
-        mission.restoreViewRetryAt = nil
-        mission.technicalIssue = nil
-        if mission.vehicleRestoreIssue and mission.scout then
-            local x, y, z = SC.GameplayUtil.position(leader.actor)
-            if x and y and z then
-                mission.scout.trail = { { x = math.floor(x),
-                    y = math.floor(y), z = math.floor(z) } }
-                mission.scout.returnIndex = nil
-                mission.scout.trailReturn = nil
-                mission.scout.roadRoute = nil
-                mission.scout.road = nil
-                mission.scout.lastStalledTarget = nil
-                mission.scout.replans = 0
-            end
-        end
-        if Events and Events.OnDeviceText then
-            Events.OnDeviceText.Add(radioTextReceived)
-            mission.radioTextHooked = true
-        end
-        return true, "expedition_resumed"
     end
+    return true
+end
+
+function ExpeditionPulse.resume()
+    local ready, reason = ExpeditionPulse.queueRestoreBootstrap()
+    if not ready then return false, reason end
+    local leader, leaderReason = ExpeditionPulse.restoredLeader()
+    if not leader then return false, leaderReason end
+    local viewed, viewReason = ExpeditionPulse.restoreLeaderView(leader)
+    if not viewed then return false, viewReason end
+    mission.leader = leader
+    local liveSqlId = SCSplitScreenProbe.leaderSqlId()
+    if type(liveSqlId) == "number" and liveSqlId >= 2 then
+        mission.slotSqlId = liveSqlId
+    end
+    local adopted, adoptReason = SC.ViewSession.adopt("expedition",
+        leader.actor, mission.slotSqlId)
+    if not adopted then
+        mission.technicalIssue = { reason = "expedition_restart_view_owner_failed",
+            detail = tostring(adoptReason) }
+        return false, "expedition_restart_view_owner_failed"
+    end
+    mission.restoring = nil
+    mission.bootstrapQueued = nil
+    mission.bootstrapActor = nil
+    mission.bootstrapFailed = nil
+    mission.restoreViewRetryAt = nil
+    mission.technicalIssue = nil
+    if mission.vehicleRestoreIssue and mission.scout then
+        local x, y, z = SC.GameplayUtil.position(leader.actor)
+        if x and y and z then
+            mission.scout.trail = { { x = math.floor(x),
+                y = math.floor(y), z = math.floor(z) } }
+            mission.scout.returnIndex = nil
+            mission.scout.trailReturn = nil
+            mission.scout.roadRoute = nil
+            mission.scout.road = nil
+            mission.scout.lastStalledTarget = nil
+            mission.scout.replans = 0
+        end
+    end
+    if Events and Events.OnDeviceText then
+        Events.OnDeviceText.Add(radioTextReceived)
+        mission.radioTextHooked = true
+    end
+    return true, "expedition_resumed"
+end
+
+function ExpeditionPulse.retainCorpses()
     -- Keep each ready native corpse in the game's live chunk graph while the
     -- expedition's second view continues moving across map boundaries.
     for _, record in ipairs(mission.roster) do
@@ -9504,27 +9383,23 @@ function Expedition.pulse()
             end
         end
     end
-    if alive(mission.leader) then
-        updateSupportCall()
-        updateWaypointCohesion()
-        pulseScout()
-        if mission == nil then return true, "returned" end
-        -- Speech reads the itinerary after this pulse; it never changes it.
-        if SC.WorkVoice and type(SC.WorkVoice.expeditionPulse) == "function" then
-            pcall(SC.WorkVoice.expeditionPulse, mission, SC.GameplayUtil.nowMs())
-        end
-        return false, mission.cohesionHold and "expedition_regroup"
-            or "leader_alive"
+    return true
+end
+
+function ExpeditionPulse.runLiveLeader()
+    updateSupportCall()
+    updateWaypointCohesion()
+    pulseScout()
+    if mission == nil then return true, "returned" end
+    -- Speech reads the itinerary after this pulse; it never changes it.
+    if SC.WorkVoice and type(SC.WorkVoice.expeditionPulse) == "function" then
+        pcall(SC.WorkVoice.expeditionPulse, mission, SC.GameplayUtil.nowMs())
     end
-    cancelFishingPreparation()
-    local forageStopped, forageReason = Expedition._stopForageWork(mission, "expedition_leader_dead")
-    if forageStopped ~= true then return false, forageReason or "forage_action_settling" end
-    local trapStopped, trapReason = Expedition._stopTrapLineWork(mission, "expedition_leader_dead")
-    if trapStopped ~= true then return false, trapReason or "trap_line_action_settling" end
-    if mission.scout and mission.scout.wood then
-        local stopped, reason = SC.ExpeditionWood.stop(mission.scout.wood, "expedition_leader_dead")
-        if stopped ~= true then return false, reason or "wood_work_settling" end
-    end
+    return false, mission.cohesionHold and "expedition_regroup"
+        or "leader_alive"
+end
+
+function ExpeditionPulse.recoverDriver()
     if mission.scout and mission.scout.vehicle
         and mission.scout.vehicle.state ~= "abandoned" then
         local recovered, reason = SC.ExpeditionCar.recoverDeadDriver(mission)
@@ -9532,6 +9407,10 @@ function Expedition.pulse()
             return false, reason or "driver_dead_recovery"
         end
     end
+    return true
+end
+
+function ExpeditionPulse.handoffToSurvivor()
     for _, record in ipairs(mission.roster) do
         if record ~= mission.leader and alive(record) then
             local ok, handed = pcall(SCSplitScreenProbe.handoff, record.actor)
@@ -9539,11 +9418,15 @@ function Expedition.pulse()
                 mission.leader = record
                 mission.pendingRadio = nil
                 mission.radioAuthorization = nil
-                return true, record.id
+                return true, true, record.id
             end
-            return false, tostring(handed)
+            return true, false, tostring(handed)
         end
     end
+    return false
+end
+
+function ExpeditionPulse.stageDeadRoster()
     -- Registry retirement can precede the native death transition. The
     -- second chunk map must stay loaded until every dead actor has a native
     -- corpse; unloading it earlier strands the pending bridge ownership.
@@ -9571,21 +9454,10 @@ function Expedition.pulse()
             end
         end
     end
-    local woodRecovery
-    if mission.scout and mission.scout.wood then
-        mission.scout.wood.endReason = "all_dead"
-        woodRecovery = mission.integration or SC.ExpeditionIntegration.create(mission)
-        if not woodRecovery then return false, "wood_recovery_record_unavailable" end
-        SC.ExpeditionIntegration.refresh(woodRecovery)
-    elseif mission.scout and mission.scout.fuel then
-        local stopped,why=SC.ExpeditionFuel.stop(mission,"all_dead")
-        if not stopped then return false,why end
-        mission.scout.fuel.endReason="all_dead"
-        if mission.scout.fuel.generator then mission.scout.fuel.generatorWarning="fuel_generator_left_for_manual_recovery" end
-        woodRecovery=mission.integration or SC.ExpeditionIntegration.create(mission)
-        if not woodRecovery then return false,"fuel_recovery_record_unavailable" end
-        SC.ExpeditionIntegration.refresh(woodRecovery)
-    end
+    return true
+end
+
+function ExpeditionPulse.releaseDeadView()
     -- Stock split-screen teardown removes all slot-1 panels and their update
     -- callbacks. They otherwise keep dereferencing a cleared player slot.
     if type(destroyPlayerData) ~= "function" then
@@ -9608,14 +9480,22 @@ function Expedition.pulse()
         return false, tostring(released)
     end
     SC.ViewSession.released("expedition", releasedSlotSqlId)
-    if mission.scout and mission.scout.kind == "home" then SC.HomeTrip.releaseCarSave(mission) end
+    return true, releasedSlotSqlId
+end
+
+function ExpeditionPulse.finishDeadRoster(arrival)
+    local recovered, recovery, reason = TripKinds.recoverDeadCargo(mission)
+    if not recovered then return false, reason end
+    local released, slot = ExpeditionPulse.releaseDeadView()
+    if not released then return false, slot end
+    TripKinds.releaseDeadTrip(mission)
     if SC.ExpeditionCar and SC.ExpeditionCar.releaseCampSave then
         SC.ExpeditionCar.releaseCampSave(mission)
     end
     if arrival then arrival.deadViewReleased = true end
     mission.terminal = "all_dead"
-    if validSlotSqlId(releasedSlotSqlId) then
-        reusableSlotSqlId = releasedSlotSqlId
+    if validSlotSqlId(slot) then
+        reusableSlotSqlId = slot
     end
     mission.pendingRadio = nil
     mission.radioAuthorization = nil
@@ -9623,19 +9503,54 @@ function Expedition.pulse()
         Events.OnDeviceText.Remove(radioTextReceived)
         mission.radioTextHooked = false
     end
-    if woodRecovery then
-        lastDebrief = mission.scout.fuel and SC.ExpeditionFuel.debrief(mission) or searchDebrief(mission.scout)
-        lastDebrief.integration = SC.ExpeditionIntegration.copy(woodRecovery)
-        queueDelivery(woodRecovery)
+    if recovery then
+        lastDebrief = TripKinds.deadDebrief(mission) or searchDebrief(mission.scout)
+        lastDebrief.integration = SC.ExpeditionIntegration.copy(recovery)
+        queueDelivery(recovery)
     end
-    if arrival then
-        local complete,reason = SC.Persistence.completeDeadRemoteArrival(
-            arrival.token, arrival.actors, Expedition.export(), mission.campRelease and "camp" or nil)
-        if not complete then return false,reason end
+    return ExpeditionPulse.completeDeadArrival(arrival)
+end
+
+function Expedition.pulse()
+    if SC.HandoverRescue and SC.HandoverRescue.suspends('expedition') then return false,'handover_suspended' end
+    if mission == nil then return false, "no_mission" end
+    local reply = mission.pendingStatusReply
+    if reply and SC.GameplayUtil.nowMs() >= reply.due then
+        mission.pendingStatusReply = nil
+        reply.finish()
     end
-    mission = nil
-    lastOutcome = "all_dead"
-    return true, lastOutcome
+    local arrival = mission.campRelease or mission.homeRelease
+    if arrival and arrival.deadViewReleased then
+        return ExpeditionPulse.completeDeadArrival(arrival)
+    end
+    if mission.campRelease then
+        local settled, reason = Expedition._settleCampRelease()
+        if mission == nil or not settled and reason ~= "remote_arrival_all_dead" then
+            return settled, reason
+        end
+    end
+    if mission.terminal then return false, mission.terminal end
+    -- A durable remote handover can have detached live actors already. Retry
+    -- its native ticket before ordinary liveness/casualty handling.
+    if mission.homeRelease and ExpeditionPulse.homeReleaseNeedsRetry(mission.homeRelease) then
+        return Expedition.finishHome()
+    end
+    ExpeditionPulse.hideCompanionHotbar()
+    if mission.restoring then return ExpeditionPulse.resume() end
+    local retained, reason = ExpeditionPulse.retainCorpses()
+    if not retained then return false, reason end
+    if alive(mission.leader) then return ExpeditionPulse.runLiveLeader() end
+
+    cancelFishingPreparation()
+    local stopped, stopReason = TripKinds.stopWorkOnLeaderLoss(mission, Expedition)
+    if not stopped then return false, stopReason end
+    local recovered, recoverReason = ExpeditionPulse.recoverDriver()
+    if not recovered then return false, recoverReason end
+    local handedOff, ok, result = ExpeditionPulse.handoffToSurvivor()
+    if handedOff then return ok, result end
+    local staged, stageReason = ExpeditionPulse.stageDeadRoster()
+    if not staged then return false, stageReason end
+    return ExpeditionPulse.finishDeadRoster(arrival)
 end
 
 -- Older add-ons can still call the original waypoint methods on this table.

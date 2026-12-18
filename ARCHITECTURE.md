@@ -60,7 +60,10 @@ lookups read their own namespace, including legacy unnamed records.
 Every row declares the fields and hooks in `Kinds.contract`, using explicit
 `false` when a facility does not apply. Shared code owns roster admission,
 travel, timed return and handoff. Launch, repeat-plan policy, delivery,
-debrief, planner choices and specialized saved work are driven by the row.
+debrief, planner choices, radio replies and specialized saved work are driven
+by the row. Ordered hooks also select departure supplies, site return work,
+route arrival, work safety and casualty recovery. Older itineraries can hold
+more than one work block, so these steps preserve their original precedence.
 Feature calls resolve their owner at runtime so modules can load independently.
 
 `SCExpeditionPhases.lua` declares the outer phases, their owners and allowed
@@ -92,7 +95,7 @@ would still update the following files.
 
 | File | Entry |
 | --- | --- |
-| `SCExpeditionKinds.lua` | Add the trip definition to `Kinds.rows`. |
+| `SCExpeditionKinds.lua` | Add a row. Reuse the shared departure, site, route, radio, HUD, work-safety and pulse policies or declare the applicable hooks and their order. |
 | Feature owner module | Implement the row's native-work hooks. |
 | `SCExpeditionPhases.lua` | Add the type to the existing phase rows it uses. |
 | `SCBootstrap.lua`, `SCRuntime.lua`, `tests/essential/GameLuaOrder.txt` | Load the new owner and list it in the relevant pinned test groups. |
@@ -103,7 +106,10 @@ would still update the following files.
 A distinct map preview or repeat-readiness workflow also touches
 `Expedition.previewMapTarget` or `Expedition.repeatReadiness`. A new saved
 format adds an entry to `Save.schemas` in `SCExpedition.lua`. A new kind of
-planner control needs a host in `SCUIExpeditions.lua`.
+planner control needs a host in `SCUIExpeditions.lua`. The kind reference
+check inventories literal and aliased accesses to trip discriminators and
+work blocks. Reductions update the current exceptions within the fixed
+per-function ceilings.
 
 ## Item custody
 

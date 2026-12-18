@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.327 - 0.27.327 Route expedition radio, travel and status through trip policies
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Route expedition radio, travel and status through trip policies.
+
 ## 0.27.326 - Move expedition departure and site work into trip policies
 
 Bridge protocol 42.22-isocompanion-41.
