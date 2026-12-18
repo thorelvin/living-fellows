@@ -118,6 +118,16 @@ function Kit.lineText(entry)
     return entry[1]
 end
 
+-- Voice memory has 64 rows for the whole save and never frees one, so only a
+-- recruited speaker may take a row. Encounter scenes rotate their own lines.
+-- Read existing command state only: speaking must not create it.
+local function recruitedSpeaker(actor)
+    local commands = SC.Commands
+    local state = commands and type(commands.peekExisting) == "function"
+        and commands.peekExisting(actor) or nil
+    return type(state) == "table" and state.recruited == true and state.factionId == nil
+end
+
 SC.Oddballs = SC.Oddballs or {}
 function SC.Oddballs.say(actor, entry, options)
     if type(options) ~= "table" then return false, "invalid_folk_speech_topic" end
@@ -130,7 +140,7 @@ function SC.Oddballs.say(actor, entry, options)
         return false, "folk_dialogue_unavailable"
     end
     return dialogue.emitResolved(actor, "folk." .. id .. "." .. beat,
-        Kit.lineText(entry), { folkLine = true })
+        Kit.lineText(entry), { folkLine = recruitedSpeaker(actor) })
 end
 
 -- A saved number that may have come back as text.

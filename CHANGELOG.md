@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.324 - Keep voice memory for companions
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Strange Folk who have not joined no longer add their encounter lines to voice memory. The save keeps memory for at most 64 speakers and never frees a place, so each folk speaker took one permanently. A companion recruited after that point kept no memory of its own lines or of its time together, so it repeated itself more and its background stories never unlocked. Encounter lines keep their Dialogue timing, and joined folk still remember what they say.
+
 ## 0.27.323 - Complete expedition trip type migration
 
 Bridge protocol 42.22-isocompanion-41.

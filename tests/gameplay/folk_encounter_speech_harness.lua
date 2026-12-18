@@ -127,4 +127,40 @@ for _, enabled in ipairs({ false, true }) do
         (enabled and strongOpening or cleanOpening) .. title .. ".")
 end
 
+-- Voice memory keeps 64 rows for the whole save and never frees one. Unrecruited
+-- folk speakers must leave those rows to companions, so a companion recruited
+-- after many encounters still keeps the lines it says and its days together.
+SC.Community.reset()
+V.reset()
+D.reset()
+T.clock = T.clock + quiet
+local strangerTopic = "folk." .. id .. ".stranger_fixture"
+local accepted, recorded = 0, 0
+for n = 1, 64 do
+    local stranger = T.actor("folk-encounter-stranger-" .. n, 3, 1)
+    function stranger:emitCompanionSpeech() return true end
+    if n % 2 == 1 then
+        -- Half carry their encounter's command state; half have none yet.
+        local state = SC.Commands.peek(stranger)
+        state.recruited, state.factionId = false, "folk-encounter-group-" .. n
+    end
+    if Oddballs.say(stranger, "Stranger line " .. n, { id = id, beat = "stranger_fixture" }) == true then
+        accepted = accepted + 1
+    end
+    if D.lastSpokenAt(stranger) == T.clock and D.lastSpokenTopic(stranger) == strangerTopic then
+        recorded = recorded + 1
+    end
+end
+check(accepted == 64 and recorded == 64,
+    "unrecruited folk lines are spoken and recorded for the scheduler")
+local recruit = speakerFor("folk-encounter-late-recruit")
+check(Oddballs.say(recruit, intro, options) == true,
+    "a companion recruited after 64 folk speakers can speak")
+checkSpeech(recruit, topic, intro)
+SC.VoiceMemory.observeTogether(recruit, true)
+T.clock = T.clock + 1800000
+SC.VoiceMemory.observeTogether(recruit, true)
+check(math.abs(V.daysTogether(recruit) - 1800000 / 86400000) < 1e-9,
+    "the late recruit's time together is kept")
+
 SC_TEST_REPORT = "FOLK_ENCOUNTER_SPEECH_PASS checks=" .. checks
