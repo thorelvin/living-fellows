@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.315 - Isolate expedition recovery from companion decisions
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Pause repeated expedition errors in their own recovery circuit so Base Watch and other companion work can continue. Retain logged failures and avoid allocating a results table during each protected update.
+
 ## 0.27.314 - Keep walking squads at the rendezvous on repeat Return
 
 Bridge protocol 42.22-isocompanion-41.

@@ -418,7 +418,9 @@ end
 -- minimum cadence and is bypassed for the critical lane so an emergency is never
 -- gated behind it.
 local function decisionTaskCore(current, budgetRemaining)
-    if SC.Expedition then SC.Expedition.pulse() end
+    if SC.Expedition then
+        SC.Diagnostics.guard("expedition", nil, SC.Expedition.pulse)
+    end
     if SC.BaseWatch then SC.BaseWatch.pulse() end
     local startedAt = preciseNowMs()
     local records = serviceRoster()

@@ -1,7 +1,6 @@
 -- SPDX-License-Identifier: MIT
 
 require "SCNamespace"
-require "SCCall"
 require "SCConfig"
 
 local SC = LivingFellows
@@ -153,24 +152,14 @@ local function recordFailure(subsystem, companionId, message, detail)
     return entry
 end
 
-function diagnostics.guard(subsystem, companionId, callback, ...)
-    if type(callback) ~= "function" then
-        diagnostics.report(subsystem, companionId, "invalid diagnostic callback")
-        return false, "invalid callback"
-    end
-    if circuitCount > 0 and diagnostics.isDisabled(subsystem, companionId) then
-        return false, "circuit open", "circuit_skip"
+local function finishGuard(subsystem, companionId, called, ...)
+    if not called then
+        local reason = ...
+        recordFailure(subsystem, companionId, "subsystem exception", reason)
+        return false, reason
     end
 
-    local results = SC.Call.pack(pcall(callback, ...))
-    if not results[1] then
-        recordFailure(subsystem, companionId, "subsystem exception", results[2])
-        return false, results[2]
-    end
-
-    if circuitCount == 0 and failingCount == 0 then
-        return true, SC.Call.unpack(results, 2, results.n)
-    end
+    if circuitCount == 0 and failingCount == 0 then return true, ... end
 
     local key = keyFor(subsystem, companionId)
     local entry = entries[key]
@@ -185,7 +174,18 @@ function diagnostics.guard(subsystem, companionId, callback, ...)
     end
     setCircuit(key, nil)
 
-    return true, SC.Call.unpack(results, 2, results.n)
+    return true, ...
+end
+
+function diagnostics.guard(subsystem, companionId, callback, ...)
+    if type(callback) ~= "function" then
+        diagnostics.report(subsystem, companionId, "invalid diagnostic callback")
+        return false, "invalid callback"
+    end
+    if circuitCount > 0 and diagnostics.isDisabled(subsystem, companionId) then
+        return false, "circuit open", "circuit_skip"
+    end
+    return finishGuard(subsystem, companionId, pcall(callback, ...))
 end
 
 function diagnostics.isDisabled(subsystem, companionId)
