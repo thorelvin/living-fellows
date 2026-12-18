@@ -5620,6 +5620,16 @@ local function executeRetreatCounter(actor, player, snapshot, target, weapon, co
     if utility.isGoneTarget(target.actor) then return false end
     local cooldown = utility.config("combatRetreatCounterCooldownMs")
     if now - (tonumber(state.lastRetreatCounterAt) or 0) < cooldown then return false end
+
+    local enemy = target.actor
+    local facts = SC.ZombieFacts and SC.ZombieFacts.get(enemy)
+    local posture = facts and facts.zombie and facts.posture
+    if posture == "downed" or not posture and utility.isZombie(enemy)
+        and (boolCall(enemy, "isOnFloor") or boolCall(enemy, "isProne"))
+        and not boolCall(enemy, "isCrawling") then
+        return false
+    end
+
     -- Fit and quick: land the swing on the zombie in front, then the next
     -- pulse steps back. Not when surrounded or with three already at arm's
     -- length.

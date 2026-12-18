@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.354 - Continue withdrawing past downed contacts
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Skip retreat counters against downed zombies so the companion can continue withdrawing. Standing and crawling contacts still qualify for the existing counters.
+
 ## 0.27.353 - Count distinct eligible retreat fallback attempts
 
 Bridge protocol 42.22-isocompanion-41.

@@ -48,6 +48,9 @@ local function contact(f, name, actor, distance, options)
     local zombie = f.zombie(math.floor(x + distance), math.floor(y), { onFloor = options.floor })
     zombie.id = name
     function zombie:getX() return x + distance end
+    if options.crawling then
+        function zombie:isCrawling() return true end
+    end
     return {
         actor = zombie, square = zombie.square, distanceSq = distance ^ 2,
         visible = options.visible ~= false, bearing = "front", attacking = options.attacking == true,
@@ -405,6 +408,25 @@ local function observeDefense(options, callback)
     return { accepted = accepted, reason = reason, hit = actorId(hit and hit.actor), moves = moves }
 end
 
+function matrix.retreatCounter(f, name, options)
+    local actor, target, snapshot, weapon = defenseScene(f, "counter-" .. name, options)
+    local state = { lastRetreatCounterAt = options.recent and now - 100 or nil }
+    local prior = state.lastRetreatCounterAt
+    local orders = { combatDoctrine = options.doctrine or "weapons_free", holdFire = options.holdFire == true }
+    local assessment = {
+        immediate = options.immediate or 1, risk = options.risk or 30,
+        readiness = { health = options.health or 100, endurance = 1, enduranceReserve = 0.25 },
+    }
+    local facts = observeDefense(options, function()
+        return Combat._executeRetreatCounterForTests(actor, nil, snapshot, target, weapon, orders,
+            assessment, state, now)
+    end)
+    local claim = SC_TEST_CAPTURED_LOCALS.SCCombat.actorClaims[actor]
+    facts.claim = claim and { target = actorId(claim.target), role = claim.role } or false
+    facts.previousCounterAt, facts.lastCounterAt = prior, state.lastRetreatCounterAt
+    return facts
+end
+
 local function counterCases(f, emit)
     local cases = {
         { "unarmed-shove", outcome = "retreat_shove" },
@@ -419,8 +441,8 @@ local function counterCases(f, emit)
         { "outer-band-melee-obeys-risk-gate", risk = 77, weapon = "crowbar", exit = true, distance = 1.46,
             health = 80, outcome = false },
         { "grounded-contact-sends-standing-melee", weapon = "crowbar", exit = true, floor = true,
-            outcome = "retreat_melee" },
-        { "grounded-contact-sends-unarmed-shove", floor = true, outcome = "retreat_shove" },
+            outcome = false },
+        { "grounded-contact-sends-unarmed-shove", floor = true, outcome = false },
         { "outer-band-melee", weapon = "crowbar", exit = true, distance = 1.46, health = 80,
             outcome = "retreat_melee" },
         { "anticipatory-melee", weapon = "crowbar", exit = true, distance = 1.72, closing = 1,
@@ -431,21 +453,7 @@ local function counterCases(f, emit)
     }
     for _, options in ipairs(cases) do
         local name = options[1]
-        local actor, target, snapshot, weapon = defenseScene(f, "counter-" .. name, options)
-        local state = { lastRetreatCounterAt = options.recent and now - 100 or nil }
-        local prior = state.lastRetreatCounterAt
-        local orders = { combatDoctrine = options.doctrine or "weapons_free", holdFire = options.holdFire == true }
-        local assessment = {
-            immediate = options.immediate or 1, risk = options.risk or 30,
-            readiness = { health = options.health or 100, endurance = 1, enduranceReserve = 0.25 },
-        }
-        local facts = observeDefense(options, function()
-            return Combat._executeRetreatCounterForTests(actor, nil, snapshot, target, weapon, orders,
-                assessment, state, now)
-        end)
-        local claim = SC_TEST_CAPTURED_LOCALS.SCCombat.actorClaims[actor]
-        facts.claim = claim and { target = actorId(claim.target), role = claim.role } or false
-        facts.previousCounterAt, facts.lastCounterAt = prior, state.lastRetreatCounterAt
+        local facts = matrix.retreatCounter(f, name, options)
         assert((facts.reason or false) == options.outcome, name .. " answered " .. tostring(facts.reason))
         emit("counter", name, facts)
     end
