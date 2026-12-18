@@ -341,6 +341,10 @@ $nativeHabitActionFixtures = @(
     Files = @((Join-Path $Gameplay 'combat_action_matrix_fixture.lua')) + @(Get-ScGameplayFiles) + @(
         (Join-Path $Gameplay 'combat_action_matrix_update.lua'),
         (Join-Path $Gameplay 'combat_early_melee_credit_harness.lua')) }
+@{ Name = 'behaviour.combat-breakout-shove-lane'; Extended = $true
+    Files = @((Join-Path $Gameplay 'combat_action_matrix_fixture.lua')) + @(Get-ScGameplayFiles) + @(
+        (Join-Path $Gameplay 'combat_action_matrix_gaps.lua'),
+        (Join-Path $Gameplay 'combat_breakout_shove_lane_harness.lua')) }
 @{ Name = 'behaviour.open-ground-melee'; Files = @(Get-ScGameplayFiles) + @(
     (Join-Path $Gameplay 'open_ground_melee_harness.lua')) }
 @{ Name = 'behaviour.melee-kiting-decision-cache'; Files = @(Get-ScGameplayFiles) + @(

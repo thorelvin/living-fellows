@@ -32,7 +32,7 @@ local function observe(callback)
     return { accepted = accepted, reason = reason, moves = moves }
 end
 
-local function breakout(f, emit)
+function matrix.breakoutGaps(f, emit)
     for index, name in ipairs({ "friend_in_shove_arc", "friend_in_weapon_reach" }) do
         local actor, target, snapshot, weapon = scene(f, name, 26 + index * 7, 24, false)
         actor.body.health = 45
@@ -115,7 +115,7 @@ local function shoveFollowUp(f, emit, kind, y)
 end
 
 function matrix.gaps(f, emit)
-    breakout(f, emit)
+    matrix.breakoutGaps(f, emit)
     lastStand(f, emit)
     shoveFollowUp(f, emit, "melee", 42)
     shoveFollowUp(f, emit, "stomp", 49)

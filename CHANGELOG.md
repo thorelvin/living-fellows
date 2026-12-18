@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.341 - Check the shove lane during emergency breakout
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Use ordinary bare-handed clearance for emergency breakout shoves so companions choose another escape step if a friendly blocks the shove.
+
 ## 0.27.340 - Count accepted early melee swings
 
 Bridge protocol 42.22-isocompanion-41.

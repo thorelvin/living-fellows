@@ -5192,7 +5192,7 @@ local function breakoutLane(actor, player, snapshot)
         if zombie and square and not utility.isGoneTarget(zombie)
             and z == az and math.abs(dx) + math.abs(dy) == 1
             and utility.distanceSq(actor, zombie) <= 2.25
-            and not lineBlockedByFriendly(actor, zombie, player, snapshot, "melee") then
+            and not lineBlockedByFriendly(actor, zombie, player, snapshot, "melee", false, true) then
             local beyond = utility.gridSquare(x + dx, y + dy, z)
             local entry = SC.Topology.classifyEdge(actor, origin, square, {})
             local exit = beyond and SC.Topology.classifyEdge(actor, square, beyond, {})
