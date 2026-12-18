@@ -38,7 +38,7 @@ local function safeReason(reason)
     return string.sub(tostring(reason), 1, 96)
 end
 local function woodRecord(record)
-    return type(record) == "table" and record.version == 2 and record.kind == "wood"
+    return type(record) == "table" and record.version == 2 and deliveryType(record) == woodType
 end
 local function woodFloor(kind)
     return kind == "log_yard" or kind == "sorting_floor"
@@ -286,7 +286,8 @@ function Integration.valid(value)
 end
 
 function Integration.copy(value)
-    if type(value)=="table" and value.kind=="fuel" then return SC.ExpeditionFuel.copyDelivery(value) end
+    local tripType = type(value) == "table" and deliveryType(value)
+    if tripType == fuelType then return SC.ExpeditionFuel.copyDelivery(value) end
     if not Integration.valid(value) then return nil end
     local copy = { version = value.version, kind = value.kind,
         campHandoff = value.campHandoff == true or nil,
@@ -297,10 +298,10 @@ function Integration.copy(value)
         woodWork = woodRecord(value) and value.woodWork and SC.ExpeditionWood.copy(value.woodWork) or nil,
         baseId = value.baseId, carId = value.carId,
         carSaveReceipt = value.carSaveReceipt and SC.HomeTrip.copyCarReceipt(value.carSaveReceipt, value.carId) or nil,
-        homeCamp = value.kind == "home" and SC.HomeTrip.copyCamp(value.homeCamp) or nil,
+        homeCamp = tripType == homeType and SC.HomeTrip.copyCamp(value.homeCamp) or nil,
         restock = value.restock, requested = value.requested,
         items = {}, members = {} }
-    if value.kind == "trap_line" then
+    if tripType == trapType then
         copy.trapLine = SC.Expedition._copyTrapLine(value.trapLine)
         copy.trapLineLeaderId, copy.trapLineReason = value.trapLineLeaderId, value.trapLineReason
     end
@@ -312,7 +313,7 @@ function Integration.copy(value)
             commandSerial = row.commandSerial,
             restockIndex = row.restockIndex, dutyDone = row.dutyDone,
             dutyReason = row.dutyReason, shortages = shortages }
-        if value.kind == "home" then
+        if tripType == homeType then
             copy.members[index].cleanupDone, copy.members[index].cleanupReason = row.cleanupDone, row.cleanupReason
             copy.members[index].restocked = {}
             for category,count in pairs(row.restocked) do copy.members[index].restocked[category] = count end
@@ -485,7 +486,7 @@ end
 
 local function locate(record, row, rescanned, lookup)
     local entry = locations(record, lookup)[row.id]
-    if record.kind=="home" and entry and call(entry.item,"getID")~=row.nativeId then return nil end
+    if deliveryType(record) == homeType and entry and call(entry.item,"getID")~=row.nativeId then return nil end
     if entry and U().inventoryContains(entry.source, entry.item)
         and call(entry.item, "getContainer") == entry.source then
         local root
@@ -550,7 +551,7 @@ local function inspectCargo(record)
                 if call(item, "getContainer") ~= container then complete = false return end
                 local id = U().itemStableId(item, false)
                 if wanted[id] and U().itemType(item) == wanted[id]
-                    and (record.kind~="home" or call(item,"getID")==wantedNative[id]) then found[id] = true end
+                    and (deliveryType(record) ~= homeType or call(item,"getID")==wantedNative[id]) then found[id] = true end
                 local nested
                 for _, method in ipairs({ "getItemContainer", "getInventory" }) do
                     local value, okay = U().call(item, method)
@@ -715,14 +716,15 @@ local function homeTrunkReady(record, car)
 end
 
 function Integration.refresh(record)
-    if record and record.kind=="fuel" then return SC.ExpeditionFuel.settleDelivery(record) end
+    local tripType = record and deliveryType(record)
+    if tripType == fuelType then return SC.ExpeditionFuel.settleDelivery(record) end
     if not Integration.valid(record) then return false end
     local homeReady, homeReason
     for _, row in ipairs(record.items) do
         if not row.stored and not row.released then
             reconcileWoodStorage(record, row)
             local item, _, holder, member, kind = locate(record, row)
-            local homeTrunk = record.kind == "home" and (kind == "trunk"
+            local homeTrunk = tripType == homeType and (kind == "trunk"
                 or not item and row.carrierKind == "trunk" and not row.carrierId)
             if homeTrunk and homeReady == nil then
                 homeReady, homeReason = homeTrunkReady(record, kind == "trunk" and holder or nil)
@@ -741,7 +743,7 @@ function Integration.refresh(record)
                     if not homeReady then row.reason = homeReason
                     elseif row.reason == "home_trunk_waiting_parking" then row.reason = nil end
                 elseif woodRecord(record) and not row.returned then row.reason = "cargo_pending"
-                elseif record.kind ~= "home" and (not woodRecord(record) or (remainingRetry(row) or 0) <= 0
+                elseif tripType ~= homeType and (not woodRecord(record) or (remainingRetry(row) or 0) <= 0
                     and (remainingRetry(record) or 0) <= 0) then
                     row.reason = record.baseId == nil and "base_missing" or nil
                 end
@@ -862,7 +864,8 @@ function Integration.woodReturnShuttleAvailable(actor, carId)
 end
 
 function Integration.summary(record)
-    if record and record.kind=="fuel" then return SC.ExpeditionFuel.deliverySummary(record) end
+    local tripType = record and deliveryType(record)
+    if tripType == fuelType then return SC.ExpeditionFuel.deliverySummary(record) end
     if not Integration.valid(record) then return nil end
     -- One live trunk lookup per report. Each receipt still checks its exact source.
     local lookup = record.carId and {} or nil
@@ -895,7 +898,7 @@ function Integration.summary(record)
     result.returned = result.broughtBack
     result.toolsPending = woodToolsPending and woodToolsPending(record) or false
     result.toolReason = record.toolReason
-    result.trapLinePending = record.kind == "trap_line" and record.trapLine.phase ~= "delivered"
+    result.trapLinePending = tripType == trapType and record.trapLine.phase ~= "delivered"
     result.trapLineReason = record.trapLineReason
     result.deliveryPending = result.pending > 0 or result.toolsPending or result.trapLinePending
     result.complete = not result.deliveryPending
@@ -910,7 +913,7 @@ function Integration.summary(record)
         local command = registered and registered.actor and SC.Commands and SC.Commands.peek(registered.actor)
         result.members[#result.members].actualCommandSerial = command and command.commandSerial or nil
         local actor = registered and registered.actor
-        if record.kind == "scout" and not member.dutyDone then
+        if tripType == scoutType and not member.dutyDone then
             result.deliveryPending, result.complete = true, false
         end
         if woodRecord(record) and result.pending > 0 and actor and not U().isDead(actor)
@@ -918,7 +921,7 @@ function Integration.summary(record)
                 or U().companionSeverelyExerted and U().companionSeverelyExerted(actor) and atBase(actor)) then
             result.woodStaminaWaiting = true
         end
-        if record.kind == "home" then
+        if tripType == homeType then
             local row = result.members[#result.members]
             row.cleanupDone, row.cleanupReason, row.restocked = member.cleanupDone, member.cleanupReason, {}
             for category,count in pairs(member.restocked) do row.restocked[category] = count end
@@ -989,7 +992,8 @@ end
 -- restocking member, or a camp that was moved. Without this the bounded
 -- delivery list fills with records that can never finish.
 function Integration.settle(record)
-    local fuel = type(record) == "table" and record.kind == "fuel"
+    local tripType = type(record) == "table" and deliveryType(record)
+    local fuel = tripType == fuelType
     if not fuel and not Integration.valid(record) then return true end
     local base = SC.BaseLife and SC.BaseLife.active and SC.BaseLife.active()
     local lostBase = restoreFinished() and (base == nil and "camp_missing"
@@ -1005,11 +1009,11 @@ function Integration.settle(record)
     -- stays owed while any crew member is unknown or the trunk is unloaded,
     -- and is released only once every possible holder was inspected.
     if wood then Integration.refresh(record) end
-    if record.kind == "home" and restoreFinished() and not SC.HomeTrip.campUnchanged(record.homeCamp) then lostBase = "camp_changed" end
+    if tripType == homeType and restoreFinished() and not SC.HomeTrip.campUnchanged(record.homeCamp) then lostBase = "camp_changed" end
     local settled, conclusive = true, true
     for _, member in ipairs(record.members) do
         local presence, actor = memberPresence(member)
-        local trapWorker = record.kind == "trap_line" and record.trapLine.phase ~= "delivered"
+        local trapWorker = tripType == trapType and record.trapLine.phase ~= "delivered"
             and member.id == record.trapLineLeaderId
         local restocking = record.restock and not member.dutyDone
         local command = (trapWorker or restocking) and actor and SC.Commands and SC.Commands.peek(actor)
@@ -1031,18 +1035,18 @@ function Integration.settle(record)
         if restocking then
             if lostBase then
                 member.dutyDone, member.dutyReason = true, lostBase
-                if record.kind == "home" then member.cleanupDone, member.cleanupReason = true, lostBase end
+                if tripType == homeType then member.cleanupDone, member.cleanupReason = true, lostBase end
             elseif presence == "gone" then
                 member.dutyDone, member.dutyReason = true, "member_unavailable"
-                if record.kind == "home" then member.cleanupDone, member.cleanupReason = true, "member_unavailable" end
+                if tripType == homeType then member.cleanupDone, member.cleanupReason = true, "member_unavailable" end
             elseif newerOrder then
                 member.dutyDone, member.dutyReason = true, "new_player_order"
-                if record.kind == "home" then member.cleanupDone, member.cleanupReason = true, "new_player_order" end
+                if tripType == homeType then member.cleanupDone, member.cleanupReason = true, "new_player_order" end
             else
                 settled = false
             end
         end
-        if record.kind == "home" and not member.cleanupDone then settled = false end
+        if tripType == homeType and not member.cleanupDone then settled = false end
     end
     if record.carId ~= nil and not (SC.Vehicle and SC.Vehicle.loadedBySqlId
         and SC.Vehicle.loadedBySqlId(record.carId)) then conclusive = false end
@@ -1442,7 +1446,7 @@ local function itemForWorker(record, actor, state)
             and (remainingRetry(row) or 0) <= 0 then
             local item, source, holder, _, kind = locate(record, row)
             if item and holder == actor then return row, item, source, holder, kind end
-            if record.kind == "home" and (kind == "trunk"
+            if deliveryType(record) == homeType and (kind == "trunk"
                 or not item and row.carrierKind == "trunk" and not row.carrierId) then
                 if homeReady == nil then
                     homeReady, homeReason = homeTrunkReady(record, kind == "trunk" and holder or nil)
@@ -1458,7 +1462,8 @@ local function itemForWorker(record, actor, state)
 end
 
 function Integration.retry(record, receiptId)
-    if record and record.kind=="fuel" then return SC.ExpeditionFuel.retryDelivery(record) end
+    local tripType = record and deliveryType(record)
+    if tripType == fuelType then return SC.ExpeditionFuel.retryDelivery(record) end
     if not Integration.valid(record) then return false, "invalid_delivery_record" end
     local found = receiptId == nil
     if receiptId ~= nil then
@@ -1467,7 +1472,7 @@ function Integration.retry(record, receiptId)
         end
     end
     if not found then return false, "delivery_receipt_missing" end
-    if record.kind == "trap_line" and record.trapLine.phase ~= "delivered" then
+    if tripType == trapType and record.trapLine.phase ~= "delivered" then
         local presence, actor = memberPresence({ id = record.trapLineLeaderId })
         if presence ~= "present" then return false, "member_unavailable" end
         local command = SC.Commands and SC.Commands.peek(actor)
@@ -1496,8 +1501,8 @@ function Integration.retry(record, receiptId)
             if receiptId then state.retryByReceipt[receiptId] = nil
             else state.retryByReceipt = {} end
             state.blockedStorage, state.woodStorage = nil, nil
-            if record.kind == "trap_line" then state.trapRetryAt = nil end
-            if record.kind == "home" and (receiptId == nil or state.homeStorage
+            if tripType == trapType then state.trapRetryAt = nil end
+            if tripType == homeType and (receiptId == nil or state.homeStorage
                 and state.homeStorage.receipt.id == receiptId) then
                 state.homeStorage, state.navigationChoice = nil, nil
             end
@@ -1564,7 +1569,7 @@ local function woodDeliveryReach(record, actor)
 end
 
 local function homeDeliveryReach(record, actor)
-    if record.kind ~= "home" or record.carId == nil
+    if deliveryType(record) ~= homeType or record.carId == nil
         or not SC.BaseLife or type(SC.BaseLife.withinWorkReach) ~= "function"
         or SC.BaseLife.withinWorkReach(actor) ~= true then return false end
     local member = memberFor(record, actor)
@@ -1749,7 +1754,7 @@ local function restock(actor, member, record, state)
                                 or U().inventoryContains(container, item) then
                                 return false, "restock_transfer_unverified"
                             end
-                            if record.kind == "home" then
+                            if deliveryType(record) == homeType then
                                 member.restocked[category] = (member.restocked[category] or 0) + 1
                             end
                         end
@@ -1786,15 +1791,16 @@ function Integration.wants(record, actor, includeRecovery)
     if not actor then return false end
     local member = memberFor(record, actor)
     if not member then return false end
-    if record.kind=="fuel" then
+    local tripType = deliveryType(record)
+    if tripType == fuelType then
         if SC.ExpeditionFuel.deliveryPending(record) then return SC.ExpeditionFuel.deliveryWants(record,actor) end
     end
     if U().isDead(actor) or not Integration.valid(record) then return false end
     local base = SC.BaseLife and SC.BaseLife.active()
     if base and record.baseId == nil then record.baseId = base.id end
     if not base or record.baseId ~= base.id then return false end
-    if record.kind == "home" and not SC.HomeTrip.campUnchanged(record.homeCamp) then return false end
-    local trapDelivery = record.kind == "trap_line" and record.trapLine.phase ~= "delivered"
+    if tripType == homeType and not SC.HomeTrip.campUnchanged(record.homeCamp) then return false end
+    local trapDelivery = tripType == trapType and record.trapLine.phase ~= "delivered"
         and member.id == record.trapLineLeaderId and SC.TrapLineWork
     if not atBase(actor) and not returnedCarrierNearBase(record, actor)
         and not woodDeliveryReach(record, actor) and not homeDeliveryReach(record, actor) then
@@ -1805,7 +1811,7 @@ function Integration.wants(record, actor, includeRecovery)
         and command.order ~= "base_duty" then
         if record.restock and not member.dutyDone then
             member.dutyDone, member.dutyReason = true, "new_player_order"
-            if record.kind == "home" then member.cleanupDone, member.cleanupReason = true, "new_player_order" end
+            if tripType == homeType then member.cleanupDone, member.cleanupReason = true, "new_player_order" end
         end
         return false
     end
@@ -1834,7 +1840,7 @@ function Integration.wants(record, actor, includeRecovery)
         if woodToolsPending(record, actor) then return true end
         if woodToolsPending(record) then return false end
     end
-    return record.kind == "home" and not member.cleanupDone or record.restock and member.dutyDone ~= true
+    return tripType == homeType and not member.cleanupDone or record.restock and member.dutyDone ~= true
 end
 
 function Integration._updateFuelDelivery(record, actor)

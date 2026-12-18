@@ -69,6 +69,8 @@ livingfellows/42/media/lua/client/scviewsession.lua
 livingfellows/42/media/lua/client/scbasewatch.lua
 livingfellows/42/media/lua/client/sclogyard.lua
 livingfellows/42/media/lua/client/scexpeditionnotes.lua
+livingfellows/42/media/lua/client/scexpeditionphases.lua
+livingfellows/42/media/lua/client/scexpeditionkinds.lua
 livingfellows/42/media/lua/client/scpersistence.lua
 livingfellows/42/media/lua/client/scworktransport.lua
 livingfellows/42/media/lua/client/scfloorsort.lua
@@ -247,8 +249,6 @@ livingfellows/42/media/lua/client/sctraplinework.lua
 livingfellows/42/media/lua/client/sctrappingxp.lua
 livingfellows/42/media/lua/client/scforage.lua
 livingfellows/42/media/lua/client/scforagerwork.lua
-livingfellows/42/media/lua/client/scexpeditionphases.lua
-livingfellows/42/media/lua/client/scexpeditionkinds.lua
 livingfellows/42/media/lua/client/scexpeditiontrapline.lua
 livingfellows/42/media/lua/client/scforageexpedition.lua
 livingfellows/42/media/lua/client/sccampfireresponse.lua

@@ -34,6 +34,77 @@ kind-specific cleanup to the appropriate `early`, `afterWork` or `afterNeeds`
 leave slot. Verify callback order and failure behavior in
 `tests/gameplay/decision_loop.golden.txt`.
 
+## Expeditions
+
+`SCExpeditionKinds.lua` defines the eight **trip types**. The saved **mission
+kind** is the existing schema field. A planner task, map target, progress
+report and camp delivery each use their own public kind from the row.
+
+| Trip type | Saved mission kind | Work block | Feature owner |
+| --- | --- | --- | --- |
+| Scout | `scout` | None | Expedition |
+| Search | `search` | `search` | Expedition |
+| Fishing | `search` with the `fish` request category | `search` | Fishing |
+| Forage | `search` with the `forage` request category | `forage` and shared search receipts | Forage Expedition |
+| Trap Line | `search` with the `trap_line` request category | `trapLine` and shared search receipts | Expedition Trap Line |
+| Wood | `wood` | `wood` | Expedition Wood |
+| Fuel | `fuel` | `fuel` | Expedition Fuel |
+| Send Home | `home` | `home` | Home Trip |
+
+The planner resolves its draft before launch. Dispatch derives the active type
+from the plan, and restore derives it once the final itinerary has its native
+work blocks. The resulting `tripType` is held in memory and excluded from
+export. Saved and external values still use their original keys. Compatibility
+lookups read their own namespace, including legacy unnamed records.
+
+Every row declares the fields and hooks in `Kinds.contract`, using explicit
+`false` when a facility does not apply. Shared code owns roster admission,
+travel, timed return and handoff. Launch, repeat-plan policy, delivery,
+debrief, planner choices and specialized saved work are driven by the row.
+Feature calls resolve their owner at runtime so modules can load independently.
+
+`SCExpeditionPhases.lua` declares the outer phases, their owners and allowed
+transitions. `Phases.set` has one assignment in play and checks the declared
+transition when the pinned harness sets `SC_TEST`. Car, road and Trap Line
+work maintain their own substates. The pulse runs the ordered trip and shared
+steps, then routes any remaining travel leg. Schema restore stages legacy
+walking descriptors through the same phase assignment and preserves accepted
+original car phases. The schema table controls export and the matching restore
+handler for schema versions 1–10.
+
+To add a trip type:
+
+1. Add its row and map the existing public keys and shared capabilities. Give
+   every contract field a value, function or explicit `false`.
+2. Put its work and specialized hooks in its owner module. Register that module
+   in the runtime and test load lists. Reuse a shared pulse phase and its
+   existing save schema where they fit. Add a phase or schema entry for a
+   genuinely new transition or saved format.
+3. Provide the planner text keys and select the shared controls through the row.
+   Add UI controls or a public launch entry point if the existing ones cannot
+   represent the new task.
+4. Extend the trip contract and classifier coverage, then verify the expedition
+   replay, source guards, compiler limits and the relevant native work and
+   cold-reload paths.
+
+A ninth type that uses the existing Search travel stages and planner controls
+would still update the following files.
+
+| File | Entry |
+| --- | --- |
+| `SCExpeditionKinds.lua` | Add the trip definition to `Kinds.rows`. |
+| Feature owner module | Implement the row's native-work hooks. |
+| `SCExpeditionPhases.lua` | Add the type to the existing phase rows it uses. |
+| `SCBootstrap.lua`, `SCRuntime.lua`, `tests/essential/GameLuaOrder.txt` | Load the new owner and list it in the relevant pinned test groups. |
+| `shared/Translate/EN/UI.json` | Add the planner and status text keys used by the row. |
+| `tests/gameplay/expedition_kinds_contract_harness.lua`, `expedition_kinds_of_harness.lua` | Add the expected row and classifier cases. |
+| `tests/source/test_expedition_kinds.py` | Add a new discriminator or owner exemption to the source inventory where applicable. |
+
+A distinct map preview or repeat-readiness workflow also touches
+`Expedition.previewMapTarget` or `Expedition.repeatReadiness`. A new saved
+format adds an entry to `Save.schemas` in `SCExpedition.lua`. A new kind of
+planner control needs a host in `SCUIExpeditions.lua`.
+
 ## Item custody
 
 Item marks bind exact loans, carried stock, or recovered items to the system that currently owns their transfer. Four shared queries expose different views of that ownership. **Personal** is `SCPersonalItems.isProtected`, **Cargo** is `SCWorkTransport.isCargoProtected`, **Foreign** is `SCWorkTransport.foreignProtected`, and **Chore** is `SCBaseWork.choreReserved`. **Logistics** covers loadout and cargo handling. **Habit stock** and **Production** apply their own eligibility checks, as do fares, bandit raids, extortion, medical work, and Trade. A view can pass an item to another check after its local checks allow it through. Foreign ends with Personal, and Personal can call Cargo. Trade, bandit raids, Logistics, and habit stock can also call Personal. Production can call Foreign. The regression matrix records the effective answer, reason, and settlement side effects.

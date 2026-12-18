@@ -4,7 +4,8 @@
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 if not SC.ExpeditionPhases and type(require) == "function" then require "SCExpeditionPhases" end
-local Phases = SC.ExpeditionPhases
+if not SC.ExpeditionKinds and type(require) == "function" then require "SCExpeditionKinds" end
+local Phases, Kinds = SC.ExpeditionPhases, SC.ExpeditionKinds
 SC.ExpeditionCar = SC.ExpeditionCar or {}
 local Car = SC.ExpeditionCar
 local returnStreams = setmetatable({}, {__mode="k"})
@@ -539,9 +540,14 @@ function Car.preflight(records, zoneId, sqlId, destination)
 end
 
 local function preparingSupplies(scout)
-    return scout and (scout.departurePreparation ~= nil or scout.fishingPreparation ~= nil
-        or scout.wood and scout.wood.preparation == true or scout.fuel and scout.fuel.preparation==true
-        or scout.trapLine and scout.trapLine.phase == "preparing")
+    if not scout then return nil end
+    if scout.departurePreparation ~= nil or scout.fishingPreparation ~= nil then return true end
+    local wood = Kinds.workOf(scout, "wood")
+    if wood and wood.preparation == true then return true end
+    local fuel = Kinds.workOf(scout, "fuel")
+    if fuel and fuel.preparation == true then return true end
+    local line = Kinds.trapLineOf(scout)
+    return line and line.phase == "preparing"
 end
 
 local function activeSeat(actor)
@@ -560,7 +566,9 @@ local function boardingPhase(trip)
 end
 
 local function fishingReturn(scout, trip)
-    return trip.leg == "home" and scout.search and scout.search.request.category == "fish"
+    if trip.leg ~= "home" then return false end
+    local search = Kinds.workOf(scout, "search")
+    return search and search.request.category == Kinds.byId("fishing").category
 end
 
 local function nearReturnCar(actor, stop)
@@ -822,7 +830,7 @@ function Car.boardMember(actor, order, snapshot)
             end
         end
         if rally.hold then return boardingResult(actor, order, true, "boarding_zombies_nearby") end
-        if trip.state == "boarding_home" and squad.scout.forage and SC.ForageExpedition then
+        if trip.state == "boarding_home" and Kinds.forageOf(squad.scout) and SC.ForageExpedition then
             local working, why = SC.ForageExpedition.loadCar(actor, squad.scout, car)
             if working then return boardingResult(actor, order, true, why) end
         end
@@ -1441,7 +1449,7 @@ local function stopAndUnload(mission, trip, car, now)
     if not engineStopped then return false, engineReason end
     local finalStop = trip.state == "unloading_home" or trip.state == "fallback_unloading"
     local driver = leader and trip.seats[mission.leader.id] == 0 and leader or nil
-    if trip.state == "unloading_site" and mission.scout.forage and driver and SC.VehicleUnload then
+    if trip.state == "unloading_site" and Kinds.forageOf(mission.scout) and driver and SC.VehicleUnload then
         SC.VehicleUnload.unlockExpeditionCargo(driver, car)
     end
     if finalStop and driver and SC.Vehicle.leaveDriverKeyInIgnition then
@@ -1819,13 +1827,16 @@ local function recordReturnIntent(scout, reason)
     reason = reason or "radio_return"
     scout.returnRequested = true
     scout.forageReturn = nil
-    if scout.trapLine then scout.trapLine.pendingReturn, scout.trapLine.phase = nil, "returning" end
-    if scout.wood then
-        scout.wood.endReason = reason
-        scout.wood.pendingCarReturnReason = nil
-        scout.wood.pendingReturnReason = nil
-    elseif scout.search then
-        scout.search.endReason = reason
+    local trapLine = Kinds.trapLineOf(scout)
+    if trapLine then trapLine.pendingReturn, trapLine.phase = nil, "returning" end
+    local wood = Kinds.workOf(scout, "wood")
+    local search = Kinds.workOf(scout, "search")
+    if wood then
+        wood.endReason = reason
+        wood.pendingCarReturnReason = nil
+        wood.pendingReturnReason = nil
+    elseif search then
+        search.endReason = reason
     else
         scout.endReason = reason
     end
@@ -1842,7 +1853,7 @@ local function clearTrapLineApproach(mission)
 end
 
 function Car.requestReturn(mission, now, reason)
-    if mission and mission.scout and mission.scout.fuel
+    if mission and mission.scout and Kinds.workOf(mission.scout, "fuel")
         and not SC.ExpeditionFuel.requestReturn(mission,reason) then return true,"fuel_generator_cleanup_pending" end
     local scout = mission and mission.scout
     local trip = scout and scout.vehicle
@@ -1852,13 +1863,14 @@ function Car.requestReturn(mission, now, reason)
     end
     local neverBoarded = reason == "called_off_nearby" and preparingSupplies(scout)
         and trip.state == "walking_to_car" and wholeTeamOnFoot(mission)
-    if scout.forage then
+    if Kinds.forageOf(scout) then
         scout.forageReturn = reason or "radio_return"
         local stopped, why = SC.Expedition._stopForageWork(mission, "forage_returning")
         if stopped ~= true then return false, why or "forage_action_settling" end
     end
-    if scout.trapLine then
-        scout.trapLine.pendingReturn = reason or "radio_return"
+    local line = Kinds.trapLineOf(scout)
+    if line then
+        line.pendingReturn = reason or "radio_return"
         local stopped, why = SC.Expedition._stopTrapLineWork(mission, "trap_line_returning")
         if stopped ~= true then
             return false, why or "trap_line_action_settling"
@@ -1873,11 +1885,11 @@ function Car.requestReturn(mission, now, reason)
         end
         if neverBoarded then scout.departurePreparation.returnReason = reason end
     end
-    if scout.wood then
+    local wood = Kinds.workOf(scout, "wood")
+    if wood then
         if not SC.ExpeditionWood or type(SC.ExpeditionWood.stop) ~= "function" then
             return false, "wood_work_unavailable"
         end
-        local wood = scout.wood
         wood.complete, wood.doneReason = true, wood.doneReason or reason or "radio_return"
         wood.pendingCarReturnReason = reason or "radio_return"
         local stopped, why = SC.ExpeditionWood.stop(wood, reason or "radio_return")
@@ -1933,7 +1945,7 @@ function Car.requestReturn(mission, now, reason)
     end
     if trip.state == "parked_at_site" then
         recordReturnIntent(scout, reason)
-        if scout.trapLine then clearTrapLineApproach(mission) end
+        if Kinds.trapLineOf(scout) then clearTrapLineApproach(mission) end
         trip.leg, trip.state = "home", "returning_to_car"
         Phases.set(scout, "returning_to_car")
         trip.boardStartedAt = nil
@@ -1975,7 +1987,7 @@ function Car.retargetFuelStation(mission,site)
     local scout=mission and mission.scout
     local trip=scout and scout.vehicle
     local car=trip and carLoaded(trip)
-    if not scout or not scout.fuel or not car or trip.state~="parked_at_site"
+    if not scout or not Kinds.workOf(scout, "fuel") or not car or trip.state~="parked_at_site"
         or not site or not site.anchor then return false,"fuel_station_retarget_unavailable" end
     local at=point(car)
     local route,why,native=Car.planRoadAccess(car,at,site.anchor,true)
@@ -2555,12 +2567,13 @@ local function pulse(mission, now, worldHour)
             and trip.departure and {
                 entry = trip.homeRoadEntry, bay = trip.departure,
             } or nil
+        local wood = Kinds.workOf(scout, "wood")
         local started, reason = SC.Driving.drive(mission.leader.actor,
             goal, { expedition = true, speedKmh = roadCruiseKmh, cornerSpeedScale = 2,
                 -- A manual logging area is admitted against this exact stop's
                 -- hauling circle. The old ten-tile setback can move it outside.
                 stopShortTiles = trip.leg == "outbound"
-                    and not (scout.wood and scout.wood.version == 2) and 10 or 0,
+                    and not (wood and wood.version == 2) and 10 or 0,
                 roadAccessEntry = roadEntry, roadAccessExit = roadExit,
                 circles = Car.Recovery.fixedCircles(trip) })
         if not started then
@@ -3391,8 +3404,8 @@ do
         end
         return best
     end
-    local function routeFor(plan,stop)
-        local route,reason,native=Car.planRoadAccess(plan.vehicle,plan.departure,stop.point)
+    local function routeFor(carPlan,stop)
+        local route,reason,native=Car.planRoadAccess(carPlan.vehicle,carPlan.departure,stop.point)
         if not route then return nil,reason end
         local roadLength=finite(route.roadLength)
         local entry=native and {x=finite(native.entryX),y=finite(native.entryY),z=0}
@@ -3401,16 +3414,16 @@ do
             or not exit or not exit.x or not exit.y then return nil,"road_access_unavailable" end
         stop.roadEntry=exit
         if stop.kind=="roadside" then stop.point=pointCopy(exit) end
-        plan.route,plan.entry,plan.exit=route,entry,exit
-        plan.access=range(plan.departure,entry)
-        plan.distance=roadLength+plan.access+range(exit,stop.point)
-        if plan.distance>5000 then return nil,"home_drive_too_far" end
-        plan.fuelRequired=(plan.distance+30)*fuelRate(plan.script)*1.5
-        if plan.fuel<plan.fuelRequired then return nil,"fuel_insufficient" end
-        plan.requiredFuelPercent=plan.fuelCapacity and plan.fuelCapacity>0 and plan.fuelRequired/plan.fuelCapacity*100 or nil
-        plan.estimatedHours=plan.distance/(roadCruiseKmh*1000)
-        plan.homeStop=stop
-        return plan
+        carPlan.route,carPlan.entry,carPlan.exit=route,entry,exit
+        carPlan.access=range(carPlan.departure,entry)
+        carPlan.distance=roadLength+carPlan.access+range(exit,stop.point)
+        if carPlan.distance>5000 then return nil,"home_drive_too_far" end
+        carPlan.fuelRequired=(carPlan.distance+30)*fuelRate(carPlan.script)*1.5
+        if carPlan.fuel<carPlan.fuelRequired then return nil,"fuel_insufficient" end
+        carPlan.requiredFuelPercent=carPlan.fuelCapacity and carPlan.fuelCapacity>0 and carPlan.fuelRequired/carPlan.fuelCapacity*100 or nil
+        carPlan.estimatedHours=carPlan.distance/(roadCruiseKmh*1000)
+        carPlan.homeStop=stop
+        return carPlan
     end
     function Car.preflightField(records,vehicle,baseOrOptions)
         local plan,reason,review=fieldCheck(records,vehicle,fieldPlayer(baseOrOptions),true)
@@ -3704,15 +3717,15 @@ do
         if not stopped then return false,reason end
         return abandonToWalking(mission,trip,vehicle)
     end
-    function Car.fieldDescriptor(plan,camp)
-        local stop=type(plan)=="table" and Car.copyFieldStop(plan.homeStop,camp)
-        if not stop or not plan.field then return nil,"home_stop_invalid" end
-        return Car.copyDescriptor({field=true,homeStop=stop,state="walking_to_car",leg="home",sqlId=plan.sqlId,script=plan.script,
-            seats=plan.seats,parkingZoneId=stop.zoneId or "field:roadside",parking=stop.parking or {
+    function Car.fieldDescriptor(carPlan,camp)
+        local stop=type(carPlan)=="table" and Car.copyFieldStop(carPlan.homeStop,camp)
+        if not stop or not carPlan.field then return nil,"home_stop_invalid" end
+        return Car.copyDescriptor({field=true,homeStop=stop,state="walking_to_car",leg="home",sqlId=carPlan.sqlId,script=carPlan.script,
+            seats=carPlan.seats,parkingZoneId=stop.zoneId or "field:roadside",parking=stop.parking or {
                 x1=math.floor(stop.point.x)-1,y1=math.floor(stop.point.y)-1,x2=math.floor(stop.point.x)+1,y2=math.floor(stop.point.y)+1,z=0},
             departure=stop.point,homeRoadEntry=stop.roadEntry,home=camp.core,siteStop=stop.point,
-            position=plan.departure,departureFuel=plan.fuel,departureHeading=plan.heading},
-            plan.records or plan.roster or {},plan.leaderId)
+            position=carPlan.departure,departureFuel=carPlan.fuel,departureHeading=carPlan.heading},
+            carPlan.records or carPlan.roster or {},carPlan.leaderId)
     end
 end
 

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.323 - Complete expedition trip type migration
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Use the trip definitions for planner and delivery presentation, enforce the strict source checks, and document the expedition type, phase and save contracts.
+
 ## 0.27.322 - Use a shared expedition save schema table
 
 Bridge protocol 42.22-isocompanion-41.

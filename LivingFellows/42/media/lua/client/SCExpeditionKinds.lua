@@ -15,8 +15,12 @@ Kinds.contract = {
     block = "Type-specific itinerary block, or false.",
     category = "Special Search request category, or false for the default.",
     plannerKinds = "Existing planner draft kinds, or false.",
+    plannerUI = "Player options, labels, draft and preview policy, or false.",
+    deliveryUI = "Presentation of this type's deliveries, or false.",
     mapTarget = "Existing map target kind, or false.",
     mapArea = "The map selector supports area selection.",
+    mapKnownOnly = "The known-only destination setting applies to this map target.",
+    mapBoundsMargin = "Distance outside the named map bounds allowed by the target.",
     reportKind = "Named progress report kind, or false for legacy unnamed or no report.",
     report = "Progress report validation and copy hooks, or false.",
     deliversToCamp = "Uses ordinary expedition delivery rather than Send Home handover.",
@@ -373,9 +377,33 @@ local searchRepeat = repeatPolicy("search", "search", false, copySearchRepeat(fa
 local searchDebrief = workDebrief("search", false, 16, false)
 local searchIntegration = integrationPolicy()
 local searchReport = { valid = validSearchReport, copy = copyOrdinaryReport }
+local ordinaryPlaces = {
+    candidate = "placeCandidates", preview = "previewAtPlace",
+    select = "UI_SC_Expedition_SelectPlace", title = "UI_SC_Expedition_Destination",
+    page = "UI_SC_Expedition_PlacePage", refresh = "UI_SC_Expedition_Refresh",
+}
+local generalPlanner = { places = ordinaryPlaces }
+local generalDelivery = {}
+
+local function task(value, label)
+    return { value = value, key = "UI_SC_Expedition_" .. label }
+end
+
+local function setting(label, field)
+    return { key = "UI_SC_Expedition_" .. label, field = field }
+end
+
+local quantitySetting = setting("Quantity", "quantity")
+
+local function plannerStep(name)
+    return function(context, ...) return context[name](...) end
+end
+
 Kinds.rows = {
     { id = "scout", missionKind = "scout", block = false, category = false,
         save = false,
+        plannerUI = { option = task("scout", "Scout"), places = ordinaryPlaces, sharedMapChoice = true },
+        deliveryUI = { header = "scout", restockOnly = true },
         pulse = Kinds.sharedPulse,
         repeatPlan = repeatPolicy("scout", false, false, function(value) return value.request == nil end),
         deliveryKind = "scout", integration = integrationPolicy {
@@ -387,7 +415,8 @@ Kinds.rows = {
             finish = function(kind, active, context) return context.finishScout(active, kind.missionKind) end,
         },
         launch = launchPolicy { minimumDistance = 20 }, validatePlan = false,
-        plannerKinds = { "scout" }, mapTarget = "scout", mapArea = false, reportKind = "scout",
+        plannerKinds = { "scout" }, mapTarget = "scout", mapArea = false, mapKnownOnly = true,
+        mapBoundsMargin = 0, reportKind = "scout",
         report = { valid = validScoutReport, copy = copyOrdinaryReport },
         deliversToCamp = true, legacyDelivery = false, requireFreeDelivery = false,
         prevalidateDelivery = false, deliveryQueueReason = "return_delivery_queue_full",
@@ -396,11 +425,16 @@ Kinds.rows = {
         radioService = "expedition", radioStatus = true },
     { id = "search", missionKind = "search", block = "search", category = false,
         save = false,
+        plannerUI = { option = task("search", "Search"), places = ordinaryPlaces, sharedMapChoice = true,
+            categoryField = "category", requestCategoryField = "category", quantityField = "quantity",
+            settings = { setting("Supplies", "category"), quantitySetting }, review = plannerStep("searchReview") },
+        deliveryUI = false,
         pulse = Kinds.sharedPulse,
         repeatPlan = searchRepeat,
         deliveryKind = false, integration = searchIntegration, debrief = searchDebrief,
         launch = launchPolicy { minimumDistance = 8 }, validatePlan = false,
-        plannerKinds = { "search" }, mapTarget = "search", mapArea = false, reportKind = false,
+        plannerKinds = { "search" }, mapTarget = "search", mapArea = false, mapKnownOnly = true,
+        mapBoundsMargin = 0, reportKind = false,
         report = searchReport,
         deliversToCamp = true, legacyDelivery = true, requireFreeDelivery = false,
         prevalidateDelivery = false, deliveryQueueReason = "return_delivery_queue_full",
@@ -409,6 +443,15 @@ Kinds.rows = {
         radioService = "expedition", radioStatus = "search" },
     { id = "fishing", missionKind = "search", block = "search", category = "fish",
         save = false,
+        plannerUI = { option = task("fish", "Fish"),
+            places = { candidate = "fishingBankCandidates", preview = "previewAtFishingBank", water = true,
+                select = "UI_SC_Expedition_SelectBank", title = "UI_SC_Expedition_FishingDestination",
+                page = "UI_SC_Expedition_BankPage", refresh = "UI_SC_Expedition_RefreshBanks",
+                empty = "UI_SC_Expedition_NoFishingBanks", missing = "UI_SC_Expedition_SelectBankFirst",
+                start = "startAtFishingBank" },
+            quantityField = "quantity", settings = { quantitySetting }, review = plannerStep("fishReview"),
+            bycatch = true },
+        deliveryUI = false,
         pulse = pulsePolicy {
             preparation = function(scout) return scout.fishingPreparation end,
         },
@@ -417,7 +460,8 @@ Kinds.rows = {
         launch = launchPolicy { minimumDistance = 8, radiusOption = "expeditionFishingRadius",
             mapKind = "fish", validateMap = validateFishingMap, installWork = installFishingWork,
             afterScout = finishFishingLaunch }, validatePlan = false,
-        plannerKinds = { "fish" }, mapTarget = "fish", mapArea = false, reportKind = false,
+        plannerKinds = { "fish" }, mapTarget = "fish", mapArea = false, mapKnownOnly = false,
+        mapBoundsMargin = 0, reportKind = false,
         report = searchReport,
         deliversToCamp = true, legacyDelivery = true, requireFreeDelivery = false,
         prevalidateDelivery = false, deliveryQueueReason = "return_delivery_queue_full",
@@ -426,6 +470,15 @@ Kinds.rows = {
         radioService = "expedition", radioStatus = "search" },
     { id = "forage", missionKind = "search", block = "forage", category = "forage",
         save = false,
+        plannerUI = { option = task("forage", "Forage"),
+            site = "forageSite", previewMethod = "previewForage", refreshMethod = "refreshForagePreview",
+            options = "forage", start = "startForage", expectedSite = true,
+            previewFlag = "foragePreviewComplete", refreshKey = "UI_SC_Expedition_WoodRefreshForest",
+            scanningKey = "UI_SC_Expedition_ForageScanning", refreshStyle = "forage",
+            categoryField = "forageFocus", requestCategoryField = "focus", categoryDefault = "anything",
+            entryTab = "expeditions", settings = { setting("ForageFocus", "forageFocus") },
+            review = plannerStep("forageReview"), ownSupplyProgress = true },
+        deliveryUI = { header = "forage", compact = "forage", more = "UI_SC_Expedition_ForageMoreFinds" },
         pulse = pulsePolicy { forageReturn = pulseStep("forageReturn") },
         repeatPlan = repeatPolicy("forage", "search", true, copySearchRepeat("forage")),
         deliveryKind = "forage", integration = integrationPolicy {
@@ -436,7 +489,8 @@ Kinds.rows = {
             approveCar = approveForageCar, approveBeforeTrap = true,
             installWork = function(scout, plan) scout.forage = plan.forage return true end },
         validatePlan = false,
-        plannerKinds = { "forage" }, mapTarget = false, mapArea = false, reportKind = "forage",
+        plannerKinds = { "forage" }, mapTarget = false, mapArea = false, mapKnownOnly = false,
+        mapBoundsMargin = 0, reportKind = "forage",
         report = { valid = validForageReport, copy = copyForageReport },
         deliversToCamp = true, legacyDelivery = true, requireFreeDelivery = true,
         prevalidateDelivery = true, deliveryQueueReason = "return_delivery_queue_full",
@@ -445,6 +499,10 @@ Kinds.rows = {
         plannedSite = forageSite, preferSiteLabel = true, radioService = "expedition", radioStatus = "search" },
     { id = "trap_line", missionKind = "search", block = "trapLine", category = "trap_line",
         save = false,
+        plannerUI = { alternatives = {
+                set = task("trap_set", "SetTrapLine"), check = task("trap_check", "CheckTrapLine") },
+            review = plannerStep("trapReview") },
+        deliveryUI = { header = "trap", compact = "complete", trapSignature = true },
         pulse = pulsePolicy { trapReturn = pulseStep("trapReturn"),
             preparation = function(scout) return scout.trapLine and scout.trapLine.phase == "preparing" end,
         },
@@ -457,7 +515,8 @@ Kinds.rows = {
         launch = launchPolicy { minimumDistance = 8, radius = 1000,
             installWork = function(scout, plan) scout.trapLine = SC.Expedition._copyTrapLine(plan.trapLine) return true end },
         validatePlan = function(plan, context) return SC.ExpeditionTrapLine.validatePlan(plan, context) end,
-        plannerKinds = { "trap_set", "trap_check" }, mapTarget = false, mapArea = false, reportKind = "trap_line",
+        plannerKinds = { "trap_set", "trap_check" }, mapTarget = false, mapArea = false, mapKnownOnly = false,
+        mapBoundsMargin = 0, reportKind = "trap_line",
         report = { valid = validTrapReport, copy = copyTrapReport },
         deliversToCamp = true, legacyDelivery = true, requireFreeDelivery = true,
         prevalidateDelivery = true, deliveryQueueReason = "return_delivery_queue_full",
@@ -466,6 +525,16 @@ Kinds.rows = {
         plannedSite = trapSite, preferSiteLabel = true, radioService = "expedition", radioStatus = "trapLine" },
     { id = "wood", missionKind = "wood", block = "wood", category = false,
         save = savePolicy(7, "ExpeditionWood", "wood_working", "saved wood itinerary is invalid", false),
+        plannerUI = { option = task("wood", "Wood"), site = "forestSite", area = true,
+            previewMethod = "previewWoodCollection", refreshMethod = "refreshForestPreview",
+            options = "wood", start = "startWoodCollection", startUnavailable = "wood_expedition_unavailable",
+            previewFlag = "woodPreviewComplete", refreshKey = "UI_SC_Expedition_WoodRefreshForest",
+            mapChoose = "UI_SC_Map_WoodChoose", automaticKey = "UI_SC_Map_AutomaticWood",
+            automaticAction = "automatic_wood", quantityField = "woodQuantity", quantityDefault = 12,
+            review = plannerStep("woodReview"), resourcePreparation = true,
+            settings = { setting("WoodQuantity", "woodQuantity") } },
+        deliveryUI = { header = "wood", compact = "wood", limit = 8,
+            item = "wood", resourceReasons = true },
         pulse = pulsePolicy {
             woodCarReturn = pulseStep("woodCarReturn"), woodReturn = pulseStep("woodReturn"),
             preparation = function(scout) return scout.wood and scout.wood.preparation end,
@@ -483,7 +552,8 @@ Kinds.rows = {
             approveCar = approveWoodCar, validateMap = validateWoodMap,
             installWork = function(scout, plan, context) scout.wood = context.copyWood(plan.wood) return true end },
         validatePlan = function(plan, context) return context.validWood(plan.wood) end,
-        plannerKinds = { "wood" }, mapTarget = "wood", mapArea = true, reportKind = "wood",
+        plannerKinds = { "wood" }, mapTarget = "wood", mapArea = true, mapKnownOnly = false,
+        mapBoundsMargin = 0, reportKind = "wood",
         report = { valid = validWoodReport, copy = copyOrdinaryReport },
         deliversToCamp = true, legacyDelivery = true, requireFreeDelivery = false,
         prevalidateDelivery = false, deliveryQueueReason = "wood_delivery_queue_full",
@@ -495,6 +565,14 @@ Kinds.rows = {
             saved.schema, saved.baseSchema = 10, nil
             saved.scout.fuel = SC.ExpeditionFuel.copy(scout.fuel)
         end),
+        plannerUI = { option = task("fuel", "Fuel"), site = "fuelSite",
+            previewMethod = "previewFuelCollection", refreshMethod = "refreshFuelPreview",
+            options = "fuel", start = "startFuelCollection",
+            previewFlag = "fuelPreviewComplete", refreshKey = "UI_SC_Expedition_FuelRefresh",
+            automaticKey = "UI_SC_Expedition_FuelAutomatic", automaticAction = "automatic_fuel",
+            travel = "drive", quantityField = "fuelQuantity", quantityDefault = "full", resetReviewScan = true,
+            settings = { setting("FuelQuantity", "fuelQuantity") }, review = plannerStep("fuelReview") },
+        deliveryUI = { header = "fuel", item = "fuel", resourceReasons = true },
         pulse = pulsePolicy { fuelCleanup = pulseStep("fuelCleanup"), fuelParked = pulseStep("fuelParked") },
         repeatPlan = repeatPolicy("fuel", "fuel", true, copyFuelRepeat),
         deliveryKind = "fuel", integration = integrationPolicy {
@@ -513,7 +591,8 @@ Kinds.rows = {
         validatePlan = function(plan, context)
             return context.travelMode == "drive" and SC.ExpeditionFuel.valid(plan.fuel)
         end,
-        plannerKinds = { "fuel" }, mapTarget = "fuel", mapArea = false, reportKind = "fuel",
+        plannerKinds = { "fuel" }, mapTarget = "fuel", mapArea = false, mapKnownOnly = true,
+        mapBoundsMargin = 64, reportKind = "fuel",
         report = { valid = validFuelReport, copy = copyFuelReport },
         deliversToCamp = true, legacyDelivery = true, requireFreeDelivery = true,
         prevalidateDelivery = false, deliveryQueueReason = "fuel_delivery_queue_full",
@@ -525,6 +604,7 @@ Kinds.rows = {
             saved.schema = 9
             saved.scout.home = SC.HomeTrip.copyState(scout.home)
         end),
+        plannerUI = false, deliveryUI = false,
         pulse = pulsePolicy { beforeClock = function(active) return SC.HomeTrip.pulse(active) end },
         repeatPlan = false,
         deliveryKind = "home", integration = integrationPolicy {
@@ -539,7 +619,8 @@ Kinds.rows = {
         launch = launchPolicy { minimumDistance = 0, radius = 1000, driveRadius = 5000, fieldTrip = true,
             admit = admitHome, planCar = planHomeCar, validateRoute = validateHomeRoute,
             installWork = installHomeWork }, validatePlan = false,
-        plannerKinds = false, mapTarget = false, mapArea = false, reportKind = false,
+        plannerKinds = false, mapTarget = false, mapArea = false, mapKnownOnly = false,
+        mapBoundsMargin = 0, reportKind = false,
         report = false,
         deliversToCamp = false, legacyDelivery = false, requireFreeDelivery = false,
         prevalidateDelivery = false, deliveryQueueReason = "home_delivery_queue_full",
@@ -551,6 +632,7 @@ Kinds.rows = {
 local byId, byMission, byCategory, byPlanner, byMap, byReport, byDelivery = {}, {}, {}, {}, {}, {}, {}
 local earlyReturnBlocks, prevalidationBlocks, cancelRows = {}, {}, {}
 local earlySiteHooks, fallbackSiteHooks, pulseOwners = {}, {}, {}
+local plannerOptions, trapOptions, trapModes, automaticActions = {}, {}, {}, {}
 for _, kind in ipairs(Kinds.rows) do
     byId[kind.id] = kind
     if kind.id == kind.missionKind then byMission[kind.missionKind] = kind end
@@ -564,6 +646,15 @@ for _, kind in ipairs(Kinds.rows) do
     end
     if kind.deliveryKind then byDelivery[kind.deliveryKind] = kind end
     for _, key in ipairs(kind.plannerKinds or {}) do byPlanner[key] = kind end
+    local planner = kind.plannerUI
+    if planner and planner.option then plannerOptions[#plannerOptions + 1] = planner.option end
+    if planner and planner.automaticAction then automaticActions[planner.automaticAction] = planner end
+    if planner and planner.alternatives then
+        for mode, option in pairs(planner.alternatives) do
+            trapOptions[option.value] = option
+            trapModes[option.value] = mode
+        end
+    end
     for _, reason in ipairs(kind.earlyReturnReasons or {}) do earlyReturnBlocks[reason] = kind.block end
     if kind.prevalidateDelivery then prevalidationBlocks[#prevalidationBlocks + 1] = kind.block end
     if kind.cancelPending then cancelRows[#cancelRows + 1] = kind end
@@ -575,6 +666,21 @@ end
 
 function Kinds.byId(id) return byId[id] end
 function Kinds.byPlanner(key) return byPlanner[key] end
+function Kinds.plannerOptions() return plannerOptions, trapOptions end
+function Kinds.plannerPolicy(key)
+    local kind = byPlanner[key]
+    return kind and kind.plannerUI or generalPlanner
+end
+function Kinds.plannerTrapMode(key) return trapModes[key] end
+function Kinds.plannerAutomaticAction(action) return automaticActions[action] end
+function Kinds.plannerTrapTask(line)
+    local choices = byId.trap_line.plannerUI.alternatives
+    if line and #line.sites > 0 then return choices.check.value end
+    return choices.set.value
+end
+function Kinds.deliveryPresentation(kind)
+    return byDelivery[kind] and byDelivery[kind].deliveryUI or generalDelivery
+end
 function Kinds.byMap(key) return byMap[key] end
 function Kinds.byDelivery(key) return byDelivery[key] end
 function Kinds.byReport(key)

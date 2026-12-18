@@ -69,7 +69,7 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Expedition(?:Kinds|Car)?|HomeTrip)\.lua$') {
             'LivingFellows/42/media/lua/client/SCExpeditionPhases.lua'
         }
-        if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Expedition(?:Kinds|Integration|Targets|Map)?|RadioOrders|UIExpeditions)\.lua$') {
+        if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Expedition(?:Kinds|Integration|Targets|Map|Car|Route)?|RadioOrders|UIExpeditions|Persistence|Fishing|HomeTrip|Decision)\.lua$') {
             'LivingFellows/42/media/lua/client/SCExpeditionKinds.lua'
         }
         if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Expedition)\.lua$') {

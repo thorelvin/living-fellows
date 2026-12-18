@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: MIT
-"""Cap per-function expedition kind and category comparisons and whole-block checks.
+"""Keep shared expedition code on registered trip definitions.
 
-The cap excludes each type module's own checks and leaves ordinary search
-categories and road data outside the inventory.
+A type owner can still read its own values. Ordinary search categories and
+road descriptors are separate from trip types and stay outside this check.
 """
 
 from __future__ import annotations
 
 import argparse
-from collections import Counter, defaultdict
+from collections import defaultdict
 from pathlib import Path
 
 from custody_registrations import tokenize
@@ -130,55 +130,25 @@ def render(found):
     return "\n".join(rows) + "\n"
 
 
-def read_exceptions(path):
-    header, *rows = path.read_text(encoding="utf-8-sig").splitlines()
-    if tuple(header.split("\t")) != HEADER:
-        raise ValueError("unexpected expedition kind exception header")
-    limits = Counter()
-    seen = set()
-    for row in rows:
-        name, fn, *values = row.split("\t")
-        if len(values) != len(FORMS) or not all(value.isdecimal() for value in values):
-            raise ValueError(f"invalid expedition kind exception: {row}")
-        if (name, fn) in seen or not any(map(int, values)):
-            raise ValueError(f"duplicate or empty expedition kind exception: {row}")
-        seen.add((name, fn))
-        limits.update({(name, fn, form): int(value) for form, value in zip(FORMS, values) if int(value)})
-    return limits
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--client", type=Path, default=CLIENT)
     parser.add_argument("--exceptions", type=Path, default=EXCEPTIONS)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--report", action="store_true", help="Print all current counts as TSV")
-    mode.add_argument("--reduce", action="store_true", help="Lower existing caps after removing checks")
+    parser.add_argument("--report", action="store_true", help="Print all current counts as TSV")
     args = parser.parse_args()
     found = counts(args.client)
     if args.report:
         print(render(found), end="")
         return 0
-    actual = Counter({location: len(lines) for location, lines in found.items()})
-    permitted = read_exceptions(args.exceptions)
-    increases = actual - permitted
-    if increases:
-        for name, fn, form in sorted(increases):
-            key = (name, fn, form)
-            lines = ",".join(map(str, found[key]))
-            print(f"EXPEDITION_KINDS_RATCHET_FAIL {name}:{lines} {fn} {form} {permitted[key]} -> {actual[key]}")
+    if args.exceptions.read_text(encoding="utf-8-sig").splitlines() != ["\t".join(HEADER)]:
+        print("EXPEDITION_KINDS_RATCHET_FAIL exception list must be empty")
         return 1
-    if args.reduce:
-        args.exceptions.write_text(render(found), encoding="utf-8", newline="\n")
-    elif actual != permitted:
-        print("EXPEDITION_KINDS_RATCHET_FAIL stale exceptions. Run test_expedition_kinds.py --reduce.")
+    if found:
+        for (name, fn, form), lines in sorted(found.items()):
+            locations = ",".join(map(str, lines))
+            print(f"EXPEDITION_KINDS_RATCHET_FAIL {name}:{locations} {fn} reads raw expedition {form}")
         return 1
-    totals = Counter()
-    for (_, _, form), count in actual.items():
-        totals[form] += count
-    summary = " ".join(f"{form}={totals[form]}" for form in FORMS)
-    functions = len({(name, fn) for name, fn, _ in actual})
-    print(f"EXPEDITION_KINDS_RATCHET_PASS exceptions={sum(totals.values())} functions={functions} {summary}")
+    print("EXPEDITION_KINDS_RATCHET_PASS exceptions=0 functions=0 kind=0 block=0 category=0 strict=true")
     return 0
 
 

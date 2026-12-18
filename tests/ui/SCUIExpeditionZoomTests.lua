@@ -450,6 +450,50 @@ assert(string.find(deliveryText, "Tess Nolan", 1, true)
         and not string.find(deliveryText, id, 1, true),
     "legacy finder, carrier and restock reports never expose companion ids")
 fixture.setPendingReports({})
+do
+    local UI = LivingFellows.UI
+    local originalText = UI.text
+    UI.text = function(key, ...)
+        if key == "UI_SC_Expedition_DeliveryItem" then
+            local item, _, _, reason = ...
+            return item .. " / " .. reason
+        end
+        return originalText(key, ...)
+    end
+    local versionTwo = { tripId = "legacy-wood", version = 2, items = {}, members = {} }
+    for index = 1, 9 do
+        versionTwo.items[index] = { itemType = "Legacy-" .. index, reason = "wood_trunk_full" }
+    end
+    fixture.setPendingReports({ { tripId = versionTwo.tripId, summary = versionTwo } })
+    local function render()
+        local legacy = newDetail()
+        legacy.expeditionDraft = { kind = "scout", group = "alpha", placesLoaded = true,
+            places = {}, showReports = true }
+        Planner.build(legacy, newPanel(300))
+        return table.concat(legacy.lines, "\n")
+    end
+    local text = render()
+    assert(text:find("UI_SC_Expedition_WoodDeliveryCounts", 1, true)
+        and text:find("Legacy-8 / wood_trunk_full", 1, true)
+        and text:find("UI_SC_Expedition_WoodMoreLogs", 1, true)
+        and not text:find("Legacy-9", 1, true),
+        "legacy version two keeps wood counts and the eight-item limit with original items and reasons")
+
+    versionTwo.kind = "forage"
+    local mixed = render()
+    assert(mixed:find("UI_SC_Expedition_ForageDeliveryCounts", 1, true)
+        and mixed:find("UI_SC_Expedition_ForageMoreFinds", 1, true),
+        "the full report keeps its explicit Forage presentation even with legacy version two")
+    fixture.startTrip()
+    fixture.view.delivery = versionTwo
+    local active = render()
+    assert(active:find("UI_SC_Expedition_WoodDeliveryCounts", 1, true),
+        "the compact report prioritizes legacy version two")
+    fixture.view.delivery = nil
+    fixture.endTrip()
+    fixture.setPendingReports({})
+    UI.text = originalText
+end
 local trapDraft = { kind = "trap_set", leaderId = id }
 local trapPreview = { expeditionDraft = trapDraft }
 local arrivedAtCamp = false

@@ -4,7 +4,8 @@
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
 if not SC.ExpeditionPhases and type(require) == "function" then require "SCExpeditionPhases" end
-local Phases = SC.ExpeditionPhases
+if not SC.ExpeditionKinds and type(require) == "function" then require "SCExpeditionKinds" end
+local Phases, Kinds = SC.ExpeditionPhases, SC.ExpeditionKinds
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 SC.HomeTrip = SC.HomeTrip or {}
 local Home = SC.HomeTrip
@@ -254,7 +255,7 @@ function Home.validateStart(records,plan)
         or not validPoint(plan.destination) then return false,"home_invalid_plan" end
     local core=plan.home.camp.core
     if plan.destination.x~=core.x or plan.destination.y~=core.y or plan.destination.z~=core.z
-        or plan.site or plan.search or plan.request or plan.wood or plan.vehicle
+        or plan.site or Kinds.workOf(plan, "search") or plan.request or Kinds.workOf(plan, "wood") or plan.vehicle
         or plan.turnHomeAfterHours or plan.arriveByHour or plan.mapTarget
         or (plan.travelMode~="road" and plan.travelMode~="straight" and plan.travelMode~="drive")
         or type(records)~="table" or #records<1 or #records>4 then return false,"home_invalid_plan" end
@@ -1058,7 +1059,7 @@ end
 function Home.savedLegacy(saved)
     local scout=saved.scout
     if type(scout)~="table" or scout.kind~="home" or not Home.validState(scout.home)
-        or (scout.vehicle==nil and scout.phase~="inbound" and scout.phase~="awaiting_player") or scout.site or scout.search or scout.wood
+        or (scout.vehicle==nil and scout.phase~="inbound" and scout.phase~="awaiting_player") or scout.site or Kinds.workOf(scout, "search") or Kinds.workOf(scout, "wood")
         or scout.observation or scout.fishingPreparation or scout.mapTarget
         or scout.turnHomeAtHour or scout.arriveByHour or scout.departureHour then return nil,"saved home itinerary is invalid" end
     local returning=scout.home.recalling and not scout.home.recallStopping

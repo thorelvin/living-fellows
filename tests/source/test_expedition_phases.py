@@ -17,7 +17,7 @@ SCOUT_RECEIVERS = {"scout", "itinerary"}
 # These fields belong to independent state machines.
 OTHER_WRITERS = {
     "SCExpedition.lua": {"itinerary.road", "line", "report", "scout.trapLine"},
-    "SCExpeditionCar.lua": {"scout.trapLine"},
+    "SCExpeditionCar.lua": {"trapLine"},
     "SCExpeditionIntegration.lua": {"record.trapLine"},
     "SCExpeditionTrapLine.lua": {"line"},
     "SCExpeditionWood.lua": {"state"},
@@ -110,17 +110,32 @@ def declared_phase_ids(source):
     return ids
 
 
+def scout_phase_end(tokens, words, start):
+    previous, current = None, words[start]
+    end = start + 1
+    while True:
+        member, following = selector(tokens, words, end)
+        if member is None:
+            break
+        previous, current, end = current, member, following
+    if previous in SCOUT_RECEIVERS and current == "phase":
+        return end
+    return None
+
+
 def phase_literals(tokens, ends):
     words = [token.text for token in tokens]
     for index, word in enumerate(words):
-        if word in SCOUT_RECEIVERS:
-            member, end = selector(tokens, words, index + 1)
-            if member != "phase":
-                continue
-            if end + 1 < len(words) and words[end] in {"==", "~="}:
-                yield tokens[end + 1]
-            if index >= 2 and words[index - 1] in {"==", "~="}:
-                yield tokens[index - 2]
+        if tokens[index].kind == "name" and (index == 0 or words[index - 1] not in {".", ":"}):
+            end = scout_phase_end(tokens, words, index)
+            if end is not None:
+                start = index
+                while start > 0 and ends.get(start - 1) == end and words[start - 1] == "(":
+                    start, end = start - 1, end + 1
+                if end + 1 < len(words) and words[end] in {"==", "~="}:
+                    yield tokens[end + 1]
+                if start >= 2 and words[start - 1] in {"==", "~="}:
+                    yield tokens[start - 2]
         if word not in {"Phases", "ExpeditionPhases"} or words[index + 1:index + 2] != ["."]:
             continue
         if words[index + 2:index + 4] not in (["set", "("], ["restore", "("]):

@@ -174,12 +174,12 @@ function T.valid(target)
             and b.x1 == math.max(0, a.x - 32) and b.y1 == math.max(0, a.y - 32)
             and b.x2 == math.min(30000, a.x + 32) and b.y2 == math.min(30000, a.y + 32)
     end
-    if tripType.id == "fishing" then
+    if tripType == Kinds.byId("fishing") then
         return target.workBounds == nil and target.id == "bank:"..target.anchor.x..":"..target.anchor.y
     end
     local x,y,x2,y2=target.id:match("^(%d+):(%d+):(%d+):(%d+)$")
     x,y,x2,y2=tonumber(x),tonumber(y),tonumber(x2),tonumber(y2)
-    local margin=tripType.id=="fuel" and 64 or 0
+    local margin = tripType.mapBoundsMargin
     if not x or target.anchor.x<x-margin or target.anchor.y<y-margin
         or target.anchor.x>x2+margin or target.anchor.y>y2+margin then return false end
     return target.workBounds == nil
@@ -237,7 +237,8 @@ local function eligible(target, context)
     local distance = T.distance(target.anchor, context)
     if not distance then return nil, "leader_unavailable" end
     if distance > T.limit(context.travelMode) then return nil, "map_target_out_of_range" end
-    local strict = (target.kind == "scout" or target.kind == "search" or target.kind == "fuel")
+    local tripType = Kinds.byMap(target.kind)
+    local strict = tripType and tripType.mapKnownOnly
         and SC.Config and SC.Config.get("expeditionDestinationScope") == "known_only"
     local known = T.known(target.anchor)
     if (distance > 200 or strict) and not known then return nil, "map_target_unexplored" end
@@ -306,14 +307,14 @@ function T.resolveAtPoint(kind, at, context, expectedId)
         local admitted, why = eligible({kind=kind,anchor=at}, context)
         if not admitted then return nil, why end
         target, reason = forestAt(at, context)
-    elseif tripType.id == "fuel" then
+    elseif tripType == Kinds.byId("fuel") then
         if not context or context.travelMode~="drive" then return nil,"fuel_requires_car" end
         local admitted,why=eligible({kind=kind,anchor=at},context)
         if not admitted then return nil,why end
         local place=SC.FuelStations and SC.FuelStations.atPoint(at,context.actor)
         if place then target={version=1,kind=kind,id=place.id,anchor=at,label=place.label,place=place}
         else reason="fuel_station_missing" end
-    elseif tripType.id == "fishing" then
+    elseif tripType == Kinds.byId("fishing") then
         local fishing = SC.Fishing
         local resolve, destination = fishing and fishing.bankNearPoint, at
         if expectedId then resolve, destination = fishing and fishing.bankById, expectedId end

@@ -14,6 +14,7 @@ require "SCForceEntryState"
 require "SCVitals"
 require "SCDiagnostics"
 require "SCExpeditionNotes"
+require "SCExpeditionKinds"
 
 local SC = LivingFellows
 SC.Persistence = SC.Persistence or {}
@@ -5461,7 +5462,8 @@ function persistence.restore(player)
     do
         local trip = candidateDocument.expedition
         if type(trip) == "table" and trip.schema == 9 and type(trip.scout) == "table"
-            and trip.scout.kind == "home" and (trip.scout.phase == "inbound" or trip.scout.phase == "awaiting_player")
+            and SC.ExpeditionKinds.of(trip.scout) == SC.ExpeditionKinds.byId("home")
+            and (trip.scout.phase == "inbound" or trip.scout.phase == "awaiting_player")
             and type(trip.commandSerials) == "table" and type(trip.survivors) == "table"
             and type(trip.roster) == "table" and #trip.roster >= 1 and #trip.roster <= 4 then
             local known,survivors,coherent = {},{},true
