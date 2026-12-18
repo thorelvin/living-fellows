@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.333 - 0.27.333 Declare the downtime activity contract
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Declare the 29 downtime activities, their runtime flags and a source check for activity-specific branches.
+
 ## 0.27.332 - 0.27.332 Keep cleaning owned until native cancellation succeeds
 
 Bridge protocol 42.22-isocompanion-41.

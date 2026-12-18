@@ -182,6 +182,7 @@ require "SCRadioListening"
 require "SCBandageWash"
 require "SCTailoring"
 require "SCNativeWorkout"
+require "SCDowntimeActivities"
 require "SCDowntime"
 require "SCPersonality"
 require "SCPersonalItems"
@@ -388,7 +389,7 @@ local requiredModules = {
     "OddballVirgil", "OddballClem", "OddballPurdy",
     "ZombieTargeting", "ThreatSet", "PerceptionScan",
     "Locomotion", "Senses", "Navigation", "Positioning", "Combat", "Medical", "Encounter",
-    "Logistics", "Lighting", "Needs", "Downtime", "Personality", "PersonalItems", "Relationship",
+    "Logistics", "Lighting", "Needs", "DowntimeActivities", "Downtime", "Personality", "PersonalItems", "Relationship",
     "Objectives", "Journal", "BaseLife", "BaseVisuals", "HygieneEffects", "WorkTransport", "GatherWork",
     "FarmWork", "Fishing", "TrapperWork", "TrapLineWork", "BaseWork", "Production", "InfectionCrisis", "RadioWork",
     "LifeEvents", "Community", "NicknameLife", "DiaryText", "DiaryCatalog", "DiaryItem", "Diary",

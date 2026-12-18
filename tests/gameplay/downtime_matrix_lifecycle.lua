@@ -244,7 +244,10 @@ function M.lifecycle()
     local case = fixture("tv_watch", { purpose = "sleep_interrupt", fatigue = 0.98 })
     case.activity.startedAt, case.activity.actionAccepted = case.now - 500, true
     startLease(case, "waiting")
+    assert(case.activity.definition == nil, "restore seam starts with a raw activity")
     local ok, reason = D.update(case.actor, nil, case.runtime, "rest_bed")
+    assert(case.activity.definition == SC.DowntimeActivities.of(case.activity),
+        "update must adopt a raw active activity before handling sleep")
     writeRow(case, "lifecycle", "tv_watch/sleep_interrupt", observations(case, ok, reason))
 end
 

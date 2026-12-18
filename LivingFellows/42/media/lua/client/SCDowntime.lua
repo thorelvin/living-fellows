@@ -10,17 +10,13 @@ if not SC.NativeCareActions and type(require) == "function" then pcall(require, 
 if not SC.BandageWash and type(require) == "function" then pcall(require, "SCBandageWash") end
 if type(require) == "function" then require "SCHygieneClothing" end
 
+if not SC.DowntimeActivities and type(require) == "function" then require "SCDowntimeActivities" end
+
 SC.Downtime = SC.Downtime or {}
 local Downtime = SC.Downtime
+local Activities = SC.DowntimeActivities
 local states = setmetatable({}, { __mode = "k" })
 local reservations = setmetatable({}, { __mode = "k" })
-local visualActivities = {
-    read = true,
-    study_corpse = true, pay_respects = true,
-    write_diary = true, gear_check = true,
-    radio_check = true, tidy_camp = true, weather_recovery = true,
-    computer_use = true,
-}
 local lastSquadRadioCheckAt = -math.huge
 local LEADER_CHECK_IN_COOLDOWN_MS = 720000
 local LEADER_CHECK_IN_PAIR_COOLDOWN_MS = 1800000
@@ -44,10 +40,7 @@ local LEADER_CHECK_IN_REPLY = {
     caring = { "It helps knowing someone is looking out for us." },
     practical = { "Supplies are fine. I will speak up if that changes." },
 }
-local restPostures = { sit = true, rest_bed = true, rest_floor = true }
 local RecipeReading, SkillReading = {}, {}
-local sleepInterruptible = { sit=true,rest_floor=true,read=true,write_diary=true,
-    tv_watch=true,radio_listen=true,computer_use=true }
 
 local function U()
     return SC.GameplayUtil
@@ -330,14 +323,14 @@ local function releaseActivity(actor, activity, reason)
         wakeFromBed(actor, activity)
     end
     -- Getting up from a seat may earn a stretch (SCGestures), once per sit.
-    if restPostures[activity.kind]
+    if Activities.restPostures[activity.kind]
         and activity.preserveSeating ~= true
         and activity.actionAccepted == true and not activity.stoodUpNoted
         and SC.Gestures and type(SC.Gestures.noteStoodUp) == "function" then
         activity.stoodUpNoted = true
         pcall(SC.Gestures.noteStoodUp, actor, U().nowMs())
     end
-    if restPostures[activity.kind] and activity.preserveSeating ~= true
+    if Activities.restPostures[activity.kind] and activity.preserveSeating ~= true
         and SC.NativeActions and type(SC.NativeActions.leaveSeating) == "function" then
         pcall(SC.NativeActions.leaveSeating, actor)
     end
@@ -4143,16 +4136,17 @@ local function candidates(actor, commands, state, current, desiredKind, requeste
     -- then discard every one of those results in the kind filter below.
     if desiredKind == "rest_bed" then
         local bed, status = seatActivity(actor, state, current, "rest_bed")
-        return bed and { bed } or {}, status
+        return bed and { SC.DowntimeActivities.bindActivity(bed) } or {}, status
     end
     if desiredKind == "leader_check_in" then
         local visit = leaderCheckInActivity(actor, commands, state, current)
-        return visit and { visit } or {}
+        return visit and { SC.DowntimeActivities.bindActivity(visit) } or {}
     end
     if desiredKind == "smoke_break" or desiredKind == "drink_break" then
         local activity = SC.Habits and SC.Habits.candidate(actor, commands,
             state.washSnapshot, current, desiredKind, readOnly)
-        return activity and activity.kind == desiredKind and { activity } or {}
+        return activity and activity.kind == desiredKind
+            and { SC.DowntimeActivities.bindActivity(activity) } or {}
     end
     local ambient = desiredKind == nil
     local washing = desiredKind == "wash_bandage" or desiredKind == "wash_self"
@@ -4364,6 +4358,7 @@ local function candidates(actor, commands, state, current, desiredKind, requeste
         end
     end
     for _, candidate in ipairs(filtered) do
+        SC.DowntimeActivities.bindActivity(candidate)
         if SC.Personality and type(SC.Personality.adjustDowntime) == "function" then
             candidate.score = candidate.score
                 + SC.Personality.adjustDowntime(commands.personalityProfile, candidate)
@@ -5265,6 +5260,7 @@ function Downtime.startMending(actor, state, activity, commands, now)
 end
 
 local function beginActivity(actor, state, activity, commands, now)
+    if activity.definition == nil then Activities.bindActivity(activity) end
     if activity.kind=="shower" then
         local square=U().squareOf(activity.object)
         if not square or not U().isSquareFree(square) then return false,"shower_interior_blocked" end
@@ -5287,7 +5283,7 @@ local function beginActivity(actor, state, activity, commands, now)
         if activity.kind == "patch" then activity.deadlines.approaching = 45000 end
     end
     if not reserveActivity(actor, activity, now) then return false, "reserved" end
-    if restPostures[activity.kind] then
+    if Activities.restPostures[activity.kind] then
         if activity.kind == "sit" or activity.kind == "rest_bed" then
             local fatigue = U().clamp(tonumber(
                 U().characterStatValue(actor, "FATIGUE", 0)) or 0, 0, 1)
@@ -5552,7 +5548,7 @@ local function beginActivity(actor, state, activity, commands, now)
         local started, reason, unstarted = startCareActivity(actor, state, activity, now)
         if not started then return failActivity(actor, state, reason, nil, wash and unstarted or nil) end
     else
-        if visualActivities[activity.kind] then
+        if Activities.visualActivities[activity.kind] then
             local expected, expectedReason = startSupervisedVisual(actor, activity, {
                 action = activity.kind,
             })
@@ -5576,7 +5572,7 @@ local function beginActivity(actor, state, activity, commands, now)
             state.active = activity
             return failActivity(actor, state, "animation_rejected")
         end
-        if restPostures[activity.kind] then
+        if Activities.restPostures[activity.kind] then
             activity.entryStartedAt = now
             activity.startedAt = nil
         else
@@ -5589,7 +5585,7 @@ local function beginActivity(actor, state, activity, commands, now)
         -- is actually entered; protecting the pose here falsely cancelled that
         -- final alignment as "protected_pose_moved".
         transitionActivity(activity, furniture and "approaching"
-            or visualActivities[activity.kind]
+            or Activities.visualActivities[activity.kind]
             and SC.NativeActions and type(SC.NativeActions.visualStatus) == "function"
             and "animating" or "settling", { action = activity.kind })
     end
@@ -5796,7 +5792,7 @@ local function finishActivity(actor, state, now)
     end
     if activity.preserveSeating == true and commandState(actor).order == "follow" then
         state.passiveFollowSeat = true
-    elseif restPostures[activity.kind] then
+    elseif Activities.restPostures[activity.kind] then
         state.passiveFollowSeat = nil
     end
     if success then
@@ -6092,7 +6088,7 @@ function Downtime._dangerForTests(snapshot, actor, now)
 end
 
 function Downtime._sleepStateForTests(actor, activity)
-    stateFor(actor).active = activity
+    stateFor(actor).active = Activities.bindActivity(activity)
 end
 
 local parkingLeisure = { read = true, sit = true, write_diary = true }
@@ -6602,7 +6598,7 @@ function ActivityUpdate.complete(actor, state, current, utility)
         local ok, adjusted = pcall(SC.Autonomy.workDuration, actor, duration)
         if ok and tonumber(adjusted) then duration = tonumber(adjusted) end
     end
-    if state.active.startedAt and visualActivities[state.active.kind]
+    if state.active.startedAt and Activities.visualActivities[state.active.kind]
         and SC.NativeActions and type(SC.NativeActions.visualStatus) == "function" then
         local visualState = SC.NativeActions.visualStatus(actor, state.active.kind)
         if visualState == "active" then
@@ -6688,6 +6684,7 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
     end
     local current = utility.nowMs()
     local cancelling = state.active
+    if cancelling and cancelling.definition == nil then Activities.bindActivity(cancelling) end
     if cancelling and cancelling.cancelRequestedReason then
         local pending = cancelling.kind == "shower" and "shower_clothing_restore_pending"
             or cancelling.cleanCancelPending and "native_cleaning_release_pending"
@@ -6756,7 +6753,7 @@ function Downtime.update(actor, player, runtime, desiredKind, requestedSquare, r
     -- before releasing either, then use the normal get-up/rollback path.
     local fatigue=utility.characterStatValue(actor,"FATIGUE",0)
     local active=state.active
-    local seekSleep=active and sleepInterruptible[active.kind]
+    local seekSleep=active and Activities.sleepInterruptible[active.kind]
         and (desiredKind=="rest_bed" or fatigue >= (utility.config("needsFatigueEmergency")))
         or not active and seatingStatus(actor)~="standing"
             and fatigue > (utility.config("sleepFatigueThreshold"))

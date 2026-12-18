@@ -218,7 +218,12 @@ local function captureCandidates(actor, runtime, state, captures, desired, reque
     U.isDue, SC.TVWatching.candidate = due, television
     assert(accepted, rows)
     local projected = {}
-    for index, activity in ipairs(rows) do projected[index] = projectedCandidate(activity) end
+    for index, activity in ipairs(rows) do
+        assert(activity.definition == SC.DowntimeActivities.of(activity),
+            "offered activity must carry the registered row")
+        assert(not activity.fact or activity.fact.definition == nil, "facts must not carry the runtime row")
+        projected[index] = projectedCandidate(activity)
+    end
     return projected, status, trace
 end
 

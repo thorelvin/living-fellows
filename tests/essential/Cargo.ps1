@@ -919,6 +919,32 @@
     (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
     (Join-Path $Client 'SCDowntime.lua'),
     (Join-Path $Gameplay 'downtime_furniture_matrix_harness.lua')) }
+@{ Name = 'downtime-activities-contract'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Shared 'SCCall.lua'),
+    (Join-Path $Shared 'SCLifecycle.lua'),
+    (Join-Path $Shared 'SCSaveSections.lua'),
+    (Join-Path $Shared 'SCCustody.lua'),
+    (Join-Path $Shared 'SCCustodyWorkChecks.lua'),
+    (Join-Path $Client 'SCGameplayUtil.lua'),
+    (Join-Path $Client 'SCMedical.lua'),
+    (Join-Path $Client 'SCHabits.lua'),
+    (Join-Path $Client 'SCTVWatching.lua'),
+    (Join-Path $Client 'SCComputerUse.lua'),
+    (Join-Path $Client 'SCRadioListening.lua'),
+    (Join-Path $Client 'SCBandageWash.lua'),
+    (Join-Path $Client 'SCTailoring.lua'),
+    (Join-Path $Client 'SCNativeCareActions.lua'),
+    (Join-Path $Client 'SCNativeWorkout.lua'),
+    (Join-Path $Client 'SCDowntimeActivities.lua'),
+    (Join-Path $Client 'SCDiary.lua'),
+    (Join-Path $Gameplay 'downtime_activities_contract_harness.lua')) }
+@{ Name = 'downtime-activities-of'; Extended = $true; NoConfig = $true; Files = @(
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCDowntimeActivities.lua'),
+    (Join-Path $Gameplay 'downtime_activities_of_harness.lua')) }
+
 @{ Name = 'downtime-matrix'; Extended = $true
     Golden = (Join-Path $Gameplay 'downtime_matrix.golden.txt'); Files = @(
     (Join-Path $Core 'core_fixture.lua'),
