@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.318 - Keep Wood and Fuel in vehicle recovery after reload
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Restore Wood and Fuel expeditions in interrupted vehicle recovery when needed while preserving normal Wood gear preparation and exact cargo custody.
+
 ## 0.27.317 - Require complete Trap Line debriefs
 
 Bridge protocol 42.22-isocompanion-41.

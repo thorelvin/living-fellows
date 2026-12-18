@@ -548,6 +548,10 @@ local function baselineState(env, case, section)
     local restored, reason, replay = savedResult(env, saved)
     M.emit(section, case.key, saved, restored, reason, replay,
         visible, hidden, token, cancellationReason, blocked, blockedReason)
+    if (case.kind == "wood" or case.kind == "fuel") and replay and replay.scout.vehicle
+        and replay.scout.vehicle.state == "interrupted_by_load" then
+        assert(replay.scout.phase == "interrupted_by_load", "expedition phase must follow interrupted vehicle recovery")
+    end
     if (case.kind == "fuel" or case.kind == "home") and case.phase ~= case.vehicleState
         and (case.vehicleState == "held" or case.vehicleState == "boarding_rollback") then
         assert(restored and replay, "saved vehicle hold or rollback did not restore: " .. tostring(reason))
@@ -622,7 +626,8 @@ local function assertSavedVehicleRecovery(env)
         kind = "road", remainingMs = 150000, attempts = 2, reason = "no_route" }
     local _, _, replay = savedResult(env, fuel)
     local car = assert(replay and replay.scout.vehicle, "held Fuel road recovery did not restore")
-    assert(car.state == "interrupted_by_load" and car.recovery.kind == "road"
+    assert(replay.scout.phase == "interrupted_by_load"
+        and car.state == "interrupted_by_load" and car.recovery.kind == "road"
         and car.recovery.remainingMs == 150000 and car.recovery.attempts == 2,
         "held Fuel must preserve the road recovery and use native load interruption")
 
@@ -647,6 +652,17 @@ local function assertSavedVehicleRecovery(env)
     home.scout.vehicle.resumeState = "parking_home"
     accepted, reason = savedResult(env, home)
     assert(not accepted and reason == "saved home car is invalid", "Send Home hold must match its resume phase")
+end
+
+local function assertWoodPreparationRestore(env)
+    local saved = M.makeSaved(makeCase("wood", "drive", "walking_to_car", "walking_to_car", "outbound"))
+    saved.scout.wood.preparation = true
+    saved.scout.wood.preparationReason = "wood_preparing_axes"
+    local _, _, replay = savedResult(env, saved)
+    local restored = assert(replay and replay.scout, "Wood gear preparation did not restore")
+    assert(restored.wood.preparation and restored.wood.preparationReason == "wood_preparing_axes"
+        and restored.phase == "walking_to_car" and restored.vehicle.state == "walking_to_car",
+        "Wood must resume gear preparation before car recovery")
 end
 
 local function historicalSave(schema)
@@ -808,5 +824,6 @@ function M.state()
         observeHistory(env)
         assertAbandonedFuelCustody(env)
         assertSavedVehicleRecovery(env)
+        assertWoodPreparationRestore(env)
     end)
 end

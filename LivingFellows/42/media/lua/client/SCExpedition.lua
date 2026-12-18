@@ -2961,6 +2961,11 @@ function Expedition.export()
     return saved
 end
 
+local function phaseAfterCarRestore(savedPhase, vehicle)
+    return vehicle and vehicle.state == "interrupted_by_load"
+        and "interrupted_by_load" or savedPhase
+end
+
 function Expedition.restore(saved)
     if mission ~= nil then return false, "expedition is already active" end
     if type(saved)=="table" and saved.schema==10 then
@@ -3004,7 +3009,7 @@ function Expedition.restore(saved)
         if not restored then return false,why end
         mission.scout.kind,mission.scout.search="fuel",nil
         mission.scout.fuel=SC.ExpeditionFuel.copy(scout.fuel)
-        mission.scout.phase=scout.phase
+        mission.scout.phase = phaseAfterCarRestore(scout.phase, mission.scout.vehicle)
         mission.scout.mapTarget=scout.mapTarget and SC.ExpeditionTargets.copy(scout.mapTarget) or nil
         Expedition._syncDeparturePreparation(mission)
         return true
@@ -3091,12 +3096,12 @@ function Expedition.restore(saved)
         if not restored then return false, reason end
         mission.scout.kind, mission.scout.search = "wood", nil
         mission.scout.wood = copyWood(scout.wood)
-        mission.scout.phase = scout.phase
-        Expedition._syncDeparturePreparation(mission)
         if scout.wood.preparation and mission.scout.vehicle
             and scout.vehicle.state == "walking_to_car" then
             mission.scout.vehicle.state = "walking_to_car"
         end
+        mission.scout.phase = phaseAfterCarRestore(scout.phase, mission.scout.vehicle)
+        Expedition._syncDeparturePreparation(mission)
         return true
     end
     if type(saved) == "table" and saved.schema == 6 then
@@ -3162,8 +3167,7 @@ function Expedition.restore(saved)
             end
             mission.scout.vehicle = car
             mission.scout.travelMode = car.state == "abandoned" and "straight" or "drive"
-            mission.scout.phase = car.state == "interrupted_by_load"
-                and "interrupted_by_load" or savedPhase
+            mission.scout.phase = phaseAfterCarRestore(savedPhase, car)
         else
             mission.vehicleRestoreIssue = carReason
             mission.scout.vehicle = nil
