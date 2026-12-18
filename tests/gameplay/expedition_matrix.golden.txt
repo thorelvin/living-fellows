@@ -87,7 +87,7 @@ plans_and_links/debrief/scout/valid -> true
 plans_and_links/debrief/search/missing_context -> false
 plans_and_links/debrief/search/valid -> true
 plans_and_links/debrief/trap_line/missing_context -> false
-plans_and_links/debrief/trap_line/missing_work_block -> true
+plans_and_links/debrief/trap_line/missing_work_block -> false
 plans_and_links/debrief/trap_line/valid -> true
 plans_and_links/debrief/wood/missing_context -> false
 plans_and_links/debrief/wood/valid -> true

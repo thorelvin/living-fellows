@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.317 - Require complete Trap Line debriefs
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Discard incomplete older Trap Line reports whose work record is missing while keeping valid map notes, pending deliveries and active expeditions available.
+
 ## 0.27.316 - Reload expeditions during vehicle holds and boarding rollback
 
 Bridge protocol 42.22-isocompanion-41.

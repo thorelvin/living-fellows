@@ -30,7 +30,7 @@ end
 local function world(set)
     local SC = LivingFellows
     local f = { now = 1000, hour = 36, viewClaims = 0, actor = actor("sc-plans-leader", 101, 100),
-        player = actor("player", 100, 100), sites = {} }
+        player = actor("player", 100, 100), sites = {}, notes = SC.ExpeditionNotes }
     f.records = { { id = f.actor.id, actor = f.actor, recruited = true, runtime = {} } }
     f.area = { kind = "area", x1 = 90, y1 = 90, x2 = 110, y2 = 110, z = 0 }
     f.camp = { id = "camp:matrix", core = point(100, 100), zones = { f.area,
@@ -439,6 +439,70 @@ local function startRows(f)
     direct(f, "search", "minimum_distance", function(plan) plan.destination.x = 109 end)
 end
 
+local function checkLegacyTrapLineDebrief(f, debrief)
+    local SC = LivingFellows
+    local E, I, notes = SC.Expedition, SC.ExpeditionIntegration, f.notes
+    local pending = copy(debrief.integration)
+    pending.tripId = "legacy:trap:pending"
+    pending.trapLine.phase = "returning"
+    pending.trapLine.sites[1] = { id = "legacy:trap:site", x = 300, y = 100, z = 0 }
+    assert(I.valid(pending), "legacy Trap Line delivery fixture must be valid")
+    local legacy = copy(debrief)
+    legacy.trapLine, legacy.integration = nil, copy(pending)
+    legacy.notesReceipt = { tripId = pending.tripId, leader = f.actor.name, observations = {
+        { task = "trap_set", status = "worked", at = point(300, 100), siteId = "legacy:trap:site" } } }
+    local idle = { schema = 2, state = "idle", slotSqlId = 2, deliveries = { copy(pending) }, debrief = legacy }
+    local idleWithBadDestination = copy(idle)
+    idleWithBadDestination.debrief.destination = nil
+    local idleWithBadLine = copy(idle)
+    idleWithBadLine.debrief.trapLine = { phase = "wrong" }
+
+    local function checkRecoveredDelivery(saved)
+        local report = E.lastDebrief()
+        assert(report == nil and saved.debrief == nil, "incomplete legacy Trap Line debrief must be discarded")
+        assert(#saved.deliveries == 1 and saved.deliveries[1].tripId == pending.tripId
+            and saved.deliveries[1].trapLine.sites[1].id == "legacy:trap:site"
+            and E.trapLineMarkerLive(pending.trapLine.id),
+            "dropping an old debrief must preserve independent Trap Line cargo recovery")
+    end
+
+    M.withOverrides(function(set)
+        local priorNotes = notes.export()
+        set(SC, "ExpeditionNotes", notes)
+        f.reset()
+        assert(not E.restore(idleWithBadDestination), "legacy exception must not accept an invalid destination")
+        assert(not E.restore(idleWithBadLine), "legacy exception must not accept an invalid present Trap Line block")
+        local complete = copy(idle)
+        complete.debrief = debrief
+        assert(E.restore(complete))
+        assert(E.lastDebrief() and E.lastDebrief().trapLine, "complete Trap Line debrief must remain visible")
+
+        f.reset()
+        assert(E.restore(idle), "idle save must load despite an incomplete legacy Trap Line debrief")
+        local restoredIdle = assert(E.export())
+        assert(restoredIdle.schema == 2 and restoredIdle.slotSqlId == idle.slotSqlId)
+        checkRecoveredDelivery(restoredIdle)
+        local note = notes.get("trap:legacy:trap:site")
+        assert(note and note.tripId == pending.tripId, "legacy map receipt must still be published")
+
+        f.reset()
+        local started, active = E.start(f.records, planFor(f, "search"))
+        assert(started)
+        active.integration = assert(I.create(active))
+        local activeSave = E.export()
+        activeSave.debrief, activeSave.deliveries = legacy, { copy(pending) }
+        f.reset()
+        assert(E.restore(activeSave), "active save must load despite an incomplete legacy Trap Line debrief")
+        local restoredActive = assert(E.export())
+        assert(restoredActive.radioSession == activeSave.radioSession and restoredActive.scout.kind == "search"
+            and restoredActive.integration and restoredActive.integration.tripId == activeSave.integration.tripId,
+            "dropping an old debrief must preserve the current expedition and its integration")
+        checkRecoveredDelivery(restoredActive)
+        assert(notes.restore(priorNotes))
+        f.reset()
+    end)
+end
+
 local function finishRows(f, kind, mission)
     local SC, E = LivingFellows, LivingFellows.Expedition
     local validates = assert(SC_TEST_CAPTURED_LOCALS.SCExpedition.validDebrief)
@@ -466,7 +530,12 @@ local function finishRows(f, kind, mission)
     if kind == "trap_line" or kind == "forage" then
         local bad = copy(debrief)
         bad[kind == "trap_line" and "trapLine" or "forage"] = nil
-        M.emit("plans_and_links", "debrief/" .. kind .. "/missing_work_block", validates(bad))
+        local accepted = validates(bad)
+        M.emit("plans_and_links", "debrief/" .. kind .. "/missing_work_block", accepted)
+        if kind == "trap_line" then
+            assert(not accepted, "Trap Line debrief requires its work record")
+            checkLegacyTrapLineDebrief(f, debrief)
+        end
     end
 end
 

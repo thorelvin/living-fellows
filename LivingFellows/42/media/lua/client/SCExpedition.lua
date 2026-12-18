@@ -615,15 +615,24 @@ local function copyDebrief(value, omitNotesReceipt)
     return copy
 end
 
+local function missingTrapLineDebrief(value)
+    return type(value) == "table" and value.kind == "search"
+        and type(value.request) == "table" and value.request.category == "trap_line"
+        and value.trapLine == nil
+end
+
 function Expedition._restoreDebrief(value)
     local debrief = copyDebrief(value)
     if debrief and debrief.notesReceipt and SC.ExpeditionNotes then
         SC.ExpeditionNotes.publishReceipt(debrief.notesReceipt)
     end
+    -- The map receipt and the expedition's delivery records survive an incomplete legacy debrief.
+    if missingTrapLineDebrief(debrief) then return nil end
     return debrief
 end
 
-local function validDebrief(value)
+local function validDebrief(value, allowMissingTrapLine)
+    if not allowMissingTrapLine and missingTrapLineDebrief(value) then return false end
     if type(value) == "table" and value.returnCamp ~= nil then
         local camp = value.returnCamp
         if type(camp) ~= "table" or not Expedition._copyReturnCamp(camp, camp.id) then return false end
@@ -3168,7 +3177,7 @@ function Expedition.restore(saved)
         if saved.state ~= "idle" or not validSlotSqlId(saved.slotSqlId)
             or saved.roster ~= nil or saved.survivors ~= nil
             or saved.leaderId ~= nil
-            or (saved.debrief ~= nil and not validDebrief(saved.debrief))
+            or (saved.debrief ~= nil and not validDebrief(saved.debrief, true))
             or not validDeliveryList(saved.deliveries) then
             return false, "saved idle expedition slot is invalid"
         end
@@ -3204,7 +3213,7 @@ function Expedition.restore(saved)
             or not SC.ExpeditionIntegration.valid(saved.integration)))
         or not validDeliveryList(saved.deliveries)
         or not validProgressReport(saved.progressReport)
-        or (saved.debrief ~= nil and not validDebrief(saved.debrief)) then
+        or (saved.debrief ~= nil and not validDebrief(saved.debrief, true)) then
         return false, "saved expedition descriptor is invalid"
     end
     local scout = saved.scout
@@ -3482,6 +3491,7 @@ end
 function Expedition.current() return mission end
 function Expedition.lastOutcome() return lastOutcome end
 function Expedition.lastDebrief(omitNotesReceipt)
+    if missingTrapLineDebrief(lastDebrief) then return nil end
     local copy = copyDebrief(lastDebrief, omitNotesReceipt)
     if copy and copy.integration then
         for _, record in ipairs(pendingDeliveries) do
