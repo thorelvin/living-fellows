@@ -337,6 +337,18 @@ $nativeHabitActionFixtures = @(
         (Join-Path $Gameplay 'combat_action_matrix_update.lua'),
         (Join-Path $Gameplay 'combat_action_matrix_gaps.lua'),
         (Join-Path $Gameplay 'combat_action_matrix_harness.lua')) }
+@{ Name = 'combat-stage-context'; Extended = $true
+    Files = @((Join-Path $Gameplay 'combat_stage_context_fixture.lua')) + @(Get-ScGameplayFiles) + @(
+        (Join-Path $Gameplay 'combat_stage_context_harness.lua')) }
+@{ Name = 'combat-retreat-matrix'; Extended = $true
+    Golden = (Join-Path $Gameplay 'combat_retreat_matrix.golden.txt')
+    Files = @(
+        (Join-Path $Gameplay 'combat_retreat_matrix_fixture.lua'),
+        (Join-Path $Gameplay 'combat_retreat_matrix_target_observer.lua')) + @(Get-ScGameplayFiles) + @(
+        (Join-Path $Gameplay 'combat_retreat_matrix_targets.lua'),
+        (Join-Path $Gameplay 'combat_retreat_matrix_assessment.lua'),
+        (Join-Path $Gameplay 'combat_retreat_matrix_execution.lua'),
+        (Join-Path $Gameplay 'combat_retreat_matrix_harness.lua')) }
 @{ Name = 'combat-early-melee-credit'; Extended = $true
     Files = @((Join-Path $Gameplay 'combat_action_matrix_fixture.lua')) + @(Get-ScGameplayFiles) + @(
         (Join-Path $Gameplay 'combat_action_matrix_update.lua'),

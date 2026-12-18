@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.349 - Capture the combat retreat and scoring baseline
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Add deterministic coverage of target scoring, pair selection, overrun and retreat, and gate combat context reuse and action type checks.
+
 ## 0.27.348 - Finish the combat action type refactor
 
 Bridge protocol 42.22-isocompanion-41.

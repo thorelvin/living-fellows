@@ -2,6 +2,7 @@
 
 import java.io.Reader;
 import java.io.StringReader;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -106,7 +107,9 @@ public final class KahluaTestRunner {
             Object captureNames = captures == null ? null : rawget.invoke(captures, fileName);
             Object wrappers = rawget.invoke(environment, "SC_TEST_LOCAL_WRAPPERS");
             Object wrapperNames = wrappers == null ? null : rawget.invoke(wrappers, fileName);
-            try (Reader reader = openLuaSource(file, captureNames, wrapperNames)) {
+            Object probes = rawget.invoke(environment, "SC_TEST_LOCAL_PROBES");
+            Object probeRows = probes == null ? null : rawget.invoke(probes, fileName);
+            try (Reader reader = openLuaSource(file, captureNames, wrapperNames, probeRows, rawget)) {
                 closure = load.invoke(null, reader, file.toString(), environment);
             }
             long started = benchmark ? System.nanoTime() : 0;
@@ -146,8 +149,9 @@ public final class KahluaTestRunner {
     }
 
 
-    private static Reader openLuaSource(Path file, Object requestedCaptures, Object requestedWrappers) throws Exception {
-        if (requestedCaptures == null && requestedWrappers == null) {
+    private static Reader openLuaSource(Path file, Object requestedCaptures, Object requestedWrappers,
+                                        Object probeRows, Method rawget) throws Exception {
+        if (requestedCaptures == null && requestedWrappers == null && probeRows == null) {
             return Files.newBufferedReader(file, StandardCharsets.UTF_8);
         }
 
@@ -161,6 +165,7 @@ public final class KahluaTestRunner {
         String[] captures = testLocalNames(fileName, requestedCaptures);
         String[] wrappers = testLocalNames(fileName, requestedWrappers);
         String source = Files.readString(file, StandardCharsets.UTF_8);
+        if (probeRows != null) source = applyLocalProbes(fileName, source, probeRows, rawget);
         var end = Pattern.compile("(?m)^return [A-Za-z_]\\w*\\s*\\z").matcher(source);
         int insertion = end.find() ? end.start() : source.length();
 
@@ -177,6 +182,30 @@ public final class KahluaTestRunner {
         }
         return new StringReader(source.substring(0, insertion) + "\n" + setup + source.substring(insertion));
     }
+
+    // Some values (such as the ordered additions to a running score) never
+    // leave their function. Probe exact source in the isolated test load so
+    // their observation cannot add work to the shipped combat loop.
+    private static String applyLocalProbes(String fileName, String source,
+                                            Object rows, Method rawget) throws Exception {
+        for (int index = 1; ; index++) {
+            Object row = rawget.invoke(rows, (double) index);
+            if (row == null) return source;
+            Object match = rawget.invoke(row, 1.0);
+            Object replacement = rawget.invoke(row, 2.0);
+            if (!(match instanceof String needle) || needle.isEmpty()
+                    || !(replacement instanceof String code)) {
+                throw new IllegalArgumentException("Invalid Lua probe " + fileName + " #" + index);
+            }
+            int offset = source.indexOf(needle);
+            if (offset < 0 || source.indexOf(needle, offset + 1) >= 0) {
+                throw new IllegalArgumentException("Lua probe must match once: "
+                    + fileName + " #" + index + " (" + needle + ")");
+            }
+            source = source.substring(0, offset) + code + source.substring(offset + needle.length());
+        }
+    }
+
 
     private static String[] testLocalNames(String fileName, Object requested) {
         if (requested == null) return new String[0];

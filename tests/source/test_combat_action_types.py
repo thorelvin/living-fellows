@@ -16,7 +16,10 @@ from test_expedition_kinds import TripTypes
 
 CLIENT = Path(__file__).resolve().parents[2] / "LivingFellows/42/media/lua/client"
 REGISTRY = "SCCombatActionTypes.lua"
-COMBAT_FILES = {"SCCombat.lua", "SCGuardPost.lua", "SCMeleeKiting.lua"}
+COMBAT_FILES = {
+    "SCCombat.lua", "SCGuardPost.lua", "SCMeleeKiting.lua", "SCCombatSquad.lua",
+    "SCStairCombat.lua", "SCCombatTrace.lua", "SCCombatThreatModel.lua",
+}
 KINDS = frozenset({
     "approach", "backstep", "escape", "hold_range", "kite", "melee",
     "reload", "retreat", "shoot", "shove", "stomp", "unjam",
