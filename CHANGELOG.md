@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.353 - Count distinct eligible retreat fallback attempts
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Count each eligible escape square once against the existing four-fallback limit.
+
 ## 0.27.352 - Release vetoed shared retreat reservations
 
 Bridge protocol 42.22-isocompanion-41.

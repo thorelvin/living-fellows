@@ -5506,7 +5506,7 @@ local function executeRetreat(actor, player, snapshot, target, survivalCritical,
                 sharedRetreat = sharedPlan,
             })
             if ok then claimRoute(square); return true, reason end
-            return nil
+            return false
         end
         local ok, reason = trySquare(remembered, retreatPlan)
         if ok then return true, reason end
@@ -5519,9 +5519,9 @@ local function executeRetreat(actor, player, snapshot, target, survivalCritical,
         for _, candidate in ipairs(snapshot.escapeSquares or {}) do
             if attempts >= 4 then break end
             if retreatCandidateAllowed(tether, candidate.square) then
-                attempts = attempts + 1
                 ok, reason = trySquare(candidate.square)
                 if ok then return true, reason end
+                if ok == false then attempts = attempts + 1 end
             end
         end
     end

@@ -125,8 +125,8 @@ local function retreatScene(f, name, options)
         if options.shared then snapshot.escapeSquares[2] = candidate(squares.shared, 11) end
     end
     if options.alternatives then
-        -- Both the preferred escape and its duplicate spend bounded entries
-        -- in the fallback list, although the navigation request is deduplicated.
+        -- Repeat the preferred square in the list. It must never take
+        -- a distinct fallback slot once already tried.
         local more = {
             second = f.cell:getGridSquare(x - 3, y - 1, 0),
             third = f.cell:getGridSquare(x - 3, y + 1, 0),
@@ -136,6 +136,13 @@ local function retreatScene(f, name, options)
         snapshot.escapeSquares[2] = candidate(squares.first, 1)
         for index, key in ipairs({ "second", "third", "fourth" }) do
             snapshot.escapeSquares[index + 2] = candidate(more[key], 1)
+        end
+        if options.extendedAlternatives then
+            for index, key in ipairs({ "fifth", "sixth", "seventh", "eighth" }) do
+                local square = f.cell:getGridSquare(x - 4 - index, y, 0)
+                squares[key] = square
+                snapshot.escapeSquares[#snapshot.escapeSquares + 1] = candidate(square, 1)
+            end
         end
     end
     local state = { cohortKey = nameId, retreating = false, retreatUntil = now - 200 }
@@ -288,7 +295,7 @@ local function retreatCases(f, emit)
         { "preferred-route-refusal-tries-other-candidates", escape = true, shared = true,
             routes = { first_route = true }, answer = "first_route" },
         { "fallback-budget-and-duplicate-route", escape = true, alternatives = true,
-            routes = { fourth_route = true }, moves = { engine_escape = true }, answer = "engine_escape" },
+            routes = { fourth_route = true }, moves = { engine_escape = true }, answer = "fourth_route" },
         { "route-refusal-uses-engine-path", escape = true, shared = true,
             moves = { engine_escape = true }, answer = "engine_escape" },
         { "engine-path-before-tether", escape = true, tether = "edge",
