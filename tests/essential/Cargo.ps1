@@ -938,6 +938,8 @@
     (Join-Path $Client 'SCNativeCareActions.lua'),
     (Join-Path $Client 'SCNativeWorkout.lua'),
     (Join-Path $Client 'SCDowntimeActivities.lua'),
+    (Join-Path $Client 'SCDowntimeStudy.lua'),
+    (Join-Path $Client 'SCDowntimeRespect.lua'),
     (Join-Path $Client 'SCDiary.lua'),
     (Join-Path $Gameplay 'downtime_activities_contract_harness.lua')) }
 @{ Name = 'downtime-activities-of'; Extended = $true; NoConfig = $true; Files = @(

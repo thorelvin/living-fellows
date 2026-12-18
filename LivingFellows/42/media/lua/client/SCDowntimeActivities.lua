@@ -63,10 +63,10 @@ Activities.rows = {
         visual = true, restPosture = false, sleepInterruptible = true, seatedTask = true,
         coolingKey = false, probe = false },
 
-    { id = "study_corpse", family = "the_dead", module = false,
+    { id = "study_corpse", family = "the_dead", module = "DowntimeStudy",
         visual = true, restPosture = false, sleepInterruptible = false, seatedTask = false,
         coolingKey = false, probe = false },
-    { id = "pay_respects", family = "the_dead", module = false,
+    { id = "pay_respects", family = "the_dead", module = "DowntimeRespect",
         visual = true, restPosture = false, sleepInterruptible = false, seatedTask = false,
         coolingKey = false, probe = false },
 

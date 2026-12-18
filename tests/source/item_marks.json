@@ -1519,7 +1519,8 @@
     }
   },
   "LF_Respected": {
-    "kind": "not_item"
+    "kind": "not_item",
+    "detail": "SCDowntimeRespect records completed downtime on the native corpse."
   },
   "LF_RumourCacheId": {
     "kind": "item_info",
@@ -1606,7 +1607,8 @@
     "kind": "not_item"
   },
   "LF_Studied": {
-    "kind": "not_item"
+    "kind": "not_item",
+    "detail": "SCDowntimeStudy records completed downtime on the native corpse."
   },
   "LF_TaxiOffer": {
     "kind": "item_info",

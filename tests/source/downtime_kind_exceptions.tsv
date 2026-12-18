@@ -12,7 +12,7 @@ SCDowntime.lua	Downtime.showerOutfitForSave	1	0	0	0	Shower ownership gates persi
 SCDowntime.lua	Downtime.sleepPriority	1	0	0	0	Furniture sleep priority checks the native bed descriptor.
 SCDowntime.lua	Downtime.update	6	1	0	0	The downtime decision still names special wash cleanup, field breaks, recovery and sleep intervention.
 SCDowntime.lua	Downtime.wakeForAlarm	1	0	0	0	Alarm dispatch still identifies sleepers with the native bed-rest kind.
-SCDowntime.lua	Study.duration	2	0	0	0	Corpse study and respects have distinct visual durations in the embedded owner.
+SCDowntime.lua	Study.duration	1	0	0	0	The Study owner retains the distinct visual duration for paying respects.
 SCDowntime.lua	ambientCooling	0	9	0	0	The existing cooldown table still assigns intervals per ambient activity.
 SCDowntime.lua	approachFurniture	1	0	0	0	Bed approach may include a visit to the room light switch.
 SCDowntime.lua	approachWashSource	1	0	0	0	The shower requires entry to the fixture square.

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.334 - 0.27.334 Give Study and Respect their own activity owners
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Move corpse study and paying respects into their own activity owners.
+
 ## 0.27.333 - 0.27.333 Declare the downtime activity contract
 
 Bridge protocol 42.22-isocompanion-41.

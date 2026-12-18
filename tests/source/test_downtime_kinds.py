@@ -23,6 +23,8 @@ SHARED = "SCDowntime.lua"
 FORMS = ("kind", "selector", "lookup", "identity")
 HEADER = ("file", "function", *FORMS, "reason")
 LOOKUP_EDGES = {(REGISTRY, "Activities.bindActivity"), (REGISTRY, "Activities.of")}
+# Keep the original allowance when a function moves to its owning module.
+ORIGINS = {("SCDowntimeStudy.lua", "Study.duration"): (SHARED, "Study.duration")}
 # These calls select activity policy rather than carrying action names as data.
 KIND_ARGUMENTS = {
     "ambientCooling": 1,
@@ -276,8 +278,10 @@ def counts(client):
         for index, ref in sorted(set(scan.scans()), key=lambda item: (item[0], item[1].form, item[1].kind)):
             if scan.in_registry_table(index) or ref.kind in own:
                 continue
-            key = (filename, scan.owners[index], ref.form)
-            found[key].append((bisect_right(newlines, scan.raw[index].start) + 1, ref.kind))
+            location = filename, scan.owners[index]
+            origin = ORIGINS.get(location, location)
+            key = (*origin, ref.form)
+            found[key].append((filename, bisect_right(newlines, scan.raw[index].start) + 1, ref.kind))
     return found
 
 
@@ -332,8 +336,8 @@ def main():
             print(f"DOWNTIME_KINDS_RATCHET_FAIL new or increased exception {file}:{function} {form}")
         for file, function, form in sorted(actual - permitted):
             key = file, function, form
-            locations = ",".join(f"{line}({kind})" for line, kind in found[key])
-            print(f"DOWNTIME_KINDS_RATCHET_FAIL {file}:{locations} {function} {form} "
+            locations = ",".join(f"{path}:{line}({kind})" for path, line, kind in found[key])
+            print(f"DOWNTIME_KINDS_RATCHET_FAIL {locations} {function} {form} "
                   f"{permitted[key]} -> {actual[key]}")
         if permitted - ceiling or actual - permitted:
             return 1
