@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.326 - Move expedition departure and site work into trip policies
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Share expedition preparation and return routing. Keep gear, cargo, work windows and cleanup with their trip types while preserving the original priorities.
+
 ## 0.27.325 - Restore readable expedition type checks
 
 Bridge protocol 42.22-isocompanion-41.

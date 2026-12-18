@@ -48,9 +48,33 @@ for index, row in ipairs(Kinds.rows) do
         assert(row.id == "home", row.id .. " needs repeat-plan hooks")
     end
     for _, hook in ipairs({ "beforeClock", "trapReturn", "fuelCleanup", "woodCarReturn",
-        "woodReturn", "forageReturn", "preparation", "fuelParked", "woodSafety" }) do
+        "woodReturn", "forageReturn", "fuelParked", "woodSafety" }) do
         assert(row.pulse[hook] == false or type(row.pulse[hook]) == "function",
             row.id .. " has an incomplete pulse hook " .. hook)
+    end
+    if row.departure then
+        assert(row.departure.begin == true and type(row.departure.cargoWeight) == "function")
+        for _, hook in ipairs({ "pending", "update", "finish", "cargoOverride", "keepItems",
+            "prepareCargo", "reopen", "retry" }) do
+            assert(row.departure[hook] == false or type(row.departure[hook]) == "function",
+                row.id .. " has an incomplete departure hook " .. hook)
+        end
+        for _, field in ipairs({ "pendingOrder", "finishOrder", "cargoOrder" }) do
+            assert(row.departure[field] == false or type(row.departure[field]) == "number")
+        end
+    else
+        assert(row.id == "home", row.id .. " needs departure hooks")
+    end
+    if row.site then
+        for _, hook in ipairs({ "beforeReturn", "settleReturn", "cancelPreparation", "cancelWork", "recordEnd", "started" }) do
+            assert(row.site[hook] == false or type(row.site[hook]) == "function",
+                row.id .. " has an incomplete site hook " .. hook)
+        end
+        for _, field in ipairs({ "beforeReturn", "settleReturn" }) do
+            local order = row.site[field .. "Order"]
+            assert((row.site[field] and type(order) == "number") or (not row.site[field] and order == false),
+                row.id .. " has an invalid site return order")
+        end
     end
     for _, hook in ipairs({ "create", "cargo", "validate", "updateBeforeReady",
         "updateReady", "updateNoItem", "updateItem" }) do

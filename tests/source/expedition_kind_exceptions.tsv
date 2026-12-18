@@ -1,8 +1,6 @@
 file	function	kind	block	category	row	reason
 SCDecision.lua	commandsFor	0	1	0	0	Existing cross-module trip-type dependency outside the feature owner.
-SCExpedition.lua	Expedition._beginDeparturePreparation	4	0	0	0	Existing gear, departure or site policy pending the E2 hook migration.
 SCExpedition.lua	Expedition._copyDebriefFields	0	0	0	1	Existing shared expedition path still names an individual trip type.
-SCExpedition.lua	Expedition._finishDeparturePreparation	1	17	0	0	Existing gear, departure or site policy pending the E2 hook migration.
 SCExpedition.lua	Expedition._fishingSearchAt	0	1	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition._isWalkingRoadPause	1	0	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition._noteForage	0	2	0	0	Existing shared expedition path still names an individual trip type.
@@ -13,7 +11,6 @@ SCExpedition.lua	Expedition._recordForage	0	5	0	0	Existing shared expedition pat
 SCExpedition.lua	Expedition._returnDebrief	2	0	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition._routeScoutLeg	1	22	0	0	Existing expedition dispatch policy pending the E3 hook migration.
 SCExpedition.lua	Expedition._stopForageWork	0	1	0	0	Existing shared expedition path still names an individual trip type.
-SCExpedition.lua	Expedition._syncDeparturePreparation	0	6	0	0	Existing gear, departure or site policy pending the E2 hook migration.
 SCExpedition.lua	Expedition.applyHomeRadioPush	1	0	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition.approachWoodSource	0	1	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition.cancelForage	0	1	0	0	Existing shared expedition path still names an individual trip type.
@@ -46,7 +43,6 @@ SCExpedition.lua	Expedition.queueForceEntry	1	0	0	0	Existing shared expedition p
 SCExpedition.lua	Expedition.receiptPending	0	4	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition.repeatReadiness	7	0	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition.resolvePlace	1	0	0	0	Existing shared expedition path still names an individual trip type.
-SCExpedition.lua	Expedition.retryDeparturePreparation	0	2	0	0	Existing gear, departure or site policy pending the E2 hook migration.
 SCExpedition.lua	Expedition.scoutReturnWaypointFor	1	0	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition.searchLootRemaining	0	1	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition.searchSiteFor	0	1	0	0	Existing shared expedition path still names an individual trip type.
@@ -60,7 +56,6 @@ SCExpedition.lua	Expedition.startWoodCollection	0	2	0	0	Existing shared expediti
 SCExpedition.lua	Expedition.testSearchCategoryFor	0	2	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition.testSearchFor	0	3	1	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition.testSearchMissionIdFor	0	1	0	0	Existing shared expedition path still names an individual trip type.
-SCExpedition.lua	Expedition.updateDeparturePreparation	3	7	1	0	Existing gear, departure or site policy pending the E2 hook migration.
 SCExpedition.lua	Expedition.woodMarkerLive	0	1	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Expedition.woodRequestFor	0	1	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	Restore.copyWalkingScout	3	3	0	1	Existing save schema discrimination and legacy work-block validation.
@@ -88,7 +83,7 @@ SCExpedition.lua	ScoutPulse.woodReturn	0	1	0	0	Existing shared expedition path s
 SCExpedition.lua	ScoutPulse.woodSafety	0	1	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	ScoutPulse.woodWorking	0	1	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	announceDeparture	1	0	0	0	Existing shared expedition path still names an individual trip type.
-SCExpedition.lua	beginSearchAtSite	0	16	2	0	Existing gear, departure or site policy pending the E2 hook migration.
+SCExpedition.lua	beginSearchAtSite	0	1	0	0	Existing gear, departure or site policy pending the E2 hook migration.
 SCExpedition.lua	buildScout	0	1	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	copySearch	0	0	1	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	debriefContext.finishWork	0	2	0	0	Existing shared expedition path still names an individual trip type.
@@ -108,7 +103,6 @@ SCExpedition.lua	select#5	0	1	0	0	Existing save schema discrimination and legacy
 SCExpedition.lua	select#7	1	0	0	0	Existing save schema discrimination and legacy work-block validation.
 SCExpedition.lua	select#8	0	1	0	0	Existing save schema discrimination and legacy work-block validation.
 SCExpedition.lua	selectWoodSite	1	0	0	0	Existing shared expedition path still names an individual trip type.
-SCExpedition.lua	startReturnFromSite	0	19	1	0	Existing gear, departure or site policy pending the E2 hook migration.
 SCExpedition.lua	travelBudgetPhase	0	2	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	unstartedSearchReturn	0	3	0	0	Existing shared expedition path still names an individual trip type.
 SCExpedition.lua	updateWaypointCohesion	0	4	0	0	Existing shared expedition path still names an individual trip type.
@@ -150,7 +144,6 @@ SCExpeditionIntegration.lua	woodRecord	1	0	0	0	Existing named record ownership r
 SCExpeditionKinds.lua	Kinds.forageOf	0	1	0	0	Existing named row fallback or shared policy outside trip definition declarations.
 SCExpeditionKinds.lua	Kinds.hasRadioStatus	0	4	0	0	Existing named row fallback or shared policy outside trip definition declarations.
 SCExpeditionKinds.lua	Kinds.plannerTrapTask	0	0	0	3	Existing named row fallback or shared policy outside trip definition declarations.
-SCExpeditionKinds.lua	Kinds.preparationPending	0	0	0	3	Existing named row fallback or shared policy outside trip definition declarations.
 SCExpeditionKinds.lua	Kinds.trapLineOf	0	1	0	0	Existing named row fallback or shared policy outside trip definition declarations.
 SCExpeditionRoute.lua	Route.allowInteriorAccess	1	0	0	0	Existing cross-module trip-type dependency outside the feature owner.
 SCExpeditionTargets.lua	T.resolveAtPoint	2	0	0	0	Existing cross-module trip-type dependency outside the feature owner.

@@ -43,6 +43,37 @@ function TrapLine.copy(value, validPoint, copyPoint)
     return result
 end
 
+function TrapLine.siteTravelReturn(active, itinerary, reason, context, nextStep)
+    local line = itinerary.trapLine
+    local car = itinerary.vehicle
+    if not line or not car or car.state == "abandoned" then
+        return nextStep(active, itinerary, reason, context)
+    end
+    if car.leg == "home" or car.state == "home_wait" then
+        line.pendingReturn = nil
+        return true, "returning"
+    end
+    return SC.ExpeditionCar.requestReturn(active, SC.GameplayUtil.nowMs(), reason)
+end
+
+function TrapLine.siteWorkReturn(active, itinerary, reason, context, nextStep)
+    local line = itinerary.trapLine
+    if line and line.phase ~= "delivered" then
+        local stopped, stopReason = SC.Expedition._stopTrapLineWork(active, "trap_line_returning")
+        if stopped ~= true then
+            line.pendingReturn = reason
+            return false, stopReason or "trap_line_action_settling"
+        end
+        line.pendingReturn, line.phase = nil, "returning"
+    end
+    return nextStep(active, itinerary, reason, context)
+end
+
+function TrapLine.siteStarted(scout)
+    local line = scout.trapLine
+    if line then line.phase = "working" end
+end
+
 function TrapLine.stopWork(active, reason)
     local leader = active and active.leader
     if not active or not active.scout or not active.scout.trapLine
