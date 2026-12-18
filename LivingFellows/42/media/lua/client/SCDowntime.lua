@@ -4150,7 +4150,8 @@ local function candidates(actor, commands, state, current, desiredKind, requeste
         return visit and { visit } or {}
     end
     if desiredKind == "smoke_break" or desiredKind == "drink_break" then
-        local activity = SC.Habits and SC.Habits.candidate(actor, commands, state.washSnapshot, current, desiredKind)
+        local activity = SC.Habits and SC.Habits.candidate(actor, commands,
+            state.washSnapshot, current, desiredKind, readOnly)
         return activity and activity.kind == desiredKind and { activity } or {}
     end
     local ambient = desiredKind == nil

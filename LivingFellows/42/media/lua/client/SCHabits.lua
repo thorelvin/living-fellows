@@ -67,10 +67,15 @@ local function recordFor(actor)
     return id and SC.Registry and SC.Registry.byId(id) or nil
 end
 
-local function savedFor(record)
+local emptyDowntime = {}
+local function savedFor(record, readOnly)
     if not record or not record.state then return nil end
-    if type(record.state.downtime) ~= "table" then record.state.downtime = {} end
-    return record.state.downtime
+    local saved = record.state.downtime
+    if type(saved) == "table" then return saved end
+    if readOnly then return emptyDowntime end
+    saved = {}
+    record.state.downtime = saved
+    return saved
 end
 
 local function gameHours()
@@ -87,23 +92,22 @@ local function roll(record, salt, size)
     return math.abs(U().stableHash(tostring(record.id) .. ":" .. salt)) % size
 end
 
-function Habits.smokingProfile(actor)
+function Habits.smokingProfile(actor, readOnly)
     local record = recordFor(actor)
     if not record or not record.recruited then return nil end
     if CharacterTrait and CharacterTrait.SMOKER
         and U().call(actor, "hasTrait", CharacterTrait.SMOKER) == true then
         return "smoker"
     end
-    local saved = savedFor(record)
+    local saved = savedFor(record, readOnly)
     if not saved then return nil end
-    if saved.smokingHabit == nil then
+    local profile = saved.smokingHabit
+    if profile == nil then
         local choice = not record.restored and roll(record, "smoking-habit", 100)
-        saved.smokingHabit = choice == 0 and "social"
-            or choice == 1 and "former" or "none"
+        profile = choice == 0 and "social" or choice == 1 and "former" or "none"
+        if not readOnly then saved.smokingHabit = profile end
     end
-    if saved.smokingHabit == "social" or saved.smokingHabit == "former" then
-        return saved.smokingHabit
-    end
+    if profile == "social" or profile == "former" then return profile end
 end
 
 function Habits.noteKill(actor, zombie, now)
@@ -217,9 +221,9 @@ local function smokeCompany(actor, now, snapshot)
     end
 end
 
-local function smokingCandidate(actor, commands, snapshot, now)
-    local saved = savedFor(recordFor(actor))
-    local profile = saved and Habits.smokingProfile(actor)
+local function smokingCandidate(actor, commands, snapshot, now, readOnly)
+    local saved = savedFor(recordFor(actor), readOnly)
+    local profile = saved and Habits.smokingProfile(actor, readOnly)
     if not profile or not freshCalm(snapshot, now) or not eligible(actor, commands)
         or U().characterStatValue(actor, "FATIGUE", 0) >= 0.70 then return nil end
     local hour = gameHours()
@@ -277,17 +281,19 @@ local drinkLines = {
     },
 }
 
-function Habits.drinkingProfile(actor)
+function Habits.drinkingProfile(actor, readOnly)
     local record = recordFor(actor)
     if not record or not record.recruited then return nil end
-    local saved = savedFor(record)
+    local saved = savedFor(record, readOnly)
     if not saved then return nil end
-    if saved.drinkingHabit == nil then
+    local profile = saved.drinkingHabit
+    if profile == nil then
         local choice = not record.restored and roll(record, "drinking-habit", 100)
-        saved.drinkingHabit = (choice == 0 or choice == 1) and "occasional"
+        profile = (choice == 0 or choice == 1) and "occasional"
             or choice == 2 and "dependent" or choice == 3 and "recovery" or "none"
+        if not readOnly then saved.drinkingHabit = profile end
     end
-    return saved.drinkingHabit ~= "none" and saved.drinkingHabit or nil
+    return profile ~= "none" and profile or nil
 end
 
 function Habits.isImpairedDriver(actor)
@@ -304,14 +310,14 @@ local function beverageCap(actor, item, storage)
     return opened and drinkCaps[fluidType] or nil
 end
 
-local function drinkCandidate(actor, commands, snapshot, now)
-    local profile = Habits.drinkingProfile(actor)
+local function drinkCandidate(actor, commands, snapshot, now, readOnly)
+    local profile = Habits.drinkingProfile(actor, readOnly)
     if profile ~= "occasional" and profile ~= "dependent" then return nil end
     if not freshCalm(snapshot, now) or not eligible(actor, commands)
         or (commands.order ~= "base_duty" and commands.order ~= "stay")
         or not SC.BaseLife.isInside(actor) or Habits.isImpairedDriver(actor)
         or U().characterStatValue(actor, "FATIGUE", 0) >= 0.70 then return nil end
-    local saved = savedFor(recordFor(actor))
+    local saved = savedFor(recordFor(actor), readOnly)
     local hour = gameHours()
     if not hour or hour < cooldownHour(saved.nextDrinkHour) then return nil end
     if profile == "occasional" then
@@ -324,11 +330,11 @@ local function drinkCandidate(actor, commands, snapshot, now)
         fact = { activity = "drink_break" } }
 end
 
-function Habits.candidate(actor, commands, snapshot, now, desiredKind)
-    if desiredKind == "smoke_break" then return smokingCandidate(actor, commands, snapshot, now) end
-    if desiredKind == "drink_break" then return drinkCandidate(actor, commands, snapshot, now) end
-    local smoke = smokingCandidate(actor, commands, snapshot, now)
-    local drink = drinkCandidate(actor, commands, snapshot, now)
+function Habits.candidate(actor, commands, snapshot, now, desiredKind, readOnly)
+    if desiredKind == "smoke_break" then return smokingCandidate(actor, commands, snapshot, now, readOnly) end
+    if desiredKind == "drink_break" then return drinkCandidate(actor, commands, snapshot, now, readOnly) end
+    local smoke = smokingCandidate(actor, commands, snapshot, now, readOnly)
+    local drink = drinkCandidate(actor, commands, snapshot, now, readOnly)
     if drink and (not smoke or drink.score > smoke.score) then return drink end
     return smoke
 end

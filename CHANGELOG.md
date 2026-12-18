@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.330 - 0.27.330 Keep habit capability checks read-only
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Keep smoke and drink capability checks from writing saved habit defaults.
+
 ## 0.27.329 - 0.27.329 Enforce the radio setup cooldown
 
 Bridge protocol 42.22-isocompanion-41.

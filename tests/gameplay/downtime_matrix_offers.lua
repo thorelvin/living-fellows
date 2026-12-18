@@ -255,6 +255,45 @@ local function capabilityRow(name, kind, options, squareRequested)
     })
 end
 
+local function checkReadOnlyHabitProfiles()
+    local changed = {}
+    for _, case in ipairs({
+        { kind = "smoke_break", field = "smokingHabit", roll = 0, profile = "social" },
+        { kind = "drink_break", field = "drinkingHabit", roll = 2, profile = "dependent" },
+    }) do
+        for _, shape in ipairs({ "existing", "missing", "legacy" }) do
+            local actor, member, runtime, state, _, captures = M.reset(case.kind, { world = "home", now = 315000 })
+            local restoreHabits = installHabits(member, state, { habits = "uninitialized" })
+            local hash = U.stableHash
+            U.stableHash = function(value)
+                if value == member.id .. ":" .. case.field:gsub("Habit", "-habit") then return case.roll end
+                return hash(value)
+            end
+            member.restored = false
+            local original
+            if shape == "existing" then original = { retained = "receipt" } end
+            if shape == "legacy" then original = "legacy-value" end
+            member.state.downtime = original
+            for _, requested in ipairs({ false, U.squareOf(actor) }) do
+                local accepted, reason = D.canPerform(actor, case.kind, requested or nil)
+                assert(accepted == true and reason == case.kind, case.kind .. " lost eligible capability")
+                if member.state.downtime ~= original
+                    or shape == "existing" and (original[case.field] ~= nil or original.retained ~= "receipt") then
+                    changed[#changed + 1] = case.kind .. "/" .. shape .. (requested and "/square" or "/any")
+                end
+            end
+            local offered = captureCandidates(actor, runtime, state, captures, case.kind, nil, false)
+            assert(offered[1] and offered[1].kind == case.kind
+                and member.state.downtime[case.field] == case.profile, case.kind .. " lost normal profile initialization")
+            if shape == "existing" then assert(original.retained == "receipt") end
+            restoreHabits()
+        end
+    end
+    assert(#changed == 0, "read-only habit enquiries wrote saved profiles: " .. table.concat(changed, ", "))
+end
+
+checkReadOnlyHabitProfiles()
+
 local worlds = {
     { key = "empty", world = "empty", probeDue = false },
     { key = "home", world = "home", probeDue = true, now = 315000 },
