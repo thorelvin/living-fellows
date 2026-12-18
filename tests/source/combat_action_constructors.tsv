@@ -20,7 +20,6 @@ SCCombat.lua	actionUtilities	constructor	retreat	kind = retreat	1	Existing liter
 SCCombat.lua	actionUtilities	constructor	shoot	kind = shoot	1	Existing literal offer identity.
 SCCombat.lua	actionUtilities	constructor	shove	kind = shove	3	Existing literal offer identity.
 SCCombat.lua	actionUtilities	constructor	unjam	kind = unjam	1	Existing literal offer identity.
-SCCombat.lua	execute	constructor	hold_range	kind = hold_range	1	Existing literal offer identity.
 SCCombat.lua	rangedReposition	constructor	backstep	kind = backstep	1	Existing literal offer identity.
 SCCombat.lua	retainGroundedLaneAction	constructor	hold_range	kind = hold_range	1	Existing literal offer identity.
 SCCombat.lua	retainGroundedLaneAction	constructor	kite	kind = kite	1	Existing literal offer identity.

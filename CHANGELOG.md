@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.345 - Dispatch combat through action executors
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Route action execution through named type handlers and keep withdrawal, guard movement and strike checks in their existing order.
+
 ## 0.27.344 - Declare the combat action type contract
 
 Bridge protocol 42.22-isocompanion-41.

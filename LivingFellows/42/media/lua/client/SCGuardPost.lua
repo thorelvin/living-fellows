@@ -443,7 +443,7 @@ end
 
 -- Fixed posts still need a little footwork when a zombie crowds the weapon.
 -- Keep the endpoint inside the existing hold radius, with no chase or slope.
-function Post.combatStep(actor, state, snapshot, target, action)
+function Post.combatStep(actor, state, snapshot, target, action, guardMove)
     local p = state.position
     local ax, ay, az = U().position(actor)
     if not p or not ax or math.floor(az or 0) ~= p.z or not U().sameFloor(actor, target.actor) then return nil end
@@ -463,8 +463,8 @@ function Post.combatStep(actor, state, snapshot, target, action)
     local square = U().gridSquare(math.floor(x), math.floor(y), p.z)
     if not usable(square) or not SC.Navigation.openSegment(actor, x, y, p.z)
         or not SC.CombatSquad.safePosition(actor, target.actor, x, y, p.z, snapshot, U().nowMs()) then return nil end
-    local accepted, reason = U().move(actor, "walk", { action = action.kind == "kite" and "lateral_kite"
-        or action.kind == "approach" and "combat_approach" or "backstep",
+    local accepted, reason = U().move(actor, "walk", { action = guardMove or (action.kind == "kite" and "lateral_kite"
+        or action.kind == "approach" and "combat_approach" or "backstep"),
         target = target.actor, awayFrom = target.actor, dx = x - ax, dy = y - ay,
         keepFacing = true, weaponReady = true, microSteered = true,
         movementTarget = true, targetPosition = { x = x, y = y, z = p.z },

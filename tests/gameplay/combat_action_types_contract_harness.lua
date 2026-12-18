@@ -20,7 +20,7 @@ local fields = { "strike", "footwork", "withdraw", "drawFirst", "lane", "guardMo
     "offenseReason", "alternateOffenseReason" }
 local offense = {}
 local count = 0
-local bindings = {}
+local bindings, executors = {}, {}
 for id, row in Types.entries() do
     local properties = assert(expected[id], "undeclared combat action " .. id)
     assert(row.id == id and Types.byId(id) == row and Types.of({ kind = id }) == row,
@@ -38,6 +38,10 @@ for id, row in Types.entries() do
     assert(row.acceptedReason == id, id .. " has wrong default reason")
     assert(row.executeHook == id and type(row.execute) == "function",
         id .. " has no bound executor")
+    assert((row.guardFallback and row.guardFallback.id or false) == (properties.footwork and "hold_range" or false),
+        id .. " has wrong guard fallback")
+    assert(not executors[row.execute], id .. " shares a bound executor")
+    executors[row.execute] = true
     bindings[row.executeHook] = row.execute
     if properties.offenseReason then offense[properties.offenseReason] = true end
     if properties.alternateOffenseReason then offense[properties.alternateOffenseReason] = true end

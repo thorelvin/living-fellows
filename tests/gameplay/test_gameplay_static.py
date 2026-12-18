@@ -644,7 +644,8 @@ def main() -> int:
             "loot haul observation is not guarded in the decision pulse")
     # Closing in is decided in one place, which a covered squad plan can open
     # (horde plan phase 3); the old inline isolation test must not return.
-    require("local isolatedFront = Combat.openFront(snapshot, target, readiness)" in sources["SCCombat.lua"]
+    require(re.search(r"(?:local |context\.)isolatedFront = Combat\.openFront\(snapshot, target, readiness\)",
+                      sources["SCCombat.lua"]) is not None
             and "readiness.close <= 1 and readiness.occupiedSectors <= 1" not in sources["SCCombat.lua"],
             "combat approach does not use the squad-aware open front")
     # Stair rule 2: combat movement and escape squares refuse the stairs.
@@ -1017,18 +1018,23 @@ def main() -> int:
     approach_guard = sources["SCCombat.lua"]
     require("if moveX == nil and target.rescue ~= true" not in approach_guard,
             "approach coordination is gated on a missing movement vector again")
-    approach_execution = approach_guard.split('elseif action.kind == "approach" then', 1)[1].split(
-        'elseif action.kind == "backstep" then', 1)[0]
-    require('if target.rescue ~= true and yield then' in approach_execution
-            and approach_execution.count('Combat.engagementPlan(') == 1
-            and 'Combat.engagementAim(' not in approach_execution
-            and 'Combat.shouldYieldEngagement(' not in approach_execution
-            and approach_execution.index('Combat.engagementPlan(')
-                < approach_execution.index('accepted, nativeReason = utility.move('),
+    approach_plan = re.search(r"(?ms)^    local function approachAim\(.*?^    end$", approach_guard)
+    approach_execution = re.search(r"(?ms)^    function Execute\.approach\(.*?^    end$", approach_guard)
+    require(approach_plan is not None and approach_execution is not None,
+            "combat approach must retain named planning and movement steps")
+    plan_body, execute_body = approach_plan.group(), approach_execution.group()
+    plan_call, move_call = execute_body.find("approachAim("), execute_body.find("utility.move(")
+    require('if target.rescue ~= true and yield then' in execute_body
+            and plan_body.count('Combat.engagementPlan(') == 1
+            and execute_body.count('approachAim(') == 1
+            and 'Combat.engagementAim(' not in plan_body + execute_body
+            and 'Combat.shouldYieldEngagement(' not in plan_body + execute_body
+            and 0 <= plan_call < execute_body.find("if moveX == nil") < move_call,
             "approach coordination must retain one proven plan before movement")
     # A climbable barrier keeps the approach alive so execution can route it.
     require("action.requiresRoute = true" in approach_guard
-            and "action.barrierKind = string.sub(vectorReason, 9)" in approach_guard,
+            and re.search(r"action\.barrierKind = string\.sub\((?:vectorReason|reason), 9\)",
+                          approach_guard) is not None,
             "a routable barrier is dropped before execution can route it")
 
     combat_source = sources["SCCombat.lua"]
@@ -1192,7 +1198,7 @@ def main() -> int:
     require("SC.GuardPost.autoPick(fresh, previous, player, now)" in squad_source
             and "Squad.covering(actor, plan, snapshot, now)" in squad_source
             and "SC.GuardPost.autoForActor(actor, state.squadPlan, commands)" in sources["SCCombat.lua"]
-            and "SC.GuardPost.realign(actor, state.guardPost, snapshot, target)" in sources["SCCombat.lua"]
+            and "SC.GuardPost.realign(actor, guard, snapshot, target)" in sources["SCCombat.lua"]
             and "SC.GuardPost.coveredDoor(actor, guard, snapshot)" in sources["SCCombat.lua"]
             and "function Post.autoPick" in guard_post,
             "safe ground, doorway holds and the covering rear guard must stay wired into the squad plan and combat")

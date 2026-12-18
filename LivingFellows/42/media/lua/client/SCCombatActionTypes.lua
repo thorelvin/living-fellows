@@ -12,6 +12,7 @@ Types.contract = {
     drawFirst = "Can draw the selected weapon before dispatch.",
     lane = "Lane geometry family used for a strike.",
     guardMove = "Movement request used by the guard post.",
+    guardFallback = "Bound hold type used when guard footwork stays at its post.",
     executeHook = "Name of the executor supplied by Combat.",
     execute = "Bound executor, or false before Combat loads.",
     acceptedReason = "Default accepted action reason.",
@@ -22,68 +23,71 @@ Types.contract = {
 local rows = {
     approach = {
         id = "approach", strike = false, footwork = true, withdraw = false, drawFirst = true,
-        lane = false, guardMove = "combat_approach", executeHook = "approach", execute = false,
+        lane = false, guardMove = "combat_approach", guardFallback = "hold_range", executeHook = "approach", execute = false,
         acceptedReason = "approach", offenseReason = false, alternateOffenseReason = false,
     },
     backstep = {
         id = "backstep", strike = false, footwork = true, withdraw = false, drawFirst = false,
-        lane = false, guardMove = "backstep", executeHook = "backstep", execute = false,
+        lane = false, guardMove = "backstep", guardFallback = "hold_range", executeHook = "backstep", execute = false,
         acceptedReason = "backstep", offenseReason = false, alternateOffenseReason = false,
     },
     escape = {
         id = "escape", strike = false, footwork = false, withdraw = true, drawFirst = false,
-        lane = false, guardMove = false, executeHook = "escape", execute = false,
+        lane = false, guardMove = false, guardFallback = false, executeHook = "escape", execute = false,
         acceptedReason = "escape", offenseReason = false, alternateOffenseReason = false,
     },
     hold_range = {
         id = "hold_range", strike = false, footwork = false, withdraw = false, drawFirst = true,
-        lane = false, guardMove = false, executeHook = "hold_range", execute = false,
+        lane = false, guardMove = false, guardFallback = false, executeHook = "hold_range", execute = false,
         acceptedReason = "hold_range", offenseReason = false, alternateOffenseReason = false,
     },
     kite = {
         id = "kite", strike = false, footwork = true, withdraw = false, drawFirst = false,
-        lane = false, guardMove = "lateral_kite", executeHook = "kite", execute = false,
+        lane = false, guardMove = "lateral_kite", guardFallback = "hold_range", executeHook = "kite", execute = false,
         acceptedReason = "kite", offenseReason = false, alternateOffenseReason = false,
     },
     melee = {
         id = "melee", strike = true, footwork = false, withdraw = false, drawFirst = true,
-        lane = "melee", guardMove = false, executeHook = "melee", execute = false,
+        lane = "melee", guardMove = false, guardFallback = false, executeHook = "melee", execute = false,
         acceptedReason = "melee", offenseReason = "melee", alternateOffenseReason = "anticipatory_melee",
     },
     reload = {
         id = "reload", strike = false, footwork = false, withdraw = false, drawFirst = true,
-        lane = false, guardMove = false, executeHook = "reload", execute = false,
+        lane = false, guardMove = false, guardFallback = false, executeHook = "reload", execute = false,
         acceptedReason = "reload", offenseReason = false, alternateOffenseReason = false,
     },
     retreat = {
         id = "retreat", strike = false, footwork = false, withdraw = true, drawFirst = false,
-        lane = false, guardMove = false, executeHook = "retreat", execute = false,
+        lane = false, guardMove = false, guardFallback = false, executeHook = "retreat", execute = false,
         acceptedReason = "retreat", offenseReason = false, alternateOffenseReason = false,
     },
     shoot = {
         id = "shoot", strike = true, footwork = false, withdraw = false, drawFirst = true,
-        lane = "ranged", guardMove = false, executeHook = "shoot", execute = false,
+        lane = "ranged", guardMove = false, guardFallback = false, executeHook = "shoot", execute = false,
         acceptedReason = "shoot", offenseReason = "shoot", alternateOffenseReason = false,
     },
     shove = {
         id = "shove", strike = true, footwork = false, withdraw = false, drawFirst = false,
-        lane = "melee", guardMove = false, executeHook = "shove", execute = false,
+        lane = "melee", guardMove = false, guardFallback = false, executeHook = "shove", execute = false,
         acceptedReason = "shove", offenseReason = "shove", alternateOffenseReason = false,
     },
     stomp = {
         id = "stomp", strike = true, footwork = false, withdraw = false, drawFirst = false,
-        lane = "melee", guardMove = false, executeHook = "stomp", execute = false,
+        lane = "melee", guardMove = false, guardFallback = false, executeHook = "stomp", execute = false,
         acceptedReason = "stomp", offenseReason = "stomp", alternateOffenseReason = false,
     },
     unjam = {
         id = "unjam", strike = false, footwork = false, withdraw = false, drawFirst = true,
-        lane = false, guardMove = false, executeHook = "unjam", execute = false,
+        lane = false, guardMove = false, guardFallback = false, executeHook = "unjam", execute = false,
         acceptedReason = "unjam", offenseReason = false, alternateOffenseReason = false,
     },
 }
 
 Types.offenseReasons = {}
 for _, row in pairs(rows) do
+    if row.guardFallback then
+        row.guardFallback = assert(rows[row.guardFallback], row.id .. " has no guard fallback")
+    end
     if row.offenseReason then Types.offenseReasons[row.offenseReason] = true end
     if row.alternateOffenseReason then Types.offenseReasons[row.alternateOffenseReason] = true end
 end

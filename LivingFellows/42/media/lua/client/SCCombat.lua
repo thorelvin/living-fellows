@@ -5845,38 +5845,13 @@ local function closingBackpedal(actor, snapshot, target, weapon, state, now)
     return moved == true
 end
 
-local function execute(actor, player, snapshot, target, weapon, action, commands, state)
-    local utility = U()
-    state = state or stateFor(actor)
-    local targetActor = target and target.actor
-    if action.kind == "retreat" or action.kind == "escape" then
-        local accepted, reason = executeRetreat(actor, player, snapshot, target,
-            action.kind == "escape", state, commands)
-        noteForwardRetreat(state, target, utility.nowMs(), accepted, reason)
-        return accepted, reason
-    end
-    if state.guardPost and not state.guardPost.withdrawn and not action.stairStepBack
-        and (action.kind == "approach" or action.kind == "kite" or action.kind == "backstep") then
-        if not SC.GuardPost.atPosition(actor, state.guardPost)
-            and (target and target.distanceSq or math.huge) > 2.5^2 then
-            return SC.GuardPost.move(actor, state.guardPost, snapshot)
-        end
-        if state.guardPost.post and state.guardPost.post.kind == "door" then
-            local stepped, reason = SC.GuardPost.realign(actor, state.guardPost, snapshot, target)
-            if stepped ~= nil then return stepped, reason end
-        end
-        -- A safe-ground seat not reached yet, with a zombie close, leaves the
-        -- ordinary footwork alone: standing still in the open is no seat.
-        local seatPending = state.guardPost.auto and not SC.GuardPost.atPosition(actor, state.guardPost)
-        if not seatPending and state.guardPost.post and state.guardPost.post.kind == "stairs"
-            and (action.kind == "backstep" or action.kind == "kite" or action.kind == "approach") then
-            local stepped, reason = SC.GuardPost.combatStep(actor, state.guardPost, snapshot, target, action)
-            if stepped ~= nil then return stepped, reason end
-        end
-        if not seatPending then action = { kind = "hold_range", score = action.score, guardHold = true } end
-    end
-    if action.kind == "shoot" or action.kind == "melee"
-        or action.kind == "shove" or action.kind == "stomp" then
+local execute = (function()
+    local Execute = {}
+    local types = SC.CombatActionTypes
+
+    local function strikePreflight(actor, player, snapshot, targetActor, state,
+            lane, floorAttack, shove)
+        local utility = U()
         if targetActor == nil or utility.isGoneTarget(targetActor) then
             if targetActor ~= nil and not utility.isDead(targetActor) then
                 utility.diagnostic("combat", actor, "action=gone_target_dropped")
@@ -5888,222 +5863,309 @@ local function execute(actor, player, snapshot, target, weapon, action, commands
             state.shoveFollowUp = nil
             return false, "combat_target_dead"
         end
-    end
-    -- The same question the choice asked: a shove is judged by its own
-    -- bare-handed reach and a stomp or floor swing by the bodies on the
-    -- floor, not as a standing swing of the weapon in hand.
-    if targetActor ~= nil and (action.kind == "shoot" or action.kind == "melee"
-        or action.kind == "shove" or action.kind == "stomp")
-        and lineBlockedByFriendly(actor, targetActor, player, snapshot,
-            action.kind == "shoot" and "ranged" or "melee",
-            action.kind == "stomp" or action.floorAttack == true,
-            action.kind == "shove") then
-        utility.stop(actor)
-        return false, "friendly_in_attack_lane"
-    end
-    local postureChecked = false
-    if targetActor ~= nil and SC.CombatSquad
-        and type(SC.CombatSquad.safeFinisher) == "function"
-        and (action.kind == "stomp"
-            or (action.kind == "melee" and action.floorAttack == true)) then
-        if not SC.CombatSquad.safeFinisher(actor, targetActor, snapshot) then
+        if lineBlockedByFriendly(actor, targetActor, player, snapshot, lane, floorAttack, shove) then
             utility.stop(actor)
-            return false, "finisher_unsafe"
+            return false, "friendly_in_attack_lane"
         end
-        -- Match floor-finisher scoring: the aggregate count includes prone
-        -- zombies too. A posture-aware clearance must not then be vetoed by it.
-        postureChecked = true
     end
-    if weapon and not weapon.equipped and action.drawSpacing ~= true
-        and (action.kind == "approach" or action.kind == "hold_range" or action.kind == "melee"
-            or action.kind == "shoot" or action.kind == "reload" or action.kind == "unjam") then
+
+    local function floorClearance(actor, targetActor, snapshot)
+        if SC.CombatSquad and type(SC.CombatSquad.safeFinisher) == "function" then
+            if SC.CombatSquad.safeFinisher(actor, targetActor, snapshot) then return true end
+            U().stop(actor)
+            return false
+        end
+    end
+
+    local function validFloorTarget(targetActor, snapshot, postureChecked)
+        local utility = U()
+        return groundedTarget(targetActor) and not utility.isDead(targetActor)
+            and (postureChecked or (tonumber(snapshot.closeImmediateCount)
+                or tonumber(snapshot.immediateCount) or 0)
+                <= (utility.config("combatStompMaxImmediate")))
+    end
+
+    local function drawWeapon(actor, snapshot, target, weapon, action)
+        if not weapon or weapon.equipped or action.drawSpacing == true then return nil end
         local ready, reason = Combat.startWeaponEquip(actor, weapon.item, {
             nextAction = action.kind, threat = target, snapshot = snapshot,
         })
         if not ready then return false, reason or "equip_rejected" end
         return true, "equip"
     end
-    local accepted, nativeReason
-    if action.kind == "unjam" then
-        accepted, nativeReason = utility.move(actor, "walk", { action = "unjam", weapon = weapon.item, target = targetActor })
-    elseif action.kind == "reload" then
-        accepted, nativeReason = utility.move(actor, "walk", { action = "reload", weapon = weapon.item, target = targetActor })
-    elseif action.kind == "shoot" then
-        if not utility.sameFloor(actor, targetActor) then return false, "different_floor" end
-        accepted, nativeReason = utility.move(actor, "walk", {
-            action = "attack_firearm", weapon = weapon.item, target = targetActor,
-            friendlyFireChecked = true, lineOfSightChecked = true,
-            combatDoctrine = commands and commands.combatDoctrine,
+
+    local function clearForwardRetreat(state)
+        state.forwardRetreatTarget, state.forwardRetreatUntil = nil, nil
+    end
+
+    local function anchorAttack(utility, state, targetActor)
+        clearForwardRetreat(state)
+        local tx, ty = utility.position(targetActor)
+        state.attackAnchor = {
+            target = targetActor, x = tx, y = ty,
+            expires = utility.nowMs() + (utility.config("combatMeleeAnchorMs")),
+        }
+    end
+
+    local function withdraw(actor, player, snapshot, target, state, commands, critical)
+        local accepted, reason = executeRetreat(actor, player, snapshot, target,
+            critical, state, commands)
+        noteForwardRetreat(state, target, U().nowMs(), accepted, reason)
+        return accepted, reason
+    end
+
+    function Execute.retreat(actor, player, snapshot, target, _weapon, _action, commands, state)
+        return withdraw(actor, player, snapshot, target, state, commands, false)
+    end
+
+    function Execute.escape(actor, player, snapshot, target, _weapon, _action, commands, state)
+        return withdraw(actor, player, snapshot, target, state, commands, true)
+    end
+
+    function Execute.unjam(actor, _player, _snapshot, target, weapon)
+        local accepted, nativeReason = U().move(actor, "walk", {
+            action = "unjam", weapon = weapon.item, target = target and target.actor,
         })
-    elseif action.kind == "melee" then
-        if not utility.sameFloor(actor, targetActor) then return false, "different_floor" end
-        if action.floorAttack == true then
-            local grounded = groundedTarget(targetActor)
-            if not grounded or utility.isDead(targetActor)
-                or not postureChecked and (tonumber(snapshot.closeImmediateCount)
-                    or tonumber(snapshot.immediateCount) or 0)
-                    > (utility.config("combatStompMaxImmediate")) then
-                return false, "ground_melee_target_invalid"
+        return accepted, nativeReason
+    end
+
+    function Execute.reload(actor, _player, _snapshot, target, weapon)
+        local accepted, nativeReason = U().move(actor, "walk", {
+            action = "reload", weapon = weapon.item, target = target and target.actor,
+        })
+        return accepted, nativeReason
+    end
+
+    -- Strike executors bind their lane at load time. Their geometry and native
+    -- result handling live here, while liveness and veto cleanup are shared.
+    function Execute.shoot(row)
+        local lane = row.lane
+        return function(actor, player, snapshot, target, weapon, action, commands, state)
+            local utility = U()
+            local targetActor = target and target.actor
+            local ready, why = strikePreflight(actor, player, snapshot, targetActor,
+                state, lane, action.floorAttack == true, false)
+            if ready ~= nil then return ready, why, true end
+            local drawn, drawReason = drawWeapon(actor, snapshot, target, weapon, action)
+            if drawn ~= nil then return drawn, drawReason, true end
+            if not utility.sameFloor(actor, targetActor) then return false, "different_floor", true end
+            local accepted, nativeReason = utility.move(actor, "walk", {
+                action = "attack_firearm", weapon = weapon.item, target = targetActor,
+                friendlyFireChecked = true, lineOfSightChecked = true,
+                combatDoctrine = commands and commands.combatDoctrine,
+            })
+            if accepted then clearForwardRetreat(state) end
+            return accepted, nativeReason
+        end
+    end
+
+    function Execute.melee(row)
+        local lane = row.lane
+        return function(actor, player, snapshot, target, weapon, action, commands, state)
+            local utility = U()
+            local targetActor = target and target.actor
+            local floorAttack = action.floorAttack == true
+            local ready, why = strikePreflight(actor, player, snapshot, targetActor,
+                state, lane, floorAttack, false)
+            if ready ~= nil then return ready, why, true end
+            local postureChecked = floorAttack and floorClearance(actor, targetActor, snapshot)
+            if floorAttack and postureChecked == false then return false, "finisher_unsafe", true end
+            local drawn, drawReason = drawWeapon(actor, snapshot, target, weapon, action)
+            if drawn ~= nil then return drawn, drawReason, true end
+            if not utility.sameFloor(actor, targetActor) then return false, "different_floor", true end
+            if floorAttack and not validFloorTarget(targetActor, snapshot, postureChecked) then
+                return false, "ground_melee_target_invalid", true
             end
+            local accepted, nativeReason = utility.move(actor, "walk", {
+                action = "attack_melee", weapon = weapon.item, target = targetActor,
+                floorAttack = floorAttack, groundedAttack = floorAttack,
+                anticipatorySwing = action.anticipatorySwing == true,
+                anticipatoryLead = action.anticipatoryLead,
+                closingSpeed = action.closingSpeed,
+                combatDoctrine = commands and commands.combatDoctrine,
+            })
+            if accepted then
+                anchorAttack(utility, state, targetActor)
+                if floorAttack then clearFinisherRoll(state, targetActor) end
+            end
+            return accepted, nativeReason, false,
+                action.anticipatorySwing == true and "anticipatory_melee" or nil
         end
-        accepted, nativeReason = utility.move(actor, "walk", {
-            action = "attack_melee", weapon = weapon.item, target = targetActor,
-            floorAttack = action.floorAttack == true,
-            groundedAttack = action.floorAttack == true,
-            anticipatorySwing = action.anticipatorySwing == true,
-            anticipatoryLead = action.anticipatoryLead,
-            closingSpeed = action.closingSpeed,
-            combatDoctrine = commands and commands.combatDoctrine,
+    end
+
+    function Execute.shove(row)
+        local lane = row.lane
+        return function(actor, player, snapshot, target, _weapon, action, _commands, state)
+            local utility = U()
+            local targetActor = target and target.actor
+            local ready, why = strikePreflight(actor, player, snapshot, targetActor,
+                state, lane, action.floorAttack == true, true)
+            if ready ~= nil then return ready, why, true end
+            if not utility.sameFloor(actor, targetActor) then return false, "different_floor", true end
+            local accepted, nativeReason = utility.move(actor, "walk", {
+                action = "shove", target = targetActor,
+            })
+            if accepted then anchorAttack(utility, state, targetActor) end
+            return accepted, nativeReason
+        end
+    end
+
+    function Execute.stomp(row)
+        local lane = row.lane
+        return function(actor, player, snapshot, target, _weapon, _action, _commands, state)
+            local utility = U()
+            local targetActor = target and target.actor
+            local ready, why = strikePreflight(actor, player, snapshot, targetActor,
+                state, lane, true, false)
+            if ready ~= nil then return ready, why, true end
+            local postureChecked = floorClearance(actor, targetActor, snapshot)
+            if postureChecked == false then return false, "finisher_unsafe", true end
+            if not utility.sameFloor(actor, targetActor) then return false, "different_floor", true end
+            if not validFloorTarget(targetActor, snapshot, postureChecked) then
+                state.stompAnchor = nil
+                return false, "stomp_anchor_invalid", true
+            end
+            -- Build 42 owns floor-hit geometry and head/body selection.
+            local accepted, nativeReason = utility.move(actor, "walk", {
+                action = "stomp", target = targetActor, floorAttack = true,
+            })
+            if accepted then
+                clearForwardRetreat(state)
+                state.stompAnchor = state.stompAnchor or {
+                    target = targetActor,
+                    expires = utility.nowMs() + (utility.config("combatStompAnchorMs")),
+                }
+                clearFinisherRoll(state, targetActor)
+            end
+            return accepted, nativeReason
+        end
+    end
+
+    local function routeApproach(actor, snapshot, targetActor, crossing, routeSquare, vectorReason)
+        local routed, routeReason = SC.Navigation.request(actor, crossing, "walk", {
+            action = "combat_approach", target = targetActor,
+            facingTarget = targetActor, snapshot = snapshot, urgent = true,
+            arrivalDistance = routeSquare and 0.2 or nil,
         })
-    elseif action.kind == "shove" then
-        if not utility.sameFloor(actor, targetActor) then return false, "different_floor" end
-        accepted, nativeReason = utility.move(actor, "walk", { action = "shove", target = targetActor })
-    elseif action.kind == "stomp" then
-        if not utility.sameFloor(actor, targetActor) then return false, "different_floor" end
-        local grounded = groundedTarget(targetActor)
-        if not grounded or utility.isDead(targetActor)
-            or not postureChecked and (tonumber(snapshot.closeImmediateCount) or tonumber(snapshot.immediateCount) or 0)
-                > (utility.config("combatStompMaxImmediate")) then
-            state.stompAnchor = nil
-            return false, "stomp_anchor_invalid"
-        end
-        -- Native Build 42 owns floor-hit geometry and head/body selection. Its
-        -- getHeadSquare API is a traversal-state helper, not a general prone-head
-        -- locator, so approach the victim's live position and let collision bones
-        -- decide the actual contact exactly as they do for a player.
-        accepted, nativeReason = utility.move(actor, "walk", { action = "stomp", target = targetActor, floorAttack = true })
-    elseif action.kind == "approach" then
-        if not utility.sameFloor(actor, targetActor) then return false, "different_floor" end
+        if routed then return true, "approach_routed:" .. tostring(vectorReason), true end
+        return false, "approach_blocked:" .. tostring(routeReason or vectorReason), true
+    end
+
+    local function approachAim(actor, player, snapshot, target, desired, now, state)
+        local aimX, aimY, swingRing = Combat.approachSwingSpot(actor, player,
+            snapshot, target.actor, desired, now, state)
+        if aimX ~= nil then return aimX, aimY, swingRing end
+        local yield
+        aimX, aimY, yield = Combat.engagementPlan(actor, target.actor, desired, now, snapshot)
+        return aimX, aimY, swingRing, yield
+    end
+
+    function Execute.approach(actor, player, snapshot, target, weapon, action, _commands, state)
+        local utility = U()
+        local targetActor = target and target.actor
+        if not utility.sameFloor(actor, targetActor) then return false, "different_floor", true end
         if action.requiresRoute == true then
             local crossing = action.routeSquare or utility.squareOf(targetActor)
             if crossing and SC.Navigation and type(SC.Navigation.request) == "function" then
-                local routed, routeReason = SC.Navigation.request(actor, crossing, "walk", {
-                    action = "combat_approach", target = targetActor,
-                    facingTarget = targetActor, snapshot = snapshot, urgent = true,
-                    arrivalDistance = action.routeSquare and 0.2 or nil,
-                })
-                if routed then return true, "approach_routed:" .. tostring(action.vectorReason) end
-                return false, "approach_blocked:" .. tostring(routeReason or action.vectorReason)
+                return routeApproach(actor, snapshot, targetActor, crossing, action.routeSquare, action.vectorReason)
             end
-            return false, "approach_route_unavailable"
+            return false, "approach_route_unavailable", true
         end
         local ax, ay = utility.position(actor)
         local tx, ty = utility.position(targetActor)
-        if ax == nil or tx == nil then return false, "approach_position_unavailable" end
+        if ax == nil or tx == nil then return false, "approach_position_unavailable", true end
         local moveX, moveY, steered = action.moveX, action.moveY, action.microSteered
-        -- Coordination first, and independently of whether scoring precomputed a
-        -- vector. It used to sit inside `if moveX == nil`, so the ordinary
-        -- successful-steering path -- the common one -- skipped it entirely and
-        -- a second attacker walked into the first's place anyway.
+        -- The engagement plan owns a flank even when scoring already found a vector.
         local spacing = weapon and Combat.meleeSpacing(actor, weapon.item, target) or nil
         local desired = spacing and spacing.desired or nil
-        local now = utility.nowMs()
-        local aimX, aimY, swingRing = Combat.approachSwingSpot(actor, player,
-            snapshot, targetActor, desired, now, state)
-        local yield
-        if aimX == nil then
-            aimX, aimY, yield = Combat.engagementPlan(actor, targetActor,
-                desired, now, snapshot)
-        end
+        local aimX, aimY, swingRing, yield = approachAim(actor, player,
+            snapshot, target, desired, utility.nowMs(), state)
         if target.rescue ~= true and yield then
             utility.diagnostic("combat-flank", actor, "action=yield reason=single_lane")
-            return false, "approach_yielded:single_lane"
+            return false, "approach_yielded:single_lane", true
         end
         if aimX ~= nil then
-            -- A flank is a different destination, so the cached centre-target
-            -- vector is wrong for it. openSegment has already proved this line
-            -- walkable inside engagementAim.
             moveX, moveY, steered = aimX - ax, aimY - ay, true
             utility.diagnostic("combat-flank", actor,
-                "action=approach side=far spacing="
-                    .. string.format("%.2f", desired or 0))
+                "action=approach side=far spacing=" .. string.format("%.2f", desired or 0))
         end
         if moveX == nil and SC.Navigation and type(SC.Navigation.combatVector) == "function" then
             local vectorReason, routeSquare
             moveX, moveY, steered, vectorReason, routeSquare = SC.Navigation.combatVector(
                 actor, targetActor, "approach", snapshot)
-            -- A fence or a window between the two of them is not a dead end,
-            -- it is a thing to climb. Steering cannot climb, so hand the
-            -- approach to the router, which owns the traversal that does --
-            -- otherwise the companion walks into the fence for as long as the
-            -- target stands behind it.
+            -- The router owns fence and window traversal.
             if moveX == nil and type(vectorReason) == "string"
                 and string.sub(vectorReason, 1, 8) == "barrier:" then
                 local crossing = routeSquare or utility.squareOf(targetActor)
-                if crossing ~= nil and SC.Navigation
-                    and type(SC.Navigation.request) == "function" then
-                    local routed, routeReason = SC.Navigation.request(actor, crossing, "walk", {
-                        action = "combat_approach", target = targetActor,
-                        facingTarget = targetActor, snapshot = snapshot,
-                        urgent = true,
-                        arrivalDistance = routeSquare and 0.2 or nil,
-                    })
-                    if routed then return true, "approach_routed:" .. tostring(vectorReason) end
-                    return false, "approach_blocked:" .. tostring(routeReason or vectorReason)
+                if crossing ~= nil and SC.Navigation and type(SC.Navigation.request) == "function" then
+                    return routeApproach(actor, snapshot, targetActor, crossing, routeSquare, vectorReason)
                 end
             end
-            if moveX == nil then return false, "approach_blocked:" .. tostring(vectorReason) end
+            if moveX == nil then return false, "approach_blocked:" .. tostring(vectorReason), true end
         elseif moveX == nil then
             moveX, moveY = tx - ax, ty - ay
         end
-        -- Rush a breaching zombie or an ally's attacker at a run, weapon down,
-        -- and fall back to the guarded approach for the last steps.
+        -- Rush a breach or rescue before lowering to the guarded approach.
         local rushing = (target.breaching == true or target.rescue == true)
             and math.sqrt(target.distanceSq or utility.distanceSq(actor, targetActor))
                 > (utility.config("combatBreachRunDistance"))
         local guarded = not rushing and spacingFacesTarget(state, targetActor, utility.nowMs())
-        accepted, nativeReason = utility.move(actor, rushing and "jog" or "walk", {
+        local accepted, nativeReason = utility.move(actor, rushing and "jog" or "walk", {
             action = "combat_approach",
-            dx = moveX,
-            dy = moveY,
-            target = targetActor,
+            dx = moveX, dy = moveY, target = targetActor,
             facingTarget = guarded and targetActor or nil,
-            keepFacing = guarded,
-            weaponReady = guarded,
-            tacticalStrafe = guarded,
+            keepFacing = guarded, weaponReady = guarded, tacticalStrafe = guarded,
             allowMovingTurn = not guarded,
             microSteered = steered == true,
-            -- Walking round to a clear spot stays on the ring, inside the
-            -- ordinary spacing, so let it close to just inside the ring.
             combatMinimumDistance = swingRing and math.max(0.65, swingRing - 0.25)
                 or action.minimumDistance
                 or (weapon and Combat.meleeSpacing(actor, weapon.item, target) or {}).desired,
         })
-    elseif action.kind == "backstep" then
-        -- A loaded gun can retain native aim while walking backward. Jogging
-        -- with it lowered resets native aim steadiness at every spacing pulse.
+        return accepted, nativeReason
+    end
+
+    function Execute.backstep(actor, _player, snapshot, target, _weapon, action, _commands, state)
+        local utility = U()
+        local targetActor = target and target.actor
+        -- Keep native firearm steadiness while backing away.
         local guarded = not action.kiteRun and (action.rangedReposition and not action.rangedService
-            or not action.rangedReposition and spacingFacesTarget(state, targetActor, utility.nowMs())
-        )
+            or not action.rangedReposition and spacingFacesTarget(state, targetActor, utility.nowMs()))
         local moveX, moveY, steered = action.moveX, action.moveY, action.microSteered
         if moveX == nil and SC.Navigation and type(SC.Navigation.combatVector) == "function" then
             local vectorReason
-            moveX, moveY, steered, vectorReason = SC.Navigation.combatVector(
-                actor, targetActor, "backstep", snapshot)
-            if moveX == nil then return false, "backstep_blocked:" .. tostring(vectorReason) end
+            moveX, moveY, steered, vectorReason = SC.Navigation.combatVector(actor, targetActor, "backstep", snapshot)
+            if moveX == nil then return false, "backstep_blocked:" .. tostring(vectorReason), true end
         end
-        accepted, nativeReason = utility.move(actor, (action.kiteRun or action.rangedService) and "jog" or "walk", {
+        local accepted, nativeReason = utility.move(actor, (action.kiteRun or action.rangedService) and "jog" or "walk", {
             action = "backstep", target = targetActor, awayFrom = action.spacingThreat or targetActor,
             dx = moveX, dy = moveY, keepFacing = guarded, weaponReady = guarded,
-            allowMovingTurn = not guarded,
-            microSteered = steered == true,
+            allowMovingTurn = not guarded, microSteered = steered == true,
         })
-    elseif action.kind == "kite" then
+        return accepted, nativeReason
+    end
+
+    function Execute.kite(actor, _player, snapshot, target, _weapon, action, _commands, state)
+        local utility = U()
+        local targetActor = target and target.actor
         local guarded = spacingFacesTarget(state, targetActor, utility.nowMs())
         local moveX, moveY, steered = action.moveX, action.moveY, action.microSteered
         if moveX == nil and SC.Navigation and type(SC.Navigation.combatVector) == "function" then
             local vectorReason
-            moveX, moveY, steered, vectorReason = SC.Navigation.combatVector(
-                actor, targetActor, "kite", snapshot)
-            if moveX == nil then return false, "kite_blocked:" .. tostring(vectorReason) end
+            moveX, moveY, steered, vectorReason = SC.Navigation.combatVector(actor, targetActor, "kite", snapshot)
+            if moveX == nil then return false, "kite_blocked:" .. tostring(vectorReason), true end
         end
-        accepted, nativeReason = utility.move(actor, "walk", {
+        local accepted, nativeReason = utility.move(actor, "walk", {
             action = "lateral_kite", target = targetActor, awayFrom = targetActor,
             lateral = true, dx = moveX, dy = moveY, keepFacing = guarded, weaponReady = guarded,
-            allowMovingTurn = not guarded,
-            microSteered = steered == true,
+            allowMovingTurn = not guarded, microSteered = steered == true,
         })
-    elseif action.kind == "hold_range" then
+        return accepted, nativeReason
+    end
+
+    function Execute.hold_range(actor, _player, snapshot, target, weapon, action, _commands, state)
+        local utility = U()
+        local targetActor = target and target.actor
+        local accepted, nativeReason
         if not action.guardHold and action.closingWait == true and closingBackpedal(actor,
             snapshot, target, weapon, state, utility.nowMs()) then
             accepted, nativeReason = true, "anticipatory_backpedal"
@@ -6114,17 +6176,33 @@ local function execute(actor, player, snapshot, target, weapon, action, commands
                 weaponReady = true, combatSpacingHold = true,
             })
         end
-    else
-        return false, "unknown_action"
+        if accepted and action.recoveryReason then return true, "combat_recovery_wait", true end
+        return accepted, nativeReason, false,
+            nativeReason == "anticipatory_backpedal" and nativeReason
+            or action.closingWait == true and "anticipatory_wait" or nil
     end
-    if not accepted then
+
+    local function guardFootwork(actor, snapshot, target, action, row, guard)
+        if guard.post and guard.post.kind == "door" then
+            local stepped, reason = SC.GuardPost.realign(actor, guard, snapshot, target)
+            if stepped ~= nil then return true, stepped, reason end
+        end
+        -- An auto seat has no hold radius until the companion reaches it.
+        local seatPending = guard.auto and not SC.GuardPost.atPosition(actor, guard)
+        if not seatPending and guard.post and guard.post.kind == "stairs" then
+            local stepped, reason = SC.GuardPost.combatStep(actor, guard, snapshot, target, action, row.guardMove)
+            if stepped ~= nil then return true, stepped, reason end
+        end
+        return false, nil, nil, not seatPending
+    end
+
+    local function nativeRejection(actor, action, nativeReason)
         if nativeReason == "native_melee_recovery" or nativeReason == "native_recoil_recovery"
             or nativeReason == "native_attack_active" then
             if not holdCombatPosition(actor) then return false, "native_combat_stop_failed" end
             return true, "combat_recovery_wait"
         end
-        -- The body is still coming round to the zombie: hold, aimed, and swing
-        -- on a later pulse instead of where the body happens to point.
+        -- Keep aim while the engine turns the body, then retry the swing.
         if nativeReason == "native_body_turning" then
             if not holdCombatPosition(actor) then return false, "native_combat_stop_failed" end
             return true, "combat_turn_wait"
@@ -6132,41 +6210,47 @@ local function execute(actor, player, snapshot, target, weapon, action, commands
         local prefix = action.kind .. "_rejected"
         return false, nativeReason and (prefix .. ":" .. tostring(nativeReason)) or prefix
     end
-    if action.kind == "shoot" or action.kind == "melee" or action.kind == "shove"
-        or action.kind == "stomp" then
-        state.forwardRetreatTarget, state.forwardRetreatUntil = nil, nil
-    end
-    if action.kind == "melee" or action.kind == "shove" then
-        local tx, ty = utility.position(targetActor)
-        state.attackAnchor = {
-            target = targetActor, x = tx, y = ty,
-            expires = utility.nowMs() + (utility.config("combatMeleeAnchorMs")),
-        }
-    elseif action.kind == "stomp" then
-        state.stompAnchor = state.stompAnchor or {
-            target = targetActor,
-            expires = utility.nowMs() + (utility.config("combatStompAnchorMs")),
-        }
-    end
-    if action.kind == "stomp" or (action.kind == "melee" and action.floorAttack == true) then
-        clearFinisherRoll(state, targetActor)
-    end
-    return true, action.kind == "hold_range" and action.recoveryReason
-        and "combat_recovery_wait"
-        or action.kiteRun == true and "kite_run"
-        or action.kind == "hold_range" and nativeReason == "anticipatory_backpedal"
-            and "anticipatory_backpedal"
-        or action.kind == "hold_range" and action.closingWait == true
-            and "anticipatory_wait"
-        or action.kind == "melee" and action.anticipatorySwing == true
-            and "anticipatory_melee" or action.kind
-end
 
-SC.CombatActionTypes.bindExecutors({
-    approach = execute, backstep = execute, escape = execute, hold_range = execute,
-    kite = execute, melee = execute, reload = execute, retreat = execute,
-    shoot = execute, shove = execute, stomp = execute, unjam = execute,
-})
+    local function executeAction(actor, player, snapshot, target, weapon, action, commands, state)
+        state = state or stateFor(actor)
+        local row = types.byId(action.kind)
+        if row == nil then return false, "unknown_action" end
+        if row.withdraw then return row.execute(actor, player, snapshot, target, weapon, action, commands, state) end
+        if row.footwork and state.guardPost and not state.guardPost.withdrawn and not action.stairStepBack then
+            if not SC.GuardPost.atPosition(actor, state.guardPost)
+                and (target and target.distanceSq or math.huge) > 2.5^2 then
+                return SC.GuardPost.move(actor, state.guardPost, snapshot)
+            end
+            local handled, accepted, reason, hold = guardFootwork(actor, snapshot, target, action, row, state.guardPost)
+            if handled then return accepted, reason end
+            if hold then
+                row = row.guardFallback
+                action = { kind = row.id, score = action.score, guardHold = true }
+            end
+        end
+        -- Strikes check the target and lane before drawing. Other actions can draw here.
+        if row.drawFirst and not row.strike then
+            local drawn, drawReason = drawWeapon(actor, snapshot, target, weapon, action)
+            if drawn ~= nil then return drawn, drawReason end
+        end
+        -- A final result carries a preflight or routing reason unchanged.
+        local accepted, nativeReason, final, alternate = row.execute(
+            actor, player, snapshot, target, weapon, action, commands, state)
+        if final then return accepted, nativeReason end
+        if not accepted then return nativeRejection(actor, action, nativeReason) end
+        return true, action.kiteRun == true and "kite_run" or alternate or row.acceptedReason
+    end
+
+    for _, row in types.entries() do
+        if row.strike then
+            local name = row.executeHook
+            Execute[name] = Execute[name](row)
+        end
+    end
+    types.bindExecutors(Execute)
+    return executeAction
+end)()
+
 Combat._executeForTests = execute
 
 local function vehicleCombat(actor, player, snapshot, target, weapon, inventory, commands)

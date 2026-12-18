@@ -34,18 +34,6 @@ SCCombat.lua	actionUtilities	selector	shove	nativeKind ~= "shove"	1	Legacy per-a
 SCCombat.lua	actionUtilities	selector	shove	nativeKinds [ action . kind ]	1	Legacy per-action native recovery dispatch table.
 SCCombat.lua	actionUtilities	selector	stomp	nativeKind ~= "stomp"	1	Legacy per-action native recovery dispatch table.
 SCCombat.lua	actionUtilities	selector	stomp	nativeKinds [ action . kind ]	1	Legacy per-action native recovery dispatch table.
-SCCombat.lua	execute	kind	approach	action . kind == "approach"	4	Legacy combat action branch kept for the C1 contract release.
-SCCombat.lua	execute	kind	backstep	action . kind == "backstep"	3	Legacy combat action branch kept for the C1 contract release.
-SCCombat.lua	execute	kind	escape	action . kind == "escape"	2	Legacy combat action branch kept for the C1 contract release.
-SCCombat.lua	execute	kind	hold_range	action . kind == "hold_range"	5	Legacy combat action branch kept for the C1 contract release.
-SCCombat.lua	execute	kind	kite	action . kind == "kite"	3	Legacy combat action branch kept for the C1 contract release.
-SCCombat.lua	execute	kind	melee	action . kind == "melee"	9	Legacy combat action branch kept for the C1 contract release.
-SCCombat.lua	execute	kind	reload	action . kind == "reload"	2	Legacy combat action branch kept for the C1 contract release.
-SCCombat.lua	execute	kind	retreat	action . kind == "retreat"	1	Legacy combat action branch kept for the C1 contract release.
-SCCombat.lua	execute	kind	shoot	action . kind == "shoot"	6	Legacy combat action branch kept for the C1 contract release.
-SCCombat.lua	execute	kind	shove	action . kind == "shove"	6	Legacy combat action branch kept for the C1 contract release.
-SCCombat.lua	execute	kind	stomp	action . kind == "stomp"	8	Legacy combat action branch kept for the C1 contract release.
-SCCombat.lua	execute	kind	unjam	action . kind == "unjam"	2	Legacy combat action branch kept for the C1 contract release.
 SCCombat.lua	keepRangedFocus	kind	reload	best . action . kind ~= "reload"	1	Legacy combat action branch kept for the C1 contract release.
 SCCombat.lua	keepRangedFocus	kind	reload	kind ~= "reload"	1	Legacy combat action branch kept for the C1 contract release.
 SCCombat.lua	keepRangedFocus	kind	shoot	best . action . kind ~= "shoot"	1	Legacy combat action branch kept for the C1 contract release.
