@@ -2917,9 +2917,10 @@ end
 Combat._groundedLaneClaimForTests = groundedLaneClaim
 Combat._groundedLaneYieldForTests = groundedLaneYield
 
-local function retainGroundedLaneAction(actor, target, chosen, now)
-    if chosen.kind ~= "approach" then return chosen end
-    local lane = activeGroundedLaneClaim(target, now)
+SC.CombatActionTypes.bindGroundedLane(activeGroundedLaneClaim)
+local function retainGroundedLaneAction(actor, target, chosen, now, row)
+    row = row or SC.CombatActionTypes.of(chosen)
+    local lane = row and row.findGroundedLane(target, now)
     if not lane or lane.yielder ~= actor then return chosen end
     local ax, ay, az = U().position(actor)
     local goalX, goalY = lane.goalX, lane.goalY
@@ -3745,18 +3746,19 @@ function Combat.groundedFinisher(actor, target, weapon, readiness, commands, opt
         if rolls[target] == nil then rolls[target] = finisherRandom() end
         roll = rolls[target]
     end
-    local kind = compatible and (not stompAllowed or roll < probability) and "melee" or "stomp"
+    local weaponStrike = compatible and (not stompAllowed or roll < probability)
     local stompMax = utility.config("combatStompDistance")
     local meleeMax = compatible and select(2, Combat.meleeRange(actor, weapon.item)) or nil
     local distance = math.sqrt(utility.distanceSq(actor, target))
-    local maximum = kind == "melee" and meleeMax or stompMax
+    local maximum = weaponStrike and meleeMax or stompMax
     -- Prefer an already reachable weapon strike over walking into foot range.
-    if kind == "stomp" and distance > stompMax and compatible and distance <= meleeMax then
-        kind, maximum = "melee", meleeMax
-    elseif kind == "melee" and distance > meleeMax and stompAllowed and distance <= stompMax then
-        kind, maximum = "stomp", stompMax
+    if not weaponStrike and distance > stompMax and compatible and distance <= meleeMax then
+        weaponStrike, maximum = true, meleeMax
+    elseif weaponStrike and distance > meleeMax and stompAllowed and distance <= stompMax then
+        weaponStrike, maximum = false, stompMax
     end
-    local result = { kind = kind, attackKind = kind, floorAttack = kind == "melee",
+    local kind = weaponStrike and "melee" or "stomp"
+    local result = { kind = kind, attackKind = kind, floorAttack = weaponStrike == true,
         weaponProbability = probability, roll = roll, maximum = maximum,
         footwear = footwear.type, reason = "ground_finisher_preference" }
     if distance > maximum then
@@ -3807,13 +3809,15 @@ local function tryShoveFollowUp(actor, state, snapshot, now, commands, player)
     local weapon = equippedFinisherWeapon(actor)
     local readiness = Combat.readiness(actor, snapshot, weapon, commands)
     local finisher = Combat.groundedFinisher(actor, target, weapon, readiness, commands)
-    local attackKind = finisher.attackKind
-    if finisher.kind == "hold_range" then
-        state.shoveFollowUp = nil
-        if not holdCombatPosition(actor) then return nil, "native_combat_stop_failed" end
-        return true, "ground_finisher_wait"
+    local types = SC.CombatActionTypes
+    local row = types.of(finisher)
+    if row then
+        local handled, accepted, reason = row.beforeFloorFollowUp(actor, state, holdCombatPosition)
+        if handled then return accepted, reason end
     end
-    local action = attackKind == "melee" and "attack_melee" or "stomp"
+    local attackKind = finisher.attackKind
+    local floor = types.floorFollowUp(attackKind)
+    local action = floor.request
     if not nativeCombatReadiness(actor, action) then
         if not holdCombatPosition(actor) then return nil, "native_combat_stop_failed" end
         return true, "waiting_for_shove_result"
@@ -3854,7 +3858,7 @@ local function tryShoveFollowUp(actor, state, snapshot, now, commands, player)
             combatMinimumDistance = maximum * 0.85,
         })
         if not accepted then return nil, "stomp_followup_approach_rejected" end
-        return true, attackKind == "melee" and "approach_melee_after_shove" or "approach_stomp_after_shove"
+        return true, floor.approachReason
     end
     if lineBlockedByFriendly(actor, target, player, snapshot, "melee", true) then
         state.shoveFollowUp = nil
@@ -3862,8 +3866,8 @@ local function tryShoveFollowUp(actor, state, snapshot, now, commands, player)
     end
     local accepted, nativeReason = U().move(actor, "walk", {
         action = action, target = target, floorAttack = true,
-        weapon = attackKind == "melee" and weapon.item or nil,
-        groundedAttack = attackKind == "melee", shoveFollowUp = true,
+        weapon = floor.useWeapon and weapon.item or nil,
+        groundedAttack = floor.useWeapon, shoveFollowUp = true,
     })
     if not accepted and (nativeReason == "native_melee_recovery"
         or nativeReason == "native_recoil_recovery" or nativeReason == "native_attack_active"
@@ -3874,7 +3878,7 @@ local function tryShoveFollowUp(actor, state, snapshot, now, commands, player)
     state.shoveFollowUp = nil
     if not accepted then return nil, tostring(attackKind) .. "_followup_rejected:" .. tostring(nativeReason) end
     clearFinisherRoll(state, target)
-    return true, attackKind == "melee" and "melee_after_shove" or "stomp_after_shove"
+    return true, floor.hitReason
 end
 
 Combat._tryShoveFollowUpForTests = tryShoveFollowUp
@@ -3984,6 +3988,19 @@ function Offer.unarmedContact(context)
     end
 end
 
+function Offer.closedFloorBarrier(context)
+    return Offer.groundedStrikeBarrier(context.actor, context.target.actor, false)
+end
+
+function Offer.weaponFloorBarrier(context)
+    return Offer.groundedStrikeBarrier(context.actor, context.target.actor,
+        context.commands.combatDoctrine == "weapons_free")
+end
+
+function Offer.noFloorBarrier()
+    return nil
+end
+
 function Offer.floorFinisher(context)
     local actor, snapshot, target = context.actor, context.snapshot, context.target
     local weapon, readiness, commands = context.weapon, context.readiness, context.commands
@@ -4002,10 +4019,10 @@ function Offer.floorFinisher(context)
     end
     if grounded and floorClear then
         local finisher = Combat.groundedFinisher(actor, target.actor, weapon, readiness, commands)
-        local barrier = finisher.kind ~= "hold_range"
-            and Offer.groundedStrikeBarrier(actor, target.actor,
-                finisher.kind == "melee"
-                and commands.combatDoctrine == "weapons_free") or nil
+        local types = SC.CombatActionTypes
+        local row = types.of(finisher)
+        local floorBarrier = row and row.floorBarrier or Offer.closedFloorBarrier
+        local barrier = floorBarrier(context)
         if barrier then
             -- A fallen zombie beyond a fence or window is tempting but cannot
             -- receive a floor hit through that edge. Movement owns crossing it.
@@ -4013,11 +4030,11 @@ function Offer.floorFinisher(context)
             finisher.floorAttack = false
             finisher.requiresRoute = true
             finisher.vectorReason = "barrier:" .. barrier
+            row = types.of(finisher)
         end
         -- Offer only the committed physical choice. Offering both and adding
         -- generic weapon utility afterwards silently defeated weighted variation.
-        finisher.score = (finisher.kind == "hold_range" and 56
-            or finisher.kind == "approach" and 66 or 112)
+        finisher.score = (row and row.floorOfferScore or 112)
             + readiness.strength * 0.6 - pressure * 2 - fatiguePenalty * 0.45
         actions[#actions + 1] = finisher
     end
@@ -4261,14 +4278,15 @@ function Offer.strikeBarriers(context)
     local actions = context.actions
     if SC.Topology and type(SC.Topology.strikeBarrier) == "function" then
         local barrier
+        local types = SC.CombatActionTypes
         -- Visibility is not strike clearance. Remove each blocked physical
         -- action before scoring; a spear may pierce a transparent high fence,
         -- while a shove with that same weapon still cannot.
         for index = #actions, 1, -1 do
-            local kind = actions[index].kind
-            if kind == "melee" or kind == "shove" or kind == "stomp" then
+            local row = types.of(actions[index])
+            if row and row.strike and row.lane == "melee" then
                 local blocked, reason = SC.Topology.strikeBarrier(actor,
-                    target.actor, kind, weapon and weapon.item, {
+                    target.actor, row.id, weapon and weapon.item, {
                         allowClosedWindow = commands.combatDoctrine == "weapons_free",
                     })
                 if blocked then
@@ -4294,13 +4312,11 @@ function Offer.recovery(context)
     local recoveryAction = weapon and (weapon.ranged and "attack_firearm" or "attack_melee") or "shove"
     local recovered, recoveryReason = nativeCombatReadiness(actor, recoveryAction)
     if not recovered then
-        local nativeKinds = { melee = "attack_melee", shoot = "attack_firearm", shove = "shove", stomp = "stomp" }
+        local types = SC.CombatActionTypes
+        local recoiling = recoveryReason == "native_recoil_recovery"
         for index = #actions, 1, -1 do
-            local action = actions[index]
-            local nativeKind = nativeKinds[action.kind]
-            local blockedByRecovery = nativeKind and (recoveryReason ~= "native_recoil_recovery"
-                or (nativeKind ~= "shove" and nativeKind ~= "stomp"))
-            if action.kind == "approach" or blockedByRecovery then
+            local row = types.of(actions[index])
+            if row and row.suppressOnRecovery and (not recoiling or not row.allowDuringRecoil) then
                 table.remove(actions, index)
             end
         end
@@ -4317,14 +4333,31 @@ function Offer.recovery(context)
     end
 end
 
+function Offer.routeBlockedVector(action, reason, square)
+    if type(reason) ~= "string" or string.sub(reason, 1, 8) ~= "barrier:" then return false end
+    -- Steering cannot climb. Keep the offer for the router that owns traversal.
+    -- Route requests are a side effect and belong to execution.
+    action.moveX, action.moveY = nil, nil
+    action.requiresRoute = true
+    action.barrierKind = string.sub(reason, 9)
+    action.vectorReason = reason
+    action.routeSquare = square
+    return true
+end
+
+function Offer.rejectBlockedVector()
+    return false
+end
+
 function Offer.steerFootwork(context)
     local actor, snapshot, target = context.actor, context.snapshot, context.target
     local actions = context.actions
     if SC.Navigation and type(SC.Navigation.combatVector) == "function" then
+        local types = SC.CombatActionTypes
         for index = #actions, 1, -1 do
             local action = actions[index]
-            if action.kind == "approach" or action.kind == "backstep"
-                or action.kind == "kite" then
+            local row = types.of(action)
+            if row and row.footwork then
                 local moveX, moveY, steered, vectorReason, routeSquare
                 if action.requiresRoute then
                     vectorReason = action.vectorReason
@@ -4332,22 +4365,8 @@ function Offer.steerFootwork(context)
                     moveX, moveY, steered, vectorReason, routeSquare =
                         SC.Navigation.combatVector(actor, target.actor, action.kind, snapshot)
                 end
-                local routable = action.kind == "approach"
-                    and type(vectorReason) == "string"
-                    and string.sub(vectorReason, 1, 8) == "barrier:"
                 if moveX == nil or moveY == nil then
-                    if routable then
-                        -- Steering cannot climb. Keep the approach alive with
-                        -- no vector and let execution hand it to the router
-                        -- that owns the traversal, which is where the fence and
-                        -- window fallback already lives. Route requests are a
-                        -- side effect and belong there, not in scoring.
-                        action.moveX, action.moveY = nil, nil
-                        action.requiresRoute = true
-                        action.barrierKind = string.sub(vectorReason, 9)
-                        action.vectorReason = vectorReason
-                        action.routeSquare = routeSquare
-                    else
+                    if not row.blockedVector(action, vectorReason, routeSquare) then
                         table.remove(actions, index)
                     end
                 elseif Combat.stepsOntoStairs(actor, moveX, moveY) then
@@ -4361,6 +4380,8 @@ function Offer.steerFootwork(context)
         end
     end
 end
+
+SC.CombatActionTypes.bindOfferPolicies(Offer)
 
 local function actionUtilities(actor, player, snapshot, target, weapon, inventory, commands, ...)
     local readiness, kitingMemo = ...
@@ -4460,11 +4481,9 @@ local function tacticalAssessment(actor, state, snapshot, target, weapon, comman
     return overrun
 end
 
-local function stabilizeSpacingAction(state, chosen, target, now)
-    if not chosen or chosen.kind ~= "approach" then return chosen end
-    local guard = U().config("combatSpacingReversalGuardMs")
-    if state.lastSpacingAction == "backstep" and state.lastSpacingTarget == target.actor
-        and now - (state.lastSpacingAt or -math.huge) < guard then
+local function stabilizeSpacingAction(state, chosen, target, now, row)
+    row = row or SC.CombatActionTypes.of(chosen)
+    if row and row.delaysSpacing(state, target, now) then
         -- A safety backstep may interrupt an approach immediately, but do not
         -- reverse it again on the next reflex pulse. Hold aim for one short player-
         -- sized input window while live geometry settles.
@@ -4612,8 +4631,8 @@ local function stableTargetScore(record)
 end
 
 local function offensiveAction(action)
-    local kind = action and action.kind
-    return kind == "melee" or kind == "stomp" or kind == "shoot" or kind == "shove"
+    local row = SC.CombatActionTypes.of(action)
+    return row ~= nil and row.strike
 end
 
 function Combat.facingThreat(actor, snapshot)
@@ -4687,12 +4706,12 @@ Combat._selectDoctrineTargetForTests = selectDoctrineTarget
 -- are checked by the caller before this ordinary firing preference applies.
 local function keepRangedFocus(actor, previous, best)
     local gun = previous and previous.weapon
-    local kind = previous and previous.action.kind
+    local types = SC.CombatActionTypes
+    local previousType = types.byId(previous and previous.action.kind)
     if not gun or gun.ranged ~= true or gun.equipped ~= true
-        or not best or not best.weapon or best.weapon.item ~= gun.item
-        or (best.action.kind ~= "shoot" and best.action.kind ~= "reload"
-            and best.action.kind ~= "unjam")
-        or (kind ~= "shoot" and kind ~= "reload" and kind ~= "unjam")
+        or not best or not best.weapon or best.weapon.item ~= gun.item then return false end
+    local bestType = types.byId(best.action.kind)
+    if not bestType or not bestType.rangedFocus or not previousType or not previousType.rangedFocus
         or previous.target.playerDesignation == "avoid"
         or best.target.breaching == true and previous.target.breaching ~= true then return false end
     -- A knockdown can force a temporary different shot. Prefer a clearly more
@@ -4711,7 +4730,7 @@ Combat._keepRangedFocusForTests = keepRangedFocus
 
 local function selectViablePair(actor, player, snapshot, scored, commands, state,
         now, preference, preferredTarget, kitingMemo)
-    local performance = SC.Performance
+    local performance, types = SC.Performance, SC.CombatActionTypes
     local weaponMs, readinessMs, actionsMs = 0, 0, 0
     local function recordPairPhases()
         if not performance then return end
@@ -4807,12 +4826,9 @@ local function selectViablePair(actor, player, snapshot, scored, commands, state
                 distance * distance, now, math.min(12, weapon.range)) * 0.375
         end
         for _, action in ipairs(actions) do
-            if commands.combatDoctrine == "weapons_free"
-                and (action.kind == "shoot" or action.kind == "melee") then
-                action.score = action.score + 12
-            elseif commands.combatDoctrine == "stealth" and action.kind == "retreat" then
-                action.score = action.score + 20
-            end
+            local row = types.of(action)
+            local bonus = row and row.doctrineBonus and row.doctrineBonus[commands.combatDoctrine]
+            if bonus then action.score = action.score + bonus end
             local pair = {
                 target = target, weapon = weapon, inventory = inventory,
                 readiness = readiness, action = action, distance = distance,
@@ -4821,9 +4837,9 @@ local function selectViablePair(actor, player, snapshot, scored, commands, state
                 score = (tonumber(action.score) or 0)
                     + (tonumber(target.score) or 0) * 0.35
                     + (tonumber(target.woundedScore) or 0) * 0.65
-                    + (action.kind == "shoot" and rangedFinish * 0.65 or 0),
+                    + rangedFinish * (row and row.rangedFinishWeight or 0),
             }
-            if action.kind == "retreat" or action.kind == "escape" then
+            if row and row.withdraw then
                 if target == preferredTarget and (retreatPair == nil
                     or pair.score > retreatPair.score) then retreatPair = pair end
             else
@@ -4883,8 +4899,9 @@ end
 
 Combat._selectViablePairForTests = selectViablePair
 
-local function roleMayAttack(actor, role, claim, chosen, target, snapshot)
+local function roleMayAttack(actor, role, claim, chosen, target, snapshot, row)
     if role == "primary" or not chosen then return true end
+    row = row or SC.CombatActionTypes.of(chosen)
     local distanceSq = target.distanceSq or U().distanceSq(actor, target.actor)
     local emergency = target.attacking == true
         or distanceSq <= (U().config("combatShoveDistance")) ^ 2
@@ -4894,14 +4911,12 @@ local function roleMayAttack(actor, role, claim, chosen, target, snapshot)
     -- a clear physical attack lane from striking. The friendly-fire corridor
     -- and native hit geometry remain authoritative after this check.
     if role == "reserve" then
-        return emergency or chosen.kind == "melee" or chosen.kind == "shove"
-            or chosen.kind == "stomp" or chosen.kind == "shoot"
+        return emergency or row ~= nil and row.strike
     end
     -- The claim chooses approach order; the physical lane check below decides
     -- whether a second fighter can safely begin a native attack.
-    if role == "support" and (chosen.kind == "melee" or chosen.kind == "shove"
-        or chosen.kind == "stomp") then return true end
-    if chosen.kind == "shoot" then return true end
+    local access = row and row.claimAccess
+    if access and (access.unrestricted or access[role]) then return true end
     if emergency then return true end
     local primary = claim and claim.primary and claim.primary.actor or nil
     local primaryState = primary and states[primary] or nil
@@ -4981,10 +4996,10 @@ local function rangedReposition(actor, snapshot, target, weapon, inventory,
         end
     end
     -- Respect full withdrawal, contact defence and authored finisher decisions.
-    if chosen.kind ~= "shoot" and chosen.kind ~= "reload" and chosen.kind ~= "unjam"
-        and chosen.kind ~= "backstep" and chosen.kind ~= "hold_range" then
+    local row = SC.CombatActionTypes.of(chosen) or false
+    if not row or not row.rangedSpacing then
         state.rangedReposition = nil
-        return chosen
+        return chosen, row
     end
     local nearestActor = not groundedTarget(target.actor) and target.actor or nil
     local nearest = nearestActor and utility.distance(actor, nearestActor) or math.huge
@@ -5009,19 +5024,19 @@ local function rangedReposition(actor, snapshot, target, weapon, inventory,
             >= (utility.config("combatRangedRepositionMaxMs"))
     if nearest >= minimum and (not continuing or enoughSpace) then
         state.rangedReposition = nil
-        return chosen
+        return chosen, row
     end
     -- Never turn our back inside grab range. Existing shove/escape scoring owns
     -- that emergency; early spacing is intended to avoid arriving there.
     if nearest <= (utility.config("combatFirearmMinDistance")) then
         state.rangedReposition = nil
-        return chosen
+        return chosen, row
     end
-    if not SC.Navigation or type(SC.Navigation.combatVector) ~= "function" then return chosen end
+    if not SC.Navigation or type(SC.Navigation.combatVector) ~= "function" then return chosen, row end
     local dx, dy, steered = SC.Navigation.combatVector(actor, nearestActor, "backstep", snapshot)
     if dx == nil or dy == nil or Combat.stepsOntoStairs(actor, dx, dy) then
         state.rangedReposition = nil
-        return chosen
+        return chosen, row
     end
     state.rangedReposition = { weapon = weapon.item, service = service,
         startedAt = continuing and previous.startedAt or now }
@@ -5031,7 +5046,9 @@ local function rangedReposition(actor, snapshot, target, weapon, inventory,
         rangedReposition = true, rangedService = service, spacingThreat = nearestActor }
 end
 
-Combat._rangedRepositionForTests = rangedReposition
+Combat._rangedRepositionForTests = function(...)
+    return (rangedReposition(...))
+end
 
 -- Native reload/rack timing and ammunition remain authoritative while the
 -- lower body walks away. This runs only in the decision's retained gun-service
@@ -7023,9 +7040,8 @@ function UpdateStages.chooseAction(ctx)
     local weapon, inventory = pair.weapon, pair.inventory
     target = pair.target
     local readiness = pair.readiness or ctx.overrun.readiness
-    local chosen = pair.action
-    chosen = rangedReposition(actor, snapshot, target, weapon, inventory,
-        readiness, state, chosen)
+    local chosen, chosenType = rangedReposition(actor, snapshot, target, weapon, inventory,
+        readiness, state, pair.action)
     local distance = pair.distance or math.sqrt(
         target.distanceSq or utility.distanceSq(actor, target.actor))
     utility.call(actor, "setCompanionAimTarget", target.actor)
@@ -7036,45 +7052,60 @@ function UpdateStages.chooseAction(ctx)
     rootRuntime.combatRole = combatRole
     rootRuntime.combatReadiness = readiness
     ctx.target, ctx.weapon, ctx.distance = target, weapon, distance
-    ctx.readiness, ctx.chosen = readiness, chosen
+    ctx.readiness, ctx.chosen, ctx.chosenType = readiness, chosen, chosenType
     ctx.combatRole, ctx.cohortClaimRecord = combatRole, cohortClaimRecord
 end
 
-function UpdateStages.respectSpacingAndRole(ctx)
-    local actor, utility, state, now = ctx.actor, ctx.utility, ctx.state, ctx.now
-    local target, chosen, snapshot = ctx.target, ctx.chosen, ctx.snapshot
-    local combatRole, cohortClaimRecord = ctx.combatRole, ctx.cohortClaimRecord
-    if Combat.stairStandoff(actor, state, target.actor, now) then
-        chosen = { kind = "backstep", score = chosen.score, stairStepBack = true }
+function UpdateStages.setChoice(ctx, chosen)
+    if ctx.chosenType == nil or ctx.chosen ~= chosen then
+        ctx.chosenType = SC.CombatActionTypes.of(chosen) or false
     end
-    chosen = stabilizeSpacingAction(state, chosen, target, now)
-    chosen = retainGroundedLaneAction(actor, target.actor, chosen, now)
-    if chosen.kind == "approach" and state.attackAnchor
-        and state.attackAnchor.target == target.actor
-        and now < (state.attackAnchor.expires or 0)
+    ctx.chosen = chosen
+end
+
+function UpdateStages.keepChoice(_, chosen)
+    return chosen
+end
+
+function UpdateStages.keepAttackAnchor(ctx, chosen)
+    local state, utility, target, now = ctx.state, ctx.utility, ctx.target, ctx.now
+    local anchor = state.attackAnchor
+    if anchor and anchor.target == target.actor and now < (anchor.expires or 0)
         and (state.noEffectTarget ~= target.actor
             or (tonumber(state.noEffectCollisions) or 0)
             < (utility.config("combatNoEffectReapproachCount"))) then
         local tx, ty = utility.position(target.actor)
-        local moved = tx and state.attackAnchor.x
-            and math.sqrt((tx - state.attackAnchor.x) ^ 2 + (ty - state.attackAnchor.y) ^ 2)
+        local moved = tx and anchor.x
+            and math.sqrt((tx - anchor.x) ^ 2 + (ty - anchor.y) ^ 2)
             or math.huge
         if moved <= 0.75 then
-            chosen = { kind = "hold_range", score = chosen.score, attackAnchor = true }
-        else
-            state.attackAnchor = nil
+            return { kind = "hold_range", score = chosen.score, attackAnchor = true }
         end
+        state.attackAnchor = nil
     end
-    -- A reserve may take a third open lane. execute(approach) still proves the
-    -- route, yields if a committed attacker owns its current lane, and refuses
-    -- to cross a blocked segment.
-    if (chosen.kind == "shoot" or chosen.kind == "melee"
-        or chosen.kind == "shove" or chosen.kind == "stomp")
-        and not roleMayAttack(actor, combatRole, cohortClaimRecord,
-            chosen, target, snapshot) then
-        chosen = { kind = "hold_range", score = chosen.score, roleHold = true }
+    return chosen
+end
+
+function UpdateStages.respectSpacingAndRole(ctx)
+    local actor, state, now = ctx.actor, ctx.state, ctx.now
+    local target, chosen, snapshot = ctx.target, ctx.chosen, ctx.snapshot
+    if Combat.stairStandoff(actor, state, target.actor, now) then
+        chosen = { kind = "backstep", score = chosen.score, stairStepBack = true }
     end
-    ctx.chosen = chosen
+    UpdateStages.setChoice(ctx, chosen)
+    UpdateStages.setChoice(ctx, stabilizeSpacingAction(state, chosen, target, now, ctx.chosenType))
+    UpdateStages.setChoice(ctx, retainGroundedLaneAction(actor, target.actor, ctx.chosen, now, ctx.chosenType))
+    local row = ctx.chosenType
+    if row and state.attackAnchor then
+        UpdateStages.setChoice(ctx, UpdateStages[row.anchorHook](ctx, ctx.chosen))
+        row = ctx.chosenType
+    end
+    -- A reserve may take a third open lane. The approach executor still proves
+    -- the route and yields if a committed attacker owns its current lane.
+    if row and row.strike and not roleMayAttack(actor, ctx.combatRole, ctx.cohortClaimRecord,
+            ctx.chosen, target, snapshot, row) then
+        UpdateStages.setChoice(ctx, { kind = "hold_range", score = ctx.chosen.score, roleHold = true })
+    end
 end
 
 function UpdateStages.yieldGroundedLane(ctx, chosen, partner, laneClaim)
@@ -7113,134 +7144,158 @@ function UpdateStages.yieldGroundedLane(ctx, chosen, partner, laneClaim)
     return chosen
 end
 
-function UpdateStages.clearFriendlyLane(ctx)
-    local actor, player, utility, state = ctx.actor, ctx.player, ctx.utility, ctx.state
-    local rootRuntime, snapshot, now = ctx.rootRuntime, ctx.snapshot, ctx.now
-    local chosen, target, distance = ctx.chosen, ctx.target, ctx.distance
-    local scored, weapon = ctx.scored, ctx.weapon
-    local combatRole = ctx.combatRole
-    if chosen.kind == "shoot" or chosen.kind == "melee"
-        or chosen.kind == "shove" or chosen.kind == "stomp" then
-        local blocked, blocker = lineBlockedByFriendly(actor, target.actor,
-            player, snapshot, chosen.kind == "shoot" and "ranged" or "melee",
-            chosen.kind == "stomp" or chosen.floorAttack == true,
-            chosen.kind == "shove")
-        if blocked then
-            local floorFinisher = chosen.kind == "stomp"
-                or (chosen.kind == "melee" and chosen.floorAttack == true)
-            local grounded = floorFinisher and groundedTarget(target.actor)
-            local partner = grounded and Combat.claimPartner(target.actor, actor, now) or nil
-            local laneClaim
-            if partner ~= nil and blocker == partner
-                and utility.sameFloor(actor, partner) then
-                laneClaim = groundedLaneClaim(actor, target.actor,
-                    partner, combatRole, now)
-            end
-            chosen = UpdateStages.yieldGroundedLane(ctx, chosen, partner, laneClaim)
-            local switched
-            if chosen.kind == "melee" and not floorFinisher
-                and Combat.blockedSwingShove(actor, target, distance, player, snapshot) then
-                chosen = { kind = "shove", score = chosen.score, blockedSwingShove = true }
-                switched = true
-            end
-            if chosen.kind == "melee" and not floorFinisher
-                and chosen.anticipatorySwing ~= true then
-                local other, otherDistance = Combat.clearAlternativeTarget(actor, player,
-                    snapshot, scored, target, weapon)
-                if other ~= nil then
-                    target, distance, switched = other, otherDistance, true
-                    utility.call(actor, "setCompanionAimTarget", target.actor)
-                    combatRole = claimTarget(
-                        target.actor, actor, now, state.cohortKey, nil, "approach", distance)
-                    state.combatRole = combatRole
-                    state.combatRoleTarget = target.actor
-                    rootRuntime.combatRole = combatRole
-                    chosen = { kind = "melee", score = chosen.score, clearRetarget = true }
-                end
-            end
-            if not switched and not floorFinisher and chosen.kind ~= "shoot" then
-                local dx, dy = uprightLaneYield(actor, target.actor,
-                    blocker, snapshot, now, player, state)
-                if dx ~= nil then
-                    chosen = { kind = "kite", score = chosen.score,
-                        moveX = dx, moveY = dy, uprightLaneYield = true }
-                end
-            end
-            if not switched and chosen.kind ~= "kite" and not floorFinisher then
-                local rx, ry = Combat.makeRoom(actor, target.actor, player, snapshot, now, state)
-                if rx ~= nil then
-                    chosen = { kind = "kite", score = chosen.score,
-                        moveX = rx, moveY = ry, makeRoom = true }
-                end
-            end
-            if not switched and chosen.kind ~= "kite" then
-                chosen = { kind = "hold_range", score = chosen.score,
-                    friendlyFireHold = true }
-            end
+function UpdateStages.leaveBlockedStrike(_, chosen)
+    return chosen, false
+end
+
+function UpdateStages.redirectBlockedSwing(ctx, chosen, floorFinisher)
+    if floorFinisher then return chosen, false end
+    local actor, player, snapshot, target = ctx.actor, ctx.player, ctx.snapshot, ctx.target
+    if Combat.blockedSwingShove(actor, target, ctx.distance, player, snapshot) then
+        return { kind = "shove", score = chosen.score, blockedSwingShove = true }, true
+    end
+    if chosen.anticipatorySwing ~= true then
+        local other, distance = Combat.clearAlternativeTarget(actor, player,
+            snapshot, ctx.scored, target, ctx.weapon)
+        if other ~= nil then
+            local state = ctx.state
+            ctx.target, ctx.distance = other, distance
+            ctx.utility.call(actor, "setCompanionAimTarget", other.actor)
+            ctx.combatRole = claimTarget(other.actor, actor, ctx.now, state.cohortKey,
+                nil, "approach", distance)
+            state.combatRole = ctx.combatRole
+            state.combatRoleTarget = other.actor
+            ctx.rootRuntime.combatRole = ctx.combatRole
+            return { kind = "melee", score = chosen.score, clearRetarget = true }, true
         end
     end
-    ctx.chosen, ctx.target, ctx.distance = chosen, target, distance
-    ctx.combatRole = combatRole
+    return chosen, false
+end
+
+function UpdateStages.clearFriendlyLane(ctx)
+    local row = ctx.chosenType
+    if not row or not row.strike then return end
+    local actor, player, state = ctx.actor, ctx.player, ctx.state
+    local snapshot, now = ctx.snapshot, ctx.now
+    local chosen, target = ctx.chosen, ctx.target
+    local clearance = row.strikeClearance
+    local blocked, blocker = lineBlockedByFriendly(actor, target.actor, player, snapshot, row.lane,
+        clearance.floor or chosen.floorAttack == true, clearance.shove)
+    if not blocked then return end
+
+    local floorFinisher = clearance.floor or (clearance.floorOffer and chosen.floorAttack == true)
+    local grounded = floorFinisher and groundedTarget(target.actor)
+    local partner = grounded and Combat.claimPartner(target.actor, actor, now) or nil
+    local laneClaim
+    if partner ~= nil and blocker == partner and ctx.utility.sameFloor(actor, partner) then
+        laneClaim = groundedLaneClaim(actor, target.actor, partner, ctx.combatRole, now)
+    end
+    local yielded = UpdateStages.yieldGroundedLane(ctx, chosen, partner, laneClaim)
+    local isYielding = yielded ~= chosen
+    local switched
+    chosen, switched = UpdateStages[row.clearLaneHook](ctx, yielded, floorFinisher)
+    if not switched and not floorFinisher and clearance.uprightYield then
+        local dx, dy = uprightLaneYield(actor, target.actor, blocker, snapshot, now, player, state)
+        if dx ~= nil then
+            chosen = { kind = "kite", score = chosen.score, moveX = dx, moveY = dy, uprightLaneYield = true }
+            isYielding = true
+        end
+    end
+    if not switched and not isYielding and not floorFinisher then
+        local rx, ry = Combat.makeRoom(actor, target.actor, player, snapshot, now, state)
+        if rx ~= nil then
+            chosen = { kind = "kite", score = chosen.score, moveX = rx, moveY = ry, makeRoom = true }
+            isYielding = true
+        end
+    end
+    if not switched and not isYielding then
+        chosen = { kind = "hold_range", score = chosen.score, friendlyFireHold = true }
+    end
+    UpdateStages.setChoice(ctx, chosen)
+end
+function UpdateStages.keepRoomHold(ctx, chosen)
+    local room = ctx.state.makeRoom
+    if type(room) == "table" and room.target == ctx.target.actor and (room.untilAt or 0) > ctx.now then
+        return { kind = "hold_range", score = chosen.score, makeRoomHold = true }
+    end
+    return chosen
 end
 
 function UpdateStages.respectRoomHold(ctx)
-    local state, now, target, chosen = ctx.state, ctx.now, ctx.target, ctx.chosen
     -- Having stepped out of a ring, do not walk straight back into it.
-    local room = state.makeRoom
-    if chosen.kind == "approach" and type(room) == "table" and room.target == target.actor
-        and (room.untilAt or 0) > now then
-        chosen = { kind = "hold_range", score = chosen.score, makeRoomHold = true }
+    local row = ctx.chosenType
+    if row and ctx.state.makeRoom then
+        UpdateStages.setChoice(ctx, UpdateStages[row.roomHook](ctx, ctx.chosen))
     end
-    ctx.chosen = chosen
+end
+
+function UpdateStages.clearAim(ctx)
+    clearAimPreparation(ctx.state)
+end
+
+function UpdateStages.aimAtTarget(ctx)
+    local actor, player, state, rootRuntime = ctx.actor, ctx.player, ctx.state, ctx.rootRuntime
+    local snapshot, target, weapon, now = ctx.snapshot, ctx.target, ctx.weapon, ctx.now
+    local aiming, aimReason = prepareRangedShot(actor, state, snapshot, target,
+        weapon, ctx.readiness, player, ctx.commands, now)
+    if not aiming then return end
+    claimTarget(target.actor, actor, now, state.cohortKey, ctx.combatRole, "aiming", ctx.distance)
+    state.active = true
+    state.target = target.actor
+    state.targetScore = target.score
+    state.lastActionAt = now
+    state.lastAction = aimReason
+    state.retreating = false
+    rootRuntime.combatTarget = target.actor
+    rootRuntime.combatAction = aimReason
+    return true, aimReason
 end
 
 function UpdateStages.prepareShot(ctx)
-    local actor, player, state, rootRuntime = ctx.actor, ctx.player, ctx.state, ctx.rootRuntime
-    local snapshot, target, weapon, now = ctx.snapshot, ctx.target, ctx.weapon, ctx.now
-    local commands, readiness, chosen = ctx.commands, ctx.readiness, ctx.chosen
-    local combatRole, distance = ctx.combatRole, ctx.distance
-    if chosen.kind == "shoot" then
-        local aiming, aimReason = prepareRangedShot(actor, state, snapshot, target,
-            weapon, readiness, player, commands, now)
-        if aiming then
-            claimTarget(target.actor, actor, now, state.cohortKey, combatRole,
-                "aiming", distance)
-            state.active = true
-            state.target = target.actor
-            state.targetScore = target.score
-            state.lastActionAt = now
-            state.lastAction = aimReason
-            state.retreating = false
-            rootRuntime.combatTarget = target.actor
-            rootRuntime.combatAction = aimReason
-            return true, aimReason
-        end
-    else
-        clearAimPreparation(state)
-    end
+    local row = ctx.chosenType
+    return UpdateStages[row and row.aimHook or "clearAim"](ctx)
+end
+
+function UpdateStages.finishRetreat(ctx)
+    enterRetreat(ctx.actor, ctx.state, ctx.commands, ctx.now, false, ctx.snapshot)
+end
+
+function UpdateStages.finishEscape(ctx)
+    enterRetreat(ctx.actor, ctx.state, ctx.commands, ctx.now, true, ctx.snapshot)
+end
+
+function UpdateStages.startShoveFollowUp(ctx)
+    local state = ctx.state
+    state.shoveFollowUp = {
+        target = ctx.target.actor,
+        startedAt = state.lastActionAt,
+        expires = state.lastActionAt + (ctx.utility.config("combatShoveFollowupWindowMs")),
+    }
+end
+
+function UpdateStages.clearShoveFollowUp(ctx)
+    ctx.state.shoveFollowUp = nil
 end
 
 function UpdateStages.finishAction(ctx, reason)
-    local actor, utility, state, rootRuntime = ctx.actor, ctx.utility, ctx.state, ctx.rootRuntime
+    local actor, state, rootRuntime = ctx.actor, ctx.state, ctx.rootRuntime
     local snapshot, target, now = ctx.snapshot, ctx.target, ctx.now
     local commands, chosen, combatRole, distance = ctx.commands, ctx.chosen, ctx.combatRole, ctx.distance
+    local row = ctx.chosenType
     clearRejection(state, rootRuntime)
     if SC.MeleeKiting and reason ~= "combat_recovery_wait" then
-        SC.MeleeKiting.accept(actor, target.actor, chosen, state, now)
+        SC.MeleeKiting.accept(actor, target.actor, chosen, state, now, row)
     end
-    if reason ~= "combat_recovery_wait" and (chosen.kind == "shoot" or chosen.kind == "melee"
-        or chosen.kind == "shove" or chosen.kind == "stomp") then
-        claimTarget(target.actor, actor, now, state.cohortKey, combatRole,
-            "committed", distance)
+    if reason ~= "combat_recovery_wait" and row and row.strike then
+        claimTarget(target.actor, actor, now, state.cohortKey, combatRole, "committed", distance)
         clearAimPreparation(state)
     end
-    if chosen.kind == "retreat" or chosen.kind == "escape" then
-        enterRetreat(actor, state, commands, now, chosen.kind == "escape", snapshot)
+    if row and row.withdraw then
+        UpdateStages[row.withdrawalHook](ctx)
     else
         state.retreating = false
     end
-    if reason == "shoot" or reason == "melee" or reason == "anticipatory_melee"
-        or reason == "shove" or reason == "stomp" then
+    if SC.CombatActionTypes.offenseReasons[reason] then
         recordOffensiveAction(actor, state, commands, target.actor, now, true, snapshot)
     end
     state.active = true
@@ -7248,20 +7303,13 @@ function UpdateStages.finishAction(ctx, reason)
     state.targetScore = target.score
     state.lastActionAt = now
     state.lastAction = reason
-    if chosen.kind == "approach" or chosen.kind == "backstep" or chosen.kind == "kite" then
+    if row and row.footwork then
         state.lastSpacingAction = chosen.kind
         state.lastSpacingTarget = target.actor
         state.lastSpacingAt = now
     end
-    if chosen.kind == "shove" and reason == "shove" then
-        state.shoveFollowUp = {
-            target = target.actor,
-            startedAt = state.lastActionAt,
-            expires = state.lastActionAt
-                + (utility.config("combatShoveFollowupWindowMs")),
-        }
-    elseif chosen.kind == "stomp" and reason == "stomp" then
-        state.shoveFollowUp = nil
+    if row and row.followThrough and reason == row.acceptedReason then
+        UpdateStages[row.followThrough](ctx)
     end
     rootRuntime.combatTarget = target.actor
     rootRuntime.combatAction = reason == "combat_recovery_wait" and reason or chosen.kind
@@ -7272,7 +7320,7 @@ function UpdateStages.executeAction(ctx)
     local actor, player, state, rootRuntime = ctx.actor, ctx.player, ctx.state, ctx.rootRuntime
     local snapshot, target, weapon, commands = ctx.snapshot, ctx.target, ctx.weapon, ctx.commands
     local chosen, distance = ctx.chosen, ctx.distance
-    if chosen.kind == "retreat" or chosen.kind == "escape" then
+    if ctx.chosenType and ctx.chosenType.withdraw then
         releaseActorClaims(actor)
         state.combatRole = nil
         rootRuntime.combatRole = nil
@@ -7285,6 +7333,8 @@ function UpdateStages.executeAction(ctx)
     end
     return UpdateStages.finishAction(ctx, reason)
 end
+
+SC.CombatActionTypes.validateUpdateHooks(UpdateStages)
 
 UpdateStages.order = {
     UpdateStages.prepare,
@@ -7315,6 +7365,7 @@ function UpdateStages.recycleContext(state, ctx)
     ctx.preference, ctx.weapon = nil, nil
     ctx.wasOverrun, ctx.overrun, ctx.kitingMemo = nil, nil, nil
     ctx.readiness, ctx.chosen, ctx.combatRole, ctx.cohortClaimRecord = nil, nil, nil, nil
+    ctx.chosenType = nil
     state.updateContext = ctx
 end
 

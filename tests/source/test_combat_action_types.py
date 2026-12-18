@@ -32,7 +32,11 @@ HEADER = "file\tfunction\tform\ttype\tsite\tcount\treason"
 # Map projection to its source field and selecting literal. New public
 # assignments after the rows declaration need a deliberate declaration here.
 PROJECTIONS = {"offenseReasons": ("offenseReason", "alternateOffenseReason")}
-PUBLIC_API = {"rows", "contract", "byId", "of", "entries", "bindExecutors"}
+PUBLIC_API = {
+    "bindOfferPolicies", "validateUpdateHooks",
+    "rows", "contract", "byId", "of", "entries", "bindExecutors",
+    "bindGroundedLane", "floorFollowUp",
+}
 RESULT_ALIASES = {
     "anticipatory_melee": "melee",
     "anticipatory_wait": "hold_range",
@@ -57,6 +61,17 @@ ORIGINS.update({
         "respectRoomHold", "prepareShot", "finishAction", "executeAction",
     )
 })
+
+
+ORIGINS.update({
+    ("SCCombat.lua", f"UpdateStages.{stage}"): ("SCCombat.lua", "Combat.update")
+    for stage in ("keepAttackAnchor", "redirectBlockedSwing", "keepRoomHold")
+})
+
+# This accepted site reads the physical lane family shared by melee, shove and stomp.
+STRICT_APPROVED = {
+    ("SCCombat.lua", "Combat.friendlyFireBlocked", "kind", "melee", 'context . kind == "melee"'): 1,
+}
 
 
 @dataclass(frozen=True)
@@ -547,8 +562,8 @@ def main():
                                        CONSTRUCTOR_SHA256, args.reduce)
         if not branches_ok or not constructors_ok:
             return 1
-        if args.strict and branches:
-            raise ValueError(f"strict mode requires a clean branch ledger, found {branches.total()} sites")
+        if unapproved := branches - Counter(STRICT_APPROVED):
+            raise ValueError(f"strict mode found {unapproved.total()} unapproved combat action branches")
     except (OSError, ValueError, IndexError) as error:
         print(f"COMBAT_ACTION_TYPES_FAIL {error}")
         return 1

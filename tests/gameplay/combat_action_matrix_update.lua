@@ -80,6 +80,14 @@ local function observeUpdate(f, emit, name, spec)
         end
     end
     matrix.trace = trace
+    local types = SC.CombatActionTypes
+    local lookup, reads = types.of, 0
+    if spec.reuseRow then
+        types.of = function(action)
+            if trace.picked and action == trace.picked then reads = reads + 1 end
+            return lookup(action)
+        end
+    end
     U.move = function(who, mode, intent)
         matrix.observe("move", { mode = mode, action = intent.action,
             target = intent.target, floorAttack = intent.floorAttack, dx = intent.dx, dy = intent.dy })
@@ -137,6 +145,8 @@ local function observeUpdate(f, emit, name, spec)
     if spec.invalid then subject = false end
     local accepted, reason = Combat.update(subject, nil, runtime)
     matrix.trace = nil
+    types.of = lookup
+    assert(not spec.reuseRow or reads == 1, "resolved unchanged ranged offer more than once")
     U.move, U.stop = previousMove, previousStop
     SC.NativeActions = previousNative
     SC.Medical.isDowned, SC.StairCombat.resetGoal = previousDowned, previousStairs
@@ -214,7 +224,7 @@ function matrix.updateStages(f, emit)
         { "stair_reset", { stair = true, stage = "stair_reset", runtimeAction = "stair_landing_reset" } },
         { "post_swing", { postSwing = true, stage = "post_swing_backstep", reason = "post_swing_backstep" } },
         { "native_melee", { stage = "selection" } },
-        { "native_firearm", { firearm = true, gap = 5, stage = "aiming", reason = "aiming" } },
+        { "native_firearm", { firearm = true, gap = 5, stage = "aiming", reason = "aiming", reuseRow = true } },
         { "prepared_shot", { firearm = true, firearmWarmed = true, gap = 5,
             stage = "execute", reason = "shoot" } },
         { "shove_follow_up", { floor = true, weapon = false, stage = "shove_follow_up",

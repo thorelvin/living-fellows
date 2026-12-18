@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.348 - Finish the combat action type refactor
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Use action policies for combat bookkeeping, guard movement and local kiting while preserving the approved combat behavior.
+
 ## 0.27.347 - Run combat updates through ordered stages
 
 Bridge protocol 42.22-isocompanion-41.

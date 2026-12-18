@@ -126,6 +126,14 @@ To add an activity:
 3. Extend the activity contract and classifier cases. Add replay cases for the new activity, including exact reservations, interrupted native actions and saved facts. Run the strict kind check, compiler checks and the matching native probe where one can reach the activity.
 4. Add text keys only for the new player-facing behavior. Existing activity facts, voice topics and translation keys have their own save and dialogue consumers.
 
+## Combat action types
+
+`SCCombatActionTypes.lua` defines the 12 combat actions. Each row declares its movement, strike, withdrawal, weapon draw and scoring policies. The contract names the supported fields and the registry binds the named execution and offer hooks when combat loads. `SCNativeCombatActions.lua` owns the native animation and hit input.
+
+`SCCombat.lua` runs the offer providers in append order. The local kiting decision can replace the candidate list before the physical barrier, recovery and steering checks. The ordered update stages handle leases, target choice, rescue and retreat before selecting an offer, adjusting its lane, executing it and recording the result. The update and offer code reuse per-companion context. The selected action keeps its row for lane checks and bookkeeping, and the executor resolves its own row at entry.
+
+Add a row with a value for every contract field and bind its named hooks. Extend the contract and action matrix to cover offer order, native call receipts, rejection and any state the action changes. Run the strict source check and a native probe that reaches the action. The source check pins the original offer-constructor ceilings and the documented geometry label used by the friendly-fire check.
+
 ## Item custody
 
 Item marks bind exact loans, carried stock, or recovered items to the system that currently owns their transfer. Four shared queries expose different views of that ownership. **Personal** is `SCPersonalItems.isProtected`, **Cargo** is `SCWorkTransport.isCargoProtected`, **Foreign** is `SCWorkTransport.foreignProtected`, and **Chore** is `SCBaseWork.choreReserved`. **Logistics** covers loadout and cargo handling. **Habit stock** and **Production** apply their own eligibility checks, as do fares, bandit raids, extortion, medical work, and Trade. A view can pass an item to another check after its local checks allow it through. Foreign ends with Personal, and Personal can call Cargo. Trade, bandit raids, Logistics, and habit stock can also call Personal. Production can call Foreign. The regression matrix records the effective answer, reason, and settlement side effects.

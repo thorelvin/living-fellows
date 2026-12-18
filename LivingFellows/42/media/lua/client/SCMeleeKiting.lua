@@ -270,7 +270,7 @@ function Kiting.action(actor, target, weapon, readiness, context, state, now)
     return { kind = "hold_range", score = 150, localKite = true }
 end
 
-function Kiting.accept(actor, target, action, state, now)
+function Kiting.accept(actor, target, action, state, now, row)
     if action.kiteControl then state.kiteControlUntil = now + 1600 end
     if action.kiteRun then
         if not state.kiteBurst or state.kiteBurst.target ~= target
@@ -283,12 +283,9 @@ function Kiting.accept(actor, target, action, state, now)
         state.kiteBurst = nil
         state.kiteRunCooldown = now + 650
     end
-    if action.localKite and action.kind == "hold_range" and not action.recoveryReason then
-        local gap = math.sqrt(SC.GameplayUtil.distanceSq(actor, target))
-        local waiting = state.kiteWait
-        if not waiting or waiting.target ~= target or gap < waiting.distance - 0.15 then
-            state.kiteWait = { target = target, at = now, distance = gap }
-        end
+    row = row or SC.CombatActionTypes and SC.CombatActionTypes.of(action)
+    if row then
+        row.acceptKiteWait(actor, target, action, state, now)
     else
         state.kiteWait = nil
     end

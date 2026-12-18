@@ -463,8 +463,10 @@ function Post.combatStep(actor, state, snapshot, target, action, guardMove)
     local square = U().gridSquare(math.floor(x), math.floor(y), p.z)
     if not usable(square) or not SC.Navigation.openSegment(actor, x, y, p.z)
         or not SC.CombatSquad.safePosition(actor, target.actor, x, y, p.z, snapshot, U().nowMs()) then return nil end
-    local accepted, reason = U().move(actor, "walk", { action = guardMove or (action.kind == "kite" and "lateral_kite"
-        or action.kind == "approach" and "combat_approach" or "backstep"),
+    local types = SC.CombatActionTypes
+    local row = not guardMove and types and types.of(action)
+    local movement = guardMove or row and row.guardMove or "backstep"
+    local accepted, reason = U().move(actor, "walk", { action = movement,
         target = target.actor, awayFrom = target.actor, dx = x - ax, dy = y - ay,
         keepFacing = true, weaponReady = true, microSteered = true,
         movementTarget = true, targetPosition = { x = x, y = y, z = p.z },

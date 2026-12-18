@@ -64,15 +64,16 @@ end
 function wrappers.selectViablePair(original)
     return function(...)
         local pair = original(...)
+        if matrix.trace then matrix.trace.picked = pair and pair.action end
         matrix.observe("pair", pair and matrix.action(pair.action) or false)
         return pair
     end
 end
 function wrappers.rangedReposition(original)
     return function(...)
-        local action = original(...)
+        local action, row = original(...)
         matrix.observe("ranged_spacing", matrix.action(action))
-        return action
+        return action, row
     end
 end
 function wrappers.tacticalAssessment(original)
