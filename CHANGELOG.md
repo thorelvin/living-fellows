@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.325 - Restore readable expedition type checks
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Restore direct expedition fields and literals. Count aliased trip checks, retain per-function ceilings, and keep replayed behavior, saves and player text unchanged.
+
 ## 0.27.324 - Keep voice memory for companions
 
 Bridge protocol 42.22-isocompanion-41.

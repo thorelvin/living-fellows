@@ -174,7 +174,7 @@ function T.valid(target)
             and b.x1 == math.max(0, a.x - 32) and b.y1 == math.max(0, a.y - 32)
             and b.x2 == math.min(30000, a.x + 32) and b.y2 == math.min(30000, a.y + 32)
     end
-    if tripType == Kinds.byId("fishing") then
+    if target.kind == "fish" then
         return target.workBounds == nil and target.id == "bank:"..target.anchor.x..":"..target.anchor.y
     end
     local x,y,x2,y2=target.id:match("^(%d+):(%d+):(%d+):(%d+)$")
@@ -307,14 +307,14 @@ function T.resolveAtPoint(kind, at, context, expectedId)
         local admitted, why = eligible({kind=kind,anchor=at}, context)
         if not admitted then return nil, why end
         target, reason = forestAt(at, context)
-    elseif tripType == Kinds.byId("fuel") then
+    elseif kind == "fuel" then
         if not context or context.travelMode~="drive" then return nil,"fuel_requires_car" end
         local admitted,why=eligible({kind=kind,anchor=at},context)
         if not admitted then return nil,why end
         local place=SC.FuelStations and SC.FuelStations.atPoint(at,context.actor)
         if place then target={version=1,kind=kind,id=place.id,anchor=at,label=place.label,place=place}
         else reason="fuel_station_missing" end
-    elseif tripType == Kinds.byId("fishing") then
+    elseif kind == "fish" then
         local fishing = SC.Fishing
         local resolve, destination = fishing and fishing.bankNearPoint, at
         if expectedId then resolve, destination = fishing and fishing.bankById, expectedId end

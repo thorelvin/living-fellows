@@ -2,7 +2,6 @@
 
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
-if not SC.ExpeditionKinds and type(require) == "function" then require "SCExpeditionKinds" end
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 if not SC.Positioning and type(require) == "function" then pcall(require, "SCPositioning") end
 
@@ -210,7 +209,7 @@ local function commandsFor(actor)
                 local homecoming = SC.Expedition.current()
                 if homecoming and homecoming.scout
                     and homecoming.scout.phase == "awaiting_player"
-                    and not SC.ExpeditionKinds.workOf(homecoming.scout, "wood")
+                    and not homecoming.scout.wood
                     and not homecoming.returnCamp
                     and homecoming.integration
                     and value.order == "base_duty" then
@@ -4506,7 +4505,7 @@ DECISION_KINDS.force_tool_return.leave = {
 DECISION_KINDS.fishing.leave = {
     slot = "early",
     run = function(selected, recheck, actor)
-        if DECISION_KINDS[selected.kind] ~= DECISION_KINDS.fishing and not recheck
+        if selected.kind ~= "fishing" and not recheck
             and SC.Fishing and type(SC.Fishing.cancel) == "function" then
             checkDecisionCleanup("leave-fishing", SC.Fishing.cancel, actor, "fishing_preempted")
         end

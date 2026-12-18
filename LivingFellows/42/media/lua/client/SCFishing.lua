@@ -3,7 +3,6 @@
 -- The game owns the ordinary fish simulation and Navigation owns approaches.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
-if not SC.ExpeditionKinds and type(require) == "function" then require "SCExpeditionKinds" end
 SC.Fishing = SC.Fishing or {}
 local Angling = SC.Fishing
 
@@ -642,7 +641,7 @@ local function fishingLeader(actor)
     local mission = expedition and type(expedition.current) == "function"
         and expedition.current() or nil
     local scout = mission and mission.scout
-    local search = scout and SC.ExpeditionKinds.workOf(scout, "search")
+    local search = scout and scout.search
     return mission ~= nil and not mission.terminal and mission.leader ~= nil
         and mission.leader.actor == actor and search ~= nil
         and search.request ~= nil and search.request.category == "fish"

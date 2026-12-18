@@ -2,7 +2,6 @@
 -- Map streets guide the next loaded leg; Navigation alone moves the actor.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
-if not SC.ExpeditionKinds and type(require) == "function" then require "SCExpeditionKinds" end
 SC.ExpeditionRoute = SC.ExpeditionRoute or {}
 local Route = SC.ExpeditionRoute
 local planningQueries
@@ -1027,7 +1026,7 @@ end
 function Route.allowInteriorAccess(route, kind, phase, leaderInRoom)
     if route == nil then
         return phase == "inbound"
-            or kind == SC.ExpeditionKinds.byId("search").missionKind and (phase == "outbound"
+            or kind == "search" and (phase == "outbound"
                 or phase == "entering_site")
     end
     if type(route.points) ~= "table" or type(route.index) ~= "number" then
