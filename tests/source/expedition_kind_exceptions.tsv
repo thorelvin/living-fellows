@@ -16,7 +16,7 @@ SCExpedition.lua	Expedition.cancelForage	0	1	0
 SCExpedition.lua	Expedition.cancelHome	1	0	0
 SCExpedition.lua	Expedition.dismissHomeDebrief	1	0	0
 SCExpedition.lua	Expedition.exchangeHomeRadio	1	0	0
-SCExpedition.lua	Expedition.export	4	9	0
+SCExpedition.lua	Expedition.export	0	5	0
 SCExpedition.lua	Expedition.exportRemoteArrival	5	0	0
 SCExpedition.lua	Expedition.finishHome	1	0	0
 SCExpedition.lua	Expedition.fishingRequestFor	0	1	1
@@ -68,7 +68,6 @@ SCExpedition.lua	nextWoodSite	0	1	0
 SCExpedition.lua	pollWorkSafety	0	4	0
 SCExpedition.lua	pulseHomecoming	0	1	0
 SCExpedition.lua	replaceableDelivery	4	0	0
-SCExpedition.lua	restoreSaved	16	31	4
 SCExpedition.lua	selectWoodSite	1	0	0
 SCExpedition.lua	startReturnFromSite	0	9	1
 SCExpedition.lua	travelBudgetPhase	0	1	0

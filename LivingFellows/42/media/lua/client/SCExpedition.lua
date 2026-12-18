@@ -2599,14 +2599,41 @@ end
 
 -- Persist only stable companion IDs and command serials. Native actors,
 -- chunk maps, UI, and in-flight radio callbacks cannot cross a save boundary.
+local Save = {}
+local Restore = {}
+
+function Save.idleSchema()
+    local wood = TripKinds.byId("wood")
+    if TripKinds.fromPlan(lastDebrief) == wood then return wood.save.schema end
+    for _, record in ipairs(pendingDeliveries) do
+        if TripKinds.byDelivery(record.kind) == wood then return wood.save.schema end
+    end
+    return 2
+end
+
+local activeSchemas = { 7, 6, 5, 4, 3 }
+function Save.activeSchema(scout)
+    if not scout then return 1 end
+    for _, id in ipairs(activeSchemas) do
+        if Save.schemas[id].select(scout) then return id end
+    end
+end
+
+local saveEnvelopes = { 8, 9, 10 }
+function Save.wrap(saved, scout)
+    if not scout then return end
+    for _, id in ipairs(saveEnvelopes) do
+        local schema = Save.schemas[id]
+        if schema.select(scout) then schema.export(saved, scout) end
+    end
+end
+
 function Expedition.export()
     pruneCompletedDeliveries()
     if mission == nil or mission.terminal then
         local idleSlotId = SC.ViewSession.slotSqlId() or reusableSlotSqlId
         if validSlotSqlId(idleSlotId) then
-            local wood = lastDebrief and lastDebrief.kind == "wood"
-            for _, record in ipairs(pendingDeliveries) do if record.kind == "wood" then wood = true break end end
-            return { schema = wood and 7 or 2, state = "idle",
+            return { schema = Save.idleSchema(), state = "idle",
                 slotSqlId = idleSlotId,
                 debrief = copyDebrief(lastDebrief),
                 deliveries = copyDeliveryList(pendingDeliveries) }
@@ -2656,11 +2683,7 @@ function Expedition.export()
         end
     end
     local saved = {
-        schema = mission.scout and (mission.scout.wood and 7 or mission.scout.vehicle and 6
-            or ((mission.scout.extended
-                or mission.scout.road ~= nil) and 5
-            or mission.scout.kind == "search" and 4 or 3))
-            or 1,
+        schema = Save.activeSchema(scout),
         roster = roster, rosterNames = rosterNames, survivors = survivors,
         leaderId = leaderId, radioSession = mission.radioSession,
         doctrine = mission.doctrine,
@@ -2727,254 +2750,160 @@ function Expedition.export()
                     mission.roster, mission.roster[1].id) or nil,
         } or nil,
     }
-    if mission.scout and mission.scout.mapTarget then
-        saved.baseSchema, saved.schema = saved.schema, 8
-        saved.scout.mapTarget = SC.ExpeditionTargets.copy(mission.scout.mapTarget)
-    end
-    if mission.scout and mission.scout.kind == "home" then
-        saved.schema = 9
-        saved.scout.home = SC.HomeTrip.copyState(mission.scout.home)
-    end
-    if mission.scout and mission.scout.fuel then
-        saved.schema,saved.baseSchema=10,nil
-        saved.scout.fuel=SC.ExpeditionFuel.copy(mission.scout.fuel)
-    end
+    Save.wrap(saved, scout)
     return saved
-end
-
-local function phaseAfterCarRestore(savedPhase, vehicle)
-    return vehicle and vehicle.state == "interrupted_by_load"
-        and "interrupted_by_load" or savedPhase
 end
 
 local function restoreSaved(saved)
     if mission ~= nil then return false, "expedition is already active" end
-    if type(saved)=="table" and saved.schema==10 then
-        local scout=saved.scout
-        if type(saved.roster)~="table" or #saved.roster<1 or #saved.roster>4
-            or type(scout)~="table" or scout.kind~="fuel" or not SC.ExpeditionFuel.valid(scout.fuel)
-            or scout.fuel.tripId~=saved.radioSession or not scout.vehicle
-            or (scout.travelMode~="drive" and (scout.travelMode~="straight"
-                or type(scout.vehicle)~="table" or scout.vehicle.state~="abandoned")) then
-            return false,"saved fuel itinerary is invalid"
-        end
-        local ids={}
-        for _,id in ipairs(saved.roster or {}) do ids[id]=true end
-        local vehicle=SC.ExpeditionCar.copyDescriptor(scout.vehicle,saved.roster,saved.roster[1])
-        if not vehicle then return false,"saved fuel car is invalid" end
-        if scout.phase~="fuel_working" and scout.phase~="outbound" and scout.phase~="inbound"
-            and scout.phase~="awaiting_player" and (scout.travelMode=="straight"
-                or (scout.phase~=vehicle.state
-                    and not SC.ExpeditionCar.savedTransitionPhaseMatches(vehicle,scout.phase))) then
-            return false,"saved fuel phase is invalid"
-        end
-        if scout.phase=="fuel_working" and not scout.fuel.startedHour then return false,"saved fuel work start is invalid" end
-        if scout.fuel.workerId and not ids[scout.fuel.workerId] then return false,"saved fuel worker outside roster" end
-        if scout.fuel.donor and not ids[scout.fuel.donor.memberId] then return false,"saved fuel donor outside roster" end
-        for _,row in ipairs(scout.fuel.acquisitions) do if not ids[row.memberId] then return false,"saved fuel cargo outside roster" end end
-        if scout.mapTarget and (not SC.ExpeditionTargets.valid(scout.mapTarget)
-            or not SC.ExpeditionTargets.matchesMission(scout.mapTarget,scout)) then return false,"saved fuel target invalid" end
-        local shared={}
-        for k,v in pairs(saved) do shared[k]=v end
-        shared.schema,shared.baseSchema=6,nil
-        shared.scout={}
-        for k,v in pairs(scout) do shared.scout[k]=v end
-        shared.scout.kind,shared.scout.fuel,shared.scout.mapTarget="search",nil,nil
-        shared.scout.site=nil
-        if scout.phase == "fuel_working" then Phases.restore(shared.scout, Phases.byId(scout.phase).restoreAs) end
-        local begun=scout.fuel.startedHour
-        shared.scout.search={request={category="tools",quantity=1},acquisitions={},radius=5,
-            startedHour=begun,deadlineHour=begun and begun+24 or nil,
-            endReason=(scout.phase=="inbound" or scout.phase=="awaiting_player") and "radio_return" or nil}
-        local restored,why=restoreSaved(shared)
-        if not restored then return false,why end
-        mission.scout.kind,mission.scout.search="fuel",nil
-        mission.scout.fuel=SC.ExpeditionFuel.copy(scout.fuel)
-        Phases.restore(mission.scout, phaseAfterCarRestore(scout.phase, mission.scout.vehicle))
-        mission.scout.mapTarget=scout.mapTarget and SC.ExpeditionTargets.copy(scout.mapTarget) or nil
-        Expedition._syncDeparturePreparation(mission)
-        return true
-    end
-    if type(saved) == "table" and saved.schema == 9 then
-        local legacy, reason
-        if SC.HomeTrip then legacy, reason = SC.HomeTrip.savedLegacy(saved) end
-        if not legacy then return false, reason or "saved home itinerary is invalid" end
-        local restored, issue = restoreSaved(legacy)
-        if restored then
-            mission.scout.kind, mission.scout.home = "home", SC.HomeTrip.copyState(saved.scout.home)
-            mission.returnCamp = nil
-            if mission.scout.vehicle and mission.scout.vehicle.state=="abandoned" then mission.scout.travelMode="straight" end
-        end
-        return restored, issue
-    end
-    if type(saved) == "table" and saved.schema == 8 then
-        if type(saved.scout) ~= "table" then return false, "saved map itinerary is invalid" end
-        local target = saved.scout and saved.scout.mapTarget
-        if not SC.ExpeditionTargets or not SC.ExpeditionTargets.matchesMission(target, saved.scout)
-            or (saved.baseSchema ~= 3 and saved.baseSchema ~= 4 and saved.baseSchema ~= 5
-                and saved.baseSchema ~= 6 and saved.baseSchema ~= 7) then
-            return false, "saved map target is invalid"
-        end
-        local legacy = {}
-        for k,v in pairs(saved) do legacy[k]=v end
-        legacy.schema, legacy.baseSchema = saved.baseSchema, nil
-        legacy.scout = {}
-        for k,v in pairs(saved.scout) do legacy.scout[k]=v end
-        legacy.scout.mapTarget = nil
-        local restored, reason = restoreSaved(legacy)
-        if restored and mission and mission.scout then
-            mission.scout.mapTarget = SC.ExpeditionTargets.copy(target)
-        end
-        return restored, reason
-    end
-    if type(saved) == "table" and saved.schema == 7 and saved.state == "idle" then
-        local shared = {}
-        for key, value in pairs(saved) do shared[key] = value end
+    local schema = type(saved) == "table" and Save.schemas[saved.schema]
+    if not schema then return false, "saved expedition descriptor is invalid" end
+    return schema.restore(saved)
+end
+
+function Restore.shallow(value)
+    local copy = {}
+    for key, field in pairs(value) do copy[key] = field end
+    return copy
+end
+
+function Restore.withScout(saved, schema)
+    local shared = Restore.shallow(saved)
+    shared.schema = schema
+    shared.scout = Restore.shallow(saved.scout)
+    return shared
+end
+
+function Restore.stageWork(descriptor, kind, category, begun, endReason)
+    descriptor.kind = TripKinds.byId("search").missionKind
+    descriptor[kind.block] = nil
+    local phase = Phases.byId(descriptor.phase)
+    if phase and phase.id == kind.save.workPhase then Phases.restore(descriptor, phase.restoreAs) end
+    descriptor.search = {
+        request = { category = category, quantity = 1 }, acquisitions = {}, radius = 5,
+        startedHour = begun, deadlineHour = begun and begun + 24 or nil,
+        endReason = (descriptor.phase == "inbound" or descriptor.phase == "awaiting_player") and endReason or nil,
+    }
+end
+
+function Restore.phaseAfterCar(savedPhase, vehicle)
+    return vehicle and vehicle.state == "interrupted_by_load" and "interrupted_by_load" or savedPhase
+end
+
+Restore.workContext = {
+    restore = restoreSaved, current = function() return mission end,
+    withScout = Restore.withScout, stageWork = Restore.stageWork,
+    phaseAfterCar = Restore.phaseAfterCar, setPhase = Phases.restore,
+    syncDeparture = function(active) return Expedition._syncDeparturePreparation(active) end,
+    validPoint = validPoint, validWood = validWood, copyWood = copyWood, workOf = TripKinds.workOf,
+}
+
+function Restore.typeWork(kindId, saved)
+    local kind = TripKinds.byId(kindId)
+    return kind.save.restore(saved, Restore.workContext, kind)
+end
+
+function Restore.map(saved)
+    if type(saved.scout) ~= "table" then return false, "saved map itinerary is invalid" end
+    local target = saved.scout.mapTarget
+    local base = Save.schemas[saved.baseSchema]
+    if not SC.ExpeditionTargets or not SC.ExpeditionTargets.matchesMission(target, saved.scout)
+        or not base or not base.mapBase then return false, "saved map target is invalid" end
+    local legacy = Restore.withScout(saved, saved.baseSchema)
+    legacy.baseSchema, legacy.scout.mapTarget = nil, nil
+    local restored, reason = restoreSaved(legacy)
+    if restored and mission and mission.scout then mission.scout.mapTarget = SC.ExpeditionTargets.copy(target) end
+    return restored, reason
+end
+
+function Restore.wood(saved)
+    if saved.state == "idle" then
+        local shared = Restore.shallow(saved)
         shared.schema = 2
         return restoreSaved(shared)
     end
-    if type(saved) == "table" and saved.schema == 7 then
-        local scout = saved.scout
-        if type(scout) ~= "table" or scout.kind ~= "wood" or scout.search ~= nil
-            or not validWood(scout.wood) or not validPoint(scout.destination)
-            or scout.wood.tripId ~= saved.radioSession
-            or (scout.phase == "wood_working" and not scout.wood.startedHour)
-            or scout.site ~= nil or scout.observation ~= nil
-            or (scout.wood.preparation and scout.phase ~= "outbound"
-                and scout.phase ~= "walking_to_car" and scout.phase ~= "boarding_out") then
-            return false, "saved wood itinerary is invalid"
-        end
-        local known = {}
-        for _, id in ipairs(type(saved.roster) == "table" and saved.roster or {}) do known[id] = true end
-        if scout.wood.cutterId ~= nil and not known[scout.wood.cutterId] then
-            return false, "saved wood cutter is outside the roster"
-        end
-        for id in pairs(scout.wood.workers or {}) do
-            if not known[id] then return false, "saved wood worker is outside the roster" end
-        end
-        for id in pairs(scout.wood.loans or {}) do
-            if not known[id] then return false, "saved wood tool loan is outside the roster" end
-        end
-        for _, receipt in ipairs(scout.wood.acquisitions) do
-            if not known[receipt.memberId] then return false, "saved wood cargo is outside the roster" end
-        end
-        -- Reuse the established roster/travel/car validator. The temporary
-        -- search descriptor exists only during validation, never as live work.
-        local shared = {}
-        for key, value in pairs(saved) do shared[key] = value end
-        shared.schema = scout.vehicle ~= nil and 6 or 5
-        shared.scout = {}
-        for key, value in pairs(scout) do shared.scout[key] = value end
-        shared.scout.kind, shared.scout.wood = "search", nil
-        if scout.phase == "wood_working" then Phases.restore(shared.scout, Phases.byId(scout.phase).restoreAs) end
-        local begun = scout.wood.startedHour
-        shared.scout.search = { request = { category = "construction", quantity = 1 },
-            acquisitions = {}, radius = 5, startedHour = begun,
-            deadlineHour = begun and begun + 24 or nil,
-            endReason = (scout.phase == "inbound" or scout.phase == "awaiting_player")
-                and (begun and "quantity_met" or "radio_return") or nil }
-        local restored, reason = restoreSaved(shared)
-        if not restored then return false, reason end
-        mission.scout.kind, mission.scout.search = "wood", nil
-        mission.scout.wood = copyWood(scout.wood)
-        if scout.wood.preparation and mission.scout.vehicle
-            and scout.vehicle.state == "walking_to_car" then
-            mission.scout.vehicle.state = "walking_to_car"
-        end
-        Phases.restore(mission.scout, phaseAfterCarRestore(scout.phase, mission.scout.vehicle))
-        Expedition._syncDeparturePreparation(mission)
-        return true
+    return Restore.typeWork("wood", saved)
+end
+
+function Restore.stageCar(saved, carSaved)
+    local walking = Restore.withScout(saved, 5)
+    local scout = walking.scout
+    local line = TripKinds.trapLineOf(scout)
+    local trapReturning = type(line) == "table" and line.phase == "returning"
+    local homeLeg = type(carSaved) == "table" and carSaved.leg == "home" or trapReturning
+    local search = TripKinds.workOf(scout, "search")
+    -- A saved home leg proves an old never-started Search was recalled.
+    if homeLeg and scout.kind == TripKinds.byId("search").missionKind
+        and type(search) == "table" and search.startedHour == nil and search.endReason == nil then
+        local migrated = Restore.shallow(search)
+        migrated.endReason = "legacy_car_return"
+        scout.search = migrated
     end
-    if type(saved) == "table" and saved.schema == 6 then
-        if type(saved.scout) ~= "table" then
-            return false, "saved scout itinerary is invalid"
-        end
-        -- Run the proven walking descriptor validator over the shared
-        -- mission/loot fields, then restore the car subrecord separately.
-        -- A damaged car record must not erase a valid search mission.
-        local walking = {}
-        for key, value in pairs(saved) do walking[key] = value end
-        walking.schema = 5
-        walking.scout = {}
-        for key, value in pairs(saved.scout) do walking.scout[key] = value end
-        local savedPhase = saved.scout.phase
-        local carSaved = saved.scout.vehicle
-        local homeLeg = type(carSaved) == "table" and carSaved.leg == "home"
-            or type(walking.scout.trapLine) == "table" and walking.scout.trapLine.phase == "returning"
-        -- Earlier schema-6 car recalls omitted the Search return reason.
-        -- The saved home leg proves that a never-started Search was recalled;
-        -- preserve that fact without inventing completed Search work.
-        if homeLeg and walking.scout.kind == "search"
-            and type(walking.scout.search) == "table"
-            and walking.scout.search.startedHour == nil
-            and walking.scout.search.endReason == nil then
-            local migrated = {}
-            for key, value in pairs(walking.scout.search) do
-                migrated[key] = value
-            end
-            walking.scout.search = migrated
-            walking.scout.search.endReason = "legacy_car_return"
-        end
-        if type(walking.scout.trapLine) == "table" and walking.scout.trapLine.phase == "returning" then
-            Phases.restore(walking.scout, savedPhase == "awaiting_player" and "awaiting_player" or "inbound")
-        elseif savedPhase ~= "outbound" and savedPhase ~= "entering_site"
-            and savedPhase ~= "observing"
-            and savedPhase ~= "searching" and savedPhase ~= "inbound"
-            and savedPhase ~= "awaiting_player" then
-            Phases.restore(walking.scout, homeLeg and "inbound" or "outbound")
-        end
-        walking.scout.travelMode = "straight"
-        walking.scout.road = nil
-        walking.scout.trailReturn = nil
-        walking.scout.vehicle = nil
-        local restored, reason = restoreSaved(walking)
-        if not restored then return false, reason end
-        local car, carReason = SC.ExpeditionCar.restoreDescriptor(
-            carSaved, mission.roster, saved.roster[1])
-        if car and mission.scout.trapLine and (car.field
-            or not Expedition._trapLineStopFits(mission.scout.trapLine.anchor, car.siteStop)) then
-            car, carReason = nil, "trap_line_too_far_from_road"
-        end
-        if car then
-            if savedPhase == "returning_to_car" and car.leg == "home"
-                and mission.scout.search and mission.scout.search.request.category == "fish" then
-                car.state = "returning_to_car"
-            end
-            -- No seat or engine action has begun during gear preparation.
-            if (mission.scout.fishingPreparation or mission.scout.departurePreparation
-                or mission.scout.trapLine and mission.scout.trapLine.phase == "preparing") and type(carSaved) == "table"
-                and carSaved.state == "walking_to_car" then
-                car.state = "walking_to_car"
-            end
-            mission.scout.vehicle = car
-            mission.scout.travelMode = car.state == "abandoned" and "straight" or "drive"
-            Phases.restore(mission.scout, phaseAfterCarRestore(savedPhase, car))
-        else
-            mission.vehicleRestoreIssue = carReason
-            mission.scout.vehicle = nil
-            mission.scout.travelMode = "straight"
-            mission.scout.roadRoute = nil
-            mission.scout.road = nil
-        end
-        return true
+    if trapReturning then
+        Phases.restore(scout, scout.phase == "awaiting_player" and "awaiting_player" or "inbound")
+    elseif not Restore.walkingPhase(scout.phase) then
+        Phases.restore(scout, homeLeg and "inbound" or "outbound")
     end
-    if type(saved) == "table" and saved.schema == 2 then
-        if saved.state ~= "idle" or not validSlotSqlId(saved.slotSqlId)
-            or saved.roster ~= nil or saved.survivors ~= nil
-            or saved.leaderId ~= nil
-            or (saved.debrief ~= nil and not validDebrief(saved.debrief, true))
-            or not validDeliveryList(saved.deliveries) then
-            return false, "saved idle expedition slot is invalid"
-        end
-        reusableSlotSqlId = saved.slotSqlId
-        if SC.ViewSession.slotSqlId() == nil then
-            SC.ViewSession.rememberSlotSqlId(saved.slotSqlId)
-        end
-        lastDebrief = Expedition._restoreDebrief(saved.debrief)
-        pendingDeliveries = copyDeliveryList(saved.deliveries)
-        return true
+    scout.travelMode, scout.road, scout.trailReturn, scout.vehicle = "straight", nil, nil, nil
+    return walking
+end
+
+function Restore.installCar(savedScout, car, carReason)
+    local scout = mission.scout
+    local line = TripKinds.trapLineOf(scout)
+    if car and line and (car.field or not Expedition._trapLineStopFits(line.anchor, car.siteStop)) then
+        car, carReason = nil, "trap_line_too_far_from_road"
     end
-    if type(saved) ~= "table" or (saved.schema ~= 1
+    if not car then
+        mission.vehicleRestoreIssue = carReason
+        scout.vehicle, scout.travelMode, scout.roadRoute, scout.road = nil, "straight", nil, nil
+        return
+    end
+    local savedPhase, carSaved = savedScout.phase, savedScout.vehicle
+    local search = TripKinds.workOf(scout, "search")
+    if savedPhase == "returning_to_car" and car.leg == "home"
+        and search and TripKinds.forRequest(search.request) == TripKinds.byId("fishing") then
+        car.state = "returning_to_car"
+    end
+    -- No seat or engine action has begun during gear preparation.
+    if (scout.fishingPreparation or scout.departurePreparation or line and line.phase == "preparing")
+        and type(carSaved) == "table" and carSaved.state == "walking_to_car" then
+        car.state = "walking_to_car"
+    end
+    scout.vehicle = car
+    scout.travelMode = car.state == "abandoned" and "straight" or "drive"
+    Phases.restore(scout, Restore.phaseAfterCar(savedPhase, car))
+end
+
+function Restore.car(saved)
+    if type(saved.scout) ~= "table" then return false, "saved scout itinerary is invalid" end
+    -- Validate walking fields before resolving native ownership of the car.
+    local carSaved = saved.scout.vehicle
+    local restored, reason = restoreSaved(Restore.stageCar(saved, carSaved))
+    if not restored then return false, reason end
+    Restore.installCar(saved.scout, SC.ExpeditionCar.restoreDescriptor(carSaved, mission.roster, saved.roster[1]))
+    return true
+end
+
+function Restore.idle(saved)
+    if saved.state ~= "idle" or not validSlotSqlId(saved.slotSqlId)
+        or saved.roster ~= nil or saved.survivors ~= nil
+        or saved.leaderId ~= nil
+        or (saved.debrief ~= nil and not validDebrief(saved.debrief, true))
+        or not validDeliveryList(saved.deliveries) then
+        return false, "saved idle expedition slot is invalid"
+    end
+    reusableSlotSqlId = saved.slotSqlId
+    if SC.ViewSession.slotSqlId() == nil then
+        SC.ViewSession.rememberSlotSqlId(saved.slotSqlId)
+    end
+    lastDebrief = Expedition._restoreDebrief(saved.debrief)
+    pendingDeliveries = copyDeliveryList(saved.deliveries)
+    return true
+end
+
+function Restore.validEnvelope(saved)
+    return not (type(saved) ~= "table" or (saved.schema ~= 1
             and saved.schema ~= 3 and saved.schema ~= 4
             and saved.schema ~= 5)
         or type(saved.roster) ~= "table" or #saved.roster < 1
@@ -2998,236 +2927,267 @@ local function restoreSaved(saved)
             or not SC.ExpeditionIntegration.valid(saved.integration)))
         or not validDeliveryList(saved.deliveries)
         or not validProgressReport(saved.progressReport)
-        or (saved.debrief ~= nil and not validDebrief(saved.debrief, true)) then
-        return false, "saved expedition descriptor is invalid"
-    end
-    local scout = saved.scout
-    if saved.schema == 3 or saved.schema == 4 or saved.schema == 5 then
-        if type(scout) ~= "table"
-            or (scout.phase ~= "outbound" and scout.phase ~= "entering_site"
-                and scout.phase ~= "observing"
-                and scout.phase ~= "searching" and scout.phase ~= "inbound"
-                and scout.phase ~= "awaiting_player")
-            or (saved.schema == 3 and (scout.kind ~= nil
-                and scout.kind ~= "scout" or scout.search ~= nil
+        or (saved.debrief ~= nil and not validDebrief(saved.debrief, true)))
+end
+
+Restore.walkingPhaseIds = {
+    outbound = true, entering_site = true, observing = true,
+    searching = true, inbound = true, awaiting_player = true,
+}
+
+function Restore.walkingPhase(id)
+    return Restore.walkingPhaseIds[id] == true
+end
+
+function Restore.validWalkingHeader(scout, schema)
+    if type(scout) ~= "table" then return false end
+    if not Restore.walkingPhase(scout.phase) then return false end
+    local scoutKind, search = TripKinds.byId("scout").missionKind, TripKinds.byId("search")
+    return schema ~= 3 or not (
+        scout.kind ~= nil and scout.kind ~= scoutKind or scout[search.block] ~= nil
+        or scout.phase == "searching")
+end
+
+function Restore.validFishingPreparation(scout)
+    local preparation = scout.fishingPreparation
+    if preparation == nil then return true end
+    local searchType, fishing = TripKinds.byId("search"), TripKinds.byId("fishing")
+    local search = scout[searchType.block]
+    return type(preparation) == "table" and FISHING_PREPARATION_REASONS[preparation.reason]
+        and scout.phase == "outbound" and scout.kind == searchType.missionKind
+        and type(search) == "table" and type(search.request) == "table"
+        and search.request.category == fishing.category
+        and search.startedHour == nil and search.endReason == nil
+end
+
+function Restore.validTrapLine(scout, schema)
+    local row = TripKinds.byId("trap_line")
+    local line = scout[row.block]
+    if line == nil then return true end
+    return not (schema < 4 or not Expedition._copyTrapLine(line)
+        or scout.kind ~= row.missionKind or scout.site or scout.vehicle or not validPoint(scout.destination)
+        or line.anchor.x ~= scout.destination.x or line.anchor.y ~= scout.destination.y
+        or scout.destination.z ~= 0
+        or (line.phase == "preparing" or line.phase == "outbound") and scout.phase ~= "outbound"
+        or line.phase == "working" and scout.phase ~= "searching"
+        or line.phase == "returning" and scout.phase ~= "inbound" and scout.phase ~= "awaiting_player"
+        or line.phase == "delivered" and scout.phase ~= "awaiting_player")
+end
+
+function Restore.validForage(scout)
+    local row = TripKinds.byId("forage")
+    local forage = scout[row.block]
+    return not (forage and (not SC.ForageExpedition or not SC.ForageExpedition.copy(forage)
+        or scout.kind ~= row.missionKind or scout.site or scout.mapTarget or not validPoint(scout.destination)
+        or not SC.GameplayUtil.sameSquare(scout.destination, forage.site.anchor)))
+end
+
+function Restore.validSearchState(scout, saved)
+    local searchType, scoutType = TripKinds.byId("search"), TripKinds.byId("scout")
+    local forageType, trapType = TripKinds.byId("forage"), TripKinds.byId("trap_line")
+    local search, schema = scout[searchType.block], saved.schema
+    local category = type(search) == "table" and type(search.request) == "table"
+        and search.request.category
+    if (scout[forageType.block] ~= nil) ~= (category == forageType.category)
+        or (scout[trapType.block] ~= nil) ~= (category == trapType.category) then return false end
+    if scout.departurePreparation ~= nil and (
+        not Expedition._copyDeparturePreparation(scout.departurePreparation, saved.roster)
+        or scout.phase ~= "outbound" or (scout.kind ~= searchType.missionKind and scout.kind ~= scoutType.missionKind)
+        or scout.kind == searchType.missionKind and (type(search) ~= "table"
+            or search.startedHour ~= nil or search.endReason ~= nil)) then return false end
+    if schema ~= 4 and (schema ~= 5 or scout.kind ~= searchType.missionKind) then return true end
+    return scout.kind == searchType.missionKind and scout.phase ~= "observing" and validSearch(search)
+        and (scout.phase == "outbound" or scout.phase == "entering_site"
+            or search.startedHour ~= nil or unstartedSearchReturn(scout))
+        and ((scout.phase ~= "inbound" and scout.phase ~= "awaiting_player") or search.endReason ~= nil)
+        and scout.observation == nil
+end
+
+function Restore.validWalkingRoad(scout, schema)
+    local scoutType, searchType = TripKinds.byId("scout"), TripKinds.byId("search")
+    if schema == 5 then
+        if scout.kind ~= scoutType.missionKind and scout.kind ~= searchType.missionKind
+            or (scout.travelMode ~= "road" and scout.travelMode ~= "straight")
+            or (scout.travelMode == "road" and (not SC.ExpeditionRoute
+                or not SC.ExpeditionRoute.validDescriptor(scout.road)))
+            or (scout.travelMode == "straight" and scout.road ~= nil)
+            or (scout.kind == scoutType.missionKind and (scout[searchType.block] ~= nil
                 or scout.phase == "searching"))
-            or (scout.fishingPreparation ~= nil and (
-                type(scout.fishingPreparation) ~= "table"
-                or not FISHING_PREPARATION_REASONS[
-                    scout.fishingPreparation.reason]
-                or scout.phase ~= "outbound" or scout.kind ~= "search"
-                or type(scout.search) ~= "table"
-                or type(scout.search.request) ~= "table"
-                or scout.search.request.category ~= "fish"
-                or scout.search.startedHour ~= nil
-                or scout.search.endReason ~= nil))
-            or (scout.trapLine ~= nil and (saved.schema < 4 or not Expedition._copyTrapLine(scout.trapLine)
-                or scout.kind ~= "search" or scout.site or scout.vehicle or not validPoint(scout.destination)
-                or scout.trapLine.anchor.x ~= scout.destination.x or scout.trapLine.anchor.y ~= scout.destination.y
-                or scout.destination.z ~= 0
-                or (scout.trapLine.phase == "preparing" or scout.trapLine.phase == "outbound") and scout.phase ~= "outbound"
-                or scout.trapLine.phase == "working" and scout.phase ~= "searching"
-                or scout.trapLine.phase == "returning" and scout.phase ~= "inbound" and scout.phase ~= "awaiting_player"
-                or scout.trapLine.phase == "delivered" and scout.phase ~= "awaiting_player"))
-            or (scout.forage and (not SC.ForageExpedition or not SC.ForageExpedition.copy(scout.forage)
-                or scout.kind ~= "search" or scout.site or scout.mapTarget or not validPoint(scout.destination)
-                or not SC.GameplayUtil.sameSquare(scout.destination, scout.forage.site.anchor)))
-            or ((scout.forage ~= nil) ~= (type(scout.search) == "table" and type(scout.search.request) == "table"
-                and scout.search.request.category == "forage" or false))
-            or ((scout.trapLine ~= nil) ~= (type(scout.search) == "table" and type(scout.search.request) == "table"
-                and scout.search.request.category == "trap_line" or false))
-            or (scout.departurePreparation ~= nil and (
-                not Expedition._copyDeparturePreparation(scout.departurePreparation, saved.roster)
-                or scout.phase ~= "outbound" or (scout.kind ~= "search" and scout.kind ~= "scout")
-                or scout.kind == "search" and (type(scout.search) ~= "table"
-                    or scout.search.startedHour ~= nil or scout.search.endReason ~= nil)))
-            or ((saved.schema == 4 or saved.schema == 5
-                    and scout.kind == "search") and (scout.kind ~= "search"
-                or scout.phase == "observing"
-                or not validSearch(scout.search)
-                or (scout.phase ~= "outbound"
-                    and scout.phase ~= "entering_site"
-                    and scout.search.startedHour == nil
-                    and not unstartedSearchReturn(scout))
-                or ((scout.phase == "inbound"
-                        or scout.phase == "awaiting_player")
-                    and scout.search.endReason == nil)
-                or scout.observation ~= nil))
-            or (saved.schema == 5 and (scout.kind ~= "scout"
-                    and scout.kind ~= "search"
-                or (scout.travelMode ~= "road"
-                    and scout.travelMode ~= "straight")
-                or (scout.travelMode == "road" and (
-                    not SC.ExpeditionRoute
-                    or not SC.ExpeditionRoute.validDescriptor(scout.road)))
-                or (scout.travelMode == "straight" and scout.road ~= nil)
-                or (scout.kind == "scout" and (scout.search ~= nil
-                    or scout.phase == "searching"))
-                or (scout.road ~= nil and (scout.phase == "inbound"
-                    or scout.phase == "awaiting_player")
-                    and scout.road.phase ~= "inbound")
-                or (scout.road ~= nil and (scout.phase == "outbound"
-                    or scout.phase == "entering_site"
-                    or scout.phase == "observing"
-                    or scout.phase == "searching")
-                    and scout.road.phase ~= "outbound")))
-            or (saved.schema ~= 5 and scout.road ~= nil)
-            or (scout.trailReturn ~= nil and (scout.trailReturn ~= true
-                or saved.schema ~= 5 or scout.travelMode ~= "road"
-                or (scout.phase ~= "inbound"
-                    and scout.phase ~= "awaiting_player")
-                or scout.road == nil))
-            or not validPoint(scout.destination)
-            or not validPoint(scout.returnPoint)
-            or (saved.schema == 5 and scout.road ~= nil and (
-                scout.road.goal.x ~= (scout.road.phase == "inbound"
-                    and scout.returnPoint.x or scout.destination.x)
-                or scout.road.goal.y ~= (scout.road.phase == "inbound"
-                    and scout.returnPoint.y or scout.destination.y)))
-            or (scout.travelMode ~= "straight" and scout.destination.z ~= scout.returnPoint.z)
-            or (scout.travelBudget ~= nil
-                and not validTravelBudget(scout.travelBudget,
-                    travelBudgetPhase(scout)))
-            or type(scout.legs) ~= "number" or scout.legs < 0
-            or scout.legs > (scout.travelBudget and scout.travelBudget.limit
-                or saved.schema == 5 and 256 or 96)
-                or scout.legs ~= math.floor(scout.legs)
-            or type(scout.trail) ~= "table" or #scout.trail < 1
-            or #scout.trail > (saved.schema == 5 and 128 or 64)
-            or (scout.observation ~= nil
-                and not validObservation(scout.observation))
-            or (scout.site ~= nil and not validSite(scout.site))
-            or (scout.turnHomeAtHour ~= nil
-                and not validWorldHour(scout.turnHomeAtHour))
-            or (scout.departureHour ~= nil
-                and not validWorldHour(scout.departureHour))
-            or (scout.turnHomeAtHour ~= nil
-                and scout.departureHour ~= nil
-                and (scout.turnHomeAtHour <= scout.departureHour
-                    or scout.turnHomeAtHour > scout.departureHour + 24))
-            or (scout.arriveByHour ~= nil
-                and (not validWorldHour(scout.arriveByHour)
-                    or not validWorldHour(scout.departureHour)
-                    or scout.arriveByHour <= scout.departureHour
-                    or scout.arriveByHour > scout.departureHour + 24))
-            or (scout.arriveByHour == nil and scout.departureHour ~= nil
-                and scout.turnHomeAtHour == nil)
-            or (scout.endReason ~= nil
-                and (type(scout.endReason) ~= "string"
-                    or #scout.endReason > 64))
-            or (scout.returnRequested ~= nil
-                and scout.returnRequested ~= true)
-            or (scout.hordeDetours ~= nil
-                and (type(scout.hordeDetours) ~= "number"
-                    or scout.hordeDetours < 0 or scout.hordeDetours > 3
-                    or scout.hordeDetours ~= math.floor(scout.hordeDetours)))
-            or (scout.pause ~= nil and (saved.schema ~= 5
-                or (scout.phase ~= "outbound" and scout.phase ~= "inbound")
-                or not validPause(scout.pause)))
-            or (scout.returnRouteHold ~= nil and (scout.returnRouteHold ~= true
-                or scout.phase ~= "inbound" or scout.pause ~= nil))
-            or (scout.pushUntilHour ~= nil
-                and not validWorldHour(scout.pushUntilHour))
-            or (scout.returnIndex ~= nil
-                and (type(scout.returnIndex) ~= "number"
-                    or scout.returnIndex < 0
-                    or scout.returnIndex > #scout.trail
-                    or scout.returnIndex ~= math.floor(scout.returnIndex))) then
-            return false, "saved scout itinerary is invalid"
-        end
-        local trail = {}
-        for index, point in ipairs(scout.trail) do
-            if not validPoint(point)
-                or (scout.travelMode ~= "straight" and point.z ~= scout.returnPoint.z) then
-                return false, "saved scout itinerary is invalid"
-            end
-            trail[index] = copyPoint(point)
-        end
-        local savedPhase = scout.phase
-        scout = {
-            kind = (saved.schema == 4 or saved.schema == 5
-                and scout.kind == "search") and "search" or "scout",
-            travelMode = saved.schema == 5 and scout.travelMode
-                or scout.travelMode or "straight",
-            extended = saved.schema == 5,
-            destination = copyPoint(scout.destination),
-            returnPoint = copyPoint(scout.returnPoint), legs = scout.legs,
-            travelBudget = copyTravelBudget(scout.travelBudget),
-            trail = trail, returnIndex = scout.returnIndex,
-            observation = copyObservation(scout.observation),
-            mapObservations = SC.ExpeditionNotes and SC.ExpeditionNotes.copyObservations(scout.mapObservations),
-            search = copySearch(scout.search),
-            trapLine = Expedition._copyTrapLine(scout.trapLine),
-            forage = scout.forage and SC.ForageExpedition.copy(scout.forage) or nil,
-            site = copySite(scout.site),
-            forceEntry = SC.ForceEntry.copyTrip(scout.forceEntry),
-            turnHomeAtHour = scout.turnHomeAtHour,
-            arriveByHour = scout.arriveByHour,
-            departureHour = scout.departureHour,
-            fishingPreparation = copyFishingPreparation(scout.fishingPreparation),
-            departurePreparation = Expedition._copyDeparturePreparation(scout.departurePreparation, saved.roster),
-            endReason = scout.endReason,
-            returnRequested = scout.returnRequested == true,
-            road = scout.road and {
-                version = 1, phase = scout.road.phase,
-                fingerprint = scout.road.fingerprint,
-                goal = copyPoint(scout.road.goal),
-                avoidance = copyRoadAvoidance(scout.road.avoidance),
-            } or nil,
-            trailReturn = scout.trailReturn == true,
-            hordeDetours = scout.hordeDetours or 0,
-            pause = copyPause(scout.pause),
-            returnRouteHold = scout.returnRouteHold,
-            pushUntilHour = scout.pushUntilHour,
-        }
-        Phases.restore(scout, savedPhase)
-    elseif scout ~= nil then
-        return false, "saved expedition descriptor is invalid"
+            or (scout.road ~= nil and (scout.phase == "inbound"
+                or scout.phase == "awaiting_player") and scout.road.phase ~= "inbound")
+            or (scout.road ~= nil and (scout.phase == "outbound" or scout.phase == "entering_site"
+                or scout.phase == "observing" or scout.phase == "searching")
+                and scout.road.phase ~= "outbound") then return false end
+    elseif scout.road ~= nil then
+        return false
     end
+    return not (scout.trailReturn ~= nil and (scout.trailReturn ~= true or schema ~= 5
+        or scout.travelMode ~= "road" or (scout.phase ~= "inbound" and scout.phase ~= "awaiting_player")
+        or scout.road == nil))
+end
+
+function Restore.validWalkingTravel(scout, schema)
+    return not (not validPoint(scout.destination) or not validPoint(scout.returnPoint)
+        or (schema == 5 and scout.road ~= nil and (
+            scout.road.goal.x ~= (scout.road.phase == "inbound" and scout.returnPoint.x or scout.destination.x)
+            or scout.road.goal.y ~= (scout.road.phase == "inbound" and scout.returnPoint.y or scout.destination.y)))
+        or (scout.travelMode ~= "straight" and scout.destination.z ~= scout.returnPoint.z)
+        or (scout.travelBudget ~= nil and not validTravelBudget(scout.travelBudget, travelBudgetPhase(scout)))
+        or type(scout.legs) ~= "number" or scout.legs < 0
+        or scout.legs > (scout.travelBudget and scout.travelBudget.limit or schema == 5 and 256 or 96)
+        or scout.legs ~= math.floor(scout.legs)
+        or type(scout.trail) ~= "table" or #scout.trail < 1
+        or #scout.trail > (schema == 5 and 128 or 64))
+end
+
+function Restore.validWalkingSchedule(scout)
+    return not ((scout.observation ~= nil and not validObservation(scout.observation))
+        or (scout.site ~= nil and not validSite(scout.site))
+        or (scout.turnHomeAtHour ~= nil and not validWorldHour(scout.turnHomeAtHour))
+        or (scout.departureHour ~= nil and not validWorldHour(scout.departureHour))
+        or (scout.turnHomeAtHour ~= nil and scout.departureHour ~= nil
+            and (scout.turnHomeAtHour <= scout.departureHour or scout.turnHomeAtHour > scout.departureHour + 24))
+        or (scout.arriveByHour ~= nil and (not validWorldHour(scout.arriveByHour)
+            or not validWorldHour(scout.departureHour) or scout.arriveByHour <= scout.departureHour
+            or scout.arriveByHour > scout.departureHour + 24))
+        or (scout.arriveByHour == nil and scout.departureHour ~= nil and scout.turnHomeAtHour == nil))
+end
+
+function Restore.validWalkingReturn(scout, schema)
+    return not ((scout.endReason ~= nil and (type(scout.endReason) ~= "string" or #scout.endReason > 64))
+        or (scout.returnRequested ~= nil and scout.returnRequested ~= true)
+        or (scout.hordeDetours ~= nil and (type(scout.hordeDetours) ~= "number"
+            or scout.hordeDetours < 0 or scout.hordeDetours > 3
+            or scout.hordeDetours ~= math.floor(scout.hordeDetours)))
+        or (scout.pause ~= nil and (schema ~= 5 or (scout.phase ~= "outbound" and scout.phase ~= "inbound")
+            or not validPause(scout.pause)))
+        or (scout.returnRouteHold ~= nil and (scout.returnRouteHold ~= true
+            or scout.phase ~= "inbound" or scout.pause ~= nil))
+        or (scout.pushUntilHour ~= nil and not validWorldHour(scout.pushUntilHour))
+        or (scout.returnIndex ~= nil and (type(scout.returnIndex) ~= "number" or scout.returnIndex < 0
+            or scout.returnIndex > #scout.trail or scout.returnIndex ~= math.floor(scout.returnIndex))))
+end
+
+function Restore.copyWalkingScout(scout, saved, trail)
+    local searchType = TripKinds.byId("search")
+    local searchKind, forage = searchType.missionKind, scout[TripKinds.byId("forage").block]
+    local savedPhase = scout.phase
+    local restored = {
+        kind = (saved.schema == 4 or saved.schema == 5
+            and scout.kind == searchKind) and searchKind or TripKinds.byId("scout").missionKind,
+        travelMode = saved.schema == 5 and scout.travelMode
+            or scout.travelMode or "straight",
+        extended = saved.schema == 5,
+        destination = copyPoint(scout.destination),
+        returnPoint = copyPoint(scout.returnPoint), legs = scout.legs,
+        travelBudget = copyTravelBudget(scout.travelBudget),
+        trail = trail, returnIndex = scout.returnIndex,
+        observation = copyObservation(scout.observation),
+        mapObservations = SC.ExpeditionNotes and SC.ExpeditionNotes.copyObservations(scout.mapObservations),
+        search = copySearch(scout[searchType.block]),
+        trapLine = Expedition._copyTrapLine(scout[TripKinds.byId("trap_line").block]),
+        forage = forage and SC.ForageExpedition.copy(forage) or nil,
+        site = copySite(scout.site),
+        forceEntry = SC.ForceEntry.copyTrip(scout.forceEntry),
+        turnHomeAtHour = scout.turnHomeAtHour,
+        arriveByHour = scout.arriveByHour,
+        departureHour = scout.departureHour,
+        fishingPreparation = copyFishingPreparation(scout.fishingPreparation),
+        departurePreparation = Expedition._copyDeparturePreparation(scout.departurePreparation, saved.roster),
+        endReason = scout.endReason,
+        returnRequested = scout.returnRequested == true,
+        road = scout.road and {
+            version = 1, phase = scout.road.phase,
+            fingerprint = scout.road.fingerprint,
+            goal = copyPoint(scout.road.goal),
+            avoidance = copyRoadAvoidance(scout.road.avoidance),
+        } or nil,
+        trailReturn = scout.trailReturn == true,
+        hordeDetours = scout.hordeDetours or 0,
+        pause = copyPause(scout.pause),
+        returnRouteHold = scout.returnRouteHold,
+        pushUntilHour = scout.pushUntilHour,
+    }
+    Phases.restore(restored, savedPhase)
+    return restored
+end
+
+function Restore.scout(saved)
+    local scout, schema = saved.scout, saved.schema
+    if schema == 1 then
+        if scout ~= nil then return nil, "saved expedition descriptor is invalid" end
+        return nil
+    end
+    if not Restore.validWalkingHeader(scout, schema)
+        or not Restore.validFishingPreparation(scout)
+        or not Restore.validTrapLine(scout, schema)
+        or not Restore.validForage(scout)
+        or not Restore.validSearchState(scout, saved)
+        or not Restore.validWalkingRoad(scout, schema)
+        or not Restore.validWalkingTravel(scout, schema)
+        or not Restore.validWalkingSchedule(scout)
+        or not Restore.validWalkingReturn(scout, schema) then
+        return nil, "saved scout itinerary is invalid"
+    end
+    local trail = {}
+    for index, point in ipairs(scout.trail) do
+        if not validPoint(point) or (scout.travelMode ~= "straight" and point.z ~= scout.returnPoint.z) then
+            return nil, "saved scout itinerary is invalid"
+        end
+        trail[index] = copyPoint(point)
+    end
+    return Restore.copyWalkingScout(scout, saved, trail)
+end
+
+function Restore.roster(saved)
     local roster, known, survivors = {}, {}, {}
     for index, id in ipairs(saved.roster) do
         if type(id) ~= "string" or #id < 1 or #id > 128 or known[id] then
-            return false, "saved expedition roster is invalid"
+            return nil, "saved expedition roster is invalid"
         end
         known[id] = true
         local name = type(saved.rosterNames) == "table"
             and saved.rosterNames[id] or nil
         if name ~= nil and (type(name) ~= "string" or #name < 1
             or #name > 80) then
-            return false, "saved expedition roster names are invalid"
+            return nil, "saved expedition roster names are invalid"
         end
         roster[index] = { id = id, name = name or id }
     end
     if saved.rosterNames ~= nil then
         if type(saved.rosterNames) ~= "table" then
-            return false, "saved expedition roster names are invalid"
+            return nil, "saved expedition roster names are invalid"
         end
         for id in pairs(saved.rosterNames) do
             if not known[id] then
-                return false, "saved expedition roster names are invalid"
+                return nil, "saved expedition roster names are invalid"
             end
         end
     end
     if not known[saved.leaderId] then
-        return false, "saved expedition leader is not in roster"
+        return nil, "saved expedition leader is not in roster"
     end
     for _, id in ipairs(saved.survivors) do
         if type(id) ~= "string" or not known[id] or survivors[id] then
-            return false, "saved expedition survivors are invalid"
+            return nil, "saved expedition survivors are invalid"
         end
         survivors[id] = true
     end
     if saved.commandSerials ~= nil then
         if type(saved.commandSerials) ~= "table" then
-            return false, "saved expedition order snapshot is invalid"
+            return nil, "saved expedition order snapshot is invalid"
         end
         for id, serial in pairs(saved.commandSerials) do
             if not known[id] or type(serial) ~= "number" or serial < 0
                 or serial > 10000000 or serial ~= math.floor(serial) then
-                return false, "saved expedition order snapshot is invalid"
+                return nil, "saved expedition order snapshot is invalid"
             end
         end
     end
+    return roster, nil, survivors
+end
+
+function Restore.publish(saved, scout, roster, survivors)
     mission = {
         roster = roster, leader = nil, members = {}, survivors = survivors,
         doctrine = saved.doctrine,
@@ -3260,6 +3220,39 @@ local function restoreSaved(saved)
     end
     return true
 end
+
+function Restore.active(saved)
+    if not Restore.validEnvelope(saved) then return false, "saved expedition descriptor is invalid" end
+    local scout, scoutReason = Restore.scout(saved)
+    if scoutReason then return false, scoutReason end
+    local roster, rosterReason, survivors = Restore.roster(saved)
+    if not roster then return false, rosterReason end
+    return Restore.publish(saved, scout, roster, survivors)
+end
+
+Save.schemas = {
+    [1] = { restore = Restore.active },
+    [2] = { restore = Restore.idle },
+    [3] = { restore = Restore.active, mapBase = true, select = function() return true end },
+    [4] = { restore = Restore.active, mapBase = true,
+        select = function(scout) return scout.kind == TripKinds.byId("search").missionKind end },
+    [5] = { restore = Restore.active, mapBase = true,
+        select = function(scout) return scout.extended or scout.road ~= nil end },
+    [6] = { restore = Restore.car, mapBase = true, select = function(scout) return scout.vehicle end },
+    [7] = { restore = Restore.wood, mapBase = true,
+        select = function(scout) return TripKinds.workOf(scout, "wood") end },
+    [8] = { restore = Restore.map, select = function(scout) return scout.mapTarget end,
+        export = function(saved, scout)
+            saved.baseSchema, saved.schema = saved.schema, 8
+            saved.scout.mapTarget = SC.ExpeditionTargets.copy(scout.mapTarget)
+        end },
+    [9] = { restore = function(saved) return Restore.typeWork("home", saved) end,
+        select = function(scout) return scout.kind == TripKinds.byId("home").missionKind end,
+        export = function(saved, scout) TripKinds.byId("home").save.export(saved, scout) end },
+    [10] = { restore = function(saved) return Restore.typeWork("fuel", saved) end,
+        select = function(scout) return TripKinds.workOf(scout, "fuel") end,
+        export = function(saved, scout) TripKinds.byId("fuel").save.export(saved, scout) end },
+}
 
 local function cacheRestoredTripType(accepted, ...)
     if accepted and mission and mission.scout then

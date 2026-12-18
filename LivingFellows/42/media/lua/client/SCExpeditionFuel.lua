@@ -1354,4 +1354,58 @@ function F.reason(reason)
         fuel_loading_return_cargo="Loading fuel for the return trip",fuel_delivery_complete="Fuel delivered",fuel_finished="Fuel trip finished"}
     return lines[reason] or reason
 end
+local function validateSavedFuelRoster(fuel, roster)
+    local known = {}
+    for _, id in ipairs(roster) do known[id] = true end
+    if fuel.workerId and not known[fuel.workerId] then return false, "saved fuel worker outside roster" end
+    if fuel.donor and not known[fuel.donor.memberId] then return false, "saved fuel donor outside roster" end
+    for _, row in ipairs(fuel.acquisitions) do
+        if not known[row.memberId] then return false, "saved fuel cargo outside roster" end
+    end
+    return true
+end
+
+local function validateSavedFuelTrip(saved, kind)
+    local scout = saved.scout
+    if type(saved.roster) ~= "table" or #saved.roster < 1 or #saved.roster > 4
+        or type(scout) ~= "table" or scout.kind ~= kind.missionKind or not F.valid(scout.fuel)
+        or scout.fuel.tripId ~= saved.radioSession or not scout.vehicle
+        or (scout.travelMode ~= "drive" and (scout.travelMode ~= "straight"
+            or type(scout.vehicle) ~= "table" or scout.vehicle.state ~= "abandoned")) then
+        return false, "saved fuel itinerary is invalid"
+    end
+    local vehicle = SC.ExpeditionCar.copyDescriptor(scout.vehicle, saved.roster, saved.roster[1])
+    if not vehicle then return false, "saved fuel car is invalid" end
+    local phase = scout.phase
+    if phase ~= kind.save.workPhase and phase ~= "outbound" and phase ~= "inbound"
+        and phase ~= "awaiting_player" and (scout.travelMode == "straight"
+            or (phase ~= vehicle.state and not SC.ExpeditionCar.savedTransitionPhaseMatches(vehicle, phase))) then
+        return false, "saved fuel phase is invalid"
+    end
+    if phase == kind.save.workPhase and not scout.fuel.startedHour then return false, "saved fuel work start is invalid" end
+    local known, issue = validateSavedFuelRoster(scout.fuel, saved.roster)
+    if not known then return false, issue end
+    if scout.mapTarget and (not SC.ExpeditionTargets.valid(scout.mapTarget)
+        or not SC.ExpeditionTargets.matchesMission(scout.mapTarget, scout)) then return false, "saved fuel target invalid" end
+    return true
+end
+
+function F.restoreMission(saved, context, kind)
+    local valid, reason = validateSavedFuelTrip(saved, kind)
+    if not valid then return false, reason end
+    local scout = saved.scout
+    local shared = context.withScout(saved, 6)
+    shared.baseSchema, shared.scout.mapTarget, shared.scout.site = nil, nil, nil
+    context.stageWork(shared.scout, kind, "tools", scout.fuel.startedHour, "radio_return")
+    local restored, issue = context.restore(shared)
+    if not restored then return false, issue end
+    local active = context.current()
+    active.scout.kind, active.scout.search = kind.missionKind, nil
+    active.scout.fuel = F.copy(scout.fuel)
+    context.setPhase(active.scout, context.phaseAfterCar(scout.phase, active.scout.vehicle))
+    active.scout.mapTarget = scout.mapTarget and SC.ExpeditionTargets.copy(scout.mapTarget) or nil
+    context.syncDeparture(active)
+    return true
+end
+
 return F

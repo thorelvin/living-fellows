@@ -41,6 +41,7 @@ Kinds.contract = {
     integration = "Camp delivery validation, cargo and update hooks.",
     debrief = "Return report validation, copy and completion hooks.",
     pulse = "Trip-specific steps in the ordered expedition pulse.",
+    save = "Specialized saved schema and restore hooks, or false for the shared walking format.",
 }
 
 local function countWithin(value, minimum, maximum)
@@ -357,12 +358,24 @@ end
 
 Kinds.sharedPulse = pulsePolicy()
 
+local function savePolicy(schema, module, workPhase, missingReason, export)
+    return {
+        schema = schema, workPhase = workPhase, export = export,
+        restore = function(saved, context, kind)
+            local owner = SC[module]
+            if not owner and missingReason then return false, missingReason end
+            return owner.restoreMission(saved, context, kind)
+        end,
+    }
+end
+
 local searchRepeat = repeatPolicy("search", "search", false, copySearchRepeat(false))
 local searchDebrief = workDebrief("search", false, 16, false)
 local searchIntegration = integrationPolicy()
 local searchReport = { valid = validSearchReport, copy = copyOrdinaryReport }
 Kinds.rows = {
     { id = "scout", missionKind = "scout", block = false, category = false,
+        save = false,
         pulse = Kinds.sharedPulse,
         repeatPlan = repeatPolicy("scout", false, false, function(value) return value.request == nil end),
         deliveryKind = "scout", integration = integrationPolicy {
@@ -382,6 +395,7 @@ Kinds.rows = {
         earlyReturnReasons = false, resourceBlock = false, plannedSite = false, preferSiteLabel = false,
         radioService = "expedition", radioStatus = true },
     { id = "search", missionKind = "search", block = "search", category = false,
+        save = false,
         pulse = Kinds.sharedPulse,
         repeatPlan = searchRepeat,
         deliveryKind = false, integration = searchIntegration, debrief = searchDebrief,
@@ -394,6 +408,7 @@ Kinds.rows = {
         earlyReturnReasons = false, resourceBlock = "search", plannedSite = false, preferSiteLabel = false,
         radioService = "expedition", radioStatus = "search" },
     { id = "fishing", missionKind = "search", block = "search", category = "fish",
+        save = false,
         pulse = pulsePolicy {
             preparation = function(scout) return scout.fishingPreparation end,
         },
@@ -410,6 +425,7 @@ Kinds.rows = {
         earlyReturnReasons = false, resourceBlock = "search", plannedSite = fishingSite, preferSiteLabel = false,
         radioService = "expedition", radioStatus = "search" },
     { id = "forage", missionKind = "search", block = "forage", category = "forage",
+        save = false,
         pulse = pulsePolicy { forageReturn = pulseStep("forageReturn") },
         repeatPlan = repeatPolicy("forage", "search", true, copySearchRepeat("forage")),
         deliveryKind = "forage", integration = integrationPolicy {
@@ -428,6 +444,7 @@ Kinds.rows = {
         earlyReturnReasons = { "forage_dark", "forage_heavy_rain" }, resourceBlock = "search",
         plannedSite = forageSite, preferSiteLabel = true, radioService = "expedition", radioStatus = "search" },
     { id = "trap_line", missionKind = "search", block = "trapLine", category = "trap_line",
+        save = false,
         pulse = pulsePolicy { trapReturn = pulseStep("trapReturn"),
             preparation = function(scout) return scout.trapLine and scout.trapLine.phase == "preparing" end,
         },
@@ -448,6 +465,7 @@ Kinds.rows = {
         earlyReturnReasons = { "trap_line_preparation_failed", "trap_line_camp_changed" }, resourceBlock = false,
         plannedSite = trapSite, preferSiteLabel = true, radioService = "expedition", radioStatus = "trapLine" },
     { id = "wood", missionKind = "wood", block = "wood", category = false,
+        save = savePolicy(7, "ExpeditionWood", "wood_working", "saved wood itinerary is invalid", false),
         pulse = pulsePolicy {
             woodCarReturn = pulseStep("woodCarReturn"), woodReturn = pulseStep("woodReturn"),
             preparation = function(scout) return scout.wood and scout.wood.preparation end,
@@ -473,6 +491,10 @@ Kinds.rows = {
         earlyReturnReasons = false, resourceBlock = "wood", plannedSite = woodSite, preferSiteLabel = false,
         radioService = "expedition", radioStatus = "wood" },
     { id = "fuel", missionKind = "fuel", block = "fuel", category = false,
+        save = savePolicy(10, "ExpeditionFuel", "fuel_working", false, function(saved, scout)
+            saved.schema, saved.baseSchema = 10, nil
+            saved.scout.fuel = SC.ExpeditionFuel.copy(scout.fuel)
+        end),
         pulse = pulsePolicy { fuelCleanup = pulseStep("fuelCleanup"), fuelParked = pulseStep("fuelParked") },
         repeatPlan = repeatPolicy("fuel", "fuel", true, copyFuelRepeat),
         deliveryKind = "fuel", integration = integrationPolicy {
@@ -499,6 +521,10 @@ Kinds.rows = {
         earlyReturnReasons = false, resourceBlock = false, plannedSite = fuelSite, preferSiteLabel = false,
         radioService = "expedition", radioStatus = "fuel" },
     { id = "home", missionKind = "home", block = "home", category = false,
+        save = savePolicy(9, "HomeTrip", false, "saved home itinerary is invalid", function(saved, scout)
+            saved.schema = 9
+            saved.scout.home = SC.HomeTrip.copyState(scout.home)
+        end),
         pulse = pulsePolicy { beforeClock = function(active) return SC.HomeTrip.pulse(active) end },
         repeatPlan = false,
         deliveryKind = "home", integration = integrationPolicy {
@@ -556,11 +582,13 @@ function Kinds.byReport(key)
     return byReport[key]
 end
 
+function Kinds.forRequest(request)
+    return type(request) == "table" and byCategory[request.category] or byId.search
+end
+
 local function classify(kind, request)
     local definition = byMission[kind]
-    if definition == byId.search and type(request) == "table" then
-        return byCategory[request.category] or definition
-    end
+    if definition == byId.search then return Kinds.forRequest(request) end
     return definition
 end
 

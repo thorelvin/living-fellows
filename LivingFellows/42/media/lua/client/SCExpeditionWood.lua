@@ -1112,4 +1112,51 @@ if not Custody.registered("legacy-work-transport-tool", "SCExpeditionWood") then
     }
 end
 
+local function validSavedWorkerIds(wood, roster)
+    local known = {}
+    for _, id in ipairs(type(roster) == "table" and roster or {}) do known[id] = true end
+    if wood.cutterId ~= nil and not known[wood.cutterId] then
+        return false, "saved wood cutter is outside the roster"
+    end
+    for id in pairs(wood.workers or {}) do
+        if not known[id] then return false, "saved wood worker is outside the roster" end
+    end
+    for id in pairs(wood.loans or {}) do
+        if not known[id] then return false, "saved wood tool loan is outside the roster" end
+    end
+    for _, receipt in ipairs(wood.acquisitions) do
+        if not known[receipt.memberId] then return false, "saved wood cargo is outside the roster" end
+    end
+    return true
+end
+
+function Wood.restoreMission(saved, context, kind)
+    local scout = saved.scout
+    if type(scout) ~= "table" or scout.kind ~= kind.missionKind or context.workOf(scout, "search") ~= nil
+        or not context.validWood(scout.wood) or not context.validPoint(scout.destination)
+        or scout.wood.tripId ~= saved.radioSession
+        or (scout.phase == kind.save.workPhase and not scout.wood.startedHour)
+        or scout.site ~= nil or scout.observation ~= nil
+        or (scout.wood.preparation and scout.phase ~= "outbound"
+            and scout.phase ~= "walking_to_car" and scout.phase ~= "boarding_out") then
+        return false, "saved wood itinerary is invalid"
+    end
+    local valid, issue = validSavedWorkerIds(scout.wood, saved.roster)
+    if not valid then return false, issue end
+    local shared = context.withScout(saved, scout.vehicle ~= nil and 6 or 5)
+    local begun = scout.wood.startedHour
+    context.stageWork(shared.scout, kind, "construction", begun, begun and "quantity_met" or "radio_return")
+    local restored, reason = context.restore(shared)
+    if not restored then return false, reason end
+    local active = context.current()
+    active.scout.kind, active.scout.search = kind.missionKind, nil
+    active.scout.wood = context.copyWood(scout.wood)
+    if scout.wood.preparation and active.scout.vehicle and scout.vehicle.state == "walking_to_car" then
+        active.scout.vehicle.state = "walking_to_car"
+    end
+    context.setPhase(active.scout, context.phaseAfterCar(scout.phase, active.scout.vehicle))
+    context.syncDeparture(active)
+    return true
+end
+
 return Wood

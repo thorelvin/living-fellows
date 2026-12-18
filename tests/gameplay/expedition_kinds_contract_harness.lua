@@ -31,6 +31,11 @@ for index, row in ipairs(Kinds.rows) do
     assert(row.cancelPending == false or type(row.cancelPending) == "function")
     assert(row.plannedSite == false or type(row.plannedSite) == "function")
     assert(type(row.launch.minimumDistance) == "number")
+    if row.save then
+        assert(type(row.save.schema) == "number" and type(row.save.restore) == "function")
+        assert(row.save.workPhase == false or SC.ExpeditionPhases.byId(row.save.workPhase).restoreAs)
+        assert(row.save.export == false or type(row.save.export) == "function")
+    end
     assert(row.validatePlan == false or type(row.validatePlan) == "function")
     assert(type(row.debrief.workBlock) == "string" or row.debrief.workBlock == false)
     assert(type(row.debrief.valid) == "function" and type(row.debrief.copy) == "function"

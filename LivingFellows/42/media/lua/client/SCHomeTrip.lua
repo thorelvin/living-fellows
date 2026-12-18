@@ -1360,3 +1360,18 @@ if SC.GameplayUtil and SC.GameplayUtil.addTransferGuard then
         return home and home.inventoryContainerFrozen and home.inventoryContainerFrozen(container)
     end, 10)
 end
+
+function Home.restoreMission(saved, context, kind)
+    local legacy, reason = Home.savedLegacy(saved)
+    if not legacy then return false, reason or "saved home itinerary is invalid" end
+    local restored, issue = context.restore(legacy)
+    if restored then
+        local active = context.current()
+        active.scout.kind, active.scout.home = kind.missionKind, Home.copyState(saved.scout.home)
+        active.returnCamp = nil
+        if active.scout.vehicle and active.scout.vehicle.state == "abandoned" then
+            active.scout.travelMode = "straight"
+        end
+    end
+    return restored, issue
+end
