@@ -151,7 +151,7 @@ public final class KahluaTestRunner {
         String[] wrappers = testLocalNames(fileName, requestedWrappers);
         String source = Files.readString(file, StandardCharsets.UTF_8);
         var end = Pattern.compile("(?m)^return [A-Za-z_]\\w*\\s*\\z").matcher(source);
-        if (!end.find()) throw new IllegalArgumentException("Expected a final module return in " + fileName);
+        int insertion = end.find() ? end.start() : source.length();
 
         var setup = new StringBuilder();
         for (String name : wrappers) {
@@ -164,7 +164,7 @@ public final class KahluaTestRunner {
             for (String name : captures) setup.append(name).append(" = ").append(name).append(",");
             setup.append("}\n");
         }
-        return new StringReader(source.substring(0, end.start()) + setup + source.substring(end.start()));
+        return new StringReader(source.substring(0, insertion) + "\n" + setup + source.substring(insertion));
     }
 
     private static String[] testLocalNames(String fileName, Object requested) {

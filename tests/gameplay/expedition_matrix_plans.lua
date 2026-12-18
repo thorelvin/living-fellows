@@ -1,0 +1,444 @@
+-- SPDX-License-Identifier: MIT
+-- Capture planning and handover against the existing expedition controllers.
+local M = assert(SC_TEST_EXPEDITION_MATRIX)
+M.captures("SCExpedition.lua", "validDebrief")
+
+local tripTypes = { "scout", "search", "fishing", "forage", "trap_line", "wood", "fuel", "home" }
+local function point(x, y)
+    return { x = x, y = y, z = 0 }
+end
+local function copy(value)
+    if type(value) ~= "table" then return value end
+    local result = {}
+    for key, item in pairs(value) do result[key] = copy(item) end
+    return result
+end
+local function actor(id, x, y)
+    -- Native actor and slot stand-ins follow the mission and Home trip fixtures.
+    local value = { id = id, name = id, x = x, y = y, z = 0, inventory = {}, data = {} }
+    function value:getX() return self.x end
+    function value:getY() return self.y end
+    function value:getZ() return self.z end
+    function value:isDead() return self.dead == true end
+    function value:getVehicle() return nil end
+    function value:getCurrentSquare() return self end
+    function value:getRoom() return nil end
+    function value:getInventory() return self.inventory end
+    function value:getModData() return self.data end
+    return value
+end
+local function world(set)
+    local SC = LivingFellows
+    local f = { now = 1000, hour = 36, actor = actor("sc-plans-leader", 101, 100),
+        player = actor("player", 100, 100), sites = {} }
+    f.records = { { id = f.actor.id, actor = f.actor, recruited = true, runtime = {} } }
+    f.area = { kind = "area", x1 = 90, y1 = 90, x2 = 110, y2 = 110, z = 0 }
+    f.camp = { id = "camp:matrix", core = point(100, 100), zones = { f.area,
+        { kind = "sorting_floor", x1 = 95, y1 = 95, x2 = 95, y2 = 95, z = 0 } } }
+    f.place = { id = "138:98:145:105", label = "Old grocery", knowledge = "map_metadata_unconfirmed",
+        anchor = point(140, 100), street = "Oak Road" }
+    f.bank = { id = "bank:140:100", label = "Fishing bank", anchor = point(140, 100) }
+    f.forest = { id = "forest:300:100:Forest", label = "East woods", type = "Forest",
+        anchor = point(300, 100), bounds = { x1 = 292, y1 = 92, x2 = 308, y2 = 108, z = 0 }, distance = 199 }
+    f.fuel = { id = "138:98:145:105", label = "Gas station", anchor = point(140, 100),
+        bounds = { x = 138, y = 98, x2 = 145, y2 = 105 } }
+    f.bay = { id = "matrix-bay", kind = "parking", x1 = 100, y1 = 100, x2 = 105, y2 = 104, z = 0 }
+    f.car = {}
+    local function release() f.slot = nil return true end
+    set(_G, "Events", nil)
+    set(_G, "getSpecificPlayer", function(index) return index == 0 and f.player or index == 1 and f.slot or nil end)
+    set(_G, "getGameTime", function() return { getWorldAgeHours = function() return f.hour end } end)
+    set(_G, "getTimestampMs", function() return f.now end)
+    set(_G, "ZombRand", function() return 0 end)
+    set(_G, "destroyPlayerData", function() end)
+    set(_G, "SCSplitScreenProbe", { isLeader = function(a) return f.slot == a end,
+        leaderSqlId = function() return 2 end, releaseForWorldExit = release,
+        remoteArrivalCapability = function() return true end,
+        persistJoinedLeaderSlotForReuse = function() return 2 end,
+        persistCampLeaderSlotForReuse = function() return 2 end,
+        releaseJoinedLeader = release, releaseJoinedLeaderAtCamp = release,
+        canReleaseJoinedLeader = function() return true end,
+        canReleaseJoinedLeaderAtCamp = function() return true end,
+        flushGlobalModDataForWorldExit = function() return true end })
+    set(SC, "BaseLife", { active = function() if not f.noCamp then return f.camp end end,
+        isInside = function(value, kind)
+            if not value or kind == "parking" then return false end
+            local x, y, z = SC.GameplayUtil.position(value)
+            local here = x and z == 0 and x >= f.area.x1 and x <= f.area.x2 and y >= f.area.y1 and y <= f.area.y2
+            return here == true, here and f.area or nil
+        end,
+        withinWorkReach = function() return true end,
+        trapLine = function() return f.trapLine end,
+        depositStorageRows = function() return {} end,
+        storageRows = function() return {} end })
+    set(SC, "Registry", { byId = function(id) return id == f.actor.id and f.records[1] or nil end,
+        isValidId = function(id) return type(id) == "string" and #id > 0 and #id <= 128 end,
+        isActive = function(value, id) return value == f.actor and id == f.actor.id end,
+        idOf = function(value) return value.id end, byActor = function(value) return value == f.actor and f.records[1] or nil end })
+    set(SC, "ViewSession", { blockedFor = function() return false end,
+        claim = function(_, value) f.slot = value return true, value end,
+        owner = function() return f.slot and "expedition" end, released = release,
+        slotSqlId = function() return 2 end, rememberSlotSqlId = function() end })
+    set(SC, "Persistence", { restoreStatus = function() return true end,
+        commitRemoteArrival = function() return true end, abortRemoteArrival = function() return true end,
+        completeRemoteArrival = function() return true end, refreshCampReturnCheckpoint = function() return true end })
+    set(SC, "Commands", { peek = function() return { order = "follow", commandSerial = 1 } end,
+        stayAtExpeditionCamp = function() return true end,
+        resumeBaseDutyIfUnchanged = function() return true end })
+    set(SC, "Senses", { cached = function() return { valid = true, time = f.now, threatCount = 0 } end })
+    set(SC, "Vehicle", { isNativeSeated = function() return false end, loadedBySqlId = function() return nil end,
+        boardingSquares = function() return { point(102, 101) } end, prepareDriverKeyReset = function() return true end })
+    set(SC, "Driving", { release = function() return true end })
+    set(SC, "NativeActions", { workKind = function() return nil end, cancelWork = function() return true end })
+    set(SC, "BaseWatch", nil)
+    set(SC, "Logistics", { roleMinimums = function() return {} end,
+        update = function(value) value.data.LF_FieldReturnCleanup = nil return true, "load_balanced" end })
+    set(SC, "Guidance", nil)
+    set(SC, "Dialogue", { say = function() return true end })
+    set(SC, "ExpeditionNotes", nil)
+    local U = SC.GameplayUtil
+    set(U, "nowMs", function() return f.now end)
+    set(U, "nameOf", function(value) return value.name end)
+    set(U, "idOf", function(value) return value.id end)
+    set(U, "canSee", function() return true end)
+    set(U, "isDead", function(value) return value.dead == true end)
+    set(U, "gridSquare", function(x, y, z)
+        if f.loadForest and x == f.forest.anchor.x and y == f.forest.anchor.y and z == 0 then return point(x, y) end
+    end)
+    set(U, "inventoryItems", function() return {} end)
+    set(U, "inventoryItemsDeep", function() return {} end)
+    set(SC, "Forage", { available = function() return true end })
+    set(SC, "ForagerWork", { DAY_END = 20, fieldOpen = function() return true end,
+        gameHour = function() return f.hour end })
+    set(SC.ExpeditionForests, "preview", function()
+        if f.noForest then return nil, "no_reachable_forest" end
+        return { candidates = { f.forest } }
+    end)
+    set(SC.ExpeditionPlaces, "targetableById", function(_, _, _, id)
+        if id == f.place.id then return f.place end
+        return nil, "place_no_longer_selectable"
+    end)
+    set(SC.ExpeditionPlaces, "atPoint", function() return f.place end)
+    set(SC.ExpeditionPlaces, "plannedApproach", function(place) return place.anchor end)
+    set(SC.ExpeditionTargets, "known", function() return true end)
+    set(SC.Fishing, "bankById", function(_, id)
+        if id == f.bank.id then return f.bank end return nil, "fishing_bank_unavailable"
+    end)
+    set(SC.Fishing, "bankNearPoint", function() return f.bank end)
+    set(SC.Fishing, "checkGear", function() return f.gear ~= false, "fishing_bait_missing" end)
+    set(SC, "FuelStations", { candidates = function()
+        if f.noFuelSite then return nil, "fuel_station_missing" end
+        return { f.fuel }
+    end, atPoint = function() return f.fuel end, reset = function() end })
+    set(SC.ExpeditionCar, "preflight", function(_, _, _, destination)
+        return { vehicle = f.car, zone = f.bay, departure = point(101, 100),
+            entry = point(101, 100), exit = f.carStop or destination, sqlId = 42,
+            seats = 2, script = "Base.CarNormal", heading = 1, fuel = 20, fuelRequired = 1 }
+    end)
+    set(SC.ExpeditionCar, "campReturnReady", function() return true end)
+    set(SC.TrapLineWork, "deliver", function() return true, "trap_line_delivered", true end)
+    local camp = SC.HomeTrip.captureCamp(f.camp)
+    assert(camp)
+    f.home = camp
+    function f.reset()
+        if SC.Expedition.current() then assert(SC.Expedition.prepareReset()) end
+        assert(SC.Expedition.reset())
+        f.actor.x, f.player.x, f.slot, f.loadForest, f.trapLine = 101, 100, nil, nil, nil
+        f.carStop, f.gear, f.noCamp, f.hour = nil, nil, nil, 36
+        f.noForest, f.noFuelSite = nil, nil
+    end
+    return f
+end
+
+local function targets(f)
+    return {
+        scout = { version = 1, kind = "scout", id = f.place.id, label = f.place.label, anchor = copy(f.place.anchor) },
+        search = { version = 1, kind = "search", id = f.place.id, label = f.place.label, anchor = copy(f.place.anchor) },
+        fish = { version = 1, kind = "fish", id = f.bank.id, label = f.bank.label, anchor = copy(f.bank.anchor) },
+        wood = { version = 1, kind = "wood", id = "wood:300:100", label = "Woodland", anchor = copy(f.forest.anchor),
+            workBounds = { x1 = 268, y1 = 68, x2 = 332, y2 = 132, z = 0 } },
+        fuel = { version = 1, kind = "fuel", id = f.fuel.id, label = f.fuel.label, anchor = copy(f.fuel.anchor) },
+    }
+end
+
+local function planFor(f, kind)
+    local SC = LivingFellows
+    local plan = { kind = kind, travelMode = "straight", destination = point(140, 100),
+        doctrine = "stealth", turnHomeAfterHours = 4,
+        repeatSelection = { group = "alpha", placeId = f.place.id, label = f.place.label } }
+    if kind == "scout" or kind == "search" then plan.site = copy(f.place) end
+    if kind == "search" then plan.request = { category = "food", quantity = 2 } end
+    if kind == "fishing" then plan.kind, plan.request = "search", { category = "fish", quantity = 2 } end
+    if kind == "wood" then
+        plan.wood = assert(SC.ExpeditionWood.createState({ mode = "count", quantity = 12 }))
+        plan.wood.sites, plan.wood.siteIndex = { copy(f.forest) }, 1
+        plan.destination = copy(f.forest.anchor)
+    elseif kind == "fuel" then
+        plan.fuel = assert(SC.ExpeditionFuel.create({ mode = "count", quantity = 2 }, { copy(f.fuel) }, false))
+        plan.travelMode, plan.vehicleSqlId, plan.parkingZoneId = "drive", 42, f.bay.id
+    elseif kind == "trap_line" or kind == "forage" then
+        plan.kind, plan.destination = "search", copy(f.forest.anchor)
+        if kind == "trap_line" then
+            plan.request = { category = "trap_line", quantity = 4 }
+            plan.trapLine = { id = "camp:matrix:trapline:300:100", anchor = copy(f.forest.anchor),
+                sites = {}, mode = "set", phase = "preparing" }
+        else
+            plan.request = { category = "forage", quantity = SC.ForageExpedition.MAX_CARGO, focus = "food" }
+            plan.forage = { site = copy(f.forest), focus = "food" }
+        end
+    elseif kind == "home" then
+        f.actor.x = 140
+        plan.destination, plan.home = copy(f.camp.core), { camp = copy(f.home) }
+        plan.turnHomeAfterHours, plan.restockBaseDuty = nil, true
+    end
+    return plan
+end
+
+local function fillQueue(f, replaceable)
+    local E, I = LivingFellows.Expedition, LivingFellows.ExpeditionIntegration
+    local rows = {}
+    for index = 1, 32 do
+        rows[index] = { version = 1, tripId = "pending:" .. index, baseId = f.camp.id,
+            campHandoff = not replaceable or nil, restock = true, requested = 1, items = {},
+            members = { { id = f.actor.id, name = f.actor.name, commandSerial = 1,
+                restockIndex = 1, dutyDone = false, shortages = {} } } }
+        assert(I.valid(rows[index]))
+    end
+    assert(E.restore({ schema = 2, state = "idle", slotSqlId = 2, deliveries = rows }))
+end
+
+local function acceptedPlan(E)
+    local saved = E.export()
+    return { schema = saved.schema, scout = saved.scout, repeatPlan = saved.repeatPlan,
+        returnCamp = saved.returnCamp, deliveryCount = #saved.deliveries }
+end
+
+local function direct(f, kind, key, change)
+    local E = LivingFellows.Expedition
+    f.reset()
+    local plan = planFor(f, kind)
+    if change then change(plan) end
+    local ok, value = E.start(f.records, plan)
+    M.emit("starting", "direct/" .. kind .. "/" .. key, ok,
+        ok and acceptedPlan(E) or value)
+    return ok, value
+end
+
+local function frontDoor(f, kind, options, selection, mode)
+    local E = LivingFellows.Expedition
+    if kind == "scout" or kind == "search" then
+        return E.startAtPlace(f.records, selection or f.place.id, kind, options)
+    elseif kind == "fishing" then return E.startAtFishingBank(f.records, selection or f.bank.id, options)
+    elseif kind == "forage" then return E.startForage(f.records, options)
+    elseif kind == "trap_line" then return E.startTrapLine(f.records, mode or "set", selection or f.forest.id, options)
+    elseif kind == "wood" then return E.startWoodCollection(f.records, options)
+    elseif kind == "fuel" then return E.startFuelCollection(f.records, options) end
+    return E.startHome(f.records, options)
+end
+
+local function startRows(f)
+    local SC, E = LivingFellows, LivingFellows.Expedition
+    local map = targets(f)
+    local block = { forage = "forage", trap_line = "trapLine", wood = "wood", fuel = "fuel", home = "home" }
+    for _, kind in ipairs(tripTypes) do
+        assert(direct(f, kind, "valid"))
+        direct(f, kind, "full_queue", function() fillQueue(f) end)
+        direct(f, kind, "wrong_map_kind", function(plan) plan.mapTarget = copy(kind == "scout" and map.search or map.scout) end)
+        direct(f, kind, "invalid_travel_mode", function(plan) plan.travelMode = "flight" end)
+        direct(f, kind, "wrong_category", function(plan) plan.request = { category = "wrong", quantity = 2 } end)
+        direct(f, kind, "extra_search_request", function(plan) plan.request = { category = "food", quantity = 2 } end)
+        if block[kind] then
+            direct(f, kind, "missing_data", function(plan) plan[block[kind]] = nil end)
+            direct(f, kind, "invalid_data", function(plan) plan[block[kind]] = { version = -1 } end)
+        else
+            direct(f, kind, "missing_data", function(plan) plan.request = nil end)
+            direct(f, kind, "extra_wood_data", function(plan) plan.wood = { invalid = true } end)
+        end
+        if kind ~= "home" then
+            direct(f, kind, "wrong_trip_block", function(plan) plan.home = { invalid = true } end)
+        end
+        local function launch(key, edit)
+            f.reset()
+            local options = planFor(f, kind)
+            options.expectedSiteId = f.forest.id
+            if kind == "forage" then options.focus = "food" end
+            if kind == "wood" then options.request = SC.ExpeditionWood.normalizeRequest({ mode = "count", quantity = 12 }) end
+            if kind == "fuel" then options.request = SC.ExpeditionFuel.normalizeRequest({ mode = "count", quantity = 2 }) end
+            local selection, mode
+            if edit then selection, mode = edit(options) end
+            local ok, value = frontDoor(f, kind, options, selection, mode)
+            M.emit("starting", "front/" .. kind .. "/" .. key, ok, ok and acceptedPlan(E) or value)
+            return ok
+        end
+        assert(launch("valid"))
+        launch("full_queue", function() fillQueue(f) end)
+        launch("invalid_travel_mode", function(options) options.travelMode = "flight" end)
+        launch("wrong_map_kind", function(options) options.mapTarget = copy(kind == "scout" and map.search or map.scout) end)
+        launch("wrong_category", function(options) options.request = { category = "wrong", quantity = 2 } end)
+        launch("missing_data", function(options)
+            if kind == "home" then options.home = nil end
+            if kind == "forage" then options.expectedSiteId = "other-site" end
+            if kind == "wood" then f.noForest = true end
+            if kind == "fuel" then f.noFuelSite = true end
+            if kind == "trap_line" then return nil, "check" end
+            return "missing"
+        end)
+        if kind == "trap_line" then
+            assert(launch("check_valid", function()
+                f.trapLine = { id = "camp:matrix:trapline:300:100", anchor = copy(f.forest.anchor),
+                    sites = { { id = "trap:1", x = 300, y = 100, z = 0 } } }
+                return nil, "check"
+            end))
+            launch("area_loaded", function() f.loadForest = true end)
+        end
+    end
+    for _, edge in ipairs({ { "under_minimum", 0.249 }, { "minimum", 0.25 }, { "maximum", 24 }, { "over_maximum", 24.001 } }) do
+        direct(f, "scout", "hours_" .. edge[1], function(plan) plan.turnHomeAfterHours = edge[2] end)
+    end
+    for _, edge in ipairs({ { "below", 1 }, { "minimum", 2 }, { "maximum", 8 }, { "above", 9 }, { "fraction", 5.5 } }) do
+        direct(f, "search", "radius_" .. edge[1], function(plan) plan.radius = edge[2] end)
+    end
+    for _, kind in ipairs({ "scout", "search", "fishing", "forage", "trap_line", "wood", "fuel", "home" }) do
+        direct(f, kind, "no_camp", function() f.noCamp = true end)
+    end
+    direct(f, "home", "replaceable_full_queue", function() fillQueue(f, true) end)
+    for _, kind in ipairs({ "scout", "search", "fishing", "wood", "fuel" }) do
+        f.reset()
+        local plan = planFor(f, kind)
+        fillQueue(f)
+        local accepted, active = E.start(f.records, plan)
+        assert(accepted)
+        active.scout.phase = "awaiting_player"
+        if active.scout.vehicle then active.scout.vehicle.state = "home_wait" end
+        active.integration = SC.ExpeditionIntegration.create(active)
+        local okay, reason = E.finishAtPlayer(f.player, active.returnCamp,
+            { companions = { [f.actor.id] = { position = point(101, 100) } } })
+        M.emit("starting", "return/" .. kind .. "/full_queue_after_launch", okay, reason)
+    end
+    f.reset()
+    local invalidFuel = planFor(f, "fuel")
+    invalidFuel.fuel, invalidFuel.mapTarget = nil, copy(map.fuel)
+    local called, result, reason = pcall(E.start, f.records, invalidFuel)
+    if called then
+        M.emit("starting", "direct/fuel/map_target_missing_data", true, result, reason)
+    else
+        local message = tostring(result):match("attempted index: %S+ of non%-table: %S+") or "unexpected_failure"
+        M.emit("starting", "direct/fuel/map_target_missing_data", false, message)
+    end
+    direct(f, "forage", "focus_mismatch", function(plan) plan.request.focus = "medicinal" end)
+    direct(f, "trap_line", "quantity_mismatch", function(plan) plan.request.quantity = 3 end)
+    direct(f, "trap_line", "phase_mismatch", function(plan) plan.trapLine.phase = "working" end)
+    direct(f, "fishing", "missing_bait", function() f.gear = false end)
+    direct(f, "scout", "minimum_distance", function(plan) plan.destination.x = 121 end)
+    direct(f, "search", "minimum_distance", function(plan) plan.destination.x = 109 end)
+end
+
+local function finishRows(f, kind, mission)
+    local SC, E = LivingFellows, LivingFellows.Expedition
+    local validates = assert(SC_TEST_CAPTURED_LOCALS.SCExpedition.validDebrief)
+    local scout = mission.scout
+    local okay, reason = E.finishAtPlayer(f.player)
+    M.emit("plans_and_links", "finish/" .. kind .. "/premature", okay, reason)
+    f.actor.x = 101
+    if scout.home then
+        scout.home.recalling, scout.home.recallPoint = true, copy(f.camp.core)
+        okay, reason = E.finishAtPlayer(f.player)
+    else
+        scout.phase = "awaiting_player"
+        if scout.vehicle then scout.vehicle.state = "home_wait" end
+        local saved = { companions = { [f.actor.id] = { position = point(101, 100) } } }
+        okay, reason = E.finishAtPlayer(f.player, mission.returnCamp, saved)
+    end
+    local debrief = E.lastDebrief()
+    M.emit("plans_and_links", "finish/" .. kind .. "/assembled", okay, reason, debrief)
+    assert(okay, kind .. " finish: " .. tostring(reason))
+    assert(debrief and validates(debrief), kind .. " invalid finished report")
+    M.emit("plans_and_links", "debrief/" .. kind .. "/valid", validates(debrief))
+    local invalid = copy(debrief)
+    if kind == "home" then invalid.camp = nil else invalid.destination = nil end
+    M.emit("plans_and_links", "debrief/" .. kind .. "/missing_context", validates(invalid))
+    if kind == "trap_line" or kind == "forage" then
+        local bad = copy(debrief)
+        bad[kind == "trap_line" and "trapLine" or "forage"] = nil
+        M.emit("plans_and_links", "debrief/" .. kind .. "/missing_work_block", validates(bad))
+    end
+end
+
+local function linkRows(f)
+    local SC, E, I, T = LivingFellows, LivingFellows.Expedition, LivingFellows.ExpeditionIntegration, LivingFellows.ExpeditionTargets
+    local map = targets(f)
+    local mapKinds = { "scout", "search", "fish", "wood", "fuel" }
+    for _, kind in ipairs(tripTypes) do
+        f.reset()
+        local plan = planFor(f, kind)
+        local okay, mission = E.start(f.records, plan)
+        assert(okay, kind .. ": " .. tostring(mission))
+        local scout = mission.scout
+        M.emit("plans_and_links", "repeat/" .. kind .. "/accept", E._acceptRepeatPlan(mission, plan))
+        local repeatPlan = { version = 1, tripId = "matrix-repeat", group = "alpha", crew = { f.actor.id }, leaderId = f.actor.id,
+            kind = kind == "fishing" and "fish" or kind, intent = "place", placeId = f.place.id,
+            travelMode = scout.travelMode, parkingZoneId = plan.parkingZoneId, vehicleSqlId = plan.vehicleSqlId,
+            request = copy(plan.request or plan.wood and plan.wood.request or plan.fuel and plan.fuel.request),
+            hours = 4, restock = false, doctrine = "stealth" }
+        if kind == "wood" or kind == "fuel" or kind == "forage" then repeatPlan.intent = "automatic" end
+        M.emit("plans_and_links", "repeat/" .. kind .. "/copy", E.copyRepeatPlan(repeatPlan, "matrix-repeat"))
+        M.emit("plans_and_links", "repeat/" .. kind .. "/wrong_session", E.copyRepeatPlan(repeatPlan, "other-trip"))
+        local wrongCategory = copy(repeatPlan)
+        wrongCategory.request = { category = "wrong", quantity = 2 }
+        M.emit("plans_and_links", "repeat/" .. kind .. "/wrong_category", E.copyRepeatPlan(wrongCategory))
+        local wrongMap = copy(repeatPlan)
+        wrongMap.intent, wrongMap.target = "map", copy(kind == "scout" and map.search or map.scout)
+        M.emit("plans_and_links", "repeat/" .. kind .. "/wrong_map_kind", E.copyRepeatPlan(wrongMap))
+        if kind == "trap_line" then
+            local disguised = copy(repeatPlan)
+            disguised.kind = "search"
+            M.emit("plans_and_links", "repeat/trap_line/copy_as_search", E.copyRepeatPlan(disguised))
+        end
+        if kind == "fuel" then
+            scout.fuel.selected, scout.fuel.workerId = true, f.actor.id
+            scout.fuel.acquisitions[1] = { id = "matrix-fuel-can", nativeId = 72, itemType = "Base.PetrolCan",
+                memberId = f.actor.id, startAmount = 0, amount = 2, capacity = 10 }
+        end
+        local matched = {}
+        for _, mapKind in ipairs(mapKinds) do
+            assert(T.valid(map[mapKind]), "bad fixture target " .. mapKind)
+            matched[mapKind] = T.matchesMission(map[mapKind], scout)
+        end
+        M.emit("plans_and_links", "targets/" .. kind .. "/all_target_kinds", matched)
+        local mismatched = copy(scout)
+        mismatched.site = { id = "1:1:2:2" }
+        M.emit("plans_and_links", "targets/" .. kind .. "/different_site", T.matchesMission(map.scout, mismatched),
+            T.matchesMission(map.search, mismatched))
+        if kind == "fishing" then
+            mismatched.site = copy(f.place)
+            M.emit("plans_and_links", "targets/fishing/generic_search_with_matching_site", T.matchesMission(map.search, mismatched))
+        end
+        if scout.trapLine then scout.trapLine.phase = "returning" end
+        local record = I.create(mission)
+        assert(record and I.valid(record), "invalid integration fixture " .. kind)
+        mission.integration = record
+        M.emit("plans_and_links", "integration/" .. kind .. "/create", record)
+        M.emit("plans_and_links", "integration/" .. kind .. "/valid", I.valid(record))
+        local invalid = copy(record)
+        invalid.tripId = ""
+        M.emit("plans_and_links", "integration/" .. kind .. "/missing_trip_id", I.valid(invalid))
+        if kind == "search" then
+            local unknown = copy(record)
+            unknown.kind = "other"
+            M.emit("plans_and_links", "integration/search/unknown_kind", I.valid(unknown))
+        end
+        f.actor.x = 101
+        local updated, detail = I.update(record, f.actor)
+        M.emit("plans_and_links", "integration/" .. kind .. "/update", updated, detail, record)
+        finishRows(f, kind, mission)
+    end
+end
+
+function M.plans()
+    M.withOverrides(function(set)
+        local f = world(set)
+        startRows(f)
+        linkRows(f)
+        f.reset()
+    end)
+end

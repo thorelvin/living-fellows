@@ -126,6 +126,48 @@
     (Join-Path $Client 'SCBaseFuel.lua'), (Join-Path $Client 'SCLogYard.lua'),
     (Join-Path $Essential 'camp_resident_work_harness.lua')) }
 
+@{ Name = 'expedition-matrix'; Extended = $true
+    Golden = (Join-Path $Gameplay 'expedition_matrix.golden.txt'); Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Gameplay 'expedition_matrix_fixture.lua'),
+    (Join-Path $Gameplay 'expedition_matrix_english.lua'),
+    (Join-Path $Gameplay 'expedition_matrix_state.lua'),
+    (Join-Path $Gameplay 'expedition_matrix_plans.lua'),
+    (Join-Path $Gameplay 'expedition_matrix_planner.lua'),
+    (Join-Path $Gameplay 'expedition_matrix_pulse.lua'),
+    (Join-Path $Gameplay 'expedition_matrix_runtime.lua')
+) + @(Get-ScGameplayFiles | Where-Object { [IO.Path]::GetFileName($_) -ne 'core_fixture.lua' }) + @(
+    (Join-Path $Shared 'SCRegistry.lua'),
+    (Join-Path $Shared 'SCNet.lua'),
+    (Join-Path $Shared 'SCDiagnostics.lua'),
+    (Join-Path $Client 'SCScheduler.lua'),
+    (Join-Path $Client 'SCRuntime.lua'),
+    (Join-Path $Client 'SCLoggingWork.lua'),
+    (Join-Path $Client 'SCViewSession.lua'),
+    (Join-Path $Client 'SCHomeTrip.lua'),
+    (Join-Path $Client 'SCForage.lua'),
+    (Join-Path $Client 'SCForageExpedition.lua'),
+    (Join-Path $Client 'SCTrapLineWork.lua'),
+    (Join-Path $Client 'SCExpeditionRoute.lua'),
+    (Join-Path $Client 'SCExpeditionTargets.lua'),
+    (Join-Path $Client 'SCExpeditionPlaces.lua'),
+    (Join-Path $Client 'SCExpeditionForests.lua'),
+    (Join-Path $Client 'SCExpeditionCar.lua'),
+    (Join-Path $Client 'SCExpeditionFuel.lua'),
+    (Join-Path $Client 'SCExpeditionWood.lua'),
+    (Join-Path $Client 'SCExpeditionIntegration.lua'),
+    (Join-Path $Client 'SCExpeditionNotes.lua'),
+    (Join-Path $Client 'SCExpedition.lua'),
+    (Join-Path $Client 'SCExpeditionMap.lua'),
+    (Join-Path $Client 'SCRadioEndpoints.lua'),
+    (Join-Path $Client 'SCRadioOrders.lua'),
+    (Join-Path $Client 'SCUIProfile.lua'),
+    (Join-Path $Client 'SCUIExpeditionPresets.lua'),
+    (Join-Path $Client 'SCUIExpeditions.lua'),
+    (Join-Path $Core 'radio_handset_fixture.lua'),
+    (Join-Path $Gameplay 'expedition_matrix_gaps.txt'),
+    (Join-Path $Gameplay 'expedition_matrix_harness.lua')) }
+
 @{ Name = 'camp-worker-loop'; Extended = $true
     Golden = (Join-Path $Gameplay 'camp_worker_loop.golden.txt'); Files = @(
     (Join-Path $Core 'core_fixture.lua'),

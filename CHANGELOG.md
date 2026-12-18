@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.309 - Pin the expedition behavior baseline
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Add a deterministic replay for all eight expedition trip types, including historical saves, radio orders, deliveries and planner text. Record current discrepancies before the expedition refactor.
+
 ## 0.27.307 - Cut repeated Follow target and terrain checks
 
 Bridge protocol 42.22-isocompanion-41.

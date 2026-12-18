@@ -39,6 +39,25 @@ class ContentReferences(unittest.TestCase):
         metadata = tree.find("{http://www.w3.org/2000/svg}metadata")
         self.assertEqual(json.loads(metadata.text), wheel.mapping())
 
+    def test_expedition_dialogue_fixtures_match_shipped_english(self):
+        english = ROOT / "LivingFellows/42/media/lua/shared/Translate/EN/UI.json"
+        shipped = json.loads(english.read_text(encoding="utf-8-sig"))
+        gameplay = ROOT / "tests/gameplay"
+        fixtures = {
+            "expedition_matrix_english.lua": "SC_TEST_EXPEDITION_MATRIX.plannerEnglish",
+            "expedition_matrix_state.lua": "local radioEnglish",
+        }
+        for filename, declaration in fixtures.items():
+            source = (gameplay / filename).read_text(encoding="utf-8-sig")
+            block = source.split(f"{declaration} = {{\n", 1)[1].split("\n}", 1)[0]
+            for line in block.splitlines():
+                key, encoded = line.strip().removesuffix(",").split(" = ", 1)
+                # Construct non-ASCII characters explicitly for the game's Lua lexer.
+                encoded = re.sub(r'" \.\. string\.char\((\d+)\) \.\. "',
+                                 lambda match: f"\\u{int(match[1]):04x}", encoded)
+                with self.subTest(fixture=filename, key=key):
+                    self.assertEqual(json.loads(encoded), shipped[key])
+
     def test_registered_audio_payloads_are_valid(self):
         manifest = (ROOT / "ASSET-MANIFEST.md").read_text(encoding="utf-8-sig")
         script = (ROOT / "LivingFellows/42/media/scripts/sounds_LivingFellowsLocks.txt").read_text(encoding="utf-8-sig")
