@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.321 - Centralize expedition phase transitions
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Declare the scout phases and their transitions in one place. Split the expedition pulse into ordered steps and keep legacy save phases and public behavior intact.
+
 ## 0.27.320 - Use trip policies for expedition launch and return
 
 Bridge protocol 42.22-isocompanion-41.

@@ -66,6 +66,9 @@ function Get-ScOrderedTestLua([hashtable]$Group, [string[]]$Files) {
         if (!$Group.NoConfig -and $production.Count -gt 0) {
             'LivingFellows/42/media/lua/shared/SCConfig.lua'
         }
+        if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Expedition(?:Kinds|Car)?|HomeTrip)\.lua$') {
+            'LivingFellows/42/media/lua/client/SCExpeditionPhases.lua'
+        }
         if ($production.Name -cmatch '^SC(?:Bootstrap|Runtime|Expedition(?:Kinds|Integration|Targets|Map)?|RadioOrders|UIExpeditions)\.lua$') {
             'LivingFellows/42/media/lua/client/SCExpeditionKinds.lua'
         }

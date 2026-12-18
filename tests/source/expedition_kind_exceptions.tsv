@@ -67,7 +67,6 @@ SCExpedition.lua	homecomingRecord	2	3	0
 SCExpedition.lua	nextWoodSite	0	1	0
 SCExpedition.lua	pollWorkSafety	0	4	0
 SCExpedition.lua	pulseHomecoming	0	1	0
-SCExpedition.lua	pulseScout	3	21	0
 SCExpedition.lua	replaceableDelivery	4	0	0
 SCExpedition.lua	restoreSaved	16	31	4
 SCExpedition.lua	selectWoodSite	1	0	0

@@ -4,6 +4,8 @@
 LivingFellows = LivingFellows or {}
 
 local SC = LivingFellows
+if not SC.ExpeditionPhases and type(require) == "function" then require "SCExpeditionPhases" end
+local Phases = SC.ExpeditionPhases
 local Kinds = {}
 SC.ExpeditionKinds = Kinds
 
@@ -38,6 +40,7 @@ Kinds.contract = {
     deliveryKind = "Named camp delivery record kind or false for the original unnamed record.",
     integration = "Camp delivery validation, cargo and update hooks.",
     debrief = "Return report validation, copy and completion hooks.",
+    pulse = "Trip-specific steps in the ordered expedition pulse.",
 }
 
 local function countWithin(value, minimum, maximum)
@@ -262,7 +265,7 @@ local function installHomeWork(scout, plan, context)
     if context.carPlan then
         scout.vehicle = SC.ExpeditionCar.fieldDescriptor(context.carPlan, plan.home.camp)
         if not scout.vehicle then return false, "home_invalid_plan" end
-        scout.phase = scout.vehicle.state
+        Phases.set(scout, scout.vehicle.state)
     end
     return true
 end
@@ -333,12 +336,34 @@ local function workDebrief(workBlock, woodRequest, receiptLimit, allowBycatch)
     }
 end
 
+local function pulsePolicy(options)
+    options = options or {}
+    return {
+        beforeClock = options.beforeClock or false,
+        trapReturn = options.trapReturn or false,
+        fuelCleanup = options.fuelCleanup or false,
+        woodCarReturn = options.woodCarReturn or false,
+        woodReturn = options.woodReturn or false,
+        forageReturn = options.forageReturn or false,
+        preparation = options.preparation or false,
+        fuelParked = options.fuelParked or false,
+        woodSafety = options.woodSafety or false,
+    }
+end
+
+local function pulseStep(name)
+    return function(scout, frame, steps) return steps[name](scout, frame) end
+end
+
+Kinds.sharedPulse = pulsePolicy()
+
 local searchRepeat = repeatPolicy("search", "search", false, copySearchRepeat(false))
 local searchDebrief = workDebrief("search", false, 16, false)
 local searchIntegration = integrationPolicy()
 local searchReport = { valid = validSearchReport, copy = copyOrdinaryReport }
 Kinds.rows = {
     { id = "scout", missionKind = "scout", block = false, category = false,
+        pulse = Kinds.sharedPulse,
         repeatPlan = repeatPolicy("scout", false, false, function(value) return value.request == nil end),
         deliveryKind = "scout", integration = integrationPolicy {
             cargo = integrationMethod("_scoutCargo"), validate = integrationMethod("_validScoutDelivery"),
@@ -357,6 +382,7 @@ Kinds.rows = {
         earlyReturnReasons = false, resourceBlock = false, plannedSite = false, preferSiteLabel = false,
         radioService = "expedition", radioStatus = true },
     { id = "search", missionKind = "search", block = "search", category = false,
+        pulse = Kinds.sharedPulse,
         repeatPlan = searchRepeat,
         deliveryKind = false, integration = searchIntegration, debrief = searchDebrief,
         launch = launchPolicy { minimumDistance = 8 }, validatePlan = false,
@@ -368,6 +394,9 @@ Kinds.rows = {
         earlyReturnReasons = false, resourceBlock = "search", plannedSite = false, preferSiteLabel = false,
         radioService = "expedition", radioStatus = "search" },
     { id = "fishing", missionKind = "search", block = "search", category = "fish",
+        pulse = pulsePolicy {
+            preparation = function(scout) return scout.fishingPreparation end,
+        },
         repeatPlan = repeatPolicy("fish", "search", false, copySearchRepeat("fish")),
         deliveryKind = false, integration = searchIntegration, debrief = workDebrief("search", false, 16, true),
         launch = launchPolicy { minimumDistance = 8, radiusOption = "expeditionFishingRadius",
@@ -381,6 +410,7 @@ Kinds.rows = {
         earlyReturnReasons = false, resourceBlock = "search", plannedSite = fishingSite, preferSiteLabel = false,
         radioService = "expedition", radioStatus = "search" },
     { id = "forage", missionKind = "search", block = "forage", category = "forage",
+        pulse = pulsePolicy { forageReturn = pulseStep("forageReturn") },
         repeatPlan = repeatPolicy("forage", "search", true, copySearchRepeat("forage")),
         deliveryKind = "forage", integration = integrationPolicy {
             validate = integrationMethod("_validForageDelivery"),
@@ -398,6 +428,9 @@ Kinds.rows = {
         earlyReturnReasons = { "forage_dark", "forage_heavy_rain" }, resourceBlock = "search",
         plannedSite = forageSite, preferSiteLabel = true, radioService = "expedition", radioStatus = "search" },
     { id = "trap_line", missionKind = "search", block = "trapLine", category = "trap_line",
+        pulse = pulsePolicy { trapReturn = pulseStep("trapReturn"),
+            preparation = function(scout) return scout.trapLine and scout.trapLine.phase == "preparing" end,
+        },
         repeatPlan = searchRepeat,
         deliveryKind = "trap_line", integration = integrationPolicy {
             validate = integrationMethod("_validTrapLineDelivery"),
@@ -415,6 +448,11 @@ Kinds.rows = {
         earlyReturnReasons = { "trap_line_preparation_failed", "trap_line_camp_changed" }, resourceBlock = false,
         plannedSite = trapSite, preferSiteLabel = true, radioService = "expedition", radioStatus = "trapLine" },
     { id = "wood", missionKind = "wood", block = "wood", category = false,
+        pulse = pulsePolicy {
+            woodCarReturn = pulseStep("woodCarReturn"), woodReturn = pulseStep("woodReturn"),
+            preparation = function(scout) return scout.wood and scout.wood.preparation end,
+            woodSafety = pulseStep("woodSafety"),
+        },
         repeatPlan = repeatPolicy("wood", "wood", true, copyWoodRepeat),
         deliveryKind = "wood", integration = integrationPolicy {
             validate = integrationMethod("_validWoodDelivery"),
@@ -435,6 +473,7 @@ Kinds.rows = {
         earlyReturnReasons = false, resourceBlock = "wood", plannedSite = woodSite, preferSiteLabel = false,
         radioService = "expedition", radioStatus = "wood" },
     { id = "fuel", missionKind = "fuel", block = "fuel", category = false,
+        pulse = pulsePolicy { fuelCleanup = pulseStep("fuelCleanup"), fuelParked = pulseStep("fuelParked") },
         repeatPlan = repeatPolicy("fuel", "fuel", true, copyFuelRepeat),
         deliveryKind = "fuel", integration = integrationPolicy {
             create = function(mission) return SC.ExpeditionFuel.delivery(mission) end,
@@ -460,6 +499,7 @@ Kinds.rows = {
         earlyReturnReasons = false, resourceBlock = false, plannedSite = fuelSite, preferSiteLabel = false,
         radioService = "expedition", radioStatus = "fuel" },
     { id = "home", missionKind = "home", block = "home", category = false,
+        pulse = pulsePolicy { beforeClock = function(active) return SC.HomeTrip.pulse(active) end },
         repeatPlan = false,
         deliveryKind = "home", integration = integrationPolicy {
             cargo = integrationMethod("_homeCargo"), validate = integrationMethod("_validHomeDelivery"),
@@ -484,13 +524,18 @@ Kinds.rows = {
 
 local byId, byMission, byCategory, byPlanner, byMap, byReport, byDelivery = {}, {}, {}, {}, {}, {}, {}
 local earlyReturnBlocks, prevalidationBlocks, cancelRows = {}, {}, {}
-local earlySiteHooks, fallbackSiteHooks = {}, {}
+local earlySiteHooks, fallbackSiteHooks, pulseOwners = {}, {}, {}
 for _, kind in ipairs(Kinds.rows) do
     byId[kind.id] = kind
     if kind.id == kind.missionKind then byMission[kind.missionKind] = kind end
     if kind.category then byCategory[kind.category] = kind end
     if kind.mapTarget then byMap[kind.mapTarget] = kind end
     if kind.reportKind then byReport[kind.reportKind] = kind end
+    for name, hook in pairs(kind.pulse) do
+        if hook and name ~= "preparation" and name ~= "beforeClock" then
+            pulseOwners[name] = kind
+        end
+    end
     if kind.deliveryKind then byDelivery[kind.deliveryKind] = kind end
     for _, key in ipairs(kind.plannerKinds or {}) do byPlanner[key] = kind end
     for _, reason in ipairs(kind.earlyReturnReasons or {}) do earlyReturnBlocks[reason] = kind.block end
@@ -535,6 +580,28 @@ end
 
 function Kinds.forActive(scout)
     if scout then return scout.tripType or Kinds.of(scout) end
+end
+
+function Kinds.workOf(itinerary, id)
+    return itinerary[byId[id].block]
+end
+
+function Kinds.pulseHook(scout, profile, name)
+    local hook = profile[name]
+    if hook then return hook end
+    local owner = pulseOwners[name]
+    if name == "forageReturn" then
+        if scout.forageReturn then return owner.pulse[name] end
+    elseif scout[owner.block] then
+        -- Some legacy descriptors can retain a second work block.
+        return owner.pulse[name]
+    end
+end
+
+function Kinds.preparationPending(scout)
+    return byId.fishing.pulse.preparation(scout)
+        or byId.wood.pulse.preparation(scout)
+        or byId.trap_line.pulse.preparation(scout)
 end
 
 function Kinds.validProgressReport(value, validHour)

@@ -81,6 +81,7 @@ public final class KahluaTestRunner {
         // Real Java values as game code leaves them in Lua tables: a boxed
         // Float (not a Lua number) and an arbitrary object, both userdata.
         var rawset = tableType.getMethod("rawset", Object.class, Object.class);
+        rawset.invoke(environment, "SC_TEST", true);
         rawset.invoke(environment, "SC_TEST_BOXED_FLOAT", Float.valueOf(0.75f));
         rawset.invoke(environment, "SC_TEST_JAVA_OBJECT", new Object());
         if (expand) rawset.invoke(environment, "SC_TEST_MATRIX_RAW", true);

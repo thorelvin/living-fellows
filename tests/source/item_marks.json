@@ -2945,6 +2945,9 @@
   "SC_Stress": {
     "kind": "not_item"
   },
+  "SC_TEST": {
+    "kind": "not_item"
+  },
   "SC_TailoringLoan": {
     "kind": "custody",
     "owner": "SCTailoring",

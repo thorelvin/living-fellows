@@ -63,7 +63,7 @@ local trip = {
     siteStop = { x = 700, y = 500, z = 0 },
 }
 local mission = {
-    scout = { kind = "scout", vehicle = trip }, returnCamp = { id = "camp" },
+    scout = { kind = "scout", phase = "unloading_home", vehicle = trip }, returnCamp = { id = "camp" },
     homeBaseId = "camp", radioSession = "test-trip", restockBaseDuty = false,
     roster = { { id = "sc-one", name = "Scout" } }, members = {},
 }

@@ -294,7 +294,9 @@ check(delegated[2] == "wood_quantity_met" and active.scout.phase == "returning_t
     and active.scout.wood.pendingReturnReason == nil,
     "settled work completion uses the car return intent and clears stale walking recall retries")
 local recoveryPulses = 0
-active.scout.vehicle, active.scout.phase = { state = "held", leg = "outbound" }, "held"
+-- The car can hold recovery while the scout keeps its last travel phase.
+active.scout.vehicle = { state = "held", leg = "outbound" }
+active.scout.phase = "returning_to_car"
 active.scout.wood.pendingCarReturnReason = "wood_quantity_met"
 SC.ExpeditionCar = {
     requestReturn = function() return false, "car_recovery_required" end,

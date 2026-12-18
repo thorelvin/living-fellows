@@ -146,6 +146,13 @@
     (Join-Path $Client 'SCExpeditionKinds.lua'),
     (Join-Path $Gameplay 'expedition_kinds_of_harness.lua')) }
 
+@{ Name = 'expedition-phases-contract'; Extended = $true; Files = @(
+    (Join-Path $Core 'core_fixture.lua'),
+    (Join-Path $Shared 'SCNamespace.lua'),
+    (Join-Path $Client 'SCExpeditionPhases.lua'),
+    (Join-Path $Client 'SCExpeditionKinds.lua'),
+    (Join-Path $Gameplay 'expedition_phases_contract_harness.lua')) }
+
 @{ Name = 'expedition-matrix'; Extended = $true
     Golden = (Join-Path $Gameplay 'expedition_matrix.golden.txt'); Files = @(
     (Join-Path $Core 'core_fixture.lua'),

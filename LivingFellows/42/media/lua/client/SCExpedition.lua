@@ -3,6 +3,7 @@
 require "SCViewSession"
 require "SCExpeditionTargets"
 require "SCExpeditionKinds"
+require "SCExpeditionPhases"
 require "SCExpeditionTrapLine"
 require "SCExpeditionNotes"
 require "SCForceEntry"
@@ -13,6 +14,7 @@ SC.Expedition = SC.Expedition or SC.ExpeditionPrototype or {}
 SC.ExpeditionPrototype = SC.Expedition
 local Expedition = SC.Expedition
 local TripKinds = SC.ExpeditionKinds
+local Phases = SC.ExpeditionPhases
 local TrapLine = SC.ExpeditionTrapLine
 
 local mission
@@ -1522,7 +1524,6 @@ local function buildScout(plan, context, tripType, policy, extended)
     local direction = context.fieldTrip and "inbound" or "outbound"
     local scout = {
         kind = tripType.missionKind, tripType = tripType,
-        phase = context.fieldTrip and "inbound" or car and "walking_to_car" or "outbound",
         travelMode = context.travelMode, extended = extended,
         destination = copyPoint(plan.destination), site = copySite(plan.site),
         mapTarget = mapTarget and SC.ExpeditionTargets.copy(mapTarget) or nil,
@@ -1534,6 +1535,7 @@ local function buildScout(plan, context, tripType, policy, extended)
         roadRoute = route, road = route and SC.ExpeditionRoute.descriptor(route, direction) or nil,
         vehicle = car and not context.fieldTrip and departureCarDescriptor(car, context.returnPoint) or nil,
     }
+    Phases.set(scout, context.fieldTrip and "inbound" or car and "walking_to_car" or "outbound")
     if context.searchPlan then
         scout.search = { request = copyRequest(plan.request), acquisitions = {}, radius = plan.radius or 5 }
     end
@@ -2779,7 +2781,7 @@ local function restoreSaved(saved)
         for k,v in pairs(scout) do shared.scout[k]=v end
         shared.scout.kind,shared.scout.fuel,shared.scout.mapTarget="search",nil,nil
         shared.scout.site=nil
-        if scout.phase=="fuel_working" then shared.scout.phase="searching" end
+        if scout.phase == "fuel_working" then Phases.restore(shared.scout, Phases.byId(scout.phase).restoreAs) end
         local begun=scout.fuel.startedHour
         shared.scout.search={request={category="tools",quantity=1},acquisitions={},radius=5,
             startedHour=begun,deadlineHour=begun and begun+24 or nil,
@@ -2788,7 +2790,7 @@ local function restoreSaved(saved)
         if not restored then return false,why end
         mission.scout.kind,mission.scout.search="fuel",nil
         mission.scout.fuel=SC.ExpeditionFuel.copy(scout.fuel)
-        mission.scout.phase = phaseAfterCarRestore(scout.phase, mission.scout.vehicle)
+        Phases.restore(mission.scout, phaseAfterCarRestore(scout.phase, mission.scout.vehicle))
         mission.scout.mapTarget=scout.mapTarget and SC.ExpeditionTargets.copy(scout.mapTarget) or nil
         Expedition._syncDeparturePreparation(mission)
         return true
@@ -2864,7 +2866,7 @@ local function restoreSaved(saved)
         shared.scout = {}
         for key, value in pairs(scout) do shared.scout[key] = value end
         shared.scout.kind, shared.scout.wood = "search", nil
-        if scout.phase == "wood_working" then shared.scout.phase = "searching" end
+        if scout.phase == "wood_working" then Phases.restore(shared.scout, Phases.byId(scout.phase).restoreAs) end
         local begun = scout.wood.startedHour
         shared.scout.search = { request = { category = "construction", quantity = 1 },
             acquisitions = {}, radius = 5, startedHour = begun,
@@ -2879,7 +2881,7 @@ local function restoreSaved(saved)
             and scout.vehicle.state == "walking_to_car" then
             mission.scout.vehicle.state = "walking_to_car"
         end
-        mission.scout.phase = phaseAfterCarRestore(scout.phase, mission.scout.vehicle)
+        Phases.restore(mission.scout, phaseAfterCarRestore(scout.phase, mission.scout.vehicle))
         Expedition._syncDeparturePreparation(mission)
         return true
     end
@@ -2914,12 +2916,12 @@ local function restoreSaved(saved)
             walking.scout.search.endReason = "legacy_car_return"
         end
         if type(walking.scout.trapLine) == "table" and walking.scout.trapLine.phase == "returning" then
-            walking.scout.phase = savedPhase == "awaiting_player" and "awaiting_player" or "inbound"
+            Phases.restore(walking.scout, savedPhase == "awaiting_player" and "awaiting_player" or "inbound")
         elseif savedPhase ~= "outbound" and savedPhase ~= "entering_site"
             and savedPhase ~= "observing"
             and savedPhase ~= "searching" and savedPhase ~= "inbound"
             and savedPhase ~= "awaiting_player" then
-            walking.scout.phase = homeLeg and "inbound" or "outbound"
+            Phases.restore(walking.scout, homeLeg and "inbound" or "outbound")
         end
         walking.scout.travelMode = "straight"
         walking.scout.road = nil
@@ -2946,7 +2948,7 @@ local function restoreSaved(saved)
             end
             mission.scout.vehicle = car
             mission.scout.travelMode = car.state == "abandoned" and "straight" or "drive"
-            mission.scout.phase = phaseAfterCarRestore(savedPhase, car)
+            Phases.restore(mission.scout, phaseAfterCarRestore(savedPhase, car))
         else
             mission.vehicleRestoreIssue = carReason
             mission.scout.vehicle = nil
@@ -3141,13 +3143,14 @@ local function restoreSaved(saved)
             end
             trail[index] = copyPoint(point)
         end
+        local savedPhase = scout.phase
         scout = {
             kind = (saved.schema == 4 or saved.schema == 5
                 and scout.kind == "search") and "search" or "scout",
             travelMode = saved.schema == 5 and scout.travelMode
                 or scout.travelMode or "straight",
             extended = saved.schema == 5,
-            phase = scout.phase, destination = copyPoint(scout.destination),
+            destination = copyPoint(scout.destination),
             returnPoint = copyPoint(scout.returnPoint), legs = scout.legs,
             travelBudget = copyTravelBudget(scout.travelBudget),
             trail = trail, returnIndex = scout.returnIndex,
@@ -3177,6 +3180,7 @@ local function restoreSaved(saved)
             returnRouteHold = scout.returnRouteHold,
             pushUntilHour = scout.pushUntilHour,
         }
+        Phases.restore(scout, savedPhase)
     elseif scout ~= nil then
         return false, "saved expedition descriptor is invalid"
     end
@@ -5916,7 +5920,7 @@ startReturnFromSite = function(itinerary, reason)
     else
         itinerary.endReason = reason
     end
-    itinerary.phase = "inbound"
+    Phases.set(itinerary, "inbound")
     itinerary.siteApproachSurvey, itinerary.siteApproachPendingAt = nil, nil
     itinerary.walkingReturn = nil
     itinerary.replans = 0
@@ -6886,7 +6890,7 @@ local function beginSearchAtSite(scout, now)
     if scout.turnHomeAtHour then
         scout.search.deadlineHour = math.min(scout.search.deadlineHour, scout.turnHomeAtHour)
     end
-    scout.phase = "searching"
+    Phases.set(scout, "searching")
     if scout.forage then Expedition._noteForage(scout, "observed") end
     if scout.trapLine then scout.trapLine.phase = "working" end
     scout.siteEntryTarget = nil
@@ -7055,7 +7059,8 @@ local function pulseHomecoming(scout, now)
                 -- Walk streamed legs to the core before surveying local stands.
                 if scout.vehicle and scout.vehicle.state == "home_wait"
                     and distanceToPoint(leader, { x = core.x, y = core.y, z = scout.returnPoint.z }) > 24 then
-                    scout.phase, scout.travelMode = "inbound", "straight"
+                    Phases.set(scout, "inbound")
+                    scout.travelMode = "straight"
                     scout.returnPoint = { x = core.x, y = core.y, z = scout.returnPoint.z }
                     scout.roadRoute, scout.road, scout.returnIndex, scout.trailReturn = nil, nil, nil, nil
                     scout.travelBudget, scout.legs, scout.replans = nil, 0, 0
@@ -7127,7 +7132,8 @@ local function nextWoodSite(scout)
             if not SC.ExpeditionWood.nextSite(wood) then return false end
             wood.siteIndex = index
             scout.destination = copyPoint(site.anchor)
-            scout.phase, scout.roadRoute, scout.road = "outbound", nil, nil
+            Phases.set(scout, "outbound")
+            scout.roadRoute, scout.road = nil, nil
             scout.lastPlanAt, scout.lastStalledTarget = nil, nil
             scout.woodCellProgressAt,scout.woodCellPosition=nil,nil
             if wood.version==2 then scout.travelBudget,scout.legs=nil,0 end
@@ -7233,21 +7239,27 @@ function Expedition._pulseForage(scout, worldHour)
     if reason then startReturnFromSite(scout, reason) end
 end
 
-local function pulseScout()
-    local scout = mission and mission.scout
-    if scout == nil or mission.restoring or not alive(mission.leader) then return end
-    if scout.kind == "home" and SC.HomeTrip.pulse(mission) then return end
-    local now = SC.GameplayUtil.nowMs()
-    if Expedition._reconcileTrapLineCamp(scout, now) then return end
-    if scout.trapLine and scout.trapLine.pendingReturn then
-        local accepted = startReturnFromSite(scout, scout.trapLine.pendingReturn)
+local ScoutPulse = {}
+
+function ScoutPulse.trapCamp(scout, frame)
+    return Expedition._reconcileTrapLineCamp(scout, frame.now)
+end
+
+function ScoutPulse.trapReturn(scout, frame)
+    local work = TripKinds.trapLineOf(scout)
+    local now = frame.now
+    if work and work.pendingReturn then
+        local accepted = startReturnFromSite(scout, work.pendingReturn)
         local car = scout.vehicle
         if not accepted and car and (car.state == "held" or car.state == "interrupted_by_load"
             or car.state == "fallback_unloading" or car.state == "boarding_rollback") then
             SC.ExpeditionCar.pulse(mission, now)
         end
-        return
+        return true
     end
+end
+
+function ScoutPulse.workSafety(scout, frame)
     if scout.returnRouteHold == true then
         local actor = mission.leader.actor
         scout.pause = { mode = "holding", reason = "return_route_stuck",
@@ -7255,35 +7267,48 @@ local function pulseScout()
             reported = false, playerHold = true }
         scout.returnRouteHold = nil
     end
-    local workBlocked = pollWorkSafety(scout, now)
-    if scout.fuel and (scout.fuel.cleanupRequested or scout.fuel.preparation) then
-        if scout.fuel.emergency and scout.fuel.cleanupDeadline and now>=scout.fuel.cleanupDeadline then
+    frame.workBlocked = pollWorkSafety(scout, frame.now)
+end
+
+function ScoutPulse.fuelCleanup(scout, frame)
+    local work = TripKinds.workOf(scout, "fuel")
+    local now = frame.now
+    if work and (work.cleanupRequested or work.preparation) then
+        if work.emergency and work.cleanupDeadline and now>=work.cleanupDeadline then
             SC.ExpeditionFuel.stop(mission,"fuel_emergency_retreat")
-            scout.fuel.warning="Emergency retreat: station generator shutdown could not be confirmed."
-            scout.fuel.cleaned=true
+            work.warning="Emergency retreat: station generator shutdown could not be confirmed."
+            work.cleaned=true
         end
-        if scout.fuel.cleaned then startReturnFromSite(scout,scout.fuel.endReason or "fuel_finished") end
-        return
+        if work.cleaned then startReturnFromSite(scout,work.endReason or "fuel_finished") end
+        return true
     end
-    if scout.wood and scout.wood.pendingCarReturnReason and SC.ExpeditionCar then
-        local reason = scout.wood.pendingCarReturnReason
+end
+
+function ScoutPulse.woodCarReturn(scout, frame)
+    local work = TripKinds.workOf(scout, "wood")
+    local now = frame.now
+    if work and work.pendingCarReturnReason and SC.ExpeditionCar then
+        local reason = work.pendingCarReturnReason
         local car = scout.vehicle
         if not car or car.state == "abandoned" then
-            scout.wood.pendingCarReturnReason = nil
+            work.pendingCarReturnReason = nil
             startReturnFromSite(scout, reason)
         elseif car.leg == "home" or car.state == "home_wait" then
-            scout.wood.pendingCarReturnReason, scout.wood.pendingReturnReason = nil, nil
+            work.pendingCarReturnReason, work.pendingReturnReason = nil, nil
         else
             local accepted = SC.ExpeditionCar.requestReturn(mission, now, reason)
-            if not accepted and not scout.wood.preparation
+            if not accepted and not work.preparation
                 and (car.state == "held" or car.state == "interrupted_by_load"
                     or car.state == "fallback_unloading" or car.state == "boarding_rollback"
                     or car.state == "unloading_site") then
                 SC.ExpeditionCar.pulse(mission, now, scoutWorldHour())
             end
         end
-        return
+        return true
     end
+end
+
+function ScoutPulse.departure(scout, frame)
     if scout.departurePreparation then
         Expedition._syncDeparturePreparation(mission)
         if scout.departurePreparation.returnReason then
@@ -7292,46 +7317,66 @@ local function pulseScout()
             else
                 startReturnFromSite(scout, scout.departurePreparation.returnReason)
             end
-            return
+            return true
         end
         if scout.arriveByHour and scoutWorldHour() and scoutWorldHour() >= scout.arriveByHour then
             startReturnFromSite(scout, "arrival_reserve_reached")
-            return
+            return true
         end
-        return
+        return true
     end
-    if scout.wood and scout.wood.pendingReturnReason then
-        startReturnFromSite(scout, scout.wood.pendingReturnReason)
-        return
+end
+
+function ScoutPulse.woodReturn(scout, frame)
+    local work = TripKinds.workOf(scout, "wood")
+    if work and work.pendingReturnReason then
+        startReturnFromSite(scout, work.pendingReturnReason)
+        return true
     end
-    if scout.forageReturn then return Expedition._resumeForageReturn(scout, now) end
-    if scout.fishingPreparation or scout.wood and scout.wood.preparation
-        or scout.trapLine and scout.trapLine.phase == "preparing" then return end
-    if scout.fuel and scout.vehicle and scout.vehicle.state=="parked_at_site" and scout.phase=="outbound" then
-        scout.fuel.startedHour=scout.fuel.startedHour or scoutWorldHour()
-        scout.phase="fuel_working"
+end
+
+function ScoutPulse.forageReturn(scout, frame)
+    if scout.forageReturn then
+        return true, Expedition._resumeForageReturn(scout, frame.now)
+    end
+end
+
+function ScoutPulse.fuelParked(scout, frame)
+    local work = TripKinds.workOf(scout, "fuel")
+    if work and scout.vehicle and scout.vehicle.state=="parked_at_site" and scout.phase=="outbound" then
+        work.startedHour=work.startedHour or scoutWorldHour()
+        Phases.set(scout, "fuel_working")
         if mission.routeWaypoint then Expedition.clearRouteWaypoint(mission.leader.actor) end
-        return
+        return true
     end
-    if scout.wood and scout.phase ~= "inbound" and scout.phase ~= "awaiting_player"
+end
+
+function ScoutPulse.woodSafety(scout, frame)
+    local work = TripKinds.workOf(scout, "wood")
+    local now = frame.now
+    if work and scout.phase ~= "inbound" and scout.phase ~= "awaiting_player"
         and not (scout.vehicle and scout.vehicle.leg == "home") then
-        if woodNight() then startReturnFromSite(scout, "wood_night") return end
+        if woodNight() then startReturnFromSite(scout, "wood_night") return true end
     end
     -- Tree work exposes cutters and haulers on foot. Travel retains the
     -- established road-horde and vehicle safety policy, including protection
     -- while seated; ordinary roadside contacts must not cancel a car trip.
-    if scout.wood and scout.phase == "wood_working" then
+    if work and scout.phase == "wood_working" then
         local snapshot = squadRoadSnapshot(now)
         for _, threat in ipairs(snapshot and snapshot.threats or {}) do
             for _, member in ipairs(mission.roster) do
                 if alive(member) and distanceToPoint(member.actor,
                         { x = threat.x, y = threat.y, z = 0 }) <= 20 then
                     startReturnFromSite(scout, "wood_unsafe")
-                    return
+                    return true
                 end
             end
         end
     end
+end
+
+function ScoutPulse.technical(scout, frame)
+    local now = frame.now
     if mission.technicalIssue
         and mission.technicalIssue.reason == "scout_leg_limit" then
         if scout.travelBudget == nil then
@@ -7341,34 +7386,48 @@ local function pulseScout()
             mission.technicalIssue = nil
         elseif scout.phase == "inbound" then
             holdForReturnOrders(scout, "scout_leg_limit")
-            return
+            return true
         else
             mission.technicalIssue = nil
             startReturnFromSite(scout, "scout_leg_limit")
-            return
+            return true
         end
     end
     if mission.technicalIssue then
         if scout.phase ~= "inbound"
             or not recoverableInboundReason(mission.technicalIssue.reason)
-            or now < (scout.returnRetryAt or 0) then return end
+            or now < (scout.returnRetryAt or 0) then return true end
         retryInboundRoute(scout, now, mission.technicalIssue.reason)
     end
-    if now < (scout.returnRetryAt or 0) then return end
+    if now < (scout.returnRetryAt or 0) then return true end
+end
+
+function ScoutPulse.vehicle(scout, frame)
+    local now = frame.now
     if scout.vehicle and SC.ExpeditionCar
         and SC.ExpeditionCar.pulse(mission, now, scoutWorldHour()) then
-        return
+        return true
     end
-    if (scout.wood or mission.returnCamp) and scout.phase == "awaiting_player" and scout.pause == nil then
+end
+
+function ScoutPulse.markedArrival(scout, frame)
+    local work = TripKinds.workOf(scout, "wood")
+    local now = frame.now
+    if (work or mission.returnCamp) and scout.phase == "awaiting_player" and scout.pause == nil then
         pulseHomecoming(scout, now)
-        return
+        return true
     end
+end
+
+function ScoutPulse.pause(scout, frame)
+    local now = frame.now
     local pushActive = scout.pushUntilHour ~= nil
         and (scoutWorldHour() or math.huge) < scout.pushUntilHour
     if scout.pushUntilHour ~= nil and not pushActive then
         scout.pushUntilHour = nil
     end
     local pause = scout.pause
+    frame.pause, frame.pushActive = pause, pushActive
     if pause ~= nil then
         local player = type(getSpecificPlayer) == "function"
             and getSpecificPlayer(0) or nil
@@ -7381,7 +7440,7 @@ local function pulseScout()
         if scout.phase == "inbound" and playerNear
             and scoutFollowersNearLeader() then
             local met = Expedition.finishAtPlayer(player)
-            if met then return end
+            if met then return true end
         end
         if pause.reason == "return_route_stuck" then
             -- Each arrival grants one fresh attempt (the player may have
@@ -7389,7 +7448,7 @@ local function pulseScout()
             -- simply stand there.
             if playerNear and pause.playerNear ~= true and pause.playerHold ~= true then
                 retryInboundRoute(scout, now, "player_arrived", true)
-                return
+                return true
             end
             pause.playerNear = playerNear
         end
@@ -7403,17 +7462,17 @@ local function pulseScout()
             transmitBlockRequest(true)
         end
         if pause.reason == "return_route_stuck" and Expedition._pulseStalledReturn(scout, pause, now) then
-            return
+            return true
         end
         local walkingBlock = Expedition._isWalkingRoadPause(scout, pause)
-        if walkingBlock and Expedition._pulseBlockedReturn(scout, pause, now) then return end
+        if walkingBlock and Expedition._pulseBlockedReturn(scout, pause, now) then return true end
         if walkingBlock and pause.mode == "seeking_shelter" then
-            if not Expedition._seekRecoveryShelter(scout, pause, now) then return end
+            if not Expedition._seekRecoveryShelter(scout, pause, now) then return true end
         elseif pause.mode == "seeking_shelter" then
             if pause.shelterTarget == nil then
-                if now < (pause.shelterRetryAt or 0) then return end
+                if now < (pause.shelterRetryAt or 0) then return true end
                 local shelter, _, status = Expedition._pollRecoveryShelter(pause, mission.leader.actor)
-                if status == "pending" then return end
+                if status == "pending" then return true end
                 if shelter == nil then
                     pause.mode = "holding"
                     if type(SC.GameplayUtil.diagnostic) == "function" then
@@ -7421,11 +7480,11 @@ local function pulseScout()
                             mission.leader.actor,
                             "action=shelter_unavailable holding=true")
                     end
-                    return
+                    return true
                 end
                 if not Expedition._stageRecoveryShelter(scout, pause, mission.leader.actor, shelter, now) then
                     Expedition._retryRecoveryShelter(scout, pause, now, "shelter_stage_failed")
-                    return
+                    return true
                 end
                 if type(SC.GameplayUtil.diagnostic) == "function" then
                     SC.GameplayUtil.diagnostic("expedition-road",
@@ -7435,10 +7494,14 @@ local function pulseScout()
                 end
             end
         else
-            return
+            return true
         end
     end
-    -- A delayed street-data refresh must not suspend the player's return
+end
+
+function ScoutPulse.deadline(scout, frame)
+    local now, pause = frame.now, frame.pause
+    -- A delayed street-data refresh must not suspend the player's return true
     -- deadline. Check it before any transient road-reconstruction retry.
     if pause == nil and now >= (scout.nextReturnCheckAt or -math.huge)
         and (scout.turnHomeAtHour ~= nil or scout.arriveByHour ~= nil)
@@ -7449,7 +7512,7 @@ local function pulseScout()
         local worldHour = scoutWorldHour()
         if worldHour == nil then
             mission.technicalIssue = { reason = "expedition_clock_unavailable" }
-            return
+            return true
         end
         local returnReason
         if scout.turnHomeAtHour ~= nil
@@ -7473,13 +7536,17 @@ local function pulseScout()
                 end
             end
             startReturnFromSite(scout, returnReason)
-            return
+            return true
         end
     end
+end
+
+function ScoutPulse.repairRoad(scout, frame)
+    local now = frame.now
     if scout.road ~= nil and scout.roadRoute == nil
         and scout.trailReturn ~= true
         and (scout.phase == "outbound" or scout.phase == "inbound") then
-        if now < (scout.nextRoadRestartAt or 0) then return end
+        if now < (scout.nextRoadRestartAt or 0) then return true end
         local goal = scout.phase == "inbound"
             and scout.returnPoint or scout.destination
         local route, routeReason = SC.ExpeditionRoute.plan(
@@ -7488,7 +7555,7 @@ local function pulseScout()
         if route == nil and routeReason == "DATA_NOT_READY" then
             scout.nextRoadRestartAt = now + 1000
             scout.lastRoadFailure = routeReason
-            return
+            return true
         end
         scout.nextRoadRestartAt = nil
         if route == nil then
@@ -7499,7 +7566,7 @@ local function pulseScout()
                 mission.technicalIssue = {
                     reason = routeReason or "road_restart_replan_failed" }
             end
-            return
+            return true
         end
         local entryReady, entryReason = SC.ExpeditionRoute.verifyEntry(
             route, mission.leader.actor)
@@ -7510,14 +7577,19 @@ local function pulseScout()
             else
                 mission.technicalIssue = { reason = entryReason }
             end
-            return
+            return true
         end
         scout.roadRoute = route
         scout.road = SC.ExpeditionRoute.descriptor(route, scout.phase)
         scout.lastRoadFailure = nil
     end
+end
+
+function ScoutPulse.wounded(scout, frame)
+    local now = frame.now
     local wounded, woundedRecord, woundedHealth =
         squadNeedsWithdrawal(mission.roster)
+    frame.wounded = wounded
     if wounded and (scout.phase == "outbound"
             or scout.phase == "entering_site"
             or scout.phase == "observing"
@@ -7542,8 +7614,12 @@ local function pulseScout()
                     .. " health=" .. tostring(math.floor(woundedHealth)))
         end
         startReturnFromSite(scout, "squad_wounded")
-        return
+        return true
     end
+end
+
+function ScoutPulse.hazards(scout, frame)
+    local now, pause, pushActive, wounded = frame.now, frame.pause, frame.pushActive, frame.wounded
     local hazardRoute = scout.roadRoute
     if hazardRoute == nil and scout.phase == "inbound"
         and scout.trailReturn == true and scout.returnIndex ~= nil
@@ -7610,9 +7686,13 @@ local function pulseScout()
                         or "horde_no_safe_detour")
                 scout.lastRoadFailure = routeReason or "horde_no_safe_detour"
             end
-            return
+            return true
         end
     end
+end
+
+function ScoutPulse.fuelWorking(scout, frame)
+    local now = frame.now
     if scout.phase == "fuel_working" then
         mission.cohesionHold=nil
         if now>=(scout.nextFuelSafetyAt or 0) then
@@ -7623,23 +7703,35 @@ local function pulseScout()
         if scout.turnHomeAtHour and scoutWorldHour()>=scout.turnHomeAtHour then
             SC.ExpeditionFuel.requestReturn(mission,"fuel_return_timer")
         end
-        return
+        return true
     end
+end
+
+function ScoutPulse.woodWorking(scout, frame)
+    local work = TripKinds.workOf(scout, "wood")
     if scout.phase == "wood_working" then
         mission.cohesionHold = nil
-        local status = SC.ExpeditionWood.status(scout.wood)
+        local status = SC.ExpeditionWood.status(work)
         if status.done then
             if (status.reason == "wood_forest_empty" or status.reason == "wood_forest_unloaded")
-                and nextWoodSite(scout) then return end
+                and nextWoodSite(scout) then return true end
             startReturnFromSite(scout, status.reason or "wood_finished")
         end
-        return
+        return true
     end
-    if mission.cohesionHold ~= nil and not wounded then return end
+end
+
+function ScoutPulse.cohesion(scout, frame)
+    local wounded = frame.wounded
+    if mission.cohesionHold ~= nil and not wounded then return true end
+end
+
+function ScoutPulse.nearObservation(scout, frame)
+    local now = frame.now
     -- Scouting needs a fresh view of the destination, not a foot on its exact
     -- tile. A fence, window, or occupied approach can leave a safe exterior
     -- vantage nearby. Search still requires its actual building access.
-    if scout.phase == "outbound" and scout.kind == "scout"
+    if scout.phase == "outbound" and frame.tripType == TripKinds.byId("scout")
         and distanceToPoint(mission.leader.actor, scout.destination) <= 10 then
         scout.nearObservationSince = scout.nearObservationSince or now
         if now - scout.nearObservationSince >= 5000
@@ -7660,32 +7752,38 @@ local function pulseScout()
                     scout.observation = observation
                     Expedition._noteMapScout(scout, observation)
                     startReturnFromSite(scout, "observed")
-                    return
+                    return true
                 end
             end
         end
     else
         scout.nearObservationSince = nil
     end
+end
+
+function ScoutPulse.reunion(scout, frame)
+    local now = frame.now
+    local wood, search = TripKinds.workOf(scout, "wood"), TripKinds.workOf(scout, "search")
     -- Check a physical reunion even while the return waypoint is active.
     -- Its movement owner otherwise returns early for several seconds. The
     -- pulse runs every tick; a reunion does not need sight and access tests
     -- more often than twice a second.
     local player = type(getSpecificPlayer) == "function"
         and getSpecificPlayer(0) or nil
+    frame.player = player
     local reunionDue = scout.phase == "inbound" and player ~= nil
-        and (scout.wood ~= nil or scout.search ~= nil and scout.site ~= nil and scout.site.id ~= nil)
+        and (wood ~= nil or search ~= nil and scout.site ~= nil and scout.site.id ~= nil)
         and now >= (scout.nextReunionCheckAt or -math.huge)
     if reunionDue then
         scout.nextReunionCheckAt = now + REUNION_CHECK_INTERVAL_MS
     end
-    local woodHome = reunionDue and scout.wood ~= nil and mission.homeBaseId ~= nil
+    local woodHome = reunionDue and wood ~= nil and mission.homeBaseId ~= nil
         and SC.BaseLife and SC.BaseLife.active()
         and SC.BaseLife.active().id == mission.homeBaseId
         and (SC.BaseLife.isInside(mission.leader.actor)
             or SC.BaseLife.isInside(mission.leader.actor, "parking"))
         and (not scout.vehicle or scout.vehicle.state == "home_wait" or scout.vehicle.state == "abandoned")
-    local searchSite = reunionDue and scout.search ~= nil and scout.site ~= nil
+    local searchSite = reunionDue and search ~= nil and scout.site ~= nil
         and SC.ExpeditionPlaces and type(SC.ExpeditionPlaces.siteContainsPoint) == "function"
         and SC.ExpeditionPlaces.siteContainsPoint(scout.site.id,
             math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ()))
@@ -7696,19 +7794,24 @@ local function pulseScout()
         }) <= 10
         and playerMetSearchSquad(player, mission.leader.actor) then
         if woodHome then
-            scout.phase = "awaiting_player"
+            Phases.set(scout, "awaiting_player")
             if mission.routeWaypoint then Expedition.clearRouteWaypoint(mission.leader.actor) end
             pulseHomecoming(scout, now)
-            return
+            return true
         end
         local finished = Expedition.finishAtPlayer(player)
-        if finished then return end
+        if finished then return true end
     end
+end
+
+function ScoutPulse.campArrival(scout, frame)
+    local now, pause, player = frame.now, frame.pause, frame.player
     -- Accept a physically reached camp stand near the core on the final leg.
     -- An interior waypoint can otherwise delay an already assembled crew.
     do
         local leader = mission.leader.actor
-        if pause == nil and finalInboundLeg(scout) and not scout.wood and scout.kind ~= "home"
+        if pause == nil and finalInboundLeg(scout) and not TripKinds.workOf(scout, "wood")
+            and frame.tripType ~= TripKinds.byId("home")
             and (not scout.vehicle or scout.vehicle.state == "abandoned")
             and scout.returnPoint and settledOnFloor(leader, scout.returnPoint.z)
             and distanceToPoint(leader, scout.returnPoint) <= 10
@@ -7719,226 +7822,32 @@ local function pulseScout()
                 and traversal.activityStatus(leader, now) == "active"
             if not crossing then
                 Expedition.clearRouteWaypoint(leader)
-                scout.phase = "awaiting_player"
+                Phases.set(scout, "awaiting_player")
                 if SC.GameplayUtil.diagnostic then
                     SC.GameplayUtil.diagnostic("expedition-return", leader, "action=camp_entry")
                 end
                 if mission.returnCamp then pulseHomecoming(scout, now)
                 elseif player then Expedition.finishAtPlayer(player) end
-                return
+                return true
             end
         end
     end
-    if mission.routeWaypoint ~= nil then
-        local leader = mission.leader.actor
-        local ladder = SC.LadderNavigation and SC.LadderNavigation.status(leader)
-        if ladder and ladder.phase ~= "approach" then
-            scout.lastProgressAt = now
-            return
-        end
-        local shelterProof = scout.stalledReturnReceipt
-        if shelterProof and shelterProof.shelterPause == pause and pause ~= nil then
-            local navigation = SC.Navigation and SC.Navigation.peek and SC.Navigation.peek(leader)
-            if navigation and navigation.path == shelterProof.path
-                and navigation.pathIndex > shelterProof.pathIndex then
-                shelterProof.pathIndex, shelterProof.lastProgressAt = navigation.pathIndex, now
-            elseif now - shelterProof.lastProgressAt >= 30000
-                and Expedition._canReplaceRoadWaypoint(leader, now) then
-                Expedition._failRecoveryShelter(scout, pause, now, "shelter_no_progress")
-            end
-            return
-        end
-        -- A genuine survival errand can own a different navigation goal before
-        -- it reaches a timed action. Keep its retained search through mission
-        -- stall checks, rather than restarting a drinking/medical route.
-        local decision = SC.Decision and type(SC.Decision.peek) == "function"
-            and SC.Decision.peek(leader) or nil
-        local survivalRoute = decision and (decision.current == "needs"
-            or decision.current == "medical" or decision.current == "retreat")
-            and now - (decision.lastHandledAt or -math.huge) <= 2000
-        local navigation = survivalRoute and SC.Navigation
-            and type(SC.Navigation.status) == "function" and SC.Navigation.status(leader) or nil
-        if navigation and navigation.active and navigation.action ~= "ordered_move" then
-            scout.lastProgressAt, scout.waypointStagedAt = now, now
-            return
-        end
-        -- The expedition waypoint is on the far floor. Watch the walk to
-        -- the near end until the native climb takes over.
-        local movementGoal = ladder and ladder.intent.ladderExpedition and ladder.entry
-            or mission.routeWaypoint
-        local remaining = distanceToPoint(leader, movementGoal)
-        if (scout.bestDistanceToWaypoint or math.huge) - remaining >= 0.75 then
-            scout.bestDistanceToWaypoint = remaining
-            scout.lastProgressAt = now
-            scout.replans = 0
-            return
-        end
-        if now - (scout.lastProgressAt or now) < 8000
-            and now - (scout.waypointStagedAt or now) < 30000 then
-            return
-        end
-        -- Navigation holds the actor still while a bounded search yields.
-        -- Restarting it at eight seconds discards its frontier before it can
-        -- finish or fall back to a native path. Retain the existing absolute
-        -- thirty-second waypoint ceiling even if a planner stops advancing.
-        if now - (scout.waypointStagedAt or now) < 30000
-            and SC.Navigation and type(SC.Navigation.status) == "function" then
-            local navigation = SC.Navigation.status(leader)
-            -- Recovery takes precedence over planning in status.phase. The
-            -- retained search age, rather than that display phase, proves
-            -- that Navigation still owns a bounded ordered-move search.
-            if navigation and navigation.active == true
-                and navigation.action == "ordered_move"
-                and type(navigation.pathSearchAgeMs) == "number"
-                and navigation.pathSearchAgeMs >= 0 and navigation.pathSearchAgeMs < 30000 then
-                scout.lastProgressAt = now
-                return
-            end
-        end
-        -- Smashing, clearing and climbing a window can hold the leader on the
-        -- approach square longer than the walking stall interval. Keep the
-        -- current portal waypoint while native traversal owns the actor;
-        -- replanning here chooses a second window before the first is used.
-        local traversal = SC.NativeTraversalActions
-        if traversal and type(traversal.activityStatus) == "function" then
-            local phase, _, _, _, record = traversal.activityStatus(leader, now)
-            if phase == "active" then
-                scout.lastProgressAt = now
-                return
-            end
-            if record and record.phase == "completed"
-                and (record.finishedAt or 0)
-                    > (scout.lastTraversalCompletionAt or 0) then
-                scout.lastTraversalCompletionAt = record.finishedAt
-                scout.lastProgressAt = now
-                return
-            end
-        end
-        local owner = SC.ActionSupervisor
-            and type(SC.ActionSupervisor.current) == "function"
-            and SC.ActionSupervisor.current(leader) or nil
-        if owner ~= nil then return end
-        if scout.activeReturnLeg and scout.phase == "inbound"
-            and pause == nil and not survivalRoute then
-            Expedition._rememberReturnStall(scout.activeReturnLeg, leader, mission.routeWaypoint, now)
-        end
-        if scout.roadRoute ~= nil
-            and SC.ExpeditionRoute.skipLane(scout.roadRoute) then
-            scout.lastStalledTarget = nil
-            Expedition.clearRouteWaypoint(leader)
-            if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-                SC.Navigation.cancel(leader, "road_lane_unreachable")
-            end
-            return
-        end
-        scout.replans = (scout.replans or 0) + 1
-        if scout.replans > 5 then
-            if pause ~= nil and pause.mode == "seeking_shelter" then
-                Expedition._clearRoadWaypoint(leader, "expedition_shelter_stalled")
-                Expedition._failRecoveryShelter(scout, pause, now, "shelter_waypoint_stalled")
-            elseif scout.phase == "outbound" then
-                Expedition.clearRouteWaypoint(leader)
-                if scout.wood and scout.wood.version==2 then
-                    scout.wood.doneReason="inaccessible"
-                    if nextWoodSite(scout) then return end
-                end
-                if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-                    SC.Navigation.cancel(leader, "scout_road_stall_return")
-                end
-                scout.replans = 0
-                startReturnFromSite(scout, scout.travelMode == "road"
-                    and "road_path_unreachable"
-                    or "straight_path_unreachable")
-            elseif scout.phase == "entering_site" then
-                scout.siteEntryIndex = (scout.siteEntryIndex or 1) + 1
-                scout.siteEntryTarget = nil
-                scout.replans = 0
-                Expedition.clearRouteWaypoint(leader)
-            else
-                -- Repeated contact at one road segment may keep Combat in
-                -- charge even though the leader cannot advance west. Try a
-                -- different street around the visible contact before ending
-                -- an inbound mission in a permanent technical hold.
-                local rerouted = false
-                local stallAvoidance = scout.road and scout.road.avoidance
-                if scout.roadRoute ~= nil
-                    and (scout.hordeDetours or 0) < 3 then
-                    local snapshot = squadRoadSnapshot(now)
-                    local living = 0
-                    for _, record in ipairs(mission.roster) do
-                        if alive(record) then living = living + 1 end
-                    end
-                    local avoidance = SC.ExpeditionRoute.visibleHorde(
-                        scout.roadRoute, leader, snapshot, living, now, 0)
-                    if pushActive then avoidance = nil end
-                    if avoidance then
-                        stallAvoidance = avoidance
-                        local route = SC.ExpeditionRoute.plan(
-                            leader, scout.returnPoint, true, avoidance)
-                        local ready = route and SC.ExpeditionRoute.verifyEntry(
-                            route, leader)
-                        if ready then
-                            Expedition.clearRouteWaypoint(leader)
-                            if SC.Navigation
-                                and type(SC.Navigation.cancel) == "function" then
-                                SC.Navigation.cancel(leader,
-                                    "scout_combat_stall_detour")
-                            end
-                            scout.roadRoute = route
-                            scout.trailReturn = nil
-                            scout.road = SC.ExpeditionRoute.descriptor(
-                                route, "inbound")
-                            scout.hordeDetours = (scout.hordeDetours or 0) + 1
-                            scout.replans = 0
-                            scout.lastProgressAt = now
-                            rerouted = true
-                        end
-                    end
-                end
-                if not rerouted then
-                    if stallAvoidance ~= nil then
-                        blockForOrders(scout, stallAvoidance,
-                            "return_horde_blocked")
-                    elseif scout.roadRoute ~= nil then
-                        Expedition.clearRouteWaypoint(leader)
-                        if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-                            SC.Navigation.cancel(leader, "scout_trail_return")
-                        end
-                        useReachedTrailForReturn(scout, stallAvoidance)
-                        scout.lastRoadFailure = "scout_stall_replan_limit"
-                    else
-                        retryInboundRoute(scout, now,
-                            "scout_stall_replan_limit")
-                    end
-                end
-            end
-            return
-        end
-        scout.lastStalledTarget = copyPoint(mission.routeWaypoint)
-        if pause and Expedition._isWalkingRoadPause(scout, pause) then
-            Expedition._clearRoadWaypoint(leader, "expedition_shelter_stalled")
-        else
-            Expedition.clearRouteWaypoint(leader)
-            if SC.Navigation and type(SC.Navigation.cancel) == "function" then
-                SC.Navigation.cancel(leader, "scout_stalled")
-            end
-        end
-    end
-    if scout.phase == "outbound" and scout.site ~= nil
-        and scout.siteApproachConfirmed ~= true
-        and Expedition._pulseSiteApproach(scout, mission.leader.actor, now) then return end
+end
+
+function ScoutPulse.observing(scout, frame)
+    local now = frame.now
     if scout.phase == "observing" then
         scout.observingSince = scout.observingSince or now
         local elapsed = now - scout.observingSince
-        if elapsed < 5000 then return end
-        if now < (scout.nextObservationCheckAt or 0) then return end
+        if elapsed < 5000 then return true end
+        if now < (scout.nextObservationCheckAt or 0) then return true end
         scout.nextObservationCheckAt = now + 1000
         local worldHour = scoutWorldHour()
         if worldHour == nil then
             if elapsed >= 30000 then
                 mission.technicalIssue = { reason = "scout_clock_unavailable" }
             end
-            return
+            return true
         end
         local registered = SC.Registry.byId(mission.leader.id)
         local observation, observationReason = scoutSiteSnapshot(
@@ -7946,7 +7855,7 @@ local function pulseScout()
             worldHour, now, scout.site and scout.site.id or nil,
             scout.destination)
         scout.observationReason = observationReason
-        if observation == nil and elapsed < 30000 then return end
+        if observation == nil and elapsed < 30000 then return true end
         scout.observation = observation or {
             status = "unavailable",
             at = { x = math.floor(mission.leader.actor:getX()),
@@ -7956,21 +7865,25 @@ local function pulseScout()
             visibleSquares = 0,
         }
         if observation ~= nil and observation.status ~= "complete"
-            and elapsed < 30000 then return end
+            and elapsed < 30000 then return true end
         Expedition._noteMapScout(scout, observation)
         startReturnFromSite(scout, "observed")
-        return
+        return true
     end
+end
+
+function ScoutPulse.searching(scout, frame)
+    local now, workBlocked = frame.now, frame.workBlocked
     if scout.phase == "searching" then
-        local search = scout.search
+        local search = TripKinds.workOf(scout, "search")
         if #search.acquisitions >= search.request.quantity then
-            startReturnFromSite(scout, scout.forage and "forage_cargo_limit" or "quantity_met")
-            return
+            startReturnFromSite(scout, TripKinds.forageOf(scout) and "forage_cargo_limit" or "quantity_met")
+            return true
         end
         local worldHour = scoutWorldHour()
         if worldHour == nil then
             mission.technicalIssue = { reason = "search_clock_unavailable" }
-            return
+            return true
         end
         local workHold = scout.workSafetyHold
         if workBlocked then
@@ -7980,24 +7893,31 @@ local function pulseScout()
             search.deadlineHour = math.min(search.deadlineHour + blockedHours,
                 scout.turnHomeAtHour or math.huge)
             workHold.lastSearchHour = worldHour
-            return
+            return true
         elseif workHold then
             workHold.lastSearchHour = nil
         end
-        if scout.forage then return Expedition._pulseForage(scout, worldHour) end
+        if TripKinds.forageOf(scout) then
+            return true, Expedition._pulseForage(scout, worldHour)
+        end
         if worldHour >= search.deadlineHour then
             startReturnFromSite(scout, "search_deadline")
-            return
+            return true
         end
-        if mission.support and now < mission.support.untilAt then return end
-        if not scoutFollowersNearLeader() then return end
-        if (not scout.trapLine or scout.trapLine.mode == "check")
+        if mission.support and now < mission.support.untilAt then return true end
+        if not scoutFollowersNearLeader() then return true end
+        local line = TripKinds.trapLineOf(scout)
+        if (not line or line.mode == "check")
             and SC.Logistics and SC.Logistics.expeditionLoadFull
             and SC.Logistics.expeditionLoadFull(mission.leader.actor) then
             startReturnFromSite(scout, "capacity_full")
         end
-        return
+        return true
     end
+end
+
+function ScoutPulse.enteringSite(scout, frame)
+    local now = frame.now
     if scout.phase == "entering_site" then
         scout.siteEntryStartedAt = scout.siteEntryStartedAt or now
         if scout.forceEntry and not scout.forceEntry.failed then
@@ -8046,7 +7966,7 @@ local function pulseScout()
                         .. " roster=" .. table.concat(inside, ";"))
             end
             startReturnFromSite(scout, "site_entry_blocked")
-            return
+            return true
         end
         local places = SC.ExpeditionPlaces
         local leaderInside = places
@@ -8067,15 +7987,15 @@ local function pulseScout()
                 }, { containersSearched = 0, itemsTaken = 0 })
             end
             beginSearchAtSite(scout, now)
-            return
+            return true
         end
         if leaderInside then
             if mission.routeWaypoint ~= nil then
                 Expedition.clearRouteWaypoint(mission.leader.actor)
             end
-            return
+            return true
         end
-        if scout.forceEntry then return end
+        if scout.forceEntry then return true end
         local leader = mission.leader.actor
         local portal = currentEntryPortal(scout)
         if portal then
@@ -8114,21 +8034,308 @@ local function pulseScout()
                 Expedition.noteEntryBlocked(leader, "no_route")
             end
         end
-        return
+        return true
     end
+end
+
+function ScoutPulse.followers(scout, frame)
     -- The leader must be able to cross the threshold first. A follower can
     -- briefly lag at an exterior fence or doorway; holding the leader there
     -- prevents the group from ever entering the building together.
     if scout.phase ~= "entering_site"
-        and not scoutFollowersNearLeader() then return end
+        and not scoutFollowersNearLeader() then return true end
+end
+
+function ScoutPulse.awaitingPlayer(scout, frame)
     if scout.phase == "awaiting_player" then
         homecomingRecord()
         local player = getSpecificPlayer(0)
         if player ~= nil then Expedition.finishAtPlayer(player) end
-        return
+        return true
     end
-    return Expedition._routeScoutLeg(scout, pause, now)
 end
+
+function ScoutPulse.replanWaypoint(scout, frame, leader)
+    local work = TripKinds.workOf(scout, "wood")
+    local now, pause, pushActive = frame.now, frame.pause, frame.pushActive
+    scout.replans = (scout.replans or 0) + 1
+    if scout.replans > 5 then
+        if pause ~= nil and pause.mode == "seeking_shelter" then
+            Expedition._clearRoadWaypoint(leader, "expedition_shelter_stalled")
+            Expedition._failRecoveryShelter(scout, pause, now, "shelter_waypoint_stalled")
+        elseif scout.phase == "outbound" then
+            Expedition.clearRouteWaypoint(leader)
+            if work and work.version==2 then
+                work.doneReason="inaccessible"
+                if nextWoodSite(scout) then return true end
+            end
+            if SC.Navigation and type(SC.Navigation.cancel) == "function" then
+                SC.Navigation.cancel(leader, "scout_road_stall_return")
+            end
+            scout.replans = 0
+            startReturnFromSite(scout, scout.travelMode == "road"
+                and "road_path_unreachable"
+                or "straight_path_unreachable")
+        elseif scout.phase == "entering_site" then
+            scout.siteEntryIndex = (scout.siteEntryIndex or 1) + 1
+            scout.siteEntryTarget = nil
+            scout.replans = 0
+            Expedition.clearRouteWaypoint(leader)
+        else
+            -- Repeated contact at one road segment may keep Combat in
+            -- charge even though the leader cannot advance west. Try a
+            -- different street around the visible contact before ending
+            -- an inbound mission in a permanent technical hold.
+            local rerouted = false
+            local stallAvoidance = scout.road and scout.road.avoidance
+            if scout.roadRoute ~= nil
+                and (scout.hordeDetours or 0) < 3 then
+                local snapshot = squadRoadSnapshot(now)
+                local living = 0
+                for _, record in ipairs(mission.roster) do
+                    if alive(record) then living = living + 1 end
+                end
+                local avoidance = SC.ExpeditionRoute.visibleHorde(
+                    scout.roadRoute, leader, snapshot, living, now, 0)
+                if pushActive then avoidance = nil end
+                if avoidance then
+                    stallAvoidance = avoidance
+                    local route = SC.ExpeditionRoute.plan(
+                        leader, scout.returnPoint, true, avoidance)
+                    local ready = route and SC.ExpeditionRoute.verifyEntry(
+                        route, leader)
+                    if ready then
+                        Expedition.clearRouteWaypoint(leader)
+                        if SC.Navigation
+                            and type(SC.Navigation.cancel) == "function" then
+                            SC.Navigation.cancel(leader,
+                                "scout_combat_stall_detour")
+                        end
+                        scout.roadRoute = route
+                        scout.trailReturn = nil
+                        scout.road = SC.ExpeditionRoute.descriptor(
+                            route, "inbound")
+                        scout.hordeDetours = (scout.hordeDetours or 0) + 1
+                        scout.replans = 0
+                        scout.lastProgressAt = now
+                        rerouted = true
+                    end
+                end
+            end
+            if not rerouted then
+                if stallAvoidance ~= nil then
+                    blockForOrders(scout, stallAvoidance,
+                        "return_horde_blocked")
+                elseif scout.roadRoute ~= nil then
+                    Expedition.clearRouteWaypoint(leader)
+                    if SC.Navigation and type(SC.Navigation.cancel) == "function" then
+                        SC.Navigation.cancel(leader, "scout_trail_return")
+                    end
+                    useReachedTrailForReturn(scout, stallAvoidance)
+                    scout.lastRoadFailure = "scout_stall_replan_limit"
+                else
+                    retryInboundRoute(scout, now,
+                        "scout_stall_replan_limit")
+                end
+            end
+        end
+        return true
+    end
+    scout.lastStalledTarget = copyPoint(mission.routeWaypoint)
+    if pause and Expedition._isWalkingRoadPause(scout, pause) then
+        Expedition._clearRoadWaypoint(leader, "expedition_shelter_stalled")
+    else
+        Expedition.clearRouteWaypoint(leader)
+        if SC.Navigation and type(SC.Navigation.cancel) == "function" then
+            SC.Navigation.cancel(leader, "scout_stalled")
+        end
+    end
+end
+
+function ScoutPulse.waypoint(scout, frame)
+    local now, pause = frame.now, frame.pause
+    if mission.routeWaypoint ~= nil then
+        local leader = mission.leader.actor
+        local ladder = SC.LadderNavigation and SC.LadderNavigation.status(leader)
+        if ladder and ladder.phase ~= "approach" then
+            scout.lastProgressAt = now
+            return true
+        end
+        local shelterProof = scout.stalledReturnReceipt
+        if shelterProof and shelterProof.shelterPause == pause and pause ~= nil then
+            local navigation = SC.Navigation and SC.Navigation.peek and SC.Navigation.peek(leader)
+            if navigation and navigation.path == shelterProof.path
+                and navigation.pathIndex > shelterProof.pathIndex then
+                shelterProof.pathIndex, shelterProof.lastProgressAt = navigation.pathIndex, now
+            elseif now - shelterProof.lastProgressAt >= 30000
+                and Expedition._canReplaceRoadWaypoint(leader, now) then
+                Expedition._failRecoveryShelter(scout, pause, now, "shelter_no_progress")
+            end
+            return true
+        end
+        -- A genuine survival errand can own a different navigation goal before
+        -- it reaches a timed action. Keep its retained search through mission
+        -- stall checks, rather than restarting a drinking/medical route.
+        local decision = SC.Decision and type(SC.Decision.peek) == "function"
+            and SC.Decision.peek(leader) or nil
+        local survivalRoute = decision and (decision.current == "needs"
+            or decision.current == "medical" or decision.current == "retreat")
+            and now - (decision.lastHandledAt or -math.huge) <= 2000
+        local navigation = survivalRoute and SC.Navigation
+            and type(SC.Navigation.status) == "function" and SC.Navigation.status(leader) or nil
+        if navigation and navigation.active and navigation.action ~= "ordered_move" then
+            scout.lastProgressAt, scout.waypointStagedAt = now, now
+            return true
+        end
+        -- The expedition waypoint is on the far floor. Watch the walk to
+        -- the near end until the native climb takes over.
+        local movementGoal = ladder and ladder.intent.ladderExpedition and ladder.entry
+            or mission.routeWaypoint
+        local remaining = distanceToPoint(leader, movementGoal)
+        if (scout.bestDistanceToWaypoint or math.huge) - remaining >= 0.75 then
+            scout.bestDistanceToWaypoint = remaining
+            scout.lastProgressAt = now
+            scout.replans = 0
+            return true
+        end
+        if now - (scout.lastProgressAt or now) < 8000
+            and now - (scout.waypointStagedAt or now) < 30000 then
+            return true
+        end
+        -- Navigation holds the actor still while a bounded search yields.
+        -- Restarting it at eight seconds discards its frontier before it can
+        -- finish or fall back to a native path. Retain the existing absolute
+        -- thirty-second waypoint ceiling even if a planner stops advancing.
+        if now - (scout.waypointStagedAt or now) < 30000
+            and SC.Navigation and type(SC.Navigation.status) == "function" then
+            local navigation = SC.Navigation.status(leader)
+            -- Recovery takes precedence over planning in status.phase. The
+            -- retained search age, rather than that display phase, proves
+            -- that Navigation still owns a bounded ordered-move search.
+            if navigation and navigation.active == true
+                and navigation.action == "ordered_move"
+                and type(navigation.pathSearchAgeMs) == "number"
+                and navigation.pathSearchAgeMs >= 0 and navigation.pathSearchAgeMs < 30000 then
+                scout.lastProgressAt = now
+                return true
+            end
+        end
+        -- Smashing, clearing and climbing a window can hold the leader on the
+        -- approach square longer than the walking stall interval. Keep the
+        -- current portal waypoint while native traversal owns the actor;
+        -- replanning here chooses a second window before the first is used.
+        local traversal = SC.NativeTraversalActions
+        if traversal and type(traversal.activityStatus) == "function" then
+            local phase, _, _, _, record = traversal.activityStatus(leader, now)
+            if phase == "active" then
+                scout.lastProgressAt = now
+                return true
+            end
+            if record and record.phase == "completed"
+                and (record.finishedAt or 0)
+                    > (scout.lastTraversalCompletionAt or 0) then
+                scout.lastTraversalCompletionAt = record.finishedAt
+                scout.lastProgressAt = now
+                return true
+            end
+        end
+        local owner = SC.ActionSupervisor
+            and type(SC.ActionSupervisor.current) == "function"
+            and SC.ActionSupervisor.current(leader) or nil
+        if owner ~= nil then return true end
+        if scout.activeReturnLeg and scout.phase == "inbound"
+            and pause == nil and not survivalRoute then
+            Expedition._rememberReturnStall(scout.activeReturnLeg, leader, mission.routeWaypoint, now)
+        end
+        if scout.roadRoute ~= nil
+            and SC.ExpeditionRoute.skipLane(scout.roadRoute) then
+            scout.lastStalledTarget = nil
+            Expedition.clearRouteWaypoint(leader)
+            if SC.Navigation and type(SC.Navigation.cancel) == "function" then
+                SC.Navigation.cancel(leader, "road_lane_unreachable")
+            end
+            return true
+        end
+        return ScoutPulse.replanWaypoint(scout, frame, leader)
+    end
+end
+
+function ScoutPulse.outboundApproach(scout, frame)
+    local now = frame.now
+    if scout.phase == "outbound" and scout.site ~= nil
+        and scout.siteApproachConfirmed ~= true
+        and Expedition._pulseSiteApproach(scout, mission.leader.actor, now) then return true end
+end
+
+local function tripStep(key)
+    return function(scout, frame)
+        local step = TripKinds.pulseHook(scout, frame.profile, key)
+        if step then return step(scout, frame, ScoutPulse) end
+    end
+end
+
+local activeWork = { fuel_working = ScoutPulse.fuelWorking, wood_working = ScoutPulse.woodWorking }
+local visits = { observing = ScoutPulse.observing, searching = ScoutPulse.searching, entering_site = ScoutPulse.enteringSite }
+
+local function phaseStep(handlers)
+    return function(scout, frame)
+        local phase = Phases.byId(scout.phase)
+        local step = phase and handlers[phase.pulse]
+        if step then return step(scout, frame) end
+    end
+end
+
+ScoutPulse.steps = {
+    ScoutPulse.trapCamp,
+    tripStep("trapReturn"),
+    ScoutPulse.workSafety,
+    tripStep("fuelCleanup"),
+    tripStep("woodCarReturn"),
+    ScoutPulse.departure,
+    tripStep("woodReturn"),
+    tripStep("forageReturn"),
+    TripKinds.preparationPending,
+    tripStep("fuelParked"),
+    tripStep("woodSafety"),
+    ScoutPulse.technical,
+    ScoutPulse.vehicle,
+    ScoutPulse.markedArrival,
+    ScoutPulse.pause,
+    ScoutPulse.deadline,
+    ScoutPulse.repairRoad,
+    ScoutPulse.wounded,
+    ScoutPulse.hazards,
+    phaseStep(activeWork),
+    ScoutPulse.cohesion,
+    ScoutPulse.nearObservation,
+    ScoutPulse.reunion,
+    ScoutPulse.campArrival,
+    ScoutPulse.waypoint,
+    ScoutPulse.outboundApproach,
+    phaseStep(visits),
+    ScoutPulse.followers,
+    ScoutPulse.awaitingPlayer,
+}
+
+local function pulseScout()
+    local scout = mission and mission.scout
+    if scout == nil or mission.restoring or not alive(mission.leader) then return end
+    local tripType = TripKinds.forActive(scout)
+    local profile = tripType and tripType.pulse or TripKinds.sharedPulse
+    if profile.beforeClock and profile.beforeClock(mission) then return end
+    local frame = mission.scoutPulseFrame
+    if not frame then
+        frame = {}
+        mission.scoutPulseFrame = frame
+    end
+    frame.tripType, frame.profile, frame.now = tripType, profile, SC.GameplayUtil.nowMs()
+    for _, step in ipairs(ScoutPulse.steps) do
+        local consumed, result, reason = step(scout, frame)
+        if consumed then return result, reason end
+    end
+    return Expedition._routeScoutLeg(scout, frame.pause, frame.now)
+end
+
 
 function Expedition._routeScoutLeg(scout, pause, now)
     local target = pause and pause.mode == "seeking_shelter"
@@ -8235,7 +8442,7 @@ function Expedition._routeScoutLeg(scout, pause, now)
             or scout.roadRoute.index > #scout.roadRoute.points) then
         if scout.fuel then
             scout.fuel.startedHour=scout.fuel.startedHour or scoutWorldHour()
-            scout.phase="fuel_working"
+            Phases.set(scout, "fuel_working")
             if mission.routeWaypoint then Expedition.clearRouteWaypoint(mission.leader.actor) end
         elseif scout.wood then
             local ready, reason = SC.ExpeditionForests.verify(
@@ -8257,11 +8464,11 @@ function Expedition._routeScoutLeg(scout, pause, now)
                 return
             end
             scout.wood.startedHour = scout.wood.startedHour or scoutWorldHour()
-            scout.phase = "wood_working"
+            Phases.set(scout, "wood_working")
             if mission.routeWaypoint then Expedition.clearRouteWaypoint(mission.leader.actor) end
         elseif scout.search then
             if scout.site ~= nil then
-                scout.phase = "entering_site"
+                Phases.set(scout, "entering_site")
                 scout.siteEntryStartedAt = now
                 scout.siteEntryCandidates = nil
                 scout.siteEntryTarget = nil
@@ -8296,7 +8503,7 @@ function Expedition._routeScoutLeg(scout, pause, now)
                 end
             end
         else
-            scout.phase = "observing"
+            Phases.set(scout, "observing")
             scout.observingSince = now
         end
         return
@@ -8316,7 +8523,7 @@ function Expedition._routeScoutLeg(scout, pause, now)
         and settledOnFloor(mission.leader.actor, routeTarget.z)
         and (not camp or Expedition._atReturnCamp(mission.leader.actor)
             or mission.returnCamp and routeTarget.z ~= mission.returnCamp.core.z) then
-        scout.phase = "awaiting_player"
+        Phases.set(scout, "awaiting_player")
         if scout.wood or mission.returnCamp then
             pulseHomecoming(scout, now)
             return

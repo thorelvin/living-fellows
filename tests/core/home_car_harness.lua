@@ -167,7 +167,7 @@ check(roadside.homeStop.kind=="roadside" and distance(roadside.homeStop.point,T.
     and roadside.homeStop.point.x>111,"roadside selection is mapped and wholly outside the camp boundary")
 local roadDescriptor=assert(Car.fieldDescriptor(roadside,{id=T.base.id,core=T.base.core}))
 mission.scout.vehicle=roadDescriptor
-roadDescriptor.state="parking_home" car.x,car.y=roadDescriptor.departure.x,roadDescriptor.departure.y
+roadDescriptor.state,mission.scout.phase="parking_home","parking_home" car.x,car.y=roadDescriptor.departure.x,roadDescriptor.departure.y
 Car.pulse(mission,100,0)
 check(roadDescriptor.state=="unloading_home","roadside endpoint still needs loaded footprint and exit validation")
 T.stopSavePending=true
@@ -189,7 +189,7 @@ T.roadWidth=nil
 local oldAreaX2=T.base.zones[1].x2 T.base.zones[1].x2=150
 check(select(2,Car.preflightField(T.team,car,T.base))=="home_stop_unavailable","no outside road within40m remains an honest blocker")
 T.base.zones[1].x2=oldAreaX2 T.base.zones[2]=parking
-mission.scout.vehicle=descriptor descriptor.state="driving_home"
+mission.scout.vehicle=descriptor descriptor.state,mission.scout.phase="driving_home","driving_home"
 for _,record in ipairs(T.team) do local seat=descriptor.seats[record.id] record.actor.car,record.actor.seat=car,seat car.occupied[seat]=record.actor end
 car.engine=true T.driving=true T.stopPending=true
 SC.Driving.isDriving=function(actor) return T.driving and actor==T.team[1].actor end

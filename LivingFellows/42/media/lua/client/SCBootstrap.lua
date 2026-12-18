@@ -206,6 +206,7 @@ require "SCTrapLineWork"
 require "SCTrappingXP"
 require "SCForage"
 require "SCForagerWork"
+require "SCExpeditionPhases"
 require "SCExpeditionKinds"
 require "SCExpeditionTrapLine"
 require "SCForageExpedition"
@@ -393,7 +394,7 @@ local requiredModules = {
     "LifeEvents", "Community", "NicknameLife", "DiaryText", "DiaryCatalog", "DiaryItem", "Diary",
     "Quirks", "Autonomy",
     "Commands", "FactionRecruitment", "Decision", "Support", "UI", "ViewControl", "Steering", "UIContext",
-    "CompanionMap", "ExpeditionKinds", "ExpeditionTrapLine",
+    "CompanionMap", "ExpeditionPhases", "ExpeditionKinds", "ExpeditionTrapLine",
     -- Required'd modules that publish a runtime table and are called by name
     -- elsewhere (SCActor's runtimeReleaseHooks reaches ZombieAttack, decision
     -- and work reach the rest). Without an entry here a partial load fails late,

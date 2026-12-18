@@ -350,6 +350,7 @@ check(not Car.requestReturn(T.mission, 1001, "wood_night")
     and not T.mission.scout.wood.preparation,
     "held car recall settles preparation but keeps its requested direction queued during recovery")
 preparingTrip.state, preparingTrip.leg = "parked_at_site", "outbound"
+T.mission.scout.phase = "wood_working"
 T.mission.scout.wood.doneReason = "wood_quantity_met"
 check(Car.requestReturn(T.mission, 1002, "wood_quantity_met")
     and preparingTrip.state == "returning_to_car" and preparingTrip.leg == "home"
@@ -389,7 +390,7 @@ do
     SC.Vehicle.loadedBySqlId = loader
     scout.returnRequested = nil
     SC.BaseLife, SC.Expedition = savedBase, savedExpedition
-    preparingTrip.state, preparingTrip.leg = "walking_to_car", "outbound"
+    preparingTrip.state, preparingTrip.leg, scout.phase = "walking_to_car", "outbound", "walking_to_car"
     check(Car.requestReturn(T.mission, 1007, "called_off_nearby") and preparingTrip.state == "boarding_rollback",
         "after packing releases boarding, recall still settles any in-flight vehicle ownership")
     scout.returnRequested = nil
@@ -562,11 +563,11 @@ check(Car.pulse(T.mission, 81000) and
         and T.mission.scout.phase == "outbound",
     "walking fallback starts only after the whole team exits")
 
-local function freshTrip(state, leg)
+local function freshTrip(state, leg, phase)
     local trip = Car.copyDescriptor(descriptor, T.team, "leader")
     trip.state, trip.leg = state, leg or "outbound"
     T.mission.scout.vehicle = trip
-    T.mission.scout.phase = state
+    T.mission.scout.phase = phase or state
     T.mission.scout.search = { request = { category = "scavenge" } }
     T.mission.scout.search.endReason = nil
     T.mission.scout.returnRequested = nil
@@ -847,12 +848,11 @@ check(Car.recoverDeadDriver(T.mission) == true
     "dead driver leaves the living passenger on foot for leader handoff")
 T.team[1].actor.isDead = previousDead
 
-local alreadyAbandoned = freshTrip("abandoned")
+local alreadyAbandoned = freshTrip("abandoned", "outbound", "outbound")
 check(Car.recoverDeadDriver(T.mission) == true
     and alreadyAbandoned.state == "abandoned",
     "former driver death on a walking trip does not hold the lifecycle")
-local parked = freshTrip("parked_at_site")
-T.mission.scout.phase = "searching"
+local parked = freshTrip("parked_at_site", "outbound", "searching")
 T.team[1].actor.isDead = function() return true end
 check(Car.recoverDeadDriver(T.mission) == true
     and parked.state == "abandoned"
@@ -943,7 +943,7 @@ check(extendedDriveway.state == "unloading_home",
     "the segmented driveway reaches the marked bay without an endless road approach")
 T.driveStatus = nil
 
-local recoveringParking = freshTrip("held", "home")
+local recoveringParking = freshTrip("held", "home", "parking_home")
 recoveringParking.resumeState = "parking_home"
 recoveringParking.blocker = "road_access_blocked"
 T.cars[1].x = 96
@@ -958,7 +958,7 @@ check(Car.pulse(T.mission, 191000)
     and T.approaches == approachesBeforeRecovery + 1,
     "cleared parking access can resume its car approach")
 
-local blockedParking = freshTrip("held", "home")
+local blockedParking = freshTrip("held", "home", "parking_home")
 blockedParking.resumeState = "parking_home"
 blockedParking.blocker = "road_access_blocked"
 for index, member in ipairs(T.team) do
@@ -1042,7 +1042,7 @@ check(Car.pulse(T.mission, 372000)
     and missingAfterLoad.state == "abandoned"
     and T.mission.scout.phase == "inbound",
     "restored crew continues home on foot if the car never loads")
-local incompleteRoster = freshTrip("held", "home")
+local incompleteRoster = freshTrip("held", "home", "returning_to_car")
 incompleteRoster.resumeState = "returning_to_car"
 incompleteRoster.blocker = "car_not_loaded"
 local missingMate = T.team[2].actor
@@ -1058,7 +1058,7 @@ check(Car.pulse(T.mission, 758000)
     "expired walking fallback resumes only after the full living roster is present")
 T.cars = { unloadedCar }
 
-local occupiedBay = freshTrip("held", "home")
+local occupiedBay = freshTrip("held", "home", "parking_home")
 occupiedBay.resumeState = "parking_home"
 occupiedBay.blocker = "parking_bay_occupied"
 check(Car.pulse(T.mission, 458000) and occupiedBay.state == "parking_home",

@@ -3,6 +3,8 @@
 -- menu eligibility and card reads never ask the road planner to do work.
 LivingFellows = LivingFellows or {}
 local SC = LivingFellows
+if not SC.ExpeditionPhases and type(require) == "function" then require "SCExpeditionPhases" end
+local Phases = SC.ExpeditionPhases
 if not SC.GameplayUtil and type(require) == "function" then pcall(require, "SCGameplayUtil") end
 SC.HomeTrip = SC.HomeTrip or {}
 local Home = SC.HomeTrip
@@ -886,15 +888,15 @@ function Home.continueApproach(active,reason)
     local at=point(active.leader.actor)
     local distance=at and math.sqrt((at.x-core.x)^2+(at.y-core.y)^2)
     if scout.phase=="awaiting_player" and at
-        and (not inside(active.leader.actor,home.camp.arrival) or at.x~=core.x or at.y~=core.y) then scout.phase="inbound" end
+        and (not inside(active.leader.actor,home.camp.arrival) or at.x~=core.x or at.y~=core.y) then Phases.set(scout, "inbound") end
     if not distance or distance>18 or not U().gridSquare or not U().gridSquare(core.x,core.y,core.z) then return false end
     if inside(active.leader.actor,home.camp.arrival) and distance<=0.75 then
-        scout.phase="awaiting_player"
+        Phases.set(scout, "awaiting_player")
         home.blocker=reason or "home_member_not_home"
         if active.routeWaypoint then E().clearRouteWaypoint(active.leader.actor) end
         return true
     end
-    scout.phase="inbound"
+    Phases.set(scout, "inbound")
     home.blocker=nil
     local waypoint=active.routeWaypoint
     if waypoint and waypoint.x==core.x and waypoint.y==core.y and waypoint.z==core.z then return false end
@@ -1011,7 +1013,9 @@ function Home.stageRecall(active,player,reason,readyPoint)
     if SC.Navigation and SC.Navigation.cancel then SC.Navigation.cancel(active.leader.actor,"home_recall") end
     home.recalling,home.recallPoint,home.blocker=true,target,nil
     active.homeBaseId=nil
-    scout.phase,scout.returnPoint,scout.destination="inbound",copy(target),copy(target)
+    local returnPoint, destination = copy(target), copy(target)
+    Phases.set(scout, "inbound")
+    scout.returnPoint, scout.destination = returnPoint, destination
     scout.roadRoute,scout.road,scout.pause,scout.returnIndex,scout.travelBudget=nil,nil,nil,nil,nil
     scout.trail={point(active.leader.actor)}
     scout.legs,scout.replans,scout.lastStalledTarget,scout.legPlan=0,0,nil,nil

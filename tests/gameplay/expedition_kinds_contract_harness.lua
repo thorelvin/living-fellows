@@ -42,6 +42,11 @@ for index, row in ipairs(Kinds.rows) do
     else
         assert(row.id == "home", row.id .. " needs repeat-plan hooks")
     end
+    for _, hook in ipairs({ "beforeClock", "trapReturn", "fuelCleanup", "woodCarReturn",
+        "woodReturn", "forageReturn", "preparation", "fuelParked", "woodSafety" }) do
+        assert(row.pulse[hook] == false or type(row.pulse[hook]) == "function",
+            row.id .. " has an incomplete pulse hook " .. hook)
+    end
     for _, hook in ipairs({ "create", "cargo", "validate", "updateBeforeReady",
         "updateReady", "updateNoItem", "updateItem" }) do
         assert(row.integration[hook] == false or type(row.integration[hook]) == "function",
