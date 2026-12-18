@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.342 - Check the floor lane during last stand
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Use floor-attack clearance for last-stand strikes at crawling and grounded zombies, including when a prone friendly blocks the lane.
+
 ## 0.27.341 - Check the shove lane during emergency breakout
 
 Bridge protocol 42.22-isocompanion-41.

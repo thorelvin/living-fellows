@@ -56,26 +56,35 @@ function matrix.breakoutGaps(f, emit)
     end
 end
 
-local function lastStand(f, emit)
-    for index, name in ipairs({ "crawler_prone_ally", "downed_prone_ally" }) do
-        local actor, target, snapshot, weapon = scene(f, name, 26 + index * 7, 33, index == 2)
-        if index == 1 then
-            function target.actor:isCrawling() return true end
-            target.posture = "crawler"
-        end
-        local friend = f.actor("action-gap-" .. name .. "-friend", 26 + index * 7, 34, {})
+local function lastStandCase(f, emit, name, x, posture, proneAlly)
+    local actor, target, snapshot, weapon = scene(f, name, x, 33, posture == "downed")
+    if posture == "crawler" then
+        function target.actor:isCrawling() return true end
+        target.posture = "crawler"
+    end
+    if proneAlly then
+        local friend = f.actor("action-gap-" .. name .. "-friend", x, 34, {})
         friend.worldX, friend.worldY = actor:getX() + 0.8, actor:getY()
         function friend:isOnFloor() return true end
         snapshot.allies[1] = { actor = friend }
-        local ordinary = observe(function()
-            return Combat._executeForTests(actor, nil, snapshot, target, weapon,
-                { kind = "melee", floorAttack = true }, commands, {})
-        end)
-        local desperate = observe(function()
-            return Combat._executeLastStandForTests(actor, nil, snapshot, target, weapon)
-        end)
-        emit("gap", "last-stand-" .. name, { ordinary = ordinary, lastStand = desperate,
-            targetOnFloor = target.actor:isOnFloor(), targetPosture = target.posture })
+    end
+    local ordinary = observe(function()
+        return Combat._executeForTests(actor, nil, snapshot, target, weapon,
+            { kind = "melee", floorAttack = posture ~= "upright" }, commands, {})
+    end)
+    local desperate = observe(function()
+        return Combat._executeLastStandForTests(actor, nil, snapshot, target, weapon)
+    end)
+    emit("gap", "last-stand-" .. name, { ordinary = ordinary, lastStand = desperate,
+        targetOnFloor = target.actor:isOnFloor(), targetPosture = target.posture })
+end
+
+function matrix.lastStandGaps(f, emit, includeClearCases)
+    lastStandCase(f, emit, "crawler_prone_ally", 33, "crawler", true)
+    lastStandCase(f, emit, "downed_prone_ally", 40, "downed", true)
+    if includeClearCases then
+        lastStandCase(f, emit, "crawler_clear", 47, "crawler", false)
+        lastStandCase(f, emit, "upright_clear", 12, "upright", false)
     end
 end
 
@@ -116,7 +125,7 @@ end
 
 function matrix.gaps(f, emit)
     matrix.breakoutGaps(f, emit)
-    lastStand(f, emit)
+    matrix.lastStandGaps(f, emit)
     shoveFollowUp(f, emit, "melee", 42)
     shoveFollowUp(f, emit, "stomp", 49)
 end

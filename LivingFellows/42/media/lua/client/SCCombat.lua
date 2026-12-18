@@ -5581,9 +5581,10 @@ local function executeLastStand(actor, player, snapshot, target, weapon)
         if not candidate or contact.visible == false or contact.obstructed == true
             or utility.isGoneTarget(candidate) or not utility.sameFloor(actor, candidate) then return end
         local d2 = utility.distanceSq(actor, candidate)
-        local score = d2 + (groundedTarget(candidate) and 4 or 0)
+        local floorAttack = groundedTarget(candidate)
+        local score = d2 + (floorAttack and 4 or 0)
         if d2 <= reach * reach and (bestScore == nil or score < bestScore)
-            and not lineBlockedByFriendly(actor, candidate, player, snapshot, "melee") then
+            and not lineBlockedByFriendly(actor, candidate, player, snapshot, "melee", floorAttack) then
             best, bestScore, distance = contact, score, math.sqrt(d2)
         end
     end
