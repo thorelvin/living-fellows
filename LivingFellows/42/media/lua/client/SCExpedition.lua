@@ -3141,7 +3141,7 @@ function Expedition.restore(saved)
                 car.state = "walking_to_car"
             end
             mission.scout.vehicle = car
-            mission.scout.travelMode = "drive"
+            mission.scout.travelMode = car.state == "abandoned" and "straight" or "drive"
             mission.scout.phase = car.state == "interrupted_by_load"
                 and "interrupted_by_load" or savedPhase
         else

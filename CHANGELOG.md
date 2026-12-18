@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.311 - Resume abandoned expedition car trips on foot
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Keep a squad on foot when it reloads after leaving its car behind. Preserve the saved car identity and walking leg, including older saves that incorrectly recorded Drive mode.
+
 ## 0.27.310 - Check camp delivery capacity before expeditions depart
 
 Bridge protocol 42.22-isocompanion-41.

@@ -515,6 +515,15 @@ local function observeRadio(env, case, spec, reported)
         E.describeForPlayer(nil), active.scout.home and active.scout.home.radioReport)
 end
 
+local function assertAbandonedWalking(saved, replay, scenario)
+    local restored = assert(replay and replay.scout, scenario .. ": abandoned itinerary did not restore")
+    assert(restored.travelMode == "straight", scenario .. ": abandoned itinerary must resume on foot")
+    assert(restored.phase == saved.scout.phase, scenario .. ": abandoned walking phase changed")
+    local expected, actual = saved.scout.vehicle, restored.vehicle
+    assert(actual and actual.state == "abandoned" and actual.sqlId == expected.sqlId
+        and actual.leg == expected.leg, scenario .. ": abandoned car identity or leg changed")
+end
+
 local function baselineState(env, case, section)
     local E = LivingFellows.Expedition
     M.mountState(case, env)
@@ -527,6 +536,13 @@ local function baselineState(env, case, section)
     local restored, reason, replay = savedResult(env, saved)
     M.emit(section, case.key, saved, restored, reason, replay,
         visible, hidden, token, cancellationReason, blocked, blockedReason)
+    if case.vehicleState == "abandoned" and case.kind ~= "fuel" then
+        assertAbandonedWalking(saved, replay, case.key)
+        -- Earlier builds could re-save an already abandoned car as driving.
+        saved.scout.travelMode = "drive"
+        local _, _, legacy = savedResult(env, saved)
+        assertAbandonedWalking(saved, legacy, case.key .. "/legacy-drive")
+    end
 end
 
 local function historicalSave(schema)
