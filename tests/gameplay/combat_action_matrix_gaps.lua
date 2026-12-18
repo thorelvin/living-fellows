@@ -88,8 +88,10 @@ function matrix.lastStandGaps(f, emit, includeClearCases)
     end
 end
 
-local function shoveFollowUp(f, emit, kind, y)
-    for index, variant in ipairs({ "prone_ally", "two_prone_threats" }) do
+local function shoveFollowUp(f, emit, kind, y, includeClearCases)
+    local variants = { "prone_ally", "two_prone_threats" }
+    if includeClearCases then variants[#variants + 1] = "clear" end
+    for index, variant in ipairs(variants) do
         local name = kind .. "-" .. variant
         local x = 26 + index * 7
         local actor, target, snapshot, weapon = scene(f, name, x, y, true)
@@ -99,12 +101,12 @@ local function shoveFollowUp(f, emit, kind, y)
         end
         function target.actor:getX() return actor:getX() + 0.7 end
         target.distanceSq = 0.49
-        if index == 1 then
+        if variant == "prone_ally" then
             local friend = f.actor("action-gap-" .. name .. "-friend", x, y + 1, {})
             friend.worldX, friend.worldY = actor:getX() + 0.5, actor:getY()
             function friend:isOnFloor() return true end
             snapshot.allies[1] = { actor = friend }
-        else
+        elseif variant == "two_prone_threats" then
             local second = f.zombie(x, y + 1, { onFloor = true })
             snapshot.threats[2] = { actor = second, distanceSq = 1, posture = "downed" }
             snapshot.immediateCount, snapshot.closeImmediateCount = 2, 2
@@ -123,9 +125,32 @@ local function shoveFollowUp(f, emit, kind, y)
     end
 end
 
+function matrix.shoveFollowUpGaps(f, emit, includeClearCases)
+    shoveFollowUp(f, emit, "melee", 42, includeClearCases)
+    shoveFollowUp(f, emit, "stomp", 49, includeClearCases)
+end
+
+function matrix.shoveFollowUpPlayerCase(f)
+    local actor, target, snapshot = scene(f, "shove-follow-up-player", 33, 27, true)
+    local player = f.actor("action-gap-prone-player", 33, 27, { className = "IsoPlayer", recruited = false })
+    player.worldX, player.worldY = actor:getX() + 0.5, actor:getY()
+    function player:isOnFloor() return true end
+    local orders = SC.Commands.peek(actor)
+    orders.order, orders.combatDoctrine = "stay", "weapons_free"
+    Combat.update(actor, nil, { snapshot = {} })
+    local state, now = Combat.peek(actor), U.nowMs()
+    state.shoveFollowUp = { target = target.actor, startedAt = now - 1000, expires = now + 1000 }
+    local trace = { steps = {}, offer = function() return { kind = "hold_range", score = 100 } end }
+    matrix.trace = trace
+    local result = observe(function()
+        return Combat.update(actor, player, { snapshot = snapshot })
+    end)
+    matrix.trace = nil
+    return result, state.shoveFollowUp, trace.steps
+end
+
 function matrix.gaps(f, emit)
     matrix.breakoutGaps(f, emit)
     matrix.lastStandGaps(f, emit)
-    shoveFollowUp(f, emit, "melee", 42)
-    shoveFollowUp(f, emit, "stomp", 49)
+    matrix.shoveFollowUpGaps(f, emit)
 end

@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.343 - Cancel blocked floor strikes after a shove
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Clear a shove follow-up when a protected actor blocks the floor strike so combat can pick another action immediately.
+
 ## 0.27.342 - Check the floor lane during last stand
 
 Bridge protocol 42.22-isocompanion-41.

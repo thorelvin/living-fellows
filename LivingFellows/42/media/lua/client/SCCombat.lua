@@ -3766,7 +3766,7 @@ function Combat.groundedFinisher(actor, target, weapon, readiness, commands, opt
     return result
 end
 
-local function tryShoveFollowUp(actor, state, snapshot, now, commands)
+local function tryShoveFollowUp(actor, state, snapshot, now, commands, player)
     local followUp = state.shoveFollowUp
     if type(followUp) ~= "table" then return nil, nil end
     local target = followUp.target
@@ -3854,6 +3854,10 @@ local function tryShoveFollowUp(actor, state, snapshot, now, commands)
         })
         if not accepted then return nil, "stomp_followup_approach_rejected" end
         return true, attackKind == "melee" and "approach_melee_after_shove" or "approach_stomp_after_shove"
+    end
+    if lineBlockedByFriendly(actor, target, player, snapshot, "melee", true) then
+        state.shoveFollowUp = nil
+        return nil, "shove_followup_friendly_in_attack_lane"
     end
     local accepted, nativeReason = U().move(actor, "walk", {
         action = action, target = target, floorAttack = true,
@@ -6331,7 +6335,7 @@ function Combat.update(actor, player, runtime)
     phaseStarted = performance and performance.preciseNowMs()
     if type(state.shoveFollowUp) == "table" then discardCombatReads() end
     local followUpHandled, followUpReason = tryShoveFollowUp(
-        actor, state, snapshot, now, commands)
+        actor, state, snapshot, now, commands, player)
     if phaseStarted then performance.record("combat.shove-followup", nil,
         performance.preciseNowMs() - phaseStarted) end
     if followUpReason == "native_combat_stop_failed" then return false, followUpReason end
