@@ -29,7 +29,7 @@ local function actor(id, x, y)
 end
 local function world(set)
     local SC = LivingFellows
-    local f = { now = 1000, hour = 36, actor = actor("sc-plans-leader", 101, 100),
+    local f = { now = 1000, hour = 36, viewClaims = 0, actor = actor("sc-plans-leader", 101, 100),
         player = actor("player", 100, 100), sites = {} }
     f.records = { { id = f.actor.id, actor = f.actor, recruited = true, runtime = {} } }
     f.area = { kind = "area", x1 = 90, y1 = 90, x2 = 110, y2 = 110, z = 0 }
@@ -62,7 +62,7 @@ local function world(set)
         flushGlobalModDataForWorldExit = function() return true end })
     set(SC, "BaseLife", { active = function() if not f.noCamp then return f.camp end end,
         isInside = function(value, kind)
-            if not value or kind == "parking" then return false end
+            if not value or kind == "parking" or (f.noMarkedReturn and value == f.camp.core) then return false end
             local x, y, z = SC.GameplayUtil.position(value)
             local here = x and z == 0 and x >= f.area.x1 and x <= f.area.x2 and y >= f.area.y1 and y <= f.area.y2
             return here == true, here and f.area or nil
@@ -76,7 +76,11 @@ local function world(set)
         isActive = function(value, id) return value == f.actor and id == f.actor.id end,
         idOf = function(value) return value.id end, byActor = function(value) return value == f.actor and f.records[1] or nil end })
     set(SC, "ViewSession", { blockedFor = function() return false end,
-        claim = function(_, value) f.slot = value return true, value end,
+        claim = function(_, value)
+            f.viewClaims = f.viewClaims + 1
+            f.slot = value
+            return true, value
+        end,
         owner = function() return f.slot and "expedition" end, released = release,
         slotSqlId = function() return 2 end, rememberSlotSqlId = function() end })
     set(SC, "Persistence", { restoreStatus = function() return true end,
@@ -145,7 +149,7 @@ local function world(set)
         assert(SC.Expedition.reset())
         f.actor.x, f.player.x, f.slot, f.loadForest, f.trapLine = 101, 100, nil, nil, nil
         f.carStop, f.gear, f.noCamp, f.hour = nil, nil, nil, 36
-        f.noForest, f.noFuelSite = nil, nil
+        f.noForest, f.noFuelSite, f.noMarkedReturn, f.viewClaims = nil, nil, nil, 0
     end
     return f
 end
@@ -194,17 +198,23 @@ local function planFor(f, kind)
     return plan
 end
 
-local function fillQueue(f, replaceable)
-    local E, I = LivingFellows.Expedition, LivingFellows.ExpeditionIntegration
+local function deliveryRows(f, replaceable, count, settled)
+    local I = LivingFellows.ExpeditionIntegration
     local rows = {}
-    for index = 1, 32 do
+    for index = 1, count or 32 do
         rows[index] = { version = 1, tripId = "pending:" .. index, baseId = f.camp.id,
             campHandoff = not replaceable or nil, restock = true, requested = 1, items = {},
             members = { { id = f.actor.id, name = f.actor.name, commandSerial = 1,
-                restockIndex = 1, dutyDone = false, shortages = {} } } }
+                restockIndex = 1, dutyDone = index == settled, shortages = {} } } }
         assert(I.valid(rows[index]))
     end
-    assert(E.restore({ schema = 2, state = "idle", slotSqlId = 2, deliveries = rows }))
+    return rows
+end
+
+local function fillQueue(f, replaceable, count, settled)
+    local E = LivingFellows.Expedition
+    assert(E.restore({ schema = 2, state = "idle", slotSqlId = 2,
+        deliveries = deliveryRows(f, replaceable, count, settled) }))
 end
 
 local function acceptedPlan(E)
@@ -236,6 +246,83 @@ local function frontDoor(f, kind, options, selection, mode)
     return E.startHome(f.records, options)
 end
 
+local function optionsFor(f, kind)
+    local SC = LivingFellows
+    local options = planFor(f, kind)
+    options.expectedSiteId = f.forest.id
+    if kind == "forage" then options.focus = "food" end
+    if kind == "wood" then options.request = SC.ExpeditionWood.normalizeRequest({ mode = "count", quantity = 12 }) end
+    if kind == "fuel" then options.request = SC.ExpeditionFuel.normalizeRequest({ mode = "count", quantity = 2 }) end
+    return options
+end
+
+local queueReasons = {
+    scout = "return_delivery_queue_full",
+    search = "return_delivery_queue_full",
+    fishing = "return_delivery_queue_full",
+    wood = "wood_delivery_queue_full",
+    fuel = "fuel_delivery_queue_full",
+}
+local queueKinds = { "scout", "search", "fishing", "wood", "fuel" }
+
+local function sameSavedValue(left, right)
+    if left == right then return true end
+    if type(left) ~= "table" or type(right) ~= "table" then return false end
+    for key, value in pairs(left) do
+        if not sameSavedValue(value, right[key]) then return false end
+    end
+    for key in pairs(right) do
+        if left[key] == nil then return false end
+    end
+    return true
+end
+
+function M.queueCapacity()
+    local E = LivingFellows.Expedition
+    M.withOverrides(function(set)
+        local f = world(set)
+        local function assertRefusal(kind, replaceable, public)
+            f.reset()
+            fillQueue(f, replaceable)
+            local before = E.export()
+            local ok, why
+            if public then
+                ok, why = frontDoor(f, kind, optionsFor(f, kind))
+            else
+                ok, why = E.start(f.records, planFor(f, kind))
+            end
+            local path = (public and "public " or "direct ") .. kind
+            assert(ok == false and why == queueReasons[kind], path .. " accepted or misreported a full delivery queue")
+            assert(E.current() == nil and f.viewClaims == 0 and f.slot == nil, path .. " reserved the view")
+            assert(sameSavedValue(before, E.export()), path .. " changed the pending deliveries")
+        end
+        for _, kind in ipairs(queueKinds) do
+            assertRefusal(kind, false, false)
+            assertRefusal(kind, false, true)
+            assertRefusal(kind, true, false)
+            assertRefusal(kind, true, true)
+            f.reset()
+            fillQueue(f, false, 31)
+            local ok, value = frontDoor(f, kind, optionsFor(f, kind))
+            assert(ok and f.viewClaims == 1 and #E.export().deliveries == 31,
+                kind .. " could not use the last available delivery slot: " .. tostring(value))
+        end
+        f.reset()
+        fillQueue(f, false, 32, 32)
+        assert(E.start(f.records, planFor(f, "search")) and #E.export().deliveries == 31,
+            "a settled receipt should free a slot before dispatch")
+        f.reset()
+        fillQueue(f, true)
+        assert(frontDoor(f, "home", optionsFor(f, "home")), "Send Home still accepts a replaceable receipt")
+        f.reset()
+        fillQueue(f, true)
+        f.noMarkedReturn = true
+        assert(frontDoor(f, "search", optionsFor(f, "search")),
+            "an ordinary rendezvous may replace an ordinary receipt")
+        f.reset()
+    end)
+end
+
 local function startRows(f)
     local SC, E = LivingFellows, LivingFellows.Expedition
     local map = targets(f)
@@ -259,11 +346,7 @@ local function startRows(f)
         end
         local function launch(key, edit)
             f.reset()
-            local options = planFor(f, kind)
-            options.expectedSiteId = f.forest.id
-            if kind == "forage" then options.focus = "food" end
-            if kind == "wood" then options.request = SC.ExpeditionWood.normalizeRequest({ mode = "count", quantity = 12 }) end
-            if kind == "fuel" then options.request = SC.ExpeditionFuel.normalizeRequest({ mode = "count", quantity = 2 }) end
+            local options = optionsFor(f, kind)
             local selection, mode
             if edit then selection, mode = edit(options) end
             local ok, value = frontDoor(f, kind, options, selection, mode)
@@ -302,14 +385,22 @@ local function startRows(f)
         direct(f, kind, "no_camp", function() f.noCamp = true end)
     end
     direct(f, "home", "replaceable_full_queue", function() fillQueue(f, true) end)
-    for _, kind in ipairs({ "scout", "search", "fishing", "wood", "fuel" }) do
+    for _, kind in ipairs(queueKinds) do
         f.reset()
-        local plan = planFor(f, kind)
-        fillQueue(f)
-        local accepted, active = E.start(f.records, plan)
+        local accepted, launched = frontDoor(f, kind, optionsFor(f, kind))
         assert(accepted)
+        if launched.scout.vehicle then launched.scout.vehicle.seats = { [f.actor.id] = 0 } end
+        local saved = E.export()
+        f.reset()
+        -- Older builds could dispatch with every delivery slot already occupied.
+        saved.deliveries = deliveryRows(f)
+        local restored, issue = E.restore(saved)
+        assert(restored, kind .. " full-queue save could not reload: " .. tostring(issue))
+        local active = E.current()
+        active.restoring, active.technicalIssue = nil, nil
+        active.leader.actor, active.members[f.actor], f.slot = f.actor, true, f.actor
         active.scout.phase = "awaiting_player"
-        if active.scout.vehicle then active.scout.vehicle.state = "home_wait" end
+        if active.scout.vehicle then active.scout.vehicle.state, active.scout.vehicle.leg = "home_wait", "home" end
         active.integration = SC.ExpeditionIntegration.create(active)
         local okay, reason = E.finishAtPlayer(f.player, active.returnCamp,
             { companions = { [f.actor.id] = { position = point(101, 100) } } })
@@ -441,4 +532,5 @@ function M.plans()
         linkRows(f)
         f.reset()
     end)
+    M.queueCapacity()
 end

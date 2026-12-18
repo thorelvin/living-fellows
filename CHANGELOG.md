@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.310 - Check camp delivery capacity before expeditions depart
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Refuse dispatch when a marked camp cannot accept another delivery. Keep existing receipts, allow ordinary delivery history to be replaced at eligible rendezvous, and show how to free space in the planner.
+
 ## 0.27.309 - Pin the expedition behavior baseline
 
 Bridge protocol 42.22-isocompanion-41.

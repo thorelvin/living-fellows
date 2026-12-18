@@ -4361,13 +4361,29 @@ end
     reserve.x, reserve.y = 25, 25
     player.x, player.y = 46, 24
     function player:getZ() return 1 end
-    local started, active = expedition.start({ { id = "delta", actor = reserve } }, {
+    local records = { { id = "delta", actor = reserve } }
+    local plan = {
         kind = "scout", destination = { x = 65, y = 25, z = 0 }, travelMode = "straight",
         doctrine = "stealth", turnHomeAfterHours = 4, restockBaseDuty = true,
         repeatSelection = { group = "alpha", placeId = "65:25:68:28", label = "Police station" },
-    })
+    }
+    local started, reason = expedition.start(records, plan)
+    check(not started and reason == "return_delivery_queue_full" and slot1 == nil,
+        "a full marked-camp queue refuses departure before taking the view")
+    check(expedition.restore({ schema = 2, state = "idle", slotSqlId = 2 }),
+        "the same fixture can start with a cleared queue")
+    local active
+    started, active = expedition.start(records, plan)
     check(started and active.returnCamp and active.repeatPlan and active.scout.returnPoint.x == 25,
         "departing Scout records the marked camp and approved repeat selections")
+    local legacy = expedition.export()
+    legacy.deliveries = full
+    active.suspended = true
+    check(expedition.reset() and expedition.restore(legacy),
+        "older builds could leave a marked-camp expedition active with a full queue")
+    active = expedition.current()
+    active.restoring, active.technicalIssue = nil, nil
+    active.leader.actor, active.members[reserve] = reserve, true
     active.scout.phase = "awaiting_player"
     local function refused(expected)
         local okay, why = expedition.finishAtPlayer(player, active.returnCamp)

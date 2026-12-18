@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 -- Exercise real planner rendering and dispatch with a recording UI surface.
 local M = SC_TEST_EXPEDITION_MATRIX
-M.captures("SCUIExpeditions.lua", "dispatchPlan dispatchTrapLine addDeliveryItems TASKS TRAP_TASKS")
+M.captures("SCUIExpeditions.lua", "dispatchPlan dispatchTrapLine finishDispatch addDeliveryItems TASKS TRAP_TASKS")
 
 local taskKinds = { "scout", "search", "fish", "forage", "wood", "fuel", "trap_set", "trap_check" }
 local deliveryKinds = { "scout", "search", "fish", "forage", "wood", "fuel", "trap_line", "home" }
@@ -131,6 +131,13 @@ function M.planner()
             end
         end
         M.emit("planner", "home/no_draft", tested.TASKS, tested.TRAP_TASKS)
+
+        for _, reason in ipairs({ "return_delivery_queue_full", "wood_delivery_queue_full" }) do
+            local detail = { expeditionDraft = {}, rebuild = missing }
+            tested.finishDispatch(detail, false, reason)
+            assert(detail.feedback == "Expedition: Finish an earlier delivery to make room for this one."
+                and not detail.feedbackSuccess, "queue-full launch feedback must explain how to retry")
+        end
         for _, kind in ipairs(deliveryKinds) do
             for _, pending in ipairs({ false, true }) do
                 local rows = {}

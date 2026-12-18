@@ -1585,6 +1585,8 @@ local function finishDispatch(detail, ok, reason)
     local draft = detail.expeditionDraft
     local failureLabels = {
         expedition_camp_required = "UI_SC_Expedition_RequiresCamp",
+        return_delivery_queue_full = "UI_SC_Expedition_CampQueueFull",
+        wood_delivery_queue_full = "UI_SC_Expedition_CampQueueFull",
         driver_impaired = "UI_SC_Expedition_DriverImpaired",
         local_view_restore_bridge_unavailable = "UI_SC_View_BridgeUpdateRequired",
         local_view_restore_event_unavailable = "UI_SC_View_RenderUnavailable",

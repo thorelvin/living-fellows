@@ -732,11 +732,7 @@ local function replaceableDelivery(record)
         and record.kind ~= "trap_line" and not record.campHandoff
 end
 
-local function deliveryCanQueue(record, preserve)
-    pruneCompletedDeliveries()
-    for index, pending in ipairs(pendingDeliveries) do
-        if pending.tripId == record.tripId then return true, index, true end
-    end
+local function availableDeliverySlot(preserve)
     if #pendingDeliveries < DELIVERY_LIMIT then return true end
     if not preserve then
         for index, pending in ipairs(pendingDeliveries) do
@@ -744,6 +740,14 @@ local function deliveryCanQueue(record, preserve)
         end
     end
     return false
+end
+
+local function deliveryCanQueue(record, preserve)
+    pruneCompletedDeliveries()
+    for index, pending in ipairs(pendingDeliveries) do
+        if pending.tripId == record.tripId then return true, index, true end
+    end
+    return availableDeliverySlot(preserve)
 end
 
 local function queueDelivery(record, preserve)
@@ -1464,13 +1468,7 @@ function Expedition.start(records, plan)
         local ready, reason
         if SC.HomeTrip then ready, reason = SC.HomeTrip.validateStart(records, plan) end
         if ready ~= true then return false, reason or "home_service_unavailable" end
-        if #pendingDeliveries >= DELIVERY_LIMIT then
-            local available = false
-            for _, pending in ipairs(pendingDeliveries) do
-                if replaceableDelivery(pending) then available = true break end
-            end
-            if not available then return false, "home_delivery_queue_full" end
-        end
+        if not availableDeliverySlot(false) then return false, "home_delivery_queue_full" end
     end
     if SC.BaseWatch and SC.BaseWatch.current and SC.BaseWatch.current() then
         return false, "base_watch_uses_companion_view"
@@ -1663,6 +1661,13 @@ function Expedition.start(records, plan)
                     or plan.radius ~= math.floor(plan.radius))))) then
             return false, searchPlan and "invalid_search_plan"
                 or "invalid_scout_plan"
+        end
+        -- A marked return preserves every unsettled delivery. Check the same
+        -- capacity before departure so the squad can complete its handover.
+        if plan.kind ~= "home" and (returnCamp or searchPlan or woodPlan or fuelPlan)
+            and not availableDeliverySlot(returnCamp ~= nil or fuelPlan) then
+            return false, woodPlan and "wood_delivery_queue_full"
+                or fuelPlan and "fuel_delivery_queue_full" or "return_delivery_queue_full"
         end
         local extended = distanceToPoint(roster[1].actor,
             plan.destination) > 120
@@ -2261,12 +2266,9 @@ function Expedition.startWoodCollection(records, options)
     local request, reason = worker.normalizeRequest(options.request or { mode = "count", quantity = 12 })
     if not request then return false, reason or "invalid_wood_request" end
     pruneCompletedDeliveries()
-    if #pendingDeliveries >= DELIVERY_LIMIT then
-        local available = false
-        for _, pending in ipairs(pendingDeliveries) do
-            if replaceableDelivery(pending) then available = true break end
-        end
-        if not available then return false, "wood_delivery_queue_full" end
+    if #pendingDeliveries >= DELIVERY_LIMIT
+        and not availableDeliverySlot(Expedition._captureReturnCamp(camp) ~= nil) then
+        return false, "wood_delivery_queue_full"
     end
     local integration = SC.ExpeditionIntegration
     if not integration or type(integration.woodDestinationAvailable) ~= "function" then
