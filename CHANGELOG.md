@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 0.27.338 - Count activity-type checks honestly and bound refused cleaning cancellation
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Cleaning keeps its claims through a refused native cancellation for at most 30 seconds, then releases them.
+- The Downtime source check counts lookups by a named activity through every registry query, and the reads of properties or projections that select only one activity.
+- The expedition source check counts named rows through `of` and `forRequest`, and work-block reads on mission, record, context, value, delivery and debrief tables. The newly counted references are recorded as exceptions that can only go down.
+- Group the expedition trip-type helpers into tables, which lowers that module's file-scope locals from 180 to 123.
+
 ## 0.27.337 - 0.27.337 Complete the downtime activity lifecycle refactor
 
 Bridge protocol 42.22-isocompanion-41.

@@ -1,0 +1,40 @@
+file	function	property	reason
+SCDowntime.lua	<anonymous>#1	1	Reads properties that select only rest_bed.
+SCDowntime.lua	CandidateOffers.collect	2	Reads properties that select only radio_listen, tv_watch.
+SCDowntime.lua	CandidateOffers.items	3	Reads properties that select only repair.
+SCDowntime.lua	CandidateOffers.mergeSeats	7	Reads properties that select only rest_bed, rest_floor, sit.
+SCDowntime.lua	CandidateOffers.radio	1	Reads properties that select only sit.
+SCDowntime.lua	CandidateOffers.rank	1	Reads properties that select only sit.
+SCDowntime.lua	CandidateOffers.reading	1	Reads properties that select only sit.
+SCDowntime.lua	Completion.record	1	Reads properties that select only repair.
+SCDowntime.lua	Downtime.holdOwned	1	Reads properties that select only rest_bed.
+SCDowntime.lua	Downtime.sleepPriority	1	Reads properties that select only rest_bed.
+SCDowntime.lua	Downtime.update	5	Reads properties that select only rest_bed, rest_floor, shower, smoke_break.
+SCDowntime.lua	Downtime.wakeForAlarm	1	Reads properties that select only rest_bed.
+SCDowntime.lua	Lifecycle.campJob	1	Reads properties that select only clean_base.
+SCDowntime.lua	Lifecycle.pollCampJob	1	Reads properties that select only clean_base.
+SCDowntime.lua	Lifecycle.releaseApproach	1	Reads properties that select only shower.
+SCDowntime.lua	approachFurniture	1	Reads properties that select only rest_bed.
+SCDowntime.lua	approachWashSource	1	Reads properties that select only shower.
+SCDowntime.lua	bedSleepEligible	2	Reads properties that select only rest_bed.
+SCDowntime.lua	beginActivity	1	Reads properties that select only replace_bandage.
+SCDowntime.lua	beginSupervisedActivity	5	Reads properties that select only patch, read, rest_bed, sit.
+SCDowntime.lua	campBedActivity/inspect/<anonymous>#1	1	Reads properties that select only rest_bed.
+SCDowntime.lua	dangerPresent	1	Reads properties that select only rest_bed.
+SCDowntime.lua	freeFurnitureAccess	1	Reads properties that select only rest_bed.
+SCDowntime.lua	linkedFloorFurniture	2	Reads properties that select only rest_bed.
+SCDowntime.lua	linkedFloorFurniture/<anonymous>#1	2	Reads properties that select only rest_bed, sit.
+SCDowntime.lua	rememberBedExit	1	Reads properties that select only rest_bed.
+SCDowntime.lua	reserveActivity	1	Reads properties that select only rest_bed.
+SCDowntime.lua	restHours	1	Reads properties that select only sit.
+SCDowntime.lua	seatActivity	2	Reads properties that select only rest_bed.
+SCDowntime.lua	seatActivityAtTier	4	Reads properties that select only rest_bed.
+SCDowntime.lua	seatActivityAtTier/<anonymous>#1	2	Reads properties that select only rest_bed, sit.
+SCDowntime.lua	startBedSleep	1	Reads properties that select only rest_bed.
+SCDowntime.lua	startCareActivity	1	Reads properties that select only shower.
+SCDowntime.lua	startNativeCare/<anonymous>#1	2	Reads properties that select only patch, wash_bandage.
+SCDowntime.lua	washSourceInReach	1	Reads properties that select only shower.
+SCRadioListening.lua	Radio.candidate	2	Reads properties that select only sit.
+SCRadioListening.lua	Radio.candidate/<anonymous>#1	1	Reads properties that select only sit.
+SCTVWatching.lua	TV.candidate	2	Reads properties that select only sit.
+SCTVWatching.lua	TV.candidate/<anonymous>#1	1	Reads properties that select only sit.

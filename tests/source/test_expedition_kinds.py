@@ -33,7 +33,10 @@ KINDS = {"home", "wood", "scout", "search", "fuel", "trap_line", "forage", "fish
 CATEGORIES = {"fishing", "forage", "trap_line"}
 BLOCKS = {"trapLine": "trap_line", "search": "search", "wood": "wood",
           "fuel": "fuel", "forage": "forage", "home": "home"}
-BLOCK_OWNERS = {"itinerary", "scout", "plan", "trip", "line", "state"}
+# Receivers that hold a trip's work blocks: the scout and its plan, the active
+# mission, integration and delivery records, departure contexts, and debriefs.
+BLOCK_OWNERS = {"itinerary", "scout", "plan", "trip", "line", "state", "active", "mission",
+                "record", "context", "ctx", "value", "delivery", "debrief"}
 FORMS = ("kind", "block", "category", "row")
 HEADER = ("file", "function", *FORMS, "reason")
 COMPARISONS = {"==", "~="}
@@ -126,6 +129,20 @@ class TripTypes(LuaScopes):
                 return lua_string(self.raw[start]) if stop == start + 1 else None
         return None
 
+    def constructor_literal(self, opening, argument, field):
+        """The literal stored under field in a table constructor argument, e.g. { category = "x" }."""
+        for index, (start, stop) in enumerate(self.arguments_at(opening)):
+            if index != argument or self.words[start] != "{" or self.ends.get(start) != stop - 1:
+                continue
+            key = start + 1
+            while key < stop - 1:
+                if self.words[key:key + 2] == [field, "="] and key + 3 <= stop - 1:
+                    following = self.words[key + 3:key + 4]
+                    if following and following[0] in {",", ";", "}"}:
+                        return lua_string(self.raw[key + 2])
+                key = self.ends.get(key, key) + 1
+        return None
+
     def call(self, start):
         fields, opening = self.path(start)
         if self.words[opening:opening + 1] != ["("]:
@@ -152,6 +169,16 @@ class TripTypes(LuaScopes):
                 kind = canonical(self.argument_literal(opening, 0))
                 if kind:
                     ref = Reference(kind, "row")
+            elif method == "of" and self.registry_receiver(start, fields[:-1]):
+                # Kinds.of(value, "wood") and Kinds.of({ kind = "wood" }) name a row.
+                kind = canonical(self.argument_literal(opening, 1)
+                                 or self.constructor_literal(opening, 0, "kind"))
+                if kind:
+                    ref = Reference(kind, "row")
+            elif method == "forRequest" and self.registry_receiver(start, fields[:-1]):
+                category = self.constructor_literal(opening, 0, "category")
+                if category in CATEGORIES:
+                    ref = Reference(category, "row")
             elif method in BLOCK_HELPERS:
                 ref = Reference(BLOCK_HELPERS[method], "block")
             elif method == "workOf":
@@ -271,8 +298,9 @@ class TripTypes(LuaScopes):
                 field = next((word for word, kind in BLOCKS.items() if ref.kind == kind), None)
         if field not in BLOCKS:
             return None
-        if receiver == "trip" and field in NON_TRIP_VEHICLE_FIELDS.get(filename, ()):
-            # Vehicle trip.home and trip.fuel denote the stop and a fuel amount.
+        if receiver in {"trip", "value"} and field in NON_TRIP_VEHICLE_FIELDS.get(filename, ()):
+            # Vehicle trip.home and trip.fuel denote the stop and a fuel amount;
+            # a vehicle descriptor's value.home is the parking anchor.
             return None
         return Reference(BLOCKS[field], "block")
 

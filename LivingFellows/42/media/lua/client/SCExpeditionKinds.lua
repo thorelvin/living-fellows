@@ -58,68 +58,71 @@ Kinds.contract = {
     save = "Specialized saved schema and restore hooks, or false for the shared walking format.",
 }
 
-local function countWithin(value, minimum, maximum)
+-- Helpers are grouped in tables to keep file-scope locals under the Kahlua limit.
+local Report, Work, Launch, Plan, Departure, Pulse = {}, {}, {}, {}, {}, {}
+
+function Report.countWithin(value, minimum, maximum)
     return type(value) == "number" and value >= minimum and value <= maximum
         and value == math.floor(value)
 end
 
-local function ordinaryReport(value, validHour, maximumCollected, minimumRequested, maximumRequested)
+function Report.ordinaryReport(value, validHour, maximumCollected, minimumRequested, maximumRequested)
     return validHour(value.at)
-        and countWithin(value.collected, 0, maximumCollected)
-        and countWithin(value.requested, minimumRequested, maximumRequested)
+        and Report.countWithin(value.collected, 0, maximumCollected)
+        and Report.countWithin(value.requested, minimumRequested, maximumRequested)
         and type(value.phase) == "string" and #value.phase <= 32
         and (value.mode == nil or value.mode == "count" or value.mode == "full")
-        and (value.carried == nil or countWithin(value.carried, 0, 256))
-        and (value.stored == nil or countWithin(value.stored, 0, 256))
+        and (value.carried == nil or Report.countWithin(value.carried, 0, 256))
+        and (value.stored == nil or Report.countWithin(value.stored, 0, 256))
 end
 
-local function copyOrdinaryReport(value)
+function Report.copyOrdinaryReport(value)
     return { at = value.at, collected = value.collected,
         requested = value.requested, phase = value.phase,
         kind = value.kind, mode = value.mode, carried = value.carried, stored = value.stored }
 end
 
-local function validSearchReport(value, validHour)
-    return ordinaryReport(value, validHour, 16, 1, 8)
+function Report.validSearchReport(value, validHour)
+    return Report.ordinaryReport(value, validHour, 16, 1, 8)
 end
 
-local function validScoutReport(value, validHour)
-    return ordinaryReport(value, validHour, 16, 0, 8)
+function Report.validScoutReport(value, validHour)
+    return Report.ordinaryReport(value, validHour, 16, 0, 8)
 end
 
-local function validWoodReport(value, validHour)
-    return ordinaryReport(value, validHour, 256, 1, 256)
+function Report.validWoodReport(value, validHour)
+    return Report.ordinaryReport(value, validHour, 256, 1, 256)
 end
 
-local function validForageReport(value, validHour)
+function Report.validForageReport(value, validHour)
     local owner = SC.ForageExpedition
     return owner and validHour(value.at) and type(value.phase) == "string" and #value.phase <= 32
-        and countWithin(value.collected, 0, owner.MAX_CARGO)
-        and countWithin(value.discarded, 0, 100000)
+        and Report.countWithin(value.collected, 0, owner.MAX_CARGO)
+        and Report.countWithin(value.discarded, 0, 100000)
 end
 
-local function copyForageReport(value)
+function Report.copyForageReport(value)
     return { kind = "forage", at = value.at, phase = value.phase, collected = value.collected,
         discarded = value.discarded, source = "radio" }
 end
 
-local function validTrapReport(value, validHour)
+function Report.validTrapReport(value, validHour)
     return validHour(value.at) and (value.mode == "set" or value.mode == "check")
         and (value.phase == "preparing" or value.phase == "outbound" or value.phase == "working"
             or value.phase == "returning" or value.phase == "delivered")
-        and countWithin(value.sites, 0, 4)
+        and Report.countWithin(value.sites, 0, 4)
 end
 
-local function copyTrapReport(value)
+function Report.copyTrapReport(value)
     return { kind = "trap_line", at = value.at, mode = value.mode,
         phase = value.phase, sites = value.sites, source = "radio" }
 end
 
-local function validFuelReport(value)
+function Report.validFuelReport(value)
     return SC.ExpeditionFuel and SC.ExpeditionFuel.validReport(value)
 end
 
-local function copyFuelReport(value)
+function Report.copyFuelReport(value)
     if not SC.ExpeditionFuel.validReport(value) then return nil end
     return { kind = "fuel", at = value.at, phase = value.phase, requested = value.requested,
         collected = value.collected, carFuelAdded = value.carFuelAdded,
@@ -128,46 +131,46 @@ local function copyFuelReport(value)
         reason = value.reason, source = "radio" }
 end
 
-local function pendingReason(pending, reason)
+function Work.pendingReason(pending, reason)
     if reason == nil then return pending end
     return pending == reason
 end
 
-local function trapCancelPending(line, reason)
-    return line and pendingReason(line.pendingReturn, reason)
+function Work.trapCancelPending(line, reason)
+    return line and Work.pendingReason(line.pendingReturn, reason)
 end
 
-local function woodCancelPending(wood, reason)
-    return wood and (pendingReason(wood.pendingReturnReason, reason)
-        or pendingReason(wood.pendingCarReturnReason, reason))
+function Work.woodCancelPending(wood, reason)
+    return wood and (Work.pendingReason(wood.pendingReturnReason, reason)
+        or Work.pendingReason(wood.pendingCarReturnReason, reason))
 end
 
-local function fuelCancelPending(fuel, reason)
+function Work.fuelCancelPending(fuel, reason)
     return reason == nil and fuel and fuel.cleanupRequested
 end
 
-local function forageSite(itinerary)
+function Work.forageSite(itinerary)
     return itinerary.forage and itinerary.forage.site.label
 end
 
-local function trapSite(itinerary)
+function Work.trapSite(itinerary)
     return itinerary.trapLine and ("Trap line " .. itinerary.destination.x .. ", " .. itinerary.destination.y)
 end
 
-local function fishingSite(itinerary)
+function Work.fishingSite(itinerary)
     return itinerary.search and itinerary.search.request.category == "fish"
         and ("Fishing bank " .. itinerary.destination.x .. ", " .. itinerary.destination.y)
 end
 
-local function woodSite(itinerary)
+function Work.woodSite(itinerary)
     return itinerary.wood and itinerary.wood.sites[itinerary.wood.siteIndex].label
 end
 
-local function fuelSite(itinerary)
+function Work.fuelSite(itinerary)
     return itinerary.fuel and itinerary.fuel.sites[itinerary.fuel.siteIndex].label
 end
 
-local function launchPolicy(options)
+function Launch.launchPolicy(options)
     return {
         minimumDistance = options.minimumDistance,
         radius = options.radius or false,
@@ -188,20 +191,20 @@ local function launchPolicy(options)
     }
 end
 
-local function prepareForage(plan, context)
+function Launch.prepareForage(plan, context)
     local work = SC.ForageExpedition
     if not work then return false, "forage_unavailable" end
     return work.prepareLaunchPlan(plan, context)
 end
 
-local function approveForageCar(plan, context)
+function Launch.approveForageCar(plan, context)
     if not SC.ForageExpedition.inRange(context.carPlan.exit, plan.destination) then
         return false, "forage_too_far_from_road"
     end
     return true
 end
 
-local function approveWoodCar(plan, context)
+function Launch.approveWoodCar(plan, context)
     if plan.wood and plan.wood.version == 2
         and not SC.ExpeditionTargets.woodAreaReachable(plan.wood.areaBounds, context.carPlan.exit) then
         return false, "wood_area_car_reach"
@@ -209,21 +212,21 @@ local function approveWoodCar(plan, context)
     return true
 end
 
-local function validateWoodMap(plan, target)
+function Launch.validateWoodMap(plan, target)
     if not SC.ExpeditionTargets.matchesMission(target, { kind = "wood", wood = plan.wood }) then
         return false, "map_target_changed"
     end
     return true
 end
 
-local function validateFishingMap(plan, target)
+function Launch.validateFishingMap(plan, target)
     if plan.destination.x ~= target.anchor.x or plan.destination.y ~= target.anchor.y then
         return false, "map_target_changed"
     end
     return true
 end
 
-local function validateFuelMap(plan, target)
+function Launch.validateFuelMap(plan, target)
     local fuel = plan.fuel
     local sites = type(fuel) == "table" and fuel.sites
     local firstSite = type(sites) == "table" and sites[1]
@@ -232,14 +235,14 @@ local function validateFuelMap(plan, target)
     return true
 end
 
-local function installFishingWork(scout, _, context)
+function Launch.installFishingWork(scout, _, context)
     if SC.Fishing and not SC.Fishing.checkGear(context.leader) then
         scout.fishingPreparation = { reason = "fishing_preparing_rod" }
     end
     return true
 end
 
-local function finishFishingLaunch(scout, context)
+function Launch.finishFishingLaunch(scout, context)
     if scout.fishingPreparation then
         local _, missing = SC.Fishing.checkGear(context.leader)
         if missing == "fishing_bait_missing" then
@@ -248,14 +251,14 @@ local function finishFishingLaunch(scout, context)
     end
 end
 
-local function admitHome(plan, context)
+function Launch.admitHome(plan, context)
     local ready, reason
     if SC.HomeTrip then ready, reason = SC.HomeTrip.validateStart(context.records, plan) end
     if ready ~= true then return false, reason or "home_service_unavailable" end
     return true
 end
 
-local function planHomeCar(plan, context)
+function Launch.planHomeCar(plan, context)
     local car, reason = SC.ExpeditionCar.prepareField(context.records,
         plan.fieldVehicle or SC.Vehicle.loadedBySqlId(plan.vehicleSqlId), context.homeBase,
         { reviewedPlan = plan.fieldCarPlan })
@@ -265,7 +268,7 @@ local function planHomeCar(plan, context)
     return car, reason
 end
 
-local function validateHomeRoute(plan, context)
+function Launch.validateHomeRoute(plan, context)
     local car = context.carPlan
     local distance = car and car.distance
         or SC.HomeTrip.routeDistance(context.roadRoute, context.leader, plan.destination)
@@ -275,7 +278,7 @@ local function validateHomeRoute(plan, context)
     return true
 end
 
-local function installHomeWork(scout, plan, context)
+function Launch.installHomeWork(scout, plan, context)
     scout.home = SC.HomeTrip.copyState(plan.home)
     if context.carPlan then
         scout.vehicle = SC.ExpeditionCar.fieldDescriptor(context.carPlan, plan.home.camp)
@@ -285,17 +288,17 @@ local function installHomeWork(scout, plan, context)
     return true
 end
 
-local function acceptRepeat(policy, itinerary)
+function Plan.acceptRepeat(policy, itinerary)
     local block = policy.block and itinerary[policy.block]
     local intent = itinerary.mapTarget and "map" or policy.automatic and "automatic" or "place"
     return block and block.request or nil, intent
 end
 
-local function repeatPolicy(kind, block, automatic, copier)
-    return { kind = kind, block = block, automatic = automatic, copy = copier, accept = acceptRepeat }
+function Plan.repeatPolicy(kind, block, automatic, copier)
+    return { kind = kind, block = block, automatic = automatic, copy = copier, accept = Plan.acceptRepeat }
 end
 
-local function copySearchRepeat(category)
+function Plan.copySearchRepeat(category)
     return function(value, context)
         local request = value.request
         if not context.validRequest(request)
@@ -305,18 +308,18 @@ local function copySearchRepeat(category)
     end
 end
 
-local function copyWoodRepeat(value, context)
+function Plan.copyWoodRepeat(value, context)
     if not context.validWoodRequest(value.request) then return false end
     return true, context.copyWoodRequest(value.request)
 end
 
-local function copyFuelRepeat(value)
+function Plan.copyFuelRepeat(value)
     if type(value.request) ~= "table" or value.travelMode ~= "drive" or not SC.ExpeditionFuel then return false end
     local request = SC.ExpeditionFuel.normalizeRequest(value.request)
     return request ~= nil, request
 end
 
-local function integrationPolicy(options)
+function Plan.integrationPolicy(options)
     options = options or {}
     return {
         create = options.create or false,
@@ -329,11 +332,11 @@ local function integrationPolicy(options)
     }
 end
 
-local function integrationMethod(name)
+function Plan.integrationMethod(name)
     return function(...) return SC.ExpeditionIntegration[name](...) end
 end
 
-local function workDebrief(workBlock, woodRequest, receiptLimit, allowBycatch)
+function Plan.workDebrief(workBlock, woodRequest, receiptLimit, allowBycatch)
     return {
         workBlock = workBlock,
         valid = function(_, value, context)
@@ -351,7 +354,7 @@ local function workDebrief(workBlock, woodRequest, receiptLimit, allowBycatch)
     }
 end
 
-local function departurePolicy(options)
+function Departure.departurePolicy(options)
     options = options or {}
     return {
         begin = true,
@@ -372,17 +375,17 @@ local function departurePolicy(options)
     }
 end
 
-local function workPreparing(work, stage)
+function Departure.workPreparing(work, stage)
     if stage == "sync" then return work and work.preparation == true end
     return work and work.preparation
 end
 
-local function fishingPreparing(scout, stage)
+function Departure.fishingPreparing(scout, stage)
     if stage == "sync" then return scout.fishingPreparation ~= nil end
     return scout.fishingPreparation
 end
 
-local function prepareFishingGear(active, actor, preparation)
+function Departure.prepareFishingGear(active, actor, preparation)
     local scout, fishing = active.scout, SC.Fishing
     local search = scout.search
     if search and search.request.category == "fish" and active.leader.actor == actor
@@ -396,7 +399,7 @@ local function prepareFishingGear(active, actor, preparation)
     return false
 end
 
-local function finishWoodDeparture(active, preparation)
+function Departure.finishWoodDeparture(active, preparation)
     local scout, wood = active.scout, SC.ExpeditionWood
     if not scout.wood or not wood or not wood.departureReady then return false end
     local allowed = {}
@@ -407,46 +410,46 @@ local function finishWoodDeparture(active, preparation)
     return true, ready, issue
 end
 
-local function keepWoodGear(scout, actor)
+function Departure.keepWoodGear(scout, actor)
     local wood = SC.ExpeditionWood
     if not scout.wood or not wood or not wood.departureGear then return false end
     local items, allowHeldBag = wood.departureGear(actor, scout.wood)
     return true, items, allowHeldBag
 end
 
-local function reopenWoodDeparture(scout, preparation, issue)
+function Departure.reopenWoodDeparture(scout, preparation, issue)
     if not scout.wood or issue ~= "wood_axe_missing" then return false end
     scout.wood.preparation, scout.wood.preparationReason = true, "wood_preparing_axes"
     for _, row in ipairs(preparation.members) do row.ready, row.retryRequested = false, true end
     return true
 end
 
-local function prepareFuelCargo(scout)
+function Departure.prepareFuelCargo(scout)
     if not scout.fuel or scout.fuel.prepared then return false end
     scout.fuel.preparation, scout.fuel.stage = true, "finding_cans"
     return true
 end
 
-local function finishFuelDeparture(active)
+function Departure.finishFuelDeparture(active)
     local fuel = active.scout.fuel
     if fuel then return true, fuel.prepared == true, "fuel_preparation_pending" end
     return false
 end
 
-local function fuelDepartureWeight(scout)
+function Departure.fuelDepartureWeight(scout)
     if scout.fuel then return true, SC.ExpeditionFuel.departureCargoWeight() end
     return false
 end
 
-local function checkTrapCargo(scout)
+function Departure.checkTrapCargo(scout)
     -- Setup already carries its exact traps and bait. A check needs catch space.
     if scout.trapLine and scout.trapLine.mode == "set" then return true, 0 end
     return false
 end
 
-local ordinaryDeparture = departurePolicy()
+local ordinaryDeparture = Departure.departurePolicy()
 
-local function pulsePolicy(options)
+function Pulse.pulsePolicy(options)
     options = options or {}
     return {
         beforeClock = options.beforeClock or false,
@@ -461,25 +464,25 @@ local function pulsePolicy(options)
     }
 end
 
-local function pulseStep(name)
+function Pulse.pulseStep(name)
     return function(scout, frame, steps) return steps[name](scout, frame) end
 end
 
-Kinds.sharedPulse = pulsePolicy()
+Kinds.sharedPulse = Pulse.pulsePolicy()
 
-local function stopForageOnLeaderLoss(active, expedition)
+function Pulse.stopForageOnLeaderLoss(active, expedition)
     local stopped, reason = expedition._stopForageWork(active, "expedition_leader_dead")
     if stopped ~= true then return false, reason or "forage_action_settling" end
     return true
 end
 
-local function stopTrapLineOnLeaderLoss(active, expedition)
+function Pulse.stopTrapLineOnLeaderLoss(active, expedition)
     local stopped, reason = expedition._stopTrapLineWork(active, "expedition_leader_dead")
     if stopped ~= true then return false, reason or "trap_line_action_settling" end
     return true
 end
 
-local function stopWoodOnLeaderLoss(active)
+function Pulse.stopWoodOnLeaderLoss(active)
     local work = active.scout and active.scout.wood
     if not work then return true end
     local stopped, reason = SC.ExpeditionWood.stop(work, "expedition_leader_dead")
@@ -487,35 +490,35 @@ local function stopWoodOnLeaderLoss(active)
     return true
 end
 
-local function prepareDeadCargoDelivery(active, unavailable)
+function Pulse.prepareDeadCargoDelivery(active, unavailable)
     local record = active.integration or SC.ExpeditionIntegration.create(active)
     if not record then return true, false, nil, unavailable end
     SC.ExpeditionIntegration.refresh(record)
     return true, true, record
 end
 
-local function recoverDeadWood(active)
+function Pulse.recoverDeadWood(active)
     local work = active.scout and active.scout.wood
     if not work then return false end
     work.endReason = "all_dead"
-    return prepareDeadCargoDelivery(active, "wood_recovery_record_unavailable")
+    return Pulse.prepareDeadCargoDelivery(active, "wood_recovery_record_unavailable")
 end
 
-local function recoverDeadFuel(active)
+function Pulse.recoverDeadFuel(active)
     if not (active.scout and active.scout.fuel) then return false end
     local stopped, reason = SC.ExpeditionFuel.stop(active, "all_dead")
     if not stopped then return true, false, nil, reason end
     local work = active.scout.fuel
     work.endReason = "all_dead"
     if work.generator then work.generatorWarning = "fuel_generator_left_for_manual_recovery" end
-    return prepareDeadCargoDelivery(active, "fuel_recovery_record_unavailable")
+    return Pulse.prepareDeadCargoDelivery(active, "fuel_recovery_record_unavailable")
 end
 
-local function deadFuelDebrief(active)
+function Pulse.deadFuelDebrief(active)
     if active.scout.fuel then return SC.ExpeditionFuel.debrief(active) end
 end
 
-local function savePolicy(schema, module, workPhase, missingReason, export)
+function Pulse.savePolicy(schema, module, workPhase, missingReason, export)
     return {
         schema = schema, workPhase = workPhase, export = export,
         restore = function(saved, context, kind)
@@ -656,10 +659,10 @@ end
 TripRadio.supply = TripRadio.policy { supplyTopic = "SupplyProgress",
     supplyFormat = "We've found %d of %d requested supplies." }
 
-local searchRepeat = repeatPolicy("search", "search", false, copySearchRepeat(false))
-local searchDebrief = workDebrief("search", false, 16, false)
-local searchIntegration = integrationPolicy()
-local searchReport = { valid = validSearchReport, copy = copyOrdinaryReport }
+local searchRepeat = Plan.repeatPolicy("search", "search", false, Plan.copySearchRepeat(false))
+local searchDebrief = Plan.workDebrief("search", false, 16, false)
+local searchIntegration = Plan.integrationPolicy()
+local searchReport = { valid = Report.validSearchReport, copy = Report.copyOrdinaryReport }
 local ordinaryPlaces = {
     candidate = "placeCandidates", preview = "previewAtPlace",
     select = "UI_SC_Expedition_SelectPlace", title = "UI_SC_Expedition_Destination",
@@ -900,15 +903,15 @@ end
 Kinds.rows = {
     { id = "scout", missionKind = "scout", block = false, category = false,
         site = false,
-        departure = departurePolicy { cargoWeight = function() return 0 end, emptyCargo = true },
+        departure = Departure.departurePolicy { cargoWeight = function() return 0 end, emptyCargo = true },
         save = false,
         view = false, workSafety = false,
         plannerUI = { option = task("scout", "Scout"), places = ordinaryPlaces, sharedMapChoice = true },
         deliveryUI = { header = "scout", restockOnly = true },
         pulse = Kinds.sharedPulse,
-        repeatPlan = repeatPolicy("scout", false, false, function(value) return value.request == nil end),
-        deliveryKind = "scout", integration = integrationPolicy {
-            cargo = integrationMethod("_scoutCargo"), validate = integrationMethod("_validScoutDelivery"),
+        repeatPlan = Plan.repeatPolicy("scout", false, false, function(value) return value.request == nil end),
+        deliveryKind = "scout", integration = Plan.integrationPolicy {
+            cargo = Plan.integrationMethod("_scoutCargo"), validate = Plan.integrationMethod("_validScoutDelivery"),
         },
         debrief = { workBlock = false,
             valid = function(_, value, context) return context.validScout(value) end,
@@ -916,10 +919,10 @@ Kinds.rows = {
             finish = function(kind, active, context) return context.finishScout(active, kind.missionKind) end,
         },
         route = false,
-        launch = launchPolicy { minimumDistance = 20 }, validatePlan = false,
+        launch = Launch.launchPolicy { minimumDistance = 20 }, validatePlan = false,
         plannerKinds = { "scout" }, mapTarget = "scout", mapArea = false, mapKnownOnly = true,
         mapBoundsMargin = 0, reportKind = "scout",
-        report = { valid = validScoutReport, copy = copyOrdinaryReport },
+        report = { valid = Report.validScoutReport, copy = Report.copyOrdinaryReport },
         deliversToCamp = true, legacyDelivery = false, requireFreeDelivery = false,
         prevalidateDelivery = false, deliveryQueueReason = "return_delivery_queue_full",
         module = false, viewKind = "scout", nearbyCancelable = true, cancelPending = false,
@@ -943,7 +946,7 @@ Kinds.rows = {
         repeatPlan = searchRepeat,
         deliveryKind = false, integration = searchIntegration, debrief = searchDebrief,
         route = { arrive = Route.arriveSearch, order = 30, inboundStairs = true },
-        launch = launchPolicy { minimumDistance = 8 }, validatePlan = false,
+        launch = Launch.launchPolicy { minimumDistance = 8 }, validatePlan = false,
         plannerKinds = { "search" }, mapTarget = "search", mapArea = false, mapKnownOnly = true,
         mapBoundsMargin = 0, reportKind = false,
         report = searchReport,
@@ -958,7 +961,7 @@ Kinds.rows = {
             searchCategory = "fish", searchHours = 2,
             cancelPreparation = Site.cancelFishingPreparation, cancelWork = Site.cancelFishingWork,
         },
-        departure = departurePolicy { pending = fishingPreparing, pendingOrder = 1, update = prepareFishingGear },
+        departure = Departure.departurePolicy { pending = Departure.fishingPreparing, pendingOrder = 1, update = Departure.prepareFishingGear },
         save = false,
         view = {
             legacyPreparation = function(itinerary, leader)
@@ -977,19 +980,19 @@ Kinds.rows = {
             bycatch = true },
         deliveryUI = false,
         pulse = Kinds.sharedPulse,
-        repeatPlan = repeatPolicy("fish", "search", false, copySearchRepeat("fish")),
-        deliveryKind = false, integration = searchIntegration, debrief = workDebrief("search", false, 16, true),
+        repeatPlan = Plan.repeatPolicy("fish", "search", false, Plan.copySearchRepeat("fish")),
+        deliveryKind = false, integration = searchIntegration, debrief = Plan.workDebrief("search", false, 16, true),
         route = false,
-        launch = launchPolicy { minimumDistance = 8, radiusOption = "expeditionFishingRadius",
-            mapKind = "fish", validateMap = validateFishingMap, installWork = installFishingWork,
-            afterScout = finishFishingLaunch }, validatePlan = false,
+        launch = Launch.launchPolicy { minimumDistance = 8, radiusOption = "expeditionFishingRadius",
+            mapKind = "fish", validateMap = Launch.validateFishingMap, installWork = Launch.installFishingWork,
+            afterScout = Launch.finishFishingLaunch }, validatePlan = false,
         plannerKinds = { "fish" }, mapTarget = "fish", mapArea = false, mapKnownOnly = false,
         mapBoundsMargin = 0, reportKind = false,
         report = searchReport,
         deliversToCamp = true, legacyDelivery = true, requireFreeDelivery = false,
         prevalidateDelivery = false, deliveryQueueReason = "return_delivery_queue_full",
         module = "Fishing", viewKind = "search", nearbyCancelable = true, cancelPending = false,
-        earlyReturnReasons = false, resourceBlock = "search", plannedSite = fishingSite, preferSiteLabel = false,
+        earlyReturnReasons = false, resourceBlock = "search", plannedSite = Work.fishingSite, preferSiteLabel = false,
         radio = TripRadio.policy { supplyTopic = "FishProgress", supplyFormat = "We've caught %d of %d fish." },
         radioService = "expedition", radioStatus = "search" },
     { id = "forage", missionKind = "search", block = "forage", category = "forage",
@@ -1017,28 +1020,28 @@ Kinds.rows = {
             entryTab = "expeditions", settings = { setting("ForageFocus", "forageFocus") },
             review = plannerStep("forageReview"), ownSupplyProgress = true },
         deliveryUI = { header = "forage", compact = "forage", more = "UI_SC_Expedition_ForageMoreFinds" },
-        pulse = pulsePolicy {
-            forageReturn = pulseStep("forageReturn"),
-            outer = { leaderLoss = stopForageOnLeaderLoss, leaderLossOrder = 1 },
+        pulse = Pulse.pulsePolicy {
+            forageReturn = Pulse.pulseStep("forageReturn"),
+            outer = { leaderLoss = Pulse.stopForageOnLeaderLoss, leaderLossOrder = 1 },
         },
-        repeatPlan = repeatPolicy("forage", "search", true, copySearchRepeat("forage")),
-        deliveryKind = "forage", integration = integrationPolicy {
-            validate = integrationMethod("_validForageDelivery"),
+        repeatPlan = Plan.repeatPolicy("forage", "search", true, Plan.copySearchRepeat("forage")),
+        deliveryKind = "forage", integration = Plan.integrationPolicy {
+            validate = Plan.integrationMethod("_validForageDelivery"),
         },
-        debrief = workDebrief("search", false, false, false),
+        debrief = Plan.workDebrief("search", false, false, false),
         route = false,
-        launch = launchPolicy { minimumDistance = 8, radius = 1000, prepare = prepareForage,
-            approveCar = approveForageCar, approveBeforeTrap = true,
+        launch = Launch.launchPolicy { minimumDistance = 8, radius = 1000, prepare = Launch.prepareForage,
+            approveCar = Launch.approveForageCar, approveBeforeTrap = true,
             installWork = function(scout, plan) scout.forage = plan.forage return true end },
         validatePlan = false,
         plannerKinds = { "forage" }, mapTarget = false, mapArea = false, mapKnownOnly = false,
         mapBoundsMargin = 0, reportKind = "forage",
-        report = { valid = validForageReport, copy = copyForageReport },
+        report = { valid = Report.validForageReport, copy = Report.copyForageReport },
         deliversToCamp = true, legacyDelivery = true, requireFreeDelivery = true,
         prevalidateDelivery = true, deliveryQueueReason = "return_delivery_queue_full",
         module = "ForageExpedition", viewKind = "forage", nearbyCancelable = true, cancelPending = false,
         earlyReturnReasons = { "forage_dark", "forage_heavy_rain" }, resourceBlock = "search",
-        plannedSite = forageSite, preferSiteLabel = true, radio = TripRadio.policy { report = TripRadio.reportForage, reportRank = 3 },
+        plannedSite = Work.forageSite, preferSiteLabel = true, radio = TripRadio.policy { report = TripRadio.reportForage, reportRank = 3 },
         radioService = "expedition", radioStatus = "search" },
     { id = "trap_line", missionKind = "search", block = "trapLine", category = "trap_line",
         site = sitePolicy {
@@ -1046,9 +1049,9 @@ Kinds.rows = {
             settleReturn = trapSiteHook("siteWorkReturn"), settleReturnOrder = 10,
             blockHours = 2, started = trapSiteHook("siteStarted"),
         },
-        departure = departurePolicy {
+        departure = Departure.departurePolicy {
             pending = function(scout) return scout.trapLine and scout.trapLine.phase == "preparing" end,
-            pendingOrder = 4, cargoOverride = checkTrapCargo, cargoOrder = 2,
+            pendingOrder = 4, cargoOverride = Departure.checkTrapCargo, cargoOrder = 2,
         },
         save = false,
         view = {
@@ -1062,40 +1065,40 @@ Kinds.rows = {
                 set = task("trap_set", "SetTrapLine"), check = task("trap_check", "CheckTrapLine") },
             review = plannerStep("trapReview") },
         deliveryUI = { header = "trap", compact = "complete", trapSignature = true },
-        pulse = pulsePolicy {
-            trapReturn = pulseStep("trapReturn"),
-            outer = { leaderLoss = stopTrapLineOnLeaderLoss, leaderLossOrder = 2 },
+        pulse = Pulse.pulsePolicy {
+            trapReturn = Pulse.pulseStep("trapReturn"),
+            outer = { leaderLoss = Pulse.stopTrapLineOnLeaderLoss, leaderLossOrder = 2 },
         },
         repeatPlan = searchRepeat,
-        deliveryKind = "trap_line", integration = integrationPolicy {
-            validate = integrationMethod("_validTrapLineDelivery"),
-            updateReady = integrationMethod("_updateTrapLineDelivery"),
+        deliveryKind = "trap_line", integration = Plan.integrationPolicy {
+            validate = Plan.integrationMethod("_validTrapLineDelivery"),
+            updateReady = Plan.integrationMethod("_updateTrapLineDelivery"),
         },
         debrief = searchDebrief,
         route = false,
-        launch = launchPolicy { minimumDistance = 8, radius = 1000,
+        launch = Launch.launchPolicy { minimumDistance = 8, radius = 1000,
             installWork = function(scout, plan) scout.trapLine = SC.Expedition._copyTrapLine(plan.trapLine) return true end },
         validatePlan = function(plan, context) return SC.ExpeditionTrapLine.validatePlan(plan, context) end,
         plannerKinds = { "trap_set", "trap_check" }, mapTarget = false, mapArea = false, mapKnownOnly = false,
         mapBoundsMargin = 0, reportKind = "trap_line",
-        report = { valid = validTrapReport, copy = copyTrapReport },
+        report = { valid = Report.validTrapReport, copy = Report.copyTrapReport },
         deliversToCamp = true, legacyDelivery = true, requireFreeDelivery = true,
         prevalidateDelivery = true, deliveryQueueReason = "return_delivery_queue_full",
-        module = "ExpeditionTrapLine", viewKind = "search", nearbyCancelable = true, cancelPending = trapCancelPending,
+        module = "ExpeditionTrapLine", viewKind = "search", nearbyCancelable = true, cancelPending = Work.trapCancelPending,
         earlyReturnReasons = { "trap_line_preparation_failed", "trap_line_camp_changed" }, resourceBlock = false,
-        plannedSite = trapSite, preferSiteLabel = true, radio = TripRadio.policy { report = TripRadio.reportTrapLine, reportRank = 1,
+        plannedSite = Work.trapSite, preferSiteLabel = true, radio = TripRadio.policy { report = TripRadio.reportTrapLine, reportRank = 1,
             recallAtArrival = function(scout) return scout.trapLine end,
             pendingReturn = function(scout) return scout.trapLine and scout.trapLine.pendingReturn end },
         radioService = "expedition", radioStatus = "trapLine" },
     { id = "wood", missionKind = "wood", block = "wood", category = false,
         site = sitePolicy { settleReturn = Site.returnFromWood, settleReturnOrder = 20 },
-        departure = departurePolicy {
-            pending = function(scout, stage) return workPreparing(scout.wood, stage) end,
-            pendingOrder = 2, finish = finishWoodDeparture, finishOrder = 2,
-            keepItems = keepWoodGear, reopen = reopenWoodDeparture,
+        departure = Departure.departurePolicy {
+            pending = function(scout, stage) return Departure.workPreparing(scout.wood, stage) end,
+            pendingOrder = 2, finish = Departure.finishWoodDeparture, finishOrder = 2,
+            keepItems = Departure.keepWoodGear, reopen = Departure.reopenWoodDeparture,
             cargoWeight = function() return 9 end, cargoItem = "Base.Log",
         },
-        save = savePolicy(7, "ExpeditionWood", "wood_working", "saved wood itinerary is invalid", false),
+        save = Pulse.savePolicy(7, "ExpeditionWood", "wood_working", "saved wood itinerary is invalid", false),
         view = {
             progressField = "woodProgress", formatProgress = woodViewProgress,
             preparation = function(work) return work and work.preparation and work.preparationReason end,
@@ -1111,48 +1114,48 @@ Kinds.rows = {
             settings = { setting("WoodQuantity", "woodQuantity") } },
         deliveryUI = { header = "wood", compact = "wood", limit = 8,
             item = "wood", resourceReasons = true },
-        pulse = pulsePolicy {
-            woodCarReturn = pulseStep("woodCarReturn"), woodReturn = pulseStep("woodReturn"),
-            woodSafety = pulseStep("woodSafety"),
-            outer = { leaderLoss = stopWoodOnLeaderLoss, leaderLossOrder = 3,
-                recover = recoverDeadWood, recoverOrder = 1 },
+        pulse = Pulse.pulsePolicy {
+            woodCarReturn = Pulse.pulseStep("woodCarReturn"), woodReturn = Pulse.pulseStep("woodReturn"),
+            woodSafety = Pulse.pulseStep("woodSafety"),
+            outer = { leaderLoss = Pulse.stopWoodOnLeaderLoss, leaderLossOrder = 3,
+                recover = Pulse.recoverDeadWood, recoverOrder = 1 },
         },
-        repeatPlan = repeatPolicy("wood", "wood", true, copyWoodRepeat),
-        deliveryKind = "wood", integration = integrationPolicy {
-            validate = integrationMethod("_validWoodDelivery"),
-            updateNoItem = integrationMethod("_updateWoodTools"),
-            updateItem = integrationMethod("_updateWoodItem"),
+        repeatPlan = Plan.repeatPolicy("wood", "wood", true, Plan.copyWoodRepeat),
+        deliveryKind = "wood", integration = Plan.integrationPolicy {
+            validate = Plan.integrationMethod("_validWoodDelivery"),
+            updateNoItem = Plan.integrationMethod("_updateWoodTools"),
+            updateItem = Plan.integrationMethod("_updateWoodItem"),
         },
-        debrief = workDebrief("wood", true, 256, false),
+        debrief = Plan.workDebrief("wood", true, 256, false),
         route = { arrive = Route.arriveWood, order = 20, inboundStairs = true,
             skipCampCheck = true, retrySite = Route.retryWoodSite },
-        launch = launchPolicy { minimumDistance = 8, radius = 1000,
+        launch = Launch.launchPolicy { minimumDistance = 8, radius = 1000,
             roadGoal = function(plan) return plan.wood and plan.wood.roadGoal end,
-            approveCar = approveWoodCar, validateMap = validateWoodMap,
+            approveCar = Launch.approveWoodCar, validateMap = Launch.validateWoodMap,
             installWork = function(scout, plan, context) scout.wood = context.copyWood(plan.wood) return true end },
         validatePlan = function(plan, context) return context.validWood(plan.wood) end,
         plannerKinds = { "wood" }, mapTarget = "wood", mapArea = true, mapKnownOnly = false,
         mapBoundsMargin = 0, reportKind = "wood",
-        report = { valid = validWoodReport, copy = copyOrdinaryReport },
+        report = { valid = Report.validWoodReport, copy = Report.copyOrdinaryReport },
         deliversToCamp = true, legacyDelivery = true, requireFreeDelivery = false,
         prevalidateDelivery = false, deliveryQueueReason = "wood_delivery_queue_full",
-        module = "ExpeditionWood", viewKind = "wood", nearbyCancelable = true, cancelPending = woodCancelPending,
-        earlyReturnReasons = false, resourceBlock = "wood", plannedSite = woodSite, preferSiteLabel = false,
+        module = "ExpeditionWood", viewKind = "wood", nearbyCancelable = true, cancelPending = Work.woodCancelPending,
+        earlyReturnReasons = false, resourceBlock = "wood", plannedSite = Work.woodSite, preferSiteLabel = false,
         radio = TripRadio.policy { cargoCounts = TripRadio.woodCargo, supplyTopic = "WoodProgress",
             supplyFormat = "We've cut %d of %d logs." },
         radioService = "expedition", radioStatus = "wood" },
     { id = "fuel", missionKind = "fuel", block = "fuel", category = false,
         site = sitePolicy { beforeReturn = Site.returnFromFuel, beforeReturnOrder = 10 },
-        departure = departurePolicy {
-            pending = function(scout, stage) return stage ~= "pulse" and workPreparing(scout.fuel, stage) end,
-            pendingOrder = 3, finish = finishFuelDeparture, finishOrder = 1,
-            prepareCargo = prepareFuelCargo, cargoOverride = fuelDepartureWeight, cargoOrder = 1,
+        departure = Departure.departurePolicy {
+            pending = function(scout, stage) return stage ~= "pulse" and Departure.workPreparing(scout.fuel, stage) end,
+            pendingOrder = 3, finish = Departure.finishFuelDeparture, finishOrder = 1,
+            prepareCargo = Departure.prepareFuelCargo, cargoOverride = Departure.fuelDepartureWeight, cargoOrder = 1,
             retry = function(active)
                 local fuel = active.scout.fuel
                 if fuel and fuel.preparation then SC.ExpeditionFuel.retryPreparation(active) end
             end,
         },
-        save = savePolicy(10, "ExpeditionFuel", "fuel_working", false, function(saved, scout)
+        save = Pulse.savePolicy(10, "ExpeditionFuel", "fuel_working", false, function(saved, scout)
             saved.schema, saved.baseSchema = 10, nil
             saved.scout.fuel = SC.ExpeditionFuel.copy(scout.fuel)
         end),
@@ -1173,15 +1176,15 @@ Kinds.rows = {
             travel = "drive", quantityField = "fuelQuantity", quantityDefault = "full", resetReviewScan = true,
             settings = { setting("FuelQuantity", "fuelQuantity") }, review = plannerStep("fuelReview") },
         deliveryUI = { header = "fuel", item = "fuel", resourceReasons = true },
-        pulse = pulsePolicy {
-            fuelCleanup = pulseStep("fuelCleanup"), fuelParked = pulseStep("fuelParked"),
-            outer = { recover = recoverDeadFuel, recoverOrder = 2, debrief = deadFuelDebrief },
+        pulse = Pulse.pulsePolicy {
+            fuelCleanup = Pulse.pulseStep("fuelCleanup"), fuelParked = Pulse.pulseStep("fuelParked"),
+            outer = { recover = Pulse.recoverDeadFuel, recoverOrder = 2, debrief = Pulse.deadFuelDebrief },
         },
-        repeatPlan = repeatPolicy("fuel", "fuel", true, copyFuelRepeat),
-        deliveryKind = "fuel", integration = integrationPolicy {
+        repeatPlan = Plan.repeatPolicy("fuel", "fuel", true, Plan.copyFuelRepeat),
+        deliveryKind = "fuel", integration = Plan.integrationPolicy {
             create = function(mission) return SC.ExpeditionFuel.delivery(mission) end,
             validate = function(value) return SC.ExpeditionFuel and SC.ExpeditionFuel.validDelivery(value) or false end,
-            updateBeforeReady = integrationMethod("_updateFuelDelivery"),
+            updateBeforeReady = Plan.integrationMethod("_updateFuelDelivery"),
         },
         debrief = { workBlock = "fuel",
             valid = function(_, value) return SC.ExpeditionFuel and SC.ExpeditionFuel.copyDebrief(value) ~= nil end,
@@ -1189,38 +1192,38 @@ Kinds.rows = {
             finish = function(_, active) return SC.ExpeditionFuel.debrief(active) end,
         },
         route = { arrive = Route.arriveFuel, order = 10 },
-        launch = launchPolicy { minimumDistance = 20, radius = 5000,
-            validateMap = validateFuelMap,
+        launch = Launch.launchPolicy { minimumDistance = 20, radius = 5000,
+            validateMap = Launch.validateFuelMap,
             installWork = function(scout, plan) scout.fuel = SC.ExpeditionFuel.copy(plan.fuel) return true end },
         validatePlan = function(plan, context)
             return context.travelMode == "drive" and SC.ExpeditionFuel.valid(plan.fuel)
         end,
         plannerKinds = { "fuel" }, mapTarget = "fuel", mapArea = false, mapKnownOnly = true,
         mapBoundsMargin = 64, reportKind = "fuel",
-        report = { valid = validFuelReport, copy = copyFuelReport },
+        report = { valid = Report.validFuelReport, copy = Report.copyFuelReport },
         deliversToCamp = true, legacyDelivery = true, requireFreeDelivery = true,
         prevalidateDelivery = false, deliveryQueueReason = "fuel_delivery_queue_full",
-        module = "ExpeditionFuel", viewKind = "fuel", nearbyCancelable = true, cancelPending = fuelCancelPending,
-        earlyReturnReasons = false, resourceBlock = false, plannedSite = fuelSite, preferSiteLabel = false,
+        module = "ExpeditionFuel", viewKind = "fuel", nearbyCancelable = true, cancelPending = Work.fuelCancelPending,
+        earlyReturnReasons = false, resourceBlock = false, plannedSite = Work.fuelSite, preferSiteLabel = false,
         radio = TripRadio.policy { report = TripRadio.reportFuel, reportRank = 2 },
         radioService = "expedition", radioStatus = "fuel" },
     { id = "home", missionKind = "home", block = "home", category = false,
         site = false,
         departure = false,
-        save = savePolicy(9, "HomeTrip", false, "saved home itinerary is invalid", function(saved, scout)
+        save = Pulse.savePolicy(9, "HomeTrip", false, "saved home itinerary is invalid", function(saved, scout)
             saved.schema = 9
             saved.scout.home = SC.HomeTrip.copyState(scout.home)
         end),
         view = false, workSafety = false,
         plannerUI = false, deliveryUI = false,
-        pulse = pulsePolicy {
+        pulse = Pulse.pulsePolicy {
             beforeClock = function(active) return SC.HomeTrip.pulse(active) end,
             outer = { release = function(active) SC.HomeTrip.releaseCarSave(active) end },
         },
         repeatPlan = false,
-        deliveryKind = "home", integration = integrationPolicy {
-            cargo = integrationMethod("_homeCargo"), validate = integrationMethod("_validHomeDelivery"),
-            updateReady = integrationMethod("_updateHomeDelivery"),
+        deliveryKind = "home", integration = Plan.integrationPolicy {
+            cargo = Plan.integrationMethod("_homeCargo"), validate = Plan.integrationMethod("_validHomeDelivery"),
+            updateReady = Plan.integrationMethod("_updateHomeDelivery"),
         },
         debrief = { workBlock = false,
             valid = function(_, value) return SC.HomeTrip and SC.HomeTrip.validDebrief(value) or false end,
@@ -1228,9 +1231,9 @@ Kinds.rows = {
             finish = function(_, active, _, reason) return SC.HomeTrip.debrief(active, reason) end,
         },
         route = { directReturn = true },
-        launch = launchPolicy { minimumDistance = 0, radius = 1000, driveRadius = 5000, fieldTrip = true,
-            admit = admitHome, planCar = planHomeCar, validateRoute = validateHomeRoute,
-            installWork = installHomeWork }, validatePlan = false,
+        launch = Launch.launchPolicy { minimumDistance = 0, radius = 1000, driveRadius = 5000, fieldTrip = true,
+            admit = Launch.admitHome, planCar = Launch.planHomeCar, validateRoute = Launch.validateHomeRoute,
+            installWork = Launch.installHomeWork }, validatePlan = false,
         plannerKinds = false, mapTarget = false, mapArea = false, mapKnownOnly = false,
         mapBoundsMargin = 0, reportKind = false,
         report = false,
@@ -1681,7 +1684,7 @@ end
 function Kinds.copyProgressReport(value)
     if value == nil then return nil end
     local kind = Kinds.byReport(value.kind)
-    if not kind then return copyOrdinaryReport(value) end
+    if not kind then return Report.copyOrdinaryReport(value) end
     return kind.report.copy(value)
 end
 

@@ -303,7 +303,7 @@ Activities.rows = {
         completionEffects = { result = "sayCleaningDone" },
         approach = "approachClean", pollEarly = false, pollBeforeNative = false,
         poll = false, settleNativeCare = false, waitComplete = false, fail = "retryCleaning",
-        releaseEffects = { resources = "releaseCleaning" }, hold = { sameCleanJob = true },
+        releaseEffects = { resources = "releaseCleaning", pendingLimitMs = 30000 }, hold = { sameCleanJob = true },
         posture = false, durationKey = false,
         parkingDeparture = false, floorRecovery = false, fieldBreak = false, waitOnRequest = false, showerInterior = false,
         washDressing = false, mending = false, protectsCheckIn = false, sharedDevice = false, passengerPose = false,

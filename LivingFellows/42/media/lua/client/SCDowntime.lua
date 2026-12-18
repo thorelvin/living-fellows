@@ -3288,9 +3288,19 @@ function Lifecycle.releaseCleaning(actor, activity, _, reason)
         local called, released, pending = SC.Call.checked("downtime", "release-work-action",
             SC.NativeActions.cancelWork, actor, reason or "downtime_cancelled")
         if not called or released ~= true then
-            activity.cancelRequestedReason = reason or "downtime_cancelled"
-            activity.cleanCancelPending = true
-            return false, pending or "native_cleaning_release_pending"
+            -- Keep the exact claims while the stock action settles, but only
+            -- for a bounded time: a refusal that never clears releases them.
+            local now = U().nowMs()
+            local since = activity.cleanCancelPendingSince or now
+            local effects = activity.definition and activity.definition.releaseEffects
+            if now - since < (effects and effects.pendingLimitMs or 0) then
+                activity.cleanCancelPendingSince = since
+                activity.cancelRequestedReason = reason or "downtime_cancelled"
+                activity.cleanCancelPending = true
+                return false, pending or "native_cleaning_release_pending"
+            end
+            debugTrace(actor, "clean_cancel_expired", activity, pending or "native_cleaning_release_pending")
+            activity.cleanCancelPending = nil
         end
     end
     return true

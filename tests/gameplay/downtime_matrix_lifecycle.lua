@@ -398,6 +398,30 @@ function M.cancelAndFail()
                 "cleaning releases reservations while retaining the exact carried supplies for Base Work")
         end
     end
+
+    -- A refusal that never clears keeps the claims only for the row's limit.
+    local limit = SC.DowntimeActivities.forRequest("clean_base").releaseEffects.pendingLimitMs
+    assert(limit == 30000, "cleaning declares its native cancellation limit")
+    local stuck = fixture("clean_base", { purpose = "cancel_native_refusal_expired" })
+    stuck.activity.startedAt = stuck.now - 500
+    startLease(stuck, "animating")
+    stuck.actor.deferCleanCancel = true
+    local nowMs, clock = U.nowMs, U.nowMs()
+    U.nowMs = function() return clock end
+    local token, work = stuck.activity.supervisorToken, stuck.actor.matrixCleanWork
+    local refused = D.cancel(stuck.actor, "danger_or_order")
+    clock = clock + limit - 1
+    local waiting = D.update(stuck.actor, nil, stuck.runtime)
+    local held = stuck.state.active == stuck.activity and S.isCurrent(token)
+    clock = clock + 1
+    local updated, released = D.update(stuck.actor, nil, stuck.runtime)
+    U.nowMs = nowMs
+    assert(refused == false and waiting and held,
+        "cleaning stays owned while its native cancellation is inside the limit")
+    assert(updated == false and released == "danger_or_order" and stuck.state.active == nil
+        and not S.isCurrent(token) and stuck.actor.matrixCleanWork == work,
+        "an expired refusal releases cleaning and leaves the stock action to the game")
+    writeRow(stuck, "cancel", "clean_base/native_release_expired", observations(stuck, updated, released))
 end
 
 local function outfitForRow(actor)

@@ -166,7 +166,12 @@ for _, group in ipairs(expected) do
             local effects = row[effectTable]
             assert(effects == false or type(effects) == "table", id .. " has malformed " .. effectTable)
             for name, effect in pairs(effects or {}) do
-                assert(type(effect) == "function" or type(effect) == "boolean", id .. " has an unbound " .. name)
+                if effectTable == "releaseEffects" and name == "pendingLimitMs" then
+                    -- The only numeric release policy bounds a refused native cancellation.
+                    assert(id == "clean_base" and effect == 30000, id .. " changed its native cancellation limit")
+                else
+                    assert(type(effect) == "function" or type(effect) == "boolean", id .. " has an unbound " .. name)
+                end
             end
         end
         if row.diaryObservation then
