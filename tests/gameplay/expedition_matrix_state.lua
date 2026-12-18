@@ -536,13 +536,62 @@ local function baselineState(env, case, section)
     local restored, reason, replay = savedResult(env, saved)
     M.emit(section, case.key, saved, restored, reason, replay,
         visible, hidden, token, cancellationReason, blocked, blockedReason)
-    if case.vehicleState == "abandoned" and case.kind ~= "fuel" then
+    if case.vehicleState == "abandoned" then
         assertAbandonedWalking(saved, replay, case.key)
         -- Earlier builds could re-save an already abandoned car as driving.
         saved.scout.travelMode = "drive"
         local _, _, legacy = savedResult(env, saved)
         assertAbandonedWalking(saved, legacy, case.key .. "/legacy-drive")
     end
+end
+
+local function assertAbandonedFuelCustody(env)
+    local SC = LivingFellows
+    for _, phase in ipairs({ "inbound", "awaiting_player", "fuel_working" }) do
+        local saved = M.makeSaved(makeCase("fuel", "straight", phase, "abandoned", "outbound"))
+        saved.homeBaseId = "matrix-camp"
+        local scout = saved.scout
+        if homeward(phase) then
+            scout.returnRequested = true
+            scout.vehicle.returnRequested = true
+        end
+        local fuel = scout.fuel
+        fuel.workerId, fuel.pumpLitres, fuel.carFuelAdded = "gamma", 3, 2
+        local can = { id = "retained-can", nativeId = 741, itemType = "Base.PetrolCan",
+            memberId = "gamma", sourceStorageId = "tools", startAmount = 1, amount = 4, capacity = 10 }
+        fuel.acquisitions[1] = can
+
+        local _, _, replay = savedResult(env, saved)
+        assertAbandonedWalking(saved, replay, "abandoned fuel " .. phase)
+        local active = SC.Expedition.current()
+        local delivery = SC.ExpeditionFuel.delivery(active)
+        assert(SC.ExpeditionFuel.validDelivery(delivery) and delivery.carId == scout.vehicle.sqlId,
+            "abandoned fuel delivery must retain the car's saved identity")
+        assert(#delivery.items == 1, "abandoned fuel delivery must keep the exact can count")
+        for key, value in pairs(can) do
+            assert(delivery.items[1][key] == value, "abandoned fuel can changed: " .. key)
+        end
+        assert(delivery.fuelWork.pumpLitres == fuel.pumpLitres
+            and delivery.fuelWork.carFuelAdded == fuel.carFuelAdded, "abandoned fuel totals changed")
+        assert(SC.ExpeditionFuel.markerLive(active, {
+            tripId = saved.radioSession, id = can.id, nativeId = can.nativeId }),
+            "abandoned fuel can lost its custody marker")
+    end
+
+    local invalid = M.makeSaved(makeCase("fuel", "straight", "outbound", "parked_at_site", "outbound"))
+    local accepted, reason = savedResult(env, invalid)
+    assert(not accepted and reason == "saved fuel itinerary is invalid",
+        "a straight Fuel itinerary needs an abandoned car")
+    invalid.scout.vehicle.state = "abandoned"
+    invalid.scout.vehicle.departureFuel = -1
+    accepted, reason = savedResult(env, invalid)
+    assert(not accepted and reason == "saved fuel car is invalid",
+        "a walking Fuel itinerary still validates the abandoned car")
+    invalid.scout.vehicle.departureFuel = 20
+    invalid.scout.phase = "abandoned"
+    accepted, reason = savedResult(env, invalid)
+    assert(not accepted and reason == "saved fuel phase is invalid",
+        "the abandoned car state is not a walking phase")
 end
 
 local function historicalSave(schema)
@@ -695,5 +744,6 @@ function M.state()
         local accepted, reason = savedResult(env, fresh)
         M.emit("request-category", "fresh_food", accepted, reason)
         observeHistory(env)
+        assertAbandonedFuelCustody(env)
     end)
 end

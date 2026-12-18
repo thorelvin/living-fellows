@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.27.313 - Restore fuel expeditions walking after car abandonment
+
+Bridge protocol 42.22-isocompanion-41.
+
+- Resume valid Fuel trips saved on foot after abandoning a car, including their exact containers, fuel amounts and vehicle custody.
+
 ## 0.27.312 - Validate fuel data before dispatching a map expedition
 
 Bridge protocol 42.22-isocompanion-41.
